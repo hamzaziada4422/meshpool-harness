@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[agenda]]
 
-Similar: [[5-part-process-steps-stacked--models_frameworks_c_s012]], [[4-part-text-blocks-stacked--troductions_contact_s010]], [[2-part-diagram-stacked--troductions_contact_s009]]
+Similar: [[5-part-process-steps-stacked--models_frameworks_c_s012]], [[4-part-text-blocks-stacked--troductions_contact_s010]], [[3-part-cycle-loop-side-by-side--ing_shapes_diagrams_s032]]
 
 Category: [[agenda_toc]]
 

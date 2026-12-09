@@ -92,9 +92,12 @@ names them and how they were worked out; `app/tests/test_fix_pass2_open_engines.
 
 | Package | Version | License |
 |---|---|---|
+| courlan | 1.5.0 | Apache-2.0 |
+| dateparser | 1.5.1 | BSD-3-Clause |
 | faster-whisper | 1.2.1 | MIT |
 | ctranslate2 | 4.9.1 | MIT |
 | av (PyAV, with FFmpeg libraries inside its wheel) | 14.1.0 | BSD-3-Clause, with LGPL-2.1+ FFmpeg libraries |
+| htmldate | 1.11.0 | Apache-2.0 |
 | onnxruntime | 1.19.2 | MIT |
 | nbformat, nbclient, nbconvert, ipykernel | 5.11.1, 0.11.0, 7.17.2, 7.4.0 | BSD-3-Clause |
 | debugpy | 1.8.5 | MIT |
@@ -193,6 +196,7 @@ names them and how they were worked out; `app/tests/test_fix_pass2_open_engines.
 | pywinpty | 2.0.15 | MIT |
 | PyYAML | 6.0.3 | MIT License |
 | referencing | 0.37.0 | MIT |
+| regex | 2026.12.8 | Apache-2.0 |
 | reportlab | 5.1.0 | BSD License |
 | requests | 2.33.0 | Apache Software License |
 | rich | 14.3.3 | MIT License |
@@ -208,10 +212,12 @@ names them and how they were worked out; `app/tests/test_fix_pass2_open_engines.
 | termcolor | 3.3.0 | MIT |
 | tinycss2 | 1.5.1 | BSD License |
 | tqdm | 4.70.1 | MPL-2.0 AND MIT |
+| trafilatura | 2.4.0 | Apache-2.0 |
 | truststore | 0.10.5 | MIT |
 | typing-inspection | 0.4.5 | MIT |
 | typing_extensions | 4.16.0 | PSF-2.0 |
 | tzdata | 2025.3 | Apache-2.0 |
+| tzlocal | 5.4.5 | MIT |
 | urllib3 | 2.8.0 | MIT |
 | uvicorn | 0.54.0 | BSD-3-Clause |
 | uvloop | 0.23.0 | Apache Software License; MIT License |

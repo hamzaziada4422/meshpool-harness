@@ -25,7 +25,8 @@ SIGNUP, SIGNIN, PRICING = "https://meshpool.ai/auth/signup", "https://meshpool.a
 def test_c_copy_1_the_price_line_matches_meshpools_stated_pricing():
     """C-copy-1: onboarding said "Every model on one key, 20% cheaper." The price line has no number now: the gateway's
     note is shown when it gives one (core/meshpool_info.py), and no "20% cheaper" is left."""
-    assert "Every model on one key, below provider list prices." in APP_JS
+    # M10/D1: no "below provider list prices" claim (not true for the default DeepSeek model against its off-peak list)
+    assert "Every model on one key, at the prices on meshpool.ai/pricing." in APP_JS and "below provider list prices" not in APP_JS
     onboard = (PKG / "agent" / "onboard.py").read_text(encoding="utf-8")
     assert "10 to 20%" not in onboard and "meshpool_info" in onboard
     for p in list(UI.glob("*.js")) + [PKG / "agent" / "onboard.py", UI / "index.html"]:
@@ -137,7 +138,7 @@ def test_u_ob1_c_copy_1_the_provider_step_links_sign_up_and_pricing(app, page): 
     page.wait_for_selector("#onbKey")
     links = page.evaluate("() => [...document.querySelectorAll('#oCredit a')].map(a => [a.textContent, a.href])")
     assert links == [["Sign up at meshpool.ai", SIGNUP], ["Pricing", PRICING]], links
-    assert "below provider list prices" in page.inner_text("[data-prov=meshpool]")
+    assert "at the prices on meshpool.ai/pricing" in page.inner_text("[data-prov=meshpool]")
     assert "chat.meshpool.ai" not in page.content()
     _onb_clear(page)
     assert page.errors == [], page.errors
@@ -318,13 +319,13 @@ def test_u_m1_the_model_menu_is_auto_then_one_list_then_advanced(app, page):  # 
     page.click("#mPill")
     page.wait_for_selector("#ctx")
     rows = page.evaluate("() => [...document.querySelectorAll('#ctx > *')].map(e => e.className.includes('mhead') ? '#' + e.textContent : e.className.includes('msep') ? '-' : (e.querySelector('.ml')?.firstChild?.textContent || '') + (e.getAttribute('aria-checked') === 'true' ? '*' : ''))")
-    assert rows == ["#Model · new chats", "Recommended*", "#Choose a model", "DeepSeek V4.1 Flash", "Qwen3 Coder",
+    assert rows == ["#Model · new chats", "Automatic*", "#Choose a model", "DeepSeek V4.1 Flash", "Qwen3 Coder",
                     "All models", "-", "Access", "Advanced"], rows
     txt = page.inner_text("#ctx")
     for gone in ("From your meshpool endpoint", "More models", "Effort", "Other agents"):
         assert gone not in txt, (gone, txt)
     page.click("#ctx .mi:has-text('Advanced')")
-    assert "Effort" in page.inner_text("#ctx") and "Other agents" in page.inner_text("#ctx")
+    assert "Effort" in page.inner_text("#ctx") and "Other agents" not in page.inner_text("#ctx")     # 0.0.30: one agent
     page.click("#ctx .mi:has-text('Effort')")
     page.click("#ctx .mi:has-text('High')")
     assert page.evaluate("() => cfg().effort") == "high"
@@ -332,7 +333,7 @@ def test_u_m1_the_model_menu_is_auto_then_one_list_then_advanced(app, page):  # 
     page.wait_for_selector("#ctx")
     checked = page.evaluate("() => [...document.querySelectorAll('#ctx [aria-checked=true] .ml')].map(e => e.firstChild.textContent)")
     assert checked == ["DeepSeek V4.1 Flash"], checked                          # Auto is no longer what runs
-    page.click("#ctx .mi:has-text('Recommended')")
+    page.click("#ctx .mi:has-text('Automatic')")
     assert page.evaluate("() => [cfg().effort || 'auto', modelIsAuto()]") == ["auto", True]
     page.click("#mPill")
     page.wait_for_selector("#ctx")

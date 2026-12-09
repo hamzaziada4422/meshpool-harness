@@ -264,7 +264,6 @@ def nearest(prof: dict, ref_pages: list[dict], k: int = 3) -> list[dict]:
 # ------------------------------------------------------------------ rendering
 def render_pages(path: str, out_dir: Path, width: int = PAGE_W, max_pages: int = MAX_PAGES) -> list[Path]:
     """PNG pages of a pptx (through LibreOffice) or pdf. Raises ValueError with a plain message."""
-    import pypdfium2 as pdfium
     p = Path(path)
     out_dir.mkdir(parents=True, exist_ok=True)
     pdf = p
@@ -277,7 +276,7 @@ def render_pages(path: str, out_dir: Path, width: int = PAGE_W, max_pages: int =
     from meshpool_harness import pdfium_lock as PL
     with PL.LOCK:                                   # PDFium is not thread-safe: the app-wide lock
         try:
-            doc = pdfium.PdfDocument(str(pdf))
+            doc = PL.checkout(pdf)
         except Exception as e:  # noqa: BLE001
             raise ValueError("That PDF is damaged or protected, so it cannot be used as a reference.") from e
         res = []
@@ -291,7 +290,7 @@ def render_pages(path: str, out_dir: Path, width: int = PAGE_W, max_pages: int =
                     pg.close()
                 res.append(f)
         finally:
-            doc.close()
+            PL.checkin(doc)
     return res
 
 

@@ -14,12 +14,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from meshpool_harness import open_data  # noqa: E402
 from meshpool_harness import web as W  # noqa: E402
 
-NAMES = ("_you", "_tavily_keyless", "_context", "_ddgs", "_ddg", "_brave_html", "_mojeek", "_bing", "_yahoo", "_wikipedia")
+NAMES = ("_parallel", "_exa", "_mwmbl", "_you", "_tavily_keyless", "_context", "_ddgs", "_ddg", "_brave_html", "_mojeek", "_bing", "_yahoo", "_wikipedia")
 
 
 def rows(tag, n=4, q="nvidia data center revenue"):
     return [{"title": f"{tag} {q} {i}", "url": f"https://{tag.lower()}-{i}.example.com/nvidia", "snippet": q}
             for i in range(n)]
+
+
+@pytest.fixture(autouse=True)
+def _wikipedia_allowed(monkeypatch):
+    """Wikipedia is not a source by default (MH_WIKIPEDIA=1 allows it); this file tests the allowed path, and
+    test_web_store.py tests the default."""
+    monkeypatch.setenv("MH_WIKIPEDIA", "1")
+    monkeypatch.setenv("MH_PARALLEL", "1")           # the chain tests cover every engine; the default is tested in test_web_store.py
+    monkeypatch.setenv("MH_MOJEEK", "1")
 
 
 @pytest.fixture

@@ -80,7 +80,7 @@ def test_define_name_validation_and_check_tol():
 def test_pipeline_applies_not_hijacked():
     from engines.sheets.pipeline import applies
     assert applies("Capital allocation: buybacks vs dividends") == "capital_allocation"
-    assert applies("Build a three-statement model and DCF for ACME including share buybacks") is None
+    assert applies("Build a three-statement model and DCF for ACME including share buybacks") == "three_statement"   # its own recipe, not capital allocation
     assert applies("Forecast EPS; assume a special dividend of $1") is None
 
 

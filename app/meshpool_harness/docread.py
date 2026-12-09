@@ -87,6 +87,12 @@ def _cache_put(key: str, text: str) -> None:
         pass
 
 
+import logging as _logging
+
+for _n in ("pypdf", "pypdf._reader", "pdfminer"):          # a damaged or oddly fonted PDF logs hundreds of lines of warnings;
+    _logging.getLogger(_n).setLevel(_logging.ERROR)         # the text is read anyway, so only real errors are shown
+
+
 def extract(path: str | Path, max_chars: int = MAX, sheet: str | None = None, pages: str | None = None,
             lang: str = "auto", ocr: str = "auto") -> str:
     """ocr: "auto" reads scanned pages and pictures with OCR, "always" also OCRs pages that have some text
@@ -283,8 +289,12 @@ def _scan_pass(p: Path, n: int, idx: list[int], pages, ocr_mode: str):
 
 
 def _pdf(p: Path, pages: str | None = None, lang: str = "auto", ocr_mode: str = "auto") -> str:
-    from pypdf import PdfReader
-    r = PdfReader(str(p))
+    from meshpool_harness import pdfium_lock as PL
+    with PL.reader(p) as r:                        # the app's one shared reader of this file, not a new one per read
+        return _pdf_read(r, p, pages, lang, ocr_mode)
+
+
+def _pdf_read(r, p: Path, pages: str | None, lang: str, ocr_mode: str) -> str:
     if r.is_encrypted:
         try:
             ok = int(r.decrypt(""))                # 0 (NOT_DECRYPTED) means a password is needed; it does not raise

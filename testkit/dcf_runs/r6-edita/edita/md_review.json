@@ -1,0 +1,380 @@
+{
+ "model": "deepseek-v4.1-flash",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "integrity": 2.0,
+   "assumptions": 4.0,
+   "valuation": 3.0,
+   "structure": 4.0,
+   "outputs": 3.0
+  },
+  "overall": 3.05,
+  "calibrated": 3.05,
+  "verdict": "revise",
+  "headline": "This does not go out: the Gordon DCF returns #N/A because terminal growth 22.7% is set above the terminal WACC 18.8%, so the model is broken, not merely wrong, and the value per share, enterprise value and terminal value share are all #N/A on the Summary tab.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "DCF!B45 and DCF!B38 versus DCF!B35",
+    "issue": "The Gordon value is #N/A: the formula tests dcf_wacc_t<=B38 and returns NA(). Terminal growth is 22.7% (Inputs B50) and the terminal WACC is 18.8% (DCF!B35), so 18.8% - 22.7% is negative and the perpetuity is undefined. Every downstream figure is #N/A: Summary!B4 (value per share), Summary!B15 (EV), Summary!B14 (TV share), DCF!B48, DCF!B67, DCF!B72, and 43 error cells in total.",
+    "fix": "Terminal growth must sit below the terminal WACC. Rebuild Inputs!B50 so g = long-run EGP nominal rate below the terminal WACC of 18.8% - an EGP long-run inflation (roughly 5-6%) plus real growth of 2-3% gives ~8%, which is also consistent with the 8.64% terminal risk-free already on the research tab (Assumption research 'terminal risk free = 8.64%'). Recalculate and confirm DCF!B45 is a number, then re-check Summary!B4, B14, B15.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "DCF!B33 (WACC 27.7%) versus DCF!B35 (terminal WACC 18.8%)",
+    "issue": "A 27.7% WACC on explicit years and 18.8% from year 10 gives two different costs of the same EGP currency in one DCF. The workbook states this is deliberate ('both are shown explicitly'), but the gap is 8.9 points, unexplained as an economic bridge. The terminal value is then discounted at a rate ~9 points lower than the cash flows feeding it.",
+    "fix": "Pick one cost of capital series. Either discount every year at a single EGP WACC, or, if the two-rate approach is kept, add a line on DCF between B33 and B35 showing the inflation differential and the transition, sourced, and make the terminal WACC the rate the perpetuity actually uses. Do not bridge them with a formula that produces #N/A.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "DCF!B32 / Inputs!B41 (cost_of_debt 25.5%) versus Inputs!B40 (risk_free 28.1%)",
+    "issue": "Cost of debt 25.5% is below the risk-free rate 28.1%: no credit spread, which is impossible for a levered borrower. The 'synthetic rating: statements, 2025-12-31' note does not reconcile a 25.5% coupon with a 28.1% sovereign.",
+    "fix": "Set cost_of_debt = risk-free (28.1%) + a credit spread from Edita's actual yields or a Damodaran Egypt synthetic-rating spread for its interest-coverage band, and show the build on Inputs with the spread named and dated. If the 25.5% is Edita's weighted average borrowing cost from FY2025 Earnings Release p10, label it as the historical average and use a market spread for the forward rate.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "DCF!B6 and DCF!B7",
+    "issue": "Revenue is last year's (20,915.1) grown at one rate, 22.0%, fading to terminal: no volume, price, customer or segment drivers. Rubric M1 and M34. A food company's revenue turns on categories (cakes, rusks, wafers, candy) and price/volume mix, and the market view is not used - Inputs!B14 comes from the company's own history.",
+    "fix": "Rebuild DCF!B6:K7 from operating drivers: volume (tonnes or units) x price per unit by segment, or the reported segments, each driver with a source and a range. Add market_cagr with a source (blended third-party packaged-food market growth, consensus revenue, company guidance, weights shown), revenue_method and market_triangulation on Inputs. History (29.5% FY2025) sanity-checks it, it does not set it.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "structure",
+    "where": "Inputs!B31 (diluted_shares = 2,080)",
+    "issue": "2,080.0m diluted shares, source 'Given by the user', against the statements' 1,400m (Historicals!B10, C10). The model values per share on 2,080m and the market cap on 2,080m x 20.8 = 43,264 (Market check!B50), so either the share count or the market cap is wrong by 48%.",
+    "fix": "Tie the share count to the statements: 1,400m (Historicals!B10/C10) as the base. If dilution from options is real, show a treasury-stock-method build on the Inputs tab (options, strike, average price), source it to the FY2025 filing with a date, and put the diluted total on its own line. Do not leave 'Given by the user'.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "structure",
+    "where": "Inputs!B51 (exit_multiple = 4.30x) and DCF!B53/B56",
+    "issue": "The exit multiple of 4.30x ('industry multiple, risk-adjusted: A. Damodaran') is not the peer set's 9.57x median shown two rows below on the same Inputs tab, and the two terminal values cannot be reconciled (DCF!B54, B56 are #N/A; the rubric's M26 fails and the deck's slide 2 says '8.0x exit' against workbook 4.30). Three different exit multiples for one page.",
+    "fix": "One multiple. Use the EV/EBITDA peer set already built on the Inputs tab (EFID 8.91x, JUFO 7.36x, DOMT 9.00x, Almarai 10.14x, median 9.57x, IQR 8.14x-9.29x, dated 7-8 Dec 2026), name each peer and the date, and set the exit multiple from that median. Then show the Gordon implied multiple and the exit implied growth side by side on DCF, and reconcile the gap or reject one method in writing.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "outputs",
+    "where": "Checks!F3 = ERROR and Checks!B6/C6",
+    "issue": "The workbook's own gate is not OK: MasterCheck is ERROR, and Check 'DCF: terminal growth is below WACC' shows ERROR with difference 1 (i.e. g - WACC). The valuation will not recalculate in front of a client.",
+    "fix": "Do not send until every row on Checks is OK. Fix the terminal growth (above) and the cost of debt (above) and let the Checks tab pass; then re-run the model's own release gate.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "consistency",
+    "where": "Summary!B14/B15/B23/B30, DCF!B45-B72, Market check!B46-B83",
+    "issue": "43 #N/A cells propagate from the broken Gordon terminal value: the Summary shows no value per share, the football field (B23/C23/D23) is #N/A, the DCF-vs-market EV gap is #N/A and the EV/EBITDA comparison (Market check!B62-B64) shows n/a. A client opening the Summary sees 'no number'.",
+    "fix": "After the logic fixes, confirm no #N/A remains on Summary, DCF, Market check and Checks. Where a figure genuinely cannot be computed, replace #N/A with an em dash and a one-line reason, not an error cell.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "DCF!B68 (dcf_roll = 1.29) and DCF!B42 (dcf_ronic = 818.8%)",
+    "issue": "Return on new capital 818.8% and a reinvestment roll of 1.29 are not credible for a packaged-food manufacturer and the RONIC is wired to ronic_spread = 800.0% ('range 7.36 to 10.14', source: median EV/EBITDA of peers - not a RONIC). A growth rate near the WACC with a very high RONIC makes the terminal value almost entirely growth-driven.",
+    "fix": "Set RONIC from Edita's actual return on invested capital (EBIT after tax / invested capital, Historicals) and a mature-peer cross-check, with a source and a range; if it is above the terminal WACC, cap the spread at a defensible level (single digits to low teens of percent) and show the terminal reinvestment rate = g / RONIC explicitly on DCF.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "DCF!B10:K10 (EBITDA margin) - first year 19.0%, last 17.5%, against history 19.2-19.4%",
+    "issue": "The margin fades from 19.0% to 17.5% while the Checks tab flags 'Forecast EBITDA margin against the company's history: difference 0.19, REVIEW'. No anchor to mature peers or to the price/cost path behind the fade is shown; it reads as a plug to reach a round UB.",
+    "fix": "Source the terminal margin to a named mature-peer set (with each peer's EBITDA margin and date) or to a cost and price build, put a range and rationale on the Inputs tab, and clear the REVIEW row on Checks with the reason.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "workbook - tabs",
+    "issue": "No comps tab: the workbook has Cover, Summary, Inputs, Assumption research, Spread, Historicals, DCF, Market check, Reverse DCF, Checks. The peer EV/EBITDA data on Inputs is a flat list without revenue, EBITDA, EV or the calculation.",
+    "fix": "Add a Multiples tab: for each peer (EGX:EFID, EGX:JUFO, EGX:DOMT, TADAWUL:2288) show share price and date, diluted shares, debt, cash, EV, revenue, EBITDA and EV/EBITDA, with the multiple tied to the Inputs exit-multiple line. Trading comps and precedent transactions then feed the football field.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "consistency",
+    "where": "Summary!B29-B31 (weighted value) and Summary!B30 = #N/A",
+    "issue": "The 'Weighted intrinsic value per share' is a one-line SUM(C29:C29)/SUM(C29:C29) with a typed 100% weight in C29, so it is not a weighting and the 'Weights add to 100%' check (B31) is False. The Summary also does not name a primary method or why (rubric M37).",
+    "fix": "Either delete the weighting block or make it a real blend of the Gordon and exit-multiple values with named weights that sum to 1 and a stated reason. Add one line: 'Primary method: [Gordon / exit multiple], because [reason]' and make the Summary's headline number that method.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "outputs",
+    "where": "Market check!B47 (mc_gap_price = #N/A) and the reverse DCF reading (mc_reading = 'Market price not given')",
+    "issue": "The market check reports 'NOT GIVEN' and the reverse DCF shows the shadow value -35.5 (Reverse DCF!B33) while the model, once fixed, gives 7.82 EGP against a market price of 20.80 (per the Inputs note). The 166% gap is not decomposed in the model's own outputs - the note on Inputs says 'moving the EBITDA margin ... closes 27%; moving the WACC ...' but no cell computes those decompositions live.",
+    "fix": "Wire the market price (20.80, dated 7 Dec 2026) and the consensus target, compute the gap in a cell, and add three live bridge rows: the move in EBITDA margin, the move in WACC and the move in terminal growth and how much of the gap each closes. State the primary explanation and the evidence for it.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "presentation",
+    "where": "Inputs row for 'Peer = Ticker' and 'Median (peer set ex-subject)'",
+    "issue": "The peer block is entered as free text ('Peer = Ticker', 'Median (peer set ex-subject) = ' with 9.57 in the source column), which will not survive a recalc or sort and reads as notes, not inputs.",
+    "fix": "Put each peer on its own row with columns: name, ticker, EV/EBITDA, price date, source URL. Compute the median and IQR with formulas over those rows, and feed the exit multiple from the median cell.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "consistency",
+    "where": "Assumption research tab, rows for risk free, equity risk premium, country risk premium, cost of debt, debt weight, etc.",
+    "issue": "Every one of those rows reads 'source: MISSING' even though the same assumptions carry a source on Inputs (e.g. risk-free from the Central Bank of Egypt, 2026-12-07). The two tabs contradict each other.",
+    "fix": "Populate the Assumption research tab's source column from the Inputs tab's sources (same value, same source, same date) so the research page and the inputs page agree.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "presentation",
+    "where": "Summary!B8 'Reading'",
+    "issue": "The Summary reading says 'No market price was given, so there is no market cross-check' while Market check!B13 holds a price of 20.8 and Summary!B6/B25 show 20.8. Two pages of the same workbook disagree.",
+    "fix": "Point B8 at the market price cell and rewrite the reading to state the upside or downside against 20.80, or, if the price is genuinely unusable, remove it from B6/B25 too.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Historicals!B5-C26 and Spread!C5-D18",
+    "what": "Every historical line ties to the spread and the spread to the statements: revenue 16,146.5 -> 20,915.1, EBITDA 3,128 -> 4,011.1, D&A 640/742.1, capex 2,100/2,600, total borrowings 4,276.6/5,246, cash 1,324.2/4,741.1, all on live formulas.",
+    "why": "The base of the model is auditable; a committee can trace any history figure to a source in one step."
+   },
+   {
+    "where": "Inputs!B38 'risk_free' = 28.1%, Central Bank of Egypt, 2026-12-07; DCF!B44-B72",
+    "what": "A single dated EGP risk-free rate on every tab, and a real peer set for the exit multiple on the Inputs tab (EFID 8.91x, JUFO 7.36x, DOMT 9.00x, Almarai 10.14x, median 9.57x, IQR 8.14x-9.29x, dated 7-8 Dec 2026).",
+    "why": "The inputs an MD checks first - the rate and the comps - are sourced and dated, so the fixes below are rebuilds, not re-research from scratch."
+   },
+   {
+    "where": "DCF!B5:K21",
+    "what": "Mid-year discounting (periods 0.5, 1.5...) with each year discounted at its own rate, and a UFCF build EBITDA - tax on EBIT - capex - change in NWC, all live formulas row to row.",
+    "why": "The convention and the cash-flow build are correct in form, so once the terminal-value logic is fixed the engine will produce a defensible number."
+   },
+   {
+    "where": "DCF!B75-B90 and DCF!B83-B90",
+    "what": "Two live sensitivity grids: value per share by WACC x terminal growth (25 cells) and by WACC x exit multiple (25 cells), wired to named cells not typed numbers.",
+    "why": "The grids will move with the inputs and let a committee see the value's dependence on the discount rate and the terminal assumption - exactly what a first DCF page should show."
+   },
+   {
+    "where": "Market check and Reverse DCF tabs",
+    "what": "The model explicitly asks what the market price requires (mc_need_w 35.9%, mc_need_gt 10.9%, mc_need_m -5.6%) and writes down the implied gap.",
+    "why": "This is the right instinct - a DCF without a market cross-check is half a valuation - and the machinery is already there to be made correct."
+   }
+  ],
+  "to_8": [
+   "Fix the terminal value so a DCF number exists: set terminal growth below the terminal WACC (currently 22.7% vs 18.8%, so DCF!B45 = #N/A), rebuild the spread at 7-9% consistent with the 8.64% long-run risk-free already on the research tab, and confirm Summary!B4/B14/B15 are numbers and Checks!F3 = OK. Nothing else matters until the page produces a value per share.",
+   "Fix the cost of debt: 25.5% is below the 28.1% risk-free, which is impossible. Set cost_of_debt = risk-free + a named, dated Egypt credit spread for Edita's coverage band, or use its actual FY2025 weighted average borrowing cost with a forward spread, and show the build on Inputs.",
+   "Replace the single revenue growth rate with operating drivers (volume x price by segment, or the reported categories), each sourced with a range, plus a sourced market_cagr (third-party market, consensus, guidance, weights) with revenue_method and market_triangulation; keep 29.5% FY2025 as a sanity check only.",
+   "Source the share count: use the statements' 1,400m (Historicals!B10/C10) with a treasury-stock-method dilution build if real, and delete the 'Given by the user' 2,080m. Then reconcile the exit multiple to the 9.57x peer median already in the workbook - three different exit multiples (4.30x, 8.0x on slide 2, 9.57x in the peer set) cannot go to a client - and clear every #N/A before the file leaves."
+  ],
+  "research_requests": [
+   {
+    "question": "What is Edita's actual cost of debt: its FY2025 weighted average borrowing cost (the Inputs note cites FY2025 Earnings Release p10, loans and borrowings EGP 4,474.6m) and the yields on its outstanding bank facilities, and what is the Damodaran Egypt synthetic spread for its interest-coverage band as of the valuation date?",
+    "why": "The current 25.5% is below the 28.1% risk-free, which is not a cost of borrowing at all; the WACC and every value per share are wrong until this is right."
+   },
+   {
+    "question": "What share count is Edita's diluted total? The statements show 1,400m; the model uses 2,080m with no source. Is there an employee-share or option plan that dilutes, and if so what strike and average price?",
+    "why": "Per-share value and market cap move 48% between the two counts; the current 2,080m is unsourced and contradicts the filings."
+   },
+   {
+    "question": "What is the sourced market view for Egyptian packaged food: third-party market size and growth (Euromonitor, BMI/Fitch, company guidance) for cakes, rusks, wafers and candy, and the consensus revenue and EBITDA for Edita over the forecast years?",
+    "why": "Revenue is currently last year's grown at one rate from the company's own history; a market-driven build with weights and a source is required and sets the whole forecast."
+   },
+   {
+    "question": "What is Edita's return on invested capital today and for the closest mature packaged-food peers, and what is each peer's EBITDA margin and EV/EBITDA with date?",
+    "why": "RONIC is entered as 800% and the terminal margin fades from 19.0% to 17.5% with no anchor; both drive the terminal value and neither is sourced to a peer."
+   },
+   {
+    "question": "What terminals growth is defensible for the EGP: the long-run EGP nominal rate (inflation plus real growth) and the IMF or central-bank long-run view, on the valuation date?",
+    "why": "The current 22.7% exceeds the terminal WACC of 18.8% and breaks the perpetuity; g must be below both the WACC and the risk-free rate."
+   }
+  ]
+ },
+ "deck": {
+  "persona": "md",
+  "target": "deck",
+  "status": "ok",
+  "scores": {
+   "accuracy": 4.0,
+   "consistency": 4.0,
+   "sourcing": 6.0,
+   "rigour": 4.0,
+   "honesty": 5.0,
+   "polish": 6.0
+  },
+  "overall": 4.7,
+  "calibrated": 4.7,
+  "verdict": "revise",
+  "headline": "The model is not signed off, and the deck carries its defects as finished numbers: the 8.0x exit on slide 2 versus 4.30 in the workbook, the headlined EGP 6.99-7.82 per-share range that does not exist on slide 2, a 25.5% cost of debt below a 28.1% risk-free rate, and 43 error cells on Summary. Fix the model, then rewrite the deck to tie to it.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "data",
+    "where": "Slide 2, headline versus the range and per-share bars",
+    "issue": "Slide 2's headline says 'Edita at EGP 6.99-7.82, 62-66% below the EGP 20.80 market price', but the page shows a single figure 'EGP 6.99 Exit multiple value per share' and no second value. Where does 7.82 come from and which method produces it? As presented, the headline's range cannot be reconciled to any number on the page.",
+    "fix": "Either show both methods' values per share on the page (Gordon and exit multiple) and state which is the range the headline cites, or change the headline to the single value the page actually shows. Every figure on the slide must appear on the slide.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "data",
+    "where": "Slide 2 versus workbook (M22 deck_ties)",
+    "issue": "Slide 2 says 'our 8.0x exit multiple', the workbook's exit multiple is 4.30. The deck and the model disagree by nearly a factor of two on the single most important terminal-value input.",
+    "fix": "Reconcile the exit multiple: either the workbook's 4.30x is right and slide 2 must say 4.30x, or the deck's 8.0x is right and the workbook's Inputs!B51 must be corrected with a sourced peer set. Then rebuild the valuation and re-render the deck.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "data",
+    "where": "Summary!B4, Summary!B14, Summary!B15, Summary!B23, Summary!C23, Summary!D23 (M21)",
+    "issue": "43 error cells on the Summary tab, including #N/A at B4 (value per share), B14, B15 and the B23:D23 row. The client-facing output tab is broken.",
+    "fix": "Trace and clear every #N/A: likely a lookup into an empty comps or peer tab, since M36 reports no multiples/comps tab. Add the comps tab or replace the lookup with the workbook's own values, recalculate, and confirm the Checks tab is all OK before the deck is re-rendered.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "data",
+    "where": "DCF!A32 (M8 wacc_build)",
+    "issue": "The cost of debt is 25.5%, below the 28.1% risk-free rate (Inputs!B44). A cost of debt below the sovereign risk-free rate means the model claims Edita borrows cheaper than the Egyptian government, which is not credible and is not explained.",
+    "fix": "Rebuild the cost of debt: add a credit spread to the risk-free rate from a named rating or the company's traded yields, with a source and date. Do not leave 25.5% as a synthetic-rating plug below the risk-free.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "storyline",
+    "where": "Slide 2, headline and bars",
+    "issue": "The page's central claim is a 62-66% discount to market, but the workbook's own text on the same slide says 'Model fails the market-check limit; five release-gate inputs open (WACC, terminal growth, exit multiple, revenue build granularity, funding source). The values are indicative until those are fixed.' The deck headlines the answer and footnotes that the answer is not yet valid. Those are contradictory instructions to the reader.",
+    "fix": "Take the per-share range out of the headline until the gates clear, or make the headline state that the model is not signed off and the range is indicative. A page cannot claim a valuation and disclaim it in the same breath.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "data",
+    "where": "Inputs!B31 (M25 shares_sourced)",
+    "issue": "The diluted share count of 2,080.0m is sourced 'Given by the user' and conflicts with the statements' count of 1,400m. The per-share value on slide 2 is therefore built on an unsourced, disputed number.",
+    "fix": "Source the diluted share count to the filing and date (basic shares plus the treasury-stock-method dilution), reconcile it to the statements' 1,400m, and use the reconciled count for the per-share value. If 2,080m is right, explain the 680m gap on the page.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "data",
+    "where": "DCF!A8, Inputs!B14 (M1, M34)",
+    "issue": "Revenue is last year's grown at a single 'Revenue growth' rate, 22.0% to 22.7% every year to 2035E (slide 4), with no operating drivers and no sourced market view. Slide 3 identifies Cakes and Bakery as 80% of revenue and even cites a Bakery price per pack of EGP 7.91, but the build does not use either.",
+    "fix": "Rebuild revenue from the drivers the page already names: Cakes and Bakery (and the smaller lines) by volume x price per pack, each sourced, or a blended market CAGR with weights and a source. Grow a segment at a flat 22% for ten years and the whole valuation is the growth rate, which the sensitivity does not show.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "data",
+    "where": "Slide 4 versus the rubric's terminal-value checks (M26, M11, J1)",
+    "issue": "Slide 4 shows growth still at 22.7% in 2035E, the terminal year, against a terminal growth of 22.7% and a Gordon-implied multiple the workbook does not reconcile with the exit multiple (M26). The forecast never reaches steady state: growth does not fade to anything below 22%, and the deck does not show the fade or defend it.",
+    "fix": "State the terminal growth assumption and the year growth reaches it on the slide, fade the late-year growth toward it, and put the Gordon-implied multiple next to the exit multiple with a written reconciliation. No terminal year growing at the same rate as year one.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "data",
+    "where": "Inputs!B51 (M27 exit_peers)",
+    "issue": "The exit multiple is 'industry multiple, risk-adjusted: A. Damodaran, NYU Stern, 2...' with no peer set, no individual peer EV/EBITDA and no date. Slide 2 then compares it to a peer median of 8.96x that appears nowhere in the workbook.",
+    "fix": "Name the peer set, list each peer's EV/EBITDA with date and source, and take the median (or the company's own trading multiple with a reason). Then make slide 2's 8.91x and 8.96x tie to that table.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "storyline",
+    "where": "Whole deck",
+    "issue": "There is no recommendation or next steps anywhere. Slide 1 lists an agenda, slides 2-5 present a model and its inputs, and no page says what the reader should do: buy, sell, hold, negotiate a price, or research further. A valuation deck exists to answer that question.",
+    "fix": "Add a closing page with the recommendation and the specific next steps, and state the primary method and why (M37 also fails: the summary does not name one). If the answer is 'the model is not yet reliable enough to act on', say that and list the five open gates as the next steps.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "storyline",
+    "where": "Slide 3, headline",
+    "issue": "'Cakes and Bakery carry 80% of FY2025 revenue' is a description of the data, not a finding. It restates the segment shares in the footnote (Cakes 51.9%, Bakery 28.1%) without saying what it means for the valuation.",
+    "fix": "Rewrite the title to the insight: for example 'Cakes and Bakery, 80% of FY2025 revenue, drive the model: a 5% volume miss cuts our value per share by X%', with the X taken from the workbook's sensitivity.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "content",
+    "where": "Slide 2, 'The forecast is light, not the gap'",
+    "issue": "The bar for the forecast says it is not the gap, but the page gives no comparison to consensus, guidance or history for FY2026E revenue growth of 22.0% or the 19.0% margin. A client will ask how you know the forecast is light.",
+    "fix": "Add the consensus or guidance figure for FY2026E revenue growth and margin next to your 22.0% and 19.0%, with source, and state the difference in words.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "data",
+    "where": "Slide 5 versus DCF!A32",
+    "issue": "Slide 5's WACC build shows 'Pre-tax cost of debt 25.5%' with source 'synthetic rating: statements, 2025-12-31' and no credit spread over the 28.1% risk-free rate. The terminal WACC on the same table is 18.8%, 9 points below the 27.7% current WACC, with no explanation.",
+    "fix": "Add the credit spread and rating to the cost-of-debt row and its source, and add one line explaining why the terminal WACC is 18.8% and what changes between now and then.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "layout",
+    "where": "Slide 2",
+    "issue": "The page's four bars (EGP 6.99, EGP 20.80, 27.7% WACC, 8.0x exit) mix EGP per-share values, a percentage and a multiple on one chart with no common unit, and the two per-share bars are the only ones with a scale the reader can compare.",
+    "fix": "Split: one chart of value per share versus the market price (EGP), and a separate small table of the WACC and the exit multiple versus their comparatives. One unit per exhibit.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "content",
+    "where": "Slide 4",
+    "issue": "The slide shows the UFCF build but no sensitivity, no bridge to value per share and no football field: the reader cannot see how the EGP 468m to EGP 11,609m stream becomes EGP 6.99 per share. J5 fails on the deck as well as the model.",
+    "fix": "Add the EV-to-equity bridge (debt, cash and other claims) and the value per share at the foot of the page, and add the WACC x terminal growth sensitivity grid the workbook already has (DCF!A75).",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "layout",
+    "where": "Slide 1",
+    "issue": "The agenda shows '01 The answer, 02 The revenue build, 03 Valuation', but slide 2 is labelled 01 and slides 3-5 are labelled 02 and 03 with slide 4 and 5 both carrying '03'. The numbering does not match the agenda.",
+    "fix": "Renumber the pages to the agenda, or drop the agenda numbers and keep the section labels.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Slide 2, left bar 'EGP 20.80 Market price at 7 December 2026 (EGX official close)'",
+    "what": "The market comparison is dated to the official close and the source line names the exchange.",
+    "why": "A dated market price is the one number that makes a valuation page checkable, and the source lets a client verify it."
+   },
+   {
+    "where": "Slide 5, WACC build table",
+    "what": "Every component carries a source: Damodaran unlevered beta and capital structure dated 2026-01-05, ERP dated 2026-12-01, the risk-free rate consistent at 28.07% across tabs (M28).",
+    "why": "A sourced WACC build is the part of a DCF most often fudged; these rows are the model of what the rest of the deck should look like."
+   },
+   {
+    "where": "Slide 4, UFCF table",
+    "what": "The build is shown year by year with the formula footnoted ('UFCF = EBITDA - tax on EBIT - capex - change in working capital; mid-year discounting') and every forecast and valuation cell in the workbook is a live formula (M18), with mid-year discounting (M13) and the change in working capital scheduled (M6).",
+    "why": "No typed numbers in the forecast rows and a stated convention is what allows the deck to be revised at all; keep this intact when the drivers are rebuilt."
+   },
+   {
+    "where": "Slide 2, footnote",
+    "what": "The page states the model failed the market-check limit and names the five open gate inputs (WACC, terminal growth, exit multiple, revenue build granularity, funding source).",
+    "why": "Disclosure of the open gates is honest and is the right instinct; the error is headlining the answer above it, not the disclosure itself."
+   }
+  ],
+  "to_8": [
+   "Fix the model first, then re-render: clear the 43 #N/A cells on Summary, fix the 25.5% cost of debt below the 28.1% risk-free rate, reconcile the 8.0x deck exit to the workbook's 4.30x, source the 2,080m share count against the statements' 1,400m, and rebuild revenue from operating drivers. The deck cannot rise above the workbook's 5.7.",
+   "Rewrite slide 2 so the headline, the range and the bars are the same numbers, and so the headline cites the market gap only once the gates clear: if the answer is not signed off, the headline says the model is indicative and the range is provisional. Two values for the exit multiple and a range that appears nowhere on the page are the first things a client will catch.",
+   "Give the deck a spine: slide 1 states the thesis and the question the deck answers, slide 3's title becomes the insight (Cakes plus Bakery as the swing driver, with the value-per-share impact), and a closing page states the recommendation, the primary method and the next steps, with the open gates as those next steps.",
+   "Show the work the rubric requires in the deck: the WACC build with the credit spread added, terminal value by both methods with the Gordon-implied versus exit multiple reconciliation, the bridge from EV to EGP per share, the WACC x growth and WACC x exit sensitivities, and a football field with trading comps, precedents, the 52-week range and the broker target range (M38)."
+  ],
+  "research_requests": []
+ }
+}

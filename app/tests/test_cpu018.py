@@ -248,10 +248,11 @@ def test_cpu06_pdf_preview_opens_the_pdf_once_per_new_page(home, tmp_path, monke
     opened[0] = 0
     for i in range(8):                                 # the page strip asks for every page
         assert P.page_png(str(root), "r.pdf", i, 300).startswith(b"\x89PNG")
-    assert opened[0] == 8, f"{opened[0]} PDF opens to draw 8 pages"
+    assert opened[0] <= 1, f"{opened[0]} PDF opens to draw 8 pages"     # one shared document, kept open between pages
+    drawn = opened[0]
     for i in range(8):                                 # shown again: every page is in the PNG cache
         P.page_png(str(root), "r.pdf", i, 300)
-    assert opened[0] == 8, f"{opened[0] - 8} PDF opens to show 8 cached pages"
+    assert opened[0] == drawn, f"{opened[0] - drawn} PDF opens to show 8 cached pages"
     with pytest.raises(ValueError):
         P.page_png(str(root), "r.pdf", 8, 300)
 

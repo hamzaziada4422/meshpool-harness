@@ -1,0 +1,325 @@
+[
+ {
+  "node": "0",
+  "section": "",
+  "section_no": "",
+  "section_icon": "",
+  "title": "Water moves, it does not vanish: the risk is timing and depletion of the slow store",
+  "archetype": "cover",
+  "visual": "cover",
+  "intent": "argument",
+  "evidence": [
+   "F1",
+   "F2"
+  ],
+  "needs": "Cover with the answer in the title. Subtitle: 'The water cycle explained: why floods, droughts and scarcity are about access and timing'. Date: December 2026.",
+  "dashes": [
+   "Deck format: read-ahead explainer, 5 slides, navy theme (F1)",
+   "Cover dated December 2026 (F2)"
+  ],
+  "insight": "The cycle never stops, so floods, droughts and scarcity are problems of access and timing.",
+  "implication": "The reader can use one simple mental model for every water headline.",
+  "why_it_matters": "A general reader worried about whether water will be there gets the answer before the evidence.",
+  "exhibit": {
+   "kind": "text",
+   "library_kind": "",
+   "chart_kind": "",
+   "why": "A cover carries the answer and no exhibit."
+  },
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "0.1",
+  "section": "Answer first: three claims carry the thought",
+  "section_no": "0",
+  "section_icon": "compass",
+  "title": "Water is not lost, but little is within reach and people and warming are changing its timing",
+  "archetype": "executive_summary",
+  "visual": "executive summary with three points and three big numbers",
+  "intent": "headline_numbers",
+  "evidence": [
+   "F6",
+   "F7",
+   "F8",
+   "F9",
+   "F11",
+   "F12",
+   "F13",
+   "F18",
+   "F20"
+  ],
+  "needs": "Exec summary. Governing thought as the title. Three points, one per section, in section order. Metrics panel: 0.03% surface freshwater share of all water (2.5% x 1.2%, F6, F7); 16 days atmospheric renewal (F9); 1,400+ years groundwater renewal in low-development areas (F11). No decision line, because the brief asks for an explainer only.",
+  "dashes": [
+   "Point 1, scarcity is access: oceans hold 96.5% and freshwater 2.5% of Earth's water; of freshwater, only 1.2% is surface and other freshwater, about 0.03% of the total (F6, F7)",
+   "Point 2, clocks differ: the atmosphere is renewed every 16 days, groundwater in low-development areas can take over 1,400 years (F9, F11)",
+   "Point 3, timing is shifting: dams and sealed cities change river and recharge speed, irrigation supports about 40% of global irrigation from groundwater, and warmer air brings longer gaps and heavier rain (F20, F18, F12, F13)"
+  ],
+  "insight": "Scarcity, floods and droughts all come from where water sits, how fast it refills and how people and warming shift its timing.",
+  "implication": "Judge any water story by the refill pace of the store involved, not by how much water the planet holds.",
+  "why_it_matters": "It gives the reader the whole argument on one page.",
+  "exhibit": {
+   "kind": "kpi",
+   "library_kind": "",
+   "chart_kind": "",
+   "why": "Three sizing numbers beside three numbered conclusions give the answer in one glance."
+  },
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "1.1",
+  "section": "Earth has plenty of water, but only 0.03% is surface freshwater",
+  "section_no": "1",
+  "section_icon": "droplet",
+  "title": "Only about 0.03% of Earth's water is surface freshwater, so scarcity means access, not absence",
+  "archetype": "grid",
+  "visual": "one big chart across the page",
+  "intent": "part_whole",
+  "evidence": [
+   "F6",
+   "F7",
+   "F8"
+  ],
+  "needs": "Layout 'thirds'. Doughnut 1, all of Earth's water: oceans 96.5%, freshwater 2.5%, other saline water 0.9%. Doughnut 2, all freshwater: glaciers and ice caps 68.7%, groundwater 30.1%, surface and other freshwater 1.2%. Third panel: big number 0.03% with its arithmetic (2.5% x 1.2% = 0.03%; 0.03% of 1.39 billion km3 is about 0.42 million km3) and the so-what. Highlight the small slice on both doughnuts. Footnote: the 1.2% slice is 'surface and other freshwater' as NOAA labels it, so 0.03% is an upper bound for rivers and lakes alone; the percentages sum to 99.9% because of rounding.",
+  "dashes": [
+   "Oceans hold 96.5% of all water, freshwater 2.5% and other saline water 0.9% (F6)",
+   "Of all freshwater, 68.7% is in glaciers and ice caps and 30.1% is groundwater, leaving 1.2% as surface and other freshwater (F7)",
+   "Derived: 2.5% x 1.2% = 0.03% of a total of about 1.39 billion km3, or roughly 0.42 million km3 (F6, F7, F8)"
+  ],
+  "insight": "Most of the planet's water is salty or frozen or underground, and the slice people can see and reach is a fraction of one percent.",
+  "implication": "When a region is 'short of water', the missing piece is usable water in the right place, not water on Earth.",
+  "why_it_matters": "It reframes scarcity for a reader who fears the planet is running out of water.",
+  "exhibit": {
+   "kind": "chart",
+   "library_kind": "",
+   "chart_kind": "doughnut",
+   "why": "Parts of two wholes, with the tiny slice highlighted and its arithmetic shown."
+  },
+  "_viz": {
+   "intent": "part_whole",
+   "intent_from": "storyline",
+   "form": "chart_full",
+   "pattern": "chart:full-width",
+   "kind": "bar",
+   "annotations": [
+    "highlight"
+   ],
+   "layout": null,
+   "label": "one big chart across the page",
+   "confidence": 0.4,
+   "why": [
+    "part_whole fits a bar (0.60), shown as one big chart across the page (the storyline's own choice)",
+    "hero page opens the section"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "bar_takeaway",
+     "why": "part_whole fits a bar (0.60), shown as chart with its takeaway beside it"
+    },
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "part_whole fits a bar (0.60), shown as chart with 2-3 big figures (the storyline's own choice)"
+    }
+   ]
+  },
+  "chart_kind": "bar",
+  "grid": {
+   "layout": "full",
+   "parts": [
+    "chart"
+   ]
+  }
+ },
+ {
+  "node": "2.1",
+  "section": "Each store refills on its own clock, and land decides where rain goes",
+  "section_no": "2",
+  "section_icon": "clock",
+  "title": "Rivers refill in days, groundwater in 1,400+ years: refill pace decides what use is sustainable",
+  "archetype": "grid",
+  "visual": "process steps",
+  "intent": "process",
+  "evidence": [
+   "F3",
+   "F4",
+   "F5",
+   "F9",
+   "F10",
+   "F11",
+   "F15",
+   "F16",
+   "F17"
+  ],
+  "needs": "Layout 'main_side'. Main: cycle diagram of five equal boxes joined by arrowheads. 1 Evaporation: sun-driven state change that lifts water from one pool to another (F3). 2 Atmosphere: vapor condenses into dew, fog or clouds; renewed every 16 days (F17, F9). 3 Land surface: rain is caught by leaves and puddles (interception), soaks in, runs off or is stored in soil, lakes and ice (F15, F16, F4, F5). 4 Rivers: residence time a few days, quick to respond to rain (F10). 5 Groundwater: renewal can exceed 1,400 years in low-development areas (F11). Colour fast stores (atmosphere, rivers) one way and the slow store another, with a legend. Side panel, label_rows: 'Fast stores behave like income' (spent and earned again by the next rains); 'Slow stores behave like savings' (a drawdown is a one-way spend on a human timescale); 'The test' (compare pace of use with pace of refill). Footnotes: 1,400 years applies to areas of low development; river residence time 'typically a few days' comes from a secondary source (evs.institute, Dec 2025). [GAP: primary hydrology source (USGS) for river residence time, and an atmospheric figure from a primary source, before circulation.] The slide gives no figure for the share of rain that runs off or soaks in, so none is shown.",
+  "dashes": [
+   "Atmospheric water is renewed every 16 days, and condensation turns vapor into dew, fog or clouds (F9, F17)",
+   "Residence times in rivers are typically a few days, so rivers respond fast to rainfall and seasons (F10)",
+   "Groundwater renewal can exceed 1,400 years in areas of low development, so withdrawals are not replaced on a human timescale (F11)",
+   "On land, rain is intercepted by leaves and puddles, soaks into soil and groundwater, is stored in lakes, ice and soil, or runs off (F15, F4, F5)"
+  ],
+  "insight": "Store size does not set sustainability; refill time does, and it differs by orders of magnitude from days to centuries.",
+  "implication": "The same withdrawal is routine from a river and close to permanent from groundwater, which makes groundwater the store to watch.",
+  "why_it_matters": "It gives the reader one test to apply to any water claim.",
+  "exhibit": {
+   "kind": "cycle",
+   "library_kind": "cycle",
+   "chart_kind": "",
+   "why": "The cycle is a loop and the message is the different clock on each pool."
+  },
+  "_viz": {
+   "intent": "process",
+   "intent_from": "storyline",
+   "form": "process",
+   "pattern": "process:steps",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "process steps",
+   "confidence": 0.7,
+   "why": [
+    "process fits process steps (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "roadmap",
+     "kind": null,
+     "annotations": [],
+     "label": "Roadmap",
+     "visual": "roadmap",
+     "pattern": "timeline:roadmap",
+     "arch": "grid",
+     "why": "process fits roadmap (0.35) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:process_flow",
+     "kind": null,
+     "annotations": [],
+     "label": "Process flow",
+     "visual": "layout:process_flow",
+     "pattern": "layout:process_flow",
+     "arch": "layout",
+     "why": "process fits built-in layout (process flow) (0.70)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "full",
+   "parts": [
+    "process"
+   ]
+  }
+ },
+ {
+  "node": "3.1",
+  "section": "People and warming reshape timing, so the risk is depletion and mismatch",
+  "section_no": "3",
+  "section_icon": "thermometer",
+  "title": "Dams, sealed cities, irrigation and warmer air change water's timing and strain the slow store, not the planet's supply",
+  "archetype": "challenge_matrix",
+  "visual": "rows of issues with evidence",
+  "intent": "problem_list",
+  "evidence": [
+   "F12",
+   "F13",
+   "F14",
+   "F18",
+   "F19",
+   "F20"
+  ],
+  "needs": "Columns: ['Force', 'What has changed', 'What it means for the reader']. Row 1, Dams and cities rewire flow: almost 600 Corps dams, nearly 300 Reclamation dams and over 50 TVA dams in the US (F19); dams lengthen river residence time while urban surfaces raise runoff and cut infiltration, so less groundwater is recharged (F20); meaning: the same rain can flood a street or recharge an aquifer depending on the surface. Row 2, Irrigation draws down the slow store: groundwater supports roughly 40% of global irrigation and irrigation is the primary cause of US groundwater storage loss (F18); meaning: less recharge plus more withdrawal hit the one store that refills over centuries. Row 3, Warmer air makes rain lumpier: warmer air drives more evaporation and holds more vapor before it condenses (F12); gaps between rainfalls can lengthen and rain can be more intense (F13); longer gaps can bring drought and wildfire (F14); meaning: drought and flooding can worsen together, and storage in groundwater, reservoirs and soil smooths a lumpier supply. Closing so-what line: the cycle keeps running, the risk is mismatch and depletion, and the first choices are about use and land development. Footnote: F18 comes from a secondary source (Wikipedia, Groundwater depletion); US evidence is not a global rate. [GAP: replace with the USGS groundwater depletion study before circulation.] No scenario figures or recommendations are made, since the brief asks only for an explainer.",
+  "dashes": [
+   "The US alone has almost 600 Corps dams and reservoirs, nearly 300 Reclamation and over 50 TVA, and dams lengthen river residence time (F19, F20)",
+   "Urban development raises surface runoff and reduces infiltration, which reduces groundwater recharge (F20)",
+   "Roughly 40% of global irrigation is supported by groundwater, and irrigation is the primary cause of US groundwater storage loss (F18)",
+   "Warmer air causes more evaporation and holds more vapor, which can mean longer intervals between rainfalls and more intense rain, with drought and wildfire when gaps lengthen (F12, F13, F14)"
+  ],
+  "insight": "Human land and water management and warmer air change how fast water moves and where it ends up, while irrigation draws on the slowest store.",
+  "implication": "The practical risk is drawing groundwater down faster than it refills and facing lumpier rain, both of which depend on human choices about use and development.",
+  "why_it_matters": "It tells the reader why floods and droughts can arrive together, and why groundwater is the exposed store.",
+  "exhibit": {
+   "kind": "table",
+   "library_kind": "",
+   "chart_kind": "",
+   "why": "Three parallel forces, each with its evidence and consequence, read best as icon rows."
+  },
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ]
+  }
+ }
+]

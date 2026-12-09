@@ -6,5 +6,5 @@ caching: {mode: automatic_prefix}
 tool_calling: {style: native, parallel: true, strict_schemas: true}
 edit_format: exact_replace
 sampling: {worker: {temperature: null}, planner: {temperature: null}, verifier: {temperature: null}}   # meshpool: kimi-k3 rejects temperature (400)
-limits: {max_output_tokens: 8192}
+limits: {max_output_tokens: 16384}
 prompt_style: {numbered_method: true}

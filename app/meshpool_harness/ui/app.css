@@ -5,6 +5,7 @@
 /* ---------- base ---------- */
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
+html{background:var(--bg)}
 body{background:var(--bg);color:var(--ink);font:var(--fs-m)/1.5 var(--body);-webkit-font-smoothing:antialiased;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -17,6 +18,8 @@ b,strong,th,h1,h2,h3,h4,h5,h6{font-weight:600}   /* never the 700 a browser give
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 
 /* ---------- shell ---------- */
+.app.booting{opacity:0}
+.app{transition:opacity var(--t-med) var(--ease)}
 .app{display:grid;grid-template-columns:var(--sw,264px) minmax(0,1fr) auto;grid-template-rows:100vh;height:100vh;overflow:hidden;position:relative}
 .app>.side{grid-column:1}.app>.main{grid-column:2}.app>.panel{grid-column:3}
 .app.noside,.app.autoside{--sw:0px}
@@ -148,6 +151,8 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .appr .apdet{margin:0 0 12px;color:var(--ink-2);font-size:var(--fs-xs)}
 .appr .apdet summary{cursor:pointer}
 .appr .apdet pre{margin:8px 0 0}
+.appr .apwhy{margin:8px 0;font-size:13px;color:var(--ink-2)}
+.appr input.apnote{flex:1 0 100%;width:100%;order:9;min-width:0;box-sizing:border-box;text-overflow:ellipsis;}
 .appr input{flex:1;min-width:150px;border:1px solid var(--line-3);border-radius:var(--r-s);padding:4px 12px;background:var(--surface)}
 .appr.done{border-color:var(--line);background:none;padding:8px 12px;display:flex;gap:8px;align-items:baseline;color:var(--ink-2)}
 .appr.done b{font-weight:500;margin:0}
@@ -250,6 +255,8 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .app.planning .composer{border-color:var(--pool)}
 .composer textarea{display:block;width:100%;border:0;background:none;resize:none;outline:none;padding:16px 16px 4px;min-height:52px;max-height:260px;line-height:1.5}
 .composer textarea::placeholder{color:var(--ink-3)}
+.attach-hint{padding:8px 12px;font-size:13px;color:var(--ink-2)}
+.attach-hint .linkbtn{margin-inline-start:8px}
 .attach-row{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px}
 .att-chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--fill);border-radius:var(--r-s);padding:4px;font-size:var(--fs-xs);max-width:220px}
 .att-chip img{width:28px;height:28px;object-fit:cover;border-radius:4px}
@@ -1071,6 +1078,9 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pvwrap .pvcard{padding-right:32px}
 .pvdl{position:absolute;top:4px;right:4px;width:24px;height:24px;color:var(--ink-3)}
 .pvdl:hover,.pvdl:focus-visible{color:var(--ink)}
+.pvshow{position:absolute;top:30px;right:4px;width:24px;height:24px;color:var(--ink-3);opacity:0}
+.pvwrap:hover .pvshow,.pvshow:focus-visible{opacity:1}
+.pvshow:hover{color:var(--ink)}
 .pvalt{position:absolute;bottom:6px;right:4px;padding:0 4px;height:18px;border:1px solid var(--line-2);border-radius:4px;background:var(--bg);color:var(--ink-3);font-size:var(--fs-xs);font-weight:600;letter-spacing:0;cursor:pointer}
 .pvalt:hover,.pvalt:focus-visible{color:var(--ink)}
 .pvcm .pvwhere{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
@@ -1211,3 +1221,20 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
   #topbar .title{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .turnfoot{flex-wrap:wrap;row-gap:4px}
 }
+
+.stopmark{margin-top:8px;font-size:13px;color:var(--ink-2);font-style:italic}
+#rzWrap{display:contents}
+
+/* research trail: Searched the web, a row per search, rows open to their sources */
+.srchtrail{padding:0}.srchd>summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;color:var(--ink-2);padding:4px 0}
+.srchd>summary::-webkit-details-marker{display:none}.srchd>summary .st{font-weight:500;color:var(--ink)}.srchd>summary .sn{color:var(--ink-3);font-size:var(--fs-xs)}
+.srchd>summary>svg:last-child{margin-inline-start:auto;transition:transform var(--t-hover) var(--ease)}.srchd[open]>summary>svg:last-child{transform:rotate(180deg)}
+.srows{list-style:none;margin:4px 0 0 8px;padding:0 0 0 16px;border-inline-start:1px solid var(--line)}
+.srow{padding:2px 0;font-size:var(--fs-s);color:var(--ink-2)}.srow .sh,.srow>details>summary{display:flex;align-items:center;gap:8px;min-height:24px;cursor:default}
+.srow>details>summary{cursor:pointer;list-style:none}.srow>details>summary::-webkit-details-marker{display:none}
+.srow .q{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.srow .c{font-size:var(--fs-xs);color:var(--ink-3);font-variant-numeric:tabular-nums}
+.srow>details>summary>svg{flex:none;width:16px;height:16px;transition:transform var(--t-hover) var(--ease)}.srow>details[open]>summary>svg{transform:rotate(180deg)}
+.slist{list-style:none;margin:4px 0 4px;padding:0}.slist li{display:flex;align-items:center;gap:8px;padding:4px 0}
+.slist .fav{flex:none;width:20px;height:20px;border-radius:var(--r-s);background:var(--fill);color:var(--ink-2);font-size:var(--fs-xs);font-weight:500;display:grid;place-items:center}
+.slist a{display:flex;flex:1;min-width:0;gap:8px;align-items:baseline;text-decoration:none;color:var(--ink)}.slist a:hover .ti{text-decoration:underline}
+.slist .ti{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.slist .dm{flex:none;color:var(--ink-3);font-size:var(--fs-xs)}

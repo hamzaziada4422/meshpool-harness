@@ -19,7 +19,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
-ERRORS = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "Err:", "#ERR")
+ERRORS = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "Err:", "#ERR", "#SPILL!", "#CALC!", "#GETTING_DATA")
 INPUT_TABS = re.compile(r"input|assumption|scenario book|drivers", re.I)
 SKIP_CALC = re.compile(r"^(cover|checks?|alerts|readme|notes?)$", re.I)
 TOP_OUTPUT = re.compile(r"per_share|weighted|^offer|premium$|accret|dilut|eps_acc|tv_share|wacc$|^dcf_ev|deal_ev|"

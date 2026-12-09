@@ -4,7 +4,7 @@ id: "ing_01_thinkcell_template_processes_flow_charts_phas_s022"
 category: "cycle"
 subcategory: "circle, process, processes, segment, cycle, cycles"
 quality: 4
-golden: true
+golden: false
 tier: "business"
 density: "medium"
 framework: ""
@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[cycle]]
 
-Similar: [[4-part-chart-in-a-grid-numbered--s_sunbursts_spiderw_s003]], [[6-part-timeline-milestones-stacked-numbered--ams_funnels_funnels_s003]], [[6-part-agenda-contents-in-a-grid-numbered--_schedules_timetabl_s003]]
+Similar: [[3-part-cycle-loop-stacked-numbered--ing_shapes_diagrams_s039]], [[4-part-chart-in-a-grid-numbered--s_sunbursts_spiderw_s003]], [[6-part-timeline-milestones-stacked-numbered--ams_funnels_funnels_s003]]
 
 Category: [[cycle]]
 

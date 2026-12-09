@@ -1,0 +1,779 @@
+[
+ {
+  "slide": 1,
+  "title": "The water cycle never loses water, but the part people can r",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "The water cycle never loses water, but the part people can r"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "Water cycle explainer, December 2026"
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": "December 2026"
+   }
+  ]
+ },
+ {
+  "slide": 2,
+  "title": "Water keeps cycling, but lakes and rivers hold about 1/150th",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Water keeps cycling, but lakes and rivers hold about 1/150th"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: USGS Water Science School, Where is Earth's Water?; "
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "2"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "over 96%"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": "of all water is ocean\nshare of ALL water"
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "1/150th of 1%"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "of all water is in lakes and rivers\nabout 0.007% of ALL wate"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": "about 9 days"
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "water stays in the air\nresidence time, atmosphere"
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": "6.5x"
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": "freshwater withdrawals\nabout 600 to 3,880 km3 a year, 1900 t"
+   },
+   {
+    "id": 21,
+    "kind": "table",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": "So what: the cycle is not the constraint; where water is hel"
+   }
+  ]
+ },
+ {
+  "slide": 3,
+  "title": "Over 96% of Earth's water is ocean, and lakes and rivers hol",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Over 96% of Earth's water is ocean, and lakes and rivers hol"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: USGS, Where is Earth's Water? and USGS Water Science"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "3"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "Share of ALL water, %"
+   },
+   {
+    "id": 6,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "Share of FRESH water only, %"
+   },
+   {
+    "id": 8,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": "What the numbers say"
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "The two charts use different bases: all water on the left, f"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "Ice holds more than twice the fresh water that groundwater d"
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 19,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": "Lakes and rivers are about 0.007% of all water; 'the planet "
+   },
+   {
+    "id": 21,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 23,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 24,
+    "kind": "text",
+    "text": "Rivers are under 0.5% of surface freshwater (0.46% to 0.49%,"
+   },
+   {
+    "id": 25,
+    "kind": "text",
+    "text": "So what: the ocean total says little about what people can r"
+   }
+  ]
+ },
+ {
+  "slide": 4,
+  "title": "Groundwater supplies about half the world's drinking water, ",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Groundwater supplies about half the world's drinking water, "
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: Wikipedia, Groundwater (shares, withdrawals; 1900 is"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "4"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "about 50%"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": "of drinking water\nfrom groundwater"
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "40%"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "of irrigation water\nfrom groundwater"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": "a third"
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "of industrial water\nfrom groundwater"
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": "2.5 billion"
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": "people rely solely on it\nbasic daily needs"
+   },
+   {
+    "id": 21,
+    "kind": "text",
+    "text": "Global freshwater withdrawals, km3 a year (all sources)"
+   },
+   {
+    "id": 22,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 23,
+    "kind": "text",
+    "text": "What it means"
+   },
+   {
+    "id": 24,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 25,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 26,
+    "kind": "text",
+    "text": "Withdrawals rose 6.5x overall; the series is all freshwater,"
+   },
+   {
+    "id": 27,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 28,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 29,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 30,
+    "kind": "text",
+    "text": "Groundwater is 25-30% of freshwater available to humans, so "
+   },
+   {
+    "id": 31,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 32,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 33,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 34,
+    "kind": "text",
+    "text": "It is pumped at unsustainable rates for city, industry and f"
+   },
+   {
+    "id": 35,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 36,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 37,
+    "kind": "text",
+    "text": "4"
+   },
+   {
+    "id": 38,
+    "kind": "text",
+    "text": "The 2.5 billion who have no other source are the most expose"
+   },
+   {
+    "id": 39,
+    "kind": "text",
+    "text": "So what: treat groundwater as a balance that can be overdraw"
+   }
+  ]
+ },
+ {
+  "slide": 5,
+  "title": "Eight movements keep one loop turning, and water spends only",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Eight movements keep one loop turning, and water spends only"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: Wikipedia, Water cycle, Precipitation, List of river"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "5"
+   },
+   {
+    "id": 5,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 8,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 9,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 12,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": "1  Evaporation\nwater to vapour"
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": "2  Transpiration\nplants to air"
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": "3  Condensation\nvapour to cloud"
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "4  Precipitation\nrain and snow"
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": "5  Surface runoff\nover land to sea"
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": "6  Infiltration\ninto the ground"
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": "7  Subsurface flow\nunderground"
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": "8  Sublimation\nice to vapour"
+   },
+   {
+    "id": 21,
+    "kind": "text",
+    "text": "Ocean, air, land"
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": "Annual precipitation, thousand km3"
+   },
+   {
+    "id": 23,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 24,
+    "kind": "text",
+    "text": "Ocean gets 79% of the 505,000 km3, land 21% (derived)\nEvapor"
+   },
+   {
+    "id": 25,
+    "kind": "text",
+    "text": "So what: the air is a conveyor, not a store; the loop order "
+   }
+  ]
+ },
+ {
+  "slide": 6,
+  "title": "Dams, land change and pumping already alter local water flow",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Dams, land change and pumping already alter local water flow"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: Wikipedia, Water cycle; Wikipedia, Water scarcity (0"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "6"
+   },
+   {
+    "id": 5,
+    "kind": "table",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": "No source gives how much scarcity land change causes, so non"
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "To size it: change in flow timing and draw rate per basin, m"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": "People facing severe scarcity, billions"
+   },
+   {
+    "id": 14,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": "So what: land, dam and pumping choices are water choices; th"
+   }
+  ]
+ },
+ {
+  "slide": 7,
+  "title": "Scarcity is about where water is held: 4 billion people face",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Scarcity is about where water is held: 4 billion people face"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: Wikipedia, Water scarcity; USGS, Where is Earth's Wa"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "7"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "4 billion"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": "face scarcity 1+ months a year\nWikipedia, Water scarcity"
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "1/150th of 1%"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "of all water in lakes, rivers\nUSGS"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": "9 days"
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "in the air\nfast cycle"
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": "half"
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": "of drinking water is groundwater\npumped unsustainably"
+   },
+   {
+    "id": 21,
+    "kind": "table",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": "So what: manage groundwater within refill and treat land, da"
+   }
+  ]
+ }
+]

@@ -1,0 +1,7 @@
+[
+ "Every item in the closing list must be argued on an earlier page, and no page may tell the board the opposite: wrong -> a mid-deck page says 'audit stages X and Y, not Z' while the close lists Z as a top exposure with no page behind it; right -> each closing exposure has a proving page, and the audit scope matches the exposure list.",
+ "Use one name for each concept in every title, table and page: wrong -> the same exposure is 'processing-stage risk' in the title, 'refining concentration' in the table and 'traceability rules' on a later page; right -> one defined term, used identically everywhere.",
+ "Explain every colour or shading used to encode meaning, and fill the page: wrong -> chevrons alternate two colours with no legend, cards repeat the chevron text, and a blank band sits between them; right -> a one-line legend, cards that add a new fact, and no dead space.",
+ "If a page rejects a benchmark, supply the replacement and size the decision on it: wrong -> 'the $X gap is not the hedge cost' with no alternative quote and no hedge share; right -> 'non-China quote $Y vs $Z; hedge X% of volume', and the rejected figure is removed from every earlier page.",
+ "Size and date every policy or regulatory risk the page asserts: wrong -> 'export quotas remove supply' with a generic 'effect on buyer' column; right -> 'quota of X units from [date] removes Y% of world supply, a price effect of Z%'."
+]

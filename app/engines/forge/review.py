@@ -119,7 +119,6 @@ def _png_bytes(img) -> bytes:
 def render_pngs(pptx_path: str, out_dir: str | None = None, width_px: int = 1500, pages=None,
                 pdf_path: str | None = None) -> list[tuple[int, Path]]:
     """[(slide number, png path)] for the chosen slides. Reuses an existing PDF when given."""
-    import pypdfium2 as pdfium
     from .common import soffice_convert
     from meshpool_harness import tempdirs                # the default folder is removed again (tempdirs.py)
     out = Path(out_dir or tempdirs.short_lived("review_"))
@@ -127,7 +126,7 @@ def render_pngs(pptx_path: str, out_dir: str | None = None, width_px: int = 1500
     pdf = Path(pdf_path) if pdf_path else soffice_convert(pptx_path, "pdf", str(out))
     from meshpool_harness import pdfium_lock as PL
     with PL.LOCK:                                   # PDFium is not thread-safe: the app-wide lock
-        doc = pdfium.PdfDocument(str(pdf))
+        doc = PL.checkout(pdf)
         try:
             res = []
             for i in _page_list(pages, len(doc)):
@@ -141,7 +140,7 @@ def render_pngs(pptx_path: str, out_dir: str | None = None, width_px: int = 1500
                 res.append((i + 1, p))
             return res
         finally:
-            doc.close()
+            PL.checkin(doc)
 
 
 def image_part(png: Path | bytes) -> dict:
@@ -604,7 +603,7 @@ BAR_SYSTEM = (
     "their words or numbers). Judge the slide against them for: a body that fills the page edge to edge, content in "
     "framed panels with header bands, figures in tiles rather than floating, a real exhibit (annotated chart, matrix, "
     "process band) instead of bullets under icons, every exhibit paired with its argument (a chart alone with no "
-    "so-what beside it rarely meets the bar), each figure said at most twice, nothing cut off or overlapping, and "
+    "so-what beside it rarely meets the bar), each figure said at most twice, nothing cut off or overlapping, text on any filled shape readable (4.5:1 contrast against its fill: white on dark, dark on light), and "
     "evidence on the page. A slide that only shows two numbers on an empty page is useless. Name the one biggest gap in plain banker words, one sentence, concrete (name the element "
     "and what it should be). Never invent figures. Return ONLY JSON: {\"score\": <1-10, 7 or more means it meets "
     "the bar>, \"gap\": \"<one sentence, empty when it meets the bar>\"}")

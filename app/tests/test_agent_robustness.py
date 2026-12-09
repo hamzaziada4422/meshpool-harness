@@ -191,6 +191,15 @@ def test_output_limit_cut_offs(tmp_path):
     assert not (tmp_path / "big.py").exists()
 
 
+def test_a_reply_still_cut_after_three_continuations_says_so(tmp_path):
+    a = Agent(str(tmp_path), mode="auto")
+    _script(a, [{"role": "assistant", "content": f"part{i} "} for i in range(4)], finish=["length"] * 4)
+    out = a.send("go")
+    assert out.startswith("part0 part1 part2 part3")
+    assert "cut off at the model's output limit" in out
+    assert "cut off at the model's output limit" in a.messages[-1]["content"]
+
+
 def test_typed_brief_answer_reaches_the_engine(tmp_path):
     a = Agent(str(tmp_path), mode="ask", profile="work")
     a.ask = lambda qid, qs: "for my team, 6 slides, forest look, dense pre-read"

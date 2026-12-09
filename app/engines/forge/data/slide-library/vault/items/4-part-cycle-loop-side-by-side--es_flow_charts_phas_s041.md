@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[cycle]]
 
-Similar: [[4-part-text-blocks-stacked--troductions_contact_s010]], [[9-part-text-blocks-stacked--elements_tables_tab_s003]], [[4-part-text-blocks-side-by-side--xt_boxes_text_boxes_s003]]
+Similar: [[5-part-cycle-loop-side-by-side--ing_shapes_diagrams_s017]], [[4-part-text-blocks-stacked--troductions_contact_s010]], [[9-part-text-blocks-stacked--elements_tables_tab_s003]]
 
 Category: [[cycle]]
 

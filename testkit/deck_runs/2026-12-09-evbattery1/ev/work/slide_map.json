@@ -1,0 +1,669 @@
+[
+ {
+  "slide": 1,
+  "title": "EV battery supply chain: China holds about 80% of cells, and",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "EV battery supply chain: China holds about 80% of cells, and"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "Board briefing, December 2026"
+   }
+  ]
+ },
+ {
+  "slide": 2,
+  "title": "The battery chain is concentrated downstream and steered by ",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "The battery chain is concentrated downstream and steered by "
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: Lithium-ion battery (Wikipedia, citing 2021 data); B"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "2"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "1 Mining"
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": "Lithium extraction 2021: Australia 53%, Chile 24%, China 10%"
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "2 Materials"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": "China: about 85% of cathode, over 90% of anode material"
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": "3 Cells"
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": "China: about 80% of capacity; CATL 37.9%, BYD 17.2% of EV ba"
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "4 Packs"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "2026 average $117/kWh, up 5%; Europe $130/kWh, down 4%"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": "80%"
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "China share of cell capacity\napproximate"
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": "56%"
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": "China share of lithium production\n2021"
+   },
+   {
+    "id": 21,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 23,
+    "kind": "text",
+    "text": "$117/kWh"
+   },
+   {
+    "id": 24,
+    "kind": "text",
+    "text": "Average pack price, up 5%\nBNEF, 1 Dec 2026"
+   },
+   {
+    "id": 25,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 26,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 27,
+    "kind": "text",
+    "text": "5"
+   },
+   {
+    "id": 28,
+    "kind": "text",
+    "text": "Exposures to map now\npage 7"
+   },
+   {
+    "id": 29,
+    "kind": "text",
+    "text": "So what: the chain is cheap but concentrated, and risk sits "
+   }
+  ]
+ },
+ {
+  "slide": 3,
+  "title": "Ore looks diversified, but China holds 56% of lithium produc",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Ore looks diversified, but China holds 56% of lithium produc"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: Lithium-ion battery (Wikipedia, citing 2021 data). C"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "3"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "China's share by stage, % (lithium measures are 2021; the re"
+   },
+   {
+    "id": 6,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "What the numbers say"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 9,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": "Mining is spread: Australia 53%, Chile 24%, China 10% make 8"
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 13,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": "Processing is not: China 56%, Chile 32%, Argentina 11% of 20"
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 17,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": "China also leads refining of graphite, manganese and cobalt;"
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 21,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": "The bars mix bases and cells sit below cathode and anode, so"
+   },
+   {
+    "id": 23,
+    "kind": "text",
+    "text": "So what: ore sourced outside China still passes through Chin"
+   }
+  ]
+ },
+ {
+  "slide": 4,
+  "title": "Quotas and export bans, not mine restarts, are becoming the ",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Quotas and export bans, not mine restarts, are becoming the "
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: Crux Investor, Indonesia rejects a broad nickel quot"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "4"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "Policy levers on battery metals and their effect on supply a"
+   },
+   {
+    "id": 6,
+    "kind": "table",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "Plan on scenarios"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": "Quota held: stronger nickel, tight lithium into 2027, so inp"
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 13,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": "Quota loosened or restarts on time: prices ease, policy risk"
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 17,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": "Producers use quotas, licences and processing mandates to ca"
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 21,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": "Favour projects in predictable jurisdictions"
+   },
+   {
+    "id": 23,
+    "kind": "text",
+    "text": "So what: replace extrapolated price and supply assumptions w"
+   }
+  ]
+ },
+ {
+  "slide": 5,
+  "title": "Traceability rules from 2026 make where minerals are mined a",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Traceability rules from 2026 make where minerals are mined a"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: Crux Investor (EU Battery Regulation); PMC11315894 ("
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "5"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "Mineral by rule and constraint (as stated in the sources)"
+   },
+   {
+    "id": 6,
+    "kind": "table",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "What the rules require"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 9,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": "EU: traceability and carbon disclosure for cobalt, lithium, "
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 13,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": "US Treasury: document every procurement chain for critical m"
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 17,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": "Traced Qualifying Value Test: does mining and processing val"
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 21,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": "One reading: minerals must be mined in eligible countries, w"
+   },
+   {
+    "id": 23,
+    "kind": "text",
+    "text": "So what: the hardest minerals to replace are hardest to cert"
+   }
+  ]
+ },
+ {
+  "slide": 6,
+  "title": "LFP supports 989 million EVs on constrained minerals, 2.5 ti",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "LFP supports 989 million EVs on constrained minerals, 2.5 ti"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: PMC11315894 (mineral bottleneck study); PNNL ESGC co"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "6"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "EVs supported under constrained mineral supply, millions, by"
+   },
+   {
+    "id": 6,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "Why chemistry is a hedge, not a fix"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 9,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": "LFP needs more passive material per Wh because of lower Ah a"
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": "Sodium-ion is commercial in 2026 at a premium to LFP: $80/kW"
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 17,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": "All-solid-state mass production has moved to 2027 and beyond"
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 21,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": "Cell-to-pack lifts pack density from 140-150 to 200 Wh/kg (C"
+   },
+   {
+    "id": 23,
+    "kind": "text",
+    "text": "So what: pilot LFP and sodium-ion as hedges; do not stake as"
+   }
+  ]
+ },
+ {
+  "slide": 7,
+  "title": "Five exposures matter to a buyer: processing stage, policy s",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Five exposures matter to a buyer: processing stage, policy s"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: Wikipedia (concentration); Crux Investor (policy); P"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "7"
+   },
+   {
+    "id": 5,
+    "kind": "table",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": "So what: size any hedge from non-China quotes, not the $24/k"
+   }
+  ]
+ }
+]

@@ -1,0 +1,187 @@
+{
+ "analysis": {
+  "question": "Where is the global EV battery supply chain concentrated, and what should leadership do about the risk that concentration now carries?",
+  "audience": "Leadership or board of a company that buys, builds or depends on EV batteries (the company and its position in the chain are not named in the brief).",
+  "governing_thought": "China held about 80% of cell capacity (F4) and over 90% of graphite processing (F19), and its November 2025 licensing means a signed off-take may not secure supply (F7), so leadership should manage licence exposure, not only contracts.",
+  "arguments": [
+   {
+    "claim": "Concentration sits downstream of the mine: China's mined-lithium share is small, but its share of processing and cell making is large.",
+    "evidence": [
+     "F3",
+     "F13",
+     "F19",
+     "F4",
+     "F25"
+    ],
+    "reasoning": "The years differ and are not a time series. Lithium extraction in 2021: Australia 53%, Chile 24%, China 10% (F3). China's mined lithium in 2023: about 18% (F13). On the downstream side, China processes over 90% of graphite (F19, undated), holds about 80% of cell capacity (F4, undated) and nearly 85% of cell capacity by value in 2023 (F25). The figures are not like-for-like, so this shows a pattern, not a measured progression from mine to cell.",
+    "implication": "Mine-level diversification or mine off-take does not by itself reduce exposure; map exposure at the processing and component stages."
+   },
+   {
+    "claim": "China's lead is deepest in the components every cell needs: anode, electrolyte, separator and cathode.",
+    "evidence": [
+     "F23",
+     "F4",
+     "F16",
+     "F14"
+    ],
+    "reasoning": "In 2022 China produced 85% of anodes, 82% of electrolytes, 74% of separators and 70% of cathodes (F23). It also owns 80% of Congo-Kinshasa cobalt production (F16) and has investments in Argentine lithium projects (F14). The cobalt ownership figure is undated.",
+    "implication": "A non-Chinese cell plant can still depend on Chinese components, so localisation plans need a materials plan, not only a cell plan."
+   },
+   {
+    "claim": "Cell capacity is far more concentrated in China than anywhere else, so alternatives take years to build.",
+    "evidence": [
+     "F5",
+     "F10",
+     "F12",
+     "F24"
+    ],
+    "reasoning": "At end-2025 China controlled more than 80% of global nameplate capacity (F5), while the EU and US each held between 6% and 7% (F5, quoted as written). China also accounted for 74% of battery pack and component exports in 2023 (F24) and 58% of interregional trade in battery materials, packs and components in 2023 (F12). LFP, now above 55% of the global market (F10), is the chemistry in which that scale sits. The link between LFP and Chinese scale is an inference.",
+    "implication": "Plan for dependence over the medium term; do not assume substitute capacity within one contract cycle. The facts give no build timeline, so that needs research."
+   },
+   {
+    "claim": "The risk is now legal as well as physical: licensing covers cathode, precursors, graphite anodes and equipment, and its current status is unresolved.",
+    "evidence": [
+     "F6",
+     "F7",
+     "F99",
+     "F100",
+     "F8",
+     "F101"
+    ],
+    "reasoning": "China's November 2025 controls require licences for high-density cathode, precursors, graphite anodes and battery manufacturing equipment (F6), and for cells of 300 Wh/kg or more (F99). Non-Chinese gigafactories need dual-use licences to secure materials, so the source says a signed off-take no longer guarantees security (F7). Graphite curbs began in 2023 (F8). Some measures were temporarily suspended and revised controls were expected to hold through at least November 2026 (F100, a September 2026 source). The facts do not say whether they have been renewed, lapsed or widened as of December 2026, so that status is unverified.",
+    "implication": "Treat contracts as necessary but not sufficient: add licence monitoring, buffers and qualified second sources, and confirm the current regime before the board relies on it."
+   },
+   {
+    "claim": "Rising demand raises the cost of any disruption, and graphite shows how weak buyers' position can be.",
+    "evidence": [
+     "F90",
+     "F91",
+     "F177",
+     "F178",
+     "F58",
+     "F127"
+    ],
+    "reasoning": "Passenger EV sales reach 23.3 million in 2026, up 11% (F90), with China the bulk of sales (F91). US utility battery storage grew about 70% a year over three years to nearly 52 GW (F177, F178), which is non-EV demand. F58 (a 2017 source) says China, as dominant exporter, can set world graphite prices. Battery use is 10-15% of graphite output (F127), so battery buyers are a minority of graphite demand; that is our inference.",
+    "implication": "Growth increases the stakes of disruption; do not expect scale alone to give buyers leverage over graphite."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Concentration at the processing and cell stages, shown across different years.",
+     "evidence": [
+      "F19",
+      "F25",
+      "F23"
+     ]
+    },
+    {
+     "point": "Demand growth from EVs and grid storage.",
+     "evidence": [
+      "F90",
+      "F178"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "China more than 80% of nameplate capacity at end-2025 vs EU and US each 6% to 7%.",
+     "evidence": [
+      "F5"
+     ]
+    },
+    {
+     "point": "Lithium mining China 10% (2021) and 18% (2023) vs Australia 53% (2021); years differ.",
+     "evidence": [
+      "F3",
+      "F13"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "Chinese investment in upstream assets plus processing dominance, not resource endowment alone.",
+     "evidence": [
+      "F14",
+      "F16",
+      "F19"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "Licence refusal or delay, or controls renewed or widened after the November 2026 horizon; status unverified.",
+     "evidence": [
+      "F7",
+      "F100"
+     ]
+    },
+    {
+     "point": "Graphite supply tightening, as exports are already restricted.",
+     "evidence": [
+      "F8",
+      "F15"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Controls ease: dependence unchanged. Controls hold: licence lead times and cost for non-Chinese buyers. Controls widen: delays and supply gaps outside China. The facts give no probabilities or cost effects."
+    }
+   ],
+   "surprises": [
+    {
+     "point": "China's mined lithium share is small, yet it dominates the downstream chain.",
+     "evidence": [
+      "F3",
+      "F13",
+      "F19"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "Mitigation may be overrated: some controls were suspended (F100), China also imports minerals (F12, F20), and LFP-heavy chemistry (F10) may cut nickel and cobalt exposure.",
+   "answer": "The suspension was described as temporary and its current status is unknown. China's imports are mostly raw minerals (F20), while LFP does not reduce reliance on Chinese cell capacity (F5). Sodium-ion and recycling effects are not quantified (F11). The recommendation therefore stands, as risk management rather than a forecast."
+  },
+  "recommendation": {
+   "action": "Treat China export licensing as a core supply risk: audit exposure by chain stage, build buffers and second sources, and stress-test plans for licence-driven disruption.",
+   "conditions": "Applies if the company buys or makes cells, materials or equipment tied to China; its position in the chain is not in the facts and must be confirmed. Current prices, cell-maker market shares (CATL, BYD, LG Energy Solution, Panasonic and others) and chemistry trends could not be sourced, so the companies slide shows only what the facts support.",
+   "next_steps": [
+    "Confirm the current status of the controls as of December 2026.",
+    "Map suppliers and inputs to the controlled categories (cathode, precursor, graphite anode, equipment, 300 Wh/kg cells).",
+    "Add licence-delay and cost scenarios, including graphite price and volume sensitivity.",
+    "Review off-take contracts for licence-failure clauses and set inventory buffers.",
+    "Qualify non-Chinese graphite and cathode sources, and commission research on 2026 prices and cell-maker shares."
+   ]
+  },
+  "deck_notes": {
+   "fact_check": "F130 exists but is truncated: it says China is more responsible for LIB anode material, 'being responsible for 90 percent of graphite'. It is dropped from the arguments because it is cut off and the unit is unclear. No derived figures are used: '4 TWh' is dropped as a headline, and 'more than ten times' is removed.",
+   "slide_plan": [
+    "1 Cover (December 2026)",
+    "2 Answer: governing thought and decision",
+    "3 Chain stages: raw materials, processing, cells, packs, with China's share at each stage and its year (stage table; companies named only from the facts, e.g. LG Energy Solution, Panasonic in F117, with a note that market shares were not sourced)",
+    "4 Countries: lithium Australia, Chile and China; graphite and cobalt (bars, years labelled)",
+    "5 Capacity gap: China vs EU and US (columns)",
+    "6 Risk: licensing, status unresolved, off-take not a guarantee (options vs scenarios)",
+    "7 Recommendation and next steps (roadmap)"
+   ]
+  }
+ },
+ "log": {
+  "calls": 3,
+  "issues": [],
+  "repaired": false,
+  "consult": {
+   "accept": false,
+   "objections": [
+    "The governing thought is built on a mismatched range: \"roughly 80-85% of cell capacity and 70-90%+ of materials processing\". The 70-90%+ band is not tied to any single fact. F23 gives 70-85% for cathode, anode and similar, and F19 gives 90%+ for graphite. Fix it to figures the facts actually give, and say which year each figure comes from.",
+    "The facts mix years (2021, 2022, 2023, and 2026 sales). Argument 1 treats the lithium shares as one trend: Australia 53% and China 10% are 2021, and China's 18% is 2023. It then claims \"share rises at each step\" by comparing those with cell-capacity figures from other years. That is a loose chain, not evidence of a progression. Use one reference year, or say plainly that the years differ.",
+    "Argument 4 is the pivot of the whole recommendation, yet it rests on an unresolved point. The controls were \"expected to hold through at least November 2026, which is now\". The deck therefore cannot say whether the licensing regime is live, suspended or renewed. The headline claim that \"signed off-take contracts no longer secure supply\" is stronger than F7 and F100 support, given that some measures are suspended. Soften it, or state the current status as of December 2026.",
+    "Citations are shaky. Argument 2 cites F130, and F130 is not in the visible list of fact ids (it is cut off, so it may not exist). Check it. Argument 3 has \"4 TWh nameplate\" and \"more than ten times\" as derived or unsourced figures, and the \"6-7%\" EU and US shares need to match F5 exactly. Argument 5 says China is the source of the graphite price-setting power, but F58 gives only dominance, and \"buyers are a minority customer\" is an inference from F127."
+   ],
+   "change": "Rewrite the governing thought as one sentence using only figures that map one-to-one to named facts, each with its year (for example, China ~80% of cell capacity per F4, graphite processing 90%+ per F19). State the current status of the November 2025 controls as of December 2026, or flag it as unresolved. Then verify F130 and drop or label any derived figures. Add a chain-stage and companies slide so the brief is met."
+  },
+  "revised_after_md": true
+ }
+}

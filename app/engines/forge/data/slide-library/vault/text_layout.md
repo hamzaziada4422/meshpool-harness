@@ -8,6 +8,10 @@ category: "text_layout"
 - [[5-part-text-blocks-stacked--models_frameworks_c_s018]]: the slide has 5 parallel items: text blocks
 - [[4-part-text-blocks-side-by-side--troductions_contact_s001]]: the slide has 4 parallel items: text blocks
 - [[6-part-text-blocks-in-a-grid--elements_sections_c_s003]]: the slide has 6 parallel items: text blocks
+- [[2-part-text-blocks-side-by-side--ing_shapes_diagrams_s006]]: the slide has 2 parallel items: text blocks
+- [[4-part-text-blocks-in-a-grid--shapes_diagrams_s046_c02]]: the slide has 4 parallel items: text blocks
+- [[4-part-text-blocks-stacked-numbered--shapes_diagrams_s111_c04]]: the slide has 4 parallel items: text blocks
+- [[3-part-text-blocks-side-by-side-numbered--ing_shapes_diagrams_s139]]: the slide has 3 parallel items: text blocks
 - [[3-part-text-blocks-stacked-numbered--iagrams_cubes_cubes_s002]]: the slide has 3 parallel items: text blocks
 - [[3-part-text-blocks-stacked-numbered--iagrams_cubes_cubes_s003]]: the slide has 3 parallel items: text blocks
 - [[4-part-text-blocks-side-by-side--s_organizational_ch_s001]]: the slide has 4 parallel items: text blocks
@@ -40,6 +44,24 @@ category: "text_layout"
 - [[3-part-text-blocks-stacked--xt_boxes_text_boxes_s009]]: the slide has 3 parallel items: text blocks
 - [[4-part-text-blocks-in-a-grid-numbered--xt_boxes_text_boxes_s013]]: the slide has 4 parallel items: text blocks
 - [[4-part-text-blocks-in-a-grid-numbered--xt_boxes_text_boxes_s014]]: the slide has 4 parallel items: text blocks
+- [[2-part-text-blocks-side-by-side--shapes_diagrams_s006_c02]]: the slide has 2 parallel items: text blocks
+- [[6-part-text-blocks-side-by-side--ing_shapes_diagrams_s008]]: the slide has 6 parallel items: text blocks
+- [[4-part-text-blocks-in-a-grid-numbered--ing_shapes_diagrams_s010]]: the slide has 4 parallel items: text blocks
+- [[2-part-text-blocks-side-by-side--shapes_diagrams_s044_c03]]: the slide has 2 parallel items: text blocks
+- [[4-part-text-blocks-in-a-grid-numbered--shapes_diagrams_s044_c04]]: the slide has 4 parallel items: text blocks
+- [[5-part-text-blocks-stacked--shapes_diagrams_s074_c03]]: the slide has 5 parallel items: text blocks
+- [[6-part-text-blocks-side-by-side-numbered--ing_shapes_diagrams_s076]]: the slide has 6 parallel items: text blocks
+- [[4-part-text-blocks-in-a-grid--ing_shapes_diagrams_s077]]: the slide has 4 parallel items: text blocks
+- [[4-part-text-blocks-stacked-numbered--shapes_diagrams_s094_c11]]: the slide has 4 parallel items: text blocks
+- [[5-part-text-blocks-side-by-side--shapes_diagrams_s100_c02]]: the slide has 5 parallel items: text blocks
+- [[6-part-text-blocks-side-by-side-numbered--ing_shapes_diagrams_s107]]: the slide has 6 parallel items: text blocks
+- [[4-part-text-blocks-stacked-numbered--ing_shapes_diagrams_s111]]: the slide has 4 parallel items: text blocks
+- [[text-blocks--shapes_diagrams_s115_c10]]: text blocks
+- [[7-part-text-blocks-side-by-side--ing_shapes_diagrams_s124]]: the slide has 7 parallel items: text blocks
+- [[5-part-text-blocks-side-by-side--shapes_diagrams_s126_c03]]: the slide has 5 parallel items: text blocks
+- [[6-part-text-blocks-stacked--ing_shapes_diagrams_s127]]: the slide has 6 parallel items: text blocks
+- [[6-part-text-blocks-stacked--ing_shapes_diagrams_s142]]: the slide has 6 parallel items: text blocks
+- [[5-part-text-blocks-side-by-side--ing_shapes_diagrams_s144]]: the slide has 5 parallel items: text blocks
 - [[5-part-text-blocks-side-by-side--s_organizational_ch_s004]]: the slide has 5 parallel items: text blocks
 - [[8-part-text-blocks-side-by-side--s_organizational_ch_s005]]: the slide has 8 parallel items: text blocks
 - [[4-part-text-blocks-in-a-grid-numbered--models_frameworks_c_s001]]: the slide has 4 parallel items: text blocks
@@ -54,4 +76,19 @@ category: "text_layout"
 - [[10-part-text-blocks-stacked-numbered--ell_charts_mekko_me_s002]]: the slide has 10 parallel items: text blocks
 - [[9-part-text-blocks-stacked--elements_tables_tab_s001]]: the slide has 9 parallel items: text blocks
 - [[9-part-text-blocks-stacked--elements_tables_tab_s003]]: the slide has 9 parallel items: text blocks
+- [[4-part-text-blocks-in-a-grid--shapes_diagrams_s077_c02]]: the slide has 4 parallel items: text blocks
+- [[5-part-text-blocks-side-by-side-numbered--ing_shapes_diagrams_s108]]: the slide has 5 parallel items: text blocks
+- [[5-part-text-blocks-side-by-side-numbered--shapes_diagrams_s108_c02]]: the slide has 5 parallel items: text blocks
+- [[4-part-text-blocks-side-by-side--ing_shapes_diagrams_s112]]: the slide has 4 parallel items: text blocks
+- [[4-part-text-blocks-side-by-side--shapes_diagrams_s112_c02]]: the slide has 4 parallel items: text blocks
+- [[text-blocks--shapes_diagrams_s115_c08]]: text blocks
+- [[text-blocks--shapes_diagrams_s115_c09]]: text blocks
+- [[4-part-text-blocks-in-a-grid--ing_shapes_diagrams_s118]]: the slide has 4 parallel items: text blocks
+- [[4-part-text-blocks-in-a-grid--shapes_diagrams_s118_c02]]: the slide has 4 parallel items: text blocks
+- [[15-part-text-blocks-stacked--ing_shapes_diagrams_s125]]: the slide has 15 parallel items: text blocks
+- [[11-part-text-blocks-stacked--ing_shapes_diagrams_s126]]: the slide has 11 parallel items: text blocks
+- [[4-part-text-blocks-side-by-side--ing_shapes_diagrams_s138]]: the slide has 4 parallel items: text blocks
+- [[text-blocks--ing_shapes_diagrams_s150]]: text blocks
 - [[12-part-text-blocks-stacked--troductions_contact_s007]]: the slide has 12 parallel items: text blocks
+- [[text-blocks--shapes_diagrams_s040_c02]]: text blocks
+- [[text-blocks--shapes_diagrams_s150_c02]]: text blocks

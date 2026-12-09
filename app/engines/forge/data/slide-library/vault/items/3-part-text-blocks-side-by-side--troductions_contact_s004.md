@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[4-part-text-blocks-side-by-side--troductions_contact_s005]], [[2-part-cycle-loop-side-by-side--es_flow_charts_phas_s017]], [[4-part-text-blocks-side-by-side--xt_boxes_text_boxes_s003]]
+Similar: [[4-part-text-blocks-side-by-side--troductions_contact_s005]], [[2-part-cycle-loop-side-by-side--es_flow_charts_phas_s017]], [[3-part-diagram-side-by-side--ing_shapes_diagrams_s132]]
 
 Category: [[text_layout]]
 

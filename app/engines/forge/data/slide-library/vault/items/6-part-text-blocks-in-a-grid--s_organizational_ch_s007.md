@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[4-part-text-blocks-stacked--troductions_contact_s010]], [[4-part-matrix-quadrants-in-a-grid--s_swot_analyses_mat_s010]], [[5-part-chart-stacked--ell_charts_bar_colu_s007]]
+Similar: [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s038]], [[4-part-text-blocks-stacked--troductions_contact_s010]], [[4-part-matrix-quadrants-in-a-grid--s_swot_analyses_mat_s010]]
 
 Category: [[text_layout]]
 

@@ -1,0 +1,50 @@
+{
+ "domain": "Listed-company finance (luxury automotive, Ferrari N.V.) with Italian regulatory and shareholder-governance context (Pirelli, golden power)",
+ "publishers": [
+  {
+   "name": "Ferrari N.V. Corporate / Investor Relations",
+   "domain": "corporate.ferrari.com",
+   "urls": [
+    "https://corporate.ferrari.com/en/investors"
+   ]
+  },
+  {
+   "name": "Pirelli & C. S.p.A. Investor Relations / Governance",
+   "domain": "corporate.pirelli.com",
+   "urls": [
+    "https://corporate.pirelli.com/corporate/en-ww/investors"
+   ]
+  },
+  {
+   "name": "Consob (Italian securities regulator)",
+   "domain": "consob.it",
+   "urls": []
+  },
+  {
+   "name": "U.S. Securities and Exchange Commission (EDGAR, Ferrari Form 20-F)",
+   "domain": "sec.gov",
+   "urls": [
+    "https://www.sec.gov/edgar/search/"
+   ]
+  },
+  {
+   "name": "Presidenza del Consiglio dei Ministri (golden power decrees)",
+   "domain": "governo.it",
+   "urls": []
+  },
+  {
+   "name": "ISTAT (Italian national statistics institute)",
+   "domain": "istat.it",
+   "urls": []
+  }
+ ],
+ "read": [
+  "https://corporate.ferrari.com/en/investors",
+  "https://corporate.pirelli.com/corporate/en-ww/investors",
+  "https://www.sec.gov/edgar/search/",
+  "https://cdn.ferrari.com/cms/network/media/pdf/Ferrari%20NV%20Annual%20Report%202024.pdf",
+  "https://www.ferrari.com/en-EN/corporate/articles/ferrari-releases-its-2025-annual-report-and-files-annual-report-on-form-20-f",
+  "https://investors.ferrarigroup.net/",
+  "https://www.ferrari.com/en-EN/corporate/financial-documents"
+ ]
+}

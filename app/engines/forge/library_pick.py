@@ -55,6 +55,7 @@ KIND_SWITCH = {"text": "TEXT_LAYOUT", "timeline_part": "TIMELINE_PART", "agenda_
 # library items that drew badly with real content (see testkit/forge_pick_kinds.py): never picked. Pruned with
 # testkit/library_winrate.py: an item tried at least 10 times that never won (Dec 2026, docs/deck-engine/library-report.md)
 DENY: set = {
+    "ing_shapes_diagrams_s061", "ing_shapes_diagrams_s052",                                    # a radial ring: step 1 landed on the ring, not on a label
     "ing_01_thinkcell_template_diagrams_funnels_funnels_s003",     # 11 tries: gray template rims, ghost tints, 21 pt
     "ing_01_thinkcell_template_matrices_swot_analyses_mat_s002",   # 20 tries: gray template decoration
 }
@@ -383,7 +384,7 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False) -> dict
     """How these units fill the layout inside box (x, y, w, h inches): {"slots": {k: {"text", "prov"}}, "unused":
     n, "aspect"}, or None when it does not take them (no series of the right length, or a text that would not fit)."""
     st = structure(item_id)
-    if not st or not units or st.get("pictures"):
+    if not st or not units or st.get("pictures"):      # drawing drops a layout's pictures, which would leave a gap: not picked until they are carried across
         return None
     n = len(units)
     fams = []

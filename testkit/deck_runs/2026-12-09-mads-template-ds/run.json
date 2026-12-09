@@ -1,0 +1,34 @@
+{
+ "harness_version": "0.0.29",
+ "files": [
+  "Report1_reconstructed.docx",
+  "hrc_master.pptx"
+ ],
+ "ok": false,
+ "answer": "NOT READY TO SEND: this deck failed checks that must pass (the slide count is not the one asked for). It is saved as deck (DRAFT, failed checks).pptx for you to look at, not as the finished deck; the details are in qa.json. Built deck.pptx: 6 slides, checked after rendering. Checks that did not fully pass: none (885 items; the details are in qa.json next to the deck). Every figure on the slides is from the request or the web sources cited on the slides.",
+ "artifacts": [
+  "~/mh-deckbench-ab/mads2/out/work/deck (DRAFT, failed checks).pptx"
+ ],
+ "mode": null,
+ "reason": null,
+ "keys": [
+  "answer",
+  "artifacts",
+  "evidence",
+  "ok",
+  "quality",
+  "reason",
+  "turns"
+ ],
+ "seconds": 100,
+ "spend_usd": 0.0098,
+ "calls": 13,
+ "cost_reported_usd": 0.0098,
+ "tokens": {
+  "in": 29323,
+  "cached": 0,
+  "cache_write": 0,
+  "out": 1707,
+  "reasoning": 0
+ }
+}

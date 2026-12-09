@@ -1,0 +1,7 @@
+code deck round 0: 43 findings in 142 s
+code deck round 1: 40 findings in 151 s
+code deck round 2: script failed: 'fresh']], size=14, bold=True)
+                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~
+ValueError: unsupported format character '(' (0x28) at index 23
+
+{"key": "h", "ok": true, "error": null, "seconds": 724, "spend_usd": 2.7137, "calls": 53, "review_rounds": null, "verdict": null, "icons_per_slide": [0, 0, 0, 0, 0, 0, 0], "research": {"companies": [], "questions": 7, "found": 7, "facts": 106, "failures": ["{'what': 'https://www.usgs.gov/water-science-school/science/groundwater-storage', 'why': 'HTTP 404 from https://www.usgs.gov/water-science-school/science/groundwater-storage'}", "{'what': 'https://cse.umn.edu/mgs/water', 'why': 'HTTP 403 from https://cse.umn.edu/mgs/water (the site blocks automated reading; try another source)'}", "{'what': 'https://www.ipcc.ch/report/ar6/wg1/downloads/report/IPCC_AR6_WGI_FGD_Chapter08.pdf', 'why': 'too little text'}", "{'what': 'https://www.sciencebuddies.org/blog/teach-water-cycle-lessons', 'why': 'HTTP 403 from https://www.sciencebuddies.org/blog/teach-water-cycle-lessons (the site blocks automated reading; try an", "{'what': 'https://beyondpenguins.ehe.osu.edu/issue/water-ice-and-snow/common-misconceptions-about-states-and-changes-of-matter-and-the-water-cycle', 'why': 'could not reach beyondpenguins.ehe.osu.edu:"]}}

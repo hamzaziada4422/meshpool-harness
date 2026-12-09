@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[pyramid]]
 
-Similar: [[3-part-pyramid-layers-stacked--s_pyramids_core_ele_s001]], [[2-part-pyramid-layers-stacked--s_pyramids_core_ele_s002]], [[6-part-text-blocks-in-a-grid--s_organizational_ch_s007]]
+Similar: [[2-part-diagram-side-by-side--ing_shapes_diagrams_s078]], [[4-part-process-steps-stacked--ing_shapes_diagrams_s098]], [[3-part-pyramid-layers-stacked--s_pyramids_core_ele_s001]]
 
 Category: [[pyramid_funnel]]
 

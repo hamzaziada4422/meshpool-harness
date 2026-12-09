@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[4-part-text-blocks-in-a-grid--es_flow_charts_phas_s037]], [[6-part-text-blocks-in-a-grid--plate_quotes_quotes_s003]], [[4-part-cycle-loop-in-a-grid--models_frameworks_c_s017]]
+Similar: [[4-part-text-blocks-in-a-grid--shapes_diagrams_s046_c02]], [[4-part-text-blocks-in-a-grid--es_flow_charts_phas_s037]], [[6-part-text-blocks-in-a-grid--plate_quotes_quotes_s003]]
 
 Category: [[text_layout]]
 

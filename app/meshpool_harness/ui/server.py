@@ -147,8 +147,10 @@ def open_url(port: int) -> str:
 
 # What a reload with only the session cookie gets: no token. Its script sends the cookie with PAGE (kept by the full
 # page in this origin's localStorage) to POST /session and goes on to the one-time address it gets back.
-BOOT_PAGE = (b"<!doctype html><meta charset=utf-8><title>meshpool</title><body style=\"font:15px -apple-system,Segoe UI,"
-             b"sans-serif;color:#0B131F\"><p id=m>Opening meshpool...</p><script nonce=\"__NONCE__\">(async () => {"
+BOOT_PAGE = (b"<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><title>meshpool</title>"
+             b"<style>body{margin:0;padding:24px;background:#FBFBFB;color:#171717;font:14px -apple-system,Segoe UI,sans-serif}"
+             b"@media (prefers-color-scheme:dark){body{background:#141415;color:#EDEDED}}</style>"
+             b"<body><p id=m>Opening meshpool...</p><script nonce=\"__NONCE__\">(async () => {"
              b"let page = \"\"; try { page = localStorage.getItem(\"mp_page\") || \"\"; } catch (e) {}"
              b"try { if (page) { const r = await fetch(\"/session\", {method: \"POST\", cache: \"no-store\", "
              b"headers: {\"Content-Type\": \"application/json\"}, body: JSON.stringify({page})});"
@@ -257,7 +259,7 @@ def _pricing_note():
         from meshpool_harness.core import meshpool_info as MI
         return MI.pricing_note()
     except Exception:  # noqa: BLE001 - setup text must never break the settings
-        return "Every model on one key, below provider list prices."
+        return "Every model on one key, at the prices on meshpool.ai/pricing."
 
 
 def _policy_view() -> dict:
@@ -1268,7 +1270,15 @@ class Handler(BaseHTTPRequestHandler):
             # browser's cross-site request carries an Origin that is not this app (the second launch sends none).
             if not self._json_type() or not self._origin_ok():
                 return self._send(403, {"error": "forbidden"})
+            try:
+                body = self._json() or {}
+            except ValueError:
+                body = {}
+            if body.get("background"):         # a script or tool started the app a second time: nobody asked to see it,
+                return self._send(200, {"ok": True, "native": True, "background": True})   # so no raise, no Space switch
             shown = any(fn() for fn in list(ON_SHOW))
+            if not shown and DESKTOP and NATIVE[0]:    # the app's own window exists (maybe closing, or on another Space):
+                return self._send(200, {"ok": True, "native": True})   # a browser copy of the app is never the answer
             if not shown and HTTPD[0] is not None:     # no window of ours: this instance opens one with its own key
                 webbrowser.open(open_url(HTTPD[0].server_address[1]))   # (the second launch never learns the key)
                 shown = True
@@ -1785,6 +1795,9 @@ class Handler(BaseHTTPRequestHandler):
                 if act == "ms365_device":
                     r = CN.ms365_start(restart=bool(b.get("restart")))
                     return self._send(200, dict(r, inapp=_open_web(r["url"])))
+                if act == "terminal_connect":
+                    r = CN.terminal_connect(install=bool(b.get("install")))
+                    return self._send(200, dict(r, connectors=CN.listing()))
                 if act == "ms365_poll":
                     r = CN.ms365_poll()
                     return self._send(200, dict(r, connectors=CN.listing()))
@@ -1967,7 +1980,10 @@ def _watchdog(idle_s: float):
     closing that window already quits, and WKWebView (and WebView2) slow a hidden or minimised window's timers so
     much that its pings stop, which made the app quit by itself."""
     while True:
+        t0 = time.monotonic()
         time.sleep(30)
+        if time.monotonic() - t0 > 90:          # the computer slept (or stalled): the page could not ping meanwhile
+            LAST_PING[0] = time.time()          # so a wake-up is not "20 minutes without a ping" and never quits at once
         if NATIVE[0]:
             LAST_PING[0] = time.time()          # the idle time starts once a browser tab took over
             continue
@@ -2039,7 +2055,7 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
     threading.Thread(target=A.purge_due, daemon=True).start()          # chats deleted before the last close
     if desktop or os.environ.get("MH_LO_REAP") == "1":   # LibreOffice a crashed or killed meshpool left running
         from meshpool_harness import lo_shared as _LS
-        threading.Thread(target=_LS.reap, daemon=True, name="meshpool-lo-reap").start()
+        threading.Thread(target=lambda: (_LS.reap(), _LS.reap_forever()), daemon=True, name="meshpool-lo-reap").start()
     threading.Thread(target=A.scheduler_loop, daemon=True).start()
     try:
         from meshpool_harness.agent import mcp as _M

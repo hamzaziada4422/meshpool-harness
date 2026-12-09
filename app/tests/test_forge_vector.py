@@ -66,7 +66,7 @@ def test_icon_is_one_native_shape_in_a_theme_colour(tmp_path):
                      TC.TEXT_1) is None
 
 
-def test_measure_counts_vector_icons_and_p9_fails_pictures(tmp_path):
+def test_measure_counts_vector_icons_and_p9_allows_pictures(tmp_path):
     from PIL import Image
     from engines.forge.measure_pptx import measure
     from engines.forge.validate_pptx import load_rules, validate
@@ -84,8 +84,8 @@ def test_measure_counts_vector_icons_and_p9_fails_pictures(tmp_path):
     s = m["slides"][0]
     assert len(s["icons"]) == 5 and s["pictures"] == 1
     fails = [f for f in validate(str(out), rules, render=False)["failures"] if f["rule"] == "P9"]
-    assert any(f["check"] == "pictures" for f in fails) and any(f["check"] == "too_many_icons" for f in fails)
-    assert rules["pptx"]["images"]["allow_pictures"] is False
+    assert not any(f["check"] == "pictures" for f in fails) and any(f["check"] == "too_many_icons" for f in fails)
+    assert rules["pptx"]["images"]["allow_pictures"] is True          # pictures are allowed (9 Dec 2026)
 
 
 def test_logos_svg_as_vector_raster_left_out(tmp_path, monkeypatch):

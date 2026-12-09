@@ -4,7 +4,7 @@ id: "ing_01_thinkcell_template_processes_flow_charts_phas_s037"
 category: "text_layout"
 subcategory: "text box, boxes, consequence, consequences, result, results"
 quality: 4
-golden: true
+golden: false
 tier: "business"
 density: "medium"
 framework: ""
@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[6-part-text-blocks-in-a-grid--es_flow_charts_phas_s035]], [[4-part-matrix-quadrants-in-a-grid--s_swot_analyses_mat_s002]], [[6-part-matrix-quadrants-in-a-grid--s_swot_analyses_mat_s004]]
+Similar: [[6-part-text-blocks-in-a-grid--es_flow_charts_phas_s035]], [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s046]], [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s056]]
 
 Category: [[text_layout]]
 

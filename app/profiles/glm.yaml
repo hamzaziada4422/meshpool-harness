@@ -6,5 +6,5 @@ caching: {mode: automatic_prefix}
 tool_calling: {style: native, parallel: false, strict_schemas: true}
 edit_format: exact_replace
 sampling: {worker: {temperature: 0.2}}
-limits: {max_output_tokens: 8192}
+limits: {max_output_tokens: 16384}
 prompt_style: {numbered_method: true}

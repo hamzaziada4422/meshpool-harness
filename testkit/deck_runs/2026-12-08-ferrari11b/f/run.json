@@ -1,0 +1,73 @@
+{
+ "key": "f",
+ "prompt": "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages. Page one answers: acquire, partner or walk away, and why. Cover: the strategic case for owning Pirelli rather than buying from it (full acquisition against a minority stake, a joint venture and an expanded supply and development agreement); the effect on Ferrari's valuation, margins, multiple and shareholders, and whether any synergy pays for it; the customer question (Pirelli supplies Ferrari's competitors and the whole Formula 1 grid); the path to control (who sells: Sinochem, Camfin, the market; terms; Italian golden power and antitrust approvals; timing); price and financing (a standalone valuation that reconciles, a realistic control premium, the walk-away price, how Ferrari pays, effect on EPS and the balance sheet); real comparables and precedent transactions. Every number tied to a filing or a dated source.",
+ "code": "~/mh-deckbench-ab/ferrari11b/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": false,
+ "error": "RuntimeError: storyline came back empty from claude-sonnet-5-5: Expecting ',' delimiter: line 250 column 6 (char 21675)",
+ "traceback": "Traceback (most recent call last):\n  File \"~/mh-deckbench-ab/ferrari11b/code/testkit/deck_bench/run_deck.py\", line 69, in main\n    res = E.solve(PROMPTS[key], workdir=str(out / \"work\"), task_id=f\"deckbench-{key}\")\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/ferrari11b/code/app/engines/forge/integrity.py\", line 169, in run\n    res = fn(*a, **kw)\n          ^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/ferrari11b/code/app/engines/forge/engine.py\", line 1259, in solve\n    res = build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/ferrari11b/code/app/engines/forge/build.py\", line 3177, in build\n    raise RuntimeError(f\"storyline came back empty from {STORY_MODEL}: {why or 'no slides'}\")\nRuntimeError: storyline came back empty from claude-sonnet-5-5: Expecting ',' delimiter: line 250 column 6 (char 21675)\n",
+ "seconds": 1148,
+ "spend_usd": 2.616,
+ "calls": 26,
+ "tokens": {
+  "in": 354943,
+  "cached": 260027,
+  "cache_write": 94660,
+  "out": 145486,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 2.616,
+ "unpriced_calls": 0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "calls": 26,
+   "cost": 2.616,
+   "in": 354943,
+   "out": 145486
+  }
+ },
+ "totals_raw": {
+  "in": 354943,
+  "cached": 260027,
+  "cache_write": 94660,
+  "out": 145486,
+  "reasoning": 0,
+  "calls": 26,
+  "cost": 2.6160411,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.8980163999999998,
+  "list_calls": 26,
+  "est_calls": 0,
+  "est_cost": 0.0,
+  "unpublished_cache_calls": 0,
+  "peak_calls": 0,
+  "budget_cost": 2.6160411
+ },
+ "research": {
+  "companies": [
+   [
+    "Ferrari N.V.",
+    "RACE",
+    false
+   ],
+   [
+    "Pirelli & C. S.p.A.",
+    "PIRC.MI",
+    false
+   ]
+  ],
+  "questions": 14,
+  "found": 5,
+  "facts": 18,
+  "failures": [
+   "{'what': 'https://store.ferrari.com/', 'why': 'too little text'}",
+   "{'what': 'https://carconfigurator.ferrari.com/en_EN', 'why': 'too little text'}",
+   "{'what': 'https://carconfigurator.ferrari.com/en_US', 'why': 'too little text'}",
+   "{'what': 'https://store.ferrari.com/', 'why': 'too little text'}",
+   "{'what': 'https://carconfigurator.ferrari.com/en_EN', 'why': 'too little text'}",
+   "{'what': 'https://carconfigurator.ferrari.com/en_US', 'why': 'too little text'}"
+  ]
+ }
+}

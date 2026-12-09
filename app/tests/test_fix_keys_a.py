@@ -254,14 +254,15 @@ def test_save_azure_then_real_calls(azure, home, monkeypatch):
         r = led.chat(model="dd", messages=[{"role": "user", "content": "x"}], tools=None, extra={
             "tools": [{"type": "function", "function": {"name": "f", "parameters": {}}}]}, retries=0)
         assert r["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "f"
-        rec = g.log[-1]
+        rec = [r for r in g.log if r["path"].startswith("/openai/deployments/dd/")][-1]
         assert rec["path"] == "/openai/deployments/dd/chat/completions?api-version=2024-10-21"
         assert rec["headers"]["api-key"] == KEY32 and rec["body"]["stream"] is True
         assert "max_completion_tokens" in rec["body"] and "max_tokens" not in rec["body"]
         # the app agent's request builder
         from meshpool_harness.agent import core
         assert core._probe_once(g.url, KEY32, "dd") == "ok"
-        assert g.log[-1]["headers"]["api-key"] == KEY32 and g.log[-1]["path"].startswith("/openai/deployments/dd/")
+        chat = [r for r in g.log if r["path"].startswith("/openai/deployments/dd/")][-1]   # a background price-list read may come after
+        assert chat["headers"]["api-key"] == KEY32
     finally:
         g.close()
 

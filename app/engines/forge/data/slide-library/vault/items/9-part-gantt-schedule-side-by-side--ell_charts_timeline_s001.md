@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[gantt]]
 
-Similar: [[7-part-chart-side-by-side--ell_charts_bar_colu_s004]], [[7-part-chart-side-by-side--ell_charts_scatter__s002]], [[9-part-chart-side-by-side--ell_charts_bar_colu_s001]]
+Similar: [[8-part-chart-side-by-side--ing_shapes_diagrams_s146]], [[7-part-chart-side-by-side--ell_charts_bar_colu_s004]], [[7-part-chart-side-by-side--ell_charts_scatter__s002]]
 
 Category: [[gantt]]
 

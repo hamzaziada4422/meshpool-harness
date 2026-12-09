@@ -127,7 +127,7 @@ class ResearchEngine:
     def __init__(self, fetchers: list | None = None, registry: _reg.Registry | None = None,
                  today: _dt.date | None = None, derivers: dict | None = None, stop_at_first: bool = False,
                  years: int = 5, router=None, yardsticks=None):
-        self.registry = registry or _reg.load()
+        self.registry = registry or _reg.load_for_user()
         self.fetchers = list(fetchers or [])
         self.today = today or _dt.date.today()
         self.derivers = dict(DERIVERS if derivers is None else derivers)

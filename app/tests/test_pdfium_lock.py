@@ -137,7 +137,7 @@ def test_title_pass_opens_the_pdf_once_and_reads_one_page_at_a_time_without_a_mo
     opens.clear()
     got = SR.find_statement_pages(str(pdf), infos, {"vision": False})
     assert sorted(got) == [0, 1, 2, 3]
-    assert opens == [1]                             # one open for the whole call, not one per page
+    assert len(opens) <= 1                          # at most one open for the whole call (none: classify kept it)
     assert pools == [1]                             # the local reader is CPU-bound: one page at a time
     pools.clear()
     monkeypatch.setattr(SR.VR, "ask_json", lambda *a, **k: {"kind": "notes", "title": ""})

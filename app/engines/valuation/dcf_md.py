@@ -22,7 +22,7 @@ import sys
 
 from openpyxl import load_workbook
 
-ERRORS = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "Err:")
+ERRORS = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "Err:", "#SPILL!", "#CALC!", "#GETTING_DATA")
 SKIP = re.compile(r"^(cover|checks?|alerts|readme|notes?)$", re.I)
 INPUTS = re.compile(r"input|assumption|scenario|wacc input", re.I)
 HISTORY = re.compile(r"histor|spread|actuals?\b|filings?|market check|comps|precedent", re.I)
@@ -67,6 +67,34 @@ ITEMS = [
      "the workbook's", "blocking"),
     ("M23", "units", "Units and scale: value per share is positive and enterprise value is a sane multiple of revenue "
      "(a statement read in the wrong unit is off by a million)", "blocking"),
+    ("M24", "bridge_ties", "Bridge debt and cash tie to the balance sheet, or the difference is sourced", "blocking"),
+    ("M25", "shares_sourced", "The diluted share count is sourced or ties to the statements", "blocking"),
+    ("M26", "terminal_reconcile", "Gordon and exit-multiple terminal values agree within half, or one is chosen and "
+     "the other rejected in writing", "blocking"),
+    ("M27", "exit_peers", "The exit multiple is a named peer set with each peer's multiple and date", "blocking"),
+    ("M28", "rf_consistent", "One dated risk-free rate, the same on every tab", "blocking"),
+    ("M29", "research_sourced", "The research tab shows a source for every headline assumption", "blocking"),
+    ("M30", "own_gates", "The model's own release gates are clear (no BLOCK, few open REVIEW)", "blocking"),
+    ("M31", "history_tie", "D&A and capex tie to the historical base; the terminal year is not a solved plug",
+     "blocking"),
+    ("M32", "gap_explained", "A value more than 25% from the market price is explained in writing with numbers, or fixed",
+     "blocking"),
+    ("M33", "spread_filled", "The historical spread carries revenue, operating profit, D&A, capex and working capital for "
+     "every historical year", "blocking"),
+    ("M34", "market_driven", "Revenue growth starts from a sourced market view or a driver build, never from the company's "
+     "own history alone", "blocking"),
+    ("M35", "stale_data", "The latest actual year is recent (within about 15 months of the valuation date, today) and no year "
+     "already past is labelled an estimate", "blocking"),
+    ("M36", "structure", "The workbook has the tabs a sound model has: summary, inputs, history, DCF, reverse DCF, multiples or "
+     "comps, and a weighted triangulation of the methods", "major"),
+    ("M37", "primary_method", "The conclusion names a primary method and says why, not an unexplained average of methods", "major"),
+    ("M38", "football_complete", "The football field covers the DCF, trading comps, precedents, the 52-week range and the broker "
+     "target range", "major"),
+    ("M39", "wacc_build", "The WACC build is arithmetically sound: after-tax cost of debt is the pre-tax rate times one minus the tax "
+     "rate (tax counted once), the cost of debt sits above the risk-free rate, and the WACC lies between the cost of debt and the "
+     "cost of equity", "blocking"),
+    ("M40", "reference_depth", "Each sheet carries the blocks of its closest reference sheet (historicals, revenue build, DCF "
+     "lines, WACC build, comps, precedents, summary), not a thinner version of it", "major"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 
@@ -360,7 +388,8 @@ def _beta_source(bk):
                     src_col = c.column
             lab = row[0].value
             if src_col and isinstance(lab, str) and re.search(r"\bbeta\b", lab, re.I):
-                s = str(ws.cell(row=row[0].row, column=src_col).value or "")
+                s = str(ws.cell(row=row[0].row, column=src_col).value or "") + " " + str(
+                    ws.cell(row=row[0].row, column=src_col + 1).value or "")      # the source, and the reasoning beside it
                 if re.search(r"peer|damodaran|bloomberg|capital iq|factset|refinitiv|regression|barra|industry|"
                              r"yahoo|median", s, re.I):
                     return _item("beta_source", "pass", s[:120], f"{ws.title}!A{row[0].row}")
@@ -572,7 +601,7 @@ def _errors(bk):
 _DECK_FIGS = [
     ("per_share", r"(?:\$|US\$|[A-Z]{3}\s?)?\s?(\d[\d,]*\.?\d*)\s*(?:per share|/\s?share|a share)", ("dcf_per_share",
                                                                                                "dcf_per_share_exit")),
-    ("wacc", r"(\d+(?:\.\d+)?)\s?%\s*WACC|WACC(?: of| at|:|=)?\s*(\d+(?:\.\d+)?)\s?%", ("dcf_wacc", "dcf_wacc_t")),
+    ("wacc", r"(\d+(?:\.\d+)?)[ \t]?%[ \t]*WACC|WACC(?: of| at|:|=)?[ \t]*(\d+(?:\.\d+)?)[ \t]?%", ("dcf_wacc", "dcf_wacc_t")),
     ("growth", r"terminal growth(?: rate)?(?: of| at|:|=)?\s*(\d+(?:\.\d+)?)\s?%|(\d+(?:\.\d+)?)\s?% terminal growth",
      ("dcf_g", "terminal_growth")),
     ("tv_share", r"terminal value (?:is |at |makes up |accounts for )?(\d+(?:\.\d+)?)\s?% of (?:enterprise value|EV)",
@@ -661,6 +690,12 @@ def grade(path: str, deck: str | None = None, values=None) -> dict:
              _schedule(bk, "nwc", r"working capital|\bnwc\b", exclude=r"/ revenue|%|days", what="working capital"),
              _ufcf(bk), _wacc(bk), _beta_source(bk), *_tv(bk), _mid_year(bk), _bridge(bk), _per_share(bk),
              *_grids(bk), _live(bk), _sanity(bk), _scenarios(bk), _errors(bk), _deck(bk, deck), _units(bk)]
+    from .dcf_substance import CHECKS as _SUBSTANCE
+    for fn in _SUBSTANCE:
+        try:
+            items.append(fn(bk))
+        except Exception as e:                    # noqa: BLE001 - a check that cannot read the file says so, never passes
+            items.append(_item(fn.__name__.lstrip("_"), "review", f"could not be checked: {e}"[:160]))
     order = {i[0]: n for n, i in enumerate(ITEMS)}
     items.sort(key=lambda x: order[x["id"]])
     got = tot = 0.0
@@ -672,8 +707,14 @@ def grade(path: str, deck: str | None = None, values=None) -> dict:
         got += w * {"pass": 1.0, "review": 0.5, "fail": 0.0}[it["status"]]
     blocking = sum(1 for it in items if it["status"] == "fail" and it["severity"] == "blocking")
     score = round(10 * got / tot, 1) if tot else None
-    return {"applicable": True, "items": items, "score": score, "blocking": blocking,
-            "passed": blocking == 0 and (score or 0) >= 8.5, "recalculated": bk.recalculated}
+    if score is not None and blocking:           # an MD does not average: a blocking miss caps the score at 7.5 less 0.2 for each one
+        score = round(min(score, 7.5 - 0.2 * blocking), 1)
+        score = max(score, 0.0)
+    # two terminal values more than half apart is the reviewer's first objection (M19): never a pass (audit M47: 9.2 and 9.7
+    # passed while the cover said "Not ready to send")
+    split = any(it["key"] == "sanity" and it["status"] == "fail" for it in items)
+    return {"applicable": True, "items": items, "score": score, "blocking": blocking, "terminal_split": split,
+            "passed": blocking == 0 and (score or 0) >= 8.5 and not split, "recalculated": bk.recalculated}
 
 
 def report(res: dict) -> str:
@@ -695,6 +736,50 @@ def issues(res: dict) -> list[str]:
 
 
 SCANNED_FIX = {
+    "bridge_ties": "read the debt and cash lines of the latest balance sheet (borrowings, bonds, overdrafts; cash and "
+                   "equivalents) and call dcf_from_scanned again with answers debt_m / cash_m equal to them, or keep your "
+                   "figure and add debt_m_source / cash_m_source naming the filing note, page and date.",
+    "shares_sourced": "call dcf_from_scanned again with answers shares_outstanding_m and shares_outstanding_m_source: the "
+                      "filing, its date, basic shares plus the dilution (options, RSUs, converts) you added.",
+    "terminal_reconcile": "one terminal method is wrong: re-source the exit multiple from named peers, or revisit terminal "
+                          "growth and reinvestment, then call dcf_from_scanned again; say which method the value rests on.",
+    "exit_peers": "research 4 to 6 listed peers' EV/EBITDA (web search, the peers' filings or a market data page), take "
+                  "the median, and call dcf_from_scanned again with answers exit_multiple and exit_multiple_source "
+                  "(\"Peer median EV/EBITDA NTM, Adobe 22.0x, Intuit 21.0x ..., Nov 2026, <where>\").",
+    "rf_consistent": "use one dated 10-year yield: pass answers local_yield (the 10-year yield, with its date in the reply) once; the engine uses it everywhere.",
+    "research_sourced": "give each missing assumption a named source through its *_source answer (beta_unlevered, "
+                        "exit_multiple, cost_of_debt) and a filing page for the operating ones.",
+    "own_gates": "the engine's own release gate blocked the model: read the BLOCK line on the Assumption research tab "
+                 "and fix what it names before anything else.",
+    "history_tie": "tie D&A and capex to the last actual year, or explain the step in the model; do not leave a "
+                   "terminal-year capex that is a multiple of history.",
+    "spread_filled": "the statements you pass must carry every core line for every historical year (revenue, operating "
+                     "income, da, capex, receivables, payables, inventory): research the missing years and call again.",
+    "market_driven": "research the market (size, growth, consensus, guidance) and call again with market_cagr + "
+                     "market_cagr_source (blended, weights shown), revenue_method (why this build for this business: "
+                     "customers x ARPU, population x penetration x ARPU, volume x price, loans x yield, stores x sales) "
+                     "and market_triangulation (top-down vs bottom-up vs consensus); history only sanity-checks it.",
+    "stale_data": "the valuation date is today. Research the latest annual results and the latest interim or LTM results "
+                  "(company site, exchange filings, earnings releases), put them in the financials, and call again: the "
+                  "forecast starts from the current year with a stub.",
+    "reference_depth": "the review line names each sheet and the blocks its reference sheet carries that it lacks (for example "
+                       "the DCF lacks discount factor and present value rows): add them from research, then call again.",
+    "wacc_build": "rebuild the WACC: after-tax cost of debt = pre-tax x (1 - tax rate) once, a pre-tax cost of debt above the "
+                  "risk-free rate (risk-free plus a credit spread, never the risk-free rate itself), and a WACC between the cost of "
+                  "debt and the cost of equity",
+    "football_complete": "add the missing football-field rows: peers and precedents (peer_multiples, precedents), the 52-week "
+                         "range (price_range_52w: low, high, source) and broker targets (broker_targets: low, median, high, "
+                         "source); research_pack supplies the broker range.",
+    "primary_method": "state on the Summary which method is primary and why (answers primary_method and "
+                      "primary_method_reason): for example DCF primary because the company is mid-expansion and multiples "
+                      "do not capture the new capacity.",
+    "structure": "add the missing tabs (see the playbook's workbook structure): a multiples tab and a precedent comps tab "
+                 "applied to latest actual EBITDA, and on the summary the weights you give DCF, multiples and precedents "
+                 "with the weighted intrinsic value against the market price.",
+    "gap_explained": "a value more than 25% from the market price is wrong until explained: look first for the cause in "
+                     "your inputs (margin below the company's own guidance, growth faded too fast for a compounder, "
+                     "a terminal capex that is a plug, an unsourced exit multiple), fix it, and only then answer "
+                     "reason_market in numbers.",
     "sanity": "the Gordon and exit-multiple terminal values disagree by more than half: call dcf_from_scanned again with "
               "answers exit_multiple and exit_multiple_source (a named peer set, its date and each peer's multiple), or "
               "change terminal growth, and say in the reply which value you stand behind and why.",
@@ -702,7 +787,8 @@ SCANNED_FIX = {
     "revenue_build": ("revenue grows at one rate, which an MD sends back: find the volume the company reports (units "
                       "sold, customers, subscribers, stores, tonnes) and its price or mix trend in the filing or "
                       "investor presentation, then call dcf_from_scanned again with the same arguments and "
-                      "revenue_build={\"volume_label\": \"Subscribers (m)\", \"volume\": <last actual>, "
+                      "revenue_build={\"segments\": [{\"name\": ..., \"revenue_m\": <last actual>, \"volume_growth\": 0.05, \"price_growth\": 0.03, "
+                      "\"source\": \"<note, page, date>\"}, ...] (the reported segments, adding up to total revenue) or {\"volume_label\": \"Subscribers (m)\", \"volume\": <last actual>, "
                       "\"volume_growth\": 0.06, \"price_label\": \"Revenue per subscriber\", \"price_growth\": "
                       "0.03, \"source\": \"<document, page, date>\", \"rationale\": \"<why these rates>\"}"),
 }
@@ -714,13 +800,15 @@ def tool_note(res: dict, fixes: dict | None = None) -> str:
         return ""
     bad = [it for it in res["items"] if it["status"] in ("fail", "review")]
     head = (f"MD rubric for the DCF: {res['score']}/10, "
-            + ("passes." if res.get("passed") else f"{res['blocking']} blocking item(s) to fix before it goes out."))
+            + ("passes." if res.get("passed") else
+               (f"{res['blocking']} blocking item(s) to fix before it goes out." if res["blocking"] else
+                "does not pass yet: the two terminal values disagree by more than half, so there is no single answer.")))
     if not bad:
         return head
     parts = []
-    for it in bad[:6]:
+    for it in bad[:10]:
         fx = (fixes or {}).get(it["key"])
-        parts.append(f"{it['id']} {it['key']}: {fx or it['detail']}")
+        parts.append(f"{it['id']} {it['key']}: {it['detail']}" + (f" Fix: {fx}" if fx and fx != it["detail"] else ""))
     return head + " " + " ".join(p.rstrip(".") + "." for p in parts)
 
 
@@ -741,7 +829,7 @@ if __name__ == "__main__":
 BRIEF = ("What the MD signs off (docs/dcf/MD_RUBRIC.md): revenue built from drivers with a source for each; margin, D&A, "
          "capex and working-capital schedules by year; WACC built from CAPM with a sourced beta and cost of debt; terminal "
          "value by Gordon growth and by exit multiple, cross-checked; mid-year discounting; EV to equity bridge; "
-         "bull / base / bear that differ in the drivers; every figure a live formula. Unsure of an assumption or the structure? Ask the MD with ask_md before you commit. The engine's industry data are Emerging Markets averages: for a US or other developed-market company pass answers={\"beta_unlevered\": x, \"beta_unlevered_source\": \"peer set or table, with date\", \"exit_multiple\": y, \"exit_multiple_source\": \"named peers and their multiples, with date\"}.")
+         "bull / base / bear that differ in the drivers; every figure a live formula. Unsure of an assumption or the structure? Ask the MD with ask_md before you commit. The engine's industry data are Emerging Markets averages: answers keys the engine reads: local_yield, debt_m, cash_m, leases_m, nci_m, shares_outstanding_m (each needs <key>_source), beta_unlevered, exit_multiple, cost_of_debt, terminal_growth, capex_end, ebitda_margin_end (others are ignored). For a US or other developed-market company pass answers={\"beta_unlevered\": x, \"beta_unlevered_source\": \"peer set or table, with date\", \"exit_multiple\": y, \"exit_multiple_source\": \"named peers and their multiples, with date\"}.")
 
 
 HOUSE_RULES = (
@@ -756,11 +844,23 @@ HOUSE_RULES = (
     "and the share count (diluted), each sourced.")
 
 
-def masterclass() -> str:
-    """The MD's masterclass for an analyst (masterclass_dcf.md): how a banker-grade DCF is built and checked."""
+def is_greenfield(ask: str) -> bool:
+    """A new project, field, plant or asset (construction before cash flow) rather than a listed company."""
+    import re
+    return bool(re.search(r"(?i)\b(greenfield|project finance|new (project|plant|field|asset|mine|refinery|terminal)|"
+                          r"development of (a|the) (field|plant|mine|asset)|dsra|dscr|llcr|exploration|concession|psc)\b", ask or ""))
+
+
+def masterclass(ask: str = "") -> str:
+    """The MD's masterclass for an analyst (masterclass_dcf.md) and the sheet-by-sheet spec for the kind of valuation asked:
+    a listed company (structure_reference.md) or a greenfield project (structure_greenfield.md)."""
     try:
         from pathlib import Path
-        return (Path(__file__).with_name("masterclass_dcf.md")).read_text(encoding="utf-8")
+        here = Path(__file__).parent
+        spec = "structure_greenfield.md" if is_greenfield(ask) else "structure_reference.md"
+        book = here.parents[1] / "docs" / "dcf" / "MD_PLAYBOOK.md"      # what every review so far demanded, ranked
+        pb = ("\n\n" + book.read_text(encoding="utf-8")) if book.exists() else ""
+        return (here / "masterclass_dcf.md").read_text(encoding="utf-8") + pb + "\n\n" + (here / spec).read_text(encoding="utf-8")
     except OSError:
         return ""
 

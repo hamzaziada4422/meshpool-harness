@@ -11,7 +11,7 @@ from openpyxl import load_workbook
 
 from meshpool_harness.core.swallowed import swallowed
 
-ERRORS = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "Err:", "#ERR")
+ERRORS = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "Err:", "#ERR", "#SPILL!", "#CALC!", "#GETTING_DATA")
 CALC_SHEETS = re.compile(r"calc|model|output|summary|dashboard|p&l|pnl|forecast|valuation", re.I)
 INPUT_SHEETS = re.compile(r"input|assumption|data|source|raw", re.I)
 FINANCE_SHEETS = re.compile(r"comps|precedent|dcf|valuation", re.I)
@@ -52,7 +52,15 @@ def recalc(xlsx_path: str, out_dir: str) -> str:
                         RECALC_TIMEOUT_S)
     if r.returncode:
         raise RunFailed(r, soffice)
-    if dest.exists() and dest.stat().st_mtime >= t0 - 2:     # this run wrote it
+    if not dest.exists():                                    # exit code 0 is not "the file is there"
+        import subprocess as _sp
+        miss = _sp.CompletedProcess(r.args, 1, r.stdout, (r.stderr or "") + "\nsource file could not be loaded"
+                                    if not (r.stderr or "").strip() else r.stderr)
+        e = RunFailed(miss, soffice)
+        e.reason = "LibreOffice exited without writing the recalculated workbook (" + \
+            ((r.stderr or r.stdout or "").strip()[:200] or "no output") + ")"
+        raise e
+    if dest.stat().st_mtime >= t0 - 2:                       # this run wrote it
         convert_keep(key, dest)
     return str(dest)
 
@@ -344,8 +352,6 @@ def missing_sources(xlsx_path: str) -> list[str]:
     Source in its table's Source column (the assumption book on Inputs; the peer/deal rows on Comps/Precedents).
     Returns one entry per input row without a source, e.g. "Inputs!C7 (Risk-free rate (%))"."""
     wb = load_workbook(xlsx_path)
-    if not any(FINANCE_SHEETS.search(s) for s in wb.sheetnames):
-        return []
     out = []
     for ws in wb.worksheets:
         if re.search(r"check|cover", ws.title, re.I):
@@ -354,11 +360,14 @@ def missing_sources(xlsx_path: str) -> list[str]:
         headers: dict[int, int | None] = {}                 # header row -> Source column (None: table has none)
         for row in ws.iter_rows():
             for c in row:
-                if c.fill is not None and c.fill.fgColor is not None and str(c.fill.fgColor.rgb).endswith("1B2333"):
+                dark = c.fill is not None and c.fill.fgColor is not None and str(c.fill.fgColor.rgb).endswith("1B2333")
+                src = isinstance(c.value, str) and c.value.strip().lower().startswith("source")
+                if dark or src:                         # the house header fill, or any header cell that says Source
                     headers.setdefault(c.row, None)
-                    if isinstance(c.value, str) and c.value.strip().lower().startswith("source"):
+                    if src:
                         headers[c.row] = c.column
         done = set()
+        loose = {}
         for row in ws.iter_rows():
             for c in row:
                 v = c.value
@@ -371,11 +380,17 @@ def missing_sources(xlsx_path: str) -> list[str]:
                     if is_inputs:
                         out.append(f"{ws.title} row {c.row} ({label}): no Source column; use B.assumption_book")
                         done.add(c.row)
+                    else:                                     # any other tab: typed inputs still need to say where from
+                        loose.setdefault(ws.title, []).append(c.row)
                     continue
                 s = ws.cell(row=c.row, column=sc).value
                 if s is None or not str(s).strip():
                     out.append(f"{ws.title}!{ws.cell(row=c.row, column=sc).coordinate} ({label})")
                 done.add(c.row)
+        rows = sorted(set(loose.get(ws.title, [])))
+        if len(rows) >= 2:                                # a generic workbook (budget, LBO, comps): one line per tab
+            out.append(f"{ws.title} rows {rows[0]}-{rows[-1]}: {len(rows)} typed inputs and no Source column: add one "
+                       "(where each figure comes from) or write the figures as formulas")
     return out
 
 

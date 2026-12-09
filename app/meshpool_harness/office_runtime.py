@@ -107,6 +107,14 @@ def missing_reason() -> str:
     return describe()["note"]
 
 
+def plain_reason() -> str:
+    """missing_reason() for the person using meshpool: no setting names, no "source checkout". The setting names stay in
+    describe() and the logs, where a developer reads them."""
+    if is_packaged():
+        return "it is missing from this install; reinstall meshpool"
+    return "this copy of meshpool was started without it; open meshpool from the installed app"
+
+
 def unavailable_reason() -> str:
     """Why Meshpool has no LibreOffice to run, in words a user can trust; "" when it has one. Says "not installed"
     only when no soffice exists on this computer at all: a system copy Meshpool deliberately leaves alone (the

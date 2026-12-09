@@ -1,0 +1,77 @@
+{
+ "proxy_env": [],
+ "internet_off": false,
+ "network_ok": true,
+ "soffice": [
+  "/Applications/Meshpool.app/Contents/Resources/app/vendor/libreoffice/LibreOffice.app/Contents/MacOS/soffice",
+  "MH_SOFFICE"
+ ],
+ "allowed": [
+  true,
+  ""
+ ],
+ "models": [
+  "claude-sonnet-5-5",
+  "deepseek-v4.1-flash"
+ ],
+ "identify_raw_json_mode": {
+  "finish": "stop",
+  "content": "{\"companies\": [{\"name\": \"Autodesk, Inc.\", \"short\": \"Autodesk\", \"ticker\": \"ADSK\", \"exchange\": \"NASDAQ\", \"country\": \"United States\", \"market_symbol\": \"ADSK\", \"ir_site\": \"investors.autodesk.com\"}],\n\"decision\": \"Whether the investment committee should initiate or hold a position in Autodesk equity at the current valuation.\",\n\"market\": {\"name\": \"Design and engineering software (AEC, manufacturing, media and entertainment)\", \"geography\": \"Global\"},\n\"questions\": [\n\"What is the current valuation (EV/FCF, P/E, EV/sales) versus its own 5-10 year history and peers like Bentley, Dassault, PTC, Adobe, and Trimble, and what growth does the price imply?\",\n\"How durable is the shift to the new transaction model and multi-year contract billing, and how much of recent free cash flow and margin expansion is billing timing rather than underlying earnings?\",\n\"What is the status of the activist involvement (Starboard), the accounting and margin-target scrutiny, and has management delivered on the operating margin and FCF targets it set?\",\n\"How much of the revenue growth is price increases versus new customers or seats, and what is net revenue retention across AutoCAD, Revit, Fusion, and Construction Cloud?\",\n\"How exposed is the core business to AI disruption, generative design entrants, and open-standard competition, and how credible is Autodesk's own AI roadmap and monetisation?\",\n\"How cyclical is demand through construction, infrastructure, and manufacturing end markets, and what share of revenue"
+ },
+ "identify": {
+  "companies": [
+   {
+    "name": "Autodesk, Inc.",
+    "short": "Autodesk",
+    "ticker": "ADSK",
+    "exchange": "NASDAQ",
+    "country": "United States",
+    "market_symbol": "ADSK",
+    "ir_site": "investors.autodesk.com"
+   }
+  ],
+  "decision": "Whether the investment committee should initiate or hold a position in Autodesk equity at the current valuation",
+  "market": {
+   "name": "design and engineering software (AEC, manufacturing, media and entertainment)",
+   "geography": "Global"
+  },
+  "questions": [
+   "How has the shift to the new transaction model (direct billing, lower channel margin) affected reported revenue, billings and free cash flow, and how much of the margin expansion is one-off?",
+   "What are the net revenue retention, subscription renewal rates and pricing power across AutoCAD, Revit, Fusion and the construction cloud (Autodesk Construction Cloud)?",
+   "How exposed is Autodesk to generative AI disruption or to competitors such as Bentley, Trimble, Nemetschek, Dassault, PTC and Adobe-style entrants in design workflows?",
+   "What is the current valuation (EV/FCF, P/E, vs. 5-year range and peers) and what growth and margin assumptions does it imply versus management's targets?",
+   "What is the status of the activist involvement (Starboard), the accounting review of free cash flow and non-GAAP margin practices, and any governance risks?",
+   "How cyclical is demand given exposure to construction and manufacturing end-markets, and what is the sensitivity to rates, headcount in AEC and tariffs or FX?"
+  ]
+ },
+ "identify_s": 11.9,
+ "sec_guess": [
+  {
+   "name": "Autodesk, Inc.",
+   "short": "Autodesk",
+   "ticker": "ADSK",
+   "exchange": "US-listed (SEC filer)",
+   "country": "US",
+   "market_symbol": "ADSK",
+   "ir_site": "",
+   "guessed": true
+  }
+ ],
+ "xbrl_facts": [
+  "Autodesk, Inc. shares outstanding 208.0M shares at 2026-11-19 (10-Q filed 2026-11-25; SEC XBRL EntityCommonStockSharesOutstanding; https://www.sec.gov/Archives/",
+  "Autodesk, Inc. long-term debt $3.48B at 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL LongTermDebt; https://www.sec.gov/Archives/edgar/data/769397/000076939726000",
+  "Autodesk, Inc. revenue $6.14B for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL RevenueFromContractWithCustomerExcludingAssessedTax; http",
+  "Autodesk, Inc. net income (loss) $1.55B for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL NetIncomeLoss; https://www.sec.gov/Archives/edg",
+  "Autodesk, Inc. capital expenditure $44.0M for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL PaymentsToAcquirePropertyPlantAndEquipment; h",
+  "... 17 total"
+ ],
+ "market_facts": [
+  "Autodesk (ADSK) share price $240.10 at close on 2026-12-08 (Yahoo Finance daily close; https://finance.yahoo.com/quote/ADSK)",
+  "Autodesk (ADSK) 52-week closing range $187.72 to $301.23 to 2026-12-08 (Yahoo Finance; https://finance.yahoo.com/quote/ADSK)",
+  "Autodesk (ADSK) beta 0.75 against the S&P 500, from 2 years of weekly returns to 2026-12-07 (computed from Yahoo Finance weekly closes; https://finance.yahoo.co"
+ ],
+ "web_search": {
+  "read": 2,
+  "failures": []
+ }
+}

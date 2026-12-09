@@ -1,0 +1,43 @@
+{
+ "currency": "EGP",
+ "unit": "m",
+ "source": "Edita FY2025 earnings release (unaudited IFRS, 11 Mar 2026) https://irfiles.technologyverse.com/efid/Edita-4Q2025-Earnings-Release-E-FINAL.pdf; 3Q2026 earnings release (15 Nov 2026) https://irfiles.technologyverse.com/efid/Edita-3Q2026-Earnings-Release-E-v2.pdf",
+ "years": {
+  "2024": {
+   "revenue": 16146.5,
+   "gross_profit": 4906.3,
+   "net_income": 1415.4,
+   "cash": 1324.2,
+   "short_debt": 808.4,
+   "long_debt": 3468.2,
+   "receivables": 174.8,
+   "inventory": 3034.0
+  },
+  "2025": {
+   "revenue": 20915.1,
+   "gross_profit": 7085.6,
+   "operating_income": 3542.1,
+   "pretax_income": 3450.8,
+   "income_tax": 1008.5,
+   "net_income": 2442.3,
+   "da": 469.0,
+   "capex": 1392.8,
+   "interest_expense": 139.4,
+   "cash": 4741.1,
+   "short_debt": 771.4,
+   "long_debt": 4474.6,
+   "receivables": 243.5,
+   "inventory": 2315.1,
+   "sga": 3360.0
+  }
+ },
+ "line_sources": {
+  "revenue": "FY2025 release p.1 summary income statement",
+  "operating_income": "FY2025 release p.10 IFRS reconciliation",
+  "da": "derived: EBITDA 4,011.1 less profit from operations 3,542.1, FY2025 release p.10",
+  "capex": "FY2025 release p.9",
+  "interest_expense": "derived NET finance cost: 3,590.2 (op profit + other income 48.1) less PBT 3,450.8; gross interest not disclosed",
+  "cash, debt, inventory, receivables": "FY2025 release p.9 balance sheet commentary",
+  "sga": "FY2025 release p.10 (S&D 1,132.5 + A&M 801.3 + G&A 1,426.2)"
+ }
+}

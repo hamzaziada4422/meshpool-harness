@@ -23,7 +23,7 @@ Slots:
 
 
 
-Similar: [[2-part-chart-side-by-side--phics_numbers_infog_s009]], [[3-part-chart-side-by-side--phics_numbers_infog_s006]], [[3-part-text-blocks-side-by-side--troductions_contact_s004]]
+Similar: [[3-part-cycle-loop-side-by-side--ing_shapes_diagrams_s032]], [[2-part-chart-side-by-side--phics_numbers_infog_s009]], [[3-part-cycle-loop-side-by-side--ing_shapes_diagrams_s053]]
 
 Category: [[other]]
 

@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[7-part-gantt-schedule-side-by-side-numbered--es_milestones_proje_s016]], [[5-part-agenda-contents-stacked-numbered--_schedules_timetabl_s006]], [[5-part-agenda-contents-stacked-numbered--_schedules_timetabl_s001]]
+Similar: [[7-part-gantt-schedule-side-by-side-numbered--es_milestones_proje_s016]], [[5-part-agenda-contents-stacked-numbered--_schedules_timetabl_s006]], [[7-part-process-steps-side-by-side-numbered--ing_shapes_diagrams_s100]]
 
 Category: [[timeline_roadmap]]
 

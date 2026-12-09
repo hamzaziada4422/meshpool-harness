@@ -351,6 +351,8 @@ def test_argument_panel_stops_above_the_footnotes(tmp_path):
 
 
 def test_an_overflowing_layout_is_not_kept_for_its_table():
+    from engines.forge import render as _R0
+    _R0.set_density("balanced")                # these measure the balanced type scale (the default is now read)
     tbl = {"type": "table", "heading": "Only the price gap explains the lapses; the rest amplify it or are ruled out",
            "table": {"columns": ["Hypothesis", "Status", "Evidence"], "rows": [
                ["Price gap at renewal", "Supported", "22% rise against 9% for new quotes"],

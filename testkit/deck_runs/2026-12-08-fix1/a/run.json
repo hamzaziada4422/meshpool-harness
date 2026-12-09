@@ -1,0 +1,249 @@
+{
+ "key": "a",
+ "prompt": "deck on autodesk for our IC, should we own it",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 10 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: nothing overlaps or runs off the page; shapes sit on the layout grid; every number has a source; text agrees with the charts; no single word left on a line of its own; no number the sources do not support (14 items; the details are in qa.json next to the deck). Storyboard: 2 review rounds before any slide was written, not signed off; research answered 5 of 23 reviewer questions with 23 sourced facts. Review panel after 3 rounds: Senior partner 6.2/10: revise, top issue: Slide 2 says a re-rating to the 14.6x median is a 23% price decline, so a 1.5% position costs 0.35%; slide 9 says the same 5% FCF growth 'returns 8.4% a year at (slide 2 vs slide 9); MD 5.6/10: revise, top issue: The governing thought states the position is 'sized so a re-rating to the 14.6x peer median is a 2% portfolio drawdown,' but slide 2 says 'a re-rating to peers  (Storyline: governing thought vs slides 2, 8, and 10). Not signed off: 20 open issues (14 blocking), among them slide 2 vs slide 9: Slide 2 says a re-rating to the 14.6x median is a 23% price decline, so a 1.5% position costs 0.35%; slide 9 says the same 5% FCF growth 'returns 8.4% a year at today's 19.0x multiple and loses 23% if the multiple re-rates', which is internally consistent only if the 8.4% is a hold-case and the 23% is the bear -- the committee cannot tell which is the base case and which is the bear. Reconcile them on the page; slide 2: The headline describes the trade ('Own 1.5% of ADSK at $237.82: the 19.0x price/FCF premium buys growth, and a re-rating to peers costs 0.35%') rather than the insight the page proves: the premium is unearned on margins, so size it rather than pay up; slide 3: The governing-thought title runs onto two lines and is cut off mid-word ('...and a re-rating to the 14.6x p'), and the page is a contents page with bare section labels, which the house rules replace with one-line claims; slide 4: The headline 'Autodesk pays a 30% cash-flow premium while earning 2.3 points less margin than peers' states the comparison but not what it means for the decision; the page also puts Adobe (8.3x) and PTC (24.4x) in one median, which the house rules flag as an incoherent peer set -- a median of three names where one is a 3x outlier is not a comparison. The rest are in qa.json. Not ready to send: 9 slides not ready: slide 1 (a calculation on the page does not hold); slide 2 (large parts of the page are blank); slide 4 (the page states a target the sources do not set); slide 5 (the text and the chart give different figures); slide 6 (a figure on the page has no source); slide 7 (a figure on the page has no source) ....",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-08-fix1/a/work/deck.pptx"
+ ],
+ "seconds": 858,
+ "spend_usd": 0.2614,
+ "calls": 100,
+ "tokens": {
+  "in": 682319,
+  "cached": 130816,
+  "cache_write": 0,
+  "out": 100861,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.2614,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 100,
+   "cost": 0.2614,
+   "in": 682319,
+   "out": 100861
+  }
+ },
+ "totals_raw": {
+  "in": 682319,
+  "cached": 130816,
+  "cache_write": 0,
+  "out": 100861,
+  "reasoning": 0,
+  "calls": 100,
+  "cost": 0.261367722,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.11459364000000001,
+  "list_calls": 100,
+  "budget_cost": 0.261367722
+ },
+ "review_rounds": 3,
+ "status": "revise",
+ "verdict": "Senior partner 6.2/10: revise, top issue: Slide 2 says a re-rating to the 14.6x median is a 23% price decline, so a 1.5% position costs 0.35%; slide 9 says the same 5% FCF growth 'returns 8.4% a year at (slide 2 vs slide 9); MD 5.6/10: revise, top issue: The governing thought states the position is 'sized so a re-rating to the 14.6x peer median is a 2% portfolio drawdown,' but slide 2 says 'a re-rating to peers  (Storyline: governing thought vs slides 2, 8, and 10)",
+ "scores": [
+  5.58,
+  5.85,
+  5.88
+ ],
+ "open_issues": [
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 2 vs slide 9",
+   "issue": "Slide 2 says a re-rating to the 14.6x median is a 23% price decline, so a 1.5% position costs 0.35%; slide 9 says the same 5% FCF growth 'returns 8.4% a year at today's 19.0x multiple and loses 23% if the multiple re-rates', which is internally consistent only if the 8.4% is a hold-case and the 23% is the bear -- the committee cannot tell which is the base case and which is the bear. Reconcile them on the page.",
+   "fix": "On slide 9, state the base case and the bear case side by side with the same 5% FCF growth: 'Base case (19.0x exit): +8.4% a year. Bear case (14.6x exit): -23%, a 31-point swing entirely from the multiple.' Put the same two figures on slide 2's footer so the 0.35% and the -23% tie to one calculation.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2",
+   "issue": "The headline describes the trade ('Own 1.5% of ADSK at $237.82: the 19.0x price/FCF premium buys growth, and a re-rating to peers costs 0.35%') rather than the insight the page proves: the premium is unearned on margins, so size it rather than pay up.",
+   "fix": "Retitle slide 2: 'Own 1.5% at $237.82: the premium is a growth option, not a margin story, so size it rather than avoid it.' Keep the 0.35% drawdown and the $200 add / 26% exit in the decision banner.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 3",
+   "issue": "The governing-thought title runs onto two lines and is cut off mid-word ('...and a re-rating to the 14.6x p'), and the page is a contents page with bare section labels, which the house rules replace with one-line claims.",
+   "fix": "Rewrite slide 3's title to the single claim: 'Own 1.5%: the 19.0x premium is paid for by a 5.3% FCF yield plus guided growth, and a re-rating costs 0.35%.' Then make each of the five rows a one-line claim, not a label: '01 ADSK trades at a 30% premium its 27.5% margin does not earn (p4)' etc.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "storyline / slide 7 / slide 1 vs governing thought",
+   "issue": "The governing thought says the position is 'sized so a re-rating to the 14.6x peer median is a 2% portfolio drawdown'. Slide 7, the page built to prove sizing, shows a 1.5% position costing 0.35% of the portfolio and a 3% position costing 0.70%. Cover and slide 2 also say 0.35%. The stated decision rule and the deck's own arithmetic are off by roughly 6x. An IC member who divides 23% by 2% gets a position size of ~9%, not 1.5%.",
+   "fix": "Pick one. Either restate the governing thought as 'a 1.5% position makes the peer-median re-rating a 0.35% portfolio drawdown', or state the sizing rule that actually produces 2% (a 0.35% loss on a 1.5% position is 23% of the position; if 2% of the portfolio is the loss budget, the position is about 8.7%). Carry that single number through slide 1, slide 2 and slide 7 and delete the other.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 8",
+   "issue": "This is the only valuation in the deck and it is one method, one multiple, one number. $183 is the 14.6x peer median applied to your own $2.61B FCF. The title states it as fact ('ADSK is worth $183'), and the entire bear case is that single mark. There is no DCF, no exit-multiple cross-check, no growth-adjusted multiple. The house lesson is explicit: resolve methods into one anchored answer, do not present a single-method mark as the answer.",
+   "fix": "Keep $183 as the re-rating mark but title it as such: 'At the 14.6x peer median ADSK marks to $183, a 23% fall \u2014 the re-rating case, not the value case.' Add one line giving the cross-check (a DCF at the guided FCF path, or the growth-adjusted multiple implied by 5.3% FCF growth), and state which basis the committee should anchor on.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 8, sheet cell \u2014 value per share",
+   "issue": "The footnote computes $183 as annualised FCF $2.61B divided by 208.0M shares times 14.6x. Prior pages use 208.0M shares (every $1B of buyback retires 4.20M shares, 2.02% of the count). Verify the annualisation: nine-month OCF $1.99B less $44.0M capex is $1.946B, and scaled to a year at 4/3 is $2.595B, which rounds to $2.6B, not $2.61B. At 208.0M shares that is $12.47 FCF/share; at 14.6x that is $182.1, not $183.00. The figure the whole bear case rests on does not reproduce from its own inputs.",
+   "fix": "Recompute once on the page: state the nine-month FCF, the annualisation convention (x4/3, before the seasonally larger Q4), FCF per share, then the multiple. Carry that single value into slides 7, 8, 9 and the cover. If $183 is right, the footnote arithmetic is wrong; if the arithmetic is right, the title is $182.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "Storyline: governing thought vs slides 2, 8, and 10",
+   "issue": "The governing thought states the position is 'sized so a re-rating to the 14.6x peer median is a 2% portfolio drawdown,' but slide 2 says 'a re-rating to peers costs 0.35%' and slide 8 computes the 14.6x peer median value at $183, 23% below $237.82. If 23% on a 1.5% weight is 0.35%, a 2% drawdown would require a ~8.6% weight, not 1.5%. Either the 2% target is wrong or the 1.5% size does not achieve it \u2014 the deck cannot claim both.",
+   "fix": "Pick one: if the sizing constraint is a 2% drawdown, the position must be ~8.7% (2% / 23%), which is implausible for a single name and means the sizing logic fails; if the constraint is a 0.35% drawdown, delete '2% portfolio drawdown' from the governing thought and state '0.35% of the portfolio' everywhere. Confirm which number the committee is being asked to approve.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "Slide 4 (benchmark) vs slide 6 (grid) vs storyline",
+   "issue": "Slide 4's peer median price/FCF panel lists Autodesk 19.0x, Adobe 8.3x, PTC 24.4x, Trimble 14.6x \u2014 median 14.6x. But slide 6's chart plots the same four names and labels 'Trimble 14.6x' as the median reference, with PTC 24.4x and Adobe 8.3x. The median of {8.3, 14.6, 19.0, 24.4} is 16.8x, not 14.6x. Slide 4's own footnote says the price/FCF median 'uses Adobe, PTC and Trimble' \u2014 a three-name set whose median is 14.6x only if the set is {8.3, 14.6, 24.4}, which happens to work, but then Autodesk is excluded from the median it is compared against while appearing in the same chart. Slide 6 presents the 14.6x as 'the median' of four names, which is mathematically false.",
+   "fix": "State on both slides exactly which names are in the median and their values. If the median is Adobe/PTC/Trimble ({8.3, 14.6, 24.4}) = 14.6x, label it 'peer median (Adobe, PTC, Trimble)' on slide 6 and drop the implication it is the four-name median. If it is the four-name median, the number is 16.8x and every premium, drawdown and valuation on slides 1, 2, 4, 7, 8 and 9 must be recomputed.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "Slide 2 (executive_summary)",
+   "issue": "The headline 'Own 1.5% of ADSK at $237.82: the 19.0x price/FCF premium buys growth, and a re-rating to peers costs 0.35%' does not answer the question with the decision. The five numbered points restate the data ('ADSK trades at 19.0x price/FCF', 'ADSK now funds part of its buyback with short-term debt', 'ADSK pays no dividend') with no synthesis of what they mean together. The bottom band does carry the decision, but the headline above it is a data description, not the insight.",
+   "fix": "Rewrite the headline to the insight the page proves: 'Own 1.5% at $237.82: the 30% multiple premium is a growth option, so cap the downside at 0.35% of the portfolio and exit on FY28 GAAP margin below 26%.' Cut points 01, 03 and 05 to the so-what: 'the premium is not earned by margin, so it must be earned by seat growth \u2014 that is the only variable that reprices the stock.'",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "Slide 4 (benchmark)",
+   "issue": "The headline 'Autodesk pays a 30% cash-flow premium while earning 2.3 points less margin than peers' describes the data; it does not say what it means for the decision. The page shows the premium is not backed by margins and stops. The footnote even concedes 'Autodesk's 5.3% FCF yield sits 1.6 points below the 6.9% peer median', which is a second, unreconciled framing of the same conclusion.",
+   "fix": "Make the headline the insight the page proves: 'The 30% premium is a growth option, not a margin story \u2014 so the position must be underwritten on seat growth, not on the margin gap closing.' Drop the 5.3%/6.9% yield line or fold it into the same sentence as the multiple premium so the page states one comparison, not three.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "cover vs executive summary vs slide 9",
+   "issue": "The governing thought states 'a re-rating to the 14.6x peer median is a 2% portfolio drawdown', while slide 2 and slide 9 both print '0.35% of the portfolio'. The plan fact sheet says 'the plan' states 2%. Same event, two drawdowns, the core sizing figure of the deck.",
+   "fix": "Recompute the drawdown once from the plan's stated position size and carry that single number to the cover, slide 2 and slide 9. If the plan is 2%, the position size is not 1.5%; if 1.5%, the drawdown is 0.35% and the governing thought must be retitled '0.35%'.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 4 and slide 6",
+   "issue": "The peer set behind the headline '14.6x peer median' is Adobe, PTC, Trimble, with Bentley in the margin panel only because, per the footnote, 'it discloses operating income...'. PTC is cited at 24.4x and Adobe at 8.3x on slide 6 \u2014 a three-name set with one outlier cannot produce a meaningful median, and the deck's entire premium ('30% premium to the 14.6x peer median') rests on it.",
+   "fix": "Either build a defensible peer set with stated inclusion criteria (size, business model, growth, margin) and show each name's multiple and date, or drop the 'peer median' claim and label 14.6x as the low end of a comparable set, not a median.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 9",
+   "issue": "The slide's own footnote disclaims the headline: 'Position size of 1.5% is the recommended size, not a fact; the 0.35% portfolio loss is 1.5% times the 23% re-rating loss.' The chart plots 5% FCF growth returns of 8.4% at 19.0x and \u221223% at 14.6x, but the 8.4% is computed on the recommended position, not a disclosed one.",
+   "fix": "Either source the 1.5% position as a committee-approved sizing rule (e.g. max single-name drawdown) so the arithmetic stands, or relabel the 8.4%/\u221223% as 'illustrative at the recommended 1.5% size' and put the drawdown in the title as a stated target, not a fact.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2 and slide 4",
+   "issue": "Both headlines restate data rather than state the insight. Slide 2: 'Own 1.5% of ADSK at $237.82: the 19.0x price/FCF premium buys growth, and a re-rating to peers costs 0.35%' \u2014 it repeats the cover. Slide 4: 'Autodesk pays a 30% cash-flow premium while earning 2.3 points less margin than peers' \u2014 it describes the chart, it does not say what the premium means for the decision.",
+   "fix": "Slide 2: 'The premium buys growth, not margin: 27.5% operating margin is 2.3 points below the 29.8% peer median, so size the position for a re-rating.' Slide 4: 'The 30% multiple premium is not yet earned by a 2.3-point margin discount \u2014 underwrite the gap as a growth option, not a margin story.'",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4",
+   "issue": "The headline 'Autodesk pays a 30% cash-flow premium while earning 2.3 points less margin than peers' states the comparison but not what it means for the decision; the page also puts Adobe (8.3x) and PTC (24.4x) in one median, which the house rules flag as an incoherent peer set -- a median of three names where one is a 3x outlier is not a comparison.",
+   "fix": "Retitle slide 4: 'The 30% premium is a growth option, not a margin story: ADSK earns 2.3 points less margin than the peer median.' Either drop Adobe from the price/FCF median and label the remaining set, or keep all four and show the median with and without Adobe so the committee sees the sensitivity.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5",
+   "issue": "The title 'Operating cash flow covers the $1.25B buyback and leaves $0.74B' is true but the page's real insight -- the buyback is now partly debt-funded at 4.30% -- sits in the side panel, not the title, and the waterfall shows the $1B commercial paper as a footnote only.",
+   "fix": "Retitle slide 5: 'The buyback is no longer free: $1B of the $1.25B is drawn at 4.30%, so EPS support has a funding cost.' Add the $1B commercial paper as a labelled bar or a financing panel beside the bridge, not only in the footnote.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6",
+   "issue": "The title 'Demand, not the balance sheet, is the risk to ADSK's 19.0x multiple' is a diagnosis the page does not prove -- the four left-hand panels are assertions (AI automation, soft AEC, Europe disruption) with no seat-count, churn or pipeline figure behind them, so the page states the risk rather than evidencing it.",
+   "fix": "Either add one quantified demand datapoint on slide 6 (e.g. seat growth or billings growth quarter-on-quarter from the same 10-Q already cited) beside each risk panel, or retitle to 'Demand is the risk the 19.0x multiple is priced for -- seat growth is the variable to watch' and cut the panel that has no support.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "research",
+   "where": "slide 6, source line",
+   "issue": "The demand evidence is sourced to 'theglobelandmail.com' and '4pmarketingmix.com' -- aggregator and vendor posts -- for a decision-critical claim, which the house rules prohibit; the slide's own footer should carry the filing or company release with its date.",
+   "fix": "Replace the slide 6 sources with the Autodesk Q2 FY27 results release and the Form 10-Q (both already cited on slides 2 and 5), or label the external sources unverified and move the claim to a footnote.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 6",
+   "issue": "The price/FCF bar chart on slide 6 repeats the same four multiples already plotted on slide 4 (24.4x / 19.0x / 14.6x / 8.3x) with no new information, and the left-hand text panel and the caption below the chart say the same thing twice ('Demand, not debt, breaks the thesis').",
+   "fix": "Cut the slide 6 bar chart or replace it with the one chart the page needs: the seat-growth or billings trend that the title depends on. Use the freed space to give each risk panel one number.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 8",
+   "issue": "Four left-hand panels ('The premium is the multiple', 'Margin is close to peers', 'Downside is sized', 'What would close it') restate figures the reader has already seen on slides 4, 6 and 7 and that are in the page's own footnote. None of the four tells the committee anything the $183 bar does not. This is the house lesson: do not restate in a text panel the numbers the exhibit already plots \u2014 use the space for the so-what.",
+   "fix": "Cut the four panels to one line naming the decision \u2014 'The gap is a multiple gap: the cash flow is the same on both bars, so the $55 is the premium, not the earnings.' Use the freed space for the one cross-check the page lacks (a DCF or growth-adjusted multiple).",
+   "persona": "partner"
+  }
+ ],
+ "deck_path": "~/mh-deckbench-round/out/2026-12-08-fix1/a/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  3,
+  0
+ ],
+ "research": {
+  "companies": [
+   [
+    "Autodesk, Inc.",
+    "ADSK",
+    false
+   ]
+  ],
+  "questions": 14,
+  "found": 10,
+  "facts": 52,
+  "failures": [
+   "{'what': 'https://seekingalpha.com/article/4951537-autodesk-stock-market-mispricing-this-asset-light-ai-beneficiary', 'why': 'HTTP 403 from https://seekingalpha.com/article/4951537-autodesk-stock-mark",
+   "{'what': 'https://www.monexa.ai/blog/autodesk-inc-capital-allocation-growth-strategy-fi-ADSK-2025-07-28', 'why': 'could not reach www.monexa.ai: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify fai",
+   "{'what': 'https://www.investing.com/news/analyst-ratings/guggenheim-raises-autodesk-stock-price-target-on-revenue-outlook-93CH-4869098', 'why': 'HTTP 403 from https://www.investing.com/news/analyst-ra",
+   "{'what': 'https://investors.autodesk.com/static-files/b3be800e-0806-43a4-b40a-9a770dc85d54', 'why': 'HTTP 403 from https://investors.autodesk.com/static-files/b3be800e-0806-43a4-b40a-9a770dc85d54 (the",
+   "{'what': 'https://investors.autodesk.com/news-releases/news-release-details/autodesk-announces-quarterly-dividend-17', 'why': 'HTTP 403 from https://investors.autodesk.com/news-releases/news-release-d",
+   "{'what': 'https://www.datanyze.com/market-share/cad--371/autodesk-fusion-360-market-share', 'why': 'HTTP 403 from https://www.datanyze.com/market-share/cad--371/autodesk-fusion-360-market-share (the s"
+  ]
+ }
+}

@@ -1,0 +1,250 @@
+[
+ {
+  "node": "0",
+  "title": "EV battery supply chain: China holds 86% of cells, but graphite, LFP cathode and 2027 US rules are the tight links",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "cover",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "cover",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "1",
+  "title": "China holds 86% of cells, yet cells are slack while graphite, LFP cathode, lithium and 2027 US rules are tight",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "summary",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "executive_summary",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "2.1",
+  "title": "China's share of world supply climbs from about 60% in lithium to 86% in cells and about 99% in LFP cathode",
+  "intent": "ranking",
+  "intent_from": "storyline",
+  "form": "chart_full",
+  "pattern": "chart:full-width",
+  "kind": "bar",
+  "annotations": [
+   "highlight",
+   "deltas"
+  ],
+  "layout": null,
+  "label": "one big chart across the page",
+  "confidence": 0.4,
+  "why": [
+   "ranking fits a bar (0.95), shown as one big chart across the page",
+   "hero page opens the section"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar",
+    "pattern": "chart:2/3+panel",
+    "arch": "bar_takeaway",
+    "why": "ranking fits a bar (0.95), shown as chart with its takeaway beside it"
+   },
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+   }
+  ]
+ },
+ {
+  "node": "2.2",
+  "title": "Two Chinese makers hold 39.2% and BYD-led rivals fill the top five; LGES grew 11.3% yet slipped to 9.2%",
+  "intent": "named_proof",
+  "intent_from": "storyline",
+  "form": "evidence",
+  "pattern": "evidence:named",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "named proof points with logos",
+  "confidence": 0.7,
+  "why": [
+   "named_proof fits named proof points with logos (0.85) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "icon_rows",
+    "kind": null,
+    "annotations": [],
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows",
+    "pattern": "rows:icons",
+    "arch": "challenge_matrix",
+    "why": "named_proof fits rows of issues with evidence (0.30)"
+   },
+   {
+    "form": "layout:quote_callout",
+    "kind": null,
+    "annotations": [],
+    "label": "Big quote",
+    "visual": "layout:quote_callout",
+    "pattern": "layout:quote_callout",
+    "arch": "layout",
+    "why": "named_proof fits built-in layout (quote callout) (0.30)"
+   }
+  ]
+ },
+ {
+  "node": "2.3",
+  "title": "Where cells are slack, minerals are not: 2035 supply outside China covers only 35-40% of graphite and rare-earth demand",
+  "intent": "ranking",
+  "intent_from": "storyline",
+  "form": "chart_numbers",
+  "pattern": "chart+big-numbers",
+  "kind": "bar",
+  "annotations": [
+   "highlight",
+   "deltas"
+  ],
+  "layout": null,
+  "label": "chart with 2-3 big figures",
+  "confidence": 0.7,
+  "why": [
+   "ranking fits a bar (0.95), shown as chart with 2-3 big figures (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_full",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart across the full page",
+    "visual": "chart_full/bar",
+    "pattern": "chart:full-width",
+    "arch": "grid",
+    "why": "ranking fits a bar (0.95), shown as one big chart across the page (the storyline's own choice)"
+   },
+   {
+    "form": "chart_stack",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with figures and a so-what box",
+    "visual": "chart_stack/bar",
+    "pattern": "chart+stack",
+    "arch": "grid",
+    "why": "ranking fits a bar (0.95), shown as chart with figures and a so-what card (the storyline's own choice)"
+   }
+  ]
+ },
+ {
+  "node": "3.1",
+  "title": "At $70,000/t lithium in 2022 an LFP cell cost about $140/kWh, against about $100/kWh at $20,000/t",
+  "intent": "driver_sensitivity",
+  "intent_from": "storyline",
+  "form": "chart_panel",
+  "pattern": "chart:2/3+panel",
+  "kind": "tornado",
+  "annotations": [],
+  "layout": null,
+  "label": "chart with its takeaway beside it",
+  "confidence": 0.4,
+  "why": [
+   "driver_sensitivity fits a tornado (0.95), shown as chart with its takeaway beside it"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_full",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart across the full page",
+    "visual": "chart_full/bar",
+    "pattern": "chart:full-width",
+    "arch": "grid",
+    "why": "driver_sensitivity fits a bar (0.40), shown as one big chart across the page (the storyline's own choice)"
+   },
+   {
+    "form": "chart_stack",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with figures and a so-what box",
+    "visual": "chart_stack/bar",
+    "pattern": "chart+stack",
+    "arch": "grid",
+    "why": "driver_sensitivity fits a bar (0.40), shown as chart with figures and a so-what card (the storyline's own choice)"
+   }
+  ]
+ },
+ {
+  "node": "4.1",
+  "title": "The 50% roll-up transition rule ends in 2027, the year planned US storage additions peak at 26 GW",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": "big_numbers",
+  "pattern": "numbers:hero",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "big numbers page",
+  "confidence": 0.7,
+  "why": [
+   "argument fits big numbers page (0.35) (the storyline's own choice)",
+   "hero page opens the section"
+  ],
+  "alternatives": [
+   {
+    "form": "text_points",
+    "kind": null,
+    "annotations": [],
+    "label": "Argument in words",
+    "visual": "text_points",
+    "pattern": "text:points",
+    "arch": "argument_only",
+    "why": "argument fits argument in words (0.70)"
+   },
+   {
+    "form": "twocol",
+    "kind": null,
+    "annotations": [],
+    "label": "Two columns of words",
+    "visual": "twocol",
+    "pattern": "text:two-column",
+    "arch": "comparison",
+    "why": "argument fits two columns of words (0.50)"
+   }
+  ]
+ }
+]

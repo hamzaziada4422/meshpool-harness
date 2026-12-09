@@ -1,0 +1,227 @@
+{
+ "pptx": "~/mh-deckbench-ab/mads4/out/work/deck.pptx",
+ "script": "~/mh-deckbench-ab/mads4/out/work/deck_best.py",
+ "issues": [
+  [
+   1,
+   "the page's code raised an error, so it is half drawn: KeyError: 'finomics'. Fix the call that failed (check the K helper's arguments) and draw the whole page"
+  ],
+  [
+   3,
+   "the page's code raised an error, so it is half drawn: KeyError: 'finomics'. Fix the call that failed (check the K helper's arguments) and draw the whole page"
+  ],
+  [
+   5,
+   "the page's code raised an error, so it is half drawn: KeyError: 'curve'. Fix the call that failed (check the K helper's arguments) and draw the whole page"
+  ],
+  [
+   7,
+   "the page's code raised an error, so it is half drawn: KeyError: 'bgn2'. Fix the call that failed (check the K helper's arguments) and draw the whole page"
+  ],
+  [
+   8,
+   "the page's code raised an error, so it is half drawn: KeyError: 'partner_avg'. Fix the call that failed (check the K helper's arguments) and draw the whole page"
+  ],
+  [
+   1,
+   "text does not fit its shape (0.5 in needed, 0.3 in available): 'Average attendance per event, ...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   2,
+   "text does not fit its shape (0.5 in needed, 0.3 in available): 'Curve Stitching Workshop (cap ...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   3,
+   "only 36 words: a reading slide carries more"
+  ],
+  [
+   5,
+   "only 36 words: a reading slide carries more"
+  ],
+  [
+   3,
+   "the body is only 0% filled: enlarge the exhibit or add evidence so no area sits empty"
+  ],
+  [
+   5,
+   "the body is only 0% filled: enlarge the exhibit or add evidence so no area sits empty"
+  ],
+  [
+   6,
+   "the body is only 0% filled: enlarge the exhibit or add evidence so no area sits empty"
+  ],
+  [
+   2,
+   "text overlaps text: 'Partner-hosted events ave' and 'So what: format and colla'"
+  ],
+  [
+   3,
+   "the page has a title and no body: add the exhibit and its supporting points, or cut the page"
+  ],
+  [
+   5,
+   "the page has a title and no body: add the exhibit and its supporting points, or cut the page"
+  ],
+  [
+   6,
+   "the page has a title and no body: add the exhibit and its supporting points, or cut the page"
+  ],
+  [
+   2,
+   "\"Partner-hosted events average at least 96 across 4 events (200+, 93, 50, 40); MA\" says again what this slide already says: one fact in one place; a callout adds the so-what"
+  ],
+  [
+   4,
+   "[synthesis] the headline only describes the data (\"Repeat editions diverged: Industry Talk grew 60 to 70 while Board Game Night fell 35 to 15\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   2,
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument."
+  ],
+  [
+   2,
+   "figures 13, 24, 55, 96 are in no fact and the page shows no arithmetic: use the fact's own value, or compute it in the script from fact values and show the sum in the Source line"
+  ],
+  [
+   0,
+   "the deck has 6 slides; the brief and outline call for 8: one page per outline entry, plus the cover"
+  ],
+  [
+   3,
+   "(partner, blocking) The page is a title and nothing else. No chart, no table, no numbers. 'The two capped workshops were full at 50 and 40' is a claim with zero evidence rendered on the page. A reader sees a headline over an empty white box. -> Add the visual: a horizontal bar across the four hands-on events (Curve Stitching 50, GAP 40, Orientation 40, Study Cafe 20) with a cap line drawn at 50 and 40 and both capped bars shaded to show they hit the ceiling. Add one so-what strip: 'revenue of demand is capped, not the ceiling - expand or repeat before judging the format.'"
+  ],
+  [
+   5,
+   "(partner, blocking) Title and blank space. This page is supposed to carry the reallocation logic (Board Game Night #2 at 15 and Study Cafe at 20 fund a third workshop or talk) and there is no chart, no table, no figures on the page. -> Build a two-column reallocation chart: left side the two social slots being retired (15, 20), right side the capacity that a third workshop/talk slot could absorb (Curve Stitching cap 50, GAP cap 40, Industry Talk 70). State the net attendees gained as a figure you already have, or label it as illustrative and flag the missing cost data. Keep the title."
+  ],
+  [
+   6,
+   "(partner, blocking) Priorities, pilot and data collection are all in one long sentence in the title with no body. There is no owner, no date, no sequencing, no ask - the page that should be the call to action is empty. -> Turn it into a next-steps table with three rows and three columns: action / owner / date. Rows: renew and deepen the four partner-hosted events; add one workshop (larger room or repeat). Pilot one social format and collect cost-per-attendee in 2027. If no 2027 spend figures exist, make 'collect 2026 spend and compute cost-per-attendee' its own row with an owner and a deadline, and add the explicit ask."
+  ],
+  [
+   1,
+   "(partner, blocking) The footer admits 'Finomics 200+ is a lower bound, so the partner average is a floor' but the deck still presents 96 as a measured average. Averaging a lower bound (200+) with 93, 50, 40 produces a number that means nothing; the headline even downgrades to 'at least 96'. This is exactly the fold that was sent back before. -> State the average as a range or a floor, not a point. Lead with the floor: 'Partner-hosted events average at least 96 versus 41 for MADS-run; excluding the 200+ flagship the gap is 61 to 41.' Put the 200+ caveat in the chart, not the footer."
+  ],
+  [
+   1,
+   "(partner, blocking) This is a cover-and-data hybrid: slide 1 carries the answer and the numbers and a full 'What the numbers say' list, so there is no page that opens the deck as a genuine executive summary and pages 2-6 then restate it. The reader gets the answer twice and never gets a clean roadmap. -> Split slide 1 into two pages: a cover that carries only the governing thought, and an executive summary with one line per argument (partnerships fill rooms; workshops are cap-limited; socials are weakening; Industry Talk is the grower) plus the recommendation. Keep the current slide 1 logic on the executive summary page."
+  ],
+  [
+   3,
+   "(md, blocking) The page is empty \u2014 title and source line only, no body. A claimed insight ('capacity not appeal is the binding constraint') with no evidence rendered is a deck that does not exist. -> Build the page: a small bar chart of the two capped workshops at their caps (Curve Stitching 50/50, GAP 40/40) beside Study Cafe 20 uncapped, with a two-line note that attendance equals capacity so the observed number is a floor; keep the title."
+  ],
+  [
+   6,
+   "(md, blocking) The recommendation page is empty \u2014 title and source line only. The deck has no rendered recommendation with next steps, which is a blocking synthesis failure per the house standard. -> Build the page as three numbered actions with owners/timing drawn from the title: (1) renew partnerships (the four partner-hosted events), (2) add one workshop (third edition, larger room), (3) collect 2027 cost-per-attendee data to test the social reallocation; add the explicit next step (faculty sponsor sign-off by [date])."
+  ],
+  [
+   2,
+   "(md, blocking) The MADS-run talks and workshops panel quotes '5 events, average 55' but lists Industry Talk #2 70, Industry Talk #1 60, Curve Stitching 50, GAP 40, Orientation 40 \u2014 the sum is 260/5 = 52, not 55; the deck's own arithmetic contradicts its headline figure. -> Change 55 to 52 (or 260/5 = 52) and re-check the 'average 55 across 5' line in the bullet, which repeats the 55."
+  ],
+  [
+   2,
+   "(md, blocking) The MADS-run socials panel quotes '4 events, average 24' but lists Board Game Night #1 35, CineMADS 25, Study Cafe 20, Board Game Night #2 15 \u2014 the sum is 95/4 = 23.75, not 24; the headline of the panel is not the average of the numbers beside it. -> Change to 23.75 (or 24 with a 'rounded' footnote), and correct the same 24 in the bullet below the panels."
+  ],
+  [
+   5,
+   "(md, blocking) The page is entirely empty \u2014 title and source line only. The reallocation argument has no exhibit, no figures shown, and no basis for the '15' and '20' cited in the title beyond the slide 2 panel. -> Build the page as a two-column before/after reallocation table (Board Game Night #2 15 and Study Cafe 20 out; one workshop/talk in), with a note that no 2026 spend data exists so this is a slot reallocation, not a budget claim."
+  ],
+  [
+   2,
+   "(md, blocking) The MADS-run talks and workshops panel is labeled '5 events' and includes Orientation, but the deck's own slide 1 and the storyline identify only four MADS-run talks/workshops (Industry Talk #1, #2, Curve Stitching, GAP); Orientation is an MADS-run social/institutional event, not a talk or workshop. The page's own grouping contradicts the MADS-run average of 41 on slide 1 (which includes Orientation in the social-like group) \u2014 one event is being counted in two places. -> Either move Orientation out of the talks/workshops panel and show it under MADS-run events (and recompute the panel average to 55/4 = 55 shown as 55 across 4), or relabel the panel 'MADS-run talks, workshops and institutional events' and reconcile the 13-event total on the page with slide 1's 9 MADS-run + 4 partner-hosted count."
+  ],
+  [
+   2,
+   "(partner, major) The title says 'four formats across two collaboration models' but the page shows three groups (partner-hosted, MADS-run talks/workshops, MADS-run socials). The count is wrong and no reader can point to the four formats named. -> Retitle to what the page proves: 'Partner-hosted and hands-on events fill rooms; MADS-run socials do not - format and collaboration model, not the calendar, decide the room.' Or add a fourth explicit group. Do not leave 'four formats' in the title."
+  ],
+  [
+   4,
+   "(partner, major) The title is a topic label with growth and drop percentages and no insight: 'Repeat editions diverged: Industry Talk grew 60 to 70 while Board Game Night fell 35 to 15, a 57% drop with the same format.' The reader has no idea what to do with it. -> Rewrite as the insight: 'Repetition alone does not fill a room - Industry Talk grew 60 to 70 while Board Game Night fell 35 to 15, so format matters more than repeat editions.' Cut the 57% from the title; keep it in the chart."
+  ],
+  [
+   4,
+   "(partner, major) The 'What the numbers say' column admits 'both pairs are n=2: single-pair observations, not trends.' If that is true, the title claim that repetition explains the divergence is unsupported - one repeat each is not evidence of a trend. -> Keep the n=2 caveat but move the claim to what two data points can support: 'The strongest MADS-run format grew on repeat; the social format did not - test the social before keeping the slot.' Have the pilot/repeat-in-2027 be the actual test."
+  ],
+  [
+   4,
+   "(partner, major) Two grouped bars (60/35 and 70/15) with a legend the reader must read to know which bar is which. Eye travels from chart to legend and back. Grouped bars for two events each do not earn their keep. -> Use two paired bars (Industry Talk 60 vs 70 alongside Board Game Night 35 vs 15), or four individual bars with the event name on the axis. Drop the legend; label the bars directly."
+  ],
+  [
+   4,
+   "(md, major) The headline only describes the data ('Repeat editions diverged: Industry Talk grew 60 to 70 while Board Game Night fell 35 to 15'). The machine check is correct and I confirm it: it states the pattern, not the insight or the action it drives. -> Rewrite to the decision it proves, e.g. 'Format, not repetition, decides the room: Industry Talk grew 60 to 70 while Board Game Night fell 35 to 15 \u2014 scale the talk series, treat social as unproven'."
+  ],
+  [
+   4,
+   "(md, major) The 'What the numbers say' bullets are labeled n=2 single-pair observations, which is honest, but the page then uses them to draw a format conclusion it cannot support at n=2 (the same slide says 'repetition alone does not explain the divergence'). The page contradicts itself: it warns n=2 and then the So-what builds a 2027 decision on it. -> Keep the n=2 caveat and soften the So-what to 'test a third edition before scaling the talk series and before cutting social', so the action matches the evidence strength."
+  ],
+  [
+   2,
+   "(md, major) The title says 'partner-hosted conferences and seminars fill rooms, MADS-run socials do not' but the page's own socials panel shows Board Game Night #1 at 35 and CineMADS at 25 \u2014 the socials are not uniformly empty, only two of four are weak; the title overstates what the panel shows. -> Change the title to '...partner-hosted conferences and seminars fill rooms, while MADS-run socials are uneven and two are the weakest slots' so the claim matches the four social figures (35, 25, 20, 15) below it."
+  ],
+  [
+   1,
+   "(md, major) The partner average of 96 is shown as a point estimate in the chart bar and the '2.3x' ratio, but the underlying 200+ for Finomics is a lower bound; the deck does disclose this in the subtitle and footnote ('partner average is a floor'), which is good, but the chart bar labeled 96 gives the reader a measured-looking number its own math (max 95.75) does not support as measured. -> Label the bar '>=96 (floor)' or show the computed 95.75 with a lower-bound flag, and add the same 'floor' flag to the '2.3x' ratio so no reader treats 96 as measured."
+  ],
+  [
+   1,
+   "(md, major) The cover carries the argument and the disclaimer but the deck has no separate executive summary and no stated method for the 'average attendance per event' metric (mean or median, which events counted, how 200+ treated in the sum). A faculty sponsor will ask what the baseline is. -> Add a short method note on slide 1 or a slide 2 callout: 'simple mean of per-event attendance; partner n=4, MADS-run n=9; Finomics 200+ counted as 200, so partner average is a floor'."
+  ]
+ ],
+ "calls": 25,
+ "score": 4.08,
+ "usage": {
+  "library_layouts": [],
+  "icons": [
+   {
+    "page": 1,
+    "meaning": "Partner hosted events average at least",
+    "icon": "handshake"
+   },
+   {
+    "page": 1,
+    "meaning": "The gap is not Finomics without",
+    "icon": "ruler"
+   },
+   {
+    "page": 1,
+    "meaning": "Board Game Night fell from 35",
+    "icon": "presentation"
+   },
+   {
+    "page": 1,
+    "meaning": "Industry Talk grew from 60 to",
+    "icon": "factory"
+   },
+   {
+    "page": 1,
+    "meaning": "14 of 16 events carried internal",
+    "icon": "calendar"
+   },
+   {
+    "page": 4,
+    "meaning": "Industry Talk 1 drew 60 and",
+    "icon": "factory"
+   },
+   {
+    "page": 4,
+    "meaning": "Board Game Night 1 drew 35",
+    "icon": "presentation"
+   },
+   {
+    "page": 4,
+    "meaning": "Both pairs are n 2 single",
+    "icon": "bed-single"
+   },
+   {
+    "page": 4,
+    "meaning": "content",
+    "icon": "table-of-contents"
+   }
+  ],
+  "charts": [
+   "bar/column",
+   "bar/column"
+  ],
+  "skill_asks": 8
+ }
+}

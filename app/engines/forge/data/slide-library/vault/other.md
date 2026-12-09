@@ -10,6 +10,21 @@ category: "other"
 - [[3-part-diagram-stacked--es_flow_charts_phas_s025]]: the slide has 3 parallel items: diagram
 - [[2-part-diagram-side-by-side--s_diagrams_c_s003_195e55]]: the slide has 2 parallel items: diagram
 - [[6-part-diagram-in-a-grid--elements_sections_c_s002]]: the slide has 6 parallel items: diagram
+- [[2-part-diagram-stacked--shapes_diagrams_s003_c02]]: the slide has 2 parallel items: diagram
+- [[2-part-diagram-stacked--shapes_diagrams_s007_c04]]: the slide has 2 parallel items: diagram
+- [[2-part-diagram-side-by-side--shapes_diagrams_s035_c02]]: the slide has 2 parallel items: diagram
+- [[2-part-diagram-side-by-side--shapes_diagrams_s052_c02]]: the slide has 2 parallel items: diagram
+- [[2-part-diagram-side-by-side--shapes_diagrams_s061_c02]]: the slide has 2 parallel items: diagram
+- [[4-part-diagram-stacked--shapes_diagrams_s073_c05]]: the slide has 4 parallel items: diagram
+- [[2-part-diagram-side-by-side--ing_shapes_diagrams_s078]]: the slide has 2 parallel items: diagram
+- [[4-part-diagram-side-by-side-numbered--ing_shapes_diagrams_s086]]: the slide has 4 parallel items: diagram
+- [[6-part-diagram-stacked--shapes_diagrams_s092_c02]]: the slide has 6 parallel items: diagram
+- [[7-part-diagram-side-by-side-numbered--shapes_diagrams_s100_c03]]: the slide has 7 parallel items: diagram
+- [[6-part-diagram-side-by-side-numbered--shapes_diagrams_s107_c03]]: the slide has 6 parallel items: diagram
+- [[5-part-diagram-side-by-side-numbered--ing_shapes_diagrams_s114]]: the slide has 5 parallel items: diagram
+- [[3-part-diagram-side-by-side--ing_shapes_diagrams_s132]]: the slide has 3 parallel items: diagram
+- [[3-part-diagram-side-by-side--ing_shapes_diagrams_s133]]: the slide has 3 parallel items: diagram
+- [[4-part-diagram-side-by-side-numbered--ing_shapes_diagrams_s149]]: the slide has 4 parallel items: diagram
 - [[4-part-diagram-stacked--s_organizational_ch_s006]]: the slide has 4 parallel items: diagram
 - [[4-part-diagram-side-by-side--s_organizational_ch_s008]]: the slide has 4 parallel items: diagram
 - [[3-part-diagram-side-by-side--phics_numbers_infog_s010]]: the slide has 3 parallel items: diagram
@@ -38,8 +53,68 @@ category: "other"
 - [[diagram--elements_thermomete_s003]]: diagram
 - [[diagram--elements_useful_sha_s001]]: diagram
 - [[diagram--s_useful_sha_s002_562422]]: diagram
+- [[3-part-diagram-stacked--shapes_diagrams_s007_c03]]: the slide has 3 parallel items: diagram
+- [[6-part-diagram-side-by-side--shapes_diagrams_s008_c03]]: the slide has 6 parallel items: diagram
+- [[3-part-diagram-side-by-side--shapes_diagrams_s012_c04]]: the slide has 3 parallel items: diagram
+- [[3-part-diagram-stacked--shapes_diagrams_s013_c02]]: the slide has 3 parallel items: diagram
+- [[diagram--shapes_diagrams_s020_c04]]: diagram
+- [[2-part-diagram-stacked--shapes_diagrams_s020_c05]]: the slide has 2 parallel items: diagram
+- [[diagram-numbered--shapes_diagrams_s021_c08]]: diagram
+- [[2-part-diagram-side-by-side--shapes_diagrams_s025_c08]]: the slide has 2 parallel items: diagram
+- [[2-part-diagram-side-by-side--shapes_diagrams_s029_c02]]: the slide has 2 parallel items: diagram
+- [[2-part-diagram-side-by-side--shapes_diagrams_s032_c03]]: the slide has 2 parallel items: diagram
+- [[2-part-diagram-side-by-side--shapes_diagrams_s043_c06]]: the slide has 2 parallel items: diagram
+- [[2-part-diagram-side-by-side--shapes_diagrams_s047_c02]]: the slide has 2 parallel items: diagram
+- [[2-part-diagram-side-by-side--shapes_diagrams_s049_c25]]: the slide has 2 parallel items: diagram
+- [[diagram--shapes_diagrams_s050_c02]]: diagram
+- [[3-part-diagram-side-by-side--shapes_diagrams_s051_c03]]: the slide has 3 parallel items: diagram
+- [[5-part-diagram-stacked-numbered--shapes_diagrams_s075_c05]]: the slide has 5 parallel items: diagram
+- [[2-part-diagram-side-by-side--ing_shapes_diagrams_s079]]: the slide has 2 parallel items: diagram
+- [[2-part-diagram-side-by-side--shapes_diagrams_s079_c02]]: the slide has 2 parallel items: diagram
+- [[2-part-diagram-side-by-side--ing_shapes_diagrams_s080]]: the slide has 2 parallel items: diagram
+- [[2-part-diagram-side-by-side--ing_shapes_diagrams_s081]]: the slide has 2 parallel items: diagram
+- [[diagram--shapes_diagrams_s097_c02]]: diagram
+- [[diagram--shapes_diagrams_s097_c03]]: diagram
+- [[diagram--shapes_diagrams_s097_c04]]: diagram
+- [[diagram--shapes_diagrams_s097_c05]]: diagram
+- [[5-part-diagram-side-by-side--shapes_diagrams_s102_c02]]: the slide has 5 parallel items: diagram
+- [[5-part-diagram-side-by-side--shapes_diagrams_s107_c02]]: the slide has 5 parallel items: diagram
+- [[6-part-diagram-side-by-side-numbered--shapes_diagrams_s107_c04]]: the slide has 6 parallel items: diagram
+- [[diagram--ing_shapes_diagrams_s119]]: diagram
+- [[2-part-diagram-side-by-side--shapes_diagrams_s138_c32]]: the slide has 2 parallel items: diagram
+- [[4-part-diagram-side-by-side-numbered--shapes_diagrams_s149_c02]]: the slide has 4 parallel items: diagram
 - [[diagram--phics_numbers_infog_s004]]: diagram
 - [[diagram--elements_useful_sha_s002]]: diagram
 - [[diagram--s_useful_sha_s002_e49b18]]: diagram
 - [[diagram--elements_useful_sha_s005]]: diagram
+- [[diagram--ing_shapes_diagrams_s004]]: diagram
+- [[diagram--shapes_diagrams_s008_c02]]: diagram
+- [[2-part-diagram-side-by-side--shapes_diagrams_s022_c08]]: the slide has 2 parallel items: diagram
+- [[diagram--shapes_diagrams_s030_c02]]: diagram
+- [[diagram--shapes_diagrams_s032_c04]]: diagram
+- [[diagram--shapes_diagrams_s036_c03]]: diagram
+- [[diagram--shapes_diagrams_s050_c03]]: diagram
+- [[diagram--shapes_diagrams_s060_c02]]: diagram
+- [[diagram--shapes_diagrams_s060_c03]]: diagram
+- [[diagram--shapes_diagrams_s060_c04]]: diagram
+- [[diagram-numbered--shapes_diagrams_s076_c00]]: diagram
+- [[diagram--shapes_diagrams_s078_c02]]: diagram
+- [[diagram--shapes_diagrams_s078_c03]]: diagram
+- [[diagram--shapes_diagrams_s078_c04]]: diagram
+- [[8-part-diagram-stacked--ing_shapes_diagrams_s084]]: the slide has 8 parallel items: diagram
+- [[2-part-diagram-side-by-side--ing_shapes_diagrams_s136]]: the slide has 2 parallel items: diagram
+- [[diagram--shapes_diagrams_s139_c02]]: diagram
+- [[diagram--shapes_diagrams_s139_c03]]: diagram
+- [[diagram--shapes_diagrams_s139_c04]]: diagram
+- [[diagram-numbered--ing_shapes_diagrams_s141]]: diagram
+- [[diagram-numbered--shapes_diagrams_s141_c02]]: diagram
+- [[diagram--shapes_diagrams_s142_c02]]: diagram
+- [[diagram--shapes_diagrams_s142_c03]]: diagram
+- [[diagram--shapes_diagrams_s142_c04]]: diagram
+- [[diagram--shapes_diagrams_s142_c05]]: diagram
+- [[diagram--shapes_diagrams_s142_c06]]: diagram
+- [[diagram--shapes_diagrams_s142_c07]]: diagram
 - [[8-part-diagram-side-by-side--s_organizational_ch_s002]]: the slide has 8 parallel items: diagram
+- [[diagram--shapes_diagrams_s047_c03]]: diagram
+- [[diagram-numbered--shapes_diagrams_s101_c02]]: diagram
+- [[diagram-numbered--shapes_diagrams_s101_c03]]: diagram

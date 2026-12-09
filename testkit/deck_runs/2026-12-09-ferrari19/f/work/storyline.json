@@ -1,0 +1,403 @@
+{
+ "governing_thought": "Walk away from a full acquisition of Pirelli and sign an expanded supply and development agreement. At an illustrative 30% premium the stock deal lifts EPS 15% but cuts value per share 2.8% (about \u20ac2.0bn of premium), and no synergy has been evidenced to repay it.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "car",
+   "title": "Ferrari and Pirelli: walk away from a full acquisition, partner through a supply and development agreement",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover that carries the answer, dated December 2026",
+   "dashes": [
+    "Board paper for Ferrari's CEO, December 2026 (F2)",
+    "Answer: partner, do not bid; at an illustrative 30% premium the deal costs about \u20ac8.8bn and cuts value per share 2.8% (F146, F3, F188)"
+   ]
+  },
+  {
+   "node": "0.1",
+   "section": "Answer first: walk away from a full bid and partner instead",
+   "section_no": "0",
+   "section_icon": "compass",
+   "title": "Do not bid for Pirelli: a 30% premium costs \u20ac2.0bn of value that no evidenced synergy repays",
+   "archetype": "executive_summary",
+   "visual": "exec summary with metrics",
+   "intent": "argument",
+   "evidence": [
+    "F146",
+    "F147",
+    "F188",
+    "F164",
+    "F145",
+    "F187",
+    "F171",
+    "F170",
+    "F24",
+    "F185",
+    "F155",
+    "F158",
+    "F150",
+    "F151",
+    "F186"
+   ],
+   "needs": "Governing thought, one point per section in order, decision line and 3 sizing metrics",
+   "dashes": [
+    "1. Pirelli earns 7.3% net margin and trades at 13.6x earnings; Ferrari earns 22.4% and trades at about 39x (F146, F164, F188, F187, F3)",
+    "2. At an illustrative 30% premium a share deal lifts EPS 14.7% but cuts value per share 2.8%; evidenced synergy is zero (F146, F3, F188, F164)",
+    "3. No holder exceeds 14.7%, a bid must cover 100% above 30%, and approvals take 2 to 4 months; Pirelli is the sole F1 supplier to 2028 (F172, F185, F155, F158, F151)",
+    "4. A supply and development agreement needs no equity; a stake of up to 29.9% costs about \u20ac2.0bn for no control (F186, F146)",
+    "Decision today: do not bid, and authorise talks on a development and priority-supply agreement (F1)",
+    "Metrics: \u20ac8.8bn all-in equity cost at 30% premium; -2.8% value per share; \u20ac60m to \u20ac150m a year after-tax synergy needed to break even (derived from F146, F3, F188)"
+   ]
+  },
+  {
+   "node": "1.1",
+   "section": "Pirelli is large against Ferrari's profit and thin-margined, so owning it adds no growth driver",
+   "section_no": "1",
+   "section_icon": "scale",
+   "title": "Pirelli's \u20ac6.77bn equity is 4.2x Ferrari's profit and 1.9x its \u20ac3.5bn buyback, so only shares can pay",
+   "archetype": "bar_takeaway",
+   "visual": "bar chart with gap arrow",
+   "intent": "ranking",
+   "evidence": [
+    "F146",
+    "F147",
+    "F188",
+    "F21",
+    "F18",
+    "F37"
+   ],
+   "needs": "Bars in \u20acbn: Pirelli equity 6.77, Pirelli EV 9.40, Ferrari buyback to 2030 3.5, Ferrari group debt 2.88, undrawn credit lines 0.55; Ferrari FY25 net profit 1.60 as reference",
+   "dashes": [
+    "Pirelli market cap \u20ac6.77bn and EV \u20ac9.40bn, both aggregator figures to be re-tied to Borsa Italiana and Pirelli filings (F146, F147)",
+    "Ferrari FY2025 net profit \u20ac1,600m, so 6,770 / 1,600 = 4.2x (F188)",
+    "Ferrari buyback of about \u20ac3.5bn to 2030, group debt \u20ac2,884m including financial services, undrawn lines \u20ac550m (F21, F37, F18)",
+    "The EV less market cap gap is \u20ac2.63bn against reported net financial debt of \u20ac1,102.0m; the difference is unreconciled and goes in the diligence list (F147, F146, F162)"
+   ]
+  },
+  {
+   "node": "1.2",
+   "section": "Pirelli is large against Ferrari's profit and thin-margined, so owning it adds no growth driver",
+   "section_no": "1",
+   "section_icon": "percent",
+   "title": "On similar revenue Ferrari earns 3.2x Pirelli's profit and trades at 39x earnings against 13.6x",
+   "archetype": "grid",
+   "visual": "two column charts: net margin and P/E",
+   "intent": "multiples",
+   "evidence": [
+    "F187",
+    "F188",
+    "F164",
+    "F161",
+    "F145",
+    "F146",
+    "F3",
+    "F28",
+    "F39"
+   ],
+   "needs": "Chart 1 net margin: Ferrari 22.4% (1,600 / 7,144) vs Pirelli 7.3% (497.5 / 6,776). Chart 2 P/E: Ferrari about 39x vs Pirelli 13.6x. Footnote on derivations",
+   "dashes": [
+    "Ferrari revenue derived as EBITDA \u20ac2,772m / 38.8% margin = about \u20ac7,144m; Pirelli net revenue \u20ac6,776m (F187, F161)",
+    "Pirelli adjusted EBIT \u20ac1,081.4m, 16.0% margin; the EBIT margin is not set against Ferrari's EBITDA margin (F145, F187)",
+    "Ferrari P/E: $410.25 close on 2026-12-08 at 1.1750 USD per EUR (31 Dec 2025 rate, stale; current rate to confirm) = \u20ac349; / diluted EPS \u20ac8.96 = 39x (F3, F39, F188)",
+    "Pirelli P/E: \u20ac6,770m / net income \u20ac497.5m = 13.6x; Ferrari market cap about \u20ac61.9bn on 177.3m shares (F146, F164, F28)",
+    "Real tyre peers (Michelin, Continental, Bridgestone) are not in the evidence, so the Pirelli multiple is a single-company read until they are sourced"
+   ]
+  },
+  {
+   "node": "1.3",
+   "section": "Pirelli is large against Ferrari's profit and thin-margined, so owning it adds no growth driver",
+   "section_no": "1",
+   "section_icon": "gears",
+   "title": "Ferrari's margin gains come from mix and pricing and its order book runs into 2028, so tyre volume adds no driver",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows with evidence",
+   "intent": "problem_list",
+   "evidence": [
+    "F9",
+    "F10",
+    "F15",
+    "F143",
+    "F144",
+    "F34",
+    "F35"
+   ],
+   "needs": "Three rows: profit driver, demand visibility, exposure; two lenses: what Ferrari already has vs what Pirelli would add",
+   "dashes": [
+    "EBIT growth driven mainly by mix and pricing across F80, 849 Testarossa and 12Cilindri; EBIT and EBITDA margins up despite currency (F9, F10)",
+    "Order book extends into 2028 with the Luce fully allocated (F143, F144)",
+    "US is 28% of car and spare-parts revenue and 25% of shipments; Mainland China, Hong Kong and Taiwan 7% (F34, F35)",
+    "A volume-driven tyre maker does not extend the mix and personalization driver (F9, F15)"
+   ]
+  },
+  {
+   "node": "2.1",
+   "section": "Any control premium destroys value because no synergy is evidenced",
+   "section_no": "2",
+   "section_icon": "coins",
+   "title": "A bid at 30% above market costs \u20ac8.8bn of equity; the only market precedents priced Pirelli at no premium",
+   "archetype": "bar_takeaway",
+   "visual": "price ladder bars with walk-away line",
+   "intent": "valuation_range",
+   "evidence": [
+    "F146",
+    "F147",
+    "F162",
+    "F170",
+    "F171",
+    "F165"
+   ],
+   "needs": "Equity ladder \u20acbn: market 6.77, Lumina Crown block implied 7.05, +20% 8.12, +30% 8.80, +40% 9.48; walk-away line at 6.77 with zero synergy; EV at 30% = 9.90 (8.80 + net debt 1.10)",
+   "dashes": [
+    "Lumina Crown bought 14% from Sinochem for about \u20ac987m, implying \u20ac7.05bn for 100% (987 / 0.14), a block price with no control premium (F170)",
+    "Sinochem sold about 70m shares at \u20ac6.50, 3.8% below the prior \u20ac6.76 close (6.50 / 6.76 - 1) (F171)",
+    "The 30% premium is our assumption, not a sourced precedent; at 30%, EV is \u20ac9.90bn or 9.2x adjusted EBIT of \u20ac1,081.4m (F145, F162)",
+    "Walk-away price: the \u20ac6.77bn undisturbed market value plus half of any evidenced synergy, which is zero today. A DCF is not built because the evidence holds no Pirelli forecasts",
+    "Share count of 1.088bn is from aggregators (F165); the Pirelli annual report count replaces it before any bid"
+   ]
+  },
+  {
+   "node": "2.2",
+   "section": "Any control premium destroys value because no synergy is evidenced",
+   "section_no": "2",
+   "section_icon": "calculator",
+   "title": "At a 30% premium a share deal lifts EPS 14.7% yet cuts value per share 2.8%, so EPS accretion misleads",
+   "archetype": "table_focus",
+   "visual": "table with premium sensitivity and highlighted base row",
+   "intent": "sensitivity_grid",
+   "evidence": [
+    "F146",
+    "F3",
+    "F39",
+    "F188",
+    "F164",
+    "F28"
+   ],
+   "needs": "Rows premium 0%, 20%, 30%, 40%: equity price, new Ferrari shares issued, EPS change vs \u20ac9.03, value per share change vs \u20ac349; row at 30% highlighted",
+   "dashes": [
+    "Premium 20%: \u20ac8.12bn, 23.3m new shares, EPS +15.9%, value per share -1.9% (derived)",
+    "Premium 30%: \u20ac8.80bn, 25.2m new shares, EPS +14.7%, value per share -2.8%, about -\u20ac10 a share (derived)",
+    "Premium 40%: \u20ac9.48bn, 27.2m new shares, EPS +13.7%, value per share -3.8% (derived)",
+    "Method: issue shares at \u20ac349 on 177.3m shares; add Pirelli net income \u20ac497.5m to Ferrari \u20ac1,600m; value Pirelli at market plus the premium paid; no synergy and no financing cost",
+    "Break-even synergy: premium \u20ac2.03bn at 30% divided by Pirelli's 13.6x P/E is about \u20ac150m a year after tax, or about \u20ac60m at Ferrari's blended 33x; no synergy has been evidenced"
+   ]
+  },
+  {
+   "node": "2.3",
+   "section": "Any control premium destroys value because no synergy is evidenced",
+   "section_no": "2",
+   "section_icon": "bank",
+   "title": "Paying cash would add \u20ac8.8bn, 3.1x Ferrari's \u20ac2.9bn debt, so shares dilute Exor from 21.3% to 18.7%",
+   "archetype": "grid",
+   "visual": "bar chart of funding capacity beside shareholder table",
+   "intent": "bridge",
+   "evidence": [
+    "F37",
+    "F38",
+    "F18",
+    "F21",
+    "F191",
+    "F192",
+    "F193",
+    "F23",
+    "F28",
+    "F146"
+   ],
+   "needs": "Left chart \u20acbn: all-in cash need 8.80, group debt 2.88, buyback 3.5, undrawn lines 0.55. Right: shareholder dilution rows Exor, Trust Piero Ferrari; voting power",
+   "dashes": [
+    "Cash need \u20ac8.8bn is 16x the \u20ac550m undrawn committed lines and 2.5x the \u20ac3.5bn buyback (F18, F21)",
+    "Group debt \u20ac2,884m, of which 54% floats; a debt-funded bid reprices at a higher floating share. The cost of acquisition debt is not in the evidence and is a gate item (F37, F38)",
+    "25.2m new shares are 14.2% of the 177.3m count; Exor falls from 21.33% to about 18.7% of shares, Trust Piero Ferrari from 10.67% to about 9.3% (F191, F192, F28)",
+    "Exor and Piero Ferrari hold a shareholder agreement; the loyalty voting structure and its response to a 14% share issue need their consent (F23, F193)"
+   ]
+  },
+  {
+   "node": "3.1",
+   "section": "Control is contested, approval-heavy and conflicted, so a bid is slow and uncertain",
+   "section_no": "3",
+   "section_icon": "key",
+   "title": "No holder exceeds 14.7%, and crossing 30% forces an offer for 100%, so control costs the whole \u20ac8.8bn",
+   "archetype": "bar_takeaway",
+   "visual": "bar chart with 30% target line",
+   "intent": "ranking",
+   "evidence": [
+    "F172",
+    "F24",
+    "F170",
+    "F148",
+    "F25",
+    "F185",
+    "F186",
+    "F179"
+   ],
+   "needs": "Bars of % of Pirelli: Camfin 14.62, Sinochem 13.67 (Consob 17 Nov 2026), Lumina Crown about 14, free float 40.6; dashed line at 30% bid trigger",
+   "dashes": [
+    "Camfin 14.62% and Sinochem 13.67% sum to 28.3%, still below 30% (F172, F24)",
+    "Sinochem fell from 34.1% to 20.1% in July, then sold about 70m shares in November (F170, F171)",
+    "Camfin did not renew its pact with Sinochem; it says it remains willing to discuss governance (F25, F179)",
+    "Above 30% a mandatory bid for all shares applies; a toehold up to 29.9% buys a minority with no control (F185, F186)",
+    "Free float is about 40.6% after the bond conversion (F148)"
+   ]
+  },
+  {
+   "node": "3.2",
+   "section": "Control is contested, approval-heavy and conflicted, so a bid is slow and uncertain",
+   "section_no": "3",
+   "section_icon": "calendar",
+   "title": "Golden power and antitrust clear in parallel in 2 to 4 months, and Rome has already curbed Pirelli's largest holder",
+   "archetype": "gantt",
+   "visual": "gantt of approvals",
+   "intent": "process",
+   "evidence": [
+    "F155",
+    "F156",
+    "F157",
+    "F158",
+    "F159",
+    "F160",
+    "F26",
+    "F175",
+    "F176",
+    "F178"
+   ],
+   "needs": "Gantt months 1 to 4: golden power 45 days, extension 20 days, AGCM Phase I 30 days, Phase II up to 90 days, parallel; April 2026 decree marker",
+   "dashes": [
+    "Golden power: mandatory pre-closing notification, 45-day screening, extendable by 20 days, cannot be shortened (F155, F157)",
+    "AGCM merger control above thresholds: 30 days Phase I, up to 90 more if Phase II opens (F158)",
+    "Running both in parallel saved about five weeks in a cited case; clearance 65 to 120 days from complete filing, derived (F159, F160)",
+    "April 2026 decree limits Sinochem to 3 of 15 seats, bars chair and CEO roles, while its stake exceeds 9.99% (F26, F175, F176, F178)"
+   ]
+  },
+  {
+   "node": "3.3",
+   "section": "Control is contested, approval-heavy and conflicted, so a bid is slow and uncertain",
+   "section_no": "3",
+   "section_icon": "flag",
+   "title": "Owning the sole supplier to the whole F1 grid until 2028 would put Ferrari's neutrality in question",
+   "archetype": "grid",
+   "visual": "timeline beside label rows",
+   "intent": "problem_list",
+   "evidence": [
+    "F150",
+    "F151",
+    "F152",
+    "F153",
+    "F154",
+    "F36"
+   ],
+   "needs": "Timeline: 2023 contract, 2025 to 2027 initial term, June 2026 option exercised, end of 2028. Rows: FIA and FOM, rival teams, rival carmakers",
+   "dashes": [
+    "Pirelli supplies every car under one agreement, not team by team (F150)",
+    "FIA extended exclusivity for F1, F2 and F3 to the end of 2028 on 2026-06-11 (F151, F152)",
+    "The extension used a 2023 clause with the FIA and Formula One Management (F153, F154)",
+    "Ferrari's share of Pirelli revenue and the Perfect Fit profit pool are not found in the evidence; sourcing them is the first diligence item before any ownership case"
+   ]
+  },
+  {
+   "node": "4.1",
+   "section": "Partnering secures the performance benefit at nil equity; lock it before control moves",
+   "section_no": "4",
+   "section_icon": "scale",
+   "title": "Only a supply and development agreement avoids a \u20ac2.0bn to \u20ac8.8bn equity outlay and keeps Pirelli neutral",
+   "archetype": "table_focus",
+   "visual": "options vs criteria table, recommended row boxed",
+   "intent": "options",
+   "evidence": [
+    "F146",
+    "F186",
+    "F185",
+    "F155",
+    "F158",
+    "F179",
+    "F150",
+    "F172",
+    "F28"
+   ],
+   "needs": "Rows: full acquisition, minority stake up to 29.9%, joint venture, supply and development agreement; columns: equity outlay, value per share effect, control, approvals, neutrality; recommended row boxed",
+   "dashes": [
+    "Full acquisition: \u20ac8.8bn at 30% premium, value per share -2.8%, full control, golden power plus AGCM, neutrality at risk (derived from F146)",
+    "Minority stake of 29.9%: about \u20ac2.0bn at market (0.299 x 6.77), a 58% draw on the \u20ac3.5bn buyback; share of Pirelli profit about \u20ac149m; no control (F186, F164, F21)",
+    "Joint venture: outlay set by contribution, not sized; Pirelli governance is unsettled after the pact lapsed (F179, F25)",
+    "Agreement: no equity; fees are priced in negotiation, and Pirelli's F1 role stays neutral to 2028 (F151)"
+   ]
+  },
+  {
+   "node": "4.2",
+   "section": "Partnering secures the performance benefit at nil equity; lock it before control moves",
+   "section_no": "4",
+   "section_icon": "shield",
+   "title": "The main risk is a third party consolidating Pirelli, so the agreement must be signed before control moves",
+   "archetype": "risk_matrix",
+   "visual": "risk matrix with fallback",
+   "intent": "risk",
+   "evidence": [
+    "F25",
+    "F170",
+    "F172",
+    "F185",
+    "F34",
+    "F33",
+    "F38",
+    "F37"
+   ],
+   "needs": "Risks placed on likelihood and impact: Pirelli refuses terms; Camfin or a third party consolidates; US tariff reversal; floating-rate cost of debt; Ferrari multiple de-rating if it bids",
+   "dashes": [
+    "Consolidation: holders moved from 34.1% to 20.1% in July and Sinochem to 13.67% by November, so control is in play (F170, F24)",
+    "Refusal case: with no agreement, supply terms rest on today's commercial relationship, so a stake up to 29.9% is the fallback with a gate on price (F186)",
+    "US is 28% of car revenue and tariffs moved 2.5%, 27.5%, then 15%; a reversal hits Ferrari with or without Pirelli (F34, F31, F32, F33)",
+    "If Ferrari bid, 54% floating-rate debt raises the interest cost (F38)"
+   ]
+  },
+  {
+   "node": "4.3",
+   "section": "Partnering secures the performance benefit at nil equity; lock it before control moves",
+   "section_no": "4",
+   "section_icon": "route",
+   "title": "Open supply talks now and reopen ownership only if evidenced synergy reaches \u20ac150m a year after tax",
+   "archetype": "closing",
+   "visual": "numbered steps with gates",
+   "intent": "plan",
+   "evidence": [
+    "F146",
+    "F155",
+    "F158",
+    "F185",
+    "F186",
+    "F150",
+    "F162",
+    "F147"
+   ],
+   "needs": "Five steps with numeric gates and default: walk away and keep the agreement",
+   "dashes": [
+    "Step 1: resolve not to bid; authorise talks on a development and priority-supply agreement (F151)",
+    "Step 2: obtain Pirelli segment and customer data: Ferrari share of revenue, Perfect Fit profit pool; gate: rival customers' share of Pirelli revenue measured (F150)",
+    "Step 3: reopen ownership only if evidenced after-tax synergy is at least \u20ac150m a year at a premium up to 30% (derived from F146, F164)",
+    "Step 4: trigger to escalate if any holder nears the 30% bid line or a third-party bid appears; stake capped at 29.9% (F185, F186)",
+    "Step 5: re-tie Pirelli share count, EV and net debt to filings (\u20ac2.63bn EV gap vs \u20ac1,102.0m net debt) before any price; owners and dates to be set by the CEO (F147, F162)",
+    "Default if no gate passes: walk away from the acquisition and keep the agreement"
+   ]
+  },
+  {
+   "archetype": "closing",
+   "title": "What this means: the conclusion to act on and the next step",
+   "dashes": [
+    "1. Golden power and antitrust clear in parallel in 2 to 4 months, and Rome has already curbed Pirelli's largest holder",
+    "2. Owning the sole supplier to the whole F1 grid until 2028 would put Ferrari's neutrality in question",
+    "3. Only a supply and development agreement avoids a \u20ac2.0bn to \u20ac8.8bn equity outlay and keeps Pirelli neutral",
+    "4. The main risk is a third party consolidating Pirelli, so the agreement must be signed before control moves"
+   ],
+   "needs": "the conclusion and next step, from the pages above",
+   "so_what": "The reader leaves knowing what to do next."
+  }
+ ],
+ "cut_to_fit_count": [
+  "Owning the sole supplier to the whole F1 grid until 2028 would put Ferrari's neutrality in question"
+ ]
+}

@@ -64,8 +64,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git config user.name "meshpool[bot]"
-          git config user.email "meshpool-bot@users.noreply.github.com"
+          git config user.name "meshpool"
+          git config user.email "meshpool@users.noreply.github.com"
           git checkout -b "meshpool/run-${{ github.run_id }}"
           git add -A
           if git diff --cached --quiet; then echo "The agent made no changes."; exit 0; fi

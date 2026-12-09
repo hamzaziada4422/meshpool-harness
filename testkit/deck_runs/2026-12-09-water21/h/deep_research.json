@@ -1,0 +1,564 @@
+{
+ "questions": [
+  {
+   "question": "What percentage of Earth's total water is held in the oceans (USGS)?",
+   "why": "Earth's water is overwhelmingly stored in the oceans, so the cycle starts from a small share of freshwater.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What percentage of Earth's total water is freshwater (USGS)?",
+   "why": "Earth's water is overwhelmingly stored in the oceans, so the cycle starts from a small share of freshwater.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What percentage of Earth's freshwater is locked in glaciers and ice caps (USGS)?",
+   "why": "Earth's water is overwhelmingly stored in the oceans, so the cycle starts from a small share of freshwater.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F105",
+    "F106"
+   ],
+   "sources": [
+    "https://www.usgs.gov/water-science-school/science/ice-snow-and-glaciers-and-water-cycle",
+    "https://water.usgs.gov/edu/watercycle-kids-int.html"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What share of global evaporation comes from the oceans, in percent per year?",
+   "why": "The sun drives evaporation, and oceans supply most of the vapor that enters the atmosphere.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F107",
+    "F108",
+    "F109",
+    "F110"
+   ],
+   "sources": [
+    "https://science.nasa.gov/blogs/notes-from-the-field/2012/09/19/an-oceanographer-and-the-water-cycle/",
+    "https://science.nasa.gov/earth/earth-observatory/lake-evaporation-on-the-rise-150067/",
+    "https://water.usgs.gov/edu/watercycle-kids-int.html"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How many cubic kilometres of water evaporate globally each year?",
+   "why": "The sun drives evaporation, and oceans supply most of the vapor that enters the atmosphere.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F111",
+    "F112",
+    "F113",
+    "F114"
+   ],
+   "sources": [
+    "https://www.ebsco.com/research-starters/earth-and-atmospheric-sciences/hydrologic-cycle/",
+    "https://science.nasa.gov/science-research/earth-science/water-energy-cycle/satellites-track-earths-water-movements-to-help-complete-climate-picture/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What average solar energy reaches Earth's surface, in watts per square metre?",
+   "why": "The sun drives evaporation, and oceans supply most of the vapor that enters the atmosphere.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F115",
+    "F116",
+    "F117",
+    "F118",
+    "F119",
+    "F120"
+   ],
+   "sources": [
+    "https://science.nasa.gov/earth/earth-observatory/climate-and-earths-energy-budget/",
+    "https://gml.noaa.gov/grad/about/rad.html",
+    "https://earth.gsfc.nasa.gov/climate/projects/solar-irradiance/science"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What percentage of Earth's total water is in the atmosphere at any time?",
+   "why": "The atmosphere holds only a tiny stock but turns over fast, returning water as precipitation about every nine days.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F121",
+    "F122",
+    "F123"
+   ],
+   "sources": [
+    "https://www.usgs.gov/water-science-school/science/atmosphere-and-water-cycle",
+    "https://science.nasa.gov/earth/earth-observatory/the-water-cycle/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is the average residence time of water vapor in the atmosphere, in days?",
+   "why": "The atmosphere holds only a tiny stock but turns over fast, returning water as precipitation about every nine days.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F124",
+    "F125"
+   ],
+   "sources": [
+    "https://www.aos.wisc.edu/~hopkins/WES/spr_04/supl03.html",
+    "https://bionumbers.hms.harvard.edu/bionumber.aspx?id=115098&s=n&v=0"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How many cubic kilometres of precipitation fall globally each year?",
+   "why": "The atmosphere holds only a tiny stock but turns over fast, returning water as precipitation about every nine days.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F126",
+    "F127",
+    "F128"
+   ],
+   "sources": [
+    "https://scied.ucar.edu/learning-zone/how-weather-works/water-cycle",
+    "https://www.ebsco.com/research-starters/earth-and-atmospheric-sciences/hydrologic-cycle/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is the average residence time of water in rivers, in days?",
+   "why": "Water on land takes widely varying times to return to the sea, from days in rivers to millennia in ice and deep groundwater.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F129",
+    "F130",
+    "F131",
+    "F132",
+    "F133"
+   ],
+   "sources": [
+    "https://bionumbers.hms.harvard.edu/bionumber.aspx?id=115098&s=n&v=0",
+    "https://assets.publishing.service.gov.uk/media/6afc339345d3e238322843ed/Residence_times_in_English_rivers_-_report.pdf",
+    "https://www.aos.wisc.edu/~hopkins/WES/spr_04/supl03.html"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is the average residence time of water in glaciers and ice sheets, in years?",
+   "why": "Water on land takes widely varying times to return to the sea, from days in rivers to millennia in ice and deep groundwater.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F134"
+   ],
+   "sources": [
+    "https://www.aos.wisc.edu/~hopkins/WES/spr_04/supl03.html"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is the average residence time of water in deep groundwater, in years?",
+   "why": "Water on land takes widely varying times to return to the sea, from days in rivers to millennia in ice and deep groundwater.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F135",
+    "F136"
+   ],
+   "sources": [
+    "https://www.aos.wisc.edu/~hopkins/WES/spr_04/supl03.html",
+    "https://bionumbers.hms.harvard.edu/bionumber.aspx?id=115098&s=n&v=0"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How much more water vapor can air hold per 1\u00b0C of warming, in percent (Clausius-Clapeyron)?",
+   "why": "Warming is intensifying the cycle, because warmer air holds more vapor, which brings heavier downpours.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How much has global average surface temperature risen since pre-industrial times, in \u00b0C (IPCC AR6)?",
+   "why": "Warming is intensifying the cycle, because warmer air holds more vapor, which brings heavier downpours.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual precipitation over oceans, km3 per year, per IPCC AR6 or Oki & Kanae/NASA water cycle budget",
+   "why": "Flux slide: ocean rainfall share of the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual precipitation over land, km3 per year, per IPCC AR6 or peer-reviewed global water budget",
+   "why": "Flux slide: land rainfall share of the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F137",
+    "F138",
+    "F139",
+    "F140"
+   ],
+   "sources": [
+    "https://www.nature.com/articles/s43247-024-01377-9?code=837bf43a-1f0e-469d-9db5-3eb8102a5414&error=cookies_not_supported"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global annual evaporation from oceans, km3 per year, per IPCC AR6 or NASA water cycle budget",
+   "why": "Flux slide: evaporation source, ocean vs land comparison",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual evapotranspiration from land, km3 per year, per IPCC AR6 or peer-reviewed global water budget",
+   "why": "Flux slide: land return flow to atmosphere",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual river runoff from land to oceans, km3 per year, per IPCC AR6 or USGS",
+   "why": "Flux slide: closing the loop from land to sea",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of water in the atmosphere, days, per USGS or NASA",
+   "why": "Residence time exhibit: how fast vapor cycles",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of water in oceans, years, per USGS Water Science School",
+   "why": "Residence time exhibit: slow vs fast reservoirs",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of groundwater (deep), years, per USGS Water Science School",
+   "why": "Residence time exhibit: aquifers are slow to refill",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of water in glaciers and ice caps, years, per USGS",
+   "why": "Residence time exhibit: ice storage",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of water in rivers, days, per USGS Water Science School",
+   "why": "Residence time exhibit: rivers",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of total Earth water held in the atmosphere, percent, per USGS Water Science School",
+   "why": "Reservoir split: atmosphere is tiny but fast",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global mean precipitation per year, mm, per NASA GPCP or IPCC AR6",
+   "why": "Benchmark for precipitation and comparison with the US average",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Latent heat of vaporization of water at 25\u00b0C, kJ per kg, per NIST",
+   "why": "Mechanism: energy needed for evaporation links water cycle to climate",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Clausius-Clapeyron atmospheric water vapor increase per 1\u00b0C warming, percent, per IPCC AR6",
+   "why": "Cause and effect: warming intensifies the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F141",
+    "F142"
+   ],
+   "sources": [
+    "https://courses.ems.psu.edu/meteo300/node/584",
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC10083550/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Observed global mean surface temperature rise 2011-2020 versus 1850-1900, \u00b0C, per IPCC AR6",
+   "why": "Cause and effect: baseline warming figure",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of global transpiration in total land evapotranspiration, percent, per peer-reviewed study (e.g. Jasechko 2013, Nature)",
+   "why": "Mechanism: plants as part of the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global freshwater withdrawals for agriculture, share of total, percent, per FAO AQUASTAT",
+   "why": "Human use of the cycle: who uses water",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global total freshwater withdrawals, km3 per year, per FAO AQUASTAT",
+   "why": "Human use scale versus renewable flow",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global population living with severe water scarcity at least one month per year, billions, per Mekonnen and Hoekstra 2016",
+   "why": "Risk with a number: scarcity",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F143"
+   ],
+   "sources": [
+    "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global groundwater depletion rate, km3 per year, per peer-reviewed GRACE study (e.g. Wada, Rodell)",
+   "why": "Risk: aquifers drawn down faster than recharge",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F144"
+   ],
+   "sources": [
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC6487836/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global glacier mass loss 2000-2023, Gt per year, per WGMS or Hugonnet et al. Nature",
+   "why": "Trend over time: ice reservoir shrinking",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F145",
+    "F146"
+   ],
+   "sources": [
+    "https://wmo.int/themes/glaciers-and-ice-caps"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global mean sea level rise rate 2013-2022, mm per year, per NASA or IPCC AR6",
+   "why": "Trend: ocean storage rising as ice melts",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F147",
+    "F148",
+    "F149",
+    "F150",
+    "F151",
+    "F152",
+    "F153",
+    "F154"
+   ],
+   "sources": [
+    "https://digitallibrary.un.org/nanna/record/4063063/files/1417297-EN.pdf?registerDownload=1&version=1&withMetadata=0&withWatermark=0",
+    "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-9/",
+    "https://www.ipcc.ch/report/ar6/wg1/chapter/summary-for-policymakers/",
+    "https://www.ipcc.ch/report/ar6/syr/downloads/report/IPCC_AR6_SYR_LongerReport.pdf",
+    "https://sealevel.nasa.gov/data_tools/17",
+    "https://en.wikipedia.org/wiki/Sea_level_rise"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Colorado River Lake Mead storage as percent of capacity, December 2026 or latest, per US Bureau of Reclamation",
+   "why": "Precedent case: regional supply stress",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Colorado River natural flow decline per 1\u00b0C warming, percent, per peer-reviewed study (Udall and Overpeck 2017)",
+   "why": "Case study: warming reduces river runoff",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "(harvest) every figure stated on the primary pages read",
+   "why": "extraction",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F155",
+    "F156",
+    "F157",
+    "F158",
+    "F159",
+    "F160",
+    "F161",
+    "F162",
+    "F163",
+    "F164",
+    "F165",
+    "F166",
+    "F167",
+    "F168",
+    "F169",
+    "F170",
+    "F171",
+    "F172",
+    "F173",
+    "F174",
+    "F175",
+    "F176",
+    "F177",
+    "F178",
+    "F179",
+    "F180",
+    "F181",
+    "F182",
+    "F183",
+    "F184",
+    "F185",
+    "F186",
+    "F187",
+    "F188",
+    "F189",
+    "F190",
+    "F191",
+    "F192",
+    "F193",
+    "F194",
+    "F195",
+    "F196",
+    "F197",
+    "F198",
+    "F199",
+    "F200",
+    "F201",
+    "F202",
+    "F203",
+    "F204",
+    "F205",
+    "F206",
+    "F207",
+    "F208",
+    "F209",
+    "F210",
+    "F211",
+    "F212",
+    "F213",
+    "F214",
+    "F215",
+    "F216",
+    "F217",
+    "F218",
+    "F219",
+    "F220",
+    "F221",
+    "F222",
+    "F223",
+    "F224",
+    "F225",
+    "F226",
+    "F227",
+    "F228",
+    "F229",
+    "F230",
+    "F231",
+    "F232",
+    "F233",
+    "F234",
+    "F235",
+    "F236",
+    "F237",
+    "F238",
+    "F239",
+    "F240",
+    "F241",
+    "F242",
+    "F243",
+    "F244"
+   ],
+   "sources": [],
+   "status": "found"
+  }
+ ],
+ "new_facts": 139,
+ "dropped_secondary": 1
+}

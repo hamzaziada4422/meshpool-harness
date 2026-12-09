@@ -1,0 +1,203 @@
+{
+ "questions": [
+  {
+   "question": "What were Ferrari N.V.'s FY2025 net revenues, EBITDA, EBIT, net profit, diluted EPS, industrial free cash flow, net industrial debt/cash and shares outstanding (EUR m, 31 Dec 2025), and what were the 9M/Q3 2026 figures and 2026 guidance in the latest results release?",
+   "why": "Buyer baseline for valuation, margins, EPS accretion/dilution and balance sheet capacity pages",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What were Pirelli & C. S.p.A.'s FY2025 revenue, adjusted EBIT and margin, net financial position, net income, free cash flow and shares outstanding (EUR m, 31 Dec 2025), and the 9M 2026 update and guidance?",
+   "why": "Target standalone financials, valuation reconciliation and leverage pro forma",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What share of Pirelli's FY2025 revenue came from High Value (Car 18 inches and above, Motorsport) versus Standard, and what is the revenue and adjusted EBIT margin of the High Value segment (EUR m, %)?",
+   "why": "Strategic fit page: how much of Pirelli is relevant to Ferrari versus mass-market tyres",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is Ferrari's annual spend with Pirelli (EUR m) and the share of Ferrari's cost of goods sold, per Ferrari's annual report 20-F related-party and supplier disclosures, and the number of cars shipped (units, 2025)?",
+   "why": "Own-versus-buy case: size of the prize in vertical integration, with arithmetic",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are the current shareholdings of Pirelli (Marco Polo International Italy/Sinochem, Camfin, free float, EUR share count and %) per the latest CONSOB shareholder register, and the terms of the Sinochem-Camfin shareholders' agreement (governance, expiry, governance limits on Sinochem's rights, loc",
+   "why": "Path to control: who sells, blocking stakes, and negotiating leverage",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What were the Italian Prime Minister's decree conditions and dates (2023 to 2026) applying golden power to Pirelli, including limits on Sinochem's governance rights and sensitive technology (Cyber Tyre), and what has the government said or done in 2025-26 about Sinochem's stake?",
+   "why": "Approvals page: golden power risk and timeline",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F80",
+    "F81",
+    "F82",
+    "F83",
+    "F84"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Pirelli",
+    "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What are the EU Merger Regulation Phase 1 and Phase 2 statutory durations (working days), the turnover thresholds, and the Chinese SAMR and other likely filing requirements for a Ferrari-Pirelli deal, plus any EC decision on vertical tyre/automaker mergers?",
+   "why": "Approvals timeline and antitrust risk page",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are Pirelli's F1 and motorsport supply terms: the FIA's sole tyre supplier contract length and expiry (years), number of cars supplied across the grid, and Pirelli's annual motorsport revenue (EUR m), plus FIA/Formula One Management governance rules on supplier independence?",
+   "why": "Customer question: F1 grid neutrality and conflict risk",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F85",
+    "F86",
+    "F87",
+    "F88",
+    "F89"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Pirelli"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What are Pirelli's top customers by OEM (e.g., Mercedes, BMW, Audi, Porsche, Lamborghini, McLaren, Stellantis) and the share of Pirelli revenue from premium/prestige OEM original-equipment fitments (%, FY2025), as disclosed in its annual report or investor presentations?",
+   "why": "Customer-loss risk page: revenue at risk if rivals switch suppliers after Ferrari ownership",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What were the EV/EBITDA, EV/EBIT and P/E multiples paid in tyre and premium automotive supplier takeovers since 2015 (e.g., Continental-Veyance, Goodyear-Cooper 2021, Michelin-Camso, Bridgestone-Firestone, ChemChina-Pirelli 2015, Brembo-\u00d6hlins, Michelin-Fenner), with dates, values and sources from d",
+   "why": "Precedent transactions page and price ladder",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What were Ferrari's EV/EBITDA and P/E multiples versus peers (Pirelli, Michelin, Continental, Bridgestone, Herm\u00e8s, Brembo, Porsche AG) on the latest dates from company filings and consensus, and how has Ferrari's multiple moved 2021-2026?",
+   "why": "Comparables and multiple-dilution page: what Ferrari's rating does to a blended group",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What control premia were paid in European public takeovers 2015-2026 (median and interquartile %, versus 1-day and 3-month VWAP), per an academic or regulator study such as ESMA, Consob or a published M&A dataset, and Italian mandatory tender offer rules (threshold 25-30%, price rules, Consob)?",
+   "why": "Control premium and walk-away price page; legal path to a mandatory offer",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are the Pirelli equity value, net debt, pension and minority adjustments (EUR m, 31 Dec 2025 or 30 Sep 2026), and what DCF/WACC inputs (Italian 10-year BTP yield, equity risk premium, Pirelli beta, tax rate) reconcile standalone value per share to market price?",
+   "why": "Standalone valuation bridge and sensitivity",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are Ferrari's available financing terms: credit rating (S&P/Moody's), existing bonds outstanding and coupons, EUR 10-year Bund and Ferrari bond spreads, and Ferrari's dividend and buyback policy and Exor's stake and voting rights (%, 2026)?",
+   "why": "Financing mix page: debt capacity, equity issuance dilution and shareholder effects",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What synergies are documented in comparable tyre or automotive deals (cost savings as % of target sales, EUR m, phasing years, e.g., Goodyear-Cooper USD 165m) and what supply-chain savings could Ferrari's EUR purchases from Pirelli support?",
+   "why": "Does any synergy pay for the premium: capitalised synergies versus premium paid",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are the terms of existing Ferrari-Pirelli arrangements (supply and co-development agreement duration, exclusivity, P Zero Corsa and custom homologation) and examples of OEM-tyre maker partnerships or minority stakes (e.g., Michelin-Porsche, Bridgestone-Ferrari)?",
+   "why": "Alternatives page: supply agreement, JV and minority stake benchmarks",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are Pirelli's capex and R&D spend (EUR m, % of sales), 2025, and tyre industry cyclicality metrics (raw material cost share of cost of sales, natural rubber and synthetic price index change 2020-2026, EU replacement tyre volumes, ETRMA)?",
+   "why": "Risk page with a number: margin sensitivity to raw materials and volume cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are Pirelli's 2026 year-to-date share price versus index, the tender offer or sale talk reported in 2025-2026 by Sinochem or Camfin, and Camfin's debt and pledges on its Pirelli shares per filings?",
+   "why": "Seller willingness, timing and entry price evidence",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are the Ferrari accretion/dilution outcomes at 25%, 35% and 45% premia in EPS (EUR) and net debt/EBITDA (x) under all-cash, mixed and all-share financing, computed from filed figures?",
+   "why": "EPS and balance sheet sensitivity page",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the share of Ferrari's revenue and EBIT from cars, sponsorship and brand versus the Pirelli profile (EBIT margin 2025: Ferrari vs Pirelli, %) and the pro forma blended EBIT margin and ROIC?",
+   "why": "Margin and multiple effect page: dilution of Ferrari's quality profile",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  }
+ ],
+ "new_facts": 14,
+ "dropped_secondary": 0
+}

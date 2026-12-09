@@ -1,0 +1,213 @@
+{
+ "governing_thought": "China holds about 80% of cell capacity and over 90% of graphite processing, and its November 2025 licensing means a signed off-take may not secure supply, so the exposure leadership must manage sits downstream of the mine and is legal as well as physical.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "battery",
+   "title": "EV battery supply chain: China holds about 80% of cell capacity, and export licences now decide who gets materials",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F4",
+    "F7"
+   ],
+   "needs": "Cover with the answer in the title, subtitle naming the audience and scope, date December 2026",
+   "dashes": [
+    "China about 80% of cell capacity (F4)",
+    "Licensing since November 2025 (F6)"
+   ],
+   "insight": "The cover states the answer.",
+   "implication": "Read the deck as a map of exposure.",
+   "why_it_matters": "Sets the board's frame.",
+   "exhibit": {
+    "kind": "text",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "cover"
+   },
+   "date": "December 2026",
+   "subtitle": "Raw materials, cells, packs, countries and risks: briefing for leadership"
+  },
+  {
+   "node": "1.1",
+   "section": "China's weight is small at the mine and large in processing and cells",
+   "section_no": "1",
+   "section_icon": "layers",
+   "title": "China's lead is downstream: 10% of lithium mining in 2021, but over 90% of graphite processing and about 80% of cell capacity",
+   "archetype": "exhibit_argument",
+   "visual": "bar chart",
+   "intent": "deviation",
+   "evidence": [
+    "F3",
+    "F13",
+    "F19",
+    "F4",
+    "F25"
+   ],
+   "needs": "One bar chart of China's share by stage with the year on each bar label, the Australia and Chile mining shares as context, and a note that years differ",
+   "dashes": [
+    "Lithium extraction 2021: Australia 53%, Chile 24%, China 10% (F3)",
+    "China mined lithium about 18% in 2023; Chinese firms control 25% of mining capacity (F13)",
+    "China processes over 90% of graphite, undated (F19)",
+    "China about 80% of cell capacity (F4); nearly 85% by value in 2023 (F25)"
+   ],
+   "insight": "Exposure sits at processing and cells rather than at the mine.",
+   "implication": "Mine off-take alone does not cut exposure; map processing and component stages.",
+   "why_it_matters": "Shows where diversification effort has to go.",
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "bar",
+    "why": "ranking of China's share by stage"
+   }
+  },
+  {
+   "node": "1.2",
+   "section": "China's weight is small at the mine and large in processing and cells",
+   "section_no": "1",
+   "section_icon": "layers",
+   "title": "China makes 85% of anodes, 82% of electrolytes, 74% of separators and 70% of cathodes, so a non-Chinese cell plant still depends on it",
+   "archetype": "bar_takeaway",
+   "visual": "column chart",
+   "intent": "ranking",
+   "evidence": [
+    "F23",
+    "F16",
+    "F14",
+    "F13"
+   ],
+   "needs": "Column chart of the four component shares for 2022 with a 50% line, beside points on upstream ownership",
+   "dashes": [
+    "2022 shares: anodes 85%, electrolytes 82%, separators 74%, cathodes 70% (F23)",
+    "Chinese companies own 80% of Congo-Kinshasa cobalt production, where over half of global cobalt is mined (F16)",
+    "Chinese investment in Argentine projects gives access to the lithium triangle, 50% of world lithium (F14)"
+   ],
+   "insight": "Dominance is deepest in the components every cell needs, helped by upstream ownership.",
+   "implication": "Localising cells needs a materials plan as well as a plant.",
+   "why_it_matters": "A cell plant outside China can still carry Chinese dependence.",
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "column",
+    "why": "four comparable component shares, one year"
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "Cells and packs sit in China, and alternatives are small",
+   "section_no": "2",
+   "section_icon": "factory",
+   "title": "China holds over 80% of 4 TWh nameplate cell capacity, against 6% to 7% each for the EU and US",
+   "archetype": "exhibit_argument",
+   "visual": "process steps",
+   "intent": "flow",
+   "evidence": [
+    "F5",
+    "F10",
+    "F12",
+    "F24",
+    "F95"
+   ],
+   "needs": "Chain diagram with four steps (raw materials, processing, cells, packs) carrying China's figure at each, beside a capacity comparison and a note that the build time for alternatives is not in the sources",
+   "dashes": [
+    "Capacity passed 4 TWh at end-2025; China over 80%, EU and US 6% to 7% each (F5)",
+    "China 74% of pack and component exports and 58% of interregional trade in materials, packs and components, 2023 (F24, F12)",
+    "LFP above 55% of the market, China about 80% of output (F10)"
+   ],
+   "insight": "Cell and pack capacity is concentrated, so substitutes are not available within one contract cycle.",
+   "implication": "Plan for medium-term dependence; the sources give no build timeline.",
+   "why_it_matters": "Alternative supply is a multi-year question.",
+   "exhibit": {
+    "kind": "process",
+    "library_kind": "process_flow",
+    "chart_kind": "",
+    "why": "shows how the chain flows and where China sits at each step"
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "Licensing turns concentration into a legal risk that contracts do not cover",
+   "section_no": "3",
+   "section_icon": "shield",
+   "title": "China's November 2025 licensing covers cathode, precursors, graphite anodes and equipment, so a signed off-take no longer secures supply",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows",
+   "intent": "risk",
+   "evidence": [
+    "F6",
+    "F7",
+    "F99",
+    "F100",
+    "F8",
+    "F101"
+   ],
+   "needs": "Rows by control (graphite 2023, cathode and precursors, anodes and equipment, cells of 300 Wh/kg or more) with date and effect, plus status line that suspension and renewal as of December 2026 are unverified",
+   "dashes": [
+    "Controls introduced 8 November 2025: cells of 300 Wh/kg or more (F99)",
+    "Licences for high-density cathode, precursors, graphite anodes, equipment (F6)",
+    "Graphite export curbs began 2023 (F8)",
+    "Some measures suspended; revised controls expected through at least November 2026 (F100)"
+   ],
+   "insight": "The risk is now legal as well as physical, and its current status is open.",
+   "implication": "Treat contracts as necessary but not sufficient, and confirm the current regime.",
+   "why_it_matters": "Processing geography now decides project viability as much as resource quality.",
+   "exhibit": {
+    "kind": "matrix",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "risks each with evidence"
+   }
+  },
+  {
+   "node": "3.2",
+   "section": "Licensing turns concentration into a legal risk that contracts do not cover",
+   "section_no": "3",
+   "section_icon": "shield",
+   "title": "EV sales of 23.3 million raise the cost of disruption, and graphite buyers hold little pricing power",
+   "archetype": "grid",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F90",
+    "F91",
+    "F177",
+    "F178",
+    "F58",
+    "F127",
+    "F15"
+   ],
+   "needs": "Big numbers for EV demand and storage growth, with a panel on graphite where batteries are 10% to 15% of output and China sets prices, plus the counter-argument and scenarios",
+   "dashes": [
+    "2026 passenger EV sales 23.3 million, up 11% (F90)",
+    "US storage about 52 GW, 70% annual growth over three years (F177, F178)",
+    "Batteries 10% to 15% of graphite output; China 79% of natural graphite in 2024 (F127, F15)",
+    "A 2017 source says China can set world graphite prices (F58)"
+   ],
+   "insight": "Growth raises the stakes, and scale alone gives buyers no leverage over graphite.",
+   "implication": "Leadership should expect licence delay, higher cost or supply gaps; the sources give no probabilities or cost effects.",
+   "why_it_matters": "Closes the board's exposure question without inventing figures.",
+   "exhibit": {
+    "kind": "kpi",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "headline numbers plus risk scenarios"
+   }
+  },
+  {
+   "archetype": "closing",
+   "title": "What this means: the conclusion to act on and the next step",
+   "dashes": [
+    "1. China makes 85% of anodes, 82% of electrolytes, 74% of separators and 70% of cathodes, so a non-Chinese cell plant still depends on it",
+    "2. China holds over 80% of 4 TWh nameplate cell capacity, against 6% to 7% each for the EU and US",
+    "3. China's November 2025 licensing covers cathode, precursors, graphite anodes and equipment, so a signed off-take no longer secures supply",
+    "4. EV sales of 23.3 million raise the cost of disruption, and graphite buyers hold little pricing power"
+   ],
+   "needs": "the conclusion and next step, from the pages above",
+   "so_what": "The reader leaves knowing what to do next."
+  }
+ ]
+}

@@ -1,0 +1,41 @@
+{
+ "total_s": 419.83,
+ "budget_s": 900.0,
+ "cut": [],
+ "timeouts": [],
+ "fallbacks": [],
+ "steps": [
+  {
+   "stage": "working out what the facts mean",
+   "kind": "working out what the facts mean",
+   "at": 43.49,
+   "secs": 72.02
+  },
+  {
+   "stage": "planning the storyline",
+   "kind": "planning the storyline",
+   "at": 115.51,
+   "secs": 126.55
+  },
+  {
+   "stage": "writing the deck as code",
+   "kind": "writing the deck as code",
+   "at": 242.06,
+   "secs": 177.77
+  }
+ ],
+ "by_kind": {
+  "working out what the facts mean": {
+   "count": 1,
+   "secs": 72.02
+  },
+  "planning the storyline": {
+   "count": 1,
+   "secs": 126.55
+  },
+  "writing the deck as code": {
+   "count": 1,
+   "secs": 177.77
+  }
+ }
+}

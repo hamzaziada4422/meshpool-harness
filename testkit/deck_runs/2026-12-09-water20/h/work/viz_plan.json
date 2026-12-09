@@ -1,0 +1,245 @@
+[
+ {
+  "node": "0",
+  "title": "The water cycle: the same water keeps moving, and only a sliver of it is within easy reach",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "cover",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "cover",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "1.1",
+  "title": "The sun drives a closed loop that moves water rather than using it up, so shortage means wrong place or time",
+  "intent": "process",
+  "intent_from": "storyline",
+  "form": "process",
+  "pattern": "process:steps",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "process steps",
+  "confidence": 0.7,
+  "why": [
+   "process fits process steps (0.90) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "roadmap",
+    "kind": null,
+    "annotations": [],
+    "label": "Roadmap",
+    "visual": "roadmap",
+    "pattern": "timeline:roadmap",
+    "arch": "grid",
+    "why": "process fits roadmap (0.35) (the storyline's own choice)"
+   },
+   {
+    "form": "layout:process_flow",
+    "kind": null,
+    "annotations": [],
+    "label": "Process flow",
+    "visual": "layout:process_flow",
+    "pattern": "layout:process_flow",
+    "arch": "layout",
+    "why": "process fits built-in layout (process flow) (0.70)"
+   }
+  ]
+ },
+ {
+  "node": "2.1",
+  "title": "Of all water, 96.5% is ocean and only 2.5% is fresh, and lakes and rivers hold about 0.3% of that",
+  "intent": "part_whole",
+  "intent_from": "storyline",
+  "form": "big_numbers",
+  "pattern": "numbers:hero",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "big numbers page",
+  "confidence": 0.7,
+  "why": [
+   "part_whole fits big numbers page (0.30)",
+   "hero page opens the section"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "part_whole fits a bar (0.60), shown as chart with 2-3 big figures"
+   },
+   {
+    "form": "chart_full",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart across the full page",
+    "visual": "chart_full/bar",
+    "pattern": "chart:full-width",
+    "arch": "grid",
+    "why": "part_whole fits a bar (0.60), shown as one big chart across the page"
+   }
+  ]
+ },
+ {
+  "node": "2.2",
+  "title": "Water spends about 9 days in the air but over 3,000 years in the ocean, so slow stores refill slowly",
+  "intent": "ranking",
+  "intent_from": "storyline",
+  "form": "chart_panel",
+  "pattern": "chart:2/3+panel",
+  "kind": "bar",
+  "annotations": [
+   "highlight",
+   "deltas"
+  ],
+  "layout": null,
+  "label": "chart with its takeaway beside it",
+  "confidence": 0.7,
+  "why": [
+   "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+   },
+   {
+    "form": "chart_full",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart across the full page",
+    "visual": "chart_full/bar",
+    "pattern": "chart:full-width",
+    "arch": "grid",
+    "why": "ranking fits a bar (0.95), shown as one big chart across the page"
+   }
+  ]
+ },
+ {
+  "node": "3.1",
+  "title": "The ocean supplies 86% of evaporation and gets most of its rain back, so land depends on a thin share",
+  "intent": "mix",
+  "intent_from": "storyline",
+  "form": "text_points",
+  "pattern": "text:points",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "argument in words",
+  "confidence": 0.3,
+  "why": [
+   "no picture fits this point; it is argued in words"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "4.1",
+  "title": "Warmer air holds about 7% more vapor per degree, and river flows and land storage are already falling",
+  "intent": "driver_sensitivity",
+  "intent_from": "storyline",
+  "form": "chart_full",
+  "pattern": "chart:full-width",
+  "kind": "bar",
+  "annotations": [
+   "highlight"
+  ],
+  "layout": null,
+  "label": "one big chart across the page",
+  "confidence": 0.4,
+  "why": [
+   "driver_sensitivity fits a bar (0.40), shown as one big chart across the page",
+   "hero page opens the section"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_panel",
+    "kind": "tornado",
+    "annotations": [],
+    "label": "Tornado chart with its takeaway beside it",
+    "visual": "chart_panel/tornado",
+    "pattern": "chart:2/3+panel",
+    "arch": "column_trend",
+    "why": "driver_sensitivity fits a tornado (0.95), shown as chart with its takeaway beside it"
+   },
+   {
+    "form": "chart_panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar",
+    "pattern": "chart:2/3+panel",
+    "arch": "bar_takeaway",
+    "why": "driver_sensitivity fits a bar (0.40), shown as chart with its takeaway beside it"
+   }
+  ]
+ },
+ {
+  "node": "5.1",
+  "title": "Where pumping beats recharge, slow stores shrink: farming takes about 70% of withdrawals and groundwater feeds over 40% of irrigation",
+  "intent": "problem_list",
+  "intent_from": "storyline",
+  "form": "icon_rows",
+  "pattern": "rows:icons",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "rows of issues with evidence",
+  "confidence": 0.7,
+  "why": [
+   "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "problem_list fits table with one row in focus (0.35)"
+   },
+   {
+    "form": "twocol",
+    "kind": null,
+    "annotations": [],
+    "label": "Two columns of words",
+    "visual": "twocol",
+    "pattern": "text:two-column",
+    "arch": "comparison",
+    "why": "problem_list fits two columns of words (0.35)"
+   }
+  ]
+ }
+]

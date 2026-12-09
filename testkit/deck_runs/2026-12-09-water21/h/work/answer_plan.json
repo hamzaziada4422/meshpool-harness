@@ -1,0 +1,44 @@
+{
+ "governing_thought": "The water cycle is a continuous, solar-powered loop that moves a fixed stock of Earth's water between ocean, air, ice and land, and its speed is increasing as the planet warms.",
+ "conclusions": [
+  {
+   "claim": "Earth's water is overwhelmingly stored in the oceans, so the cycle starts from a small share of freshwater.",
+   "numbers": [
+    "What percentage of Earth's total water is held in the oceans (USGS)?",
+    "What percentage of Earth's total water is freshwater (USGS)?",
+    "What percentage of Earth's freshwater is locked in glaciers and ice caps (USGS)?"
+   ]
+  },
+  {
+   "claim": "The sun drives evaporation, and oceans supply most of the vapor that enters the atmosphere.",
+   "numbers": [
+    "What share of global evaporation comes from the oceans, in percent per year?",
+    "How many cubic kilometres of water evaporate globally each year?",
+    "What average solar energy reaches Earth's surface, in watts per square metre?"
+   ]
+  },
+  {
+   "claim": "The atmosphere holds only a tiny stock but turns over fast, returning water as precipitation about every nine days.",
+   "numbers": [
+    "What percentage of Earth's total water is in the atmosphere at any time?",
+    "What is the average residence time of water vapor in the atmosphere, in days?",
+    "How many cubic kilometres of precipitation fall globally each year?"
+   ]
+  },
+  {
+   "claim": "Water on land takes widely varying times to return to the sea, from days in rivers to millennia in ice and deep groundwater.",
+   "numbers": [
+    "What is the average residence time of water in rivers, in days?",
+    "What is the average residence time of water in glaciers and ice sheets, in years?",
+    "What is the average residence time of water in deep groundwater, in years?"
+   ]
+  },
+  {
+   "claim": "Warming is intensifying the cycle, because warmer air holds more vapor, which brings heavier downpours.",
+   "numbers": [
+    "How much more water vapor can air hold per 1\u00b0C of warming, in percent (Clausius-Clapeyron)?",
+    "How much has global average surface temperature risen since pre-industrial times, in \u00b0C (IPCC AR6)?"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,648 @@
+[
+ {
+  "model": "claude-sonnet-5-5",
+  "checked": 121,
+  "changed": 14,
+  "edits": [
+   {
+    "id": "s2.1",
+    "issue": "Unclear who receives the edge",
+    "old": "A contract already delivers Pirelli's edge",
+    "new": "A contract already gives Ferrari Pirelli's edge"
+   },
+   {
+    "id": "s2.12",
+    "issue": "Undefined 'walk-away price' and 'agreement route'",
+    "old": "Standalone value plus a normal premium lands above the walk-away price; the agreement route can start now",
+    "new": "Pirelli's standalone value plus a normal premium exceeds the most Ferrari should pay, but a contract can start now"
+   },
+   {
+    "id": "s3.0",
+    "issue": "Vague 'blend'; unclear what is blended",
+    "old": "A combined company earns a revenue-weighted blend, so Pirelli's margin and capex set the dilution",
+    "new": "A combined company's figures average by revenue, so Pirelli's margin and capex set the dilution"
+   },
+   {
+    "id": "s4.0",
+    "issue": "Vague 'blend'; unclear what is blended",
+    "old": "A combined company earns a revenue-weighted blend, so Pirelli's margin and capex set the dilution",
+    "new": "A combined company's figures average by revenue, so Pirelli's margin and capex set the dilution"
+   },
+   {
+    "id": "s4.7",
+    "issue": "Garbled grammar; unclear what moves",
+    "old": "**Capital:** a higher capex to sales and debt ratio at Pirelli moves onto Ferrari's balance sheet",
+    "new": "**Capital:** Pirelli's higher capex-to-sales and debt ratios would move onto Ferrari's balance sheet"
+   },
+   {
+    "id": "s7.1",
+    "issue": "'runs past any bid' is unclear",
+    "old": "Waiting is safe only while the contract runs past any bid",
+    "new": "Waiting is safe only if the contract outlasts any bid"
+   },
+   {
+    "id": "s7.12",
+    "issue": "'it' is a dangling reference",
+    "old": "Buying early fixes the price, but it is a cost Ferrari carries whether or not control adds value",
+    "new": "Buying early fixes the price, but Ferrari carries that cost whether or not control adds value"
+   },
+   {
+    "id": "s10.0",
+    "issue": "Comma splice; 'its' ambiguous",
+    "old": "Partnering wins on economics: ownership dilutes Ferrari's margin and multiple, a contract keeps its model intact",
+    "new": "Partnering wins on economics: ownership dilutes Ferrari's margin and multiple, but a contract keeps Ferrari's model intact"
+   },
+   {
+    "id": "s10.1",
+    "issue": "Semicolon; whose model is unclear",
+    "old": "A **full purchase** blends a lower-margin, cyclical tyre maker into Ferrari's multiple; a **contract** leaves the model untouched",
+    "new": "A **full purchase** blends a lower-margin, cyclical tyre maker into Ferrari's multiple, while a **contract** leaves Ferrari's model untouched"
+   },
+   {
+    "id": "s10.4",
+    "issue": "Dangling 'it'; garbled 'rival trust'",
+    "old": "**Shareholder effect:** paying in new shares dilutes Exor, Piero Ferrari and the public float by [GAP: % from Ferrari 20-F register], and Pirelli's cyclicality and Formula 1 rival trust come with it.",
+    "new": "**Shareholder effect:** paying in new shares dilutes Exor, Piero Ferrari and the public float by [GAP: % from Ferrari 20-F register], and ownership brings Pirelli's cyclicality and strains Formula 1 rivals' trust."
+   },
+   {
+    "id": "s12.12",
+    "issue": "'The position' is vague",
+    "old": "[GAP: date the supply right is next tendered] shows when the position is contested, whoever owns Pirelli.",
+    "new": "[GAP: date the supply right is next tendered] shows when Ferrari's tyre access is contested, whoever owns Pirelli."
+   },
+   {
+    "id": "s14.1",
+    "issue": "Dangling 'it lands below'; unclear referent",
+    "old": "**Step 4 against the walk-away price** is the whole test: a bid clears only if it lands below.",
+    "new": "**Step 4 against the walk-away price** is the whole test: a bid clears only if it lands below that price."
+   },
+   {
+    "id": "s14.2",
+    "issue": "Ambiguous 'it' after regulators",
+    "old": "**Price is the second gate:** Sinochem must sell and regulators must clear it before price matters.",
+    "new": "**Price is the second gate:** Sinochem must sell and regulators must clear the deal before price matters."
+   },
+   {
+    "id": "s15.14",
+    "issue": "'Named from' is vague",
+    "old": "Reopen the bid question only if one trigger fires. Each is named from the register and approvals pages.",
+    "new": "Reopen the bid question only if one trigger fires. Each comes from the register and approvals pages."
+   }
+  ],
+  "rejected": [
+   {
+    "id": "s9.0",
+    "old": "A full purchase costs the most cash and shares; the agreement costs a fraction",
+    "new": "A full purchase costs the most cash and shares, while the agreement costs a fraction of that",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s12.17",
+    "old": "Ownership makes Pirelli a competitor's supplier to the whole grid; the agreement keeps it neutral.",
+    "new": "If Ferrari owned Pirelli, it would supply the whole grid as a competitor's supplier; the agreement keeps it neutral.",
+    "why": "longer than the original"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "model": "claude-sonnet-5-5",
+  "checked": 165,
+  "changed": 24,
+  "edits": [
+   {
+    "id": "s2.0",
+    "issue": "Semicolon and unclear 'which'",
+    "old": "Partner with Pirelli by contract; do not bid for control, which would dilute Ferrari's value",
+    "new": "Partner with Pirelli by contract and do not bid for control, because control would dilute Ferrari's value"
+   },
+   {
+    "id": "s4.0",
+    "issue": "Awkward phrasing of how figures combine",
+    "old": "A combined company's figures average by revenue, so Pirelli's margin and capex set the dilution",
+    "new": "Combined figures are averaged by revenue, so Pirelli's margin and capex set the dilution"
+   },
+   {
+    "id": "s4.1",
+    "issue": "Vague 'blend' and 'its'",
+    "old": "**Margin:** the blend falls with every point Pirelli sits below Ferrari, weighted by its share of revenue",
+    "new": "**Margin:** the combined margin falls by Pirelli's revenue share times each point it sits below Ferrari"
+   },
+   {
+    "id": "s6.12",
+    "issue": "Unclear what 'it' refers to",
+    "old": "A minority stake or joint venture may suit it better",
+    "new": "A minority stake or joint venture may suit Ferrari better"
+   },
+   {
+    "id": "s6.13",
+    "issue": "Missing subject",
+    "old": "Can condition or block a change of control",
+    "new": "Golden power can condition or block a change of control"
+   },
+   {
+    "id": "s6.15",
+    "issue": "Dangling 'It'",
+    "old": "It can shape who is allowed to hold control",
+    "new": "Golden power can shape who is allowed to hold control"
+   },
+   {
+    "id": "s10.3",
+    "issue": "Vague 'premium economics'",
+    "old": "Pirelli's revenue joins at full weight, so Ferrari's premium economics are spread thinner",
+    "new": "Pirelli's revenue joins at full weight, so Ferrari's high margins are diluted"
+   },
+   {
+    "id": "s10.7",
+    "issue": "Unclear which multiple",
+    "old": "The blended multiple falls toward Pirelli's",
+    "new": "The combined valuation multiple falls toward Pirelli's"
+   },
+   {
+    "id": "s10.9",
+    "issue": "'Loss of rating' is jargon",
+    "old": "Synergies must repay this loss of rating before they add any value",
+    "new": "Synergies must first make up for this lower multiple before they add any value"
+   },
+   {
+    "id": "s10.13",
+    "issue": "'Float' unexplained",
+    "old": "Paying in shares dilutes Exor and the float",
+    "new": "Paying in shares dilutes Exor and the public float"
+   },
+   {
+    "id": "s10.18",
+    "issue": "Unclear who is spending",
+    "old": "Spending is limited to the terms of the agreement",
+    "new": "Ferrari's spending is limited to what the agreement requires"
+   },
+   {
+    "id": "s11.0",
+    "issue": "Jargon and unclear 'it'",
+    "old": "Every point of control premium is paid up front, and synergies must repay it in full",
+    "new": "Every point of the control premium is paid up front, and synergies must repay all of it"
+   },
+   {
+    "id": "s12.0",
+    "issue": "'A rival's supplier' is confusing",
+    "old": "Owning Pirelli turns the neutral supplier of the whole grid into a rival's supplier",
+    "new": "Owning Pirelli turns the whole grid's neutral tyre supplier into a Ferrari-owned one"
+   },
+   {
+    "id": "s12.8",
+    "issue": "'Terms' is vague",
+    "old": "Terms are written once and renewed, instead of bought outright.",
+    "new": "The agreement is written once and renewed, instead of buying Pirelli outright."
+   },
+   {
+    "id": "s12.18",
+    "issue": "Vague 'sits badly with'",
+    "old": "A tyre supplier owned by a team sits badly with one supplier serving every team equally.",
+    "new": "A tyre supplier owned by a team conflicts with one supplier serving every team equally."
+   },
+   {
+    "id": "s12.24",
+    "issue": "Passive, no actor",
+    "old": "Control filings for golden power and antitrust are avoided.",
+    "new": "Ferrari avoids control filings for golden power and antitrust."
+   },
+   {
+    "id": "s12.32",
+    "issue": "Typo 'a integration'",
+    "old": "Pirelli's management stays focused on its customers, not on a integration.",
+    "new": "Pirelli's management stays focused on its customers, not on an integration."
+   },
+   {
+    "id": "s12.33",
+    "issue": "Semicolon; unclear subject",
+    "old": "Ownership makes Pirelli a competitor's supplier to the whole grid; the agreement keeps it neutral.",
+    "new": "Ownership would make Pirelli a competitor's supplier to the whole grid, while the agreement keeps it neutral."
+   },
+   {
+    "id": "s13.6",
+    "issue": "Dangling 'This'",
+    "old": "This is the gate most likely to stop a deal",
+    "new": "Holder consent is the gate most likely to stop a deal"
+   },
+   {
+    "id": "s13.7",
+    "issue": "Semicolon; unclear link between price and offer",
+    "old": "Price agreed; crossing the threshold forces an offer",
+    "new": "Once price is agreed, crossing the threshold forces an offer"
+   },
+   {
+    "id": "s13.25",
+    "issue": "Semicolon fragment; unclear sequence",
+    "old": "All approvals in hand; Ferrari pays",
+    "new": "With all approvals in hand, Ferrari pays"
+   },
+   {
+    "id": "s13.30",
+    "issue": "'Its price' is ambiguous",
+    "old": "The board can still walk away above its price",
+    "new": "The board can still walk away if price exceeds its limit"
+   },
+   {
+    "id": "s14.3",
+    "issue": "'this test' is unclear",
+    "old": "**Contract route has no premium:** an expanded agreement needs no control payment, so it skips this test.",
+    "new": "**Contract route has no premium:** an expanded agreement needs no control payment, so the premium test does not apply."
+   },
+   {
+    "id": "s15.8",
+    "issue": "'Each' and 'against' are vague",
+    "old": "Reopen the bid question only if one trigger fires. Each is tracked against the register and approvals pages.",
+    "new": "Reopen the bid question only if one trigger fires. Each trigger is tracked on the register and approvals pages."
+   }
+  ],
+  "rejected": [
+   {
+    "id": "s5.4",
+    "old": "Same grid, now owned by one of its teams",
+    "new": "Same grid, but Pirelli would be owned by one of the teams",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s6.0",
+    "old": "Control of Pirelli is contestable now, because Sinochem, Camfin and the Italian state each pull on the register",
+    "new": "Control of Pirelli can be contested now, because Sinochem, Camfin and the Italian state each hold sway over its share register",
+    "why": "longer than the original"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "model": "claude-sonnet-5-5",
+  "checked": 70,
+  "changed": 9,
+  "edits": [
+   {
+    "id": "s4.3",
+    "issue": "Unspecified multiple; vague 'pulls down'",
+    "old": "**Multiple:** a lower Pirelli multiple pulls the group down",
+    "new": "**Multiple:** Pirelli's lower valuation multiple reduces the group's multiple"
+   },
+   {
+    "id": "s6.0",
+    "issue": "'Pull on the register' is jargon",
+    "old": "Control of Pirelli is contestable now, because Sinochem, Camfin and the Italian state each pull on the register",
+    "new": "Control of Pirelli is contestable now, because Sinochem, Camfin and the Italian state each influence its shareholder register"
+   },
+   {
+    "id": "s7.3",
+    "issue": "Ambiguous 'it'",
+    "old": "Control of Pirelli, paid for with a premium; it can follow later.",
+    "new": "Control of Pirelli, paid for with a premium, which can follow later."
+   },
+   {
+    "id": "s7.6",
+    "issue": "'That price' is a dangling reference",
+    "old": "**Gate:** confirm the end date and that price before the board votes",
+    "new": "**Gate:** confirm the end date and the Pirelli price before the board votes"
+   },
+   {
+    "id": "s12.19",
+    "issue": "Title unclear about the risk",
+    "old": "Volume buyers carry risk with no Ferrari link",
+    "new": "Ownership gives volume buyers risk and no benefit"
+   },
+   {
+    "id": "s12.25",
+    "issue": "'Competitor's supplier' is ambiguous",
+    "old": "Ownership would make Pirelli a competitor's supplier to the whole grid, while the agreement keeps it neutral.",
+    "new": "Ownership would make Pirelli a Ferrari subsidiary supplying the whole grid, while the agreement keeps it neutral."
+   },
+   {
+    "id": "s13.4",
+    "issue": "'Prohibit' has no object",
+    "old": "EU and national authorities can set remedies or prohibit, given Pirelli supplies Ferrari's rivals.",
+    "new": "EU and national authorities can set remedies or block the deal, since Pirelli supplies Ferrari's rivals."
+   },
+   {
+    "id": "s15.1",
+    "issue": "'No-bid line' undefined; mismatches title",
+    "old": "Approve partnering and the no-bid line",
+    "new": "Approve partnering and the walk-away price"
+   },
+   {
+    "id": "s15.10",
+    "issue": "'no-bid line' is unexplained shorthand",
+    "old": "Pirelli's share price falls below the no-bid line",
+    "new": "Pirelli's share price falls below our walk-away price"
+   }
+  ],
+  "rejected": [
+   {
+    "id": "s4.1",
+    "old": "**Margin:** falls by Pirelli's share times the gap",
+    "new": "**Margin:** group margin falls by Pirelli's revenue share times the margin gap",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s12.9",
+    "old": "Premium revenue is the exposed part; its size is the first check.",
+    "new": "Premium revenue is the exposed part, so its size is the first thing to check.",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s12.18",
+    "old": "No change of owner avoids golden power and antitrust filings.",
+    "new": "With no change of owner, no golden power or antitrust filings are needed.",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s12.21",
+    "old": "Some may dual-source, a cost with no offsetting benefit.",
+    "new": "Some may add a second tyre supplier, a cost with no offsetting benefit.",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s15.11",
+    "old": "Regulators clear the control route",
+    "new": "Regulators clear a Ferrari bid for control of Pirelli",
+    "why": "longer than the original"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "model": "claude-sonnet-5-5",
+  "checked": 32,
+  "changed": 1,
+  "edits": [
+   {
+    "id": "s5.1",
+    "issue": "Ambiguous 'its' could mean Ferrari or Pirelli",
+    "old": "**Rivals are Pirelli's customers**: owning the supplier to the whole grid invites competitors to question its neutrality",
+    "new": "**Rivals are Pirelli's customers**: owning the supplier to the whole grid invites competitors to question Pirelli's neutrality"
+   }
+  ],
+  "rejected": [
+   {
+    "id": "s2.2",
+    "old": "Italian golden power and antitrust",
+    "new": "Italian golden power and antitrust reviews both apply",
+    "why": "longer than the original"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "model": "claude-sonnet-5-5",
+  "checked": 80,
+  "changed": 10,
+  "edits": [
+   {
+    "id": "s5.3",
+    "issue": "Unclear what is paid for",
+    "old": "Every point of edge is paid for with 100% of the tyre business",
+    "new": "Ferrari would pay for 100% of the tyre business to gain each point of edge"
+   },
+   {
+    "id": "s7.3",
+    "issue": "'Term' and passive voice unclear",
+    "old": "A longer term is written in before any equity move",
+    "new": "The contract gets a longer term before any equity move"
+   },
+   {
+    "id": "s7.7",
+    "issue": "Unclear who pays",
+    "old": "No control premium is paid on today's price",
+    "new": "Ferrari pays no control premium at today's price"
+   },
+   {
+    "id": "s7.9",
+    "issue": "Queue metaphor, unclear",
+    "old": "Ferrari's place in the queue rests on goodwill",
+    "new": "Ferrari's priority with Pirelli rests on goodwill"
+   },
+   {
+    "id": "s7.11",
+    "issue": "'Terms' ambiguous",
+    "old": "Slots, test access and response times become terms",
+    "new": "Slots, test access and response times become contract terms"
+   },
+   {
+    "id": "s7.12",
+    "issue": "Awkward, circular phrasing",
+    "old": "Priority in development and testing is fixed in the agreement, which a contract can do.",
+    "new": "The agreement fixes Ferrari's priority in development and testing."
+   },
+   {
+    "id": "s7.15",
+    "issue": "'Terms' ambiguous",
+    "old": "Terms secure what ownership cannot",
+    "new": "Contract terms secure what ownership cannot"
+   },
+   {
+    "id": "s7.18",
+    "issue": "Awkward verb; unclear what premium attaches to",
+    "old": "A later bid carries the control premium on whatever the share price has become.",
+    "new": "A later bid would add the control premium to whatever the share price has become."
+   },
+   {
+    "id": "s14.4",
+    "issue": "Unexplained abbreviation DCF",
+    "old": "**One range first:** DCF and peer multiples must agree before a premium is added; a wide gap means the value is not yet reliable.",
+    "new": "**One range first:** cash-flow value and peer multiples must agree before a premium is added, and a wide gap means the value is not yet reliable."
+   },
+   {
+    "id": "s14.5",
+    "issue": "'their' is ambiguous",
+    "old": "**Ferrari holders set the ceiling:** the walk-away price follows their EPS and multiple, not Pirelli's asking price.",
+    "new": "**Ferrari holders set the ceiling:** the walk-away price follows Ferrari's EPS and multiple, not Pirelli's asking price."
+   }
+  ],
+  "rejected": [
+   {
+    "id": "s13.15",
+    "old": "Have the customer answer ready early.",
+    "new": "Ferrari should prepare its answer on customer risk early.",
+    "why": "longer than the original"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "model": "claude-sonnet-5-5",
+  "checked": 10,
+  "changed": 2,
+  "edits": [
+   {
+    "id": "s5.3",
+    "issue": "'Rivals' unclear: whose rivals?",
+    "old": "**Neutrality is at risk**: rivals are Pirelli's customers and could question a supplier owned by Ferrari",
+    "new": "**Neutrality is at risk**: rival teams are Pirelli's customers and could question a supplier owned by Ferrari"
+   },
+   {
+    "id": "s13.0",
+    "issue": "'Control stalls' has an unclear subject",
+    "old": "Control stalls at any of four gates, starting with Sinochem's consent",
+    "new": "Gaining control can stall at any of four gates, starting with Sinochem's consent"
+   }
+  ],
+  "rejected": [],
+  "errors": []
+ },
+ {
+  "model": "claude-sonnet-5-5",
+  "checked": 11,
+  "changed": 3,
+  "edits": [
+   {
+    "id": "s4.0",
+    "issue": "'averaged by revenue' is unclear",
+    "old": "Combined figures are averaged by revenue, so Pirelli's margin and capex set the dilution",
+    "new": "Combined figures are revenue-weighted averages, so Pirelli's margin and capex set the dilution"
+   },
+   {
+    "id": "s11.5",
+    "issue": "'Each' has no clear referent",
+    "old": "Each needs a base, a rate and a cost to achieve, from Pirelli's report and Ferrari's volumes.",
+    "new": "Each synergy needs a base, a rate and a cost to achieve, from Pirelli's report and Ferrari's volumes."
+   },
+   {
+    "id": "s11.6",
+    "issue": "Ambiguous 'it'; unclear what must be shown",
+    "old": "Value above break-even goes to Ferrari only if it can show it; otherwise sellers keep it.",
+    "new": "Ferrari captures value above break-even only by proving the synergies; otherwise the sellers keep it."
+   }
+  ],
+  "rejected": [],
+  "errors": []
+ },
+ {
+  "model": "claude-sonnet-5-5",
+  "checked": 7,
+  "changed": 2,
+  "edits": [
+   {
+    "id": "s11.1",
+    "issue": "Ambiguous 'its' and dangling date clause",
+    "old": "What Pirelli's shares are worth without Ferrari: its unaffected market value, with the date still to be set.",
+    "new": "What Pirelli's shares are worth without Ferrari: their unaffected market value, on a date still to be set."
+   },
+   {
+    "id": "s11.6",
+    "issue": "Ambiguous 'it'",
+    "old": "Ferrari captures value above break-even only by proving the synergies; otherwise the sellers keep it.",
+    "new": "Ferrari captures value above break-even only by proving the synergies; otherwise the sellers keep that value."
+   }
+  ],
+  "rejected": [],
+  "errors": []
+ },
+ {
+  "model": "claude-sonnet-5-5",
+  "checked": 58,
+  "changed": 7,
+  "edits": [
+   {
+    "id": "s11.7",
+    "issue": "'Each' has no clear referent",
+    "old": "Each needs a base, a rate and a cost to achieve.",
+    "new": "Each synergy needs a base, a rate and a cost to achieve."
+   },
+   {
+    "id": "s11.8",
+    "issue": "Unclear what must be proven",
+    "old": "Ferrari keeps value above break-even only if proven; otherwise sellers keep it.",
+    "new": "Ferrari keeps value above break-even only if synergies are proven; otherwise sellers keep it."
+   },
+   {
+    "id": "s9.3",
+    "issue": "Jargon 'pro forma' left unexplained",
+    "old": "**EPS and leverage** need one pro forma on the FY2026 estimate [GAP: pro forma model]",
+    "new": "**EPS and leverage** need one pro forma calculation on the FY2026 estimate [GAP: pro forma model]"
+   },
+   {
+    "id": "s13.15",
+    "issue": "Unclear whose answer, for which customers",
+    "old": "Have the customer answer ready",
+    "new": "Have an answer ready for Pirelli's customers"
+   },
+   {
+    "id": "s14.0",
+    "issue": "'Clears' clashes with regulatory clearance",
+    "old": "A bid clears only if value plus control premium stays under the walk-away price",
+    "new": "A bid works only if Pirelli's value plus a control premium stays under the walk-away price"
+   },
+   {
+    "id": "s14.1",
+    "issue": "Ambiguous noun phrase",
+    "old": "Pirelli cash flows without Ferrari",
+    "new": "Pirelli's cash flows without Ferrari"
+   },
+   {
+    "id": "s15.9",
+    "issue": "Pirelli's price versus walk-away price unclear",
+    "old": "Any one trigger reopens the bid: Sinochem sells to a rival, Pirelli falls below the walk-away price, or regulators clear control.",
+    "new": "Any one trigger reopens the bid: Sinochem sells to a rival, Pirelli's share price falls below the walk-away price, or regulators clear control."
+   }
+  ],
+  "rejected": [
+   {
+    "id": "s14.5",
+    "old": "WACC, growth, premium, low and high",
+    "new": "Cost of capital, growth, premium: low and high cases",
+    "why": "longer than the original"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "model": "claude-sonnet-5-5",
+  "checked": 36,
+  "changed": 3,
+  "edits": [
+   {
+    "id": "s11.4",
+    "issue": "Convoluted, unclear what is proven",
+    "old": "Value above break-even stays with Ferrari only for synergies proven by base, rate and cost.",
+    "new": "Only synergies with a proven base, rate and cost leave value above break-even with Ferrari."
+   },
+   {
+    "id": "s14.2",
+    "issue": "'Dated close' is unclear",
+    "old": "Michelin, Continental, Bridgestone, Goodyear on one dated close",
+    "new": "Michelin, Continental, Bridgestone and Goodyear, priced at one closing date"
+   },
+   {
+    "id": "s15.4",
+    "issue": "'The stake' is unexplained",
+    "old": "A competitor gains control of the stake.",
+    "new": "A competitor gains control of the Pirelli stake."
+   }
+  ],
+  "rejected": [
+   {
+    "id": "s9.0",
+    "old": "Full purchase costs most cash and shares; the agreement needs no equity cheque",
+    "new": "A full purchase costs the most cash and shares, while the agreement needs no equity cheque",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s9.2",
+    "old": "**Cheque** is stake times market cap plus premium; **new shares** are cheque over Ferrari price",
+    "new": "**Cheque** is stake times market cap plus premium, and **new shares** are the cheque divided by Ferrari's share price",
+    "why": "longer than the original"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "model": "claude-sonnet-5-5",
+  "checked": 6,
+  "changed": 1,
+  "edits": [
+   {
+    "id": "s2.0",
+    "issue": "'which risks' could refer to either option",
+    "old": "Partner with Pirelli by contract rather than bid for control, which risks diluting Ferrari's value",
+    "new": "Partner with Pirelli by contract, since bidding for control risks diluting Ferrari's value"
+   }
+  ],
+  "rejected": [],
+  "errors": []
+ }
+]

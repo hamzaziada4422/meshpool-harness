@@ -213,7 +213,7 @@ def _office_state(p: Path) -> dict:
     from meshpool_harness import office_runtime
     if not office_runtime.find_soffice():
         return {"state": "error", "error": f"Previewing {p.suffix} files needs LibreOffice, which is not available "
-                                           f"({office_runtime.missing_reason()}). meshpool cannot show it here."}
+                                           f"({office_runtime.plain_reason()}). meshpool cannot show it here."}
     with _JOBS_LOCK:
         job = _JOBS.get(key)
         if job and job["state"] == "working":

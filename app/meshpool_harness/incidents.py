@@ -162,6 +162,21 @@ def where(exc: BaseException | None, depth: int = 3) -> list[str]:
     return out
 
 
+def trace(exc: BaseException | None, depth: int = 14) -> list[str]:
+    """The whole path to the failure inside meshpool's code, outermost first, as module:function:line. Where
+    where() names only the innermost frames (for grouping), this is what a person reads to find the bug: the
+    "list index out of range" that stopped a DCF is a line number here, not a bare message."""
+    if exc is None or exc.__traceback__ is None:
+        return []
+    out = []
+    for fr in traceback.extract_tb(exc.__traceback__):
+        f = fr.filename.replace("\\", "/")
+        m = re.search(r"/((?:meshpool_harness|engines)/[^\s]+?)\.py$", f)
+        if m:
+            out.append(f"{m.group(1).replace('/', '.')}:{fr.name}:{fr.lineno}")
+    return out[-depth:]
+
+
 def _version() -> str:
     try:
         from meshpool_harness import __version__
@@ -206,7 +221,7 @@ def record(component: str, code: str, step: str = "", exc: BaseException | None 
         text = msg or (str(exc) if exc is not None else "")
         step = _step(step)
         row = {"v": SCHEMA, "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "component": component,
-               "code": code, "step": step, "exc": etype, "where": frames, "msg": scrub(text),
+               "code": code, "step": step, "exc": etype, "where": frames, "trace": trace(exc), "msg": scrub(text),
                "recovered": recovered, "action": action[:120], "app": _version(), "os": _os(),
                "arch": platform.machine().lower(), "py": platform.python_version(),
                "frontend": os.environ.get("MESHPOOL_FRONTEND") or "", "fp": fingerprint(component, code, step, etype,

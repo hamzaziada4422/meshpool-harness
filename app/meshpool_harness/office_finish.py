@@ -5,7 +5,8 @@ harnesses and Pi in harnesses/).
 - .pptx: the deck rules (forge validate_pptx, as check_deck runs them, with the engine-signed brief and sources)
 - .xlsx/.xlsm: the workbook rules (forge validate_xlsx, as check_workbook runs them) and, for a financial model, the
   sheets engine's own checks (engines/sheets/qa.check)
-- .docx: opens without a repair prompt (forge ooxml_check, as check_document runs it)
+- .docx: opens without a repair prompt (forge ooxml_check, as check_document runs it), then the MD's document gate
+  (engines/review/doc_md.py: answer first, sourced figures, totals, no placeholders; MH_DOC_MD=0 off)
 
 A failure the author can fix (fix_scope "content", severity "error": the same failures check_deck and check_workbook
 put first, and that goal.chat_gates checks) goes back to the agent as a fix instruction, for up to ROUNDS rounds. What
@@ -24,6 +25,7 @@ import time
 from pathlib import Path
 
 ROUNDS = 2
+MD_WAIT_S = 120.0                 # the MD's read of the finished files may take this long; later the turn ends without it
 PER_FILE = 8                       # failures listed per file in one fix message (the rest are counted)
 OFFICE = (".pptx", ".xlsx", ".xlsm", ".docx")
 TOOL = {".pptx": "check_deck", ".xlsx": "check_workbook", ".xlsm": "check_workbook", ".docx": "check_document"}
@@ -82,6 +84,13 @@ def check_file(root, rel: str, render: bool | None = None) -> dict:
                 model = is_model(wb.sheetnames)
             finally:
                 wb.close()
+            # (any workbook, by any harness: typed inputs carry a Source)
+            if os.environ.get("MH_DOC_MD", "1") != "0":
+                from engines.sheets import qa as _qa
+                gaps = _qa.missing_sources(str(p))
+                if gaps:
+                    out["fails"].append(_fail("md:source_missing", f"{len(gaps)} typed input(s) have no Source, for example "
+                                              f"{'; '.join(gaps[:3])}. Add a Source column (name, date) or mark each as an assumption."))
             if model:
                 from engines.sheets import qa
                 r = qa.check(str(p))
@@ -97,6 +106,14 @@ def check_file(root, rel: str, render: bool | None = None) -> dict:
             r = check(str(p))
             for x in r.get("problems") or []:
                 out["fails"].append(_fail(x.get("check") or "opens", _problem_words(x)))
+            # 0 turns off the MD's checks on Word documents and workbook sources at the end of a turn
+            if not out["fails"] and os.environ.get("MH_DOC_MD", "1") != "0":
+                from engines.review import doc_md
+                g = doc_md.grade(str(p))
+                for x in g["fails"]:
+                    out["fails"].append(_fail(f"md:{x['rule']}", f"{x['message']} {x['fix']}"))
+                if g.get("unchecked"):
+                    out["unchecked"].append("the MD's document checks could not read the file")
     except Exception as e:  # noqa: BLE001 - a gate never breaks the turn; a check that could not run is said
         out["error"] = f"the check could not run ({type(e).__name__}: {str(e)[:120]})"
     if not out["unchecked"] and ext in (".xlsx", ".xlsm") and not out["error"]:
@@ -158,7 +175,7 @@ def answer_note(report: dict) -> str:
     for name, why in unchecked[:4] + errors[:2]:
         parts.append(f"Not checked in {name}: {why.rstrip('.')}.")
     if unchecked and not office_runtime.find_soffice():
-        parts.append(f"To check values, LibreOffice is needed: {office_runtime.missing_reason()}.")
+        parts.append(f"To check values, LibreOffice is needed, and {office_runtime.plain_reason()}.")
     return ("Office checks: " + " ".join(parts)) if parts else ""
 
 
@@ -196,10 +213,41 @@ class Gate:
         self.done = False
         self.note = ""
 
+    def _md(self) -> None:
+        """The MD reads each file that passed the checks against a client-ready standard; its blocking objections join the
+        fails the author fixes (engines/review/maker_md.py; MH_MD_SUPERVISE=0 or no model: nothing)."""
+        # 0 stops the MD writing the maker's build brief and reviewing the finished file
+        if os.environ.get("MH_MD_SUPERVISE", "1") == "0" or os.environ.get("MH_NO_INTERNET") == "1":
+            return
+        try:
+            _engines()
+            from engines.review import maker_md
+            from engines.sheets import scanned as _SN
+            from meshpool_harness.core.models import reviewer_models
+            client = _SN._review_client()
+            if client is None:
+                return
+            import threading
+
+            def work():
+                for f in self.report["files"]:
+                    if f["fails"] or f["error"] or not f["tool"]:
+                        continue
+                    rv = maker_md.review(client, reviewer_models()[0], str(self.root / f["file"]), project=self.root)
+                    for o in rv["objections"]:
+                        if o["blocking"]:
+                            f["fails"].append(_fail("md:review", f"{o['where']}: {o['issue']} Fix: {o['fix']}"))
+            t = threading.Thread(target=work, daemon=True)
+            t.start()
+            t.join(MD_WAIT_S)                          # an unreachable model never holds the end of a turn longer
+        except Exception:  # noqa: BLE001, S110 - the MD is advice; a gate never breaks the turn
+            pass
+
     def step(self) -> str:
         if self.done:
             return ""
         self.report = review(self.root, self.since, self.render)
+        self._md()
         if not self.report["files"]:
             self.done = True
             return ""

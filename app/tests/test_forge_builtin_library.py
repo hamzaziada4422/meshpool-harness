@@ -40,14 +40,14 @@ def test_every_install_has_the_built_in_library():
     c = LIB.counts()
     assert not c["exists"] and c["on"]                        # nothing of the user's yet
     b = c["builtin"]
-    assert b["slides"] == 489 and b["templates"] == 62 and b["icons"] == 299 and b["charts"] == 69
+    assert b["slides"] == 637 and b["templates"] == 62 and b["icons"] == 299 and b["charts"] == 69
     hits = kb.search(category="process_flow", limit=5)
     assert hits and {h["origin"] for h in hits} == {"built-in"}
     f = kb.item_file(hits[0]["id"])
     assert f and BUILTIN in f.parents and f.suffix == ".pptx"
     assert kb.priors("process_steps")["library"]["items"] > 0
     assert LIB.icon_svg("bank") and LIB.chart_preset("stacked_column", 2)
-    assert LIB.agent_note().startswith("meshpool's built-in slide library is in use: 489 slide layouts")
+    assert LIB.agent_note().startswith("meshpool's built-in slide library is in use: 637 slide layouts")
 
 
 def test_the_built_in_library_is_never_written(tmp_path):
@@ -83,14 +83,14 @@ def test_the_users_library_adds_to_the_built_in_one(tmp_path):
     res = LIB.import_path(_source(tmp_path / "src"))
     assert res["added"]["slides"] == 4
     c = LIB.counts()
-    assert c["exists"] and c["slides"] == 4 and c["builtin"]["slides"] == 489      # kept apart in the counts
+    assert c["exists"] and c["slides"] == 4 and c["builtin"]["slides"] == 637      # kept apart in the counts
     mine = [x for x in kb.search(limit=1000) if x["origin"] == "yours"]
     built = [x for x in kb.search(limit=1000) if x["origin"] == "built-in"]
-    assert len(mine) == 4 and len(built) == 489
+    assert len(mine) == 4 and len(built) == 796
     f = kb.item_file(mine[0]["id"])
     assert f and BUILTIN not in f.parents and kb.default_root() in f.parents       # in the data folder
     assert kb.item(mine[0]["id"])["origin"] == "yours" and kb.item(built[0]["id"])["origin"] == "built-in"
-    assert LIB.agent_note().startswith("meshpool's built-in slide library and the user's own are in use: 493 ")
+    assert LIB.agent_note().startswith("meshpool's built-in slide library and the user's own are in use: 641 ")
     assert LIB.icon_svg("rocket") and LIB.icon_svg("bank")                          # icons of both
     where = {(s["name"], s["origin"]) for s in LIB.sources()}
     assert ("zz-funnel.pptx", "yours") in where and ("00-thinkcell-charts.json", "built-in") in where
@@ -122,9 +122,9 @@ def test_remove_refuses_built_in_items_and_removes_only_the_users(tmp_path):
     assert "Nothing named nope" in LIB.remove("nope")["why"]
     got = LIB.remove("zz-funnel.pptx")                        # one of the user's files
     assert got["removed"] and got["slides"] == 1
-    assert LIB.counts()["slides"] == 3 and LIB.counts()["builtin"]["slides"] == 489
+    assert LIB.counts()["slides"] == 3 and LIB.counts()["builtin"]["slides"] == 637
     assert LIB.remove()["removed"] and not LIB.exists()      # the whole of the user's own
-    assert kb.available() and LIB.counts()["builtin"]["slides"] == 489
+    assert kb.available() and LIB.counts()["builtin"]["slides"] == 637
 
 
 def test_the_commands_show_the_source_and_refuse_built_in_removal(tmp_path, capsys):
@@ -137,7 +137,7 @@ def test_the_commands_show_the_source_and_refuse_built_in_removal(tmp_path, caps
     assert "cannot be removed" in capsys.readouterr().out
     assert LIB.main(["status"]) == 0
     out = capsys.readouterr().out
-    assert "Built-in slide library" in out and "489 slides" in out and "Your own slide library" in out
+    assert "Built-in slide library" in out and "637 slides" in out and "Your own slide library" in out
     assert LIB.main(["remove"]) == 0 and not LIB.exists()
     assert LIB.main(["status"]) == 0
     assert "not added slide templates of your own yet" in capsys.readouterr().out
@@ -146,7 +146,7 @@ def test_the_commands_show_the_source_and_refuse_built_in_removal(tmp_path, caps
 def test_the_settings_page_shows_both_and_will_not_remove_the_built_in_one(tmp_path):
     from meshpool_harness import slide_library as SLB
     v = SLB.api_view()
-    assert v["library"]["builtin"]["slides"] == 489 and not v["library"]["exists"]
+    assert v["library"]["builtin"]["slides"] == 637 and not v["library"]["exists"]
     assert any(s["origin"] == "built-in" for s in v["sources"])
     with pytest.raises(ValueError, match="cannot be removed"):
         SLB.api_action({"action": "remove"})
@@ -155,9 +155,9 @@ def test_the_settings_page_shows_both_and_will_not_remove_the_built_in_one(tmp_p
     SLB.api_action({"action": "add", "path": str(_source(tmp_path / "src"))})
     SLB.wait(120)
     v = SLB.api_view()
-    assert v["library"]["slides"] == 4 and v["library"]["builtin"]["slides"] == 489
+    assert v["library"]["slides"] == 4 and v["library"]["builtin"]["slides"] == 637
     v = SLB.api_action({"action": "remove"})
-    assert not v["library"]["exists"] and v["library"]["builtin"]["slides"] == 489 and kb.available()
+    assert not v["library"]["exists"] and v["library"]["builtin"]["slides"] == 637 and kb.available()
 
 
 def test_meshpool_kb_is_still_the_one_library(tmp_path, monkeypatch):

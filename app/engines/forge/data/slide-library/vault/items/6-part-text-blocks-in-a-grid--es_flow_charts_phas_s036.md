@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[4-part-diagram-stacked--s_organizational_ch_s006]], [[6-part-matrix-quadrants-in-a-grid--s_swot_analyses_mat_s009]], [[4-part-cycle-loop-in-a-grid--models_frameworks_c_s017]]
+Similar: [[6-part-chart-stacked--ing_shapes_diagrams_s117]], [[6-part-chart-in-a-grid--ing_shapes_diagrams_s067]], [[4-part-diagram-stacked--s_organizational_ch_s006]]
 
 Category: [[text_layout]]
 

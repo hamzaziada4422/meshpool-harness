@@ -498,7 +498,7 @@ def test_of17_best_of_grading_leaves_no_temp_folder(tmp_path, monkeypatch):
     app = str(Path(__file__).resolve().parents[1])
     if app not in sys.path:
         sys.path.insert(0, app)
-    from engines.forge import common, select
+    from engines.forge import common, pick_select as select
     from reportlab.pdfgen import canvas
     tmp = tmp_path / "tmp"
     tmp.mkdir()

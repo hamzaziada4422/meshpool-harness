@@ -104,9 +104,9 @@ def test_office_task_uses_the_shared_report(tmp_path, monkeypatch):
     saved = dict(OJ.JOBS)
     OJ.JOBS.clear()
     try:
-        text, ok = a._office({"engine": "sheets", "request": "a model"})
+        text, ok = a._office({"engine": "sheets", "request": "an operating model for Acme Cafe"})
         assert ok and "flagged" in text and "checks passed" not in text
-        assert "- model.xlsx" in text and "rules failing: X3." in text      # delivered to the folder itself
+        assert "Acme Cafe" in text and "- model.xlsx" not in text and "rules failing: X3." in text   # delivered under a name made from the request
         assert not (tmp_path / "Meshpool outputs").exists()
         for i in range(OJ.REBUILD_LIMIT - 1):             # distinct requests: the same one is returned, not rebuilt
             text, _ = a._office({"engine": "sheets", "request": f"a model of topic {i}"})

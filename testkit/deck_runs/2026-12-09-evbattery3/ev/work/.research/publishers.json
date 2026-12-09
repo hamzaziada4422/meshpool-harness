@@ -1,0 +1,50 @@
+{
+ "domain": "Energy and transport: electric vehicles, battery supply chains and critical minerals",
+ "publishers": [
+  {
+   "name": "International Energy Agency (IEA)",
+   "domain": "iea.org",
+   "urls": [
+    "https://www.iea.org/reports/global-ev-outlook-2025",
+    "https://www.iea.org/reports/global-critical-minerals-outlook-2025"
+   ]
+  },
+  {
+   "name": "U.S. Geological Survey (Mineral Commodity Summaries)",
+   "domain": "usgs.gov",
+   "urls": [
+    "https://pubs.usgs.gov/periodicals/mcs2025/mcs2025.pdf",
+    "https://www.usgs.gov/centers/national-minerals-information-center/mineral-commodity-summaries"
+   ]
+  },
+  {
+   "name": "BloombergNEF",
+   "domain": "about.bnef.com",
+   "urls": [
+    "https://about.bnef.com/electric-vehicle-outlook/"
+   ]
+  },
+  {
+   "name": "SNE Research",
+   "domain": "sneresearch.com",
+   "urls": []
+  },
+  {
+   "name": "Office of the United States Trade Representative",
+   "domain": "ustr.gov",
+   "urls": []
+  },
+  {
+   "name": "Ministry of Commerce of the People's Republic of China",
+   "domain": "mofcom.gov.cn",
+   "urls": []
+  }
+ ],
+ "read": [
+  "https://www.iea.org/reports/global-ev-outlook-2025",
+  "https://www.iea.org/reports/global-critical-minerals-outlook-2025",
+  "https://pubs.usgs.gov/periodicals/mcs2025/mcs2025.pdf",
+  "https://www.usgs.gov/centers/national-minerals-information-center/mineral-commodity-summaries",
+  "https://about.bnef.com/electric-vehicle-outlook/"
+ ]
+}

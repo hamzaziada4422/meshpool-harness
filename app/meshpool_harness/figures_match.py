@@ -88,8 +88,9 @@ def text_of(path: Path) -> str:
                             parts += [f"{v:,.2f}" for v in s.values if isinstance(v, (int, float))]
         return "\n".join(parts)
     if ext == ".pdf":
-        from pypdf import PdfReader
-        return "\n".join((p.extract_text() or "") for p in PdfReader(str(path)).pages[:40])
+        from meshpool_harness import pdfium_lock as PL
+        with PL.reader(path) as r:
+            return "\n".join((p.extract_text() or "") for p in r.pages[:40])
     return path.read_text(encoding="utf-8", errors="replace")[:400_000]
 
 

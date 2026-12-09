@@ -1,0 +1,342 @@
+{
+ "questions": [
+  {
+   "question": "Total volume of water on Earth, km\u00b3, per USGS (Gleick/Shiklomanov) global water distribution",
+   "why": "Slide 2: size of the global water stock",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of Earth's water held in oceans, percent, USGS Water Science School",
+   "why": "Slide 2: split of global water by reservoir",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F15"
+   ],
+   "sources": [
+    "https://www.usgs.gov/water-science-school/science/where-earths-water"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Share of Earth's freshwater stored in glaciers and ice caps, percent, USGS",
+   "why": "Slide 2: freshwater split chart",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F16",
+    "F17"
+   ],
+   "sources": [
+    "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+    "https://www.usgs.gov/water-science-school/science/where-earths-water"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Share of Earth's freshwater held as groundwater, percent, USGS",
+   "why": "Slide 2: freshwater split chart",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F18",
+    "F19",
+    "F20"
+   ],
+   "sources": [
+    "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+    "https://www.usgs.gov/water-science-school/science/where-earths-water",
+    "https://pubs.usgs.gov/publication/pp1894E/full"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Share of Earth's freshwater in lakes, rivers and surface water, percent, USGS",
+   "why": "Slide 2: accessible freshwater is tiny",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F21",
+    "F22",
+    "F23",
+    "F24",
+    "F25",
+    "F26",
+    "F27"
+   ],
+   "sources": [
+    "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+    "https://www.usgs.gov/water-science-school/science/where-earths-water"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Volume of water in the atmosphere, km\u00b3, and share of total Earth water, USGS",
+   "why": "Slide 3: atmosphere reservoir size",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F28",
+    "F29"
+   ],
+   "sources": [
+    "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global annual ocean evaporation, km\u00b3 per year, per IPCC AR6 or NASA water cycle budget",
+   "why": "Slide 3: evaporation flux in the cycle diagram",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual precipitation over oceans, km\u00b3 per year, per IPCC AR6 Chapter 8 or NASA",
+   "why": "Slide 3: precipitation flux in the cycle diagram",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual precipitation over land, km\u00b3 per year, per IPCC AR6 Chapter 8",
+   "why": "Slide 3: land precipitation flux",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F30"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Precipitation"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global annual evapotranspiration from land, km\u00b3 per year, per IPCC AR6 or NASA",
+   "why": "Slide 3: land return flux",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual river and groundwater runoff from land to oceans, km\u00b3 per year, per IPCC AR6 or UNESCO",
+   "why": "Slide 3: closing the cycle loop",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F31",
+    "F32",
+    "F33"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/List_of_rivers_by_discharge"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Average residence time of water in the atmosphere, days, per USGS or NASA",
+   "why": "Slide 4: how fast water moves",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F34",
+    "F35"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Water_cycle",
+    "https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Average residence time of water in oceans, years, per USGS",
+   "why": "Slide 4: residence time comparison chart",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of water in glaciers and ice sheets, years, per USGS",
+   "why": "Slide 4: residence time comparison chart",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of groundwater, years, per USGS",
+   "why": "Slide 4: residence time comparison chart",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of terrestrial evapotranspiration contributed by plant transpiration, percent, per Jasechko et al. Nature 2013 or Good et al. 2015",
+   "why": "Slide 4: role of plants",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global mean atmospheric water vapour increase per degree Celsius of warming, percent (Clausius-Clapeyron), per IPCC AR6",
+   "why": "Slide 5: climate change effect on cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global land precipitation change since 1950, percent or mm per decade, per IPCC AR6 WG1",
+   "why": "Slide 5: observed trend",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global mean surface temperature anomaly 2024 versus 1850-1900, degrees C, per WMO or Copernicus",
+   "why": "Slide 5: warming driver",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F36"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/2025_in_climate_change"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global annual freshwater withdrawals, km\u00b3 per year, per FAO AQUASTAT",
+   "why": "Slide 6: human use of the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F37"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Groundwater"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Share of global freshwater withdrawals used by agriculture, percent, FAO AQUASTAT",
+   "why": "Slide 6: sector split of human use",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global groundwater depletion rate, km\u00b3 per year, per Wada et al. or GRACE satellite study",
+   "why": "Slide 6: groundwater overdraft number",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global population living in water-scarce conditions at least one month per year, billions, per UN World Water Development Report 2024",
+   "why": "Slide 6: human stakes",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F38",
+    "F39"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Water_scarcity",
+    "https://en.wikipedia.org/wiki/Water"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Share of global forest cover lost since 2000, hectares and percent, per Global Forest Watch or FAO FRA 2020",
+   "why": "Slide 6: deforestation effect on cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Increase in surface runoff from impervious urban surfaces versus natural ground, percent, per US EPA",
+   "why": "Slide 6: urbanization effect",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global dam reservoir storage capacity, km\u00b3, per Chao et al. or ICOLD",
+   "why": "Slide 6: engineering alters the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global mean sea level rise 1993-2024, mm per year, per NASA or NOAA satellite altimetry",
+   "why": "Slide 5: cycle consequence of ice melt",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F40",
+    "F41"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Sea_level_rise"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Share of global population relying on groundwater for drinking water, percent, per UNESCO or UN-Water",
+   "why": "Slide 7: why groundwater matters, action",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F42",
+    "F43",
+    "F44"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Groundwater"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global water use efficiency target or SDG 6.4 water stress level, percent, per FAO 2024 report",
+   "why": "Slide 7: numeric target for recommendations",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  }
+ ],
+ "new_facts": 30,
+ "dropped_secondary": 0
+}

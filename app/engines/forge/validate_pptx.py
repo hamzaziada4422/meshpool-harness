@@ -538,14 +538,13 @@ def _proportions(path: str, R: dict, failures: list):
 
 def _dead_space(pdf_path: str, m: dict, R: dict, failures: list, stats: dict):
     """P20: no large empty block in a content slide's body (measured on the render)."""
-    import pypdfium2 as pdfium
     from meshpool_harness import pdfium_lock as PL
     with PL.LOCK:                                   # PDFium is not thread-safe: the app-wide lock
-        doc = pdfium.PdfDocument(pdf_path)
+        doc = PL.checkout(pdf_path)
         try:
             _dead_space_doc(doc, m, R, failures, stats)
         finally:
-            doc.close()
+            PL.checkin(doc)
 
 
 def _dead_space_doc(doc, m: dict, R: dict, failures: list, stats: dict):

@@ -4,7 +4,7 @@ id: "ing_01_thinkcell_template_useful_elements_diagrams_p_s001"
 category: "process_flow"
 subcategory: ""
 quality: 4
-golden: true
+golden: false
 tier: "business"
 density: "low"
 framework: ""
@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[process-steps-numbered--elements_diagrams_p_s002]], [[2-part-process-steps-side-by-side-numbered--elements_diagrams_p_s003]], [[pyramid-layers-numbered--elements_diagrams_f_s005]]
+Similar: [[process-steps-numbered--elements_diagrams_p_s002]], [[2-part-process-steps-side-by-side-numbered--elements_diagrams_p_s003]], [[diagram--shapes_diagrams_s008_c02]]
 
 Category: [[process_flow]]
 

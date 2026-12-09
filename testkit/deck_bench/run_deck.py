@@ -22,6 +22,18 @@ PROMPTS = {
     "c": "board update deck for a series B saas company, q3, revenue missed plan",
     "d": "product launch deck for a new AI note-taking app for doctors",
     "e": "training deck for new analysts on how to build a DCF",
+    # the Ferrari CEO's rejection of the first Pirelli CIM (8 Dec 2026) is the acceptance test for corporate-decision decks
+    "f": ("Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages. Page one answers: acquire, "
+          "partner or walk away, and why. Cover: the strategic case for owning Pirelli rather than buying from it "
+          "(full acquisition against a minority stake, a joint venture and an expanded supply and development agreement); "
+          "the effect on Ferrari's valuation, margins, multiple and shareholders, and whether any synergy pays for it; the "
+          "customer question (Pirelli supplies Ferrari's competitors and the whole Formula 1 grid); the path to control "
+          "(who sells: Sinochem, Camfin, the market; terms; Italian golden power and antitrust approvals; timing); price "
+          "and financing (a standalone valuation that reconciles, a realistic control premium, the walk-away price, how "
+          "Ferrari pays, effect on EPS and the balance sheet); real comparables and precedent transactions. Every number "
+          "tied to a filing or a dated source."),
+    "g": "board paper for a hospital group: should it build a new cancer centre or partner with an existing provider",
+    "h": "Make a short explainer deck on the water cycle for a general audience.",
 }
 
 

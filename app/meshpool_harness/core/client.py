@@ -159,6 +159,23 @@ def rate_limit_wait(msg: str, n429: int, backoff: bool = True, cap: float | None
 MAIN_PHASES = ("phase_2_build",)             # the user's own turn; every other phase is a side call
 CONNECT_BUDGET_S = 120.0                     # a main turn gives up on a dead connection or 5xx after this long
 SIDE_BUDGET_S = 15.0                         # compaction, classify, memory, summaries: two tries, then fail fast
+try:                                         # a lost connection is waited out this long (30 min), not given up after 120 s
+    OFFLINE_BUDGET_S = max(0.0, float(os.environ.get("MH_OFFLINE_WAIT_S", "1800")))
+except ValueError:
+    OFFLINE_BUDGET_S = 1800.0
+
+
+def is_connection_loss(msg: str) -> bool:
+    """True when a failed call means the network (not the service) is gone: the request never reached the endpoint or
+    its reply was cut off. Such a call is resent, with backoff, until the connection is back (OFFLINE_BUDGET_S)."""
+    import re
+    if re.search(r"refused|ECONNREFUSED|endpoint is down|marked down", msg or "", re.I):
+        return False                          # a refused port is a stopped service, not a cut line; a down endpoint
+                                              # was already waited for by the gateway
+    return bool(re.search(r"HTTP 0|connection (?:problem|reset|aborted|error|lost)|timed out|urlopen error|"
+                          r"Name or service not known|nodename nor servname|getaddrinfo|Network is unreachable|"
+                          r"No route to host|Temporary failure in name resolution|EOF occurred|Broken pipe|"
+                          r"RemoteDisconnected|IncompleteRead|stream ended", msg or "", re.I))
 
 
 def _reply_chars(r) -> int:
@@ -227,6 +244,8 @@ class LiveClient:
             raise RuntimeError(f"model {model} not allowed (MH_MODEL_ALLOW={','.join(allow)})")   # chain moves on
         from meshpool_harness.profiles import apply, for_model
         prof = for_model(model, os.environ.get("MH_PROFILE"))
+        if max_tokens == 8192:        # the default asked for no size: a model that writes more (Claude: 32,000) is not cut at 8,192
+            max_tokens = max(8192, int((prof.get("limits") or {}).get("max_output_tokens", 8192)))
         if prof["family"] != "deepseek":
             _b = {"max_tokens": max_tokens} if max_tokens else {}
             if temperature is not None:
@@ -272,6 +291,7 @@ class LiveClient:
         except ValueError:
             rl_budget = 1800.0
         waited, attempt, stripped_reasoning = 0.0, 0, False
+        conn_n, t_down, said_down = 0, None, False         # connection losses in a row, since when, told the user yet
         while attempt < (attempts or (3 if side else 25)):
             try:
                 send, sent_tools, out_tok = CTX.fit(messages, ex.get("tools"), win, max_tokens, tighten)
@@ -291,10 +311,12 @@ class LiveClient:
                     res.close()
                     raise
                 usage.record(model, r.get("usage"), base=ubase, reservation=res, request_chars=req_chars,
-                             reply_chars=_reply_chars(r),
+                             reply_chars=_reply_chars(r), served=str(r.get("model") or ""),
                              source=os.environ.get("MH_USAGE_SOURCE")
                              or ("engine" if self.phase in MAIN_PHASES else "helper:" + self.phase))
                 self._n429 = 0                                    # a success resets the 429 backoff
+                if said_down:                                     # the connection came back: the call went through
+                    (self.notify or _tell_retry)("Connection is back. Resuming where it stopped.")
                 self._check_silent_cut(model, send, sent_tools, r, win)
                 _log_event(task_id, role, model, r)
                 if os.environ.get("MH_LLM_TRACE"):            # every prompt and reply, for tracing a run (local file)
@@ -311,7 +333,8 @@ class LiveClient:
                     msg += " " + EP.redact_key(json.dumps(e.body)[:2000], k)
                 kind = classify_error(msg)
                 cur = attempt
-                if kind != "rate_limit":
+                conn = kind == "transient" and not side and is_connection_loss(msg)
+                if kind != "rate_limit" and not conn:             # a lost connection is bounded by its wait budget
                     attempt += 1
                 if kind == "bad_request" and "reasoning_content" in msg and not stripped_reasoning:
                     stripped_reasoning = True                  # the server refuses the field: drop it, retry once
@@ -423,6 +446,18 @@ class LiveClient:
                     continue
                 if kind != "transient":
                     raise
+                if conn:
+                    conn_n += 1
+                    t_down = t_down or time.time()
+                    wait = min(15, 2 ** min(conn_n, 4))         # 2, 4, 8, 15 s: quick to notice the connection is back
+                    if time.time() - t_down + wait > OFFLINE_BUDGET_S:
+                        raise                                   # still gone after the whole wait: say so
+                    if not said_down:
+                        said_down = True
+                        (self.notify or _tell_retry)(f"Connection lost. Waiting for it to come back (up to "
+                                                     f"{int(OFFLINE_BUDGET_S // 60)} min), then resuming where it stopped.")
+                    time.sleep(wait)
+                    continue
                 wait = min(30, 2 ** (cur + 1))
                 budget = SIDE_BUDGET_S if side else CONNECT_BUDGET_S
                 if side and cur >= 1 or time.time() - t_start + wait > budget:

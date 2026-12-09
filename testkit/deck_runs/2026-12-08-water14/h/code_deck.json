@@ -1,0 +1,240 @@
+{
+ "pptx": "~/mh-deckbench-ab/water14/out/2026-12-08-water14/h/work/deck.pptx",
+ "script": "~/mh-deckbench-ab/water14/out/2026-12-08-water14/h/work/deck_best.py",
+ "issues": [
+  [
+   6,
+   "an empty box: a filled shape with no text or exhibit on it"
+  ],
+  [
+   7,
+   "all-caps word UNESCO"
+  ],
+  [
+   7,
+   "all-caps word UNESCO"
+  ],
+  [
+   3,
+   "a bar is under 4% of the tallest, so it is nearly invisible: show that value as a labelled number instead"
+  ],
+  [
+   3,
+   "a bar is under 4% of the tallest, so it is nearly invisible: show that value as a labelled number instead"
+  ],
+  [
+   5,
+   "the body is only 41% filled: enlarge the exhibit or add evidence so no area sits empty"
+  ],
+  [
+   6,
+   "the body is only 51% filled: enlarge the exhibit or add evidence so no area sits empty"
+  ],
+  [
+   1,
+   "the cover's lower half is empty: pass sections=[...] to K.cover so it lists what the deck covers"
+  ],
+  [
+   5,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   6,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   7,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   6,
+   "\"Deep confined aquifers\nthousands to millions of years\" repeats slide 2: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   6,
+   "\"Rivers turn over in a few days, so they follow every rainfall event and season\nR\" says again what this slide already says: one fact in one place; a callout adds the so-what"
+  ],
+  [
+   4,
+   "[synthesis] the headline only describes the data (\"The classroom circle shows three steps, but NOAA's own list names at least nine processes\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   6,
+   "[synthesis] the headline only describes the data (\"Water stays about 9 days in the air and a few days in rivers, but up to millions of years \"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   2,
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument."
+  ],
+  [
+   7,
+   "[synthesis] the deck ends without a recommendation: close on what the audience should do, the conditions it depends on and the next steps (owner and timing where the facts allow)."
+  ],
+  [
+   4,
+   "this is a process page and the library has process_flow layouts: draw it with K.library('process_flow', items, box) and use K.cycle / K.chevrons only if it returns None"
+  ],
+  [
+   5,
+   "(partner, blocking) Text breaks mid-word and is clipped inside the boxes: 'Evapora/tion', 'transpo/rt', 'Precipit/ation', 'atmosph/ere'. The 'by the atmosphere' line runs out of box 2. Box 4 text is cut off at the bottom. The diagram cannot go to a client like this. -> Widen the boxes or cut each label to one word with a short sub-label ('Evaporation', 'Transport', 'Precipitation', 'Runoff', 'Return'). Use a smaller font. Check that every word sits inside its box."
+  ],
+  [
+   6,
+   "(partner, blocking) The title 'Water stays about 9 days in the air and a few days in rivers, but up to millions of years in deep aquifers' reads the chart back to the reader. The insight sits in the so-what box: 'fast stores are a flow to live on, slow stores are a stock'. This is the key page of the deck and its title is a data label. -> Retitle: 'Refill speed, not size, separates a flow we can live on from a stock we can only mine'. Move the day/year figures into the chart labels."
+  ],
+  [
+   4,
+   "(partner, blocking) I agree with the machine check. The title \"The classroom circle shows three steps, but NOAA's own list names at least nine processes\" describes the data. It never says what the reader should conclude: that the simple circle hides where scarcity sits. -> Retitle: 'The three-step circle hides the land-side processes, where water is stored and people draw it'. Make the nine-process exhibit show which ones are on land."
+  ],
+  [
+   6,
+   "(partner, blocking) I agree with the machine check. \"Water stays about 9 days in the air and a few days in rivers, but up to millions of years in deep aquifers\" restates the chart. It has no so-what, and slide 7 repeats the same residence-time spread in a table. -> Retitle: 'Water we can use again each year turns over in days; deep aquifers take millennia, so they cannot be refilled in a lifetime'. Make slide 6 the single residence-time page (a sorted log-scale chart) and cut the duplicate table from slide 7."
+  ],
+  [
+   1,
+   "(md, blocking) The thesis is 'so slow water is not renewable' (slide 1) and 'drawing it down is mining, not use' (slide 7). Nothing in the deck shows any aquifer or region being drawn faster than it refills. A long residence time says nothing about extraction rate. Slide 7's own title says only fossil groundwater is non-renewable, while the cover says 'slow water' in general. The ocean (about 3,200 years, slide 6) and fresh groundwater ('hundreds to thousands of years') are also slow, and the cover calls them not renewable. -> Narrow the cover to 'Fossil groundwater, which refills over thousands to millions of years, is a stock we mine, not a flow we use.' Add one evidenced exhibit of draw rate against recharge for a named aquifer or region. If the facts cannot support it, ask research for it and drop 'effectively gone'."
+  ],
+  [
+   7,
+   "(md, blocking) The deck ends on 'Fossil groundwater is non-renewable on any human horizon, so drawing it down is mining, not use'. That is another claim, not a recommendation. The analysis promised closing takeaways and next steps for the reader. I agree with the machine check: nothing tells the audience what to do or ask, and there is no owner, condition or open item. -> Retitle slide 7 as an action, e.g. 'Ask how fast each water source refills before counting on it: treat fast stores as income and slow stores as capital'. Add 3 numbered takeaways, labelled as the deck's own framing, and one line of open items (NASA/USGS flux check, IPCC findings)."
+  ],
+  [
+   1,
+   "(md, blocking) The cover says 'clocks from 9 days to millions of years'. Slide 2's tile reads '9 days in the air'. Slide 6 shows rivers at 'a few days' (plotted at 3 days) and says 'Shallow gravel aquifers cycle water in days'. So 9 days is not the fast end of the range. The headline range contradicts the page that proves it. -> Make the cover and slide 2 read 'from a few days (rivers) to millions of years'. If 9 days is kept, call it 'the atmosphere's clock' explicitly. Use one range on every page."
+  ],
+  [
+   6,
+   "(md, blocking) 'Water stays about 9 days in the air and a few days in rivers, but up to millions of years in deep aquifers' restates the chart's labels. The insight, that refill speed decides what can be relied on, sits only in the so-what box. I agree with the machine check. -> Retitle: 'Refill speed spans nine orders of magnitude, so rivers can be lived on as a flow while deep aquifers can only be drawn as a stock'. Check the order-of-magnitude figure against the plotted values (3 days to 1,000,000 years) before using it."
+  ],
+  [
+   5,
+   "(partner, major) The ocean is a floating word 'Ocean' in the middle, not a node. The title says water 'returns through rivers and groundwater', but there is no groundwater box. Box 5 'Return flow, fresh water to sea' feeds arrow 1 'Evaporation' directly. Boxes alternate navy and grey with no legend. The bus and trend-line icons mean nothing. The diagram does not show the ocean as the dominant store or only real links. -> Make the ocean a box. Draw ocean to vapor to rain on ocean and on land, then land to rivers and groundwater back to ocean. Colour by driver or by where it happens, and add a legend. Replace the bus and trend icons with meaningful ones or drop them."
+  ],
+  [
+   5,
+   "(partner, major) The title 'Water leaves the sea as vapor, crosses to land, and returns through rivers and groundwater' is a description of the loop, the same one the circle already gives. The proof is in the chart: ocean gives 86% of vapor but takes 79% of rain, so land rain is imported ocean vapor. -> Retitle: 'The ocean supplies 86% of vapor but takes only 79% of rain, so land rainfall is imported from the sea'. Keep the diagram as the small left exhibit or cut it."
+  ],
+  [
+   5,
+   "(partner, major) Land evaporation 71 and land rain 107 are derived. 'Net 36 moves to land' sits beside runoff of '38.5-44.2', and the two are not reconciled. The footnote admits 'not yet checked against NASA or USGS'. The so-what also says 'open to a NASA or USGS check'. That is an unvalidated headline number. -> Reconcile the flux figures against NASA/USGS before release. If that is not done, drop the 36 vs 38.5-44.2 comparison and state the gap in one plain line: 'net transport and runoff differ by X; sources not yet reconciled'."
+  ],
+  [
+   6,
+   "(partner, major) Bars alternate navy and orange (atmosphere and deep aquifers orange) with no legend, so colour carries no stated meaning. The ocean bar is a sliver. The plotting-assumptions footnote touches the so-what box. The 'Global Conveyer Belt' bullet is off-message and misspelt ('Conveyer'). 'Shallow gravel aquifers cycle water in days' contradicts the chart row 'Fresh groundwater: hundreds to thousands of years'. -> Colour fast stores (rivers, atmosphere) one way and slow stores (aquifers) another, with a key. Delete the Conveyor Belt bullet. Reconcile the shallow-aquifer line with the chart row or add a 'shallow aquifers: days' bar. Give the footnote clear space above the so-what."
+  ],
+  [
+   0,
+   "(partner, major) The thesis claims that water 'we use faster than it refills is effectively gone', yet no page shows any aquifer or region being drawn faster than it refills. A long residence time says nothing about extraction rate. Slide 7's 'drawing it down is mining' is asserted. The cover's 'slow water is not renewable' also overreaches: the ocean (3,200 years) is slow and not 'drawn down'. -> Add one sourced figure on drawdown (a named aquifer or a withdrawal-to-recharge ratio) to slide 7. Narrow the cover to 'slow groundwater'. Say 'fossil groundwater' on slide 6 and not just 'deep aquifers', so slides 6 and 7 use one term."
+  ],
+  [
+   0,
+   "(partner, major) The deck has no ask or next step. Slide 7 closes on a claim, not on what a reader should do or watch. The analysis planned a warming and stress page (7% more vapor per 1 \u00b0C, 4 billion people with scarcity) that is absent, so the concern 'will water be there when needed' is never tied to the present. Slide 2's three points leave out the ocean-engine page (slide 5). -> Make slide 7 a takeaway page: three things a reader should do or ask about their own water source, labelled as the deck's own framing. Add a stress or warming exhibit using F31-F37 only. Add the ocean point to the slide 2 summary."
+  ],
+  [
+   4,
+   "(partner, major) The title 'The classroom circle shows three steps, but NOAA's own list names at least nine processes' counts things. The implication, that the complexity and human impact sit on land, is only in the so-what box. The 'Counter-view' bullet ('We keep it as the opening and add one idea') is the author talking to himself, and the deck does not keep the circle as an opening. -> Retitle: 'Six of nine water processes happen on land or ice, where people live, and the classroom circle leaves them out'. Rewrite the counter-view bullet as 'The circle is a fair start; it hides the land side, where people draw water'."
+  ],
+  [
+   2,
+   "(partner, major) The three cards and the three numbered points say the same things twice. The '9 vs 3' card is cryptic and clashes with '9 days'. The summary is wordy and the cards add nothing the points lack. -> Keep the cards as the three proof numbers and cut each numbered point to one line that adds the 'so what' (access, complexity, clocks). Replace '9 vs 3' with '9 processes, 3 in the circle'."
+  ],
+  [
+   3,
+   "(partner, major) The so-what says 'the scarce part is the unfrozen, reachable sliver'. Groundwater is 30.1% of fresh and unfrozen, yet slide 6 says it is slow and part of it deep. 'Reachable' is an absolute descriptor that does not hold for all of it. The same slide says 'surface and other' is the scarce sliver, while slide 6 treats groundwater as the problem. -> Say: 'Ice is locked; groundwater is stored but refills slowly; only about 0.03% of all water is surface and other freshwater.' Label the 1.2% bar 'Other (residual)'."
+  ],
+  [
+   7,
+   "(partner, major) The machine check is only half right. The page has a so-what, but it is weak: \"(our framing): live on fast stores, treat fossil groundwater as a one-off stock; regional rain effects need an IPCC check\". The first half is vague. The second half is an internal research to-do printed on a client page. There are no owners, dates or next steps. -> Make the box the answer. For example: 'Treat fossil groundwater as a one-off stock: draw it only where there is no fast source, and ask your water utility which source you depend on'. Delete the IPCC remark, or move it to a footnote labelled 'open item'."
+  ],
+  [
+   7,
+   "(partner, major) The title says \"drawing it down is mining, not use\", but nothing on the page shows any aquifer being drawn faster than it refills. The table gives residence times only. A long residence time says nothing about the extraction rate. -> Add one sourced case (aquifer, withdrawal rate against recharge) or narrow the title to 'Fossil groundwater does not refill within a human lifetime'. If no figure exists, add it to research_requests rather than assert it."
+  ],
+  [
+   7,
+   "(partner, major) The three cards (\"1.43 \u00b0C\", \"about 7%\", \"4 billion\") are a second message, warming and stress, and have nothing to do with fossil groundwater. The cards cut across the title. The 4 billion card carries the note \"Regional rain effects not in sources\", which is a gap in the research shown to the reader. The card also has no year, and the source line cites Wikipedia. -> Give warming and stress its own page, as the outline for Argument 5 intended, or cut it. Remove the 'not in sources' note. Add the year and primary source to the 4 billion figure."
+  ],
+  [
+   7,
+   "(partner, major) Residence times from 'days' to 'thousands to millions of years' are set as a text table, out of order: shallow gravel aquifer, then fresh groundwater, then deep. The scale contrast is invisible. The two highlighted rows, \"Deep confined aquifer\" and \"Fossil groundwater\", carry identical values, so one is redundant. -> Replace with a sorted log-scale range bar. Highlight fossil groundwater. Merge the two identical rows. Keep the 'refills within a lifetime?' tick as a column on the chart."
+  ],
+  [
+   0,
+   "(partner, major) The outline has no ocean-as-engine page, so Argument 2 is dropped. Warming and stress, Argument 5, is squeezed into slide 7's cards. Slide 5, \"Water leaves the sea as vapor, crosses to land, and returns through rivers and groundwater\", describes the loop that slide 4 has just said is incomplete, and has no so-what. The cover and slide 2 make almost the same claim. The cover's \"slow water is not renewable\" overreaches: the ocean (about 3,200 years) and ice are slow too. -> Merge the cover and slide 2 into one answer page. Give slide 5 an insight title (for example, where most water moves, over the sea, and what reaches land). Give warming its own page before the close. Narrow the cover claim to 'groundwater that refills over millennia is not renewable'."
+  ],
+  [
+   4,
+   "(md, major) 'The classroom circle shows three steps, but NOAA's own list names at least nine processes' is a count comparison. The consequence (six of nine act on land, where people draw water) is only in the bullets and so-what. 'At least nine' also hedges a table that lists exactly nine. The slide's counter-view bullet says 'We keep it as the opening', but the deck never shows the classroom circle. -> Retitle: 'Six of NOAA's nine water-cycle processes happen on land or ice, the part the classroom circle leaves out, and where people draw water'. Drop 'at least'. Either show the three-step circle on slide 2 or 4, or delete the 'keep it as the opening' line."
+  ],
+  [
+   7,
+   "(md, major) The title claims 'drawing it down is mining, not use', and the governing thought says water 'we use faster than it refills is effectively gone'. Nothing on the page shows any aquifer being drawn down, at any rate, anywhere. A long residence time says nothing about extraction. The close is asserted, not proven. The So-what ('live on fast stores, treat fossil groundwater as a one-off stock') is one line with no conditions, owner or next steps. The machine check that the deck 'ends without a recommendation' is partly right: a thin recommendation exists, but it is not the close a general audience or board could act on. -> Add one sourced drawdown or extraction fact for a named aquifer or region, or narrow the title to what the evidence shows: 'Fossil groundwater does not refill on a human timescale, so any use is a one-off draw'. Then rebuild the close as 2-3 takeaways for readers, labelled as the deck's own framing, each tied to a slide. Say plainly what is still open and not yet sized."
+  ],
+  [
+   7,
+   "(md, major) The three cards are the warming and stress argument (Argument 5) squeezed onto the groundwater slide. None connects to the title. Warming and vapor say nothing about fossil aquifers, and '4 billion... at least one month a year' is a scarcity figure with no link to groundwater use. The slide has two messages and proves neither. The planned warming slide is missing from the 7-page outline. -> Cut the cards from slide 7, or move them to a dedicated 'cycle under pressure' slide before the close. If they stay, add one line saying how each bears on the fast-versus-slow-store argument."
+  ],
+  [
+   7,
+   "(md, major) A six-row text table of times spanning days to millions of years is the format the house lessons reject. It is not sorted by size and shows no scale contrast. 'Deep confined aquifer' and 'Fossil groundwater' carry identical entries ('thousands to millions of years', 'No'), so one row is padding. 'Fresh groundwater' is 'hundreds to thousands of years' yet 'Refills? Over centuries', which understates the upper end and sits oddly beside the 'No' rows. The column conflates residence time with refill, and the page gives no basis for 'Refills? Within days' for the shallow aquifer. -> Replace the table with a sorted log-scale range bar chart (rivers, atmosphere, shallow aquifer, fresh groundwater, deep aquifer, ocean about 3,200 years) with fossil groundwater highlighted. Merge the duplicate rows. Make 'Refills?' consistent with the stated time: 'centuries to millennia' rather than 'Over centuries'."
+  ],
+  [
+   7,
+   "(md, major) These are internal working notes left on a client-facing page. They tell the reader the research is unfinished instead of stating what the deck does and does not claim. -> Delete both. Put a single scope line in the footnote: 'This deck does not assess regional rainfall change.' Log the IPCC check as a next step, not as slide text."
+  ],
+  [
+   7,
+   "(md, major) The source line reads 'IPCC AR6 via Wikipedia, Water vapor and Water scarcity'. A board would not accept a Wikipedia relay for a headline climate figure. '4 billion people... at least one month a year' has no year or study on the card, and '1.43 \u00b0C' is a single-year value shown without the context a reader needs. The time-period and scope rules are not met. -> Cite the primary sources (IPCC AR6 chapter and the original study behind the 4 billion figure) and add the year to each card. If cards are kept, label 1.43 \u00b0C as '2025 single-year anomaly'. Use consistent 'above 1850-1900 baseline' wording wherever it appears."
+  ],
+  [
+   1,
+   "(md, major) Slide 1 says 'slow water is not renewable'. Slide 7's own table says fresh groundwater refills 'Over centuries' and shallow aquifers 'Within days'. The absolute descriptor does not hold for every slow store. Only deep and fossil groundwater are 'No'. The deck contradicts itself on which water counts as non-renewable. -> Change slide 1 to 'very slow water is effectively non-renewable', or 'the slowest water is not renewable on a human timescale'. Use that same wording on slides 2, 6 and 7."
+  ],
+  [
+   4,
+   "(md, major) The analysis lists eight distinct processes and then builds the argument on eight. 'At least nine' is a different count, and nothing in the material I can see ties it to a fact. The title also only describes the data: it contrasts 3 and 9 without saying what the gap means for the reader, whose concern is whether water will be there when needed. The machine check on slide 4 is right. -> Reconcile the count to the NOAA list (eight or nine) and use the same number everywhere. Retitle as the insight: 'The classroom circle leaves out the land processes where supply and human impact sit'."
+  ],
+  [
+   6,
+   "(md, major) The title describes the data and stops before the consequence. Slide 6 and slide 7 also overlap: both show residence times, so the deck is not MECE. The machine check on slide 6 is right. -> Retitle slide 6 with the so-what, for example 'Refill speed, not total volume, decides whether a store can be used'. Make slide 7 the consequence only: drawdown, mining, the ask."
+  ]
+ ],
+ "calls": 2,
+ "score": 3.49,
+ "usage": {
+  "library_layouts": [],
+  "icons": [
+   {
+    "page": 5,
+    "meaning": "Evaporation",
+    "icon": "cloud-sun"
+   },
+   {
+    "page": 5,
+    "meaning": "Vapor transport",
+    "icon": "cloud"
+   },
+   {
+    "page": 5,
+    "meaning": "Precipitation",
+    "icon": "cloud-rain"
+   },
+   {
+    "page": 5,
+    "meaning": "Net transport",
+    "icon": "bus"
+   },
+   {
+    "page": 5,
+    "meaning": "Return flow",
+    "icon": "trending-up"
+   }
+  ],
+  "charts": [
+   "bar/column",
+   "bar/column",
+   "bar/column"
+  ],
+  "skill_asks": 7
+ }
+}

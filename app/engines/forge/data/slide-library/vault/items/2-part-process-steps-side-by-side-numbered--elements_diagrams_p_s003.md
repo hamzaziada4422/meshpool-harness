@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[process-steps-numbered--elements_diagrams_p_s002]], [[3-part-process-steps-stacked-numbered--models_frameworks_c_s013]], [[3-part-text-blocks-stacked-numbered--iagrams_cubes_cubes_s003]]
+Similar: [[3-part-text-blocks-side-by-side-numbered--ing_shapes_diagrams_s139]], [[process-steps-numbered--elements_diagrams_p_s002]], [[3-part-process-steps-stacked-numbered--models_frameworks_c_s013]]
 
 Category: [[process_flow]]
 

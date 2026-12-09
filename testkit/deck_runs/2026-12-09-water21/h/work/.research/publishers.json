@@ -1,0 +1,65 @@
+{
+ "domain": "Hydrology and climate science (global water cycle, atmospheric science, physical constants)",
+ "publishers": [
+  {
+   "name": "U.S. Geological Survey (Water Science School)",
+   "domain": "usgs.gov",
+   "urls": [
+    "https://www.usgs.gov/special-topics/water-science-school/science/how-much-water-there-earth",
+    "https://www.usgs.gov/special-topics/water-science-school/science/water-cycle"
+   ]
+  },
+  {
+   "name": "IPCC (AR6 Working Group I)",
+   "domain": "ipcc.ch",
+   "urls": [
+    "https://www.ipcc.ch/report/ar6/wg1/",
+    "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/"
+   ]
+  },
+  {
+   "name": "NASA (Earth Observatory / Global Precipitation Climatology)",
+   "domain": "nasa.gov",
+   "urls": [
+    "https://earthobservatory.nasa.gov/features/Water"
+   ]
+  },
+  {
+   "name": "NIST (Chemistry WebBook)",
+   "domain": "nist.gov",
+   "urls": [
+    "https://webbook.nist.gov/chemistry/fluid/"
+   ]
+  },
+  {
+   "name": "Nature (peer-reviewed journal, Jasechko et al. 2013; Oki & Kanae 2006 in Science)",
+   "domain": "nature.com",
+   "urls": [
+    "https://www.nature.com/articles/nature11983"
+   ]
+  },
+  {
+   "name": "NOAA (Global Monitoring and Climate Data)",
+   "domain": "noaa.gov",
+   "urls": [
+    "https://www.noaa.gov/education/resource-collections/freshwater"
+   ]
+  }
+ ],
+ "read": [
+  "https://www.usgs.gov/water-science-school/science/water-cycle",
+  "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+  "https://www.usgs.gov/water-science-school/science/where-earths-water",
+  "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+  "https://www.usgs.gov/water-science-school/science/groundwater-storage",
+  "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "https://gpm.nasa.gov/education/water-cycle",
+  "https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change",
+  "https://www.usgs.gov/special-topics/water-science-school/science/how-much-water-there-earth",
+  "https://www.usgs.gov/special-topics/water-science-school/science/water-cycle",
+  "https://www.ipcc.ch/report/ar6/wg1/",
+  "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/",
+  "https://earthobservatory.nasa.gov/features/Water",
+  "https://webbook.nist.gov/chemistry/fluid/"
+ ]
+}

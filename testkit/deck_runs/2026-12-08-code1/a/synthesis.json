@@ -1,0 +1,338 @@
+{
+ "analysis": {
+  "question": "Should our investment committee own Autodesk (ADSK) at $237.82?",
+  "audience": "Investment committee / board: they must decide whether to initiate a position, and they care about the entry multiple, the durability of the cash flow, and what could permanently impair it.",
+  "governing_thought": "Own Autodesk at $237.82: a 5.3% FCF yield, peer-level 27.5% margin and $1.25B of self-funded buybacks give a cash-return floor that does not need a re-rating to work.",
+  "arguments": [
+   {
+    "claim": "The return does not depend on a re-rating: at $237.82 the 5.3% FCF yield plus $1.25B of buybacks (2.5% of market cap) is a cash-return floor, and the 19.0x price/FCF is a discount to a peer median of 26.7x that we treat as optional, not required.",
+    "evidence": [
+     "F20",
+     "F25",
+     "F158",
+     "F162",
+     "F163",
+     "F167",
+     "F10",
+     "F3",
+     "F26"
+    ],
+    "reasoning": "Market cap is $49.47B (F25) on $2.61B of annualised FCF (F158), a 5.3% FCF yield (F163) versus a 3.8% peer median (F167). Buybacks of $1.25B in nine months (F10) retire 4.20M shares per $1B at $237.82, 2.02% of 208.0M shares (F26). So the position pays a 5.3% cash yield plus roughly 2.5% annual share-count reduction before any growth. The 19.0x versus 26.7x peer median (F162) is upside we do not underwrite, because the facts do not establish that the peer set is comparable on growth, mix or capital structure.",
+    "implication": "Size the position on the cash return, not on multiple convergence; the re-rating is a free option, not the thesis."
+   },
+   {
+    "claim": "The cash flow is durable because it is asset-light and cash-backed: $1.99B of operating cash flow against $44M of capex, with FCF at 1.26x net income, so the yield is not an accrual artifact.",
+    "evidence": [
+     "F9",
+     "F7",
+     "F6",
+     "F12",
+     "F14",
+     "F5",
+     "F158",
+     "F163"
+    ],
+    "reasoning": "Nine-month operating cash flow of $1.99B (F9) less capex of $44M (F7) is $1.95B of FCF, $2.61B annualised (F158). That is 1.26x net income of $1.55B (F6) and 1.18x operating income of $1.69B (F12), so earnings are cash-backed. Net PP&E is $127M (F14) against $6.14B of nine-month revenue (F5): the business needs almost no capital to operate, which is why the 5.3% yield (F163) is structural rather than a one-off. The 45x OCF/capex ratio is an artifact of that asset-light model, not a quality signal in itself; the quality signal is the cash conversion versus earnings.",
+    "implication": "The cash return is defensible through a downturn because it does not require capex or a re-rating to persist."
+   },
+   {
+    "claim": "The balance sheet can fund the cash return without an equity raise: $1.90B of liquidity plus a $2B commercial paper program and a $2B revolver cover $1B of paper and $3.50B of notes, and the 3.50x leverage covenant is defined on EBITDA, which the facts do not give, so we flag covenant headroom as unquantified rather than claim it.",
+    "evidence": [
+     "F18",
+     "F16",
+     "F17",
+     "F19",
+     "F4",
+     "F8",
+     "F37",
+     "F36"
+    ],
+    "reasoning": "Liquidity of $1.90B (F18) plus a $2B commercial paper program (F16) and a $2B revolver (F36) covers the $1B of short-term paper (F17, F19) and the $3.50B of notes (F18). The Term Loan covenant caps leverage at 3.50x, stepping to 4.00x after material acquisitions (F37). We cannot compute that ratio from the facts: the covenant is on Consolidated EBITDA, and no EBITDA figure is given, so we state headroom as unquantified and require it before sizing. The commercial paper rate is known at 4.30% (F17), so short-term cost is modest and visible.",
+    "implication": "Financing risk is not the reason to avoid the position, but the IC should require an EBITDA and covenant-headroom calculation before final sizing."
+   },
+   {
+    "claim": "The two changes that could break comparability are disclosed and dated, so we can model them explicitly: the new transaction model (introduced fiscal 2024, global indirect transition fiscal 2025-2026) and the MaintainX acquisition.",
+    "evidence": [
+     "F27",
+     "F28",
+     "F29"
+    ],
+    "reasoning": "The new transaction model for token-based Flex and most subscription offerings was introduced in fiscal 2024, with the indirect business transitioning globally in fiscal 2025 and fiscal 2026 (F27, F28). Historical billings and deferred revenue are therefore not comparable, but the transition is planned and dated, not a shock. MaintainX expands the relationship into asset operations and maintenance (F29), adding a revenue line whose purchase accounting we can isolate. Both are known and quantifiable, so the risk is modelling error, not hidden deterioration.",
+    "implication": "Underwrite the transition with a documented bridge; the IC should ask for the billings and deferred-revenue bridge before committing."
+   },
+   {
+    "claim": "The bear case is growth and AI disruption, not valuation or balance sheet, and the facts do not yet show it biting: Autodesk earns a 27.5% operating margin, in line with the 27.4% peer median, and is not obviously the growth laggard against PTC's 9.2% three-year revenue CAGR.",
+    "evidence": [
+     "F5",
+     "F6",
+     "F11",
+     "F12",
+     "F168",
+     "F173",
+     "F174",
+     "F56"
+    ],
+    "reasoning": "Nine-month revenue of $6.14B (F5), net income of $1.55B (F6) and $7.33 diluted EPS (F11) show a profitable, cash-generative business at a 27.5% operating margin (F168), in line with the 27.4% peer median (F173). PTC grew revenue at 9.2% a year (F174, F56), so Autodesk is not obviously the laggard. What the facts cannot answer is how much of growth is price versus seat expansion and how durable that is as AI changes design workflows; that is the open research question, not a proven impairment.",
+    "implication": "Size as a cash-return entry with the AI and price-versus-seat questions as explicit monitoring items, not as a growth compounder."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Free cash flow is the engine: $1.99B operating cash flow less $44M capex gives $1.95B nine-month FCF, $2.61B annualised, a 5.3% yield on a $49.47B market cap.",
+     "evidence": [
+      "F9",
+      "F7",
+      "F158",
+      "F163",
+      "F25"
+     ]
+    },
+    {
+     "point": "Margins are peer-level, not inferior: 27.5% operating margin versus a 27.4% peer median.",
+     "evidence": [
+      "F168",
+      "F173"
+     ]
+    },
+    {
+     "point": "Capital return is large and self-funded: $1.25B of buybacks in nine months against $1.68B of cash and $3.82B of equity.",
+     "evidence": [
+      "F10",
+      "F8",
+      "F13"
+     ]
+    },
+    {
+     "point": "The balance sheet is liquid: $1.90B of cash and securities, a $2B commercial paper program, $1B drawn at 4.30%, and $3.50B of notes.",
+     "evidence": [
+      "F18",
+      "F16",
+      "F17",
+      "F19"
+     ]
+    },
+    {
+     "point": "The business model is asset-light: net PP&E of $127M against $6.14B of nine-month revenue.",
+     "evidence": [
+      "F14",
+      "F5"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "Price/FCF: Autodesk 19.0x versus peer median 26.7x (PTC 24.4x, Cadence 47.4x, Synopsys 26.7x), a 29% discount. We treat this as an unvetted comparison: the facts do not establish that the peers match Autodesk on growth, mix or capital structure, so the discount is optional upside, not the thesis.",
+     "evidence": [
+      "F158",
+      "F159",
+      "F160",
+      "F161",
+      "F162"
+     ]
+    },
+    {
+     "point": "FCF yield: Autodesk 5.3% versus peer median 3.8% (PTC 4.1%, Cadence 2.1%, Synopsys 3.8%), a 1.5-point premium.",
+     "evidence": [
+      "F163",
+      "F164",
+      "F165",
+      "F166",
+      "F167"
+     ]
+    },
+    {
+     "point": "Operating margin: Autodesk 27.5% versus peer median 27.4% (PTC 32.8%, Bentley 26.9%, Cadence 27.9%, Synopsys 9.5%), essentially in line.",
+     "evidence": [
+      "F168",
+      "F169",
+      "F170",
+      "F171",
+      "F172",
+      "F173"
+     ]
+    },
+    {
+     "point": "Growth: PTC's three-year revenue CAGR is 9.2%; Autodesk's own growth rate is not in the facts and must be sourced before the IC. The peer set is not margin-matched: Synopsys earns a 9.5% operating margin yet trades at a higher price/FCF (26.7x versus 19.0x).",
+     "evidence": [
+      "F174",
+      "F56",
+      "F172",
+      "F168",
+      "F161",
+      "F158"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "The multiple discount may reflect transition and AI-disruption risk rather than inferior profitability, since margins are peer-level and cash conversion is superior; the facts cannot yet distinguish the two.",
+     "evidence": [
+      "F168",
+      "F173",
+      "F158",
+      "F162"
+     ]
+    },
+    {
+     "point": "The new transaction model changed revenue recognition and cash collection timing, so historical billings and deferred revenue are not comparable; this is a known, dated transition, not a deterioration.",
+     "evidence": [
+      "F27",
+      "F28"
+     ]
+    },
+    {
+     "point": "MaintainX adds a new revenue line and purchase accounting, so historical statements exclude it; the acquisition expands the relationship into asset operations and maintenance.",
+     "evidence": [
+      "F29"
+     ]
+    },
+    {
+     "point": "The commercial paper program is new (July 2026), so historical debt and interest expense do not reflect $1B of short-term borrowings at 4.30%.",
+     "evidence": [
+      "F16",
+      "F17",
+      "F19"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "AI disruption of design workflows could erode seat-based pricing; the facts cannot yet quantify price versus seat expansion, so this is the key research gap.",
+     "evidence": []
+    },
+    {
+     "point": "A credit rating downgrade or negative action could raise interest rates under the 2025 Credit Agreement and Term Loan Agreement, increasing the cost of the $1B commercial paper and $3.50B of notes.",
+     "evidence": [
+      "F35",
+      "F17",
+      "F18"
+     ]
+    },
+    {
+     "point": "The Term Loan covenant caps leverage at 3.50x, stepping to 4.00x after material acquisitions; the covenant is defined on EBITDA, which the facts do not give, so headroom is unquantified and must be calculated before sizing.",
+     "evidence": [
+      "F37"
+     ]
+    },
+    {
+     "point": "FX and geopolitical risk: significant revenue comes from the US, Germany, the UK, Japan, and Canada, and tariffs, quotas, trade barriers, currency controls, and inflation are disclosed risks.",
+     "evidence": [
+      "F38",
+      "F39",
+      "F40"
+     ]
+    },
+    {
+     "point": "The new transaction model's global indirect transition in fiscal 2025 and fiscal 2026 could disrupt billings and cash collection timing more than planned.",
+     "evidence": [
+      "F27",
+      "F28"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Base case: no re-rating. The position returns the 5.3% FCF yield plus roughly 2.5% annual share-count reduction from $1.25B of buybacks, about 7.8% a year before growth. Implication: initiate a position sized so a flat multiple is acceptable.",
+     "evidence": [
+      "F163",
+      "F10",
+      "F26",
+      "F3"
+     ]
+    },
+    {
+     "point": "Bear case: AI disruption compresses growth and the multiple stays at 19.0x; the position returns only the 5.3% FCF yield plus buyback accretion, and if FCF falls the floor falls with it. Implication: size the position so a flat multiple is acceptable, and monitor seat and price metrics.",
+     "evidence": [
+      "F163",
+      "F10"
+     ]
+    },
+    {
+     "point": "Bull case: the transaction model transition completes cleanly and MaintainX contributes, pushing FCF above $2.61B; at 26.7x the upside exceeds the base case. Implication: add on evidence of clean billings and MaintainX contribution.",
+     "evidence": [
+      "F27",
+      "F28",
+      "F29",
+      "F158"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "Autodesk trades at a 29% discount to peers on price/FCF while earning peer-level margins; the discount is a multiple gap, not a quality gap, but the peer set is not margin-matched and may not be growth-matched.",
+     "evidence": [
+      "F162",
+      "F173"
+     ]
+    },
+    {
+     "point": "The company is asset-light to an extreme: $127M of net PP&E supports $6.14B of nine-month revenue, so capex is not a constraint on cash return.",
+     "evidence": [
+      "F14",
+      "F5"
+     ]
+    },
+    {
+     "point": "Synopsys, the largest peer by revenue, earns a 9.5% operating margin, far below Autodesk's 27.5%, yet trades at a higher price/FCF (26.7x versus 19.0x); the peer median is not a margin-matched set.",
+     "evidence": [
+      "F172",
+      "F168",
+      "F161",
+      "F158"
+     ]
+    },
+    {
+     "point": "Autodesk's beta is 0.76, the lowest of the peer set (PTC 0.81, Bentley 0.55, Cadence 1.36, Synopsys 1.44), so the discount is not a volatility premium.",
+     "evidence": [
+      "F22",
+      "F77",
+      "F109",
+      "F138",
+      "F157"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "The discount may be earned: Autodesk's growth rate is not in the facts, and if it is materially below PTC's 9.2% three-year revenue CAGR (F174, F56), the market may be correctly pricing a slower-growth asset. The AI question is unresolved: how much of growth is price versus seat expansion, and how durable is each as AI changes design workflows, is explicitly unanswered by the research. The peer set is also unvetted: the facts do not establish that PTC, Cadence or Synopsys match Autodesk on growth, mix or capital structure, so a multiple gap to that set is not evidence of mispricing.",
+   "answer": "The counter does not change the recommendation because the thesis no longer rests on the re-rating. The 5.3% FCF yield (F163) plus $1.25B of buybacks (F10) gives a cash-return floor of roughly 7.8% a year before growth, and the 27.5% operating margin (F168) is peer-level (F173). The AI and growth risks are real but unquantified; they argue for position sizing and monitoring, not for passing on a cash-generative asset at a 5.3% yield. We treat the 29% multiple discount as optional upside, not as the reason to own."
+  },
+  "recommendation": {
+   "action": "Initiate a position in Autodesk at $237.82, sized as a cash-return entry on the 5.3% FCF yield plus $1.25B of annual buybacks, with the 19.0x versus 26.7x peer-median discount treated as optional upside and the AI and growth questions tracked as thesis-monitoring items.",
+   "conditions": "The position depends on: (1) the transaction model transition completing without a billings or deferred-revenue break, evidenced by the billings bridge; (2) FCF holding at or above the $2.61B annualised run-rate (F158); (3) covenant headroom confirmed on EBITDA, which the facts do not give and which must be calculated before final sizing; (4) the AI and price-versus-seat questions sourced before we add. If the billings bridge breaks or FCF falls materially below $2.61B, we exit.",
+   "next_steps": [
+    "Source Autodesk's growth rate and the price-versus-seat split, and compare it to PTC's 9.2% three-year revenue CAGR (F174, F56), before the IC.",
+    "Build the billings and deferred-revenue bridge for the new transaction model transition (F27, F28) and isolate MaintainX purchase accounting (F29).",
+    "Calculate Consolidated EBITDA and covenant headroom against the 3.50x Term Loan leverage ratio (F37), which the facts do not give.",
+    "Model the $1B commercial paper at 4.30% (F17) and the $3.50B of notes (F18) in the interest and FCF forecast, including a rating-downgrade sensitivity (F35).",
+    "Set the position size on the 5.3% FCF yield plus buyback accretion (F163, F10, F26), with a documented add trigger (clean billings bridge) and exit trigger (FCF below $2.61B)."
+   ]
+  }
+ },
+ "log": {
+  "calls": 4,
+  "issues": [
+   "the governing thought describes instead of answering (\"Own Autodesk: it is the cheapest cash generator in design software at 19.0x price/FCF versus a 26.7x\"): state the answer and its so-what",
+   "argument 1 (\"Autodesk is the cheapest cash generator in its peer set: 19.0x price/FCF against a 26.7x p\") is a fact, not an insight: say why or so what",
+   "argument 3 (\"The balance sheet is liquid and covenant-light: $1.90B of cash and securities plus a $2B r\") is a fact, not an insight: say why or so what",
+   "argument 1's implication states 40%, which no fact states and no argument's reasoning works out: use a figure from the facts, or show the arithmetic in the reasoning and use that exact figure"
+  ],
+  "repaired": true,
+  "issues_after": [
+   "argument 3 (\"The balance sheet is liquid and covenant-light: $1.90B of cash and securities plus a $2B r\") is a fact, not an insight: say why or so what",
+   "argument 1's implication states 40%, which no fact states and no argument's reasoning works out: use a figure from the facts, or show the arithmetic in the reasoning and use that exact figure"
+  ],
+  "consult": {
+   "accept": false,
+   "objections": [
+    "The governing thought asserts a 29% discount to a 26.7x peer median, but the peer set is never shown to be comparable \u2014 the comparison line trails off at 'PTC 24.4x, Ca...' and the facts give no evidence that PTC, or any peer, has Autodesk's growth, mix, or capital structure. A multiple gap to an unvetted peer set is not 'the return'; it may be the market correctly pricing slower growth or AI risk.",
+    "Argument 1's headline claim that the discount is 'unearned' rests on operating margin parity (27.5% vs 27.4%, F168/F173), but margin is not the variable that drives a price/FCF multiple \u2014 growth and durability are. The argument proves the wrong thing and then leaps to 'the re-rating alone is worth roughly 40% upside if the gap closes,' which is an asserted catalyst with no evidence the gap will close.",
+    "Argument 2 calls a 45x conversion ratio 'real and self-funding' \u2014 a 45x OCF/capex ratio is an artifact of an asset-light model, not a quality signal, and the argument never addresses why the market pays 19x for it. 'The FCF yield is not a one-off' is asserted, not evidenced.",
+    "Argument 3's leverage math is internally inconsistent: it cites net debt 'near $1.8B' against annualised operating income of $2.27B (F168) to claim covenant headroom, but the covenant is defined on EBITDA, not operating income, and the deck never states EBITDA. The 'covers several times over' claim is unsupported by the facts given."
+   ],
+   "change": "Replace the peer-median discount as the governing thought with a defensible, evidenced reason to own the cash flow \u2014 either a specific, dated catalyst that closes the multiple gap, or a growth/durability argument the facts actually support \u2014 and state the position size and the trigger that would make us add or exit; if neither can be evidenced from the facts, change the recommendation to 'do not own at $237.82' or 'watch'."
+  },
+  "revised_after_md": true
+ }
+}

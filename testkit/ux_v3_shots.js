@@ -9,7 +9,7 @@ const [out, port, proj, home] = process.argv.slice(2);
 const BASE = `http://127.0.0.1:${port}`;
 
 async function seed(b) {
-  const p = await b.newPage({viewport: {width: 1274, height: 744}});
+  const p = await b.newPage({viewport: {width: 1440, height: 900}});
   await p.addInitScript(() => { try { localStorage.setItem("mp_permsAsked", "1"); } catch (e) {} });
   await p.goto(BASE + "/"); await p.waitForSelector("#input");
   const api = (url, body) => p.evaluate(([a, c]) => c ? post(a, c) : api(a), [url, body]);
@@ -54,7 +54,7 @@ async function seed(b) {
   const b = await chromium.launch();
   await seed(b);
   const themes = (process.env.THEMES || "dark,light").split(",");
-  const sizes = [["desktop", {width: 1274, height: 744}], ["narrow", {width: 390, height: 844}]].filter(([t]) => !process.env.ONLY || process.env.ONLY === t);
+  const sizes = [["desktop", {width: 1440, height: 900}], ["narrow", {width: 390, height: 844}]].filter(([t]) => !process.env.ONLY || process.env.ONLY === t);
   for (const theme of themes) for (const [tag, vp] of sizes) {
     const narrow = tag === "narrow";
     const p = await b.newPage({viewport: vp});
@@ -68,7 +68,7 @@ async function seed(b) {
     const openSide = async () => { if (narrow && !(await p.$eval("#app", e => e.classList.contains("sideopen")))) { await p.click("#showSide"); await p.waitForTimeout(250); } };
     const closeSide = async () => { if (narrow) { await p.mouse.click(380, 400); await p.waitForTimeout(250); } };
     const go = async fn => { await openSide(); await fn(); await closeSide(); };
-    const nav = id => go(() => p.click(`.nv[data-nv="${id}"]`));
+    const nav = async id => { await openSide(); if (!(await p.$(`.nv[data-nv="${id}"]`))) { await closeSide(); throw new Error("nav missing " + id); } await p.click(`.nv[data-nv="${id}"]`); await closeSide(); };
 
     await shot("home");
     if (narrow) { await openSide(); await shot("sidebar"); await closeSide(); } else { await p.click("#hideSide"); await shot("sidebar-collapsed"); await p.click("#showSide"); await p.waitForTimeout(300); }
@@ -76,8 +76,8 @@ async function seed(b) {
     await p.fill("#srchIn", "board"); await p.waitForTimeout(120); await shot("search-loading"); await p.waitForTimeout(500); await shot("search-results"); await esc(); await closeSide();
     await p.click("#attBtn"); await shot("plus-menu"); await esc();
     await p.click("#mPill"); await shot("model-menu"); await esc();
-    await p.click("#aPill"); await shot("permission-menu"); await esc();
-    await p.click("#projSel"); await shot("project-selector"); await esc();
+    if (await p.$("#aPill")) { await p.click("#aPill"); await shot("permission-menu"); await esc(); }
+    if (await p.$("#projSel")) { await p.click("#projSel"); await shot("project-selector"); await esc(); }
     await nav("projects"); await p.waitForSelector(".gcard"); await shot("projects");
     await nav("artifacts"); await p.waitForSelector(".gcard.art"); await shot("artifacts");
     await nav("scheduled"); await p.waitForSelector(".gcard.task"); await shot("scheduled");
@@ -91,15 +91,15 @@ async function seed(b) {
     await p.waitForSelector(".msg-user"); await p.waitForTimeout(1500);
     await p.click("#panelBtn"); await shot("chat-running-progress");
     if (narrow) await p.evaluate(() => { if (S.panel) togglePanel(S.panel); }); await p.hover(".msg-user"); await shot("message-hover");
-    await p.click("#ttl"); await shot("title-menu"); await esc();
-    await p.click("#devBtn"); await shot("device-popover"); await esc();
+    if (await p.$("#ttl")) { await p.click("#ttl"); await shot("title-menu"); await esc(); }
+    if (await p.$("#devBtn")) { await p.click("#devBtn"); await shot("device-popover"); await esc(); }
     await p.waitForFunction(() => S.cur?.view?.state === "idle", null, {timeout: 120000, polling: 1000}).catch(() => {});
     if (!narrow) await p.click("#panelBtn"); await p.waitForTimeout(300); await shot("chat-finished");
     // code mode
     await openSide(); await p.click("#modeCode"); await p.waitForTimeout(500); await closeSide();
     await p.evaluate(() => { newThread(); }); await shot("code-home");
-    await p.click("#envSel"); await shot("code-environment-menu"); await esc();
-    await p.click("#repoSel"); await shot("code-repo-menu"); await esc();
+    if (await p.$("#envSel")) { await p.click("#envSel"); await shot("code-environment-menu"); await esc(); }
+    if (await p.$("#repoSel")) { await p.click("#repoSel"); await shot("code-repo-menu"); await esc(); }
     await p.click("#mPill"); await shot("code-model-menu"); await esc();
     await openSide();
     const prRow = await p.$(".th[data-id] [data-prtip]");

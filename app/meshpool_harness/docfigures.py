@@ -54,11 +54,15 @@ def _head(text: str) -> str:
 _PATH_OPS = re.compile(rb"[\s\d.\-](?:re|l|c|v|y|m)\s")
 
 
-def _xobjects(res, depth: int = 0) -> tuple[list, int]:
-    """(images as (width, height), path operators in forms) in a page's resources, forms included."""
+def _xobjects(res, depth: int = 0, seen: dict | None = None) -> tuple[list, int]:
+    """(images as (width, height), path operators in forms) in a page's resources, forms included. `seen` maps a form's
+    object number to its result: a form shared by many pages (a logo, a template) or reachable by several routes is
+    counted once per page and never re-read, so a 20-page report no longer walks the same forms millions of times."""
     imgs, ops = [], 0
     if res is None or depth > 3:
         return imgs, ops
+    if seen is None:
+        seen = {}
     try:
         res = res.get_object()
         xo = res.get("/XObject")
@@ -72,11 +76,19 @@ def _xobjects(res, depth: int = 0) -> tuple[list, int]:
             if sub == "/Image":
                 imgs.append((int(o.get("/Width") or 0), int(o.get("/Height") or 0)))
             elif sub == "/Form":
-                try:
-                    ops += len(_PATH_OPS.findall(o.get_data()[:2_000_000]))
-                except Exception as _e:  # noqa: BLE001
-                    swallowed(_e, "docfigures._xobjects")
-                a, b = _xobjects(o.get("/Resources"), depth + 1)
+                key = getattr(v, "idnum", None)
+                if key is not None and key in seen:
+                    a, b = seen[key]
+                else:
+                    n = 0
+                    try:
+                        n = len(_PATH_OPS.findall(o.get_data()[:2_000_000]))
+                    except Exception as _e:  # noqa: BLE001
+                        swallowed(_e, "docfigures._xobjects")
+                    a, b = _xobjects(o.get("/Resources"), depth + 1, seen)
+                    b += n
+                    if key is not None:
+                        seen[key] = (a, b)
                 imgs += a
                 ops += b
         except Exception:  # noqa: BLE001
@@ -85,8 +97,12 @@ def _xobjects(res, depth: int = 0) -> tuple[list, int]:
 
 
 def _pdf_figs(p: Path) -> list[dict]:
-    from pypdf import PdfReader
-    r = PdfReader(str(p))
+    from meshpool_harness import pdfium_lock as PL
+    with PL.reader(p) as r:                        # the shared reader of this file (docread opened it a moment ago)
+        return _pdf_figs_read(r)
+
+
+def _pdf_figs_read(r) -> list[dict]:
     if r.is_encrypted:
         try:
             if not int(r.decrypt("")):
@@ -94,9 +110,10 @@ def _pdf_figs(p: Path) -> list[dict]:
         except Exception:  # noqa: BLE001
             return []
     out = []
+    seen: dict = {}
     for i, page in enumerate(r.pages[:SCAN_PAGES]):
         try:
-            imgs, ops = _xobjects(page.get("/Resources"))
+            imgs, ops = _xobjects(page.get("/Resources"), 0, seen)
             big = [(w, h) for w, h in imgs if w >= 120 and h >= 80]
             try:
                 data = page.get_contents().get_data() if page.get_contents() is not None else b""

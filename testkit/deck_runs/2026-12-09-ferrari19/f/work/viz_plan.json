@@ -1,0 +1,453 @@
+[
+ {
+  "node": "0",
+  "title": "Ferrari and Pirelli: walk away from a full acquisition, partner through a supply and development agreement",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "cover",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "cover",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "title": "Do not bid for Pirelli: a 30% premium costs \u20ac2.0bn of value that no evidenced synergy repays",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "summary",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "executive_summary",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "title": "Agenda",
+  "intent": "argument",
+  "intent_from": "default",
+  "form": null,
+  "pattern": "agenda",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "agenda",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "1.1",
+  "title": "Pirelli's \u20ac6.77bn equity is 4.2x Ferrari's profit and 1.9x its \u20ac3.5bn buyback, so only shares can pay",
+  "intent": "ranking",
+  "intent_from": "storyline",
+  "form": "chart_full",
+  "pattern": "chart:full-width",
+  "kind": "bar",
+  "annotations": [
+   "highlight",
+   "deltas"
+  ],
+  "layout": null,
+  "label": "one big chart across the page",
+  "confidence": 0.4,
+  "why": [
+   "ranking fits a bar (0.95), shown as one big chart across the page",
+   "hero page opens the section"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar",
+    "pattern": "chart:2/3+panel",
+    "arch": "bar_takeaway",
+    "why": "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+   },
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+   }
+  ]
+ },
+ {
+  "node": "1.2",
+  "title": "On similar revenue Ferrari earns 3.2x Pirelli's profit and trades at 39x earnings against 13.6x",
+  "intent": "multiples",
+  "intent_from": "storyline",
+  "form": "benchmark",
+  "pattern": "bench:panels",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "peer bars with a median",
+  "confidence": 0.7,
+  "why": [
+   "multiples fits peer bars with a median (0.85)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar",
+    "pattern": "chart:2/3+panel",
+    "arch": "bar_takeaway",
+    "why": "multiples fits a bar (0.75), shown as chart with its takeaway beside it"
+   },
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "multiples fits a bar (0.75), shown as chart with 2-3 big figures (the storyline's own choice)"
+   }
+  ]
+ },
+ {
+  "node": "1.3",
+  "title": "Ferrari's margin gains come from mix and pricing and its order book runs into 2028, so tyre volume adds no driver",
+  "intent": "problem_list",
+  "intent_from": "storyline",
+  "form": "icon_rows",
+  "pattern": "rows:icons",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "rows of issues with evidence",
+  "confidence": 0.7,
+  "why": [
+   "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "problem_list fits table with one row in focus (0.35)"
+   },
+   {
+    "form": "twocol",
+    "kind": null,
+    "annotations": [],
+    "label": "Two columns of words",
+    "visual": "twocol",
+    "pattern": "text:two-column",
+    "arch": "comparison",
+    "why": "problem_list fits two columns of words (0.35)"
+   }
+  ]
+ },
+ {
+  "node": "2.1",
+  "title": "A bid at 30% above market costs \u20ac8.8bn of equity; the only market precedents priced Pirelli at no premium",
+  "intent": "valuation_range",
+  "intent_from": "storyline",
+  "form": "football",
+  "pattern": "range:football",
+  "kind": "range",
+  "annotations": [
+   "marker"
+  ],
+  "layout": null,
+  "label": "football field",
+  "confidence": 0.7,
+  "why": [
+   "valuation_range fits a range (0.98), shown as football field"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar",
+    "pattern": "chart:2/3+panel",
+    "arch": "bar_takeaway",
+    "why": "valuation_range fits a bar (0.20), shown as chart with its takeaway beside it (the storyline's own choice)"
+   },
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "valuation_range fits a bar (0.20), shown as chart with 2-3 big figures"
+   }
+  ]
+ },
+ {
+  "node": "2.2",
+  "title": "At a 30% premium a share deal lifts EPS 14.7% yet cuts value per share 2.8%, so EPS accretion misleads",
+  "intent": "sensitivity_grid",
+  "intent_from": "storyline",
+  "form": "table_heat",
+  "pattern": "table:heat-grid",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "heat-map grid",
+  "confidence": 0.4,
+  "why": [
+   "sensitivity_grid fits heat-map grid (0.95) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "sensitivity_grid fits table with one row in focus (0.40) (the storyline's own choice)"
+   }
+  ]
+ },
+ {
+  "node": "2.3",
+  "title": "Paying cash would add \u20ac8.8bn, 3.1x Ferrari's \u20ac2.9bn debt, so shares dilute Exor from 21.3% to 18.7%",
+  "intent": "bridge",
+  "intent_from": "storyline",
+  "form": "chart_numbers",
+  "pattern": "chart+big-numbers",
+  "kind": "waterfall",
+  "annotations": [
+   "highlight"
+  ],
+  "layout": null,
+  "label": "chart with 2-3 big figures",
+  "confidence": 0.7,
+  "why": [
+   "bridge fits a waterfall (0.98), shown as chart with 2-3 big figures (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_full",
+    "kind": "waterfall",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bridge (waterfall) chart across the full page",
+    "visual": "chart_full/waterfall",
+    "pattern": "chart:full-width",
+    "arch": "grid",
+    "why": "bridge fits a waterfall (0.98), shown as one big chart across the page (the storyline's own choice)"
+   },
+   {
+    "form": "chart_stack",
+    "kind": "waterfall",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bridge (waterfall) chart with figures and a so-what box",
+    "visual": "chart_stack/waterfall",
+    "pattern": "chart+stack",
+    "arch": "grid",
+    "why": "bridge fits a waterfall (0.98), shown as chart with figures and a so-what card (the storyline's own choice)"
+   }
+  ]
+ },
+ {
+  "node": "3.1",
+  "title": "No holder exceeds 14.7%, and crossing 30% forces an offer for 100%, so control costs the whole \u20ac8.8bn",
+  "intent": "ranking",
+  "intent_from": "storyline",
+  "form": "chart_panel",
+  "pattern": "chart:2/3+panel",
+  "kind": "bar",
+  "annotations": [
+   "highlight",
+   "deltas"
+  ],
+  "layout": null,
+  "label": "chart with its takeaway beside it",
+  "confidence": 0.7,
+  "why": [
+   "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_full",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart across the full page",
+    "visual": "chart_full/bar",
+    "pattern": "chart:full-width",
+    "arch": "grid",
+    "why": "ranking fits a bar (0.95), shown as one big chart across the page"
+   },
+   {
+    "form": "chart_cards",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with the argument in cards",
+    "visual": "chart_cards/bar",
+    "pattern": "chart+cards",
+    "arch": "exhibit_argument",
+    "why": "ranking fits a bar (0.95), shown as chart with an argument in cards"
+   }
+  ]
+ },
+ {
+  "node": "3.2",
+  "title": "Golden power and antitrust clear in parallel in 2 to 4 months, and Rome has already curbed Pirelli's largest holder",
+  "intent": "process",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "gantt:",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "gantt",
+  "confidence": 1.0,
+  "why": [
+   "the storyline's own form is kept"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "4.1",
+  "title": "Only a supply and development agreement avoids a \u20ac2.0bn to \u20ac8.8bn equity outlay and keeps Pirelli neutral",
+  "intent": "options",
+  "intent_from": "storyline",
+  "form": "harvey",
+  "pattern": "grid:harvey",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "options against criteria",
+  "confidence": 0.7,
+  "why": [
+   "options fits options against criteria (0.85)"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "options fits table with one row in focus (0.35) (the storyline's own choice)"
+   },
+   {
+    "form": "layout:comparison",
+    "kind": null,
+    "annotations": [],
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison",
+    "pattern": "layout:comparison",
+    "arch": "layout",
+    "why": "options fits built-in layout (comparison) (0.60)"
+   }
+  ]
+ },
+ {
+  "node": "4.2",
+  "title": "The main risk is a third party consolidating Pirelli, so the agreement must be signed before control moves",
+  "intent": "risk",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "risk_matrix:",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "risk_matrix",
+  "confidence": 1.0,
+  "why": [
+   "the storyline's own form is kept"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "4.3",
+  "title": "Open supply talks now and reopen ownership only if evidenced synergy reaches \u20ac150m a year after tax",
+  "intent": "plan",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "closing",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "closing",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": null,
+  "title": "What this means: the conclusion to act on and the next step",
+  "intent": "process",
+  "intent_from": "title",
+  "form": null,
+  "pattern": "closing",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "closing",
+  "confidence": 1.0,
+  "why": [
+   "fixed page",
+   "same composition as the slide before"
+  ],
+  "alternatives": []
+ }
+]

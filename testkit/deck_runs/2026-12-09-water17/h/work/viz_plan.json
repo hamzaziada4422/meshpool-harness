@@ -1,0 +1,258 @@
+[
+ {
+  "node": "0",
+  "title": "The water cycle never loses water, but the share we can reach is tiny",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "cover",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "cover",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "1.0",
+  "title": "Water is conserved, yet only about 0.03% of it is surface freshwater, so warming and use matter",
+  "intent": "headline_numbers",
+  "intent_from": "storyline",
+  "form": "big_numbers",
+  "pattern": "numbers:hero",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "big numbers page",
+  "confidence": 0.7,
+  "why": [
+   "headline_numbers fits big numbers page (0.90)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": null,
+    "annotations": [],
+    "label": "Chart with 2-3 big figures",
+    "visual": "chart_numbers",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "headline_numbers fits chart with 2-3 big figures (0.60)"
+   },
+   {
+    "form": "layout:kpi_metrics",
+    "kind": null,
+    "annotations": [],
+    "label": "Key figures in tiles",
+    "visual": "layout:kpi_metrics",
+    "pattern": "layout:kpi_metrics",
+    "arch": "layout",
+    "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+   }
+  ]
+ },
+ {
+  "node": "1.1",
+  "title": "Water moves in three linked loops, through the air, across land and underground, and each feeds the others",
+  "intent": "process",
+  "intent_from": "storyline",
+  "form": "process",
+  "pattern": "process:steps",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "process steps",
+  "confidence": 0.7,
+  "why": [
+   "process fits process steps (0.90) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "roadmap",
+    "kind": null,
+    "annotations": [],
+    "label": "Roadmap",
+    "visual": "roadmap",
+    "pattern": "timeline:roadmap",
+    "arch": "grid",
+    "why": "process fits roadmap (0.35) (the storyline's own choice)"
+   },
+   {
+    "form": "layout:process_flow",
+    "kind": null,
+    "annotations": [],
+    "label": "Process flow",
+    "visual": "layout:process_flow",
+    "pattern": "layout:process_flow",
+    "arch": "layout",
+    "why": "process fits built-in layout (process flow) (0.70)"
+   }
+  ]
+ },
+ {
+  "node": "2.1",
+  "title": "Oceans hold 96.5% of water, and surface and other freshwater is only about 0.03% of the total",
+  "intent": "part_whole",
+  "intent_from": "storyline",
+  "form": "chart_full",
+  "pattern": "chart:full-width",
+  "kind": "bar",
+  "annotations": [
+   "highlight"
+  ],
+  "layout": null,
+  "label": "one big chart across the page",
+  "confidence": 0.4,
+  "why": [
+   "part_whole fits a bar (0.60), shown as one big chart across the page (the storyline's own choice)",
+   "hero page opens the section"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar",
+    "pattern": "chart:2/3+panel",
+    "arch": "bar_takeaway",
+    "why": "part_whole fits a bar (0.60), shown as chart with its takeaway beside it"
+   },
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "part_whole fits a bar (0.60), shown as chart with 2-3 big figures (the storyline's own choice)"
+   }
+  ]
+ },
+ {
+  "node": "3.1",
+  "title": "Warmer air brings more rain on average, but longer dry gaps, heavier falls and drier drought regions",
+  "intent": "problem_list",
+  "intent_from": "storyline",
+  "form": "icon_rows",
+  "pattern": "rows:icons",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "rows of issues with evidence",
+  "confidence": 0.7,
+  "why": [
+   "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "problem_list fits table with one row in focus (0.35)"
+   },
+   {
+    "form": "text_points",
+    "kind": null,
+    "annotations": [],
+    "label": "Argument in words",
+    "visual": "text_points",
+    "pattern": "text:points",
+    "arch": "argument_only",
+    "why": "problem_list fits argument in words (0.30)"
+   }
+  ]
+ },
+ {
+  "node": "4.1",
+  "title": "People redirect, dam, drain, use and pollute the water on land, which is the scarcest store",
+  "intent": "problem_list",
+  "intent_from": "storyline",
+  "form": "twocol",
+  "pattern": "text:two-column",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "two columns of words",
+  "confidence": 0.7,
+  "why": [
+   "problem_list fits two columns of words (0.35)"
+  ],
+  "alternatives": [
+   {
+    "form": "text_points",
+    "kind": null,
+    "annotations": [],
+    "label": "Argument in words",
+    "visual": "text_points",
+    "pattern": "text:points",
+    "arch": "argument_only",
+    "why": "problem_list fits argument in words (0.30)"
+   },
+   {
+    "form": "layout:matrix_framework",
+    "kind": null,
+    "annotations": [],
+    "label": "Framework grid",
+    "visual": "layout:matrix_framework",
+    "pattern": "layout:matrix_framework",
+    "arch": "layout",
+    "why": "problem_list fits built-in layout (matrix framework) (0.40)"
+   }
+  ]
+ },
+ {
+  "node": "4.2",
+  "title": "Government data from USGS, NOAA and NASA let any reader follow how water moves and is used",
+  "intent": "lookup",
+  "intent_from": "storyline",
+  "form": "table_panel",
+  "pattern": "table:panel",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "table with one row in focus",
+  "confidence": 0.7,
+  "why": [
+   "lookup fits table with one row in focus (0.95)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar",
+    "pattern": "chart:2/3+panel",
+    "arch": "bar_takeaway",
+    "why": "lookup fits a bar (0.20), shown as chart with its takeaway beside it"
+   },
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "lookup fits a bar (0.20), shown as chart with 2-3 big figures (the storyline's own choice)"
+   }
+  ]
+ }
+]

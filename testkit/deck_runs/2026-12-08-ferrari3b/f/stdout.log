@@ -1,0 +1,1 @@
+{"key": "f", "ok": false, "error": "RuntimeError: storyline came back empty from claude-sonnet-5-5: Expecting ',' delimiter: line 190 column 6 (char 11912)", "seconds": 181, "spend_usd": 0.4726, "calls": 2, "review_rounds": null, "verdict": null, "icons_per_slide": null, "research": {"dossier": "none written"}}

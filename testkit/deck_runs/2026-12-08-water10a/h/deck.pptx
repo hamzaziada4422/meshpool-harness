@@ -1,0 +1,13 @@
+warning: the following paths have collided (e.g. case-sensitive paths
+on a case-insensitive filesystem) and only one from the same
+colliding group is in the working tree:
+
+  'packaging/linux/Meshpool'
+  'packaging/linux/meshpool'
+== diagnostic
+mens?\", \"What does the current valuation (EV/FCF, P/E) imply versus history and peers, and what growth and margin assumptions are priced in?\", \"What is the status of activist involvement, governance, the accounting review, and capital return (buybacks, dilution from stock comp) that affect the investment case?\"]}"}, "identify": {"companies": [{"name": "Autodesk, Inc.", "short": "Autodesk", "ticker": "ADSK", "exchange": "NASDAQ", "country": "United States", "market_symbol": "ADSK", "ir_site": "investors.autodesk.com"}], "decision": "Whether the investment committee should initiate or hold a position in Autodesk equity at the current price.", "market": {"name": "design and engineering software (AEC, manufacturing, media & entertainment)", "geography": "Global"}, "questions": ["What is the current valuation (EV/FCF, P/E, EV/sales) versus its own 5-10 year history and versus peers like Adobe, Dassault, PTC, Bentley and Nemetschek, and what growth is implied by the price?", "How durable is the shift to the new transaction model and multi-year billing, and how much of reported free cash flow and billings growth is driven by timing rather than underlying demand?", "What is the margin trajectory after the restructuring and activist (Starboard) involvement, and is the target operating margin and FCF per share path credible?", "How exposed is Autodesk to AI-driven disruption in design workflows (generative design, Adobe/Figma-style entrants, Nvidia/Bentley partnerships), and what
+
+preflight: ok [True, ''] ['/Applications/Meshpool.app/Contents/Resources/app/vendor/libreoffice/LibreOffice.app/Contents/MacOS/soffice', 'MH_SOFFICE']
+== deck h
+{"key": "h", "ok": false, "error": "NeedFacts: Only 3 sourced figures found, 5 needed: check the internet connection or attach the figures, then try again.", "seconds": 286, "spend_usd": 0.7712, "calls": 15, "review_rounds": null, "verdict": null, "icons_per_slide": null, "research": {"companies": [], "questions": 6, "found": 4, "facts": 11, "failures": ["{'what': 'https://www.researchgate.net/publication/353947218_IPCC_AR6_WGI_Chapter08_Water_Cycle_Changes', 'why': 'HTTP 403 from https://www.researchgate.net/publication/353947218_IPCC_AR6_WGI_Chapter0"]}}
+

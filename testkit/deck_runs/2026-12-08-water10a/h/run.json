@@ -1,0 +1,57 @@
+{
+ "key": "h",
+ "prompt": "Make a short explainer deck on the water cycle for a general audience.",
+ "code": "~/mh-deckbench-ab/water10a/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": false,
+ "error": "NeedFacts: Only 3 sourced figures found, 5 needed: check the internet connection or attach the figures, then try again.",
+ "traceback": "Traceback (most recent call last):\n  File \"~/mh-deckbench-ab/water10a/code/testkit/deck_bench/run_deck.py\", line 69, in main\n    res = E.solve(PROMPTS[key], workdir=str(out / \"work\"), task_id=f\"deckbench-{key}\")\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/water10a/code/app/engines/forge/integrity.py\", line 169, in run\n    res = fn(*a, **kw)\n          ^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/water10a/code/app/engines/forge/engine.py\", line 1259, in solve\n    res = build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/water10a/code/app/engines/forge/build.py\", line 3463, in build\n    raise _RS2.NeedFacts(f\"Only {_have} sourced figures found, {_need} needed: check the internet connection \"\nengines.forge.research.NeedFacts: Only 3 sourced figures found, 5 needed: check the internet connection or attach the figures, then try again.\n",
+ "seconds": 286,
+ "spend_usd": 0.7712,
+ "calls": 15,
+ "tokens": {
+  "in": 98410,
+  "cached": 36058,
+  "cache_write": 61446,
+  "out": 35150,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.7712,
+ "unpriced_calls": 0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "calls": 15,
+   "cost": 0.7712,
+   "in": 98410,
+   "out": 35150
+  }
+ },
+ "totals_raw": {
+  "in": 98410,
+  "cached": 36058,
+  "cache_write": 61446,
+  "out": 35150,
+  "reasoning": 0,
+  "calls": 15,
+  "cost": 0.7712079000000001,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.26067510000000005,
+  "list_calls": 15,
+  "est_calls": 0,
+  "est_cost": 0.0,
+  "unpublished_cache_calls": 0,
+  "peak_calls": 0,
+  "budget_cost": 0.7712079000000001
+ },
+ "research": {
+  "companies": [],
+  "questions": 6,
+  "found": 4,
+  "facts": 11,
+  "failures": [
+   "{'what': 'https://www.researchgate.net/publication/353947218_IPCC_AR6_WGI_Chapter08_Water_Cycle_Changes', 'why': 'HTTP 403 from https://www.researchgate.net/publication/353947218_IPCC_AR6_WGI_Chapter0"
+  ]
+ }
+}

@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from engines.forge import select as SEL
+from engines.forge import pick_select as SEL
 
 
 class _Grader:

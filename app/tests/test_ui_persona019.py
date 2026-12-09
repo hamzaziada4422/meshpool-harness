@@ -147,7 +147,7 @@ def test_the_reply_footer_does_not_say_code_mode(app, page):
     assert R.plain_reason("Code mode") == ""
     bits = page.evaluate("""() => receiptBits010({type: 'task_receipt', secs: 8, cost: 0.004, model: 'deepseek-v4.1-flash', harness: 'meshpool-auto',
         harness_name: 'meshpool', reason: 'Code mode', text: '8 s · <$0.01 · DeepSeek V4.1 Flash, code mode'})""")
-    assert " ".join(bits) == "8 s <$0.01 DeepSeek V4.1 Flash", bits
+    assert " ".join(bits) == "8 s $0.004 DeepSeek V4.1 Flash", bits      # M16: the amount, not "<$0.01"
 
 
 def test_service_down_line_is_plain_has_stop_and_never_shows_still_waiting(app, page):
@@ -406,8 +406,8 @@ def test_the_project_brief_gives_up_waiting_after_a_few_seconds(app, page):
 
 def test_download_says_so_in_a_toast(app, page):
     """No toast followed Download."""
-    page.evaluate("() => pvDownload('/r', 'Budget.xlsx')")
-    assert "Downloaded Budget.xlsx" in page.inner_text(".toast")
+    page.evaluate("""() => { window.fetch = async () => new Response(JSON.stringify({ok: true, name: "Budget.xlsx", path: "/d/Budget.xlsx"}), {headers: {"Content-Type": "application/json"}}); return pvDownload('/r', 'Budget.xlsx'); }""")
+    assert "Saved Budget.xlsx to Downloads" in page.inner_text(".toast")
 
 
 # ------------------------------------------------------------------------------------------------------ item 11

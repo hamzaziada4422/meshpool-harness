@@ -1,0 +1,178 @@
+{
+ "analysis": {
+  "question": "What does a general reader need to understand about how the water cycle works, and why does it matter to them now?",
+  "audience": "General public, non-specialist readers of a short read-density explainer deck",
+  "governing_thought": "The water cycle loses no water, but withdrawals have grown about sixfold to 3,880 km3 a year and only about a fifth of rainfall lands on land, so about 4 billion people already face scarcity for at least a month a year.",
+  "arguments": [
+   {
+    "claim": "The cycle is a closed loop of linked steps, so water is moved and reused, not made new or used up.",
+    "evidence": [
+     "F3",
+     "F4",
+     "F5"
+    ],
+    "reasoning": "Evaporation, transpiration, condensation, precipitation and runoff feed one another, usually ending at the sea. Infiltration sends some water underground (F4). Nothing in the facts describes water leaving the loop. Research found no source on common misconceptions, so the deck states the loop and does not attempt myth-busting beyond it.",
+    "implication": "Readers should see one loop, and understand that scarcity is not about water disappearing."
+   },
+   {
+    "claim": "Most of the cycle runs over the sea, so the huge global flow says little about the water that falls where people live.",
+    "evidence": [
+     "F13",
+     "F14",
+     "F18",
+     "F19",
+     "F15"
+    ],
+    "reasoning": "Total precipitation is about 505,000 km3 a year (F14). Ocean 398,000 and land 107,000 sum to 505,000. Shares: 398/505 = 78.8% (derived), and F19 gives 78% (the sources round differently); land is 107/505 = 21.2% (derived), about a fifth. Oceans also supply 434,000 km3 of evaporation (F13). Average land rainfall is 715 mm against 990 mm globally (F15). These figures are averages for one period and show no trend, so the deck makes no claim that land supply is fixed or will change.",
+    "implication": "Readers should not treat the 505,000 km3 figure as abundance for people. Most of it falls on the ocean."
+   },
+   {
+    "claim": "Water cycles in days through the air, but the freshwater people can store is mostly in ice and groundwater, so the quickly renewed share is tiny.",
+    "evidence": [
+     "F16",
+     "F17",
+     "F7"
+    ],
+    "reasoning": "Residence time in the atmosphere is about 9 days (F16), 9-10 days in the troposphere (F17). Of freshwater, 69% is in glaciers and snow, 30% in groundwater, and 1% in lakes, rivers, air and biota (F7). Rain is frequent, but the bulk of freshwater sits in slower stores.",
+    "implication": "Frequent rain does not guarantee reliable supply. Slow stores matter most, so how they are used matters."
+   },
+   {
+    "claim": "Warming is moving water from ice into the ocean at a faster rate, a redistribution within the cycle rather than a loss of water.",
+    "evidence": [
+     "F7",
+     "F20",
+     "F25",
+     "F23",
+     "F22",
+     "F9"
+    ],
+    "reasoning": "Ice and snow hold 69% of freshwater (F7). Global surface temperature is 1.09 C above 1850-1900 for 2011-2020 (F20); this is a single-period figure and is not tied to each rate below. Greenland ice loss averaged about 187 Gt/yr in 2000-2010 and 286 Gt/yr in 2010-2018 (F25). Sea-level rise ran at 1.3 mm/yr in 1901-1971, 1.9 mm/yr in 1971-2006 and 3.7 mm/yr in 2006-2018 (F23): each period faster, and 3.7/1.3 is about 2.8 times (derived). The total is about 20 cm since 1901 (F22). The facts do not show that ice is a supply most readers draw on, so the deck says only that stored freshwater is shifting to the ocean. The IPCC summary covers droughts and floods but gives no numbers here (F9), so no rainfall-pattern claim is made.",
+    "implication": "Water is conserved but its location is changing, with the visible effect being sea level. The deck should not claim ice melt reduces people's supply."
+   },
+   {
+    "claim": "The pressure on people comes from demand and uneven access: withdrawals are up about sixfold and about 4 billion people face scarcity at least a month a year.",
+    "evidence": [
+     "F27",
+     "F28",
+     "F29",
+     "F33"
+    ],
+    "reasoning": "Withdrawals rose from about 600 km3 a year in 1900 to 3,880 km3 in 2017 (F27), about 6.5 times (derived: 3,880/600). About 4 billion people, nearly two-thirds of the world, face severe scarcity at least one month a year, and half a billion all year (F28, F29). By 2050 more than half the world's people may live in water-stressed areas (F33).",
+    "implication": "The takeaway is to value and conserve water. It is a demand and distribution problem, not a vanishing-water problem."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Evaporation, mostly from oceans (434,000 of 505,000 km3), powers the loop",
+     "evidence": [
+      "F13"
+     ]
+    },
+    {
+     "point": "Withdrawals grew from about 600 to 3,880 km3 a year",
+     "evidence": [
+      "F27"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "Global average rain 990 mm vs land 715 mm",
+     "evidence": [
+      "F15"
+     ]
+    },
+    {
+     "point": "Ocean precipitation 398,000 vs land 107,000 km3; 78% (F19) vs 78.8% derived are the same fact, rounded differently",
+     "evidence": [
+      "F14",
+      "F19"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "Scarcity comes from where, when and how much water is stored and used, not from total quantity",
+     "evidence": [
+      "F7",
+      "F28",
+      "F27"
+     ]
+    },
+    {
+     "point": "Warming coincides with faster Greenland loss and sea-level rise; the facts do not isolate the cause of each rate",
+     "evidence": [
+      "F20",
+      "F25",
+      "F23"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "Sea-level rise keeps accelerating; extremes get coverage in the IPCC summary but no figures",
+     "evidence": [
+      "F23",
+      "F9"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "By 2050 more than half the world may be water-stressed (F33). F34 says 2025, so the deck uses F33 and labels it a projection",
+     "evidence": [
+      "F33",
+      "F34"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "Water stays in the air only about 9 days, and 78% of rain falls on the ocean",
+     "evidence": [
+      "F16",
+      "F19"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "The scarcity figures conflict: 4 billion (F28, F29) vs 2.7 billion (F31), and half the world stressed by 2025 (F34) vs 2050 (F33). The demand story may be overstated.",
+   "answer": "The sources differ in definition and date, not direction. The deck uses the 4 billion at-least-one-month figure (F28, F29, F30), notes that F31 gives 2.7 billion, and labels 2050 as a projection."
+  },
+  "recommendation": {
+   "action": "Build the 7-slide navy deck: answer first, then loop, ocean vs land, stores, ice redistribution, demand, takeaway.",
+   "conditions": "Analogies and misconception content were not researched; keep them out or flag them as needing sources. Do not claim land supply is fixed or that ice melt cuts supply. Date cover December 2026.",
+   "next_steps": [
+    "Slide 1 cover, December 2026, title carrying the governing thought",
+    "Slide 2 loop diagram of five steps plus infiltration (F3, F4, F11)",
+    "Slide 3 bars: ocean vs land precipitation 398,000 vs 107,000 km3, 78% / about a fifth (F14, F19)",
+    "Slide 4 freshwater stores 69/30/1 and 9-day air residence (F7, F16)",
+    "Slide 5 columns: sea-level rise 1.3, 1.9, 3.7 mm/yr, framed as ice-to-ocean redistribution (F23, F25)",
+    "Slide 6 withdrawals 600 to 3,880 km3 and 4 billion people (F27, F28)",
+    "Slide 7 takeaways, with analogies only once sourced"
+   ]
+  }
+ },
+ "log": {
+  "calls": 4,
+  "issues": [
+   "argument 2 (\"The cycle is an ocean machine: oceans hold 96% of water, supply 434,000 of 505,000 km3 eva\") is a fact, not an insight: say why or so what",
+   "argument 4 (\"Warming is changing the loop's stores and edges: 1.09 \u00b0C of warming, ice loss and faster s\") is a fact, not an insight: say why or so what"
+  ],
+  "repaired": true,
+  "issues_after": [],
+  "consult": {
+   "accept": false,
+   "objections": [
+    "The governing thought does not answer 'why does it matter to them now' with a usable number. It leads with 505,000 km3 a year, which is the global flow and is exactly the figure Argument 2 tells readers not to read as abundance. The number that carries the 'now' (about 4 billion people facing scarcity at least one month a year; withdrawals up from about 600 to 3,880 km3) is missing from the headline.",
+    "The governing thought says a 'fixed stock' and 'not from lost water', but Argument 4 says warming is 'redistributing' stock toward the ocean and away from storage people rely on. These two claims pull against each other. The deck cannot say nothing is lost and also that ice storage is being depleted without reconciling them.",
+    "Argument 2 says land supply is 'a thin, fixed slice' and 'cannot be assumed to grow'. Nothing in the evidence shows it is fixed. The 107,000 km3 and 715 mm figures are averages and say nothing about trend. The claim that rain is 'only about a fifth' is derived (107/505 = 21%), and the 78% ocean precipitation figure is not reconciled with 398,000/505,000. Please check that the two shares sum properly.",
+    "Argument 4 is the weakest. Linking Greenland loss (187 to 286 Gt/yr) and sea-level rise (1.3 to 3.7 mm/yr) to 'storage people rely on' is an inference. Ice is not a supply most readers draw on, so the step from ice to 'storage people rely on' is asserted. The 'nearly threefold' calculation is fine, but the 1.09 \u00b0C attribution to those exact periods needs checking against F20/F25. Slide 5 also adds a 1.9 mm/yr figure that the argument text never explains."
+   ],
+   "change": "Rewrite the governing thought to lead with the 'now' number and reconcile the contradiction: for example, 'The water cycle loses no water, but only about a fifth of its 505,000 km3 yearly rainfall falls on land, and withdrawals have grown roughly sixfold to 3,880 km3 a year, so about 4 billion people already face scarcity for at least a month a year.' Then rebuild Argument 4 so ice melt is framed as redistribution, with each figure tied to its source fact, and cut any claim that land supply is 'fixed'."
+  },
+  "revised_after_md": true
+ }
+}

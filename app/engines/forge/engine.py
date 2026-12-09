@@ -90,22 +90,138 @@ LIKE_THESE = re.compile(r"(?i)\b(?:same|this|that|their|these|the attached|our)\
                         r"templates?)\b|\bas (?:a )?template\b")
 
 
+# An attached deck plus any word about its look is a request to follow it ("The attached PowerPoint is just a template: follow its
+# design"): LIKE_THESE alone missed exactly that sentence, so three template runs in a row built in the default design.
+LOOK_WORDS = re.compile(r"(?i)\b(?:template|design|style|look|brand(?:ing)?|theme|layouts?|colou?rs?|fonts?|house style)\b")
+
+
+def asks_for_look(task: str, decks: list | None) -> bool:
+    return bool(decks) and bool(LIKE_THESE.search(task or "") or LOOK_WORDS.search(task or ""))
+
+
+LOOK_PROBLEM: dict = {"why": None}      # why a requested company look could not be applied (said plainly in the reply)
+
+
+def verify_deck(pptx: str, template: str | None) -> dict:
+    """What is true of the saved file, read from the file: empty pages, the template's own cover and closing layouts, and its
+    theme colours. The reply states these and nothing the model claimed (Hamza, 9 Dec: 'said it used the template when it
+    didn't', 'half the slides were empty and he called it done')."""
+    out = {"empty": [], "cover_on_template": None, "closing_on_template": None, "template_layouts": None, "theme_match": None}
+    try:
+        from pptx import Presentation
+        prs = Presentation(str(pptx))
+        for i, sl in enumerate(prs.slides, 1):
+            body = 0
+            for sh in sl.shapes:
+                if sh.is_placeholder and sh.placeholder_format.type is not None and "TITLE" in str(sh.placeholder_format.type):
+                    continue
+                if sh.name == "ov_Logo":
+                    continue
+                if getattr(sh, "has_chart", False) and sh.has_chart or getattr(sh, "has_table", False) and sh.has_table or sh.shape_type == 13:
+                    body += 99
+                elif sh.has_text_frame:
+                    body += len(sh.text_frame.text.split())
+                elif sh.shape_type == 6:
+                    body += 10
+            if i > 1 and body < 12 and not re.search(r"(?i)closing|thank|end|contact|disclaimer", sl.slide_layout.name or ""):
+                out["empty"].append(i)
+        if template:
+            tp = Presentation(str(template))
+            want = {l.name for l in tp.slide_layouts if l.name}
+            got = {l.name for l in prs.slide_layouts if l.name}
+            out["template_layouts"] = bool(want and want <= got)
+            slides = list(prs.slides)
+            if slides:
+                out["cover_on_template"] = slides[0].slide_layout.name in want
+                out["closing_on_template"] = bool(re.search(r"(?i)closing|thank|end|contact|back|disclaimer", slides[-1].slide_layout.name or "")) and slides[-1].slide_layout.name in want
+    except Exception as e:  # noqa: BLE001 - a check that cannot run says nothing
+        swallowed(e, "forge.engine.verify_deck")
+    return out
+
+
+def ensure_closing(pptx: str, template: str | None) -> bool:
+    """A deck built on a client's master ends on the master's own closing layout (a layout named closing, thank you, end or
+    contact) when it has one. True when a closing slide was added."""
+    if not template:
+        return False
+    try:
+        from pptx import Presentation
+        prs = Presentation(str(pptx))
+        sl = list(prs.slides)
+        pat = re.compile(r"(?i)closing|thank|^end\b|contact|back ?cover|disclaimer|legal notice")
+        if not sl or pat.search(sl[-1].slide_layout.name or ""):
+            return False
+        want = {l.name for l in Presentation(str(template)).slide_layouts}
+        lay = [l for l in prs.slide_layouts if pat.search(l.name or "") and l.name in want]
+        if not lay:
+            return False
+        ns = prs.slides.add_slide(lay[0])
+        for ph in list(ns.placeholders):
+            if "TITLE" in str(ph.placeholder_format.type):
+                ph.text_frame.text = "Thank you"
+            elif ph.has_text_frame and not ph.text_frame.text.strip():
+                ph._element.getparent().remove(ph._element)
+        prs.save(str(pptx))
+        return True
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "forge.engine.ensure_closing")
+        return False
+
+
+def verified_sentence(v: dict, template: str | None) -> str:
+    """The reply's statement about the file, from verify_deck only."""
+    bits = []
+    if v.get("empty"):
+        bits.append("NOT DONE: slide%s %s ha%s a title and no content" % ("s" if len(v["empty"]) > 1 else "", ", ".join(map(str, v["empty"])), "ve" if len(v["empty"]) > 1 else "s"))
+    if template:
+        ok = []
+        if v.get("template_layouts"): ok.append("the template's layouts are in the file")
+        if v.get("cover_on_template"): ok.append("the cover is on its cover layout")
+        if v.get("closing_on_template"): ok.append("the closing slide is on its closing layout")
+        miss = [m for m, k in (("the template's layouts", "template_layouts"), ("a cover on the template's cover layout", "cover_on_template"),
+                               ("a closing slide on the template's closing layout", "closing_on_template")) if v.get(k) is False]
+        if ok: bits.append("Checked in the file: " + ", ".join(ok))
+        if miss: bits.append("Not found in the file: " + ", ".join(miss))
+    return (" " + ". ".join(bits) + ".") if bits else ""
+
+
+def look_notice(look: dict | None, pptx: str | None, asked_look: bool) -> str:
+    """The shared layer every document maker goes through: a requested template or company look is never dropped silently.
+    '' when it was applied (the output's slide layouts come from the template's master), else one plain sentence."""
+    why = LOOK_PROBLEM.get("why")
+    tpl = (look or {}).get("template")
+    if tpl and pptx and not why:
+        try:
+            from pptx import Presentation
+            want = {l.name for l in Presentation(str(tpl)).slide_layouts if l.name}
+            got = {l.name for l in Presentation(str(pptx)).slide_layouts if l.name}
+            if want and not (want & got):
+                why = "the build did not carry the template's slide master through"
+        except Exception as e:  # noqa: BLE001 - a check that cannot run says nothing
+            swallowed(e, "forge.engine.look_notice")
+    if not why:
+        return ""
+    return f" Note: the requested company template/look was NOT used ({why}); this file uses the default design instead."
+
+
 def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | None]:
     """render arguments for the company look: decks attached to the request as the style to follow ('same format as
     the attached deck'), else the profile the request names or the active one (Settings > Company); colour words in
     the request ('ocean theme', 'accent #7C3AED') override its colours. ({...}, profile or None)."""
     asked = theme_from(task)
     prof = None
+    LOOK_PROBLEM["why"] = None
     try:
         from engines.forge import brand as B
         decks = [f for f in files or [] if str(f).lower().endswith((".pptx", ".potx"))]
-        if decks and LIKE_THESE.search(task):                    # learned for this deck only, not saved
+        if asks_for_look(task, decks):                           # learned for this deck only, not saved
             from meshpool_harness import tempdirs          # its logo and master are used by the build that
             prof = B.clean(B.learn(decks, folder=tempdirs.short_lived("forge_look_")))   # follows, then removed
         else:
             prof = B.for_request(task)
     except Exception as e:                                       # noqa: BLE001 - a broken profile never blocks a deck
         print(f"company look skipped: {type(e).__name__}: {e}", file=sys.stderr)
+        LOOK_PROBLEM["why"] = f"it could not be read ({type(e).__name__})"
         prof = None
     if not prof:
         if not asked:                                            # Settings > Company: a style pack for new decks
@@ -390,6 +506,34 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
                 "answer": (f"{src.name} was not built by meshpool's slides engine in this chat, so it cannot be "
                            "rebuilt from its plan. Use add_slides with the same request to build the slide again in "
                            "the deck's look, then remove the old slide.")}
+    if (run / "deck_best.py").is_file() and client is not None:      # a code-mode deck: edit its script in place
+        from engines.forge import codedeck as CDK
+
+        def _chat(system, user, mt):
+            r_ = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or model or os.environ.get("FORGE_MODEL") or "",
+                             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                             max_tokens=mt, temperature=0.2, task_id=f"{task_id}-code-revise", role="worker")
+            return r_["choices"][0]["message"].get("content") or ""
+        out, _why = deck_target(user_deck, task, root)
+        part = out.with_name(f".{out.stem}.{os.getpid()}.part{out.suffix}")
+        try:                                       # a lasting preference in the comment updates the company skill
+            from engines.forge import company_skill as _CS
+            _CS.learn_from_request(task)
+        except Exception as _e:  # noqa: BLE001
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(_e, "forge.engine.learn_from_request")
+        from engines.forge import deckedit as _DE  # an exact swap is done in place with python-pptx, no model call
+        sim = _DE.simple_edit(task, run, part)
+        if sim:
+            os.replace(part, out)
+            return {"ok": True, "answer": f"Changed {out.name}: {sim['changed']} place(s) edited in place, every other page untouched.",
+                    "artifacts": [str(out)], "evidence": [], "turns": 0, "reason": "done"}
+        got = CDK.revise(_chat, run, task, part)
+        if got:
+            os.replace(part, out)
+            return {"ok": True, "answer": f"Changed {out.name}: only what you asked, the other pages are untouched."
+                    + (f" {len(got['issues'])} layout notes remain." if got["issues"] else ""),
+                    "artifacts": [str(out)], "evidence": [], "turns": got["calls"], "reason": "done"}
     slides = _json.loads((run / "slides.json").read_text())
     slides = slides.get("slides", slides) if isinstance(slides, dict) else slides
     from engines.forge.notes import QA_KEY
@@ -1046,6 +1190,74 @@ def model_first(task: str, workdir: str, task_id: str, client=None, model: str |
         return None
 
 
+_SLIDE_N = re.compile(r"\bslide\s*(?:no\.?\s*|number\s*|#)?(\d+)\b", re.I)
+_TITLE_TO = re.compile(r"\b(?:title|heading|headline)\b.*?\bto\s*[:\"'\u201c]*(.+?)[\"'\u201d]*\s*$", re.I | re.S)
+
+
+def edit_slide_title(task: str, deck: str, *, workdir: str) -> dict | None:
+    """A plain title change on one slide of a deck the user already has ("change the title on slide 3 of Board.pptx
+    to X"): only that slide's title shape changes, the other slides are untouched, the earlier file is kept in the
+    work folder for Undo. None when the request is not a title change with a slide number and a new text."""
+    n = _SLIDE_N.search(task or "")
+    t = _TITLE_TO.search(re.sub(r"\s+of\s+[\w .()-]+\.pptx\b", "", task or "", flags=re.I))
+    if not (n and t and t.group(1).strip()):
+        return None
+    import shutil
+    from pptx import Presentation
+    prs = Presentation(deck)
+    i = int(n.group(1))
+    if not 0 < i <= len(prs.slides):
+        return {"ok": False, "artifacts": [], "evidence": [], "turns": 0, "reason": "error",
+                "answer": f"{Path(deck).name} has {len(prs.slides)} slides; there is no slide {i}."}
+    shapes = [sh for sh in prs.slides[i - 1].shapes if sh.has_text_frame and sh.text_frame.text.strip()]
+    title = next((sh for sh in shapes if sh.is_placeholder and "TITLE" in str(sh.placeholder_format.type).upper()),
+                 None) or min(shapes, key=lambda sh: (sh.top or 0, sh.left or 0), default=None)
+    if title is None:
+        return None
+    tf = title.text_frame
+    runs = [r for para in tf.paragraphs for r in para.runs]
+    new = t.group(1).strip()
+    if runs:                                   # keep the first run's font, drop the rest
+        runs[0].text = new
+        for r in runs[1:]:
+            r.text = ""
+    else:
+        tf.text = new
+    backup = Path(workdir) / "undo"
+    backup.mkdir(parents=True, exist_ok=True)
+    shutil.copy(deck, backup / Path(deck).name)
+    prs.save(deck)
+    return {"ok": True, "artifacts": [str(deck)], "evidence": [], "turns": 0, "reason": "done",
+            "answer": f"Changed the title of slide {i} in {Path(deck).name} to \"{new}\". Other slides are unchanged."}
+
+
+SOFT_NOTES = {"P16": "the slide count is not the one asked for"}      # said in the answer; the deck is still the deck
+HARD_RULES = {"P14": "a title or sentence states a figure its chart does not show"}
+
+
+def mark_draft(pptx: str, failing: list, made: int, wanted: int, answer: str, task: str = "") -> tuple[str, str, list]:
+    """M61 (audit, 8 Dec 2026): a deck that fails a HARD check is still written, but it is never handed over as the result.
+    It is renamed '... (DRAFT, failed checks).pptx', the answer leads with which checks failed and why, and ok is False, so
+    the chat shows a refusal in words and the user's earlier file is untouched. qa.json is kept beside it."""
+    hard = [r for r in failing or [] if r in HARD_RULES]
+    at_most = bool(re.search(r"(?i)\b(at most|up to|no more than|maximum( of)?|max\.?|not more than)\s+\d+", task or ""))
+    short = bool(wanted and made < wanted and not at_most) or ("P16" in (failing or []) and not (at_most and made <= (wanted or made)))
+    if not hard:
+        if short:                    # a different slide count is a note, never a refusal (restrictions audit, 9 Dec 2026)
+            answer = f"Note: the deck has {made} slides, not the {wanted} asked for. " + answer
+        return pptx, answer, []
+    src = Path(pptx)
+    dst = src.with_name(f"{src.stem} (DRAFT, failed checks){src.suffix}")
+    try:
+        os.replace(src, dst)
+        pptx = str(dst)
+    except OSError:
+        pass
+    why = "; ".join(HARD_RULES[r] for r in hard)
+    return pptx, (f"NOT READY TO SEND: this deck failed checks that must pass ({why}). It is saved as {Path(pptx).name} for "
+                  f"you to look at, not as the finished deck; the details are in qa.json. " + answer), hard
+
+
 def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str] | None = None,
           model: str | None = None, density: str | None = None, options: dict | None = None, **_) -> dict:
     from engines.forge import units as _UN
@@ -1064,9 +1276,16 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         deck = _named_deck(task, files, workdir)                # in deck.pptx" on a deck this engine built
         if deck:
             from meshpool_harness.office_intent import deck_followup
-            if deck_followup(task, deck) and (source_run(deck, Path(workdir).parent) or source_run(deck, workdir)):
-                return revise_deck(task, deck, workdir=workdir, task_id=task_id, client=client, files=files,
-                                   model=model, density=density)
+            if deck_followup(task, deck):
+                if source_run(deck, Path(workdir).parent) or source_run(deck, workdir):
+                    return revise_deck(task, deck, workdir=workdir, task_id=task_id, client=client, files=files,
+                                       model=model, density=density)
+                edited = edit_slide_title(task, deck, workdir=workdir)     # the user's own deck: edit it in place
+                if edited:
+                    return edited
+                if _SLIDE_N.search(task):                       # never brief a new deck for an edit of a slide
+                    return revise_deck(task, deck, workdir=workdir, task_id=task_id, client=client, files=files,
+                                       model=model, density=density)
     m = ADD_RE.match(task or "")
     if m:                                                       # add_slides: into the user's own deck
         name = m.group(1).strip()
@@ -1132,12 +1351,14 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     cl = chrome_look(task, options)                            # what the request or the options ask for
     if cl:
         look = {**look, "brand": {**(look.get("brand") or {}), **cl}}
+    if prof and prof.get("template") and Path(str(prof["template"])).is_file():     # the fast path builds on the client's own master even
+        look = {**look, "brand": {**(look.get("brand") or {}), "template_file": str(prof["template"])}}   # when the look is applied as colours
     iset = icon_set_for(task, options, look.get("theme"))
     if iset:                                                    # one icon set for the whole deck
         th = look.get("theme")
         look["theme"] = {**(th if isinstance(th, dict) else {"palette": th} if th else {}), "icon_set": iset}
     from engines.forge.design import mode_from as design_mode
-    from engines.forge import select as SEL
+    from engines.forge import pick_select as SEL
     kw_ = dict(density=mode, fixed_pages=fixed, extra_facts=extra, data_expectations=expect or None,
                required_topics=narrative_topics(words or task, fixed) or None, research=(options or {}).get("research"),
                design=design_mode(task, options), **look)
@@ -1177,13 +1398,22 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
               + (f"{len(expect)} chart page{'s' if len(expect) != 1 else ''} computed from "
                  f"{', '.join(dict.fromkeys(e['file'] for e in expect))}, "
                  if expect else "")
-              + (f"in the {prof.get('name') or 'company'} look ("
-                 + ("its slide master, " if look.get("template") else "") + "colours, fonts"
-                 + (", logo" if (look.get("brand") or {}).get("logo") else "") + "), " if prof else "")
+              + (f"for the {prof.get('name') or 'company'} look (see the checks on the file below), " if prof else "")
               + checked_phrase(res)
               + (f"Checks that did not fully pass: {plain_rules(failing)} ({left} item{'s' if left != 1 else ''}; "
                  "the details are in qa.json next to the deck)." if left or failing else
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
+    answer += look_notice(look, pptx, bool(prof))
+    try:
+        ensure_closing(pptx, (look or {}).get("template"))
+        answer += verified_sentence(verify_deck(pptx, (look or {}).get("template")), (look or {}).get("template"))
+        from engines.forge import layoutcheck as _LC
+        _lf = _LC.findings(pptx)
+        if _lf:
+            answer += (" Layout problems still open in the file: " + "; ".join(f"slide {n}: {t}" for n, t in _lf[:4])
+                       + (f" (and {len(_lf) - 4} more)" if len(_lf) > 4 else "") + ".")
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "forge.engine.verified")
     answer += figures_sentence(res)
     from engines.forge import trace as TR
     answer += TR.reply_sentence(res.get("trace"))              # figures nothing traces: said plainly, with a question
@@ -1229,7 +1459,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     qual = res.get("quality")                                  # the quality gate (critics.gate_report), said plainly
     if qual and not qual.get("ready"):
         answer += " Not ready to send: " + qual.get("summary", "some slides are below the quality bar.")
-    return {"ok": Path(pptx).exists() and bool((res.get("trace") or {}).get("done", True)), "answer": answer,
+    pptx, answer, hard = mark_draft(pptx, failing, made, wanted if not one else 1, answer, task)    # M61: a deck that fails
+    return {"ok": Path(pptx).exists() and not hard and bool((res.get("trace") or {}).get("done", True)), "answer": answer,   # its own hard checks is a draft
             "artifacts": [pptx] + ([built_model["path"]] if built_model else []), "evidence": [],
             "turns": res.get("calls"), "reason": None,
             # {"ready": bool, "slides": [{"n", "ok", "title", "problems": [plain English], "codes"}], "summary": str};

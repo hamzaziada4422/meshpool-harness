@@ -1,0 +1,44 @@
+{
+ "domain": "Listed-company finance (equity capital markets, M&A and annual report data for Pirelli & C. S.p.A. and Ferrari N.V.)",
+ "publishers": [
+  {
+   "name": "Pirelli & C. S.p.A. (investor relations and financial reports)",
+   "domain": "corporate.pirelli.com",
+   "urls": []
+  },
+  {
+   "name": "Ferrari N.V. (corporate investor relations)",
+   "domain": "corporate.ferrari.com",
+   "urls": []
+  },
+  {
+   "name": "Italian Companies and Exchange Commission (CONSOB)",
+   "domain": "consob.it",
+   "urls": []
+  },
+  {
+   "name": "U.S. Securities and Exchange Commission (EDGAR, Ferrari Form 20-F filings)",
+   "domain": "sec.gov",
+   "urls": [
+    "https://www.sec.gov/edgar/search/"
+   ]
+  },
+  {
+   "name": "Netherlands Authority for the Financial Markets (AFM)",
+   "domain": "afm.nl",
+   "urls": []
+  },
+  {
+   "name": "Euronext (Ferrari listing data, historical prices)",
+   "domain": "euronext.com",
+   "urls": []
+  }
+ ],
+ "read": [
+  "https://www.sec.gov/edgar/search/",
+  "https://cdn.ferrari.com/cms/network/media/pdf/Ferrari%20NV%20Annual%20Report%202024.pdf",
+  "https://www.ferrari.com/en-EN/corporate/articles/ferrari-releases-its-2025-annual-report-and-files-annual-report-on-form-20-f",
+  "https://investors.ferrarigroup.net/",
+  "https://www.ferrari.com/en-EN/corporate/financial-documents"
+ ]
+}

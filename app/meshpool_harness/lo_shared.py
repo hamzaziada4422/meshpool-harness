@@ -58,10 +58,8 @@ def enabled() -> bool:
 
 
 def idle_s() -> float:
-    try:
-        return max(5.0, float(os.environ.get("MH_LO_IDLE_S", "120")))
-    except ValueError:
-        return 120.0
+    from meshpool_harness import lowmem
+    return max(5.0, lowmem.idle("MH_LO_IDLE_S", 120.0, floor=15.0))
 
 
 # ---------------------------------------------------------------- where it lives
@@ -617,6 +615,18 @@ def orphans(procs, kept: set, now: float, root: str, exe_dirs: tuple, pid_exists
         if _ours(p, root, exe_dirs):
             out.append(p)
     return out
+
+
+REAP_EVERY_S = 600.0
+
+
+def reap_forever(interval: float | None = None, stop=None) -> None:
+    """The running app also looks for LibreOffice nobody owns any more, not only at start: a bench or a second meshpool
+    that was killed leaves its LibreOffice behind (owner's Mac: four ran for 11-17 hours, 15 MB to 160 MB each)."""
+    import threading
+    stop = stop or threading.Event()
+    while not stop.wait(REAP_EVERY_S if interval is None else interval):
+        reap()
 
 
 def reap() -> int:

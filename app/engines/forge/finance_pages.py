@@ -341,7 +341,7 @@ def dcf_outputs(bk: Book, prefix: str = "dcf_") -> dict | None:
     steps = [("Sum of PV of free cash flow ($m)", "PV of free cash flow"), ("PV of terminal value ($m)",
              "PV of terminal value"), ("Less: total debt ($m)", "Debt"), ("Plus: cash ($m)", "Cash")]
     steps += [(k, re.sub(r"\s*\([^()]*\)\s*$", "", k.split(": ", 1)[1]).capitalize()) for k in lab
-              if k.startswith(("Less: minorit", "Less: preferred", "Less: lease", "Less: unfunded", "Plus: equity inv"))
+              if k.startswith(("Less: minorit", "Less: preferred", "Less: lease", "Less: unfunded", "Less: other non-current", "Plus: equity inv"))
               and abs(_num(lab.get(k)) or 0) > 1e-9]          # a zero claim is a "+0" bar a reader asks about
     cats = [c_ for k, c_ in steps if lab.get(k) is not None] + ["Equity value"]
     vals = [lab[k] for k, _ in steps if lab.get(k) is not None] + [lab.get("Equity value ($m)")]
@@ -674,7 +674,7 @@ def financial_summary(bk: Book, sheet: str = "Model") -> dict | None:
         if r is None:
             continue
         vals = [ws.cell(row=r, column=c).value for c in range(2, 2 + len(years))]
-        rows.append([short] + [("" if _num(v) is None else _pct(v) if kind == "pct" else _usd(v)) for v in vals])
+        rows.append([short] + [("n/a" if _num(v) is None else _pct(v) if kind == "pct" else _usd(v)) for v in vals])
     if len(rows) < 3:
         return None
     rr, er = where.get("Revenue ($m)"), where.get("EBITDA ($m)")
@@ -1017,6 +1017,54 @@ def _recurrency(obj, cur: str):
     return obj
 
 
+_LABELLED = (("revenue", r"^(total\s+)?(net\s+)?(revenues?|sales)\b", "Revenue"),
+             ("wacc", r"\bwacc\b|weighted average cost of capital|discount rate", "WACC"),
+             ("per_share", r"(value|price)\s+(per|/)\s*share|per[- ]share\s+value|intrinsic value per share",
+              "Value per share"))
+
+
+def labelled_dcf(path: str) -> tuple[dict, list[str]]:
+    """({key: (value, sheet, cell)}, [labels not found]) for a workbook whose DCF is ordinary cells: a text label with
+    a number to its right (Revenue, WACC, Value per share). Saved values only; no model, no recalculation."""
+    wb = load_workbook(path, data_only=True, read_only=False)
+    got: dict = {}
+    for ws in wb.worksheets:
+        for row in ws.iter_rows(max_row=min(ws.max_row, 2000), max_col=min(ws.max_column, 40)):
+            for i, c in enumerate(row):
+                if not isinstance(c.value, str) or len(c.value) > 80:
+                    continue
+                for key, rx, _lab in _LABELLED:
+                    if key in got or not re.search(rx, c.value.strip(), re.I):
+                        continue
+                    val = next((x.value for x in row[i + 1:i + 6] if _num(x.value) is not None), None)
+                    if val is not None:
+                        got[key] = (val, ws.title, c.coordinate)
+    return got, [lab for key, _rx, lab in _LABELLED if key not in got]
+
+
+def labelled_dcf_page(path: str) -> tuple[list[dict], list[dict], str]:
+    """(pages, facts, why): one slide with the three figures read from labelled cells, or no page and a one-line
+    reason naming what is missing. Never calls a model."""
+    got, missing = labelled_dcf(path)
+    if missing:
+        return [], [], ("This workbook has no named DCF outputs and no labelled " + ", ".join(missing)
+                        + " cell with a number beside it, so no valuation page was drawn.")
+    file = Path(path).name
+    facts = [{"id": f"W{i}", "text": f"{lab} {v}", "source": f"{file}, {sh}!{cell}"}
+             for i, (key, _rx, lab) in enumerate(_LABELLED, 1) for v, sh, cell in [got[key]]]
+    rev, wacc, ps = got["revenue"][0], got["wacc"][0], got["per_share"][0]
+    wacc_txt = fmt_value(wacc * 100 if wacc < 1 else wacc, "%")
+    rows = [["Revenue", fmt_value(rev, "")], ["WACC", wacc_txt], ["Value per share", fmt_value(ps, "", 2)]]
+    page = {"archetype": "grid", "fixed": True, "layout": "main_stack", "node": "W1", "section": "Valuation", "rank": 1,
+            "title": f"The model values the shares at {fmt_value(ps, '', 2)} on {_a(wacc_txt)} {wacc_txt} WACC",
+            "title_prov": ["W3", "W2"],
+            "parts": [{"type": "table", "heading": "DCF outputs as saved in the workbook",
+                       "table": {"columns": ["Measure", "Value"], "rows": rows}}],
+            "footnotes": ["Read from labelled cells; the workbook was not recalculated"],
+            "source": {"text": f"{file}, as saved", "prov": ["W1", "W2", "W3"]}}
+    return [page], facts, ""
+
+
 def pages_from_workbook(path: str) -> tuple[list[dict], list[dict]]:
     """Banker pages in deck order (financial summary, football field, weighting, DCF outputs, DCF sensitivity,
     scenarios, comps, precedents)
@@ -1038,6 +1086,10 @@ def pages_from_workbook(path: str) -> tuple[list[dict], list[dict]]:
             p.setdefault("node", f"W{len(pages) + 1}")
             p.setdefault("section", "Valuation")
             pages.append(p)
+    if not pages:                                              # an ordinary workbook: Revenue, WACC, value per share
+        lp, lf, _why = labelled_dcf_page(path)
+        if lp:
+            return lp, lf
     cur = _currency_of(bk)
     if cur != "$":
         pages = [_recurrency(p, cur) for p in pages]
@@ -1061,4 +1113,9 @@ def finance_workbook(paths: list[str]) -> str | None:
         if names & {"dcf_per_share", "comps_ev_ebitda_median", "weighted_value_per_share", "ts_revenue_final",
                     "lbo_irr", "ma_accretion"}:
             return str(p)
+        try:
+            if not labelled_dcf(str(p))[1]:                    # Revenue, WACC and value per share as plain labels
+                return str(p)
+        except Exception:                                      # noqa: BLE001
+            continue
     return None

@@ -205,7 +205,11 @@ def test_live_session_rewind_and_fork(env):
     assert len(s.agent.messages) == 3 and s.epoch > 0
     assert [t["n"] for t in s.cp.turns()] == [1]
     with pytest.raises(ValueError):
-        s.rewind(0)                                          # not a user message
+        s.rewind(len(s.events) + 5)                          # no such event
+    other = [i for i, e in enumerate(s.events) if e.get("type") != "user"]
+    for i in other[:1]:                                      # an event that is not a user message (a quiet start has none)
+        with pytest.raises(ValueError):
+            s.rewind(i)
 
 
 def test_user_edit_while_a_command_waits_for_approval_is_not_booked(env):

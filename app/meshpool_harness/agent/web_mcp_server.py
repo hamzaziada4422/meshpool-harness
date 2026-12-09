@@ -36,8 +36,13 @@ def web_fetch(url: str, start: int = 0, max_chars: int = 15000, links: bool = Fa
 
 
 def web_research(question: str, queries: list | None = None, max_sources: int = 6, recency: str = "",
-                 site: str = "") -> str:
+                 site: str = "", deep: bool = False, subquestions: list | None = None, check: str = "",
+                 ledger: str = "") -> str:
     try:
+        if check:
+            return W.verify_numbers(check, ledger)
+        if deep or subquestions:
+            return W.deep_research(question, subquestions, 3, max_sources if max_sources > 6 else 8, recency)
         return W.research(question, queries, max_sources, recency, site)
     except W.WebError as e:
         raise ToolFailed(str(e))
@@ -57,12 +62,17 @@ TOOLS = {
                        "links": {"type": "boolean", "description": "Also list the links on the page"}}, ["url"]),
     "web_research": Tool(web_research, "Research a question in one step: runs several searches in parallel, opens the "
                          "best sources in parallel and returns the passages that answer it, numbered with their links "
-                         "so you can cite them. Give 2 to 5 varied queries for broad questions. Call it again with new "
-                         "queries to fill gaps, and use web_fetch to read a source in full.",
+                         "so you can cite them. Give 2 to 5 varied queries for broad questions. For a company outside the US, add queries in its local language and name its country or exchange. Call it again with new "
+                         "queries to fill gaps, and use web_fetch to read a source in full. For a report, set deep=true with 2 to 6 "
+                         "subquestions: it keeps searching and reading PDFs (OCR for scans) and archived copies in several rounds "
+                         "until each is answered or shown unavailable (up to four minutes). Before sending a sourced answer, pass it as check= to list any figure that no collected passage contains.",
                          {"question": {"type": "string"},
                           "queries": {"type": "array", "items": {"type": "string"}, "description": "Search queries to run"},
                           "max_sources": {"type": "integer", "description": "Pages to read, 2 to 12, default 6"},
-                          "recency": RECENCY, "site": {"type": "string"}}, ["question"]),
+                          "recency": RECENCY, "site": {"type": "string"}, "deep": {"type": "boolean"},
+                          "subquestions": {"type": "array", "items": {"type": "string"}},
+                          "check": {"type": "string", "description": "A draft answer: its figures are checked against the collected passages"},
+                          "ledger": {"type": "string"}}, ["question"]),
 }
 
 if __name__ == "__main__":

@@ -106,6 +106,14 @@ async function memHistoryHTML() {
   const verb = {added: "Added", edited: "Edited", archived: "Archived", deleted: "Deleted", restored: "Restored", migrated: "Moved from earlier memory", changed: "Changed", reviewed: "Confirmed"};
   return `<ol class="mem-hist">${h.map(r => `<li><span class="when">${esc(memDate(r.ts))}</span><span class="what"><b>${verb[r.action] || r.action}</b> ${esc(r.text || "")}<small>${r.by === "you" ? "You" : "meshpool"}: ${esc(r.reason || "")}${r.before_text && r.action === "edited" ? ` · was “${esc(r.before_text)}”` : ""}</small></span>${["archived", "deleted", "edited"].includes(r.action) ? `<button class="btn" data-restore="${r.action}|${esc(r.id)}" data-before="${esc(r.before_text || "")}">Restore</button>` : ""}</li>`).join("")}</ol>`;
 }
+/* The Learned tab: what meshpool taught itself from your work (the idea is Hermes Agent's learning loop, MIT, Nous
+   Research): skills it wrote or improved, why, and an Undo. Facts it learned are in the Memory tab, kind "Learned". */
+async function memLearnedHTML() {
+  let d; try { d = await api("/api/memory/learned"); } catch (e) { return `<div class="mem-empty"><b>Could not load this.</b><span>${esc(e.message)}</span></div>`; }
+  if (!d.on) return `<div class="mem-empty"><b>Learning is off.</b><span>Turn memory on to let meshpool learn how you like work done.</span></div>`;
+  if (!d.skills.length) return `<div class="mem-empty"><b>Nothing learned yet.</b><span>After a long task, or when you correct how something is done, meshpool writes the steps down as a skill so the next chat starts knowing them. They show up here, and you can undo any of them.</span></div>`;
+  return `<p class="mem-sub">Skills meshpool wrote or improved from your work. Agents load them when a task matches.</p><div class="mem-list" role="list">${d.skills.map(s => `<div class="mem-row" role="listitem"><div class="mem-main"><span class="mem-text"><b>${esc(s.id)}</b> ${esc(s.description)}</span><span class="mem-meta">${s.at ? esc(memDate(s.at)) : ""} ${esc(s.why || "")}</span><details><summary>Steps</summary><pre class="mem-pre">${esc(s.preview)}</pre></details></div>${s.can_undo ? `<button class="btn" data-lundo="${esc(s.id)}">Undo last change</button>` : ""}</div>`).join("")}</div>`;
+}
 function memReviewHTML(d) {
   if (!d.review.length) return `<div class="mem-empty"><b>Nothing to review.</b><span>Facts no chat has used for 60 days, and facts that expired, wait here for a yes or no.</span></div>`;
   const f = d.review[0];
@@ -116,7 +124,7 @@ async function pageMemory(redraw) {
   const d = MEM.d, tab = MEM.tab;
   const focusQ = document.activeElement?.id === "memQ", caret = focusQ ? document.activeElement.selectionStart : 0;
   const scrollY = $("#conv")?.scrollTop || 0;
-  const tabs = [["memory", "Memory"], ["projects", "Projects"], ["history", "History"], ["review", `Review${d.review.length ? " (" + d.review.length + ")" : ""}`]];
+  const tabs = [["memory", "Memory"], ["projects", "Projects"], ["learned", "Learned"], ["history", "History"], ["review", `Review${d.review.length ? " (" + d.review.length + ")" : ""}`]];
   let body = "";
   // No memory yet and no filter: one empty state and the one Add button in the bar, not a second empty list, filters
   // over nothing and a health line about nothing.
@@ -124,13 +132,14 @@ async function pageMemory(redraw) {
   const tidy = !!(d.health?.proposal && (d.health.proposal.merges?.length || d.health.proposal.archive?.length));
   if (tab === "memory") body = memImportHTML(bare) + (bare ? memPortraitHTML(d) + memTrayHTML(d) + (tidy ? memHealthHTML(d) : "") :memPortraitHTML(d) + memConflictsHTML(d) + memTrayHTML(d) + memFiltersHTML(d) + memListHTML(d) + memHealthHTML(d));
   else if (tab === "projects") body = memProjectsHTML(d);
+  else if (tab === "learned") body = await memLearnedHTML();
   else if (tab === "history") body = await memHistoryHTML();
   else body = memReviewHTML(d);
   const off = !d.settings.memory_on ? `<div class="gbanner"><div><b>Memory is off</b><span>Nothing is read or saved.</span></div><button class="btn" id="memOn">Turn on</button></div>` : "";
   shell0(`<header class="gh"><h1>${PAGE_TITLE.memory}</h1></header>
-    <div class="gbar"><div class="gtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-mtab="${k}" aria-selected="${tab === k}">${esc(l)}</button>`).join("")}</div><span class="sp"></span>
+    <div class="gbar mem-bar"><div class="gtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-mtab="${k}" aria-selected="${tab === k}">${esc(l)}</button>`).join("")}</div><span class="sp"></span>
       <div class="mem-search"><input id="memQ" placeholder="Search memory" aria-label="Search memory" value="${esc(MEM.q)}" autocomplete="off"></div>
-      <button class="btn" id="mimpOpen">${T('memimp.button')}</button><button class="iconbtn gbtn" id="memExp" data-tip="Export" data-tip-pos="below" aria-label="Export">${ICON.dl}</button><button class="iconbtn gbtn" id="memImp" data-tip="Import memory" data-tip-pos="below" aria-label="Import memory">${ICON.share}</button><input type="file" id="memImpFile" accept=".md,.markdown,.txt,.json" hidden><button class="btn primary" id="memAdd">Add memory</button></div>${off}<div class="mem-body">${body}</div>`);
+      <button class="btn" id="mimpOpen">${T('memimp.button')}</button><button class="iconbtn gbtn" id="memExp" data-tip="Export" data-tip-pos="below" aria-label="Export">${ICON.dl}</button><button class="iconbtn gbtn" id="memImp" data-tip="Import memory" data-tip-pos="below" aria-label="Import memory">${ICON.share}</button><input type="file" id="memImpFile" accept=".md,.markdown,.txt,.json" hidden><button class="btn" id="memAdd">Add memory</button></div>${off}<div class="mem-body">${body}</div>`);
   const q = $("#memQ"); if (focusQ) { q.focus(); q.setSelectionRange(caret, caret); }
   if ($("#conv")) $("#conv").scrollTop = scrollY;
   bindMemory(d);
@@ -168,6 +177,7 @@ function memArchive(id) {
 }
 function bindMemory(d) {
   const col = $("#col");
+  $$("[data-lundo]").forEach(b => b.onclick = async () => { try { await post("/api/memory/learned/undo", {skill: b.dataset.lundo}); toast("Undone."); pageMemory(true); } catch (e) { toast(e.message); } });
   $$("[data-mtab]").forEach(b => b.onclick = () => { MEM.tab = b.dataset.mtab; pageMemory(true); });
   $("#memQ")?.addEventListener("input", e => { MEM.q = e.target.value; clearTimeout(memT); memT = setTimeout(() => memLoad(true), 120); });
   $("#memAdd")?.addEventListener("click", memAddFlow);

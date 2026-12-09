@@ -1,0 +1,294 @@
+{
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "water",
+   "title": "The water cycle: the same water, going round again",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Title, subtitle 'A short explainer for a general audience', date December 2026, navy theme.",
+   "dashes": [
+    "Brief: read-density explainer, 5 slides, navy theme (F1)",
+    "Cover dated December 2026 (F2)"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "cover",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "cover",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "0.1",
+   "section": "Summary: one loop, four steps, and why it matters to you",
+   "section_no": "0",
+   "section_icon": "summary",
+   "title": "Water is recycled, not used up: the sun powers a loop that returns every drop",
+   "archetype": "executive_summary",
+   "visual": "executive summary",
+   "intent": "argument",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "One point per section, in order. Point 1: water sits in several stores, the oceans hold nearly all of it, and the sun keeps it moving. Point 2: four steps form a closed loop. Point 3: the loop explains rain, rivers, droughts and tap water. No metrics panel and no decision line, since no sized decision exists.",
+   "dashes": [
+    "Point 1 reads: the oceans hold almost all of Earth's water, and the sun heats oceans, lakes and land to move it between sea, air and ground (USGS Water Science School for the share; general knowledge for the sun)",
+    "Point 2 reads: evaporation, condensation, precipitation and collection repeat without end (general knowledge; [GAP: source])",
+    "Point 3 reads: the same loop fills rivers, aquifers and reservoirs and decides where rain falls (general knowledge; [GAP: source])"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "1.1",
+   "section": "Water sits in many places, and the sun keeps it moving between them",
+   "section_no": "1",
+   "section_icon": "sun",
+   "title": "Oceans hold about 96.5% of Earth's water, and the sun is what moves it on",
+   "archetype": "issue_tree",
+   "visual": "driver tree",
+   "intent": "structure",
+   "evidence": [
+    "F1"
+   ],
+   "source": "USGS Water Science School, 'Where is Earth's water?' (after Gleick, 1996)",
+   "subtitle": "Share of all water on Earth by store, %",
+   "chart": {
+    "kind": "bar",
+    "categories": [
+     "Oceans",
+     "Ice and snow",
+     "Groundwater",
+     "Lakes, rivers, soil, air and other"
+    ],
+    "series": [
+     {
+      "name": "Share of Earth's water",
+      "values": [
+       96.5,
+       1.7,
+       1.7,
+       0.1
+      ]
+     }
+    ],
+    "unit": "%",
+    "decimals": 1,
+    "highlight_categories": [
+     "Oceans"
+    ],
+    "descriptors": [
+     "Main source of evaporation",
+     "Held for long periods, released as melt",
+     "Seeps slowly to springs and rivers",
+     "The water people meet day to day"
+    ],
+    "callout": {
+     "text": "Nearly all water starts its journey at sea",
+     "category": "Oceans"
+    }
+   },
+   "takeaway": {
+    "text": "Almost all water sits in the sea, so the loop begins where the sun meets the ocean surface"
+   },
+   "bullets": [
+    {
+     "text": "Ice and snow lock water away for long periods, then release it as meltwater that feeds rivers and the ground below."
+    },
+    {
+     "text": "Groundwater moves slowly through soil and rock, topping up springs, wells and rivers long after the rain has fallen."
+    },
+    {
+     "text": "The smallest stores, lakes, rivers, soil and air, hold the water people see and use, yet they refill constantly from the loop."
+    }
+   ],
+   "needs": "Bar chart of USGS shares, plus takeaway and 3 bullets that do not repeat the 96.5% in the title. Sun as the engine is stated in the title and takeaway. Source line shown under the chart.",
+   "dashes": [
+    "Oceans about 96.5%, ice and snow about 1.7%, groundwater about 1.7%, all other stores about 0.1% (USGS Water Science School; rounded, groundwater includes saline)",
+    "Ice and snow release water as melt (general knowledge; [GAP: source])",
+    "Groundwater feeds springs and rivers slowly (general knowledge; [GAP: source])"
+   ],
+   "_viz": {
+    "intent": "structure",
+    "intent_from": "storyline",
+    "form": "issue_tree",
+    "pattern": "diagram:tree",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "driver tree",
+    "confidence": 0.7,
+    "why": [
+     "structure fits driver tree (0.80)"
+    ],
+    "alternatives": [
+     {
+      "form": "icon_rows",
+      "kind": null,
+      "annotations": [],
+      "label": "Rows of issues with evidence",
+      "visual": "icon_rows",
+      "pattern": "rows:icons",
+      "arch": "challenge_matrix",
+      "why": "structure fits rows of issues with evidence (0.40)"
+     },
+     {
+      "form": "layout:hub_spoke",
+      "kind": null,
+      "annotations": [],
+      "label": "Hub and spokes",
+      "visual": "layout:hub_spoke",
+      "pattern": "layout:hub_spoke",
+      "arch": "layout",
+      "why": "structure fits built-in layout (hub spoke) (0.50)"
+     }
+    ]
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "Four steps form a closed loop that never stops",
+   "section_no": "2",
+   "section_icon": "loop",
+   "title": "Four steps carry water from sea to sky to land and back, with no start or end",
+   "archetype": "grid",
+   "visual": "process steps",
+   "intent": "process",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A process of four steps, each with an icon and a short plain description: evaporation (sun heats water into vapour), condensation (vapour cools into cloud droplets), precipitation (rain, snow or hail falls), collection (runoff and seepage return water to oceans, rivers and ground). The arrow from collection back to evaporation is drawn. A so-what line says the loop recycles the same water.",
+   "dashes": [
+    "Evaporation: the sun turns surface water into vapour, and plants add vapour through transpiration (general knowledge; [GAP: source])",
+    "Condensation: rising vapour cools and forms cloud droplets (general knowledge; [GAP: source])",
+    "Precipitation and collection: water falls, then runs off or soaks in and heads back to the sea, which restarts the loop (general knowledge; [GAP: source])"
+   ],
+   "_viz": {
+    "intent": "process",
+    "intent_from": "storyline",
+    "form": "process",
+    "pattern": "process:steps",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "process steps",
+    "confidence": 0.7,
+    "why": [
+     "process fits process steps (0.90) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "roadmap",
+      "kind": null,
+      "annotations": [],
+      "label": "Roadmap",
+      "visual": "roadmap",
+      "pattern": "timeline:roadmap",
+      "arch": "grid",
+      "why": "process fits roadmap (0.35) (the storyline's own choice)"
+     },
+     {
+      "form": "layout:process_flow",
+      "kind": null,
+      "annotations": [],
+      "label": "Process flow",
+      "visual": "layout:process_flow",
+      "pattern": "layout:process_flow",
+      "arch": "layout",
+      "why": "process fits built-in layout (process flow) (0.70)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "process"
+    ]
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "The loop explains rain, rivers, droughts and the water we drink",
+   "section_no": "3",
+   "section_icon": "people",
+   "title": "The loop decides where rain falls, how full rivers run and how much water we can draw",
+   "archetype": "challenge_matrix",
+   "visual": "rows of issues with evidence",
+   "intent": "problem_list",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "4 rows, each an everyday consequence for the reader, with columns 'What happens in the loop' and 'What you notice'. Rows: rain and weather, rivers and floods, droughts, tap water and reservoirs. Each cell has a lead plus 2-3 plain-language bullets with no invented figures. The page reports what follows from the loop and recommends nothing.",
+   "dashes": [
+    "Rain and weather: where moist air cools and rises, precipitation follows (general knowledge; [GAP: source])",
+    "Floods and droughts: too much or too little precipitation reaching rivers and ground over a season (general knowledge; [GAP: source])",
+    "Tap water: reservoirs and aquifers are refilled by the same loop, so supply depends on rain and melt arriving (general knowledge; [GAP: source])"
+   ],
+   "_viz": {
+    "intent": "problem_list",
+    "intent_from": "storyline",
+    "form": "icon_rows",
+    "pattern": "rows:icons",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "rows of issues with evidence",
+    "confidence": 0.7,
+    "why": [
+     "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "problem_list fits table with one row in focus (0.35)"
+     },
+     {
+      "form": "twocol",
+      "kind": null,
+      "annotations": [],
+      "label": "Two columns of words",
+      "visual": "twocol",
+      "pattern": "text:two-column",
+      "arch": "comparison",
+      "why": "problem_list fits two columns of words (0.35)"
+     }
+    ]
+   }
+  }
+ ]
+}

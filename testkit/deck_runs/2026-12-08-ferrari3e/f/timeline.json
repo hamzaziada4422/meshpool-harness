@@ -1,0 +1,37 @@
+{
+ "total_s": 581.71,
+ "budget_s": 900.0,
+ "cut": [],
+ "timeouts": [],
+ "fallbacks": [
+  {
+   "what": "research dossier",
+   "why": "research off for offline (stub) clients",
+   "at": 0.0
+  }
+ ],
+ "steps": [
+  {
+   "stage": "planning the storyline",
+   "kind": "planning the storyline",
+   "at": 0.05,
+   "secs": 418.16
+  },
+  {
+   "stage": "writing the deck as code",
+   "kind": "writing the deck as code",
+   "at": 418.21,
+   "secs": 163.49
+  }
+ ],
+ "by_kind": {
+  "planning the storyline": {
+   "count": 1,
+   "secs": 418.16
+  },
+  "writing the deck as code": {
+   "count": 1,
+   "secs": 163.49
+  }
+ }
+}

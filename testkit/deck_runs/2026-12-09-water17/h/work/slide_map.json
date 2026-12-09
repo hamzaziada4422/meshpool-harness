@@ -1,0 +1,724 @@
+[
+ {
+  "slide": 1,
+  "title": "Water is never lost, but surface and other freshwater is onl",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "Water is never lost, but surface and other freshwater is onl"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "How the water cycle works, why usable water is scarce and wh"
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": "Explainer for a general audience"
+   }
+  ]
+ },
+ {
+  "slide": 2,
+  "title": "No water is lost, but only 0.03% of it is surface and other ",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "No water is lost, but only 0.03% of it is surface and other "
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: NOAA, The water cycle; USGS, Where is Earth's Water?"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "2"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "3 loops"
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": "Water moves in three linked loops\nAir, land surface and unde"
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "0.03%"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": "Surface and other freshwater is the slice of all water\nOcean"
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": "More, but fewer"
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": "Warming makes rain less usable, not just wetter\nRain rises o"
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "4 billion"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "People act on every loop\nWe redirect, dam, drain, use and po"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": "So what: the loop conserves water, but the slice on the land"
+   }
+  ]
+ },
+ {
+  "slide": 3,
+  "title": "Rain is only one step of three linked loops, so warming and ",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Rain is only one step of three linked loops, so warming and "
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: USGS, The Water Cycle (PNG); NOAA, The water cycle"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "3"
+   },
+   {
+    "id": 5,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": "1  Air and surface\nEvaporation, evapotranspiration, precipit"
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": "2  Land surface\nSnowmelt, runoff, streamflow"
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": "3  Underground\nInfiltration, recharge, springs, discharge to"
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "Water cycle"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "Where change enters each loop"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": "Warming enters the air loop: warmer air evaporates more and "
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": "Dams, redirected rivers and drained wetlands change the land"
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 21,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 23,
+    "kind": "text",
+    "text": "Fertilizer and pesticides wash through infiltration into gro"
+   },
+   {
+    "id": 24,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 25,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 26,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 27,
+    "kind": "text",
+    "text": "The textbook circle of evaporation, condensation and precipi"
+   },
+   {
+    "id": 28,
+    "kind": "text",
+    "text": "So what: any later change in climate or use lands on one of "
+   }
+  ]
+ },
+ {
+  "slide": 4,
+  "title": "Oceans hold 96.5% of water; surface and other freshwater is ",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Oceans hold 96.5% of water; surface and other freshwater is "
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: NOAA, The water cycle; USGS, Where is Earth's Water?"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "4"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "96.5%"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": "oceans, share of all water\nNOAA"
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "0.9%"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "other saline water, share of all water\nNOAA"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": "97.2%"
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "oceans and inland seas, share of all water\nUSGS, a different"
+   },
+   {
+    "id": 17,
+    "kind": "table",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": "Groundwater at 0.75% of all water is about 25x the 0.03% sli"
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": "So what: remember 0.03%: the surface slice is tiny against 9"
+   }
+  ]
+ },
+ {
+  "slide": 5,
+  "title": "Warming makes rain less usable rather than scarcer: more in ",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Warming makes rain less usable rather than scarcer: more in "
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: NOAA, The water cycle; UCAR Center for Science Educa"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "5"
+   },
+   {
+    "id": 5,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 8,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": "1  Warmer air\nMore evaporation worldwide"
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": "2  More vapor held\nAir holds more before it condenses"
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "3  Rain, on average, rises\nFewer, heavier falls"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "4  Longer dry gaps\nDrought-prone places expected to dry furt"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": "Faster cycle"
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "1.55 \u00b0C"
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": "2024 above 1850-1900, \u00b10.13; likely the first year above 1.5"
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": "Objection: the cycle is closed\nWater is conserved. What chan"
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": "Limit of the evidence\nOne year is not a trend, and the sourc"
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": "So what: more total rain does not mean more water where and "
+   }
+  ]
+ },
+ {
+  "slide": 6,
+  "title": "People act on every loop, and the pressure falls on surface ",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "People act on every loop, and the pressure falls on surface "
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: USGS, The Water Cycle (PNG); USGS, Where is Earth's "
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "6"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "0.03%"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": "surface and other freshwater, share of all water\nNOAA, USGS;"
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "0.0067%"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "rivers and lakes, a subset of that slice\nUSGS, 1/150th of 1%"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": "4 billion"
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "people face severe water scarcity\nHoekstra 2016, a separate "
+   },
+   {
+    "id": 17,
+    "kind": "table",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": "The sources do not size what each action removes or pollutes"
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": "So what: climate is beyond a reader's reach, but how surface"
+   }
+  ]
+ },
+ {
+  "slide": 7,
+  "title": "Water is conserved but the usable slice is tiny, so track wh",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Water is conserved but the usable slice is tiny, so track wh"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: USGS, Water Availability and Use; NOAA, The water cy"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "7"
+   },
+   {
+    "id": 5,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 8,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": "1  Check use\nUSGS water use data"
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": "2  Check flows\nNOAA rain and stream gages"
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "3  Check warming\nNASA GISS maps, monthly"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "4  Act on use\nHomes, farms, industry, runoff"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": "Follow and act"
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "0.03%"
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": "of all water is surface and other freshwater\nNOAA, USGS"
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": "4 billion"
+   },
+   {
+    "id": 21,
+    "kind": "text",
+    "text": "face severe scarcity\nHoekstra 2016"
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": "What to do and watch"
+   },
+   {
+    "id": 23,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 24,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 25,
+    "kind": "text",
+    "text": "Readers: check who uses water in your area; USGS covers the "
+   },
+   {
+    "id": 26,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 27,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 28,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 29,
+    "kind": "text",
+    "text": "Readers: follow rain and stream gage data from NOAA for timi"
+   },
+   {
+    "id": 30,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 31,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 32,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 33,
+    "kind": "text",
+    "text": "Readers: watch the monthly NASA GISS temperature maps for th"
+   },
+   {
+    "id": 34,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 35,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 36,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 37,
+    "kind": "text",
+    "text": "Communities: cut fertilizer and pesticide runoff, since it r"
+   },
+   {
+    "id": 38,
+    "kind": "text",
+    "text": "So what: follow use, flows and temperature in public data, a"
+   }
+  ]
+ }
+]

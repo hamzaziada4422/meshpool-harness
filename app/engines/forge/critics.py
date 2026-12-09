@@ -191,6 +191,7 @@ def storyboard_material(story: dict, facts: list[dict], brief: str, n_slides: in
                      + (f" | visual: {x['visual']}" if x.get("visual") else "") + f" | \"{x.get('title') or ''}\"")
         if x.get("needs"):
             lines.append(f"   must show: {x['needs']}")
+        lines += [f"   - {d}" for d in x.get("dashes") or [] if str(d).strip()]    # the dot-dash: dashes under each title
         if ev:
             lines += [f"   {e}: {by_id[e]['text'][:220]}" if e in by_id else f"   {e}: (not in the facts)" for e in ev]
         elif x.get("archetype") not in ("cover", "agenda", "section_divider"):
@@ -205,7 +206,7 @@ def storyboard_material(story: dict, facts: list[dict], brief: str, n_slides: in
             + (" (the engine adds an agenda slide after the executive summary, built from the sections)" if agenda else "")
             + ". A slide you add must replace one you cut or merge.\n\n"
             f"Governing thought: {story.get('governing_thought') or '(none stated)'}\n\n"
-            f"Storyboard ({len(slides)} slides):\n" + "\n".join(lines)
+            f"Storyboard ({len(slides)} slides; a dot-dash: each title is a dot, the '-' lines under it are its dashes):\n" + "\n".join(lines)
             + (f"\n\nFacts in hand that no slide uses yet:\n{spare_txt}" if spare_txt else ""))
 
 
@@ -537,14 +538,22 @@ def gate_instruction(slide: dict, problems: list[dict], prev_title: str | None =
     return msg
 
 
+# layout and density findings: shown as suggestions, they never mark a slide not ready (restrictions audit, 9 Dec 2026).
+# Only an unfilled placeholder (and the content blockers below) still does.
+STYLE_CODES = ("dead_space", "thin_evidence", "words_only", "unframed")
+
+
 def gate_report(records: list[dict], slides: list[dict] | None = None) -> dict:
     """The build's quality field, from whitespace.quality() records."""
     out = []
     for r in records:
         s = slides[r["n"] - 1] if slides and r["n"] - 1 < len(slides) else {}
-        out.append({"n": r["n"], "ok": bool(r.get("ok")), "title": str(s.get("title") or "")[:120],
-                    "problems": [gate_plain(p) for p in r.get("problems") or []],
-                    "codes": [p.get("code") for p in r.get("problems") or []]})
+        probs = r.get("problems") or []
+        hard = [p for p in probs if p.get("code") not in STYLE_CODES]
+        out.append({"n": r["n"], "ok": bool(r.get("ok")) or not hard, "title": str(s.get("title") or "")[:120],
+                    "problems": [gate_plain(p) for p in hard],
+                    "suggestions": [gate_plain(p) for p in probs if p.get("code") in STYLE_CODES],
+                    "codes": [p.get("code") for p in hard]})
     bad = [o for o in out if not o["ok"]]
     summary = ("Every slide meets the quality bar." if not bad else
                f"{len(bad)} slide{'s' if len(bad) != 1 else ''} below the quality bar: " + "; ".join(
@@ -573,6 +582,10 @@ def is_blank(msg) -> bool:
     return bool(_BLANK.match(str(msg)))
 
 
+# judgement checks: said in the slide's notes and sent back to the writer, but they never mark a deck not ready
+SOFT_CONTENT = ("[restated]", "[read]", "[synthesis]")
+
+
 def gate_add_content(quality: dict, left: dict) -> dict:
     """quality (gate_report) with the slides that still carry a content blocker marked not ok and the summary redone."""
     q = {**quality, "slides": [dict(x) for x in quality.get("slides") or []]}
@@ -581,6 +594,8 @@ def gate_add_content(quality: dict, left: dict) -> dict:
         why = ["the slide is empty under its title"] if any(is_blank(m) for m in msgs) else []
         for m in msgs:
             for tag, words in CONTENT_BLOCKERS.items():
+                if tag in SOFT_CONTENT:
+                    continue
                 if str(m).startswith(tag) and words not in why:
                     why.append(words)
         if not why:

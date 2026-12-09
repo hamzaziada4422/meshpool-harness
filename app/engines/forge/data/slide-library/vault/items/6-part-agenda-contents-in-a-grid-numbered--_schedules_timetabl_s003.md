@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[agenda]]
 
-Similar: [[5-part-agenda-contents-stacked-numbered--_schedules_timetabl_s006]], [[6-part-process-steps-stacked-numbered--xt_boxes_text_boxes_s006]], [[5-part-agenda-contents-stacked-numbered--_schedules_timetabl_s001]]
+Similar: [[5-part-agenda-contents-stacked-numbered--_schedules_timetabl_s006]], [[6-part-process-steps-stacked-numbered--xt_boxes_text_boxes_s006]], [[4-part-process-steps-stacked-numbered--ing_shapes_diagrams_s097]]
 
 Category: [[agenda_toc]]
 

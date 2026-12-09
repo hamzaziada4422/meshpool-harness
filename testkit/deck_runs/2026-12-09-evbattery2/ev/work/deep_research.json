@@ -1,0 +1,430 @@
+{
+ "questions": [
+  {
+   "question": "IEA Global EV Outlook 2026: global electric car sales, million units, 2025",
+   "why": "Demand anchor and growth trend for the opening context page",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F78",
+    "F79"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Electric_car_use_by_country"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "IEA Global EV Outlook 2026: global EV battery demand, GWh, 2025",
+   "why": "Sizes the battery market and shows growth over time",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "USGS Mineral Commodity Summaries 2026: global lithium mine production, tonnes lithium content, 2025",
+   "why": "Raw materials page: lithium supply size",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "USGS Mineral Commodity Summaries 2026: Australia share of global lithium mine production, percent, 2025",
+   "why": "Raw materials country split for lithium mining",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "USGS Mineral Commodity Summaries 2026: Democratic Republic of Congo share of global cobalt mine production, percent, 2025",
+   "why": "Cobalt concentration risk with a number",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "USGS Mineral Commodity Summaries 2026: Indonesia share of global nickel mine production, percent, 2025",
+   "why": "Nickel country split and Indonesia rise",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "USGS Mineral Commodity Summaries 2026: China share of global natural and synthetic graphite production, percent, 2025",
+   "why": "Graphite anode dependency risk",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "IEA Global Critical Minerals Outlook 2026: China share of global refined lithium production, percent, 2025",
+   "why": "Midstream refining concentration, raw materials page",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "IEA Global Critical Minerals Outlook 2026: China share of global refined cobalt production, percent, 2025",
+   "why": "Refining concentration split by mineral",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Trading Economics or Fastmarkets: lithium carbonate price, USD per tonne, December 2026",
+   "why": "Current price versus the 2022 peak and cost sensitivity",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F80",
+    "F81",
+    "F82"
+   ],
+   "sources": [
+    "https://pubs.usgs.gov/periodicals/mcs2025/mcs2025-lithium.pdf",
+    "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "BloombergNEF battery price survey 2025: volume-weighted average lithium-ion pack price, USD per kWh",
+   "why": "Cost trend over time for pack and cell economics",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F83",
+    "F84",
+    "F85",
+    "F86"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Plug-in_hybrid"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "BloombergNEF battery price survey 2025: average LFP cell price, USD per kWh, China",
+   "why": "LFP versus NMC cost benchmark",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F87",
+    "F88"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Lithium_iron_phosphate_battery"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "IEA Global EV Outlook 2026: China share of global battery cell manufacturing capacity, percent, 2025",
+   "why": "Cell manufacturing country split",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "IEA Global EV Outlook 2026: Europe battery cell manufacturing capacity, GWh, 2025",
+   "why": "Country comparison, Europe versus China and US",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "IEA Global EV Outlook 2026: United States battery cell manufacturing capacity, GWh, 2025",
+   "why": "Country comparison for the US",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "SNE Research: BYD global EV battery installations, GWh, January-December 2025",
+   "why": "Company ranking, second largest producer",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F89",
+    "F90",
+    "F91",
+    "F92"
+   ],
+   "sources": [
+    "https://cnevpost.com/2026/02/04/global-ev-battery-market-share-2025/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "SNE Research: CATL global EV battery market share, percent, 2025",
+   "why": "Company concentration, market share ranking",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F93",
+    "F94",
+    "F95",
+    "F96",
+    "F97"
+   ],
+   "sources": [
+    "https://cnevpost.com/2026/02/04/global-ev-battery-market-share-2025/",
+    "https://cnevpost.com/2025/10/13/global-ev-battery-market-share-jan-aug-2025/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "SNE Research: LG Energy Solution global EV battery market share, percent, 2025",
+   "why": "Non-Chinese leader share benchmark",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F98",
+    "F99",
+    "F100",
+    "F101",
+    "F102"
+   ],
+   "sources": [
+    "https://cnevpost.com/2026/02/04/global-ev-battery-market-share-2025/",
+    "https://cnevpost.com/2025/10/13/global-ev-battery-market-share-jan-aug-2025/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "SNE Research: Panasonic global EV battery installations, GWh, 2025",
+   "why": "Japanese and US-linked supplier comparison",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "SNE Research: combined global market share of top 10 EV battery makers, percent, 2025",
+   "why": "Company concentration number",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "IEA Global EV Outlook 2026: LFP share of global EV battery demand by chemistry, percent, 2025",
+   "why": "Chemistry mix trend affecting materials and supply chain",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Argonne GREET or BloombergNEF: battery pack assembly share of total pack cost, percent, 2025",
+   "why": "Pack assembly stage economics",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "China Ministry of Commerce: export control announcement on battery cathode and graphite anode technologies, effective date, 2025",
+   "why": "Policy risk precedent with a date",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "China MOFCOM October 2025 export controls on lithium batteries and graphite anode materials: threshold energy density, Wh per kg",
+   "why": "Specific export-control risk detail",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "US Treasury final FEOC rules: Prohibited Foreign Entity material assistance cost ratio threshold for 2026, percent",
+   "why": "US policy risk with a number",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "US One Big Beautiful Bill Act 30D clean vehicle credit termination date, September 30, 2025",
+   "why": "Policy change affecting US demand and cell investments",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F103",
+    "F104"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Plug-in_hybrid"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "European Commission Critical Raw Materials Act: 2030 maximum share of annual consumption from a single third country, percent",
+   "why": "Policy response benchmark for the risk page",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "IEA Global Critical Minerals Outlook 2026: projected lithium supply-demand gap, kilotonnes, 2030",
+   "why": "Forward supply risk quantified",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Benchmark Mineral Intelligence: global average lithium-ion battery cell price fall, percent, 2023 versus 2025",
+   "why": "Margin pressure and overcapacity risk",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "IEA Global EV Outlook 2026: global battery manufacturing utilisation rate, percent, 2025",
+   "why": "Overcapacity risk; ties to 4.8TWh capacity versus 2.2TWh output",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "(harvest) every figure stated on the primary pages read",
+   "why": "extraction",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F105",
+    "F106",
+    "F107",
+    "F108",
+    "F109",
+    "F110",
+    "F111",
+    "F112",
+    "F113",
+    "F114",
+    "F115",
+    "F116",
+    "F117",
+    "F118",
+    "F119",
+    "F120",
+    "F121",
+    "F122",
+    "F123",
+    "F124",
+    "F125",
+    "F126",
+    "F127",
+    "F128",
+    "F129",
+    "F130",
+    "F131",
+    "F132",
+    "F133",
+    "F134",
+    "F135",
+    "F136",
+    "F137",
+    "F138",
+    "F139",
+    "F140",
+    "F141",
+    "F142",
+    "F143",
+    "F144",
+    "F145",
+    "F146",
+    "F147",
+    "F148",
+    "F149",
+    "F150",
+    "F151",
+    "F152",
+    "F153",
+    "F154",
+    "F155",
+    "F156",
+    "F157",
+    "F158",
+    "F159",
+    "F160",
+    "F161",
+    "F162",
+    "F163",
+    "F164",
+    "F165",
+    "F166",
+    "F167",
+    "F168",
+    "F169",
+    "F170",
+    "F171",
+    "F172",
+    "F173",
+    "F174",
+    "F175",
+    "F176",
+    "F177",
+    "F178",
+    "F179",
+    "F180",
+    "F181",
+    "F182",
+    "F183",
+    "F184",
+    "F185",
+    "F186",
+    "F187",
+    "F188",
+    "F189",
+    "F190",
+    "F191",
+    "F192",
+    "F193",
+    "F194"
+   ],
+   "sources": [],
+   "status": "found"
+  }
+ ],
+ "new_facts": 107,
+ "dropped_secondary": 10
+}

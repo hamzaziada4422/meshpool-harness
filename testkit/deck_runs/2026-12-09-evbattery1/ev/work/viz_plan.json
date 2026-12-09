@@ -1,0 +1,235 @@
+[
+ {
+  "node": "0",
+  "title": "EV battery supply chain: China holds about 80% of cells, and policy now sets raw-material supply",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "cover",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "cover",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "title": "The battery chain is concentrated downstream and steered by policy, so exposure sits in processing, not mining",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "summary",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "executive_summary",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "1.1",
+  "title": "China's share rises from 10% of lithium extraction to 56% of production and about 80% of cells",
+  "intent": "deviation",
+  "intent_from": "storyline",
+  "form": "chart_full",
+  "pattern": "chart:full-width",
+  "kind": "bar",
+  "annotations": [
+   "highlight",
+   "deltas"
+  ],
+  "layout": null,
+  "label": "one big chart across the page",
+  "confidence": 0.4,
+  "why": [
+   "deviation fits a bar (0.60), shown as one big chart across the page",
+   "hero page opens the section"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar",
+    "pattern": "chart:2/3+panel",
+    "arch": "bar_takeaway",
+    "why": "deviation fits a bar (0.60), shown as chart with its takeaway beside it"
+   },
+   {
+    "form": "chart_panel",
+    "kind": "column",
+    "annotations": [
+     "deltas",
+     "highlight"
+    ],
+    "label": "Column chart with a difference arrow",
+    "visual": "chart_panel/column",
+    "pattern": "chart:2/3+panel",
+    "arch": "column_trend",
+    "why": "deviation fits a column (0.45), shown as chart with its takeaway beside it"
+   }
+  ]
+ },
+ {
+  "node": "2.1",
+  "title": "Quotas and export bans, not mine restarts, are becoming the larger driver of lithium, cobalt and nickel supply",
+  "intent": "problem_list",
+  "intent_from": "storyline",
+  "form": "icon_rows",
+  "pattern": "rows:icons",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "rows of issues with evidence",
+  "confidence": 0.7,
+  "why": [
+   "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "problem_list fits table with one row in focus (0.35)"
+   },
+   {
+    "form": "twocol",
+    "kind": null,
+    "annotations": [],
+    "label": "Two columns of words",
+    "visual": "twocol",
+    "pattern": "text:two-column",
+    "arch": "comparison",
+    "why": "problem_list fits two columns of words (0.35)"
+   }
+  ]
+ },
+ {
+  "node": "2.2",
+  "title": "Traceability rules from 2026 make where minerals are mined and processed a question of market access and tax credit",
+  "intent": "process",
+  "intent_from": "storyline",
+  "form": "process",
+  "pattern": "process:steps",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "process steps",
+  "confidence": 0.7,
+  "why": [
+   "process fits process steps (0.90) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "roadmap",
+    "kind": null,
+    "annotations": [],
+    "label": "Roadmap",
+    "visual": "roadmap",
+    "pattern": "timeline:roadmap",
+    "arch": "grid",
+    "why": "process fits roadmap (0.35) (the storyline's own choice)"
+   },
+   {
+    "form": "layout:process_flow",
+    "kind": null,
+    "annotations": [],
+    "label": "Process flow",
+    "visual": "layout:process_flow",
+    "pattern": "layout:process_flow",
+    "arch": "layout",
+    "why": "process fits built-in layout (process flow) (0.70)"
+   }
+  ]
+ },
+ {
+  "node": "3.1",
+  "title": "LFP supports 989 million EVs on constrained minerals, 2.5 times NCA, but new chemistries will not scale before 2027",
+  "intent": "ranking",
+  "intent_from": "storyline",
+  "form": "chart_panel",
+  "pattern": "chart:2/3+panel",
+  "kind": "bar",
+  "annotations": [
+   "highlight",
+   "deltas"
+  ],
+  "layout": null,
+  "label": "chart with its takeaway beside it",
+  "confidence": 0.7,
+  "why": [
+   "ranking fits a bar (0.95), shown as chart with its takeaway beside it"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+   },
+   {
+    "form": "chart_full",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart across the full page",
+    "visual": "chart_full/bar",
+    "pattern": "chart:full-width",
+    "arch": "grid",
+    "why": "ranking fits a bar (0.95), shown as one big chart across the page"
+   }
+  ]
+ },
+ {
+  "node": "4.1",
+  "title": "Five exposures matter to a buyer: processing stage, policy shocks, traceability, chemistry and cell-supplier concentration",
+  "intent": "risk",
+  "intent_from": "storyline",
+  "form": "table_panel",
+  "pattern": "table:panel",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "table with one row in focus",
+  "confidence": 0.7,
+  "why": [
+   "risk fits table with one row in focus (0.30)"
+  ],
+  "alternatives": [
+   {
+    "form": "icon_rows",
+    "kind": null,
+    "annotations": [],
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows",
+    "pattern": "rows:icons",
+    "arch": "challenge_matrix",
+    "why": "risk fits rows of issues with evidence (0.30) (the storyline's own choice)"
+   }
+  ]
+ }
+]

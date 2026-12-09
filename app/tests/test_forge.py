@@ -324,6 +324,8 @@ _THIN_CHART = dict(_SHORT_CHART, bullets=["Price rose in every region"], takeawa
 
 @pytest.mark.skipif(not HAS_LO, reason="LibreOffice needed to render")
 def test_p20_flags_dead_space_and_renderer_fills_short_slides(tmp_path):
+    from engines.forge import render as _R0
+    _R0.set_density("balanced")                # these measure the balanced type scale (the default is now read)
     from pptx import Presentation
     from pptx.util import Inches, Pt
     from engines.forge.render import render
@@ -389,6 +391,8 @@ def test_fill_checks_send_thin_slides_back():
 
 
 def test_bookends_detected_and_enforced(tmp_path):
+    from engines.forge import render as _R0
+    _R0.set_density("balanced")                # these measure the balanced type scale (the default is now read)
     from engines.forge.build import _enforce_bookends, bookends
     from engines.forge.render import render
     assert bookends("Make a 10-slide deck on transport") == {"opening": False, "closing": False}
@@ -604,7 +608,9 @@ def test_storyboard_variety_is_sent_back_like_a_partner_would():
             {"archetype": "benchmark", "visual": "benchmark bars"}, {"archetype": "grid", "visual": "options vs criteria"},
             {"archetype": "challenge_matrix", "visual": "icon rows"}, {"archetype": "grid", "visual": "roadmap"},
             {"archetype": "closing", "visual": "next steps"}]
-    assert story_variety(good, "Should we open 40 stores?") == []
+    assert "fewer than 2 dashes" in " | ".join(story_variety(good, "Should we open 40 stores?"))   # the dot-dash
+    dashed = [dict(x, dashes=["a proof (F1)", "another proof (F2)"]) for x in good]
+    assert story_variety(dashed, "Should we open 40 stores?") == []
 
 
 def test_executive_summary_and_band_composition(tmp_path, monkeypatch):

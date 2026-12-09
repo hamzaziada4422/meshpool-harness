@@ -169,6 +169,7 @@ def new_job(engine: str, request: str, paths: list[str], root: Path, scope: str 
                      "build_no": len(recent) + 1, "scope": scope, "request": request, "paths": _inputs(paths),
                      "event": threading.Event(), "inputs": {Path(x).name for x in paths or []},
                      "env_extra": dict(env_extra or {})}
+        _write_record(jid)
         return jid
 
 
@@ -200,6 +201,68 @@ def _prune(now: float) -> None:
             while len(_DELIVERED) > _DELIVERED_SCOPES:
                 _DELIVERED.pop(next(iter(_DELIVERED)))
         del JOBS[i]
+
+
+# A job's record on disk (job.json in its folder). The in-memory table dies with the office server: Edita, 0.0.29, the
+# server restarted after 11 minutes, the deck job vanished ("No job with id"), and the user's "continue" built the
+# whole deck again with nothing to say the first one was lost. The record lets a new server say what happened to a
+# job (finished, still building under another process, or lost) and not start the same build twice.
+def _write_record(jid: str) -> None:
+    j = JOBS.get(jid)
+    if not j:
+        return
+    try:
+        rec = {"id": jid, "engine": j["engine"], "scope": j.get("scope", ""), "request": j.get("request", ""),
+               "paths": [str(x[0]) if isinstance(x, (list, tuple)) else str(x) for x in j.get("paths") or []],
+               "started": j["started"], "done": j.get("done") or 0, "server_pid": os.getpid(),
+               "delivered": [str(x) for x in _made(j)] if j.get("done") else []}
+        (Path(j["out"]) / "job.json").write_text(json.dumps(rec), encoding="utf-8")
+    except Exception as _e:  # noqa: BLE001 - the record is a courtesy
+        swallowed(_e, "agent.office_jobs.write_record")
+
+
+def _pid_alive(pid: int) -> bool:
+    if not pid or pid == os.getpid():
+        return False
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def disk_job(scope: str, jid: str = "", engine: str = "", request: str = "", paths=None) -> tuple[str, dict]:
+    """(state, record) of a job this process does not hold, from job.json files: by id, or by the same request.
+    state: "finished" (its deliverable still exists), "running" (the process that started it is alive and it is
+    not done), "lost" (not done, and its server is gone), or "" (no such job)."""
+    try:
+        base = scratch_root(scope)
+        recs = []
+        for f in base.glob("*/job.json"):
+            try:
+                r = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            recs.append(r)
+    except OSError:
+        return "", {}
+    now = time.time()
+    want = [str(x[0]) if isinstance(x, (list, tuple)) else str(x) for x in paths or []]
+    for r in sorted(recs, key=lambda r: -float(r.get("started") or 0)):
+        if jid and r.get("id") != jid:
+            continue
+        if not jid and (r.get("engine") != engine or _norm(r.get("request", "")) != _norm(request)
+                        or r.get("paths") != want or now - float(r.get("started") or 0) > REBUILD_WINDOW_S):
+            continue
+        if r.get("id") in JOBS:
+            continue                                      # this process holds it: its own table answers
+        files = [x for x in r.get("delivered") or [] if Path(x).is_file()]
+        if r.get("done") and files:
+            return "finished", dict(r, delivered=files)
+        if not r.get("done") and _pid_alive(int(r.get("server_pid") or 0)):
+            return "running", r
+        return "lost", r
+    return "", {}
 
 
 def _inputs(paths) -> list:
@@ -317,6 +380,26 @@ def _home_for(j: dict, f: Path, root: Path) -> Path:
     return root
 
 
+def _generic_name(name: str) -> bool:
+    from meshpool_harness import outname
+    return outname.is_generic(name)
+
+
+def _described(j: dict, f: Path, home: Path) -> Path:
+    """The name a generic deliverable (deck.pptx) gets in the user's folder: the name this chat's earlier delivery of the
+    same kind already has (a rebuild replaces it), else one made from the request and the folder's own style, checked
+    for a clash (meshpool_harness/outname.py)."""
+    from meshpool_harness import outname
+    for p in sorted(_DELIVERED.get(j.get("scope", ""), ()), key=lambda x: Path(x).stat().st_mtime if Path(x).exists() else 0,
+                    reverse=True):
+        pp = Path(p)
+        if pp.suffix.lower() == f.suffix.lower() and pp.exists() and not outname.is_generic(pp.name) and pp.parent == home:
+            return pp
+    path, _note = outname.choose(home, f.name, f.suffix, str(j.get("request") or ""))
+    outname.remember(path)
+    return path
+
+
 def deliver(jid: str) -> list[Path]:
     """Copy a finished job's deliverables from its working folder (meshpool's own data) into the user's folder, under
     their own names, once. A name already taken by the user's file gets a free "name (2).ext"; a file this chat's
@@ -340,6 +423,8 @@ def deliver(jid: str) -> list[Path]:
                 shas[str(f.resolve())] = _sha_of(f)
                 continue
             dest = _home_for(j, f, root) / f.name
+            if _generic_name(f.name):                   # deck.pptx, model.xlsx: never what the user is shown
+                dest = _described(j, f, dest.parent)
             if dest.exists() and not _own_earlier(dest, j.get("scope", "")):
                 dest = _free(dest)
             try:
@@ -469,10 +554,47 @@ def refusal_text(jid: str, rel_to: Path | None = None) -> str:
             "checks remain. Build again only for a materially different request (new content, not a rewording).")
 
 
+MD_BRIEF_WAIT_S = 60.0          # the MD's brief may take this long; later, the build goes ahead without it
+
+
+def _with_md_brief(j: dict) -> None:
+    """The MD writes the maker's build brief first, by default, for a workbook: it is appended to the request the engine
+    process gets, not to the job's own request (which is what reuse and rebuild limits compare). Runs in the job's
+    thread, never blocks longer than MD_BRIEF_WAIT_S, and never fails the job. MH_MD_SUPERVISE=0 off."""
+    if j["engine"] != "sheets" or os.environ.get("MH_MD_SUPERVISE", "1") == "0" or os.environ.get("MH_NO_INTERNET") == "1" \
+            or os.environ.get("MH_OFFICE_FINISH_GATE", "1") == "0":
+        return
+    box: list = []
+
+    def work():
+        try:
+            if str(APP) not in sys.path:
+                sys.path.insert(0, str(APP))
+            from engines.review import maker_md
+            from engines.sheets import scanned as _SN
+            from meshpool_harness.core.models import reviewer_models
+            client = _SN._review_client()
+            if client is not None:
+                box.append(maker_md.plan(client, reviewer_models()[0], j["request"], "excel", project=j.get("root")))
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.office_jobs._with_md_brief")
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(MD_BRIEF_WAIT_S)
+    if box and "MD BUILD BRIEF" not in j["request"]:
+        from engines.review import maker_md
+        try:
+            i = j["cmd"].index("run") + 1
+            j["cmd"][i] = maker_md.with_brief(j["cmd"][i], box[0])
+        except (ValueError, IndexError):
+            pass
+
+
 def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dict | None = None) -> None:
     """Run a job's engine process to the end. Its output is read while it runs (a full pipe would block the engine
     until the timeout). should_stop() true: the process is killed and the job is marked stopped."""
     j = JOBS[jid]
+    _with_md_brief(j)
     timeout = float(timeout if timeout is not None else os.environ.get("OFFICE_JOB_TIMEOUT_S", "1800"))
     env = dict(os.environ, PYTHONPATH=str(APP), PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     env.pop("MH_EVENT_LOG", None)
@@ -547,6 +669,7 @@ def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dic
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "agent.office_jobs.run")
         j["done"] = time.time()
+        _write_record(jid)
         if j.get("event"):
             j["event"].set()
 
@@ -715,9 +838,19 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
     deliver(jid)
     made = _made(j)
     if not res:
-        return f"The {j['engine']} engine failed. {j.get('stderr', '')}", True
+        err = str(j.get("stderr", ""))
+        if re.search(r"no api key|meshpool_api_key|\.config", err, re.I):    # never hand the user a config-file path
+            return ("No model is connected, so this file was not built. Tell the user to sign in or add a key under "
+                    "Settings, Keys, then ask again. A DCF on a named company can still be built from its filings "
+                    "without a model: call dcf_from_scanned with the company.", True)
+        return f"The {j['engine']} engine failed. {err}", True
     notes = "\n".join((s.get("answer") or "") for s in res.get("steps") or []).strip()
     if not made and not res.get("ok"):
+        asked = [str(s.get("answer") or "").strip() for s in res.get("steps") or []
+                 if str(s.get("reason") or "") == "needs an answer" and str(s.get("answer") or "").strip()]
+        if asked:                                    # a recipe's one question (engines/sheets/pipeline.Ask): not a failure to retry
+            return (f"Nothing was built yet: the person has to answer one question first. Ask them this with ask_user, in "
+                    f"these words, and call the same tool again with their answer added to the request: {asked[0]}"), False
         # Priya: the engine stopped after one step (a slow model call) and saved nothing, and the report read "finished;
         # its quality checks did not all pass (review the file). Files:" with no file. The agent then checked a file
         # that did not exist, three times, and wrote it with a script. Say what happened and what to do.

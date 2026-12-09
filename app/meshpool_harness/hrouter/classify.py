@@ -288,7 +288,8 @@ def classify(text: str, files=None, workdir: str | None = None, kind: str = "cod
         return out
     local = os.environ.get("MH_CLASSIFY_LOCAL") == "1"
     sig = project_signals(workdir, route)
-    model = model or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+    from meshpool_harness import providers as _PV
+    model = model or os.environ.get("MH_MODEL") or _PV.DEFAULT_MODEL
     key = hashlib.sha1("\0".join([text or "", sig, model, "local" if local else ""]).encode()).hexdigest()
     with _LOCK:
         hit = _CACHE.pop(key, None)

@@ -308,6 +308,7 @@ def test_research_for_a_market_reads_no_filings(monkeypatch, tmp_path):
 
     class Corpus:
         failures: list = []
+        qcount = qbudget = 0
 
         def __init__(self, *a, **k):
             pass

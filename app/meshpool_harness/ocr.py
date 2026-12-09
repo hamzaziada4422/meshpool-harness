@@ -279,9 +279,7 @@ def pdf_page_images(path: str | Path, pages: list[int], dpi: int = 200):
     (works for any scan, any encoding), else the page's largest embedded image."""
     from meshpool_harness import pdfium_lock as PL
     try:
-        import pypdfium2 as pdfium
-        with PL.LOCK:                     # PDFium is not thread-safe: every call under the app-wide lock
-            doc = pdfium.PdfDocument(str(path))
+        doc = PL.checkout(path)           # the app's shared document of this file (opened under the app-wide lock)
     except Exception:  # noqa: BLE001
         doc = None
     if doc is not None:
@@ -302,8 +300,7 @@ def pdf_page_images(path: str | Path, pages: list[int], dpi: int = 200):
                 if img is not None:
                     yield (i, img)
         finally:
-            with PL.LOCK:
-                doc.close()
+            PL.checkin(doc)               # stays open in the shared cache until idle
         return
     from pypdf import PdfReader
     r = PdfReader(str(path))

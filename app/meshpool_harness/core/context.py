@@ -391,7 +391,8 @@ def window(model: str, base: str | None = None, key: str = "", probe_endpoint: b
 def describe(model: str | None = None, base: str | None = None, key: str = "", probe_endpoint=True) -> str:
     """"context 1,000k (from provider), working set 120k" for the status line, `meshpool check` and Settings.
     probe_endpoint="cache": only what the endpoint already said, with no network call (Settings opens on this, B12)."""
-    model = model or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+    from meshpool_harness.providers import DEFAULT_MODEL as _DM
+    model = model or os.environ.get("MH_MODEL") or _DM
     win, src = window_info(model, base, key, probe_endpoint)
     where = {"override": "your setting", "learned": "learned from the server", "provider": "from provider",
              "profile": "from the profile", "table": "from the model table", "default": "assumed"}[src]

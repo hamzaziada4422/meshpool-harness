@@ -1,0 +1,201 @@
+{
+ "questions": [
+  {
+   "question": "What were Pirelli & C. S.p.A.'s FY2025 net sales, adjusted EBIT, adjusted EBIT margin, net financial position (\u20acm) and the Q3 2026 / 9M 2026 equivalents, per its annual report and interim report?",
+   "why": "Target financial profile page: size, margin and leverage inherited by Ferrari; base for standalone valuation and pro-forma EPS.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are Pirelli's FY2025 sales and volume split (\u20acm and % of sales) between High Value (car rim \u226518 inches) and Standard, and its revenue share from Original Equipment vs Replacement and from motorsport, per its annual report?",
+   "why": "Strategic-case page: how much of Pirelli is the premium/Ferrari-relevant business versus commodity tyres, and how much is OE.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What share of Ferrari's 2025 vehicle shipments and of Pirelli's 2025 revenue does the other party represent (Pirelli's disclosed Ferrari/Top-10 customer concentration; Ferrari's 20-F supplier dependence and tyre cost per car)?",
+   "why": "Customer-question and 'own vs buy' page: shows how small the purchase is relative to each side and what in-house ownership could save.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the current shareholding of Pirelli (Marco Polo International Italy/Sinochem, Camfin, Brembo, Fondazione and free float, % of capital) and what do the Pirelli shareholders' agreement terms say on governance, lock-up, transfer rights, expiry date and board appointments?",
+   "why": "Path-to-control page: who can sell, how much is needed for control and which contractual blocks exist.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F48",
+    "F49"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What did the Italian government's golden power decisions (DPCM of 2023 and the April 2025 Pirelli board resolution) and the Sinochem governance dispute require regarding Sinochem's rights, and what do the Italian Prime Minister's decree and the 2025 Pirelli filings say on conditions for any new buye",
+   "why": "Approvals page: golden power exposure and likely conditions, timeline and precedent.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F50"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What are Italian takeover-law thresholds and terms under the TUF/Consob Issuers' Regulation (mandatory bid threshold %, price rule for mandatory bid, squeeze-out threshold %) and the typical Consob/golden power/EU merger review timetable in months, per primary legal texts and EC/AGCM decisions?",
+   "why": "Path-to-control and timing page: mandatory offer trigger, price floor and approval calendar.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are Ferrari's FY2025 reported revenue, EBITDA, EBIT, net profit, diluted EPS, industrial free cash flow, net industrial debt/cash (\u20acm), and 2026 guidance post-Q3 2026, per its 20-F and Q3 2026 release?",
+   "why": "Buyer capacity page: margin baseline, cash and debt headroom, and base for accretion/dilution.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are Ferrari's current market capitalisation, enterprise value and EV/EBITDA and P/E (NTM) versus Pirelli's, Michelin's, Continental's and Goodyear's EV/EBITDA and P/E, from company filings with dated prices?",
+   "why": "Multiple-effect page: blended multiple falls when a ~6x EBITDA tyre maker is added to a ~25x luxury multiple.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What were Pirelli's analyst or independent-expert valuation inputs\u2014its WACC, ERP, beta, net debt, minorities, pension deficit and share count\u2014and what is the Pirelli equity value at the \u20ac/share of 8 December 2026, per its 2025 impairment test and annual report?",
+   "why": "Standalone valuation page: DCF/multiples that reconcile to market cap and an EV bridge.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What were the offer price, premium to undisturbed price (1-day, 1-month VWAP), EV/EBITDA and form of consideration in precedent tyre and auto-parts control deals (ChemChina\u2013Pirelli 2015, Bridgestone\u2013Firestone 1988, Goodyear\u2013Dunlop 1999, Continental\u2013Veyance 2014, Sumitomo\u2013Dunlop, Yokohama\u2013Trelleborg ",
+   "why": "Precedent-transaction page: realistic control premium and multiple range for the walk-away price.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What was the median control premium (% to unaffected price) and EV/EBITDA paid in European listed industrial/auto-component takeovers above \u20ac5bn in 2019\u20132026, per a primary dataset or offer documents?",
+   "why": "Price ladder page: supports the premium range and walk-away price.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the F1 tyre supply contract between FIA/Formula One Management and Pirelli (term end year, number of teams supplied, annual fee or supply cost), and what are the FIA sporting regulations on the sole-supplier rule and tender process?",
+   "why": "Customer/F1 page: shows regulatory neutrality constraints and whether Ferrari ownership would be allowed or contestable.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F51",
+    "F52",
+    "F53"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Pirelli",
+    "https://en.wikipedia.org/wiki/Formula_One_tyres"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Which car makers does Pirelli supply on OE homologations (number of OE approvals/'N' marks; share of 2025 OE sales from Ferrari, Lamborghini, Porsche, McLaren, Mercedes-AMG, BMW etc.), per its annual report, and what do the supply contracts' change-of-control clauses disclose?",
+   "why": "Customer-risk page: revenue at risk if rivals dual-source after Ferrari ownership.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the estimated 2025 tyre market share and revenue (\u20acbn) of Pirelli, Michelin, Bridgestone, Goodyear, Continental in car tyres of \u226518 inches globally, per Pirelli, Michelin and industry or EU agency studies?",
+   "why": "Market-structure page: Pirelli's position in premium tyres and substitute supplier options.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What synergies were targeted and delivered in comparable tyre/auto deals (\u20acm run-rate as % of target costs and revenue, with timing) and what share of Pirelli's 2025 cost base (\u20acm) is procurement, R&D and marketing that Ferrari could address?",
+   "why": "Synergy test page: whether any synergy covers the premium paid.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are Ferrari's available financing terms: its outstanding bonds and credit facilities (\u20acm, coupons, maturities), its credit ratings from Moody's, S&P and Fitch, 2026 EUR corporate bond yields for BBB/A-rated issuers, and ECB deposit rate at December 2026?",
+   "why": "Financing page: debt capacity, cost of new debt and rating impact.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the share of Ferrari's capital held by Exor, Piero Ferrari and institutional holders (% of shares and % of votes, per its 20-F), and how many shares would need to be issued at \u20ac410 per share to fund 100%, 50% and 29.9% of Pirelli's equity?",
+   "why": "Shareholder page: dilution of Exor's special voting control, share issuance mathematics and EPS effect.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are Pirelli's FY2025 net profit, dividend per share, debt maturity profile, Sinochem-related financing and pension liabilities (\u20acm), and its Pirelli 2026-2028 plan targets for sales, EBIT margin and cash generation?",
+   "why": "Accretion/dilution page: the earnings and debt Ferrari acquires.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What was Ferrari's reported tyre-related and motorsport cost (Sport cars and Racing/Sponsorship, commercial and brand costs, \u20ac m) in 2025, and what are the F1 cost cap rules for 2026 (cost cap USD m, what counts as excluded) per FIA regulations?",
+   "why": "Own-versus-buy page: the actual cost that ownership could change; quantifies the benefit of vertical integration.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What happened to the share prices of acquirers and targets in luxury or auto vertical-integration deals (e.g., Ferrari's own 2015 spin-off, LVMH\u2013Tiffany, Kering\u2013Gucci 1999, Volkswagen\u2013Porsche 2009\u201312) over 1 day and 12 months from announcement, per filings and exchange announcements?",
+   "why": "Precedent-risk page: evidence on how markets treat luxury groups that buy industrial assets and the chance of multiple de-rating.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  }
+ ],
+ "new_facts": 6
+}

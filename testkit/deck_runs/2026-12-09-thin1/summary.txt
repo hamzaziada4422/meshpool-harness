@@ -1,0 +1,4 @@
+cost_usd_est=0.2709
+seconds=82
+calls=1
+deck=True

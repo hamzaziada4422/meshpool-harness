@@ -1,0 +1,359 @@
+{
+ "questions": [
+  {
+   "question": "Ferrari N.V. FY2025 net revenues, EUR m, per 2025 annual report",
+   "why": "Buyer scale baseline for size comparison with Pirelli and EPS effect",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari N.V. FY2025 EBITDA, EUR m, and EBITDA margin percent",
+   "why": "Margin dilution analysis: Ferrari versus Pirelli blended margin",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari N.V. FY2025 diluted EPS, EUR",
+   "why": "Baseline for accretion/dilution calculation",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari N.V. 31 December 2025 industrial net cash position, EUR m",
+   "why": "Balance sheet capacity to fund an acquisition",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F44"
+   ],
+   "sources": [
+    "https://www.ferrari.com/en-EN/corporate/articles/2026-ferrari-first-quarter-results"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Ferrari N.V. FY2025 industrial free cash flow, EUR m",
+   "why": "Debt service capacity and financing mix",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari N.V. issued common shares outstanding, number, latest 2026 filing",
+   "why": "Market cap, equity issuance dilution and per-share maths",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Exor N.V. percentage of Ferrari voting rights, latest 2026 filing",
+   "why": "Shareholder effect and control of a share-funded deal",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli & C. FY2025 revenues, EUR m, per annual financial report",
+   "why": "Target size, standalone valuation base",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli & C. FY2025 adjusted EBIT and adjusted EBIT margin percent",
+   "why": "Target margin versus Ferrari, valuation and synergy base",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F45"
+   ],
+   "sources": [
+    "https://corp-assets.pirelli.com/corporate/PIRELLI_ANNUAL_REPORT_2025_ENG.pdf"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Pirelli & C. FY2025 net financial position, EUR m",
+   "why": "Enterprise value bridge and leverage after deal",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli & C. FY2025 net income attributable to owners, EUR m",
+   "why": "Price-to-earnings and EPS accretion computation",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F46"
+   ],
+   "sources": [
+    "https://corp-assets.pirelli.com/corporate/PIRELLI_ANNUAL_REPORT_2025_ENG.pdf"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Pirelli & C. number of ordinary shares outstanding, latest 2026 filing",
+   "why": "Equity value and offer price per share",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F47",
+    "F48",
+    "F49"
+   ],
+   "sources": [
+    "https://companiesmarketcap.com/pirelli/shares-outstanding/",
+    "https://corp-assets.pirelli.com/corporate/AR_PIRELLI2025_CONSOLIDATED_FINANCIAL_STATEMENTS.pdf"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Pirelli & C. FY2025 Prestige and Luxury (Car \u226518 inch) share of revenues, percent",
+   "why": "Strategic fit of high-value tyres with Ferrari",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli & C. FY2025 revenue from Formula 1 and motorsport, EUR m",
+   "why": "Size of customer-neutral motorsport exposure",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli & C. FY2025 share of revenues from Ferrari as customer, percent",
+   "why": "Strength of captive supply relationship versus other customers",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli & C. FY2025 revenue share from top car-maker customers other than Ferrari, percent",
+   "why": "Customer conflict risk when competitors' supplier is owned",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Formula 1 Pirelli exclusive tyre supply contract expiry year and duration, FIA/Formula 1 announcement",
+   "why": "Customer question: grid-wide supply obligation and timeline",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F50",
+    "F51",
+    "F52",
+    "F53",
+    "F54",
+    "F55"
+   ],
+   "sources": [
+    "https://www.formula1.com/en/latest/article/formula-1-and-fia-announce-extension-of-pirellis-global-tyre-partnership-through-2028.7zmagtUQMH0KGPsvBcIqAF",
+    "https://www.fia.com/news/fia-extends-pirelli-formula-1s-single-tyre-supplier-until-2028"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Sinochem Holdings percentage stake in Pirelli, latest Consob shareholder disclosure 2026",
+   "why": "Who sells: size of the seller's block",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F56",
+    "F57",
+    "F58",
+    "F59",
+    "F60"
+   ],
+   "sources": [
+    "https://www.globalbankingandfinance.com/chinas-sinochem-cuts-stake-tyremaker-pirelli-bloomberg/",
+    "https://whomakethis.com/who-owns-pirelli/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Camfin S.p.A. percentage stake in Pirelli, latest Consob disclosure 2026",
+   "why": "Who sells: second block holder and Tronchetti Provera position",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F61",
+    "F62",
+    "F63",
+    "F64"
+   ],
+   "sources": [
+    "http://www.camfin.it/indexen.html",
+    "https://multiples.vc/public-comps/pirelli-valuation-multiples",
+    "https://www.iux24.com/news/italian-government-to-review-pirelli-governance-as-major-shareholders-allow-agreement-to-expire-20260115/",
+    "https://press.pirelli.com/pirelli-shareholders-agreements-updated-to-transpose-the-quota-increased-by-camfin/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Pirelli shareholders' agreement Sinochem Camfin governance and transfer restrictions, 2026 filing, expiry date",
+   "why": "Path to control, terms and lock-ups",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F65",
+    "F66",
+    "F67",
+    "F68",
+    "F69",
+    "F70",
+    "F71"
+   ],
+   "sources": [
+    "https://www.iux24.com/news/italian-government-to-review-pirelli-governance-as-major-shareholders-allow-agreement-to-expire-20260115/",
+    "http://www.gruppocamfin.it/comunicati/2026/cs_Camfin_%2023%20gennaio%202026_ENG.pdf",
+    "https://www.businessday.co.za/world/international-companies/2026-04-12-italy-tightens-grip-on-pirelli-with-curbs-on-sinochem-stake/",
+    "https://corp-assets.pirelli.com/corporate/cs_pirelli_provvedimentogp_aprile2026_eng.pdf"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Pirelli Sinochem Italian golden power decree 2023 restrictions on Sinochem governance, Italian Government date",
+   "why": "Golden power approval risk and political path",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F72",
+    "F73",
+    "F74",
+    "F75",
+    "F76"
+   ],
+   "sources": [
+    "https://apnews.com/article/italy-golden-power-china-pirelli-sinochem-67a3276b8e391fe0c7903ae8ea9cbc8b",
+    "http://www.gruppocamfin.it/comunicati/2026/cs_Camfin_%2023%20gennaio%202026_ENG.pdf",
+    "https://www.dsf.my/2026/07/pirelli-tyre-chinese-ownership-in-question/",
+    "https://corp-assets.pirelli.com/corporate/PIRELLI_ANNUAL_REPORT_2025_ENG.pdf"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Italian Prime Minister's Decree golden power Pirelli 2026 outcome on Sinochem stake",
+   "why": "Current regulatory state of the seller and approvals timeline",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F77",
+    "F78",
+    "F79",
+    "F80",
+    "F81"
+   ],
+   "sources": [
+    "https://www.businessday.co.za/world/international-companies/2026-04-12-italy-tightens-grip-on-pirelli-with-curbs-on-sinochem-stake/",
+    "https://asianmorning.com/2026/04/12/italy-restricts-sinochem-power-over-pirelli-board-to-protect-strategic-national-assets/",
+    "https://corp-assets.pirelli.com/corporate/PIRELLI_ANNUAL_REPORT_2025_ENG.pdf",
+    "https://www.globalbankingandfinance.com/chinas-sinochem-cuts-stake-tyremaker-pirelli-bloomberg/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Consob mandatory tender offer threshold percent of voting shares, Italian TUF rules",
+   "why": "Cost and mechanics of reaching control",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "European Commission merger control filing review period working days, Regulation 139/2004 Phase 1",
+   "why": "Antitrust timing path",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Tyre industry global OEM replacement share of volume and Pirelli's share of premium tyre market, percent, 2025",
+   "why": "Antitrust and market-position analysis",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Michelin FY2025 EV/EBITDA multiple and Continental tyres, from company filings and market cap, EUR",
+   "why": "Tyre peer multiples for standalone Pirelli valuation",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli analyst consensus EBITDA 2026E, EUR m, from company-compiled consensus",
+   "why": "Forward standalone valuation reconciliation",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli 2025-2028 business plan target adjusted EBIT margin and free cash flow, EUR m",
+   "why": "DCF inputs and synergy limits",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Control premium paid in European automotive supplier takeovers 2018-2026, median percent, from filings",
+   "why": "Realistic premium range and walk-away price",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari FY2025 sports-car cost of purchased components and tyres, EUR m",
+   "why": "Quantifying vertical-integration synergy from owning tyre supply",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  }
+ ],
+ "new_facts": 38,
+ "dropped_secondary": 0
+}

@@ -75,8 +75,13 @@ def from_responses(p: dict) -> dict:
     msg = {"role": "assistant", "content": "".join(text) or None}
     if calls:
         msg["tool_calls"] = calls
+    # status "incomplete" (incomplete_details.reason max_output_tokens) is a reply cut at the limit: say "length", or the
+    # chat ends on half an answer with nothing to tell the user or the continuation logic
+    cut = p.get("status") == "incomplete" and (p.get("incomplete_details") or {}).get("reason") in (
+        "max_output_tokens", "max_tokens")
     return normalize_reply({"id": p.get("id"), "choices": [{"index": 0, "message": msg,
-                                                            "finish_reason": "tool_calls" if calls else "stop"}],
+                                                            "finish_reason": "length" if cut else (
+                                                                "tool_calls" if calls else "stop")}],
                             "usage": {"prompt_tokens": u.get("input_tokens", 0),
                                       "completion_tokens": u.get("output_tokens", 0),
                                       "prompt_tokens_details": {"cached_tokens": cached},
@@ -523,6 +528,10 @@ class SimpleLedger:
         if temperature is not None:
             body["temperature"] = temperature
         body.update(extra or {})
+        mode = os.environ.get("MH_SCRUB_PERSONAL", "").strip()
+        if mode != "0" and isinstance(body.get("messages"), list):
+            from meshpool_harness.redact import scrub_messages     # default and "1": all personal data; "2": SSNs and card numbers only; "0": off
+            body["messages"] = scrub_messages(body["messages"], "sensitive" if mode == "2" else "all")
         if body.get("max_completion_tokens"):            # the profile asked for the newer parameter name
             body.pop("max_tokens", None)
         if os.environ.get("MH_CACHE_KEY") == "1" and task_id:
@@ -552,8 +561,11 @@ class SimpleLedger:
             body["stream"] = True
             if not anthropic:
                 body["stream_options"] = {"include_usage": True}
-            idle = int(os.environ.get("MH_STREAM_IDLE_S", "60"))
-            timeout = int(os.environ.get("MH_STREAM_FIRST_S", "120"))   # longer wait for the first token
+            # a Claude model may think for minutes while the wire carries only keep-alives (the deck storyline timed out at
+            # 120 s, 8 Dec 2026), so its defaults are longer on every path: chat, sheets, docs, decks. The env still wins.
+            _claude = str(body.get("model") or "").lower().startswith(("claude", "anthropic"))
+            idle = int(os.environ.get("MH_STREAM_IDLE_S", "180" if _claude else "60"))
+            timeout = int(os.environ.get("MH_STREAM_FIRST_S", "300" if _claude else "120"))   # longer wait for the first token
         from meshpool_harness.core import endpoint as EP
         extra_h = {"X-Harness-Task-Id": task_id,
                    **({"session_id": task_id.split("-esc")[0]}

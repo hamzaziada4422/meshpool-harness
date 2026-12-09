@@ -128,6 +128,7 @@ def test_slides_added_to_a_users_deck_keep_its_slides_and_carry_charts(tmp_path)
 
 def test_work_never_builds_slides_or_workbooks_by_hand(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_OFFICE_DIRECT", "0")          # the engine path (office direct lifts this guard)
+    monkeypatch.setenv("MH_HAND_GUARD", "1")             # the refusal is opt-in since 0.0.30
     from meshpool_harness import assistant as A
     from meshpool_harness.agent.core import Agent
     assert "make_deck" in A.context_block() and "python-pptx" in A.ENGINES       # every harness is told

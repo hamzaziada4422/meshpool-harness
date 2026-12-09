@@ -275,10 +275,6 @@ def _tol(x: float) -> float:
     return max(3.0, min(0.000003 * abs(x), 50.0))
 
 
-def _num_rows(rows: list, col: int):
-    return [(i, r.vals[col]) for i, r in enumerate(rows) if col < len(r.vals) and r.vals[col] is not None]
-
-
 _DEDUCT = re.compile(r"(cost|expense|expenditure|\btax|depreciation|amorti[sz]ation|impairment|provision|\bloss|finance charge|\bless\b|"
                      r"deduct|\bcharges?\b|تكلف|مصروف|مصاريف|ضريب|مخصص|اهلاك|استهلاك|اضمحلال|خسار|يخصم|اعباء)")
 

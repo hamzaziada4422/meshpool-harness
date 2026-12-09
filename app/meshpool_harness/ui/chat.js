@@ -146,14 +146,15 @@ function ev010(ev) {
     if (ev.update) { const f = foot010(); const box = f && f.parentElement?.querySelector(`:scope > .after010[data-for="${f.dataset.f010}"]`); box?.querySelectorAll(":scope > .chkwrap").forEach(n => n.remove()); }
     if (ev.warn && S.cur && S.cur.ready && typeof announce === "function") announce(ev.text);   // a warning is said, not only shown
     // "Checked · all good": a short muted line in the footer; what was looked at and found is in the fold
-    under010(`<details class="chkline${ev.warn ? " warn" : ""}"><summary>${ev.warn ? ICON.warn : ICON.check2}<span>${esc(ev.text)}</span></summary>${ev.summary && ev.summary !== ev.text ? `<p class="chksum">${esc(ev.summary)}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details>`, "chkwrap"); return;
+    const openChk = ev.warn || /not checked|to look at/i.test(ev.text || "");   // M37: a warning shows its reason without a click; "all good" stays one quiet line
+    under010(`<details class="chkline${ev.warn ? " warn" : ""}"${openChk ? " open" : ""}><summary>${ev.warn ? ICON.warn : ICON.check2}<span>${esc(ev.text)}</span></summary>${ev.summary && ev.summary !== ev.text ? `<p class="chksum">${esc(ev.summary)}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details>`, "chkwrap"); return;
   }
   if (ev.type === "deck_preview") { deckResult010(ev); return; }    // the result card (below)
   if (ev.type === "task_receipt") {
     // "cost not known (unpriced model)" on every reply said nothing new: it moves to the line's tooltip.
     const chat = chatMode();      // Chat mode: no engine or router names in the footer; the model is in the fold
     const bits = receiptBits010(ev, !chat), unk = bits.some(b => /^cost not known/.test(b));
-    const tip = [unk ? "The cost is not known: this model has no price list." : "", chat ? "" : ev.reason || ""].filter(Boolean).join(" ");
+    const tip = [unk ? "The cost is not known: this model has no price list." : "", chat || /scores?\s*[{:]/i.test(ev.reason || "") ? "" : ev.reason || ""].filter(Boolean).join(" ");
     const line = esc(bits.filter(b => !/^cost not known/.test(b)).join(" · ")), mdl = chat && ev.model ? modelName(ev.model) : "";
     under010(mdl ? `<details class="rcfold"><summary title="${esc(tip)}">${line}</summary><div>Model: ${esc(mdl)}</div></details>` : `<span title="${esc(tip)}">${line}</span>`, "rcpt010"); return;
   }
@@ -466,12 +467,12 @@ mdRender = function (node, text) { const r = _mdRender010.apply(this, arguments)
    The engine's own steps and checks stay in the "N steps" fold. The card speaks up again only when something went wrong. */
 const DECK_NEW010 = ["Reading your request", "Planning the story", "Drawing the slides", "Checking every slide"];
 const DECK_EDIT010 = ["Reading your deck", "Updating the slides", "Checking every slide"];
-const DECK_ETA010 = {new: "usually 2 to 5 minutes", edit: "usually 1 to 2 minutes"};
+const DECK_ETA010 = {new: "usually 5 to 10 minutes, 15 minutes at most", edit: "usually 2 to 5 minutes"};
 // Each stage's share of the bar, by how long it usually takes: checking every slide is about half of a new deck, so the
 // bar no longer reaches 90% at 45 s and then waits four minutes (polish audit F14). Within a stage the bar keeps moving,
 // slower and slower, and never reaches the next stage on its own.
 const DECK_SHARE010 = {new: [0.05, 0.15, 0.3, 0.5], edit: [0.1, 0.4, 0.5]};
-const DECK_SECS010 = {new: 240, edit: 90};
+const DECK_SECS010 = {new: 600, edit: 200};
 function deckPct010(card) {
   const share = DECK_SHARE010[card._edit ? "edit" : "new"], i = Math.min(card._i, share.length - 1);
   const start = share.slice(0, i).reduce((a, b) => a + b, 0), span = share[i];

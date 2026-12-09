@@ -1,0 +1,303 @@
+{
+ "questions": [
+  {
+   "question": "Pirelli & C. FY2025 net sales, EUR m, per annual report",
+   "why": "Standalone scale and valuation base",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli FY2025 adjusted EBIT and adjusted EBIT margin, EUR m and %, per annual report",
+   "why": "Margin dilution on Ferrari consolidated",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli FY2025 net financial position, EUR m, 31 December 2025",
+   "why": "EV bridge and leverage effect",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli FY2025 net income attributable to owners, EUR m",
+   "why": "EPS accretion/dilution calculation",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli shares outstanding, number, per latest filing",
+   "why": "Equity value and offer price per share",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli 2026 guidance for revenue and adjusted EBIT margin, per H1 or Q3 2026 results",
+   "why": "Forward standalone valuation",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli Q3 2026 net financial position, EUR m, 30 September 2026",
+   "why": "Latest leverage for financing",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Sinochem stake in Pirelli, percent of share capital, latest Consob shareholder disclosure",
+   "why": "Who sells and size of control block",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Camfin stake in Pirelli, percent of share capital, latest Consob disclosure",
+   "why": "Who sells: Camfin/Tronchetti Provera",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli shareholders' agreement terms on Sinochem governance and lock-up expiry date, per Consob filing",
+   "why": "Path to control and timing",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Italian Government golden power decrees on Pirelli (2023 to 2026), date and conditions imposed on Sinochem",
+   "why": "Golden power approval risk",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F38",
+    "F39",
+    "F40",
+    "F41",
+    "F42"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Pirelli",
+    "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Pirelli share of FY2025 revenue from Formula 1 and High Value segments, percent",
+   "why": "Strategic fit with Ferrari",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli 2025 Car 18-inch and above High Value share of sales, percent, per annual report",
+   "why": "Premium mix rationale",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari FY2025 net revenues, EUR m, per annual report",
+   "why": "Relative size of deal vs Ferrari",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari FY2025 EBITDA and EBITDA margin, EUR m and %, per 20-F or annual report",
+   "why": "Margin effect of consolidation",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari FY2025 industrial net cash position, EUR m, 31 December 2025",
+   "why": "Financing capacity",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari Q3 2026 industrial free cash flow and net industrial debt, EUR m, 30 September 2026",
+   "why": "Current balance sheet capacity",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F43",
+    "F44"
+   ],
+   "sources": [
+    "https://www.ferrari.com/en-EN/corporate/articles/ferrari-financial-results-q3-2026"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Ferrari FY2025 spend on Pirelli tyres or tyre supply costs, EUR m, per filings",
+   "why": "Value of vertical integration saving",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari shareholders' register: Exor stake percent and voting rights percent, latest filing",
+   "why": "Shareholder approval and dilution",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari diluted shares outstanding, number, Q3 2026 report",
+   "why": "EPS accretion for share-funded deal",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari senior unsecured credit rating and outlook, S&P or Moody's, latest dated report",
+   "why": "Debt financing cost and capacity",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli share of Formula 1 supply contract: FIA sole tyre supplier agreement term and end year",
+   "why": "Customer and exclusivity risk",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F45",
+    "F46",
+    "F47"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Pirelli",
+    "https://en.wikipedia.org/wiki/2011_Formula_One_World_Championship"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Pirelli 2025 sales share to top customers (BMW, Mercedes, Porsche, etc.), percent of Car sales, annual report",
+   "why": "Customer conflict when Ferrari owns supplier",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli 2025 Pirelli Group WACC or analyst equivalent: Pirelli beta against FTSE MIB, 2-year weekly",
+   "why": "Standalone DCF cost of equity",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Italian ten-year BTP yield, percent, close 2026-12-08 per Bank of Italy or Tesoro",
+   "why": "Risk-free rate for Pirelli DCF",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Michelin FY2025 EV/EBITDA multiple inputs: market cap, net debt and EBITDA, EUR m",
+   "why": "Tyre peer comparable",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Continental tyre division FY2025 adjusted EBIT margin and sales, EUR m, per annual report",
+   "why": "Tyre peer margin benchmark",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Bridgestone FY2025 revenue and adjusted operating profit, JPY bn, per integrated report",
+   "why": "Tyre peer comparable set",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Sumitomo Rubber or Goodyear Dunlop sale price and EV/EBITDA multiple, 2021 to 2025 tyre transactions, per filing",
+   "why": "Precedent tyre transactions",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F48",
+    "F49",
+    "F50"
+   ],
+   "sources": [
+    "https://www.sec.gov/Archives/edgar/data/42582/000095017025066579/gt-20250331.htm"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Consob mandatory tender offer rules: minimum price criterion and threshold percent, per Italian TUF article 106",
+   "why": "Terms of path to control",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  }
+ ],
+ "new_facts": 13,
+ "dropped_secondary": 0
+}

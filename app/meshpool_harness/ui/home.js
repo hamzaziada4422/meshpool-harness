@@ -27,7 +27,7 @@ async function fresh010(my) {
   $(".starters").addEventListener("click", async e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.fr === "more") { e.stopPropagation(); $(".starters").innerHTML = STARTERS.map(([a, c]) => `<button data-s="${esc(c)}">${esc(a)}</button>`).join(""); return; }
-    if (b.dataset.s) { store("firstrun_done", true); e.stopPropagation(); const inp = $("#input"); S.suggSkip = b.dataset.s; inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); if (typeof deckStarterHint === "function") deckStarterHint(b.dataset.s); }
+    if (b.dataset.s) { store("firstrun_done", true); e.stopPropagation(); const inp = $("#input"); S.suggSkip = b.dataset.s; inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); if (typeof deckStarterHint === "function") deckStarterHint(b.dataset.s); if (missingFile(b.dataset.s)) fileHint(b.dataset.s); else clearFileHint(); }
   }, true);
 }
 /* The first thing a new user sees once a key or sign-in works: one large "Try it on a sample" card, which copies the
@@ -39,14 +39,20 @@ function firstCards(box) {
   el.innerHTML = `<button class="fcard big" id="fcSample"><b>${T("composer.try_it_on_a_sample")}</b><span>${T("composer.try_it_on_a_sample_desc")}</span></button>
     <button class="fcard" id="fcOwn"><b>${T("composer.use_my_own_files")}</b><span>${T("composer.use_my_own_files_desc")}</span></button>`;
   box.before(el);
-  $("#fcSample", el).onclick = async () => {
+  $("#fcSample", el).onclick = async () => {          // D5: the first click spends nothing; sending needs a second, explicit click that says the cap
     const b = $("#fcSample", el); b.disabled = true; $("b", b).textContent = T("composer.getting_the_samples_ready");
     try {
       const s = await post("/api/firstrun/samples", {});
       S.draft.project = s.folder; store("firstrun_done", true); renderTop(); renderBar();
       const inp = $("#input"); inp.value = s.prompt; inp.dispatchEvent(new Event("input"));
-      el.remove();
-      await sendNow(false);                          // the user asked for it with this click: it runs now
+      const cap = Number((S.settings?.fields || []).find(f => f.key === "MH_BUDGET_USD")?.value || 0);
+      const capText = cap > 0 ? T("sample.cap_set").replace("{cap}", fmtCost ? fmtCost(cap) : "$" + cap) : T("sample.cap_none");
+      el.className = "firstcards confirm"; el.setAttribute("role", "group");
+      el.innerHTML = `<div class="fcard big"><b>${T("sample.label")}: ${esc(s.files.join(", "))}</b><span id="fcCap">${esc(T("sample.ready").replace("{cap}", capText))}</span>
+        <span class="fcacts"><button class="btn primary" id="fcGo">${T("sample.go")}</button><button class="btn" id="fcNo">${T("sample.not_now")}</button></span></div>`;
+      $("#fcGo", el).focus();
+      $("#fcGo", el).onclick = async () => { el.remove(); await sendNow(false); };
+      $("#fcNo", el).onclick = () => { el.remove(); inp.value = ""; inp.dispatchEvent(new Event("input")); S.draft.project = ""; renderTop(); renderBar(); renderHero(); };
     } catch (err) { toast(err.message); b.disabled = false; $("b", b).textContent = T("composer.try_it_on_a_sample"); }
   };
   $("#fcOwn", el).onclick = () => chooseDraftFolder();   // its files' names then give the starters below

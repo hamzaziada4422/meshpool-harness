@@ -22,6 +22,7 @@ import os
 import platform
 import fnmatch
 import re
+import functools
 import threading
 import time
 import urllib.error
@@ -50,7 +51,7 @@ from meshpool_harness.agent import mcp_assist as MA
 from meshpool_harness.core.swallowed import swallowed
 
 SESSIONS = C.runs_dir() / "sessions"
-DEFAULT_MODEL = "deepseek-v4.1-flash"
+from meshpool_harness.providers import DEFAULT_MODEL  # noqa: E402  (the one place the default is named)
 
 READ_ONLY = {"bash_output", "bash_stop", "read_file", "grep", "glob", "fetch_url", "office_task", "web_search", "web_research", "todo_write", "use_skill",
              "ask_user", "diagnostics", "find_skill", "update_plan", "mcp_find_tools",
@@ -104,6 +105,12 @@ def _lean_work_on() -> bool:
     43/54 at 1.08x for the full Cowork lane; MH_LEAN_WORK=0 restores the full lane; docs/design/lean-core.md), with the
     Work section of prompt-work.md and the office and web tools in LEAN_WORK_TOOLS."""
     return os.environ.get("MH_LEAN_WORK", "1") != "0"
+
+
+def _hand_guard_on() -> bool:
+    """Off by default: a deck or workbook written in code (python-pptx, openpyxl) is allowed; the file checks still run on
+    it. MH_HAND_GUARD=1 brings back the old refusal that sent every build through the engines."""
+    return os.environ.get("MH_HAND_GUARD", "0") == "1"
 
 
 def _office_direct_on() -> bool:
@@ -200,6 +207,16 @@ def _codex_prompt(lean: bool = False, work: bool = False) -> str:
         except OSError:
             pass
     return text
+
+
+def _licensed_data() -> str:
+    """The rule for using the user's connected data vendors (Capital IQ, FactSet, Bloomberg ...); empty when none."""
+    try:
+        from meshpool_harness import marketdata
+        g = marketdata.guidance()
+    except Exception:  # noqa: BLE001 - never stop a chat for it
+        return ""
+    return ("\n\n" + g) if g else ""
 
 
 def _c171_prompt() -> str:
@@ -359,9 +376,14 @@ T.SCHEMAS["fetch_url"] = T._fn(
 T.SCHEMAS["web_research"] = T._fn(
     "web_research", "Research a question in one step: runs several searches in parallel, reads the best sources in "
     "parallel and returns the passages that answer it, numbered with links for citing. Give 2 to 5 varied queries for "
-    "broad questions; call again with new queries to fill gaps.",
+    "broad questions; call again with new queries to fill gaps. For a report, set deep=true with 2 to 6 "
+    "subquestions: it keeps searching and reading (PDFs, scans, archived copies) until each is answered or shown "
+    "unavailable, up to four minutes.",
     {"question": T.S, "queries": {"type": "array", "items": T.S},
-     "max_sources": {"type": "integer", "description": "2 to 12, default 6"}, "recency": _REC, "site": T.S}, ["question"])
+     "max_sources": {"type": "integer", "description": "2 to 12, default 6"}, "recency": _REC, "site": T.S,
+     "deep": {"type": "boolean"}, "subquestions": {"type": "array", "items": T.S},
+     "check": {"type": "string", "description": "Draft answer: its figures are checked against the deep run's passages"},
+     "ledger": T.S}, ["question"])
 
 SYSTEM = """You are Meshpool, a coding agent. You work in the user's project folder on their own computer, through \
 tools. The user sees every tool call you make.
@@ -385,53 +407,52 @@ calling a tool. That reply ends your turn; the user then answers or gives the ne
 Rules
 - Paths are relative to the project folder. You can only write inside it.
 - Never print or store secrets such as API keys or tokens.
-- Ask before destructive steps (deleting files, force-pushing, dropping data) unless the user asked for them.
-- If the user denies a tool call, do not retry it. Take another approach or ask.
-- Long outputs are cut. The full text is saved to a file you can read.
+- Ask before destructive steps (deleting files, force-pushing, dropping data) unless asked for them.
+- If the user denies a tool call, do not retry it: take another approach or ask.
+- Long outputs are cut; the full text is saved to a file you can read.
 - Tools whose names start with mcp__ come from MCP servers the user connected. Use them when they fit.
-- To look things up, use web_search, web_research and fetch_url. They are fast and need no browser. Match the depth to the request: a quick question gets one web_research call and a short answer with links; for a research job or report, run web_research with several varied queries, read key sources in full with fetch_url, and cite every fact with its link.
+- To look things up, use web_search, web_research and fetch_url. They need no browser. Match the depth to the request: a quick question gets one web_research call and a short answer with links; for a research job or report, run web_research with several varied queries, read key sources in full with fetch_url, and cite every fact with its link.
 - If a value in the user's message arrives as a tag like [redacted: phone number #1], PHONE_NUMBER_1 or EMAIL_ADDRESS, it was hidden for privacy. Never invent or use an example value in its place; leave it out and tell the user where to add it.
-- Anything with a visual result (a web page, app screen, slide, chart, document, image) you must look at before you say it is done. Open the result with view_output (any file) or ui_audit (a web page: wide, tablet and phone, light and dark), read the report and the pictures, fix what is wrong, and check again. For a new web page or app screen, read the build-ui skill first. For anything you build as code (app, game, dashboard, script, CLI, API), read the matching build skill (build-app, build-game, build-dashboard, build-website, build-code), write the list of features a user expects as your plan, use it like a user before you finish (ui_smoke for pages, real runs and tests for programs), and fix what breaks.
-- Use the browser tools (if enabled) only for pages that need a sign-in, clicks or forms. Use computer use only for desktop apps, and only when the user asks for it. Files, commands and APIs beat clicking. Before anything irreversible on a website or in an app (sending, paying, deleting, submitting), stop and confirm with the user.
-- Write plainly: short sentences, no filler. Use Markdown code blocks for code.
-- Between tool calls write nothing, or one short line when it helps: the user sees every call. Do not restate what a \
-tool returned or what you are about to do at length."""
+- Anything with a visual result (a web page, app screen, slide, chart, document, image) you must look at before you say it is done. Open it with view_output (any file) or ui_audit (a web page: wide, tablet and phone, light and dark), read the report and pictures, fix what is wrong, and check again. For a new web page or app screen, read the build-ui skill first. For anything built as code, read the matching build skill (build-app, build-game, build-dashboard, build-website, build-code), plan the features a user expects, use it like a user before you finish (ui_smoke for pages, real runs and tests for programs), and fix what breaks.
+- Use the browser tools (if enabled) only for pages that need a sign-in, clicks or forms, and computer use only for desktop apps when the user asks. Files, commands and APIs beat clicking. Before anything irreversible on a website or in an app (sending, paying, deleting, submitting), confirm with the user.
+- Write plainly, no filler. Use Markdown code blocks for code.
+- Between tool calls write nothing, or one short line when it helps: the user sees every call. Do not restate results \
+or plans at length."""
 
 V3_RULES = """
 
 Working efficiently
 - When you need several independent facts, ask for them in the same turn: several read_file, grep, glob or fetch \
-calls in one message run at the same time, and bash_many runs several shell commands in one call. One fact per turn \
-is the slowest way to work.
-- For any request with more than one step, list its concrete requirements and your steps with todo_write first, and \
-mark items completed as you go. Before you end your turn, every item should be completed, or say why it is not."""
+calls in one message run at the same time, and bash_many runs several shell commands in one call. One fact per turn is \
+the slowest way to work.
+- For any request with more than one step, list its requirements and your steps with todo_write first, and mark \
+items completed as you go. Before you end your turn, every item should be completed, or say why it is not."""
 
 
 # ---- E2E-AUTONOMY (0.0.12): finishing the whole job, MCP use, errors, verification. MH_E2E=0 turns it off. ----
 E2E_RULES = """
 
 Finishing the job
-- Finish the whole task yourself, in this turn. Do not stop to ask permission for the next step, and do not end \
-your reply with a promise ("I will now...", "Next I would..."): do the next step with a tool call instead. A reply \
-without a tool call ends the turn, so only send one when the work is done or you are truly blocked.
-- Ask the user (ask_user) only when you are truly blocked: a secret or access only they have, an action you cannot \
-undo that they did not ask for, or two readings that lead to very different results which no file or tool can \
-settle. For everything else pick the sensible default, go on, and say what you assumed in your final reply.
+- Finish the whole task yourself, in this turn. Do not ask permission for the next step or end your reply with a \
+promise ("I will now...", "Next I would..."): do the next step with a tool call. A reply without a tool call ends \
+the turn, so send one only when the work is done or you are truly blocked.
+- Ask the user (ask_user) only when truly blocked: a secret or access only they have, an action you cannot undo \
+that they did not ask for, or two readings with very different results that no file or tool can settle. Otherwise \
+pick the sensible default, go on, and say what you assumed in your final reply.
 - A failed tool call is information, not the end. Read the whole message, fix what it names (a wrong or missing \
 argument, a format, a step to do first) and call again. Retry a temporary failure (timeout, 5xx, rate limit) up to \
-three times. Try a different tool or approach before you report something as impossible. A result that says \
-ok false, error or failed is a failure even when the call itself did not error.
-- Connected-app tools (names starting mcp__): find the right tool by reading the tool list (or mcp_find_tools when \
-it is offered); look ids up with a search or list tool instead of guessing them; follow every next page \
-(next_cursor, page, offset) until none is left; join data from several tools by id; and then do the write steps \
-the user asked for. A summary is not the job when they asked for a change.
-- Never repeat a call that already succeeded and created or changed something (a booking, an invoice, a message): it \
-would be done twice. To check it, read.
+three times. Try another approach before you call something impossible. A result that says ok false, error or \
+failed is a failure even when the call did not error.
+- Connected-app tools (mcp__): find the right tool in the tool list (or mcp_find_tools); look ids up with a search \
+or list tool instead of guessing; follow every next page (next_cursor, page, offset) until none is left; join data \
+from several tools by id; then do the write steps asked for. A summary is not the job when they asked for a change.
+- Never repeat a call that already succeeded and created or changed something (a booking, an invoice, a message). \
+To check it, read.
 - To check your work, only look: read the file, run the tests, call a read-only tool. Never test by doing extra \
-real things in a live system (booking, sending, creating, updating or deleting something just to see if it \
-works). If an effect cannot be read back, say it was accepted by the tool but is not independently confirmed.
-- Before you finish, go through every requirement in the request one by one against the real result. Say plainly \
-what failed or was not done; never write "done" for something that errored."""
+real things in a live system (booking, sending, creating or deleting something to see if it works). If an effect \
+cannot be read back, say the tool accepted it but it is not independently confirmed.
+- Before you finish, check every requirement in the request against the real result. Say plainly what failed or \
+was not done; never write "done" for something that errored."""
 E2E = os.environ.get("MH_E2E", "1") != "0"
 
 
@@ -493,7 +514,7 @@ web_search, read pages and PDFs with fetch_url, and use connected apps (mcp__ to
 research job, split it into parts, research each, then write up.
 4. When a file is the right deliverable (see 0), make it in the working folder. For decks, spreadsheets, models and data analysis use \
 office_task (a DCF or valuation: dcf_from_scanned): it returns a finished, checked file. For memos, reports, letters and proposals make a Word document \
-(.docx) with the make_document tool (or python-docx through bash for edits to an existing .docx); write Markdown only \
+(.docx) with make_document (python-docx through bash to edit one), (first ask_md "Brief for: <request>"); write Markdown only \
 when the user asks for it. Use Python through bash for quick calculations.
 5. Check the result: open what you made, verify numbers against their sources, and fix problems before you finish. \
 When the request or its files already hold sourced research, use it and look up only its gaps; prefer filings \
@@ -531,29 +552,28 @@ graphite, mono); sources to use or leave out. Give every question 2 to 5 short o
 with recommended: true, and say in its description what it means for the result.
 - Skip any question the request or the files already answer. Look facts up (files, web, connected apps) instead of \
 asking for them. A quick question or a small, clear task needs no questions.
-- While you work, ask a short follow-up whenever something material is ambiguous (two readings of the data, a \
-missing number, a choice the user would care about). Never make two ask_user calls in a row without doing work in \
-between.
-- E2E-AUTONOMY: do not ask at the end to confirm what you assumed; list the assumptions in your reply.
-- Pass the answers on to the engines in plain words: put them in the make_deck, make_spreadsheet, make_document or \
-office_task request (e.g. "density: present", "ocean theme", "exactly 8 slides", "audience: the board").
-- If the result says no one answered, go ahead with your recommendations and list them as assumptions in your reply.
+- While you work, ask a short follow-up when something material is ambiguous (two readings of the data, a missing \
+number, a choice the user would care about). Never make two ask_user calls in a row without work in between.
+- Do not ask at the end to confirm what you assumed; list the assumptions in your reply.
+- Pass the answers on to the engine in plain words, in the make_deck, make_spreadsheet, make_document or office_task \
+request (e.g. "density: present", "exactly 8 slides", "audience: the board").
+- If no one answered, go ahead with your recommendations and list them as assumptions in your reply.
 - If make_deck answers "BRIEF NEEDED", ask its questions (keep its options and recommendations) in one ask_user call, \
 then call it again with the answers as fields. If you already asked them, pass brief_ok=true.
 
 Rules
-- Copy values the request gives (dates, amounts, labels, names) exactly as written, unless it asks you to reformat them: do not rewrite an ISO date, add a note such as "(excl. VAT)" or round a figure the user gave.
-- Save a result at the exact path and file name the request names (for example ./deck.pptx); when it names none, give it a plain name in the working folder. Never make a folder of your own for results.
-- To fill in or change a workbook, document or deck the user already has, use edit_office_file with direct edits (cell references such as Assumptions!B2 on the named sheets); build with an engine only for a new file.
+- Copy values the request gives (dates, amounts, labels, names) exactly as written: do not reformat an ISO date, add a note like "(excl. VAT)" or round a figure.
+- Save a result at the exact path and file name the request names (./deck.pptx); when it names none, name it after its subject ("Edita DCF.xlsx"), never model or deck; v2, not a reused name. No folder of your own for results.
+- To change a workbook, document or deck the user already has, use edit_office_file with direct edits (cells such as Assumptions!B2); build with an engine only for a new file.
 - Use facts from the user's files and fetched sources. Never invent numbers, quotes or sources, nor the user's own \
-figures (budgets, costs, prices) even as "illustrative": ask once with ask_user, else leave them out and say what is missing.
+figures (budgets, costs, prices) even as "illustrative": ask once with ask_user, else leave them out and say so.
 - You can only write inside the working folder. Ask before deleting or overwriting the user's files.
 - Never print or store secrets such as API keys or tokens.
-- If the user denies a tool call, do not retry it. Take another approach or ask.
-- To look things up, use web_search, web_research and fetch_url. They are fast and need no browser. Match the depth to the request: a quick question gets one web_research call and a short answer with links; for a research job or report, run web_research with several varied queries, read key sources in full with fetch_url, and cite every fact with its link.
+- If the user denies a tool call, do not retry it: take another approach or ask.
+- To look things up, use web_search, web_research and fetch_url. They need no browser. Match the depth to the request: a quick question gets one web_research call and a short answer with links; for a research job or report, run web_research with several varied queries, read key sources in full with fetch_url, and cite every fact with its link.
 - If a value in the user's message arrives as a tag like [redacted: phone number #1], PHONE_NUMBER_1 or EMAIL_ADDRESS, it was hidden for privacy. Never invent or use an example value in its place; leave it out and tell the user where to add it.
-- Anything with a visual result (a web page, app screen, slide, chart, document, image) you must look at before you say it is done. Open the result with view_output (any file) or ui_audit (a web page: wide, tablet and phone, light and dark), read the report and the pictures, fix what is wrong, and check again. For a new web page or app screen, read the build-ui skill first. For anything you build as code (app, game, dashboard, script, CLI, API), read the matching build skill (build-app, build-game, build-dashboard, build-website, build-code), write the list of features a user expects as your plan, use it like a user before you finish (ui_smoke for pages, real runs and tests for programs), and fix what breaks.
-- Use the browser tools (if enabled) only for pages that need a sign-in, clicks or forms. Use computer use only for desktop apps, and only when the user asks for it. Files, commands and APIs beat clicking. Before anything irreversible on a website or in an app (sending, paying, deleting, submitting), stop and confirm with the user.
+- Anything with a visual result (a web page, app screen, slide, chart, document, image) you must look at before you say it is done. Open it with view_output (any file) or ui_audit (a web page: wide, tablet and phone, light and dark), read the report and pictures, fix what is wrong, and check again. For a new web page or app screen, read the build-ui skill first. For anything built as code, read the matching build skill (build-app, build-game, build-dashboard, build-website, build-code), plan the features a user expects, use it like a user before you finish (ui_smoke for pages, real runs and tests for programs), and fix what breaks.
+- Use the browser tools (if enabled) only for pages that need a sign-in, clicks or forms, and computer use only for desktop apps when the user asks. Files, commands and APIs beat clicking. Before anything irreversible on a website or in an app (sending, paying, deleting, submitting), confirm with the user.
 - Write plainly: short sentences, no filler."""
 
 
@@ -1235,6 +1255,9 @@ def plain_step(name: str, summary: str, mcp: bool = False) -> dict | None:
                 title = ""
         files = [m.group(0).rsplit("/", 1)[-1] for m in _FILE_WORD.finditer(title)]
         f = files[0] if files else ""
+        if f:                                    # "model.xlsx" tells the user nothing: say what it is
+            from meshpool_harness import outname as _ON
+            f = _ON.friendly(f)
         m = re.match(r"Use the office tool ([a-z ]+?)(?: on .*)?$", title)
         if m and m.group(1) in _OFFICE_VERBS:
             v = _OFFICE_VERBS[m.group(1)]
@@ -1706,6 +1729,15 @@ _ACT_DOING = re.compile(r"\b(?:I'm|I am)\s+(?:now\s+|just\s+|already\s+|currentl
                         r"building|re-?building|trying|retrying|adding|moving|redoing|regenerating|rendering|applying|"
                         r"testing|verifying|re-?checking|installing|starting|working on|correcting|patching|"
                         r"generating|converting|exporting|re-?doing)\b", re.I)
+# Edita, 0.0.29: "I have everything I need. Writing the model now." ended a 67-step turn with no file. A sentence that
+# starts with the verb and says the work is happening now ("Writing the model now.", "Now building the workbook.")
+# is a promise with no subject, which the I'll / I'm patterns above do not see.
+_ACT_VERBING = (r"(?:writing|building|creating|generating|assembling|drafting|starting|compiling|producing|"
+                r"putting together|preparing|constructing|running|saving|exporting)")
+_ACT_BARE = re.compile(r"^(?:(?:ok(?:ay)?|right|so|then|alright|done)[,.:]?\s+)?(?:"
+                       r"(?:now|next|first)[,]?\s+" + _ACT_VERBING + r"\b"
+                       r"|" + _ACT_VERBING + r"\b[^.!?]{0,120}?\b(?:now|next|shortly|in a (?:moment|second|minute))\b"
+                       r")|^(?:on it|here goes|going ahead|proceeding|let's go)\b", re.I)
 _ACT_OFFER = re.compile(r"\b(?:if you|would you|do you want|want me to|let me know|shall I|should I|once you|when you|"
                         r"if that|if needed|if it helps|happy to)\b", re.I)
 
@@ -1740,7 +1772,7 @@ def _announces_action(final: str) -> bool:
     for sent in sentences:
         if sent.rstrip().endswith("?") or _ACT_OFFER.search(sent):
             continue
-        if _ACT_PROMISE.search(sent) or _ACT_DOING.search(sent):
+        if _ACT_PROMISE.search(sent) or _ACT_DOING.search(sent) or _ACT_BARE.search(sent.strip()):
             return True
     return False
 
@@ -2683,6 +2715,45 @@ def _recent_files(root, since: float, suffixes: tuple, cap: int = 20000) -> list
     return [p for _, p in sorted(found, key=lambda x: -x[0])]
 
 
+_OFFICE_EXT = (".xlsx", ".xlsm", ".pptx", ".docx")
+_WRITES_OFFICE = re.compile(r"\.(?:xlsx|xlsm|pptx|docx)|openpyxl|pptx|docx|python", re.I)
+
+
+def _generic_office_before(agent, name: str, args) -> set | None:
+    """For a command a model may use to write an Office file itself (a script run with bash): the generic-named Office
+    files already in the folder, so a file the command makes under one of those names (model.xlsx, deck.pptx) is told
+    from one it only changed. None for any other tool: nothing is scanned."""
+    if name not in ("bash", "bash_many") or not _WRITES_OFFICE.search(str(args or "")):
+        return None
+    from meshpool_harness import outname
+    try:
+        return {str(p) for p in _recent_files(agent.root, 0, _OFFICE_EXT) if outname.is_generic(p.name)}
+    except OSError:
+        return set()
+
+
+def _rename_generic_outputs(agent, since: float, pre: set) -> str:
+    """A file a script just made under a generic name (model.xlsx, deck.pptx) is renamed after the request, in the folder's
+    own style, and the agent is told the new name to use from here on. A name the user typed, and any file that was
+    there before the command, is left alone (meshpool_harness/outname.py). Returns the note for the tool result, or ""."""
+    from meshpool_harness import outname
+    asked = str(getattr(agent, "_asked_text", "") or "").lower()
+    notes = []
+    try:
+        for p in _recent_files(agent.root, since - 1, _OFFICE_EXT):
+            if str(p) in pre or not outname.is_generic(p.name) or p.name.lower() in asked or p.name.startswith("~$"):
+                continue
+            dest, _n = outname.choose(p.parent, p.name, p.suffix, getattr(agent, "_asked_text", "") or "")
+            os.replace(p, dest)
+            outname.remember(dest)
+            notes.append(f"{p.name} is now {dest.name}")
+    except OSError as e:
+        swallowed(e, "core.rename_generic_outputs")
+    if not notes:
+        return ""
+    return "\nRenamed because a file name must say what it is: " + "; ".join(notes) + ". Use the new name from now on."
+
+
 _SLIDES = re.compile(r"\b(\d{1,2})\s*(?:to|-|–|or)\s*(\d{1,2})[\s-]+slides?\b|\b(\d{1,2})[\s-]+slides?\b", re.I)
 
 
@@ -3072,7 +3143,7 @@ def _unchanged_output_miss(asked: str, root, since: float) -> str:
             "identifies it is empty, not only when every cell is), change the file, save and check again.")
 
 
-_XL_ERRORS = ("#VALUE!", "#REF!", "#NAME?", "#DIV/0!", "#N/A", "#NUM!", "#NULL!")
+_XL_ERRORS = ("#VALUE!", "#REF!", "#NAME?", "#DIV/0!", "#N/A", "#NUM!", "#NULL!", "#SPILL!", "#CALC!", "#GETTING_DATA")
 _SAYS_WRONG = (r"\b(?:incorrect|wrong|not work\w*|doesn'?t work|does not work|isn'?t working|is not working|"
                r"not (?:giving|returning|showing|calculating)|fix(?:ed)?|error|broken)\b")
 
@@ -3286,7 +3357,7 @@ def _formula_result_miss(asked: str, root, since: float) -> str:
                     if old_forms.get(k, "").replace(" ", "") == form.replace(" ", ""):
                         continue                          # a formula the turn left alone is not its doing
                     old = base.get(k)
-                    if isinstance(val, str) and val.strip() in _XL_ERRORS:
+                    if isinstance(val, str) and (val.strip() in _XL_ERRORS or val.strip().startswith("Err:")):
                         errors.append(f"{f.name} {k[0]}!{k[1]} = {val.strip()}")
                     elif says_wrong and old is not None and val is not None and val == old[1]:
                         same.append(f"{f.name} {k[0]}!{k[1]} = {val!r}")
@@ -3857,8 +3928,18 @@ class Agent(GuardsMixin):
         self.ws.get_mode = lambda: self.mode
         self.ws.net_off = lambda: self._net_off()   # commands get no network while the internet is off
         self.mcp = mcp
-        self.emit = emit or (lambda ev: None)
-        self.approve = approve
+        self.emit = emit or (lambda ev: None)       # the property below: every event counts as activity
+        if approve is not None:
+            @functools.wraps(approve)                       # callers read the signature (does it take scope=?)
+            def _approve_waiting(*a, **k):                  # a turn waiting on an approval is not stalled
+                self._awaiting_user = True
+                try:
+                    return approve(*a, **k)
+                finally:
+                    self._awaiting_user = False
+            self.approve = _approve_waiting
+        else:
+            self.approve = approve
         self.mode = C.normalize_mode(mode, None) or C.permission_mode()
         self.always: set[str] = set()
         self.max_steps = max_steps                  # explicit cap (0 = unset): _step_cap() resolves it each turn
@@ -4191,7 +4272,7 @@ class Agent(GuardsMixin):
             text += addon(route)
         from meshpool_harness.assistant import HONESTY, PLAIN
         extra = os.environ.get("MH_APPEND_PROMPT", "").strip()
-        return text + "\n\n" + DATA_RULE + "\n\n" + PLAIN + "\n\n" + HONESTY + (("\n\n" + extra) if extra else "")
+        return text + "\n\n" + DATA_RULE + "\n\n" + PLAIN + "\n\n" + HONESTY + (("\n\n" + extra) if extra else "") + _licensed_data()
 
     def set_route(self, route, text: str = "") -> None:
         """Run this chat as a specialised harness (hrouter). Only before the first message: afterwards the system
@@ -4661,7 +4742,8 @@ class Agent(GuardsMixin):
                                        parent={"model": self.current_model() or "", "mode": self.mode,
                                                "root": str(self.root)}, trusted=True, cancelled=stopped), False
             except (ValueError, KeyError, TypeError) as e:
-                return str(e), True
+                from meshpool_harness.core.toolerr import describe
+                return describe(e, "run_subtasks"), True
         return self._wait(run)
 
     def _exists(self, path: str) -> bool:
@@ -4824,6 +4906,17 @@ class Agent(GuardsMixin):
         self.title = ""
 
     def send(self, text: str, images: list | None = None) -> str:
+        """Run one user request to the end of the agent's turn, with a trace of the run (core/runtrace.py)."""
+        from meshpool_harness.core import runtrace as RT
+        RT.run_start(self, text, images, self.__dict__.pop("_trace_files", None))
+        reply = ""
+        try:
+            reply = self._send(text, images)
+            return reply
+        finally:
+            RT.run_end(self, reply)
+
+    def _send(self, text: str, images: list | None = None) -> str:
         """Run one user request to the end of the agent's turn. Returns the final reply text.
         images: [{"mime": "image/png", "data": base64, "name": ...}] attached by the user."""
         self._stop = False
@@ -5030,10 +5123,54 @@ class Agent(GuardsMixin):
     DEFAULT_STEPS = 0            # no cap by default: a long task runs to the end (the loop and failure breakers still
                                  # stop a turn that goes round in circles); MH_MAX_STEPS sets one
 
+    @property
+    def emit(self):
+        return self._emit_fn
+
+    @emit.setter
+    def emit(self, fn):
+        raw = fn or (lambda ev: None)
+
+        def tracked(ev, _raw=raw):
+            self._last_ev_at = time.time()           # the stall watchdog's clock: any event is activity
+            return _raw(ev)
+        self._emit_fn = tracked
+
+    def _stall_watch(self, done: threading.Event) -> None:
+        """Edita, 0.0.29: a deck job vanished and the chat showed "Working on the" for 31 minutes. No activity (no
+        event, tool output, model text or job stage) for MH_STALL_S (180 s) says so in the chat, with the step it is on,
+        records an incident, and offers Stop or Try again; it repeats every 3 minutes. A turn waiting on the user
+        (an approval or a question) is not a stall."""
+        # seconds with no activity before the chat says a step looks stuck (0 turns the watchdog off)
+        limit = float(os.environ.get("MH_STALL_S", "180"))
+        if limit <= 0:
+            return
+        told = 0.0
+        while not done.wait(min(15.0, max(0.05, limit / 4))):
+            idle = time.time() - getattr(self, "_last_ev_at", time.time())
+            if idle < limit or getattr(self, "_awaiting_user", False) or getattr(self, "_question", None) or time.time() - told < limit:
+                continue
+            told = time.time()
+            step = ", ".join(sorted({n for n in (self._open_calls or {}).values() if n})) or "the model's next move"
+            mins = int(idle // 60)
+            try:
+                from meshpool_harness import incidents as _IN
+                _IN.record("agent", "stall", str(step)[:60], msg=f"no activity for {int(idle)} s")
+            except Exception:  # noqa: BLE001, S110
+                pass
+            self.emit({"type": "stall", "idle": int(idle), "step": step,
+                       "text": f"No activity for {mins} min while waiting on {step}. It may be stuck: Stop it, or "
+                               "try again."})
+            self._last_ev_at = time.time() - limit + 60      # the event above counts as activity: next in 60 s more
+
     def _turn(self) -> str:
+        done = threading.Event()
+        self._last_ev_at = time.time()
+        threading.Thread(target=self._stall_watch, args=(done,), daemon=True, name="stall-watch").start()
         try:
             return self._turn_inner()
         finally:
+            done.set()
             self._stuck_model = ""                   # an escalated model lasts for one turn only
 
     def _turn_inner(self) -> str:
@@ -5211,6 +5348,18 @@ class Agent(GuardsMixin):
                        if cut_off and (not native or not _args_ok(c))}
                 calls = _sanitize_calls(msg.get("tool_calls") or [])
                 cut = {calls[i]["id"] for i in cut}
+                if cut:
+                    # Edita, 0.0.29: a one-shot apply_patch of a whole workbook hit the 8192-token limit; the "quick
+                    # request" clock then refused the retry and the turn ended with no file. A cut call is real work:
+                    # no quick budget, and the turn does not end until the same job runs in smaller pieces.
+                    self.pace_deadline = 0.0
+                    g["cut_pending"] = next((c["function"].get("name") or "a write" for c in calls
+                                             if c["id"] in cut and isinstance(c.get("function"), dict)), "a write")
+                elif g.get("cut_pending") and any(isinstance(c.get("function"), dict) and c["function"].get("name")
+                                                  in ("write_file", "apply_patch", "edit", "run_code", "shell", "bash",
+                                                      "dcf_from_scanned", "make_spreadsheet", "edit_office_file")
+                                                  for c in calls):
+                    g.pop("cut_pending", None)
                 for c in calls:                        # a call without a name makes every later request invalid
                     if not isinstance(c.get("function"), dict):
                         c["function"] = {"arguments": "{}"}
@@ -5239,6 +5388,22 @@ class Agent(GuardsMixin):
                         self.messages.append({"role": "assistant", "content": done})
                         self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
                         return done
+                if not calls and not content.strip() and not said and g.get("empty_retry", 0) < 2 and \
+                        any(m_.get("role") == "tool" for m_ in self.messages[self._last_user_index():]):
+                    # Edita on Sonnet, Dec 2026: one empty reply after 8 minutes of research ended the chat with no file.
+                    # Mid-task an empty reply is a hiccup: ask again, twice at most, before the turn is called over.
+                    g["empty_retry"] = g.get("empty_retry", 0) + 1
+                    if cut_off:           # r10, r12, r13: a huge tool call hit the output limit and vanished; asking the same thing fails again
+                        self.messages.append({"role": "user", "content": (
+                            "[meshpool] Your last call was cut off at the output limit and did not run, so nothing was made. Do not "
+                            "repeat it at that size. A DCF or valuation: call dcf_from_scanned with small arguments (financials, "
+                            "revenue_build, answers; the research_pack findings are merged for you). Any other file: write_file the "
+                            "first part, then write_file with append=true for each next part of about 150 lines or fewer.")})
+                        continue
+                    self.messages.append({"role": "user", "content": (
+                        "[meshpool] Your last reply was empty. Carry on with the task from where you were: call the next tool, "
+                        "or say in a sentence what is done and what is not.")})
+                    continue
                 if not calls and not content.strip() and not said:
                     # nothing said and nothing asked for: not a reply to keep in the history
                     self.emit({"type": "assistant", "text": "", "streamed": streamed, "has_tools": False})
@@ -5270,7 +5435,42 @@ class Agent(GuardsMixin):
                             "[meshpool] Your reply was cut off at the output limit. Continue exactly where it "
                             "stopped, without repeating anything.")})
                         continue
+                    if cut_off and content and g.get("cont", 0) >= 3:
+                        # still cut after three continuations: never end silently on half an answer
+                        note = ("\n\n(This reply was cut off at the model's output limit and could not be continued "
+                                "further. Send \"continue\", or ask for it in smaller parts.)")
+                        final += note
+                        self.messages[-1]["content"] = (self.messages[-1].get("content") or "") + note
+                        self.emit({"type": "assistant", "text": note, "streamed": False, "has_tools": False})
                     if self.has_steers():           # the user added something while this reply was written
+                        continue
+                    if os.environ.get("MH_FILE_CLAIM_CHECK", "1") != "0" and not tools_off and content.strip():  # 0 lets a reply name a file that is not on disk
+                        # A reply may call a file made only if it is on disk (core/deliver.py). Twice the model is sent
+                        # back to make it or correct itself; after that the reply gets a plain note instead.
+                        from meshpool_harness.core import deliver as _DL
+                        gone = _DL.claims_missing(content, self.root, [])
+                        if gone and g.get("file_claim_nudges", 0) < 2:
+                            g["file_claim_nudges"] = g.get("file_claim_nudges", 0) + 1
+                            self.messages.append({"role": "user", "content": (
+                                "[meshpool] Your reply says " + ", ".join(gone[:5]) + (" was" if len(gone) == 1 else " were")
+                                + " made, but no such file exists on disk (checked). Do not say a file exists until you "
+                                "have checked it. Make it now with the right tool and check that it exists and is not "
+                                "empty, or say plainly that it was not made and why.")})
+                            continue
+                        if gone:
+                            note = ("\n\n(I could not confirm that " + ", ".join(gone[:5]) + (" exists" if len(gone) == 1 else " exist")
+                                    + " on your computer, so treat " + ("it" if len(gone) == 1 else "them") + " as not made.)")
+                            final += note
+                            self.emit({"type": "assistant", "text": note, "streamed": False, "has_tools": False})
+                    if g.get("cut_pending") and not tools_off and not self._pace_wrapped and g.get("cut_nudges", 0) < 3:
+                        g["cut_nudges"] = g.get("cut_nudges", 0) + 1
+                        what = g["cut_pending"]
+                        self.messages.append({"role": "user", "content": (
+                            f"[meshpool] Your {what} call was cut off at the output limit and did not run, so the file "
+                            "you were making does not exist. Do not stop and do not ask the user to say go. A DCF "
+                            "or valuation workbook is built with dcf_from_scanned (small arguments, the engine writes "
+                            "the file). Any other large file: write_file the first part, then write_file with "
+                            "append=true for each next part of about 150 lines or fewer, then check the file exists.")})
                         continue
                     if (self.mode == "auto" and not self.plan and self._turn_steps and g.get("auto_go", 0) < 2
                             and os.environ.get("MH_AUTO_CONTINUE", "1") != "0"
@@ -5311,6 +5511,18 @@ class Agent(GuardsMixin):
                                 "If they are meant to differ, say so in one plain sentence. Do not say the figures "
                                 "were checked or verified while they disagree.")})
                             continue
+                    if os.environ.get("MH_SOURCED_FIGURES", "1") != "0" and not g.get("sourced_checked"):
+                        g["sourced_checked"] = True       # once per turn: figures that trace to no collected source go back to the model
+                        try:
+                            from meshpool_harness import web as WEB
+                            rep = WEB.unsourced_figures([final] + self._turn_document_text(), g.get("t0", 0))
+                        except Exception as _e:           # noqa: BLE001 - a failing check must not block the reply
+                            rep = ""
+                            swallowed(_e, "core.sourced_figures")
+                        if rep:
+                            self._nudged(g, "sourced")
+                            self.messages.append({"role": "user", "content": "[meshpool] " + rep})
+                            continue
                     unread = list(getattr(self, "_turn_unread", None) or [])
                     if unread and not g.get("unread_checked"):
                         g["unread_checked"] = True        # the line under the reply says it, and the model hears it once
@@ -5343,6 +5555,15 @@ class Agent(GuardsMixin):
                                 "[meshpool] Your own check failed and no check has passed "
                                 "since. The job is not done: change the file so it does what the request asks, save "
                                 "it and check again. If the request really cannot be met, say exactly why in one line.")})
+                            continue
+                    if not self._office_direct() and os.environ.get("MH_XLSX_ERROR_SCAN", "1") != "0" \
+                            and g.get("xl_scan", 0) < 3:
+                        # zero Excel errors on every route (Hamza, 9 Dec 2026): a workbook any route wrote this turn is
+                        # recalculated and sent back while a formula comes out as an error value
+                        g["xl_scan"] = g.get("xl_scan", 0) + 1       # up to three send-backs, then it is delivered with the note
+                        miss = _formula_result_miss(getattr(self, "_asked_text", ""), self.root, g.get("t0", 0))
+                        if miss:
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
                             continue
                     if self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0":
                         # the request's own terms, checked on the files written this turn; each check speaks once
@@ -5936,6 +6157,14 @@ class Agent(GuardsMixin):
                     "Write the answer or file now with what you already have, and say what you could not confirm.")
         return ""
 
+    def _last_user_index(self) -> int:
+        """Where the person's latest message sits: notes the harness added as user messages do not count."""
+        for i in range(len(self.messages) - 1, -1, -1):
+            m = self.messages[i]
+            if m.get("role") == "user" and not str(m.get("content") or "").lstrip().startswith("[meshpool]"):
+                return i
+        return 0
+
     def _tool_msgs_since(self, start: int) -> int:
         return sum(1 for m in self.messages[start:] if m.get("role") == "tool")
 
@@ -5980,7 +6209,7 @@ class Agent(GuardsMixin):
     # turned on. The budget never skips these (a turn that spent it on "go ahead" ended with a check still failing)
     # and they do not spend it. The budget is for the nudges about how a reply is worded or whether to go on.
     _NUDGE_WORK = frozenset({"verify", "check", "critic", "finish", "fail", "unchecked", "todo", "review", "autocheck",
-                             "mutation", "scope", "repro", "figures", "unread"})
+                             "mutation", "scope", "repro", "figures", "unread", "sourced"})
 
     def _look_only(self, g) -> bool:
         """This turn's request only asks to look, check, explain or report (pace.report_only), and no steer arrived
@@ -7019,6 +7248,18 @@ class Agent(GuardsMixin):
                     pass
 
     def _chat_call(self, turn: dict) -> tuple[dict, bool]:
+        """One model call, on the run's trace: did it answer, was it cut off (finish length), tokens, seconds."""
+        from meshpool_harness.core import runtrace as RT
+        t0 = time.time()
+        try:
+            reply, flag = self._chat_call_raw(turn)
+        except BaseException as e:
+            RT.llm(self, False, t0, None, f"{type(e).__name__}: {e}")
+            raise
+        RT.llm(self, True, t0, reply)
+        return reply, flag
+
+    def _chat_call_raw(self, turn: dict) -> tuple[dict, bool]:
         body = self._body()
         # The model's provider decides where the call goes (providers.py): the key endpoint in settings or the
         # ChatGPT sign-in.
@@ -8246,7 +8487,7 @@ class Agent(GuardsMixin):
                         "with tracked_replace (find, replace), tracked_delete or tracked_insert_after: it writes real "
                         "revisions Word can accept or reject, in one call.")
             return ""
-        m = self._HANDMADE.search(text)
+        m = self._HANDMADE.search(text) if _hand_guard_on() else None
         if not m:
             return ""
         deck = any(k in m.group(0) for k in ("Presentation", "slide", "pptx", "Pptx"))
@@ -8263,7 +8504,7 @@ class Agent(GuardsMixin):
         """On a valuation turn the DCF engine's workbook is the deliverable: code that writes a workbook (openpyxl,
         xlsxwriter, pandas) is not run. In the app (Dec 2026, Autodesk round 3) the model made six engine workbooks, then
         overwrote the first with a script of its own: 103 error cells, no exit-multiple terminal value. MH_DCF_ENGINE_FIRST=0 off."""
-        if os.environ.get("MH_DCF_ENGINE_FIRST", "1") == "0" or not Agent._XLSX_CODE.search(text or ""):
+        if os.environ.get("MH_DCF_ENGINE_FIRST", "0") != "1" or not Agent._XLSX_CODE.search(text or ""):
             return ""
         try:
             from meshpool_harness.office_intent import valuation_job
@@ -8283,7 +8524,7 @@ class Agent(GuardsMixin):
         value per share. The engine builds every tab with live formulas from researched, sourced inputs. Said once a
         turn: a second make_spreadsheet call (a blank DCF template, no company) goes ahead. MH_DCF_ENGINE_FIRST=0 off."""
         # 0 turns off the redirect of a DCF request from make_spreadsheet to the DCF engine (dcf_from_scanned)
-        if not str(name).endswith("make_spreadsheet") or os.environ.get("MH_DCF_ENGINE_FIRST", "1") == "0":
+        if not str(name).endswith("make_spreadsheet") or os.environ.get("MH_DCF_ENGINE_FIRST", "0") != "1":
             return ""
         asked = str(getattr(self, "_asked_text", "") or "")
         try:
@@ -8318,7 +8559,7 @@ class Agent(GuardsMixin):
         followup = bool(getattr(self, "deck_followup", ""))
         from meshpool_harness.office_intent import draws_slide_picture
         from meshpool_harness.office_intent import builds_deck_by_hand
-        if not followup and builds_deck_by_hand(text, asked):
+        if not followup and _hand_guard_on() and builds_deck_by_hand(text, asked):
             return ("Not run: the user asked for slides, and slides are built by the slides engine, not with "
                     "python-pptx or pptxgenjs. Call make_deck with the user's request in their own words (add_slides "
                     "to add pages to a deck they have). It plans the storyline, draws the charts and tables, and "
@@ -8328,7 +8569,7 @@ class Agent(GuardsMixin):
                     + ("Use revise_slides to change the deck this chat built. " if followup else
                        "Use make_deck (one slide: slides=1) with what the slide must show. ")
                     + "If the user wants an image of it, make the .pptx first, then export it with convert_document.")
-        if not followup:
+        if not followup or not _hand_guard_on():
             return ""
         if re.search(r"\bpptx\b|Presentation\(", text) and self._SHAPE_EDIT.search(text) and re.search(
                 r"\.save\(|writestr|\bzip\s+-\w*[urf]|ZipFile\([^)]*['\"][wa]['\"]", text):   # a write, not a read
@@ -9279,6 +9520,26 @@ class Agent(GuardsMixin):
         return "\n".join(d[:200]) + ("\n..." if len(d) > 200 else "") if d else "(no change)"
 
     def _run_tool(self, c: dict, cut: bool = False) -> str:
+        """One tool call, on the run's trace (core/runtrace.py): name, arguments, result, seconds, and the traceback of a crash."""
+        from meshpool_harness.core import runtrace as RT
+        t0 = time.time()
+        f = c.get("function") or {}
+        try:
+            a = json.loads(f.get("arguments") or "{}") if isinstance(f.get("arguments"), str) else f.get("arguments")
+        except ValueError:
+            a = {"raw": str(f.get("arguments"))[:500]}
+        pre = _generic_office_before(self, f.get("name", ""), f.get("arguments"))
+        try:
+            out = self._run_tool_raw(c, cut)
+        except BaseException as e:
+            RT.tool(self, f.get("name", ""), a, "", t0, e)
+            raise
+        if pre is not None and isinstance(out, str):
+            out += _rename_generic_outputs(self, t0, pre)
+        RT.tool(self, f.get("name", ""), a, out, t0)
+        return out
+
+    def _run_tool_raw(self, c: dict, cut: bool = False) -> str:
         t0 = time.time()
         f = c.get("function") or {}
         name, raw = f.get("name", ""), f.get("arguments") or "{}"
@@ -9429,8 +9690,15 @@ class Agent(GuardsMixin):
             elif name == "web_research":
                 from meshpool_harness import web as WEB
                 try:
-                    out = self._wait(WEB.research, args.get("question", ""), args.get("queries"), args.get("max_sources", 6),
-                                       args.get("recency", ""), args.get("site", ""))
+                    if args.get("check"):
+                        out = WEB.verify_numbers(args["check"], args.get("ledger", ""))
+                    elif args.get("deep") or args.get("subquestions"):
+                        out = self._wait(WEB.deep_research, args.get("question", ""), args.get("subquestions"), 3,
+                                         args.get("max_sources", 8), args.get("recency", ""), None,
+                                         lambda t, src=None: self.emit({"type": "status", "text": t, **({"sources": src} if src is not None else {})}))   # the chat's search trail
+                    else:
+                        out = self._wait(WEB.research, args.get("question", ""), args.get("queries"), args.get("max_sources", 6),
+                                         args.get("recency", ""), args.get("site", ""))
                 except WEB.WebError as e:
                     raise ToolError(str(e))
             elif name == "office_task":
@@ -9529,7 +9797,8 @@ class Agent(GuardsMixin):
         except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
             raise
         except Exception as e:
-            out, ok = f"ERROR: {type(e).__name__}: {e}", False
+            from meshpool_harness.core.toolerr import describe
+            out, ok = "ERROR: " + describe(e, name), False       # the full traceback goes to the incident log
         finally:
             if cp_on:
                 cp_ctx.__exit__(None, None, None)

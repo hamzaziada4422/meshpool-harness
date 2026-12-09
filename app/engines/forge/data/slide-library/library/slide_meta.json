@@ -1,0 +1,1334 @@
+{
+ "ing_shapes_diagrams_s001": {
+  "job": "divider",
+  "count": 0,
+  "density": "empty",
+  "visual": "orange section divider with title",
+  "purpose": "Section break slide",
+  "scales": "fixed",
+  "parts": "none"
+ },
+ "ing_shapes_diagrams_s002": {
+  "job": "cycle",
+  "count": 8,
+  "density": "empty",
+  "visual": "grid of 8 small circular arrow icons in various colours",
+  "purpose": "Decorative cycle/recurring-process icons",
+  "scales": "fixed",
+  "parts": "each single circular arrow icon"
+ },
+ "ing_shapes_diagrams_s003": {
+  "job": "cycle",
+  "count": 4,
+  "density": "light",
+  "visual": "large ring of 4 labelled curved arrows (Identify, Analyse, Plan, Track/Control) plus 6 small ring icons",
+  "purpose": "Show a 4-step continuous improvement loop",
+  "scales": "both",
+  "parts": "one large ring; small ring icons individually"
+ },
+ "ing_shapes_diagrams_s004": {
+  "job": "arrows",
+  "count": 12,
+  "density": "empty",
+  "visual": "assortment of curved and circular arrows, U-turn arrow",
+  "purpose": "Decorative arrow shapes for loops, return or change",
+  "scales": "fixed",
+  "parts": "individual arrows"
+ },
+ "ing_shapes_diagrams_s005": {
+  "job": "arrows",
+  "count": 6,
+  "density": "empty",
+  "visual": "set of square arrows: 4-arrow loop, converging, diverging, down arrows, chevrons, cross arrows",
+  "purpose": "Direction, convergence, divergence, flow",
+  "scales": "fixed",
+  "parts": "each arrow set alone"
+ },
+ "ing_shapes_diagrams_s006": {
+  "job": "matrix",
+  "count": 4,
+  "density": "medium",
+  "visual": "4 inward-pointing arrow quadrants with headings, icons and body text",
+  "purpose": "Four related aspects converging on a centre",
+  "scales": "fixed",
+  "parts": "single quadrant arrow"
+ },
+ "ing_shapes_diagrams_s007": {
+  "job": "arrows",
+  "count": 4,
+  "density": "light",
+  "visual": "4 coloured text boxes with pointers plus curved merge arrows and 3 stacked arrows",
+  "purpose": "Relate boxes, merging flows, progression",
+  "scales": "both",
+  "parts": "the 4 boxes; the stacked arrows; merge arrow"
+ },
+ "ing_shapes_diagrams_s008": {
+  "job": "list",
+  "count": 8,
+  "density": "medium",
+  "visual": "2 callout boxes (risks/opportunities) and 6 coloured header cards with bullets",
+  "purpose": "Compare risks vs opportunities or list 6 items with bullets",
+  "scales": "both",
+  "parts": "one card row of 6; the 2 boxes"
+ },
+ "ing_shapes_diagrams_s009": {
+  "job": "cycle",
+  "count": 4,
+  "density": "medium",
+  "visual": "4 curved arrows in a square loop with clock centre and step text",
+  "purpose": "4-step cycle with descriptions",
+  "scales": "fixed",
+  "parts": "one arrow with step text"
+ },
+ "ing_shapes_diagrams_s010": {
+  "job": "process",
+  "count": 4,
+  "density": "medium",
+  "visual": "4 curved arrows converging around a heading, numbered 01-04 with text",
+  "purpose": "4 numbered points around a central theme",
+  "scales": "fixed",
+  "parts": "one numbered block"
+ },
+ "ing_shapes_diagrams_s012": {
+  "job": "venn",
+  "count": 3,
+  "density": "empty",
+  "visual": "several Venn diagrams of 2, 3 and 4 overlapping circles, plus ring variants",
+  "purpose": "Show overlap between 2-4 groups",
+  "scales": "both",
+  "parts": "each Venn alone"
+ },
+ "ing_shapes_diagrams_s013": {
+  "job": "venn",
+  "count": 4,
+  "density": "light",
+  "visual": "4-segment petal Venn with overlap labels",
+  "purpose": "Intersections among 4 groups",
+  "scales": "fixed",
+  "parts": "none"
+ },
+ "ing_shapes_diagrams_s014": {
+  "job": "pyramid",
+  "count": 0,
+  "density": "empty",
+  "visual": "set of concentric rings and split circles in 6 variants",
+  "purpose": "Layered or segmented circle graphics",
+  "scales": "fixed",
+  "parts": "each circle graphic"
+ },
+ "ing_shapes_diagrams_s015": {
+  "job": "chart",
+  "count": 12,
+  "density": "empty",
+  "visual": "pie sections divided into 2 to 12 segments",
+  "purpose": "Show parts of a whole in varying segment counts",
+  "scales": "both",
+  "parts": "each pie alone"
+ },
+ "ing_shapes_diagrams_s016": {
+  "job": "chart",
+  "count": 16,
+  "density": "light",
+  "visual": "radial segmented wheels of 12-24 slices and large labelled ring wheel",
+  "purpose": "Many-segment wheel or categories around a hub",
+  "scales": "both",
+  "parts": "one wheel"
+ },
+ "ing_shapes_diagrams_s017": {
+  "job": "cycle",
+  "count": 5,
+  "density": "light",
+  "visual": "5 relationship models: ring of 3,4,5,6,7 segments with centre title",
+  "purpose": "Parts of a whole/phases around a core, 3 to 7",
+  "scales": "both",
+  "parts": "each ring model"
+ },
+ "ing_shapes_diagrams_s018": {
+  "job": "cycle",
+  "count": 5,
+  "density": "light",
+  "visual": "large 5-segment pie with centre plus 6 small pies of 2-7 segments",
+  "purpose": "Segments around a central concept",
+  "scales": "both",
+  "parts": "large pie; small pies"
+ },
+ "ing_shapes_diagrams_s019": {
+  "job": "cycle",
+  "count": 3,
+  "density": "empty",
+  "visual": "6 circular diagrams of 3-4 segments with arrows around",
+  "purpose": "Cycle of 3-4 phases with direction",
+  "scales": "both",
+  "parts": "each ring"
+ },
+ "ing_shapes_diagrams_s020": {
+  "job": "cycle",
+  "count": 4,
+  "density": "light",
+  "visual": "several sectioned circles with arrows, petals and a 4-segment wheel with text",
+  "purpose": "Sections with directional arrows around a hub",
+  "scales": "fixed",
+  "parts": "each circle"
+ },
+ "ing_shapes_diagrams_s021": {
+  "job": "cycle",
+  "count": 7,
+  "density": "light",
+  "visual": "7-segment numbered wheel and 6 small numbered pies",
+  "purpose": "Seven numbered parts of a whole",
+  "scales": "both",
+  "parts": "big wheel; small pies"
+ },
+ "ing_shapes_diagrams_s022": {
+  "job": "cycle",
+  "count": 5,
+  "density": "medium",
+  "visual": "5-segment numbered wheel with placeholder text around hub and small pies",
+  "purpose": "Five numbered sections around a hub with text",
+  "scales": "both",
+  "parts": "small pies; large wheel"
+ },
+ "ing_shapes_diagrams_s023": {
+  "job": "cycle",
+  "count": 3,
+  "density": "light",
+  "visual": "3-segment text ring (donut) plus small progress pies 2-8",
+  "purpose": "Three-part cycle or progress ring",
+  "scales": "both",
+  "parts": "donut; small pies"
+ },
+ "ing_shapes_diagrams_s024": {
+  "job": "cycle",
+  "count": 3,
+  "density": "light",
+  "visual": "3-segment curved arrow ring with globe centre plus small progress rings",
+  "purpose": "Three-part cycle with arrow heads",
+  "scales": "both",
+  "parts": "big ring; small rings"
+ },
+ "ing_shapes_diagrams_s025": {
+  "job": "cycle",
+  "count": 4,
+  "density": "light",
+  "visual": "4-quadrant ring with centre title and small segmented rings 2-8",
+  "purpose": "Four-part cycle or segments",
+  "scales": "both",
+  "parts": "big ring; small rings"
+ },
+ "ing_shapes_diagrams_s026": {
+  "job": "cycle",
+  "count": 3,
+  "density": "light",
+  "visual": "3 segment ring with globe centre and small 2-8 pies",
+  "purpose": "Three sections around a centre",
+  "scales": "both",
+  "parts": "big ring; small pies"
+ },
+ "ing_shapes_diagrams_s027": {
+  "job": "icons",
+  "count": 12,
+  "density": "empty",
+  "visual": "12 small circular layout examples with various segments",
+  "purpose": "Library of circular graphic variants",
+  "scales": "fixed",
+  "parts": "each small circle"
+ },
+ "ing_shapes_diagrams_s028": {
+  "job": "cycle",
+  "count": 5,
+  "density": "light",
+  "visual": "curved spiral arrow and 5-segment ring with text labels",
+  "purpose": "Sequential steps that wrap around",
+  "scales": "fixed",
+  "parts": "spiral arrow; ring"
+ },
+ "ing_shapes_diagrams_s029": {
+  "job": "cycle",
+  "count": 5,
+  "density": "medium",
+  "visual": "deal-cycle chevron arc with sub-labels and ring of 3 arrows",
+  "purpose": "Multi-stage cycle with sub-steps",
+  "scales": "fixed",
+  "parts": "right ring of arrows"
+ },
+ "ing_shapes_diagrams_s030": {
+  "job": "cycle",
+  "count": 5,
+  "density": "empty",
+  "visual": "two rings of block arrows (5 and 5) with labels",
+  "purpose": "Five-step cycle with arrows",
+  "scales": "fixed",
+  "parts": "each ring"
+ },
+ "ing_shapes_diagrams_s031": {
+  "job": "cycle",
+  "count": 12,
+  "density": "dense",
+  "visual": "12-step ring with callout text boxes around",
+  "purpose": "Detailed lifecycle with many stages",
+  "scales": "fixed",
+  "parts": "none"
+ },
+ "ing_shapes_diagrams_s032": {
+  "job": "cycle",
+  "count": 3,
+  "density": "light",
+  "visual": "3 rotating arrows around centre circle, two variants",
+  "purpose": "Three-part loop or relationship",
+  "scales": "fixed",
+  "parts": "each variant"
+ },
+ "ing_shapes_diagrams_s033": {
+  "job": "cycle",
+  "count": 3,
+  "density": "light",
+  "visual": "triangle of 3 sections around data-sharing circle, and dark triangle target",
+  "purpose": "Three interacting parties around a core",
+  "scales": "fixed",
+  "parts": "each diagram"
+ },
+ "ing_shapes_diagrams_s034": {
+  "job": "other",
+  "count": 8,
+  "density": "medium",
+  "visual": "dark target model with triangle segments and top/bottom label bars",
+  "purpose": "Operating model with central core and surrounding elements",
+  "scales": "fixed",
+  "parts": "none"
+ },
+ "ing_shapes_diagrams_s035": {
+  "job": "cycle",
+  "count": 4,
+  "density": "medium",
+  "visual": "4 satellite circles with text around a hub; 3 circle cluster",
+  "purpose": "Four related elements around a core",
+  "scales": "fixed",
+  "parts": "3-circle cluster; 4-circle hub"
+ },
+ "ing_shapes_diagrams_s036": {
+  "job": "cycle",
+  "count": 4,
+  "density": "medium",
+  "visual": "4-arrow ring with text boxes in corners plus concentric spiral ring",
+  "purpose": "Four-stage cycle with text areas",
+  "scales": "fixed",
+  "parts": "left ring; right spiral ring"
+ },
+ "ing_shapes_diagrams_s037": {
+  "job": "cycle",
+  "count": 4,
+  "density": "light",
+  "visual": "donut ring of 4 quadrant segments with 4 corner text boxes",
+  "purpose": "A four-part cycle or set of related sections around a centre.",
+  "scales": "fixed",
+  "parts": "one quadrant plus its text box"
+ },
+ "ing_shapes_diagrams_s038": {
+  "job": "cycle",
+  "count": 4,
+  "density": "light",
+  "visual": "4-quadrant circle inside ring of 4 arrows, plus 8-segment arrow ring",
+  "purpose": "A continuous four-stage loop or an eight-stage cycle.",
+  "scales": "both",
+  "parts": "4-quadrant disc; 8-segment ring"
+ },
+ "ing_shapes_diagrams_s039": {
+  "job": "process",
+  "count": 4,
+  "density": "medium",
+  "visual": "overlapping coloured circles with icons and numbers (3-circle and 4-circle versions)",
+  "purpose": "Interlinked steps or themes that overlap and feed each other.",
+  "scales": "both",
+  "parts": "3-circle group; 4-circle group"
+ },
+ "ing_shapes_diagrams_s040": {
+  "job": "list",
+  "count": 4,
+  "density": "dense",
+  "visual": "4 numbered circles of varied size with text blocks",
+  "purpose": "Four equal-weight points with paragraph explanations.",
+  "scales": "fixed",
+  "parts": "single numbered text circle"
+ },
+ "ing_shapes_diagrams_s041": {
+  "job": "cycle",
+  "count": 4,
+  "density": "light",
+  "visual": "4-segment sunburst ring and a ringed band of 5 text bars",
+  "purpose": "Layered cycle or concentric categories.",
+  "scales": "fixed",
+  "parts": "right ring; left sunburst"
+ },
+ "ing_shapes_diagrams_s042": {
+  "job": "matrix",
+  "count": 4,
+  "density": "medium",
+  "visual": "ring of 4 curved segments with 4 bulleted text blocks at the corners",
+  "purpose": "Four categories with bullet details around a central theme.",
+  "scales": "fixed",
+  "parts": "one segment plus text block"
+ },
+ "ing_shapes_diagrams_s043": {
+  "job": "matrix",
+  "count": 4,
+  "density": "medium",
+  "visual": "ring of 4 segments with curved text, 4 corner text boxes",
+  "purpose": "Four-part breakdown of a whole.",
+  "scales": "fixed",
+  "parts": "one segment plus box"
+ },
+ "ing_shapes_diagrams_s044": {
+  "job": "cycle",
+  "count": 6,
+  "density": "dense",
+  "visual": "6-segment pie cycle with arrow, text column, plus 4 numbered circles 01-04",
+  "purpose": "Six-part cycle with explanatory text, or four numbered points.",
+  "scales": "both",
+  "parts": "4 numbered circles; 6-segment wheel"
+ },
+ "ing_shapes_diagrams_s045": {
+  "job": "cycle",
+  "count": 5,
+  "density": "medium",
+  "visual": "ring of 5 segments with curved titles and 5 connected text boxes",
+  "purpose": "Five-part cycle or categories with detail boxes.",
+  "scales": "fixed",
+  "parts": "one segment plus box"
+ },
+ "ing_shapes_diagrams_s046": {
+  "job": "matrix",
+  "count": 6,
+  "density": "medium",
+  "visual": "circle of 6 segments with centre hub, 6 bulleted text blocks",
+  "purpose": "Six-part breakdown of a whole with bullet details.",
+  "scales": "fixed",
+  "parts": "one segment; centre hub"
+ },
+ "ing_shapes_diagrams_s047": {
+  "job": "cycle",
+  "count": 6,
+  "density": "light",
+  "visual": "two concentric rings of 6 and 7 segments with curved headings and central number",
+  "purpose": "Six or seven stage cycle with labels.",
+  "scales": "both",
+  "parts": "6-segment ring; 7-segment ring"
+ },
+ "ing_shapes_diagrams_s048": {
+  "job": "infographic",
+  "count": 8,
+  "density": "medium",
+  "visual": "flower of 8 petals around a hub with icons and curved headings",
+  "purpose": "Eight related elements radiating from a central theme.",
+  "scales": "fixed",
+  "parts": "one petal; centre hub"
+ },
+ "ing_shapes_diagrams_s049": {
+  "job": "infographic",
+  "count": 8,
+  "density": "light",
+  "visual": "two petal wheels: 8 and 9 petals, numbered",
+  "purpose": "Wheel of 8 or 9 parts around a centre.",
+  "scales": "both",
+  "parts": "8-petal wheel; 9-petal wheel"
+ },
+ "ing_shapes_diagrams_s050": {
+  "job": "cycle",
+  "count": 3,
+  "density": "light",
+  "visual": "ring with 3 curved arrows inside a circle, plus 4-segment ring with arrowheads",
+  "purpose": "Three or four stage loop.",
+  "scales": "both",
+  "parts": "3-arrow cycle; 4-segment ring"
+ },
+ "ing_shapes_diagrams_s051": {
+  "job": "cycle",
+  "count": 8,
+  "density": "light",
+  "visual": "layered radial wheel of 8 segments and dark 8-segment ring",
+  "purpose": "Multi-layer cycle with inner and outer categories.",
+  "scales": "both",
+  "parts": "left layered wheel; right ring"
+ },
+ "ing_shapes_diagrams_s052": {
+  "job": "cycle",
+  "count": 12,
+  "density": "light",
+  "visual": "ring of 12 dots around hub, plus orange ring of 8 segments",
+  "purpose": "Many-step cycle or timeline-like ring (12 points).",
+  "scales": "both",
+  "parts": "12-dot ring; orange 8-ring"
+ },
+ "ing_shapes_diagrams_s053": {
+  "job": "cycle",
+  "count": 8,
+  "density": "light",
+  "visual": "circular arrows ring of 6 and 8-petal outline flower around number",
+  "purpose": "Looped cycle or eight petals around a core.",
+  "scales": "both",
+  "parts": "arrow cycle; 8 petal flower"
+ },
+ "ing_shapes_diagrams_s054": {
+  "job": "infographic",
+  "count": 8,
+  "density": "dense",
+  "visual": "ring of named segments around Core Team centre with top and bottom arc labels",
+  "purpose": "Team or stakeholder structure around a core group.",
+  "scales": "fixed",
+  "parts": "centre core; one named segment"
+ },
+ "ing_shapes_diagrams_s055": {
+  "job": "infographic",
+  "count": 8,
+  "density": "dense",
+  "visual": "hub with 8 satellite heading circles in two arcs and text blocks both sides",
+  "purpose": "Main topic with eight supporting subtopics and descriptions.",
+  "scales": "grow",
+  "parts": "one satellite circle plus text; hub"
+ },
+ "ing_shapes_diagrams_s056": {
+  "job": "infographic",
+  "count": 8,
+  "density": "light",
+  "visual": "central title circle surrounded by 8 outlined circles",
+  "purpose": "Hub-and-spoke of eight related items.",
+  "scales": "both",
+  "parts": "central circle; one satellite"
+ },
+ "ing_shapes_diagrams_s057": {
+  "job": "list",
+  "count": 10,
+  "density": "medium",
+  "visual": "5 horizontal bars each side connected by circles to a large central circle",
+  "purpose": "Ten services or modules linked to one central solution.",
+  "scales": "fixed",
+  "parts": "central circle; one bar row"
+ },
+ "ing_shapes_diagrams_s058": {
+  "job": "infographic",
+  "count": 12,
+  "density": "light",
+  "visual": "nested orbit rings with circular nodes around a pie centre",
+  "purpose": "Layered system with inner and outer elements.",
+  "scales": "fixed",
+  "parts": "inner cluster"
+ },
+ "ing_shapes_diagrams_s059": {
+  "job": "cycle",
+  "count": 12,
+  "density": "light",
+  "visual": "two radial wheels with 12 label segments and central heading",
+  "purpose": "Twelve-part wheel such as months or categories.",
+  "scales": "both",
+  "parts": "one wheel"
+ },
+ "ing_shapes_diagrams_s060": {
+  "job": "kpi",
+  "count": 3,
+  "density": "light",
+  "visual": "three speedometer dials 30%, 70%, 40%",
+  "purpose": "Showing progress or performance level for a metric.",
+  "scales": "both",
+  "parts": "one dial"
+ },
+ "ing_shapes_diagrams_s061": {
+  "job": "chart",
+  "count": 5,
+  "density": "light",
+  "visual": "radial heat map rings with curved heading and traffic light table",
+  "purpose": "Rating across categories on a radial grid.",
+  "scales": "fixed",
+  "parts": "legend table"
+ },
+ "ing_shapes_diagrams_s062": {
+  "job": "chart",
+  "count": 4,
+  "density": "light",
+  "visual": "radial bar (polar area) chart with legend",
+  "purpose": "Compare target and current values across areas.",
+  "scales": "fixed",
+  "parts": "legend"
+ },
+ "ing_shapes_diagrams_s063": {
+  "job": "chart",
+  "count": 4,
+  "density": "medium",
+  "visual": "concentric ring chart in 4 sectors with curved headings",
+  "purpose": "Percent comparison across four grouped sections.",
+  "scales": "fixed",
+  "parts": "one sector"
+ },
+ "ing_shapes_diagrams_s064": {
+  "job": "chart",
+  "count": 7,
+  "density": "light",
+  "visual": "radial sunburst chart with percentages and letter labels",
+  "purpose": "Distribution of shares across sections with sub-values.",
+  "scales": "fixed",
+  "parts": "none"
+ },
+ "ing_shapes_diagrams_s065": {
+  "job": "chart",
+  "count": 3,
+  "density": "light",
+  "visual": "three donut charts with percentages",
+  "purpose": "Showing proportions for three measures.",
+  "scales": "both",
+  "parts": "one donut"
+ },
+ "ing_shapes_diagrams_s066": {
+  "job": "kpi",
+  "count": 3,
+  "density": "light",
+  "visual": "three ring gauges 20%, 75%, 5% with pointers",
+  "purpose": "Highlighting three key percentages.",
+  "scales": "both",
+  "parts": "one gauge"
+ },
+ "ing_shapes_diagrams_s067": {
+  "job": "chart",
+  "count": 3,
+  "density": "light",
+  "visual": "three radial bar charts titled Question one-three",
+  "purpose": "Compare survey results across three questions.",
+  "scales": "both",
+  "parts": "one radial chart"
+ },
+ "ing_shapes_diagrams_s068": {
+  "job": "chart",
+  "count": 6,
+  "density": "light",
+  "visual": "concentric radial bars in a square panel with leader labels",
+  "purpose": "Ranking results by category.",
+  "scales": "fixed",
+  "parts": "none"
+ },
+ "ing_shapes_diagrams_s069": {
+  "job": "chart",
+  "count": 2,
+  "density": "light",
+  "visual": "two spiral radial charts forming an 8 shape, 2011 and 2012",
+  "purpose": "Compare two periods year over year.",
+  "scales": "fixed",
+  "parts": "one spiral"
+ },
+ "ing_shapes_diagrams_s070": {
+  "job": "chart",
+  "count": 4,
+  "density": "empty",
+  "visual": "semicircular radar screen with 4 plotted dots",
+  "purpose": "Positioning items by distance and angle (radar).",
+  "scales": "fixed",
+  "parts": "none"
+ },
+ "ing_shapes_diagrams_s071": {
+  "job": "other",
+  "count": 12,
+  "density": "light",
+  "visual": "semicircle hub-and-spoke with stacked bar segments and curved labels",
+  "purpose": "Categories radiating from a core process with levels.",
+  "scales": "fixed",
+  "parts": "centre hub"
+ },
+ "ing_shapes_diagrams_s072": {
+  "job": "divider",
+  "count": 0,
+  "density": "empty",
+  "visual": "solid orange slide with Other shapes title",
+  "purpose": "Section break.",
+  "scales": "fixed",
+  "parts": "none"
+ },
+ "ing_shapes_diagrams_s073": {
+  "job": "pyramid",
+  "count": 4,
+  "density": "light",
+  "visual": "four triangle/trapezoid pyramids in different constructions (3-piece triangle, 4-tier, stacked trapezoids)",
+  "purpose": "Show layered hierarchy or build-up of levels in compact pyramids.",
+  "scales": "both",
+  "parts": "each single pyramid alone"
+ },
+ "ing_shapes_diagrams_s074": {
+  "job": "pyramid",
+  "count": 5,
+  "density": "medium",
+  "visual": "5-tier colored pyramid with bracketed side labels and bullet text on right",
+  "purpose": "Explain a layered governance or priority model with commentary per tier.",
+  "scales": "fixed",
+  "parts": "pyramid alone; side bullet list"
+ },
+ "ing_shapes_diagrams_s075": {
+  "job": "other",
+  "count": 4,
+  "density": "light",
+  "visual": "square tiles, hexagon cluster and honeycomb of circles with numbers",
+  "purpose": "Show interconnected parts of a whole using hexagon/square geometry.",
+  "scales": "both",
+  "parts": "hexagon cube; stacked squares; hex ring"
+ },
+ "ing_shapes_diagrams_s076": {
+  "job": "list",
+  "count": 6,
+  "density": "medium",
+  "visual": "6 vertical hexagon-topped columns with numbers, icons, headings and body text",
+  "purpose": "Present six parallel points each with icon and description.",
+  "scales": "both",
+  "parts": "one column; any subset of columns"
+ },
+ "ing_shapes_diagrams_s077": {
+  "job": "list",
+  "count": 6,
+  "density": "dense",
+  "visual": "6 hexagons in honeycomb with section titles and text boxes alongside",
+  "purpose": "Describe six related sections or capabilities around a central theme.",
+  "scales": "both",
+  "parts": "one hexagon with text box; centre label"
+ },
+ "ing_shapes_diagrams_s078": {
+  "job": "other",
+  "count": 3,
+  "density": "empty",
+  "visual": "3 octagon rings in orange/red, ring-shaped with empty centre",
+  "purpose": "Decorative frames for highlighting key items or numbers.",
+  "scales": "both",
+  "parts": "single octagon ring"
+ },
+ "ing_shapes_diagrams_s079": {
+  "job": "chart",
+  "count": 8,
+  "density": "light",
+  "visual": "spider/radar diagram with 8 axes and 3 plotted points",
+  "purpose": "Compare multiple dimensions of a profile or score.",
+  "scales": "fixed",
+  "parts": "radar grid alone"
+ },
+ "ing_shapes_diagrams_s080": {
+  "job": "cycle",
+  "count": 9,
+  "density": "light",
+  "visual": "cluster of 9 interlocking cog wheels with circles for text, with animation",
+  "purpose": "Show interdependent components working together as a system.",
+  "scales": "both",
+  "parts": "one cog; subset of cogs"
+ },
+ "ing_shapes_diagrams_s081": {
+  "job": "cycle",
+  "count": 6,
+  "density": "medium",
+  "visual": "large segmented cog wheel with 6 labeled sectors and icons plus two small cogs with option text",
+  "purpose": "Show a system of core pillars (vision, teamwork, strategy) with options.",
+  "scales": "fixed",
+  "parts": "large cog; small cog with text"
+ },
+ "ing_shapes_diagrams_s082": {
+  "job": "divider",
+  "count": 0,
+  "density": "empty",
+  "visual": "orange full-bleed section divider slide with title",
+  "purpose": "Introduce the diagrams, process charts and timelines section.",
+  "scales": "fixed",
+  "parts": ""
+ },
+ "ing_shapes_diagrams_s083": {
+  "job": "chart",
+  "count": 5,
+  "density": "light",
+  "visual": "waterfall/bridge chart with 5 columns and instructions text",
+  "purpose": "Show how increments build up to a total.",
+  "scales": "both",
+  "parts": "single bar; column set"
+ },
+ "ing_shapes_diagrams_s084": {
+  "job": "chart",
+  "count": 1,
+  "density": "light",
+  "visual": "thermometer gauge with 10 scale labels and year markers 2012/2013",
+  "purpose": "Show progress toward a goal or level over time.",
+  "scales": "fixed",
+  "parts": "thermometer alone"
+ },
+ "ing_shapes_diagrams_s085": {
+  "job": "chart",
+  "count": 4,
+  "density": "light",
+  "visual": "bar chart with 4 columns and percentage bubbles",
+  "purpose": "Compare percentage values across four categories.",
+  "scales": "both",
+  "parts": "single column"
+ },
+ "ing_shapes_diagrams_s086": {
+  "job": "chart",
+  "count": 4,
+  "density": "light",
+  "visual": "4 thin vertical gauge bars with numbers 01-04 and icons",
+  "purpose": "Show four parallel levels or scores with small captions.",
+  "scales": "both",
+  "parts": "one gauge column"
+ },
+ "ing_shapes_diagrams_s087": {
+  "job": "chart",
+  "count": 8,
+  "density": "light",
+  "visual": "line/lollipop chart on pink background with 8 categories and values",
+  "purpose": "Display values by category as dashed-line markers.",
+  "scales": "fixed",
+  "parts": ""
+ },
+ "ing_shapes_diagrams_s088": {
+  "job": "process",
+  "count": 4,
+  "density": "medium",
+  "visual": "bottleneck/funnel-through flow of dark and orange bands narrowing with arrows and labels",
+  "purpose": "Show how multiple inputs or controls narrow and re-expand through a constraint over time.",
+  "scales": "fixed",
+  "parts": "flow graphic alone"
+ },
+ "ing_shapes_diagrams_s089": {
+  "job": "process",
+  "count": 5,
+  "density": "dense",
+  "visual": "5 rounded colored rows with icons and text merging into converging lines to the right",
+  "purpose": "Show five inputs converging into a single outcome.",
+  "scales": "both",
+  "parts": "one row; converging lines"
+ },
+ "ing_shapes_diagrams_s090": {
+  "job": "other",
+  "count": 1,
+  "density": "empty",
+  "visual": "maze graphic with entrance and exit arrows",
+  "purpose": "Metaphor for complexity or finding a path through a challenge.",
+  "scales": "fixed",
+  "parts": ""
+ },
+ "ing_shapes_diagrams_s091": {
+  "job": "arrows",
+  "count": 3,
+  "density": "light",
+  "visual": "3 horizontal arrows merging into one large arrow with text",
+  "purpose": "Show several streams converging into one outcome.",
+  "scales": "both",
+  "parts": "large arrow alone; single input arrow"
+ },
+ "ing_shapes_diagrams_s092": {
+  "job": "arrows",
+  "count": 6,
+  "density": "light",
+  "visual": "6 nested chevron/arrow bands in dark red tones",
+  "purpose": "Show stacked layers or stages flowing in one direction.",
+  "scales": "both",
+  "parts": "one band"
+ },
+ "ing_shapes_diagrams_s093": {
+  "job": "process",
+  "count": 3,
+  "density": "light",
+  "visual": "3 staggered arrows with numbered markers and text boxes",
+  "purpose": "Show sequential steps cascading downward.",
+  "scales": "both",
+  "parts": "one arrow row"
+ },
+ "ing_shapes_diagrams_s094": {
+  "job": "process",
+  "count": 4,
+  "density": "medium",
+  "visual": "4 diagonal colored banners numbered 01-04 with text, plus 4 icon rows with circle numbers",
+  "purpose": "Present four sequential steps with icons and short descriptions.",
+  "scales": "both",
+  "parts": "left banner set; right icon list; one row"
+ },
+ "ing_shapes_diagrams_s095": {
+  "job": "process",
+  "count": 4,
+  "density": "dense",
+  "visual": "4 stacked ribbon-style steps with icons and a paragraph of text each",
+  "purpose": "Explain four steps with detailed descriptions.",
+  "scales": "both",
+  "parts": "one step row"
+ },
+ "ing_shapes_diagrams_s096": {
+  "job": "arrows",
+  "count": 3,
+  "density": "light",
+  "visual": "two-direction arrow clusters meeting at a central hub with bar arrows",
+  "purpose": "Show inputs and outputs converging and diverging at a central point.",
+  "scales": "fixed",
+  "parts": "central hub; arrow clusters"
+ },
+ "ing_shapes_diagrams_s097": {
+  "job": "list",
+  "count": 4,
+  "density": "dense",
+  "visual": "4 numbered option rows with curved colored tabs and description text",
+  "purpose": "List four options each with a heading and paragraph.",
+  "scales": "both",
+  "parts": "one option row"
+ },
+ "ing_shapes_diagrams_s098": {
+  "job": "hierarchy",
+  "count": 4,
+  "density": "light",
+  "visual": "house-shaped top box branching with lines to 4 labels each side",
+  "purpose": "One central concept distributing into several supporting items.",
+  "scales": "both",
+  "parts": "top box; side labels"
+ },
+ "ing_shapes_diagrams_s099": {
+  "job": "process",
+  "count": 5,
+  "density": "medium",
+  "visual": "5 chevrons in a row with text boxes above and below",
+  "purpose": "Show a five-step linear process with captions alternating above and below.",
+  "scales": "both",
+  "parts": "single chevron with caption; chevron row"
+ },
+ "ing_shapes_diagrams_s100": {
+  "job": "timeline",
+  "count": 7,
+  "density": "medium",
+  "visual": "two horizontal timelines (5 colored dots and 7 numbered circles) with text",
+  "purpose": "Show milestones along a timeline in two variants.",
+  "scales": "both",
+  "parts": "either timeline"
+ },
+ "ing_shapes_diagrams_s101": {
+  "job": "other",
+  "count": 5,
+  "density": "light",
+  "visual": "rating scales 1-5 with highlighted selection in circles and mini scale legend",
+  "purpose": "Show a score or rating level on a scale.",
+  "scales": "both",
+  "parts": "one scale row"
+ },
+ "ing_shapes_diagrams_s102": {
+  "job": "process",
+  "count": 8,
+  "density": "light",
+  "visual": "branching process: two nodes then two parallel lanes of 5 steps each",
+  "purpose": "Show a process that splits into two tracks with steps.",
+  "scales": "both",
+  "parts": "one lane; start nodes"
+ },
+ "ing_shapes_diagrams_s103": {
+  "job": "cycle",
+  "count": 3,
+  "density": "medium",
+  "visual": "3 interlocking circular arrows with Step 1-3 titles and bullet tasks",
+  "purpose": "Present three steps in a cycle with tasks.",
+  "scales": "fixed",
+  "parts": "one arrow with bullets"
+ },
+ "ing_shapes_diagrams_s104": {
+  "job": "arrows",
+  "count": 3,
+  "density": "light",
+  "visual": "3 parallel arrows merging into a block and splitting out with text labels",
+  "purpose": "Show how inputs are transformed and diverge into outputs.",
+  "scales": "fixed",
+  "parts": ""
+ },
+ "ing_shapes_diagrams_s105": {
+  "job": "funnel",
+  "count": 6,
+  "density": "medium",
+  "visual": "funnel with 6 orange bars narrowing into an arrow, with heading and bullet lists on right",
+  "purpose": "Show many inputs filtering into a result with outcomes listed.",
+  "scales": "both",
+  "parts": "left bars; right lists"
+ },
+ "ing_shapes_diagrams_s106": {
+  "job": "infographic",
+  "count": 12,
+  "density": "dense",
+  "visual": "Monopoly board style layout with ring cycle in centre and many cards around",
+  "purpose": "Playful board overview of many stages or items around a central process.",
+  "scales": "fixed",
+  "parts": "central ring cycle; one card"
+ },
+ "ing_shapes_diagrams_s107": {
+  "job": "timeline",
+  "count": 6,
+  "density": "medium",
+  "visual": "three rows of 5-6 chevrons and numbers 1-6 with phase names and descriptions",
+  "purpose": "Show phased plan or roadmap with phase names and short descriptions.",
+  "scales": "both",
+  "parts": "one row; single phase column"
+ },
+ "ing_shapes_diagrams_s108": {
+  "job": "list",
+  "count": 5,
+  "density": "dense",
+  "visual": "5 vertical columns with large numerals 1-5, icons, headings and text",
+  "purpose": "Present five parallel options with number, icon and description.",
+  "scales": "both",
+  "parts": "one column; any subset"
+ },
+ "ing_shapes_diagrams_s109": {
+  "job": "process",
+  "count": 3,
+  "density": "medium",
+  "visual": "3 stacked rows of chevron arrows, each with lettered circle A/B/C and 3 steps",
+  "purpose": "Shows three parallel phases each broken into sequential steps.",
+  "scales": "both",
+  "parts": "one chevron row with its lettered circle"
+ },
+ "ing_shapes_diagrams_s110": {
+  "job": "timeline",
+  "count": 6,
+  "density": "medium",
+  "visual": "winding road map with 6 text stops and 2 callout boxes",
+  "purpose": "Shows a journey or roadmap through named stages.",
+  "scales": "shrink",
+  "parts": "individual stop text blocks, callout boxes"
+ },
+ "ing_shapes_diagrams_s111": {
+  "job": "timeline",
+  "count": 4,
+  "density": "medium",
+  "visual": "vertical S-curve road with 4 numbered coloured title bars",
+  "purpose": "Shows four sequential roadmap milestones with descriptions.",
+  "scales": "both",
+  "parts": "one numbered title bar with text"
+ },
+ "ing_shapes_diagrams_s112": {
+  "job": "timeline",
+  "count": 30,
+  "density": "dense",
+  "visual": "horizontal timeline with many small dashed-outline event boxes above and below",
+  "purpose": "Detailed multi-track chronology with many dated events.",
+  "scales": "fixed",
+  "parts": "central timeline axis, legend"
+ },
+ "ing_shapes_diagrams_s113": {
+  "job": "timeline",
+  "count": 8,
+  "density": "light",
+  "visual": "angled date axis with coloured trapezoid bands and event labels",
+  "purpose": "Shows events and periods along a date axis.",
+  "scales": "shrink",
+  "parts": "single event marker with label"
+ },
+ "ing_shapes_diagrams_s114": {
+  "job": "timeline",
+  "count": 9,
+  "density": "light",
+  "visual": "wavy orange line with 9 numbered circles and vertical stems with text",
+  "purpose": "Shows nine sequential events or steps on a wave timeline.",
+  "scales": "both",
+  "parts": "one numbered node with stem"
+ },
+ "ing_shapes_diagrams_s115": {
+  "job": "timeline",
+  "count": 3,
+  "density": "medium",
+  "visual": "three numbered 01-03 boxes on a vertical axis with image placeholders",
+  "purpose": "Shows three milestones with description and image.",
+  "scales": "shrink",
+  "parts": "one numbered box"
+ },
+ "ing_shapes_diagrams_s116": {
+  "job": "chart",
+  "count": 7,
+  "density": "light",
+  "visual": "Gantt chart with 7 labelled rows and date columns",
+  "purpose": "Shows project schedule and overlapping task durations.",
+  "scales": "fixed",
+  "parts": "row labels, bars area"
+ },
+ "ing_shapes_diagrams_s117": {
+  "job": "timeline",
+  "count": 5,
+  "density": "light",
+  "visual": "radial multi-ring segmented chart with 5 labelled tracks",
+  "purpose": "Shows continuous cycle of activities across periods.",
+  "scales": "fixed",
+  "parts": "none; whole wheel only"
+ },
+ "ing_shapes_diagrams_s118": {
+  "job": "cycle",
+  "count": 12,
+  "density": "medium",
+  "visual": "donut with inner ring of 12 months and outer 7 coloured segments around a hub",
+  "purpose": "Shows annual calendar plan with phases around a central hub.",
+  "scales": "fixed",
+  "parts": "centre hub, outer segments"
+ },
+ "ing_shapes_diagrams_s119": {
+  "job": "comparison",
+  "count": 2,
+  "density": "light",
+  "visual": "seesaw balance with two coloured boxes of different height",
+  "purpose": "Compares two items or options against each other.",
+  "scales": "fixed",
+  "parts": "one box with bullets"
+ },
+ "ing_shapes_diagrams_s120": {
+  "job": "comparison",
+  "count": 2,
+  "density": "empty",
+  "visual": "two hanging boxes on strings with circle tags",
+  "purpose": "Compares two items by relative size.",
+  "scales": "fixed",
+  "parts": "one hanging box"
+ },
+ "ing_shapes_diagrams_s121": {
+  "job": "divider",
+  "count": 0,
+  "density": "empty",
+  "visual": "solid orange section divider titled Maps",
+  "purpose": "Introduces the Maps section.",
+  "scales": "fixed",
+  "parts": "none"
+ },
+ "ing_shapes_diagrams_s122": {
+  "job": "map",
+  "count": 5,
+  "density": "empty",
+  "visual": "street map of London with 5 coloured location tags",
+  "purpose": "Shows office or site locations in a city.",
+  "scales": "fixed",
+  "parts": "location tags"
+ },
+ "ing_shapes_diagrams_s123": {
+  "job": "map",
+  "count": 2,
+  "density": "empty",
+  "visual": "two UK maps, countries and counties, colour-coded",
+  "purpose": "Highlights UK regions by country or county.",
+  "scales": "fixed",
+  "parts": "one map"
+ },
+ "ing_shapes_diagrams_s124": {
+  "job": "map",
+  "count": 1,
+  "density": "empty",
+  "visual": "UK postcode area map with colour-coded regions and inset",
+  "purpose": "Shows data by UK postcode area.",
+  "scales": "fixed",
+  "parts": "inset region"
+ },
+ "ing_shapes_diagrams_s125": {
+  "job": "map",
+  "count": 1,
+  "density": "empty",
+  "visual": "UK map by local authority",
+  "purpose": "Shows UK local-authority level data.",
+  "scales": "fixed",
+  "parts": "single region shapes"
+ },
+ "ing_shapes_diagrams_s126": {
+  "job": "map",
+  "count": 1,
+  "density": "empty",
+  "visual": "England local-authority map with London zoom inset",
+  "purpose": "Shows England local authorities with London detail.",
+  "scales": "fixed",
+  "parts": "London inset"
+ },
+ "ing_shapes_diagrams_s127": {
+  "job": "map",
+  "count": 1,
+  "density": "empty",
+  "visual": "London boroughs map in orange with white borders",
+  "purpose": "Shows data by London borough.",
+  "scales": "fixed",
+  "parts": "individual boroughs"
+ },
+ "ing_shapes_diagrams_s128": {
+  "job": "map",
+  "count": 1,
+  "density": "empty",
+  "visual": "world map Atlantic-centred in taupe",
+  "purpose": "General world map for regional highlighting.",
+  "scales": "fixed",
+  "parts": "continents"
+ },
+ "ing_shapes_diagrams_s129": {
+  "job": "map",
+  "count": 1,
+  "density": "empty",
+  "visual": "world map with enlarged European countries magnifier circle",
+  "purpose": "Shows world with Europe enlarged for readability.",
+  "scales": "fixed",
+  "parts": "Europe magnifier"
+ },
+ "ing_shapes_diagrams_s130": {
+  "job": "map",
+  "count": 1,
+  "density": "empty",
+  "visual": "world map Pacific-centred",
+  "purpose": "World map for Asia-Pacific focused messaging.",
+  "scales": "fixed",
+  "parts": "continents"
+ },
+ "ing_shapes_diagrams_s131": {
+  "job": "map",
+  "count": 1,
+  "density": "empty",
+  "visual": "Australia and Pacific Rim map",
+  "purpose": "Highlights Asia-Pacific region.",
+  "scales": "fixed",
+  "parts": "Australia shape"
+ },
+ "ing_shapes_diagrams_s132": {
+  "job": "map",
+  "count": 6,
+  "density": "empty",
+  "visual": "6 coloured globes labelled by region",
+  "purpose": "Highlights one of several world regions.",
+  "scales": "both",
+  "parts": "one globe"
+ },
+ "ing_shapes_diagrams_s133": {
+  "job": "map",
+  "count": 5,
+  "density": "empty",
+  "visual": "5 globes: Asia, Australia, Asia and Australia, Europe, taupe globe",
+  "purpose": "Highlights world regions on globes.",
+  "scales": "both",
+  "parts": "one globe"
+ },
+ "ing_shapes_diagrams_s134": {
+  "job": "map",
+  "count": 1,
+  "density": "empty",
+  "visual": "dot-matrix world map with editable coloured dots and names",
+  "purpose": "Shows global footprint with city markers.",
+  "scales": "fixed",
+  "parts": "coloured dot markers"
+ },
+ "ing_shapes_diagrams_s135": {
+  "job": "divider",
+  "count": 0,
+  "density": "empty",
+  "visual": "solid orange divider titled Icons in action",
+  "purpose": "Introduces icons section.",
+  "scales": "fixed",
+  "parts": "none"
+ },
+ "ing_shapes_diagrams_s136": {
+  "job": "kpi",
+  "count": 7,
+  "density": "light",
+  "visual": "stacked coloured speech bubbles with big numbers and team names",
+  "purpose": "Shows headline numbers per team or category.",
+  "scales": "both",
+  "parts": "one bubble"
+ },
+ "ing_shapes_diagrams_s137": {
+  "job": "icons",
+  "count": 3,
+  "density": "light",
+  "visual": "traffic light graphics and RAG status circles with colour table",
+  "purpose": "Shows red/amber/green status indicators.",
+  "scales": "both",
+  "parts": "one traffic light, status circles"
+ },
+ "ing_shapes_diagrams_s138": {
+  "job": "icons",
+  "count": 20,
+  "density": "medium",
+  "visual": "cluster of circular icons grouped in 3 labelled bubbles",
+  "purpose": "Shows services grouped by category with icons.",
+  "scales": "shrink",
+  "parts": "one icon group bubble"
+ },
+ "ing_shapes_diagrams_s139": {
+  "job": "list",
+  "count": 3,
+  "density": "medium",
+  "visual": "three numbered 01-03 circle arcs with icons and text on pink",
+  "purpose": "Presents three key points with icons.",
+  "scales": "both",
+  "parts": "one circle with text"
+ },
+ "ing_shapes_diagrams_s140": {
+  "job": "infographic",
+  "count": 10,
+  "density": "light",
+  "visual": "ring of 10 icon segments beside donut, people icons and dollar callout",
+  "purpose": "Mixes icon ring with proportion infographics.",
+  "scales": "shrink",
+  "parts": "icon ring, donut, people pictogram"
+ },
+ "ing_shapes_diagrams_s141": {
+  "job": "icons",
+  "count": 6,
+  "density": "empty",
+  "visual": "dice net with 6 icon faces and numbered dice",
+  "purpose": "Decorative dice for six items or numbered themes.",
+  "scales": "fixed",
+  "parts": "one dice face"
+ },
+ "ing_shapes_diagrams_s142": {
+  "job": "list",
+  "count": 6,
+  "density": "medium",
+  "visual": "6 icon circles each with a bordered text row",
+  "purpose": "Lists six items with icon and description.",
+  "scales": "both",
+  "parts": "one icon plus text row"
+ },
+ "ing_shapes_diagrams_s144": {
+  "job": "infographic",
+  "count": 5,
+  "density": "light",
+  "visual": "city skyline silhouette with 5 dashed callouts and people",
+  "purpose": "Five callouts over a cityscape backdrop.",
+  "scales": "shrink",
+  "parts": "single callout, skyline"
+ },
+ "ing_shapes_diagrams_s145": {
+  "job": "kpi",
+  "count": 3,
+  "density": "medium",
+  "visual": "three circular gauges and dot grid with headline stats and paragraphs",
+  "purpose": "Presents key statistics with percentage dials.",
+  "scales": "shrink",
+  "parts": "one stat dial"
+ },
+ "ing_shapes_diagrams_s146": {
+  "job": "chart",
+  "count": 4,
+  "density": "light",
+  "visual": "4 business-people silhouettes each with doughnut chart",
+  "purpose": "Shows four doughnut stats per person or segment.",
+  "scales": "shrink",
+  "parts": "one figure with doughnut"
+ },
+ "ing_shapes_diagrams_s147": {
+  "job": "infographic",
+  "count": 12,
+  "density": "light",
+  "visual": "world map with flight arcs above bar chart of 12 city landmarks",
+  "purpose": "Shows travel or city-level values on a map.",
+  "scales": "fixed",
+  "parts": "bar row, map"
+ },
+ "ing_shapes_diagrams_s148": {
+  "job": "map",
+  "count": 5,
+  "density": "medium",
+  "visual": "Europe map with route line and 5 heading callouts with planes",
+  "purpose": "Shows a route through five stops on a map.",
+  "scales": "fixed",
+  "parts": "one callout"
+ },
+ "ing_shapes_diagrams_s149": {
+  "job": "list",
+  "count": 4,
+  "density": "light",
+  "visual": "4 coloured door-hanger tags numbered 01-04 with icons",
+  "purpose": "Presents four items with title and text.",
+  "scales": "both",
+  "parts": "one hanger"
+ },
+ "ing_shapes_diagrams_s150": {
+  "job": "list",
+  "count": 4,
+  "density": "medium",
+  "visual": "4 hanging teardrops numbered 01-04 at staggered heights with text",
+  "purpose": "Presents four numbered points with short descriptions.",
+  "scales": "both",
+  "parts": "one drop"
+ }
+}

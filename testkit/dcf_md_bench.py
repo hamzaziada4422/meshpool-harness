@@ -36,6 +36,7 @@ COMPANIES = {
     "de": ("Deere & Company", "DE", "United States"),
     "orwe": ("Oriental Weavers", "ORWE.CA", "Egypt"),
     "nflx": ("Netflix", "NFLX", "United States"),
+    "edita": ("Edita Food Industries", "EFID.CA", "Egypt"),
 }
 ASK = ("Build a proper DCF valuation of {name} ({ticker}) in Excel, the way an investment bank would for an MD: a "
        "revenue build from operating drivers, margin, D&A, capex and working-capital schedules, unlevered free cash "
@@ -159,8 +160,11 @@ def main(argv=None) -> int:
     ap.add_argument("--per-run", type=float, default=2.0, help="stop one company's run at this spend (US$)")
     ap.add_argument("--port", type=int, default=8796)
     ap.add_argument("--limit-min", type=int, default=45)
+    ap.add_argument("--raw", action="store_true", help="arm A: hide the valuation engine tools (MH_DCF_RAW=1), the plain model with the Excel tools")
     ap.add_argument("--regrade", action="store_true", help="grade what is already in --out, without new runs")
     a = ap.parse_args(argv)
+    if a.raw:
+        os.environ["MH_DCF_RAW"] = "1"
     out = Path(a.out).expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
     keys = [k for k in a.only.split(",") if k in COMPANIES]

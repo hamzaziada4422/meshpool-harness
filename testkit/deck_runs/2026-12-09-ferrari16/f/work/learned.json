@@ -1,0 +1,7 @@
+[
+ "Price an acquisition on enterprise value, adding the target's net debt, not on equity value alone: wrong -> 'the bid costs $XB' from price x shares with no net debt shown; right -> 'equity $XB plus net debt $YB = enterprise value $ZB, X.Xx EBITDA'.",
+ "Derive a walk-away price from standalone value plus a stated share of synergies paid away, not from a recent placement or trading price: wrong -> 'walk away at the $X placement price' with no valuation; right -> 'standalone $X plus Y% of $ZM synergies = $W cap', or label the cap a trading reference.",
+ "Hold the recommended option to the same objection used to reject the alternative, and put its own main failure risk in the register: wrong -> 'ownership risks neutrality' while a priority deal and stake is rated 'low risk, avoided'; right -> rate both routes on neutrality and show what happens if the partner refuses terms.",
+ "Name the real funding source and make it match the claim: wrong -> 'fund from cash flow' while the test counts undrawn credit lines; right -> 'fund $XB from net cash of $YB and $ZB from drawn credit lines (debt)', with the effect on the buyback or leverage.",
+ "Plot every bar and marker at its labelled value on the axis, and check the chart against its data before sending: wrong -> a 5.55-6.98 range drawn from 5.35 to 6.78 with a 'current' line at the wrong place; right -> geometry tied to the axis, with the line labelled by its as-of date."
+]

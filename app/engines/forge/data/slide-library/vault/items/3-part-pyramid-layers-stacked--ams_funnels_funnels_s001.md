@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[pyramid]]
 
-Similar: [[4-part-cycle-loop-in-a-grid--es_flow_charts_phas_s018]], [[4-part-matrix-quadrants-in-a-grid--s_swot_analyses_mat_s002]], [[4-part-diagram-stacked--s_organizational_ch_s006]]
+Similar: [[2-part-chart-stacked--ing_shapes_diagrams_s140]], [[4-part-cycle-loop-in-a-grid--es_flow_charts_phas_s018]], [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s045]]
 
 Category: [[pyramid_funnel]]
 

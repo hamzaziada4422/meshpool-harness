@@ -1,0 +1,8 @@
+{"name": "mads_events_template_deck",
+ "origin": "A customer's run (B8, 9 Dec 2026): 68 minutes, two lost builds, template silently dropped, wrong counts, unlabelled bars, same chart twice, confidentiality mark on every page. The customer churned. The input file is reconstructed (make_report.py).",
+ "prompt": "Here's a list of everything our student association (MADS) ran this year. I need to present to the department on what's working and what we should change next year. Build a short executive deck (6–8 slides) with a clear storyline: lead with the answer, back it with the attendance data, group the events in a way that shows a pattern, and end with recommendations. Use charts where the numbers support it. The attached PowerPoint is just a template: follow its design (colours, fonts, layouts, title style, page furniture), but none of its content. It has nothing to do with the association or its topic.",
+ "inputs": ["Report1_reconstructed.docx", "<any third-party 13.333x7.5 .pptx template>"],
+ "expect": {"slides": [6, 8], "minutes_max": 10, "mode": "thin", "template_layouts_kept": true, "template_content_absent": true,
+            "every_chart_bar_labelled": true, "no_repeated_chart": true, "confidential_mark": false,
+            "figures": {"events": 16, "recorded_attendance_total": 823, "partner_hosted_average_must_include_every_partner_event": true},
+            "one_figure_one_value": true, "no_note_cites_number_absent_from_slides": true, "reply_says_if_template_not_used": true}}

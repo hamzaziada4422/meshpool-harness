@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[column_trend]]
 
-Similar: [[5-part-agenda-contents-stacked-numbered--_schedules_timetabl_s006]], [[text-blocks-numbered--es_flow_charts_phas_s042]], [[4-part-process-steps-side-by-side-numbered--es_flow_charts_phas_s013]]
+Similar: [[5-part-text-blocks-side-by-side-numbered--ing_shapes_diagrams_s108]], [[5-part-cycle-loop-side-by-side-numbered--ing_shapes_diagrams_s031]], [[3-part-cycle-loop-stacked-numbered--ing_shapes_diagrams_s039]]
 
 Category: [[chart]]
 

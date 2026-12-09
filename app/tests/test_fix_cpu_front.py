@@ -176,16 +176,31 @@ def test_long_chat_history_is_folded_into_blocks(longchats):
     # 2400 items directly in #col: every frame of a streaming reply laid out, hit-tested and paint-walked all of them
     # (a whole core in a 3000-event chat). Older items now sit in blocks the browser skips as a unit.
     page = longchats
-    r = page.evaluate("""() => { const col = document.querySelector('#col');
+    ms = min(page.evaluate(H.LAYOUT_PER_CHANGE) for _ in range(3))
+    r = page.evaluate("""() => { unparkAll(); const col = document.querySelector('#col');      // far blocks wait without their elements
       const qs = [...col.querySelectorAll('.msg-user .b')].map(b => +(/number (\\d+)/.exec(b.textContent) || [0, 0])[1]);
       return {kids: col.children.length, outer: col.querySelectorAll(':scope > .hist').length, blocks: col.querySelectorAll('.hist > .hist').length,
               users: qs.length, ordered: qs.every((x, i) => !i || x === qs[i - 1] + 1), enter: col.querySelectorAll('.hist.enter').length}; }""")
-    ms = min(page.evaluate(H.LAYOUT_PER_CHANGE) for _ in range(3))
     print("FOLD:", r, "layout per change ms", round(ms, 3))
     assert r["kids"] < 300, r                     # was 2400
     assert r["outer"] == 1 and r["blocks"] >= 10, r
     assert r["users"] == 600 and r["ordered"] and not r["enter"], r
     assert ms < 0.3, ms                           # was ~0.9 ms per frame (2400 items); ~0.03 ms folded
+
+
+def test_blocks_far_from_the_screen_give_up_their_elements_and_get_them_back(longchats):
+    # Measured on a real 859-message chat: 24,000 elements, 665 MB in the page process after scrolling through it.
+    # A block more than PARK_MARGIN px from the screen is emptied (its height kept) and refilled, in order, when it nears.
+    page = longchats
+    page.evaluate("() => { unparkAll(); const c = document.querySelector('#conv'); c.scrollTop = c.scrollHeight; }")
+    page.evaluate("() => parkSweep()")
+    page.wait_for_function("() => document.querySelectorAll('#col .hist[data-parked]').length > 0", timeout=10000)
+    r = page.evaluate("""() => { const col = document.querySelector('#col'), parked = [...col.querySelectorAll('.hist[data-parked]')];
+      const empty = parked.every(w => w.childElementCount === 0 && w.offsetHeight > 0), nodes = col.getElementsByTagName('*').length;
+      unparkAll(); const users = [...col.querySelectorAll('.msg-user .b')].length;
+      return {parked: parked.length, empty, nodes, users, left: col.querySelectorAll('.hist[data-parked]').length}; }""")
+    print("PARK:", r)
+    assert r["parked"] >= 3 and r["empty"] and r["left"] == 0 and r["users"] == 600, r
 
 
 def test_reasoning_stream_is_cheap(longchats):

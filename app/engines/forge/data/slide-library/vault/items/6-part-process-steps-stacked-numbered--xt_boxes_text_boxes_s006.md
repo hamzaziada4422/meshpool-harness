@@ -4,7 +4,7 @@ id: "ing_01_thinkcell_template_text_boxes_text_boxes_s006"
 category: "process_flow"
 subcategory: "block, process, processes, step, steps, phase, phases, stage, stages"
 quality: 4
-golden: true
+golden: false
 tier: "business"
 density: "medium"
 framework: ""

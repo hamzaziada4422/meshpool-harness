@@ -1,0 +1,448 @@
+{
+"captured": "2026-12-08",
+"via": "firecrawl_scrape of the live pages; link text for TE from the page order, TMG file links have no text",
+"pages": {
+"https://stockanalysis.com/quote/egx/ETEL/company/": {
+"text": "Contact Details\n| Phone | 20 01555000111 |\n| Website | [te.eg](https://www.te.eg/) |\n",
+"links": []
+},
+"https://stockanalysis.com/quote/egx/TMGH/company/": {
+"text": "Contact Details\n| Phone | 202 33016701 |\n| Website | [talaatmoustafa.com](https://talaatmoustafa.com/) |\n",
+"links": []
+},
+"https://www.te.eg/": {
+"text": "WE",
+"links": [
+[
+"Personal",
+"https://te.eg/personal/we-bonus"
+],
+[
+"FAQ",
+"https://te.eg/about-te/faq"
+]
+]
+},
+"https://ir.te.eg/en/": {
+"text": "Telecom Egypt Investor Relations",
+"links": [
+[
+"Financial Statements",
+"https://ir.te.eg/en/FinancialInformation/FinancialStatements"
+],
+[
+"Quarterly Results",
+"https://ir.te.eg/en/FinancialInformation/QuarterlyResults"
+],
+[
+"Press release",
+"https://ir.te.eg/en/CorporateNews/PressRelease/10248/x"
+],
+[
+"Board",
+"https://te.eg/en/web/guest/about-te/board-of-directors"
+]
+]
+},
+"https://ir.te.eg/en/FinancialInformation/QuarterlyResults": {
+"text": "Quarterly Results\n2026 2025 2024\nQ1 2026\nEarnings Release\nConference Call Transcript\nResults Presentation\nFact Book\nQ2 2026\nEarnings Release\nConference Call Transcript\nResults Presentation\nFact Book\nQ3 2026\nEarnings Release\nConference Call Transcript\nResults Presentation\nFact Book\n",
+"links": [
+[
+"Earnings Release",
+"https://ir.te.eg/IRMedia/Financial_Information/Earnings_Release/2026/Earnings_Release3da58290-416c-4151-92f9-68f3a4e7461f.pdf"
+],
+[
+"Conference Call Transcript",
+"https://ir.te.eg/IRMedia/Financial_Information/Conference_Call_Transcript/2026/Conference_Call_Transcript1f6d8edb-4dcd-4df5-97b3-46268615f35c.pdf"
+],
+[
+"Results Presentation",
+"https://ir.te.eg/IRMedia/Financial_Information/Results_Presentation/2026/Results_Presentation5bf70e38-f45c-45c4-ae02-028f389ec512.pdf"
+],
+[
+"Fact Book",
+"https://ir.te.eg/IRMedia/Financial_Information/Fact_Book/2026/Fact_Book7bf18097-59ab-42dd-b6f7-342439716867.xlsx"
+],
+[
+"Earnings Release",
+"https://ir.te.eg/IRMedia/Financial_Information/Earnings_Release/2026/Earnings_Release6e0e975f-190e-438d-926e-1ac077443e9c.pdf"
+],
+[
+"Conference Call Transcript",
+"https://ir.te.eg/IRMedia/Financial_Information/Conference_Call_Transcript/2026/Conference_Call_Transcript33255bdd-99c7-474c-85c2-cbb02f1e7bba.pdf"
+],
+[
+"Results Presentation",
+"https://ir.te.eg/IRMedia/Financial_Information/Results_Presentation/2026/Results_Presentationd66e8d5c-f22e-4480-92a6-d8719588ffe4.pdf"
+],
+[
+"Fact Book",
+"https://ir.te.eg/IRMedia/Financial_Information/Fact_Book/2026/Fact_Book92ac7121-bc3f-4f4f-b5a3-b2ebb564abbb.xlsx"
+],
+[
+"Earnings Release",
+"https://ir.te.eg/IRMedia/Financial_Information/Earnings_Release/2026/Earnings_Release87c899ff-a6a7-4c31-bd1d-a6236c2c40d6.pdf"
+],
+[
+"Conference Call Transcript",
+"https://ir.te.eg/IRMedia/Financial_Information/Conference_Call_Transcript/2026/Conference_Call_Transcript58b6cb55-3ab5-4e35-b7cd-2d80a3bea13c.pdf"
+],
+[
+"Results Presentation",
+"https://ir.te.eg/IRMedia/Financial_Information/Results_Presentation/2026/Results_Presentation1fb2e231-fbff-4e72-a009-dbe3dd34bc7d.pdf"
+],
+[
+"Fact Book",
+"https://ir.te.eg/IRMedia/Financial_Information/Fact_Book/2026/Fact_Book9bdaaeb6-d8a4-4af4-8253-0e8a27eb5d49.xlsx"
+]
+]
+},
+"https://ir.te.eg/en/FinancialInformation/FinancialStatements": {
+"text": "Financial Statements\n2026 2025 2024\nQ1 2026\nEAS Consolidated Statement\nEAS Standalone Statement\nIFRS Consolidated Statement\nQ2 2026\nEAS Consolidated Statement\nEAS Standalone Statement\nIFRS Consolidated Statement\nQ3 2026\nEAS Consolidated Statement\nEAS Standalone Statement\nIFRS Consolidated Statement\n",
+"links": [
+[
+"EAS Consolidated Statement",
+"https://ir.te.eg/IRMedia/Financial_Information/EAS_Consolidated_Statement/2026/EAS_Consolidated_Statement33dc1e9f-a5b4-4ac0-a9c6-08be870f5ee7.pdf"
+],
+[
+"EAS Standalone Statement",
+"https://ir.te.eg/IRMedia/Financial_Information/EAS_Standalone_Statement/2026/EAS_Standalone_Statement5388573d-005b-4890-a036-889e77ed44a6.pdf"
+],
+[
+"IFRS Consolidated Statement",
+"https://ir.te.eg/IRMedia/Financial_Information/IFRS_Consolidated_Statement/2026/IFRS_Consolidated_Statement3d7ed10a-eaa7-44e3-a7a3-0327659449a5.pdf"
+],
+[
+"EAS Consolidated Statement",
+"https://ir.te.eg/IRMedia/Financial_Information/EAS_Consolidated_Statement/2026/EAS_Consolidated_Statementc4505d23-5a0e-4824-ba97-b5951592597e.pdf"
+],
+[
+"EAS Standalone Statement",
+"https://ir.te.eg/IRMedia/Financial_Information/EAS_Standalone_Statement/2026/EAS_Standalone_Statementb701dba2-4943-4f16-b1e1-a481b22cf8d2.pdf"
+],
+[
+"IFRS Consolidated Statement",
+"https://ir.te.eg/IRMedia/Financial_Information/IFRS_Consolidated_Statement/2026/IFRS_Consolidated_Statement65a5cfe5-3966-4726-8035-a46e29406476.pdf"
+],
+[
+"EAS Consolidated Statement",
+"https://ir.te.eg/IRMedia/Financial_Information/EAS_Consolidated_Statement/2026/EAS_Consolidated_Statementc67260e7-6e2c-43c0-8683-e5422e73b414.pdf"
+],
+[
+"EAS Standalone Statement",
+"https://ir.te.eg/IRMedia/Financial_Information/EAS_Standalone_Statement/2026/EAS_Standalone_Statementbf0e6027-9f6d-45a8-a269-b96abca1fb9e.pdf"
+]
+]
+},
+"https://talaatmoustafa.com/": {
+"text": "TMG",
+"links": [
+[
+"",
+"https://talaatmoustafa.com/about-us/"
+],
+[
+"",
+"https://talaatmoustafa.com/news-events/"
+],
+[
+"Investor Relations",
+"https://talaatmoustafa.com/investor-relations/"
+],
+[
+"",
+"https://talaatmoustafa.com/contact-us/"
+],
+[
+"",
+"https://talaatmoustafa.com/ar/home-page-ar/"
+]
+]
+},
+"https://talaatmoustafa.com/investor-relations/": {
+"text": "Investor Relations",
+"links": [
+[
+"",
+"http://talaatmoustafa.com/upload/Annual%20Corporate%20Governance%20Report%20FY2025.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/Annual%20Corporate%20Governance%20Report%20FY2024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/%D8%AA%D9%82%D8%B1%D9%8A%D8%B1%20%D8%A7%D9%84%D8%AD%D9%88%D9%83%D9%85%D8%A9%20%D8%A7%D9%84%D8%B3%D9%86%D9%88%D9%89%202020.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/%D8%AA%D9%82%D8%B1%D9%8A%D8%B1%20%D8%A7%D9%84%D8%AD%D9%88%D9%83%D9%85%D8%A9%20%D8%A7%D9%84%D8%B3%D9%86%D9%88%D9%89%20%D9%85%D8%AC%D9%85%D9%88%D8%B9%D8%A9%20%D8%B7%D9%84%D8%B9%D8%AA%20%D9%85%D8%B5%D8%B7%D9%81%D9%89%20%D8%A7%D9%84%D9%82%D8%A7%D8%A8%D8%B6%D8%A9%2031-12-2019.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/%D8%AA%D9%82%D8%B1%D9%8A%D8%B1%20%D8%A7%D9%84%D8%AD%D9%83%D9%88%D9%85%D8%A9%20%D8%A7%D9%84%D8%B3%D9%86%D9%88%D9%89.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/%D9%86%D9%85%D9%88%D8%B0%D8%AC%20%D8%A7%D9%84%D8%A5%D8%B7%D8%A7%D8%B1%20%D8%A7%D9%84%D8%AA%D9%86%D8%B8%D9%8A%D9%85%D9%89%20%D9%84%D9%84%D8%B4%D8%B1%D9%83%D8%A9%20%20%D9%81%D9%89%209-7-2024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/%D8%A7%D9%84%D8%A7%D8%B7%D8%A7%D8%B1%20%D8%A7%D9%84%D8%AA%D9%86%D8%B8%D9%8A%D9%85%D9%89%20%D9%84%D9%84%D8%B4%D8%B1%D9%83%D8%A9%20%D9%81%D9%89%2011-3-2024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Holding%20Consolidated%20financials%20as%20of%20%2030%20Sep%202026%20-%20English.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Holding%20separate%20financials%20as%20of%20%2030%20Sep%202026%20-%20English.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/30-9-2026%20%D9%85%D9%84%D8%AE%D8%B5%20%D9%86%D8%AA%D8%A7%D8%A6%D8%AC%20%D8%A7%D9%84%D8%A7%D8%B9%D9%85%D8%A7%D9%84%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%81%D8%AA%D8%B1%D8%A9%20%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%20%D8%A7%D9%84%D9%85%D9%86%D8%AA%D9%87%D9%8A%D8%A9%20%D9%81%D9%89.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Cons.%20FS%2030%20June%202026%20-%20English.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Separate%20English%2030%20Jun%202026.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/%D9%85%D9%84%D8%AE%D8%B5%20%D9%86%D8%AA%D8%A7%D8%A6%D8%AC%20%D8%A7%D9%84%D8%A7%D8%B9%D9%85%D8%A7%D9%84%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%81%D8%AA%D8%B1%D8%A9%20%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%20%D8%A7%D9%84%D9%85%D9%86%D8%AA%D9%87%D9%8A%D8%A9%20%D9%81%D9%89%2031%20%D9%85%D8%A7%D8%B1%D8%B3%202026.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20seperate%20financials%20as%20of%2031%20March%202026%20-%20English%20version.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Consolidated%20financials%20as%20of%2031%20March%202026%20-%20English%20version..pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/%D8%AA%D9%82%D8%B1%D9%8A%D8%B1%20%D8%A7%D9%84%D8%A7%D8%AF%D8%A7%D8%B1%D8%A9%20%D8%A7%D9%84%D8%AA%D9%86%D9%81%D9%8A%D8%B0%D9%8A%D8%A9%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%81%D8%AA%D8%B1%D8%A9%20%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%20%D8%A7%D9%84%D9%85%D9%86%D8%AA%D9%87%D9%8A%D8%A9%20%D9%81%D9%89%2031%20%D9%85%D8%A7%D8%B1%D8%B3%202026.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/%D8%AA%D9%82%D8%B1%D9%8A%D8%B1%20%D9%85%D8%AC%D9%84%D8%B3%20%D8%A7%D9%84%D8%A5%D8%AF%D8%A7%D8%B1%D8%A9%20%D8%A7%D9%84%D8%B3%D9%86%D9%88%D9%89%20%2031-12-2025.pdf"
+],
+[
+"",
+"https://talaatmoustafa.com/Upload/Consolidated%20financial%20statements%20for%20the%20year%20ended%2031-12-2025-English.pdf"
+],
+[
+"",
+"https://talaatmoustafa.com/Upload/Separate%20financial%20statements%20for%20the%20year%20ended%2031-12-2025-English.pdf"
+],
+[
+"",
+"https://talaatmoustafa.com/Upload/%D9%85%D9%84%D8%AE%D8%B5%20%D9%86%D8%AA%D8%A7%D8%A6%D8%AC%20%D8%A7%D9%84%D8%A7%D8%B9%D9%85%D8%A7%D9%84%20%D8%B9%D9%86%20%D8%A7%D9%84%D8%B3%D9%86%D8%A9%20%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%20%D8%A7%D9%84%D9%85%D9%86%D8%AA%D9%87%D9%8A%D8%A9%20%D9%81%D9%89%2031-12-2025.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/Executive%20managment%20report%20for%20the%20financial%20year%20ended%2031%20December%202025.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Consolidated%20financial%20statements%20as%20of%20%2030%20September%202025%20-%20English%20version.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Seperate%20financial%20statements%20as%20of%20%2030%20September%202025%20-%20English%20version.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/%D9%85%D9%84%D8%AE%D8%B5%20%20%D9%86%D8%AA%D8%A7%D8%A6%D8%AC%20%D8%A7%D9%84%D8%A7%D8%B9%D9%85%D8%A7%D9%84%20%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%81%D8%AA%D8%B1%D8%A9%20%D8%A7%D9%84%D9%85%D9%86%D8%AA%D9%87%D9%8A%D8%A9%20%D9%81%D9%89%2030%20%D8%B3%D8%A8%D8%AA%D9%85%D8%A8%D8%B1%202025.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/%D8%AA%D9%82%D8%B1%D9%8A%D8%B1%20%D8%A7%D9%84%D8%A7%D8%AF%D8%A7%D8%B1%D8%A9%20%D8%A7%D9%84%D8%AA%D9%86%D9%81%D9%8A%D8%B0%D9%8A%D8%A9%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%81%D8%AA%D8%B1%D8%A9%20%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%20%D8%A7%D9%84%D9%85%D9%86%D8%AA%D9%87%D9%8A%D8%A9%20%D9%81%D9%89%2030%20%D8%B3%D8%A8%D8%AA%D9%85%D8%A8%D8%B1%202025.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/%D8%AA%D9%82%D8%B1%D9%8A%D8%B1%20%D8%A7%D9%84%D8%A7%D8%AF%D8%A7%D8%B1%D8%A9%20%D8%A7%D9%84%D8%AA%D9%86%D9%81%D9%8A%D8%B0%D9%8A%D8%A9%20%D8%B9%D9%86%20%D9%86%D8%AA%D8%A7%D8%A6%D8%AC%20%D8%A7%D8%B9%D9%85%D8%A7%D9%84%20%D8%A7%D9%84%D8%B4%D8%B1%D9%83%D8%A9%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%81%D8%AA%D8%B1%D8%A9%20%20%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%2030-6-2025.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Conso%20FS%2030%20June%202025%20-%20English.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Separate%20English%2030%20Jun%202025.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Holding%20Consilidated%20%20financials%20as%20of%20%2031%20Mar%202025-%20English%20version.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Holding%20Separate%20financials%20as%20of%20%2031%20Mar%202025-%20English%20version.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/%D8%AA%D9%82%D8%B1%D9%8A%D8%B1%20%D8%A7%D9%84%D8%A7%D8%AF%D8%A7%D8%B1%D8%A9%20%D8%A7%D9%84%D8%AA%D9%86%D9%81%D9%8A%D8%B0%D9%8A%D8%A9%20%D8%B9%D9%86%20%D9%86%D8%AA%D8%A7%D8%A6%D8%AC%20%D8%A7%D8%B9%D9%85%D8%A7%D9%84%20%D8%A7%D9%84%D8%B4%D8%B1%D9%83%D8%A9%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%81%D8%AA%D8%B1%D8%A9%20%20%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%2031.3.2025.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/%D9%85%D9%84%D8%AE%D8%B5%20%D9%86%D8%AA%D8%A7%D8%A6%D8%AC%20%D8%A7%D9%84%D8%A3%D8%B9%D9%85%D8%A7%D9%84%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%81%D8%AA%D8%B1%D8%A9%20%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%20%D8%A7%D9%84%D9%85%D9%86%D8%AA%D9%87%D9%8A%D8%A9%20%D9%81%D9%89%2031%20%D9%85%D8%A7%D8%B1%D8%B3%202025.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/Executive%20Management%20Report%20for%20the%20financial%20period%20ended%2031%20dec%202024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/Annual%20report%20of%20the%20Board%20of%20Directors%20FY2024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Conso%20%20FS%2031%20December%202024-English.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Separate%20English%2031December%202024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Separate%20financial%20statements%20for%20thr%20period%20ended%20%2030%20September%202024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Consolidated%20financial%20statements%20for%20thr%20period%20ended%20%2030%20September%202024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Separate%20financial%20statements%20for%20thr%20period%20ended%20%2030%20June%202024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Consolidated%20financial%20statements%20for%20thr%20period%20ended%20%2030%20June%202024-.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/Summary-of-company-results-for-the%20period%20ended%2030-6-2024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/Summary%20of%20the%20%20board%20of%20director%20resolutions%20on%2012%20August,%202024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/%D9%85%D9%84%D8%AE%D8%B5%20%D8%AA%D9%82%D8%B1%D9%8A%D8%B1%20%D9%84%D8%AC%D9%86%D8%A9%20%D8%A7%D9%84%D9%85%D8%B1%D8%A7%D8%AC%D8%B9%D8%A9%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%81%D8%AA%D8%B1%D8%A9%20%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%20%D8%A7%D9%84%D9%85%D9%86%D8%AA%D9%87%D9%8A%D8%A9%20%D9%81%D9%89%2030%20%D9%8A%D9%88%D9%86%D9%8A%D9%88%202024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/%D8%AA%D9%82%D8%B1%D9%8A%D8%B1%20%D8%A7%D9%84%D8%A5%D8%AF%D8%A7%D8%B1%D8%A9%20%D8%A7%D9%84%D8%AA%D9%86%D9%81%D9%8A%D8%B0%D9%8A%D8%A9%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%81%D8%AA%D8%B1%D8%A9%20%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%20%D8%A7%D9%84%D9%85%D9%86%D8%AA%D9%87%D9%8A%D8%A9%20%D9%81%D9%89%2030%20%D9%8A%D9%88%D9%86%D9%8A%D9%88%202024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/Summary%20of%20the%20board%20of%20director%20%20resolutions%2029%20May,%202024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/Executive%20management%20report%20on%20the%20Group's%20Business%20results%20for%20the%20financial%20period%20ended%2031%20March%202024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/Audit%20committe%20summary%20report%20of%20the%20financial%20period%20ended%2031%20March%202024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Separate%20financial%20statements%20for%20thr%20period%20ended%20%2031%20March%202024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Consilidated%20financial%20statments%20for%20thr%20period%20ended%20%2031%20March%202024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/Summary-of-Company-Financial%20Results%20for%20the%20financial%20period%20ended%2031%20March%202024.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/Annual%20report%20of%20the%20Board%20of%20Directors%20FY2023.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Consolidated%20FS%2031%20Dec.%202023.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Separate%20Financials%20statmenet%2031December%202023.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/Summary%20of%20the%20financial%20results%20for%20the%20financial%20period%20ended%20on%2030%20sepetember%20203.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Consolidated%20Financials%20as%20of%20%2030%20Sep.%202023.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/upload/TMG%20Separate%20Financials%20as%20of%20%20%2030%20September%20%202023.pdf"
+],
+[
+"",
+"https://talaatmoustafa.com/Upload/TMG%20Separate%20English%20%2030%20June%202023%20V1.pdf"
+],
+[
+"",
+"https://talaatmoustafa.com/Upload/TMG%20Consolidated%20english%20FS%2030%20June%202023.pdf"
+],
+[
+"",
+"https://talaatmoustafa.com/Upload/Executive%20Management%20Report%20on%20the%20Group's%20Business%20Results%20for%20the%20Financial%20Period%20Ended%2030-6-2023-.pdf"
+],
+[
+"",
+"https://talaatmoustafa.com/Upload/Summary-of-company-results-for-the%20period%20ended%2030-6-2023.pdf"
+],
+[
+"",
+"https://talaatmoustafa.com/Upload/%D8%AA%D9%82%D8%B1%D9%8A%D8%B1%20%D8%A7%D9%84%D8%A7%D8%AF%D8%A7%D8%B1%D8%A9%20%D8%A7%D9%84%D8%AA%D9%86%D9%81%D9%8A%D8%B0%D9%8A%D8%A9%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%81%D8%AA%D8%B1%D8%A9%20%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%20%D8%A7%D9%84%D9%85%D9%86%D8%AA%D9%87%D9%8A%D8%A9%20%D9%81%D9%89%2031%20%D9%85%D8%A7%D8%B1%D8%B3%202023.pdf"
+],
+[
+"",
+"https://talaatmoustafa.com/Upload/%D9%85%D9%84%D8%AE%D8%B5%20%D9%86%D8%AA%D8%A7%D8%A6%D8%AC%20%D8%A7%D9%84%D8%A3%D8%B9%D9%85%D8%A7%D9%84%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%81%D8%AA%D8%B1%D8%A9%20%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%20%D8%A7%D9%84%D9%85%D9%86%D8%AA%D9%87%D9%8A%D8%A9%20%D9%81%D9%89%2031%20%D9%85%D8%A7%D8%B1%D8%B3%202023.pdf"
+],
+[
+"",
+"https://talaatmoustafa.com/Upload/Eng%20V%20-%20TMG%20Consolidated%20FS%2031%20March%202023.pdf"
+],
+[
+"",
+"https://talaatmoustafa.com/Upload/TMG%20Separate%20English%20%2031%20March%202023.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/Upload/%D8%A7%D9%84%D9%82%D9%88%D8%A7%D8%A6%D9%85%20%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%20%D8%A7%D9%84%D9%85%D8%B3%D8%AA%D9%82%D9%84%D8%A9%2031-3-2016.pdf"
+],
+[
+"",
+"http://talaatmoustafa.com/Upload/%D8%A7%D9%84%D9%82%D9%88%D8%A7%D8%A6%D9%85%20%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%20%D8%A7%D9%84%D9%85%D8%AC%D9%85%D8%B9%D9%87%2031-3-2016.pdf"
+],
+[
+"",
+"https://talaatmoustafa.com/Upload/%D8%AA%D9%82%D8%B1%D9%8A%D8%B1%20%D9%85%D8%AC%D9%84%D8%B3%20%D8%A7%D9%84%D8%A5%D8%AF%D8%A7%D8%B1%D8%A9%20%D8%A7%D9%84%D8%B3%D9%86%D9%88%D9%89%20%2031-12-2022.pdf"
+],
+[
+"",
+"https://talaatmoustafa.com/Upload/%D8%AA%D9%82%D8%B1%D9%8A%D8%B1%20%D8%A7%D9%84%D8%A7%D8%AF%D8%A7%D8%B1%D8%A9%20%D8%A7%D9%84%D8%AA%D9%86%D9%81%D9%8A%D8%B0%D9%8A%D8%A9%20%D8%B9%D9%86%20%D8%A7%D9%84%D8%B3%D9%86%D8%A9%20%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A%D8%A9%20%D8%A7%D9%84%D9%85%D9%86%D8%AA%D9%87%D9%8A%D8%A9%20%D9%81%D9%89%2031%20%D8%AF%D9%8A%D8%B3%D9%85%D8%A8%D8%B1%202022.pdf"
+],
+[
+"",
+"https://talaatmoustafa.com/Upload/Eng%20-%20TMG%20separate%20FS%2031December2022.pdf"
+],
+[
+"",
+"https://talaatmoustafa.com/Upload/Eng-%20TMG%20Consolidated%20FS%2031%20December%202022.pdf"
+]
+]
+}
+}
+}

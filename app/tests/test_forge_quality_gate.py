@@ -202,14 +202,15 @@ def test_instruction_names_the_problem_and_the_ways_out():
     assert "attempt 2" in critics.gate_instruction({}, p, attempt=2)
 
 
-def test_report_is_not_ready_while_a_slide_fails_and_says_why_in_plain_words():
+def test_layout_findings_are_suggestions_and_a_placeholder_still_blocks():
     recs = [{"n": 1, "ok": True, "problems": []},
-            {"n": 2, "ok": False, "problems": [{"code": "thin_evidence"}, {"code": "dead_space"}]}]
-    rep = critics.gate_report(recs, [{"title": "Cover"}, {"title": "Fee rate fell"}])
-    assert rep["ready"] is False and rep["slides"][1]["n"] == 2 and rep["slides"][1]["ok"] is False
-    assert "too little evidence" in rep["slides"][1]["problems"][0] and "blank" in rep["slides"][1]["problems"][1]
-    assert rep["summary"].startswith("1 slide below the quality bar: slide 2")
-    assert critics.gate_report(recs[:1])["ready"] is True
+            {"n": 2, "ok": False, "problems": [{"code": "thin_evidence"}, {"code": "dead_space"}]},
+            {"n": 3, "ok": False, "problems": [{"code": "placeholder", "message": "an unfilled figure"}]}]
+    rep = critics.gate_report(recs[:2], [{"title": "Cover"}, {"title": "Fee rate fell"}])
+    assert rep["ready"] is True and rep["slides"][1]["ok"] is True
+    assert "too little evidence" in rep["slides"][1]["suggestions"][0] and "blank" in rep["slides"][1]["suggestions"][1]
+    rep = critics.gate_report(recs, [{"title": "a"}, {"title": "b"}, {"title": "c"}])
+    assert rep["ready"] is False and rep["slides"][2]["ok"] is False and rep["slides"][1]["ok"] is True
 
 
 def test_gate_checks_returns_a_rework_instruction_per_failing_slide(tmp_path):

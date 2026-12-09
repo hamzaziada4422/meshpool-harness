@@ -28,6 +28,13 @@ from meshpool_harness.agent import look as L  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
+def _no_file_claim_check(monkeypatch):
+    """These tests are about another check; the reply names a file that is not on disk (core/deliver.py has its own tests)."""
+    monkeypatch.setenv("MH_FILE_CLAIM_CHECK", "0")
+
+
+
+@pytest.fixture(autouse=True)
 def _env(tmp_path, monkeypatch):
     monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))

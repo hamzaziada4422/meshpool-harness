@@ -1,0 +1,59 @@
+{
+ "domain": "Listed-company finance and M&A (automotive / luxury sports cars and tyres), with Italian shareholding and regulatory disclosures and Formula 1 supply contracts",
+ "publishers": [
+  {
+   "name": "Ferrari N.V. Investor Relations",
+   "domain": "corporate.ferrari.com",
+   "urls": [
+    "https://corporate.ferrari.com/en/investors"
+   ]
+  },
+  {
+   "name": "Pirelli & C. S.p.A. Investor Relations",
+   "domain": "corporate.pirelli.com",
+   "urls": [
+    "https://corporate.pirelli.com/corporate/en-ww/investors"
+   ]
+  },
+  {
+   "name": "Consob (Commissione Nazionale per le Societ\u00e0 e la Borsa)",
+   "domain": "consob.it",
+   "urls": [
+    "https://www.consob.it"
+   ]
+  },
+  {
+   "name": "Borsa Italiana (Euronext Milan)",
+   "domain": "borsaitaliana.it",
+   "urls": [
+    "https://www.borsaitaliana.it"
+   ]
+  },
+  {
+   "name": "FIA (F\u00e9d\u00e9ration Internationale de l'Automobile)",
+   "domain": "fia.com",
+   "urls": [
+    "https://www.fia.com"
+   ]
+  },
+  {
+   "name": "Presidenza del Consiglio dei Ministri / Governo Italiano (golden power decrees)",
+   "domain": "governo.it",
+   "urls": [
+    "https://www.governo.it"
+   ]
+  }
+ ],
+ "read": [
+  "https://corporate.ferrari.com/en/investors",
+  "https://corporate.pirelli.com/corporate/en-ww/investors",
+  "https://www.consob.it",
+  "https://www.borsaitaliana.it",
+  "https://www.fia.com",
+  "https://www.governo.it",
+  "https://cdn.ferrari.com/cms/network/media/pdf/Ferrari%20NV%20Annual%20Report%202024.pdf",
+  "https://www.ferrari.com/en-EN/corporate/articles/ferrari-releases-its-2025-annual-report-and-files-annual-report-on-form-20-f",
+  "https://investors.ferrarigroup.net/",
+  "https://www.ferrari.com/en-EN/corporate/financial-documents"
+ ]
+}

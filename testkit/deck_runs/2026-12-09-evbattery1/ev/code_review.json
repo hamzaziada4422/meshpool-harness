@@ -1,0 +1,688 @@
+{
+ "target": "deck",
+ "reviews": [
+  {
+   "persona": "partner",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "storyline": 5.5,
+    "proof": 5.5,
+    "visuals": 5.0,
+    "craft": 6.0,
+    "language": 6.5
+   },
+   "overall": 5.6,
+   "calibrated": 5.6,
+   "verdict": "revise",
+   "headline": "The diagnosis is sound: mining looks diversified, processing is not. But the deck never prices the trade-off, never shows how big the policy risk is, and ends on a list of exposures instead of an ask.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 7 and the close of the deck",
+     "issue": "The outline's last title is 'Five exposures matter to a buyer: processing stage, policy shocks, traceability, chemistry and cell-supplier concentration'. That is a list, not a recommendation. The question asks what leadership should do. I can see no ask, decision, owner or date. I agree with the machine check. I judged this from the outline only, so verify the page itself.",
+     "fix": "Retitle slide 7 with the decision, e.g. 'Approve a processing-level exposure map and policy-shock scenarios by [date]; then set how much volume to hedge'. Add a table with columns Action, Owner, Date, Trigger. Use only owners and dates that are in the material, or mark them 'to be named'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slides 1-2",
+     "issue": "The deck gives the finding but not the answer. The cover title says 'China holds about 80%... policy is becoming the larger driver', with no action. Slide 2 serves as the summary but covers only two of the five arguments. The five-exposure ask appears only as a '5 / page 7' card. I do not agree this is blocking, because slide 2 carries a so-what. It is still weak.",
+     "fix": "Rebuild slide 2 as an answer-first summary with the recommendation in the title. Give one line per argument: processing concentration, price versus risk, policy shocks, traceability, chemistry. Each line carries its key number and the page that proves it. Put the action on the cover subtitle.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 2 card and so-what: '$117/kWh Average pack price, up 5%'; 'the chain is cheap but concentrated'",
+     "issue": "The deck calls the chain cheap but shows no price advantage. The only price on the page rose 5%, and Europe's fell 4%, so the page undercuts its own word. The analysis's evidence (China $84/kWh, a $108 global average and falling prices) is absent from the deck. The price-versus-concentration trade-off is the board's real decision and appears on no page. The $24/kWh 'insurance premium' is a global-minus-China gap, not a cost of buying outside China. Do not reuse it.",
+     "fix": "Add a page on what concentration buys: China's pack price against the global average, with both dates. Retitle it as the trade-off and frame the hedge as a decision. Do not call $24 the premium. Ask research for non-China pack prices. Drop 'cheap' from slide 2 until the page proves it.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 2",
+     "issue": "There is a big dead band between the chevron captions and the four cards, so the page looks half built. The chevrons alternate navy and grey with no legend. The cards repeat the chevron text instead of adding to it: '80%' repeats '80% of capacity', and '56%' is a mining-stage figure. '5 exposures, page 7' is a pointer, not a metric. Years are mixed (2021, 2024, 2026) with no signal. Nothing on the page shows 'steered by policy', although the title claims it.",
+     "fix": "Remove the dead band. Make the chevrons one colour, with the exposed stages in orange. Put China's share under each stage as a large figure: 10% / 85-90% / 80%. Drop the pack and card filler. Add one policy tag to the chain or cut 'steered by policy' from the title. Label the year on every number.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 3 title and chart: 'about 80% or more of cell, cathode and anode capacity'",
+     "issue": "The title is a stack of numbers, and 'about 80% or more' is clumsy. The chart mixes 2021 lithium data with undated capacity estimates. The page's own fourth bullet says 'The bars mix bases and cells sit below cathode and anode, so read a ladder, not a strict step-up'. That caveat undercuts a title that implies the share rises at each step. Lithium 'extraction' (China 10%) and 'production' (China 56%) are not defined for the reader. A Dec 2026 board paper leans on 2021 Wikipedia data.",
+     "fix": "Retitle: 'Diversifying the mine does not diversify the risk: China holds 10% of lithium extraction but 56% of lithium production and 80-90% of cell, cathode and anode capacity'. Define extraction versus production in the axis note. Move the caveat to the footnote. Replace the 2021 lithium figures with a current source, or flag them as dated.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 4 title: 'Quotas and export bans, not mine restarts, are becoming the larger driver...' and the table",
+     "issue": "The title makes a strong claim but the page gives no size. There are no quota volumes, no share of world supply under each measure, no dates for the Zimbabwe ban or the DRC quotas, and no price effect. The 'Effect on buyer' column is generic ('Supply removed by policy, whatever mines produce'). The footer cites a single Crux article on Indonesia. The right panel mixes scenarios, a motive ('producers capture value') and an action. The so-what's 'for every input' overreaches what four rows show.",
+     "fix": "Add one number per row: share of global supply affected, quota size, or the date the measure took effect. Source the Zimbabwe and DRC rows. Split the right panel into a labelled scenario pair (quota held / quota loosened) with the cost direction of each. Change 'for every input' to 'for lithium, cobalt and nickel'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 5 title versus the fourth bullet: 'One reading: minerals must be mined in eligible countries, wherever processed'",
+     "issue": "The title says 'where minerals are mined and processed' decide eligibility. The page's own reading says mining location is what counts, wherever processed. That contradicts the chain logic in slide 3's so-what, which says processing is the exposure. The so-what, 'the hardest minerals to replace are hardest to certify', is not shown by the table, which only shows three flags. There is no credit value or compliance cost. The caveat 'applicability to the company is unconfirmed' sits in the source line.",
+     "fix": "Resolve the contradiction from the rule text, then retitle to match, e.g. 'Graphite and cobalt are limiting, refined mainly in China, and traceable under the 2026 EU rules'. Move 'applicability unconfirmed' into a visible caveat box. Ask research for the credit's size and the EU penalty. Delete the manganese row, which is mostly 'Not listed/Not stated'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6 title: 'LFP supports 989 million EVs on constrained minerals, 2.5 times NCA, but new chemistries will not scale before 2027'",
+     "issue": "The title joins two different findings with 'but'. The chart proves only the first. 989 million is a study-scenario count with no denominator, such as the world fleet or a year, so the reader cannot judge its size. The sodium-ion bullet sets '$80/kWh' against '$58/kWh' while admitting 'scopes differ', so it compares unlike things. 'New chemistries will not scale' is too broad when sodium-ion is already commercial; only solid-state is pushed to 2027+. The title does not say what to do.",
+     "fix": "Retitle: 'Chemistry is a hedge, not a fix: LFP stretches constrained minerals furthest, but solid-state slips to 2027 and beyond'. Use the 989 million figure in the chart, with its scenario defined and a denominator or period. Delete the $80/$58 comparison or put both on one basis. Colour only LFP orange and label the 2.5x gap on the chart.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 3 so-what versus slide 7 title",
+     "issue": "Slide 3 says to audit 'cathode, anode and refining, not mine or cell maker'. Slide 7 lists 'cell-supplier concentration' as one of five exposures. No page argues cell-supplier concentration; only the slide 2 caption 'CATL 37.9%, BYD 17.2%' touches it. The deck contradicts itself on where to look.",
+     "fix": "Decide which it is. Either add a short page on cell-supplier concentration with a chart and its own so-what, or drop it from slide 7 and reconcile it with slide 3.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slides 3, 4, 5, 6 right-hand panels",
+     "issue": "The icons carry no meaning. There is a diamond for the Traced Qualifying Value Test, an eye, a dot, a clock, a speech bubble, and the same factory and hexagon glyphs reused on different points. They are decoration, in the pattern the house lessons warn against.",
+     "fix": "Replace them with plain numbered markers, or delete them and use the width for the text and figures.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 1",
+     "issue": "The title wraps to three lines with 'supply' as an orphan, and the orange rule sits tight under it. The lower half is empty, and there is no subtitle beyond 'Board briefing, December 2026'.",
+     "fix": "Shorten the title to two lines, e.g. 'China holds about 80% of EV cells, and policy now steers raw-material supply'. Add the ask as a subtitle and give the rule more space.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slides 2-6 so-whats",
+     "issue": "They are the strongest element, but each is generic and carries no owner, number or trigger. 'Test credit eligibility before committing volumes' has no threshold. 'Pilot LFP and sodium-ion' has no size or date.",
+     "fix": "Add a trigger or metric to each so-what and carry them into the slide 7 action table.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 7 title: \"Five exposures matter to a buyer: processing stage, policy shocks, traceability, chemistry and cell-supplier concentration\"",
+     "issue": "The title is a list of topics. It does not say what leadership should do. The closing page should be the ask, not a summary of the sections.",
+     "fix": "Retitle it as the recommendation, for example: \"Map processing-stage exposure first, then audit traceability and cap volume with CATL and BYD, before committing volumes\". Keep the five rows underneath as support.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 so-what box: \"owners and dates to be set at this meeting\"",
+     "issue": "The machine check on the missing recommendation is half right. Actions exist, but no owner, date or trigger is named, and 'to be set at this meeting' defers the decision. The deck has no real next steps.",
+     "fix": "Add Owner and By-when columns, and make every action a testable step. Take the names and dates from the client; do not invent them. If they are not known, put them in as placeholders for the client to confirm.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, row 5: \"Set a cap on volume with the two\"",
+     "issue": "The action has no number, and \"the two\" is vague. The only figure on the row is the 55.1% share, and the cap is left open.",
+     "fix": "Write \"Cap volume with CATL and BYD at [X]% of purchases\". Ask the client for X, or state that it is to be set in the sizing work. Name both suppliers in the action.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 7 table and so-what box",
+     "issue": "The closing page is a text-only table. The figures that carry the ask (80% of cells, 55.1% from two suppliers, $84 against $108) sit in small body text and a footer box. The page has no visual and no priority, because only row 1 is shaded and nothing says why.",
+     "fix": "Add a left-hand strip of 2-3 large figures (about 80% of cells in China; 55.1% from CATL and BYD; $84 against $108 per kWh). Rank the rows by severity and say so in a column header. Add a one-line rating key.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 so-what: \"size any hedge from non-China quotes, not the $24/kWh gap\"",
+     "issue": "The correction is right, because $108 minus $84 is not the cost of sourcing outside China. But the analysis argument 2 still calls the $24 an insurance premium. If any earlier page uses $24 as the hedge benchmark, the deck contradicts itself. This sentence is also the only place a reader learns the gap is the wrong base.",
+     "fix": "Make the deck consistent. Remove $24 as a hedge benchmark everywhere. Say on slide 7 that non-China quotes are missing and who will collect them, and by when.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 7 row labels: \"3 Eligibility\" and \"4 Chemistry timing\" against the title's \"traceability\" and \"chemistry\"",
+     "issue": "The same quantity has two names. The title says traceability and the row says eligibility. The title says chemistry and the row says chemistry timing.",
+     "fix": "Use \"Traceability and credit eligibility\" in both places. Use \"Chemistry\" in both places.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 7 row 4: \"Sodium-ion above LFP\"",
+     "issue": "This is shorthand. The reader cannot tell whether it means price, share or something else. It is not evidence for the action.",
+     "fix": "Write \"Sodium-ion sells at a price premium to LFP; solid-state mass production slips to 2027 and beyond\".",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "research",
+     "where": "slide 7 source line: \"Wikipedia (concentration); PMC11315894; Troy Technical, 18 Oct 2026; EVE Energy (Wikipedia)\"",
+     "issue": "A board close that rests on Wikipedia for its concentration and supplier-share figures is weak evidence. A bare PMC ID is not a citation. The 'Troy Technical, 18 Oct 2026' date should be checked.",
+     "fix": "Replace the Wikipedia figures with primary sources: IEA, BNEF or Benchmark for the processing shares, and a market tracker for the CATL and BYD shares. Write each source out in full and check each date.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 2 and the deck as a whole",
+     "issue": "The machine check on slide 2 is partly right. The cover and slide 2 carry the answer, but no summary page sets out the argument, the recommendation and the ask. A leader has to reach slide 7 to find out what to do.",
+     "fix": "Turn slide 2 into an executive summary. Give it one governing sentence, one line per argument (processing, policy, traceability, chemistry, suppliers), and the decision requested. Make slide 7 the detailed action plan.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "storyline",
+     "where": "slide 3 (machine check on a descriptive headline)",
+     "issue": "I disagree with the machine check. \"Ore looks diversified, but China holds 56% of lithium production and about 80% or more of cell, cathode and anode capacity\" does state a contrast. But it joins two facts with 'but', and the 56% share and the 80% shares come from different sources and different stages.",
+     "fix": "Keep the insight and drop the contrast word, for example: \"Diversifying ore does not diversify risk: China holds about 80% or more of cell, cathode and anode capacity\". Show the 56% lithium figure on the chart.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 7 row 1 evidence: \"China: anode over 90%, cathode about 85%, cells about 80%\"",
+     "issue": "Read as a series, this looks like concentration rising at each step. The cell share is lower than cathode and anode, and no refining share is given. The deck's own analysis calls the step-up an inference, not a stated series.",
+     "fix": "Present the three shares as a list of stage shares, not a ramp. Fill the refining gap with a source, or state that it is not given.",
+     "persona": "partner"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What are current pack or cell prices for non-China supply, with year and source?",
+     "why": "The cost of diversifying cannot be set from China versus the global average. The global average includes China."
+    },
+    {
+     "question": "What share of global lithium, cobalt and nickel supply is covered by the Zimbabwe ban, the DRC quotas and Indonesia's quota? When did each take effect?",
+     "why": "Slide 4 claims policy is the larger driver but gives no size."
+    },
+    {
+     "question": "What is the value of the US domestic-content credit per kWh or per vehicle, and what are the EU penalties for non-compliance?",
+     "why": "Slide 5 claims market access and tax credit are at stake. The board needs the amount to weigh against the price gap."
+    },
+    {
+     "question": "What are current (2024-2026) China shares for lithium refining and cobalt and graphite refining?",
+     "why": "The core claim that concentration rises downstream rests on 2021 mining data and undated capacity estimates, with no refining share."
+    },
+    {
+     "question": "What do non-China sourced cells or packs cost per kWh, with source and date?",
+     "why": "The deck says to size a hedge from non-China quotes but has none. The $24/kWh gap is only global average minus China."
+    },
+    {
+     "question": "What are the primary-source shares for refining, cathode, anode and cells in China (IEA, BNEF or Benchmark), with year?",
+     "why": "The 'concentration rises at every step' claim rests on a pattern the facts do not state. The slide 7 sources are Wikipedia and a bare PMC ID."
+    },
+    {
+     "question": "Do the EU Battery Regulation and the US domestic-content credit apply to this company's products and supply chain?",
+     "why": "The analysis says applicability is unconfirmed. The traceability action and its tax effect depend on the answer."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  },
+  {
+   "persona": "md",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "accuracy": 6.0,
+    "consistency": 5.0,
+    "sourcing": 4.5,
+    "rigour": 4.5,
+    "honesty": 6.0,
+    "polish": 6.0
+   },
+   "overall": 5.28,
+   "calibrated": 5.28,
+   "verdict": "revise",
+   "headline": "The thesis is right and the page structure is sound, but the evidence is Wikipedia, stale 2020-21 data and a raw PMC ID. Two pages tell the reader opposite things about the cell maker and about how the US credit test works, and not one risk or cost is sized.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 3 so-what vs slide 7 title vs slide 1 title",
+     "issue": "Slide 3 closes: 'audit cathode, anode and refining, not mine or cell maker.' Slide 7 lists 'cell-supplier concentration' as one of five exposures, and the cover leads with 'China holds about 80% of cells'. The deck tells the board both to ignore the cell supplier and to treat it as an exposure.",
+     "fix": "Pick one position. Either audit cell supplier plus cathode, anode and refining on slides 3 and 7, or drop cell-supplier concentration from slide 7 and lead the cover with the processing and component claim. Add a line saying whether the cell maker sits inside or outside the 'processing' exposure.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 5, 'One reading: minerals must be mined in eligible countries, wherever processed' vs title and so-what",
+     "issue": "The third bullet says the Traced Qualifying Value Test counts 'mining and processing value'. The fourth bullet offers a reading under which processing location does not matter. That reading undercuts the title ('where minerals are mined and processed'), the so-what ('hardest to certify') and slide 3's 'ore sourced outside China still passes through Chinese processing'. The deck never says which reading holds, so the argument could fall apart on one question from the board.",
+     "fix": "Resolve the legal reading from the Treasury rule text and state it once. If it stays open, retitle: 'Whether Chinese processing costs the US credit depends on a rule reading we have not confirmed; mining origin matters under both'. Take that caveat out of the source line and put it on the page body.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 3 title 'Ore looks diversified' and first bullet",
+     "issue": "The page's own figures contradict 'diversified': 'Australia 53%, Chile 24%, China 10% make 87% of 2021 extraction'. Three countries holding 87% is concentrated. The deck needs ore to look diversified for the step-up story, and the numbers do not give it that.",
+     "fix": "Retitle along the lines of 'Mining is concentrated in three non-China countries, but China holds 56% of lithium production and 80% or more of cell, cathode and anode capacity'. Or drop 'diversified' and say 'less China-exposed'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 3 bullets 1-2 and chart rows 'Lithium extraction 10%' / 'Lithium production 56%'",
+     "issue": "The two lithium series cannot share a definition. Australia is 53% of extraction but absent from the production list. Argentina is 11% of production but absent from the extraction top three. Chile is 24% of extraction and 32% of production. 'Production' is never defined (concentrate, carbonate, hydroxide?), yet bullet 2 calls it 'processing'. Both series are 2021 Wikipedia figures.",
+     "fix": "Define 'extraction' and 'production' in a footnote and confirm both come from the same dataset and year. If production means chemical conversion, call it that. Replace both with a current (2024-25) source such as IEA or USGS.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 7 title: \"Five exposures matter to a buyer: processing stage, policy shocks, traceability, chemistry and cell-supplier concentration\"",
+     "issue": "I confirm the machine check in part. This is the closing page and its headline is a list of topics, not a recommendation. The table has an action column, but nothing states the ask, the decision, the conditions it depends on, or the next steps. The 'So what' box says 'owners and dates to be set at this meeting', so there are no owners and no dates. A board cannot approve that.",
+     "fix": "Retitle as the decision, for example 'Map exposure at cathode, anode and refining first, cap volume with CATL and BYD, and size any hedge from non-China quotes'. Add Owner and By-when columns, or fill them from the material. If the owners are genuinely unknown, show them as 'to be named by [date]' and say so on the page.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 table, column 'Action for leadership'",
+     "issue": "The actions have no metric, target or trigger. 'Set a cap on volume with the two' gives no cap. 'Run quota-held and loosened cost cases' gives no decision threshold. 'Audit traceability before committing volumes' names no volume or gate. The actions cannot be tested.",
+     "fix": "For each action give a measurable test and a trigger, using only figures already in the deck. Examples: cap CATL+BYD share against the 55.1% reference; commit volumes only after the traceability audit passes. Where a number is missing, mark it 'to be set' with an owner and date, and add it to research requests.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, whole table (rows 1-5, row 1 shaded)",
+     "issue": "The five exposures are not ranked by any stated criterion and carry no likelihood or impact rating. Row 1 is shaded without a stated reason. There is no downside case or sizing, and no mitigation separate from the evidence. This breaks the house lesson to rank risks and put the recommended route's main risk first. The recommended route, hedging away from China, has its own risks (cost, complexity, the $24/kWh counter-argument), and none is registered.",
+     "fix": "Add rating columns with the criteria stated, and sort the rows high to low. Show why processing stage ranks first. Add one line for the main risk of the recommended diversification route and its mitigation.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 'So what' box: \"size any hedge from non-China quotes, not the $24/kWh gap (China $84 vs global $108, 2025)\"",
+     "issue": "Rejecting the $24/kWh gap as the hedge benchmark is the right call, because the global average includes China. But the page then gives no non-China quote and no hedge size or share of volume. The deck's key number is a figure the page tells the reader not to use. The ask is also in small text at the bottom, not shown as a headline figure.",
+     "fix": "Make the ask a prominent figure block: the cell-supplier concentration of 55.1%, the China price of $84 and the global price of $108, and the missing non-China quote shown as 'to be obtained, owner, date'. State that $24 is only the gap between the global average and China's price. Add the non-China quote to research.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 source line: \"Wikipedia (concentration); Crux Investor (policy); PMC11315894; Troy Technical, 18 Oct 2026; EVE Energy (Wikipedia), 2024 shares; BNEF, 9 Dec 2025\"",
+     "issue": "The page's two key supports are Wikipedia: the 80/85/90% concentration and the CATL/BYD shares, the latter taken from the EVE Energy article. That is weak for a board book. A bare PMC ID gives no title or year. The sources are not tied to rows, so the reader cannot tell which supports which. 'Troy Technical, 18 Oct 2026' needs a check on its date and reliability. Row 4 'Sodium-ion above LFP' has no figure, and row 3 has no source tag.",
+     "fix": "Replace Wikipedia with the primary source (IEA, BNEF or company filings) for the concentration and CATL/BYD shares, or ask research for it. Tag each row with its source and period. Give the PMC article's author, title and year. Verify the Troy Technical date. Quantify the sodium-ion premium or drop the claim.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 row labels vs title: title 'traceability', row 3 'Eligibility'; title 'chemistry', row 4 'Chemistry timing'",
+     "issue": "The same exposure is named differently in the title and in the table, and slide 5 calls it 'Traceability rules'. This breaks the one-name-per-quantity rule. The table also mixes periods ('2024' for cell shares, '2025' for prices) without saying so. The caveat from the analysis, 'Applicability to the company is unconfirmed', is missing from the eligibility row.",
+     "fix": "Use one name per exposure across title, table and slide 5. Mark the period on each evidence cell. Add 'applicability to the company unconfirmed' to row 3.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 7 table and 'So what' box",
+     "issue": "The layout is a plain text table. The numbers that carry the message (80/85/90%, 55.1%) are the same size as the body text. There are no icons or markers to help the reader scan, and the only emphasis is an unexplained peach row.",
+     "fix": "Show the three or four key figures large. Use plain numbered markers, which the table already has, with one visible rule for the shading.",
+     "persona": "md"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What are current delivered non-China pack or cell quotes ($/kWh), with source and date?",
+     "why": "The slide tells leadership to size the hedge from non-China quotes, but none exists in the deck. The real diversification premium cannot be stated without them."
+    },
+    {
+     "question": "Primary-source (IEA, BNEF, company filings) figures for China's share of cells, cathode and anode, and for CATL and BYD share, with year.",
+     "why": "Wikipedia supports the deck's headline concentration numbers and the 55.1% figure. A board book needs a primary source."
+    },
+    {
+     "question": "What is the sodium-ion price premium over LFP, and does the EU 2026 and US traced-value regime apply to this company's product and sourcing?",
+     "why": "Rows 3 and 4 give no figure for the chemistry premium, and the analysis states that applicability to the company is unconfirmed."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  }
+ ],
+ "signed_off": false,
+ "issues": [
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7 and the close of the deck",
+   "issue": "The outline's last title is 'Five exposures matter to a buyer: processing stage, policy shocks, traceability, chemistry and cell-supplier concentration'. That is a list, not a recommendation. The question asks what leadership should do. I can see no ask, decision, owner or date. I agree with the machine check. I judged this from the outline only, so verify the page itself.",
+   "fix": "Retitle slide 7 with the decision, e.g. 'Approve a processing-level exposure map and policy-shock scenarios by [date]; then set how much volume to hedge'. Add a table with columns Action, Owner, Date, Trigger. Use only owners and dates that are in the material, or mark them 'to be named'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 3 so-what vs slide 7 title vs slide 1 title",
+   "issue": "Slide 3 closes: 'audit cathode, anode and refining, not mine or cell maker.' Slide 7 lists 'cell-supplier concentration' as one of five exposures, and the cover leads with 'China holds about 80% of cells'. The deck tells the board both to ignore the cell supplier and to treat it as an exposure.",
+   "fix": "Pick one position. Either audit cell supplier plus cathode, anode and refining on slides 3 and 7, or drop cell-supplier concentration from slide 7 and lead the cover with the processing and component claim. Add a line saying whether the cell maker sits inside or outside the 'processing' exposure.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 5, 'One reading: minerals must be mined in eligible countries, wherever processed' vs title and so-what",
+   "issue": "The third bullet says the Traced Qualifying Value Test counts 'mining and processing value'. The fourth bullet offers a reading under which processing location does not matter. That reading undercuts the title ('where minerals are mined and processed'), the so-what ('hardest to certify') and slide 3's 'ore sourced outside China still passes through Chinese processing'. The deck never says which reading holds, so the argument could fall apart on one question from the board.",
+   "fix": "Resolve the legal reading from the Treasury rule text and state it once. If it stays open, retitle: 'Whether Chinese processing costs the US credit depends on a rule reading we have not confirmed; mining origin matters under both'. Take that caveat out of the source line and put it on the page body.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7 title: \"Five exposures matter to a buyer: processing stage, policy shocks, traceability, chemistry and cell-supplier concentration\"",
+   "issue": "I confirm the machine check in part. This is the closing page and its headline is a list of topics, not a recommendation. The table has an action column, but nothing states the ask, the decision, the conditions it depends on, or the next steps. The 'So what' box says 'owners and dates to be set at this meeting', so there are no owners and no dates. A board cannot approve that.",
+   "fix": "Retitle as the decision, for example 'Map exposure at cathode, anode and refining first, cap volume with CATL and BYD, and size any hedge from non-China quotes'. Add Owner and By-when columns, or fill them from the material. If the owners are genuinely unknown, show them as 'to be named by [date]' and say so on the page.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slides 1-2",
+   "issue": "The deck gives the finding but not the answer. The cover title says 'China holds about 80%... policy is becoming the larger driver', with no action. Slide 2 serves as the summary but covers only two of the five arguments. The five-exposure ask appears only as a '5 / page 7' card. I do not agree this is blocking, because slide 2 carries a so-what. It is still weak.",
+   "fix": "Rebuild slide 2 as an answer-first summary with the recommendation in the title. Give one line per argument: processing concentration, price versus risk, policy shocks, traceability, chemistry. Each line carries its key number and the page that proves it. Put the action on the cover subtitle.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 2 card and so-what: '$117/kWh Average pack price, up 5%'; 'the chain is cheap but concentrated'",
+   "issue": "The deck calls the chain cheap but shows no price advantage. The only price on the page rose 5%, and Europe's fell 4%, so the page undercuts its own word. The analysis's evidence (China $84/kWh, a $108 global average and falling prices) is absent from the deck. The price-versus-concentration trade-off is the board's real decision and appears on no page. The $24/kWh 'insurance premium' is a global-minus-China gap, not a cost of buying outside China. Do not reuse it.",
+   "fix": "Add a page on what concentration buys: China's pack price against the global average, with both dates. Retitle it as the trade-off and frame the hedge as a decision. Do not call $24 the premium. Ask research for non-China pack prices. Drop 'cheap' from slide 2 until the page proves it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 2",
+   "issue": "There is a big dead band between the chevron captions and the four cards, so the page looks half built. The chevrons alternate navy and grey with no legend. The cards repeat the chevron text instead of adding to it: '80%' repeats '80% of capacity', and '56%' is a mining-stage figure. '5 exposures, page 7' is a pointer, not a metric. Years are mixed (2021, 2024, 2026) with no signal. Nothing on the page shows 'steered by policy', although the title claims it.",
+   "fix": "Remove the dead band. Make the chevrons one colour, with the exposed stages in orange. Put China's share under each stage as a large figure: 10% / 85-90% / 80%. Drop the pack and card filler. Add one policy tag to the chain or cut 'steered by policy' from the title. Label the year on every number.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3 title and chart: 'about 80% or more of cell, cathode and anode capacity'",
+   "issue": "The title is a stack of numbers, and 'about 80% or more' is clumsy. The chart mixes 2021 lithium data with undated capacity estimates. The page's own fourth bullet says 'The bars mix bases and cells sit below cathode and anode, so read a ladder, not a strict step-up'. That caveat undercuts a title that implies the share rises at each step. Lithium 'extraction' (China 10%) and 'production' (China 56%) are not defined for the reader. A Dec 2026 board paper leans on 2021 Wikipedia data.",
+   "fix": "Retitle: 'Diversifying the mine does not diversify the risk: China holds 10% of lithium extraction but 56% of lithium production and 80-90% of cell, cathode and anode capacity'. Define extraction versus production in the axis note. Move the caveat to the footnote. Replace the 2021 lithium figures with a current source, or flag them as dated.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4 title: 'Quotas and export bans, not mine restarts, are becoming the larger driver...' and the table",
+   "issue": "The title makes a strong claim but the page gives no size. There are no quota volumes, no share of world supply under each measure, no dates for the Zimbabwe ban or the DRC quotas, and no price effect. The 'Effect on buyer' column is generic ('Supply removed by policy, whatever mines produce'). The footer cites a single Crux article on Indonesia. The right panel mixes scenarios, a motive ('producers capture value') and an action. The so-what's 'for every input' overreaches what four rows show.",
+   "fix": "Add one number per row: share of global supply affected, quota size, or the date the measure took effect. Source the Zimbabwe and DRC rows. Split the right panel into a labelled scenario pair (quota held / quota loosened) with the cost direction of each. Change 'for every input' to 'for lithium, cobalt and nickel'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5 title versus the fourth bullet: 'One reading: minerals must be mined in eligible countries, wherever processed'",
+   "issue": "The title says 'where minerals are mined and processed' decide eligibility. The page's own reading says mining location is what counts, wherever processed. That contradicts the chain logic in slide 3's so-what, which says processing is the exposure. The so-what, 'the hardest minerals to replace are hardest to certify', is not shown by the table, which only shows three flags. There is no credit value or compliance cost. The caveat 'applicability to the company is unconfirmed' sits in the source line.",
+   "fix": "Resolve the contradiction from the rule text, then retitle to match, e.g. 'Graphite and cobalt are limiting, refined mainly in China, and traceable under the 2026 EU rules'. Move 'applicability unconfirmed' into a visible caveat box. Ask research for the credit's size and the EU penalty. Delete the manganese row, which is mostly 'Not listed/Not stated'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6 title: 'LFP supports 989 million EVs on constrained minerals, 2.5 times NCA, but new chemistries will not scale before 2027'",
+   "issue": "The title joins two different findings with 'but'. The chart proves only the first. 989 million is a study-scenario count with no denominator, such as the world fleet or a year, so the reader cannot judge its size. The sodium-ion bullet sets '$80/kWh' against '$58/kWh' while admitting 'scopes differ', so it compares unlike things. 'New chemistries will not scale' is too broad when sodium-ion is already commercial; only solid-state is pushed to 2027+. The title does not say what to do.",
+   "fix": "Retitle: 'Chemistry is a hedge, not a fix: LFP stretches constrained minerals furthest, but solid-state slips to 2027 and beyond'. Use the 989 million figure in the chart, with its scenario defined and a denominator or period. Delete the $80/$58 comparison or put both on one basis. Colour only LFP orange and label the 2.5x gap on the chart.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 3 so-what versus slide 7 title",
+   "issue": "Slide 3 says to audit 'cathode, anode and refining, not mine or cell maker'. Slide 7 lists 'cell-supplier concentration' as one of five exposures. No page argues cell-supplier concentration; only the slide 2 caption 'CATL 37.9%, BYD 17.2%' touches it. The deck contradicts itself on where to look.",
+   "fix": "Decide which it is. Either add a short page on cell-supplier concentration with a chart and its own so-what, or drop it from slide 7 and reconcile it with slide 3.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 7 title: \"Five exposures matter to a buyer: processing stage, policy shocks, traceability, chemistry and cell-supplier concentration\"",
+   "issue": "The title is a list of topics. It does not say what leadership should do. The closing page should be the ask, not a summary of the sections.",
+   "fix": "Retitle it as the recommendation, for example: \"Map processing-stage exposure first, then audit traceability and cap volume with CATL and BYD, before committing volumes\". Keep the five rows underneath as support.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 so-what box: \"owners and dates to be set at this meeting\"",
+   "issue": "The machine check on the missing recommendation is half right. Actions exist, but no owner, date or trigger is named, and 'to be set at this meeting' defers the decision. The deck has no real next steps.",
+   "fix": "Add Owner and By-when columns, and make every action a testable step. Take the names and dates from the client; do not invent them. If they are not known, put them in as placeholders for the client to confirm.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, row 5: \"Set a cap on volume with the two\"",
+   "issue": "The action has no number, and \"the two\" is vague. The only figure on the row is the 55.1% share, and the cap is left open.",
+   "fix": "Write \"Cap volume with CATL and BYD at [X]% of purchases\". Ask the client for X, or state that it is to be set in the sizing work. Name both suppliers in the action.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 7 table and so-what box",
+   "issue": "The closing page is a text-only table. The figures that carry the ask (80% of cells, 55.1% from two suppliers, $84 against $108) sit in small body text and a footer box. The page has no visual and no priority, because only row 1 is shaded and nothing says why.",
+   "fix": "Add a left-hand strip of 2-3 large figures (about 80% of cells in China; 55.1% from CATL and BYD; $84 against $108 per kWh). Rank the rows by severity and say so in a column header. Add a one-line rating key.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 so-what: \"size any hedge from non-China quotes, not the $24/kWh gap\"",
+   "issue": "The correction is right, because $108 minus $84 is not the cost of sourcing outside China. But the analysis argument 2 still calls the $24 an insurance premium. If any earlier page uses $24 as the hedge benchmark, the deck contradicts itself. This sentence is also the only place a reader learns the gap is the wrong base.",
+   "fix": "Make the deck consistent. Remove $24 as a hedge benchmark everywhere. Say on slide 7 that non-China quotes are missing and who will collect them, and by when.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "research",
+   "where": "slide 7 source line: \"Wikipedia (concentration); PMC11315894; Troy Technical, 18 Oct 2026; EVE Energy (Wikipedia)\"",
+   "issue": "A board close that rests on Wikipedia for its concentration and supplier-share figures is weak evidence. A bare PMC ID is not a citation. The 'Troy Technical, 18 Oct 2026' date should be checked.",
+   "fix": "Replace the Wikipedia figures with primary sources: IEA, BNEF or Benchmark for the processing shares, and a market tracker for the CATL and BYD shares. Write each source out in full and check each date.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 2 and the deck as a whole",
+   "issue": "The machine check on slide 2 is partly right. The cover and slide 2 carry the answer, but no summary page sets out the argument, the recommendation and the ask. A leader has to reach slide 7 to find out what to do.",
+   "fix": "Turn slide 2 into an executive summary. Give it one governing sentence, one line per argument (processing, policy, traceability, chemistry, suppliers), and the decision requested. Make slide 7 the detailed action plan.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3 title 'Ore looks diversified' and first bullet",
+   "issue": "The page's own figures contradict 'diversified': 'Australia 53%, Chile 24%, China 10% make 87% of 2021 extraction'. Three countries holding 87% is concentrated. The deck needs ore to look diversified for the step-up story, and the numbers do not give it that.",
+   "fix": "Retitle along the lines of 'Mining is concentrated in three non-China countries, but China holds 56% of lithium production and 80% or more of cell, cathode and anode capacity'. Or drop 'diversified' and say 'less China-exposed'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 3 bullets 1-2 and chart rows 'Lithium extraction 10%' / 'Lithium production 56%'",
+   "issue": "The two lithium series cannot share a definition. Australia is 53% of extraction but absent from the production list. Argentina is 11% of production but absent from the extraction top three. Chile is 24% of extraction and 32% of production. 'Production' is never defined (concentrate, carbonate, hydroxide?), yet bullet 2 calls it 'processing'. Both series are 2021 Wikipedia figures.",
+   "fix": "Define 'extraction' and 'production' in a footnote and confirm both come from the same dataset and year. If production means chemical conversion, call it that. Replace both with a current (2024-25) source such as IEA or USGS.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 table, column 'Action for leadership'",
+   "issue": "The actions have no metric, target or trigger. 'Set a cap on volume with the two' gives no cap. 'Run quota-held and loosened cost cases' gives no decision threshold. 'Audit traceability before committing volumes' names no volume or gate. The actions cannot be tested.",
+   "fix": "For each action give a measurable test and a trigger, using only figures already in the deck. Examples: cap CATL+BYD share against the 55.1% reference; commit volumes only after the traceability audit passes. Where a number is missing, mark it 'to be set' with an owner and date, and add it to research requests.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, whole table (rows 1-5, row 1 shaded)",
+   "issue": "The five exposures are not ranked by any stated criterion and carry no likelihood or impact rating. Row 1 is shaded without a stated reason. There is no downside case or sizing, and no mitigation separate from the evidence. This breaks the house lesson to rank risks and put the recommended route's main risk first. The recommended route, hedging away from China, has its own risks (cost, complexity, the $24/kWh counter-argument), and none is registered.",
+   "fix": "Add rating columns with the criteria stated, and sort the rows high to low. Show why processing stage ranks first. Add one line for the main risk of the recommended diversification route and its mitigation.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 'So what' box: \"size any hedge from non-China quotes, not the $24/kWh gap (China $84 vs global $108, 2025)\"",
+   "issue": "Rejecting the $24/kWh gap as the hedge benchmark is the right call, because the global average includes China. But the page then gives no non-China quote and no hedge size or share of volume. The deck's key number is a figure the page tells the reader not to use. The ask is also in small text at the bottom, not shown as a headline figure.",
+   "fix": "Make the ask a prominent figure block: the cell-supplier concentration of 55.1%, the China price of $84 and the global price of $108, and the missing non-China quote shown as 'to be obtained, owner, date'. State that $24 is only the gap between the global average and China's price. Add the non-China quote to research.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 source line: \"Wikipedia (concentration); Crux Investor (policy); PMC11315894; Troy Technical, 18 Oct 2026; EVE Energy (Wikipedia), 2024 shares; BNEF, 9 Dec 2025\"",
+   "issue": "The page's two key supports are Wikipedia: the 80/85/90% concentration and the CATL/BYD shares, the latter taken from the EVE Energy article. That is weak for a board book. A bare PMC ID gives no title or year. The sources are not tied to rows, so the reader cannot tell which supports which. 'Troy Technical, 18 Oct 2026' needs a check on its date and reliability. Row 4 'Sodium-ion above LFP' has no figure, and row 3 has no source tag.",
+   "fix": "Replace Wikipedia with the primary source (IEA, BNEF or company filings) for the concentration and CATL/BYD shares, or ask research for it. Tag each row with its source and period. Give the PMC article's author, title and year. Verify the Troy Technical date. Quantify the sodium-ion premium or drop the claim.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 row labels vs title: title 'traceability', row 3 'Eligibility'; title 'chemistry', row 4 'Chemistry timing'",
+   "issue": "The same exposure is named differently in the title and in the table, and slide 5 calls it 'Traceability rules'. This breaks the one-name-per-quantity rule. The table also mixes periods ('2024' for cell shares, '2025' for prices) without saying so. The caveat from the analysis, 'Applicability to the company is unconfirmed', is missing from the eligibility row.",
+   "fix": "Use one name per exposure across title, table and slide 5. Mark the period on each evidence cell. Add 'applicability to the company unconfirmed' to row 3.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slides 3, 4, 5, 6 right-hand panels",
+   "issue": "The icons carry no meaning. There is a diamond for the Traced Qualifying Value Test, an eye, a dot, a clock, a speech bubble, and the same factory and hexagon glyphs reused on different points. They are decoration, in the pattern the house lessons warn against.",
+   "fix": "Replace them with plain numbered markers, or delete them and use the width for the text and figures.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 1",
+   "issue": "The title wraps to three lines with 'supply' as an orphan, and the orange rule sits tight under it. The lower half is empty, and there is no subtitle beyond 'Board briefing, December 2026'.",
+   "fix": "Shorten the title to two lines, e.g. 'China holds about 80% of EV cells, and policy now steers raw-material supply'. Add the ask as a subtitle and give the rule more space.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slides 2-6 so-whats",
+   "issue": "They are the strongest element, but each is generic and carries no owner, number or trigger. 'Test credit eligibility before committing volumes' has no threshold. 'Pilot LFP and sodium-ion' has no size or date.",
+   "fix": "Add a trigger or metric to each so-what and carry them into the slide 7 action table.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 7 row labels: \"3 Eligibility\" and \"4 Chemistry timing\" against the title's \"traceability\" and \"chemistry\"",
+   "issue": "The same quantity has two names. The title says traceability and the row says eligibility. The title says chemistry and the row says chemistry timing.",
+   "fix": "Use \"Traceability and credit eligibility\" in both places. Use \"Chemistry\" in both places.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 7 row 4: \"Sodium-ion above LFP\"",
+   "issue": "This is shorthand. The reader cannot tell whether it means price, share or something else. It is not evidence for the action.",
+   "fix": "Write \"Sodium-ion sells at a price premium to LFP; solid-state mass production slips to 2027 and beyond\".",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "storyline",
+   "where": "slide 3 (machine check on a descriptive headline)",
+   "issue": "I disagree with the machine check. \"Ore looks diversified, but China holds 56% of lithium production and about 80% or more of cell, cathode and anode capacity\" does state a contrast. But it joins two facts with 'but', and the 56% share and the 80% shares come from different sources and different stages.",
+   "fix": "Keep the insight and drop the contrast word, for example: \"Diversifying ore does not diversify risk: China holds about 80% or more of cell, cathode and anode capacity\". Show the 56% lithium figure on the chart.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 7 row 1 evidence: \"China: anode over 90%, cathode about 85%, cells about 80%\"",
+   "issue": "Read as a series, this looks like concentration rising at each step. The cell share is lower than cathode and anode, and no refining share is given. The deck's own analysis calls the step-up an inference, not a stated series.",
+   "fix": "Present the three shares as a list of stage shares, not a ramp. Fill the refining gap with a source, or state that it is not given.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 7 table and 'So what' box",
+   "issue": "The layout is a plain text table. The numbers that carry the message (80/85/90%, 55.1%) are the same size as the body text. There are no icons or markers to help the reader scan, and the only emphasis is an unexplained peach row.",
+   "fix": "Show the three or four key figures large. Use plain numbered markers, which the table already has, with one visible rule for the shading.",
+   "persona": "md"
+  }
+ ],
+ "research_requests": [
+  {
+   "question": "What are current pack or cell prices for non-China supply, with year and source?",
+   "why": "The cost of diversifying cannot be set from China versus the global average. The global average includes China."
+  },
+  {
+   "question": "What share of global lithium, cobalt and nickel supply is covered by the Zimbabwe ban, the DRC quotas and Indonesia's quota? When did each take effect?",
+   "why": "Slide 4 claims policy is the larger driver but gives no size."
+  },
+  {
+   "question": "What is the value of the US domestic-content credit per kWh or per vehicle, and what are the EU penalties for non-compliance?",
+   "why": "Slide 5 claims market access and tax credit are at stake. The board needs the amount to weigh against the price gap."
+  },
+  {
+   "question": "What are current (2024-2026) China shares for lithium refining and cobalt and graphite refining?",
+   "why": "The core claim that concentration rises downstream rests on 2021 mining data and undated capacity estimates, with no refining share."
+  },
+  {
+   "question": "What do non-China sourced cells or packs cost per kWh, with source and date?",
+   "why": "The deck says to size a hedge from non-China quotes but has none. The $24/kWh gap is only global average minus China."
+  },
+  {
+   "question": "What are the primary-source shares for refining, cathode, anode and cells in China (IEA, BNEF or Benchmark), with year?",
+   "why": "The 'concentration rises at every step' claim rests on a pattern the facts do not state. The slide 7 sources are Wikipedia and a bare PMC ID."
+  },
+  {
+   "question": "Do the EU Battery Regulation and the US domestic-content credit apply to this company's products and supply chain?",
+   "why": "The analysis says applicability is unconfirmed. The traceability action and its tax effect depend on the answer."
+  },
+  {
+   "question": "What are current delivered non-China pack or cell quotes ($/kWh), with source and date?",
+   "why": "The slide tells leadership to size the hedge from non-China quotes, but none exists in the deck. The real diversification premium cannot be stated without them."
+  },
+  {
+   "question": "Primary-source (IEA, BNEF, company filings) figures for China's share of cells, cathode and anode, and for CATL and BYD share, with year.",
+   "why": "Wikipedia supports the deck's headline concentration numbers and the 55.1% figure. A board book needs a primary source."
+  },
+  {
+   "question": "What is the sodium-ion price premium over LFP, and does the EU 2026 and US traced-value regime apply to this company's product and sourcing?",
+   "why": "Rows 3 and 4 give no figure for the chemistry premium, and the analysis states that applicability to the company is unconfirmed."
+  }
+ ],
+ "scores": {
+  "partner": 5.6,
+  "md": 5.28
+ },
+ "not_run": [],
+ "pages": 7,
+ "batches": 2
+}

@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[agenda]]
 
-Similar: [[4-part-matrix-quadrants-in-a-grid-numbered--s_swot_analyses_mat_s012]], [[4-part-text-blocks-in-a-grid-numbered--s_sunbursts_spiderw_s001]], [[4-part-text-blocks-in-a-grid-numbered--xt_boxes_text_boxes_s014]]
+Similar: [[4-part-matrix-quadrants-in-a-grid-numbered--s_swot_analyses_mat_s012]], [[4-part-text-blocks-in-a-grid-numbered--s_sunbursts_spiderw_s001]], [[6-part-process-steps-in-a-grid-numbered--ing_shapes_diagrams_s109]]
 
 Category: [[agenda_toc]]
 

@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[table_focus]]
 
-Similar: [[table--_schedules_timetabl_s008]], [[cycle-loop--s_diagrams_c_s005_d8e1f0]], [[cycle-loop--s_diagrams_c_s005_d03aad]]
+Similar: [[table--_schedules_timetabl_s008]], [[cycle-loop--ing_shapes_diagrams_s036]], [[cycle-loop--s_diagrams_c_s005_d8e1f0]]
 
 Category: [[table]]
 

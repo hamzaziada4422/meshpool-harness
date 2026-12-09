@@ -1,0 +1,243 @@
+{
+ "identity": {
+  "companies": [],
+  "decision": "Explain the water cycle clearly to a general audience in a short 7-slide explainer deck; no company or investment decision is involved.",
+  "market": {
+   "name": "",
+   "geography": ""
+  },
+  "questions": [
+   "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) must be covered, and in what order for a clear narrative?",
+   "What current, authoritative figures (e.g. USGS or NASA) on global water distribution (oceans, ice, groundwater, fresh surface water, atmosphere) should be cited?",
+   "What are the approximate global flux numbers, such as annual evaporation and precipitation volumes over oceans versus land?",
+   "How is climate change altering the water cycle (intensified rainfall, drought, snowpack and glacier loss), and what recent evidence supports this?",
+   "Which everyday examples or analogies will make the cycle tangible for non-experts, such as puddles drying or a kettle's steam?",
+   "What simple diagram or visual structure best shows the cycle, and what should the closing takeaway be about water use or conservation?"
+  ]
+ },
+ "questions": [
+  {
+   "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) must be covered, and in what order for a clear narrative?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F45"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Water"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What current, authoritative figures (e.g. USGS or NASA) on global water distribution (oceans, ice, groundwater, fresh surface water, atmosphere) should be cited?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F46"
+   ],
+   "sources": [
+    "https://www.usgs.gov/water-science-school/science/where-earths-water"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What are the approximate global flux numbers, such as annual evaporation and precipitation volumes over oceans versus land?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F47",
+    "F48",
+    "F49"
+   ],
+   "sources": [
+    "https://pubs.usgs.gov/publication/pp1894E/full",
+    "https://en.wikipedia.org/wiki/Effects_of_climate_change_on_the_water_cycle"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How is climate change altering the water cycle (intensified rainfall, drought, snowpack and glacier loss), and what recent evidence supports this?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F50",
+    "F51",
+    "F52"
+   ],
+   "sources": [
+    "https://pubs.usgs.gov/publication/pp1894E/full",
+    "https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Which everyday examples or analogies will make the cycle tangible for non-experts, such as puddles drying or a kettle's steam?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What simple diagram or visual structure best shows the cycle, and what should the closing takeaway be about water use or conservation?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F53",
+    "F54",
+    "F55"
+   ],
+   "sources": [
+    "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+    "https://en.wikipedia.org/wiki/Water_cycle",
+    "https://www.usgs.gov/water-science-school/science/where-earths-water"
+   ],
+   "status": "found"
+  }
+ ],
+ "facts": [
+  {
+   "id": "F45",
+   "text": "Water moves continuously through the water cycle of evaporation, transpiration (evapotranspiration), condensation, precipitation, and runoff, usually reaching the sea. (Source: en.wikipedia.org, Water - Wikipedia, 2001-07-27; https://en.wikipedia.org/wiki/Water)",
+   "passage": "S27.p15",
+   "source": "en.wikipedia.org, Water - Wikipedia, 2001-07-27",
+   "url": "https://en.wikipedia.org/wiki/Water",
+   "tier": 3,
+   "research": true,
+   "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) must be covered, and in what order for a clear narrative?"
+  },
+  {
+   "id": "F46",
+   "text": "Notice how of the world's total water supply of about 332.5 million cubic miles of water, over 96 percent is saline. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+   "passage": "S19.p11",
+   "source": "usgs.gov, Where is Earth's Water?",
+   "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+   "tier": 1,
+   "research": true,
+   "question": "What current, authoritative figures (e.g. USGS or NASA) on global water distribution (oceans, ice, groundwater, fresh surface water, atmosphere) should be cited?"
+  },
+  {
+   "id": "F47",
+   "text": "Globally, terrestrial evaporation and transpiration sources account for 40 percent of rainfall falling over land (van der Ent and others, 2010). (Source: pubs.usgs.gov, Climate change and future water availability in the United States, 2025; https://pubs.usgs.gov/publication/pp1894E/full)",
+   "passage": "S22.p194",
+   "source": "pubs.usgs.gov, Climate change and future water availability in the United States, 2025",
+   "url": "https://pubs.usgs.gov/publication/pp1894E/full",
+   "tier": 1,
+   "research": true,
+   "question": "What are the approximate global flux numbers, such as annual evaporation and precipitation volumes over oceans versus land?"
+  },
+  {
+   "id": "F48",
+   "text": "Another global estimate indicates that evapotranspiration returns 57 percent of the rain that falls over land to the atmosphere, and 70 percent of that moisture rains back onto land (te Wierik and others, 2021). (Source: pubs.usgs.gov, Climate change and future water availability in the United States, 2025; https://pubs.usgs.gov/publication/pp1894E/full)",
+   "passage": "S22.p194",
+   "source": "pubs.usgs.gov, Climate change and future water availability in the United States, 2025",
+   "url": "https://pubs.usgs.gov/publication/pp1894E/full",
+   "tier": 1,
+   "research": true,
+   "question": "What are the approximate global flux numbers, such as annual evaporation and precipitation volumes over oceans versus land?"
+  },
+  {
+   "id": "F49",
+   "text": "For example, evaporation always exceeds precipitation over the oceans. (Source: en.wikipedia.org, Effects of climate change on the water cycle - Wikipedia, 2021-05-18; https://en.wikipedia.org/wiki/Effects_of_climate_change_on_the_water_cycle)",
+   "passage": "S150.p4",
+   "source": "en.wikipedia.org, Effects of climate change on the water cycle - Wikipedia, 2021-05-18",
+   "url": "https://en.wikipedia.org/wiki/Effects_of_climate_change_on_the_water_cycle",
+   "tier": 3,
+   "research": true,
+   "question": "What are the approximate global flux numbers, such as annual evaporation and precipitation volumes over oceans versus land?"
+  },
+  {
+   "id": "F50",
+   "text": "Fyfe and others (2017) noted that from the 1980s to the 2000s, there was a 10- to 20-percent loss in the yearly amount of water contained in the western CONUS snowpack. (Source: pubs.usgs.gov, Climate change and future water availability in the United States, 2025; https://pubs.usgs.gov/publication/pp1894E/full)",
+   "passage": "S22.p151",
+   "source": "pubs.usgs.gov, Climate change and future water availability in the United States, 2025",
+   "url": "https://pubs.usgs.gov/publication/pp1894E/full",
+   "tier": 1,
+   "research": true,
+   "question": "How is climate change altering the water cycle (intensified rainfall, drought, snowpack and glacier loss), and what recent evidence supports this?"
+  },
+  {
+   "id": "F51",
+   "text": "With more evaporation, there is more water in the air so storms can produce more intense rainfall events in some areas. (Source: scied.ucar.edu, The Water Cycle and Climate Change | Center for Science Education; https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change)",
+   "passage": "S21.p7",
+   "source": "scied.ucar.edu, The Water Cycle and Climate Change | Center for Science Education",
+   "url": "https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change",
+   "tier": 2,
+   "research": true,
+   "question": "How is climate change altering the water cycle (intensified rainfall, drought, snowpack and glacier loss), and what recent evidence supports this?"
+  },
+  {
+   "id": "F52",
+   "text": "change the cryosphere, with more precipitation falling as rain instead of snow, and increased melting of snowpack, permafrost, and glaciers. (Source: pubs.usgs.gov, Climate change and future water availability in the United States, 2025; https://pubs.usgs.gov/publication/pp1894E/full)",
+   "passage": "S22.p16",
+   "source": "pubs.usgs.gov, Climate change and future water availability in the United States, 2025",
+   "url": "https://pubs.usgs.gov/publication/pp1894E/full",
+   "tier": 1,
+   "research": true,
+   "question": "How is climate change altering the water cycle (intensified rainfall, drought, snowpack and glacier loss), and what recent evidence supports this?"
+  },
+  {
+   "id": "F53",
+   "text": "The U.S. Geological Survey (USGS) and the Food and Agriculture Organization of the United Nations (FAO) have teamed up to create a water-cycle diagram for schools. (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S18.p33",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "question": "What simple diagram or visual structure best shows the cycle, and what should the closing takeaway be about water use or conservation?"
+  },
+  {
+   "id": "F54",
+   "text": "A detailed diagram depicting the global water cycle. The direction of movement of water between reservoirs tends towards upwards movement through evapotranspiration and downward movement through gravity. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+   "passage": "S2.p1",
+   "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+   "url": "https://en.wikipedia.org/wiki/Water_cycle",
+   "tier": 3,
+   "research": true,
+   "question": "What simple diagram or visual structure best shows the cycle, and what should the closing takeaway be about water use or conservation?"
+  },
+  {
+   "id": "F55",
+   "text": "Most of the water people use everyday comes from these sources of water on the land surface. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+   "passage": "S19.p33",
+   "source": "usgs.gov, Where is Earth's Water?",
+   "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+   "tier": 1,
+   "research": true,
+   "question": "What simple diagram or visual structure best shows the cycle, and what should the closing takeaway be about water use or conservation?"
+  }
+ ],
+ "changes": [],
+ "open": [
+  "Which everyday examples or analogies will make the cycle tangible for non-experts, such as puddles drying or a kettle's steam?"
+ ],
+ "seconds": 34.2,
+ "failures": [
+  {
+   "what": "search: everyday examples evaporation condensation puddle kettle lid",
+   "why": "search failed: You.com: You.com answered 429: its free allowance for this network is used up for now; Context.dev: Context.dev answered 429: its free allowance for this network is used up for now; Tavily: Tavily answered 429: its free allowance for this network is used up for now; metasearch: ddgs is busy: too many searches in a row; Bing: unrelated results; Yahoo: Yahoo answered 500; Brave: search.brave.com is busy: too many searches in a row; Mojeek: Mojeek answered 403; DuckDuckGo: DuckDuckGo asked for a check (HTTP 202); Wikipedia: unrelated results. The free search engines are limiting this computer. Add a search key in Settings, Web search, or try again in a minute."
+  },
+  {
+   "what": "search: Total Earth USGS Gleick Shiklomanov volume water km\u00b3 official data USGS NOAA NASA IPCC World Bank OECD UN report",
+   "why": "search failed: Context.dev: Context.dev is resting after a rate limit; Tavily: Tavily is resting after a rate limit; You.com: You.com is resting after a rate limit; metasearch: ddgs is busy: too many searches in a row; Bing: Bing is resting after a rate limit; Yahoo: Yahoo answered 500; DuckDuckGo: DuckDuckGo is resting after a rate limit; Mojeek: Mojeek is resting after a rate limit; Brave: Brave is resting after a rate limit; Wikipedia: unrelated results. The free search engines are limiting this computer. Add a search key in Settings, Web search, or try again in a minute."
+  },
+  {
+   "what": "search: Total Earth USGS Gleick Shiklomanov volume water km\u00b3",
+   "why": "search failed: Tavily: Tavily is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; You.com: You.com is resting after a rate limit; Bing: Bing is resting after a rate limit; metasearch: ddgs is busy: too many searches in a row; Yahoo: Yahoo answered 500; Mojeek: Mojeek is resting after a rate limit; DuckDuckGo: DuckDuckGo is resting after a rate limit; Brave: Brave is resting after a rate limit; Wikipedia: unrelated results. The free search engines are limiting this computer. Add a search key in Settings, Web search, or try again in a minute."
+  },
+  {
+   "what": "search: Global Chao ICOLD dam reservoir storage capacity km\u00b3 official data USGS NOAA NASA IPCC World Bank OECD UN report",
+   "why": "search failed: Tavily: Tavily is resting after a rate limit; You.com: You.com is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; metasearch: ddgs is busy: too many searches in a row; Bing: Bing is resting after a rate limit; Yahoo: Yahoo answered 500; DuckDuckGo: DuckDuckGo is resting after a rate limit; Mojeek: Mojeek is resting after a rate limit; Brave: Brave is resting after a rate limit; Wikipedia: unrelated results. The free search engines are limiting this computer. Add a search key in Settings, Web search, or try again in a minute."
+  },
+  {
+   "what": "search: Global Chao ICOLD dam reservoir storage capacity km\u00b3",
+   "why": "search failed: Context.dev: Context.dev is resting after a rate limit; You.com: You.com is resting after a rate limit; Tavily: Tavily is resting after a rate limit; Bing: Bing is resting after a rate limit; metasearch: ddgs is busy: too many searches in a row; Yahoo: Yahoo answered 500; Brave: Brave is resting after a rate limit; Mojeek: Mojeek is resting after a rate limit; DuckDuckGo: DuckDuckGo is resting after a rate limit; Wikipedia: unrelated results. The free search engines are limiting this computer. Add a search key in Settings, Web search, or try again in a minute."
+  }
+ ]
+}

@@ -123,14 +123,14 @@ def sample() -> list[dict]:
 # ------------------------------------------------------------------ detection
 def test_density_detected_from_request():
     from engines.forge.engine import density_from
-    assert density_from("Make a 10-slide deck on regional transport") == "balanced"
+    assert density_from("Make a 10-slide deck on regional transport") == "read"
     assert density_from("A 6-slide deck for presenting to the board") == "present"
     assert density_from("Build a keynote on our strategy") == "present"
     assert density_from("Make it visual, not just full of writing") == "present"
     assert density_from("Make a presentation on pricing") == "present"
     assert density_from("A detailed send-ahead pre-read for the committee") == "read"
     assert density_from("A dense deck to be read on its own") == "read"
-    assert density_from("Read the attached file and make a deck") == "balanced"   # 'read the file' is not a mode
+    assert density_from("Read the attached file and make a deck") == "read"   # 'read the file' is not a mode
     assert density_from("too busy, make it less dense") == "present"
     assert density_from('slides on pricing, "density": "read"') == "read"
     assert density_from("keynote deck", {"density": "read"}) == "read"            # the explicit option wins

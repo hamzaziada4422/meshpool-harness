@@ -283,7 +283,8 @@ def key_spend(force: bool = False) -> dict:
 def _probe_spend(res: dict, key: str, base: str) -> None:
     from meshpool_harness import providers as PV
     from meshpool_harness.core import endpoint as EP
-    model = C.read().get("MH_MODEL") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+    from meshpool_harness.providers import DEFAULT_MODEL as _DM
+    model = C.read().get("MH_MODEL") or os.environ.get("MH_MODEL") or _DM
     url, out, hdrs = EP.chat_request(base, key, {"model": PV.split(model)[1], "max_tokens": 1,
                                                  "messages": [{"role": "user", "content": "1"}]})
     r = urllib.request.Request(url, data=json.dumps(out).encode(), headers=hdrs)
@@ -318,7 +319,7 @@ def usage_by_day(days: int = 30) -> list[dict]:
     key_cost = U.key_cost_by_day(recs)                 # N3: what the key itself was charged that day, where it said
     for day, b in U.summarize(recs)["by_day"].items():
         buckets[day] = {"day": day, "in": b["in"], "out": b["out"], "calls": b["calls"], "cost": round(b["cost"], 6),
-                        "unpriced_calls": b["unpriced_calls"], "saved": round(b.get("saved", 0.0), 6),
+                        "unpriced_calls": b["unpriced_calls"], "saved": round(b.get("saved", 0.0), 6), "list_calls": b.get("list_calls", 0),
                         "key_cost": key_cost.get(day)}
     first_day = time.strftime("%Y-%m-%d", time.localtime(first)) if first else ""
     for p in SESSIONS.glob("*/session.json") if SESSIONS.exists() else []:

@@ -1,0 +1,161 @@
+{
+ "governing_thought": "The water cycle keeps refilling the rivers and lakes people rely on, which hold under 1% of Earth's water, so steady delivery by the loop matters more than total volume.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "water",
+   "title": "People live off under 1% of Earth's water, and the water cycle keeps refilling it",
+   "archetype": "cover",
+   "visual": "navy cover with the governing thought as the title",
+   "intent": "argument",
+   "evidence": [
+    "F6",
+    "F12"
+   ],
+   "needs": "Title states the governing thought in plain words. Subtitle: 'The water cycle explained for a general reader'. Date: December 2026. Navy theme.",
+   "insight": "Where water sits and how it moves matters more than how much exists.",
+   "implication": "The reader gets the answer before the explanation.",
+   "why_it_matters": "A general reader sees at once why a science topic touches daily life.",
+   "dashes": [
+    "Lakes and rivers hold less than 1% of all Earth's water (F6)",
+    "Rivers supply a large share of human water use despite their small volume (F12)"
+   ],
+   "exhibit": {
+    "kind": "text",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Cover carries no exhibit."
+   }
+  },
+  {
+   "node": "0.1",
+   "section": "Summary",
+   "section_no": "0",
+   "section_icon": "answer",
+   "title": "The water cycle keeps refilling the under 1% of Earth's water that people use, so delivery matters more than volume",
+   "archetype": "executive_summary",
+   "visual": "answer-first points, one per section, with three big numbers beside them",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F11",
+    "F12"
+   ],
+   "needs": "Governing thought as title. Three numbered points in section order: (1) loop with a fork, (2) oceans and ice hold 99.3%, (3) people use the thin slice. Metrics: 99.3% oceans and ice combined (derived 97.2 + 2.1); under 1% lakes and rivers; about three-quarters of freshwater in glaciers. No decision line: the deck reports.",
+   "insight": "A short loop, a lopsided set of stores and a thin supply together give one message: refilling matters more than volume.",
+   "implication": "A reader who remembers one sentence should remember this one.",
+   "why_it_matters": "It gives the audience the simple mental model they came for, before any detail.",
+   "dashes": [
+    "Point 1: water evaporates, condenses into clouds and falls, then forks into runoff or infiltration (F3, F4, F5)",
+    "Point 2: oceans and inland seas hold 97.2% and glaciers 2.1%, so 99.3% together (F6)",
+    "Point 3: about three-quarters of freshwater is in glaciers, yet most daily-use water comes from land-surface sources (F7, F11)"
+   ],
+   "exhibit": {
+    "kind": "kpi",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Numbered points beside big numbers size the answer on one page."
+   }
+  },
+  {
+   "node": "1.1",
+   "section": "One loop of four steps ends in a fork: stream or groundwater",
+   "section_no": "1",
+   "section_icon": "loop",
+   "title": "The loop has three steps in the air and a fork on land: rain runs into streams or soaks into groundwater",
+   "archetype": "cycle",
+   "visual": "cycle diagram with the landing fork highlighted, plus three points beside it",
+   "intent": "process",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "needs": "Cycle of four steps with one plain line each: evaporation (from oceans and land), condensation (clouds form), precipitation (water returns to the surface), landing (the fork). Highlight the fork. Side points: runoff is the fast, visible path over the surface into streams; infiltration is the slow, hidden path into the ground that can become groundwater; the sources give no rates for either path, so none are shown.",
+   "insight": "The loop is not a circle of equal paths: its last step branches into a fast visible route and a slow hidden one.",
+   "implication": "Teach the cycle as three verbs plus one fork, so rain on land can end in a river or underground.",
+   "why_it_matters": "It replaces the textbook circle with a model that explains where rain goes after it lands.",
+   "dashes": [
+    "Water evaporates from oceans and land, rises and condenses into clouds (F3)",
+    "Clouds form when water condenses in the atmosphere; water released back to the surface is precipitation (F5)",
+    "Runoff is water flowing over the land surface into streams; infiltration is water soaking into the ground, which can become groundwater (F4)"
+   ],
+   "exhibit": {
+    "kind": "cycle",
+    "library_kind": "cycle",
+    "chart_kind": "",
+    "why": "A loop that feeds itself is the structure of the message; the fork is drawn as the highlighted step."
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "Oceans and ice hold 99.3% of water; the visible cloud stage holds under 1%",
+   "section_no": "2",
+   "section_icon": "ocean",
+   "title": "Oceans and ice hold 99.3% of Earth's water; the clouds we see hold under 1%",
+   "archetype": "bar_takeaway",
+   "visual": "ranked horizontal bar chart of water stores, oceans and glaciers highlighted, with a gap annotation",
+   "intent": "ranking",
+   "evidence": [
+    "F6",
+    "F8",
+    "F13"
+   ],
+   "needs": "Horizontal bars, share of all Earth's water, one unit (%): oceans and inland seas 97.2; glaciers 2.1; groundwater and soil moisture 0.6; atmosphere, lakes and rivers, and living things, each under 1% and about 0.1 combined (derived as 100 minus the three above, within rounding). Highlight oceans and glaciers; label the last bar '<1% each'. Descriptors under each bar. Side points: the atmosphere carries water between the big stores but holds little; water is almost everywhere but very unevenly spread. Footnotes: 99.3 = 97.2 + 2.1; another USGS page gives oceans as 96%, and this deck uses 97.2% throughout.",
+   "insight": "The most visible stage of the cycle, clouds and rain, sits in one of the smallest stores; oceans and ice hold nearly everything.",
+   "implication": "Water is everywhere but uneven, so the share of water that moves is far smaller than the share that exists.",
+   "why_it_matters": "It corrects the intuition that visible weather reflects where Earth's water is.",
+   "dashes": [
+    "Oceans and inland seas 97.2% and glaciers 2.1% of all Earth's water, 99.3% together (F6)",
+    "Groundwater and soil moisture 0.6%; atmosphere, lakes and rivers, and living things are each under 1% (F6)",
+    "Water is almost everywhere: in air and clouds, rivers, oceans, ice, plants and living organisms (F13)",
+    "A second USGS page gives oceans as 96%; the deck uses 97.2% and footnotes the difference (F8)"
+   ],
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "bar",
+    "why": "A ranking across stores with a very wide spread reads best as labelled horizontal bars."
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "People rely on the thinnest slice, so refilling matters more than volume",
+   "section_no": "3",
+   "section_icon": "river",
+   "title": "Three-quarters of freshwater is in glaciers, yet people use surface water the loop refills",
+   "archetype": "grid",
+   "visual": "stored-versus-used rows with a so-what callout; layout main_side",
+   "intent": "deviation",
+   "evidence": [
+    "F7",
+    "F11",
+    "F12",
+    "F3"
+   ],
+   "needs": "Main part: label_rows with three rows. Row 'Where freshwater is stored': about three-quarters in glaciers (F7). Row 'Where people get water': most daily-use water comes from land-surface sources (F11); rivers supply a large portion of human use despite holding little (F12). Row 'What links the two': the loop's precipitation refills rivers (inference from F3 and F12, labelled as inference, not a stated fact). Side callout: what this means for the reader, that the water we use is a small flowing supply, so how well the cycle keeps delivering it matters more than how much water exists. One plain line: the sources used here do not size how climate change alters rainfall, drought or glacier melt, so the deck makes no climate claim. [GAP: IPCC or NASA findings on rainfall intensity, drought, snowpack and glacier melt]",
+   "insight": "Supply depends on the loop continually refilling accessible rivers, not on the size of the total stock.",
+   "implication": "Rivers are the exposed link: any change in the timing or amount of precipitation would reach people first there. This is a conditional, not a sourced projection.",
+   "why_it_matters": "It tells the reader why the cycle matters to daily life without lecturing or inventing a forecast.",
+   "dashes": [
+    "About three-quarters of Earth's freshwater is stored in glaciers (F7)",
+    "Most of the water people use every day comes from land-surface sources (F11)",
+    "Rivers hold only a small amount of freshwater, yet humans get a large portion of their water there (F12)",
+    "Precipitation is the step that returns water to the surface, which is how the loop refills rivers (F3)"
+   ],
+   "exhibit": {
+    "kind": "table",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Stored-versus-used rows set the mismatch side by side, with the so-what in a callout; no numeric series exists to chart."
+   }
+  }
+ ]
+}

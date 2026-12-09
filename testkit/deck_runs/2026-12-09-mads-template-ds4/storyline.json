@@ -1,0 +1,465 @@
+{
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "flag",
+   "title": "MADS 2026: partner-hosted events drew at least 96 on average against 41 for MADS-run events, so partnerships are the attendance engine",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F6",
+    "F7",
+    "F12",
+    "F13",
+    "F8",
+    "F10",
+    "F11",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19"
+   ],
+   "needs": "Cover with the answer in the title, subtitle naming the audience and the ask, December 2026 date, and a footnote that Finomics is recorded as 200+ so the partner average is a floor.",
+   "dashes": [
+    "Partner-hosted events average at least 96 attendees across 4 events (F6, F7, F12, F13)",
+    "MADS-run events average 41 attendees across 9 events (F8, F10, F11, F14, F15, F16, F17, F18, F19)",
+    "Recommendation: prioritise partnership renewals and one additional workshop, pilot one social format, and collect cost-per-attendee data in 2027 to test the reallocation"
+   ],
+   "_viz": {
+    "intent": "headline_numbers",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "cover",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "cover",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "1",
+   "section": "Partner-hosted events are the attendance engine, averaging at least 96 against 41 for MADS-run events",
+   "section_no": "1",
+   "section_icon": "handshake",
+   "title": "Partner-hosted events averaged at least 96 attendees against 41 for MADS-run events, so partnerships are the attendance engine",
+   "archetype": "executive_summary",
+   "visual": "executive summary",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F6",
+    "F7",
+    "F12",
+    "F13",
+    "F8",
+    "F10",
+    "F11",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19"
+   ],
+   "needs": "Executive summary with the governing thought as title, one point per section, and the decision asked for.",
+   "dashes": [
+    "Partner-hosted events average at least 96 attendees across 4 events, 2.3x the 41 for MADS-run events across 9 (F6, F7, F12, F13, F8, F10, F11, F14, F15, F16, F17, F18, F19)",
+    "Both capped workshops were full at 50 and 40, so capacity not appeal limits hands-on formats (F11, F14)",
+    "Board Game Night fell from 35 to 15 between editions, the only shrinking repeat format (F16, F19)",
+    "Industry Talk grew from 60 to 70, the only growing MADS-run repeat format (F9, F10)",
+    "14 of 15 events carried internal newsletter coverage and no external coverage; the exception is the Actuarial Case Competition finals (F6, F7, F8, F9, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19)"
+   ],
+   "_viz": {
+    "intent": "headline_numbers",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "2",
+   "section": "Partner-hosted events are the attendance engine, averaging at least 96 against 41 for MADS-run events",
+   "section_no": "1",
+   "section_icon": "handshake",
+   "title": "Partner-hosted events averaged at least 96 attendees versus 41 for MADS-run, and still at least 61 without Finomics",
+   "archetype": "bar_takeaway",
+   "visual": "chart with its takeaway beside it",
+   "intent": "ranking",
+   "evidence": [
+    "F6",
+    "F7",
+    "F12",
+    "F13",
+    "F8",
+    "F10",
+    "F11",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19"
+   ],
+   "needs": "Bar chart comparing average attendance for partner-hosted (n=4) versus MADS-run (n=9) events, with the 2.3x gap drawn as a delta arrow, n labels on the bars, and a takeaway line that the gap holds without the flagship.",
+   "dashes": [
+    "Partner-hosted average at least 96 attendees across 4 events (F6, F7, F12, F13)",
+    "MADS-run average 41 attendees across 9 events (F8, F10, F11, F14, F15, F16, F17, F18, F19)",
+    "Gap is not Finomics: partner average falls to at least 61 excluding the flagship, still above MADS-run (F6, F7, F12, F13)"
+   ],
+   "_viz": {
+    "intent": "ranking",
+    "intent_from": "storyline",
+    "form": "chart_panel",
+    "pattern": "chart:2/3+panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "chart with its takeaway beside it",
+    "confidence": 0.7,
+    "why": [
+     "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+     },
+     {
+      "form": "chart_full",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart across the full page",
+      "visual": "chart_full/bar",
+      "pattern": "chart:full-width",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as one big chart across the page"
+     }
+    ]
+   },
+   "chart_kind": "bar"
+  },
+  {
+   "node": "3",
+   "section": "The 2026 portfolio sorts into four formats across two collaboration models, and the pattern is visible at a glance",
+   "section_no": "2",
+   "section_icon": "grid",
+   "title": "The 2026 portfolio sorts into four formats across two collaboration models: partner-hosted conferences and seminars fill rooms, MADS-run socials do not",
+   "archetype": "issue_tree",
+   "visual": "driver tree",
+   "intent": "structure",
+   "evidence": [
+    "F6",
+    "F7",
+    "F12",
+    "F13",
+    "F8",
+    "F10",
+    "F11",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19"
+   ],
+   "needs": "2x2 matrix grouping all 15 events by collaboration model (partner-hosted vs MADS-run) on one axis and format type (conference/seminar, competition, workshop, social) on the other, with average attendance and n in each cell.",
+   "dashes": [
+    "Partner-hosted conferences and seminars: Finomics 200+, Mathematics of Music 93, Alumni Dinner 50, Actuarial Case Competition 40 (F6, F7, F12, F13)",
+    "MADS-run talks and workshops: Industry Talk #2 70, Industry Talk #1 60, Curve Stitching 50, GAP 40, Orientation 40 (F9, F10, F11, F14, F15)",
+    "MADS-run socials: Board Game Night #1 35, CineMADS 25, Study Cafe 20, Board Game Night #2 15 (F16, F17, F18, F19)"
+   ],
+   "_viz": {
+    "intent": "structure",
+    "intent_from": "storyline",
+    "form": "issue_tree",
+    "pattern": "diagram:tree",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "driver tree",
+    "confidence": 0.7,
+    "why": [
+     "structure fits driver tree (0.80)"
+    ],
+    "alternatives": [
+     {
+      "form": "icon_rows",
+      "kind": null,
+      "annotations": [],
+      "label": "Rows of issues with evidence",
+      "visual": "icon_rows",
+      "pattern": "rows:icons",
+      "arch": "challenge_matrix",
+      "why": "structure fits rows of issues with evidence (0.40)"
+     },
+     {
+      "form": "layout:hub_spoke",
+      "kind": null,
+      "annotations": [],
+      "label": "Hub and spokes",
+      "visual": "layout:hub_spoke",
+      "pattern": "layout:hub_spoke",
+      "arch": "layout",
+      "why": "structure fits built-in layout (hub spoke) (0.50)"
+     }
+    ]
+   }
+  },
+  {
+   "node": "4",
+   "section": "The 2026 portfolio sorts into four formats across two collaboration models, and the pattern is visible at a glance",
+   "section_no": "2",
+   "section_icon": "grid",
+   "title": "The two capped workshops were full at 50 and 40, so capacity not appeal is the binding constraint on hands-on formats",
+   "archetype": "grid",
+   "visual": "chart with 2-3 big figures",
+   "intent": "deviation",
+   "evidence": [
+    "F11",
+    "F14",
+    "F18"
+   ],
+   "needs": "Dumbbell chart showing each workshop's room cap against its attendance, with the uncapped Study Cafe at 20 as the contrast, and a callout that attendance equals capacity for capped events.",
+   "dashes": [
+    "Curve Stitching Workshop hit its 50-person cap and was full (F11)",
+    "GAP Workshop hit its 40-person cap and was full (F14)",
+    "Uncapped Study Cafe drew only 20, confirming that without a cap the number reflects true pull (F18)"
+   ],
+   "_viz": {
+    "intent": "deviation",
+    "intent_from": "storyline",
+    "form": "chart_numbers",
+    "pattern": "chart+big-numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "chart with 2-3 big figures",
+    "confidence": 0.7,
+    "why": [
+     "deviation fits a bar (0.60), shown as chart with 2-3 big figures"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_panel",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with the key item highlighted",
+      "visual": "chart_panel/bar",
+      "pattern": "chart:2/3+panel",
+      "arch": "bar_takeaway",
+      "why": "deviation fits a bar (0.60), shown as chart with its takeaway beside it"
+     },
+     {
+      "form": "chart_panel",
+      "kind": "column",
+      "annotations": [
+       "deltas",
+       "highlight"
+      ],
+      "label": "Column chart with a difference arrow",
+      "visual": "chart_panel/column",
+      "pattern": "chart:2/3+panel",
+      "arch": "column_trend",
+      "why": "deviation fits a column (0.45), shown as chart with its takeaway beside it"
+     }
+    ]
+   },
+   "chart_kind": "bar",
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "chart",
+     "stats"
+    ]
+   }
+  },
+  {
+   "node": "5",
+   "section": "Repeat formats diverge: Industry Talk grew 60 to 70 while Board Game Night fell 35 to 15, so format matters more than repetition alone",
+   "section_no": "3",
+   "section_icon": "repeat",
+   "title": "Repeat editions diverged: Industry Talk grew 60 to 70 while Board Game Night fell 35 to 15, a 57% drop with the same format",
+   "archetype": "argument_only",
+   "visual": "argument in words",
+   "intent": "correlation",
+   "evidence": [
+    "F9",
+    "F10",
+    "F16",
+    "F19"
+   ],
+   "needs": "Paired column chart showing the two repeat formats side by side (Industry Talk #1 60, #2 70; Board Game Night #1 35, #2 15), with a callout that format not repetition drives repeat attendance, and a footnote that CineMADS drew 25 and Study Cafe 20.",
+   "dashes": [
+    "Industry Talk #1 drew 60 and #2 drew 70, a 17% increase (F9, F10)",
+    "Board Game Night #1 drew 35 and #2 drew 15, a 57% decrease (F16, F19)",
+    "Both are n=2, so these are single-pair observations, not trends (F9, F10, F16, F19)"
+   ],
+   "_viz": {
+    "intent": "correlation",
+    "intent_from": "storyline",
+    "form": "text_points",
+    "pattern": "text:points",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "argument in words",
+    "confidence": 0.3,
+    "why": [
+     "no picture fits this point; it is argued in words"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "6",
+   "section": "Reallocating the two weakest social slots (15 and 20) funds a third workshop or talk where rooms were full or growing",
+   "section_no": "4",
+   "section_icon": "swap",
+   "title": "Reallocating the two weakest social slots (Board Game Night #2 at 15, Study Cafe at 20) funds a third workshop or talk where rooms were full or growing",
+   "archetype": "grid",
+   "visual": "from-to rows with the size of the shift",
+   "intent": "from_to",
+   "evidence": [
+    "F16",
+    "F18",
+    "F11",
+    "F14",
+    "F9",
+    "F10"
+   ],
+   "needs": "From-to rows showing the two weakest social slots (Board Game Night #2 at 15, Study Cafe at 20) moving to a third workshop or industry talk, with the capacity and growth evidence that justifies the shift.",
+   "dashes": [
+    "Board Game Night #2 drew 15 and Study Cafe drew 20, the bottom two of the 15-event table (F16, F18)",
+    "Curve Stitching and GAP workshops were full at 50 and 40, so a third workshop would fill (F11, F14)",
+    "Industry Talk grew from 60 to 70, the only growing MADS-run format (F9, F10)"
+   ],
+   "_viz": {
+    "intent": "from_to",
+    "intent_from": "storyline",
+    "form": "shift",
+    "pattern": "shift:from-to",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "from-to rows with the size of the shift",
+    "confidence": 0.7,
+    "why": [
+     "from_to fits from-to rows with the size of the shift (0.90) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "from_to fits table with one row in focus (0.30)"
+     },
+     {
+      "form": "layout:comparison",
+      "kind": null,
+      "annotations": [],
+      "label": "Side-by-side comparison",
+      "visual": "layout:comparison",
+      "pattern": "layout:comparison",
+      "arch": "layout",
+      "why": "from_to fits built-in layout (comparison) (0.40)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "shift",
+     "callout"
+    ]
+   }
+  },
+  {
+   "node": "7",
+   "section": "The 2027 plan prioritises partnership renewals and one additional workshop, pilots one social format, and collects cost-per-attendee data to test the reallocation",
+   "section_no": "5",
+   "section_icon": "calendar",
+   "title": "Prioritise partnership renewals and one additional workshop, pilot one social format, and collect cost-per-attendee data in 2027 to test the reallocation",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F6",
+    "F7",
+    "F12",
+    "F13",
+    "F9",
+    "F10",
+    "F11",
+    "F14",
+    "F16",
+    "F19",
+    "F17",
+    "F18"
+   ],
+   "needs": "Closing slide with three next steps, each with an action, detail, milestones, owner and timing where the facts give them, and the decision asked for.",
+   "dashes": [
+    "Prioritise partnership renewals and one additional workshop: partner-hosted events average at least 96 attendees, 2.3x MADS-run (F6, F7, F12, F13)",
+    "Pilot one social format before reallocating: Board Game Night fell from 35 to 15 and CineMADS drew 25 (F16, F19, F17)",
+    "Collect cost-per-attendee data in 2027 to test the reallocation: the report gives no 2026 spend figures, so the budget shift is conditional on this data (F24)"
+   ],
+   "_viz": {
+    "intent": "plan",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "closing",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "closing",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  }
+ ]
+}

@@ -1,0 +1,7 @@
+[
+ "When the ask has two named parts, give each part its own evidence page or drop it from the title and ask: wrong -> 'Plan for floods and dry spells' backed only by heavier-rain data -> right -> add a sourced dry-spell exhibit, or ask only 'Plan for heavier rain bursts'.",
+ "Every number and subject named in a title must be plotted on its exhibit, with a visible scale: wrong -> a title on a 1.2% surface share over bars showing only 30.1 and 68.7 -> right -> one 100% stacked bar showing the 1.2% slice and the others, sorted and labelled.",
+ "Do not join two unrelated facts in one title with 'and' where the reader will infer a cause: wrong -> 'Warming pushes the cycle toward extremes and only X% of water is fresh' -> right -> one claim per title, with the link stated and proven or the facts split across pages.",
+ "Every figure or action in the closing page must be argued on an earlier page; the close must not introduce new evidence: wrong -> a close citing 'X bn people' and a depletion range that no earlier title covers -> right -> add a proof page for each, or cut it from the close.",
+ "Write closing actions the stated audience can actually take, each with a trigger or timing, and no repeated status labels: wrong -> 'Favour limiting warming to 1.5\u00b0C' and three rows marked 'Act now' for a general reader -> right -> '2-3 actions such as: check local flood-risk maps this year', each with a trigger."
+]

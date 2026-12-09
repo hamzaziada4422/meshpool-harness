@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>meshpool</title>
+<meta name="color-scheme" content="light dark">
+<script nonce="__MESHPOOL_NONCE__">try { const r = document.documentElement, g = k => JSON.parse(localStorage.getItem("mp_" + k)); const t = g("theme"), z = g("size"); if (t && t !== "system") r.dataset.theme = t; if (z && z !== "normal") r.dataset.size = z; } catch (e) {}</script>
 <link rel="icon" href="/brand/mark.png" type="image/png">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="/brand/fonts/ibm-plex-sans-latin-400-normal.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="/brand/fonts/ibm-plex-sans-latin-500-normal.woff2">
@@ -16,6 +18,8 @@
 </head>
 <body>
 <div id="root"></div>
+<script nonce="__MESHPOOL_NONCE__">/* An old system WebKit (Safari before 16.2, macOS 11 or 12 not yet updated) lacks container queries and color-mix: the layout would break, so say what to do instead. */
+try { if (!(window.CSS && CSS.supports && CSS.supports("container-type:inline-size") && CSS.supports("color", "color-mix(in srgb, red, blue)"))) { document.addEventListener("DOMContentLoaded", () => { const d = document.createElement("div"); d.id = "oldWebkit"; d.setAttribute("role", "alert"); d.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:32px;background:#fff;color:#111;font:16px/1.5 -apple-system,system-ui,sans-serif;text-align:center"; d.textContent = "meshpool needs a newer Safari to draw its windows. Open System Settings, then Software Update, install the latest Safari update, and open meshpool again."; document.body.appendChild(d); }); } } catch (e) {}</script>
 <script nonce="__MESHPOOL_NONCE__">window.MP = {token: "__MESHPOOL_TOKEN__", desktop: __MESHPOOL_DESKTOP__}; try { localStorage.setItem("mp_page", "__MESHPOOL_PAGE__"); } catch (e) {}</script>
 <script src="/ui/i18n.js?v=__MESHPOOL_VER__"></script>
 <script src="/ui/shell.js?v=__MESHPOOL_VER__"></script>

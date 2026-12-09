@@ -1,0 +1,8 @@
+code deck round 0: 49 findings in 126 s
+code deck round 1: script failed: ^^^^^^^^^^^^^^^^^^
+  File "/Applications/Meshpool.app/Contents/Resources/python/lib/python3.12/enum.py", line 1170, in __new__
+    raise ve_exc
+ValueError: 'middle' is not a valid MSO_VERTICAL_ANCHOR
+
+code deck: stopping repair after round 1: the 270 s time budget would be exceeded
+{"key": "h", "ok": true, "error": null, "seconds": 437, "spend_usd": 1.5819, "calls": 47, "review_rounds": null, "verdict": null, "icons_per_slide": [0, 0, 0, 0, 0, 0, 0], "research": {"companies": [], "questions": 6, "found": 4, "facts": 4, "failures": ["{'what': 'https://water.usgs.gov/vizlab/pools-and-fluxes/', 'why': 'too little text'}", "{'what': 'search: 2000 2010 Rodell 2015 NASA-GEWEX global mean annual', 'why': 'search failed: Context.dev: Context.dev is resting after a rate limit; Tavily: Tavily is resting after a rate limit; You", "{'what': 'search: Jasechko 2013 Good 2015 Schlesinger 2014 share global', 'why': 'search failed: You.com: You.com is resting after a rate limit; Tavily: Tavily is resting after a rate limit; Context.d", "{'what': 'search: USGS Science School Shiklomanov estimated volumes million km3', 'why': \"search failed: Tavily: Tavily is resting after a rate limit; You.com: You.com is resting after a rate limit; C", "{'what': 'search: Chao 2008 GRanD Wada 2010 D\u00f6ll 2014 water', 'why': 'search failed: Tavily: Tavily is resting after a rate limit; You.com: You.com is resting after a rate limit; Context.dev: Context.", "{'what': 'search: Greenland Antarctic 2000 2023 GlaMBIE 2025 WMO rate', 'why': 'search failed: Tavily: Tavily is resting after a rate limit; You.com: You.com is resting after a rate limit; Context.dev"]}}

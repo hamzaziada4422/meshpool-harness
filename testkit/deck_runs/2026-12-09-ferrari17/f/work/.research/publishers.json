@@ -1,0 +1,61 @@
+{
+ "domain": "Listed-company finance and corporate governance (automotive tyres and premium auto; Italian/EU takeover, golden power and merger regulation)",
+ "publishers": [
+  {
+   "name": "Pirelli & C. S.p.A. (Investor Relations, annual report, shareholder and governance pages)",
+   "domain": "corporate.pirelli.com",
+   "urls": [
+    "https://corporate.pirelli.com/investors/en",
+    "https://corporate.pirelli.com/corporate/en-ww/governance/shareholders"
+   ]
+  },
+  {
+   "name": "Ferrari N.V. (Investor Relations, 20-F, shareholder information)",
+   "domain": "corporate.ferrari.com",
+   "urls": [
+    "https://www.ferrari.com/en-EN/corporate"
+   ]
+  },
+  {
+   "name": "CONSOB (Commissione Nazionale per le Societ\u00e0 e la Borsa: major holdings, shareholders' agreements, issuer data)",
+   "domain": "consob.it",
+   "urls": [
+    "https://www.consob.it"
+   ]
+  },
+  {
+   "name": "Borsa Italiana (Euronext Milan prices and issuer data)",
+   "domain": "borsaitaliana.it",
+   "urls": [
+    "https://www.borsaitaliana.it"
+   ]
+  },
+  {
+   "name": "U.S. Securities and Exchange Commission (EDGAR: Ferrari 20-F, Goodyear and other peer 10-K filings)",
+   "domain": "sec.gov",
+   "urls": [
+    "https://www.sec.gov/edgar/search/"
+   ]
+  },
+  {
+   "name": "European Commission, DG Competition (EU Merger Regulation, review deadlines)",
+   "domain": "competition-policy.ec.europa.eu",
+   "urls": [
+    "https://competition-policy.ec.europa.eu/mergers_en"
+   ]
+  }
+ ],
+ "read": [
+  "https://corporate.pirelli.com/investors/en",
+  "https://corporate.pirelli.com/corporate/en-ww/governance/shareholders",
+  "https://www.ferrari.com/en-EN/corporate",
+  "https://www.consob.it",
+  "https://www.borsaitaliana.it",
+  "https://www.sec.gov/edgar/search/",
+  "https://competition-policy.ec.europa.eu/mergers_en",
+  "https://cdn.ferrari.com/cms/network/media/pdf/Ferrari%20NV%20Annual%20Report%202024.pdf",
+  "https://www.ferrari.com/en-EN/corporate/articles/ferrari-releases-its-2025-annual-report-and-files-annual-report-on-form-20-f",
+  "https://investors.ferrarigroup.net/",
+  "https://www.ferrari.com/en-EN/corporate/financial-documents"
+ ]
+}

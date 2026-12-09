@@ -1,0 +1,224 @@
+{
+ "pptx": "~/mh-deckbench-ab/mads3/out/work/deck.pptx",
+ "script": "~/mh-deckbench-ab/mads3/out/work/deck_best.py",
+ "issues": [
+  [
+   1,
+   "the page's code raised an error, so it is half drawn: KeyError: 'finomics'. Fix the call that failed (check the K helper's arguments) and draw the whole page"
+  ],
+  [
+   2,
+   "the page's code raised an error, so it is half drawn: TypeError: badge() missing 1 required positional argument: 'text'. Fix the call that failed (check the K helper's arguments) and draw the whole page"
+  ],
+  [
+   3,
+   "the page's code raised an error, so it is half drawn: KeyError: 'finomics'. Fix the call that failed (check the K helper's arguments) and draw the whole page"
+  ],
+  [
+   7,
+   "the page's code raised an error, so it is half drawn: KeyError: 'finomics'. Fix the call that failed (check the K helper's arguments) and draw the whole page"
+  ],
+  [
+   3,
+   "text does not fit its shape (1.2 in needed, 0.7 in available): 'All 3 externally covered event...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   3,
+   "text does not fit its shape (1.0 in needed, 0.7 in available): 'Finomics is the counter-exampl...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   3,
+   "text does not fit its shape (1.0 in needed, 0.7 in available): 'With n=3 externally covered ev...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   4,
+   "text does not fit its shape (0.9 in needed, 0.6 in available): 'Option A needs two new partner...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   4,
+   "text does not fit its shape (0.9 in needed, 0.6 in available): 'Option B is the fallback if no...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   4,
+   "text does not fit its shape (0.9 in needed, 0.6 in available): 'The 60 line is a planning thre...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   4,
+   "text does not fit its shape (0.9 in needed, 0.6 in available): 'Two partner-run events (SOA Re...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   5,
+   "only 38 words: a reading slide carries more"
+  ],
+  [
+   5,
+   "the body is only 0% filled: enlarge the exhibit or add evidence so no area sits empty"
+  ],
+  [
+   5,
+   "page 5 repeats the content of page 3 (72% of its words): each page adds something new, so merge or cut one"
+  ],
+  [
+   4,
+   "the page says 'average to 79' but its own data gives 8, 548.7, 73: recompute it from every row of the data (a row left out changes it) and state the right figure"
+  ],
+  [
+   4,
+   "this page draws the same graphic as page 3: a deck never shows one visual twice; use a different layout, chart or map here"
+  ],
+  [
+   5,
+   "the page has a title and no body: add the exhibit and its supporting points, or cut the page"
+  ],
+  [
+   2,
+   "\"Capped workshops averaged 45 attendees (50 and 40) against 32 for the six uncapp\" says again what this slide already says: one fact in one place; a callout adds the so-what"
+  ],
+  [
+   2,
+   "[synthesis] the headline only describes the data (\"MADS-run formats split in two: capped workshops fill their rooms, repeat socials halve\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   2,
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument."
+  ],
+  [
+   0,
+   "the deck has 5 slides; the brief and outline call for 7: one page per outline entry, plus the cover"
+  ],
+  [
+   3,
+   "the icon 'The other 11 events with recorded' repeats one used on page 3: an icon is never reused on the same or the next slide; use a different icon or none"
+  ],
+  [
+   3,
+   "the icon 'With n 3 externally covered events' repeats one used on page 3: an icon is never reused on the same or the next slide; use a different icon or none"
+  ],
+  [
+   4,
+   "the icon 'Option A needs two new partner' repeats one used on page 4: an icon is never reused on the same or the next slide; use a different icon or none"
+  ],
+  [
+   4,
+   "the icon 'Option B is the fallback if' repeats one used on page 4: an icon is never reused on the same or the next slide; use a different icon or none"
+  ],
+  [
+   4,
+   "the icon 'Option C keeps the 2026 mix' repeats one used on page 4: an icon is never reused on the same or the next slide; use a different icon or none"
+  ],
+  [
+   4,
+   "the icon 'Two partner run events SOA Regional' repeats one used on page 3: an icon is never reused on the same or the next slide; use a different icon or none"
+  ],
+  [
+   1,
+   "(md, blocking) The cover carries 'The flagship works, capped workshops fill, and the repeat social halves, so 2027 should follow all three' \u2014 three topic findings, not the governing thought. The analysis's own governing thought (partner-hosted 96+ vs MADS-run 28, a 3.4x gap) and the recommendation (shift 2027 to partner-hosted, stop repeating socials) appear on neither page 1 nor page 3. A deck with no stated thesis or recommendation up front cannot be signed. -> Retitle slide 1 to the recommendation and its so-what, e.g. 'Shift the 2027 calendar to partner-hosted formats: they averaged 96+ vs 28 per event in 2026, and the one repeated social halved' \u2014 then one line each for the flagship, the capped workshops, and the social decline as the three supporting findings beneath it."
+  ],
+  [
+   1,
+   "(md, blocking) The gray placeholder box under 'Three findings decide the 2027 calendar' is empty, and the cover carries no content at all. Whatever was meant to summarize the three findings has not rendered. -> Render the three findings in the box, each with its number attached: 'Flagship works \u2014 Finomics 200+ (floor)', 'Capped workshops fill \u2014 Curve Stitching 50 of 50, GAP 40 of 40', 'Repeat social halves \u2014 Board Game Night 35 to 15'."
+  ],
+  [
+   5,
+   "(md, blocking) The recommendation page is a headline with no body. 'Approve the four proven partner-hosted formats plus two partner-run events contingent on attendance reporting' names four formats and two partner-run events, but the reader is shown neither the four names nor the two, no costs, no owners, no dates. It also contradicts slide 4, which recommends Option A (6 events: 4 held in 2026 + 2 new partner events) and sets Option B as the fallback if the two new commitments are not signed \u2014 slide 5 drops the fallback and puts the two partner-run events in the approval instead. -> Populate the page: list the four partner-hosted formats (Finomics, Mathematics of Music, Alumni Dinner, Actuarial Case Competition finals) and name the two partner-run events (SOA Regional Symposium, Beltone AI Hackathon), each with a next step, owner and date. Then align the ask with slide 4 \u2014 either approve Option A with Option B as the stated fallback, or reconcile the two pages explicitly."
+  ],
+  [
+   4,
+   "(md, blocking) The headline 'Protecting the flagship and expanding the workshops is the only option that keeps average attendance above 60' is asserted, not shown as a headline claim. The page does contain an options table (A: 6 events, 505, 84; B: 6, 473, 79; C: 12, 668, 56) \u2014 that work is done \u2014 but the title's test is 'the only option' and 'above 60', and the page itself footnotes 'The 60 line is a planning threshold, not a sourced benchmark', with no comparison of options against criteria. 'Only option' is also not what the table says: A (84), B (79) and the 61 non-flagship partner average all clear 60; only C (56) does not. -> Retitle to what the table proves, e.g. 'Option A keeps average attendance at 84 versus 79 for B and 56 for C, while clearing the 60 planning threshold' \u2014 drop 'the only option'; and add two or three criterion rows (partner commitments signed, rooms secured, reporting in place) so the options are compared against the things that decide them, not only the resulting average."
+  ],
+  [
+   2,
+   "(md, major) Machine check confirmed. The headline 'MADS-run formats split in two: capped workshops fill their rooms, repeat socials halve' describes the data; it does not say why it happened or what it means for 2027. The page even carries the answer at the bottom \u2014 'expand the two capped workshops into larger rooms and drop the third Board Game Night' \u2014 which should be the headline, not the footnote. -> Promote the so-what line to the title: 'Expand the two capped workshops and drop the third Board Game Night: both workshops filled their rooms exactly and the one repeated social halved'."
+  ],
+  [
+   2,
+   "(md, major) The two charts are drawn as side-by-side panels comparing formats that are not on the same basis. The left bars (Curve Stitching 50 of 50, GAP Workshop 40 of 40) are seats-filled against capacity and are capped; the right bars (Board Game Night #1 35, #2 15) are raw attendance on an identical format. One header for the left reads 'seats filled, room full', the right reads 'same format, second run'. Placing 50/40 next to 35/15 invites the reader to read seats filled and attendance as one series. -> Drop the left panel from this page or relabel it unambiguously ('Capped workshops: attendance equals capacity \u2014 50 of 50, 40 of 40'), and keep the right panel as attendance on an identical format (35 then 15). If both stay, add a one-line note per panel stating which quantity each axis is."
+  ],
+  [
+   2,
+   "(md, major) Both charts are bars starting at zero on an unlabelled y-axis \u2014 acceptable for counts \u2014 but neither bar is labelled with its reference, so the reader cannot tell from the chart alone what 50 and 40 are measured against, nor what 35 and 15 are. -> Add axis labels and units to both panels (left: 'attendees (of capacity 50/40)'; right: 'attendees') and keep the per-bar values 50/50, 40/40, 35, 15 visible."
+  ],
+  [
+   2,
+   "(md, major) 'Board Game Night #2: 15' is below the uncapped MADS-run average of 32 that the page itself cites on the same slide. The page presents it as the only same-format repeat, which is fair, but a single pair cannot carry the claim of 'a novelty effect' without saying so. The shot at causation ('consistent with a novelty effect') is stated more strongly than n=1 supports. -> Add '(single pair, n=1; cause not recorded)' to the right-hand so-what, and soften 'consistent with a novelty effect' to 'the only same-format repeat in the data, consistent with a novelty ceiling and not proof of one'."
+  ],
+  [
+   3,
+   "(md, major) Slide 3 is the only page with the full 16-event table and the only place the external-coverage split is shown, yet it is truncated: the table is cut off after 'MADS Study Cafe 20' (no visible Board Game Night #1/#2, Orientation, or the partner-run rows' coverage) and the 'So what' banner overlaps the last rows ('MADS Orientation' is behind the banner). The page numbers 16 events but the visible table shows 12. -> Give the table a clean page, or a continued-table footer, so all 16 rows are legible; move the 'So what' banner off the table body. Name the four externally-covered count explicitly (3 of 16) so the split is checkable at a glance."
+  ],
+  [
+   3,
+   "(md, major) The title itself concedes 'a pattern to test not a proven lever', which is honest, but the page then uses both Finomics (200+) and the two partner-run events (attendance not recorded) in the coverage argument, and the supporting bullets take the reader from an n=3 split to 'if external visibility is a department goal, MADS should co-host'. Two of the three covered events are also unrecorded in attendance, so the page is comparing coverage (recorded) against attendance (not recorded) in the same narrative. -> Separate the two: keep the coverage observation as an anecdote with 'n=3 externally covered, 12 internal-only; a perfect split is what chance alone would produce' stated on the slide; and put the co-hosting implication on slide 5 as a hypothesis with a named test (e.g. one co-hosted MADS-run event in 2027 with an attendance target), not as a driver on slide 3."
+  ],
+  [
+   4,
+   "(md, major) Option A 'assumes two new partner events at the 61 average of the three non-flagship partner events, the only supported rate for a new partner event' (footnote). That 61 is an average of three events (Mathematics of Music 93, Alumni Dinner 50, Actuarial Case Competition finals 40) with a spread from 40 to 93 \u2014 using the mean as if it were a reliable rate for two new commitments overstates the confidence. The arithmetic (383 + 61 + 61 = 505; 505/6 = 84; 383 + 50 + 40 = 473; 473/6 = 79; 383 + 285 = 668; 668/12 = 56) does tie, but the input rate is a three-point average presented without a range. -> Add the range under Option A: 'two new partner events at the 61 average (range 40 to 93 across the three non-flagship partner events); at the low end the average falls to 74 per event, at the high end to 96' \u2014 or show both low and high scenarios as a sensitivity row so the recommendation is not resting on one average."
+  ],
+  [
+   4,
+   "(md, major) The three 'What each option costs and returns' bullets describe the options but state no cost \u2014 no rooms, no budget, no volunteer hours, no partner commitments per option, even though the table's own 'Partner commitments' column reads 6 (4 held in 2026 + 2 new) for A, 4 (unchanged) for B, 4 (unchanged) for C. An options page that decides where the department spends its calendar should show what each option costs, not only what it returns. -> Add a cost row or column to the table (rooms needed, partner commitments, expected volunteer hours) using the counts already in the deck; if cost data is not held, say so on the slide and mark it as the gap to close before approval."
+  ]
+ ],
+ "calls": 21,
+ "score": 4.25,
+ "usage": {
+  "library_layouts": [],
+  "icons": [
+   {
+    "page": 3,
+    "meaning": "All 3 externally covered events had",
+    "icon": "calendar"
+   },
+   {
+    "page": 3,
+    "meaning": "The other 11 events with recorded",
+    "icon": "calendar"
+   },
+   {
+    "page": 3,
+    "meaning": "With n 3 externally covered events",
+    "icon": "calendar"
+   },
+   {
+    "page": 3,
+    "meaning": "The two partner run events have",
+    "icon": "handshake"
+   },
+   {
+    "page": 4,
+    "meaning": "Option A is the only option",
+    "icon": "git-fork"
+   },
+   {
+    "page": 4,
+    "meaning": "Option A needs two new partner",
+    "icon": "git-fork"
+   },
+   {
+    "page": 4,
+    "meaning": "Option B is the fallback if",
+    "icon": "git-fork"
+   },
+   {
+    "page": 4,
+    "meaning": "Option C keeps the 2026 mix",
+    "icon": "git-fork"
+   },
+   {
+    "page": 4,
+    "meaning": "planning",
+    "icon": "projector"
+   },
+   {
+    "page": 4,
+    "meaning": "Two partner run events SOA Regional",
+    "icon": "handshake"
+   }
+  ],
+  "charts": [
+   "bar/column",
+   "bar/column"
+  ],
+  "skill_asks": 7
+ }
+}

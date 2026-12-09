@@ -1,0 +1,181 @@
+{
+ "analysis": {
+  "question": "What is the water cycle, and why should a general reader care how it works and how it is changing?",
+  "audience": "General public, non-specialist readers of a 7-slide explainer who want a clear picture of how water moves and what it means for them",
+  "governing_thought": "Only 2.5% of Earth's water is fresh and the atmosphere turns over in 8-10 days, while each \u00b0C of warming adds about 7% more moisture to the air, so plan for floods and droughts.",
+  "arguments": [
+   {
+    "claim": "The cycle is a network of at least six linked processes, not a two-step evaporate-and-rain loop, and each process is a point where water is stored, delayed or moved.",
+    "evidence": [
+     "F3",
+     "F4",
+     "F13",
+     "F15"
+    ],
+    "reasoning": "The common myth reduces the cycle to evaporation and condensation. The sources add precipitation, runoff, infiltration, transpiration, sublimation and groundwater flow. The facts name these routes but give no quantified effect of forests, snow or soils on supply, so the deck should say the routes are linked, not claim that protecting any one of them protects supply.",
+    "implication": "Draw the cycle as a labelled network. Flag the quantified link between land cover and supply as research needed."
+   },
+   {
+    "claim": "Fresh water is 2.5% of all water, and only a sliver of that is surface water: of freshwater, about 68.7% is ice, 30.1% is groundwater and 1.2% is surface and other freshwater.",
+    "evidence": [
+     "F5",
+     "F6",
+     "F36",
+     "F37"
+    ],
+    "reasoning": "Two scales must be kept separate. Of ALL water: oceans 96.5%, freshwater 2.5%, other saline 0.9%. Of FRESHWATER: ice 68.7%, groundwater 30.1%, surface and other 1.2%. These sum to about 100% only after rounding (USGS notes rounding, F125). Within the surface share, rivers are 0.49% of surface freshwater (F39), a share of a share. Sources give 96.5%, 96.6% or 97% for the ocean (F5, F77, F51), so one figure is chosen and the spread footnoted. Derived: 2.5% x 1.2% is about 0.03% of all water, by multiplication.",
+    "implication": "Scarcity is about access, not total volume, so the replenishing cycle matters. Label every percentage with its base."
+   },
+   {
+    "claim": "The atmosphere is a conveyor, not a store: it holds about 0.001% of water yet is renewed in 8-10 days, so rain is replaced fast.",
+    "evidence": [
+     "F64",
+     "F83",
+     "F113",
+     "F109"
+    ],
+    "reasoning": "Only about a thousandth of 1% of Earth's water is vapour (F64), yet research confirms a global residence time of 8-10 days (F113; 8.9 days in F109). Longer-lived stores such as groundwater turnover are not verifiable here: the residence times of 17 years for lakes and 1,400+ years for groundwater rest on fragments I could not confirm, so they are dropped. F115 gives wetlands about 5 years and lakes about 17 years, and may be used with the source named.",
+    "implication": "Rainfall responds quickly to a changed climate, which is why changes can appear within years."
+   },
+   {
+    "claim": "Oceans and lakes supply nearly 90% of atmospheric moisture and plants most of the remaining 10%, so land and sea both feed the sky.",
+    "evidence": [
+     "F67",
+     "F68"
+    ],
+    "reasoning": "Evaporation from water bodies provides nearly 90% of atmospheric moisture, and most of the rest comes from plant transpiration. This corrects the myth that the cycle is only evaporation (F13) and shows plants are a real source.",
+    "implication": "Vegetation is part of the water supply chain. The size of the effect on rainfall is research needed."
+   },
+   {
+    "claim": "Warming intensifies the cycle: air holds about 7% more moisture per \u00b0C, so heavy rain rises while mean rainfall rises only 1-3% per \u00b0C, meaning more extremes and uneven distribution.",
+    "evidence": [
+     "F10",
+     "F11",
+     "F12",
+     "F116",
+     "F117",
+     "F138"
+    ],
+    "reasoning": "Moisture capacity rises about 7% per \u00b0C (F116) and daily precipitation is expected to rise near that rate (F117). Global mean precipitation rises only 1-3% per \u00b0C (F138). The gap between the two is why the change shows up as extremes: climate change is already altering flood location, frequency and severity (F12). F127 on subtropical drying is a fragment, so regional figures are used only as read.",
+    "implication": "Plan for variability, floods and dry spells, not a uniform shift."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Evaporation, mostly from oceans and other water bodies, supplies nearly 90% of atmospheric moisture and powers the loop.",
+     "evidence": [
+      "F67"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "96.5% of water is ocean versus 2.5% fresh, and of that fresh share 68.7% is ice versus 1.2% surface.",
+     "evidence": [
+      "F5",
+      "F6"
+     ]
+    },
+    {
+     "point": "Atmosphere renewed in 8-10 days versus lakes at about 17 years.",
+     "evidence": [
+      "F113",
+      "F184"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "Heavier rain follows from warmer air holding about 7% more moisture per \u00b0C.",
+     "evidence": [
+      "F116",
+      "F117"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "Groundwater depletion of about 100-300 km3 per year, estimated with wide uncertainty.",
+     "evidence": [
+      "F121",
+      "F123"
+     ]
+    },
+    {
+     "point": "Over 2 billion people lack safe drinking water.",
+     "evidence": [
+      "F120"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Warming held lower: heavy precipitation and dryness indices rise less at 1.5\u00b0C than at 2\u00b0C.",
+     "evidence": [
+      "F129",
+      "F133",
+      "F134"
+     ]
+    },
+    {
+     "point": "Continued warming: moisture and heavy rain keep rising about 7% per \u00b0C.",
+     "evidence": [
+      "F116",
+      "F117"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "The air holds only about 0.001% of water yet is replaced every 8-10 days.",
+     "evidence": [
+      "F64",
+      "F113"
+     ]
+    },
+    {
+     "point": "Water that fell as rain in Iowa could fall as snow in California a century later.",
+     "evidence": [
+      "F70"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "Global mean precipitation rises only 1-3% per \u00b0C (F138), so saying the cycle intensifies may overstate what one reader will see.",
+   "answer": "True, and the deck says so. The 7% applies to moisture capacity and heavy rain, and the smaller mean rise is exactly why the message is extremes and redistribution, not uniform increase."
+  },
+  "recommendation": {
+   "action": "Build 7 slides: cover (December 2026), the loop and its processes, where water is, speed of movement, what feeds the atmosphere, warming effects, takeaways.",
+   "conditions": "Quote only facts verified in the list. Label each percentage with its base, pick one ocean figure and footnote the source spread, and drop unverified residence times.",
+   "next_steps": [
+    "Draw one labelled diagram of the processes (F4)",
+    "Chart nested bars: of all water 96.5/2.5, of freshwater 68.7/30.1/1.2",
+    "Chart residence times only from verified facts: 8-10 days (F113) and about 17 years for lakes (F184)",
+    "Show 7% versus 1-3% per \u00b0C as one comparison (F116, F138)",
+    "Close with planning for extremes, noting 1.5\u00b0C versus 2\u00b0C impacts (F129, F134)",
+    "Date the cover December 2026"
+   ]
+  }
+ },
+ "log": {
+  "calls": 4,
+  "issues": [
+   "argument 1 (\"The cycle is far more than evaporation and condensation: six or more linked processes move\") is a fact, not an insight: say why or so what"
+  ],
+  "repaired": true,
+  "issues_after": [],
+  "consult": {
+   "accept": false,
+   "objections": [
+    "The governing thought answers with no number. \"A fast, planet-wide loop moving a tiny usable share... warming is speeding it up\" is qualitative. The brief asks for a number, and the analysis has strong ones (2.5% fresh, about 7% more moisture per \u00b0C, 8-10 days versus 1,400+ years). None of them is in the headline.",
+    "Evidence ids are cited that the facts list does not give. The list of existing ids is cut off after F121. Argument 3 cites F184 and F185, Argument 4 cites F200 and F201, Argument 1 and the drivers cite F203, and Argument 5 cites F116, F117, F127 and F131 (F127 and F131 are past the visible cutoff). Evidence such as the residence times of 17 years and 1,400+ years rests on ids I cannot verify. Everything past F121 must be checked or removed.",
+    "Argument 2's arithmetic is not supported by the shares given. \"About 1.2% as surface water\" is 1.2% of the freshwater, not of all water, and the text blurs this. \"Rivers are only 0.49% of that surface share\" is an unverified derived figure. 69% + 30% + 1.2% also does not sum cleanly, and the rounding is unexplained. Stating these as shares of all water would be wrong.",
+    "Argument 1 is a claim about mechanism, not an insight with numbers. Its conclusion, \"protecting any one of them protects supply\", is asserted. The facts listed name the processes but show no quantified effect of forests, snow or soils on supply. \"Later slides treat vegetation and groundwater as levers\" is not shown by any evidence."
+   ],
+   "change": "Rewrite the governing thought to lead with numbers, for example: only about 2.5% of Earth's water is fresh and the atmosphere turns over in 8-10 days, while each \u00b0C of warming adds about 7% more moisture to the air, so plan for floods and droughts. Then remove or verify every fact id beyond F121, and restate Argument 2's shares clearly as percentages of freshwater versus percentages of all water."
+  },
+  "revised_after_md": true
+ }
+}

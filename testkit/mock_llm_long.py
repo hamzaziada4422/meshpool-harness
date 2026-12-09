@@ -39,5 +39,9 @@ RULE2 = '''    if "make previews" in u and "stopped your previous request" not i
 anchor = '    if "the goal of this chat" in u and "goal test" in u:'
 assert anchor in src
 src = src.replace(anchor, RULE + RULE2 + anchor, 1)
-src = src.replace("time.sleep(0.01)", "time.sleep(float(os.environ.get('MOCK_WORD_DELAY', '0.02')))", 1)
+# MOCK_BURST=N: sleep only every Nth word (for N times as long), so words arrive in bursts like a buffering gateway
+src = "_c = [0]\n" + src.replace(
+    "time.sleep(0.01)",
+    "(_c.__setitem__(0, _c[0] + 1), _c[0] % int(os.environ.get('MOCK_BURST', '1')) == 0 and "
+    "time.sleep(float(os.environ.get('MOCK_WORD_DELAY', '0.02')) * int(os.environ.get('MOCK_BURST', '1'))))", 1)
 exec(compile(src, os.path.join(HERE, "mock_llm.py"), "exec"), {"os": os, "__name__": "__main__", "__file__": os.path.join(HERE, "mock_llm.py")})

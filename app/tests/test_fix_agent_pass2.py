@@ -123,3 +123,37 @@ def test_approvals_are_serialised():
     [x.start() for x in ths]
     [x.join() for x in ths]
     assert peak[0] == 1
+
+
+def test_an_empty_reply_after_tool_work_is_asked_again_before_the_turn_ends(tmp_path, monkeypatch):
+    a = A.Agent(str(tmp_path), approve=lambda *x: ("yes", ""), mode="auto", sessions_dir=str(tmp_path / "s"))
+    events = []
+    a.emit = events.append
+    call = {"id": "c1", "type": "function", "function": {"name": "exec_command", "arguments": "{\"cmd\": \"echo hi\"}"}}
+    import itertools
+    replies = itertools.chain([({"content": "", "tool_calls": [call]}, False), ({"content": ""}, False)],
+                              itertools.repeat(({"content": "All done."}, False)))
+    monkeypatch.setattr(a, "_chat", lambda turn: next(replies))
+    a.send("work")
+    assert not [e for e in events if e["type"] == "error"], [e for e in events if e["type"] == "error"]
+    assert any("reply was empty" in str(m.get("content")) for m in a.messages if m.get("role") == "user")
+    assert a.messages[-1].get("content") == "All done."
+
+
+def test_a_call_cut_off_at_the_output_limit_gets_a_split_it_instruction_not_a_blind_retry():
+    import inspect
+    from meshpool_harness.agent import core
+    src = inspect.getsource(core)
+    assert "cut off at the output limit and did not run, so nothing was made" in src
+    import yaml
+    from pathlib import Path
+    prof = yaml.safe_load((Path(core.__file__).resolve().parents[2] / "profiles" / "claude.yaml").read_text())
+    assert prof["limits"]["max_output_tokens"] >= 32000          # Sonnet writes a whole workbook script: 8,192 cut it off (r8, r10, r12, r13)
+
+
+def test_every_claude_call_path_defaults_to_the_models_output_limit():
+    from meshpool_harness.profiles import for_model
+    assert for_model("claude-sonnet-5-5", None)["limits"]["max_output_tokens"] >= 32000
+    import inspect
+    from meshpool_harness.core import client
+    assert "max_tokens == 8192" in inspect.getsource(client)

@@ -93,7 +93,7 @@ pptx:
     overlap_declare_prefix: "ov_"   # shape names starting with this declare an intended overlap
     allow_panel_containment: true   # a text-free filled panel fully containing other shapes is not an overlap
   images:                       # P9: zero images. Icons and logos are native vector shapes (vector.py), charts and
-    allow_pictures: false       # tables native; any picture part on a slide fails (a client override may allow them)
+    allow_pictures: true        # pictures are allowed (Hamza, 9 Dec 2026); icons and charts are still drawn natively by default
   icons:                        # P9
     max_per_slide: 4
     max_per_slide_by_archetype: {challenge_matrix: 6}
@@ -274,7 +274,7 @@ pptx:
           closing: 4
   titles:                       # P11. 130 reference decks: title words median 6, p90 18 (consulting p90 24); 4.2% of
                                 # titles run past 2 lines; 61% of English titles carry a verb. Kept as is.
-    max_words: 15
+    max_words: 24                # McKinsey action titles are full sentences stating the conclusion (8 Dec 2026)
     max_lines: 2
     require_verb: true
     exempt_archetypes: [cover, section_divider, agenda, appendix_divider, end]
@@ -407,11 +407,11 @@ review:
     max_questions: 6            # questions per research step
     max_sources_per_question: 3 # pages read per question
     facts_per_question: 3
-    time_budget_s: 240          # wall clock per research step
+    time_budget_s: 150          # wall clock per research step
     max_research_steps: 3       # research steps per build (storyboard and deck review together)
 
 quality:                        # Q1: the build gate on every slide (whitespace.quality, critics.gate_report)
   gate:
     enabled: true               # MH_QUALITY_GATE=0 turns it off for a build
-    max_rounds: 2               # rework rounds after the rule repairs (MH_QUALITY_ROUNDS); what still fails is reported
+    max_rounds: 0               # rework rounds (0: layout and density findings are suggestions and never loop; was 2) after the rule repairs (MH_QUALITY_ROUNDS); what still fails is reported
                                 # per slide and the deck is not marked ready. Other thresholds: whitespace.GATE_DEFAULTS

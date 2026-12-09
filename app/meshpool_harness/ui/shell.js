@@ -8,6 +8,8 @@ async function loadAccount() {
   try { S.acct = await api("/api/hub/account"); } catch (e) { S.acct = S.acct || null; }
   paintDots();
 }
+// After a key or sign-in changes: the sidebar footer must not keep saying "No API key" (M35).
+async function refreshAccount() { await loadAccount(); paintAccount(); }
 const firstName = () => S.acct?.first_name || "";
 // The product name as people see it: always "meshpool", also in names that come from the server or an older chat
 // ("Meshpool Work" and "meshpool Work" read "meshpool work").
@@ -27,17 +29,18 @@ const attention = () => { const a = S.acct || {}; return !!(a.chat_unread || a.c
 /* ================================== shell ================================== */
 function shell() {
   $("#root").innerHTML = `
-  <div class="app" id="app">
+  <div class="app booting" id="app">
     <aside class="side" id="side" aria-label="Sidebar">
      <div class="side-in">
       <div class="side-head">
         <button class="iconbtn" id="hideSide" data-tip="Hide sidebar" data-kbd="${MOD}B" data-tip-pos="below" aria-label="Hide sidebar">${ICON.side}</button>
         <span class="wm" id="wordmark"><img class="mlogo" src="${logoSrc()}" alt="meshpool" width="102" height="20"><span class="wmode" id="wmode"></span></span>
-        <span class="modesw" role="tablist" aria-label="Mode">
-          <button id="modeChat" role="tab" data-tip="Chat" data-tip-pos="below" aria-label="Chat">${ICON.chat}</button>
-          <button id="modeCode" role="tab" data-tip="Code" data-tip-pos="below" aria-label="Code">${ICON.codebr}<i class="odot"></i></button>
-        </span>
+
       </div>
+      <span class="modesw" role="tablist" aria-label="Mode">
+          <button id="modeChat" role="tab" data-tip="Chat" data-tip-pos="below" aria-label="Chat">${ICON.chat}<span>Chat</span></button>
+          <button id="modeCode" role="tab" data-tip="Code" data-tip-pos="below" aria-label="Code">${ICON.codebr}<span>Code</span><i class="odot"></i></button>
+        </span>
       <nav class="side-list" id="sideList" aria-label="Chats and pages"></nav>
       <button class="updbar" id="updBar" hidden></button>
       <div class="side-foot">
@@ -80,6 +83,7 @@ function shell() {
   document.addEventListener("keydown", e => { if (e.key === "Tab") document.documentElement.classList.add("kbdnav"); }, true);
   document.addEventListener("pointerdown", () => document.documentElement.classList.remove("kbdnav"), true);
   if (store("sidehidden")) $("#app").classList.add("noside");
+  else if (store("sidehidden") === null && innerWidth > 760 && innerWidth <= 900) $("#app").classList.add("noside");   // M38: a tablet-width window starts with the sidebar closed; the sidebar button opens it
   $("#app").classList.toggle("steps", !!S.steps);
   syncMode();
   let wasNarrow = narrow();
@@ -196,11 +200,23 @@ async function loadThreads() {
   const t = S.cur?.view && S.threads.find(x => x.id === S.cur.id);
   if (t && t.title && t.title !== S.cur.view.title && !$("#ttl[contenteditable=true]")) { S.cur.view.title = t.title; renderTop(); }
 }
-async function loadHarnesses() { const r = await api("/api/harnesses"); S.harnesses = (r.harnesses || []).map(h => ({...h, name: lowBrand(h.name)})); S.defaults = r.defaults; S.hInfo = r; }
+// One agent for people: meshpool. The other engines stay in S.allHarnesses (sign-in rows, chats that already use one) and show
+// in the pickers only in developer mode (mp_dev). Anyone who had picked another engine is moved to meshpool.
+const userAgent = h => /^meshpool/.test(h.id);
+async function loadHarnesses() {
+  const r = await api("/api/harnesses");
+  S.allHarnesses = (r.harnesses || []).map(h => ({...h, name: h.id === "meshpool-auto" ? "meshpool" : lowBrand(h.name)}));
+  S.harnesses = localStorage.getItem("mp_dev") === "1" ? S.allHarnesses : S.allHarnesses.filter(userAgent);
+  if (localStorage.getItem("mp_dev") !== "1") {
+    const d = store("harness_default"); if (d && !/^meshpool/.test(d)) store("harness_default", null);
+    if (S.draft && S.draft.harness && !/^meshpool/.test(S.draft.harness)) S.draft.harness = "meshpool-auto";
+  }
+  S.defaults = r.defaults; S.hInfo = r;
+}
 async function loadSkills() { try { const r = await api("/api/skills"); S.skills = r.skills; S.skillProblems = r.problems || []; } catch (e) { S.skills = []; S.skillProblems = []; } }
-const harness = id => S.harnesses.find(h => h.id === id) || S.harnesses[0] || {id: "meshpool-code", name: "meshpool code", models: "meshpool"};
+const harness = id => (S.allHarnesses || S.harnesses).find(h => h.id === id) || S.harnesses[0] || {id: "meshpool-code", name: "meshpool code", models: "meshpool"};
 // ChatGPT sign-in runs Codex's login, which the installed app does not carry (server: codex row has `unsupported`)
-const chatgptSignInGone = () => { const c = (S.harnesses || []).find(h => h.id === "codex"); return !!(c && c.unsupported) && !S.settings?.signed_in?.chatgpt; };
+const chatgptSignInGone = () => { const c = (S.allHarnesses || S.harnesses || []).find(h => h.id === "codex"); return !!(c && c.unsupported) && !S.settings?.signed_in?.chatgpt; };
 const projName = p => (S.projects.find(x => x.path === p) || {}).name || (p || "").split(/[\\/]/).filter(Boolean).pop() || p;
 
 /* ================================== sidebar ================================== */
@@ -559,7 +575,11 @@ function morph(el, html) { const t = document.createElement("template"); t.inner
 function setHTML(el, html, tight) { if (tight) html = html.replace(/>\s+</g, "><").trim(); if (!el || el._h === html) return false; el._h = html; morph(el, html); return true; }
 function stepLabel() { const pd = planData(); return pd ? `Step ${Math.min(pd.current + 1, pd.total)} of ${pd.total}` : "Progress"; }
 function updateStep() { const el = $("#stepLbl"); if (el) setTxt(el, stepLabel()); }
+// Calm mode: for chat-mode people the internal machinery (review rounds, check findings, goal checks, the first draft before a
+// check) never shows. It stays in the events, the run trace and "Report a problem"; developer mode (mp_dev) shows it again.
+function applyCalm() { try { document.body.classList.toggle("calm", chatMode() && localStorage.getItem("mp_dev") !== "1"); } catch (e) { /* no storage */ } }
 function renderTop() {
+  applyCalm();
   const v = S.cur?.view, onProject = S.view === "project", onPage = S.view === "page";
   const hidden = $("#app").classList.contains("noside") || $("#app").classList.contains("autoside") || narrow();
   const root = curRoot();

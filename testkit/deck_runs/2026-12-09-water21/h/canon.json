@@ -1,0 +1,224 @@
+{
+ "currency": "USD",
+ "quantities": [
+  {
+   "key": "ocean_share_pct",
+   "label": "share of Earth's water held by the oceans",
+   "unit": "%",
+   "value": "96.5",
+   "from": "F16",
+   "why": "USGS gives the figure to one decimal in its own data (F7, F16); NASA matches it (F79). NOAA's 97% and the 'over 96%' wording are roundings.",
+   "rejected": [
+    "97",
+    "over 96",
+    "96.54"
+   ]
+  },
+  {
+   "key": "freshwater_share_pct",
+   "label": "share of Earth's water that is freshwater",
+   "unit": "%",
+   "value": "2.5",
+   "from": "F32",
+   "why": "USGS Water Science School states it directly and NOAA agrees (F49, F97). The Colorado State 3% is a rounding.",
+   "rejected": [
+    "3"
+   ]
+  },
+  {
+   "key": "ice_share_freshwater_pct",
+   "label": "share of freshwater held in glaciers and ice caps",
+   "unit": "%",
+   "value": "68.7",
+   "from": "F50",
+   "why": "USGS-derived figure with one decimal, repeated by NOAA and Colorado State's table (F104). Others round to 68, 69 or 70.",
+   "rejected": [
+    "68",
+    "69",
+    "70"
+   ]
+  },
+  {
+   "key": "groundwater_share_freshwater_pct",
+   "label": "share of freshwater that is groundwater",
+   "unit": "%",
+   "value": "30.1",
+   "from": "F50",
+   "why": "Same USGS/NOAA data set as the ice figure, with one decimal. The 20% and 22% values are outliers or ranges.",
+   "rejected": [
+    "30",
+    "20",
+    "22"
+   ]
+  },
+  {
+   "key": "surface_freshwater_share_pct",
+   "label": "share of freshwater that is surface/other freshwater",
+   "unit": "%",
+   "value": "1.2",
+   "from": "F50",
+   "why": "Matches the USGS/NOAA breakdown, which sums to 100% with 68.7 and 30.1. The 1.3% on the USGS kids page is an older rounding.",
+   "rejected": [
+    "1.3",
+    "1"
+   ]
+  },
+  {
+   "key": "lakes_share_surface_pct",
+   "label": "share of surface freshwater held in lakes",
+   "unit": "%",
+   "value": "20.9",
+   "from": "F8",
+   "why": "USGS gives the decimal value; the kids page rounds it to 20%.",
+   "rejected": [
+    "20"
+   ]
+  },
+  {
+   "key": "rivers_share_surface_pct",
+   "label": "share of surface freshwater in rivers",
+   "unit": "%",
+   "value": "0.49",
+   "from": "F35",
+   "why": "The main USGS page matches F8. The kids page's 0.46% is an older figure.",
+   "rejected": [
+    "0.46"
+   ]
+  },
+  {
+   "key": "earth_surface_water_cover_pct",
+   "label": "share of Earth's surface covered by water",
+   "unit": "%",
+   "value": "71",
+   "from": "F16",
+   "why": "The USGS page on how much water is on Earth gives 71%. The 75% claim (F15, F77) includes frozen water as a loose approximation and does not match the surface-area measure.",
+   "rejected": [
+    "75"
+   ]
+  },
+  {
+   "key": "total_water_volume_km3",
+   "label": "total volume of Earth's water",
+   "unit": "million km3",
+   "value": "1,386",
+   "from": "F19",
+   "why": "USGS gives 332.5 million mi3 / 1,386 million km3, and the deck uses the same source for its percentages. NASA's 1.39 billion km3 rounds the same value.",
+   "rejected": [
+    "1,390",
+    "1,386 (331 million mi3 variant)"
+   ]
+  },
+  {
+   "key": "ocean_evaporation_km3",
+   "label": "annual evaporation from the oceans",
+   "unit": "km3 per year",
+   "value": "450000",
+   "from": "F108",
+   "why": "NASA (2022) and EBSCO agree. The 86% ocean share of global evaporation is a different measure.",
+   "rejected": [
+    "403,500 (this is ocean precipitation)"
+   ]
+  },
+  {
+   "key": "land_evapotranspiration_km3",
+   "label": "annual evapotranspiration from land",
+   "unit": "km3 per year",
+   "value": "70600",
+   "from": "F114",
+   "why": "NASA's satellite study gives 70,600; EBSCO matches it. NASA's 71,000 is a rounding.",
+   "rejected": [
+    "71000"
+   ]
+  },
+  {
+   "key": "atmospheric_water_vapor",
+   "label": "water in the atmosphere at any one time",
+   "unit": "km3",
+   "value": "12900",
+   "from": "F22",
+   "why": "USGS gives the volume directly. NASA's 'a thousandth of 1%' is only a share.",
+   "rejected": [
+    "0.001%"
+   ]
+  }
+ ],
+ "required": {
+  "figures": [
+   {
+    "label": "share of Earth's water in lakes and streams (0.015%)",
+    "status": "in_facts",
+    "formula": "F102",
+    "facts": [
+     "F102"
+    ]
+   },
+   {
+    "label": "ocean share of global evaporation (86%)",
+    "status": "in_facts",
+    "formula": "F107",
+    "facts": [
+     "F107"
+    ]
+   },
+   {
+    "label": "share of ocean evaporation that falls on land (~10%)",
+    "status": "in_facts",
+    "formula": "F96",
+    "facts": [
+     "F96"
+    ]
+   },
+   {
+    "label": "water molecule residence time in the air (~10 days)",
+    "status": "missing",
+    "formula": "",
+    "facts": []
+   },
+   {
+    "label": "water molecule residence time in a deep aquifer (up to 10,000 years)",
+    "status": "missing",
+    "formula": "",
+    "facts": []
+   },
+   {
+    "label": "extra water vapor air holds per degree of warming (7%)",
+    "status": "missing",
+    "formula": "",
+    "facts": []
+   },
+   {
+    "label": "warming shifts snow to rain (qualitative)",
+    "status": "in_facts",
+    "formula": "F11",
+    "facts": [
+     "F11"
+    ]
+   },
+   {
+    "label": "human use as a share of land rainfall (under 8%)",
+    "status": "computable",
+    "formula": "F91 / land precipitation, where land precipitation = F108+F109-F90 (about 111,000 km3/yr). F91 gives 9,100 km3, which is about 8%",
+    "facts": [
+     "F91",
+     "F90",
+     "F108",
+     "F109"
+    ]
+   },
+   {
+    "label": "annual groundwater drawdown (204 km3/year)",
+    "status": "missing",
+    "formula": "",
+    "facts": []
+   },
+   {
+    "label": "freshwater share of all water (2.5%)",
+    "status": "in_facts",
+    "formula": "F32",
+    "facts": [
+     "F32"
+    ]
+   }
+  ]
+ }
+}

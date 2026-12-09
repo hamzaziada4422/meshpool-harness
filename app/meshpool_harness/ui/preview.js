@@ -79,11 +79,31 @@ function pvEnsure() {
 }
 // Download: the browser's own download of the file, through the app's checked file route (/raw with dl=1, which sends
 // it as an attachment). Nothing else is opened or started.
-function pvDownload(root, path) {
-  const a = document.createElement("a");
-  a.href = `/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, path)}&dl=1`; a.download = String(path).split("/").pop();
-  a.rel = "noopener"; a.hidden = true; document.body.appendChild(a); a.click(); a.remove();
-  if (typeof toast === "function") toast(`Downloaded ${a.download}`, 3000);   // the browser saves it quietly: say so
+// Download = copy the file into the Downloads folder (the server checks the copy and says where it went), then a
+// toast with "Show". The window's own download was the only way before and macOS sometimes ignored it; it stays as the
+// fallback, and the reason is shown when the server could not save (a privacy block, a full disk).
+async function pvDownload(root, path, abs) {
+  const name = String(path || abs).split(/[\\/]/).pop();
+  const fallback = () => { if (abs) return; const a = document.createElement("a");
+    a.href = `/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, path)}&dl=1`; a.download = name;
+    a.rel = "noopener"; a.hidden = true; document.body.appendChild(a); a.click(); a.remove(); };
+  try {
+    const r = await post("/api/fs/save_downloads", abs ? {abs} : {root, path});
+    if (typeof toast === "function") toast(`Saved ${r.name} to Downloads`, 6000, {label: "Show", fn: () => post("/api/fs/reveal", {abs: r.path, root, path: ""}).catch(() => post("/api/fs/reveal", {abs}).catch(() => {}))});
+  } catch (e) {
+    if (typeof toast === "function") toast(`${e.message || "The file could not be saved."}`, 8000);
+    fallback();
+  }
+}
+// A file a turn made outside the chat's folder (the person asked for it on the Desktop, say): a card that saves it to
+// Downloads or shows it in Finder. It cannot be previewed here; the file is where the reply said.
+function pvExternalCards(add, files) {
+  for (const f of files) {
+    const el = add(`<span class="pvwrap"><span class="pvcard"><span class="pvth"><span class="pvi">${pvIcon(pvExt(f.name))}</span></span><span class="pvcm"><b title="${esc(f.abs)}">${esc(pvShortName(f.name))}</b><small>${esc(f.abs.replace(/[^\\/]*$/, ""))}</small></span></span><button class="pvalt" data-xshow="1">Show</button><button class="pvalt" data-xdl="1">Save to Downloads</button></span>`, "pvcards");
+    const root = typeof curRoot === "function" ? curRoot() : "";
+    $("[data-xshow]", el)?.addEventListener("click", () => post("/api/fs/reveal", {abs: f.abs}).catch(e => toast(e.message)));
+    $("[data-xdl]", el)?.addEventListener("click", () => pvDownload(root, "", f.abs));
+  }
 }
 function pvFree() { PVX.urls.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} }); PVX.urls = []; }
 function pvShell(name, type, altLabel) {
@@ -510,6 +530,22 @@ function pvGroupFormats(paths) {
     return main ? [{main, alts: g.all.filter(p => p !== main)}] : g.all.map(p => ({main: p, alts: []}));
   });
 }
+/* M33 / M32: a turn that was asked for a spreadsheet or a slide must not end looking finished on some other file, or on
+   none. Said once under the turn, in words, when the turn's files are known and none is the kind asked for. */
+const PV_EXPECT = [
+  {ask: /\b(dcf|discounted cash flow|excel|spreadsheet|workbook|\.xlsx)\b/i, have: /\.(xlsx|xlsm|xls)$/i, key: "turn.no_excel"},
+  {ask: /\b(slides?|pitch deck|slide deck|presentation|\.pptx)\b|\bdeck\b/i, have: /\.(pptx|ppt)$/i, key: "turn.no_slide"},
+];
+function pvExpectNote(cur, foot, turn, paths) {
+  let n = null;
+  for (let e = foot.nextElementSibling; e && !e.classList.contains("turnfoot"); e = e.nextElementSibling) if (e.classList.contains("pvmiss")) { n = e; break; }
+  const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));
+  const want = t ? PV_EXPECT.find(x => x.ask.test(cur.ask || "")) : null;       // only once the turn's files are known (its checkpoint)
+  const missing = want && !paths.some(p => want.have.test(p)) && (cur.view?.state || "") !== "working";
+  if (!missing) { n?.remove(); return; }
+  if (!n) { n = document.createElement("div"); n.className = "pvmiss note"; n.setAttribute("role", "status"); foot.after(n); }
+  n.textContent = T(want.key);
+}
 function pvTurnCards(cur, foot, turn) {
   if (!foot || !cur) return;
   { const col = foot.closest("#col"); if (col) pvKeepCardsFirst(col); }
@@ -524,6 +560,7 @@ function pvTurnCards(cur, foot, turn) {
   for (const c of t?.changed || []) if (c.status !== "deleted") add(c.path);
   const groups = pvGroupFormats([...seen]), alts = new Map(groups.map(g => [g.main, g.alts]));
   const paths = groups.map(g => g.main);
+  pvExpectNote(cur, foot, turn, paths);
   // The turn's row, wherever it is under its footer: the receipt line and the chips (.after010) go in right after the
   // footer, so the row drawn at turn end was no longer next to it when the checkpoint came, and a second row was
   // added (Sara: the PDF card twice). One turn, one row.
@@ -544,13 +581,14 @@ function pvTurnCards(cur, foot, turn) {
   row.innerHTML = shown.map(p => { const ty = pvType(p), thumb = PV_THUMB_RX.test(p), img = /\.(png|jpe?g|gif|webp|svg)$/i.test(p), nm = p.split("/").pop();
     const also = alts.get(p) || [], exts = [ty.ext, ...also.map(pvExt)].filter(Boolean);
     const where = own ? (att.has(p) || att.has(nm) ? "Copy of your file, in this chat" : "In this chat") : "";
-    return `<span class="pvwrap"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}">${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${esc(ty.label)}${exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : ""}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button><button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="Download ${esc(nm)}" data-tip="Download" data-tip-pos="above">${ICON.dl}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}</span>`; }).join("")
+    return `<span class="pvwrap"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}">${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${esc(ty.label)}${exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : ""}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button><button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="Download ${esc(nm)}" data-tip="Download" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn pvshow" data-pvshow="${esc(p)}" aria-label="Show ${esc(nm)} in its folder" data-tip="Show in folder" data-tip-pos="above">${ICON.dir}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}</span>`; }).join("")
     + (paths.length - bigs.size > shown.length ? `<span class="pvmore">+${paths.length - bigs.size - shown.length} more under Artifacts</span>` : "");
   $$(".pvcard", row).forEach(b => {
     // opening is delegated (the click listener below), so a card whose handlers were lost in a rebuild still opens
     if (PV_THUMB_RX.test(b.dataset.pv)) pvThumb(root, b.dataset.pv, $(".pvth", b));
   });
   $$("[data-pvdl]", row).forEach(b => b.onclick = e => { e.stopPropagation(); pvDownload(root, b.dataset.pvdl); });
+  $$("[data-pvshow]", row).forEach(b => b.onclick = e => { e.stopPropagation(); post("/api/fs/reveal", {root, path: b.dataset.pvshow}).catch(err => toast(err.message || "Could not open the folder.")); });
 }
 // A picture the turn made, shown large in the reply when the person asked to see it ("show me the chart here") or when
 // pictures are all the turn made. The file card stays; the picture is capped at the column's width, loads lazily and

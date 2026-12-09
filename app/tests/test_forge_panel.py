@@ -141,7 +141,7 @@ def test_storyboard_loop_researches_replans_and_new_facts_reach_the_writer(live,
     replanned["slides"][2] = dict(replanned["slides"][2], title="Backlog of $300m underpins North's growth",
                                   evidence=["F2", "F4"])
     stub = Stub(reviewer, replan=lambda: replanned)
-    res = B.build(BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", research=True)
+    res = B.build(BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", density="balanced", research=True)
 
     sb = json.loads((tmp_path / "storyboard.json").read_text())
     assert [r["signed_off"] for r in sb["rounds"]] == [False, True]
@@ -185,7 +185,7 @@ def test_deck_loop_routes_content_layout_and_storyline_and_stops_on_signoff(live
                        {"from": [4], "title": "Group margin held at 14% in 2025", "archetype": "bar_takeaway"},
                        {"from": [3], "title": "North grew 18% in 2025", "archetype": "column_trend"}]}
     stub = Stub(reviewer, deck_replan=lambda: swap)
-    res = B.build(BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t")
+    res = B.build(BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", density="balanced")
 
     rv = json.loads((tmp_path / "review.json").read_text())
     assert [r["signed_off"] for r in rv["rounds"]] == [False, True] and stub.calls["partner"]["deck"] == 2
@@ -214,7 +214,7 @@ def test_a_worse_round_is_reverted_to_the_best_slides(live, tmp_path):
             {"severity": "major", "scope": "content", "where": "slide 2", "issue": "worse now", "fix": "undo"}]}
 
     stub = Stub(reviewer, fix=lambda s: dict(s, title="A worse title nobody asked for"))
-    B.build(BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t")
+    B.build(BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", density="balanced")
     rv = json.loads((tmp_path / "review.json").read_text())
     assert [r["score"] for r in rv["rounds"]] == [7.5, 6.0]   # one round without a gain ends the loop (max_stall 1): later rounds only resample
     assert rv["rounds"][1]["reverted_to"] == 1 and rv["kept_round"] == 1
@@ -228,7 +228,7 @@ def test_a_worse_round_is_reverted_to_the_best_slides(live, tmp_path):
 
 def test_reviewers_that_cannot_run_are_reported_not_scored(live, tmp_path):
     stub = Stub(lambda *a: RuntimeError("HTTP 401: Invalid or missing API key"))
-    res = B.build(BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t")
+    res = B.build(BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", density="balanced")
     rep = res["panel"]
     assert rep["status"] == "not_run" and rep["line"].startswith("Senior partner and MD could not review the deck")
     assert "refused the key" in rep["line"] and "/10" not in rep["line"]
@@ -278,9 +278,12 @@ def test_research_takes_facts_only_from_passages_and_records_misses(tmp_path):
     res = RS.investigate(["What was Northwind's order backlog at the end of 2025?", "Zebra migration in Kenya"],
                          facts, client=Inventor(), models=["m"], out_dir=str(tmp_path), search_fn=search, fetch_fn=fetch)
     got = res["facts"]
-    assert [f["id"] for f in got] == ["F8"] and "$300 million" in got[0]["text"]
+    assert got[0]["id"] == "F8" and "$300 million" in got[0]["text"]           # the model's fact first
+    assert not any("$450" in f["text"] for f in got)                           # the number the passage does not state
+    assert all(any(w in page for w in (f["text"].split(" (Source")[0],)) for f in got)   # every fact is a sentence of the page
+    assert [f["id"] for f in got] == [f"F{8 + i}" for i in range(len(got))]    # the harvest of the primary page follows, numbered on
     assert "https://ir.northwind.example/annual-report-2025" in got[0]["text"] and got[0]["url"]
-    assert [q["status"] for q in res["questions"]] == ["found", "nothing found"]
+    assert [q["status"] for q in res["questions"] if not q["question"].startswith("(harvest)")] == ["found", "nothing found"]
     again = RS.investigate(["What was Northwind's order backlog at the end of 2025?"], facts + got, client=Inventor(),
                            models=["m"], out_dir=str(tmp_path / "c"), search_fn=search, fetch_fn=fetch)
     assert again["facts"] == []                             # a later research step never re-adds the same fact
@@ -391,7 +394,7 @@ def test_review_revisions_go_to_the_whole_deck_in_one_pass_and_keep_numbers_tied
                 return {"choices": [{"message": {"content": json.dumps({"slides": deck})}}]}
             return super().chat(model=model, messages=messages, **kw)
     stub = WholeDeck(reviewer)
-    B.build(BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t")
+    B.build(BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", density="balanced")
     rv = json.loads((tmp_path / "review.json").read_text())
     act = rv["rounds"][0]["actions"]
     assert act["revision"] == "whole deck" and act["rewritten"] == [2, 3, 4]

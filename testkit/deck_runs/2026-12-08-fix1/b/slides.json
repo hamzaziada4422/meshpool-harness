@@ -1,0 +1,1212 @@
+[
+ {
+  "id": "cover",
+  "node": "0",
+  "archetype": "cover",
+  "title": "Commission a 4-6 week unit-economics study before deciding on quick commerce",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Owned quick commerce carries a picking and delivery cost floor we cannot yet test against basket size, gross margin per order or a partnership commission rate. Prepared for the leadership and board of a mid-size European grocer.",
+  "decision": "Decision requested: approve the 4-6 week unit-economics study, owner [GAP: owner role], by [GAP: date].",
+  "date": "December 2026",
+  "source": {
+   "text": "Quick commerce decision brief",
+   "prov": [
+    "F1"
+   ]
+  },
+  "notes": "This deck answers one question: should we launch quick commerce, and if so on what model. The answer is not yes or no today. The facts give us a cost floor in picking and delivery, but they do not give basket size, gross margin per order or a partnership commission rate, so no model can be approved or rejected on the evidence we hold. We ask the board to fund a four-to-six week unit-economics study that tests that cost floor against those three inputs.",
+  "section": "Cover",
+  "section_icon": "cart",
+  "_qa": [
+   "[REVIEW] Senior partner (major, storyline): The cover carries no owner and no date, and the decision requested is truncated: 'owner [GAP: owner role], by [GAP: date]'. The house lessons require the ask's size, duration and gate thresholds on the cover, and every action must carry an owner and a dated gate. Fix: Add to the cover, in one line under the title: 'Decision: approve a 4-6 week study, owner [named role], report to the board on [dated board meeting].' Fill the two gaps before this page leaves the building. State the study's gate: 'Study must return basket size, units per order, gross margin per order, and partnership commission rate; decision to launch or not taken at the board meeting on the returned figures.'",
+   "[REVIEW] MD (major, content): The cover states the decision but omits the one decision-critical number, the $1.80-$2.90 floor, and leaves the owner and the date as bracketed gaps. The house rule requires the ask's size, duration and gate thresholds on the cover, with a named owner and a dated gate; a board cannot vote on a motion with placeholders in the ownership line. Fix: On slide 1, replace the body with: 'Approve a four-to-six week unit-economics study, owned by [role], reporting to the board by [date]. The study tests a $1.80-$2.90 per-order picking and delivery floor against basket size and gross margin per order, and prices a partnership commission against it.' Fill the two placeholders with a named role and a dated gate before this leaves the building.",
+   "[REVIEW] MD (major, storyline): The deck's answer is \"commission a study,\" and every page's proof is a missing number. There is no page that sizes the decision \u2014 no basket range, no contribution-margin band, no capital figure, no addressable-demand estimate \u2014 so the board is asked to fund research with no view on what \"go\" or \"no-go\" would look like. The analysis's own governing thought is honest about this, but a board pack that recommends only more work must still show the decision rule and the size of the bet. Fix: Add one page before slide 9 that sets the decision rule the study will produce: the contribution-margin band at which owned clears and the commission band at which partnership clears, with the capital range under each, even if those bands are ranges pending the study; and on slide 9 state the study's cost and the named owner."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "slide-1-exec-summary",
+  "node": "1",
+  "archetype": "executive_summary",
+  "title": "We cannot approve owned quick commerce on today's facts",
+  "title_prov": [
+   "F4",
+   "F5"
+  ],
+  "points": [
+   {
+    "lead": "Owned quick commerce has a minimum cost",
+    "bullets": [
+     {
+      "text": "Picking takes **76 seconds of labour per order** at **$0.50 per retail unit**.",
+      "prov": [
+       "F4"
+      ]
+     },
+     {
+      "text": "Driver-side cost alone is **$1.30-$2.40 per package** before vehicle, fuel and overhead.",
+      "prov": [
+       "F5"
+      ]
+     }
+    ],
+    "prov": [
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "lead": "Partnership is the most common model in Europe",
+    "bullets": [
+     {
+      "text": "**Most, if not all**, of the biggest European players work with major grocers.",
+      "prov": [
+       "F8"
+      ]
+     },
+     {
+      "text": "Wolt and Everli run through supermarket partnerships, not owned fleets.",
+      "prov": [
+       "F6"
+      ]
+     }
+    ],
+    "prov": [
+     "F6",
+     "F8"
+    ]
+   },
+   {
+    "lead": "Planning law decides the site, not demand",
+    "bullets": [
+     {
+      "text": "Amsterdam and Barcelona have **restricted or banned** dark stores in residential areas.",
+      "prov": [
+       "F9"
+      ]
+     },
+     {
+      "text": "Paris ruled in **2023** that dark stores are warehouses under planning rules.",
+      "prov": [
+       "F10"
+      ]
+     }
+    ],
+    "prov": [
+     "F9",
+     "F10"
+    ]
+   },
+   {
+    "lead": "Capital intensity punishes even profitable players",
+    "bullets": [
+     {
+      "text": "Flink is active in **approximately 90 cities** yet is exploring funding options and a potential sale.",
+      "prov": [
+       "F7"
+      ]
+     },
+     {
+      "text": "Flink reached **EBITDA profitability in 2024** and still needs capital.",
+      "prov": [
+       "F7"
+      ]
+     }
+    ],
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "lead": "Neither model clears today",
+    "bullets": [
+     {
+      "text": "Owned has a cost floor but **no basket size or gross margin** in the facts.",
+      "prov": [
+       "F4",
+       "F5"
+      ]
+     },
+     {
+      "text": "Partnership has **no commission rate**, so it cannot be tested against the owned floor.",
+      "prov": [
+       "F6",
+       "F8"
+      ]
+     }
+    ],
+    "prov": [
+     "F4",
+     "F5",
+     "F6",
+     "F8"
+    ]
+   },
+   {
+    "lead": "Regulation adds cost on top of the owned cost floor",
+    "bullets": [
+     {
+      "text": "Stricter dark-store rules, grocer licensing and gig-worker benefits can **raise costs and cut service**.",
+      "prov": [
+       "F11"
+      ]
+     }
+    ],
+    "prov": [
+     "F11"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve a four-to-six week unit-economics study, reporting back before any launch commitment.",
+  "metrics": [
+   {
+    "value": "76 sec",
+    "label": "Picking labour per order",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "value": "$0.50",
+    "label": "Picking cost per retail unit",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "value": "$1.30-$2.40",
+    "label": "Driver-side cost per package",
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "mwpvl.com, Online Grocery Order Fulfillment Cost Comparison; warehousingcosts.com, Last-Mile Delivery Costs (2026); researchandmarkets.com, Europe Quick Commerce Market Size & Forecast; pymnts.com, Exits, Partnerships Signal Ongoing Shakeup In Competitive EU Q-Commerce Market",
+   "prov": [
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11"
+   ]
+  },
+  "footnotes": [
+   "The facts do not state basket size, units per order or gross margin per order, so no model can yet be tested against the cost floor."
+  ],
+  "notes": "This page is the answer. Owned quick commerce carries a cost floor in picking and delivery alone, and the facts do not yet show whether any model clears it. Partnership is the prevalent European model, but no commission rate is in hand, so it cannot be compared to the owned floor. Regulation makes the urban site the binding constraint and adds cost on top. Even Flink, EBITDA profitable in 2024, is exploring a sale. The ask is a four-to-six week unit-economics study, reporting back before any launch commitment.",
+  "section": "The point in one line",
+  "section_icon": "scale",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: Picking takes 76 seconds of labour per order at $0.50 per retail unit \u2014 the $0.50 is per retail unit while the 76 seconds is per order, so the two figures do not sit on the same base and I cannot tell what the picking co; Driver-side cost alone is $1.30-$2.40 per package before vehicle, fuel and overhead \u2014 'per package' is not the same base as 'per order' used elsewhere, so I cannot tell whether this is the same unit as the order cost.; Flink reached EBITDA profitability in 2024 and still needs capital \u2014 profitability and needing capital are not contradictory, so the 'capital intensity punishes even profitable players' point does not follow from this fa. What it tells them now: \"Owned quick commerce has a hard cost floor and planning constraints, partnership is the common European model but has no known commission rate, so neither route can be approved today and the recommend\". It was planned to say: \"Commission a 4-6 week unit-economics study: owned quick commerce costs at least $1.80 per order in picking and delivery alone, and the facts do not yet show whether any model clears that floor\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Picking cost per retail unit\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 10: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[REVIEW] Senior partner (blocking, storyline): The title 'We cannot approve owned quick commerce on today's facts' asserts the conclusion but the body never states the one hard figure that makes it: $1.80-$2.90 per order, or the missing basket, gross margin and commission rate. The reader is asked to take the summary on faith. The house lessons are explicit: the executive summary must carry the number. Fix: Retitle: 'Commission a 4-6 week study: owned quick commerce costs at least $1.80 per order before rent and overhead, and the facts give no basket, margin or commission to test it.' Cut the five panels to four: (1) the $1.80-$2.90 cost floor, (2) partnership prevalence with no commission rate, (3) planning law set the site and contract sets the payer, (4) the $1.80 floor cannot be tested today \u2014 so approve the study. Every panel gets its number on the page.",
+   "[REVIEW] Senior partner (major, content): The executive summary does not carry the ask's size, owner, date, or the $1.80 figure. Its title answers 'cannot approve owned' but the governing thought's one hard number ($1.80) and the study ask live only in the body. A reader could leave page 2 without the decision or the number. Fix: Retitle and add a single decision line: 'Commission a 4-6 week study (budget EUR [band], owner [role]) to test the $1.80 floor against basket and margin.' Put the number in the title.",
+   "[REVIEW] MD (major, storyline): The executive summary's title and body frame the decision as owned-versus-no, but the deck's actual recommendation (slide 9) is to fund a study that prices both routes, and the body concedes at point 05 that partnership also lacks a commission rate. The title understates the conclusion by excluding the partnership route from the one-sentence answer, weakening the deck's governing thought. Fix: Retitle slide 2 to cover both routes in one line: 'Neither route clears today: owned lacks basket and margin, partnership lacks a commission rate; fund the study that prices both.'"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "executive_summary"
+  },
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "archetype": "agenda",
+  "title": "Commission a four-to-six week unit-economics study before any launch decision: owned quick commerce costs at least $1.80 per order in picking and deli",
+  "section": "",
+  "sections": [
+   {
+    "no": "3",
+    "title": "The regulatory constraint",
+    "detail": "City planning law decides where the dark store can be, not whether the model works",
+    "page": 6,
+    "icon": "building"
+   },
+   {
+    "no": "4",
+    "title": "The cost of waiting",
+    "detail": "A partner already reaches our urban customer, so the cost of waiting is real but unquantified",
+    "page": 7,
+    "icon": "users"
+   },
+   {
+    "no": "5",
+    "title": "What the facts support",
+    "detail": "Neither owned nor partnership can be approved on today's facts",
+    "page": 8,
+    "icon": "clipboard"
+   }
+  ],
+  "notes": "The point of this slide: commission a four-to-six week unit-economics study before any launch decision: owned quick commerce costs at least $1.80 per order in picking and deli.",
+  "_qa": [
+   "[P13] Not finished: slide 3 needs a source for $1.80",
+   "[look] clipped: title text 'owned quick commerce costs at least $1.80 per order in picking and deli' -> Shorten the title so it fits within the slide width without cutting off the final word.",
+   "[REVIEW] Senior partner (blocking, storyline): Topic labels, not claims. This is exactly the failure pattern the house lessons name: replace bare agenda section labels with the one-line claim each page proves. As written, page 3 is decoration; a reader learns nothing about the argument. Fix: Rewrite each line as the claim of the page it points to. Example: '04 \u2014 Picking and delivery alone cost $1.80-$2.90 an order, before rent and overhead.' '05 \u2014 Partnership is prevalent in Europe; no commission rate is on file.' '06 \u2014 Planning law sets the site; the contract sets who pays relocation.' '07 \u2014 A partner-backed rival already serves the urban customer today.' '08 \u2014 Neither route clears the facts today: owned lacks basket and margin, partnership lacks a commission rate.' '09 \u2014 Approve a 4-6 week study that tests the $1.80 floor against basket and margin.'",
+   "[REVIEW] MD (blocking, storyline): The agenda page headlines the recommendation and the $1.80 figure instead of carrying the one-line claim each of its six sections proves. The body under it is six bare section labels ('The cost floor', 'The partnership route', 'The regulatory constraint', 'The cost of waiting', 'What the facts support', 'What it means for the reader'). A board reading this page learns the recommendation but not what the deck will prove; the labels describe topics, not conclusions, and the page adds no synthesis the cover did not already give. Fix: Retitle slide 3 to carry only the so-what of the deck ('A $1.80-$2.90 cost floor we cannot yet clear or reject: fund the study that prices basket and commission') and replace each of the six labels with the one-line claim the section proves, keeping the existing page numbers and section order: e.g. 'The cost floor: picking and delivery alone are $1.80-$2.90 an order, basket and margin unknown' (slide 4), 'The partnership route: prevalence is established, the commission rate is not' (slide 5), 'The regulatory constraint: planning law decides the site, the contract decides who pays' (slide 6), 'The cost of waiting: a partner already reaches our urban customer' (slide 7), 'What the facts support: neither route is approvable today' (slide 8), 'What it means for the reader: approve the study, not a launch' (slide 9)."
+  ]
+ },
+ {
+  "id": "s2_cost_floor",
+  "node": "2",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Picking and delivery alone cost $1.80-$2.90 an order, so the study must test basket and margin",
+  "title_prov": [
+   "F4",
+   "F5",
+   "S4C1",
+   "S4C2"
+  ],
+  "calcs": [
+   {
+    "id": "S4C1",
+    "value": "$1.80",
+    "formula": "0.5 + 1.3",
+    "from": [
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "id": "S4C2",
+    "value": "$2.90",
+    "formula": "0.5 + 2.4",
+    "from": [
+     "F4",
+     "F5"
+    ]
+   }
+  ],
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Total cost per order, picking plus driver-side, low and high case",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "Low case",
+      "High case"
+     ],
+     "series": [
+      {
+       "name": "Cost per order",
+       "values": [
+        1.8,
+        2.9
+       ]
+      }
+     ],
+     "unit": "$",
+     "decimals": 2,
+     "highlight_categories": [
+      "Low case"
+     ],
+     "delta": {
+      "from": "Low case",
+      "to": "High case",
+      "label": "$1.10 range"
+     },
+     "descriptors": [
+      "$0.50 picking plus $1.30 driver-side, before rent, shrink, technology and overhead",
+      "$0.50 picking plus $2.40 driver-side, before rent, shrink, technology and overhead"
+     ],
+     "prov": [
+      "F4",
+      "F5",
+      "S4C1",
+      "S4C2"
+     ]
+    }
+   },
+   {
+    "type": "label_rows",
+    "rows": [
+     {
+      "label": "The build",
+      "text": "Picking labour is **$0.50** an order; driver-side cost is **$1.30-$2.40**, so the total is **$1.80-$2.90** before rent, shrink, technology and overhead.",
+      "prov": [
+       "F4",
+       "F5",
+       "S4C1",
+       "S4C2"
+      ]
+     },
+     {
+      "label": "What is missing",
+      "text": "No **basket size, units per order or gross margin**, so the board cannot yet say whether this range is fatal or manageable.",
+      "prov": [
+       "F4",
+       "F5"
+      ]
+     },
+     {
+      "label": "How to read it",
+      "text": "Both inputs are **vendor and trade sources**, so the study must test the range rather than bank it as a proven cost.",
+      "prov": [
+       "F4",
+       "F5"
+      ]
+     }
+    ],
+    "prov": [
+     "F4",
+     "F5"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "At the bottom of the range, picking plus delivery is $1.80 before rent and overhead; basket and margin are unknown, so this is a range to test, not a verdict",
+   "prov": [
+    "F4",
+    "F5",
+    "S4C1",
+    "S4C2"
+   ]
+  },
+  "source": {
+   "text": "mwpvl.com, Online Grocery Order Fulfillment Cost Comparison; warehousingcosts.com, Last-Mile Delivery Costs (2026): Per-Package Rates, Surcharges & Regional Carrier Savings, 2026-08-10",
+   "prov": [
+    "F4",
+    "F5"
+   ]
+  },
+  "footnotes": [
+   "Picking labour is $0.50 per retail unit at 76 seconds of labour per order (scenario 4, manual batch picking). Driver-side cost of $1.30-$2.40 per package is labour divided across the number of stops, before vehicle, fuel, dispatch software and overhead.",
+   "Both sources are vendor and trade publications, not company disclosures; the $1.80-$2.90 range is an indicative external benchmark and a range to test, not a proven cost floor."
+  ],
+  "notes": "This page sets the cost range the rest of the deck tests. Picking labour is 76 seconds per order at $0.50 per retail unit; driver-side cost is $1.30 to $2.40 per package before vehicle, fuel, dispatch software and overhead. Adding the two gives a total of $1.80 to $2.90 per order. The important point is what is missing: the facts give no basket size, no units per order and no gross margin, so we cannot yet say whether this range is fatal or manageable. Both inputs come from vendor and trade sources, so treat the figure as a range to test in the study, not a proven floor.",
+  "section": "The cost floor",
+  "section_icon": "coins",
+  "_qa": [
+   "[P14] Slide 4: $0.50, $1.30, $2.40, $0.50, $1.30 in the text do not match the chart data. Quote the chart's values, rounded as shown; a figure the chart does not plot moves to a footnote or to a slide without a chart, or is dropped.",
+   "[read] a client reading this slide cold would not follow it: Picking labour is $0.50 an order; driver-side cost is $1.30-$2.40, so the total is $1.80-$2.90 \u2014 the $0.50 is described elsewhere as per retail unit, so adding it as a per-order figure may mix two bases.; No basket size, units per order or gross margin \u2014 stated as missing, but the slide does not say why these gaps matter to the decision to approve or reject.; $1.10 range \u2014 a figure with no label of what it measures or why it matters.. What it tells them now: \"Picking labour plus driver-side cost gives an indicative $1.80-$2.90 per order before rent, shrink, technology and overhead, and the range must be tested rather than banked.\". It was planned to say: \"Owned quick commerce costs at least $1.80 per order in picking and delivery alone, an indicative external benchmark\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: right-hand panel with 'The build', 'What is missing', 'How to read it' boxes -> Reduce the amount of text in each box or increase the panel width to give the text more breathing room.",
+   "[REVIEW] MD (blocking, storyline): The single hard figure the entire deck rests on is a derived floor whose lower bound rides on a vendor-sourced driver cost ($1.30-$2.40 per package) multiplied by an undisclosed number of stops per package. The footnote concedes the source is not a company disclosure. The board cannot verify a number that is, on the deck's own admission, not from a primary reference. Fix: On slide 4, state the multiplier that converts the $1.30-$2.40 per-package driver cost to a per-order cost (the number of orders per stop used in the build), and replace the vendor source for the low case with a primary disclosure (a listed operator's filing or an audited unit-economics disclosure) where one exists. If none exists, label the $1.80 lower bound 'vendor-benchmarked, unverified' on the slide itself and carry that label onto slides 3, 4, 8 and 9 wherever the $1.80 appears.",
+   "[REVIEW] Senior partner (major, content): The chart shows two solid bars of different heights but the underlying inputs ($0.50 picking, $1.30-$2.40 driver-side) are not plotted; the reader cannot see that 1.80 and 2.90 are additions of the same picking figure to the low and high driver figures. The house lessons call for one labelled build on the page, not a chart plus a footnote. The lane chart also has the top bar (2.90) sitting above the label box 1.30-$2.40 driver-side \u2014 the visual suggests a build that is not shown. Fix: Replace the two-bar chart with a single stacked-bar build: one bar for the low case (picking $0.50 stacked on driver $1.30 = $1.80) and one for the high case (picking $0.50 stacked on driver $2.40 = $2.90). Label the stacked segments in the bars. Then the chart itself proves the $1.80-$2.90 headline.",
+   "[REVIEW] MD (major, storyline): The range as framed assumes unit picking ($0.50) and driver cost ($1.30-$2.40) are additive on a single order. If picking labour is per retail unit, the total scales with units per order and the arithmetic only holds for a one-unit basket. The page does not state units per order, so the top of the range ($2.90) is asserted, not derived. Fix: On slide 4, state the units-per-order assumption behind the range, or restate the range as 'per order, before any multi-unit basket scaling' so the $1.80-$2.90 is presented as a single-unit-order floor rather than a total."
+  ],
+  "_viz": {
+   "intent": "structure",
+   "intent_from": "storyline",
+   "form": "issue_tree",
+   "pattern": "diagram:tree",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "driver tree",
+   "confidence": 0.7,
+   "why": [
+    "structure fits driver tree (0.80)"
+   ],
+   "alternatives": [
+    {
+     "form": "layout:hub_spoke",
+     "kind": null,
+     "annotations": [],
+     "label": "Hub and spokes",
+     "visual": "layout:hub_spoke",
+     "pattern": "layout:hub_spoke",
+     "arch": "layout",
+     "why": "structure fits built-in layout (hub spoke) (0.50)"
+    },
+    {
+     "form": "layout:matrix_framework",
+     "kind": null,
+     "annotations": [],
+     "label": "Framework grid",
+     "visual": "layout:matrix_framework",
+     "pattern": "layout:matrix_framework",
+     "arch": "layout",
+     "why": "structure fits built-in layout (matrix framework) (0.50)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:chart+label_rows"
+  },
+  "alternatives": [
+   {
+    "label": "Hub and spokes",
+    "visual": "layout:hub_spoke"
+   },
+   {
+    "label": "Framework grid",
+    "visual": "layout:matrix_framework"
+   }
+  ]
+ },
+ {
+  "id": "s3_partnership_prevalence",
+  "node": "3",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Partnership is the prevalent model, but no commission rate is in the facts",
+  "title_prov": [
+   "F8",
+   "F6",
+   "F12"
+  ],
+  "parts": [
+   {
+    "type": "table",
+    "heading": "European q-commerce players and their grocer partners",
+    "table": {
+     "columns": [
+      "Player",
+      "Grocer partner",
+      "Market",
+      "What the deal buys"
+     ],
+     "rows": [
+      [
+       "Gorillas",
+       "Jumbo",
+       "Netherlands",
+       "Trade relationships and bulk purchasing power"
+      ],
+      [
+       "Gorillas",
+       "Tesco",
+       "UK",
+       "Trade relationships and bulk purchasing power"
+      ],
+      [
+       "Wolt (DoorDash)",
+       "Supermarket partners",
+       "Nordics",
+       "Storefront and delivery reach"
+      ],
+      [
+       "Everli",
+       "Supermarket partners",
+       "Italy, Poland, France",
+       "Storefront and delivery reach"
+      ],
+      [
+       "Flink",
+       "None named",
+       "Germany, about 90 cities",
+       "Owned model, EBITDA-profitable in 2024"
+      ]
+     ],
+     "highlight_rows": [
+      0,
+      1
+     ],
+     "size": 12
+    },
+    "takeaway": {
+     "text": "**Five named players, four with a grocer partner**: the partnerships are real, the commission rate is not in the facts."
+    }
+   },
+   {
+    "type": "label_rows",
+    "heading": "What the deals give, and what they do not",
+    "rows": [
+     {
+      "label": "Prevalence is established",
+      "text": "Most, if not all, of the biggest European players have relationships with major grocers.",
+      "prov": [
+       "F8"
+      ]
+     },
+     {
+      "label": "The prize is purchasing power",
+      "text": "Disruptors gain their grocery peers' decades-old trade relationships and significant bulk-purchasing power.",
+      "prov": [
+       "F13"
+      ]
+     },
+     {
+      "label": "No commission rate",
+      "text": "The facts give no commission rate or contribution margin per order, so partnership cannot be priced against the owned model's cost floor.",
+      "prov": [
+       "F8",
+       "F6"
+      ]
+     },
+     {
+      "label": "Flink is the warning",
+      "text": "Flink is active in about 90 cities and EBITDA-profitable in 2024 yet exploring funding or a sale.",
+      "prov": [
+       "F7"
+      ]
+     }
+    ],
+    "dashed": true
+   },
+   {
+    "type": "callout",
+    "text": "Partnership is an option to price, not a proven answer: the study must bring back the commission rate and a contribution margin per order."
+   }
+  ],
+  "source": {
+   "text": "Exits, Partnerships Signal Ongoing Shakeup In Competitive EU Q-Commerce Market, pymnts.com, 21 October 2022; Europe Quick Commerce Market Size & Forecast, researchandmarkets.com",
+   "prov": [
+    "F6",
+    "F7",
+    "F8",
+    "F12",
+    "F13"
+   ]
+  },
+  "footnotes": [
+   "Prevalence rests on trade press (pymnts.com) and a market report (researchandmarkets.com); the study must source the underlying contracts."
+  ],
+  "notes": "The point of this page is that prevalence is not proof. The table names the players and their partners: Gorillas with Jumbo in the Netherlands and Tesco in the UK, Wolt and Everli through supermarket partnerships, and Flink running its own model. What the deals buy is real, the disruptors get their grocery peers' trade relationships and bulk-purchasing power. But the facts stop there: there is no commission rate and no contribution margin per order, so partnership cannot be put next to the owned floor. Flink is the warning on the other side, EBITDA-profitable in 2024 yet exploring funding or a sale. The study must bring back commission rates and a contribution margin per order before the board can choose between the two routes.",
+  "section": "The partnership route",
+  "section_icon": "handshake",
+  "_qa": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: Flink is active in about 90 cities and EBITDA-profitable in 2024 yet exploring funding or a sale \u2014 being profitable and exploring a sale does not by itself show that capital intensity punishes profitable players; the lin; The facts give no commission rate or contribution margin per order \u2014 stated as a gap, but the slide does not say why the absence of a commission rate blocks the decision rather than just being an open item.; Prevalence is established \u2014 'most, if not all' is not a count, so I cannot tell how many of the biggest players actually partner.. What it tells them now: \"Most big European quick-commerce players partner with major grocers, but the facts contain no commission rate, and Flink shows even an EBITDA-profitable owned player still needs capital, so partnershi\". It was planned to say: \"Partnership is the prevalent European model, but no commission rate is in the facts, so partnership cannot yet be compared to the $1.80 owned floor\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 5 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[synthesis] the headline only describes the data (\"Partnership is the prevalent model, but no commission rate is in the facts\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[look] crowded: the table 'European q-commerce players and their grocer partners' and the right panel 'What the deals give, and what they do not' -> widen the gap between the table and the right-hand panel and reduce the number of rows shown",
+   "[REVIEW] Senior partner (blocking, content): The exhibit is nonsense: three identical big numbers '1 players' over three labels. It measures nothing \u2014 'players with a grocer partnership' is 1 by construction and adds no information. A committee will read this as incompetence and stop trusting the rest of the deck. Fix: Kill the three-box figure. Replace with either (a) a counted list of named European players and whether each has a grocer relationship, with source and date, or (b) if the count cannot be sourced, drop the exhibit and make slide 5 a text-plus-panel page whose title claims only what is true: 'Partnership is prevalent; the commission rate that decides it is not in these facts.'",
+   "[REVIEW] Senior partner (major, content): This is the strongest evidence on the page that platform economics are fragile, but it is buried in a side panel and not tied to the so-what: it is an argument against relying on a partner's economics, not just an interesting fact. Fix: Elevate Flink to the left half of the page as a short two-line case: 'Flink: EBITDA-profitable 2024, ~90 cities, still seeking funding or sale \u2014 capital intensity outlasts profitability.' Then state the implication: 'This raises the partner-credit risk the study must also test.' If the exhibition is a text page, use the framing the user's own reference decks use (a small case panel with a labelled claim).",
+   "[REVIEW] MD (major, content): The prevalence claim ('most, if not all, of the biggest European players have grocer relationships') is supported by a count of three names (biggest European players, Wolt, Everli), each shown as '1 players'. A board reading a prevalence claim will ask how many of the named biggest players have partnerships, and the deck does not give the count or the named set. The exhibit does not carry the evidence the title claims. Fix: On slide 5, replace the three single-'1 players' boxes with a named list of the biggest European players (with the count that actually partner) and source the count to a dated primary reference or label it 'trade-press count, unverified', as the footnote already concedes."
+  ],
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:table+label_rows+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Two columns of words",
+    "visual": "twocol"
+   }
+  ]
+ },
+ {
+  "id": "s4",
+  "node": "4",
+  "archetype": "grid",
+  "layout": "thirds",
+  "title": "Planning law decides where the dark store sits, and the contract decides who pays",
+  "title_prov": [
+   "F9",
+   "F10",
+   "F11"
+  ],
+  "parts": [
+   {
+    "type": "process",
+    "heading": "Three regulatory steps, in order",
+    "steps": [
+     {
+      "title": "Paris: dark stores become warehouses",
+      "text": "France's Conseil d'Etat ruled in 2023 that dark stores are warehouses, so city planning law controls location and permitting.",
+      "icon": "building",
+      "prov": [
+       "F10"
+      ]
+     },
+     {
+      "title": "Amsterdam and Barcelona: residential ban",
+      "text": "Both cities restrict or ban dark stores in residential areas, forcing relocation to industrial zones or conversion to stores.",
+      "icon": "truck",
+      "prov": [
+       "F9"
+      ]
+     },
+     {
+      "title": "Outlook: tighter rules raise cost",
+      "text": "Stricter rules on dark stores, grocer licensing and gig-worker benefits can raise costs and degrade service.",
+      "icon": "scale",
+      "prov": [
+       "F11"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "label_rows",
+    "heading": "Who carries the permitting and relocation cost",
+    "dashed": true,
+    "rows": [
+     {
+      "label": "Owned dark store",
+      "text": "The grocer holds the lease and pays the conversion capex if the site is refused.",
+      "prov": [
+       "F9",
+       "F10"
+      ]
+     },
+     {
+      "label": "Partner-operated site",
+      "text": "The partner faces the same planning law; the facts do not show it bears the cost more cheaply.",
+      "prov": [
+       "F9",
+       "F10"
+      ]
+     },
+     {
+      "label": "Brand licence to a partner",
+      "text": "The contract may leave the grocer holding part of the permitting and relocation exposure.",
+      "prov": [
+       "F10",
+       "F11"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "text": "The facts price neither the relocation nor who pays it, so map city-level permitting and assign that cost under each contract before you commit.",
+    "prov": [
+     "F9",
+     "F10",
+     "F11"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Europe Quick Commerce Market Size & Forecast by Value and Volume Across 100+ KPIs by Product, researchandmarkets.com; Europe Quick E-Commerce (Quick Commerce) Market Size, 2033, coherentmarketinsights.com, 27 April 2026",
+   "prov": [
+    "F9",
+    "F10",
+    "F11"
+   ]
+  },
+  "footnotes": [
+   "The facts give no relocation or conversion cost per dark store, so the regulatory cost cannot be sized on this page."
+  ],
+  "notes": "Regulation decides where the dark store can sit, not whether the economics work. Paris reclassified dark stores as warehouses in 2023, so the city now controls location and permitting. Amsterdam and Barcelona have restricted or banned them in residential areas, forcing relocation to industrial zones or conversion to conventional stores. The outlook is tighter rules on dark stores, grocer licensing and gig-worker benefits. Both owned and partnered models face the same planning law, and if we own the site or license our brand we may keep the exposure. The study must map city-level permitting and assign the cost to whichever party bears it.",
+  "section": "The regulatory constraint",
+  "section_icon": "building",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: The grocer holds the lease and pays the conversion capex if the site \u2014 the sentence does not parse; 'if the site' is incomplete and I cannot tell what condition triggers the grocer paying.; The contract may leave the grocer holding part of the permitting and relocation exposure \u2014 'may' with no figure or named contract term, so I cannot tell how much exposure or on what basis.; The facts price neither the relocation nor who pays it \u2014 stated as a gap, but the slide does not say why this blocks the decision rather than being a study item.. What it tells them now: \"Planning law determines where dark stores can sit and the contract determines who bears permitting and relocation cost, but the facts price neither the relocation nor who pays it.\". It was planned to say: \"City planning law decides where the dark store can be, not whether the model works, and the cost impact is not quantified in the facts\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The facts price neither the relocation nor who pays it, so map city-level permit\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[date] \"April 2026\" is in the past (today is December 2026): every date in the plan comes after today",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Partnership is the prevalent model, but no commission rate is in the facts' / 'A partner already reaches our urban customer, so if we do nothing, a rival gains the mission') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures.",
+   "[look] crowded: the right panel 'Who carries the permitting and relocation cost' -> increase the vertical spacing between the three cost rows",
+   "[REVIEW] Senior partner (major, content): Title asserts the very thing the footnote and bottom banner disclaim: the contract does not decide who pays, per the deck's own evidence. The house lessons call this out: do not headline a claim the page's own footnote disclaims. As written, the title is a claim the page does not support. Fix: Retitle to what the page proves: 'Planning law forces relocation in Paris, Amsterdam and Barcelona; the facts price neither the relocation cost nor who pays it.' The page's one message becomes: the regulatory cost is real and uncosted \u2014 put it in the study's scope.",
+   "[REVIEW] MD (major, content): The regulatory page identifies the constraint correctly but does not carry a single regulatory cost figure (lease uplift, conversion capex, added labour) even as an order of magnitude. A board asked to approve a study that will 'map city permitting' cannot see the size of the exposure the study is meant to size. Fix: On slide 6, state an order-of-magnitude regulatory cost already available in the material (or add a research request for it) and show it alongside the $1.80-$2.90 floor so the regulatory step is sized against the operating cost, not left as an unquantified risk."
+  ],
+  "_viz": {
+   "intent": "process",
+   "intent_from": "storyline",
+   "form": "process",
+   "pattern": "process:steps",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "process steps",
+   "confidence": 0.7,
+   "why": [
+    "process fits process steps (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "roadmap",
+     "kind": null,
+     "annotations": [],
+     "label": "Roadmap",
+     "visual": "roadmap",
+     "pattern": "timeline:roadmap",
+     "arch": "grid",
+     "why": "process fits roadmap (0.35) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:process_flow",
+     "kind": null,
+     "annotations": [],
+     "label": "Process flow",
+     "visual": "layout:process_flow",
+     "pattern": "layout:process_flow",
+     "arch": "layout",
+     "why": "process fits built-in layout (process flow) (0.70)"
+    }
+   ],
+   "pattern_drawn": "grid:thirds:process+label_rows+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Roadmap",
+    "visual": "roadmap"
+   },
+   {
+    "label": "Process flow",
+    "visual": "layout:process_flow"
+   }
+  ]
+ },
+ {
+  "id": "s5",
+  "node": "5",
+  "archetype": "table_focus",
+  "title": "A partner already reaches our urban customer, so if we do nothing, a rival gains the mission",
+  "title_prov": [
+   "F6",
+   "F8"
+  ],
+  "subtitle": "European quick-commerce entry routes and what the facts establish, 2022 to 2026",
+  "table": {
+   "columns": [
+    "Entry route",
+    "Who reaches the urban customer today",
+    "What the facts establish",
+    "What the facts do not give"
+   ],
+   "rows": [
+    [
+     "Partner app and rider fleet",
+     "Wolt (Nordics, DoorDash-owned) and Everli (Italy, Poland, France) deliver through supermarket partnerships",
+     "Most, if not all, of the biggest European quick-commerce players have relationships with major grocers",
+     "Commission rate"
+    ],
+    [
+     "Owned dark store and riders",
+     "The grocer's own app and rider fleet",
+     "Operators manually batch pick 5 orders per trip to a pick cart in a dark store",
+     "Basket size and gross margin per order"
+    ],
+    [
+     "Do nothing",
+     "A partner-backed rival keeps serving the urban customer with 10 to 30 minute delivery",
+     "No fact measures how fast urban convenience and top-up missions erode",
+     ""
+    ]
+   ],
+   "highlight_rows": [
+    2
+   ],
+   "size": 12
+  },
+  "takeaway": {
+   "text": "Doing nothing is not neutral: a partner-backed rival already serves the urban customer, and we do not yet know the basket and margin per order or the partner commission rate that would let us choose between the two entry routes."
+  },
+  "bullets": [
+   {
+    "text": "Wolt and Everli already deliver through supermarket partnerships in our markets, so a rival reaches our urban customer without building a dark-store estate.",
+    "prov": [
+     "F6",
+     "F8"
+    ]
+   },
+   {
+    "text": "A partner's picking cost stack differs from ours: operators batch pick 5 orders per trip to a pick cart, and we must compare the partner's picking cost against our own.",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "We must size urban customer overlap and the share of top-up missions at risk, and name the segments that defect first.",
+    "prov": [
+     "F6",
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Europe Quick Commerce Market Size & Forecast, researchandmarkets.com; Exits, Partnerships Signal Ongoing Shakeup In Competitive EU Q-Commerce Market, pymnts.com, 21 October 2022; Online Grocery Order Fulfillment Cost Comparison, mwpvl.com",
+   "prov": [
+    "F3",
+    "F6",
+    "F8"
+   ]
+  },
+  "footnotes": [
+   "The speed of mission erosion, the defensive cost of not entering and the most at-risk customer segments are not in the facts; the study must supply them."
+  ],
+  "notes": "The point of this page is that the threat is real but we cannot yet put a number on it. Wolt and Everli already deliver through supermarket partnerships in our markets, so a rival reaches our urban customer through an app and rider fleet we do not own. The table sets out the three routes and, in the last column, the two unknowns that bind: basket and gross margin per order, and the partner commission rate. The highlighted row is doing nothing, because that is the option with no evidence behind it at all. Ask the board to note that the study must size the overlap and name the segments that defect first.",
+  "section": "The cost of waiting",
+  "section_icon": "users",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: Doing nothing is not neutral: a partner-backed rival already serves the urban customer, and we do not yet know the basket and margin per order or the partner commission rate that would let us choose between the two entry; No fact measures how fast urban convenience and top-up missions erode \u2014 'top-up missions' is not defined and the sentence does not say what is eroding or why it matters to the decision.; Operators manually batch pick 5 orders per trip to a pick cart in a dark store \u2014 a detail about picking method with no stated link to the entry-route decision.. What it tells them now: \"A partner-backed rival already serves the urban customer, so doing nothing is not neutral, and the facts do not give the basket, margin or commission rate needed to choose between owned and partnershi\". It was planned to say: \"A partner already reaches our urban customer, so the cost of waiting is real but unquantified in the facts\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] clipped: the title 'A partner already reaches our urban customer, so doing nothing hands a rival the top-up mission' -> shorten the title so it fits on one line without being cut at the left edge",
+   "[REVIEW] Senior partner (blocking, storyline): The title claims 'doing nothing hands a rival the top-up mission' but the exhibit's own third row says 'No fact measures how fast urban convenience and top-up missions erode.' You headline an erosion the page disclaims. That is the exact failure the MD flagged: do not claim what the footnote denies. Fix: Retitle to what the page proves: 'A partner-backed rival already serves our urban customer; the facts do not measure how fast we lose the top-up mission.' Keep the strategic point in the panel, not the title.",
+   "[REVIEW] Senior partner (major, content): The comparison is not like-for-like. The 'Who reaches the urban customer today' rows compare an entry route (partner app) against our capability (our app and rider fleet), and there is no figure in the table \u2014 no cost, no reach, no basket. It is a topic-and-columns page where the reference decks show framed panels with an argument in each. Fix: Add the one number the page has (the $1.80 owned floor) as the comparator row, or convert the table to a framed panel pairing the partner route and the owned route on the same basis, each with the fact that establishes it and the gap that blocks the decision.",
+   "[REVIEW] MD (major, storyline): Decision-critical facts are sourced to aggregators and undated vendor posts: \"researchandmarkets.com\", \"pymnts.com, 21 October 2022\", \"mwpvl.com\", \"warehousingcosts.com\", \"Last-Mile Delivery Costs, 2026-08-10\". The $1.30-$2.40 driver range and the $0.50 picking figure carry the entire recommendation and rest on these. The brief's own rule is to source to primary disclosure or label unverified; none of these is a primary filing or company release. Fix: Replace each with a dated primary source \u2014 the grocer's own pick-rate data, a platform's published rider-cost disclosure, or a filed operator report \u2014 or explicitly label the figure \"vendor estimate, not verified, treat as directional\" on the page. State on slides 7 and 8 which single source underlies the $1.30-$2.40 range and its date.",
+   "[REVIEW] MD (major, storyline): The title asserts \"A partner already reaches our urban customer, so doing nothing hands a rival the top-up mission\" but the page's own table says \"No fact measures how fast urban convenience and top-up missions erode\" and the substantive line concedes \"the facts do not yet size the basket and margin per order or the partner commission rate.\" The headline claims a strategic loss the exhibit itself says is unmeasured \u2014 a headline its own evidence disclaims. Fix: Retitle to what the page proves, e.g. \"A partner-backed rival already serves our urban customer; the facts do not size how fast that erodes,\" and move the \"hands a rival the top-up mission\" claim to the study's scope, not the headline.",
+   "[REVIEW] MD (major, layout): The text panel repeats the table: panel says \"a partner-backed rival already serves the urban customer, and the facts do not yet size the basket and margin per order or the partner commission rate\" and its bullet repeats \"Wolt and Everli already deliver through supermarket partnerships in our markets\" \u2014 all three points are already in the table above it. The space adds no so-what. Fix: Replace the panel with the one thing the table does not say: what the gap means for the decision \u2014 e.g. \"We cannot choose between the routes until the study supplies the two missing numbers; the study is the decision,\" with the single follow-on action and owner."
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": "table_panel",
+   "pattern": "table:panel",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "table with one row in focus",
+   "confidence": 0.7,
+   "why": [
+    "risk fits table with one row in focus (0.30)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "risk fits rows of issues with evidence (0.30)"
+    }
+   ],
+   "pattern_drawn": "table:panel"
+  },
+  "alternatives": [
+   {
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows"
+   }
+  ]
+ },
+ {
+  "id": "s6",
+  "node": "6",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Neither route can be approved today: owned lacks basket and margin, partnership lacks a commission rate",
+  "title_prov": [
+   "F4",
+   "F5",
+   "F6",
+   "F8"
+  ],
+  "parts": [
+   {
+    "type": "table",
+    "heading": "What each route has, and what it is missing",
+    "table": {
+     "columns": [
+      "Route",
+      "Evidence in hand",
+      "Missing before approval",
+      "Decision rule"
+     ],
+     "rows": [
+      [
+       "Launch owned dark stores",
+       "Cost floor of at least $1.80 per order: $0.50 picking labour plus the bottom of the $1.30-$2.40 driver range",
+       "Basket size and gross margin per order, so the margin test cannot be run",
+       "Approve only if contribution margin is at least $0 at the basket the study measures"
+      ],
+      [
+       "Launch through a platform partnership",
+       "Most big European players work with major grocers, so the model is proven to exist",
+       "Commission rate and contribution margin per order",
+       "Approve only if the commission leaves contribution margin at or above the threshold the study sets"
+      ],
+      [
+       "Commission the four-to-six week study first",
+       "The study measures basket size, units per order and gross margin against the $1.80 floor, and tests the commission rate",
+       "Nothing: the study produces the basket, margin and commission numbers both routes are missing",
+       "Fund the study now; decide the route on its numbers"
+      ]
+     ],
+     "highlight_rows": [
+      2
+     ],
+     "size": 12,
+     "prov": [
+      "F4",
+      "F5"
+     ]
+    }
+   },
+   {
+    "type": "callout",
+    "heading": "So what",
+    "text": "The study is the only route we can approve today: it buys the two numbers, basket and commission, that decide between owning and partnering, and it commits no capital to either."
+   },
+   {
+    "type": "label_rows",
+    "heading": "Why the two gaps matter",
+    "rows": [
+     {
+      "label": "Owned route carries a hard cost floor",
+      "text": "At least $1.80 per order before vehicle, fuel, dispatch software and overhead, so the basket must clear that floor before any margin exists",
+      "prov": [
+       "F4",
+       "F5"
+      ]
+     },
+     {
+      "label": "Partnership is the proven European model",
+      "text": "Most of the biggest European players work with major grocers, and the disruptors gain bulk-purchasing power and trade relationships",
+      "prov": [
+       "F8",
+       "F13"
+      ]
+     },
+     {
+      "label": "The study is the only route approvable today",
+      "text": "The study produces the basket, margin and commission numbers both routes are missing, and commits no capital to either",
+      "prov": [
+       "F4",
+       "F5",
+       "F6"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Online Grocery Order Fulfillment Cost Comparison, mwpvl.com; Last-Mile Delivery Costs, warehousingcosts.com; Europe Quick Commerce Market Size & Forecast, researchandmarkets.com; Exits, Partnerships Signal Ongoing Shakeup In Competitive EU Q-Commerce Market, pymnts.com",
+   "prov": [
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11"
+   ]
+  },
+  "footnotes": [
+   "The $1.80 floor is the arithmetic of the two sourced cost lines: $0.50 picking labour plus the bottom of the $1.30-$2.40 driver range."
+  ],
+  "notes": "This page is the verdict on the evidence, not on the models. Owned entry has a hard cost floor of at least $1.80 per order, built from $0.50 of picking labour and the bottom of the $1.30-$2.40 driver range, but the facts give no basket size or gross margin, so the margin test cannot be run. Partnership is the prevalent European model, yet no commission rate or contribution margin appears in the facts. The study closes both gaps without committing capital, so it is the only route the board can approve today.",
+  "section": "What the facts support",
+  "section_icon": "clipboard",
+  "_qa": [
+   "[P13] slide.parts[2].rows[0]: $1.80 not found in cited facts F4, F5; use the fact's value or a [GAP] marker",
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: Launch owned dark stores | Cost floor of at least $1.80 per order: $0.50 picking labour plus the bottom of the $1.30-$2.40 driver range \u2014 the $0.50 is elsewhere described as per retail unit, so the floor may mix two base; Approve only if contribution margin is at least $0 at the basket the study measures \u2014 a zero contribution margin threshold is stated without saying why zero is the right bar rather than a positive return.; Most big European players work with major grocers, so the model is proven to exist \u2014 existence of the model does not show it is profitable or approvable, so the 'so' overreaches.. What it tells them now: \"Neither the owned route (missing basket and margin) nor the partnership route (missing commission rate) can be approved today, so the four-to-six week study is the only approvable step.\". It was planned to say: \"Neither owned nor partnership can be approved on today's facts: owned has a $1.80 per order floor with no basket or margin, partnership has no commission rate\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: the table 'What each route has, and what it is missing' -> reduce the amount of text in the 'Evidence in hand' column or widen that column",
+   "[REVIEW] MD (blocking, data): \"Approve only if contribution margin is at least $0 at the basket the study measures\" \u2014 this is not a gate. A threshold of zero cannot fail in any meaningful way and it is not a contribution-margin hurdle the board would underwrite; a real gate is a level per order (or a margin per order) above the current run-rate with its basis stated, a named owner and a date. Fix: Set the gate at a numeric level derived from a stated basis, e.g. contribution margin per order >= $X.XX at a basket of YY units, owner [role], at end of week 6, where X and Y come from the study's own basket and gross-margin outputs; if no sourced level exists, title the row \"gate to be set by the study, owner CFO, week 6\" rather than presenting $0 as an approval rule.",
+   "[REVIEW] MD (blocking, data): The stated build does not produce $1.80. $0.50 + $1.30 = $1.80 only if $0.50 is the full per-order picking cost, but the fact sheet says picking is $0.50 per retail unit (slide 2: \"Picking takes 76 seconds of labour per order at $0.50 per retail unit\"), and slide 8's own footnote says \"$0.50 per retail unit in picking\". Without the units per order \u2014 which the deck says is unknown (slide 7, \"Basket size\") \u2014 the picking line cannot be summed to the order level. The deck is presenting a sum of a per-unit and a per-order figure as if it were one basis. Fix: Do not headline $1.80 as a derived floor until units per order is known. Restate the row as \"Picking $0.50 per retail unit (units/order unknown) plus driver-side $1.30-$2.40 per package; the all-in per-order floor is not computable until units per order is supplied by the study,\" and move the $1.80 out of the title and the decision rule, or show the arithmetic explicitly with the units-per-order assumption labelled as an estimate.",
+   "[REVIEW] Senior partner (major, content): The 'Decision rule' column in the top two rows is unfalsifiable boilerplate: owned 'Approve only if contribution margin is at least $0 at the basket the study measures'; partnership 'Approve only if the commission leaves contribution margin at or above the threshold the study sets.' The threshold is deferred to the study \u2014 a gate that cannot fail today is not a gate. And the 'So what' panel repeats the title nearly word for word ('The study is the only route that can be approved today'). Fix: State the pass/fail level now: e.g., 'Approve owned only if contribution margin per order > $0 at basket >= $X and gross margin >= Y%.' Replace the 'So what' text with the missing numbers the study must return (basket size, commission rate) and why each kills or clears the route.",
+   "[REVIEW] Senior partner (major, layout): Dead space. The 'So what' panel is a half-empty right column with two lines of text against a dense table, and the bottom third of the page is blank. The reference pages fill the frame with a structured panel or a second exhibit. Fix: Either widen the table to full width and drop the panel, or fill the panel with the two missing numbers (basket size, commission rate) as a short 'what the study must return' list. No half-empty boxes."
+  ],
+  "_viz": {
+   "intent": "options",
+   "intent_from": "storyline",
+   "form": "harvey",
+   "pattern": "grid:harvey",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "options against criteria",
+   "confidence": 0.7,
+   "why": [
+    "options fits options against criteria (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "options fits built-in layout (comparison) (0.60)"
+    },
+    {
+     "form": "layout:matrix_framework",
+     "kind": null,
+     "annotations": [],
+     "label": "Framework grid",
+     "visual": "layout:matrix_framework",
+     "pattern": "layout:matrix_framework",
+     "arch": "layout",
+     "why": "options fits built-in layout (matrix framework) (0.60)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:table+callout+label_rows"
+  },
+  "alternatives": [
+   {
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison"
+   },
+   {
+    "label": "Framework grid",
+    "visual": "layout:matrix_framework"
+   }
+  ]
+ },
+ {
+  "id": "s7",
+  "node": "7",
+  "archetype": "closing",
+  "title": "Approve a four-to-six week study that tests the $1.80 floor against basket and margin.",
+  "title_prov": [
+   "F4",
+   "F5"
+  ],
+  "steps": [
+   {
+    "action": "Test the floor.",
+    "detail": "Get basket size and units per order, then compare gross margin per order against the $1.80 picking and delivery floor. Owned works only if margin clears it.",
+    "milestones": [
+     "Gate: gross margin per order clears the floor."
+    ],
+    "timing": "Weeks 1-2",
+    "prov": [
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "action": "Price the partnership route.",
+    "detail": "Get commission rates and contribution-margin benchmarks from two platforms already working with European grocers, so we can compare both routes on one basis.",
+    "milestones": [
+     "Gate: contribution margin per order positive."
+    ],
+    "timing": "Weeks 1-2",
+    "prov": [
+     "F6",
+     "F8"
+    ]
+   },
+   {
+    "action": "Map city permitting.",
+    "detail": "Map dark-store permitting in Paris, Amsterdam and Barcelona and assign relocation, conversion and labour costs to the party that bears them.",
+    "milestones": [
+     "Gate: permitting position confirmed for all three cities."
+    ],
+    "timing": "Weeks 3-4",
+    "prov": [
+     "F9",
+     "F10",
+     "F11"
+    ]
+   },
+   {
+    "action": "Size the cost of waiting.",
+    "detail": "Quantify the defensive cost of not entering and name the segments most exposed to a partner-backed rival.",
+    "milestones": [
+     "Gate: defensive cost stated as a dollar figure."
+    ],
+    "timing": "Weeks 3-4"
+   },
+   {
+    "action": "Present the study to the board.",
+    "detail": "The board reviews the study at the end of the four to six weeks and decides whether to commit to a launch, and on which model.",
+    "milestones": [
+     "Gate: board decision on launch and model."
+    ],
+    "owner": "Board",
+    "timing": "Weeks 5-6"
+   }
+  ],
+  "source": {
+   "text": "mwpvl.com, Online Grocery Order Fulfillment Cost Comparison; warehousingcosts.com, Last-Mile Delivery Costs, 2026-08-10; researchandmarkets.com, Europe Quick Commerce Market Size & Forecast; pymnts.com, Exits, Partnerships Signal Ongoing Shakeup In Competitive EU Q-Commerce Market, 2022-10-21",
+   "prov": [
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11"
+   ]
+  },
+  "footnotes": [
+   "The $1.80 per order is an indicative external benchmark: $0.50 per retail unit in picking plus the bottom of the $1.30-$2.40 driver range, before vehicle, fuel, dispatch software and overhead.",
+   "The facts name no owner for the study; the board needs to appoint one."
+  ],
+  "notes": "The ask is a study, not a launch. The $1.80 per order is a floor built from picking and the bottom of the driver range, and it is the number the study has to test. Each step closes one gap: basket and margin, commission rates, city permitting, and the cost of waiting. The board reviews the study at the end of the four to six weeks and decides then whether to commit to a launch and on which model. No owner is named in the facts, so the board needs to appoint one.",
+  "section": "What it means for the reader",
+  "section_icon": "scale",
+  "_qa": [
+   "[P9] Slide 9: 5 icons; keep at most 4, only where they carry meaning.",
+   "[P13] title: $1.80 not found in cited facts F4, F5; use the fact's value or a [GAP] marker",
+   "[read] a client reading this slide cold would not follow it: The facts name no owner for the study; the board needs to appoint one \u2014 the slide flags that no owner is named, so I cannot tell who would run the study if approved.; Gate: defensive cost stated as a dollar figure \u2014 a gate with no threshold or basis, so I cannot tell what figure would pass.; The $1.80 per order is an indicative external benchmark: $0.50 per retail unit in picking plus the bottom of the $1.30-$2.40 driver range \u2014 the $0.50 is per retail unit while the floor is per order, so the two bases are . What it tells them now: \"The recommendation is to approve a four-to-six week study with five workstreams and gates: test the $1.80 floor against basket and margin, price the partnership route, map city permitting, size the co\". It was planned to say: \"Approve a four-to-six week study that tests the $1.80 floor against basket size, margin and commission\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Gate: gross margin per order clears the floor.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[look] crowded: the five columns 'Test the floor', 'Price the partnership route', 'Map city permitting requirements', 'Size the cost of waiting', 'Present the study to the board' -> Widen the columns or reduce the body text so the bullet lists do not run edge-to-edge against the next column.",
+   "[look] misaligned: the 'Weeks 1-2', 'Weeks 3-4', 'Board Weeks 5-6' footers under the columns -> Align all footer labels to the same baseline so 'Board' and 'Weeks 5-6' sit on one line like the other columns.",
+   "[REVIEW] Senior partner (blocking, content): The ask is unsized and unowned. The deck says 'Approve a four-to-six week study' but never states a budget or a spend ceiling, and the footnote concedes 'The facts name no owner for the study; the board needs to appoint one.' The board cannot approve spend it cannot size, and no gate on slides 9 or 2 has a named owner or a dated trigger beyond 'Weeks 1-2'. Fix: Put a budget band and an owner on slide 9 and the cover: 'Approve the study, budget EUR [band], owner [role], 4-6 weeks, board review at the week-6 meeting.' Give each gate a named owner and a month (e.g., 'Gate 1: gross margin per order >= $0, owner CFO, week 5').",
+   "[REVIEW] Senior partner (major, layout): The five-step chevron row is decorative and the steps are not sequenced to the answer. 'Test the floor' and 'Price the partnership route' both run Weeks 1-2; 'Map city permitting' and 'Size the cost of waiting' both Weeks 3-4. The arrows imply a flow the timeline contradicts, and there is no budget anywhere. Fix: Replace the chevrons with a simple numbered list or a Gantt bar showing the real sequence and owner per step, and add a 'Budget: EUR [band]' line above the timeline.",
+   "[REVIEW] MD (major, storyline): The closing recommendation names five actions but gives none of them a numeric threshold, a named owner or a date. The house rule requires every closing action to carry an owner and a dated gate with the threshold repeated on the page; this page gives steps with no one accountable and no level to clear. Fix: On slide 9, add a threshold, an owner role and a date to each of the five actions, in the form 'Gate: metric >= X% by [date], owner [role]', using only thresholds the deck already implies ($1.80-$2.90 floor; commission rate benchmark) and marking the study's basket and margin targets as to-be-sourced.",
+   "[REVIEW] MD (major, storyline): The gates carry no owner and no date on the page. Step 1 \"Gate: gross margin per order clears the floor\", step 2 \"Gate: contribution margin per order positive\", step 5 \"Gate: board decision on launch and model\" \u2014 none is a threshold that can fail (\"clears the floor\" and \"positive\" are not levels) and none has a named owner. The footnote concedes \"The facts name no owner for the study; the board needs to appoint one.\" The closing action cannot be approved as written. Fix: On each gate line state a numeric level, owner and week, e.g. \"Gate: contribution margin per order >= $[level from the study's own basket], owner CFO, week 6,\" and add a single named owner line on the cover (slide 1) and here \u2014 \"owner: [role], to be appointed at approval\" is not enough; the motion needs the role filled in the pack.",
+   "[REVIEW] MD (major, storyline): Slide 9 puts \"Board decision on launch and model\" at weeks 5-6, but the study is defined on slides 1 and 9 as producing the basket, margin and commission numbers within four to six weeks; a launch-and-model decision in the same window the study delivers is not a gate the study can feed. Slide 1 asks only to approve the study. The deck does not state what the board decides at week 6 \u2014 the study's findings or the launch itself. Fix: State one motion: \"Approve the four-to-six week study; board reconvenes at week 6 to decide on the model on the study's numbers,\" and give the week-6 decision its own dated gate on slide 9 with the metric that triggers it, rather than bundling \"launch and model\" into the study window.",
+   "[REVIEW] MD (major, storyline): \"Quantify the defensive cost of not entering and name the customer segments most exposed\" and \"Gate: defensive cost stated as a dollar figure\" \u2014 no method, no baseline, no period. A board member will ask how the defensive cost is measured and against what counterfactual; the page gives nothing to test. This is the same unquantified-cost-of-waiting hole the analysis itself flags. Fix: State the method on the page: e.g. \"Defensive cost measured as contribution margin lost on the top-up mission at risk, using the urban basket from the study against the current in-store top-up basket, over the study period,\" and set the gate as a dated dollar level with owner."
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "closing"
+  },
+  "alternatives": []
+ }
+]

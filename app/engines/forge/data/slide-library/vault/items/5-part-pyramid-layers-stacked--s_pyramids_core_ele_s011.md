@@ -4,7 +4,7 @@ id: "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s011"
 category: "pyramid_funnel"
 subcategory: "triangle, triangles, layer"
 quality: 5
-golden: true
+golden: false
 tier: "business"
 density: "medium"
 framework: ""
@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[pyramid]]
 
-Similar: [[4-part-pyramid-layers-stacked--s_pyramids_core_ele_s012]], [[6-part-text-blocks-in-a-grid--es_flow_charts_phas_s036]], [[4-part-cycle-loop-in-a-grid--es_flow_charts_phas_s018]]
+Similar: [[4-part-pyramid-layers-stacked--s_pyramids_core_ele_s012]], [[4-part-matrix-quadrants-in-a-grid--ing_shapes_diagrams_s007]], [[6-part-text-blocks-in-a-grid--es_flow_charts_phas_s036]]
 
 Category: [[pyramid_funnel]]
 

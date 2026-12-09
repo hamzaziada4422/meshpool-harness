@@ -1,0 +1,222 @@
+{
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "water",
+   "title": "The sun lifts water, gravity returns it, and the same water circles again",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover with the answer in the title, subtitle 'An explainer on the water cycle for a general audience', date December 2026, navy theme. No figures on the cover.",
+   "dashes": [
+    "Brief: explainer on the water cycle for a general audience, 5 slides, read density, navy theme (F1)",
+    "Cover dated December 2026, today being 8 December 2026 (F2)"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "cover",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "cover",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "0.1",
+   "section": "Summary of the three claims the deck proves",
+   "section_no": "0",
+   "section_icon": "summary",
+   "title": "The same water circles sea, air and land, and local rain is local supply",
+   "archetype": "executive_summary",
+   "visual": "executive summary",
+   "intent": "argument",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Three numbered points, one per section, in the order of sections 1 to 3. No metrics panel and no decision line: the brief asks for an explanation only and the facts hold no figures. Point 1 is the mechanism and driver, point 2 the paths on land, point 3 the consequence for the reader. Do not restate the slide titles word for word.",
+   "dashes": [
+    "Point 1: the sun supplies the energy that lifts water, cooling turns vapour into cloud, and gravity brings it back down as rain or snow. [GAP: cite a primary source such as a national science agency]",
+    "Point 2: rain on land that is not evaporated runs into rivers, soaks into the ground or freezes, and in the end flows back to the sea. [GAP: source]",
+    "Point 3: tap and farm water is drawn from rivers, lakes and groundwater that rain has filled, so dry or wet spells reach the tap. [GAP: source]"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "1.1",
+   "section": "The sun lifts water and gravity returns it, keeping one loop moving",
+   "section_no": "1",
+   "section_icon": "loop",
+   "title": "The sun lifts water, cooling forms clouds and gravity drops it back down",
+   "archetype": "cycle",
+   "visual": "cycle diagram",
+   "intent": "process",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Cycle diagram of four steps in a ring, each with an icon (sun, cloud, raindrops, river). Each step has a one-line plain-words definition and names its driver. 1 Evaporation, driver sun heat: surface water becomes invisible vapour and rises. 2 Condensation, driver cooling with height: vapour gathers into cloud droplets. 3 Precipitation, driver gravity: droplets grow too heavy and fall as rain, snow or hail. 4 Collection, driver gravity again: water flows into rivers, lakes, soil and sea, ready to evaporate again. Takeaway: two drivers, the sun and gravity, run the whole loop. Footnote: the four stages are a simplification; transpiration, runoff and groundwater flow sit inside them (slide 2.1 covers them). No numbers on the slide. Source line: standard physical-science description, no cited report [GAP: name a primary source before issue].",
+   "dashes": [
+    "Evaporation: solar heat turns surface water into vapour, mainly from the sea. [GAP: source]",
+    "Condensation: air cools as it rises, and vapour gathers on tiny particles to form cloud droplets. [GAP: source]",
+    "Precipitation and collection: gravity pulls heavy droplets down as rain or snow, and the water runs back to rivers, lakes and sea. [GAP: source]"
+   ],
+   "_viz": {
+    "intent": "process",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "cycle:",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "cycle",
+    "confidence": 1.0,
+    "why": [
+     "the storyline's own form is kept"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "Rain that stays on land returns to the sea through rivers, ground and ice",
+   "section_no": "2",
+   "section_icon": "river",
+   "title": "Rain on land that does not evaporate runs to rivers, soaks in or freezes",
+   "archetype": "challenge_matrix",
+   "visual": "rows of issues with evidence",
+   "intent": "problem_list",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Four rows, one per path water takes on land, each with an icon and two lenses: how the water moves, and what it means for supply. Columns: Path, How water moves, What it means for supply. Rows: Runoff (icon river), water flows over the surface into streams, lakes and the sea; Infiltration (icon well), water soaks down into groundwater and seeps out slowly; Ice and snow (icon snowflake), cold holds water frozen until it melts; Transpiration (icon leaf), plants draw water up and release vapour, a short cut back to the air. Each cell has a bold lead sentence and 1-2 qualitative bullets. No numbers. Do not repeat the stage definitions of slide 1.1. Takeaway line: land is where the loop closes, because rain not evaporated has to leave through one of these paths.",
+   "dashes": [
+    "Runoff: rain that cannot soak in flows over the surface into rivers and on to the sea. [GAP: source]",
+    "Infiltration: water that soaks in becomes groundwater and feeds rivers and wells slowly. [GAP: source]",
+    "Ice, snow and transpiration: frozen water is held back until it melts, while plants send water straight back to the air. [GAP: source]"
+   ],
+   "_viz": {
+    "intent": "problem_list",
+    "intent_from": "storyline",
+    "form": "icon_rows",
+    "pattern": "rows:icons",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "rows of issues with evidence",
+    "confidence": 0.7,
+    "why": [
+     "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "problem_list fits table with one row in focus (0.35)"
+     },
+     {
+      "form": "twocol",
+      "kind": null,
+      "annotations": [],
+      "label": "Two columns of words",
+      "visual": "twocol",
+      "pattern": "text:two-column",
+      "arch": "comparison",
+      "why": "problem_list fits two columns of words (0.35)"
+     }
+    ]
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "Tap and farm water is rain on its way back to the sea",
+   "section_no": "3",
+   "section_icon": "people",
+   "title": "Tap water is rain on its way to the sea, so dry spells reach the tap",
+   "archetype": "grid",
+   "visual": "process steps",
+   "intent": "process",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Layout main_side. Main: a process part of four numbered steps with icons showing a typical path of water to the reader, each with a bold label and one line. 1 Rain or snow falls on a catchment (icon cloud); 2 It is held in rivers, lakes, soil and groundwater (icon river); 3 It is drawn off for taps and farms (icon tap); 4 Used water is returned to rivers and runs on to the sea, where the loop restarts (icon sea). Side: a callout headed 'What this means for you' with the so-what: your supply is a flow that rain refills, not a fixed stock, so a dry season shows up first in rivers and wells and then at the tap. The slide reports and does not recommend or decide anything. No numbers. Do not repeat the land paths of slide 2.1; build on them to reach the user. Source line as on slide 1.1.",
+   "dashes": [
+    "Rivers, lakes and wells hold water that has already fallen and is on its way to the sea. [GAP: source]",
+    "Drinking and farm water is drawn from these same stores, so it depends on rain continuing to refill them. [GAP: source]",
+    "Used water returns to rivers and the sea, which restarts the loop. [GAP: source]"
+   ],
+   "_viz": {
+    "intent": "process",
+    "intent_from": "storyline",
+    "form": "process",
+    "pattern": "process:steps",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "process steps",
+    "confidence": 0.7,
+    "why": [
+     "process fits process steps (0.90) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "roadmap",
+      "kind": null,
+      "annotations": [],
+      "label": "Roadmap",
+      "visual": "roadmap",
+      "pattern": "timeline:roadmap",
+      "arch": "grid",
+      "why": "process fits roadmap (0.35) (the storyline's own choice)"
+     },
+     {
+      "form": "layout:process_flow",
+      "kind": null,
+      "annotations": [],
+      "label": "Process flow",
+      "visual": "layout:process_flow",
+      "pattern": "layout:process_flow",
+      "arch": "layout",
+      "why": "process fits built-in layout (process flow) (0.70)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "process"
+    ]
+   }
+  }
+ ]
+}

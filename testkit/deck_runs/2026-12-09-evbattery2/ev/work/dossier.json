@@ -1,0 +1,1175 @@
+{
+ "identity": {
+  "companies": [],
+  "decision": "Give leadership or the board a shared, concise view of how the global EV battery supply chain works, where it is concentrated, and which risks matter most.",
+  "market": {
+   "name": "EV battery supply chain",
+   "geography": "Global"
+  },
+  "questions": [
+   "Which countries dominate each stage (mining, refining, cathode and anode materials, cell manufacturing, pack assembly), and what is each one's share of global capacity today?",
+   "Who are the leading cell manufacturers by installed capacity and market share in 2025-2026, and how is share shifting between Chinese, Korean, Japanese and Western producers?",
+   "How concentrated is the refining and processing of lithium, nickel, cobalt, graphite and manganese, and which of these is the tightest single point of failure?",
+   "What are the current export controls, tariffs and subsidy regimes (US IRA/FEOC rules, EU Battery Regulation and Critical Raw Materials Act, China export restrictions on battery materials and technology), and how do they reshape sourcing?",
+   "How are the shift from NMC to LFP chemistry and the emergence of sodium-ion and solid-state batteries changing demand for raw materials and the competitive position of key players?",
+   "What are the latest lithium, nickel and cobalt price trends and the supply-demand outlook through 2030, including the overcapacity and utilisation picture in cell manufacturing?"
+  ]
+ },
+ "questions": [
+  {
+   "question": "Which countries dominate each stage (mining, refining, cathode and anode materials, cell manufacturing, pack assembly), and what is each one's share of global capacity today?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "sources": [
+    "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Who are the leading cell manufacturers by installed capacity and market share in 2025-2026, and how is share shifting between Chinese, Korean, Japanese and Western producers?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F6",
+    "F7",
+    "F8"
+   ],
+   "sources": [
+    "https://cnevpost.com/2026/02/04/global-ev-battery-market-share-2025/",
+    "https://source.benchmarkminerals.com/article/the-top-five-battery-producers-past-present-and-future"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How concentrated is the refining and processing of lithium, nickel, cobalt, graphite and manganese, and which of these is the tightest single point of failure?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F9",
+    "F10",
+    "F11"
+   ],
+   "sources": [
+    "https://www.iea.org/reports/global-critical-minerals-outlook-2025/overview-of-outlook-for-key-minerals"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What are the current export controls, tariffs and subsidy regimes (US IRA/FEOC rules, EU Battery Regulation and Critical Raw Materials Act, China export restrictions on battery materials and technology), and how do they reshape sourcing?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F12",
+    "F13",
+    "F14"
+   ],
+   "sources": [
+    "https://home.treasury.gov/news/press-releases/jy2323",
+    "https://www.legal500.com/intelligence/global/tax/the-prohibited-foreign-entity-%28or-feoc%29-rules-and-battery-storage",
+    "https://single-market-economy.ec.europa.eu/news/strategic-projects-critical-raw-materials-gain-momentum-second-selection-round-potential-funding-and-2026-01-19_en"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How are the shift from NMC to LFP chemistry and the emergence of sodium-ion and solid-state batteries changing demand for raw materials and the competitive position of key players?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F15",
+    "F16"
+   ],
+   "sources": [
+    "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+    "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What are the latest lithium, nickel and cobalt price trends and the supply-demand outlook through 2030, including the overcapacity and utilisation picture in cell manufacturing?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F17",
+    "F18",
+    "F19"
+   ],
+   "sources": [
+    "https://www.iea.org/reports/global-critical-minerals-outlook-2025/overview-of-outlook-for-key-minerals"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "(harvest) every figure stated on the primary pages read",
+   "why": "extraction",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F20",
+    "F21",
+    "F22",
+    "F23",
+    "F24",
+    "F25",
+    "F26",
+    "F27",
+    "F28",
+    "F29",
+    "F30",
+    "F31",
+    "F32",
+    "F33",
+    "F34",
+    "F35",
+    "F36",
+    "F37",
+    "F38",
+    "F39",
+    "F40",
+    "F41",
+    "F42",
+    "F43",
+    "F44",
+    "F45",
+    "F46",
+    "F47",
+    "F48",
+    "F49",
+    "F50",
+    "F51",
+    "F52",
+    "F53",
+    "F54",
+    "F55",
+    "F56",
+    "F57",
+    "F58",
+    "F59",
+    "F60",
+    "F61",
+    "F62",
+    "F63",
+    "F64",
+    "F65",
+    "F66",
+    "F67",
+    "F68",
+    "F69",
+    "F70",
+    "F71",
+    "F72",
+    "F73",
+    "F74",
+    "F75",
+    "F76",
+    "F77"
+   ],
+   "sources": [],
+   "status": "found"
+  }
+ ],
+ "facts": [
+  {
+   "id": "F3",
+   "text": "China accounts for more than 75 percent of global cathode and anode supply, and about 78 percent of global battery cell supply. (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p24",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "question": "Which countries dominate each stage (mining, refining, cathode and anode materials, cell manufacturing, pack assembly), and what is each one's share of global capacity today?"
+  },
+  {
+   "id": "F4",
+   "text": "In terms of cell type, the starkest dependency is on LFP cells, with China controlling around 99 percent of LFP cathode output. (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p24",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "question": "Which countries dominate each stage (mining, refining, cathode and anode materials, cell manufacturing, pack assembly), and what is each one's share of global capacity today?"
+  },
+  {
+   "id": "F5",
+   "text": "China has an outsized role in lithium refining capacity, domestic mined lithium output (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p25",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "question": "Which countries dominate each stage (mining, refining, cathode and anode materials, cell manufacturing, pack assembly), and what is each one's share of global capacity today?"
+  },
+  {
+   "id": "F6",
+   "text": "CATL's EV battery installations in 2025 totaled 464.7 GWh, a 35.7% increase from 342.5 GWh in the same period of 2024, and the Chinese battery giant maintained its position as the world's top supplier in 2025 with a 39.2% market share. (Source: cnevpost.com, Global EV battery market share in 2025: Full rankings and key takeaways, 2026-02-04; https://cnevpost.com/2026/02/04/global-ev-battery-market-share-2025/)",
+   "passage": "S8.p4",
+   "source": "cnevpost.com, Global EV battery market share in 2025: Full rankings and key takeaways, 2026-02-04",
+   "url": "https://cnevpost.com/2026/02/04/global-ev-battery-market-share-2025/",
+   "tier": 3,
+   "research": true,
+   "question": "Who are the leading cell manufacturers by installed capacity and market share in 2025-2026, and how is share shifting between Chinese, Korean, Japanese and Western producers?"
+  },
+  {
+   "id": "F7",
+   "text": "LG Energy Solution's 2025 battery installations reached 108.8 GWh, an 11.3% year-on-year increase, and the South Korean company maintained its third-place position in 2025 with a 9.2% market share, down from 10.9% in the same period of 2024. (Source: cnevpost.com, Global EV battery market share in 2025: Full rankings and key takeaways, 2026-02-04; https://cnevpost.com/2026/02/04/global-ev-battery-market-share-2025/)",
+   "passage": "S8.p6",
+   "source": "cnevpost.com, Global EV battery market share in 2025: Full rankings and key takeaways, 2026-02-04",
+   "url": "https://cnevpost.com/2026/02/04/global-ev-battery-market-share-2025/",
+   "tier": 3,
+   "research": true,
+   "question": "Who are the leading cell manufacturers by installed capacity and market share in 2025-2026, and how is share shifting between Chinese, Korean, Japanese and Western producers?"
+  },
+  {
+   "id": "F8",
+   "text": "By 2025, cell production had reached 2.2TWh and gigafactory capacity hit 4.8TWh. China cemented its dominance with 86% of production located in the country. LGES, the only non-Chinese firm in the top five, fell from the top spot to third position, overtaken by battery behemoths CATL and BYD. (Source: source.benchmarkminerals.com, The top five battery producers: past, present and future, 2026-02-18; https://source.benchmarkminerals.com/article/the-top-five-battery-producers-past-present-and-future)",
+   "passage": "S10.p4",
+   "source": "source.benchmarkminerals.com, The top five battery producers: past, present and future, 2026-02-18",
+   "url": "https://source.benchmarkminerals.com/article/the-top-five-battery-producers-past-present-and-future",
+   "tier": 3,
+   "research": true,
+   "question": "Who are the leading cell manufacturers by installed capacity and market share in 2025-2026, and how is share shifting between Chinese, Korean, Japanese and Western producers?"
+  },
+  {
+   "id": "F9",
+   "text": "In 2035, China is set to supply over 60% of refined lithium and cobalt, and around 80% of battery-grade graphite and rare earth elements. (Source: iea.org, Overview of outlook for key minerals - Global Critical Minerals Outlook 2025 - IEA; https://www.iea.org/reports/global-critical-minerals-outlook-2025/overview-of-outlook-for-key-minerals)",
+   "passage": "S22.p13",
+   "source": "iea.org, Overview of outlook for key minerals - Global Critical Minerals Outlook 2025 - IEA",
+   "url": "https://www.iea.org/reports/global-critical-minerals-outlook-2025/overview-of-outlook-for-key-minerals",
+   "tier": 1,
+   "research": true,
+   "question": "How concentrated is the refining and processing of lithium, nickel, cobalt, graphite and manganese, and which of these is the tightest single point of failure?"
+  },
+  {
+   "id": "F10",
+   "text": "Refining concentration increases significantly for nickel due to major growth in supply in Indonesia. (Source: iea.org, Overview of outlook for key minerals - Global Critical Minerals Outlook 2025 - IEA; https://www.iea.org/reports/global-critical-minerals-outlook-2025/overview-of-outlook-for-key-minerals)",
+   "passage": "S22.p13",
+   "source": "iea.org, Overview of outlook for key minerals - Global Critical Minerals Outlook 2025 - IEA",
+   "url": "https://www.iea.org/reports/global-critical-minerals-outlook-2025/overview-of-outlook-for-key-minerals",
+   "tier": 1,
+   "research": true,
+   "question": "How concentrated is the refining and processing of lithium, nickel, cobalt, graphite and manganese, and which of these is the tightest single point of failure?"
+  },
+  {
+   "id": "F11",
+   "text": "For graphite and rare earth elements, the remaining supplies would cover only 35-40% of N\u20111 demand in 2035, entirely insufficient to meet the mineral needs. (Source: iea.org, Overview of outlook for key minerals - Global Critical Minerals Outlook 2025 - IEA; https://www.iea.org/reports/global-critical-minerals-outlook-2025/overview-of-outlook-for-key-minerals)",
+   "passage": "S22.p16",
+   "source": "iea.org, Overview of outlook for key minerals - Global Critical Minerals Outlook 2025 - IEA",
+   "url": "https://www.iea.org/reports/global-critical-minerals-outlook-2025/overview-of-outlook-for-key-minerals",
+   "tier": 1,
+   "research": true,
+   "question": "How concentrated is the refining and processing of lithium, nickel, cobalt, graphite and manganese, and which of these is the tightest single point of failure?"
+  },
+  {
+   "id": "F12",
+   "text": "For the Foreign Entity of Concern (FEOC) restriction, the final regulations make permanent the allocation-based accounting rules for applicable critical minerals contained in a battery cell. (Source: home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S; https://home.treasury.gov/news/press-releases/jy2323)",
+   "passage": "S5.p10",
+   "source": "home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S. Manufacturing Boom in Batteries and Clean Vehicles, Strengthen Energy Security",
+   "url": "https://home.treasury.gov/news/press-releases/jy2323",
+   "tier": 1,
+   "research": true,
+   "question": "What are the current export controls, tariffs and subsidy regimes (US IRA/FEOC rules, EU Battery Regulation and Critical Raw Materials Act, China export restrictions on battery materials and technology), and how do they reshape sourcing?"
+  },
+  {
+   "id": "F13",
+   "text": "Battery storage developers and equipment manufacturers face complex new Prohibited Foreign Entity rules that restrict federal tax credit eligibility based on ties to certain foreign entities, primarily China. (Source: legal500.com, The Prohibited Foreign Entity (Or FEOC) Rules And Battery Storage, 2026-07-17; https://www.legal500.com/intelligence/global/tax/the-prohibited-foreign-entity-%28or-feoc%29-rules-and-battery-storage)",
+   "passage": "S7.p2",
+   "source": "legal500.com, The Prohibited Foreign Entity (Or FEOC) Rules And Battery Storage, 2026-07-17",
+   "url": "https://www.legal500.com/intelligence/global/tax/the-prohibited-foreign-entity-%28or-feoc%29-rules-and-battery-storage",
+   "tier": 3,
+   "research": true,
+   "question": "What are the current export controls, tariffs and subsidy regimes (US IRA/FEOC rules, EU Battery Regulation and Critical Raw Materials Act, China export restrictions on battery materials and technology), and how do they reshape sourcing?"
+  },
+  {
+   "id": "F14",
+   "text": "The objective of the European Critical Raw Materials Act, which entered into force on 23 May 2024, is to secure a diversified, resilient, and sustainable supply of critical raw materials for EU industry. (Source: single-market-economy.ec.europa.eu, Strategic projects on critical raw materials gain momentum in second selection round for p, 2026-01-19; https://single-market-economy.ec.europa.eu/news/strategic-projects-critical-raw-materials-gain-momentum-second-selection-round-potential-funding-and-2026-01-19_en)",
+   "passage": "S6.p4",
+   "source": "single-market-economy.ec.europa.eu, Strategic projects on critical raw materials gain momentum in second selection round for potential funding and faster permitting, 2026-01-19",
+   "url": "https://single-market-economy.ec.europa.eu/news/strategic-projects-critical-raw-materials-gain-momentum-second-selection-round-potential-funding-and-2026-01-19_en",
+   "tier": 1,
+   "research": true,
+   "question": "What are the current export controls, tariffs and subsidy regimes (US IRA/FEOC rules, EU Battery Regulation and Critical Raw Materials Act, China export restrictions on battery materials and technology), and how do they reshape sourcing?"
+  },
+  {
+   "id": "F15",
+   "text": "According to Benchmark Mineral Intelligence, solid-state batteries\u2014which replace the liquid electrolyte used in traditional lithium-ion batteries with a solid separator\u2014remain in infancy, with just 2 GWh in current supply. (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p40",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "question": "How are the shift from NMC to LFP chemistry and the emergence of sodium-ion and solid-state batteries changing demand for raw materials and the competitive position of key players?"
+  },
+  {
+   "id": "F16",
+   "text": "Regarding cost differences between LFP and NMC systems, while LFP batteries use cheaper cathode raw materials, their lower specific ampere-hour (Ah) and watt-hour (Wh) capacity require more passive elements for cell manufacture per unit Wh capacity. (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+   "passage": "S35.p85",
+   "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+   "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+   "tier": 1,
+   "research": true,
+   "question": "How are the shift from NMC to LFP chemistry and the emergence of sodium-ion and solid-state batteries changing demand for raw materials and the competitive position of key players?"
+  },
+  {
+   "id": "F17",
+   "text": "Long-term supply gaps for nickel and cobalt are narrowing, especially as there is a host of projects being planned at a relatively early stage. (Source: iea.org, Overview of outlook for key minerals - Global Critical Minerals Outlook 2025 - IEA; https://www.iea.org/reports/global-critical-minerals-outlook-2025/overview-of-outlook-for-key-minerals)",
+   "passage": "S22.p5",
+   "source": "iea.org, Overview of outlook for key minerals - Global Critical Minerals Outlook 2025 - IEA",
+   "url": "https://www.iea.org/reports/global-critical-minerals-outlook-2025/overview-of-outlook-for-key-minerals",
+   "tier": 1,
+   "research": true,
+   "question": "What are the latest lithium, nickel and cobalt price trends and the supply-demand outlook through 2030, including the overcapacity and utilisation picture in cell manufacturing?"
+  },
+  {
+   "id": "F18",
+   "text": "If these projects come online as scheduled, as in the high production case, expected nickel and cobalt supply could cover demand in the STEPS in 2035. (Source: iea.org, Overview of outlook for key minerals - Global Critical Minerals Outlook 2025 - IEA; https://www.iea.org/reports/global-critical-minerals-outlook-2025/overview-of-outlook-for-key-minerals)",
+   "passage": "S22.p5",
+   "source": "iea.org, Overview of outlook for key minerals - Global Critical Minerals Outlook 2025 - IEA",
+   "url": "https://www.iea.org/reports/global-critical-minerals-outlook-2025/overview-of-outlook-for-key-minerals",
+   "tier": 1,
+   "research": true,
+   "question": "What are the latest lithium, nickel and cobalt price trends and the supply-demand outlook through 2030, including the overcapacity and utilisation picture in cell manufacturing?"
+  },
+  {
+   "id": "F19",
+   "text": "For lithium and cobalt, the gap is less stark, but the remaining N\u20111 supply still covers only 65% of N\u20111 demand for both. (Source: iea.org, Overview of outlook for key minerals - Global Critical Minerals Outlook 2025 - IEA; https://www.iea.org/reports/global-critical-minerals-outlook-2025/overview-of-outlook-for-key-minerals)",
+   "passage": "S22.p16",
+   "source": "iea.org, Overview of outlook for key minerals - Global Critical Minerals Outlook 2025 - IEA",
+   "url": "https://www.iea.org/reports/global-critical-minerals-outlook-2025/overview-of-outlook-for-key-minerals",
+   "tier": 1,
+   "research": true,
+   "question": "What are the latest lithium, nickel and cobalt price trends and the supply-demand outlook through 2030, including the overcapacity and utilisation picture in cell manufacturing?"
+  },
+  {
+   "id": "F20",
+   "text": "Last year saw global LiB demand reach almost 700 gigawatt-hours (GWh), a 67 percent increase (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p3",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F21",
+   "text": "growth rate (CAGR) of 20 percent over the next decade. (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p3",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F22",
+   "text": "Given that raw materials make up around 90 percent of cathode costs9 and (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p14",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F23",
+   "text": "the cathode now accounts for around 50\u201360 percent of battery cell costs,10 critical inputs such as (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p14",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F24",
+   "text": "battery, but represent only around 10\u201311 percent of overall cell costs.12 In short, cathode costs now (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p15",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F25",
+   "text": "scenario where lithium prices are around $20,000 per ton, lithium carbonate accounts for around 13 (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p18",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F26",
+   "text": "percent of the total cell cost of around $100/kWh15; meanwhile, under a $70,000 per ton spot price (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p18",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F27",
+   "text": "scenario (as witnessed in 2022), the LFP cell cost in/f_lates up to around $140/kWh, with the lithium (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p18",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F28",
+   "text": "cost eating up around 35 percent of this share.16 (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p18",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F29",
+   "text": "around 60 percent of the world\u2019s lithium, 69 percent of the nickel, 75 percent of the cobalt, and all (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p23",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F30",
+   "text": "China accounts for more than 75 percent of global cathode and anode supply, (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p24",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F31",
+   "text": "and about 78 percent of global battery cell supply. (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p24",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F32",
+   "text": "on LFP cells, with China controlling around 99 percent of LFP cathode output. (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p24",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F33",
+   "text": "the complexities of bringing on new lithium supply (with average project delays of 2\u20133 years) and (Source: energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf; https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf)",
+   "passage": "S4.p25",
+   "source": "energypolicy.columbia.edu, batteryvaluechain_commentary_cgep.pdf",
+   "url": "https://www.energypolicy.columbia.edu/wp-content/uploads/2023/06/BatteryValueChain_Commentary_CGEP.pdf",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F34",
+   "text": "Since President Biden was elected, $173 billion in private-sector investment has been announced across the U.S. (Source: home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S; https://home.treasury.gov/news/press-releases/jy2323)",
+   "passage": "S5.p1",
+   "source": "home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S. Manufacturing Boom in Batteries and Clean Vehicles, Strengthen Energy Security",
+   "url": "https://home.treasury.gov/news/press-releases/jy2323",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F35",
+   "text": "\u201cThe Inflation Reduction Act\u2019s clean vehicle credits save consumers up to $7,500 on a new vehicle, and hundreds of dollars per year on gas, while creating good-paying jobs and strengthening our energy security.\u201d (Source: home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S; https://home.treasury.gov/news/press-releases/jy2323)",
+   "passage": "S5.p2",
+   "source": "home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S. Manufacturing Boom in Batteries and Clean Vehicles, Strengthen Energy Security",
+   "url": "https://home.treasury.gov/news/press-releases/jy2323",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F36",
+   "text": "Today\u2019s release also includes rules for transferring the 30D clean vehicle credit of up to $7,500 and 25E previously owned clean vehicle credit of up to $4,000 to registered dealers. (Source: home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S; https://home.treasury.gov/news/press-releases/jy2323)",
+   "passage": "S5.p7",
+   "source": "home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S. Manufacturing Boom in Batteries and Clean Vehicles, Strengthen Energy Security",
+   "url": "https://home.treasury.gov/news/press-releases/jy2323",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F37",
+   "text": "So far this year, more than 100,000 credits have been transferred at the point of sale, representing more than $700 million in upfront savings for consumers. (Source: home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S; https://home.treasury.gov/news/press-releases/jy2323)",
+   "passage": "S5.p7",
+   "source": "home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S. Manufacturing Boom in Batteries and Clean Vehicles, Strengthen Energy Security",
+   "url": "https://home.treasury.gov/news/press-releases/jy2323",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F38",
+   "text": "Manufacturers may continue to use the 50 percent roll up described in the proposed regulations as a transition rule until 2027. (Source: home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S; https://home.treasury.gov/news/press-releases/jy2323)",
+   "passage": "S5.p9",
+   "source": "home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S. Manufacturing Boom in Batteries and Clean Vehicles, Strengthen Energy Security",
+   "url": "https://home.treasury.gov/news/press-releases/jy2323",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F39",
+   "text": "Battery Component Applicable Percentage (to receive $3,750) (Source: home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S; https://home.treasury.gov/news/press-releases/jy2323)",
+   "passage": "S5.p12",
+   "source": "home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S. Manufacturing Boom in Batteries and Clean Vehicles, Strengthen Energy Security",
+   "url": "https://home.treasury.gov/news/press-releases/jy2323",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F40",
+   "text": "Critical Minerals Applicable Percentage (to receive $3,750) (Source: home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S; https://home.treasury.gov/news/press-releases/jy2323)",
+   "passage": "S5.p12",
+   "source": "home.treasury.gov, U.S. Department of the Treasury Releases Final Rules to Lower Consumer Costs, Continue U.S. Manufacturing Boom in Batteries and Clean Vehicles, Strengthen Energy Security",
+   "url": "https://home.treasury.gov/news/press-releases/jy2323",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F41",
+   "text": "of applicant origin accounted for 95 percent of global patenting output related (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S17.p16",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F42",
+   "text": "These top three regions have contributed to over 90\u00a0percent of patent families (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S17.p19",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F43",
+   "text": "Together, they constitute around 80 percent of global (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S17.p27",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F44",
+   "text": "country produced about 80 percent of the world\u2019s graphite, followed by Brazil and Mozambique. (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S17.p28",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F45",
+   "text": "Indeed, with a compound annual growth rate\u00a0(CAGR) of 11.8 percent, the number of patent (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S17.p36",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F46",
+   "text": "The CAGR in global patenting between 2012 and 2018 was 11.8 percent. (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S17.p37",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F47",
+   "text": "counterparts, contributing to about 30 percent of graphite patent families in China, which is (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S17.p39",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F48",
+   "text": "higher than the 21 percent contributed by the rest of the world (Figure 3). (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S17.p39",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F49",
+   "text": "alone, with less than 2 percent seeking protection abroad. (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S17.p41",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F50",
+   "text": "On the other hand, about 35 percent of graphite (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S17.p41",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F51",
+   "text": "larger proportion (22.4 percent) of patent families from China, indicating that it has been (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S17.p45",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F52",
+   "text": "Federation, where it constitutes a substantial portion (17.3 percent) of patent families, whereas (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S17.p47",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F53",
+   "text": "of the world shows positive growth, albeit at a low CAGR of 2 percent. (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S17.p51",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F54",
+   "text": "recorded only 34 patent families in the last 10 years worldwide. (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S17.p51",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F55",
+   "text": "China provides approximately 67 percent of worldwide output of natural graphite, and, as the dominant exporter, has the ability to set world prices. (Source: pubs.usgs.gov, Graphite, 2017; https://pubs.usgs.gov/publication/pp1802J)",
+   "passage": "S19.p5",
+   "source": "pubs.usgs.gov, Graphite, 2017",
+   "url": "https://pubs.usgs.gov/publication/pp1802J",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F56",
+   "text": "For HESS, only 100 MW at a 10-hour duration was evaluated. (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+   "passage": "S35.p19",
+   "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+   "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F57",
+   "text": "\uf0a7 The dominant grid storage technology, PSH, has a projected cost estimate of $262/kWh for a (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+   "passage": "S35.p19",
+   "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+   "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F58",
+   "text": "decade, have projected 2020 costs for fully installed 100 MW, 10-hour battery systems of: (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+   "passage": "S35.p20",
+   "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+   "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F59",
+   "text": "lithium-ion LFP ($356/kWh), lead-acid ($356/kWh), lithium-ion NMC ($366/kWh), and (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+   "passage": "S35.p20",
+   "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+   "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F60",
+   "text": "current (DC) storage block accounts for nearly 40% of the total installed costs. (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+   "passage": "S35.p20",
+   "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+   "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F61",
+   "text": "\uf0a7 CAES is estimated to be the lowest cost storage technology ($119/kWh) but is highly (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+   "passage": "S35.p20",
+   "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+   "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F62",
+   "text": "projected to have the most cost-effective position for 2020 ($29/kWh and $36/kWh, (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+   "passage": "S35.p24",
+   "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+   "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F63",
+   "text": "redox flow when considered on an annualized basis ($56/kWh and $65/kWh, respectively) due (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+   "passage": "S35.p24",
+   "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+   "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F64",
+   "text": "only marginally lower than lithium-ion NMC, its annualized cost is significantly lower ($93/kWh (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+   "passage": "S35.p24",
+   "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+   "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F65",
+   "text": "redox flow on an annualized cost basis for the 100 MW, 10-hour system, even though its capital (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+   "passage": "S35.p24",
+   "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+   "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F66",
+   "text": "\uf0a7 Looking at the annualized costs for 100 MW, 4-hour duration systems, CAES, PSH, and RFB (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+   "passage": "S35.p25",
+   "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+   "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F67",
+   "text": "installed cost basis as well as an annualized cost basis for a 100 MW, 10-hour system. (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+   "passage": "S35.p26",
+   "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+   "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F68",
+   "text": "\uf0a7 Regarding 2030 installed ESS cost for 100 MW, 4-hour systems, higher learning rate scenarios (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+   "passage": "S35.p27",
+   "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+   "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F69",
+   "text": "(e.g., 12-16%) could allow lithium-ion LFP ($299/kWh) and lithium-ion NMC ($300/kWh) to be (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+   "passage": "S35.p27",
+   "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+   "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F70",
+   "text": "Utility-scale battery storage capacity in the United States increased significantly during the last three years, with an annual average growth rate of 70%. (Source: eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Infor; https://www.eia.gov/todayinenergy/detail.php?id=67925)",
+   "passage": "S36.p2",
+   "source": "eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=67925",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F71",
+   "text": "During the first six months of 2026, operators added another 8.3 GW of battery storage capacity, reaching nearly 52 GW of nameplate battery storage capacity, based on our latest Preliminary Monthly Electric Generator Inventory. (Source: eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Infor; https://www.eia.gov/todayinenergy/detail.php?id=67925)",
+   "passage": "S36.p2",
+   "source": "eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=67925",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F72",
+   "text": "Operators anticipate bringing an additional 54 GW of battery storage capacity online over the next two and half years, according to plans they report to us. (Source: eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Infor; https://www.eia.gov/todayinenergy/detail.php?id=67925)",
+   "passage": "S36.p3",
+   "source": "eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=67925",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F73",
+   "text": "Plans for additional capacity coming online in the second half of this year total 14 GW. (Source: eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Infor; https://www.eia.gov/todayinenergy/detail.php?id=67925)",
+   "passage": "S36.p3",
+   "source": "eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=67925",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F74",
+   "text": "Operators currently plan to add 26 GW in 2027 and 14 GW in 2028. (Source: eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Infor; https://www.eia.gov/todayinenergy/detail.php?id=67925)",
+   "passage": "S36.p3",
+   "source": "eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=67925",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F75",
+   "text": "The Bellefield Solar and Energy Storage Farm, which began operations in December 2025, couples 500 megawatts (MW) of photovoltaic capacity with 500 MW of nameplate power storage for the California Independent System Operator (CAISO). (Source: eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Infor; https://www.eia.gov/todayinenergy/detail.php?id=67925)",
+   "passage": "S36.p4",
+   "source": "eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=67925",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F76",
+   "text": "The Manatee Solar Energy Center in Florida, operational since 2021, has 75 MW of solar capacity and 409 MW of battery storage capacity; it is the second-largest battery storage project. (Source: eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Infor; https://www.eia.gov/todayinenergy/detail.php?id=67925)",
+   "passage": "S36.p4",
+   "source": "eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=67925",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F77",
+   "text": "The Gemini Solar Hybrid in the state of Nevada has 690 MW of photovoltaic capacity along with power storage capacity of 380 MW, which became operational in 2024. (Source: eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Infor; https://www.eia.gov/todayinenergy/detail.php?id=67925)",
+   "passage": "S36.p5",
+   "source": "eia.gov, Battery storage capacity averaged 70% growth over the last three years - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=67925",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  }
+ ],
+ "changes": [
+  {
+   "change": "US Foreign Entity of Concern / Prohibited Foreign Entity rules now govern federal tax-credit eligibility for EVs and battery storage. Final regulations make the allocation-based accounting rules for critical minerals in a cell permanent. A 50% roll-up transition rule runs only until 2027. Credit tiers depend on battery-component and critical-minerals applicable percentages. The findings name no company, so company exposure is not stated.",
+   "when": "Final regulations (exact date not stated in findings); transition rule ends 2027; PFE commentary dated 2026-07-17",
+   "evidence": [
+    "F12",
+    "F13",
+    "F38",
+    "F39",
+    "F40"
+   ],
+   "affects": [
+    "revenue mix (US vs ex-US)",
+    "margins",
+    "tax (credit eligibility)",
+    "capex (siting and sourcing)",
+    "working capital"
+   ],
+   "so_what": "Model US revenue and credit-linked margin as scenarios that change at the 2027 transition end, and do not extrapolate historical US credit-supported economics. Confirm the company's own FEOC exposure from company data, since the findings do not give it."
+  },
+  {
+   "change": "The 30D (up to $7,500) and 25E (up to $4,000) clean-vehicle credits can now be transferred to registered dealers at the point of sale. More than 100,000 credits and more than $700M of upfront savings were transferred so far in the year.",
+   "when": "Rules released with the final regulations; year-to-date figure from the same release (year not stated)",
+   "evidence": [
+    "F36",
+    "F37"
+   ],
+   "affects": [
+    "revenue (US EV demand)",
+    "working capital (credit settlement timing)"
+   ],
+   "so_what": "US demand drivers and receivable or credit-settlement timing differ from history. Flag in the demand slide and test working-capital assumptions. The findings do not say how this reaches the company."
+  },
+  {
+   "change": "Competitive share has shifted toward Chinese cell makers. CATL had 464.7 GWh in 2025 (+35.7%) and a 39.2% share. LGES had 108.8 GWh (+11.3%) and a share that fell from 10.9% to 9.2%. LGES dropped from first to third place, the only non-Chinese firm in the top five. China now holds 86% of cell production.",
+   "when": "2025 (reported Feb 2026)",
+   "evidence": [
+    "F6",
+    "F7",
+    "F8"
+   ],
+   "affects": [
+    "revenue mix",
+    "market share",
+    "margins (pricing pressure)",
+    "volume growth"
+   ],
+   "so_what": "Do not carry prior-year share forward. Rebase volumes and share by supplier on 2025 and show the Chinese and non-Chinese split on the market-position slide."
+  },
+  {
+   "change": "Manufacturing capacity is far above output. Cell production was 2.2 TWh against gigafactory capacity of 4.8 TWh by 2025. Demand is still growing, with LiB demand near 700 GWh (+67% in the year cited) and a 20% CAGR over the next decade.",
+   "when": "By 2025 (capacity and production); demand figures from an undated-year commentary ('last year')",
+   "evidence": [
+    "F8",
+    "F20",
+    "F21"
+   ],
+   "affects": [
+    "capex",
+    "depreciation (utilisation)",
+    "margins",
+    "revenue growth"
+   ],
+   "so_what": "Model utilisation explicitly, since capacity is about 2x output. Do not assume historical capex intensity or depreciation per GWh will hold, and show growth against capacity on the deck."
+  },
+  {
+   "change": "Raw-material supply is concentrated and likely to stay constrained. China is set to supply more than 60% of refined lithium and cobalt and about 80% of battery-grade graphite and rare earths in 2035. Remaining N-1 supply would cover 35-40% of graphite and rare-earth demand and 65% of lithium and cobalt demand. Nickel refining concentration rises because of Indonesia. New lithium projects are delayed 2-3 years on average. Nickel and cobalt gaps could close if planned projects arrive on schedule.",
+   "when": "Outlook to 2035; current delay data undated",
+   "evidence": [
+    "F9",
+    "F10",
+    "F11",
+    "F17",
+    "F18",
+    "F19",
+    "F33"
+   ],
+   "affects": [
+    "COGS and margins",
+    "working capital (inventory and safety stock)",
+    "capex (upstream or sourcing)",
+    "supply risk"
+   ],
+   "so_what": "Build input-cost and availability scenarios by mineral rather than extrapolating historical gross margin. Include a supply-concentration risk slide and a sensitivity on inventory levels."
+  },
+  {
+   "change": "Cell cost is highly sensitive to lithium price. At about $20,000/t, lithium carbonate is about 13% of a roughly $100/kWh cell. At the $70,000/t spot price seen in 2022, LFP cell cost rose to about $140/kWh and lithium took about 35% of that share. Cathode is about 50-60% of cell cost, and raw materials are about 90% of cathode cost.",
+   "when": "2022 price shock (as witnessed)",
+   "evidence": [
+    "F22",
+    "F23",
+    "F25",
+    "F26",
+    "F27",
+    "F28"
+   ],
+   "affects": [
+    "margins",
+    "COGS",
+    "working capital",
+    "pricing and pass-through"
+   ],
+   "so_what": "Normalise or scenario-adjust margins from the 2022 price spike, and add a lithium-price sensitivity table. Margin history is a weak guide without separating the price effect."
+  },
+  {
+   "change": "EU Critical Raw Materials Act is in force, with strategic projects selected for potential funding. It aims to secure diversified, resilient and sustainable raw-material supply for EU industry.",
+   "when": "In force 23 May 2024; second project selection round reported 2026-01-19",
+   "evidence": [
+    "F14"
+   ],
+   "affects": [
+    "capex (EU sourcing and projects)",
+    "COGS",
+    "grants or funding",
+    "regulatory risk"
+   ],
+   "so_what": "Treat EU sourcing and funding as a regulatory driver in the capex and cost lines. The findings do not state any company-specific project or award."
+  },
+  {
+   "change": "Grid-scale storage demand is rising. US utility-scale battery capacity grew at an average of 70% a year over three years. About 8.3 GW was added in H1 2026, reaching nearly 52 GW. Operators plan 54 GW more over about 2.5 years (14 GW in H2 2026, 26 GW in 2027, 14 GW in 2028). Large hybrid solar-plus-storage projects came online in 2021-2025.",
+   "when": "Last three years to H1 2026; plans through 2028",
+   "evidence": [
+    "F70",
+    "F71",
+    "F72",
+    "F73",
+    "F74",
+    "F75",
+    "F76",
+    "F77"
+   ],
+   "affects": [
+    "revenue mix (stationary storage vs EV)",
+    "capex",
+    "backlog and pipeline",
+    "working capital"
+   ],
+   "so_what": "Split revenue into EV and stationary storage and base the storage forecast on the planned-capacity pipeline, not on history. Note the 2027 peak and the 2028 drop in planned additions, and do not assume the company's mix shifts unless company data shows it."
+  }
+ ],
+ "open": [],
+ "seconds": 139.8,
+ "failures": [
+  {
+   "what": "https://doi.org/10.1021%2Facsami.9b03813",
+   "why": "HTTP 403 from https://doi.org/10.1021%2Facsami.9b03813 (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://www.slideshare.net/slideshow/iea-global-critical-minerals-outlook2025/279448036",
+   "why": "HTTP 410 from https://www.slideshare.net/slideshow/iea-global-critical-minerals-outlook2025/279448036"
+  },
+  {
+   "what": "https://veridicor.com/2025/05/25/iea-releases-global-critical-minerals-outlook-2025/",
+   "why": "HTTP 404 from https://veridicor.com/2025/05/25/iea-releases-global-critical-minerals-outlook-2025/"
+  },
+  {
+   "what": "https://ieeexplore.ieee.org/document/7791723/",
+   "why": "too little text"
+  },
+  {
+   "what": "https://www.imf.org/external/IMFInterim.htm?https://www.imf.org/en/Publications/SPROLLS/world-economic-outlook-databases",
+   "why": "too little text"
+  },
+  {
+   "what": "https://www.imf.org/external/datamapper/profile/IDN",
+   "why": "too little text"
+  },
+  {
+   "what": "search: NMC LFP shift chemistry emergence sodium-ion solid-state batteries official data USGS NOAA NASA IPCC World Bank OECD UN report",
+   "why": "search failed: You.com: You.com is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; Tavily: Tavily is resting after a rate limit; Bing: Bing is resting after a rate limit; Yahoo: Yahoo answered 500; metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (Connect) > tcp co; DuckDuckGo: DuckDuckGo is resting after a rate limit; Brave: Brave is resting after a rate limit; Mojeek: Mojeek is resting after a rate limit; Wikipedia: unrelated results. The free search engines are limiting this computer. Add a search key in Settings, Web search, or try again in a minute."
+  },
+  {
+   "what": "https://doi.org/10.1021%2Facsenergylett.0c02181",
+   "why": "HTTP 403 from https://doi.org/10.1021%2Facsenergylett.0c02181 (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://www.degruyterbrill.com:443/document/doi/10.1515/9783110749069/html",
+   "why": "too little text"
+  },
+  {
+   "what": "https://www.taylorfrancis.com/books/edit/10.1201/9781003308744/handbook-sodium-ion-batteries-rohit-gaddam-george-zhao",
+   "why": "too little text"
+  }
+ ]
+}

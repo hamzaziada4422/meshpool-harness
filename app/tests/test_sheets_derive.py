@@ -148,7 +148,7 @@ def test_build_jobs_keep_the_banker_gate(tmp_path, monkeypatch):
     out = E.finish_check("", [str(plain)], ws)
     assert out and "no Cover tab" in out
     c = MockClient([tool_call("bash", {"command": "echo hi"})])
-    E.solve("Build a three-statement financial model for ACME", workdir=str(tmp_path / "b"), task_id="t",
+    E.solve("Build a budget model for ACME with scenarios", workdir=str(tmp_path / "b"), task_id="t",
             max_turns=1, client=c, model="mock")
     assert c.requests[0]["messages"][0]["content"] == E.SYSTEM
 

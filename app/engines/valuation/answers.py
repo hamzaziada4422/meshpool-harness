@@ -12,7 +12,7 @@ import datetime as dt
 import re
 
 RATES = ("local_yield", "nwc_long_run", "capex_end", "fixed_long_run", "ebitda_margin_end", "terminal_growth")
-AMOUNTS = ("debt_m", "cash_m", "nci_m", "investments_m", "leases_m", "dividends_since_m")
+AMOUNTS = ("debt_m", "cash_m", "nci_m", "investments_m", "leases_m", "dividends_since_m", "year1_revenue_m")
 DATES = ("valuation_date",)
 READ = set(RATES) | set(AMOUNTS) | set(DATES) | {"shares_outstanding_m", "other_income_operating", "listed",
                                                  "market_price", "revenue_mix", "reason_market", "reason_methods", "industry",
@@ -150,7 +150,54 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
         if k == "_by_model" or k == "confirm":    # the model's record is checked by its signature; no other
             out[k] = v                            # underscore key is the caller's to set
             continue
+        if k == "_build_gaps" and isinstance(v, list):     # the call's own record of inputs left out (the engine sets it)
+            out[k] = [str(x)[:300] for x in v][:12]
+            continue
         if k.startswith("_"):
+            continue
+        if k.endswith("_source") and isinstance(v, str):      # where a figure came from: shown beside it on Inputs
+            out[k] = v.strip()
+            continue
+        if k in ("peer_multiples", "precedents") and isinstance(v, list):
+            good = []                    # researched peers or deals: each needs a name, a multiple and a source with a date
+            for d in v:
+                x = d if isinstance(d, dict) else {}
+                m = _num(x.get("ev_ebitda"))
+                nmx = str(x.get("name") or x.get("target") or "").strip()
+                if m is None or not 0.5 <= m <= 80 or not nmx or len(str(x.get("source") or "").strip()) < 12:
+                    drop(k, "each entry needs a name, ev_ebitda between 0.5 and 80, and a source with a date")
+                    continue
+                good.append({**x, "ev_ebitda": m})
+            if good:
+                out[k] = good
+            continue
+        if k in ("price_range_52w", "broker_targets") and isinstance(v, dict):
+            lo, hi = _num(v.get("low")), _num(v.get("high"))
+            if lo is None or hi is None or lo <= 0 or hi < lo or len(str(v.get("source") or "").strip()) < 12:
+                drop(k, "give low and high (low at most high) and a source with a date")
+            else:
+                med = _num(v.get("median"))
+                out[k] = {"low": lo, "high": hi, **({"median": med} if med else {}), "source": str(v["source"]).strip()}
+            continue
+        if k == "method_weights" and isinstance(v, dict):
+            out[k] = {a: float(b) for a, b in v.items() if a in ("dcf", "multiples", "precedents") and _num(b) is not None and 0 <= _num(b) <= 1}
+            continue
+        if k in ("revenue_method", "market_triangulation", "primary_method", "primary_method_reason") and isinstance(v, str):
+            out[k] = v.strip()          # why this build for this business; top-down vs bottom-up vs consensus, in words
+            continue
+        if k == "market_cagr":
+            r = _rate(v)
+            if r is None or not -0.10 <= r <= 0.6:
+                drop(k, "the blended market growth rate must be between -10% and 60% a year")
+            else:
+                out[k] = r
+            continue
+        if k == "ronic":
+            r = _rate(v)
+            if r is None or not 0.02 <= r <= 0.6:
+                drop(k, "return on new capital must be between 2% and 60%")
+            else:
+                out[k] = r
             continue
         if k in RATES:
             r = _rate(v)

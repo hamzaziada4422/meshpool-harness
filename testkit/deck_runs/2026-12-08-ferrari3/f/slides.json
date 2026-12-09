@@ -1,0 +1,1967 @@
+[
+ {
+  "id": "S0",
+  "node": "0",
+  "archetype": "cover",
+  "title": "Partner, do not acquire: sign an expanded agreement with Pirelli instead of bidding for control",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Should Ferrari acquire Pirelli? Board paper for the CEO: acquire, partner or walk away",
+  "date": "December 2026",
+  "source": {
+   "text": "Board paper brief: Should Ferrari acquire Pirelli?",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "footnotes": [],
+  "tags": [],
+  "notes": "This paper answers one question for Ferrari's CEO: should Ferrari acquire Pirelli, partner with it, or walk away. Our answer is to partner. We recommend an expanded supply and development agreement rather than a bid for control. The pages that follow test the strategic case, the path to control, the economics and the price, and end with a mandate and the conditions that would reopen a bid.",
+  "section": "Cover",
+  "section_icon": "cover",
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "S1",
+  "node": "0.1",
+  "archetype": "grid",
+  "title": "Partner with Pirelli by contract, since bidding for control risks diluting Ferrari's value",
+  "title_prov": [
+   "F1"
+  ],
+  "layout": "main_stack",
+  "parts": [
+   {
+    "type": "table",
+    "heading": "A contract gives Ferrari the tyre access that ownership would, without the dilution risk",
+    "table": {
+     "columns": [
+      "Route",
+      "What it means for Ferrari",
+      "Verdict"
+     ],
+     "rows": [
+      [
+       "Full purchase",
+       "Control, but risks diluting margin and multiple; synergies would have to cover the premium; rivals may lose trust",
+       "Do not bid"
+      ],
+      [
+       "Minority stake",
+       "Equity exposure without control, so little more than a contract gives",
+       "Not needed"
+      ],
+      [
+       "Joint venture",
+       "More structure than a contract for the same tyre access",
+       "Not needed"
+      ],
+      [
+       "Expanded supply and development agreement",
+       "Keeps Ferrari's model intact, secures Formula 1 tyre access, can start now",
+       "Recommended"
+      ]
+     ],
+     "highlight_rows": [
+      3
+     ]
+    },
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "type": "label_rows",
+    "heading": "A bid needs a willing seller and regulatory approval",
+    "rows": [
+     {
+      "label": "Who sells",
+      "text": "Sinochem, Camfin or the market"
+     },
+     {
+      "label": "Approvals",
+      "text": "Italian golden power and antitrust"
+     },
+     {
+      "label": "Customer risk",
+      "text": "Pirelli supplies Ferrari's rivals and the whole Formula 1 grid"
+     }
+    ],
+    "dashed": false,
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "type": "callout",
+    "heading": "Decision today",
+    "bullets": [
+     "**Approve** the partnership mandate",
+     "**Set** a walk-away price first"
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board paper brief: Should Ferrari acquire Pirelli? (CEO board paper)",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [],
+  "notes": "Our answer is to partner, not to buy. We weighed four routes: a full purchase, a minority stake, a joint venture and an expanded supply and development agreement. Only the agreement secures Formula 1 tyre access, which is what Ferrari needs, while keeping its model intact. A bid needs Sinochem, Camfin or the market to sell, and it needs Italian golden power and antitrust approval. Pirelli also supplies our rivals and the whole Formula 1 grid, so owning it could cost us their trust. We ask the board to approve the partnership mandate and to set a walk-away price before any approach.",
+  "tags": [],
+  "section": "Answer first",
+  "section_icon": "answer",
+  "_qa": [
+   "[variety] only 0 of 13 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[layout] Slide 2 could not be laid out cleanly after 0 automatic attempts (text hardly stands out from what is behind it: '0' (2.5 to 1); '0' (2.5 to 1). Move the label or the line so they do not touch, or change the label position). Check it by eye before it goes out."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "default",
+   "form": null,
+   "pattern": "agenda",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "agenda",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "grid:main_stack:table+label_rows+callout"
+  },
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "archetype": "agenda",
+  "title": "Partner, do not acquire: Ferrari should sign an expanded supply and development agreement with Pirelli and walk away from any bid for control above [G",
+  "section": "",
+  "sections": [
+   {
+    "no": "1",
+    "title": "Pirelli is a different business, and a contract already delivers its edge",
+    "detail": "A combined company's figures average by revenue, so Pirelli's margin and capex set the dilution",
+    "page": 4,
+    "icon": "scale"
+   },
+   {
+    "no": "2",
+    "title": "Control of Pirelli is in play, but Ferrari loses little by not rushing",
+    "detail": "Control of Pirelli is contestable now, because Sinochem, Camfin and the Italian state each pull on the register",
+    "page": 6,
+    "icon": "clock"
+   },
+   {
+    "no": "3",
+    "title": "Partnering beats buying on margin, multiple and customers; synergies cannot close the gap",
+    "detail": "Partnering scores highest on cost, risk and speed; a full purchase wins only on control",
+    "page": 8,
+    "icon": "coins"
+   },
+   {
+    "no": "4",
+    "title": "A bid fails on approvals, price and financing; the agreement route can start now",
+    "detail": "Control needs Sinochem to sell and three regulators to clear it, and any one of them can block",
+    "page": 13,
+    "icon": "route"
+   }
+  ],
+  "notes": "The point of this slide: partner, do not acquire: Ferrari should sign an expanded supply and development agreement with Pirelli and walk away from any bid for control above [G."
+ },
+ {
+  "id": "s3",
+  "node": "1.1",
+  "archetype": "grid",
+  "title": "Combined figures are revenue-weighted averages, so Pirelli's margin and capex set the dilution",
+  "title_prov": [
+   "F1"
+  ],
+  "layout": "main_side",
+  "parts": [
+   {
+    "type": "issue_tree",
+    "heading": "Four tests on one basis for six companies",
+    "root": "How much does owning Pirelli dilute Ferrari?",
+    "branches": [
+     {
+      "label": "Weights",
+      "value": "Full-year revenue",
+      "children": [
+       {
+        "label": "Each company's revenue share sets its weight"
+       }
+      ]
+     },
+     {
+      "label": "Margin",
+      "value": "EBITDA over revenue",
+      "children": [
+       {
+        "label": "Pirelli's adjusted EBIT rebuilt to Ferrari's EBITDA basis"
+       }
+      ]
+     },
+     {
+      "label": "Reinvestment and debt",
+      "value": "Capex and net debt",
+      "children": [
+       {
+        "label": "Capex to sales: reinvestment per unit of sales"
+       },
+       {
+        "label": "Net debt to EBITDA: leverage Pirelli adds"
+       }
+      ]
+     },
+     {
+      "label": "Multiple",
+      "value": "EV/EBITDA, trailing twelve months",
+      "children": [
+       {
+        "label": "Enterprise value over trailing EBITDA, one dated close"
+       },
+       {
+        "label": "Same date and definition for all six"
+       }
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "type": "callout",
+    "heading": "What it means for a combined company",
+    "bullets": [
+     "**Margin:** the combined margin falls by Pirelli's revenue share times its gap to Ferrari",
+     "**Balance sheet:** Pirelli's capex and debt ratios would move onto Ferrari's accounts",
+     "**Multiple:** if Pirelli trades below Ferrari on EV/EBITDA, the group multiple falls"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board paper brief: Should Ferrari acquire Pirelli?",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Companies compared: Ferrari, Pirelli, Michelin, Continental, Bridgestone and Goodyear.",
+   "[GAP: latest full-year revenue, EBITDA, capex and net debt for the six companies from their filings, and one dated closing price for each]"
+  ],
+  "notes": "This page sets the test before the result. A combined company reports a revenue-weighted blend of Ferrari and Pirelli, so each company's weight is its share of revenue. We then run three further tests: margin, reinvestment and debt, and the trading multiple. Pirelli's margin sets how far the blended margin falls. Its capex and debt show what the balance sheet must carry. Its multiple shows whether owning it pulls the group's valuation down. We compare Ferrari, Pirelli and four tyre peers on the same full-year basis and one dated closing price.",
+  "section": "Pirelli is a different business, and a contract already delivers its edge",
+  "section_icon": "scale",
+  "_qa": [
+   "[variety] only 0 of 13 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title"
+  ],
+  "_viz": {
+   "intent": "multiples",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "benchmark:",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "benchmark",
+   "confidence": 1.0,
+   "why": [
+    "the storyline's own form is kept"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "grid:main_side:issue_tree+callout"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "S1_2",
+  "node": "1.2",
+  "archetype": "table_focus",
+  "title": "Ferrari already gets Pirelli's edge through its contract, so ownership adds little",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Five ways to work with Pirelli, compared by equity, access, capital at risk and neutrality",
+  "table": {
+   "columns": [
+    "Structure",
+    "Equity",
+    "Access to edge",
+    "Capital at risk",
+    "Neutrality risk"
+   ],
+   "rows": [
+    [
+     "Current supply",
+     "0%",
+     "Held today",
+     "None",
+     "None"
+    ],
+    [
+     "Expanded agreement",
+     "0%",
+     "Held, deepened",
+     "Contract terms only",
+     "None"
+    ],
+    [
+     "Minority stake",
+     "Below 100%",
+     "Plus a voice",
+     "Part of equity",
+     "Some"
+    ],
+    [
+     "Joint venture",
+     "Shared",
+     "Chosen programmes",
+     "Shared project",
+     "Some"
+    ],
+    [
+     "Full acquisition",
+     "100%",
+     "Control only",
+     "Whole company",
+     "High"
+    ]
+   ],
+   "highlight_rows": [
+    1
+   ],
+   "prov": [
+    "F1"
+   ]
+  },
+  "takeaway": {
+   "text": "**Expand the contract**: same edge, no equity"
+  },
+  "bullets": [
+   {
+    "text": "**Access exists**: Pirelli already supplies every team",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "**Neutrality at risk**: rivals may doubt an owned supplier",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "**Test control**: try a minority stake first",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Should Ferrari acquire Pirelli? Board paper brief for Ferrari's CEO",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Equity is the share of Pirelli Ferrari would hold. Stake and joint venture shares are set by negotiation."
+  ],
+  "notes": "Ferrari does not need to own Pirelli to get its performance edge. Pirelli already supplies the whole Formula 1 grid, Ferrari included, and Ferrari works with it through supply and development. A contract needs no equity at all. Full ownership means buying the entire tyre business, so the edge would be paid for with the whole company. It would also make Ferrari the owner of a supplier to its own rivals, who may question its neutrality. A minority stake or a joint venture would test the value of control before any full bid.",
+  "section": "Pirelli is a different business, and a contract already delivers its edge",
+  "section_icon": "scale",
+  "_qa": [
+   "[variety] only 0 of 13 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[layout] Slide 5 could not be laid out cleanly after 0 automatic attempts (text hardly stands out from what is behind it: '0' (2.5 to 1); '0' (2.5 to 1). Move the label or the line so they do not touch, or change the label position). Check it by eye before it goes out."
+  ],
+  "_viz": {
+   "intent": "from_to",
+   "intent_from": "storyline",
+   "form": "shift",
+   "pattern": "shift:from-to",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "from-to rows with the size of the shift",
+   "confidence": 0.7,
+   "why": [
+    "from_to fits from-to rows with the size of the shift (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "from_to fits table with one row in focus (0.30)"
+    },
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "from_to fits built-in layout (comparison) (0.40)"
+    }
+   ],
+   "pattern_drawn": "table:panel"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison"
+   }
+  ]
+ },
+ {
+  "id": "S5",
+  "node": "2.1",
+  "archetype": "grid",
+  "layout": "main_stack",
+  "title": "Pirelli control is contestable: Sinochem, Camfin and the state each hold a lever",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "table",
+    "heading": "Each party pulls on the register, and Ferrari needs something specific from each",
+    "table": {
+     "columns": [
+      "Party",
+      "Pull on the register",
+      "What Ferrari needs"
+     ],
+     "rows": [
+      [
+       "**Sinochem**, possible seller",
+       "Can sell its stake to a bidder; decides if a bid reaches control",
+       "Price and terms below Ferrari's walk-away price"
+      ],
+      [
+       "**Camfin**, possible seller",
+       "Holds a stake a bidder must win or work with",
+       "Terms set in one process with Sinochem; a minority stake or joint venture may suit better"
+      ],
+      [
+       "**Italian state**, golden power",
+       "Can condition or block a change of control",
+       "Golden power and antitrust cleared before closing"
+      ],
+      [
+       "**Market**, remaining shares",
+       "Holds shares a bidder must buy or win by offer",
+       "A premium that wins holders, financed without straining the balance sheet"
+      ]
+     ],
+     "highlight_rows": [
+      2
+     ],
+     "size": 12
+    },
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "type": "kpi_tiles",
+    "heading": "What stands between Ferrari and control",
+    "items": [
+     {
+      "value": "3",
+      "label": "sources of shares: Sinochem, Camfin, the market"
+     },
+     {
+      "value": "2",
+      "label": "clearances before closing: golden power, antitrust"
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "type": "callout",
+    "heading": "What it means for Ferrari",
+    "bullets": [
+     "No party can be bypassed, so control cannot be rushed",
+     "Clearance time sets the earliest completion date"
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board paper request: Should Ferrari acquire Pirelli?",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [],
+  "notes": "This page shows who stands between Ferrari and control of Pirelli. Sinochem and Camfin are the two holders who could sell, and the market holds the remaining shares that a bidder must buy or win by offer. The Italian state sits over all of them through golden power, with antitrust approval running alongside. No single party can be bypassed, so Ferrari would need agreed terms with the sellers, a clear price ceiling and approvals before closing. That is why control is contestable now but cannot be rushed.",
+  "section": "Control of Pirelli is in play, but Ferrari loses little by not rushing",
+  "section_icon": "clock",
+  "_qa": [
+   "[variety] only 0 of 13 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title"
+  ],
+  "_viz": {
+   "intent": "part_whole",
+   "intent_from": "storyline",
+   "form": "chart_full",
+   "pattern": "chart:full-width",
+   "kind": "bar",
+   "annotations": [
+    "highlight"
+   ],
+   "layout": null,
+   "label": "one big chart across the page",
+   "confidence": 0.4,
+   "why": [
+    "part_whole fits a bar (0.60), shown as one big chart across the page (the storyline's own choice)",
+    "hero page opens the section"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "bar_takeaway",
+     "why": "part_whole fits a bar (0.60), shown as chart with its takeaway beside it"
+    },
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "part_whole fits a bar (0.60), shown as chart with 2-3 big figures (the storyline's own choice)"
+    }
+   ],
+   "drawn_kind": "bar",
+   "pattern_drawn": "grid:main_stack:table+kpi_tiles+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar"
+   },
+   {
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar"
+   }
+  ]
+ },
+ {
+  "id": "s2_2",
+  "node": "2.2",
+  "archetype": "challenge_matrix",
+  "title": "Waiting costs Ferrari little: lock the Formula 1 tyre contract now, keep the equity option",
+  "title_prov": [
+   "F1"
+  ],
+  "columns": [
+   "Risk of waiting",
+   "If Ferrari waits",
+   "If Ferrari signs the contract now"
+  ],
+  "rows": [
+   {
+    "icon": "calendar",
+    "label": "**Supply** end date",
+    "cells": [
+     {
+      "lead": "Supply is safe only if the contract outlasts any bid",
+      "bullets": [
+       {
+        "text": "The end date of the Formula 1 tyre supply arrangement is [GAP: end date of the Formula 1 tyre supply arrangement].",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "lead": "The contract gets a longer term before any equity move",
+      "bullets": [
+       {
+        "text": "Ferrari's tyre supply no longer depends on who owns Pirelli.",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "coins",
+    "label": "**Pirelli** share price",
+    "cells": [
+     {
+      "lead": "A higher price makes a later bid dearer",
+      "bullets": [
+       {
+        "text": "The price today is [GAP: dated Pirelli share price], so the cost of waiting cannot yet be sized.",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "lead": "Ferrari pays no control premium at today's price",
+      "bullets": [
+       {
+        "text": "A stake or bid can be priced later against a dated share price.",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "stopwatch",
+    "label": "**Development** priority",
+    "cells": [
+     {
+      "lead": "Ferrari's priority with Pirelli rests on goodwill",
+      "bullets": [
+       {
+        "text": "Nothing in writing fixes tyre slots, test access or response times.",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "lead": "Slots, test access and response times become contract terms",
+      "bullets": [
+       {
+        "text": "The agreement fixes Ferrari's priority in development and testing.",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "users",
+    "label": "**Shared** supplier",
+    "cells": [
+     {
+      "lead": "Pirelli serves the whole grid, owned or not",
+      "bullets": [
+       {
+        "text": "Pirelli supplies Ferrari's competitors, so owning it does not make the tyre exclusive.",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "lead": "Contract terms secure what ownership cannot",
+      "bullets": [
+       {
+        "text": "A written agreement gives Ferrari the priority that equity alone would not.",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "key",
+    "label": "**Equity** option",
+    "cells": [
+     {
+      "lead": "Stays open, but at a price that may rise",
+      "bullets": [
+       {
+        "text": "A later bid would add the control premium to whatever the share price has become.",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "lead": "Stays open; a stake or bid can still follow",
+      "bullets": [
+       {
+        "text": "Gate: confirm the end date and the Pirelli price before the board votes.",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Should Ferrari acquire Pirelli? Board paper brief for Ferrari's CEO",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The supply end date needs the Formula 1 tender notice; the Pirelli price needs a dated market data source."
+  ],
+  "tags": [],
+  "notes": "The question here is whether Ferrari loses by not rushing. Our answer is that the real exposure is Formula 1 tyre access, and a contract secures that better than ownership does. Pirelli supplies the whole grid, so equity alone does not give Ferrari an exclusive tyre. If Ferrari waits, it runs risks on the supply end date, a higher Pirelli price, a slip in development priority and a dearer equity option. A longer agreement closes the date and priority risks without a control premium, and it leaves the equity option open. The sequence is contract first, then a stake or bid against a dated price. The end date and a dated share price are the two facts to confirm before the board decides.",
+  "section": "Control of Pirelli is in play, but Ferrari loses little by not rushing",
+  "section_icon": "clock",
+  "_qa": [
+   "[fill] rows [1, 2, 3, 4, 5]: each cell needs a lead and 2-3 evidence bullets so the matrix fills the slide; add the evidence, or drop the row",
+   "[variety] only 0 of 13 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title"
+  ],
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ],
+   "pattern_drawn": "rows:icons"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Two columns of words",
+    "visual": "twocol"
+   }
+  ]
+ },
+ {
+  "id": "S3_1",
+  "node": "3.1",
+  "archetype": "grid",
+  "title": "A supply and development agreement scores best overall; a full purchase wins only on control",
+  "title_prov": [
+   "F1"
+  ],
+  "layout": "main_side",
+  "parts": [
+   {
+    "type": "harvey",
+    "heading": "Score for Ferrari, 0 (worst) to 4 (best), with total out of 24",
+    "criteria": [
+     "Control",
+     "Cash outlay",
+     "EPS effect",
+     "Customer risk",
+     "Approvals needed",
+     "Speed"
+    ],
+    "rows": [
+     {
+      "label": "Supply and development deal, 19 (recommended)",
+      "scores": [
+       2,
+       4,
+       4,
+       3,
+       3,
+       3
+      ]
+     },
+     {
+      "label": "Do nothing, 18",
+      "scores": [
+       0,
+       4,
+       3,
+       3,
+       4,
+       4
+      ]
+     },
+     {
+      "label": "Minority stake, 11",
+      "scores": [
+       1,
+       2,
+       2,
+       2,
+       2,
+       2
+      ]
+     },
+     {
+      "label": "Joint venture, 9",
+      "scores": [
+       2,
+       2,
+       2,
+       1,
+       1,
+       1
+      ]
+     },
+     {
+      "label": "Full acquisition, 4",
+      "scores": [
+       4,
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "type": "callout",
+    "heading": "What the scores mean",
+    "bullets": [
+     "**Agreement** totals 19, one point ahead of doing nothing",
+     "**Purchase** wins on control only and totals 4",
+     "**Doing nothing** is fast but gives no say on tyres"
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Ferrari board paper request: Should Ferrari acquire Pirelli?",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Scores are relative judgments; 4 is best for Ferrari. Total is the sum of six scores. [GAP: model figures for cash and EPS per option]"
+  ],
+  "notes": "Here are the five ways Ferrari could deal with Pirelli, scored on the same six criteria, where four is best for Ferrari. The expanded supply and development agreement scores best, with 19 out of 24, and is our recommendation. Doing nothing is cheap and fast but secures no say over tyre development, and it finishes one point behind. A full acquisition wins only on control. It scores zero on cash, earnings per share, customer risk, approvals and speed, and totals 4. These scores are judgments, so read them against the cash and earnings per share figures on the next slide.",
+  "section": "Partnering beats buying on margin, multiple and customers; synergies cannot close the gap",
+  "section_icon": "coins",
+  "_viz": {
+   "intent": "options",
+   "intent_from": "storyline",
+   "form": "harvey",
+   "pattern": "grid:harvey",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "options against criteria",
+   "confidence": 0.7,
+   "why": [
+    "options fits options against criteria (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "options fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "layout:matrix_framework",
+     "kind": null,
+     "annotations": [],
+     "label": "Framework grid",
+     "visual": "layout:matrix_framework",
+     "pattern": "layout:matrix_framework",
+     "arch": "layout",
+     "why": "options fits built-in layout (matrix framework) (0.60)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:harvey+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Framework grid",
+    "visual": "layout:matrix_framework"
+   }
+  ]
+ },
+ {
+  "id": "s3_2",
+  "node": "3.2",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Full purchase costs most cash and shares; the agreement needs no equity cheque",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "benchmark_cards",
+    "heading": "Four options on the same rows: stake, cheque and new shares",
+    "rows": [
+     "Stake bought",
+     "Equity cheque",
+     "New Ferrari shares"
+    ],
+    "cards": [
+     {
+      "name": "Full purchase",
+      "cells": [
+       "All of Pirelli",
+       "Highest: market cap plus premium",
+       "Most, if paid in shares"
+      ]
+     },
+     {
+      "name": "Minority stake",
+      "cells": [
+       "[GAP: stake size]",
+       "Stake share of market cap plus premium",
+       "Cheque over Ferrari price, if in shares"
+      ]
+     },
+     {
+      "name": "Joint venture",
+      "cells": [
+       "Venture share [GAP: venture terms]",
+       "Ferrari capital in venture [GAP: venture terms]",
+       "None, unless paid in shares"
+      ]
+     },
+     {
+      "name": "Expanded agreement",
+      "cells": [
+       {
+        "value": "None",
+        "caption": "No stake bought"
+       },
+       {
+        "value": "None",
+        "caption": "Cost is a contract"
+       },
+       {
+        "value": "None",
+        "caption": "No shares issued"
+       }
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "type": "callout",
+    "heading": "Cost and dilution rise with the stake",
+    "bullets": [
+     "**Agreement** is the only option whose cost is a contract, not a purchase",
+     "**Cheque** is stake times market cap plus premium; **new shares** are cheque over Ferrari price",
+     "**EPS and leverage** need one pro forma calculation [GAP: pro forma model]"
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board paper brief: Should Ferrari acquire Pirelli?",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Cheque and share figures stay formulas until dated prices and the funding mix are confirmed."
+  ],
+  "notes": "This page puts the four options on one basis. The expanded agreement buys no stake, so it needs no equity cheque and issues no shares. The minority stake and the full purchase both need a dated Pirelli price, a share count and a control premium before we can state a cheque. The joint venture depends on terms still to be agreed. New shares follow from the cheque divided by Ferrari's share price on the decision date. The direction is clear: the larger the stake, the larger the cheque and the dilution.",
+  "section": "Partnering beats buying on margin, multiple and customers; synergies cannot close the gap",
+  "section_icon": "coins",
+  "_qa": [
+   "[repeat] \"Stake share of market cap plus premium\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Ferrari capital in venture [GAP: venture terms]\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Cheque is stake times market cap plus premium; new shares are cheque over Ferrar\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('A supply and development agreement scores best overall; a full purchase wins only on control' / \"A contract protects Ferrari's margin and multiple; a full purchase dilutes both\") and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 2: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[schema] part 1 (benchmark_cards): card 2 needs 3 'cells' (one per row name)",
+   "[schema] part 1 (benchmark_cards): card 3 needs 3 'cells' (one per row name)",
+   "[layout] Slide 9 could not be laid out cleanly after 0 automatic attempts (1 item(s) the slide promised are not drawn: '**Cheque** = stake x Pirelli market capitalisation'). Check it by eye before it goes out."
+  ],
+  "_viz": {
+   "intent": "options",
+   "intent_from": "storyline",
+   "form": "layout:comparison",
+   "pattern": "layout:comparison",
+   "kind": null,
+   "annotations": [],
+   "layout": "685d1a",
+   "label": "built-in layout (comparison)",
+   "confidence": 0.4,
+   "why": [
+    "options fits built-in layout (comparison) (0.60)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "options fits table with one row in focus (0.35) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:matrix_framework",
+     "kind": null,
+     "annotations": [],
+     "label": "Framework grid",
+     "visual": "layout:matrix_framework",
+     "pattern": "layout:matrix_framework",
+     "arch": "layout",
+     "why": "options fits built-in layout (matrix framework) (0.60)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:benchmark_cards+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Framework grid",
+    "visual": "layout:matrix_framework"
+   }
+  ]
+ },
+ {
+  "id": "s3_3",
+  "node": "3.3",
+  "archetype": "grid",
+  "layout": "main_stack",
+  "title": "A contract protects Ferrari's margin and multiple; a full purchase dilutes both",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "table",
+    "heading": "Four tests, read across: the contract holds up on each",
+    "table": {
+     "columns": [
+      "Test",
+      "Full purchase of Pirelli",
+      "Supply and development contract"
+     ],
+     "rows": [
+      [
+       "**Margin** effect on Ferrari",
+       "Diluted: Pirelli revenue joins at full weight",
+       "Unchanged: no Pirelli revenue consolidated"
+      ],
+      [
+       "**Multiple** Ferrari is valued on",
+       "Falls toward a lower-rated, cyclical tyre maker",
+       "Ferrari keeps its own multiple"
+      ],
+      [
+       "**Shareholders** and funding",
+       "New shares dilute Exor, Piero Ferrari and the float; cash adds debt",
+       "No new shares, no acquisition debt"
+      ],
+      [
+       "**Customers** on the Formula 1 grid",
+       "Rival teams see Ferrari as owner of their supplier",
+       "Pirelli stays a neutral supplier"
+      ]
+     ],
+     "size": 12
+    },
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "type": "kpi_tiles",
+    "heading": "What the contract avoids",
+    "items": [
+     {
+      "value": "4 of 4",
+      "label": "tests favour the contract over a full purchase"
+     },
+     {
+      "value": "0",
+      "label": "new shares or acquisition debt under the contract"
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "type": "callout",
+    "heading": "So what for the board",
+    "bullets": [
+     "**Synergies** must first make up the lower margin and multiple before they add value",
+     "**Contract** secures development priorities without owning the supplier"
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board paper request: Should Ferrari acquire Pirelli?",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Pro forma margin = (Ferrari EBITDA + Pirelli EBITDA) / (Ferrari revenue + Pirelli revenue). Blended multiple is weighted by EBITDA. Both use the same full-year period for each company."
+  ],
+  "notes": "The point of this page is arithmetic. If Ferrari buys Pirelli, its margin becomes a revenue-weighted blend with a lower-margin tyre business, and its multiple becomes an EBITDA-weighted blend with a lower-rated, more cyclical one. A contract avoids both effects and issues no new shares or debt. Paying in shares dilutes Exor, Piero Ferrari and the public float, while paying in cash adds debt. Ownership also puts Ferrari in charge of the supplier to every Formula 1 rival, which strains trust. Read the table across: each row is a test, and the contract holds up on all four.",
+  "section": "Partnering beats buying on margin, multiple and customers; synergies cannot close the gap",
+  "section_icon": "coins",
+  "_qa": [
+   "[layout] Slide 10 could not be laid out cleanly after 0 automatic attempts (text hardly stands out from what is behind it: '0' (2.5 to 1); '0' (2.5 to 1). Move the label or the line so they do not touch, or change the label position). Check it by eye before it goes out."
+  ],
+  "_viz": {
+   "intent": "multiples",
+   "intent_from": "storyline",
+   "form": "chart_panel",
+   "pattern": "chart:2/3+panel",
+   "kind": "bar",
+   "annotations": [
+    "highlight",
+    "deltas"
+   ],
+   "layout": null,
+   "label": "chart with its takeaway beside it",
+   "confidence": 0.7,
+   "why": [
+    "multiples fits a bar (0.75), shown as chart with its takeaway beside it"
+   ],
+   "alternatives": [
+    {
+     "form": "benchmark",
+     "kind": null,
+     "annotations": [],
+     "label": "Peer bars with a median",
+     "visual": "benchmark",
+     "pattern": "bench:panels",
+     "arch": "benchmark",
+     "why": "multiples fits peer bars with a median (0.85)"
+    },
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "multiples fits table with one row in focus (0.45)"
+    }
+   ],
+   "drawn_kind": "bar",
+   "pattern_drawn": "grid:main_stack:table+kpi_tiles+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Peer bars with a median",
+    "visual": "benchmark"
+   },
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   }
+  ]
+ },
+ {
+  "id": "S3_4",
+  "node": "3.4",
+  "archetype": "issue_tree",
+  "title": "Synergies must repay the whole control premium, paid up front",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Break-even test: what Ferrari pays on day one against what synergies must return",
+  "root": "Net synergies must equal the control premium",
+  "branches": [
+   {
+    "label": "Control premium, paid on day one",
+    "children": [
+     "Premium percentage from precedent deals",
+     "Pirelli unaffected market cap at a dated price"
+    ]
+   },
+   {
+    "label": "Cost to achieve",
+    "children": [
+     "One-off cost to deliver each synergy"
+    ]
+   },
+   {
+    "label": "Synergies that repay it",
+    "children": [
+     "Cost savings: base times rate",
+     "Revenue upside: base times rate",
+     "Phasing after closing"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "Net synergies must at least equal the premium to break even"
+  },
+  "bullets": [
+   {
+    "text": "Ferrari shareholders fund the whole premium at closing, before any synergy arrives.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Synergies phase in after closing and carry delivery risk; the premium carries none.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Only synergies with a proven base, rate and cost leave value above break-even with Ferrari.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Should Ferrari acquire Pirelli? Board paper brief for Ferrari's CEO",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Premium size to be set from precedent premia and a dated Pirelli unaffected price.",
+   "Break-even synergy equals the premium paid: premium percentage times Pirelli's unaffected market capitalisation."
+  ],
+  "notes": "This page shows why a control premium is a real cost to Ferrari shareholders. Pirelli's unaffected equity value is the starting point. On top of it Ferrari pays a premium to win control, and it is paid on day one, before any synergy arrives. So synergies, net of what they cost to achieve, must be worth at least the whole premium just to break even. The premium size will be set from precedent deals and a dated unaffected share price. Each synergy is built from a base, a rate and a cost to achieve.",
+  "layout": "main_side",
+  "section": "Partnering beats buying on margin, multiple and customers; synergies cannot close the gap",
+  "section_icon": "coins",
+  "_qa": [
+   "[P20] Slide 11: the content ends 0.9in above the foot of the body (17% of it blank at the bottom): the slide is thin. Add a real part from evidence the deck has not used (a chart, a stats row, an implication callout), or merge this slide with its neighbour. Never pad.",
+   "[fill] the column beside the diagram is thin: give a 'takeaway' and 3 bullets (15-25 words each, with the numbers) that say what the diagram means for the decision: the driver, the comparison, the implication",
+   "[repeat] \"Net synergies must at least equal the premium to break even\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide (\"A contract protects Ferrari's margin and multiple; a full purchase dilutes both\" / \"Owning Pirelli turns the whole grid's neutral tyre supplier into a Ferrari-owned one\") and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures."
+  ],
+  "_viz": {
+   "intent": "bridge",
+   "intent_from": "storyline",
+   "form": "chart_numbers",
+   "pattern": "chart+big-numbers",
+   "kind": "waterfall",
+   "annotations": [
+    "highlight"
+   ],
+   "layout": null,
+   "label": "chart with 2-3 big figures",
+   "confidence": 0.7,
+   "why": [
+    "bridge fits a waterfall (0.98), shown as chart with 2-3 big figures"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_full",
+     "kind": "waterfall",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bridge (waterfall) chart across the full page",
+     "visual": "chart_full/waterfall",
+     "pattern": "chart:full-width",
+     "arch": "grid",
+     "why": "bridge fits a waterfall (0.98), shown as one big chart across the page"
+    },
+    {
+     "form": "chart_stack",
+     "kind": "waterfall",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bridge (waterfall) chart with figures and a so-what box",
+     "visual": "chart_stack/waterfall",
+     "pattern": "chart+stack",
+     "arch": "grid",
+     "why": "bridge fits a waterfall (0.98), shown as chart with figures and a so-what card"
+    }
+   ],
+   "drawn_kind": "waterfall",
+   "pattern_drawn": "issue_tree"
+  },
+  "alternatives": [
+   {
+    "label": "Bridge (waterfall) chart across the full page",
+    "visual": "chart_full/waterfall"
+   },
+   {
+    "label": "Bridge (waterfall) chart with figures and a so-what box",
+    "visual": "chart_stack/waterfall"
+   }
+  ]
+ },
+ {
+  "id": "S3_5",
+  "node": "3.5",
+  "archetype": "table_focus",
+  "title": "Owning Pirelli turns the whole grid's neutral tyre supplier into a Ferrari-owned one",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Customer exposure by group: Ferrari ownership against an expanded supply and development agreement",
+  "table": {
+   "columns": [
+    "Customer group",
+    "Risk if Ferrari owns Pirelli",
+    "Expanded agreement route"
+   ],
+   "rows": [
+    [
+     "**Formula 1** rival teams",
+     "Tyres from a competitor; data, pricing and supply priority open to challenge",
+     "Agreed supply and joint development for every team"
+    ],
+    [
+     "**Premium** car makers",
+     "Rivals share data with a competitor's subsidiary; may develop elsewhere",
+     "No rival owner; Ferrari agrees development priority"
+    ],
+    [
+     "**Sport regulators** and Formula 1",
+     "Neutrality questioned; tender rules could reopen; golden power and antitrust reviews",
+     "Existing neutrality rules apply; no change of owner"
+    ],
+    [
+     "**Volume** tyre customers",
+     "No gain from Ferrari ownership; some may dual-source",
+     "No change of control; pricing and service carry on"
+    ]
+   ],
+   "highlight_rows": [
+    0
+   ],
+   "italic_rows": [],
+   "total_row": false,
+   "size": 12
+  },
+  "takeaway": {
+   "text": "**Price at risk:** Ferrari would pay a control premium for customers who gain a reason to leave"
+  },
+  "bullets": [
+   {
+    "text": "All **4 of 4** customer groups are exposed if Ferrari owns Pirelli; the agreement route changes no owner.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "**One** supplier serves the whole grid; under Ferrari ownership it belongs to a competitor.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "**Open gate:** sizing revenue at risk needs Pirelli's customer split and the Formula 1 tender terms.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Should Ferrari acquire Pirelli? Board paper brief for Ferrari's CEO",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Pirelli supplies Ferrari's competitors and the whole Formula 1 grid (board paper brief). [GAP: Pirelli premium and volume revenue split, Formula 1 tender terms and dates]"
+  ],
+  "notes": "The question here is what happens to Pirelli's customers if Ferrari owns it. Pirelli supplies Ferrari's competitors and the whole Formula 1 grid. Once Ferrari owns it, every rival team, rival premium brand and the sport's regulators deal with a supplier controlled by a competitor. Volume customers gain nothing from the deal and carry the risk anyway. The cost lands on price: Ferrari would pay a control premium for a customer base with reasons to leave, and we cannot size that revenue until the customer split and tender terms are known. An expanded agreement avoids all four exposures.",
+  "section": "Partnering beats buying on margin, multiple and customers; synergies cannot close the gap",
+  "section_icon": "coins",
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ],
+   "pattern_drawn": "table:panel"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Two columns of words",
+    "visual": "twocol"
+   }
+  ]
+ },
+ {
+  "id": "s4_1",
+  "node": "4.1",
+  "archetype": "challenge_matrix",
+  "title": "Gaining control can stall at any of four gates, starting with Sinochem's consent",
+  "title_prov": [
+   "F1"
+  ],
+  "columns": [
+   "Gate",
+   "Who can say no",
+   "Ferrari's move"
+  ],
+  "rows": [
+   {
+    "icon": "handshake",
+    "label": "**Seller consent** from a large holder",
+    "cells": [
+     {
+      "lead": "Sinochem, Camfin or the market can refuse",
+      "bullets": [
+       {
+        "text": "Sinochem is the holder whose consent matters most",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "lead": "Win Sinochem first",
+      "bullets": [
+       {
+        "text": "Start with the holder whose consent matters most",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "scale",
+    "label": "**Offer terms** for every holder",
+    "cells": [
+     {
+      "lead": "Sellers and the securities regulator can refuse",
+      "bullets": [
+       {
+        "text": "Crossing the threshold forces an offer to all holders",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "lead": "Set terms that work for sellers",
+      "bullets": [
+       {
+        "text": "Price and terms must hold for every holder, not only the first seller",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "shield",
+    "label": "**Golden power** clearance",
+    "cells": [
+     {
+      "lead": "The Italian government can clear, condition or block",
+      "bullets": [
+       {
+        "text": "Three outcomes are possible: clear, set conditions or block",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "lead": "Notify before closing",
+      "bullets": [
+       {
+        "text": "Plan for conditions, not only a clear or a block",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "gavel",
+    "label": "**Antitrust** review",
+    "cells": [
+     {
+      "lead": "EU and national authorities can require remedies or block",
+      "bullets": [
+       {
+        "text": "Pirelli supplies Ferrari's rivals and the whole Formula 1 grid",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "lead": "Have an answer ready for Pirelli's customers",
+      "bullets": [
+       {
+        "text": "Show that rivals keep their Pirelli supply on fair terms",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board brief: Should Ferrari acquire Pirelli? (Ferrari CEO board paper)",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Sellers are those named in the board brief. Takeover thresholds, golden power rules and merger review periods are to be confirmed against the primary legal texts before circulation. Funding and closing follow only if all four gates clear; Ferrari's board can still walk away."
+  ],
+  "notes": "A bid for Pirelli is a sequence, and it only works if every gate clears. First, someone has to sell, and Sinochem is the holder whose consent matters most. Then comes the price and the offer to all holders under Italian law. After that Ferrari needs the Italian government under golden power and the competition authorities, where Pirelli's supply to our rivals will be the focus. Any one refusal ends the deal, and our own board can still walk away. Review periods and tender rules still need confirming from the primary legal texts, so we show no durations here.",
+  "prov": [
+   "F1"
+  ],
+  "section": "A bid fails on approvals, price and financing; the agreement route can start now",
+  "section_icon": "route",
+  "_qa": [
+   "[fill] rows [1, 2, 3, 4]: each cell needs a lead and 2-3 evidence bullets so the matrix fills the slide; add the evidence, or drop the row",
+   "[quality] The quality gate failed this slide: the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 4: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "process",
+   "intent_from": "storyline",
+   "form": "process",
+   "pattern": "process:steps",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "process steps",
+   "confidence": 0.7,
+   "why": [
+    "process fits process steps (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "roadmap",
+     "kind": null,
+     "annotations": [],
+     "label": "Roadmap",
+     "visual": "roadmap",
+     "pattern": "timeline:roadmap",
+     "arch": "grid",
+     "why": "process fits roadmap (0.35) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:process_flow",
+     "kind": null,
+     "annotations": [],
+     "label": "Process flow",
+     "visual": "layout:process_flow",
+     "pattern": "layout:process_flow",
+     "arch": "layout",
+     "why": "process fits built-in layout (process flow) (0.70)"
+    }
+   ],
+   "pattern_drawn": "rows:icons"
+  },
+  "alternatives": [
+   {
+    "label": "Roadmap",
+    "visual": "roadmap"
+   },
+   {
+    "label": "Process flow",
+    "visual": "layout:process_flow"
+   }
+  ]
+ },
+ {
+  "id": "s4_2",
+  "node": "4.2",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "A bid works only if Pirelli's value plus a control premium stays under the walk-away price",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "process",
+    "heading": "Six steps to a price per Pirelli share",
+    "steps": [
+     {
+      "title": "Standalone DCF",
+      "text": "Pirelli's own cash flows, without Ferrari"
+     },
+     {
+      "title": "Peer multiples",
+      "text": "Michelin, Continental, Bridgestone and Goodyear, priced at one closing date"
+     },
+     {
+      "title": "Control premium",
+      "text": "Taken from dated auto and tyre deals"
+     },
+     {
+      "title": "Value plus premium",
+      "text": "Steps 1 to 3 set against today's price"
+     },
+     {
+      "title": "Sensitivity",
+      "text": "WACC, growth and premium, low and high case"
+     },
+     {
+      "title": "Financing mix",
+      "text": "Cash, debt or shares, and the EPS effect"
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "type": "callout",
+    "bullets": [
+     "**Walk-away price:** the most Ferrari can pay and keep its value",
+     "**The test:** step 4 must land below it, or the bid stops",
+     "**The check:** steps 1 and 2 must agree before any premium is added"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "type": "kpi_tiles",
+    "heading": "What the price test rests on",
+    "items": [
+     {
+      "value": "2 methods",
+      "label": "DCF and peer multiples must reconcile"
+     },
+     {
+      "value": "4 peers",
+      "label": "set the trading multiple range"
+     },
+     {
+      "value": "3 levers",
+      "label": "WACC, growth and premium stress the price"
+     },
+     {
+      "value": "3 ways",
+      "label": "to pay: cash, debt or Ferrari shares"
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board brief: Should Ferrari acquire Pirelli?",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Per-share ranges: [GAP: DCF, peer multiples, deal premia and Ferrari financing terms not yet built]"
+  ],
+  "notes": "This page sets the price test for any bid. We value Pirelli standalone by discounted cash flow and by the trading multiples of Michelin, Continental, Bridgestone and Goodyear on one dated close. The two must agree before we add a control premium from dated listed auto and tyre deals. Price is the second gate: Sinochem must sell and regulators must clear the deal first. Ferrari's financing mix and its effect on EPS set the walk-away price, not Pirelli's asking price. The expanded agreement route needs no premium, so it never faces this test.",
+  "section": "A bid fails on approvals, price and financing; the agreement route can start now",
+  "section_icon": "route",
+  "_viz": {
+   "intent": "valuation_range",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "football_field:",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "football_field",
+   "confidence": 1.0,
+   "why": [
+    "the storyline's own form is kept"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "grid:main_side:process+callout+kpi_tiles"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "S15",
+  "node": "4.4",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Approve the partner route, a walk-away price and three triggers to reopen a bid",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "process",
+    "heading": "The board votes once, then management negotiates",
+    "steps": [
+     {
+      "title": "Board approves the route",
+      "text": "Partner with Pirelli by contract. Cap any bid for control at the walk-away price of [GAP: price per share, from the valuation model]."
+     },
+     {
+      "title": "Negotiate the agreement",
+      "text": "Extend the supply and development agreement for Formula 1 tyre access and joint performance work, with no Pirelli equity."
+     },
+     {
+      "title": "Measure success",
+      "text": "Agreement signed and no Pirelli shares bought. If no trigger fires, the partner route continues."
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "type": "badge_list",
+    "heading": "Any one trigger reopens the bid",
+    "style": "icon",
+    "items": [
+     {
+      "title": "Sinochem sells to a rival",
+      "text": "A competitor gains control of the Pirelli stake.",
+      "icon": "handshake"
+     },
+     {
+      "title": "Price falls below the cap",
+      "text": "Pirelli's share price drops under the walk-away price.",
+      "icon": "coins"
+     },
+     {
+      "title": "Regulators clear control",
+      "text": "A control route is approved.",
+      "icon": "shield"
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Should Ferrari acquire Pirelli? Board paper brief for Ferrari's CEO",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [],
+  "notes": "The board is asked to vote on one resolution: partner with Pirelli by contract and do not bid for control above the walk-away price set out on the valuation page. Management then negotiates the expanded supply and development agreement, covering Formula 1 tyre access and joint performance work. The measure of success is a signed agreement without buying Pirelli shares. The board reopens the bid question only if one of three triggers fires: Sinochem sells its stake to a rival, Pirelli's share price falls below the walk-away price, or regulators clear a control route. Otherwise the partnership proceeds.",
+  "section": "A bid fails on approvals, price and financing; the agreement route can start now",
+  "section_icon": "route",
+  "_qa": [
+   "[P20] Slide 15: 33% of the body is one empty block (7.9 x 2.7 in, lower left). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide (\"A bid works only if Pirelli's value plus a control premium stays under the walk-away price\") and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures."
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "grid:main_side:process+badge_list"
+  },
+  "alternatives": []
+ }
+]

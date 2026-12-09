@@ -1,0 +1,744 @@
+{
+ "target": "deck",
+ "reviews": [
+  {
+   "persona": "partner",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "storyline": 5.0,
+    "proof": 5.5,
+    "visuals": 5.5,
+    "craft": 5.5,
+    "language": 6.5
+   },
+   "overall": 5.48,
+   "calibrated": 5.48,
+   "verdict": "revise",
+   "headline": "The facts are sound and the titles mostly argue, but the deck ends on a farming statistic instead of telling the audience what to do, the freshwater 'easy reach' claim contradicts its own groundwater figure, and three of five content pages carry a table or icon list where a chart should be.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 7 / deck close",
+     "issue": "The deck ends on 'Where pumping beats recharge, slow stores shrink, and farming is the largest draw on freshwater'. That is evidence, not a close. The audience asked 'will there be enough?' and is never told what to do, in which places, or what to watch. The governing thought's 'where and when water arrives is the constraint' is never turned into an ask. I agree with the machine check.",
+     "fix": "Make slide 7 the close. Title it with the action, e.g. 'Cut groundwater pumping where it beats recharge, starting with farming'. Add 2-3 actions a general reader controls (e.g. check whether your water comes from a drawn-down aquifer; back efficient irrigation locally), each with a trigger or timing. Every action must rest on pages 2-6.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 2 / deck opening",
+     "issue": "There is no summary page. The cover title says 'only a sliver of it is within easy reach', but the numbers that carry the answer (2.5% fresh, about 0.3% in lakes and rivers, 9 days vs 3,000 years, 7% per degree) first appear on pages 3-6. The reader gets the story one page at a time. The cover does state a thesis, so I would not block on this.",
+     "fix": "Add a page between cover and slide 2 titled with the answer, e.g. 'Water is never lost, but the share people can tap is tiny and warming and over-pumping are disturbing the loop that refills it'. Give one line per argument with its headline number.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 1 title and slide 3 'So what'",
+     "issue": "'only a sliver of it is within easy reach' and 'the water people rely on daily is a sliver' use an evaluative label the deck's own figures contradict. Lakes and rivers are about 0.3% of freshwater, but groundwater is 30.1% of freshwater, about 0.75% of all water, and wells reach it. Slide 7 says groundwater supplies irrigation. The page that proves the title shows only the lakes-and-rivers sliver.",
+     "fix": "Relabel the measure for what it counts. Cover: '...and only a sliver sits in lakes and rivers'. Slide 3 so-what: 'rivers and lakes hold about 0.3% of freshwater, so small changes in them, and in the groundwater that feeds them, matter greatly'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 2, right panel",
+     "issue": "Text collides. 'off' sits on the divider line and the 'NOAA's fuller diagram...' bullet overlaps it. 'but no exit' also runs into the next rule. The panel is overstuffed and the first two bullets are the same description of the loop.",
+     "fix": "Cut to two bullets (loop description; 'nothing leaves the loop'). Drop the NOAA sublimation/deposition bullet or fold it into a footnote. Give each row enough height so no line touches a rule.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 3, chart subtitle",
+     "issue": "The subtitle 'Each layer is a share of the layer above it, % (shares may not sum to 100 because of rounding)' wraps and is cut off by the table header. The word 'rounding)' is clipped.",
+     "fix": "Shorten to 'Each layer is a share of the one above, %' and move the rounding note to the footnote.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 2, diagram",
+     "issue": "The loop has no ocean node, yet the ocean is 96.5% of all water and 86% of evaporation per slide 5. Box 4 says water 'flows back to the sea', but the sea is not drawn. The alternating dark and grey boxes have no legend. 'Closed loop' floats in the middle as a stray label. The 25% KPI shows one energy share and does not prove 'shortage means wrong place or time'.",
+     "fix": "Add an ocean node (96.5% of water) fed by runoff and feeding evaporation. Colour only the stage that matters, or add a one-line legend. Delete the floating 'Closed loop' label. Support the 'wrong place or time' step with a sourced example, or soften the title to the loop claim.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 3, whole page",
+     "issue": "The page is about scale (a sliver of a sliver), yet its visual is a four-row table. The right panel repeats the table in prose. A lay audience gets twelve percentages (96.5, 2.5, 0.9, 68.7, 30.1, 1.2, 69.0, 20.9, 0.49, 0.26, 0.006, 0.03) and no sense of size. The last bullet, 'most of the water people use each day comes from these surface sources', has no figure and sits against the groundwater use on slide 7.",
+     "fix": "Replace the table with a nested bar or zoom-in: all water, then freshwater, then lakes and rivers, with the 0.3% slice drawn and labelled as large type. Keep two or three headline figures, move the derivation to the footnote, and either source the 'most daily water' claim with a number or cut it.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 4, table",
+     "issue": "'log scale in text labels' admits there is no chart. The point is a gap of about 120,000x, but the page shows a table with a 'Years (approx.)' column (0.02, 0.1) that adds clutter and a 'Times the atmosphere' column the eye cannot compare. The title's 'slow stores refill slowly' needs the store the deck later cares about (groundwater/aquifers) on the page, but it appears only in a note.",
+     "fix": "Draw a horizontal log-scale bar chart of residence times: atmosphere, soil, rivers/lakes, groundwater, ocean, ice. Make the ocean bar the hero. Drop the 'Years' column. Keep the footnote on conversion.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 4, right panel and title",
+     "issue": "'The oldest Antarctic ice has sat there 2.7 million years: once melted, it does not return on human timescales' goes beyond the residence-time source. Residence time is how long a drop stays, not how long a store takes to refill, yet the title treats them as the same ('slow stores refill slowly'). The so-what's 'drawn-down aquifers' has no aquifer on the page.",
+     "fix": "Retitle: 'A drop leaves the air in about 9 days but stays in the ocean for over 3,000 years, so slow stores are not quickly replaced'. Source the ice claim or cut it. Add an aquifer row with a sourced figure, or take aquifers out of the so-what.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 5, title vs chart",
+     "issue": "The title makes three claims: 86% of evaporation, 'gets most of its rain back', and land is 'a thin share'. The chart shows only share of surface against share of precipitation (land 29.0 vs 22.4, ocean 71.0 vs 77.6). The 86% and the '90% falls back' appear only in bullets. The page also names 86% as a share of 'evaporation' in the title but 'the water that falls as rain and snow' in the first bullet. Land's 22.4% sits oddly beside 'only about 10% is carried over land'. A lay reader cannot reconcile 10% with 22%, because the 70,600 km3 of land evaporation recycled is mentioned but not tied back. The 520,000 vs 505,000 km3 bullet is source housekeeping, not a message.",
+     "fix": "Chart the claim: a simple flow of ocean evaporation (434,000 km3) with over 90% back to the sea and about 10% inland, plus land rain from ocean moisture and from local evaporation. Use one definition of the 86% everywhere. Retitle: 'Over 90% of ocean evaporation falls back into the sea, so land's rain depends on the small share carried inland'. Move the 520,000 vs 505,000 note to the footnote.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6, title and chart",
+     "issue": "The title joins two facts with 'and': the 7% vapor rule and 'river flows and land storage are already falling'. The chart shows only the vapor arithmetic, so the second half has no exhibit. The chart is a formula (1.07^degrees minus 1) presented as findings, and the bars at +1.5, +2.0 and +3.0 are projections. 'Falling' also over-reads the sources: 'one of the driest years for river discharge' and 'abnormal river flows' are not the same as a decline. The so-what asks for 'longer dry spells', but only a vapor rule and one dry year back it.",
+     "fix": "Split the claims. Title: 'Each degree of warming lets air hold about 7% more vapor, so rain arrives in heavier bursts'. Label the bars 'implied by physics, not observed'. Put the river-discharge and land-storage evidence on its own exhibit, or cut it. Drop 'longer dry spells' from the so-what unless a sourced dry-spell exhibit is added.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 6, last bullet",
+     "issue": "'Asia and Africa had at least half of recorded water-related extreme events and over 80% of related deaths in five years (WMO)' is a regional-impact fact. It breaks the one message per page and is not used in the title or the so-what.",
+     "fix": "Cut it, or give it its own page tied to an action.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slides 2-6, right panels",
+     "issue": "Every page uses the same five-icon list. Several icons are decorative or repeat (two wave icons on slide 3, two identical dots on slide 6). Icon rows restate the exhibit instead of interpreting it, which is the commentary-repeats-numbers fault.",
+     "fix": "Use at most three interpretive points per page. Each should say what the exhibit means, not repeat its numbers. Use icons only where they distinguish items.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 6, chart axis labels",
+     "issue": "'+1.1 C' and '1.1 C' are written without the degree symbol. The first label wraps onto two lines ('+1.1 C (since late 1800s)').",
+     "fix": "Use '\u00b0C' throughout. Shorten the first label to '+1.1\u00b0C today'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 1, cover",
+     "issue": "The cover is a long two-line title with a bare subtitle, and the lower half is empty. 'An explainer for a general audience' says nothing useful.",
+     "fix": "Shorten the title or add the thesis number (e.g. 'about 0.3% of freshwater sits in lakes and rivers'). Make the subtitle the question the deck answers: 'Is there enough water, and why does it matter now?'",
+     "persona": "partner"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 7 (and the deck close)",
+     "issue": "The deck ends on a 'So what' line, not a recommendation. The brief is a general audience that worries whether there will be enough. There is no ask, no list of actions the reader can take, no triggers, no next steps. The machine check ('the deck ends without a recommendation') is right.",
+     "fix": "Turn slide 7 into the close, or add slide 8. Give 2-3 actions a general reader controls, each with a trigger or timing. Example: 'Check whether your local supply is river, reservoir or groundwater this year.' Another: 'Ask your water utility how it tracks groundwater levels.' Tie each action to a page that proves it.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 title: \"Where pumping beats recharge, slow stores shrink, and farming is the largest draw on freshwater\"",
+     "issue": "The title joins two unrelated claims with 'and'. The chart proves only the second (farming is 70% of withdrawals). 'Slow stores shrink' rests on one basin ('This is a local case, not a global total') and a generic USGS line. The title overstates the evidence. The reader also infers a cause that the page does not show.",
+     "fix": "Make it one claim the chart proves: 'Farming takes about 70% of freshwater withdrawals, so that is where saving water counts most.' Move the aquifer-decline point to its own page with a sourced exhibit, or limit it to 'in some basins'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 7 chart: bars 12, 20, 70, and the label \"Industry (just under 20)\"",
+     "issue": "The bars sum to 102% on a 'share of withdrawals' chart. Industry is described as 'just under 20%' but plotted at 20, and the page says so in a bullet. The chart does not match its own text, and the label is clumsy.",
+     "fix": "Plot Industry at 19 (or the sourced exact value), keep the sum at 100% or note rounding, and relabel the bar 'Industry'. Drop the bullet 'Industry is plotted at 20.'",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 right panel, bullet 1: \"Agriculture takes roughly 70%... industry just under 20% and domestic use about 12%\"",
+     "issue": "The first bullet repeats the chart's numbers, so the commentary adds nothing. The panel is five loosely related facts (people served, mechanism, local case, dams) with no ranking. 'Dams and rerouted rivers' has no number and does not support the title.",
+     "fix": "Cut bullet 1 and the dams bullet. Keep the 40% irrigation / 2 billion people fact and the 30% basin loss. Say why each matters, e.g. 'Groundwater is the slow store, and farms rely on it for over 40% of irrigation water.'",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 'So what' bar: \"aquifers refill far more slowly than rain, so farming and groundwater use are where conservation counts first.\"",
+     "issue": "This is the right conclusion, but it is a footnote-sized bar and it is not an action. It also leaps from 'farming is 70% of withdrawals' to 'conservation counts first' without showing that the withdrawal share is a groundwater share.",
+     "fix": "Make this the title, or the lead of the close. Add the bridge: groundwater supplies over 40% of irrigation water, and aquifers are the slow store from slide 4.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6 title: \"Warmer air holds about 7% more vapor per degree, and river flows and land storage are already falling\"",
+     "issue": "I only see the outline, but the title joins a physics fact with an observed decline using 'and'. The reader will infer the first caused the second. Two claims need two proofs, and the 2025 discharge figure is a single-year signal.",
+     "fix": "Split into one claim per title, or state the link and prove it. Example: 'Warming loads more vapor into the air, and land storage has already fallen over the past 10 years.' Make sure the exhibit plots both figures.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 7 icons",
+     "issue": "The icons are decorative. The same drop icon marks two unrelated bullets, and the lines icon on bullet 1 means nothing. The key number (70%) is highlighted in the chart only.",
+     "fix": "Remove the icons, or use large figures instead: '70%' for farming, '40%' of irrigation from groundwater, '30%' basin loss.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 7 title, line 2: \"freshwater\"",
+     "issue": "One word wraps onto a second line, which leaves an orphan.",
+     "fix": "A shorter single-claim title fixes this.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 7 bullet 3: \"digs a cone of depression around the well\"; source line \"Nature Scientific Reports, 11 Mar 2019 and 18 Apr 2026\"",
+     "issue": "'Cone of depression' is jargon for a no-science audience. The source mixes a 2019 reference with a 2026 date and shows 'Nature Sci. Rep.' abbreviated in the body. The terms 'withdrawals', 'draw' and 'water used' are used loosely for one measure.",
+     "fix": "Write 'the water table drops around the well'. Check and fix the source dates. Use 'withdrawals' throughout and define it once.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "storyline",
+     "where": "slide 2 (outline)",
+     "issue": "The machine check says the deck has no up-front executive summary. The cover title does carry the thesis, and slide 2 has an insight title, so I would not block on this. But the 0.3% and 7% headline numbers from the governing thought are not stated up front.",
+     "fix": "Put one number in the cover or slide 2 answer, e.g. 'only about 0.3% of freshwater sits in lakes and rivers.' This also gives the close something to call back to.",
+     "persona": "partner"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What is the exact sourced global split of withdrawals (agriculture, industry, domestic), and what share of agricultural withdrawals comes from groundwater?",
+     "why": "The chart sums to 102% and plots 'just under 20' as 20. The bridge from 'farming' to 'groundwater' is also unproven."
+    },
+    {
+     "question": "Is there a sourced global or multi-region measure of groundwater decline (not one basin) that a general reader can relate to?",
+     "why": "The title claims slow stores shrink, but the only evidence is a local case and a general statement. This decides whether that claim can stay on a page."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  },
+  {
+   "persona": "md",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "accuracy": 5.0,
+    "consistency": 5.5,
+    "sourcing": 5.5,
+    "rigour": 5.0,
+    "honesty": 5.5,
+    "polish": 5.5
+   },
+   "overall": 5.3,
+   "calibrated": 5.3,
+   "verdict": "revise",
+   "headline": "The freshwater nesting on slide 3 is now sound, but slide 4's '7x' does not tie to its own footnote, slide 5's title is contradicted by its own bullet, slide 6 hangs a falling-river-flow claim on one dry year, and the deck has neither an up-front thesis with numbers nor a closing recommendation.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "storyline / slide 2 (first page after the cover)",
+     "issue": "Machine check confirmed. There is no executive summary or thesis page. The cover says only 'only a sliver of it is within easy reach', with no number, and slide 2 goes straight into the loop diagram. The governing thought, with its numbers (0.3% of freshwater in lakes and rivers, about 7% more vapor per degree, 9 days against 3,000 years), is never stated up front. This repeats the earlier MD pushback that the governing thought carries no number.",
+     "fix": "Insert a page 2 'In short' with one headline and one line per argument. Suggested headline: 'Water is never lost, but only about 0.3% of freshwater is in lakes and rivers, and warming and over-pumping are disturbing the cycle that refills it'. Give each argument line its key figure (25% solar energy, 9 days vs 3,000+ years, 96.5%/2.5%/0.3%, 86%, 7% per degree).",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 7 (outline title: 'Where pumping beats recharge, slow stores shrink, and farming is the largest draw on freshwater')",
+     "issue": "Machine check confirmed. The deck ends on an evidence page. There is no recommendation and no next steps for a general audience who 'worry about whether there will be enough'. The slide 7 title also joins two unrelated facts with 'and' (local pumping vs recharge, and farming's share of withdrawals). The pumping evidence is local only, so 'slow stores shrink' reads as a global finding.",
+     "fix": "Keep slide 7 as the evidence page. Title it with one claim, e.g. 'Where pumping beats recharge, slow stores shrink and do not quickly refill'. Move farming's roughly 70% share into a bullet. Add a closing page with 2-3 actions the reader controls, each with a trigger or timing (e.g. check local water-restriction and drought notices each summer, support local groundwater or irrigation limits when they are consulted on). Every figure on it must already be argued on an earlier page.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "data",
+     "where": "slide 4, table, row 'Soil water': 'about 7x (1.5 months)'",
+     "issue": "The multiple does not tie to the footnote. The footnote says 'soil uses the 1.5-month midpoint' and 'years = days / 365 or months / 12'. That gives 1.5/12 = 0.125 years against 8.9/365 = 0.0244 years, so about 5x, not 7x. 7x only works for a 2-month stay. The 'Years' column shows 0.1 for the same row, and 0.1/0.0244 would be about 4x. Three different values for one row. The ocean (3,000/0.0244 = about 123,000 shown as 'about 120,000x') and ice (2.7m/0.0244 = about 110m) rows do tie.",
+     "fix": "Recompute the soil row consistently. With the 1.5-month midpoint, show 0.125 years and 'about 5x'. Show the same decimals in the 'Years' column (0.024, 0.13). Make the footnote match the table.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 5, title vs first bullet vs chart",
+     "issue": "The title says 'The ocean supplies 86% of evaporation'. The first bullet says 'The ocean supplies 86% of the water that falls as rain and snow'. These are different claims, and the bullet is wrong: the chart shows only 77.6% of precipitation falls on the ocean, and 86% is the ocean's share of evaporation. The chart (surface share vs precipitation share) plots neither the 86% nor the 'gets most of its rain back' claim in the title. The exhibit does not prove the title.",
+     "fix": "Fix the bullet to 'The ocean supplies 86% of evaporation (434,000 of about 504,600 km3 a year)'. Either plot evaporation (ocean 434,000 vs land 70,600) or retitle the page around what the chart shows: 'Land is 29% of the surface but gets 22% of precipitation'. Put the 'over 90% falls back to sea' figure on the chart or drop it from the title.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 6, title: 'river flows and land storage are already falling' and so-what 'plan for heavier rain bursts and longer dry spells'",
+     "issue": "The title joins two unrelated facts (vapor capacity and observed river and storage trends) with 'and'. The hero chart shows only the vapor arithmetic. 'River flows ... falling' rests on a single year ('2025 was one of the driest years for river discharge in 35 years'). The other bullet says only 'abnormal river flows' for 7 years, which is not 'falling'. WMO's finding says nothing here about warming as the cause. The so-what's 'longer dry spells' has no exhibit. The Asia/Africa 'half of extreme events, 80% of deaths' bullet is new and unrelated to supply.",
+     "fix": "Make the title one claim the chart proves, e.g. 'Each degree of warming lets air hold about 7% more vapor, so rain arrives in heavier bursts'. Move the river and storage observations into a separate, hedged bullet with the period: '2025 river discharge was among the driest in 35 years; land water storage fell over the past 10 years (WMO)'. Cut 'longer dry spells' from the so-what, or add a sourced dry-spell exhibit. Drop or justify the Asia/Africa bullet.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 7 (closing page) / storyline",
+     "issue": "The deck ends without a recommendation. The only close is 'So what: aquifers refill far more slowly than rain, so farming and groundwater use are where conservation counts first.' There is no action a general reader can take, no trigger or timing, and no conditions. The analysis implication ('Conservation... is a present need in places where pumping exceeds recharge. Everyone should expect more extremes') is not carried through. The machine check is correct.",
+     "fix": "Add a closing recommendation block to slide 7, or a slide 8, with 2-3 actions the audience controls. Examples: check whether your own water comes from a river, lake or aquifer; check local drought or groundwater advisories each season; support local agricultural and groundwater conservation measures. Give each a trigger and state the condition that the advice applies where pumping exceeds recharge. Do not introduce figures that no earlier page proves.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "data",
+     "where": "slide 7 chart, 'Share of global freshwater withdrawals, % (approximate)'",
+     "issue": "The plotted values 12 + 20 + 70 = 102%, so the shares do not sum to 100%. The bullet says 'industry just under 20%' and the axis label reads 'Industry (just under 20)', yet the bar is drawn and labelled at exactly 20. Agriculture is 'roughly 70'. Rounded and approximate inputs are presented as precise bars that overshoot the whole.",
+     "fix": "Plot the sourced values. Either show 'about 70 / just under 20 / about 12' as approximate with a note 'rounded; does not sum to 100', or use the UNESCO figures at their stated precision so they sum to 100. Make the bar for industry match its 'just under 20' label, and add a footnote on rounding.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 7 title: 'Where pumping beats recharge, slow stores shrink, and farming is the largest draw on freshwater'",
+     "issue": "The title joins two claims with 'and', and the exhibit proves only one. The chart shows sector withdrawal shares, which supports 'farming is the largest draw'. 'Where pumping beats recharge, slow stores shrink' rests on one coastal basin ('lost 30% of its recharge volume in 20 years... a local case') and a generic USGS statement. Nothing on the page shows a store shrinking. A reader will infer that farming causes the shrinkage, which the page does not prove. The machine check that the title describes data is valid.",
+     "fix": "Make one claim per title, for example 'Farming takes about 70% of withdrawals, so that is where conservation counts first'. Move the pumping-beats-recharge point to its own bullet or page, labelled as local evidence. If it stays, add an exhibit of an aquifer or land-storage decline with a period.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 source line and bullet 2: 'Nature Sci. Rep., 2019' vs 'Nature Scientific Reports, 11 Mar 2019 and 18 Apr 2026'",
+     "issue": "The bullet cites 2019 but the source line carries a second 2026 date for the same journal, so it is unclear which article supports which claim. Neither 'nearly 2 billion people' nor 'over 40% of irrigation water' is tied to a specific document. The UNESCO figures carry no data year, so the period of the withdrawal shares is not stated. The bullet 'Groundwater supplies nearly 2 billion people' is not in the analysis facts, so it is unverified.",
+     "fix": "Map each bullet to one numbered source with its date, and drop or re-source the '2 billion people' figure if it cannot be traced. State the year of the UNESCO withdrawal shares in the chart subtitle.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 terminology: title 'draw on freshwater', chart 'freshwater withdrawals', bullet 'takes... of freshwater withdrawals', 'water used for irrigation'",
+     "issue": "Draw, withdrawals and use are used interchangeably. Withdrawal and consumption differ, and the page never defines which it means. The house lesson requires one named, defined measure.",
+     "fix": "Use 'withdrawals' throughout, define it once (water taken from rivers, lakes and aquifers) and align the title, chart and source line.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 7 right-hand panel icons and bullet 5",
+     "issue": "The icons do not fit their points. The lines icon sits on the agriculture bullet, and the same droplet icon is used for both the groundwater and pumping bullets. Bullet 5 ('Dams and rerouted rivers also change where water is stored (NOAA)') has no number and no link to the title or the 'so what', and is filler.",
+     "fix": "Use a crop or irrigation icon for agriculture and a distinct well or aquifer icon for pumping. Cut bullet 5 or replace it with a sized fact that supports the claim. Show the 70 / 20 / 12 figures as large callouts.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 6 title: 'Warmer air holds about 7% more vapor per degree, and river flows and land storage are already falling'",
+     "issue": "This joins two facts with 'and', so the reader infers a cause the page may not prove. It reads as a description of data and gives no consequence or decision. The page is not visible to me, so I confirm the machine check from the title alone.",
+     "fix": "Split it, or state the link and prove it, for example 'Warmer air holds about 7% more vapor per degree, so heavier rain and drier spells follow'. Place river and land-storage declines on their own evidence with a period.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "cover and slide 2 (opening)",
+     "issue": "The cover title states a qualitative thesis ('only a sliver of it is within easy reach') with no number. The governing thought has no figure, and there is no executive summary. The audience does not see the answer and its so-what, the 0.3% / 2.5% / 7% anchors, or the ask up front. The machine check is partly right; the thesis exists but is weak, so I rate it major rather than blocking.",
+     "fix": "Add a one-page summary after the cover. Give the answer with numbers (2.5% of water is fresh, lakes and rivers about 0.3% of that, air water turns over in about 9 days against over 3,000 years in the ocean). Add one line per argument and the closing ask.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "storyline, slides 3 and 5 (outline titles)",
+     "issue": "Slide 3 says 'lakes and rivers hold about 0.3% of that' (of the fresh 2.5%). The analysis derives this from nested shares (1.2% x 21.4%). The house lessons flag this chain as the one that did not reconcile earlier: 1.2%, 0.3% and 0.006% are each shares of different denominators. Slide 5 says 'gets most of its rain back', which is thinly quantified. The compressed titles risk readers taking 0.3% as a share of all water.",
+     "fix": "On slide 3 show one nested bar or table that names the denominator for each figure (all water, freshwater, surface share), labels derived values as derived, and reconciles 96.5 + 2.5 and 68.7 + 30.1 + 1.2. Give slide 5 the actual percentage that falls back into the ocean.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 7 overall",
+     "issue": "There is no counter-argument or scenario. A sceptic will say that water is never destroyed so shortage fears are overdone, and the page does not answer that. There is also no sense of how large the local basin finding is, or of the quantified downside.",
+     "fix": "Add a one-line answer to the counter-argument. The 'so what' should say aquifer water is not destroyed but is slow to refill, so local pumping that exceeds recharge is a loss on human timescales.",
+     "persona": "md"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What is the data year and the exact UNESCO withdrawal split by sector (agriculture, industry, domestic) so that the shares sum to 100?",
+     "why": "The chart plots 12 + 20 + 70 = 102 from rounded or approximate statements."
+    },
+    {
+     "question": "Which Nature Scientific Reports article (11 Mar 2019 or 18 Apr 2026) supports 'nearly 2 billion people' and 'over 40% of irrigation water'?",
+     "why": "The citation and the source line disagree, and the 2 billion figure is not in the evidence list."
+    },
+    {
+     "question": "Is there a sourced global or multi-region measure of aquifer depletion or land water storage change, with a period?",
+     "why": "The 'slow stores shrink' claim currently rests on one local basin and a generic statement."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  }
+ ],
+ "signed_off": false,
+ "issues": [
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7 / deck close",
+   "issue": "The deck ends on 'Where pumping beats recharge, slow stores shrink, and farming is the largest draw on freshwater'. That is evidence, not a close. The audience asked 'will there be enough?' and is never told what to do, in which places, or what to watch. The governing thought's 'where and when water arrives is the constraint' is never turned into an ask. I agree with the machine check.",
+   "fix": "Make slide 7 the close. Title it with the action, e.g. 'Cut groundwater pumping where it beats recharge, starting with farming'. Add 2-3 actions a general reader controls (e.g. check whether your water comes from a drawn-down aquifer; back efficient irrigation locally), each with a trigger or timing. Every action must rest on pages 2-6.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7 (and the deck close)",
+   "issue": "The deck ends on a 'So what' line, not a recommendation. The brief is a general audience that worries whether there will be enough. There is no ask, no list of actions the reader can take, no triggers, no next steps. The machine check ('the deck ends without a recommendation') is right.",
+   "fix": "Turn slide 7 into the close, or add slide 8. Give 2-3 actions a general reader controls, each with a trigger or timing. Example: 'Check whether your local supply is river, reservoir or groundwater this year.' Another: 'Ask your water utility how it tracks groundwater levels.' Tie each action to a page that proves it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "storyline / slide 2 (first page after the cover)",
+   "issue": "Machine check confirmed. There is no executive summary or thesis page. The cover says only 'only a sliver of it is within easy reach', with no number, and slide 2 goes straight into the loop diagram. The governing thought, with its numbers (0.3% of freshwater in lakes and rivers, about 7% more vapor per degree, 9 days against 3,000 years), is never stated up front. This repeats the earlier MD pushback that the governing thought carries no number.",
+   "fix": "Insert a page 2 'In short' with one headline and one line per argument. Suggested headline: 'Water is never lost, but only about 0.3% of freshwater is in lakes and rivers, and warming and over-pumping are disturbing the cycle that refills it'. Give each argument line its key figure (25% solar energy, 9 days vs 3,000+ years, 96.5%/2.5%/0.3%, 86%, 7% per degree).",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7 (outline title: 'Where pumping beats recharge, slow stores shrink, and farming is the largest draw on freshwater')",
+   "issue": "Machine check confirmed. The deck ends on an evidence page. There is no recommendation and no next steps for a general audience who 'worry about whether there will be enough'. The slide 7 title also joins two unrelated facts with 'and' (local pumping vs recharge, and farming's share of withdrawals). The pumping evidence is local only, so 'slow stores shrink' reads as a global finding.",
+   "fix": "Keep slide 7 as the evidence page. Title it with one claim, e.g. 'Where pumping beats recharge, slow stores shrink and do not quickly refill'. Move farming's roughly 70% share into a bullet. Add a closing page with 2-3 actions the reader controls, each with a trigger or timing (e.g. check local water-restriction and drought notices each summer, support local groundwater or irrigation limits when they are consulted on). Every figure on it must already be argued on an earlier page.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 4, table, row 'Soil water': 'about 7x (1.5 months)'",
+   "issue": "The multiple does not tie to the footnote. The footnote says 'soil uses the 1.5-month midpoint' and 'years = days / 365 or months / 12'. That gives 1.5/12 = 0.125 years against 8.9/365 = 0.0244 years, so about 5x, not 7x. 7x only works for a 2-month stay. The 'Years' column shows 0.1 for the same row, and 0.1/0.0244 would be about 4x. Three different values for one row. The ocean (3,000/0.0244 = about 123,000 shown as 'about 120,000x') and ice (2.7m/0.0244 = about 110m) rows do tie.",
+   "fix": "Recompute the soil row consistently. With the 1.5-month midpoint, show 0.125 years and 'about 5x'. Show the same decimals in the 'Years' column (0.024, 0.13). Make the footnote match the table.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 5, title vs first bullet vs chart",
+   "issue": "The title says 'The ocean supplies 86% of evaporation'. The first bullet says 'The ocean supplies 86% of the water that falls as rain and snow'. These are different claims, and the bullet is wrong: the chart shows only 77.6% of precipitation falls on the ocean, and 86% is the ocean's share of evaporation. The chart (surface share vs precipitation share) plots neither the 86% nor the 'gets most of its rain back' claim in the title. The exhibit does not prove the title.",
+   "fix": "Fix the bullet to 'The ocean supplies 86% of evaporation (434,000 of about 504,600 km3 a year)'. Either plot evaporation (ocean 434,000 vs land 70,600) or retitle the page around what the chart shows: 'Land is 29% of the surface but gets 22% of precipitation'. Put the 'over 90% falls back to sea' figure on the chart or drop it from the title.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 6, title: 'river flows and land storage are already falling' and so-what 'plan for heavier rain bursts and longer dry spells'",
+   "issue": "The title joins two unrelated facts (vapor capacity and observed river and storage trends) with 'and'. The hero chart shows only the vapor arithmetic. 'River flows ... falling' rests on a single year ('2025 was one of the driest years for river discharge in 35 years'). The other bullet says only 'abnormal river flows' for 7 years, which is not 'falling'. WMO's finding says nothing here about warming as the cause. The so-what's 'longer dry spells' has no exhibit. The Asia/Africa 'half of extreme events, 80% of deaths' bullet is new and unrelated to supply.",
+   "fix": "Make the title one claim the chart proves, e.g. 'Each degree of warming lets air hold about 7% more vapor, so rain arrives in heavier bursts'. Move the river and storage observations into a separate, hedged bullet with the period: '2025 river discharge was among the driest in 35 years; land water storage fell over the past 10 years (WMO)'. Cut 'longer dry spells' from the so-what, or add a sourced dry-spell exhibit. Drop or justify the Asia/Africa bullet.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7 (closing page) / storyline",
+   "issue": "The deck ends without a recommendation. The only close is 'So what: aquifers refill far more slowly than rain, so farming and groundwater use are where conservation counts first.' There is no action a general reader can take, no trigger or timing, and no conditions. The analysis implication ('Conservation... is a present need in places where pumping exceeds recharge. Everyone should expect more extremes') is not carried through. The machine check is correct.",
+   "fix": "Add a closing recommendation block to slide 7, or a slide 8, with 2-3 actions the audience controls. Examples: check whether your own water comes from a river, lake or aquifer; check local drought or groundwater advisories each season; support local agricultural and groundwater conservation measures. Give each a trigger and state the condition that the advice applies where pumping exceeds recharge. Do not introduce figures that no earlier page proves.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 7 chart, 'Share of global freshwater withdrawals, % (approximate)'",
+   "issue": "The plotted values 12 + 20 + 70 = 102%, so the shares do not sum to 100%. The bullet says 'industry just under 20%' and the axis label reads 'Industry (just under 20)', yet the bar is drawn and labelled at exactly 20. Agriculture is 'roughly 70'. Rounded and approximate inputs are presented as precise bars that overshoot the whole.",
+   "fix": "Plot the sourced values. Either show 'about 70 / just under 20 / about 12' as approximate with a note 'rounded; does not sum to 100', or use the UNESCO figures at their stated precision so they sum to 100. Make the bar for industry match its 'just under 20' label, and add a footnote on rounding.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7 title: 'Where pumping beats recharge, slow stores shrink, and farming is the largest draw on freshwater'",
+   "issue": "The title joins two claims with 'and', and the exhibit proves only one. The chart shows sector withdrawal shares, which supports 'farming is the largest draw'. 'Where pumping beats recharge, slow stores shrink' rests on one coastal basin ('lost 30% of its recharge volume in 20 years... a local case') and a generic USGS statement. Nothing on the page shows a store shrinking. A reader will infer that farming causes the shrinkage, which the page does not prove. The machine check that the title describes data is valid.",
+   "fix": "Make one claim per title, for example 'Farming takes about 70% of withdrawals, so that is where conservation counts first'. Move the pumping-beats-recharge point to its own bullet or page, labelled as local evidence. If it stays, add an exhibit of an aquifer or land-storage decline with a period.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 2 / deck opening",
+   "issue": "There is no summary page. The cover title says 'only a sliver of it is within easy reach', but the numbers that carry the answer (2.5% fresh, about 0.3% in lakes and rivers, 9 days vs 3,000 years, 7% per degree) first appear on pages 3-6. The reader gets the story one page at a time. The cover does state a thesis, so I would not block on this.",
+   "fix": "Add a page between cover and slide 2 titled with the answer, e.g. 'Water is never lost, but the share people can tap is tiny and warming and over-pumping are disturbing the loop that refills it'. Give one line per argument with its headline number.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 1 title and slide 3 'So what'",
+   "issue": "'only a sliver of it is within easy reach' and 'the water people rely on daily is a sliver' use an evaluative label the deck's own figures contradict. Lakes and rivers are about 0.3% of freshwater, but groundwater is 30.1% of freshwater, about 0.75% of all water, and wells reach it. Slide 7 says groundwater supplies irrigation. The page that proves the title shows only the lakes-and-rivers sliver.",
+   "fix": "Relabel the measure for what it counts. Cover: '...and only a sliver sits in lakes and rivers'. Slide 3 so-what: 'rivers and lakes hold about 0.3% of freshwater, so small changes in them, and in the groundwater that feeds them, matter greatly'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 2, right panel",
+   "issue": "Text collides. 'off' sits on the divider line and the 'NOAA's fuller diagram...' bullet overlaps it. 'but no exit' also runs into the next rule. The panel is overstuffed and the first two bullets are the same description of the loop.",
+   "fix": "Cut to two bullets (loop description; 'nothing leaves the loop'). Drop the NOAA sublimation/deposition bullet or fold it into a footnote. Give each row enough height so no line touches a rule.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 3, chart subtitle",
+   "issue": "The subtitle 'Each layer is a share of the layer above it, % (shares may not sum to 100 because of rounding)' wraps and is cut off by the table header. The word 'rounding)' is clipped.",
+   "fix": "Shorten to 'Each layer is a share of the one above, %' and move the rounding note to the footnote.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 2, diagram",
+   "issue": "The loop has no ocean node, yet the ocean is 96.5% of all water and 86% of evaporation per slide 5. Box 4 says water 'flows back to the sea', but the sea is not drawn. The alternating dark and grey boxes have no legend. 'Closed loop' floats in the middle as a stray label. The 25% KPI shows one energy share and does not prove 'shortage means wrong place or time'.",
+   "fix": "Add an ocean node (96.5% of water) fed by runoff and feeding evaporation. Colour only the stage that matters, or add a one-line legend. Delete the floating 'Closed loop' label. Support the 'wrong place or time' step with a sourced example, or soften the title to the loop claim.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 3, whole page",
+   "issue": "The page is about scale (a sliver of a sliver), yet its visual is a four-row table. The right panel repeats the table in prose. A lay audience gets twelve percentages (96.5, 2.5, 0.9, 68.7, 30.1, 1.2, 69.0, 20.9, 0.49, 0.26, 0.006, 0.03) and no sense of size. The last bullet, 'most of the water people use each day comes from these surface sources', has no figure and sits against the groundwater use on slide 7.",
+   "fix": "Replace the table with a nested bar or zoom-in: all water, then freshwater, then lakes and rivers, with the 0.3% slice drawn and labelled as large type. Keep two or three headline figures, move the derivation to the footnote, and either source the 'most daily water' claim with a number or cut it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 4, table",
+   "issue": "'log scale in text labels' admits there is no chart. The point is a gap of about 120,000x, but the page shows a table with a 'Years (approx.)' column (0.02, 0.1) that adds clutter and a 'Times the atmosphere' column the eye cannot compare. The title's 'slow stores refill slowly' needs the store the deck later cares about (groundwater/aquifers) on the page, but it appears only in a note.",
+   "fix": "Draw a horizontal log-scale bar chart of residence times: atmosphere, soil, rivers/lakes, groundwater, ocean, ice. Make the ocean bar the hero. Drop the 'Years' column. Keep the footnote on conversion.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4, right panel and title",
+   "issue": "'The oldest Antarctic ice has sat there 2.7 million years: once melted, it does not return on human timescales' goes beyond the residence-time source. Residence time is how long a drop stays, not how long a store takes to refill, yet the title treats them as the same ('slow stores refill slowly'). The so-what's 'drawn-down aquifers' has no aquifer on the page.",
+   "fix": "Retitle: 'A drop leaves the air in about 9 days but stays in the ocean for over 3,000 years, so slow stores are not quickly replaced'. Source the ice claim or cut it. Add an aquifer row with a sourced figure, or take aquifers out of the so-what.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5, title vs chart",
+   "issue": "The title makes three claims: 86% of evaporation, 'gets most of its rain back', and land is 'a thin share'. The chart shows only share of surface against share of precipitation (land 29.0 vs 22.4, ocean 71.0 vs 77.6). The 86% and the '90% falls back' appear only in bullets. The page also names 86% as a share of 'evaporation' in the title but 'the water that falls as rain and snow' in the first bullet. Land's 22.4% sits oddly beside 'only about 10% is carried over land'. A lay reader cannot reconcile 10% with 22%, because the 70,600 km3 of land evaporation recycled is mentioned but not tied back. The 520,000 vs 505,000 km3 bullet is source housekeeping, not a message.",
+   "fix": "Chart the claim: a simple flow of ocean evaporation (434,000 km3) with over 90% back to the sea and about 10% inland, plus land rain from ocean moisture and from local evaporation. Use one definition of the 86% everywhere. Retitle: 'Over 90% of ocean evaporation falls back into the sea, so land's rain depends on the small share carried inland'. Move the 520,000 vs 505,000 note to the footnote.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6, title and chart",
+   "issue": "The title joins two facts with 'and': the 7% vapor rule and 'river flows and land storage are already falling'. The chart shows only the vapor arithmetic, so the second half has no exhibit. The chart is a formula (1.07^degrees minus 1) presented as findings, and the bars at +1.5, +2.0 and +3.0 are projections. 'Falling' also over-reads the sources: 'one of the driest years for river discharge' and 'abnormal river flows' are not the same as a decline. The so-what asks for 'longer dry spells', but only a vapor rule and one dry year back it.",
+   "fix": "Split the claims. Title: 'Each degree of warming lets air hold about 7% more vapor, so rain arrives in heavier bursts'. Label the bars 'implied by physics, not observed'. Put the river-discharge and land-storage evidence on its own exhibit, or cut it. Drop 'longer dry spells' from the so-what unless a sourced dry-spell exhibit is added.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 title: \"Where pumping beats recharge, slow stores shrink, and farming is the largest draw on freshwater\"",
+   "issue": "The title joins two unrelated claims with 'and'. The chart proves only the second (farming is 70% of withdrawals). 'Slow stores shrink' rests on one basin ('This is a local case, not a global total') and a generic USGS line. The title overstates the evidence. The reader also infers a cause that the page does not show.",
+   "fix": "Make it one claim the chart proves: 'Farming takes about 70% of freshwater withdrawals, so that is where saving water counts most.' Move the aquifer-decline point to its own page with a sourced exhibit, or limit it to 'in some basins'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 7 chart: bars 12, 20, 70, and the label \"Industry (just under 20)\"",
+   "issue": "The bars sum to 102% on a 'share of withdrawals' chart. Industry is described as 'just under 20%' but plotted at 20, and the page says so in a bullet. The chart does not match its own text, and the label is clumsy.",
+   "fix": "Plot Industry at 19 (or the sourced exact value), keep the sum at 100% or note rounding, and relabel the bar 'Industry'. Drop the bullet 'Industry is plotted at 20.'",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 right panel, bullet 1: \"Agriculture takes roughly 70%... industry just under 20% and domestic use about 12%\"",
+   "issue": "The first bullet repeats the chart's numbers, so the commentary adds nothing. The panel is five loosely related facts (people served, mechanism, local case, dams) with no ranking. 'Dams and rerouted rivers' has no number and does not support the title.",
+   "fix": "Cut bullet 1 and the dams bullet. Keep the 40% irrigation / 2 billion people fact and the 30% basin loss. Say why each matters, e.g. 'Groundwater is the slow store, and farms rely on it for over 40% of irrigation water.'",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 'So what' bar: \"aquifers refill far more slowly than rain, so farming and groundwater use are where conservation counts first.\"",
+   "issue": "This is the right conclusion, but it is a footnote-sized bar and it is not an action. It also leaps from 'farming is 70% of withdrawals' to 'conservation counts first' without showing that the withdrawal share is a groundwater share.",
+   "fix": "Make this the title, or the lead of the close. Add the bridge: groundwater supplies over 40% of irrigation water, and aquifers are the slow store from slide 4.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6 title: \"Warmer air holds about 7% more vapor per degree, and river flows and land storage are already falling\"",
+   "issue": "I only see the outline, but the title joins a physics fact with an observed decline using 'and'. The reader will infer the first caused the second. Two claims need two proofs, and the 2025 discharge figure is a single-year signal.",
+   "fix": "Split into one claim per title, or state the link and prove it. Example: 'Warming loads more vapor into the air, and land storage has already fallen over the past 10 years.' Make sure the exhibit plots both figures.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 source line and bullet 2: 'Nature Sci. Rep., 2019' vs 'Nature Scientific Reports, 11 Mar 2019 and 18 Apr 2026'",
+   "issue": "The bullet cites 2019 but the source line carries a second 2026 date for the same journal, so it is unclear which article supports which claim. Neither 'nearly 2 billion people' nor 'over 40% of irrigation water' is tied to a specific document. The UNESCO figures carry no data year, so the period of the withdrawal shares is not stated. The bullet 'Groundwater supplies nearly 2 billion people' is not in the analysis facts, so it is unverified.",
+   "fix": "Map each bullet to one numbered source with its date, and drop or re-source the '2 billion people' figure if it cannot be traced. State the year of the UNESCO withdrawal shares in the chart subtitle.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 terminology: title 'draw on freshwater', chart 'freshwater withdrawals', bullet 'takes... of freshwater withdrawals', 'water used for irrigation'",
+   "issue": "Draw, withdrawals and use are used interchangeably. Withdrawal and consumption differ, and the page never defines which it means. The house lesson requires one named, defined measure.",
+   "fix": "Use 'withdrawals' throughout, define it once (water taken from rivers, lakes and aquifers) and align the title, chart and source line.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 7 right-hand panel icons and bullet 5",
+   "issue": "The icons do not fit their points. The lines icon sits on the agriculture bullet, and the same droplet icon is used for both the groundwater and pumping bullets. Bullet 5 ('Dams and rerouted rivers also change where water is stored (NOAA)') has no number and no link to the title or the 'so what', and is filler.",
+   "fix": "Use a crop or irrigation icon for agriculture and a distinct well or aquifer icon for pumping. Cut bullet 5 or replace it with a sized fact that supports the claim. Show the 70 / 20 / 12 figures as large callouts.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 6 title: 'Warmer air holds about 7% more vapor per degree, and river flows and land storage are already falling'",
+   "issue": "This joins two facts with 'and', so the reader infers a cause the page may not prove. It reads as a description of data and gives no consequence or decision. The page is not visible to me, so I confirm the machine check from the title alone.",
+   "fix": "Split it, or state the link and prove it, for example 'Warmer air holds about 7% more vapor per degree, so heavier rain and drier spells follow'. Place river and land-storage declines on their own evidence with a period.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "cover and slide 2 (opening)",
+   "issue": "The cover title states a qualitative thesis ('only a sliver of it is within easy reach') with no number. The governing thought has no figure, and there is no executive summary. The audience does not see the answer and its so-what, the 0.3% / 2.5% / 7% anchors, or the ask up front. The machine check is partly right; the thesis exists but is weak, so I rate it major rather than blocking.",
+   "fix": "Add a one-page summary after the cover. Give the answer with numbers (2.5% of water is fresh, lakes and rivers about 0.3% of that, air water turns over in about 9 days against over 3,000 years in the ocean). Add one line per argument and the closing ask.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "storyline, slides 3 and 5 (outline titles)",
+   "issue": "Slide 3 says 'lakes and rivers hold about 0.3% of that' (of the fresh 2.5%). The analysis derives this from nested shares (1.2% x 21.4%). The house lessons flag this chain as the one that did not reconcile earlier: 1.2%, 0.3% and 0.006% are each shares of different denominators. Slide 5 says 'gets most of its rain back', which is thinly quantified. The compressed titles risk readers taking 0.3% as a share of all water.",
+   "fix": "On slide 3 show one nested bar or table that names the denominator for each figure (all water, freshwater, surface share), labels derived values as derived, and reconciles 96.5 + 2.5 and 68.7 + 30.1 + 1.2. Give slide 5 the actual percentage that falls back into the ocean.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 6, last bullet",
+   "issue": "'Asia and Africa had at least half of recorded water-related extreme events and over 80% of related deaths in five years (WMO)' is a regional-impact fact. It breaks the one message per page and is not used in the title or the so-what.",
+   "fix": "Cut it, or give it its own page tied to an action.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slides 2-6, right panels",
+   "issue": "Every page uses the same five-icon list. Several icons are decorative or repeat (two wave icons on slide 3, two identical dots on slide 6). Icon rows restate the exhibit instead of interpreting it, which is the commentary-repeats-numbers fault.",
+   "fix": "Use at most three interpretive points per page. Each should say what the exhibit means, not repeat its numbers. Use icons only where they distinguish items.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 6, chart axis labels",
+   "issue": "'+1.1 C' and '1.1 C' are written without the degree symbol. The first label wraps onto two lines ('+1.1 C (since late 1800s)').",
+   "fix": "Use '\u00b0C' throughout. Shorten the first label to '+1.1\u00b0C today'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 1, cover",
+   "issue": "The cover is a long two-line title with a bare subtitle, and the lower half is empty. 'An explainer for a general audience' says nothing useful.",
+   "fix": "Shorten the title or add the thesis number (e.g. 'about 0.3% of freshwater sits in lakes and rivers'). Make the subtitle the question the deck answers: 'Is there enough water, and why does it matter now?'",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 7 icons",
+   "issue": "The icons are decorative. The same drop icon marks two unrelated bullets, and the lines icon on bullet 1 means nothing. The key number (70%) is highlighted in the chart only.",
+   "fix": "Remove the icons, or use large figures instead: '70%' for farming, '40%' of irrigation from groundwater, '30%' basin loss.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 7 title, line 2: \"freshwater\"",
+   "issue": "One word wraps onto a second line, which leaves an orphan.",
+   "fix": "A shorter single-claim title fixes this.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 7 bullet 3: \"digs a cone of depression around the well\"; source line \"Nature Scientific Reports, 11 Mar 2019 and 18 Apr 2026\"",
+   "issue": "'Cone of depression' is jargon for a no-science audience. The source mixes a 2019 reference with a 2026 date and shows 'Nature Sci. Rep.' abbreviated in the body. The terms 'withdrawals', 'draw' and 'water used' are used loosely for one measure.",
+   "fix": "Write 'the water table drops around the well'. Check and fix the source dates. Use 'withdrawals' throughout and define it once.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "storyline",
+   "where": "slide 2 (outline)",
+   "issue": "The machine check says the deck has no up-front executive summary. The cover title does carry the thesis, and slide 2 has an insight title, so I would not block on this. But the 0.3% and 7% headline numbers from the governing thought are not stated up front.",
+   "fix": "Put one number in the cover or slide 2 answer, e.g. 'only about 0.3% of freshwater sits in lakes and rivers.' This also gives the close something to call back to.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 7 overall",
+   "issue": "There is no counter-argument or scenario. A sceptic will say that water is never destroyed so shortage fears are overdone, and the page does not answer that. There is also no sense of how large the local basin finding is, or of the quantified downside.",
+   "fix": "Add a one-line answer to the counter-argument. The 'so what' should say aquifer water is not destroyed but is slow to refill, so local pumping that exceeds recharge is a loss on human timescales.",
+   "persona": "md"
+  }
+ ],
+ "research_requests": [
+  {
+   "question": "What is the exact sourced global split of withdrawals (agriculture, industry, domestic), and what share of agricultural withdrawals comes from groundwater?",
+   "why": "The chart sums to 102% and plots 'just under 20' as 20. The bridge from 'farming' to 'groundwater' is also unproven."
+  },
+  {
+   "question": "Is there a sourced global or multi-region measure of groundwater decline (not one basin) that a general reader can relate to?",
+   "why": "The title claims slow stores shrink, but the only evidence is a local case and a general statement. This decides whether that claim can stay on a page."
+  },
+  {
+   "question": "What is the data year and the exact UNESCO withdrawal split by sector (agriculture, industry, domestic) so that the shares sum to 100?",
+   "why": "The chart plots 12 + 20 + 70 = 102 from rounded or approximate statements."
+  },
+  {
+   "question": "Which Nature Scientific Reports article (11 Mar 2019 or 18 Apr 2026) supports 'nearly 2 billion people' and 'over 40% of irrigation water'?",
+   "why": "The citation and the source line disagree, and the 2 billion figure is not in the evidence list."
+  },
+  {
+   "question": "Is there a sourced global or multi-region measure of aquifer depletion or land water storage change, with a period?",
+   "why": "The 'slow stores shrink' claim currently rests on one local basin and a generic statement."
+  }
+ ],
+ "scores": {
+  "partner": 5.48,
+  "md": 5.3
+ },
+ "not_run": [],
+ "pages": 7,
+ "batches": 2
+}

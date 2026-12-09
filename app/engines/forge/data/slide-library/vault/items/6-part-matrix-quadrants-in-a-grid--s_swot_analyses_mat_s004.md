@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[4-part-agenda-contents-in-a-grid--_schedules_timetabl_s010]], [[7-part-chart-stacked--ell_charts_bar_colu_s006]], [[3-part-text-blocks-stacked--xt_boxes_text_boxes_s009]]
+Similar: [[6-part-chart-in-a-grid--ing_shapes_diagrams_s067]], [[4-part-text-blocks-in-a-grid--shapes_diagrams_s046_c02]], [[4-part-agenda-contents-in-a-grid--_schedules_timetabl_s010]]
 
 Category: [[matrix_framework]]
 

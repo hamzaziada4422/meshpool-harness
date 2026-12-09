@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[pyramid]]
 
-Similar: [[6-part-timeline-milestones-stacked-numbered--ams_funnels_funnels_s003]], [[7-part-gantt-schedule-side-by-side-numbered--es_milestones_proje_s016]], [[4-part-text-blocks-in-a-grid-numbered--models_frameworks_c_s001]]
+Similar: [[6-part-timeline-milestones-stacked-numbered--ams_funnels_funnels_s003]], [[7-part-gantt-schedule-side-by-side-numbered--es_milestones_proje_s016]], [[7-part-process-steps-side-by-side-numbered--ing_shapes_diagrams_s100]]
 
 Category: [[pyramid_funnel]]
 

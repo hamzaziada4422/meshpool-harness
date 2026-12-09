@@ -1,0 +1,125 @@
+{
+ "pptx": "~/mh-deckbench-ab/water11/out/2026-12-08-water11/h/work/deck.pptx",
+ "script": "~/mh-deckbench-ab/water11/out/2026-12-08-water11/h/work/deck_best.py",
+ "issues": [
+  [
+   2,
+   "all-caps word NWRFC"
+  ],
+  [
+   4,
+   "all-caps word NWRFC"
+  ],
+  [
+   5,
+   "all-caps word NWRFC"
+  ],
+  [
+   3,
+   "a bar is under 4% of the tallest, so it is nearly invisible: show that value as a labelled number instead"
+  ],
+  [
+   3,
+   "a bar is under 4% of the tallest, so it is nearly invisible: show that value as a labelled number instead"
+  ],
+  [
+   4,
+   "the body is only 50% filled: enlarge the exhibit or add evidence so no area sits empty"
+  ],
+  [
+   1,
+   "the cover's lower half is empty: pass sections=[...] to K.cover so it lists what the deck covers"
+  ],
+  [
+   2,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   5,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   2,
+   "\"Clocks differ, so the same use is routine from one store and lasting from anothe\" says again what this slide already says: one fact in one place; a callout adds the so-what"
+  ],
+  [
+   2,
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument."
+  ],
+  [
+   5,
+   "[synthesis] the deck ends without a recommendation: close on what the audience should do, the conditions it depends on and the next steps (owner and timing where the facts allow)."
+  ],
+  [
+   5,
+   "(md, blocking) The title says the four forces 'strain the slow store, not the supply'. The table's 'Store under strain' column then reads 'Rivers: slower' (dams), 'Groundwater: less in' (cities), 'Groundwater: more out' (irrigation) and 'Soil, reservoirs, aquifers' (warmer air). Slide 4 classes rivers as a fast store ('Rivers | A few days | Income'). Dams therefore strain a fast store, not the slow one. For warmer air, 'soil, reservoirs, aquifers' are named as the stores that smooth a lumpier supply in the so-what, not the stores under strain. The headline is contradicted by its own exhibit. -> Either retitle slide 5 to what the table proves ('Irrigation and sealed cities both hit groundwater; dams and warming change timing in fast stores') or change the column. For dams, state 'River timing, fast store: not depleted'. For warmer air, state 'Timing of rain; soil and aquifers are the buffer'. Make slide 5, slide 4, the cover and slide 2 use one definition of 'slow store'."
+  ],
+  [
+   5,
+   "(partner, major) The deck ends on a four-row table with a policy-flavoured so-what: 'hold groundwater use near recharge and keep rain soaking in'. There is no closing page on what the audience should do or watch for. The machine check is partly right. It is not blocking, because slides 2 to 5 each carry a so-what and the cover states a thesis. But the close is weak for a public audience whose worry is 'will water be there when I need it'. -> Add a slide 6 titled with the action, for example 'Judge any water worry by one test: does use outpace refill?'. Give three short lines: what to ask of a drought or flood story, what the groundwater risk looks like locally, and which decisions (irrigation, land development) the audience can influence. Use only facts already in the deck."
+  ],
+  [
+   5,
+   "(partner, major) The title says all four forces 'strain the slow store'. The table contradicts it. The dams row says 'Rivers: slower', and rivers are a fast store. The warmer-air row says 'Soil, reservoirs, aquifers', which are what buffer a lumpy supply, not what is strained. Only two of the four rows hit groundwater. -> Retitle: 'Irrigation and sealed cities drain the slow store; dams and warmer air shift river and rain timing'. Or rework the last column into 'Effect on timing' and 'Effect on groundwater', and fill both honestly for each row."
+  ],
+  [
+   2,
+   "(partner, major) Slide 2 says 'little is within reach' and slide 3 says ice and groundwater are 'out of sight rather than gone'. Slide 5 says groundwater supports 'About 40% of global irrigation'. Groundwater is plainly within reach, and it is the store at risk. The 0.03% framing treats the reachable share as tiny while the deck's own argument is that groundwater is pumped hard. The house lesson on absolute descriptors applies. -> Separate ice (locked) from groundwater (reachable but slow to refill). Slide 3's bullet should read 'Ice is locked; groundwater is reachable but refills slowly'. Reword slide 2's title to 'little is quickly renewable' or an equivalent that holds for groundwater."
+  ],
+  [
+   3,
+   "(partner, major) The 1.2% is a residual: freshwater that is not ice or groundwater. The chart labels it 'surface and other', the title, KPI card and slide 2 call it 'surface freshwater', and slide 4 treats rivers and atmosphere as part of it. The 0.03% is a derived residual presented as a measured category. The orange emphasis is on the 1.2% bar, not on the 0.03% in the headline. -> Footnote it as 'remainder after ice and groundwater: lakes, rivers, soil moisture, atmosphere, living things'. Use one label everywhere. Move the orange emphasis to the figure the title cites."
+  ],
+  [
+   4,
+   "(partner, major) The diagram is not a water cycle. It has no ocean, which is the main source of evaporation, and it routes groundwater into rivers and rivers straight up to the atmosphere. The floating 'Water cycle' label sits in dead space. Colour does no work: atmosphere and groundwater are dark, rain and rivers are grey, with no legend. If dark meant slow or fast, the pairing would be wrong. The table on the right repeats the same refill times, so the same numbers appear twice. -> Colour the fast stores (atmosphere, rivers) one hue and the slow store (groundwater) the highlight colour, and add a key. Fix the loop, add an ocean box or note, and delete the floating label. Either drop the table or drop the times from the boxes. Keep the table's 'Behaves like' column, since it is the insight."
+  ],
+  [
+   4,
+   "(partner, major) The 32,000x compares a low-development-area groundwater figure with a global atmosphere figure. The title drops the 'low-development areas' caveat that sits in a small box. A reader will take 1,400 years as the general groundwater figure. -> Title: 'Rivers refill in days, groundwater in 1,400+ years in low-development areas: refill pace decides what use is sustainable'. Or move the caveat into the table header. Say 'at least 32,000 times slower'."
+  ],
+  [
+   5,
+   "(partner, major) The page is a text table with no visual carrying the point. The four rows are a list of assertions. The evidence cells are US dam counts and an unquantified claim, so 'warmer air' and 'dams' have no number that matters to the story. The 40% irrigation figure comes from Wikipedia, a secondary source. The audience's second worry, why weather seems more extreme, gets one row. The raindrop-fate argument (flood versus recharge) is nearly absent. -> Keep the table but add a simple icon or arrow column showing the direction on timing and groundwater. Highlight the irrigation row, which already works. Request a primary source for the 40%. Give floods versus recharge, or warming and rain, its own visual."
+  ],
+  [
+   5,
+   "(md, major) Machine flag 'deck ends without a recommendation': I agree it is a gap but not blocking. The thesis is on the cover and slide 2, and slides 2, 4 and 5 each end on a 'So what'. But the deck closes on an evidence table, not an action page. The audience is the general public worried about 'will water be there when I need it', and nothing tells them what to do, what to watch or what it depends on. The so-what on slide 5 ('hold groundwater use near recharge') is addressed to a water manager, not to the audience. -> Add a closing slide: 'Ask three questions of any water worry'. Cover (1) which store, (2) does use outpace refill, (3) is the rain timing or the land surface the cause. Add what a person can check locally and what would change the conclusion, using only facts already in the deck. Leave out numbers that are not."
+  ],
+  [
+   0,
+   "(md, major) The deck promises floods and 'why weather seems more extreme' but proves only scarcity. The raindrop argument (interception, infiltration, runoff, storage) appears only as one grey box on slide 4 ('Leaves and puddles catch it, soil takes it in, or it runs off'). Warming gets one table row on slide 5 ('More vapor, lumpier rain | Longer gaps and heavier rain; drought and wildfire when gaps lengthen') with no figure and no mechanism. Flooding is the audience's second stated worry and has no page. -> Add one slide on what happens when rain lands, with the land surface deciding flood or recharge. Pair it with one on warming: warmer air holds more vapor, giving longer gaps and heavier rain, so drought and flood can worsen together. Use only the existing facts and request the missing magnitudes (see research_requests)."
+  ],
+  [
+   0,
+   "(md, major) The '~40%' headline figure on slide 2 and the irrigation row on slide 5 rest on a secondary source the footer itself flags as secondary. No page uses fact IDs, and slide 5's evidence column mixes global (40%) and US-only claims ('main cause of US storage loss') under a global headline. -> Replace Wikipedia with the primary study or USGS/NASA source behind the 40%. Add a scope tag on slide 5: 'US evidence' versus 'global'. Say on slide 2 that the loss claim is US-only."
+  ],
+  [
+   4,
+   "(md, major) The arithmetic ties (1,400 x 365 / 16 = 31,938, about 32,000). But the 1,400+ years figure is for low-development areas and is stated as such only in a box and on slide 2. The title and table give it as a general property of groundwater. The 32,000x also compares that figure with a global atmospheric 16 days. The 'income vs savings' test is built on the most extreme case, and the counter-case (groundwater that refills faster, high-development areas) is not mentioned. -> Title: 'Rivers refill in days, low-development groundwater in 1,400+ years'. Add 'low-development areas' to the table row. Add a footnote that groundwater refill times vary by setting and 1,400+ years is the upper end. Mark 32,000x as an illustrative ratio."
+  ],
+  [
+   4,
+   "(md, major) The cycle is wrong or incomplete as a picture. Oceans, the largest store and the main source of vapor, are absent. The loop runs Rain lands, then Groundwater, then Rivers, then Atmosphere. That implies all rain passes through groundwater and that rivers feed the atmosphere directly, skipping runoff and the sea. The box colours (boxes 1 and 3 dark, 2 and 4 grey) carry no claim and there is no legend, while the table beside it sorts stores into income versus savings. The label 'Water cycle' floats in the middle. -> Redraw with oceans, and runoff going to rivers as well as infiltration to groundwater. Colour fast stores (atmosphere, rivers) one colour and the slow store (groundwater) another, with a key matching the table's 'Income'/'Savings' column. Remove the redundant centre label or put the clock on each arrow."
+  ],
+  [
+   3,
+   "(md, major) The 1.2% bar is labelled 'surface and other freshwater', so it is a residual after ice (68.7%) and groundwater (30.1%). The title, tile and slide 2 call it 'surface freshwater' and multiply it into 0.03% (2.5% x 1.2%, about 0.42 million km3 of 1.39 billion). The multiplication is arithmetically right but the label is looser than the claim. Slide 3's bullet 'the water people see is the smallest slice, so it is the first to feel strain' has no evidence. -> Footnote that 0.03% is the residual freshwater outside ice and groundwater, including lakes, rivers, soil moisture and atmosphere, and that sources do not itemise it. Use 'about 0.03% is surface and other freshwater' consistently. Delete or evidence 'first to feel strain'."
+  ],
+  [
+   5,
+   "(md, major) Evidence is a count of US dams ('almost 600 Corps, nearly 300 Reclamation, over 50 TVA'). A count does not show how much river timing changed. The risk and downside are never quantified or scenario-ed: no managed versus unmanaged case, and no measure of how fast groundwater is being drawn down against refill. The deck states the test (use against refill) but never applies it to a case. -> Replace the dam count with a residence-time effect if the source has one, or label it 'scale of infrastructure, not a measured effect'. Add one worked example applying the use-versus-refill test, or a short managed/unmanaged contrast. Request the figures if they are missing."
+  ]
+ ],
+ "calls": 2,
+ "score": 6.35,
+ "usage": {
+  "library_layouts": [],
+  "icons": [],
+  "charts": [
+   "bar/column",
+   "bar/column"
+  ],
+  "skill_asks": 5
+ }
+}

@@ -136,6 +136,59 @@ def valuation_job(text: str) -> bool:
     return bool(_VALUE.search(t)) and not _VALUE_NOT.search(t)
 
 
+_SHEET_ASK = re.compile(r"\b(?:dcf|valuation model|three[- ]statement|spreadsheet|workbook|excel|xlsx)\b", re.I)
+
+
+def wants_workbook(text: str) -> bool:
+    """The request is for an Excel model: a DCF or valuation, a three-statement model, or a spreadsheet by name. The
+    first message of a chat decides it (UI-13: a DCF ask that ended on a Word file named "spend")."""
+    t = str(text or "").split(SEP)[0]
+    return valuation_job(t) or statements_job(t) or bool(_SHEET_ASK.search(t) and _OFFICE_ASK.search(t))
+
+
+def lacks_workbook(text: str, paths) -> bool:
+    """An Excel model was asked for and no workbook was made: whatever else the turn wrote is not the result."""
+    return wants_workbook(text) and not any(str(p).lower().endswith((".xlsx", ".xlsm", ".xls")) for p in paths or [])
+
+
+_TARGET = re.compile(
+    r"\b(?i:dcf(?:\s+valuation)?|valuation|value|valuing|worth)\s+(?i:model\s+)?(?i:of|for|on)?\s*"
+    r"((?:[A-Z][\w&'.-]*)(?:\s+(?:[A-Z][\w&'.-]*|of|and|&|for|de|al|el|co\.?|plc|inc\.?|ltd\.?|sa|ag|nv)){0,5})"
+    r"(?:\s*\(\s*([A-Za-z0-9]{1,8}(?:[.:-][A-Za-z]{1,4})?)\s*\))?")
+_TICKER_COUNTRY = {".CA": "Egypt", ".SR": "Saudi Arabia", ".AD": "UAE", ".DU": "UAE", ".KW": "Kuwait", ".QA": "Qatar"}
+
+
+def valuation_target(text: str) -> tuple[str, str, str]:
+    """(company, ticker, country) named in a valuation request ("a DCF of Edita Food Industries (EFID.CA) in Excel"),
+    or ("", "", "") when no company is named. The ticker is the one in brackets; the country is read from its exchange
+    suffix. Used to start the DCF engine with no model call; a miss only means the model builds it."""
+    t = str(text or "").split(SEP)[0]
+    m = _TARGET.search(t)
+    if not m:
+        return "", "", ""
+    name = re.sub(r"\s+(?:in|the|a|an|for|using|with|and)$", "", m.group(1).strip(), flags=re.I).strip(" .,-")
+    if len(name) < 3 or name.lower() in {"excel", "a dcf", "the", "dcf"}:
+        return "", "", ""
+    tick = (m.group(2) or "").upper()
+    country = next((c for suf, c in _TICKER_COUNTRY.items() if tick.endswith(suf)), "")
+    return name, tick, country
+
+
+_TS_TARGET = re.compile(
+    r"\b(?i:three|3)[- ](?i:statement)(?:s)?\s+(?i:model|forecast|financial model)?\s*(?i:of|for|on)\s+"
+    r"((?:[A-Z][\w&'.-]*)(?:\s+(?:[A-Z][\w&'.-]*|of|and|&)){0,4})"
+    r"(?:\s*\(\s*([A-Za-z0-9]{1,8}(?:[.:-][A-Za-z]{1,4})?)\s*\))?")
+
+
+def three_statement_target(text: str) -> tuple[str, str]:
+    """(company, ticker) named in "build a three-statement model for Autodesk (ADSK)", else ("", "")."""
+    m = _TS_TARGET.search(str(text or "").split(SEP)[0])
+    if not m:
+        return "", ""
+    name = re.sub(r"\s+(?:in|the|a|an|for|using|with|and)$", "", m.group(1).strip(), flags=re.I).strip(" .,-")
+    return (name, (m.group(2) or "").upper()) if len(name) >= 3 else ("", "")
+
+
 def statements_job(text: str) -> bool:
     """A request to put a report's statements into Excel, or to build a DCF from a report or of a company ("spread
     these statements into Excel", "build a DCF from this report", "value Oriental Weavers"). Those go through
@@ -325,7 +378,7 @@ def office_work(text: str, files=()) -> bool:
 # in a chat whose deck the slides engine built, is a revision of that deck: revise_slides rebuilds the slides with the
 # engine and reruns its checks.
 _REVISE_ASK = re.compile(
-    r"\b(?:fix|change|redo|re-?do|rework|rebuild|re-?build|improve|update|adjust|tweak|move|resize|re-?size|align|"
+    r"\b(?:fix|change|edit|redo|re-?do|rework|rebuild|re-?build|improve|update|adjust|tweak|move|resize|re-?size|align|"
     r"recolou?r|swap|replace|remove|drop|shorten|simplify|clean ?up|tidy|polish|restyle|correct|"
     r"make (?:it|the|this|them|that|everything|all|each|every)\b|"
     r"looks? (?:better|cleaner|nicer|bad|off|wrong|weird|cluttered|busy|like)|"
@@ -408,7 +461,7 @@ def draws_slide_picture(command: str, asked: str, followup: bool = False) -> boo
     slide was a PNG drawn with PIL)."""
     try:
         from meshpool_harness.agent import claims as CL
-        if not (followup or CL.asked_for_slides([asked])) or CL.asked_for_image([asked]):
+        if not (followup or CL.asked_for_slides([asked])) or CL.asked_for_graphics([asked]):
             return False
     except Exception:  # noqa: BLE001
         return False

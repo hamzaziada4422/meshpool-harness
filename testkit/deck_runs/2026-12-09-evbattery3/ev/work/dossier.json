@@ -1,0 +1,1264 @@
+{
+ "identity": {
+  "companies": [],
+  "decision": "Give leadership a shared, high-level understanding of how the global EV battery supply chain works and where its main risks sit, so they can judge exposure and strategic priorities.",
+  "market": {
+   "name": "EV battery supply chain",
+   "geography": "Global"
+  },
+  "questions": [
+   "What are the current volumes, price levels and price trends for the key battery raw materials (lithium, nickel, cobalt, graphite, manganese) as of late 2026?",
+   "What share of global mining, refining, cathode and anode production, and cell manufacturing, does each leading country hold (China, Indonesia, DRC, Australia, Chile, South Korea, Japan, US, EU)?",
+   "Which companies lead cell manufacturing today, and what are their global market shares (CATL, BYD, LG Energy Solution, Panasonic, SK On, Samsung SDI and others)?",
+   "How is the shift from NMC to LFP chemistry, and the emergence of sodium-ion, changing material demand and the geographic balance of the chain?",
+   "What do current export controls, tariffs and subsidy regimes (US IRA and its successors, EU Battery Regulation and Critical Raw Materials Act, Chinese export restrictions on graphite and battery technology) mean for the chain?",
+   "What are the main concentration, price-volatility, ESG and recycling risks, and which mitigations (recycling, localisation, alternative chemistries) are credible by 2030?"
+  ]
+ },
+ "questions": [
+  {
+   "question": "What are the current volumes, price levels and price trends for the key battery raw materials (lithium, nickel, cobalt, graphite, manganese) as of late 2026?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What share of global mining, refining, cathode and anode production, and cell manufacturing, does each leading country hold (China, Indonesia, DRC, Australia, Chile, South Korea, Japan, US, EU)?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Lithium-ion_battery",
+    "https://discoveryalert.com/analysis/lithium-nickel-demand-ev-battery-split/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Which companies lead cell manufacturing today, and what are their global market shares (CATL, BYD, LG Energy Solution, Panasonic, SK On, Samsung SDI and others)?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How is the shift from NMC to LFP chemistry, and the emergence of sodium-ion, changing material demand and the geographic balance of the chain?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What do current export controls, tariffs and subsidy regimes (US IRA and its successors, EU Battery Regulation and Critical Raw Materials Act, Chinese export restrictions on graphite and battery technology) mean for the chain?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F6",
+    "F7",
+    "F8"
+   ],
+   "sources": [
+    "https://discoveryalert.com/analysis/lithium-nickel-demand-ev-battery-split/",
+    "https://www.eia.gov/todayinenergy/detail.php?id=65305"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What are the main concentration, price-volatility, ESG and recycling risks, and which mitigations (recycling, localisation, alternative chemistries) are credible by 2030?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F9",
+    "F10",
+    "F11"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Critical_raw_materials",
+    "https://discoveryalert.com/analysis/lithium-nickel-demand-ev-battery-split/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "(harvest) every figure stated on the primary pages read",
+   "why": "extraction",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F12",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F20",
+    "F21",
+    "F22",
+    "F23",
+    "F24",
+    "F25",
+    "F26",
+    "F27",
+    "F28",
+    "F29",
+    "F30",
+    "F31",
+    "F32",
+    "F33",
+    "F34",
+    "F35",
+    "F36",
+    "F37",
+    "F38",
+    "F39",
+    "F40",
+    "F41",
+    "F42",
+    "F43",
+    "F44",
+    "F45",
+    "F46",
+    "F47",
+    "F48",
+    "F49",
+    "F50",
+    "F51",
+    "F52",
+    "F53",
+    "F54",
+    "F55",
+    "F56",
+    "F57",
+    "F58",
+    "F59",
+    "F60",
+    "F61",
+    "F62",
+    "F63",
+    "F64",
+    "F65",
+    "F66",
+    "F67",
+    "F68",
+    "F69",
+    "F70",
+    "F71",
+    "F72",
+    "F73",
+    "F74",
+    "F75",
+    "F76",
+    "F77",
+    "F78",
+    "F79",
+    "F80",
+    "F81",
+    "F82",
+    "F83",
+    "F84",
+    "F85",
+    "F86",
+    "F87",
+    "F88",
+    "F89"
+   ],
+   "sources": [],
+   "status": "found"
+  }
+ ],
+ "facts": [
+  {
+   "id": "F3",
+   "text": "As of 2021, almost 90% of raw lithium extraction originated from three countries: Australia (53%), Chile (24%), and China (10%). (Source: en.wikipedia.org, Lithium-ion battery - Wikipedia, 2003-03-26; https://en.wikipedia.org/wiki/Lithium-ion_battery)",
+   "passage": "S17.p110",
+   "source": "en.wikipedia.org, Lithium-ion battery - Wikipedia, 2003-03-26",
+   "url": "https://en.wikipedia.org/wiki/Lithium-ion_battery",
+   "tier": 3,
+   "research": true,
+   "question": "What share of global mining, refining, cathode and anode production, and cell manufacturing, does each leading country hold (China, Indonesia, DRC, Australia, Chile, South Korea, Japan, US, EU)?"
+  },
+  {
+   "id": "F4",
+   "text": "China accounts for approximately 80% of global lithium-ion battery cell production capacity, as well as an estimated 85% of cathode active material production and more than 90% of anode active material production. (Source: en.wikipedia.org, Lithium-ion battery - Wikipedia, 2003-03-26; https://en.wikipedia.org/wiki/Lithium-ion_battery)",
+   "passage": "S17.p110",
+   "source": "en.wikipedia.org, Lithium-ion battery - Wikipedia, 2003-03-26",
+   "url": "https://en.wikipedia.org/wiki/Lithium-ion_battery",
+   "tier": 3,
+   "research": true,
+   "question": "What share of global mining, refining, cathode and anode production, and cell manufacturing, does each leading country hold (China, Indonesia, DRC, Australia, Chile, South Korea, Japan, US, EU)?"
+  },
+  {
+   "id": "F5",
+   "text": "Global battery nameplate capacity passed 4 terawatt-hours at the end of 2025, and China controlled more than 80% of it, while the EU and US each held between 6% and 7%. (Source: discoveryalert.com, Record EV Growth Masks a Split Between Lithium and Nickel Demand, 2026-09-18; https://discoveryalert.com/analysis/lithium-nickel-demand-ev-battery-split/)",
+   "passage": "S41.p21",
+   "source": "discoveryalert.com, Record EV Growth Masks a Split Between Lithium and Nickel Demand, 2026-09-18",
+   "url": "https://discoveryalert.com/analysis/lithium-nickel-demand-ev-battery-split/",
+   "tier": 3,
+   "research": true,
+   "question": "What share of global mining, refining, cathode and anode production, and cell manufacturing, does each leading country hold (China, Indonesia, DRC, Australia, Chile, South Korea, Japan, US, EU)?"
+  },
+  {
+   "id": "F6",
+   "text": "China's November 2025 export controls introduced licensing requirements for high-density cathode materials, precursor materials, graphite anodes, and battery manufacturing equipment. (Source: discoveryalert.com, Record EV Growth Masks a Split Between Lithium and Nickel Demand, 2026-09-18; https://discoveryalert.com/analysis/lithium-nickel-demand-ev-battery-split/)",
+   "passage": "S41.p34",
+   "source": "discoveryalert.com, Record EV Growth Masks a Split Between Lithium and Nickel Demand, 2026-09-18",
+   "url": "https://discoveryalert.com/analysis/lithium-nickel-demand-ev-battery-split/",
+   "tier": 3,
+   "research": true,
+   "question": "What do current export controls, tariffs and subsidy regimes (US IRA and its successors, EU Battery Regulation and Critical Raw Materials Act, Chinese export restrictions on graphite and battery technology) mean for the chain?"
+  },
+  {
+   "id": "F7",
+   "text": "Non-Chinese gigafactories now face strict dual-use export licensing simply to secure raw materials, meaning a signed off-take agreement no longer guarantees supply chain security. (Source: discoveryalert.com, Record EV Growth Masks a Split Between Lithium and Nickel Demand, 2026-09-18; https://discoveryalert.com/analysis/lithium-nickel-demand-ev-battery-split/)",
+   "passage": "S41.p34",
+   "source": "discoveryalert.com, Record EV Growth Masks a Split Between Lithium and Nickel Demand, 2026-09-18",
+   "url": "https://discoveryalert.com/analysis/lithium-nickel-demand-ev-battery-split/",
+   "tier": 3,
+   "research": true,
+   "question": "What do current export controls, tariffs and subsidy regimes (US IRA and its successors, EU Battery Regulation and Critical Raw Materials Act, Chinese export restrictions on graphite and battery technology) mean for the chain?"
+  },
+  {
+   "id": "F8",
+   "text": "China began implementing export restrictions on graphite products related to electrode manufacturing in 2023, and we expect such restrictions to lead to lower graphite exports from China in 2024 and 2025. (Source: eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration ; https://www.eia.gov/todayinenergy/detail.php?id=65305)",
+   "passage": "S4.p7",
+   "source": "eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=65305",
+   "tier": 1,
+   "research": true,
+   "question": "What do current export controls, tariffs and subsidy regimes (US IRA and its successors, EU Battery Regulation and Critical Raw Materials Act, Chinese export restrictions on graphite and battery technology) mean for the chain?"
+  },
+  {
+   "id": "F9",
+   "text": "Supply risks for OECD as a whole are instead primarily linked to production concentration and geopolitical factors. (Source: en.wikipedia.org, Critical raw materials - Wikipedia, 2024-09-14; https://en.wikipedia.org/wiki/Critical_raw_materials)",
+   "passage": "S18.p26",
+   "source": "en.wikipedia.org, Critical raw materials - Wikipedia, 2024-09-14",
+   "url": "https://en.wikipedia.org/wiki/Critical_raw_materials",
+   "tier": 3,
+   "research": true,
+   "question": "What are the main concentration, price-volatility, ESG and recycling risks, and which mitigations (recycling, localisation, alternative chemistries) are credible by 2030?"
+  },
+  {
+   "id": "F10",
+   "text": "Lithium iron phosphate chemistries now hold more than 55% of the global market, and China commands around 80% of worldwide battery output. (Source: discoveryalert.com, Record EV Growth Masks a Split Between Lithium and Nickel Demand, 2026-09-18; https://discoveryalert.com/analysis/lithium-nickel-demand-ev-battery-split/)",
+   "passage": "S41.p5",
+   "source": "discoveryalert.com, Record EV Growth Masks a Split Between Lithium and Nickel Demand, 2026-09-18",
+   "url": "https://discoveryalert.com/analysis/lithium-nickel-demand-ev-battery-split/",
+   "tier": 3,
+   "research": true,
+   "question": "What are the main concentration, price-volatility, ESG and recycling risks, and which mitigations (recycling, localisation, alternative chemistries) are credible by 2030?"
+  },
+  {
+   "id": "F11",
+   "text": "The report also evaluates how improvements in substitutability and recycling could reduce future supply risks, highlighting mineral-specific priorities for public support to research and development. (Source: en.wikipedia.org, Critical raw materials - Wikipedia, 2024-09-14; https://en.wikipedia.org/wiki/Critical_raw_materials)",
+   "passage": "S18.p27",
+   "source": "en.wikipedia.org, Critical raw materials - Wikipedia, 2024-09-14",
+   "url": "https://en.wikipedia.org/wiki/Critical_raw_materials",
+   "tier": 3,
+   "research": true,
+   "question": "What are the main concentration, price-volatility, ESG and recycling risks, and which mitigations (recycling, localisation, alternative chemistries) are credible by 2030?"
+  },
+  {
+   "id": "F12",
+   "text": "China imported almost 12 million short tons of raw and processed battery minerals, accounting for 44% of interregional trade, and exported almost 11 million short tons of battery materials, packs, and components, or 58% of interregional trade in 2023, according to regional UN Comtrade data. (Source: eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration ; https://www.eia.gov/todayinenergy/detail.php?id=65305)",
+   "passage": "S4.p2",
+   "source": "eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=65305",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F13",
+   "text": "China domestically produced approximately 18% (33,000 short tons) of the world\u2019s mined lithium in 2023, and Chinese companies control 25% of the world\u2019s lithium mining capacity. (Source: eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration ; https://www.eia.gov/todayinenergy/detail.php?id=65305)",
+   "passage": "S4.p4",
+   "source": "eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=65305",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F14",
+   "text": "According to the National Geospatial-Intelligence Agency\u2019s Tearline Project, Chinese companies have significant investments in multiple mining and extraction projects in Argentina, giving China access to the lithium triangle, an area in Argentina, Bolivia, and Chile that contains 50% of the world\u2019s lithium. (Source: eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration ; https://www.eia.gov/todayinenergy/detail.php?id=65305)",
+   "passage": "S4.p5",
+   "source": "eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=65305",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F15",
+   "text": "Domestically, China produced 79%, or 1.27 million short tons, of the world\u2019s natural graphite in 2024, according to the U.S. (Source: eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration ; https://www.eia.gov/todayinenergy/detail.php?id=65305)",
+   "passage": "S4.p5",
+   "source": "eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=65305",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F16",
+   "text": "Chinese companies own 80% of cobalt production in Congo-Kinshasa, where more than half of global cobalt production is located. (Source: eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration ; https://www.eia.gov/todayinenergy/detail.php?id=65305)",
+   "passage": "S4.p5",
+   "source": "eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=65305",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F17",
+   "text": "China accounted for 46% of the world\u2019s raw battery mineral import trade in 2023, according to the UN Comtrade data. (Source: eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration ; https://www.eia.gov/todayinenergy/detail.php?id=65305)",
+   "passage": "S4.p6",
+   "source": "eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=65305",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F18",
+   "text": "China, Australia, and the rest of Asia and Oceania (particularly India and Japan) accounted for 71% of the world\u2019s raw battery mineral import trade in 2023. (Source: eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration ; https://www.eia.gov/todayinenergy/detail.php?id=65305)",
+   "passage": "S4.p6",
+   "source": "eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=65305",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F19",
+   "text": "China processes over 90% of the world\u2019s graphite, and in 2022, Chinese companies accounted for over two-thirds of the world's cobalt and lithium processing capacity. (Source: eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration ; https://www.eia.gov/todayinenergy/detail.php?id=65305)",
+   "passage": "S4.p7",
+   "source": "eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=65305",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F20",
+   "text": "China imported 20% of the world\u2019s processed battery minerals in 2023, made up of mainly cobalt from Africa. (Source: eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration ; https://www.eia.gov/todayinenergy/detail.php?id=65305)",
+   "passage": "S4.p7",
+   "source": "eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=65305",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F21",
+   "text": "That same year, China exported 58% of the world\u2019s processed battery minerals, mainly synthetic graphite to the rest of Asia and Oceania. (Source: eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration ; https://www.eia.gov/todayinenergy/detail.php?id=65305)",
+   "passage": "S4.p7",
+   "source": "eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=65305",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F22",
+   "text": "China accounted for 53% of the world\u2019s battery material export trade in 2023. (Source: eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration ; https://www.eia.gov/todayinenergy/detail.php?id=65305)",
+   "passage": "S4.p8",
+   "source": "eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=65305",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F23",
+   "text": "In 2022, China produced 85% of the world\u2019s anodes, 82% of electrolytes, 74% of separators, and 70% of cathodes. (Source: eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration ; https://www.eia.gov/todayinenergy/detail.php?id=65305)",
+   "passage": "S4.p8",
+   "source": "eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=65305",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F24",
+   "text": "China accounted for 74% of the world\u2019s battery pack and component exports in 2023. (Source: eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration ; https://www.eia.gov/todayinenergy/detail.php?id=65305)",
+   "passage": "S4.p9",
+   "source": "eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=65305",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F25",
+   "text": "That same year, China controlled nearly 85% of the world\u2019s battery cell production capacity by monetary value. (Source: eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration ; https://www.eia.gov/todayinenergy/detail.php?id=65305)",
+   "passage": "S4.p9",
+   "source": "eia.gov, China dominates global trade of battery minerals - U.S. Energy Information Administration (EIA)",
+   "url": "https://www.eia.gov/todayinenergy/detail.php?id=65305",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F26",
+   "text": "A new player is entering the Australian battery storage market with the help of a $6.3 million investment by the Southern Cross Renewable Energy Fund, supported by the Australian Renewable Energy Agency (ARENA). (Source: arena.gov.au, Investing in Australia\u2019s battery storage market, 2015-07-01; https://arena.gov.au/news/investing-in-australias-battery-storage-market/)",
+   "passage": "S12.p1",
+   "source": "arena.gov.au, Investing in Australia\u2019s battery storage market, 2015-07-01",
+   "url": "https://arena.gov.au/news/investing-in-australias-battery-storage-market/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F27",
+   "text": "See [[http://saturn.lynnautorepair.com/LiFePo4%20Battery%20Price%20Comparisons| LiFePo4 Battery Price Comparisons]] (Source: electric.lynnautorepair.com, List of Electric Vehicle Battery Manufacturers February 2010, 2010-02-22; https://electric.lynnautorepair.com/2010/02/22/list-of-electric-vehicle-battery-manufacturers-february-2010/)",
+   "passage": "S13.p7",
+   "source": "electric.lynnautorepair.com, List of Electric Vehicle Battery Manufacturers February 2010, 2010-02-22",
+   "url": "https://electric.lynnautorepair.com/2010/02/22/list-of-electric-vehicle-battery-manufacturers-february-2010/",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F28",
+   "text": "PCT applications grew further by 0.7% in 2025 (Source: wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf)",
+   "passage": "S14.p15",
+   "source": "wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F29",
+   "text": "grew by an average of just 0.1% per year. (Source: wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf)",
+   "passage": "S14.p15",
+   "source": "wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F30",
+   "text": "the top 20 receiving offices accounted for almost 99% of total PCT applications filed. (Source: wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf)",
+   "passage": "S14.p16",
+   "source": "wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F31",
+   "text": "Asian countries accounted for 57% of all PCT applications in 2025 (figure A2), up (Source: wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf)",
+   "passage": "S14.p16",
+   "source": "wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F32",
+   "text": "markedly from the 43.5% recorded in 2015, driven largely by increased filings from (Source: wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf)",
+   "passage": "S14.p16",
+   "source": "wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F33",
+   "text": "Europe held the second-largest share at 21.6%, (Source: wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf)",
+   "passage": "S14.p17",
+   "source": "wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F34",
+   "text": "Caribbean (LAC) and Oceania together represented just 1.4% of total PCT filings. (Source: wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf)",
+   "passage": "S14.p17",
+   "source": "wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F35",
+   "text": "The top five origins accounted for over 78% of all PCT applications filed (Source: wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf)",
+   "passage": "S14.p17",
+   "source": "wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F36",
+   "text": "five origins accounted for 78.2% of all PCT applications. (Source: wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf)",
+   "passage": "S14.p17",
+   "source": "wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F37",
+   "text": "Finland (+43.8%) and Singapore (+12.9%) posted the only double-digit increases, while (Source: wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf)",
+   "passage": "S14.p17",
+   "source": "wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F38",
+   "text": "India (\u201332.4%), Israel (\u20137%) and Switzerland (\u20136.3%) registered the steepest declines. (Source: wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf)",
+   "passage": "S14.p17",
+   "source": "wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F39",
+   "text": "Among the top five origins, filings grew in China (+5.3%) and the Republic of Korea (Source: wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf)",
+   "passage": "S14.p18",
+   "source": "wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F40",
+   "text": "(+4.9%), but fell in the US (\u20133%), Germany (\u20131.8%) and Japan (\u20131%) \u2013 each marking a (Source: wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf)",
+   "passage": "S14.p18",
+   "source": "wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F41",
+   "text": "Among large middle-income economies outside the top 20, Albania (+1,466.7%), Peru (+61.3%), (Source: wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf)",
+   "passage": "S14.p19",
+   "source": "wipo.int, wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-901-2026-en-patent-cooperation-treaty-yearly-review-2026.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F42",
+   "text": "The aggregate purchase price for the SSD Assets was $35 million, of which approximately $19.5 million was used to repay debtor-in-possession financing. (Source: sec.gov, Form 8-K; https://www.sec.gov/Archives/edgar/data/1355128/000119312514022190/d667358d8k.htm)",
+   "passage": "S15.p5",
+   "source": "sec.gov, Form 8-K",
+   "url": "https://www.sec.gov/Archives/edgar/data/1355128/000119312514022190/d667358d8k.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F43",
+   "text": "He has been employed by RAS for the past 13 years and has been President of that organization for 5 years. (Source: sec.gov, Form 8-K; https://www.sec.gov/Archives/edgar/data/1355128/000119312514022190/d667358d8k.htm)",
+   "passage": "S15.p9",
+   "source": "sec.gov, Form 8-K",
+   "url": "https://www.sec.gov/Archives/edgar/data/1355128/000119312514022190/d667358d8k.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F44",
+   "text": "of applicant origin accounted for 95 percent of global patenting output related (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S26.p16",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F45",
+   "text": "These top three regions have contributed to over 90\u00a0percent of patent families (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S26.p19",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F46",
+   "text": "Together, they constitute around 80 percent of global (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S26.p27",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F47",
+   "text": "country produced about 80 percent of the world\u2019s graphite, followed by Brazil and Mozambique. (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S26.p28",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F48",
+   "text": "Indeed, with a compound annual growth rate\u00a0(CAGR) of 11.8 percent, the number of patent (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S26.p36",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F49",
+   "text": "The CAGR in global patenting between 2012 and 2018 was 11.8 percent. (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S26.p37",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F50",
+   "text": "counterparts, contributing to about 30 percent of graphite patent families in China, which is (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S26.p39",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F51",
+   "text": "higher than the 21 percent contributed by the rest of the world (Figure 3). (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S26.p39",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F52",
+   "text": "alone, with less than 2 percent seeking protection abroad. (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S26.p41",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F53",
+   "text": "On the other hand, about 35 percent of graphite (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S26.p41",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F54",
+   "text": "larger proportion (22.4 percent) of patent families from China, indicating that it has been (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S26.p45",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F55",
+   "text": "Federation, where it constitutes a substantial portion (17.3 percent) of patent families, whereas (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S26.p47",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F56",
+   "text": "of the world shows positive growth, albeit at a low CAGR of 2 percent. (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S26.p51",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F57",
+   "text": "recorded only 34 patent families in the last 10 years worldwide. (Source: wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf; https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf)",
+   "passage": "S26.p51",
+   "source": "wipo.int, wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "url": "https://www.wipo.int/edocs/pubdocs/en/wipo-pub-1083-en-patent-landscape-report-graphite-and-its-applications.pdf",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F58",
+   "text": "China provides approximately 67 percent of worldwide output of natural graphite, and, as the dominant exporter, has the ability to set world prices. (Source: pubs.usgs.gov, Graphite, 2017; https://pubs.usgs.gov/publication/pp1802J)",
+   "passage": "S28.p5",
+   "source": "pubs.usgs.gov, Graphite, 2017",
+   "url": "https://pubs.usgs.gov/publication/pp1802J",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F59",
+   "text": "``(i) 15 percent of the adjusted financial (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+   "passage": "S29.p3",
+   "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F60",
+   "text": "in existence for less than 3 years.--If the (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+   "passage": "S29.p10",
+   "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F61",
+   "text": "``(B) 80 percent of adjusted financial statement (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+   "passage": "S29.p37",
+   "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F62",
+   "text": "shall be applied by substituting `25 percent of (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+   "passage": "S29.p44",
+   "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F63",
+   "text": "the taxpayer's net income tax as exceeds $25,000' (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+   "passage": "S29.p44",
+   "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F64",
+   "text": "corporation a tax equal to 1 percent of the fair market value of any (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+   "passage": "S29.p47",
+   "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F65",
+   "text": "``(i) any corporation more than 50 percent of (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+   "passage": "S29.p49",
+   "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F66",
+   "text": "``(ii) any partnership more than 50 percent of (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+   "passage": "S29.p49",
+   "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F67",
+   "text": "repurchased during the taxable year does not exceed $1,000,000, (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+   "passage": "S29.p54",
+   "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F68",
+   "text": "be determined by the Commissioner, $3,181,500,000, (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+   "passage": "S29.p59",
+   "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F69",
+   "text": "$45,637,400,000, to remain available until (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+   "passage": "S29.p60",
+   "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F70",
+   "text": "Commissioner, $25,326,400,000, to remain available (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+   "passage": "S29.p61",
+   "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F71",
+   "text": "and maintenance of legacy systems, $4,750,700,000, (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+   "passage": "S29.p61",
+   "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F72",
+   "text": "such a direct efile tax return system, $15,000,000, to (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+   "passage": "S29.p62",
+   "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F73",
+   "text": "\u2018\u2018(i) 15 percent of the adjusted financial statement (Source: govinfo.gov, plaw-117publ169.pdf; https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf)",
+   "passage": "S30.p4",
+   "source": "govinfo.gov, plaw-117publ169.pdf",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F74",
+   "text": "with such taxable year exceeds $1,000,000,000, and (Source: govinfo.gov, plaw-117publ169.pdf; https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf)",
+   "passage": "S30.p6",
+   "source": "govinfo.gov, plaw-117publ169.pdf",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F75",
+   "text": "3 YEARS.\u2014If the corporation was in existence for less (Source: govinfo.gov, plaw-117publ169.pdf; https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf)",
+   "passage": "S30.p12",
+   "source": "govinfo.gov, plaw-117publ169.pdf",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F76",
+   "text": "\u2018\u2018(B) 80 percent of adjusted financial statement income (Source: govinfo.gov, plaw-117publ169.pdf; https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf)",
+   "passage": "S30.p43",
+   "source": "govinfo.gov, plaw-117publ169.pdf",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F77",
+   "text": "applied by substituting \u201825 percent of the taxpayer\u2019s (Source: govinfo.gov, plaw-117publ169.pdf; https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf)",
+   "passage": "S30.p49",
+   "source": "govinfo.gov, plaw-117publ169.pdf",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F78",
+   "text": "net income tax as exceeds $25,000\u2019 for \u2018the greater (Source: govinfo.gov, plaw-117publ169.pdf; https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf)",
+   "passage": "S30.p49",
+   "source": "govinfo.gov, plaw-117publ169.pdf",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F79",
+   "text": "corporation a tax equal to 1 percent of the fair market value (Source: govinfo.gov, plaw-117publ169.pdf; https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf)",
+   "passage": "S30.p52",
+   "source": "govinfo.gov, plaw-117publ169.pdf",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F80",
+   "text": "\u2018\u2018(i) any corporation more than 50 percent of the (Source: govinfo.gov, plaw-117publ169.pdf; https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf)",
+   "passage": "S30.p54",
+   "source": "govinfo.gov, plaw-117publ169.pdf",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F81",
+   "text": "\u2018\u2018(ii) any partnership more than 50 percent of the (Source: govinfo.gov, plaw-117publ169.pdf; https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf)",
+   "passage": "S30.p54",
+   "source": "govinfo.gov, plaw-117publ169.pdf",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F82",
+   "text": "sioner, $3,181,500,000, to remain available until Sep- (Source: govinfo.gov, plaw-117publ169.pdf; https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf)",
+   "passage": "S30.p64",
+   "source": "govinfo.gov, plaw-117publ169.pdf",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F83",
+   "text": "by the Commissioner, $45,637,400,000, to remain avail- (Source: govinfo.gov, plaw-117publ169.pdf; https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf)",
+   "passage": "S30.p66",
+   "source": "govinfo.gov, plaw-117publ169.pdf",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F84",
+   "text": "mined by the Commissioner, $25,326,400,000, to (Source: govinfo.gov, plaw-117publ169.pdf; https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf)",
+   "passage": "S30.p67",
+   "source": "govinfo.gov, plaw-117publ169.pdf",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F85",
+   "text": "legacy systems, $4,750,700,000, to remain available (Source: govinfo.gov, plaw-117publ169.pdf; https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf)",
+   "passage": "S30.p67",
+   "source": "govinfo.gov, plaw-117publ169.pdf",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F86",
+   "text": "tax return system, $15,000,000, to remain avail- (Source: govinfo.gov, plaw-117publ169.pdf; https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf)",
+   "passage": "S30.p69",
+   "source": "govinfo.gov, plaw-117publ169.pdf",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/pdf/PLAW-117publ169.pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F87",
+   "text": "original HS88; 844 non-original subheadings (17 per cent) have been introduced in (Source: unstats.un.org, imts%202010%20(english).pdf; https://unstats.un.org/unsd/trade/eg-imts/IMTS%202010%20(English).pdf)",
+   "passage": "S38.p153",
+   "source": "unstats.un.org, imts%202010%20(english).pdf",
+   "url": "https://unstats.un.org/unsd/trade/eg-imts/IMTS%202010%20(English).pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F88",
+   "text": "Electrical power 1,000 kilowatt-hours (1,000 kWh) (Source: unstats.un.org, imts%202010%20(english).pdf; https://unstats.un.org/unsd/trade/eg-imts/IMTS%202010%20(English).pdf)",
+   "passage": "S38.p214",
+   "source": "unstats.un.org, imts%202010%20(english).pdf",
+   "url": "https://unstats.un.org/unsd/trade/eg-imts/IMTS%202010%20(English).pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F89",
+   "text": "(d) Any person directly or indirectly owns, controls or holds 5 per cent or (Source: unstats.un.org, imts%202010%20(english).pdf; https://unstats.un.org/unsd/trade/eg-imts/IMTS%202010%20(English).pdf)",
+   "passage": "S38.p308",
+   "source": "unstats.un.org, imts%202010%20(english).pdf",
+   "url": "https://unstats.un.org/unsd/trade/eg-imts/IMTS%202010%20(English).pdf",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  }
+ ],
+ "changes": [
+  {
+   "change": "China introduced licensing requirements for high-density cathode materials, precursor materials, graphite anodes and battery manufacturing equipment. Non-Chinese gigafactories now need dual-use export licences just to secure raw materials, so a signed off-take agreement no longer guarantees supply. China holds more than 80% of global battery nameplate capacity (over 4 TWh at end-2025). The findings do not name the company or say which side of this chain it sits on.",
+   "when": "November 2025 (controls); capacity figures as of end-2025",
+   "evidence": [
+    "F6",
+    "F7",
+    "F5"
+   ],
+   "affects": [
+    "revenue mix",
+    "gross margin / COGS",
+    "capex",
+    "working capital (inventory buffers)",
+    "risk slide"
+   ],
+   "so_what": "Do not extrapolate historical input costs, volumes or supply-contract assumptions. Model licence-driven supply disruption and cost scenarios, and show on the risk slide that off-take contracts no longer guarantee supply."
+  },
+  {
+   "change": "China began restricting exports of graphite products related to electrode manufacturing, and the source expects lower Chinese graphite exports in 2024 and 2025. Context: China processes over 90% of the world's graphite and produced 79% of natural graphite in 2024.",
+   "when": "From 2023, with effects expected in 2024-2025",
+   "evidence": [
+    "F8",
+    "F19",
+    "F15"
+   ],
+   "affects": [
+    "COGS / gross margin",
+    "revenue mix",
+    "working capital",
+    "capex"
+   ],
+   "so_what": "Pre-2023 graphite cost and availability history is not a reliable base. Build a graphite price and volume sensitivity into margins and working capital."
+  },
+  {
+   "change": "Battery chemistry mix has shifted, with lithium iron phosphate (LFP) now above 55% of the global market. The source frames this as a split between lithium and nickel demand. The findings do not say how this affects the company.",
+   "when": "Stated as current in the 2026 source; start date not given",
+   "evidence": [
+    "F10"
+   ],
+   "affects": [
+    "revenue mix",
+    "margins",
+    "capex"
+   ],
+   "so_what": "If the company has nickel- or cobalt-based product or raw-material exposure, rebase the revenue mix and unit economics on the LFP-heavy market rather than on historical chemistry shares."
+  },
+  {
+   "change": "A US statute (Public Law 117-169) text includes a 15% minimum tax on adjusted financial statement income for corporations above a $1,000,000,000 threshold. It also includes a 1% tax on the fair market value of stock repurchased, with a $1,000,000 de minimis threshold. The findings are fragmentary and do not state effective dates, or whether or how the company is covered.",
+   "when": "Not stated in the findings (Public Law 117-169); confirm the effective date before modelling",
+   "evidence": [
+    "F73",
+    "F74",
+    "F59",
+    "F61",
+    "F76",
+    "F64",
+    "F79",
+    "F67",
+    "F65",
+    "F66",
+    "F80",
+    "F81"
+   ],
+   "affects": [
+    "tax",
+    "share count (buybacks)",
+    "net income / cash flow",
+    "capital-return slide"
+   ],
+   "so_what": "Check whether the company meets the $1bn threshold and has buybacks. If so, replace the historical effective tax rate with a minimum-tax floor and net the 1% repurchase charge against buyback assumptions."
+  },
+  {
+   "change": "A sale of 'SSD Assets' for an aggregate $35 million, of which about $19.5 million repaid debtor-in-possession financing. This implies a distressed or bankruptcy-related disposal and a change in the asset base. The findings do not identify the seller or buyer, or confirm this is the company being analysed.",
+   "when": "Not stated in the findings",
+   "evidence": [
+    "F42"
+   ],
+   "affects": [
+    "revenue mix (perimeter)",
+    "debt",
+    "PP&E / depreciation",
+    "cash"
+   ],
+   "so_what": "If this entity is the subject, strip the divested assets from the forecast base, remove the repaid DIP debt from the debt schedule, and treat the proceeds as one-off. Otherwise disregard it."
+  }
+ ],
+ "open": [
+  "What are the current volumes, price levels and price trends for the key battery raw materials (lithium, nickel, cobalt, graphite, manganese) as of late 2026?",
+  "Which companies lead cell manufacturing today, and what are their global market shares (CATL, BYD, LG Energy Solution, Panasonic, SK On, Samsung SDI and others)?",
+  "How is the shift from NMC to LFP chemistry, and the emergence of sodium-ion, changing material demand and the geographic balance of the chain?"
+ ],
+ "seconds": 107.6,
+ "failures": [
+  {
+   "what": "https://doi.org/10.1039%2Fc001674h",
+   "why": "HTTP 403 from https://doi.org/10.1039%2Fc001674h (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "http://ir.ocz.com/news/detail/3004/ocz-filing-for-bankruptcy-announces-offer-from-toshiba-to-purchase-assets",
+   "why": "could not reach ir.ocz.com: [Errno 8] nodename nor servname provided, or not known"
+  },
+  {
+   "what": "http://ir.ocz.com/news/detail/3014/ocz-reaches-agreement-with-toshiba-corporation-to-acquire-solid-state-drive-business",
+   "why": "could not reach ir.ocz.com: [Errno 8] nodename nor servname provided, or not known"
+  },
+  {
+   "what": "https://doi.org/10.1021%2Facsami.9b03813",
+   "why": "HTTP 403 from https://doi.org/10.1021%2Facsami.9b03813 (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://linkinghub.elsevier.com/retrieve/pii/S0013935124006017",
+   "why": "too little text"
+  },
+  {
+   "what": "https://ieeexplore.ieee.org/document/7791723/",
+   "why": "too little text"
+  },
+  {
+   "what": "https://www.congress.gov/bill/117th-congress/house-bill/5376",
+   "why": "HTTP 403 from https://www.congress.gov/bill/117th-congress/house-bill/5376 (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://unstats.un.org/unsd/publications/pocketbook/",
+   "why": "too little text"
+  },
+  {
+   "what": "search: NMC LFP shift chemistry emergence sodium-ion changing material official data USGS NOAA NASA IPCC World Bank OECD UN report",
+   "why": "search failed: Parallel: Parallel is resting after a rate limit; Exa: Exa is resting after a rate limit; You.com: You.com is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; Tavily: Tavily is resting after a rate limit; Bing: Bing is resting after a rate limit; Yahoo: Yahoo answered 500; metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (Connect) > tcp co; Mojeek: Mojeek is resting after a rate limit; Brave: Brave is resting after a rate limit; DuckDuckGo: DuckDuckGo is resting after a rate limit; Mwmbl: Mwmbl is resting after a rate limit; Wikipedia: unrelated results. The fre"
+  }
+ ]
+}

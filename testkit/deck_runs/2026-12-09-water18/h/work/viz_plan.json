@@ -1,0 +1,227 @@
+[
+ {
+  "node": "0",
+  "title": "The water cycle: 2.5% of Earth's water is fresh, and warming is loading the loop toward extremes",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "cover",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "cover",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "1",
+  "title": "Only 2.5% of Earth's water is fresh and the air turns over in 8-9 days, while 1\u00b0C of warming adds about 7% more moisture capacity",
+  "intent": "headline_numbers",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "summary",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "executive_summary",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "2",
+  "title": "Only 2.5% of Earth's water is fresh, and just 1.2% of that is surface water",
+  "intent": "part_whole",
+  "intent_from": "storyline",
+  "form": "chart_panel",
+  "pattern": "chart:2/3+panel",
+  "kind": "bar",
+  "annotations": [
+   "highlight"
+  ],
+  "layout": null,
+  "label": "chart with its takeaway beside it",
+  "confidence": 0.7,
+  "why": [
+   "part_whole fits a bar (0.60), shown as chart with its takeaway beside it (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "part_whole fits a bar (0.60), shown as chart with 2-3 big figures"
+   },
+   {
+    "form": "chart_full",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart across the full page",
+    "visual": "chart_full/bar",
+    "pattern": "chart:full-width",
+    "arch": "grid",
+    "why": "part_whole fits a bar (0.60), shown as one big chart across the page"
+   }
+  ]
+ },
+ {
+  "node": "3",
+  "title": "The air holds about 0.001% of Earth's water yet swaps it in 8-9 days, fed nearly 90% by evaporation",
+  "intent": "part_whole",
+  "intent_from": "storyline",
+  "form": "big_numbers",
+  "pattern": "numbers:hero",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "big numbers page",
+  "confidence": 0.7,
+  "why": [
+   "part_whole fits big numbers page (0.30)",
+   "hero page opens the section"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "part_whole fits a bar (0.60), shown as chart with 2-3 big figures"
+   },
+   {
+    "form": "chart_full",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart across the full page",
+    "visual": "chart_full/bar",
+    "pattern": "chart:full-width",
+    "arch": "grid",
+    "why": "part_whole fits a bar (0.60), shown as one big chart across the page"
+   }
+  ]
+ },
+ {
+  "node": "4",
+  "title": "The water cycle is a network of at least six linked processes, not a two-step evaporate-and-rain loop",
+  "intent": "process",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "cycle:",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "cycle",
+  "confidence": 1.0,
+  "why": [
+   "the storyline's own form is kept"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "5",
+  "title": "Each 1\u00b0C of warming lets air hold about 7% more moisture, which intensifies heavy rain",
+  "intent": "growth",
+  "intent_from": "storyline",
+  "form": "chart_full",
+  "pattern": "chart:full-width",
+  "kind": "column",
+  "annotations": [
+   "highlight",
+   "deltas"
+  ],
+  "layout": null,
+  "label": "one big chart across the page",
+  "confidence": 0.4,
+  "why": [
+   "growth fits a column (0.95), shown as one big chart across the page",
+   "hero page opens the section"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_panel",
+    "kind": "column",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Column chart with the key item highlighted",
+    "visual": "chart_panel/column",
+    "pattern": "chart:2/3+panel",
+    "arch": "column_trend",
+    "why": "growth fits a column (0.95), shown as chart with its takeaway beside it"
+   },
+   {
+    "form": "chart_numbers",
+    "kind": "column",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Column chart with big figures beside it",
+    "visual": "chart_numbers/column",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "growth fits a column (0.95), shown as chart with 2-3 big figures"
+   }
+  ]
+ },
+ {
+  "node": "6",
+  "title": "Daily life draws on a thin slice: the US alone took 275 billion gallons of surface water a day in 2010",
+  "intent": "headline_numbers",
+  "intent_from": "storyline",
+  "form": "big_numbers",
+  "pattern": "numbers:hero",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "big numbers page",
+  "confidence": 0.7,
+  "why": [
+   "headline_numbers fits big numbers page (0.90) (the storyline's own choice)",
+   "hero page opens the section"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": null,
+    "annotations": [],
+    "label": "Chart with 2-3 big figures",
+    "visual": "chart_numbers",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "headline_numbers fits chart with 2-3 big figures (0.60) (the storyline's own choice)"
+   },
+   {
+    "form": "layout:kpi_metrics",
+    "kind": null,
+    "annotations": [],
+    "label": "Key figures in tiles",
+    "visual": "layout:kpi_metrics",
+    "pattern": "layout:kpi_metrics",
+    "arch": "layout",
+    "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+   }
+  ]
+ }
+]

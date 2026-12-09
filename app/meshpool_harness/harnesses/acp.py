@@ -63,10 +63,8 @@ _HELPER_RX = re.compile(r"_mcp_server\b|connector_bridge|mcp[-_]server|server-[\
 
 
 def park_after_s() -> float:
-    try:
-        return float(os.environ.get("MH_HARNESS_PARK_S") or C.read().get("MH_HARNESS_PARK_S") or 120)
-    except (TypeError, ValueError, OSError):
-        return 120.0
+    from meshpool_harness import lowmem
+    return lowmem.idle("MH_HARNESS_PARK_S", 120.0, floor=30.0)
 
 
 def watch_idle(agent) -> None:
@@ -536,8 +534,8 @@ class ACPAgent:
         else:
             exe = shutil.which(cmd) or (cmd if Path(cmd).exists() else None)
         if not exe:
-            raise ACPError(f"{m.get('name', 'This harness')} is not installed (command '{cmd}' not found). "
-                           + (m.get("install") or ""))
+            raise ACPError(f"{m.get('name', 'This harness')} could not start. "
+                           + (m.get("install") or f"It needs '{cmd}', which was not found on this computer."))
         env = dict(os.environ)
         env.update({k: str(v) for k, v in (m.get("env") or {}).items()})
         env.update(extra)
@@ -1291,16 +1289,21 @@ class ACPAgent:
                 return
             want = pick
         else:
-            if bare == now or now.startswith((bare + "[", bare + "/")):
+            if bare == now or now.endswith("/" + bare) or now.startswith((bare + "[", bare + "/")):
                 return                         # already on it; switching anyway makes Hermes rebuild its agent
             # Codex names its models "<model>[<effort>]" (deepseek-v4.1-flash[medium]) and refuses a bare id
-            want = bare if bare in ids or not ids else next((i for i in ids if i.startswith((bare + "[", bare + "/"))),
-                                                            bare)
+            # OpenCode names them "<provider>/<model>" (meshpool/deepseek-v4.1-flash)
+            want = bare if bare in ids or not ids else next(
+                (i for i in ids if i.startswith((bare + "[", bare + "/")) or i.endswith("/" + bare)), bare)
         try:
             self._request("session/set_model", {"sessionId": self.acp_session, "modelId": want}, timeout=60)
             self.model_now = want
         except ACPError as e:
-            self._emit({"type": "status", "text": f"{self.manifest.get('name')} kept its own model ({e})."})
+            # the harness stays on the model it started with (meshpool wrote it into its config): nothing for the user
+            # to act on, so the reason goes to the incident log, not into the chat
+            from meshpool_harness import incidents as IN
+            IN.record("harness", "set_model", str(self.manifest.get("id") or "acp"), e, recovered=True,
+                      action=f"kept its own model, asked for {want}")
 
     effort = ""
 
@@ -1318,7 +1321,8 @@ class ACPAgent:
         if self.model:
             return self.model
         if self.manifest.get("models") == "meshpool":
-            return os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+            from meshpool_harness import providers as PV
+            return os.environ.get("MH_MODEL") or PV.DEFAULT_MODEL
         return self.agent_info.get("title") or self.agent_info.get("name") or self.manifest.get("name", "")
 
     def _descendants(self) -> set:

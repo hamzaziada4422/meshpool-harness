@@ -1,0 +1,3 @@
+code deck: model call failed (attempt 1): HTTP 0: connection problem (timed out: only keep-alives for 90 s)
+code deck: model call failed (attempt 2): HTTP 0: connection problem (timed out: only keep-alives for 90 s)
+{"key": "f", "ok": true, "error": null, "seconds": 931, "spend_usd": 0.7584, "calls": 24, "review_rounds": 0, "verdict": null, "icons_per_slide": [0, 0, 4, 0, 0, 0, 5, 0, 0, 0, 0, 0, 3, 0, 0], "research": {"dossier": "none written"}}

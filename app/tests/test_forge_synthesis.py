@@ -13,7 +13,7 @@ GOOD = {
     "arguments": [
         {"claim": "Margin, not growth, drives the value", "evidence": ["F1"], "reasoning": "costs grow slower",
          "implication": "each point is worth $9 a share"},
-        {"claim": "Cash is cheap because the guide was cut", "evidence": ["F2", "F3"], "reasoning": "peers trade higher",
+        {"claim": "Cash is cheap because the guide was cut", "evidence": ["F2", "F3"], "reasoning": "peers trade higher: half the 130 gap is 65",
          "implication": "half the gap closing is worth $65"},
         {"claim": "The discount closes only on new guidance", "evidence": ["F3"], "reasoning": "results did not close it",
          "implication": "size for the stress case until then"}],
@@ -172,3 +172,13 @@ def test_consult_that_cannot_run_changes_nothing():
 
     syn, log = SY.synthesize(call, "brief", FACTS)
     assert syn == GOOD and log["consult"] == {}
+
+
+def test_a_headline_figure_nobody_worked_out_is_sent_back():
+    """8 Dec 2026 bench: the governing thought said a 2% drawdown, the pages said 0.35%."""
+    syn = {"governing_thought": "Own it, sized so a re-rating to 14.6x is a 2% drawdown",
+           "arguments": [{"claim": "Premium of 30% to peers", "reasoning": "19.0x / 14.6x = 1.30; 1.5% x 23% = 0.35%",
+                          "implication": "a 0.35% loss"}]}
+    facts = [{"id": "F1", "text": "peer median 14.6x; premium 30%; price $237.82"}]
+    got = SY.unsupported_figures(syn, facts)
+    assert len(got) == 1 and "2%" in got[0] and "governing thought" in got[0]

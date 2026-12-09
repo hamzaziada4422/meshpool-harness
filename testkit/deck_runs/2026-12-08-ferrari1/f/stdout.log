@@ -1,0 +1,2 @@
+code deck: model call failed: meshpool HTTP 0: timed out or connection lost: The read operation timed out
+{"key": "f", "ok": false, "error": null, "seconds": 521, "spend_usd": 0.1324, "calls": 45, "review_rounds": 0, "verdict": null, "icons_per_slide": [0, 0, 1, 0, 0, 4, 0, 0, 0, 0, 0, 3, 0, 0, 0], "research": {"dossier": "none written"}}

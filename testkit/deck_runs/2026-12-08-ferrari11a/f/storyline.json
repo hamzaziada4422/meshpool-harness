@@ -1,0 +1,404 @@
+{
+ "governing_thought": "Partner, do not acquire: an expanded supply and development agreement gives Ferrari the tyre-development access it wants without committing equity, because no Pirelli price is yet shown to beat Ferrari's 9.1% cost of equity and control would turn rivals and the whole F1 grid into customers of a Ferrari subsidiary.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "cover",
+   "title": "Partner, do not acquire: secure Pirelli by agreement, not by a bid",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover: answer-first title, subtitle 'Board paper for Ferrari's CEO on whether to acquire Pirelli', date December 2026.",
+   "dashes": [
+    "Brief: board paper for Ferrari's CEO, at most 15 pages, answer on page one (F1)",
+    "Date: 8 December 2026, cover dated December 2026 (F2)"
+   ],
+   "exhibit": {
+    "kind": "text",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Cover states the answer."
+   }
+  },
+  {
+   "node": "0.1",
+   "section": "The answer",
+   "section_no": "0",
+   "section_icon": "answer",
+   "title": "Partner, do not acquire: contract for Pirelli's tyre development now, and reopen a bid only if four gates pass",
+   "archetype": "executive_summary",
+   "visual": "executive summary with three big numbers",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F3",
+    "F4",
+    "F5",
+    "F7",
+    "F8",
+    "F9",
+    "F12",
+    "F24",
+    "F26"
+   ],
+   "needs": "Governing thought, one point per section in section order (4 points), three metrics, one decision line. Decision today: approve the partnership route and decline an acquisition bid; reopen only if all four gates pass.",
+   "dashes": [
+    "Point 1: Ferrari is thriving without Pirelli and neither stock is a bargain: Ferrari $410.25 is 6% below its 52-week high; guidance was raised in July and again in November (F3, F4, F26, F24)",
+    "Point 2: Ownership buys tyre control but costs Ferrari a neutral supplier: Pirelli supplies Ferrari's competitors and the whole F1 grid, and Ferrari holds sales below a cap to keep exclusivity (F1, F12)",
+    "Point 3: No bid price is justified yet: a 12% premium already tops Pirelli's 52-week high of 6.98, the hurdle is a 9.1% cost of equity, and no standalone value or synergy is sourced (F8, F9, F5, F7)",
+    "Point 4: Partner now and reopen control only if four gates pass: the path runs through Sinochem, Camfin, Italian golden power and antitrust (F1)",
+    "Metrics: 11.9% premium that lifts Pirelli to its 52-week high (F8, F9); 9.1% Ferrari cost of equity hurdle, assuming a 5.0% equity risk premium (F5, F7); 30% more Ferrari shares needed for the same Pirelli value if Ferrari falls to its 52-week low (F3, F4)"
+   ],
+   "exhibit": {
+    "kind": "text",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Answer first, four arguments, three sizing numbers, one decision."
+   }
+  },
+  {
+   "node": "1.1",
+   "section": "Ferrari is thriving without Pirelli, and neither stock offers a bargain entry",
+   "section_no": "1",
+   "section_icon": "price",
+   "title": "Ferrari sits 6% below its 52-week high and Pirelli 11% below, so neither side offers a bargain entry",
+   "archetype": "bar_takeaway",
+   "visual": "column chart",
+   "intent": "ranking",
+   "evidence": [
+    "F3",
+    "F4",
+    "F8",
+    "F9"
+   ],
+   "needs": "Clustered column, categories Ferrari and Pirelli, series 'above 52-week low' (30.4%, 12.4%) and 'below 52-week high' (6.0%, 10.6%), with descriptors giving the price and range. Takeaway: Ferrari sits at 78% of its 52-week range and Pirelli at 48%, so a stock-funded deal uses Ferrari's strong currency. Footnote: this is trading-range position, not a valuation; Pirelli's price is the Yahoo Finance quote of 6.24 labelled in dollars, while its primary listing is Milan in euros, so currency and FX date are confirmed before any bid.",
+   "dashes": [
+    "Ferrari closed at $410.25 on 8 Dec 2026 against a 52-week closing range of $314.63 to $436.54 (F3, F4)",
+    "Pirelli closed at 6.24 against a 52-week closing range of 5.55 to 6.98 (F8, F9)",
+    "Range position: Ferrari 78%, Pirelli 48%, computed as (price minus low) divided by (high minus low) (F3, F4, F8, F9)"
+   ],
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "column",
+    "why": "Two stocks, two distances from range ends, with the gap drawn."
+   }
+  },
+  {
+   "node": "1.2",
+   "section": "Ferrari is thriving without Pirelli, and neither stock offers a bargain entry",
+   "section_no": "1",
+   "section_icon": "calendar",
+   "title": "Ferrari raised 2026 guidance twice and still sells below its own volume cap, so waiting for Pirelli costs little",
+   "archetype": "grid",
+   "visual": "timeline of 2026 milestones",
+   "intent": "plan",
+   "evidence": [
+    "F26",
+    "F25",
+    "F24",
+    "F22",
+    "F12"
+   ],
+   "needs": "Layout main_side: timeline of five dated milestones plus a callout. 30 Jul 2026 outlook raised despite Q2 earnings miss (F26); 11 Sep 2026 third-party downgrade headline 'Luxury Cars Crash, Too' (F25); 4 Nov 2026 Q3 beat on mix and personalisation, FY26 guidance raised again (F24); 30 Nov 2026 periodic report on Ferrari's buyback programme (F22); 8 Dec 2026 CEO says car sales still below the cap set to preserve exclusivity (F12). Callout: growth comes from mix and personalisation, not tyre supply, and cash is already returned through the buyback; the downgrade shows sentiment risk to a stock-funded deal. Footnote: figures behind the guidance changes come from Ferrari's own releases, which are pulled before the board meets.",
+   "dashes": [
+    "Outlook raised at Q2 (30 Jul 2026) and again at Q3 (4 Nov 2026), so no operating gap needs Pirelli to close (F26, F24)",
+    "Volume is held below a self-imposed cap, so the constraint is a choice, not tyre supply (F12)",
+    "An active buyback programme (report of 30 Nov 2026) shows cash already has a shareholder-return use to beat (F22)"
+   ],
+   "exhibit": {
+    "kind": "timeline",
+    "library_kind": "timeline",
+    "chart_kind": "",
+    "why": "Dated events show momentum and the cost of waiting."
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "Ownership buys tyre control but costs Ferrari its neutral supplier and its scarcity story",
+   "section_no": "2",
+   "section_icon": "scale",
+   "title": "Full ownership is the only option that buys control, and it carries the most capital and the heaviest approvals",
+   "archetype": "table_focus",
+   "visual": "options vs criteria table, recommended row boxed",
+   "intent": "options",
+   "evidence": [
+    "F1",
+    "F8"
+   ],
+   "needs": "Four options as rows (full acquisition, minority stake, joint venture, expanded supply and development agreement), same five criteria as columns: what Ferrari gets, capital at risk (stake x 6.24 x Pirelli share count), effect on rival customers, approvals, reversibility. Highlight the agreement row: no equity, rivals keep their supplier, reversible; its cost is no exclusivity and no control of the tyre roadmap. Takeaway: ownership is worth buying only if control of the tyre roadmap is worth a premium Ferrari cannot yet price. Footnote: the assessments are the authors' judgement; capital at risk scales with stake, and the share count is taken from Pirelli's filings at the price gate.",
+   "dashes": [
+    "Brief names four routes: full acquisition, minority stake, joint venture, expanded supply and development agreement (F1)",
+    "Capital at risk equals stake share x share count x price; today's reference price is 6.24 before any premium (F8)",
+    "A minority stake commits capital without control and without ending the customer conflict, so it is not recommended on its own (F1)"
+   ],
+   "exhibit": {
+    "kind": "table",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Choice between options on common criteria."
+   }
+  },
+  {
+   "node": "2.2",
+   "section": "Ownership buys tyre control but costs Ferrari its neutral supplier and its scarcity story",
+   "section_no": "2",
+   "section_icon": "users",
+   "title": "Control would put Ferrari's rivals and the whole F1 grid on a Ferrari-owned supplier, which gives them a reason to resist",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows: four stakeholders, today versus after control",
+   "intent": "problem_list",
+   "evidence": [
+    "F1",
+    "F12"
+   ],
+   "needs": "Rows: F1 grid, rival car makers, regulators, Ferrari's own exclusivity. Columns: today (neutral supplier) and after control (Ferrari-owned). Each cell a lead sentence plus 1 to 2 evidence lines. Counter-argument: Ferrari could ring-fence Pirelli with separate governance, which keeps customers but removes most of the control that justified the premium. Revenue at risk is not quantified in the facts; the share of Pirelli sales to Ferrari's rivals is a gate.",
+   "dashes": [
+    "Pirelli supplies Ferrari's competitors and the whole Formula 1 grid, so Ferrari is one customer among many today (F1)",
+    "Ferrari's own model rests on exclusivity: it holds sales below a cap to preserve it (F12)",
+    "Share of Pirelli revenue from Ferrari's rivals is the number that sizes customer loss and is the first gate (F1)"
+   ],
+   "exhibit": {
+    "kind": "matrix",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Each stakeholder's position before and after control."
+   }
+  },
+  {
+   "node": "2.3",
+   "section": "Ownership buys tyre control but costs Ferrari its neutral supplier and its scarcity story",
+   "section_no": "2",
+   "section_icon": "chart",
+   "title": "Ferrari's margin, multiple and EPS drift toward Pirelli's by its weight in the group, so only a sized synergy protects them",
+   "archetype": "grid",
+   "visual": "label rows: six effects with the test each must pass, plus callout",
+   "intent": "driver_sensitivity",
+   "evidence": [
+    "F3",
+    "F4",
+    "F6",
+    "F12",
+    "F22",
+    "F24"
+   ],
+   "needs": "Layout main_side. Label rows: valuation, margins, multiple, EPS, balance sheet, shareholders; each with the direction and the pass test. EPS test: accretive only if Pirelli's earnings yield at the offer price beats the after-tax funding cost, 4.25% pre-tax on cash (F6) or Ferrari's own earnings yield on shares; shareholders: a stock deal dilutes holders and ends the buyback's per-share benefit (F22). Callout: Ferrari at 78% of its range is priced on scarcity (F12, F3, F4) and mix-driven earnings (F24); no synergy is sized in the facts, so none can be said to pay for the premium. Footnote: Ferrari and Pirelli EBITDA, margin, EPS and net debt come from their filings at the valuation gate.",
+   "dashes": [
+    "Group margin and multiple are revenue-weighted and EBITDA-weighted blends, so a lower-margin target pulls both down by its weight (F24)",
+    "Cash funding forgoes the 4.25% 13-week Treasury bill yield; stock funding dilutes holders (F6, F22)",
+    "Ferrari trades at 78% of its 52-week range, so the market already pays for scarcity that a tyre maker does not carry (F3, F4, F12)"
+   ],
+   "exhibit": {
+    "kind": "text",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Each Ferrari metric with its direction and pass test."
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "No bid price is justified yet; a 12% premium already tops Pirelli's year high",
+   "section_no": "3",
+   "section_icon": "coins",
+   "title": "A 12% premium already lifts Pirelli to its 52-week high of 6.98, so any control premium is paid above every close this year",
+   "archetype": "column_trend",
+   "visual": "column chart, price ladder with 52-week high line",
+   "intent": "deviation",
+   "evidence": [
+    "F8",
+    "F9"
+   ],
+   "needs": "Columns: 52-week low 5.55 (minus 11.1%), today 6.24, plus 10% 6.86, 52-week high 6.98 (plus 11.9%), plus 20% 7.49, plus 30% 8.11, plus 40% 8.74, value line at 6.98. Takeaway: a premium is a reference, not a value; the standalone value that reconciles comes from the Pirelli annual report and peers. Footnote: price per share as quoted by Yahoo Finance (labelled in dollars); Pirelli lists in Milan in euros; total consideration is price x share count, which is not in the facts; premiums are arithmetic, not precedents.",
+   "dashes": [
+    "6.24 x 1.119 = 6.98, so a premium of 11.9% equals the 52-week closing high (F8, F9)",
+    "Each 10 points of premium adds 0.62 per share to the price paid (F8)",
+    "Pirelli is 12.4% above its 52-week low, so a bid meets holders who saw 5.55 this year (F8, F9)"
+   ],
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "column",
+    "why": "Seven price points against the 52-week high."
+   }
+  },
+  {
+   "node": "3.2",
+   "section": "No bid price is justified yet; a 12% premium already tops Pirelli's year high",
+   "section_no": "3",
+   "section_icon": "target",
+   "title": "Ferrari's cost of equity is about 9.1%, so Pirelli must earn more than that on the price Ferrari pays",
+   "archetype": "waterfall_bridge",
+   "visual": "waterfall: risk-free rate plus beta x equity risk premium equals cost of equity",
+   "intent": "bridge",
+   "evidence": [
+    "F5",
+    "F7",
+    "F6"
+   ],
+   "needs": "Waterfall: risk-free 5.00% (10-year Treasury, F7) + 0.82 beta x 5.0% premium = 4.10% (beta F5) = 9.10% cost of equity. Sensitivity: premium 4.5% gives 8.69%, 6.0% gives 9.92%. Footnote: the 5.0% equity risk premium is the authors' assumption, not a sourced figure, and is replaced by a published premium; Pirelli's own beta and leverage are not in the facts, so its return is judged on Ferrari's hurdle for a cash-flow-neutral purchase. Takeaway: a deal that earns below about 9% destroys value even if EPS rises.",
+   "dashes": [
+    "10-year Treasury yield 5.00% at close on 8 Dec 2026 (F7)",
+    "Ferrari beta 0.82 from two years of weekly returns to 7 Dec 2026 (F5)",
+    "Idle cash earns 4.25% in 13-week bills, a lower bar that applies only to an accretion test, not to value (F6)"
+   ],
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "waterfall",
+    "why": "Hurdle built from sourced inputs plus one labelled assumption."
+   }
+  },
+  {
+   "node": "3.3",
+   "section": "No bid price is justified yet; a 12% premium already tops Pirelli's year high",
+   "section_no": "3",
+   "section_icon": "tree",
+   "title": "The walk-away price is standalone value plus the synergies Ferrari keeps, and only the market price of 6.24 is sourced yet",
+   "archetype": "issue_tree",
+   "visual": "issue tree with each leaf's source",
+   "intent": "structure",
+   "evidence": [
+    "F8",
+    "F9",
+    "F5",
+    "F7",
+    "F1"
+   ],
+   "needs": "Root: maximum price per Pirelli share. Branches: (1) standalone equity value per share = EBITDA x peer multiple minus net debt, divided by shares, from Pirelli's annual report and a peer set (Michelin, Continental, Bridgestone, Goodyear) with dated precedents; (2) control premium from dated tyre and auto-parts precedents; (3) synergies Ferrari keeps, capitalised at 9.1% and net of integration cost; (4) Ferrari's 9.1% hurdle. Rule: the premium paid may not exceed kept synergies capitalised. Takeaway: the 11.9% premium to the 52-week high is a reference, not a walk-away price. Footnote: terminal value is shown as a share of any DCF, and a DCF cross-checks the multiples.",
+   "dashes": [
+    "Market price 6.24 and 52-week range 5.55 to 6.98 are sourced; standalone value, precedents and synergies are not (F8, F9)",
+    "Hurdle 9.1% rests on a 5.00% risk-free rate, a 0.82 beta and an assumed 5.0% premium (F7, F5)",
+    "Brief requires comparables and dated precedent transactions; they are listed as gate 1 deliverables (F1)"
+   ],
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Price decomposed into its drivers with the missing inputs visible."
+   }
+  },
+  {
+   "node": "3.4",
+   "section": "No bid price is justified yet; a 12% premium already tops Pirelli's year high",
+   "section_no": "3",
+   "section_icon": "exchange",
+   "title": "A 20% premium paid in Ferrari stock costs 18.25 Ferrari shares per 1,000 Pirelli shares, and 23.80 if Ferrari falls to its low",
+   "archetype": "table_focus",
+   "visual": "heat-grid sensitivity: Pirelli price by Ferrari price",
+   "intent": "sensitivity_grid",
+   "evidence": [
+    "F3",
+    "F4",
+    "F8",
+    "F9",
+    "F6",
+    "F22"
+   ],
+   "needs": "Heat grid, rows: Pirelli price 5.55 (52-week low), 6.24 (today), 6.98 (52-week high), 7.49 (plus 20%); columns: Ferrari price $314.63 (low), $410.25 (today), $436.54 (high). Cell = 1,000 x Pirelli price / Ferrari price, base 15.21. Values: 5.55: 17.64, 13.53, 12.71; 6.24: 19.83, 15.21, 14.29; 6.98: 22.18, 17.01, 15.99; 7.49: 23.80, 18.25, 17.15. Takeaway: how Ferrari pays matters, a stock deal is cheap while Ferrari is near its high, a cash deal forgoes 4.25% on cash and competes with the buyback. Footnote: ratios use quoted prices at face value, currency and FX to be confirmed; Ferrari's share count, cash and debt are not in the facts, so EPS and leverage effects are tested at the gate.",
+   "dashes": [
+    "Ferrari at its 52-week low needs 30.4% more shares than today for the same Pirelli price (19.83 against 15.21) (F3, F4)",
+    "Pirelli at its high needs 11.9% more Ferrari shares than at 6.24 (17.01 against 15.21) (F8, F9)",
+    "Cash funding forgoes 4.25% on idle cash and diverts money from an active buyback (F6, F22)"
+   ],
+   "exhibit": {
+    "kind": "table",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Two-way sensitivity of the exchange ratio, shaded from the base case."
+   }
+  },
+  {
+   "node": "4.1",
+   "section": "Partner now and reopen control only if four gates pass",
+   "section_no": "4",
+   "section_icon": "route",
+   "title": "Control needs Sinochem and Camfin to sell, then Italian golden power and antitrust clearance, before any close",
+   "archetype": "grid",
+   "visual": "process steps, five stages from stake mapping to close",
+   "intent": "process",
+   "evidence": [
+    "F1",
+    "F8",
+    "F9"
+   ],
+   "needs": "Layout main_side: numbered process (1 map stakes of Sinochem, Camfin and free float; 2 agree terms with the two named holders; 3 file for Italian golden power and antitrust review; 4 set offer price against the walk-away price and fund; 5 close) plus a callout. Callout: approvals, not price, set the timetable; buying in the market pushes the price from 6.24 toward the 6.98 high. Footnote: stake sizes, regulatory timelines and offer thresholds are taken from Pirelli's and Ferrari's filings and counsel; no date is set in this paper.",
+   "dashes": [
+    "Brief names the sellers: Sinochem, Camfin and the market, and the approvals: Italian golden power and antitrust (F1)",
+    "Market purchases move the price from 6.24 toward the 52-week high of 6.98, an 11.9% rise (F8, F9)",
+    "A minority stake or joint venture meets the same regulators, so the contract route is the only one that avoids them (F1)"
+   ],
+   "exhibit": {
+    "kind": "process",
+    "library_kind": "process_flow",
+    "chart_kind": "",
+    "why": "Sequence of holders and regulators before close."
+   }
+  },
+  {
+   "node": "4.2",
+   "section": "Partner now and reopen control only if four gates pass",
+   "section_no": "4",
+   "section_icon": "shield",
+   "title": "The main risk of partnering is a third-party buyer for Pirelli, so the agreement needs change-of-control terms",
+   "archetype": "risk_matrix",
+   "visual": "risk matrix, likelihood by impact, route labelled",
+   "intent": "risk",
+   "evidence": [
+    "F1",
+    "F3",
+    "F4",
+    "F25",
+    "F12"
+   ],
+   "needs": "Items placed by likelihood and impact (authors' assessment): Sinochem or Camfin sells to a third party; the agreement gives no exclusivity because rivals buy the same tyres; supply terms reprice at renewal; Ferrari shares weaken so a later stock deal costs more (30.4% more shares at the 52-week low); Pirelli re-rates above 6.98 and closes the entry window; rivals leave Pirelli if Ferrari owns it (acquisition path). Takeaway: each risk has a contract term or a gate against it; the equity route has no equivalent hedge. Economics of the recommended option: no equity issued, no premium paid, cost is the contract terms.",
+   "dashes": [
+    "Sinochem and Camfin are the named holders, so a sale to a third party is the main loss of influence (F1)",
+    "Ferrari at its 52-week low would cost 30.4% more shares for the same Pirelli price, a risk to the reopen route (F3, F4)",
+    "Third-party sentiment turned negative on luxury cars in September, so share weakness is a live scenario (F25)"
+   ],
+   "exhibit": {
+    "kind": "matrix",
+    "library_kind": "matrix",
+    "chart_kind": "",
+    "why": "Risks ranked by likelihood and impact."
+   }
+  },
+  {
+   "node": "4.3",
+   "section": "Partner now and reopen control only if four gates pass",
+   "section_no": "4",
+   "section_icon": "flag",
+   "title": "Approve the partnership route today and reopen a bid only if four gates pass; otherwise stay on the agreement",
+   "archetype": "closing",
+   "visual": "numbered steps with owners and gates",
+   "intent": "plan",
+   "evidence": [
+    "F1",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9"
+   ],
+   "needs": "Four steps. 1 Mandate the expanded supply and development agreement, with change-of-control terms; owner Ferrari CEO; gate: term sheet to the board. 2 Build Pirelli's standalone value from its annual report, peers and dated precedents; gate: walk-away price per share set. 3 Quantify Pirelli sales to Ferrari's rivals and F1 contract terms; gate: revenue at risk sized. 4 Test return against the 9.1% hurdle and EPS against the 4.25% cash cost, and sound out regulators and holders; gate: return above hurdle. Default if any gate fails: stay on the agreement, commit no equity. Decision today: approve the partnership route and decline an acquisition bid. Timing is set by the board on approval; no date is given in the brief.",
+   "dashes": [
+    "Hurdle: return on the price paid above 9.1% cost of equity (F5, F7)",
+    "Price reference: 6.24 today, 6.98 52-week high, 11.9% apart (F8, F9)",
+    "Default if no gate passes: partner, no equity committed (F1)"
+   ],
+   "exhibit": {
+    "kind": "process",
+    "library_kind": "process_flow",
+    "chart_kind": "",
+    "why": "Gated action plan with owner and default."
+   }
+  }
+ ]
+}

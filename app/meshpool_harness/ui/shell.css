@@ -38,7 +38,7 @@
 .modesw button svg{width:16px;height:16px}
 .modesw button:hover{background:var(--hover);color:var(--ink)}
 .modesw button[aria-selected="true"]{background:var(--sel);color:var(--ink)}
-.modesw .odot{position:absolute;top:3px;right:4px;width:7px;height:7px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--side);display:none}
+.modesw .odot{position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--side);display:none}
 .modesw .waits .odot{display:block}
 .side-list{flex:1;overflow:auto;padding:8px 12px 12px;min-height:0}
 .nav{display:flex;flex-direction:column;gap:0;margin-bottom:16px}
@@ -546,3 +546,13 @@ html[dir="rtl"] .composer textarea,html[dir="rtl"] .composer-wrap{text-align:sta
 [dir=rtl] :where(.msg-ai,.msg-user) :where(p,li,h1,h2,h3){text-align:start}
 [dir=rtl] :where(input,textarea){unicode-bidi:plaintext}
 [dir=rtl] :where(#input,textarea,input):placeholder-shown{text-align:right}
+
+/* The logo stays above the scrolling fields: it never scrolls out of view or under the fade */
+.onb-card>img.logo{flex:none;align-self:flex-start;width:auto;max-width:100%;margin-bottom:16px}.onb-card>img.logo+.onb-body .onb-steps{margin-top:0}
+
+/* Chat | Code: one labelled control under the wordmark, not two bare icons */
+.modesw{display:flex;margin:0 12px 8px;gap:2px;padding:2px;background:var(--fill);border-radius:var(--r-m)}
+.modesw button{flex:1;width:auto;height:32px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:var(--fs-s);font-weight:500;line-height:20px}
+.modesw button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-s)}
+.modesw .odot{position:static;flex:none;margin-inline-start:-4px;box-shadow:none}
+.wm .wmode{display:none}

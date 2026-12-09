@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[2-part-diagram-side-by-side--es_flow_charts_phas_s024]], [[timeline-milestones--es_milestones_proje_s011]], [[process-steps-numbered--elements_diagrams_p_s002]]
+Similar: [[2-part-cycle-loop-side-by-side--ing_shapes_diagrams_s033]], [[2-part-diagram-side-by-side--es_flow_charts_phas_s024]], [[timeline-milestones--es_milestones_proje_s011]]
 
 Category: [[text_layout]]
 

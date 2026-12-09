@@ -135,7 +135,7 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
     out: list[dict] = []
     PL.LOCK.acquire()                                           # PDFium is not thread-safe: the app-wide lock
     try:
-        doc = pdfium.PdfDocument(str(pdf_path))
+        doc = pdfium.PdfDocument(str(pdf_path))             # its own copy: this check removes the text from the pages
     except BaseException:
         PL.LOCK.release()
         raise

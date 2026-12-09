@@ -83,7 +83,7 @@ def test_price_order_override_legacy_table(monkeypatch):
     assert U.price_for(M)["source"] == "table"          # needs both IN and OUT
     monkeypatch.setenv("MH_PRICE_OUT", "9")
     p = U.price_for(M)
-    assert (p["in"], p["out"], p["source"]) == (3, 9, "setting") and p["cached"] == pytest.approx(0.3)
+    assert (p["in"], p["out"], p["source"]) == (3, 9, "setting") and p["cached"] is None   # M09: not invented (was in/10)
     monkeypatch.setenv("MH_PRICES", json.dumps({M: {"in": 1, "out": 2, "cached": 0.5}, "gpt-*": {"in": 5, "out": 6}}))
     p = U.price_for(M)
     assert (p["in"], p["out"], p["cached"]) == (1, 2, 0.5)
@@ -194,7 +194,9 @@ def test_cost_math_cached_cache_write_reasoning_not_double_counted(monkeypatch):
     assert c == pytest.approx((500 * 10 + 400 * 1 + 100 * 12 + 200 * 40) / 1e6)
     monkeypatch.setenv("MH_PRICES", json.dumps({"m": {"in": 10, "out": 40}}))
     c, _ = U.cost_of("m", n)
-    assert c == pytest.approx((500 * 10 + 400 * 1 + 100 * 12.5 + 200 * 40) / 1e6)
+    # M09: a price that publishes no cache rate counts cache reads and writes at its input rate (no invented 1/10 or
+    # 1.25x); the audit's contract, updated here as AUDIT section 8 names this test.
+    assert c == pytest.approx((500 * 10 + 400 * 10 + 100 * 10 + 200 * 40) / 1e6)
 
 
 def test_unknown_price_cost_none_budget_cost_conservative():
@@ -337,13 +339,15 @@ def test_chat_id_pointer_resolution(monkeypatch):
 
 
 def test_budget_default_from_setting(monkeypatch):
-    assert U.start_task("a").budget == 0
+    assert U.start_task("a").budget == 5          # D2: the default is $5 per task
     monkeypatch.setenv("MH_BUDGET_USD", "0.5")
     t = U.start_task("a")
     assert t.budget == 0.5
     assert U.start_task("a", parent=t).budget == 0
     monkeypatch.setenv("MH_BUDGET_USD", "junk")
-    assert U.start_task("a").budget == 0
+    assert U.start_task("a").budget == 5          # bad values mean the default, not no limit (M05)
+    monkeypatch.setenv("MH_BUDGET_USD", "0")
+    assert U.start_task("a").budget == 0          # only an explicit 0 is "no limit"
 
 
 # ---- budgets
@@ -364,8 +368,8 @@ def test_over_budget_raises_not_runtime_error():
         U.reserve(M, task=t)
     e = ei.value
     assert not isinstance(e, RuntimeError) and e.task == t.id and e.budget == 0.10
-    assert str(e) == ("Spending limit reached: this task has used $0.12 of its $0.10 limit "
-                      "(Settings, Spending limit per task).")
+    assert str(e) == ("Spending limit reached. Stopped at your $0.10 limit: this task has used $0.12 "
+                      "(Settings, Plan and billing, Spending limit per task).")
     assert str(pickle.loads(pickle.dumps(e))) == str(e)
 
 

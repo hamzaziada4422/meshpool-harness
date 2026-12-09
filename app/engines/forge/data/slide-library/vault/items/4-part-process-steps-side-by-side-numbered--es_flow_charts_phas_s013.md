@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[4-part-chart-in-a-grid-numbered--s_sunbursts_spiderw_s003]], [[7-part-gantt-schedule-side-by-side-numbered--es_milestones_proje_s016]], [[5-part-chart-side-by-side-numbered--ell_charts_line_are_s003]]
+Similar: [[4-part-diagram-side-by-side-numbered--ing_shapes_diagrams_s149]], [[4-part-chart-in-a-grid-numbered--s_sunbursts_spiderw_s003]], [[4-part-text-blocks-stacked-numbered--ing_shapes_diagrams_s111]]
 
 Category: [[process_flow]]
 

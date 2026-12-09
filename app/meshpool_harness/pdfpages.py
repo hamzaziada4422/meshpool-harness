@@ -188,14 +188,11 @@ def _render_page(doc, index: int, dpi: int, long_side: int):
 def opened(path: str | Path):
     """The PDF opened once for a whole call (many pages, several threads): pass it to render(doc=...). Each PDFium
     call takes the app-wide lock; the lock is not held in between, so other threads keep working."""
-    import pypdfium2 as pdfium
-    with PL.LOCK:
-        doc = pdfium.PdfDocument(str(path))
+    doc = PL.checkout(path)                 # the app's shared document of this file
     try:
         yield doc
     finally:
-        with PL.LOCK:
-            doc.close()
+        PL.checkin(doc)
 
 
 def render(path: str | Path, index: int, dpi: int = 300, long_side: int = LONG_SIDE, crop=None, doc=None):

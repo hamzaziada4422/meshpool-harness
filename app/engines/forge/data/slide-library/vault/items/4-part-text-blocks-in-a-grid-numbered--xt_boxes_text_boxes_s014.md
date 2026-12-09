@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[4-part-cycle-loop-in-a-grid-numbered--models_frameworks_c_s021]], [[4-part-text-blocks-in-a-grid-numbered--xt_boxes_text_boxes_s013]], [[6-part-agenda-contents-in-a-grid-numbered--_schedules_timetabl_s011]]
+Similar: [[4-part-cycle-loop-in-a-grid-numbered--ing_shapes_diagrams_s044]], [[4-part-cycle-loop-in-a-grid-numbered--models_frameworks_c_s021]], [[4-part-text-blocks-in-a-grid-numbered--xt_boxes_text_boxes_s013]]
 
 Category: [[text_layout]]
 

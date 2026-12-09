@@ -15,6 +15,7 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 from meshpool_harness import session_store as SS
+from meshpool_harness import incidents as INC
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import mcp as M
 from meshpool_harness.agent.core import SESSIONS, Agent
@@ -160,10 +161,17 @@ def outage_words(text: str) -> str:
     return f"Can't reach{where}"
 RESUME_WAIT_S = 30
 RESUME_TRIES = 5
+# A chat someone is in resumes by itself after a lost connection only (not a rate limit or a 5xx, which keep Try
+# again): the work so far stays in the conversation, and the next turn carries on from it. Short waits first, since
+# the connection usually returns in seconds; the call itself already waited up to 3 minutes for it.
+RESUME_CONN_TRIES = 20
+RESUME_CONN_WAIT_S = 5
+_CONN_RE = re.compile(r"HTTP 0|Can't reach |Couldn't reach|connection problem|timed out|urlopen error|did not answer|"
+                      r"getaddrinfo|Name or service not known|connection (?:reset|lost)|stream ended|cut off", re.I)
 
 _KEEP = {"user", "assistant", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
-         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed"}
+         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files"}
 # A step's files, for "a later step redid it" (Session._mark_retried_steps): names with an extension in its summary.
 _STEP_FILE = re.compile(r"[\w][\w ()+-]*\.(?:xlsx|xlsm|xls|csv|tsv|docx|doc|pptx|ppt|pdf|md|txt|html?|json|png|jpe?g|"
                         r"svg|py|js|ts)\b", re.I)
@@ -542,7 +550,7 @@ def work_title(paths: list) -> str:
     return (" ".join(common) + ": " + tail)[:80]
 
 
-def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False) -> str:
+def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, asked: str = "") -> str:
     """Title a chat after the work: once a turn makes a file, the chat is named for the newest deliverable, not for the
     first sentence the user typed. Never over a name the user gave (rename), never from a message ("go ahead", a retry):
     only a file's name is used. Returns the new title, or "" when nothing changed. `reset` (after Undo): with no
@@ -560,6 +568,9 @@ def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False) -> 
                 except OSError:
                     continue
         files.sort()
+        from meshpool_harness.office_intent import lacks_workbook
+        if lacks_workbook(asked, [p for _, p in files]):
+            return ""                                  # a DCF ask that made only a memo: the memo does not name the chat
         title = work_title([p for _, p in files])
         if title and title != meta.get("title"):
             write_meta(sid, title=title, auto_title=True)
@@ -924,10 +935,6 @@ class Session:
             self.agent.checkpoint = self.cp          # the agent books what its own tools wrote (core._run_tool)
         if self.harness["type"] in ("acp", "pi"):
             self._set_state("idle", expect=("starting",))
-            name = self.harness["name"]
-            if not self.events:
-                self.emit({"type": "status", "text": f"{name} is ready. "
-                           + (self.harness.get("settings_note") or "")})
         else:
             if legacy:
                 self.emit({"type": "status", "text": f"meshpool no longer includes the agent this chat started with. "
@@ -1000,7 +1007,9 @@ class Session:
             self._mcp_ready.set()
 
     def _start_mcp_servers(self):
-        self.emit({"type": "status", "text": "Starting MCP servers..."})
+        # Nothing about starting tools reaches the chat (Hamza, 8 Dec 2026): a chat shows what the user asked for. A tool
+        # that cannot start goes to the incident log and to Settings, Custom tools; the model is told only when it
+        # calls that tool.
         try:
             # Meshpool Work and Meshpool Code get the office server Hermes and Pi get: decks (make_deck), Word
             # documents, workbooks, PDFs, conversions and document reading. Work's own office_task covers slides,
@@ -1029,22 +1038,23 @@ class Session:
                 return
             self.agent.mcp = self.mcp
             self.mcp.model = lambda: getattr(self.agent, "model", None) or ""
-            ok = [s for s in self.mcp.status() if s["status"] == "connected"]
-            bad = [s for s in self.mcp.status() if s["status"] == "error"]
-            txt = ("MCP: " + ", ".join(f"{s['name']} ({len(s['tools'])} tools)" for s in ok)) if ok else "No MCP servers enabled."
-            if bad:
-                txt += ". Failed: " + "; ".join(f"{s['name']}: {s['error']}" for s in bad)
+            self._note_tool_start_failures(self.mcp.status())
             if self.mcp.config_error:
-                txt += ". " + self.mcp.config_error
-            self.emit({"type": "status", "text": txt})
-            for line in M.failure_lines(bad):          # N1: one plain line in the chat per server that did not start
-                self.emit({"type": "status", "text": line, "mcp_failed": True})
+                INC.record("mcp", "config_invalid", "read the tool settings", msg=self.mcp.config_error, recovered=False)
         except Exception as e:
-            self.emit({"type": "status", "text": f"MCP did not start: {e}"})
+            INC.record("mcp", "start_failed", "start the chat's tools", exc=e, recovered=False)
             if isinstance(e, OSError) and e.errno in (errno.EMFILE, errno.ENFILE):
                 self.emit({"type": "error", "text": "This chat could not start its tools: the computer's limit of open "
                                                     "files was reached. Close chats you are not using and try again."})
         self._set_state("idle", expect=("starting",))     # a turn that started meanwhile keeps "working"
+
+    def _note_tool_start_failures(self, rows):
+        """Every tool server that did not start becomes one incident (component mcp, code server_failed), never a chat
+        line: the request may have nothing to do with it. Settings, Custom tools shows each one's reason."""
+        for r in rows or []:
+            if r.get("status") == "error" and r.get("name") and not str(r.get("error") or "").startswith("skipped"):
+                INC.record("mcp", "server_failed", f"start {r['name']}", msg=f"{r['name']}: "
+                           f"{r.get('reason') or M.short_reason(r.get('error'))}", recovered=False)
 
     # ---- the turn state machine. Every move of self.state goes through _claim_turn / _set_state / _end_turn, under
     # self.lock, tied to the token of the turn it belongs to (self._turn_id).
@@ -1168,6 +1178,7 @@ class Session:
                         break
             return
         if t == "turn_end":
+            self._deliver_files()                    # the files this turn really made, as cards; claims about missing ones
             self._mark_retried_steps()               # failed steps a later step redid: not problems in the count
         if t == "status" and _RETRY_RE.search(str(ev.get("text") or "")):
             ev = dict(ev, retry=True)                # a transient notice: resolved by retry_ok once the call works
@@ -1216,6 +1227,11 @@ class Session:
                 AS.renew(tid, tok)
             threading.Thread(target=beat, daemon=True).start()
         if ev.get("type") == "user" and not ev.get("steer"):
+            try:
+                from meshpool_harness.core import deliver as _DL
+                self._fs_mark = _DL.snapshot(self.workdir)   # what the folder held before this turn: new files are its output
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.Session.emit")
             self._turn_open = True                   # a turn is running until its turn_end arrives
         elif ev.get("type") == "turn_end":
             self._turn_open = False
@@ -1250,6 +1266,30 @@ class Session:
             return bool(getattr(self, "workdir", "")) and PS.is_scratch(self.workdir)
         except Exception:  # noqa: BLE001
             return False
+
+    def _deliver_files(self) -> None:
+        """Before a turn ends: check on disk every file this turn's tools said they made. Those that pass are sent
+        as one "files" event (the page draws a card for each, in Chat and in Work); a file the reply names as made
+        that is nowhere on disk is sent as `missing`, so the page says so under the reply. Never raises."""
+        try:
+            from meshpool_harness.core import deliver as DL
+            with self.lock:
+                evs = list(self.events)
+            start = max((i for i, e in enumerate(evs) if e.get("type") == "user" and not e.get("steer")), default=0)
+            turn = evs[start:]
+            root = Path(self.workdir)
+            seen = DL.paths_in_events(turn, root) + DL.changed_since(self.__dict__.get("_fs_mark"), root)
+            good, bad = DL.verified(seen, root)
+            from meshpool_harness.ui import workbench as _WB
+            good = [g for g in good if not (g["inside"] and _WB.is_build_file(g["path"]))]   # an engine's own build files are not output
+            reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
+            missing = DL.claims_missing(reply, root, good)
+            if good:
+                DL.register([g for g in good if not g["inside"]])
+            if good or bad or missing:
+                self.emit({"type": "files", "files": good[:50], "broken": bad[:10], "missing": missing[:10]})
+        except Exception as _e:  # noqa: BLE001 - a check must never break a turn
+            swallowed(_e, "ui.agent_api.Session._deliver_files")
 
     def _turn_made_file(self) -> bool:
         """True when a step of this turn that writes files (make_*, write, edit, save...) worked."""
@@ -1686,6 +1726,8 @@ class Session:
         typed = text                                 # what the user wrote, before attachments are added (auto goals)
         if files:                                    # saved first: if it fails, nothing was emitted or started
             text = self._save_files(text, files)
+            with contextlib.suppress(AttributeError):             # the run trace lists the attachments (core/runtrace.py)
+                self.agent._trace_files = [n.get("path") for n in (getattr(self, "_attached", None) or []) if n.get("path")]
         if images:
             self._last_images = [dict(im) for im in images if isinstance(im, dict)]     # Try again sends them again
         self.touched = time.time()
@@ -1843,7 +1885,7 @@ class Session:
                 # The office tools come from the office MCP server, which starts with the chat. A first message that
                 # asks for a deck must not start before it is up: the agent then had no make_deck, looked for one in
                 # the shell and built the deck by hand (158 shell calls, testkit/deck_matrix.py, 20 Nov 2026).
-                self.emit({"type": "status", "text": "Starting the office tools..."})
+                self.emit({"type": "status", "text": "Starting the office tools..."})     # a wait the page removes again
                 end = time.time() + float(os.environ.get("MH_MCP_START_S", "45")) + 5
                 while not ready.is_set() and time.time() < end and not getattr(self, "_stop_req", False):
                     ready.wait(0.25)                 # Stop ends the wait
@@ -2290,6 +2332,12 @@ class Session:
                      "undo": {"ids": list(LRN.LAST_IDS.get(self.id, []))}}))
             except Exception as _e:  # noqa: BLE001 - learning never touches the turn
                 swallowed(_e, "ui.agent_api.Session._after_turn")
+            try:                                    # Hermes's review loop: facts and skills from the whole turn
+                from meshpool_harness import skill_learn as SL
+                SL.review_async(self.id, list(getattr(self.agent, "messages", None) or []), text0,
+                                on_learned=lambda lines: [self.emit({"type": "status", "text": x}) for x in lines])
+            except Exception as _e:  # noqa: BLE001 - learning never touches the turn
+                swallowed(_e, "ui.agent_api.Session._after_turn")
         try:                                        # the receipt: time, cost and the agent Auto chose
             from meshpool_harness import receipts as RC
             r = RC.receipt_for(self.id)
@@ -2344,6 +2392,7 @@ class Session:
                             swallowed(_e, "ui.agent_api.Session._post_turn")
                 self._title_after_reply()
                 self._retitle(None, evs)
+                self._missing_workbook(made)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api.Session._post_turn")
         try:
@@ -2818,6 +2867,18 @@ class Session:
         except Exception:  # noqa: BLE001 - a title is never worth breaking the turn
             return ""
 
+    def _missing_workbook(self, made: list):
+        """An Excel model was asked for and the turn wrote no workbook: say so on the result line, once."""
+        from meshpool_harness.office_intent import lacks_workbook
+        with self.lock:
+            first = next((str(e.get("text") or "") for e in self.events if e.get("type") == "user"), "")
+            said = any(e.get("type") == "checks_line" and e.get("missing_workbook") for e in self.events)
+        if made and not said and lacks_workbook(first, [o["path"] for o in made]):
+            self.emit({"type": "checks_line", "text": "No spreadsheet was made yet, so there is no model to check.",
+                       "summary": "You asked for an Excel model. This reply did not produce one; the file above is "
+                                  "not the result.", "items": [], "details": [], "warn": True,
+                       "missing_workbook": True})
+
     def _retitle(self, turns: list | None = None, evs: list | None = None, reset: bool = False) -> str:
         """Name the chat after what it made, from every turn's checkpoint (the files really added) and this turn's
         events. Daniel, 0.0.18: the chat kept "This is the Northfield bench...": the event scan missed "Saved as: X"
@@ -2846,7 +2907,9 @@ class Session:
                     FR.note_first_file()
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "ui.agent_api.Session._retitle")
-            return retitle_from_work(self.id, root, [o for k, o in made.items() if k not in attached], reset=reset)
+            first = next(iter(said), "")
+            return retitle_from_work(self.id, root, [o for k, o in made.items() if k not in attached], reset=reset,
+                                     asked=first)
         except Exception:  # noqa: BLE001
             return ""
 
@@ -3611,8 +3674,20 @@ class Session:
             self._resume_n = 0                       # a good turn (or another kind of error): start the count again
             return None
         if not self._unattended():
-            self._resume_n = 0                       # N2: someone is here and saw the error, which has Try again
-            return None
+            if not _CONN_RE.search((out["error"] or {}).get("text") or ""):
+                self._resume_n = 0                   # N2: someone is here and saw the error, which has Try again
+                return None
+            n = self._resume_n = getattr(self, "_resume_n", 0) + 1       # a lost connection: carry on from the same spot
+            if n > RESUME_CONN_TRIES:
+                self._resume_n = 0
+                self.emit({"type": "status", "text": "Still no connection. Everything done so far is kept: press Try "
+                                                     "again when you are back online and it carries on from there."})
+                return None
+            wait = min(30, RESUME_CONN_WAIT_S * 2 ** (n - 1))
+            self.emit({"type": "status", "text": f"Connection lost. Resuming where it stopped in {wait:.0f} s (try {n} "
+                                                 f"of {RESUME_CONN_TRIES}). Everything done so far is kept. Press Stop "
+                                                 "to take over."})
+            return self._pause(wait, RESUME_NEXT)
         n = self._resume_n = getattr(self, "_resume_n", 0) + 1
         what = outage_words((out["error"] or {}).get("text") or "")
         if n > RESUME_TRIES:
@@ -3800,6 +3875,8 @@ class Session:
                         and not self.events[i].get("steer") and str(self.events[i].get("text") or "").strip()), None)
         if pos is None:
             raise ValueError("There is no message to send again.")
+        if self._ended_on_outage(pos):                 # nothing wrong with the request: carry on, never start over
+            return self._resume_in_place()
         if getattr(self, "state", "idle") not in _BUSY:
             return self._retry_from(pos)
         self.stop()
@@ -3816,6 +3893,28 @@ class Session:
                 self.emit({"type": "error", "text": str(e) or "Try again did not work. Send the message again."})
         threading.Thread(target=later, daemon=True, name=f"retry-{self.id}").start()
         return {"retrying": True}
+
+    def _ended_on_outage(self, pos: int) -> bool:
+        """The turn that began at events[pos] ended on an error (lost connection, outage, rate limit, credits or quota
+        spent, provider error, a cut-off reply), with the model's own conversation intact: Try again then continues
+        it (every tool result so far stays) instead of rewinding and starting over."""
+        if os.environ.get("MH_RETRY_RESUMES", "1") == "0" or self.harness.get("type") not in (None, "", "builtin"):
+            return False
+        with self.lock:
+            evs = list(self.events[pos:])
+        out = _turn_outcome(evs)
+        return bool(out["error"] and not out["interrupted"] and getattr(self.agent, "messages", None))
+
+    def _resume_in_place(self) -> dict:
+        """Continue the stopped turn from the last completed step: the conversation as it stands plus one line."""
+        if getattr(self, "state", "idle") in _BUSY:
+            return {"retrying": False, "busy": True}
+        token = self._claim_turn()
+        if token is None:
+            return {"retrying": False, "busy": True}
+        self.emit({"type": "status", "text": "Resuming where it stopped. Everything done so far is kept."})
+        self._start_turn(RESUME_NEXT, None, token, cont=True)
+        return {"retrying": True, "resumed": True}
 
     def _retry_images(self, pos: int) -> list | None:
         """The images the message at events[pos] was sent with, read back from the model's copy of it (the event only
@@ -4286,7 +4385,8 @@ def _reap_once(idle_s: float) -> list:
 
 def _start_reaper():
     """MH_IDLE_CLOSE_S (default 900; 0 = never): how long an unused thread keeps its helper processes."""
-    idle_s = float(os.environ.get("MH_IDLE_CLOSE_S", "900") or 0)
+    from meshpool_harness import lowmem
+    idle_s = lowmem.idle("MH_IDLE_CLOSE_S", 900.0, floor=120.0)
     if _REAPER:
         return
     purge_due()                                    # chats deleted before the app last closed
@@ -4453,6 +4553,15 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         s.grade()
     elif act == "answer":
         s.answer(str(b.get("id", "")), b.get("decision", "no"), b.get("note", ""))   # ap-<hex> ids (ws09)
+    elif act == "run_report":                       # Report this run: one zip of what went in, what ran and what came out
+        import base64
+        import tempfile
+
+        from meshpool_harness.core import runtrace as RT
+        with tempfile.TemporaryDirectory() as td:
+            z = RT.bundle(SESSIONS / s.id, Path(td) / "run.zip")
+            data = Path(z).read_bytes()
+        return dict(s.view(since), report={"name": f"meshpool-run-{s.id}.zip", "data": base64.b64encode(data).decode()})
     elif act == "compact":
         if s.state in ("working", "waiting"):
             raise ValueError("Wait for the task to finish or stop it, then compact.")

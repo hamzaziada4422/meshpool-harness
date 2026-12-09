@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from pathlib import Path
 import re
 import time
 
@@ -160,6 +161,20 @@ class GuardsMixin:
         """Count one soft nudge against this turn's budget (checks of the work do not count)."""
         if name not in self._NUDGE_WORK:
             g["nudges"] = g.get("nudges", 0) + 1
+
+    def _turn_document_text(self) -> list[str]:
+        """Text of the decks, reports and notes written this turn (pptx, docx, md, txt), for the sourced-figures check.
+        Workbooks are checked against their own sources elsewhere (figures_match, the MD rubric)."""
+        out = []
+        for f in sorted(getattr(self.ws, "turn_files", ()) or ())[:6]:
+            p = Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f)
+            if p.suffix.lower() in (".pptx", ".docx", ".md", ".txt") and p.is_file():
+                try:
+                    from meshpool_harness import docread
+                    out.append(docread.extract(p, max_chars=60_000))
+                except Exception as e:                  # noqa: BLE001 - an unreadable file is skipped
+                    logging.getLogger("meshpool.nudge").debug("sourced check could not read %s: %s", p, e)
+        return out
 
     def _grade_info(self, g: dict, final: str) -> dict:
         from meshpool_harness.agent import grader as GR

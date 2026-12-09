@@ -1,0 +1,62 @@
+{
+ "build_usd": 0.8,
+ "runs": [
+  {
+   "company": "Edita Food Industries",
+   "ticker": "EFID.CA",
+   "seconds": 1305,
+   "state": "working",
+   "error": null,
+   "build_usd": 0.802,
+   "workbook": "edita/Edita_DCF_Valuation.xlsx",
+   "deck": null,
+   "rubric_score": 3.3,
+   "rubric_blocking": 18,
+   "rubric_passed": false,
+   "rubric_failed": [
+    "M1 revenue_build",
+    "M3 margins",
+    "M4 da",
+    "M5 capex",
+    "M6 nwc",
+    "M7 ufcf",
+    "M8 wacc_build",
+    "M10 tv_gordon",
+    "M11 tv_exit",
+    "M12 tv_crosscheck",
+    "M13 mid_year",
+    "M14 bridge",
+    "M15 per_share",
+    "M16 sens_wacc_g",
+    "M17 sens_wacc_exit",
+    "M20 scenarios",
+    "M25 shares_sourced",
+    "M26 terminal_reconcile",
+    "M27 exit_peers",
+    "M28 rf_consistent",
+    "M36 structure"
+   ],
+   "md_workbook": {
+    "overall": 2.15,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "All five calculation tabs are empty shells \u2014 no forecast rows exist, which is why M1, M3, M4, M5, M6, M7, M10-M17, M20, M25-M28, M36 all fail.",
+     "After-tax cost of debt computes to 87.8% (=B12*(1-tax_rate)) \u2014 cost of debt is already after tax at 22.0%; the formula double-counts. B18 WACC =B14*B11+B15*B13 returns 38.2%, and the check line B19 returns -36.8% instead of 0. The cost of equity B13 =risk_free+B10*(erp_mature+crp_egypt) uses the DEBT weight (25%) instead of beta; it should be risk_free + beta_relevered * ERP = 22.0% + 1.13*14.5% \u2248 38.4%, but as written it's a category error and returns 25.6%.",
+     "Four of the seven WACC build inputs are marked 'Judgement - not sourced': beta 0.90x, risk-free 22.0%, pre-tax cost of debt 22.0%, target D/(D+E) 25.0%. M28 fails because there is no dated risk-free rate on Inputs and M9 is only passed on the reviewer's judgement \u2014 this is not what goes to a client.",
+     "Cost of equity of 25.6% and WACC of 38.2% are inconsistent with the market: EFID trades at 28.74 EGP/share and the broker uses 11.3% terminal WACC (Assumptions broker_wacc). The model's WACC is 27 percentage points above the broker's \u2014 nothing can be valued against that.",
+     "M25 FAIL: no diluted share count with source. Equity value per share cannot be computed and the reference to a diluted count (treasury stock method) does not exist.",
+     "Most 'late' drivers are marked 'Judgement - not sourced' (cogs_pct_late 63.5%, da_pct_late 2.5%, capex_pct_late 6.0%, SGA late 16.5%) and the terminal year has no asset-base build. M31 was auto-passed only because there is no history tab to tie to (M33 REVIEW)."
+    ]
+   },
+   "md_deck": {
+    "overall": null,
+    "verdict": null,
+    "status": null,
+    "error": null,
+    "blocking": []
+   }
+  }
+ ]
+}

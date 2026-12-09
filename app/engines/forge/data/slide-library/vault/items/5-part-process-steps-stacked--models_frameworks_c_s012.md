@@ -4,7 +4,7 @@ id: "ing_01_thinkcell_template_mental_models_frameworks_c_s012"
 category: "process_flow"
 subcategory: "buildups, build, up, process, processes"
 quality: 4
-golden: true
+golden: false
 tier: "business"
 density: "medium"
 framework: ""

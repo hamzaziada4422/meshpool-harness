@@ -1,0 +1,505 @@
+[
+ {
+  "id": "F1",
+  "text": "Brief: density: read; 7 slides; navy theme."
+ },
+ {
+  "id": "F2",
+  "text": "(Today is 09 December 2026. Date the cover December 2026 unless the brief gives another date.)"
+ },
+ {
+  "id": "F3",
+  "text": "Water moves continuously through the water cycle of evaporation, transpiration (evapotranspiration), condensation, precipitation, and runoff, usually reaching the sea. (Source: en.wikipedia.org, Water - Wikipedia, 2001-07-27; https://en.wikipedia.org/wiki/Water)",
+  "passage": "S14.p15",
+  "source": "en.wikipedia.org, Water - Wikipedia, 2001-07-27",
+  "url": "https://en.wikipedia.org/wiki/Water",
+  "tier": 3,
+  "research": true,
+  "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, storage) must be covered, and in what order for a lay reader?"
+ },
+ {
+  "id": "F4",
+  "text": "Water moves into the ground through infiltration and groundwater recharge. (Source: usgs.gov, Water cycle; https://www.usgs.gov/water-science-school/water-cycle)",
+  "passage": "S20.p6",
+  "source": "usgs.gov, Water cycle",
+  "url": "https://www.usgs.gov/water-science-school/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, storage) must be covered, and in what order for a lay reader?"
+ },
+ {
+  "id": "F5",
+  "text": "Vocab: Evaporation, condensation, precipitation, runoff, collection (Source: thesciencepenguin.com, 7 Ideas for Teaching the Water Cycle \u2014 The Science Penguin, 2015-02-02; https://thesciencepenguin.com/2015/02/7-ideas-water-cycle.html)",
+  "passage": "S8.p10",
+  "source": "thesciencepenguin.com, 7 Ideas for Teaching the Water Cycle \u2014 The Science Penguin, 2015-02-02",
+  "url": "https://thesciencepenguin.com/2015/02/7-ideas-water-cycle.html",
+  "tier": 3,
+  "research": true,
+  "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, storage) must be covered, and in what order for a lay reader?"
+ },
+ {
+  "id": "F6",
+  "text": "Oceans store 96% of all water on Earth. (Source: usgs.gov, Water cycle; https://www.usgs.gov/water-science-school/water-cycle)",
+  "passage": "S20.p4",
+  "source": "usgs.gov, Water cycle",
+  "url": "https://www.usgs.gov/water-science-school/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "What are the best-supported global figures for water distribution (oceans, ice, groundwater, freshwater share) and annual flows between reservoirs, and from which source (e.g. USGS, NASA, UNESCO)?"
+ },
+ {
+  "id": "F7",
+  "text": "Of the total volume of global freshwater, an estimated 69 percent is stored in glaciers and permanent snow cover; 30 percent is in groundwater; and the remaining 1 percent in lakes, rivers, the atmosphere, and biota. (Source: en.wikipedia.org, Water - Wikipedia, 2001-07-27; https://en.wikipedia.org/wiki/Water)",
+  "passage": "S14.p63",
+  "source": "en.wikipedia.org, Water - Wikipedia, 2001-07-27",
+  "url": "https://en.wikipedia.org/wiki/Water",
+  "tier": 3,
+  "research": true,
+  "question": "What are the best-supported global figures for water distribution (oceans, ice, groundwater, freshwater share) and annual flows between reservoirs, and from which source (e.g. USGS, NASA, UNESCO)?"
+ },
+ {
+  "id": "F8",
+  "text": "Arctic sea ice, glacier loss, decrease in snow cover, Greenland ice loss and ocean acidification, warming, and oxygen loss were cited throughout the SPM as among the most certain and severe impacts of greenhouse gas (GHG) emissions to-date. (Source: iccinet.org, IPCC Sixth Assessment Report (AR6) Release of WG1 Report: The Physical Science Basis of Cl; https://iccinet.org/ipcc-sixth-assessment-report-ar6-release-of-wg1-report-the-physical-science-basis-of-climate-change/)",
+  "passage": "S2.p5",
+  "source": "iccinet.org, IPCC Sixth Assessment Report (AR6) Release of WG1 Report: The Physical Science Basis of Climate Change - ICCI - International Cryosphere Climate Initiative",
+  "url": "https://iccinet.org/ipcc-sixth-assessment-report-ar6-release-of-wg1-report-the-physical-science-basis-of-climate-change/",
+  "tier": 3,
+  "research": true,
+  "question": "How is climate change currently altering the water cycle (intensity of rainfall, droughts, glacier and snowpack loss), according to the latest IPCC assessment?"
+ },
+ {
+  "id": "F9",
+  "text": "The SPM includes extensive coverage of extreme weather events (droughts, floods, wildfires), although it did not make a specific connection to polar amplification. (Source: iccinet.org, IPCC Sixth Assessment Report (AR6) Release of WG1 Report: The Physical Science Basis of Cl; https://iccinet.org/ipcc-sixth-assessment-report-ar6-release-of-wg1-report-the-physical-science-basis-of-climate-change/)",
+  "passage": "S2.p5",
+  "source": "iccinet.org, IPCC Sixth Assessment Report (AR6) Release of WG1 Report: The Physical Science Basis of Climate Change - ICCI - International Cryosphere Climate Initiative",
+  "url": "https://iccinet.org/ipcc-sixth-assessment-report-ar6-release-of-wg1-report-the-physical-science-basis-of-climate-change/",
+  "tier": 3,
+  "research": true,
+  "question": "How is climate change currently altering the water cycle (intensity of rainfall, droughts, glacier and snowpack loss), according to the latest IPCC assessment?"
+ },
+ {
+  "id": "F10",
+  "text": "Organize: Fill in a diagram sequencing water cycle processes (Source: thesciencepenguin.com, 7 Ideas for Teaching the Water Cycle \u2014 The Science Penguin, 2015-02-02; https://thesciencepenguin.com/2015/02/7-ideas-water-cycle.html)",
+  "passage": "S8.p9",
+  "source": "thesciencepenguin.com, 7 Ideas for Teaching the Water Cycle \u2014 The Science Penguin, 2015-02-02",
+  "url": "https://thesciencepenguin.com/2015/02/7-ideas-water-cycle.html",
+  "tier": 3,
+  "research": true,
+  "question": "What simple diagram or visual structure would best show the cycle within a navy theme at read-level density?"
+ },
+ {
+  "id": "F11",
+  "text": "An illustrated diagram of the water cycle (Source: nasa.gov, Exploring the Water Cycle - NASA, 2023-05-24; https://www.nasa.gov/stem-content/exploring-the-water-cycle/)",
+  "passage": "S21.p1",
+  "source": "nasa.gov, Exploring the Water Cycle - NASA, 2023-05-24",
+  "url": "https://www.nasa.gov/stem-content/exploring-the-water-cycle/",
+  "tier": 1,
+  "research": true,
+  "question": "What simple diagram or visual structure would best show the cycle within a navy theme at read-level density?"
+ },
+ {
+  "id": "F12",
+  "text": "use a graphic organizer to show cause and effect (Source: thesciencepenguin.com, 7 Ideas for Teaching the Water Cycle \u2014 The Science Penguin, 2015-02-02; https://thesciencepenguin.com/2015/02/7-ideas-water-cycle.html)",
+  "passage": "S8.p11",
+  "source": "thesciencepenguin.com, 7 Ideas for Teaching the Water Cycle \u2014 The Science Penguin, 2015-02-02",
+  "url": "https://thesciencepenguin.com/2015/02/7-ideas-water-cycle.html",
+  "tier": 3,
+  "research": true,
+  "question": "What simple diagram or visual structure would best show the cycle within a navy theme at read-level density?"
+ },
+ {
+  "id": "F13",
+  "text": "Total annual evapotranspiration amounts to approximately 505,000 km3 (121,000 cu mi) of water, 434,000 km3 (104,000 cu mi) of which evaporates from the oceans. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S27.p14",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "Global annual evaporation from oceans, km\u00b3 per year, per USGS or NASA water budget estimate"
+ },
+ {
+  "id": "F14",
+  "text": "Approximately 505,000 cubic kilometres (121,000 mi3) of water falls as precipitation each year: 398,000 cubic kilometres (95,000 mi3) over oceans and 107,000 cubic kilometres (26,000 mi3) over land. (Source: en.wikipedia.org, Precipitation - Wikipedia, 2003-08-02; https://en.wikipedia.org/wiki/Precipitation)",
+  "passage": "S32.p5",
+  "source": "en.wikipedia.org, Precipitation - Wikipedia, 2003-08-02",
+  "url": "https://en.wikipedia.org/wiki/Precipitation",
+  "tier": 3,
+  "research": true,
+  "question": "Global annual precipitation over oceans, km\u00b3 per year, per USGS or NASA estimate"
+ },
+ {
+  "id": "F15",
+  "text": "Given the Earth's surface area, that means the globally averaged annual precipitation is 990 millimetres (39 in), but over land it is only 715 millimetres (28.1 in). (Source: en.wikipedia.org, Precipitation - Wikipedia, 2003-08-02; https://en.wikipedia.org/wiki/Precipitation)",
+  "passage": "S32.p5",
+  "source": "en.wikipedia.org, Precipitation - Wikipedia, 2003-08-02",
+  "url": "https://en.wikipedia.org/wiki/Precipitation",
+  "tier": 3,
+  "research": true,
+  "question": "Global annual precipitation over land, km\u00b3 per year, per USGS or NASA estimate"
+ },
+ {
+  "id": "F16",
+  "text": "After evaporating, the residence time in the atmosphere is about 9 days before condensing and falling to the Earth as precipitation. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S27.p21",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "Average residence time of water in the atmosphere, days, per USGS or NASA"
+ },
+ {
+  "id": "F17",
+  "text": "The mean annual precipitation for the planet is about 1 m (3 ft 3 in), a comparison which implies a rapid turnover of water in the air \u2013 on average, the residence time of a water molecule in the troposphere is about 9 to 10 days. (Source: en.wikipedia.org, Water vapor - Wikipedia, 2002-09-23; https://en.wikipedia.org/wiki/Water_vapor)",
+  "passage": "S139.p44",
+  "source": "en.wikipedia.org, Water vapor - Wikipedia, 2002-09-23",
+  "url": "https://en.wikipedia.org/wiki/Water_vapor",
+  "tier": 3,
+  "research": true,
+  "question": "Average residence time of water in the atmosphere, days, per USGS or NASA"
+ },
+ {
+  "id": "F18",
+  "text": "Approximately 505,000 km3 (121,000 cu mi) of water falls as precipitation each year, 398,000 km3 (95,000 cu mi) of it over the oceans. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S27.p16",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "Share of global precipitation that falls on oceans, percent, per NASA or USGS"
+ },
+ {
+  "id": "F19",
+  "text": "78% of global precipitation occurs over the ocean. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S27.p16",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "Share of global precipitation that falls on oceans, percent, per NASA or USGS"
+ },
+ {
+  "id": "F20",
+  "text": "The global average and combined land and ocean surface temperature, show a warming of 1.09 \u00b0C (range: 0.95 to 1.20 \u00b0C) from 1850\u20131900 to 2011\u20132020, based on multiple independently produced datasets. (Source: en.wikipedia.org, Global surface temperature - Wikipedia, 2012-11-23; https://en.wikipedia.org/wiki/Global_surface_temperature)",
+  "passage": "S91.p11",
+  "source": "en.wikipedia.org, Global surface temperature - Wikipedia, 2012-11-23",
+  "url": "https://en.wikipedia.org/wiki/Global_surface_temperature",
+  "tier": 3,
+  "research": true,
+  "question": "Global mean surface temperature increase 2011-2020 vs 1850-1900, \u00b0C, per IPCC AR6 WGI SPM"
+ },
+ {
+  "id": "F21",
+  "text": "In terms of observations to-date, global mean sea level increased by 0.20m between 1901 and 2018. (Source: iccinet.org, IPCC Sixth Assessment Report (AR6) Release of WG1 Report: The Physical Science Basis of Cl; https://iccinet.org/ipcc-sixth-assessment-report-ar6-release-of-wg1-report-the-physical-science-basis-of-climate-change/)",
+  "passage": "S2.p10",
+  "source": "iccinet.org, IPCC Sixth Assessment Report (AR6) Release of WG1 Report: The Physical Science Basis of Climate Change - ICCI - International Cryosphere Climate Initiative",
+  "url": "https://iccinet.org/ipcc-sixth-assessment-report-ar6-release-of-wg1-report-the-physical-science-basis-of-climate-change/",
+  "tier": 3,
+  "research": true,
+  "question": "Global mean sea level rise 1901-2018, metres, per IPCC AR6 WGI SPM"
+ },
+ {
+  "id": "F22",
+  "text": "Between 1901 and 2018, the global mean sea level rose by about 20 cm (7.9 in). (Source: en.wikipedia.org, Sea level rise - Wikipedia, 2002-01-11; https://en.wikipedia.org/wiki/Sea_level_rise)",
+  "passage": "S38.p11",
+  "source": "en.wikipedia.org, Sea level rise - Wikipedia, 2002-01-11",
+  "url": "https://en.wikipedia.org/wiki/Sea_level_rise",
+  "tier": 3,
+  "research": true,
+  "question": "Global mean sea level rise 1901-2018, metres, per IPCC AR6 WGI SPM"
+ },
+ {
+  "id": "F23",
+  "text": "The average rate was 1.3mm/yr between 1901 and 1971; increasing to 1.9 mm/yr between 1971 and 2006; and further increasing to 3.7mm/yr between 2006 and 2018. (Source: iccinet.org, IPCC Sixth Assessment Report (AR6) Release of WG1 Report: The Physical Science Basis of Cl; https://iccinet.org/ipcc-sixth-assessment-report-ar6-release-of-wg1-report-the-physical-science-basis-of-climate-change/)",
+  "passage": "S2.p10",
+  "source": "iccinet.org, IPCC Sixth Assessment Report (AR6) Release of WG1 Report: The Physical Science Basis of Climate Change - ICCI - International Cryosphere Climate Initiative",
+  "url": "https://iccinet.org/ipcc-sixth-assessment-report-ar6-release-of-wg1-report-the-physical-science-basis-of-climate-change/",
+  "tier": 3,
+  "research": true,
+  "question": "Global mean sea level rise 1901-2018, metres, per IPCC AR6 WGI SPM"
+ },
+ {
+  "id": "F24",
+  "text": "The mass of Greenland's ice sheet has declined an average 266 billion metric tons per year since 2002. (Source: en.wikipedia.org, Sea level rise - Wikipedia, 2002-01-11; https://en.wikipedia.org/wiki/Sea_level_rise)",
+  "passage": "S38.p70",
+  "source": "en.wikipedia.org, Sea level rise - Wikipedia, 2002-01-11",
+  "url": "https://en.wikipedia.org/wiki/Sea_level_rise",
+  "tier": 3,
+  "research": true,
+  "question": "Annual ice mass loss from Greenland, Gt per year, 2002-2023, per NASA GRACE"
+ },
+ {
+  "id": "F25",
+  "text": "Annual ice losses from the Greenland ice sheet accelerated in the 2000s, reaching ~187 Gt/yr in 2000\u20132010, and an average mass loss during 2010\u20132018 of 286 Gt per year. (Source: en.wikipedia.org, Greenland ice sheet - Wikipedia, 2004-11-13; https://en.wikipedia.org/wiki/Greenland_ice_sheet)",
+  "passage": "S95.p21",
+  "source": "en.wikipedia.org, Greenland ice sheet - Wikipedia, 2004-11-13",
+  "url": "https://en.wikipedia.org/wiki/Greenland_ice_sheet",
+  "tier": 3,
+  "research": true,
+  "question": "Annual ice mass loss from Greenland, Gt per year, 2002-2023, per NASA GRACE"
+ },
+ {
+  "id": "F26",
+  "text": "Another record was set in July 2012, when the melt zone extended to 97% of the ice sheet's cover, and the ice sheet lost approximately 0.1% of its total mass (2900 Gt) during that year's melting season, with the net loss (464 Gt) setting another record. (Source: en.wikipedia.org, Greenland ice sheet - Wikipedia, 2004-11-13; https://en.wikipedia.org/wiki/Greenland_ice_sheet)",
+  "passage": "S95.p43",
+  "source": "en.wikipedia.org, Greenland ice sheet - Wikipedia, 2004-11-13",
+  "url": "https://en.wikipedia.org/wiki/Greenland_ice_sheet",
+  "tier": 3,
+  "research": true,
+  "question": "Annual ice mass loss from Greenland, Gt per year, 2002-2023, per NASA GRACE"
+ },
+ {
+  "id": "F27",
+  "text": "Global freshwater withdrawal was probably around 600 km3 per year in 1900 and increased to 3,880 km3 per year in 2017. (Source: en.wikipedia.org, Groundwater - Wikipedia, 2003-07-07; https://en.wikipedia.org/wiki/Groundwater)",
+  "passage": "S71.p23",
+  "source": "en.wikipedia.org, Groundwater - Wikipedia, 2003-07-07",
+  "url": "https://en.wikipedia.org/wiki/Groundwater",
+  "tier": 3,
+  "research": true,
+  "question": "Global annual freshwater withdrawals by humans, km\u00b3 per year, per FAO AQUASTAT"
+ },
+ {
+  "id": "F28",
+  "text": "The 2019 UN World Water Development report noted that about four billion people, representing nearly two-thirds of the world population, experience severe water scarcity during at least one month of the year. (Source: en.wikipedia.org, Water issues in developing countries - Wikipedia, 2012-03-26; https://en.wikipedia.org/wiki/Water_issues_in_developing_countries)",
+  "passage": "S47.p4",
+  "source": "en.wikipedia.org, Water issues in developing countries - Wikipedia, 2012-03-26",
+  "url": "https://en.wikipedia.org/wiki/Water_issues_in_developing_countries",
+  "tier": 3,
+  "research": true,
+  "question": "Number of people experiencing water scarcity at least one month per year, billions, per IPCC AR6 or UN World Water Development Report"
+ },
+ {
+  "id": "F29",
+  "text": "Half a billion people live in areas with severe water scarcity throughout the year, and around four billion people face severe water scarcity at least one month per year. (Source: en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23; https://en.wikipedia.org/wiki/Water_scarcity)",
+  "passage": "S45.p4",
+  "source": "en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23",
+  "url": "https://en.wikipedia.org/wiki/Water_scarcity",
+  "tier": 3,
+  "research": true,
+  "question": "Number of people experiencing water scarcity at least one month per year, billions, per IPCC AR6 or UN World Water Development Report"
+ },
+ {
+  "id": "F30",
+  "text": "In 2026, the United Nations declared that humanity had entered the era of \"Water bankruptcy\" because ... 4 billion people experience water scarcity for at least one month per year. (Source: en.wikipedia.org, Water - Wikipedia, 2001-07-27; https://en.wikipedia.org/wiki/Water)",
+  "passage": "S14.p156",
+  "source": "en.wikipedia.org, Water - Wikipedia, 2001-07-27",
+  "url": "https://en.wikipedia.org/wiki/Water",
+  "tier": 3,
+  "research": true,
+  "question": "Number of people experiencing water scarcity at least one month per year, billions, per IPCC AR6 or UN World Water Development Report"
+ },
+ {
+  "id": "F31",
+  "text": "1.1 billion people lack access to water and 2.7 billion experience water scarcity at least one month in a year. (Source: en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23; https://en.wikipedia.org/wiki/Water_scarcity)",
+  "passage": "S45.p38",
+  "source": "en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23",
+  "url": "https://en.wikipedia.org/wiki/Water_scarcity",
+  "tier": 3,
+  "research": true,
+  "question": "Number of people experiencing water scarcity at least one month per year, billions, per IPCC AR6 or UN World Water Development Report"
+ },
+ {
+  "id": "F32",
+  "text": "In the United States, a nationwide compilation of these metered quantities by the United States Geological Survey (USGS) shows average domestic water deliveries (for both indoor and outdoor purposes) by public water suppliers to single-family and multifamily dwellings were about 89 U.S. gallons (340 liters) per person per day in 2010. (Source: en.wikipedia.org, Residential water use in the U.S. and Canada - Wikipedia, 2017-02-24; https://en.wikipedia.org/wiki/Residential_water_use_in_the_U.S._and_Canada)",
+  "passage": "S127.p2",
+  "source": "en.wikipedia.org, Residential water use in the U.S. and Canada - Wikipedia, 2017-02-24",
+  "url": "https://en.wikipedia.org/wiki/Residential_water_use_in_the_U.S._and_Canada",
+  "tier": 3,
+  "research": true,
+  "question": "Water use per person per day for domestic use in the US, litres, per USGS"
+ },
+ {
+  "id": "F33",
+  "text": "By 2050, more than half of the world's population will live in water-stressed areas, and another billion may lack sufficient water, MIT researchers find. (Source: en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23; https://en.wikipedia.org/wiki/Water_scarcity)",
+  "passage": "S45.p33",
+  "source": "en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23",
+  "url": "https://en.wikipedia.org/wiki/Water_scarcity",
+  "tier": 3,
+  "research": true,
+  "question": "Projected share of world population living in water-stressed areas by 2050, percent, per UN-Water or UN World Water Development Report"
+ },
+ {
+  "id": "F34",
+  "text": "It cautioned that 50% of the global population will be \"living in water-stressed areas\" by 2025. (Source: en.wikipedia.org, Sustainable Development Goal 6 - Wikipedia, 2017-11-17; https://en.wikipedia.org/wiki/Sustainable_Development_Goal_6)",
+  "passage": "S122.p21",
+  "source": "en.wikipedia.org, Sustainable Development Goal 6 - Wikipedia, 2017-11-17",
+  "url": "https://en.wikipedia.org/wiki/Sustainable_Development_Goal_6",
+  "tier": 3,
+  "research": true,
+  "question": "Projected share of world population living in water-stressed areas by 2050, percent, per UN-Water or UN World Water Development Report"
+ },
+ {
+  "id": "F35",
+  "text": "People in urban areas (2.4 billion) will face water scarcity by 2050. (Source: en.wikipedia.org, Water - Wikipedia, 2001-07-27; https://en.wikipedia.org/wiki/Water)",
+  "passage": "S14.p153",
+  "source": "en.wikipedia.org, Water - Wikipedia, 2001-07-27",
+  "url": "https://en.wikipedia.org/wiki/Water",
+  "tier": 3,
+  "research": true,
+  "question": "Projected share of world population living in water-stressed areas by 2050, percent, per UN-Water or UN World Water Development Report"
+ },
+ {
+  "id": "F36",
+  "text": "The processes that drive these movements, or fluxes, are evaporation, transpiration, condensation, precipitation, sublimation, infiltration, surface runoff, and subsurface flow. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S27.p2",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "What are the main stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) and how should each be defined in plain language?"
+ },
+ {
+  "id": "F37",
+  "text": "Clouds are formed by water condensing in the atmosphere. When the water is released back to the Earth's surface we experience precipitation. (Source: usgs.gov, Water cycle; https://www.usgs.gov/water-science-school/water-cycle)",
+  "passage": "S20.p5",
+  "source": "usgs.gov, Water cycle",
+  "url": "https://www.usgs.gov/water-science-school/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "What are the main stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) and how should each be defined in plain language?"
+ },
+ {
+  "id": "F38",
+  "text": "Water moves into the ground through infiltration and groundwater recharge. Groundwater can return to the surface through natural discharge into rivers, the ocean, and from springs. (Source: usgs.gov, Water cycle; https://www.usgs.gov/water-science-school/water-cycle)",
+  "passage": "S20.p6",
+  "source": "usgs.gov, Water cycle",
+  "url": "https://www.usgs.gov/water-science-school/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "What are the main stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) and how should each be defined in plain language?"
+ },
+ {
+  "id": "F39",
+  "text": "Only 2.5\u20132.75% is fresh water, including 1.75\u20132% frozen in glaciers, ice and snow, 0.5\u20130.75% as fresh groundwater and soil moisture, and less than 0.01% of it as surface water in lakes, swamps and rivers. (Source: en.wikipedia.org, List of countries by total renewable water resources - Wikipedia, 2008-06-18; https://en.wikipedia.org/wiki/List_of_countries_by_total_renewable_water_resources)",
+  "passage": "S101.p4",
+  "source": "en.wikipedia.org, List of countries by total renewable water resources - Wikipedia, 2008-06-18",
+  "url": "https://en.wikipedia.org/wiki/List_of_countries_by_total_renewable_water_resources",
+  "tier": 3,
+  "research": true,
+  "question": "What are the authoritative figures for how global water is distributed (oceans, ice, groundwater, freshwater lakes and rivers, atmosphere) and how much is freshwater?"
+ },
+ {
+  "id": "F40",
+  "text": "Residence times of water in rivers are a few days, while in large lakes residence time ranges up to several decades. Residence times of continental ice sheets is hundreds of thousands of years, of small glaciers a few decades. (Source: en.wikipedia.org, Residence time - Wikipedia, 2016-05-01; https://en.wikipedia.org/wiki/Residence_time)",
+  "passage": "S148.p46",
+  "source": "en.wikipedia.org, Residence time - Wikipedia, 2016-05-01",
+  "url": "https://en.wikipedia.org/wiki/Residence_time",
+  "tier": 3,
+  "research": true,
+  "question": "What are typical residence times of water in different reservoirs (atmosphere, rivers, soils, groundwater, ice, oceans) and how do they compare?"
+ },
+ {
+  "id": "F41",
+  "text": "Groundwater can spend over 10,000 years beneath Earth's surface before leaving. Water stored in the soil remains there very briefly, because it is spread thinly across the Earth, and is readily lost by evaporation, transpiration, stream flow, or groundwater recharge. After evaporating, the residence time in the atmosphere is about 9 days before condensing and falling to the Earth as precipitation. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S27.p21",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "What are typical residence times of water in different reservoirs (atmosphere, rivers, soils, groundwater, ice, oceans) and how do they compare?"
+ },
+ {
+  "id": "F42",
+  "text": "Groundwater can be a long-term 'reservoir' of the natural water cycle (with residence times from days to millennia), as opposed to short-term water reservoirs like the atmosphere and fresh surface water (which have residence times from minutes to years). (Source: en.wikipedia.org, Groundwater - Wikipedia, 2003-07-07; https://en.wikipedia.org/wiki/Groundwater)",
+  "passage": "S71.p9",
+  "source": "en.wikipedia.org, Groundwater - Wikipedia, 2003-07-07",
+  "url": "https://en.wikipedia.org/wiki/Groundwater",
+  "tier": 3,
+  "research": true,
+  "question": "What are typical residence times of water in different reservoirs (atmosphere, rivers, soils, groundwater, ice, oceans) and how do they compare?"
+ },
+ {
+  "id": "F43",
+  "text": "Climate change is actively affecting the water cycle. It is impacting water quantity and timing. (Source: usgs.gov, Water cycle; https://www.usgs.gov/water-science-school/water-cycle)",
+  "passage": "S20.p11",
+  "source": "usgs.gov, Water cycle",
+  "url": "https://www.usgs.gov/water-science-school/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "How is climate change altering the water cycle (rainfall intensity, drought, snowpack and glacier melt, evaporation rates), according to IPCC or NASA/USGS sources?"
+ },
+ {
+  "id": "F44",
+  "text": "The frequency, intensity, and length of extreme weather events, like floods or droughts, are also changing. (Source: usgs.gov, Water cycle; https://www.usgs.gov/water-science-school/water-cycle)",
+  "passage": "S20.p11",
+  "source": "usgs.gov, Water cycle",
+  "url": "https://www.usgs.gov/water-science-school/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "How is climate change altering the water cycle (rainfall intensity, drought, snowpack and glacier melt, evaporation rates), according to IPCC or NASA/USGS sources?"
+ },
+ {
+  "id": "F45",
+  "text": "Climate change increases the likelihood and intensity of wildfires, which introduces unwanted pollutants from soot and ash into nearby lakes and streams. (Source: usgs.gov, Water cycle; https://www.usgs.gov/water-science-school/water-cycle)",
+  "passage": "S20.p11",
+  "source": "usgs.gov, Water cycle",
+  "url": "https://www.usgs.gov/water-science-school/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "How is climate change altering the water cycle (rainfall intensity, drought, snowpack and glacier melt, evaporation rates), according to IPCC or NASA/USGS sources?"
+ },
+ {
+  "id": "F46",
+  "text": "Human activities impact the water cycle, affecting where water is stored, how it moves, and how clean it is. (Source: usgs.gov, Water cycle; https://www.usgs.gov/water-science-school/water-cycle)",
+  "passage": "S20.p3",
+  "source": "usgs.gov, Water cycle",
+  "url": "https://www.usgs.gov/water-science-school/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "How do human activities (irrigation, dams, groundwater pumping, urbanization, deforestation) affect water cycle flows and storage?"
+ },
+ {
+  "id": "F47",
+  "text": "Activities such as deforestation, urbanization, and the extraction of groundwater are altering natural landscapes (land use changes) all have an effect on the water cycle. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S27.p6",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "How do human activities (irrigation, dams, groundwater pumping, urbanization, deforestation) affect water cycle flows and storage?"
+ },
+ {
+  "id": "F48",
+  "text": "Roughly 40% of global irrigation is supported by groundwater, and irrigation is the primary activity causing groundwater storage loss across the U.S. (Source: en.wikipedia.org, Groundwater depletion - Wikipedia, 2006-10-10; https://en.wikipedia.org/wiki/Groundwater_depletion)",
+  "passage": "S162.p7",
+  "source": "en.wikipedia.org, Groundwater depletion - Wikipedia, 2006-10-10",
+  "url": "https://en.wikipedia.org/wiki/Groundwater_depletion",
+  "tier": 3,
+  "research": true,
+  "question": "How do human activities (irrigation, dams, groundwater pumping, urbanization, deforestation) affect water cycle flows and storage?"
+ },
+ {
+  "id": "F49",
+  "text": "Explore: Explain a simple model of evaporation; Organize: Fill in a diagram sequencing water cycle processes. (Source: thesciencepenguin.com, 7 Ideas for Teaching the Water Cycle \u2014 The Science Penguin, 2015-02-02; https://thesciencepenguin.com/2015/02/7-ideas-water-cycle.html)",
+  "passage": "S8.p9",
+  "source": "thesciencepenguin.com, 7 Ideas for Teaching the Water Cycle \u2014 The Science Penguin, 2015-02-02",
+  "url": "https://thesciencepenguin.com/2015/02/7-ideas-water-cycle.html",
+  "tier": 3,
+  "research": true,
+  "question": "Which simple diagrams, everyday examples, or analogies explain the cycle best for non-experts, and what common misconceptions should the deck correct?"
+ },
+ {
+  "id": "F50",
+  "text": "Teams review by sorting examples, images, and descriptions related to condensation, evaporation, precipitation, runoff, collection, and transpiration. (Source: thesciencepenguin.com, 7 Ideas for Teaching the Water Cycle \u2014 The Science Penguin, 2015-02-02; https://thesciencepenguin.com/2015/02/7-ideas-water-cycle.html)",
+  "passage": "S8.p13",
+  "source": "thesciencepenguin.com, 7 Ideas for Teaching the Water Cycle \u2014 The Science Penguin, 2015-02-02",
+  "url": "https://thesciencepenguin.com/2015/02/7-ideas-water-cycle.html",
+  "tier": 3,
+  "research": true,
+  "question": "Which simple diagrams, everyday examples, or analogies explain the cycle best for non-experts, and what common misconceptions should the deck correct?"
+ },
+ {
+  "id": "F51",
+  "text": "\u201cThis science sort provoked strong discussions in student groups. I also was able to pinpoint misconceptions.\u201d (Source: thesciencepenguin.com, 7 Ideas for Teaching the Water Cycle \u2014 The Science Penguin, 2015-02-02; https://thesciencepenguin.com/2015/02/7-ideas-water-cycle.html)",
+  "passage": "S8.p13",
+  "source": "thesciencepenguin.com, 7 Ideas for Teaching the Water Cycle \u2014 The Science Penguin, 2015-02-02",
+  "url": "https://thesciencepenguin.com/2015/02/7-ideas-water-cycle.html",
+  "tier": 3,
+  "research": true,
+  "question": "Which simple diagrams, everyday examples, or analogies explain the cycle best for non-experts, and what common misconceptions should the deck correct?"
+ },
+ {
+  "id": "F52",
+  "source": "build note",
+  "text": "Research found only 42 sourced figures for this deck. Use only the figures given; where a figure is missing say what would be measured and by when. Invent nothing."
+ }
+]

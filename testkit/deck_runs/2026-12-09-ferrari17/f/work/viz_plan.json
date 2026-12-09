@@ -1,0 +1,429 @@
+[
+ {
+  "node": "0",
+  "title": "Ferrari and Pirelli: walk away from a full bid and lock in tyre access by contract",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "cover",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "cover",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "title": "Walk away from a full Pirelli bid and secure tyre access through a multi-year supply and development agreement",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "summary",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "executive_summary",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "title": "Agenda",
+  "intent": "argument",
+  "intent_from": "default",
+  "form": null,
+  "pattern": "agenda",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "agenda",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "1.1",
+  "title": "Ferrari's profit grows through personalization and mix while shipments fall, so tyre scale adds nothing to its model",
+  "intent": "problem_list",
+  "intent_from": "storyline",
+  "form": "icon_rows",
+  "pattern": "rows:icons",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "rows of issues with evidence",
+  "confidence": 0.7,
+  "why": [
+   "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "problem_list fits table with one row in focus (0.35)"
+   },
+   {
+    "form": "twocol",
+    "kind": null,
+    "annotations": [],
+    "label": "Two columns of words",
+    "visual": "twocol",
+    "pattern": "text:two-column",
+    "arch": "comparison",
+    "why": "problem_list fits two columns of words (0.35)"
+   }
+  ]
+ },
+ {
+  "node": "1.2",
+  "title": "What Ferrari needs from Pirelli is performance, design and driving dynamics, which co-development contracts deliver without ownership",
+  "intent": "from_to",
+  "intent_from": "storyline",
+  "form": "shift",
+  "pattern": "shift:from-to",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "from-to rows with the size of the shift",
+  "confidence": 0.7,
+  "why": [
+   "from_to fits from-to rows with the size of the shift (0.90)"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "from_to fits table with one row in focus (0.30)"
+   },
+   {
+    "form": "layout:comparison",
+    "kind": null,
+    "annotations": [],
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison",
+    "pattern": "layout:comparison",
+    "arch": "layout",
+    "why": "from_to fits built-in layout (comparison) (0.40)"
+   }
+  ]
+ },
+ {
+  "node": "1.3",
+  "title": "Owning the supplier to Ferrari's rivals and the whole F1 grid creates a neutrality conflict that revenue at risk cannot yet size",
+  "intent": "problem_list",
+  "intent_from": "storyline",
+  "form": "twocol",
+  "pattern": "text:two-column",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "two columns of words",
+  "confidence": 0.7,
+  "why": [
+   "problem_list fits two columns of words (0.35)"
+  ],
+  "alternatives": [
+   {
+    "form": "icon_rows",
+    "kind": null,
+    "annotations": [],
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows",
+    "pattern": "rows:icons",
+    "arch": "challenge_matrix",
+    "why": "problem_list fits rows of issues with evidence (0.85)"
+   },
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "problem_list fits table with one row in focus (0.35)"
+   }
+  ]
+ },
+ {
+  "node": "2.1",
+  "title": "Buying Sinochem's stake would not buy control: golden power conditions and Camfin's governance role sit above any holding",
+  "intent": "structure",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "issue_tree:",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "issue_tree",
+  "confidence": 1.0,
+  "why": [
+   "the storyline's own form is kept"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "2.2",
+  "title": "A bid needs three consents Ferrari does not hold: Rome's golden power review, antitrust clearance and Camfin's cooperation",
+  "intent": "process",
+  "intent_from": "storyline",
+  "form": "process",
+  "pattern": "process:steps",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "process steps",
+  "confidence": 0.7,
+  "why": [
+   "process fits process steps (0.90)"
+  ],
+  "alternatives": [
+   {
+    "form": "layout:process_flow",
+    "kind": null,
+    "annotations": [],
+    "label": "Process flow",
+    "visual": "layout:process_flow",
+    "pattern": "layout:process_flow",
+    "arch": "layout",
+    "why": "process fits built-in layout (process flow) (0.70)"
+   },
+   {
+    "form": "roadmap",
+    "kind": null,
+    "annotations": [],
+    "label": "Roadmap",
+    "visual": "roadmap",
+    "pattern": "timeline:roadmap",
+    "arch": "grid",
+    "why": "process fits roadmap (0.35)"
+   }
+  ]
+ },
+ {
+  "node": "2.3",
+  "title": "Only the supply agreement is fully in Ferrari's control; a minority stake needs Camfin and a full bid needs Rome",
+  "intent": "options",
+  "intent_from": "storyline",
+  "form": "harvey",
+  "pattern": "grid:harvey",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "options against criteria",
+  "confidence": 0.7,
+  "why": [
+   "options fits options against criteria (0.85)"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "options fits table with one row in focus (0.35)"
+   },
+   {
+    "form": "layout:comparison",
+    "kind": null,
+    "annotations": [],
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison",
+    "pattern": "layout:comparison",
+    "arch": "layout",
+    "why": "options fits built-in layout (comparison) (0.60)"
+   }
+  ]
+ },
+ {
+  "node": "3.1",
+  "title": "Ferrari's EUR 2,884M of debt and EUR 3.5B buyback leave a Pirelli purchase competing with shareholder returns",
+  "intent": "headline_numbers",
+  "intent_from": "storyline",
+  "form": "big_numbers",
+  "pattern": "numbers:hero",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "big numbers page",
+  "confidence": 0.7,
+  "why": [
+   "headline_numbers fits big numbers page (0.90)",
+   "hero page opens the section"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": null,
+    "annotations": [],
+    "label": "Chart with 2-3 big figures",
+    "visual": "chart_numbers",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "headline_numbers fits chart with 2-3 big figures (0.60)"
+   },
+   {
+    "form": "layout:kpi_metrics",
+    "kind": null,
+    "annotations": [],
+    "label": "Key figures in tiles",
+    "visual": "layout:kpi_metrics",
+    "pattern": "layout:kpi_metrics",
+    "arch": "layout",
+    "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+   }
+  ]
+ },
+ {
+  "node": "3.2",
+  "title": "The standalone value, premium and walk-away price need Pirelli's filed net debt, EBITDA and share count, which are still missing",
+  "intent": "lookup",
+  "intent_from": "storyline",
+  "form": "table_panel",
+  "pattern": "table:panel",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "table with one row in focus",
+  "confidence": 0.7,
+  "why": [
+   "lookup fits table with one row in focus (0.95) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar",
+    "pattern": "chart:2/3+panel",
+    "arch": "bar_takeaway",
+    "why": "lookup fits a bar (0.20), shown as chart with its takeaway beside it"
+   },
+   {
+    "form": "table_heat",
+    "kind": null,
+    "annotations": [],
+    "label": "Heat-map grid",
+    "visual": "table_heat",
+    "pattern": "table:heat-grid",
+    "arch": "table_focus",
+    "why": "lookup fits heat-map grid (0.30) (the storyline's own choice)"
+   }
+  ]
+ },
+ {
+  "node": "3.3",
+  "title": "Paying in shares or debt each costs more than the buyback: debt prices off a 5.00% ten-year yield on a 54% floating book",
+  "intent": "options",
+  "intent_from": "storyline",
+  "form": "layout:comparison",
+  "pattern": "layout:comparison",
+  "kind": null,
+  "annotations": [],
+  "layout": "685d1a",
+  "label": "built-in layout (comparison)",
+  "confidence": 0.4,
+  "why": [
+   "options fits built-in layout (comparison) (0.60)"
+  ],
+  "alternatives": [
+   {
+    "form": "harvey",
+    "kind": null,
+    "annotations": [],
+    "label": "Options against criteria",
+    "visual": "harvey",
+    "pattern": "grid:harvey",
+    "arch": "grid",
+    "why": "options fits options against criteria (0.85)"
+   },
+   {
+    "form": "layout:matrix_framework",
+    "kind": null,
+    "annotations": [],
+    "label": "Framework grid",
+    "visual": "layout:matrix_framework",
+    "pattern": "layout:matrix_framework",
+    "arch": "layout",
+    "why": "options fits built-in layout (matrix framework) (0.60)"
+   }
+  ]
+ },
+ {
+  "node": "4.1",
+  "title": "A 15% US tariff on 28% of revenue and a weaker dollar already thin the headroom for an expensive deal",
+  "intent": "risk",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "risk_matrix:",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "risk_matrix",
+  "confidence": 1.0,
+  "why": [
+   "the storyline's own form is kept"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "4.3",
+  "title": "Approve talks on an expanded supply and development agreement now and revisit a minority stake only if the three tests are met",
+  "intent": "plan",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "closing",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "closing",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": null,
+  "title": "What this means: the conclusion to act on and the next step",
+  "intent": "process",
+  "intent_from": "title",
+  "form": null,
+  "pattern": "closing",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "closing",
+  "confidence": 1.0,
+  "why": [
+   "fixed page",
+   "same composition as the slide before"
+  ],
+  "alternatives": []
+ }
+]

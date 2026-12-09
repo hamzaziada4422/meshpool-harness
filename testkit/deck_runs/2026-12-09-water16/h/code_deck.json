@@ -1,0 +1,298 @@
+{
+ "pptx": "~/mh-deckbench-ab/water16/out/2026-12-09-water16/h/work/deck.pptx",
+ "script": "~/mh-deckbench-ab/water16/out/2026-12-09-water16/h/work/deck_best.py",
+ "issues": [
+  [
+   3,
+   "all-caps word FRESH"
+  ],
+  [
+   3,
+   "a bar is under 4% of the tallest, so it is nearly invisible: show that value as a labelled number instead"
+  ],
+  [
+   3,
+   "a bar is under 4% of the tallest, so it is nearly invisible: show that value as a labelled number instead"
+  ],
+  [
+   6,
+   "a chart has no title or caption saying what it measures"
+  ],
+  [
+   5,
+   "the body is only 45% filled: enlarge the exhibit or add evidence so no area sits empty"
+  ],
+  [
+   2,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   4,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   5,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   6,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   7,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   3,
+   "\"Lakes and rivers are about 0.007% of all water; 'the planet is covered in water'\" repeats slide 2: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   7,
+   "\"of all water in lakes, rivers\nUSGS\" repeats slide 2: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   7,
+   "\"of drinking water is groundwater\npumped unsustainably\" repeats slide 4: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   2,
+   "[synthesis] the headline only describes the data (\"Water keeps cycling, but lakes and rivers hold about 1/150th of 1% of it and withdrawals a\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   2,
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument."
+  ],
+  [
+   4,
+   "[synthesis] the headline only describes the data (\"Groundwater supplies about half the world's drinking water, and freshwater withdrawals are\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   7,
+   "[synthesis] the headline only describes the data (\"Scarcity is about where water is held: 4 billion people face it at least one month a year\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   7,
+   "[synthesis] the commentary repeats what the exhibit shows. Say why it is so and what it means for the decision (the cause, the consequence, the action), not the numbers again."
+  ],
+  [
+   7,
+   "[synthesis] the deck ends without a recommendation: close on what the audience should do, the conditions it depends on and the next steps (owner and timing where the facts allow)."
+  ],
+  [
+   2,
+   "this is a cycle page and the library has cycle layouts: draw it with K.library('cycle', items, box) and use K.cycle / K.chevrons only if it returns None"
+  ],
+  [
+   6,
+   "this is a cycle page and the library has cycle layouts: draw it with K.library('cycle', items, box) and use K.cycle / K.chevrons only if it returns None"
+  ],
+  [
+   7,
+   "this is a cycle page and the library has cycle layouts: draw it with K.library('cycle', items, box) and use K.cycle / K.chevrons only if it returns None"
+  ],
+  [
+   5,
+   "(partner, blocking) Words break mid-word inside the boxes: 'Evaporati/on', 'Transpirat/ion', 'Condensa/tion', 'Precipitat/ion', 'Infiltratio/n', 'Subsurfac/e flow', 'undergroun/d', 'Sublimati/on'. A client would see this on first glance. The page is not shippable. -> Widen the boxes or drop the font so every label fits on one line. Keep the sub-labels ('water to vapour') but check every box for overflow."
+  ],
+  [
+   5,
+   "(partner, blocking) The diagram is wrong. It has no ocean node (only a floating 'Ocean, air, land' label), although the ocean receives 398 of 505 thousand km3 of rain. Arrows run surface runoff to infiltration to subsurface flow to sublimation to evaporation, which is not how water flows: subsurface flow does not turn into sublimation. The so-what then admits 'the loop order shown is illustrative, the steps run in parallel', which contradicts the arrows. Boxes alternate navy and grey with no legend. -> Redraw with Ocean, Atmosphere, Land surface, Ice and Groundwater as nodes. Draw only real flows: evaporation and transpiration up, condensation and precipitation down, runoff to the ocean, infiltration to groundwater, subsurface flow to rivers and the ocean, sublimation from ice. Label all eight arrows. Colour by category (water to air, air to ground, on and under the ground) and add a legend. Delete the 'illustrative' caveat."
+  ],
+  [
+   6,
+   "(partner, blocking) The thesis says 'groundwater pumping, up about 6.5x since 1900'. The 6.5x (3,880/600 km3) is all freshwater withdrawals, as slide 4's own chart note says ('all sources'). Slide 6 puts 6.5x in the 'Sized?' column against groundwater pumping, so the page claims a sizing it does not have. The same page title says the effects are not sized. The proxy is being passed off as the thing itself. -> Change slide 6's cell to 'Not sized (6.5x is all freshwater withdrawals)'. Rewrite the thesis wherever it appears as 'freshwater withdrawals are up 6.5x, and groundwater, which half the world drinks, is pumped at unsustainable rates'. Do not call the 6.5x pumping."
+  ],
+  [
+   7,
+   "(partner, blocking) The deck closes on a claim, not on what the audience should do. The title joins a causal frame ('is about where water is held') to a 4 billion figure from a different source and definition, and slide 6 says the link is not measured. There is no ask, no conditions, no next step. I agree with the machine check on this. I am judging from the outline title, since I have not seen the page. -> Retitle slide 7: 'Water is conserved but unevenly available: 4 billion people face scarcity for at least a month a year, so protect groundwater and the accessible stores'. Add 2-3 actions (for example, treat groundwater as an overdrawable balance; measure withdrawals against renewable supply per basin), each with a metric and trigger. Name an owner and date only where the facts support them."
+  ],
+  [
+   6,
+   "(md, blocking) One figure carries two scopes. Slide 6 row 'Groundwater pumping' is 'Sized? Overall 6.5x'. Slide 2 row 2 reads 'Groundwater ... withdrawals up 6.5x since 1900'. Slide 4's own bullet says 'the series is all freshwater, not groundwater alone'. The 6.5x (3,880/600 km3) is all freshwater withdrawals. Slides 2 and 6 attribute it to groundwater, and the governing thought ('groundwater pumping, up about 6.5x') does the same. -> Use 'freshwater withdrawals up 6.5x' everywhere. On slide 6 change the groundwater row to 'Pumped at unsustainable rates; not sized separately (6.5x is all freshwater withdrawals)'. On slide 2 change row 2 to 'About half of drinking water; total freshwater withdrawals up 6.5x'."
+  ],
+  [
+   7,
+   "(md, blocking) The deck ends on 'Scarcity is about where water is held: 4 billion people face it at least one month a year', which is a statistic with no recommendation. No page carries next steps, an owner, a metric with a target or trigger, or a date. The 'So what' lines ('protect the accessible stores', 'treat groundwater as a balance') are slogans. The title also joins two measures with a causal colon: the scarcity count is not shown to follow from storage location. -> Make slide 7 the close. Title it for the action, e.g. 'Manage groundwater draw within refill: 4 billion already face scarcity for a month or more a year'. Add three actions, each with a metric, a target or trigger, an owner and a date, e.g. withdrawals as % of renewable supply per stressed basin. Carry the status-quo vs managed-use scenarios and the counter-argument ('the cycle never loses water') with its answer. Drop the causal phrasing, or put the 4 billion (source, year) beside a basin-level comparison."
+  ],
+  [
+   5,
+   "(md, blocking) The cycle is false and unlabelled. There is no ocean node, only a floating 'Ocean, air, land' text. The chain runs sublimation (8) into evaporation (1) and transpiration after evaporation. It runs surface runoff 'over land to sea' into infiltration, then subsurface flow. Boxes alternate navy and grey with no legend. The slide's own 'So what' concedes 'the loop order shown is illustrative, the steps run in parallel', which contradicts the title 'Eight movements keep one loop turning'. Labels break mid-word ('Evaporati on', 'Transpirat ion', 'undergroun d'). Slide 5 also does not show the dominant store, the ocean, which gets 398 of 505 thousand km3. -> Redraw with Ocean, Atmosphere, Land surface, Ice and Groundwater as nodes. Draw only sourced flows, with evaporation and transpiration as parallel branches into the air, and sublimation from ice to air. Colour by category (phase change, transport, storage) with a legend. Enlarge the boxes or reduce the font so no word breaks. Drop the 'illustrative' disclaimer once the diagram is true."
+  ],
+  [
+   7,
+   "(md, blocking) Two different facts are fused. 'About half of the world's drinking water is groundwater' (Wikipedia, Groundwater) is a supply share. 'Groundwater is pumped at unsustainable rates' is a separate, unsized statement. The card reads as though half of all drinking water is being over-pumped. No source says that, and the page carries no figure for how much pumping exceeds recharge. -> Split into two claims. Card: 'About half of the world's drinking water is groundwater (Wikipedia, Groundwater)'. Put the over-pumping point in the table as 'Groundwater is pumped at unsustainable rates in places; the share is not sized in the sources'. Do not put the two in one clause."
+  ],
+  [
+   2,
+   "(partner, major) The title is 'Water keeps cycling, but lakes and rivers hold about 1/150th of 1% of it and withdrawals are up 6.5x'. It lists two measures and does not give the insight or the so-what. The table rows ('Where water sits', 'Groundwater', 'How it works', 'What it means') are topic labels that repeat later slides. The deck's thesis is only in the small bottom bar. Partly agree with the machine check: slide 2 is a summary, but a poor one. -> Title: 'Water is never lost, but the reachable part is a sliver and withdrawals are 6.5x higher than in 1900, so manage what we can reach'. Rewrite each table row as the claim of its slide ('96% is ocean; lakes and rivers are 0.007%'). Drop the four KPI tiles, which repeat the table, or drop the table."
+  ],
+  [
+   3,
+   "(partner, major) Linear bars of 96.0, 2.5 and 0.007. The 0.007 bar is a flat line and the 2.5 bar is a stub. The page's whole point is the contrast between the ocean and a sliver, and the chart cannot show it. The house rule says use a log scale or a stacked share bar. -> Use a log-scale bar chart (96, 2.5, 0.007) with the value labels kept. Or use one stacked bar with a magnified callout for lakes and rivers. Keep the 'ALL water' base label."
+  ],
+  [
+   3,
+   "(partner, major) Three of the four icon rows use the same wave glyph for different points (lakes and rivers; rivers under 0.5%), and the first is a generic chart icon. The icons carry no meaning. The 0.007% of ALL water and 'under 0.5% of surface freshwater' sit side by side on different bases and confuse the reader. Axis labels 'Ocean (over)' and 'Ice (over)' leave a stray 'over'. -> Use plain numbered markers or remove the icons. Keep one row on lakes and rivers and move the 0.5% surprise to a footnote with its base. Change labels to 'Ocean (over 96%)' and 'Ice (over 68%)', or drop 'over'."
+  ],
+  [
+   5,
+   "(partner, major) The title makes two claims: eight movements, and about 9 days in the air. The chart shows precipitation over land (107) and ocean (398), which proves neither. The 9 days appears only in a bullet. The bullets restate numbers ('Ocean gets 79%...'), and the river runoff bullet has no link to the title. -> Replace the chart with one that proves the 9 days, for example residence times on a log scale (atmosphere about 9 days against the other stores in the facts). Put '9.3 days (derived: 12,900 / 505,000 x 365)' as the key figure. Delete the runoff bullet."
+  ],
+  [
+   4,
+   "(partner, major) The title joins groundwater shares ('about half the world's drinking water') to 'freshwater withdrawals are up 6.5x' with 'and'. The chart shows all freshwater, not groundwater, so the exhibit does not prove the groundwater claim. Two endpoint bars (600, 3,880) give no denominator, so the reader cannot tell whether 3,880 km3 is a lot. 'Unsustainable rates' is asserted with no aquifer evidence. -> Title: 'Half the world drinks groundwater that is being pumped at unsustainable rates, while total freshwater withdrawals have grown 6.5x'. Add withdrawals as a share of renewable supply if sourced (see research requests). Otherwise say plainly that the 6.5x is context, not a measure of overdraft."
+  ],
+  [
+   4,
+   "(partner, major) Icon style is inconsistent: a trend arrow, a droplet, a percent sign (meaningless for 'unsustainable rates'), then a numeral '4' badge on the last row. The same decoration problem appears on slide 6 (random link and shuffle icons). -> Use one consistent set of plain numbered markers across slides 3, 4 and 6, or delete the icons."
+  ],
+  [
+   6,
+   "(partner, major) The 4.0 bar is 'at least 1 month a year' scarcity and the 0.5 bar is severe all-year scarcity. Calling both 'severe' overstates the 4 billion. The chart is about scarcity and the title is about flow alterations, so the exhibit does not prove the title. The same 4 billion appears again on slide 7. -> Retitle the chart 'People facing water scarcity, billions (all year = severe)'. Move this exhibit to slide 7, where the 4 billion is the headline. On slide 6 keep the table and give it a visual that carries the message (for example, a 'sized / not sized' tick matrix)."
+  ],
+  [
+   7,
+   "(partner, major) This fuses two separate facts. Groundwater supplies about half of drinking water. Separately, groundwater is pumped at unsustainable rates somewhere. The card says half of all drinking water is being over-pumped. No source in the material supports that, and it is the page's most quotable line. -> Split it. Card: 'About half: share of the world's drinking water that comes from groundwater'. Move 'pumped at unsustainable rates' to the Managed use row as the risk, without a share."
+  ],
+  [
+   7,
+   "(partner, major) The colon joins two measures that differ in source, definition and period. The 4 billion figure does not show that scarcity is about storage. The title also reads as a restated stat, not the conclusion of the deck. The machine check on this headline is only half right: the claim is an insight, but this page does not prove it. -> Retitle to the decision: 'Water is conserved but not evenly reachable: 4 billion people face scarcity at least one month a year, so pumping must stay within refill'. Cite source and period for the 4 billion."
+  ],
+  [
+   7,
+   "(partner, major) The four cards re-quote slides 2 to 4 and prove no new point. '9 days in the air / fast cycle' has no bearing on the choice being made. The strip takes the top third of the page and carries no synthesis. -> Cut '9 days'. Keep at most two cards that bear on the ask: '4 billion' with its period, and the groundwater dependence figure of about 2.5 billion people relying solely on it. Use the freed space for the actions below."
+  ],
+  [
+   7,
+   "(partner, major) The scenario is a forecast with no source: 'scarcity widens beyond 4 billion'. The basis cited, 6.5x, is all freshwater withdrawals, not groundwater, and the page has no denominator (share of renewable supply). The reader cannot tell whether 6.5x is large against what is available. The Managed use row is honestly labelled 'Condition, not forecast', which makes the contrast uneven. -> Label the status quo row 'If withdrawals keep rising (illustrative, not forecast)'. In the basis cell write 'All freshwater withdrawals, about 600 to 3,880 km3 a year, 1900 to 2017'. Show a denominator if research can supply one."
+  ],
+  [
+   7,
+   "(partner, major) This is the only recommendation in the deck. It has no metric, trigger, owner or date. 'Manage within refill' cannot be tested. The 'ends without a recommendation' machine check is wrong on a bare count, since a so-what exists, but it is right that there is no usable ask or next step. For a public explainer I want a concrete test of success, not a corporate owner table. -> Replace with 2-3 action rows: what to do, who decides (for example regulators, utilities, farmers; owner roles only, no invented dates), and the signal to watch (pumping versus recharge in a given aquifer). Keep land and dams as 'change local flows' and do not claim they cause scarcity."
+  ],
+  [
+   7,
+   "(partner, major) Four stat cards and a three-row text table. There is no chart, diagram or comparison that carries the point. The page needs a voice-over to explain why these numbers add up to 'manage groundwater'. -> Make the visual the two cases side by side (status quo versus managed use), each with what happens to groundwater supply and who is exposed (2.5 billion solely dependent). Use the stat cards only as anchors for that comparison."
+  ],
+  [
+   4,
+   "(partner, major) The 6.5x is global freshwater withdrawals, not groundwater pumping. The governing thought and slide 4 join the two. Slide 7's table then uses 6.5x as the basis for groundwater risk. The analysis itself says F37 is all freshwater, so the deck's thesis is overstated. -> Say 'freshwater withdrawals up about 6.5x' everywhere. Treat groundwater overdraft as a separate, unsized risk. Fix slides 2, 4 and 7 to match."
+  ],
+  [
+   0,
+   "(partner, major) Slide 2 is meant to be the summary but only restates two stats. Slide 3 then repeats the same 1/150th figure. The deck says the same number twice early and has no answer-first page. The machine checks on slide 2 and slide 4 titles are correct. -> Make slide 2 the answer in one sentence: 'The water cycle never loses water, but only a sliver is reachable, and 4 billion people already face scarcity; manage groundwater within refill', with one line per argument. Give slide 3 a different job, the stores."
+  ],
+  [
+   2,
+   "(md, major) Agree with the machine check in part. The title ('Water keeps cycling, but lakes and rivers hold about 1/150th of 1% of it and withdrawals are up 6.5x') is a string of three statistics. 'it' is ambiguous (the cycle or all water?), and 'but' pairs a rate with a stock. The thesis (what to manage, and why) is left to the 'So what' box. The page gives no denominator for 6.5x, such as a share of renewable supply or per person. The table rows only restate the other slides. -> Retitle as the answer: 'Water is conserved but mostly out of reach: lakes and rivers hold ~0.007% of all water, so groundwater draw (freshwater withdrawals up 6.5x since 1900) is what we must manage'. Add one proof sentence per table row. Add the denominator if it is in the sources, or say it is missing."
+  ],
+  [
+   1,
+   "(md, major) The cover says 'the part people can reach is a sliver'. The evidence is lakes and rivers at 0.007% of all water, which is a proxy for reachable water. Slide 4 says groundwater is '25-30% of freshwater available to humans, so it is a large share of what is reachable' and supplies about half of drinking water. Slide 3's own split gives groundwater about 30% of 2.5% fresh water, roughly 0.75% of all water, which is more than a sliver by the deck's own yardstick. Slide 4 undercuts the cover. -> Narrow the cover and slide 3 to what is measured: 'lakes and rivers hold about 1/150th of 1% of all water'. Or reconcile explicitly: 'Reachable freshwater is a sliver of all water, but groundwater is 25-30% of what humans can use'."
+  ],
+  [
+   6,
+   "(md, major) The title claims dams, land change and pumping alter local flows. The chart shows 'People facing severe scarcity, billions' at 0.5 vs 4.0. That is a different measure from the claim. The 4.0 is 'at least 1 month a year', not 'severe', so the label overstates it. The 0.5 bn is a subset of the 4 bn and is drawn as a separate bar. The table's 'Sized? No' on two of the four rows shows evidence is missing. The slide proves little beyond its own absence of evidence. -> Relabel the chart 'People facing water scarcity: 0.5 bn all year; 4 bn at least one month a year (the first group is within the second)'. Either replace it with a flow-timing or draw-rate exhibit, or retitle the page 'Scarcity is measured, but its link to dams, land change and pumping is not yet sized'. State what sizing would change and who would do it."
+  ],
+  [
+   3,
+   "(md, major) On a linear axis from 0 to 96, lakes and rivers (0.007) and fresh (2.5) are a flat line and a stub, so the contrast the argument needs is not visible. The right-hand chart adds a third base. Slide 3's bullet 'Rivers are under 0.5% of surface freshwater (0.46% to 0.49%)' has no chart behind it and sits beside 0.007% of all water without the link between the two. The waves icon is used twice for different points. -> Replace the left chart with a log-scale bar chart, or a single stacked bar for the shares, sorted by size. Explain the 'surface freshwater' base on the page, or move that bullet to a note. Use distinct meaningful icons."
+  ],
+  [
+   4,
+   "(md, major) The title describes data ('Groundwater supplies about half... and freshwater withdrawals are up 6.5x'). The bar chart is two endpoints (600 in 'about 1900', 3,880 in 2017) with no denominator, and 1900 rests on 'probably around 600'. 'Pumped at unsustainable rates' is unquantified and the page has no basin or aquifer example. Icons are inconsistent: three pictograms (the percent sign for 'unsustainable rates' does not match) and a bare '4' badge. -> Retitle: 'Half the world drinks groundwater that is being pumped unsustainably, and total freshwater withdrawals are 6.5x 1900'. Flag the 1900 baseline as an estimate in the chart. Add a denominator or state it is unavailable. Use one icon style."
+  ],
+  [
+   5,
+   "(md, major) The bullets do not prove the title. 'River runoff to sea is 38,500-44,200 km3 a year' is an orphan figure. It is unreconciled with the land arithmetic: land rain 107 thousand km3 less land evapotranspiration implies a net of about 36 thousand km3. 'Evaporation plus transpiration is evapotranspiration, land water to air' is a definition, not an insight. 9.3 days (derived) sits against the 'about 9 days' of the title and slide 2 without saying which is the source figure. The 79%/21% split ties (398/505, 107/505). -> Cut the definition bullet. Either reconcile runoff with the land balance or drop it. State 'about 9 days (source); 9.3 days derived from 12,900 / 505,000 x 365'."
+  ],
+  [
+   7,
+   "(md, major) The colon joins two different measures. 'Where water is held' is a storage argument. The 4 billion is a scarcity-exposure count with its own source, definition and period, and nothing on the page shows one causing the other. The title is also a topic-plus-fact line, not the close of the argument. It does not say what to do or why now. -> Retitle as the action and the evidence, e.g. 'Four billion people already face water scarcity for at least a month a year; keep groundwater pumping within refill'. Drop the causal 'is about where water is held', or support it with a page that compares withdrawals with accessible supply."
+  ],
+  [
+   7,
+   "(md, major) A recommendation exists, but it is generic. There is no owner, no metric, no target or trigger, no timing and no next step. 'Within refill' cannot be tested because no refill rate appears anywhere in the deck. The machine check calls the missing close blocking. I rate it major because the so-what box is present, but it does not meet the standard for a closing recommendation. -> Replace the box with 2-3 actions. Each gets an observable signal, an owner class where the facts allow, and a test. Example: 'Measure groundwater extraction against recharge in the basins that rely on it; the 2.5 billion who depend solely on groundwater are the first priority'. Where the sources give no target, say 'target not yet sized' and name the research that would set it."
+  ],
+  [
+   7,
+   "(md, major) The 'scarcity widens' forecast is unsourced. The basis cell is a historical withdrawal multiple, not a projection and not a measure of scarcity. The 6.5x carries no endpoints on this page (about 600 km3 in 1900 to 3,880 km3 in 2017) and no denominator, so a reader cannot tell whether it is large against renewable supply. The downside case is asserted, not quantified. -> State 'withdrawals about 600 km3 a year in 1900 to 3,880 km3 in 2017 (about 6.5x, derived)'. Label the row 'Illustrative, not a forecast'. Add a denominator (withdrawals as a share of renewable supply) if research can supply it, or say it is not given."
+  ],
+  [
+   7,
+   "(md, major) The strongest counter-argument sits in a table of 'Case' scenarios, but it is not a scenario. The answer joins a global conservation fact to a scarcity-exposure count with 'but', although the two differ in source and basis. The basis cell repeats the card above and adds no evidence. The 4 billion is given with no year and no definition of 'scarcity' (supply against demand). -> Move the objection out of the scenario table into its own line or box. Give the answer with the groundwater evidence ('about half of drinking water; 2.5 billion rely solely on it') and add the year and definition of the 4 billion figure."
+  ],
+  [
+   7,
+   "(md, major) The closing page spends its top third repeating slide 3, slide 5 and slide 4 figures. This is restatement, not synthesis. The '9 days in the air' card has no bearing on scarcity or on the recommendation. Only the 4 billion card is new here. -> Cut the '9 days' card. Use the strip for numbers that support the action: the 4 billion, the 2.5 billion who depend solely on groundwater, and the 600 to 3,880 km3 withdrawal trend. Remove the repeats of slides 3 and 5."
+  ],
+  [
+   7,
+   "(md, major) The three sources are pooled in one footer, and cards 3 and 4 carry no citation of their own. The 6.5x figure is not tied to a source, although the thesis rests on it. The basis column cites 'Wikipedia' where the underlying studies should be named. No year is given for any figure. -> Put a source and year under every card and on the 6.5x row (the F37 withdrawal source). Name the underlying study behind the 4 billion figure. Mark derived figures ('derived: 3,880/600')."
+  ],
+  [
+   4,
+   "(md, major) The thesis calls the 6.5x 'groundwater pumping'. The evidence (F37) is all freshwater withdrawals. Slide 4's title says freshwater withdrawals, so that page is correct and the thesis wording is wrong. If the cover or slide 2 carries the thesis wording, the deck contradicts itself on one figure. -> Use 'freshwater withdrawals' everywhere the 6.5x appears. Where the thesis links it to groundwater, state the link explicitly and source it (for example, as 'overall withdrawal pressure; groundwater is a share of it')."
+  ]
+ ],
+ "calls": 2,
+ "score": 3.4699999999999998,
+ "usage": {
+  "library_layouts": [],
+  "icons": [
+   {
+    "page": 3,
+    "meaning": "The two charts use different bases",
+    "icon": "chart-bar"
+   },
+   {
+    "page": 3,
+    "meaning": "Ice holds more than twice the",
+    "icon": "snowflake"
+   },
+   {
+    "page": 3,
+    "meaning": "Lakes and rivers are about 0",
+    "icon": "waves"
+   },
+   {
+    "page": 3,
+    "meaning": "Rivers are under 0 5 of",
+    "icon": "waves"
+   },
+   {
+    "page": 4,
+    "meaning": "Withdrawals rose 6 5x overall the",
+    "icon": "trending-up"
+   },
+   {
+    "page": 4,
+    "meaning": "Groundwater is 25 30 of freshwater",
+    "icon": "droplets"
+   },
+   {
+    "page": 4,
+    "meaning": "It is pumped at unsustainable rates",
+    "icon": "percent"
+   },
+   {
+    "page": 6,
+    "meaning": "No source gives how much scarcity",
+    "icon": "route"
+   },
+   {
+    "page": 6,
+    "meaning": "To size it change in flow",
+    "icon": "shuffle"
+   }
+  ],
+  "charts": [
+   "bar/column",
+   "bar/column",
+   "bar/column",
+   "bar/column",
+   "bar/column"
+  ],
+  "skill_asks": 7
+ }
+}

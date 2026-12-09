@@ -1,0 +1,170 @@
+{
+ "analysis": {
+  "question": "What should a general reader understand about the water cycle: how it works, where the water is, and why it matters to them?",
+  "audience": "General public, no science background; wants a clear mental model and a reason to care. Fear: that water is endless, or that it is about to run out.",
+  "governing_thought": "The water cycle never loses water, but almost none of it is usable: under 1% sits in lakes and rivers, so warming that shifts snow to rain threatens supply, not the total.",
+  "arguments": [
+   {
+    "claim": "Water is never used up, only moved, so the worry about running out is really a worry about where and when water is, because the ocean and sun keep it circulating while the total stays fixed.",
+    "evidence": [
+     "F107",
+     "F84",
+     "F89",
+     "F175",
+     "F95",
+     "F96"
+    ],
+    "reasoning": "The ocean supplies about 86% of evaporation and receives 78% of rainfall (F107), and evaporation provides nearly 90% of atmospheric moisture (F84). Evaporation also carries about 75% of the atmosphere's heat transfer (F89). The same 332.5 million cubic miles existed millions of years ago (F175). Most ocean evaporation falls straight back into the sea, and only about 10% reaches land (F95, F96). The land's water is therefore a thin, sun-powered delivery from the sea, and no water is consumed in the process.",
+    "implication": "Drop the idea that water disappears. The useful question is whether it arrives as rain or snow, in the right place and season, and into storage that people can reach."
+   },
+   {
+    "claim": "The cycle is fast in the sky and rivers but very slow underground and in ice, so the same water can be gone in days or locked away for millennia.",
+    "evidence": [
+     "F124",
+     "F194",
+     "F129",
+     "F132",
+     "F134"
+    ],
+    "reasoning": "A molecule spends about 10 days in the air and about 2 weeks in surface water, but up to 10,000 years in deep aquifers and about 11,500 years in polar ice.",
+    "implication": "Rivers and rain refill quickly, whereas deep groundwater and ice, once drawn down, are effectively not renewable on human timescales."
+   },
+   {
+    "claim": "Earth is a water planet that is short of usable water: only 2.5% is fresh, and lakes and rivers hold a sliver of that.",
+    "evidence": [
+     "F49",
+     "F50",
+     "F8",
+     "F102",
+     "F155"
+    ],
+    "reasoning": "Of freshwater, 68.7% is ice and 30.1% is groundwater, leaving 1.2% at the surface. Freshwater lakes and streams are about 0.015% of all water, and rivers about 1/10,000th of 1%.",
+    "implication": "The binding constraint is access, not total volume, so the supply people actually rely on is tiny."
+   },
+   {
+    "claim": "Humans take a small share of rainfall globally, yet pressure is real because supply is local and timing matters.",
+    "evidence": [
+     "F91",
+     "F90",
+     "F144",
+     "F143",
+     "F57"
+    ],
+    "reasoning": "Human use is under 8% of land precipitation (F91). But groundwater is being depleted at 204 km3 a year, and 145 million Americans drink groundwater.",
+    "implication": "A global average hides local shortfalls, so the message is about stressed places, not an overall shortage."
+   },
+   {
+    "claim": "Warming loads the dice: warmer air holds about 7% more moisture per degree, and snowpack melts earlier, so water arrives in the wrong form and season.",
+    "evidence": [
+     "F141",
+     "F142",
+     "F11",
+     "F12",
+     "F181",
+     "F145"
+    ],
+    "reasoning": "More vapor means heavier storms. Winter rain replaces snow and early melt removes the natural summer reservoir. Colorado draws about 80% of surface supply from snowpack, and glaciers lost about 273 billion tonnes a year in 2000-2023.",
+    "implication": "Even winters with plentiful storms can leave less water for summer, so readers should expect timing risk."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Solar-driven evaporation, mostly from oceans, powers the cycle.",
+     "evidence": [
+      "F84",
+      "F89",
+      "F107"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "Human use (2,182 mi3/yr) is under 8% of land precipitation, while groundwater is drawn down faster than it refills in many places.",
+     "evidence": [
+      "F91",
+      "F144"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "Warmer air holds more water and melts snow earlier, which changes when and how precipitation falls.",
+     "evidence": [
+      "F239",
+      "F11"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "Groundwater and ice recover over centuries or longer; a local draw-down is not undone by the next rain.",
+     "evidence": [
+      "F132",
+      "F134"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Research could not answer which sea-level or supply scenario to feature. For context, F152 gives 2-3 m of sea-level rise over 2,000 years at 1.5C versus 2-6 m at 2C.",
+     "evidence": [
+      "F152"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "The atmosphere holds only about 0.001% of Earth's water, yet turns over about every 8 to 10 days.",
+     "evidence": [
+      "F122",
+      "F125",
+      "F194"
+     ]
+    },
+    {
+     "point": "Rain falls over oceans: about 90% of ocean evaporation returns straight to the sea, and only about 10% goes to land.",
+     "evidence": [
+      "F95",
+      "F96"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "Humans use under 8% of land rainfall, so water scarcity may seem overstated.",
+   "answer": "The 8% is a global average. Rain is unevenly distributed and often falls where it cannot be stored, groundwater is being depleted, and snowpack timing is shifting. Scarcity is local and seasonal, so the answer stands. Note that precipitation datasets disagree by tens of thousands of km3 (F139), so global figures are estimates."
+  },
+  "recommendation": {
+   "action": "Build a 7-slide navy explainer: answer first, then loop, speed, scarcity, human use, warming, and what to watch.",
+   "conditions": "Use USGS/NOAA/NASA figures as written, say which are rounded estimates, and state plainly that research found no list of common misconceptions or tested diagram style. Date the cover December 2026.",
+   "next_steps": [
+    "Slide 1: cover plus the governing thought, dated December 2026",
+    "Slide 2: closed-loop diagram (evaporation, condensation, precipitation, runoff, infiltration, transpiration) from F3, with the ocean's 86% / 78% shares and the message that water is moved, not used up",
+    "Slide 3: stacked bars of 96.5% ocean, 2.5% fresh, 68.7% ice and 30.1% groundwater, with the 0.015% callout",
+    "Slide 4: residence-time timeline from 10 days in the air to 11,500 years in ice",
+    "Slide 5: human use against supply, with groundwater depletion and the 145 million people reliant on groundwater",
+    "Slide 6: warming effects: 7% more moisture per degree, rain instead of snow, glacier loss",
+    "Slide 7: what it means and what to watch locally, flagged as needing a source for any claim on common misconceptions"
+   ]
+  }
+ },
+ "log": {
+  "calls": 4,
+  "issues": [
+   "argument 1 (\"The cycle is a closed loop run by the ocean and the sun: about 86% of evaporation and 78% \") is a fact, not an insight: say why or so what"
+  ],
+  "repaired": true,
+  "issues_after": [],
+  "consult": {
+   "accept": false,
+   "objections": [
+    "The governing thought is not backed by its own arguments: 'under 1% sits in lakes and rivers' appears nowhere in the evidence. Argument 3 gives 0.015% for lakes and streams and 2.5% for all freshwater. The headline number is also not the one the deck builds toward.",
+    "The governing thought claims warming 'threatens supply, not the total', but Argument 5 only shows a timing shift. Nothing quantifies the threat, and the glacier figure (273 billion tonnes a year) is given without context. The word 'threatens' is asserted, not shown.",
+    "Several citations are out of range or mismatched. F124, F194, F129, F132, F134, F141, F142, F145, F155, F175, F181 and F239 are cited, but the fact list I can see stops at F118. I cannot verify these figures. Arguments 2 and 3 also cite ids without tying each number to one (e.g. 'about 10 days' and 'about 11,500 years' have no individual source).",
+    "Argument 2 has an arithmetic and logic slip: surface water residence is given as 'about 2 weeks' for rivers, then the implication says rivers 'refill quickly'. Residence time is not refill rate. 'Effectively not renewable' for deep groundwater is also an inference not in the facts."
+   ],
+   "change": "Rewrite the governing thought around figures the arguments actually prove: 'Earth's water is never lost, but only about 2.5% is fresh and lakes and streams hold about 0.015%, so warming that shifts snow to rain threatens when and where water is available, not the total.' Then verify every cited F-id against the real fact list, drop any figure that cannot be sourced, and replace the placeholder on slide 7 with a concrete, sourced 'what to watch' (snowpack, groundwater levels)."
+  }
+ }
+}

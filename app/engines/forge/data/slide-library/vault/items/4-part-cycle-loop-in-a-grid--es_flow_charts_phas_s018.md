@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[cycle]]
 
-Similar: [[4-part-text-blocks-in-a-grid--es_flow_charts_phas_s039]], [[4-part-agenda-contents-in-a-grid--_schedules_timetabl_s010]], [[4-part-cycle-loop-in-a-grid--models_frameworks_c_s017]]
+Similar: [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s037]], [[4-part-text-blocks-in-a-grid--es_flow_charts_phas_s039]], [[4-part-agenda-contents-in-a-grid--_schedules_timetabl_s010]]
 
 Category: [[cycle]]
 

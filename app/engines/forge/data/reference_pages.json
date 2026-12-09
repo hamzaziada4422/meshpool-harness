@@ -1,0 +1,1635 @@
+[
+{
+"deck": "synthesis-v4",
+"page": 1,
+"type": "text",
+"title": "Autodesk: a cash discount of its own making, and the guide that can close it",
+"words": 52,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 2.2,
+"w": 8.0,
+"h": 2.0,
+"text": "Autodesk: a cash discount of its own making, and the guide that can cl"
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "text",
+"x": 9.0,
+"y": 1.6,
+"w": 3.8,
+"h": 0.7,
+"text": "$241.85"
+},
+{
+"kind": "text",
+"x": 9.0,
+"y": 2.4,
+"w": 3.8,
+"h": 0.6,
+"text": "Share price, 4-Dec-2026"
+},
+{
+"kind": "text",
+"x": 9.0,
+"y": 3.2,
+"w": 3.8,
+"h": 0.7,
+"text": "24.1x"
+},
+{
+"kind": "text",
+"x": 9.0,
+"y": 3.9,
+"w": 3.8,
+"h": 0.6,
+"text": "EV / LTM FCF after stock pay"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 4.4,
+"w": 7.7,
+"h": 1.0,
+"text": "Discussion materials for the investment committee, December 2026. Illu"
+},
+{
+"kind": "text",
+"x": 9.0,
+"y": 4.8,
+"w": 3.8,
+"h": 0.7,
+"text": "36.3x-37.0x"
+},
+{
+"kind": "text",
+"x": 9.0,
+"y": 5.5,
+"w": 3.8,
+"h": 0.6,
+"text": "Design peers, same basis"
+}
+]
+},
+{
+"deck": "synthesis-v4",
+"page": 2,
+"type": "text",
+"title": "Autodesk's discount is its own, and the \u000bFY28 guide decides whether it closes",
+"words": 180,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 0.4,
+"w": 12.1,
+"h": 0.9,
+"text": "Autodesk's discount is its own, and the \u000bFY28 guide decides whether it"
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 1.7,
+"w": 0.5,
+"h": 0.5,
+"text": "01"
+},
+{
+"kind": "text",
+"x": 1.1,
+"y": 1.7,
+"w": 4.5,
+"h": 0.9,
+"text": "Margin is the value lever"
+},
+{
+"kind": "text",
+"x": 5.7,
+"y": 1.7,
+"w": 4.5,
+"h": 0.9,
+"text": "Operating income grew 155% on 64% more revenue; each margin point is w"
+},
+{
+"kind": "text",
+"x": 10.4,
+"y": 2.3,
+"w": 2.2,
+"h": 0.6,
+"text": "+15%"
+},
+{
+"kind": "text",
+"x": 10.4,
+"y": 2.9,
+"w": 2.2,
+"h": 0.5,
+"text": "Base case, design-peer EBITDA midpoint"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 3.0,
+"w": 0.5,
+"h": 0.5,
+"text": "02"
+},
+{
+"kind": "text",
+"x": 1.1,
+"y": 3.0,
+"w": 4.5,
+"h": 0.9,
+"text": "Stock pay does not explain the discount"
+},
+{
+"kind": "text",
+"x": 5.7,
+"y": 3.0,
+"w": 4.5,
+"h": 0.9,
+"text": "After stock pay Autodesk trades at 24.1x LTM FCF against 36.3x-37.0x f"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 4.3,
+"w": 0.5,
+"h": 0.5,
+"text": "03"
+},
+{
+"kind": "text",
+"x": 1.1,
+"y": 4.4,
+"w": 4.5,
+"h": 0.9,
+"text": "Peers recovered; Autodesk did not"
+},
+{
+"kind": "text",
+"x": 5.7,
+"y": 4.4,
+"w": 4.5,
+"h": 0.9,
+"text": "Design peers are back above their December level; Autodesk is 18% belo"
+},
+{
+"kind": "text",
+"x": 10.4,
+"y": 4.8,
+"w": 2.2,
+"h": 0.6,
+"text": "Feb-2027"
+}
+]
+},
+{
+"deck": "synthesis-v4",
+"page": 3,
+"type": "chart",
+"title": "Margin is the value lever: operating \u000bincome grew 155% on 64% more revenue",
+"words": 170,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 0.4,
+"w": 12.1,
+"h": 0.9,
+"text": "Margin is the value lever: operating \u000bincome grew 155% on 64% more rev"
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "text",
+"x": 7.8,
+"y": 1.5,
+"w": 4.8,
+"h": 0.6,
+"text": "The CFO's two-point plan is worth about $17 a share"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 1.5,
+"w": 6.5,
+"h": 0.4,
+"text": "GAAP operating margin"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 1.9,
+"w": 6.5,
+"h": 0.3,
+"text": "% of revenue, FY22-FY26"
+},
+{
+"kind": "text",
+"x": 7.8,
+"y": 2.2,
+"w": 4.8,
+"h": 1.3,
+"text": "Costs grow slower than sales / Margin widened 7.8 points from FY22 to "
+},
+{
+"kind": "chart",
+"x": 0.6,
+"y": 2.2,
+"w": 6.5,
+"h": 4.4,
+"text": "COLUMN_CLUSTERED"
+},
+{
+"kind": "text",
+"x": 3.2,
+"y": 2.4,
+"w": 1.3,
+"h": 0.3,
+"text": "+7.8 pts"
+},
+{
+"kind": "text",
+"x": 7.9,
+"y": 2.6,
+"w": 0.6,
+"h": 0.5,
+"text": "01"
+},
+{
+"kind": "text",
+"x": 7.8,
+"y": 3.6,
+"w": 4.8,
+"h": 1.5,
+"text": "A point is worth $8.7 / A point of margin on $8.10bn of LTM revenue ad"
+},
+{
+"kind": "text",
+"x": 7.9,
+"y": 4.1,
+"w": 0.6,
+"h": 0.5,
+"text": "02"
+},
+{
+"kind": "text",
+"x": 7.8,
+"y": 5.2,
+"w": 4.8,
+"h": 1.3,
+"text": "The plan adds two points / Non-GAAP operating margin from 39% in FY27 "
+},
+{
+"kind": "text",
+"x": 7.9,
+"y": 5.6,
+"w": 0.6,
+"h": 0.5,
+"text": "03"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 7.1,
+"w": 10.1,
+"h": 0.3,
+"text": "Source: Autodesk Form 10-K filings (fiscal years end 31 January), SEC "
+}
+]
+},
+{
+"deck": "synthesis-v4",
+"page": 4,
+"type": "chart",
+"title": "Stock pay does not explain Autodesk's cash discount: before and after it, Autodesk trades a third below design peers",
+"words": 149,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 0.4,
+"w": 12.1,
+"h": 0.9,
+"text": "Stock pay does not explain Autodesk's cash discount: before and after "
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "text",
+"x": 7.8,
+"y": 1.5,
+"w": 4.8,
+"h": 0.6,
+"text": "35% below the design-peer mean before stock pay, 34% after"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 1.5,
+"w": 6.5,
+"h": 0.4,
+"text": "EV / LTM free cash flow"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 1.9,
+"w": 6.5,
+"h": 0.3,
+"text": "x, before and after stock-based pay"
+},
+{
+"kind": "text",
+"x": 7.8,
+"y": 2.2,
+"w": 4.8,
+"h": 1.5,
+"text": "Stock pay takes a similar share of cash / It takes 24% of Autodesk's F"
+},
+{
+"kind": "chart",
+"x": 0.6,
+"y": 2.2,
+"w": 6.5,
+"h": 4.5,
+"text": "COLUMN_CLUSTERED"
+},
+{
+"kind": "text",
+"x": 7.9,
+"y": 2.7,
+"w": 0.6,
+"h": 0.5,
+"text": "01"
+},
+{
+"kind": "text",
+"x": 7.8,
+"y": 3.8,
+"w": 4.8,
+"h": 1.3,
+"text": "The discount holds / Autodesk 24.1x against 36.3x-37.0x: stock pay doe"
+},
+{
+"kind": "text",
+"x": 7.9,
+"y": 4.2,
+"w": 0.6,
+"h": 0.5,
+"text": "02"
+},
+{
+"kind": "text",
+"x": 7.8,
+"y": 5.2,
+"w": 4.8,
+"h": 1.3,
+"text": "Half the gap is the bull case / 30.2x on $2.21bn of FCF after stock pa"
+},
+{
+"kind": "text",
+"x": 7.9,
+"y": 5.7,
+"w": 0.6,
+"h": 0.5,
+"text": "03"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 6.7,
+"w": 12.1,
+"h": 0.3,
+"text": "FCF after stock pay = free cash flow - stock-based compensation, LTM. "
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 7.1,
+"w": 10.1,
+"h": 0.3,
+"text": "Source: stockanalysis.com market data, close of 4-Dec-2026; LTM financ"
+}
+]
+},
+{
+"deck": "synthesis-v4",
+"page": 5,
+"type": "chart",
+"title": "Peers recovered from September's AI scare; Autodesk did not, so its discount is its own",
+"words": 136,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 0.2,
+"w": 12.1,
+"h": 0.9,
+"text": "Peers recovered from September's AI scare; Autodesk did not, so its di"
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 1.1,
+"w": 12.1,
+"h": 0.3,
+"text": "Share price indexed to 100 at 1-Dec-2025, monthly closes"
+},
+{
+"kind": "chart",
+"x": 0.6,
+"y": 1.6,
+"w": 12.1,
+"h": 3.5,
+"text": "LINE_MARKERS"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 5.2,
+"w": 12.1,
+"h": 1.4,
+"text": "Even a Q3 beat did not close the gap; only an FY28 guide that holds gr"
+},
+{
+"kind": "text",
+"x": 4.7,
+"y": 5.3,
+"w": 7.9,
+"h": 1.2,
+"text": "Shared scare: PTC fell 15.7% and Bentley 10.1% in the same eight days "
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 7.1,
+"w": 10.1,
+"h": 0.3,
+"text": "Source: Autodesk Form 10-K filings (fiscal years end 31 January), SEC "
+},
+{
+"kind": "text",
+"x": 10.8,
+"y": 7.1,
+"w": 1.9,
+"h": 0.2,
+"text": "5"
+}
+]
+},
+{
+"deck": "synthesis-v4",
+"page": 6,
+"type": "table",
+"title": "Autodesk trades a quarter to a third below design peers on revenue and cash, and level with PTC on EBITDA",
+"words": 108,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 0.4,
+"w": 12.1,
+"h": 0.9,
+"text": "Autodesk trades a quarter to a third below design peers on revenue and"
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "table",
+"x": 0.6,
+"y": 1.5,
+"w": 12.1,
+"h": 3.3,
+"text": ""
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 5.1,
+"w": 12.1,
+"h": 1.4,
+"text": "The lower EBITDA margin explains Autodesk's EBITDA multiple; nothing i"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 6.6,
+"w": 12.1,
+"h": 0.4,
+"text": "EDA peers Cadence and Synopsys shown for reference; they trade on a di"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 7.1,
+"w": 10.1,
+"h": 0.3,
+"text": "Source: stockanalysis.com market data, close of 4-Dec-2026; LTM financ"
+},
+{
+"kind": "text",
+"x": 10.8,
+"y": 7.1,
+"w": 1.9,
+"h": 0.2,
+"text": "6"
+}
+]
+},
+{
+"deck": "synthesis-v4",
+"page": 7,
+"type": "chart",
+"title": "Peer multiples value Autodesk at $238-$380; the base case takes the EBITDA midpoint, $278",
+"words": 153,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 0.4,
+"w": 12.1,
+"h": 0.9,
+"text": "Peer multiples value Autodesk at $238-$380; the base case takes the EB"
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "chart",
+"x": 0.6,
+"y": 1.6,
+"w": 12.1,
+"h": 3.8,
+"text": "BAR_STACKED"
+},
+{
+"kind": "text",
+"x": 6.2,
+"y": 1.6,
+"w": 1.3,
+"h": 0.4,
+"text": "Current: $242"
+},
+{
+"kind": "text",
+"x": 7.6,
+"y": 1.6,
+"w": 1.8,
+"h": 0.4,
+"text": "Analyst mean: $308"
+},
+{
+"kind": "text",
+"x": 4.9,
+"y": 2.2,
+"w": 0.5,
+"h": 0.2,
+"text": "$186"
+},
+{
+"kind": "text",
+"x": 8.6,
+"y": 2.2,
+"w": 0.5,
+"h": 0.2,
+"text": "$309"
+},
+{
+"kind": "text",
+"x": 9.5,
+"y": 3.0,
+"w": 0.5,
+"h": 0.2,
+"text": "$372"
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 3.0,
+"w": 0.5,
+"h": 0.2,
+"text": "$380"
+},
+{
+"kind": "text",
+"x": 7.9,
+"y": 3.8,
+"w": 0.5,
+"h": 0.2,
+"text": "$314"
+},
+{
+"kind": "text",
+"x": 9.0,
+"y": 3.8,
+"w": 0.5,
+"h": 0.2,
+"text": "$325"
+},
+{
+"kind": "text",
+"x": 6.2,
+"y": 4.5,
+"w": 0.5,
+"h": 0.2,
+"text": "$238"
+},
+{
+"kind": "text",
+"x": 8.8,
+"y": 4.5,
+"w": 0.5,
+"h": 0.2,
+"text": "$317"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 5.6,
+"w": 12.1,
+"h": 1.1,
+"text": "The base case sits below the analyst mean; the cash method's $372+ is "
+}
+]
+},
+{
+"deck": "synthesis-v4",
+"page": 8,
+"type": "table",
+"title": "Weighted for the stress case, Autodesk is worth $260: upside rests on FY28 growth without the one-off",
+"words": 142,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 0.2,
+"w": 12.1,
+"h": 0.9,
+"text": "Weighted for the stress case, Autodesk is worth $260: upside rests on "
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 1.1,
+"w": 12.1,
+"h": 0.3,
+"text": "Scenarios, value per share"
+},
+{
+"kind": "table",
+"x": 0.6,
+"y": 1.5,
+"w": 12.1,
+"h": 3.4,
+"text": ""
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 5.2,
+"w": 12.1,
+"h": 1.4,
+"text": "Weighted value $260, +7%: half a position limits the stress case to ab"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 6.7,
+"w": 12.1,
+"h": 0.3,
+"text": "Weights are our judgment. Weighted value = sum of weight x value"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 7.1,
+"w": 10.1,
+"h": 0.3,
+"text": "Source: Autodesk Form 10-K filings (fiscal years end 31 January), SEC "
+},
+{
+"kind": "text",
+"x": 10.8,
+"y": 7.1,
+"w": 1.9,
+"h": 0.2,
+"text": "8"
+}
+]
+},
+{
+"deck": "synthesis-v4",
+"page": 9,
+"type": "text",
+"title": "Buy half a position now and the rest on an FY28 guide that holds growth without the one-off",
+"words": 154,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 0.4,
+"w": 12.1,
+"h": 0.9,
+"text": "Buy half a position now and the rest on an FY28 guide that holds growt"
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 1.7,
+"w": 4.1,
+"h": 0.3,
+"text": "1   This week"
+},
+{
+"kind": "text",
+"x": 4.7,
+"y": 1.7,
+"w": 4.1,
+"h": 0.3,
+"text": "2   Feb-2027 (expected)"
+},
+{
+"kind": "text",
+"x": 8.8,
+"y": 1.7,
+"w": 4.0,
+"h": 0.3,
+"text": "3   After Q4 FY27"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 2.3,
+"w": 4.0,
+"h": 0.4,
+"text": "Buy half a position at $242"
+},
+{
+"kind": "text",
+"x": 4.7,
+"y": 2.3,
+"w": 4.0,
+"h": 0.4,
+"text": "Test the case at Q4 FY27"
+},
+{
+"kind": "text",
+"x": 8.8,
+"y": 2.3,
+"w": 4.0,
+"h": 0.4,
+"text": "Complete, or exit"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 2.7,
+"w": 4.0,
+"h": 2.0,
+"text": "Base $278 is +15%; half size caps the stress case at about 12% of a fu"
+},
+{
+"kind": "text",
+"x": 4.7,
+"y": 2.7,
+"w": 4.0,
+"h": 2.0,
+"text": "FY28 guide: double-digit growth without the 1.5-point lift, FCF that a"
+},
+{
+"kind": "text",
+"x": 8.8,
+"y": 2.7,
+"w": 4.0,
+"h": 2.0,
+"text": "Buy the second half if the guide holds; exit on a second FCF guide cut"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 4.8,
+"w": 4.0,
+"h": 0.5,
+"text": "PM"
+},
+{
+"kind": "text",
+"x": 4.7,
+"y": 4.8,
+"w": 4.0,
+"h": 0.5,
+"text": "Analyst"
+},
+{
+"kind": "text",
+"x": 8.8,
+"y": 4.8,
+"w": 4.0,
+"h": 0.5,
+"text": "Investment committee"
+}
+]
+},
+{
+"deck": "autodesk-profile",
+"page": 1,
+"type": "text",
+"title": "Autodesk: company profile and valuation perspectives",
+"words": 33,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 2.0,
+"w": 7.0,
+"h": 2.2,
+"text": "Autodesk: company profile and valuation perspectives"
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "text",
+"x": 9.0,
+"y": 1.6,
+"w": 3.8,
+"h": 0.7,
+"text": "$8.10bn"
+},
+{
+"kind": "text",
+"x": 9.0,
+"y": 2.4,
+"w": 3.8,
+"h": 0.6,
+"text": "LTM revenue"
+},
+{
+"kind": "text",
+"x": 9.0,
+"y": 3.2,
+"w": 3.8,
+"h": 0.7,
+"text": "$53.1bn"
+},
+{
+"kind": "text",
+"x": 9.0,
+"y": 3.9,
+"w": 3.8,
+"h": 0.6,
+"text": "Enterprise value"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 4.4,
+"w": 7.7,
+"h": 1.0,
+"text": "Discussion materials, December 2026. Illustrative analysis from public"
+},
+{
+"kind": "text",
+"x": 9.0,
+"y": 4.8,
+"w": 3.8,
+"h": 0.7,
+"text": "22.3x"
+},
+{
+"kind": "text",
+"x": 9.0,
+"y": 5.5,
+"w": 3.8,
+"h": 0.6,
+"text": "EV / LTM EBITDA"
+}
+]
+},
+{
+"deck": "autodesk-profile",
+"page": 2,
+"type": "text",
+"title": "Autodesk compounds revenue at 13% a year yet trades at the low end of its peers",
+"words": 141,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 0.4,
+"w": 12.1,
+"h": 0.9,
+"text": "Autodesk compounds revenue at 13% a year yet trades at the low end of "
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 1.7,
+"w": 0.5,
+"h": 0.5,
+"text": "01"
+},
+{
+"kind": "text",
+"x": 1.1,
+"y": 1.7,
+"w": 4.5,
+"h": 0.9,
+"text": "Scale and growth"
+},
+{
+"kind": "text",
+"x": 5.7,
+"y": 1.7,
+"w": 4.5,
+"h": 0.9,
+"text": "Revenue rose from $4,386m in FY22 to $7,206m in FY26, a 13.2% CAGR; LT"
+},
+{
+"kind": "text",
+"x": 10.4,
+"y": 2.0,
+"w": 2.2,
+"h": 0.6,
+"text": "$53.1bn"
+},
+{
+"kind": "text",
+"x": 10.4,
+"y": 2.6,
+"w": 2.2,
+"h": 0.3,
+"text": "Enterprise value"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 3.0,
+"w": 0.5,
+"h": 0.5,
+"text": "02"
+},
+{
+"kind": "text",
+"x": 1.1,
+"y": 3.0,
+"w": 4.5,
+"h": 0.9,
+"text": "Margins and cash"
+},
+{
+"kind": "text",
+"x": 5.7,
+"y": 3.0,
+"w": 4.5,
+"h": 0.9,
+"text": "GAAP operating income $1,578m in FY26 (21.9% margin); FY26 operating c"
+},
+{
+"kind": "text",
+"x": 10.4,
+"y": 3.6,
+"w": 2.2,
+"h": 0.6,
+"text": "$2.91bn"
+},
+{
+"kind": "text",
+"x": 10.4,
+"y": 4.2,
+"w": 2.2,
+"h": 0.5,
+"text": "LTM free cash flow, 36.0% margin"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 4.3,
+"w": 0.5,
+"h": 0.5,
+"text": "03"
+},
+{
+"kind": "text",
+"x": 1.1,
+"y": 4.4,
+"w": 4.5,
+"h": 0.9,
+"text": "Low end of the peer range"
+}
+]
+},
+{
+"deck": "autodesk-profile",
+"page": 3,
+"type": "chart",
+"title": "Autodesk is an $8.1bn-revenue design \u000bsoftware leader with 92.5% gross margins",
+"words": 111,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 0.4,
+"w": 12.1,
+"h": 0.9,
+"text": "Autodesk is an $8.1bn-revenue design \u000bsoftware leader with 92.5% gross"
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 1.6,
+"w": 6.0,
+"h": 0.3,
+"text": "Business overview1"
+},
+{
+"kind": "text",
+"x": 6.7,
+"y": 1.6,
+"w": 6.0,
+"h": 0.3,
+"text": "Revenue, $m1"
+},
+{
+"kind": "text",
+"x": 0.7,
+"y": 2.0,
+"w": 5.7,
+"h": 1.1,
+"text": "Founded 1982; HQ San Francisco; ~14,300 employees; Nasdaq: ADSK / 3D d"
+},
+{
+"kind": "chart",
+"x": 6.9,
+"y": 2.0,
+"w": 5.7,
+"h": 2.0,
+"text": "COLUMN_CLUSTERED"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 3.5,
+"w": 6.0,
+"h": 0.3,
+"text": "Key figures (LTM)2"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 3.9,
+"w": 2.9,
+"h": 1.2,
+"text": "$8.10bn / Revenue / +17.6% YoY"
+},
+{
+"kind": "text",
+"x": 3.7,
+"y": 3.9,
+"w": 2.9,
+"h": 1.2,
+"text": "$2.38bn / EBITDA / 29.4% margin"
+},
+{
+"kind": "text",
+"x": 6.7,
+"y": 4.4,
+"w": 6.0,
+"h": 0.3,
+"text": "Market snapshot (4-Dec-2026)2"
+},
+{
+"kind": "table",
+"x": 6.9,
+"y": 4.8,
+"w": 5.7,
+"h": 1.7,
+"text": ""
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 5.4,
+"w": 2.9,
+"h": 1.2,
+"text": "$2.91bn / Free cash flow / 36.0% margin"
+},
+{
+"kind": "text",
+"x": 3.7,
+"y": 5.4,
+"w": 2.9,
+"h": 1.2,
+"text": "92.5% / Gross margin"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 7.1,
+"w": 10.1,
+"h": 0.3,
+"text": "Sources: (1) Autodesk Form 10-K filings (fiscal years end 31 January),"
+}
+]
+},
+{
+"deck": "autodesk-profile",
+"page": 4,
+"type": "chart",
+"title": "Revenue grew 13.2% a year from FY22 to FY26 while operating income more than doubled",
+"words": 43,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 0.4,
+"w": 12.1,
+"h": 0.9,
+"text": "Revenue grew 13.2% a year from FY22 to FY26 while operating income mor"
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 1.6,
+"w": 6.0,
+"h": 0.3,
+"text": "GAAP operating income, $m"
+},
+{
+"kind": "text",
+"x": 6.7,
+"y": 1.6,
+"w": 6.0,
+"h": 0.3,
+"text": "Income and cash flow, $m"
+},
+{
+"kind": "chart",
+"x": 0.7,
+"y": 2.0,
+"w": 5.7,
+"h": 4.5,
+"text": "COLUMN_CLUSTERED"
+},
+{
+"kind": "table",
+"x": 6.9,
+"y": 2.0,
+"w": 5.7,
+"h": 3.4,
+"text": ""
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 7.1,
+"w": 10.1,
+"h": 0.3,
+"text": "Source: Autodesk Form 10-K filings (fiscal years end 31 January), SEC "
+},
+{
+"kind": "text",
+"x": 10.8,
+"y": 7.1,
+"w": 1.9,
+"h": 0.2,
+"text": "4"
+}
+]
+},
+{
+"deck": "autodesk-profile",
+"page": 5,
+"type": "chart",
+"title": "Autodesk shares fell 18% in twelve months \u000bwhile design peers and the market rose",
+"words": 48,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 0.2,
+"w": 12.1,
+"h": 0.9,
+"text": "Autodesk shares fell 18% in twelve months \u000bwhile design peers and the "
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 1.1,
+"w": 12.1,
+"h": 0.3,
+"text": "Share price indexed to 100 at 1-Dec-2025, monthly closes"
+},
+{
+"kind": "chart",
+"x": 0.6,
+"y": 1.6,
+"w": 12.1,
+"h": 4.3,
+"text": "LINE_MARKERS"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 6.0,
+"w": 12.1,
+"h": 0.6,
+"text": "Autodesk ends at 81.7, 30.8 points behind its design peers"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 7.1,
+"w": 10.1,
+"h": 0.3,
+"text": "Source: stockanalysis.com market data, close of 4-Dec-2026; LTM financ"
+},
+{
+"kind": "text",
+"x": 10.8,
+"y": 7.1,
+"w": 1.9,
+"h": 0.2,
+"text": "5"
+}
+]
+},
+{
+"deck": "autodesk-profile",
+"page": 6,
+"type": "table",
+"title": "Autodesk trades at 22.3x LTM EBITDA, in line with PTC and below the peer median of 32.8x",
+"words": 94,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 0.4,
+"w": 12.1,
+"h": 0.9,
+"text": "Autodesk trades at 22.3x LTM EBITDA, in line with PTC and below the pe"
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "table",
+"x": 0.6,
+"y": 1.5,
+"w": 12.1,
+"h": 3.7,
+"text": ""
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 5.5,
+"w": 12.1,
+"h": 1.1,
+"text": "Autodesk's 29.4% EBITDA margin sits below the 33.2% peer median, which"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 6.7,
+"w": 12.1,
+"h": 0.3,
+"text": "Peer statistics exclude Autodesk. EV = market capitalisation + total d"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 7.1,
+"w": 10.1,
+"h": 0.3,
+"text": "Source: stockanalysis.com market data, close of 4-Dec-2026; LTM financ"
+},
+{
+"kind": "text",
+"x": 10.8,
+"y": 7.1,
+"w": 1.9,
+"h": 0.2,
+"text": "6"
+}
+]
+},
+{
+"deck": "autodesk-profile",
+"page": 7,
+"type": "chart",
+"title": "On EV / EBITDA Autodesk sits with \u000bPTC at the bottom of the peer range",
+"words": 56,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 0.2,
+"w": 12.1,
+"h": 0.9,
+"text": "On EV / EBITDA Autodesk sits with \u000bPTC at the bottom of the peer range"
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 1.1,
+"w": 12.1,
+"h": 0.3,
+"text": "EV / LTM EBITDA, x"
+},
+{
+"kind": "chart",
+"x": 0.6,
+"y": 1.6,
+"w": 7.0,
+"h": 5.1,
+"text": "COLUMN_CLUSTERED"
+},
+{
+"kind": "text",
+"x": 7.8,
+"y": 1.6,
+"w": 5.0,
+"h": 2.3,
+"text": "Peer median 32.8x; design peers PTC and Bentley at 22.0x-28.9x"
+},
+{
+"kind": "text",
+"x": 7.9,
+"y": 2.5,
+"w": 0.6,
+"h": 0.5,
+"text": "01"
+},
+{
+"kind": "text",
+"x": 7.8,
+"y": 4.3,
+"w": 5.0,
+"h": 2.3,
+"text": "EDA peers command a premium on higher expected growth"
+},
+{
+"kind": "text",
+"x": 7.9,
+"y": 5.2,
+"w": 0.6,
+"h": 0.5,
+"text": "02"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 7.1,
+"w": 10.1,
+"h": 0.3,
+"text": "Source: stockanalysis.com market data, close of 4-Dec-2026; LTM financ"
+},
+{
+"kind": "text",
+"x": 10.8,
+"y": 7.1,
+"w": 1.9,
+"h": 0.2,
+"text": "7"
+}
+]
+},
+{
+"deck": "autodesk-profile",
+"page": 8,
+"type": "chart",
+"title": "Design peer multiples imply $238-$396 \u000bper share against a $241.85 price",
+"words": 80,
+"shapes": [
+{
+"kind": "text",
+"x": 0.6,
+"y": 0.4,
+"w": 12.1,
+"h": 0.9,
+"text": "Design peer multiples imply $238-$396 \u000bper share against a $241.85 pri"
+},
+{
+"kind": "text",
+"x": 10.3,
+"y": 0.0,
+"w": 2.4,
+"h": 0.2,
+"text": "Strictly Private & Confidential"
+},
+{
+"kind": "chart",
+"x": 0.6,
+"y": 1.6,
+"w": 12.1,
+"h": 4.2,
+"text": "BAR_STACKED"
+},
+{
+"kind": "text",
+"x": 6.0,
+"y": 1.6,
+"w": 1.3,
+"h": 0.4,
+"text": "Current: $242"
+},
+{
+"kind": "text",
+"x": 7.5,
+"y": 1.6,
+"w": 1.8,
+"h": 0.4,
+"text": "Analyst mean: $308"
+},
+{
+"kind": "text",
+"x": 4.7,
+"y": 2.3,
+"w": 0.5,
+"h": 0.2,
+"text": "$186"
+},
+{
+"kind": "text",
+"x": 8.4,
+"y": 2.3,
+"w": 0.5,
+"h": 0.2,
+"text": "$309"
+},
+{
+"kind": "text",
+"x": 9.0,
+"y": 3.1,
+"w": 0.5,
+"h": 0.2,
+"text": "$354"
+},
+{
+"kind": "text",
+"x": 10.7,
+"y": 3.1,
+"w": 0.5,
+"h": 0.2,
+"text": "$396"
+},
+{
+"kind": "text",
+"x": 7.8,
+"y": 4.0,
+"w": 0.5,
+"h": 0.2,
+"text": "$314"
+},
+{
+"kind": "text",
+"x": 8.9,
+"y": 4.0,
+"w": 0.5,
+"h": 0.2,
+"text": "$325"
+},
+{
+"kind": "text",
+"x": 6.1,
+"y": 4.8,
+"w": 0.5,
+"h": 0.2,
+"text": "$238"
+},
+{
+"kind": "text",
+"x": 8.6,
+"y": 4.8,
+"w": 0.5,
+"h": 0.2,
+"text": "$317"
+},
+{
+"kind": "text",
+"x": 0.6,
+"y": 6.6,
+"w": 12.1,
+"h": 0.4,
+"text": "Peer set: PTC and Bentley Systems, low to high multiple. Implied value"
+}
+]
+}
+]

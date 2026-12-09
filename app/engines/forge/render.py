@@ -4097,10 +4097,11 @@ def a_closing(ctx, s, sl, n):
             a += [dict(b_, space_before=b_.get("space_before", 3), size=b_["size"] - (0 if b_.get("bullet") else 1))
                   for b_ in d]                                # under its action
             d = []
-        # a step the sources give no owner for says so, never a cell left blank or a name made up (Daniel, round 2)
-        wh = [{"text": " · ".join(v for v in (st.get("owner"), st.get("timing")) if v) or
-               ("Owner to confirm" if who_ else "To confirm"), "size": size,
-               "numbers": False, "color": TC.TEXT_2}] if has_when else []
+        # a step the sources give no owner or timing for leaves the cell blank: never a name made up, and never a
+        # placeholder like "Owner to confirm" printed in front of a client
+        who_when = " · ".join(v for v in (st.get("owner"), st.get("timing")) if v)
+        who_when = "" if who_when.strip().lower() in ("owner to confirm", "to confirm", "tbc", "tbd") else who_when
+        wh = [{"text": who_when, "size": size, "numbers": False, "color": TC.TEXT_2}] if has_when and who_when else []
         return a, d, wh
     size = T["body"] + (2 if len(steps) <= 3 else 0)          # few steps: larger type before larger gaps
     keep_ms = 3
@@ -5677,6 +5678,29 @@ def firm_mode() -> str:
     return "strict" if v == "strict" else "native"
 
 
+_DOUBLE_CUR = ((re.compile(r"\b(USD|US\$|AUD|CAD|NZD|HKD|SGD)\s?\$\s?(?=[\d(])"), r"\1 "),
+               (re.compile(r"\$\s?USD\b\s?"), "USD "),
+               (re.compile(r"\b(EUR)\s?€\s?(?=[\d(])"), r"\1 "), (re.compile(r"€\s?EUR\b\s?"), "EUR "),
+               (re.compile(r"\b(GBP)\s?£\s?(?=[\d(])"), r"\1 "), (re.compile(r"£\s?GBP\b\s?"), "GBP "))
+
+
+def normalise_currency(obj):
+    """One currency mark per amount in slide text: 'USD $237.82' and '$ USD 237.82' read 'USD 237.82'. Edits the slides
+    in place (the renderer writes back into them) and returns the same object."""
+    if isinstance(obj, str):
+        for rx, rep in _DOUBLE_CUR:
+            obj = rx.sub(rep, obj)
+        return obj
+    if isinstance(obj, list):
+        for i, x in enumerate(obj):
+            obj[i] = normalise_currency(x)
+    elif isinstance(obj, dict):
+        for k in list(obj):
+            if k not in ("archetype", "kind", "layout", "look", "node"):
+                obj[k] = normalise_currency(obj[k])
+    return obj
+
+
 @_one_deck_at_a_time
 def render(slides: list[dict], out_path: str, template: str | None = None, fix_labels: bool = True,
            carry: bool = True, theme=None, density: str | None = None, brand: dict | None = None,
@@ -5707,6 +5731,7 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
             os.environ.get("MH_ALLOW_PICTURES") == "1"
     except Exception:                                      # noqa: BLE001 - unreadable rules: the strict default
         PICTURES["allow"] = False
+    slides = normalise_currency(slides)
     _set_icons(icon_set or (theme.get("icon_set") if isinstance(theme, dict) else None))
     BRAND.update({**BRAND_OFF, **{k: v for k, v in (brand or {}).items() if k in BRAND}})
     if template:                                           # the firm's master prints its own tag and logo
@@ -6150,6 +6175,13 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
             bad = None
         except Exception as e:                             # noqa: BLE001 - a wrong-typed field costs this slide only
             s, bad = dict(raw, tags=[]), f"{type(e).__name__}: {e}"
+        try:                                               # a growth percent must agree with the plotted series
+            from .claims import reconcile_growth_claims
+            _new = reconcile_growth_claims(s)
+            if _new is not s:                              # edit the slide in place: later steps write back into it
+                s.update(_new)
+        except Exception as _cx:                           # noqa: BLE001
+            swallowed(_cx, "forge.render.claims")
         spec = s.pop("_design", None)                      # a design-first layout spec (design.py), if any
         n += 1
         ctx.carry = None

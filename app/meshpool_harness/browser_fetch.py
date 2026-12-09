@@ -53,7 +53,7 @@ def render(url: str, timeout: float = 25.0) -> tuple[str, str, int] | None:
         from meshpool_harness import browser_use as BU
     except Exception:                                      # noqa: BLE001 - Playwright is optional
         return None
-    if not _ONE.acquire(timeout=timeout):
+    if not _ONE.acquire(timeout=max(timeout * 6, 150)):   # parallel readers queue for the one browser; a short wait lost the pages
         return None
     try:
         with sync_playwright() as pw:

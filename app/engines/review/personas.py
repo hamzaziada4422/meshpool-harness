@@ -163,11 +163,12 @@ PERSONAS: dict[str, dict] = {
                      ("rigour", "Analysis rigour (valuation on deal pages; method and evidence elsewhere)", 0.20),
                      ("honesty", "Honest charts and stated risks", 0.10),
                      ("polish", "Banker-grade presentation", 0.15)],
-            "workbook": [("integrity", "Integrity: checks, ties, no errors or plugs", 0.30),
-                         ("assumptions", "Assumptions sourced, driver-based, ranged", 0.25),
-                         ("valuation", "Valuation mechanics correct", 0.25),
-                         ("structure", "Structure and formatting conventions", 0.10),
-                         ("outputs", "Outputs, sensitivities, scenarios work", 0.10)],
+            "workbook": [("correctness", "Correctness: arithmetic, ties, no errors, plugs or typed numbers", 0.25),
+                         ("consistency", "Consistency: one rate, one value across every tab; checks that really test", 0.15),
+                         ("content", "Content: drivers, sourced assumptions, every method a client expects", 0.20),
+                         ("defensibility", "Defensibility: every figure sourced; the gap to the market explained in numbers", 0.20),
+                         ("storytelling", "Storytelling: conclusion up front, why the value differs, what to believe", 0.10),
+                         ("look_feel", "Look and feel: banker formatting, layout, readable tabs", 0.10)],
         },
     },
 }
@@ -225,6 +226,9 @@ Stanley), a published McKinsey or BCG report exhibit. Work at that standard scor
 against that standard, not against an ideal no published deck meets. The other house's conventions are not faults:
 banking back-up pages carry label titles and dense tables of figures; consulting pages carry action titles and one
 message per page. Judge each page by what its kind of page needs, and the whole by whether it answers the question.
+McKinsey-style pages are READ, not presented: dense, with a lot of text, data and charts, and a full-sentence action
+title stating the conclusion. Never fail a page for being dense; fail it when something on it does not serve its
+title, when its title is a topic label, or when the dashes under the title do not prove it.
 Dimensions:
 {chr(10).join(f'- {k}: {lab} (weight {w:.2f})' for k, lab, w in dims)}
 

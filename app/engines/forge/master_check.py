@@ -444,9 +444,8 @@ def _render_check(deck_path, prs, cat, findings):
     from .common import find_soffice, soffice_convert
     if not find_soffice():
         return
-    try:
-        import pypdfium2 as pdfium
-    except ImportError:
+    import importlib.util
+    if importlib.util.find_spec("pypdfium2") is None:
         return
     with tempfile.TemporaryDirectory() as td:
         try:                                   # the shared LibreOffice launcher: clean environment, own profile, kept session
@@ -457,7 +456,7 @@ def _render_check(deck_path, prs, cat, findings):
             return
         from meshpool_harness import pdfium_lock as PL
         with PL.LOCK:                          # PDFium is not thread-safe: the app-wide lock
-            doc = pdfium.PdfDocument(str(pdf))
+            doc = PL.checkout(pdf)
             try:
                 pages = []
                 for i in range(len(doc)):
@@ -467,7 +466,7 @@ def _render_check(deck_path, prs, cat, findings):
                     finally:
                         pg.close()
             finally:
-                doc.close()
+                PL.checkin(doc)
         ref = {}
         for n, (sl, pg) in enumerate(zip(prs.slides, pages), 1):
             lay = next((x for x in cat.layouts if x.layout._element is sl.slide_layout._element), None)

@@ -1,0 +1,69 @@
+{
+ "key": "h",
+ "prompt": "Make a short explainer deck on the water cycle for a general audience.",
+ "code": "~/mh-deckbench-ab/water11/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 5 slides, checked after rendering. Checks that did not fully pass: none (3535 items; the details are in qa.json next to the deck). Every figure on the slides is from the request or the web sources cited on the slides.",
+ "artifacts": [
+  "~/mh-deckbench-ab/water11/out/2026-12-08-water11/h/work/deck.pptx"
+ ],
+ "seconds": 420,
+ "spend_usd": 1.2826,
+ "calls": 17,
+ "tokens": {
+  "in": 185435,
+  "cached": 42079,
+  "cache_write": 142403,
+  "out": 48875,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 1.2826,
+ "unpriced_calls": 0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "calls": 17,
+   "cost": 1.2826,
+   "in": 185435,
+   "out": 48875
+  }
+ },
+ "totals_raw": {
+  "in": 185435,
+  "cached": 42079,
+  "cache_write": 142403,
+  "out": 48875,
+  "reasoning": 0,
+  "calls": 17,
+  "cost": 1.28261895,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.43174755000000004,
+  "list_calls": 17,
+  "est_calls": 0,
+  "est_cost": 0.0,
+  "unpublished_cache_calls": 0,
+  "peak_calls": 0,
+  "budget_cost": 1.28261895
+ },
+ "deck_path": "~/mh-deckbench-ab/water11/out/2026-12-08-water11/h/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "research": {
+  "companies": [],
+  "questions": 6,
+  "found": 6,
+  "facts": 18,
+  "failures": [
+   "{'what': 'https://www.ipcc.ch/assessment-report/ar6/', 'why': 'HTTP 403 from https://www.ipcc.ch/assessment-report/ar6/ (the site blocks automated reading; try another source)'}",
+   "{'what': 'https://earth.google.com/web', 'why': 'too little text'}",
+   "{'what': 'https://earth.google.com/web/c/CgWyAQIIAQ', 'why': 'too little text'}"
+  ]
+ }
+}

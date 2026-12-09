@@ -123,21 +123,45 @@ def _usage_dir(home: Path | None = None) -> Path:
 # ---------------------------------------------------------------- errors
 
 
+def fmt_usd(x: Any) -> str:
+    """One money format for every screen and message, in USD with a $ sign: two decimals from one cent up, and under
+    one cent enough digits that the amount can be read back (``$0.001``, ``$0.0021``), never ``$0.00`` for a real
+    amount."""
+    v = _num(abs(x)) if isinstance(x, (int, float)) and not isinstance(x, bool) else None
+    if v is None:
+        return "$0.00"
+    sign = "-" if isinstance(x, (int, float)) and x < 0 and v > 0 else ""
+    if v == 0:
+        return "$0.00"
+    if v >= 0.01:
+        return f"{sign}${v:,.2f}"
+    dec = min(8, max(4, 1 - math.floor(math.log10(v))))
+    t = f"{v:.{dec}f}".rstrip("0")
+    if len(t.split(".")[1]) < 2:
+        t += "0" * (2 - len(t.split(".")[1]))
+    return f"{sign}${t}"
+
+
 class BudgetExceeded(Exception):
     """The task reached its spending limit. Not a RuntimeError, so retry loops never swallow it."""
 
-    def __init__(self, task: str, budget: float, spent: float):
+    def __init__(self, task: str, budget: float, spent: float, est: float = 0.0):
         self.task = task
         self.budget = float(budget)
         self.spent = float(spent)
-        super().__init__(task, budget, spent)
+        self.est = float(est or 0.0)
+        super().__init__(task, budget, spent, est)
 
     def __str__(self) -> str:
-        return (f"Spending limit reached: this task has used ${self.spent:.2f} of its ${self.budget:.2f} limit "
-                f"(Settings, Spending limit per task).")
+        if self.est > 0 and self.spent < self.budget:
+            return (f"Spending limit reached. Stopped at your {fmt_usd(self.budget)} limit: this task has used "
+                    f"{fmt_usd(self.spent)} and the next call could cost up to {fmt_usd(self.est)} more, which would "
+                    f"pass it (Settings, Plan and billing, Spending limit per task).")
+        return (f"Spending limit reached. Stopped at your {fmt_usd(self.budget)} limit: this task has used "
+                f"{fmt_usd(self.spent)} (Settings, Plan and billing, Spending limit per task).")
 
     def __reduce__(self):
-        return (BudgetExceeded, (self.task, self.budget, self.spent))
+        return (BudgetExceeded, (self.task, self.budget, self.spent, self.est))
 
 
 # ---------------------------------------------------------------- tokens
@@ -223,8 +247,13 @@ def normalize(raw: dict | None) -> dict:
         in_ = _n(raw.get("input")) + cached + cw
     else:
         return z
-    return {"in": in_, "cached": min(cached, in_), "cache_write": min(cw, max(0, in_ - min(cached, in_))),
-            "out": out, "reasoning": min(reasoning, out), "reported": True}
+    res = {"in": in_, "cached": min(cached, in_), "cache_write": min(cw, max(0, in_ - min(cached, in_))),
+           "out": out, "reasoning": min(reasoning, out), "reported": True}
+    cc = raw.get("cache_creation")                       # Anthropic: how many of the writes were one-hour writes
+    w1 = _n(cc.get("ephemeral_1h_input_tokens")) if isinstance(cc, dict) else 0
+    if w1:
+        res["cache_write_1h"] = min(w1, res["cache_write"])
+    return res
 
 
 def estimate(request_chars: int, reply_chars: int) -> dict:
@@ -249,11 +278,23 @@ def _bare(model: str) -> str:
     return m
 
 
+_HYPHEN_VER = re.compile(r"(?<=\d)-(?=\d)")
+_DOT_VER = re.compile(r"(?<=\d)\.(?=\d)")
+
+
 def _candidates(model: str) -> list[str]:
+    """The ids a model may be priced under: the id itself, then its last path part, then each of those with a version
+    spelled the other way (``claude-haiku-4-5`` and ``claude-haiku-4.5`` are one model). The exact spelling always
+    comes first, so a table that lists both spellings keeps each one's own row."""
     m = _bare(model).lower()
-    out = [m]
+    base = [m]
     if "/" in m:
-        out.append(m.rsplit("/", 1)[1])
+        base.append(m.rsplit("/", 1)[1])
+    out = list(base)
+    for b in base:
+        for v in (_HYPHEN_VER.sub(".", b), _DOT_VER.sub("-", b)):
+            if v not in out:
+                out.append(v)
     return [x for x in out if x]
 
 
@@ -290,31 +331,79 @@ def _host_table(host: str) -> dict:
 def list_price(model: str) -> dict | None:
     """The lab's own list price of a model (USD per 1M tokens), from the table's ``models``; None when the table has
     none. meshpool's own routers are in the table at their rate card price, marked ``"list": false``: they have no
-    lab list price, so they are never compared with one (U6)."""
+    lab list price, so they are never compared with one (U6). A row with a ``peak`` price is DeepSeek-style: the
+    numbers are the off-peak list (see ``peak_note``)."""
     v = _match(_table(), model)
     if not v or v.get("list") is False:
         return None
-    return _mk("list", v.get("in"), v.get("out"), v.get("cached"), v.get("cache_write"))
+    return _mk("list", v.get("in"), v.get("out"), v.get("cached"), v.get("cache_write"), v)
+
+
+def _cache_published(p: dict) -> bool:
+    """True when the price states what a cache read and a cache write cost."""
+    return p.get("cached") is not None and p.get("cache_write") is not None
 
 
 def saved_vs_list(model: str, norm: dict, base: str = "") -> float | None:
-    """U6: what the call would have cost more at the lab's list price than at the price it was billed, in USD. Only
-    fresh input and output tokens count (the rate card has no cache prices, so no saving is claimed on them). None
-    when either price is unknown. Negative when the gateway's price is above the list price."""
+    """U6: what the call would have cost at the lab's list price minus what it was billed, in USD: the same token
+    buckets on both sides. Negative when the price it was billed at is above the list price (not clamped). None when
+    either price is unknown, and None instead of a positive number when cache tokens were part of the call and either
+    side has no published cache price (the comparison would rest on a guess)."""
     lp, p = list_price(model), price_for(model, base)
     if lp is None or p["in"] is None or p["out"] is None:
         return None
-    fresh = max(0, _n(norm.get("in")) - _n(norm.get("cached")) - _n(norm.get("cache_write")))
-    return (fresh * (lp["in"] - p["in"]) + _n(norm.get("out")) * (lp["out"] - p["out"])) / 1e6
+    saved = _formula(lp, norm) - _formula(p, norm)
+    if (_n(norm.get("cached")) or _n(norm.get("cache_write"))) and not (_cache_published(lp) and _cache_published(p)):
+        return saved if saved <= 0 else None
+    return saved
 
 
-def _mk(src: str, pin: Any, pout: Any, pc: Any = None, pw: Any = None) -> dict | None:
+_PEAK_UTC = ((1, 4), (6, 10))        # DeepSeek peak hours, UTC, Monday to Friday (Chinese public holidays are off-peak)
+
+
+def peak_hour(ts: float | None) -> bool:
+    """True when ``ts`` falls in DeepSeek's peak hours (list price doubles). Public holidays are not known here."""
+    if ts is None:
+        return False
+    t = time.gmtime(ts)
+    return t.tm_wday < 5 and any(a <= t.tm_hour < b for a, b in _PEAK_UTC)
+
+
+def peak_note(model: str, base: str = "") -> str:
+    """For a model whose list price has a peak rate and a call not billed by a gateway row: the sentence that says the
+    figure is the off-peak list and peak is higher; else ''."""
+    v = _match(_table(), model)
+    if not isinstance(v, dict) or not isinstance(v.get("peak"), dict):
+        return ""
+    p = price_for(model, base)
+    if p.get("source") != "table":
+        return ""
+    if base:
+        from urllib.parse import urlparse
+        host = urlparse(base).hostname or ""
+        if host and _match(_host_table(host), model):     # a gateway's own row is its card price, not a DeepSeek list
+            return ""
+    pk = v["peak"]
+    return (f"Off-peak list price; in peak hours (01:00 to 04:00 and 06:00 to 10:00 UTC, Monday to Friday) it is "
+            f"${pk.get('in')} in and ${pk.get('out')} out per 1M tokens. This figure does not check the hour.")
+
+
+def _mk(src: str, pin: Any, pout: Any, pc: Any = None, pw: Any = None, row: dict | None = None) -> dict | None:
+    """A price, USD per 1M tokens. A cache price the source does not publish stays None (it is counted at the input
+    rate, see ``_formula``, never guessed from the input price). A price of zero for both input and output is no
+    price: it would let a task spend without limit."""
     i, o = _num(pin), _num(pout)
-    if i is None or o is None:
+    if i is None or o is None or (i <= 0 and o <= 0):
         return None
-    c, w = _num(pc), _num(pw)
-    return {"in": i, "cached": i / 10 if c is None else c, "cache_write": i * 1.25 if w is None else w,
-            "out": o, "source": src}
+    out = {"in": i, "cached": _num(pc), "cache_write": _num(pw), "out": o, "source": src}
+    if isinstance(row, dict):
+        w1 = _num(row.get("cache_write_1h"))
+        if w1 is not None:
+            out["cache_write_1h"] = w1
+        for k in ("long", "peak"):
+            if isinstance(row.get(k), dict):
+                out[k] = row[k]
+    return out
 
 
 def _match(mapping: dict, model: str) -> Any:
@@ -327,6 +416,19 @@ def _match(mapping: dict, model: str) -> Any:
         if any(ch in pat for ch in "*?[") and len(pat) > blen and any(fnmatch.fnmatchcase(c, pat) for c in cands):
             best, blen = v, len(pat)
     return best
+
+
+DEFAULT_BUDGET_USD = 5.0
+
+
+def default_budget() -> float:
+    """The spending limit per task in USD (MH_BUDGET_USD). Unset, blank, not a number or negative: the default
+    ($5). An explicit 0 means no limit, and only a person who typed it gets that."""
+    raw = _setting("MH_BUDGET_USD")
+    if not raw:
+        return DEFAULT_BUDGET_USD
+    v = _num(raw)                       # None for text, negatives, nan and inf
+    return DEFAULT_BUDGET_USD if v is None else v
 
 
 _PRICES_PARSED: dict[str, dict] = {}
@@ -353,10 +455,13 @@ def _override_map() -> dict:
 def _override(model: str) -> dict | None:
     v = _match(_override_map(), model)
     if v is not None:
-        return _mk("setting", v.get("in"), v.get("out"), v.get("cached"), v.get("cache_write"))
+        return _mk("setting", v.get("in"), v.get("out"), v.get("cached"), v.get("cache_write"), v)
     pin, pout = _setting("MH_PRICE_IN"), _setting("MH_PRICE_OUT")
     if _num(pin) is not None and _num(pout) is not None:
-        return _mk("setting", pin, pout, _setting("MH_PRICE_CACHED") or None)
+        g = _mk("setting", pin, pout, _setting("MH_PRICE_CACHED") or None)
+        if g is not None:
+            g["global"] = True            # one price typed for every model: fine to show, never trusted for the cap
+        return g
     return None
 
 
@@ -492,7 +597,7 @@ def _endpoint_price(model: str, base: str) -> dict | None:
     if ent is None:
         return None
     v = _match(ent["prices"], model)
-    return _mk("endpoint", v.get("in"), v.get("out"), v.get("cached"), v.get("cache_write")) if v else None
+    return _mk("endpoint", v.get("in"), v.get("out"), v.get("cached"), v.get("cache_write"), v) if v else None
 
 
 def price_for(model: str, base: str = "") -> dict:
@@ -505,19 +610,48 @@ def price_for(model: str, base: str = "") -> dict:
             host = urlparse(base).hostname or ""
         v = _match(_host_table(host), model) if host else None     # a gateway's own prices come before list prices
         v = v or _match(_table(), model)
-        p = _mk("table", v.get("in"), v.get("out"), v.get("cached"), v.get("cache_write")) if v else None
+        p = _mk("table", v.get("in"), v.get("out"), v.get("cached"), v.get("cache_write"), v) if v else None
     return p or {"in": None, "cached": None, "cache_write": None, "out": None, "source": "unknown"}
 
 
+def _tier(p: dict, norm: dict) -> dict:
+    """The price that applies to this call: a model with a long-prompt tier (``long``: {over, in, out, ...}) is billed
+    at that tier for the whole call once the prompt passes ``over`` tokens."""
+    lg = p.get("long")
+    if isinstance(lg, dict) and _n(norm.get("in")) > (_num(lg.get("over")) or 0):
+        q = dict(p)
+        for k in ("in", "out"):
+            if _num(lg.get(k)) is not None:
+                q[k] = _num(lg.get(k))
+        for k in ("cached", "cache_write", "cache_write_1h"):
+            q[k] = _num(lg.get(k))          # a long-prompt cache rate the lab did not publish is None: counted at the
+        return q                            # long input rate and flagged, never at the cheaper short-prompt rate
+    return p
+
+
 def _formula(p: dict, norm: dict) -> float:
+    """USD for the token buckets. Cache tokens are billed at the published cache rate; a rate the price does not
+    publish is the input rate (never an invented discount or surcharge). Cache writes of one hour use
+    ``cache_write_1h`` when the price has it and the usage says how many of the writes were one-hour writes."""
+    p = _tier(p, norm)
     pin, pout = p["in"], p["out"]
-    pc = p.get("cached")
-    pw = p.get("cache_write")
-    pc = pin / 10 if pc is None else pc
-    pw = pin * 1.25 if pw is None else pw
+    pc = pin if p.get("cached") is None else p["cached"]
+    pw = pin if p.get("cache_write") is None else p["cache_write"]
+    pw1 = pw if p.get("cache_write_1h") is None else p["cache_write_1h"]
     i, c, w, o = _n(norm.get("in")), _n(norm.get("cached")), _n(norm.get("cache_write")), _n(norm.get("out"))
+    w1 = min(_n(norm.get("cache_write_1h")), w)
     fresh = max(0, i - c - w)
-    return (fresh * pin + c * pc + w * pw + o * pout) / 1e6
+    return (fresh * pin + c * pc + (w - w1) * pw + w1 * pw1 + o * pout) / 1e6
+
+
+def cache_basis(p: dict, norm: dict) -> str:
+    """"" when no cache token needed a price this price does not publish, else ``unpublished``: those tokens were
+    counted at the input rate."""
+    if p.get("in") is None:
+        return ""
+    if (_n(norm.get("cached")) and p.get("cached") is None) or (_n(norm.get("cache_write")) and p.get("cache_write") is None):
+        return "unpublished"
+    return ""
 
 
 def cost_of(model: str, norm: dict, base: str = "") -> tuple[float | None, str]:
@@ -538,21 +672,40 @@ def _top_prices() -> dict:
     ins, outs = [x for x in ins if x is not None], [x for x in outs if x is not None]
     pin = max(ins) if ins else _FALLBACK_TOP[0]
     pout = max(outs) if outs else _FALLBACK_TOP[1]
-    return {"in": pin, "cached": pin / 10, "cache_write": pin * 1.25, "out": pout, "source": "table"}
+    return {"in": pin, "cached": None, "cache_write": None, "out": pout, "source": "table"}
 
 
 def _budget_from(cost: float | None, norm: dict) -> float:
     bp = [x.strip() for x in _setting("MH_BUDGET_PRICES").split(",")]
-    if len(bp) == 3 and all(_num(x) is not None for x in bp):
+    if len(bp) == 3 and all(_num(x) is not None for x in bp) and (_num(bp[0]) or _num(bp[2])):
         pin = _num(bp[0])
-        return _formula({"in": pin, "cached": _num(bp[1]), "cache_write": pin * 1.25, "out": _num(bp[2])}, norm)
+        return _formula({"in": pin, "cached": _num(bp[1]), "cache_write": None, "out": _num(bp[2])}, norm)
     return cost if cost is not None else _formula(_top_prices(), norm)
 
 
-def budget_cost(model: str, norm: dict, base: str = "") -> float:
+def budget_cost(model: str, norm: dict, base: str = "", served: str = "", writes_unsplit: bool = False) -> float:
     """What a call counts against a budget: its cost, or at the most expensive table price when unknown
-    (MH_BUDGET_PRICES overrides both)."""
-    return _budget_from(cost_of(model, norm, base)[0], norm)
+    (MH_BUDGET_PRICES overrides both). The cap fails safe, never low: a price typed once for every model
+    (MH_PRICE_IN and MH_PRICE_OUT) is not trusted for a model that has its own list price, and a reply that names
+    another model than the one asked for is counted at the dearer of the two."""
+    p = price_for(model, base)
+    if writes_unsplit and p.get("cache_write_1h") is not None and _n(norm.get("cache_write")):
+        norm = dict(norm, cache_write_1h=_n(norm.get("cache_write")))     # the reply did not say how long the writes were held
+    cost = cost_of(model, norm, base)[0]
+    if p.get("global"):
+        lp = list_price(model)
+        if lp and lp.get("in") is not None and lp.get("out") is not None:
+            cost = max(cost if cost is not None else 0.0, _formula(lp, norm))
+    out = _budget_from(cost, norm)
+    sv = _bare(served) if served else ""
+    if sv and sv != _bare(model) and not _bp_set():
+        out = max(out, _budget_from(cost_of(served, norm, base)[0], norm))
+    return out
+
+
+def _bp_set() -> bool:
+    bp = [x.strip() for x in _setting("MH_BUDGET_PRICES").split(",")]
+    return len(bp) == 3 and all(_num(x) is not None for x in bp) and bool(_num(bp[0]) or _num(bp[2]))
 
 
 # ---------------------------------------------------------------- the key's own spend (N3)
@@ -619,7 +772,30 @@ def _safe(s: str, n: int = 60) -> str:
 
 def _empty_bucket() -> dict:
     return {"in": 0, "cached": 0, "cache_write": 0, "out": 0, "reasoning": 0, "calls": 0, "cost": 0.0,
-            "unpriced_calls": 0, "unreported_calls": 0, "saved": 0.0, "list_calls": 0}
+            "unpriced_calls": 0, "unreported_calls": 0, "saved": 0.0, "list_calls": 0,
+            "est_calls": 0, "est_cost": 0.0, "unpublished_cache_calls": 0, "peak_calls": 0}
+
+
+def basis_lines(t: dict) -> list[str]:
+    """What the dollars in a total are made of, in plain words, for every report (M15): the currency, how many calls
+    were measured (the provider's own token counts times a published rate) and how many estimated (tokens guessed
+    from text length), cache tokens counted at the input rate because no cache rate is published, and calls that
+    have no price at all."""
+    calls = int(t.get("calls") or 0)
+    est = int(t.get("est_calls") or 0)
+    lines = ["Amounts are in US dollars (USD)."]
+    if calls:
+        lines.append(f"{calls - est:,} of {calls:,} calls are measured (provider token counts at a published price)"
+                     + (f"; {est:,} are estimated (tokens guessed from text length"
+                        + (f", about {fmt_usd(t.get('est_cost', 0))} of the total" if t.get("est_cost") else "") + ")." if est else "."))
+    if t.get("unpublished_cache_calls"):
+        lines.append(f"{int(t['unpublished_cache_calls']):,} calls used cache tokens whose rate is not published: they are counted at "
+                     "the input rate.")
+    if t.get("peak_calls"):
+        lines.append(f"{int(t['peak_calls']):,} calls ran in DeepSeek peak hours: shown at the off-peak list price, peak is about double.")
+    if t.get("unpriced_calls"):
+        lines.append(f"{int(t['unpriced_calls']):,} calls have no known price and are not in the total.")
+    return lines
 
 
 def _add(b: dict, r: dict) -> None:
@@ -636,6 +812,14 @@ def _add(b: dict, r: dict) -> None:
         b["list_calls"] = b.get("list_calls", 0) + 1
     if not r.get("reported"):
         b["unreported_calls"] += 1
+    if r.get("est"):
+        b["est_calls"] = b.get("est_calls", 0) + 1
+        if r.get("cost") is not None:
+            b["est_cost"] = b.get("est_cost", 0.0) + float(r["cost"])
+    if r.get("cache_rate") == "unpublished":
+        b["unpublished_cache_calls"] = b.get("unpublished_cache_calls", 0) + 1
+    if r.get("peak_hour"):
+        b["peak_calls"] = b.get("peak_calls", 0) + 1
 
 
 def _summarize(records, groups: bool) -> dict:
@@ -815,8 +999,12 @@ def _prune(home: Path) -> None:
 def start_task(chat: str = "", budget_usd: float | None = None, parent: "Task | str | None" = None,
                label: str = "") -> Task:
     ptask = get_task(parent) if isinstance(parent, str) else parent
+    if ptask is None and parent is None and chat and label == "grade":
+        ptask = _pointer_task(chat)          # an independent check spends the chat's money, not a second limit
+        if ptask is not None:
+            parent = ptask
     if budget_usd is None:
-        budget = 0.0 if parent else (_num(_setting("MH_BUDGET_USD")) or 0.0)
+        budget = 0.0 if parent else default_budget()
     else:
         budget = _num(budget_usd) or 0.0
     home = _home()
@@ -954,8 +1142,8 @@ class Reservation:
 
 
 def reserve(model: str, *, request_chars: int = 0, max_tokens: int = 0, base: str = "", task=None) -> Reservation:
-    """Refuse (BudgetExceeded) when the task or an ancestor is already at its limit counting calls in flight; else
-    hold an estimate for this call. The call that crosses the limit is allowed."""
+    """Refuse (BudgetExceeded) when what the task and its ancestors have spent, plus the calls in flight, plus this
+    call's own estimate would pass a limit; else hold the estimate for this call."""
     if isinstance(task, str):
         task = get_task(task)
     if task is None:
@@ -970,8 +1158,8 @@ def reserve(model: str, *, request_chars: int = 0, max_tokens: int = 0, base: st
     with _RES_LOCK:
         for t in chain:
             total = t.spent() + sum(_RES.get(t.id, {}).values())
-            if total >= t.budget:
-                raise BudgetExceeded(t.id, t.budget, total)
+            if total >= t.budget or total + est > t.budget:
+                raise BudgetExceeded(t.id, t.budget, total, est)
         for t in chain:
             _RES.setdefault(t.id, {})[rid] = est
     return Reservation([(t.id, rid) for t in chain])
@@ -1045,7 +1233,7 @@ def _month_file(home: Path, ts: float) -> str:
 
 def record(model: str, raw_usage: dict | None, *, base: str = "", source: str | None = None, task=None,
            reservation: Reservation | None = None, request_chars: int = 0, reply_chars: int = 0,
-           extra: dict | None = None) -> dict:
+           extra: dict | None = None, served: str = "") -> dict:
     """Account one model call. Never raises and never touches the disk or the network: the record is added to the
     in-process totals and queued for the writer thread."""
     rec: dict = {}
@@ -1061,6 +1249,8 @@ def record(model: str, raw_usage: dict | None, *, base: str = "", source: str | 
         if not norm["reported"] and not failed:
             norm, est = estimate(request_chars, reply_chars), True
         cost, src = (None, "unknown") if failed else cost_of(model, norm, base)
+        unsplit_now = bool(norm.get("cache_write")) and not isinstance((raw_usage or {}).get("cache_creation"), dict) \
+            and price_for(model, base).get("cache_write_1h") is not None
         ts = time.time()
         host = ""
         if base:
@@ -1071,14 +1261,25 @@ def record(model: str, raw_usage: dict | None, *, base: str = "", source: str | 
                "task": task.id if task else "", "source": source or cur_src, "model": _bare(model), "host": host,
                "in": norm["in"], "cached": norm["cached"], "cache_write": norm["cache_write"], "out": norm["out"],
                "reasoning": norm["reasoning"], "reported": bool(norm["reported"]), "est": est, "cost": cost,
-               "budget_cost": _budget_from(cost, norm), "price_src": src, "pid": os.getpid()}
+               "budget_cost": budget_cost(model, norm, base, served, unsplit_now), "price_src": src, "pid": os.getpid()}
+        if norm.get("cache_write_1h"):
+            rec["cache_write_1h"] = norm["cache_write_1h"]
+        if unsplit_now:
+            rec["cache_write_duration"] = "unspecified"     # shown at the short-write price; the cap counts the longer one
         if cost is not None:
+            pr = price_for(model, base)
+            if cache_basis(pr, norm):
+                rec["cache_rate"] = "unpublished"     # cache tokens counted at the input rate (nothing invented)
+            if isinstance(pr.get("peak"), dict) and pr.get("source") == "table" and peak_hour(ts) and peak_note(model, base):
+                rec["peak_hour"] = True               # DeepSeek peak hours: the list price doubles, cost is off-peak
             sv = saved_vs_list(model, norm, base)
             if sv is not None:
                 rec["saved"] = round(sv, 9)
         if extra:
             rec.update(extra)
         chain = task.chain() if task else []
+        if reservation is None and any(t.budget > 0 and t.spent() >= t.budget for t in chain):
+            rec["over_cap"] = True        # a call nobody reserved after the limit: kept (it happened), flagged
         for t in chain:
             t._add_local(rec)
         if os.environ.get("MH_USAGE_LEDGER", "1").strip() != "0":

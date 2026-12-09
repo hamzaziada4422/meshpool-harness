@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[column_trend]]
 
-Similar: [[shapes--s_call_outs__s003_e14cc3]], [[shapes--s_call_outs__s005_e14cc3]], [[shapes--s_call_outs__s001_e14cc3]]
+Similar: [[chart--shapes_diagrams_s068_c00]], [[shapes--s_call_outs__s003_e14cc3]], [[shapes--s_call_outs__s005_e14cc3]]
 
 Category: [[chart]]
 
