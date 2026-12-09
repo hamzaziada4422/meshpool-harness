@@ -18,6 +18,7 @@ olefile>=0.47            # .msg (Outlook) files
 psutil>=5.9
 duckdb>=1.1
 ddgs>=9.0                 # free web search (metasearch); without it web search fell back to rate-limited engines
+trafilatura>=2.0         # main-text extraction for fetched pages (web.py _trafilatura_text), lxml routine as fallback
 curl_cffi==0.17.0         # MH_SHARP_FETCH: reads pages behind bot checks with a browser TLS fingerprint (meshpool_harness/sharp_fetch.py); read for macOS in verified_minos.json
 ruff>=0.8
 pytest>=8.0               # a Code chat runs the project's tests without installing anything (MIT; pluggy and iniconfig MIT)

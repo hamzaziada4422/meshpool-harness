@@ -57,7 +57,7 @@ TOOLS = {
                        "links": {"type": "boolean", "description": "Also list the links on the page"}}, ["url"]),
     "web_research": Tool(web_research, "Research a question in one step: runs several searches in parallel, opens the "
                          "best sources in parallel and returns the passages that answer it, numbered with their links "
-                         "so you can cite them. Give 2 to 5 varied queries for broad questions. Call it again with new "
+                         "so you can cite them. Give 2 to 5 varied queries for broad questions. For a company outside the US, add queries in its local language and name its country or exchange. Call it again with new "
                          "queries to fill gaps, and use web_fetch to read a source in full.",
                          {"question": {"type": "string"},
                           "queries": {"type": "array", "items": {"type": "string"}, "description": "Search queries to run"},

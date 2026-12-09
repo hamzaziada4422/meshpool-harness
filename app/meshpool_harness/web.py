@@ -234,8 +234,12 @@ def _get(url: str, data: bytes | None = None, headers: dict | None = None, timeo
 
 def _get_once(url: str, data: bytes | None = None, headers: dict | None = None, timeout: float = 20,
               limit: int = 8_000_000, public_only: bool = False) -> tuple[int, dict, bytes, str]:
-    from meshpool_harness import offline as _OFF
+    from meshpool_harness import offline as _OFF, web_store
     _OFF.require()                                   # the internet is off: nothing is sent
+    try:
+        web_store.polite(urllib.parse.urlparse(url).netloc)     # SEC, Wikipedia, arXiv: one shared polite rate
+    except OverflowError as e:
+        raise WebError(str(e)) from e
     req = urllib.request.Request(url, data=data, headers={**HEAD, **(headers or {})})
     open_ = urllib.request.urlopen
     if public_only:
@@ -255,6 +259,8 @@ def _get_once(url: str, data: bytes | None = None, headers: dict | None = None, 
             raise WebError(f"too many redirects from {urllib.parse.urlparse(url).netloc or url}")
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as e:
         raise WebError(f"could not reach {urllib.parse.urlparse(url).netloc or url}: {getattr(e, 'reason', e)}")
+    if status == 429 and str(hdr.get("retry-after", "")).strip().isdigit():
+        web_store.retry_after(urllib.parse.urlparse(url).netloc, float(hdr["retry-after"]))
     enc = hdr.get("content-encoding", "")
     try:
         if "gzip" in enc:
@@ -685,7 +691,7 @@ def _mwmbl(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
 
 def _relevant(rows: list[dict], q: str) -> list[dict]:
     """Drop a result set that does not match the query (some engines serve unrelated results to automated clients)."""
-    q = re.sub(r"\bsite:\S+", " ", q.lower())
+    q = re.sub(r"\b(?:site|filetype):\S+", " ", q.lower())
     phrases = [p for p in re.findall(r'"([^"]+)"', q) if p.strip()]
     terms = [w for w in re.findall(r"[^\W_]{3,}", q) if w not in ("the", "and", "for", "with", "from", "into")]
     if not rows or not terms:
@@ -761,15 +767,39 @@ _SEARCH_CACHE: dict[tuple, tuple[float, list]] = {}
 _COOL: dict[str, float] = {}       # engine -> time it may be tried again after it limited us
 
 
+_HARD = re.compile(r"429|403|check|captcha|No results found", re.I)   # a refusal; ddgs reports one as "No results found"
+
+
+def _rest(name: str, seconds: float) -> None:
+    """Leave one engine alone for a while; the rest survives a restart (web_store)."""
+    from meshpool_harness import web_store
+    _COOL[name] = time.time() + seconds
+    web_store.rest(name, seconds)
+
+
 def _try(name: str, fn, *a):
-    if time.time() < _COOL.get(name, 0):
+    """One engine call behind its circuit breaker: a refusal rests the engine at once, other failures and empty
+    answers after three in a row, each trip in a row for longer (5 min, 30 min, 6 h), kept across restarts."""
+    from meshpool_harness import web_store
+    until = max(_COOL.get(name, 0), web_store.resting_until(name))
+    if time.time() < until:
         raise WebError(f"{name} is resting after a rate limit")
     try:
-        return fn(*a)
+        rows = fn(*a)
     except WebError as e:
-        if any(x in str(e) for x in ("429", "check", "403")):
-            _COOL[name] = time.time() + (3600 if name in HOSTED else 300)    # a daily allowance is not back in minutes
+        hard = bool(_HARD.search(str(e)))
+        if hard or not (_NET_FAIL.search(str(e)) or "offline" in str(e)):   # being offline is not the engine's fault
+            t = web_store.trip(name, hard, 3600 if hard and name in HOSTED else 0)   # a daily allowance is not back in minutes
+            if t:
+                _COOL[name] = t
         raise
+    if rows:
+        web_store.ok(name)
+    else:
+        t = web_store.trip(name, False)
+        if t:
+            _COOL[name] = t
+    return rows
 
 
 def _norm(u: str) -> str:
@@ -796,10 +826,16 @@ def search(query: str, n: int = 8, recency: str = "", region: str = "", site: st
     # Answers are kept for ten minutes (MH_SEARCH_CACHE_S, 0 turns it off): the same question asked again, by the
     # agent or by a retry, costs no query. Keyed on the engine functions too, so a replaced engine never reads
     # another's answer.
-    ttl = float(os.environ.get("MH_SEARCH_CACHE_S", "600") or 0)
+    from meshpool_harness import web_store
+    ttl = min(float(os.environ.get("MH_SEARCH_CACHE_S", "600") or 0), 600)
     ckey = (query, n, recency, region, tuple(globals()[v] for v in ENGINES.values()), bool(_api_backends()))
     if ttl and ckey in _SEARCH_CACHE and time.time() - _SEARCH_CACHE[ckey][0] < ttl:
         return [dict(r) for r in _SEARCH_CACHE[ckey][1]]
+    # The disk keeps answers for a day (MH_SEARCH_CACHE_S), so a restart does not repeat every query.
+    skey = web_store.search_key(query, n, recency, region)
+    kept = web_store.get("search", skey)
+    if kept:
+        return kept
     apis = _api_backends()
     lists, errors = [], []
     if apis:
@@ -832,14 +868,14 @@ def search(query: str, n: int = 8, recency: str = "", region: str = "", site: st
                         if not got[futs[f]]:
                             errors.append(f"{futs[f]}: unrelated results")
                             if futs[f] != "Wikipedia":                 # junk answers mean the engine is limiting us:
-                                _COOL[futs[f]] = time.time() + 600     # leave it alone for ten minutes
+                                _rest(futs[f], 600)                    # leave it alone for ten minutes
                     except (WebError, ValueError) as e:
                         errors.append(f"{futs[f]}: {e}")
             except (TimeoutError, _FutTimeout):     # an engine that hangs (unreachable host) is not waited for,
                 for name in futs.values():           # and is skipped for five minutes
                     if name not in got and not any(e.startswith(name + ":") for e in errors):
                         errors.append(f"{name}: could not reach it, timed out")
-                        _COOL[name] = time.time() + 300
+                        _rest(name, 300)
         finally:
             ex.shutdown(wait=False, cancel_futures=True)
         lists += [got[name] for name in tier if got.get(name)]
@@ -858,6 +894,8 @@ def search(query: str, n: int = 8, recency: str = "", region: str = "", site: st
         if len(_SEARCH_CACHE) > 200:
             _SEARCH_CACHE.clear()
         _SEARCH_CACHE[ckey] = (time.time(), [dict(r) for r in out[:n]])
+    if out:
+        web_store.put("search", skey, out[:n])
     return out[:n]
 
 
@@ -1013,6 +1051,20 @@ def _lxml_text(page: str, base: str, links: bool) -> tuple[str, list] | None:
     return re.sub(r"\n\s*\n+", "\n\n", t).strip(), found
 
 
+def _trafilatura_text(page: str, base: str = "") -> str:
+    """Main text of a page as Markdown (tables kept) by trafilatura, '' when it is not installed, finds too little,
+    or fails: the lxml routine below then reads the page. MH_TRAFILATURA=0 turns it off."""
+    if os.environ.get("MH_TRAFILATURA", "1") == "0" or len(page) > 3_000_000:
+        return ""
+    try:
+        import trafilatura
+        return (trafilatura.extract(page, url=base or None, output_format="markdown", include_tables=True,
+                                    include_comments=False, favor_recall=True) or "").strip()
+    except Exception as e:  # noqa: BLE001 - an extractor failure must never fail the fetch
+        swallowed(e, "web.trafilatura")
+        return ""
+
+
 def html_to_text(page: str, base: str = "", links: bool = False) -> dict:
     """Readable text of an HTML page: the main content as light Markdown, plus title, date and description."""
     tags = _metas(page)
@@ -1023,6 +1075,9 @@ def html_to_text(page: str, base: str = "", links: bool = False) -> dict:
         date = m.group(1) if m else ""
     desc = _meta(tags, "og:description", "description")
     lx = _lxml_text(page, base, links)
+    tf = _trafilatura_text(page, base)
+    if tf and len(tf) >= 200:                        # the main text as the extractor finds it; links come from lxml
+        return {"title": title, "date": date, "description": desc, "text": tf, "links": lx[1] if lx else []}
     if lx and len(lx[0]) > 200:
         return {"title": title, "date": date, "description": desc, "text": lx[0], "links": lx[1]}
     s = re.sub(r"(?is)<(script|style|noscript|svg|template|iframe|canvas|form|button|select)\b.*?</\1>", " ", page)
@@ -1147,6 +1202,11 @@ def fetch(url: str, refresh: bool = False) -> dict:
         hit = _CACHE.get(url)
     if hit and not refresh and time.time() - hit[0] < 900:
         return hit[1]
+    from meshpool_harness import web_store
+    if not refresh:
+        kept = web_store.get("page", url)            # pages are kept on disk for a week (MH_PAGE_CACHE_S)
+        if kept:
+            return kept
     st, hdr, body, final, via = _load_page(url)
     ctype = hdr.get("content-type", "").lower()
     if st >= 400:
@@ -1210,6 +1270,8 @@ def fetch(url: str, refresh: bool = False) -> dict:
         if len(_CACHE) > 200:
             _CACHE.pop(next(iter(_CACHE)))
         _CACHE[url] = (time.time(), res)
+    if len(res.get("text", "")) >= 250 and "sec.gov/cgi-bin" not in url:    # a thin or failed read is not worth keeping
+        web_store.put("page", url, res)
     return res
 
 
@@ -1304,16 +1366,18 @@ def _sec_json(url: str):
     return json.loads(body or b"{}")
 
 
-def _edgar(q: str, n: int = 4) -> list[dict]:
-    """The latest annual, quarterly and current reports of the listed company a question names (SEC's company list
-    finds it by name or ticker, its submissions feed lists the filings). Free, no key. Full-text search is not used
-    here: a company's name matches every filing that mentions it, not its own."""
+def _company(q: str):
+    """(score, SEC company row, normalised title) of the listed company a name, ticker or CIK names, or None."""
     if not _TICKERS:
         _TICKERS.update(_sec_json("https://www.sec.gov/files/company_tickers.json"))
     words = [w.lower() for w in re.findall(r"[A-Za-z0-9&]+", q)]
     if not words:
-        return []
+        return None
     want = " ".join(words)
+    if want.isdigit():
+        for row in _TICKERS.values():
+            if int(row.get("cik_str", -1)) == int(want):
+                return (3, row, "")
     best = None
     for row in _TICKERS.values():
         title = " ".join(re.findall(r"[a-z0-9&]+", str(row.get("title", "")).lower()))
@@ -1321,6 +1385,14 @@ def _edgar(q: str, n: int = 4) -> list[dict]:
         score = 3 if want == tick else 2 if title == want or title.startswith(want + " ") else 0
         if score and (best is None or score > best[0] or (score == best[0] and len(title) < len(best[2]))):
             best = (score, row, title)
+    return best
+
+
+def _edgar(q: str, n: int = 4) -> list[dict]:
+    """The latest annual, quarterly and current reports of the listed company a question names (SEC's company list
+    finds it by name or ticker, its submissions feed lists the filings). Free, no key. Full-text search is not used
+    here: a company's name matches every filing that mentions it, not its own."""
+    best = _company(q)
     if not best:
         return []
     cik = int(best[1]["cik_str"])
@@ -1370,6 +1442,48 @@ _PRIORITY_HOSTS = ("sec.gov", "markets.newyorkfed.org", "api.bls.gov", "fred.stl
                    "open.er-api.com")   # a company's filings, the data
 
 
+# Where a company's own and official documents live, by country: its stock exchange and regulator. A question that
+# names the country (or its nationality) also searches those sites, so research does not lean on the US or on one
+# search engine's view of the world. Matched on whole words in the question.
+_COUNTRIES = (
+    (r"egypt|egyptian|cairo", ("egx.com.eg", "fra.gov.eg")),
+    (r"saudi|ksa|riyadh|tadawul", ("saudiexchange.sa", "cma.org.sa")),
+    (r"uae|emirates|emirati|dubai|abu dhabi", ("adx.ae", "dfm.ae")),
+    (r"qatar|qatari", ("qe.com.qa",)), (r"kuwait|kuwaiti", ("boursakuwait.com.kw",)),
+    (r"oman|omani", ("msx.om",)), (r"bahrain", ("bahrainbourse.com",)), (r"jordan|jordanian", ("ase.com.jo",)),
+    (r"morocco|moroccan", ("casablanca-bourse.com",)), (r"nigeria|nigerian", ("ngxgroup.com",)),
+    (r"kenya|kenyan", ("nse.co.ke",)), (r"south africa|south african", ("jse.co.za",)),
+    (r"india|indian|mumbai", ("bseindia.com", "nseindia.com")), (r"pakistan|pakistani", ("psx.com.pk",)),
+    (r"united kingdom|\buk\b|british|london", ("londonstockexchange.com", "find-and-update.company-information.service.gov.uk")),
+    (r"germany|german", ("unternehmensregister.de", "boerse-frankfurt.de")), (r"france|french", ("amf-france.org", "euronext.com")),
+    (r"spain|spanish", ("cnmv.es",)), (r"italy|italian", ("consob.it", "borsaitaliana.it")),
+    (r"netherlands|dutch", ("euronext.com", "kvk.nl")), (r"sweden|swedish", ("nasdaq.com", "bolagsverket.se")),
+    (r"turkey|turkish|t\u00fcrk", ("kap.org.tr",)), (r"hong kong", ("hkexnews.hk",)),
+    (r"china|chinese", ("sse.com.cn", "hkexnews.hk")), (r"japan|japanese", ("jpx.co.jp",)),
+    (r"korea|korean", ("dart.fss.or.kr",)), (r"singapore", ("sgx.com",)), (r"malaysia|malaysian", ("bursamalaysia.com",)),
+    (r"indonesia|indonesian", ("idx.co.id",)), (r"thailand|thai", ("set.or.th",)), (r"vietnam|vietnamese", ("hsx.vn",)),
+    (r"brazil|brazilian", ("b3.com.br", "cvm.gov.br")), (r"mexico|mexican", ("bmv.com.mx",)),
+    (r"australia|australian", ("asx.com.au",)), (r"canada|canadian", ("sedarplus.ca",)),
+)
+
+
+def _worldwide_queries(question: str, qs: list[str]) -> list[str]:
+    """Two more searches for a question about a company, in any country or sector: its own annual report as a PDF,
+    and, when the question names a country, the local exchange's or regulator's site. Not tied to one market."""
+    if not _FINANCE.search(question + " " + " ".join(qs)):
+        return []
+    names = _names_query(question)
+    if not names:
+        return []
+    out = [f"{names} annual report filetype:pdf"]
+    low = question.lower()
+    for pat, sites in _COUNTRIES:
+        if re.search(rf"\b(?:{pat})\b", low):
+            out.append(f"{names} site:{sites[0]}")
+            break
+    return [q for q in out if q not in qs]
+
+
 def research(question: str, queries: list | None = None, max_sources: int = 6, recency: str = "",
              site: str = "") -> str:
     """Search several queries in parallel, read the best sources in parallel, and return the relevant passages."""
@@ -1378,6 +1492,8 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
         or [_keywords(question)]                   # engines answer a long question worse than its key words
     max_sources = max(2, min(int(max_sources or 6), 12))
     results, errors = [], []
+    if os.environ.get("MH_WORLDWIDE_QUERIES", "1") != "0" and len(qs) < 5:
+        qs += _worldwide_queries(question, qs)[: 5 - len(qs)]
     with ThreadPoolExecutor(min(len(qs), 4)) as ex:
         futs = [ex.submit(search, q, 8, recency, "", site) for q in qs]
         for f in futs:
@@ -1452,6 +1568,7 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
     rest = [r for r in ranked if r["url"] not in pages or not pages[r["url"]].get("text")][:6]
     tail = ("\n\nOther results (not opened):\n" + format_results(rest)) if rest else ""
     head = (f"Research on: {question}\nQueries: " + "; ".join(qs) + f"\nRead {n} sources. Cite them by number and "
-            "link. Read a source in full with your page-reading tool (fetch_url, or web_fetch where that is the "
+            "link. Check each number against a second source and say where they differ. "
+            "Read a source in full with your page-reading tool (fetch_url, or web_fetch where that is the "
             "tool's name).\n\n")
     return head + ("\n\n".join(out) if out else "None of the top pages could be read.") + tail
