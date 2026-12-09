@@ -93,7 +93,7 @@ def test_without_libreoffice_values_are_reported_as_not_checked_with_how_to_inst
     monkeypatch.setattr(OR, "find_soffice", lambda: None)
     monkeypatch.setattr(OR, "is_packaged", lambda: False)
     monkeypatch.setattr(OR, "_system_copy", lambda: None)
-    monkeypatch.setattr(OR, "missing_reason", lambda: "install it from https://www.libreoffice.org/download/")
+    monkeypatch.setattr(OR, "plain_reason", lambda: "install it from https://www.libreoffice.org/download/")   # the words a user reads
     t0 = time.time() - 2
     wb = openpyxl.Workbook()
     wb.active["A1"], wb.active["A2"] = 2, "=A1*3"
@@ -103,6 +103,7 @@ def test_without_libreoffice_values_are_reported_as_not_checked_with_how_to_inst
     assert f["unchecked"] and not f["error"]
     note = OF.answer_note(rep)
     assert "Not checked in m.xlsx" in note and "libreoffice.org" in note
+    assert "MH_" not in note                                   # no setting names in what a user reads
 
 
 # ---------------------------------------------------------------- two rounds, then the answer and qa.json
