@@ -68,24 +68,49 @@ def _lum_hex(h: str) -> float:
 
 
 def contrast_findings(prs) -> list[tuple[int, str]]:
-    """Text whose explicit colour is unreadable on the solid fill of its own shape (white on light green, dark on navy)."""
+    """Text unreadable on the fill behind it (ratio under 3:1): the shape's own solid fill, or else the topmost solid-filled shape under
+    its centre; a run without a colour is read as black (what the template's default text draws as on a light fill)."""
     out = []
     for n, sl in enumerate(prs.slides, 1):
-        for sh in sl.shapes:
+        shapes = [s for s in sl.shapes]
+        fills = []
+        for s in shapes:
+            try:
+                if not s.is_placeholder and s.fill.type == 1:
+                    fills.append((s, str(s.fill.fore_color.rgb)))
+            except Exception:  # noqa: BLE001
+                continue
+        for sh in shapes:
             try:
                 if not (sh.has_text_frame and sh.text_frame.text.strip()):
                     continue
-                if sh.fill.type != 1:
+                bg = None
+                own = False
+                try:
+                    if sh.fill.type == 1:
+                        bg = str(sh.fill.fore_color.rgb); own = True
+                except Exception:  # noqa: BLE001
+                    pass
+                if bg is None:
+                    cx, cy = sh.left + sh.width / 2, sh.top + sh.height / 2
+                    for f, c in fills:
+                        if f is not sh and f.left <= cx <= f.left + f.width and f.top <= cy <= f.top + f.height and f.width * f.height > sh.width * sh.height * 0.9:
+                            bg = c
+                if bg is None:
                     continue
-                bg = str(sh.fill.fore_color.rgb)
                 for p in sh.text_frame.paragraphs:
                     for r in p.runs:
-                        if r.text.strip() and r.font.color and r.font.color.type is not None and r.font.color.rgb is not None:
+                        if not r.text.strip():
+                            continue
+                        fg = "000000"
+                        if r.font.color and r.font.color.type is not None and r.font.color.rgb is not None:
                             fg = str(r.font.color.rgb)
-                            a, b = sorted((_lum_hex(fg), _lum_hex(bg)), reverse=True)
-                            if (a + 0.05) / (b + 0.05) < 3.0:
-                                out.append((n, f"the text '{r.text.strip()[:30]}' is unreadable on its fill ({fg} on {bg}): use white on dark fills and dark text on light fills"))
-                                raise StopIteration
+                        elif not own and not sh.is_placeholder:
+                            pass
+                        a, b = sorted((_lum_hex(fg), _lum_hex(bg)), reverse=True)
+                        if (a + 0.05) / (b + 0.05) < 3.0:
+                            out.append((n, f"the text '{r.text.strip()[:30]}' is unreadable on its fill ({fg} on {bg}): use white on dark fills and dark text on light fills"))
+                            raise StopIteration
             except StopIteration:
                 continue
             except Exception:  # noqa: BLE001
@@ -202,6 +227,104 @@ def findings(path) -> list[tuple[int, str]]:
                 if _inter(tb, fb) / area > 0.25 and t.top > f.top - 1 and len(_text_of(t)) > 12:
                     out.append((n, f"the text '{_text_of(t)[:40]}' sits on top of a table/chart: move it clear of the exhibit, or shrink the exhibit"))
                     break
+        # 1b. a table is taller than its frame says (wrapped cells grow the rows): its real bottom may not reach the text under it
+        for f in frames:
+            if not (getattr(f, "has_table", False) and f.has_table):
+                continue
+            try:
+                fb = _box(f); tbl = f.table; need = 0.0
+                widths = [c.width / 914400 for c in tbl.columns]
+                for ri, row in enumerate(tbl.rows):
+                    rh = row.height / 914400
+                    for ci, cell in enumerate(row.cells):
+                        sz = 12
+                        for pa in cell.text_frame.paragraphs:
+                            for r in pa.runs:
+                                if r.font.size:
+                                    sz = r.font.size.pt
+                        chars = max(4, int(widths[ci] * 72 / (sz * 0.52)))
+                        lines = sum(max(1, -(-len(pa.text) // chars)) for pa in cell.text_frame.paragraphs)
+                        rh = max(rh, lines * sz * 1.2 / 72 + 0.1)
+                    need += rh
+                bottom = fb[1] + need
+                for t in texts:
+                    tb2 = _box(t)
+                    if tb2[1] > fb[1] + 0.3 and tb2[1] < bottom - 0.05 and tb2[0] < fb[0] + fb[2] and tb2[0] + tb2[2] > fb[0] and len(_text_of(t)) > 12:
+                        out.append((n, f"the table is taller than its frame (about {need:.1f} in once cells wrap) and runs under the text '{_text_of(t)[:30]}': shorten the cells, drop a row or move the text"))
+                        break
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "forge.layoutcheck.table_height")
+        # 1c. two text boxes on top of each other
+        for i_, a_ in enumerate(texts):
+            ba = _box(a_)
+            for b_ in texts[i_ + 1:]:
+                bb = _box(b_)
+                small = max(min(ba[2] * ba[3], bb[2] * bb[3]), 1e-6)
+                if _inter(ba, bb) / small > 0.3 and not (a_.is_placeholder or b_.is_placeholder):
+                    out.append((n, f"the texts '{_text_of(a_)[:25]}' and '{_text_of(b_)[:25]}' overlap: move one clear of the other"))
+                    break
+            else:
+                continue
+            break
+        # 1e. a chart frame with no drawn data (a chart that did not draw leaves half the page empty)
+        for f in frames:
+            try:
+                if getattr(f, "has_chart", False) and f.has_chart:
+                    vals = [v for pl in f.chart.plots for se in pl.series for v in se.values if v is not None]
+                    if not vals or not any(abs(float(v)) > 0 for v in vals):
+                        out.append((n, "a chart on the page has no data to draw: give it its series or replace it with a table or a visual"))
+                        break
+            except Exception:  # noqa: BLE001
+                continue
+        # 1f. a large empty region inside the content frame (half a page with nothing in it)
+        try:
+            gx0, gx1, gy0, gy1, cw, ch_ = 0.4, 12.9, 1.4, 6.0, 0.5, 0.46
+            cols, rows_ = int((gx1 - gx0) / cw), int((gy1 - gy0) / ch_)
+            grid = [[False] * cols for _ in range(rows_)]
+            for sh in shapes:
+                bx = _box(sh)
+                if not bx or sh.is_placeholder and not _text_of(sh):
+                    continue
+                if sh.shape_type == 1 and not _text_of(sh) and not (sh.fill.type == 1):
+                    continue
+                if getattr(sh, "has_chart", False) and sh.has_chart:
+                    try:
+                        if not [v for pl in sh.chart.plots for se in pl.series for v in se.values if v is not None]:
+                            continue
+                    except Exception:  # noqa: BLE001
+                        pass
+                for r_ in range(rows_):
+                    for c_ in range(cols):
+                        cx0, cy0 = gx0 + c_ * cw, gy0 + r_ * ch_
+                        ox = max(0, min(bx[0] + bx[2], cx0 + cw) - max(bx[0], cx0))
+                        oy = max(0, min(bx[1] + bx[3], cy0 + ch_) - max(bx[1], cy0))
+                        if ox * oy > 0.3 * cw * ch_:
+                            grid[r_][c_] = True
+            best_area, heights = 0, [0] * cols            # largest empty rectangle (histogram method)
+            for r_ in range(rows_):
+                heights = [(heights[c_] + 1) if not grid[r_][c_] else 0 for c_ in range(cols)]
+                for c_ in range(cols):
+                    mn = heights[c_]
+                    for d_ in range(c_, cols):
+                        mn = min(mn, heights[d_])
+                        if mn == 0:
+                            break
+                        best_area = max(best_area, mn * (d_ - c_ + 1))
+            if best_area >= 0.4 * cols * rows_ and len([s for s in shapes if _text_of(s)]) >= 1:
+                out.append((n, "about half of the page body is empty: fill it with the exhibit it is meant to hold or resize the other content to use the space"))
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "forge.layoutcheck.blank_region")
+        # 1d. a big filled box with nothing in it
+        for sh in shapes:
+            try:
+                bx = _box(sh)
+                if sh.shape_type == 1 and sh.fill.type == 1 and bx[2] > 2 and bx[3] > 0.9 and not _text_of(sh) and 1.3 < bx[1] < 6.4:
+                    inside = [t for t in texts if _inter(_box(t), bx) / max(_box(t)[2] * _box(t)[3], 1e-6) > 0.5]
+                    if not inside and not any(getattr(f, "has_chart", False) and f.has_chart or getattr(f, "has_table", False) and f.has_table for f in frames if _inter(_box(f), bx) > 0):
+                        out.append((n, "an empty filled box sits on the page: put its content in it or remove it"))
+                        break
+            except Exception:  # noqa: BLE001
+                continue
         # 2. no body at all
         body = [s for s in shapes if 1.3 < s.top / 914400 < 6.6 and (_text_of(s) or s.shape_type in (13, 19) or getattr(s, "has_chart", False))]
         if not body:
