@@ -1,0 +1,39 @@
+{
+ "build_usd": 3.56,
+ "runs": [
+  {
+   "company": "Autodesk",
+   "ticker": "ADSK",
+   "seconds": 1909,
+   "state": "working",
+   "error": null,
+   "build_usd": 3.562,
+   "workbook": "adsk/ADSK_DCF.xlsx",
+   "deck": null,
+   "rubric_score": 9.8,
+   "rubric_blocking": 0,
+   "rubric_passed": true,
+   "rubric_failed": [
+    "M38 football_complete"
+   ],
+   "md_workbook": {
+    "overall": 5.3,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "Last financial year end is entered as 2026-12-31 and the valuation date is 2026-12-09. The stub formula =MAX(0,MIN(1,(valuation_date-fy_end)/365.25)) therefore returns 0, and the first forecast year is discounted at 0.5. Yet the 10-K was filed 2026-03-03 and the Q3 FY27 10-Q on 2026-11-25, so FY2026 ended well before December (Autodesk's year ends in January). About ten months of the 'first forecast year' (revenue 8,345.95) have already elapsed. The bridge uses 31 Oct 2026 debt and cash (4,469 / 1,901), which already contain that cash flow, so it is counted twice. Discounting is also about 0.8 years too long, so the headline $100.6 is wrong in both directions.",
+     "The exit multiple is 'Given by the user' with no peer-derived source or range. The comps median is 22.39x (range 8.57x to 38.33x). Multiples!B12 =MEDIAN(B5:B9) covers only five cells, while M27 reports 10 named peers. The comp set, the median and the 16.0x do not tie to each other. The exit-multiple value ($149.13) and the Gordon value ($100.6) are 48% apart. DCF!B58 shows a 42.6% TV gap, M26 says '40% apart', and the Checks tab flags 'Implied exit multiple against the sector' as REVIEW (9.6x implied). No written reconciliation or rejection of either method appears in the material.",
+     "DCF $100.6 against price $240.1 (-58.1%) and consensus target $312.5 (-67.8%). The model itself says 'The DCF has not been changed to match', and both gap checks sit at REVIEW. The reverse DCF says the market needs 6.5% WACC (vs 10.2%), 8.0% terminal growth (vs 3.7%) or 62.2% revenue growth (vs 15.8%). That is a solve, not an explanation. M32 is marked ok, but the Checks tab does not support it. A client would ask which assumption is wrong, ours or the market's, and the model does not answer."
+    ]
+   },
+   "md_deck": {
+    "overall": null,
+    "verdict": null,
+    "status": null,
+    "error": null,
+    "blocking": []
+   }
+  }
+ ]
+}

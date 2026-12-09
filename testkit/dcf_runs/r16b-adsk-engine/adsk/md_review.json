@@ -1,0 +1,65 @@
+{
+ "model": "claude-sonnet-5-5",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "correctness": 5.0,
+   "consistency": 5.0,
+   "content": 6.0,
+   "defensibility": 5.0,
+   "storytelling": 5.0,
+   "look_feel": 6.0
+  },
+  "overall": 5.3,
+  "calibrated": 5.3,
+  "verdict": "revise",
+  "headline": "The arithmetic ties (equity 21,126 / 210m = $100.6), but the valuation date, the terminal-year driver mix, a 16.0x exit multiple that is a typed 'Given by the user' against a 22.4x peer median, and an unexplained 58-68% gap to market mean I would not send this to a client today.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Inputs fy_end / valuation_date / stub_years; DCF row 21",
+    "issue": "Last financial year end is entered as 2026-12-31 and the valuation date is 2026-12-09. The stub formula =MAX(0,MIN(1,(valuation_date-fy_end)/365.25)) therefore returns 0, and the first forecast year is discounted at 0.5. Yet the 10-K was filed 2026-03-03 and the Q3 FY27 10-Q on 2026-11-25, so FY2026 ended well before December (Autodesk's year ends in January). About ten months of the 'first forecast year' (revenue 8,345.95) have already elapsed. The bridge uses 31 Oct 2026 debt and cash (4,469 / 1,901), which already contain that cash flow, so it is counted twice. Discounting is also about 0.8 years too long, so the headline $100.6 is wrong in both directions.",
+    "fix": "Correct fy_end to the real FY2026 year end and cite it to the 10-K. Run a proper stub: discount periods measured from the valuation date, and only the unexpired fraction of FY2027 UFCF included. Align the balance-sheet date with the valuation date (Oct-31 net debt, so cash flow from 1 Nov). Rerun all outputs and the Reverse DCF.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "Inputs exit_multiple (B-cell) = 16.00x vs Multiples!B12 = 22.39x",
+    "issue": "The exit multiple is 'Given by the user' with no peer-derived source or range. The comps median is 22.39x (range 8.57x to 38.33x). Multiples!B12 =MEDIAN(B5:B9) covers only five cells, while M27 reports 10 named peers. The comp set, the median and the 16.0x do not tie to each other. The exit-multiple value ($149.13) and the Gordon value ($100.6) are 48% apart. DCF!B58 shows a 42.6% TV gap, M26 says '40% apart', and the Checks tab flags 'Implied exit multiple against the sector' as REVIEW (9.6x implied). No written reconciliation or rejection of either method appears in the material.",
+    "fix": "Show all 10 peers with multiple, date and source, and make the median cover all of them. Set the exit multiple from that table (or state a discount to the median and why). Add a range. Add a written line next to DCF!B56-B58 on why the Gordon-implied 9.6x is believed or rejected. Make the 40% and 42.6% gap figures one defined measure.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "research",
+    "where": "Market check (mc_reading, mc_gap_flag = REVIEW); Checks rows 'DCF value per share against the market price / consensus target'",
+    "issue": "DCF $100.6 against price $240.1 (-58.1%) and consensus target $312.5 (-67.8%). The model itself says 'The DCF has not been changed to match', and both gap checks sit at REVIEW. The reverse DCF says the market needs 6.5% WACC (vs 10.2%), 8.0% terminal growth (vs 3.7%) or 62.2% revenue growth (vs 15.8%). That is a solve, not an explanation. M32 is marked ok, but the Checks tab does not support it. A client would ask which assumption is wrong, ours or the market's, and the model does not answer.",
+    "fix": "Add a bridge from $100.6 to $240.1 in dollars per share. Take WACC to a sourced peer level, then the margin path, then the terminal capex step-up, then the exit-multiple basis, with each step's value. State which gap items you believe and which you reject. Reconcile to consensus revenue and EBITDA for FY27 and FY28.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "logic",
+    "where": "DCF!F6 = -2.5%, DCF!F8 = 98.15 (price/index point 72.06 growing 6.4% a year), DCF!F10 = 3.7%",
+    "issue": "The growth fade is applied to volume only. Price growth is held at 6.4% every year, so year 5 revenue growth of 3.7% is made up of a volume index falling 2.5% and price up 6.4%. That is not a steady state (J1), and 'price' is just revenue divided by a revenue-weighted index, so the 'volume x price' build is a growth rate split in two (M1/J2). There is no ARPS, subscription count or net revenue retention.",
+    "fix": "Fade price growth and volume growth together to a terminal split (e.g. price near long-run inflation, volume the remainder) and show both on the Revenue build tab. Replace the revenue-weighted index with reported drivers (subscriptions, ARPS, net revenue retention, billings/RPO) from the 10-K, or label it plainly as a segment growth build.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs capex_pct (0.60%) to capex_pct_end (4.2%); DCF!B17 = -49.8, DCF!F17 = -481.61; history capex 31 / 40 / 43",
+    "issue": "Capex rises roughly tenfold (49.8 to 481.6) against a three-year history of 31-43 USD m. The terminal figure is set by a steady-state solve (maintenance equal to D&A 2.7% plus growth capex 1.5% from a 29.8% RONIC spread), which M31 treats as a plug. The mechanism is defensible (3.7% growth / 40% RONIC), but there is no range. A path from 0.6% to 4.2% is linear, not driven, and it lowers UFCF in years 3-5 and in the TV, which is 72.5% of EV. Capex below D&A in years 1-3 (D&A 2.7% vs capex 0.6%) is also unexplained: D&A of 195 likely includes acquired-intangible amortisation, which is not an ongoing cash need.",
+    "fix": "Split D&A into acquired-intangible amortisation and other, and tie maintenance capex to the latter. State RONIC's source and a low/high, with the value-per-share effect of each. Show the TV sensitivity to the 4.2%. Explain why capex of 4.2% is credible for a company that spent 0.6%.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [],
+  "to_8": [],
+  "research_requests": []
+ }
+}

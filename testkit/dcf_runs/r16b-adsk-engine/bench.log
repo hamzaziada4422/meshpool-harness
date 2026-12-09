@@ -1,0 +1,6 @@
+{"company": "Autodesk", "ticker": "ADSK", "seconds": 1909, "state": "working", "error": null, "build_usd": 3.562, "workbook": "adsk/ADSK_DCF.xlsx", "deck": null, "rubric_score": 9.8, "rubric_blocking": 0, "rubric_passed": true, "rubric_failed": ["M38 football_complete"], "md_workbook": {"overall": 5.3, "verdict": "revise", "status": "ok", "error": null, "blocking": ["Last financial year end is entered as 2026-12-31 and the valuation date is 2026-12-09. The stub formula =MAX(0,MIN(1,(valuation_date-fy_end)/365.25)) therefore returns 0, and the first forecast year is discounted at 0.5. Yet the 1
+| Company | Rubric | Blocking failed | MD workbook | MD deck | Time | Build spend |
+|---|---|---|---|---|---|---|
+| Autodesk | 9.8 | M38 football_complete | 5.3 revise | None  | 1909s | $3.562 |
+
+Build spend (app usage): $3.56; reviewer calls not included.
