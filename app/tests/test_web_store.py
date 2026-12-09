@@ -388,3 +388,36 @@ def test_deep_research_cites_the_series_for_a_country_economy_question(monkeypat
     out = W.deep_research("Egypt government debt share of GDP", budget_s=20)
     assert "1 of 1 sub-questions have an answering source" in out or "2023: 91.6" in out
     assert "api.worldbank.org" in out and "imf.org" in out
+
+
+# ---- traceability: the evidence ledger and the number check ----------------------------------------------------------
+def _ledger_run(monkeypatch):
+    monkeypatch.setattr(W, "search", lambda q, n=8, recency="", region="", site="": [{"title": "ar", "url": "https://edita.com/ar2025.pdf", "snippet": ""}])
+    monkeypatch.setattr(W, "fetch", lambda u, refresh=False: _page(
+        u, "## Page 118\nEdita Food Industries revenue reached EGP 21,400 million in 2025, up 24 percent, with gross margin of 31 percent."))
+    return W.deep_research("Edita revenue 2025 EGP million", budget_s=20)
+
+
+def test_every_source_carries_its_link_time_hash_and_page(monkeypatch, tmp_path):
+    out = _ledger_run(monkeypatch)
+    assert "https://edita.com/ar2025.pdf" in out and "retrieved 20" in out and "content sha " in out and "page 118" in out
+    lid = out.split('ledger="')[1].split('"')[0]
+    from meshpool_harness import config
+    assert (config.home() / "cache" / "evidence" / f"{lid}.json").exists()
+
+
+def test_the_number_check_accepts_supported_figures_in_any_unit_and_flags_the_rest(monkeypatch):
+    out = _ledger_run(monkeypatch)
+    lid = out.split('ledger="')[1].split('"')[0]
+    good = W.verify_numbers("Revenue was EGP 21.4 billion in 2025, up 24%, with a 31% gross margin.", lid)
+    assert good.startswith("All 3 figures")
+    bad = W.verify_numbers("Revenue was EGP 21.4 billion and net profit was EGP 9.9 billion.", lid)
+    assert bad.startswith("1 figures are supported; 1 are NOT found") and "'9.9'" in bad and "'21.4'" not in bad
+    W._LEDGERS.clear()
+    assert "No evidence ledger" in W.verify_numbers("Revenue 5 billion", "nope")
+
+
+def test_the_number_check_catches_a_wrong_figure_and_ignores_years():
+    W._LEDGERS["t"] = {"sources": [{"passage": "Revenue was 21,400 million in 2025.", "title": "x"}]}
+    assert "NOT found" in W.verify_numbers("Revenue was 21,900 million in 2025.", "t")
+    assert W.verify_numbers("In 2025 revenue was 21,400 million.", "t").startswith("All 1 figures")

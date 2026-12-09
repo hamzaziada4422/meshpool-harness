@@ -376,7 +376,9 @@ T.SCHEMAS["web_research"] = T._fn(
     "sub-question is answered or shown unavailable, and takes up to four minutes.",
     {"question": T.S, "queries": {"type": "array", "items": T.S},
      "max_sources": {"type": "integer", "description": "2 to 12, default 6"}, "recency": _REC, "site": T.S,
-     "deep": {"type": "boolean"}, "subquestions": {"type": "array", "items": T.S}}, ["question"])
+     "deep": {"type": "boolean"}, "subquestions": {"type": "array", "items": T.S},
+     "check": {"type": "string", "description": "A draft answer: every figure in it is checked against the passages a deep run collected; unsupported figures are listed"},
+     "ledger": T.S}, ["question"])
 
 SYSTEM = """You are Meshpool, a coding agent. You work in the user's project folder on their own computer, through \
 tools. The user sees every tool call you make.
@@ -9529,7 +9531,9 @@ class Agent(GuardsMixin):
             elif name == "web_research":
                 from meshpool_harness import web as WEB
                 try:
-                    if args.get("deep") or args.get("subquestions"):
+                    if args.get("check"):
+                        out = WEB.verify_numbers(args["check"], args.get("ledger", ""))
+                    elif args.get("deep") or args.get("subquestions"):
                         out = self._wait(WEB.deep_research, args.get("question", ""), args.get("subquestions"), 3,
                                          args.get("max_sources", 8), args.get("recency", ""))
                     else:

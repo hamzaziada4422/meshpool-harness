@@ -1699,6 +1699,100 @@ def _answered(sub: str, text: str, terms: list[str]) -> str:
     return best[:900]
 
 
+def _sha(text: str) -> str:
+    import hashlib
+    return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:12]
+
+
+def _utc() -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
+
+
+def _page_refs(passage: str) -> str:
+    nums = sorted({int(x) for x in re.findall(r"(?m)^#+\s*Page (\d+)", passage)})
+    return ("page " if len(nums) == 1 else "pages ") + ", ".join(map(str, nums[:6])) if nums else ""
+
+
+_LEDGERS: dict[str, dict] = {}
+
+
+def _save_ledger(question: str, state: dict) -> str:
+    """Every source a deep-research run found, with the link, retrieval time, content hash and the exact passage, kept in
+    memory and on disk (cache/evidence). The number check below reads it, so a figure can be traced to its page."""
+    import hashlib
+    lid = hashlib.sha1((question + _utc() + str(len(_LEDGERS))).encode()).hexdigest()[:10]
+    led = {"id": lid, "question": question, "at": _utc(),
+           "sources": [dict(f, sub=st["q"]) for st in state.values() for f in st["found"]]}
+    _LEDGERS[lid] = led
+    if len(_LEDGERS) > 20:
+        _LEDGERS.pop(next(iter(_LEDGERS)))
+    try:
+        from meshpool_harness import config
+        d = config.home() / "cache" / "evidence"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"{lid}.json").write_text(json.dumps(led, ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError as e:
+        swallowed(e, "web.ledger")
+    return lid
+
+
+_NUM = re.compile(r"(?<![\w.])[-+]?\$?\d[\d,]*(?:\.\d+)?\s*(%|percent|bn|billion|b|m|mn|million|k|thousand|trillion|tn)?(?![\w])", re.I)
+_SCALE = {"": 1.0, "%": 1.0, "percent": 1.0, "k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9,
+          "billion": 1e9, "tn": 1e12, "trillion": 1e12}
+
+
+def _numbers(text: str):
+    """(value in base units, number as written, unit) for each figure in a text; years and tiny counts are not figures."""
+    out = []
+    for m in _NUM.finditer(text):
+        whole = m.group(0)
+        txt = re.search(r"\d[\d,]*(?:\.\d+)?", whole).group(0).rstrip(",")
+        try:
+            v = float(txt.replace(",", ""))
+        except ValueError:
+            continue
+        unit = (m.group(1) or "").lower()
+        if not unit and 1900 <= v <= 2100 and "," not in txt and "." not in txt:
+            continue                                   # a year
+        if not unit and v < 10 and "." not in txt:
+            continue                                   # "2 sources", "3 rounds"
+        out.append((v * _SCALE.get(unit, 1.0), txt, unit))
+    return out
+
+
+def verify_numbers(answer: str, ledger: str = "") -> str:
+    """Check the figures of a draft answer against the passages a deep-research run collected (ledger id; the newest runs when
+    none is named). A figure is supported when the same value appears in a passage, in any unit (21.4 billion = 21,400 million),
+    to the precision the answer gives. Unsupported figures are listed; they must be removed or sourced before the answer is
+    sent. This checks that numbers trace to a source, not that the source is right or the sentence says what it says."""
+    leds = [_LEDGERS[ledger]] if ledger in _LEDGERS else list(_LEDGERS.values())[-5:]
+    if not leds:
+        return "No evidence ledger: run web_research with deep=true first, then check the draft against it."
+    ev = []
+    for led in leds:
+        for f in led["sources"]:
+            ev += [(v, f) for v, _, _ in _numbers(f["passage"] + " " + f.get("title", ""))]
+    bad, ok = [], 0
+    for v, raw, unit in _numbers(answer):
+        decimals = len(raw.split(".")[1]) if "." in raw else 0
+        sig = max(abs(v), 1.0)
+
+        def close(w):
+            # equal to the precision the answer gives (21.4 billion matches 21,400 million and 21.43 billion)
+            step = 10 ** (-decimals) * (_SCALE.get(unit, 1.0) if unit not in ("%", "percent") else 1.0)
+            return abs(v - w) <= step / 2 + 1e-9 * sig
+        hit = next((f for w, f in ev if close(w)), None)
+        if hit:
+            ok += 1
+        else:
+            i = answer.find(raw)
+            bad.append(f"{raw!r} in: ..." + answer[max(0, i - 40): i + len(raw) + 30].replace("\n", " ") + "...")
+    if not bad:
+        return f"All {ok} figures in the draft appear in the collected passages."
+    return (f"{ok} figures are supported; {len(bad)} are NOT found in any collected passage. Remove them, search for a source, "
+            "or say they are your own estimate:\n- " + "\n- ".join(bad[:15]))
+
+
 def deep_research(question: str, subquestions: list | None = None, max_rounds: int = 3, max_sources: int = 8,
                   recency: str = "", budget_s: float | None = None) -> str:
     """Research that does not stop halfway. Each sub-question is searched, its best sources are read (web pages, PDFs
@@ -1740,7 +1834,8 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
                         except (WebError, ValueError, KeyError, IndexError, TypeError):
                             txt = ""
                         if txt:
-                            st["found"].append({"url": r["url"], "title": r["title"], "passage": txt[:900], "date": "", "via": "data"})
+                            st["found"].append({"url": r["url"], "title": r["title"], "passage": txt[:900], "date": "", "via": "data",
+                                                "sha": _sha(txt), "at": _utc(), "pages": ""})
             except (WebError, ValueError, KeyError, IndexError, TypeError) as _e:
                 swallowed(_e, "web.deep.macro")
             urls, hosts = [], set()
@@ -1773,13 +1868,16 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
                             swallowed(_e, "web.deep.pdf")
                     if hit and len(st["found"]) < max_sources:
                         st["found"].append({"url": page["url"], "title": page.get("title") or futs[f], "passage": hit,
-                                            "date": (page.get("date") or "")[:10], "via": page.get("via", "")})
+                                            "date": (page.get("date") or "")[:10], "via": page.get("via", ""),
+                                            "sha": _sha(page.get("text") or ""), "at": _utc(), "pages": _page_refs(hit)})
             except (TimeoutError, _FutTimeout):
                 pass
             finally:
                 ex.shutdown(wait=False, cancel_futures=True)
+    ledger_id = _save_ledger(question, state)
     out = [f"Deep research on: {question}", f"{sum(1 for s_ in state.values() if s_['found'])} of {len(subs)} sub-questions have an answering source. "
-           "Cite by number and link; where two sources give different figures, say so."]
+           "Cite by number and link; where two sources give different figures, say so. Use only figures printed below; "
+           f"before you finish, check your draft with web_research(check=<draft>, ledger=\"{ledger_id}\").",]
     n = 0
     for st in state.values():
         out.append(f"\n## {st['q']}")
@@ -1793,5 +1891,6 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
         for f in st["found"]:
             n += 1
             out.append(f"[{n}] {f['title']}\n{f['url']}" + (f"\npublished {f['date']}" if f["date"] else "")
+                       + f"\nretrieved {f['at']} UTC, content sha {f['sha']}" + (f", {f['pages']}" if f["pages"] else "")
                        + (f"\n(archived copy, may be older)" if f["via"] == "archive" else "") + f"\n{f['passage']}")
     return "\n".join(out + notes)
