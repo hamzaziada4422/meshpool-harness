@@ -1709,6 +1709,15 @@ def _entities(texts: list[str], used: str, top: int = 3) -> list[str]:
     return out
 
 
+_QUARTER = re.compile(r"\b(q[1-4]|quarter(?:ly)?|three months|half[- ]year|h[12]|first half|second half|1h|2h)\b", re.I)
+_ANNUAL = re.compile(r"\b(year ended|full[- ]year|fiscal year|annual|fy ?\d{2,4}|twelve months|12 months|for the year)\b", re.I)
+
+
+def _wants_annual(sub: str) -> bool:
+    """A question about a company's year, not a quarter: 'FY24 revenue', 'fiscal 2023 net income', 'annual turnover'."""
+    return bool(_ANNUAL.search(sub or "") or re.search(r"\b(fiscal|20\d\d)\b", sub or "")) and not _QUARTER.search(sub or "")
+
+
 def _sub_queries(sub: str, rnd: int, question: str, texts: list[str] | None = None, used: str = "") -> list[str]:
     """Searches for one sub-question. Round 0: its key words (and the local exchange for a company). Later rounds are built from
     what the earlier rounds returned: the names that recur in the results and the latest date found narrow the question,
@@ -1717,7 +1726,10 @@ def _sub_queries(sub: str, rnd: int, question: str, texts: list[str] | None = No
     kw, names = _keywords(sub), _names_query(sub) or _keywords(sub)
     company = bool(_FINANCE.search(sub + " " + question))
     if rnd == 0:
-        return [kw] + _worldwide_queries(sub, [kw])[:1]
+        first = [kw] + _worldwide_queries(sub, [kw])[:1]
+        if company and _wants_annual(sub):             # the full-year, consolidated statement, not a quarter's page
+            first.append(f"{kw} consolidated results for the year ended full year")
+        return first
     qs = []
     ents = _entities(texts or [], used)
     dates = [m.group(0) for t in (texts or []) for m in _DATE.finditer(t or "")]
@@ -1756,11 +1768,16 @@ def _answered(sub: str, text: str, terms: list[str]) -> str:
     need = max(2, int(len(set(terms)) * 0.6 + 0.5)) if len(set(terms)) > 2 else len(set(terms))
     want_num = bool(_NEEDS_NUMBER.search(sub))
     best, score = "", 0
+    annual = _wants_annual(sub)
     for p in re.split(r"\n\s*\n|\n(?=#)", text):
         if len(p.strip()) < 40:
             continue
         have = len(set(terms) & set(_terms(p)))
-        if have >= need and (not want_num or re.search(r"\d", p)) and have > score:
+        if have < need or (want_num and not re.search(r"\d", p)):
+            continue
+        if annual:                                      # a year's figure: prefer the full-year passage over a quarter's
+            have += 0.5 * bool(_ANNUAL.search(p)) - 0.75 * bool(_QUARTER.search(p) and not _ANNUAL.search(p))
+        if have > score:
             best, score = p.strip(), have
     return best[:900]
 

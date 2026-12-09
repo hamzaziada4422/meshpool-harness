@@ -516,3 +516,14 @@ def test_indian_crore_and_lakh_figures_are_read_in_rupees():
     vals = {round(v) for v, _, _ in W._numbers("Total revenue was Rs 4,37,928 crore; PAT 0.31 lakh crore; ten lakh units 10,00,000 lakh")}
     assert 4379280000000 in vals and 310000000000 in vals
     assert W.verify_numbers("Revenue was INR 4.38 lakh crore.", _leds=[{"sources": [{"passage": "Total revenue Rs 4,37,928 crore", "title": "", "url": "u", "at": "", "sha": "", "pages": ""}]}]).startswith("All 1")
+
+
+def test_a_year_question_asks_for_the_full_year_statement_and_prefers_it_to_a_quarter():
+    q = "Tata Motors consolidated total revenue fiscal 2024 in rupees crore"
+    assert W._wants_annual(q) and not W._wants_annual("Tata Motors revenue Q3 FY24")
+    assert any("year ended" in x for x in W._sub_queries(q, 0, q))
+    assert not any("year ended" in x for x in W._sub_queries("Tata Motors revenue Q3 FY24", 0, "Tata Motors revenue Q3 FY24"))
+    page = ("## Quarterly\nTata Motors revenue for the quarter was Rs 1,19,986 crore, consolidated revenue in the third quarter.\n\n"
+            "## Annual\nTata Motors consolidated total revenue for the year ended March 31, 2024 was Rs 4,37,928 crore.")
+    got = W._answered(q, page, W._terms(q))
+    assert "4,37,928" in got
