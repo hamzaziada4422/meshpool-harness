@@ -102,6 +102,9 @@ def _set_texts(sl, title, subtitle=None):
     for s in rest:
         if subtitle and s is (sub[0] if sub else None): put(s,subtitle)
         else: put(s,"")
+    for s in list(sl.placeholders):                          # no empty 'Click to add' boxes on the kept slide
+        if s.has_text_frame and not s.text_frame.text.strip() and "PICTURE" not in str(s.placeholder_format.type):
+            s._element.getparent().remove(s._element)
     return ttl
 
 def finalize(prs):
