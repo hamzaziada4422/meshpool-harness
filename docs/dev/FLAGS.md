@@ -100,7 +100,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_API_WIRE` |  | `agent/onboard.py`, `config.py`, `provider_setup.py` and 2 more | The endpoint names exactly as the user's own shell had them, kept apart from what load_into_env copies in from the file, so a key and the address it was set... |
 | `MH_APPEND_PROMPT` | empty | `agent/core.py`, `cli.py` | Text added to the end of the agent's system prompt. Set by --append-system-prompt and --append-system-prompt-file. |
 | `MH_APPROVAL_TIMEOUT_S` | `1800` | `ui/agent_api.py` | Seconds an approval card waits for an answer (default 1800). After that the action is not done. 0 waits forever. |
-| `MH_ARCHIVE_FETCH` | `1` | `web.py` | Not described yet. |
+| `MH_ARCHIVE_FETCH` | `1` | `web.py` | 1 reads an archived copy of a page that refuses scripts (deep research). |
 | `MH_ASK` | empty | `agent/core.py` | always ask, any mode |
 | `MH_ASK_AUTO` |  | `agent/ask.py`, `agent/core.py`, `agent/office_mcp_server.py` | 1: in Full access, questions the agent asks are answered with its recommended options, and office briefs build with the defaults. |
 | `MH_ASK_TIMEOUT_S` | `900` | `agent/ask.py` | Seconds the agent's questions wait for answers before it goes on (default 900). |
@@ -110,7 +110,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_AUTO_NOTE` | `1` | `agent/core.py` | 0 drops the hidden note that tells a Full access chat to work without checking in. |
 | `MH_AUTO_RESUME` | `1` | `ui/agent_api.py` | 0: a turn that ended on a rate limit or an outage is not picked up again by itself. |
 | `MH_AUTO_ROUTE` | empty | `agent/core.py` | 0: a chat started without a task (terminal, meshpool -p, ACP) is not routed on its first message and runs the full profile. |
-| `MH_BACKGROUND_LAUNCH` |  | `ui/desktop.py` | Not described yet. |
+| `MH_BACKGROUND_LAUNCH` |  | `ui/desktop.py` | 1 means the app was started in the background (login item or script): it does not pull its window to the front. |
 | `MH_BASE_CHECK` | `1` | `agent/basecheck.py`, `agent/core.py` | 0 turns off running a repeated failing check on the base commit to see whether the change caused it. |
 | `MH_BASE_CHECK_MAX_S` | `300` | `agent/basecheck.py` | Seconds the base-commit check may run (default 300). |
 | `MH_BASH` |  | `agent/core.py`, `config.py`, `harnesses/pi_rpc.py` and 3 more | Git Bash on Windows, MH_BASH when set, else PATH's bash |
@@ -176,7 +176,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_DCF_STAGES` | `1` | `agent/office_mcp_server.py` | 0 lets a DCF build without the playbook's stages cleared first (revenue drivers per segment with a bridge to the forecast, steady-state margin, cost of... |
 | `MH_DEBUG` |  | `cli.py`, `core/swallowed.py`, `core/toolerr.py` and 1 more | 1 keeps full tracebacks in the terminal and writes swallowed errors to the app log. |
 | `MH_DECK_PREVIEW` | `1` | `agent/office_jobs.py` | 0 turns off the slide thumbnails shown for a deck a slides job made. |
-| `MH_DEEP_S` | `240` | `web.py` | Not described yet. |
+| `MH_DEEP_S` | `240` | `web.py` | Longest a deep research run may take, in seconds (default 240). |
 | `MH_DELETE_GRACE_S` | `8` | `ui/agent_api.py` | MH_DELETE_GRACE_S=0: no Undo window, gone at once |
 | `MH_DENY` | empty | `agent/core.py`, `cli.py` | Comma-separated tools the agent may not use. Set by --disallowed-tools. |
 | `MH_DOC_CACHE` | `1` | `docread.py`, `scanread.py`, `visionread.py` | 0 turns off the cache of document and scanned page reads. |
@@ -414,7 +414,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_SCRATCH_NOTE` | `1` | `agent/agent_guards.py` | 0 turns off the note when the agent rewrites the same scratch file 3 times with no project change. |
 | `MH_SCRATCH_RM` | `1` | `agent/core.py` | 0: every recursive delete counts as destructive, even one that only clears scratch files or caches. |
 | `MH_SCREEN_MAX_W` | `1366` | `agent/computer_mcp_server.py` | Width in pixels computer use screenshots are scaled down to (default 1366). |
-| `MH_SEARCH_CACHE_S` | `600` | `web.py`, `web_store.py` | Not described yet. |
+| `MH_SEARCH_CACHE_S` | `600` | `web.py`, `web_store.py` | How long a web search result is reused, in seconds (default 600). |
 | `MH_SEARCH_IGNORED` |  | `core/tools.py` | 1: search also looks in files git ignores. |
 | `MH_SEARCH_S` | `6` | `web.py` | MH_SEARCH_S: seconds one tier of search engines may take before the slow ones are left behind (default 6). |
 | `MH_SELF_LEARN` | `1` | `skill_learn.py` | 0 turns off the background review of whole turns that saves facts and skills (memory off also stops it). |
@@ -435,7 +435,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_SMALL_REPO_STYLE` | `c171` | `agent/core.py` | a smaller repo too (MH_SMALL_REPO_STYLE, default "c171"; =core keeps the lean core). Release round, against Codex 0.171: v2_dev code c171 39/42 vs 38/42 at... |
 | `MH_SOFFICE` |  | `config.py`, `office_runtime.py` | Path of the soffice program for office conversions. Wins over the bundled and system copies. |
 | `MH_SOFFICE_TIMEOUT` |  | `soffice_cli.py` | Seconds one LibreOffice conversion may take (default 900, at least 30). |
-| `MH_SOURCED_FIGURES` | `1` | `agent/core.py` | Not described yet. |
+| `MH_SOURCED_FIGURES` | `1` | `agent/core.py` | 1 sends the reply back once when a figure in it traces to no source collected this turn; 0 turns the check off. |
 | `MH_SPECS_FILE` |  | `hrouter/profiles.py`, `hrouter/specs.py` | Path of an extra method specs JSON file, applied last over the profile's. |
 | `MH_SQUEEZE` | `1` | `core/tools.py` | 0: runs of identical lines in tool output are kept in full instead of shown once with a count. |
 | `MH_STABLE_PREFIX` | `1` | `agent/core.py` | matched to this request, the route's method) goes after everything that is the same for every chat, so the provider's prompt cache serves the long shared... |
@@ -464,7 +464,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_TEST_GUARD` |  | `core/guards.py` | additive (default): existing test lines may not change. strict: no change to tracked test files. off: no check. |
 | `MH_TIMING_LOG` |  | `api.py`, `core/loop.py` | where the time goes: model calls vs tools (MH_TIMING_LOG) |
 | `MH_TODO` |  | `cli.py`, `core/loop.py` | The benchmarked flag set for the code and browser engines of `meshpool run` (run C in docs/BENCHMARKS.md). |
-| `MH_TRAFILATURA` | `1` | `web.py` | Not described yet. |
+| `MH_TRAFILATURA` | `1` | `web.py` | 1 extracts page text with Trafilatura; 0 uses the built-in extractor. |
 | `MH_TRUST_PROJECT` | empty | `agent/extras.py`, `agent/tui.py`, `trust.py` and 1 more | 1 trusts the current project folder for this run, for CI and scripts. |
 | `MH_TUI_OUTPUT_LINES` | `10` | `agent/tui.py` | Lines of tool output the terminal shows per block (default 10). |
 | `MH_TURN_EXPLORE_OK` | `1` | `agent/agent_guards.py` | owner, Dec 2026: long tasks were told to "converge" and then had tools cut while they were still reading their way through a codebase or the web (reads are... |
@@ -492,4 +492,4 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_WIKIPEDIA` | `0` | `web.py` | an encyclopedia anyone can edit is not a source (MH_WIKIPEDIA=1 allows it) |
 | `MH_WIRE` | `chat` | `agent/core.py`, `core/modelcaps.py`, `core/wire.py` | chat, responses or messages: the API format for model requests, over what meshpool picks. |
 | `MH_WORK_OFFICE_STYLE` | `c171` | `agent/core.py` | MH_WORK_OFFICE_STYLE=c171: this Work chat's office job sends Codex 0.171's request |
-| `MH_WORLDWIDE_QUERIES` | `1` | `web.py` | Not described yet. |
+| `MH_WORLDWIDE_QUERIES` | `1` | `web.py` | 1 adds local-language and country-specific query variants to research searches. |
