@@ -40,7 +40,7 @@ def main(argv: list[str]) -> int:
         webview.settings["ALLOW_DOWNLOADS"] = True
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         dark = os.environ.get("MESHPOOL_DARK") == "1"
-        webview.create_window("meshpool", url, background_color="#0B131F" if dark else "#F5F8FC", text_select=True,
+        webview.create_window("meshpool", url, background_color="#141415" if dark else "#FBFBFB", text_select=True,
                               **window_size(webview))
         kw = {"gui": "edgechromium", "private_mode": False}
         if os.environ.get("MESHPOOL_WEBVIEW_DATA"):
