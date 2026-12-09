@@ -163,7 +163,7 @@ def _chart_impl(sl,x,y,w,h,cats,series,colors=None,fmt='0.0',stacked=False,horiz
     for i,s in enumerate(pl.series):
         s.format.fill.solid(); s.format.fill.fore_color.rgb=(colors[i] if colors else NAVY)
         if labels:
-            s.data_labels.show_value=True; s.data_labels.number_format=fmt; s.data_labels.number_format_is_linked=False
+            s.data_labels.show_value=True; s.data_labels.number_format=(f"{fmt};-{fmt};;" if stacked else fmt); s.data_labels.number_format_is_linked=False   # a stacked zero shows no label
             s.data_labels.font.size=Pt(fsize); s.data_labels.font.bold=True
             if not stacked: s.data_labels.position=XL_LABEL_POSITION.OUTSIDE_END
             else:
