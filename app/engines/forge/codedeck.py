@@ -763,6 +763,11 @@ def _empty_pass(chat, system, user, outline, canon, pptx: Path, script: Path, ou
     for _pass in range(2):
         bad = empty_pages(pptx)
         inv = [(n, t) for n, t in (numbers_unsupported(pptx, facts) if facts else [])]
+        try:
+            from engines.forge import render_text_check as _RTC
+            inv += _RTC.findings(pptx) if os.environ.get("MH_RENDER_TEXT_CHECK", "1") != "0" else []
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "forge.codedeck.render_text")
         if not bad and not inv:
             break
         fns = _functions(code)
@@ -775,7 +780,9 @@ def _empty_pass(chat, system, user, outline, canon, pptx: Path, script: Path, ou
         for n, t in inv:
             nm = f"slide_{n - 1:02d}" if f"slide_{n - 1:02d}" in fns else f"slide_{n:02d}"
             if nm in fns:
-                fix[nm] = (fix.get(nm, "") + "\n- " + str(t) + ". Every number on the page must come from the facts: remove invented figures, budgets, targets and benchmarks; an assumption is not a fact.").strip()
+                extra_ = (" Every number on the page must come from the facts: remove invented figures, budgets, targets and benchmarks; an assumption is not a fact."
+                          if re.search(r"in no fact|cites '", str(t)) else "")
+                fix[nm] = (fix.get(nm, "") + "\n- " + str(t) + "." + extra_).strip()
         if not fix:
             break
         log(f"code deck: empty pages {bad}: rewriting them (pass {_pass + 1})")

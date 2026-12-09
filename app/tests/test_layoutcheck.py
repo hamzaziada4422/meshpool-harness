@@ -278,3 +278,28 @@ def test_a_percentage_must_be_a_percentage_in_the_facts_and_outside_sources_are_
     p.save(str(f))
     got = " | ".join(t for _, t in C.numbers_unsupported(f, [{"id": "F1", "text": "Industry talk attendance 60"}]))
     assert "60%" in got and "whos-in.app" in got
+
+
+def test_the_render_check_sees_text_on_text_and_words_broken_in_the_middle(tmp_path, monkeypatch):
+    import shutil
+    import pytest
+    if not shutil.which("soffice"):
+        pytest.skip("LibreOffice is not installed here")
+    monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import render_text_check as RT
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    s = p.slides.add_slide(p.slide_layouts[6])
+    s.shapes.add_textbox(Inches(1), Inches(2.0), Inches(6), Inches(0.5)).text_frame.text = "First block of words printed here today"
+    s.shapes.add_textbox(Inches(1), Inches(2.1), Inches(6), Inches(0.5)).text_frame.text = "Second row of different text laid over it"
+    tb = s.shapes.add_textbox(Inches(9), Inches(1), Inches(0.8), Inches(0.5))
+    tb.text_frame.text = "Participated"
+    tb.text_frame.word_wrap = True
+    f = tmp_path / "r.pptx"
+    p.save(str(f))
+    got = " | ".join(t for _, t in RT.findings(f))
+    assert "overlaps itself" in got
+    assert "broken across two lines" in got or "Participated" in got

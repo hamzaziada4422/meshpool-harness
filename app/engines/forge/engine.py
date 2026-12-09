@@ -1390,6 +1390,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     # the count asked for is the count (P16): a floor of 3 turned "slides: 2" into a cover, the slide and a closing
     # page nobody asked for (p3 battery, timeline and Mekko); the floor stays only for decks with computed pages
     wanted = 1 if one else max(slides, len(fixed) + 3) if fixed else slides
+    _tsrc = ((look or {}).get("brand") or {}).get("template_file")
+    if _tsrc and prof and not one and wanted >= 6 and Path(str(_tsrc)).is_file():
+        wanted = wanted - 2                      # the template's own cover and closing are added after the build: the writer gets the rest
     brief_text = _brief(task, workdir, files)
     if one:
         brief_text += "\n\nOne slide only: no cover slide and no closing slide."
@@ -1471,7 +1474,13 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         except Exception as _e5:  # noqa: BLE001
             swallowed(_e5, "forge.engine.cut_empty")
         from engines.forge import layoutcheck as _LC
-        _lf = sorted(_LC.findings(pptx), key=lambda f_: 0 if re.search(r"no body|empty|unreadable|overlap|on top of", f_[1]) else 1)
+        try:                                                   # the rendered page itself: text on text, words broken in the middle
+            from engines.forge import render_text_check as _RTC
+            _rf = _RTC.findings(pptx)
+        except Exception as _e6:  # noqa: BLE001
+            swallowed(_e6, "forge.engine.render_text")
+            _rf = []
+        _lf = sorted(_LC.findings(pptx) + _rf, key=lambda f_: 0 if re.search(r"no body|empty|unreadable|overlap|on top of", f_[1]) else 1)
         if _lf:
             answer = re.sub(r" (All checks that ran passed\.|All checks passed\.|Checks that did not fully pass: none[^.]*\.)", "", answer)
             answer += (" Layout problems still open in the file: " + "; ".join(f"slide {n}: {t}" for n, t in _lf[:4])
