@@ -18,7 +18,6 @@ import os
 from concurrent.futures import TimeoutError as _FutTimeout
 import re
 import socket
-import tempfile
 import threading
 import time
 import urllib.error
@@ -1728,7 +1727,7 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
                     rows += search(q, 8, recency)
                 except WebError as e:
                     st.setdefault("errors", []).append(str(e)[:120])
-            urls, hosts = [], set()
+            urls = []
             for r in rows:
                 u = r["url"]
                 host = urllib.parse.urlparse(u).netloc.lower()

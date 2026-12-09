@@ -667,7 +667,7 @@ def lint(prs, min_words=45, max_title_words=30):
                     bad.append((i, "the chart's numbers are formatted in dollars but the page speaks in another currency: use that currency's format"))
                 if any(re.fullmatch(r"\s*([\d.,]+)\s*[-–]\s*\1\s*", str(c_)) for c_ in cats):
                     bad.append((i, "a range label repeats one value (6 - 6): show the value, or give the real low and high"))
-            except Exception: pass
+            except Exception as _e: SKIPPED.append(repr(_e)[:200])
     for i, sl in enumerate(prs.slides, 1):                     # dead whitespace: the body must be mostly filled
         if i == 1: continue
         grid = [[False] * 24 for _ in range(10)]                # body 0.5-12.8 in wide, 1.45-6.1 in high, 0.5 in cells

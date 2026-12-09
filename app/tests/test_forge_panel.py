@@ -278,9 +278,12 @@ def test_research_takes_facts_only_from_passages_and_records_misses(tmp_path):
     res = RS.investigate(["What was Northwind's order backlog at the end of 2025?", "Zebra migration in Kenya"],
                          facts, client=Inventor(), models=["m"], out_dir=str(tmp_path), search_fn=search, fetch_fn=fetch)
     got = res["facts"]
-    assert [f["id"] for f in got] == ["F8"] and "$300 million" in got[0]["text"]
+    assert got[0]["id"] == "F8" and "$300 million" in got[0]["text"]           # the model's fact first
+    assert not any("$450" in f["text"] for f in got)                           # the number the passage does not state
+    assert all(any(w in page for w in (f["text"].split(" (Source")[0],)) for f in got)   # every fact is a sentence of the page
+    assert [f["id"] for f in got] == [f"F{8 + i}" for i in range(len(got))]    # the harvest of the primary page follows, numbered on
     assert "https://ir.northwind.example/annual-report-2025" in got[0]["text"] and got[0]["url"]
-    assert [q["status"] for q in res["questions"]] == ["found", "nothing found"]
+    assert [q["status"] for q in res["questions"] if not q["question"].startswith("(harvest)")] == ["found", "nothing found"]
     again = RS.investigate(["What was Northwind's order backlog at the end of 2025?"], facts + got, client=Inventor(),
                            models=["m"], out_dir=str(tmp_path / "c"), search_fn=search, fetch_fn=fetch)
     assert again["facts"] == []                             # a later research step never re-adds the same fact

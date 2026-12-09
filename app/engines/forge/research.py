@@ -727,8 +727,8 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
                 for q in qs:                                                     # bias searches toward the issuers' domains
                     doms = [p_["domain"] for p_ in _pub["publishers"][:2]]
                     q["queries"] = (q["queries"] + [f"{_keywords(q['question'], 6)} {d_}" for d_ in doms[:1]])[:4]
-        except Exception:  # noqa: BLE001 - search is still the fallback
-            pass
+        except Exception as _e:  # noqa: BLE001 - search is still the fallback
+            swallowed(_e, "forge.research.publishers")
     def gather(q):                                     # search + read in parallel across questions
         if time.time() - t0 > budget:
             return q, None, "skipped: time budget used"

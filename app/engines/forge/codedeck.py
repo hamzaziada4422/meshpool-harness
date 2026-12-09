@@ -319,8 +319,8 @@ def structured_checks(path: Path, brief: str = "", chat=None) -> list[tuple[int,
         gen = PE.industry_findings(pages, str(brief), chat) if chat else {}      # the general rule: classify every peer
         for n, msgs in (gen or PE.peer_findings(pages, str(brief))).items():     # the small table when it cannot
             found += [(n, m) for m in msgs]
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "forge.codedeck.peer_findings")
     return found
 
 
@@ -527,8 +527,8 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
                 c.text_frame.text for sh in sl.shapes if getattr(sh, "has_table", False) and sh.has_table for r in sh.table.rows for c in r.cells)
                 for sl in _P(str(pptx)).slides]
             issues = issues + [(n, "[canon] " + m) for n, m in _CN.findings(canon, _pages) + _CN.currency_findings(_pages)]
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "forge.codedeck.canon")
         from pptx import Presentation as _P
         n_made = len(_P(str(pptx)).slides)
         if want_slides and n_made != want_slides:
