@@ -26,6 +26,9 @@ from test_forge_panel import live  # noqa: F401
 
 
 def test_build_takes_the_thin_path_and_falls_back(live, tmp_path, monkeypatch):
+    import re as _re
+    from engines.forge import thin as _t
+    monkeypatch.setattr(_t, "BLOCKING", _re.compile(r"title and no body|half drawn"))   # the stub has no research facts: its figures are not the subject here
     import json as _j
     import test_forge_panel as FP
     from test_forge_codedeck import GOOD
@@ -121,6 +124,9 @@ def test_the_fallback_pipeline_gets_a_hard_three_minutes():
 
 
 def test_a_look_learned_from_a_deck_builds_on_that_decks_layouts(live, tmp_path, monkeypatch):
+    import re as _re
+    from engines.forge import thin as _t
+    monkeypatch.setattr(_t, "BLOCKING", _re.compile(r"title and no body|half drawn"))   # the stub has no research facts: its figures are not the subject here
     import json as _j
     import test_forge_panel as FP
     from pptx import Presentation
@@ -152,3 +158,22 @@ def test_a_look_learned_from_a_deck_builds_on_that_decks_layouts(live, tmp_path,
     assert res["mode"] == "thin"
     names = {l.name for l in Presentation(str(out / "deck.pptx")).slide_layouts}
     assert "HRC_0" in names
+
+
+def test_a_page_function_that_raised_is_a_finding_and_blocking():
+    from engines.forge import codedeck as CD
+    err = ("Traceback (most recent call last):\n  File \"s.py\", line 9, in run\n    fn(prs, F)\n  File \"s.py\", line 40, in slide_04\n"
+           "    K.chart(sl, 1, 2)\nTypeError: chart() missing arguments\n")
+    assert CD.page_errors(err) == [(4, "TypeError: chart() missing arguments")]
+    assert CD.page_errors("") == []
+
+
+def test_a_deck_with_blocking_findings_is_never_delivered_as_finished(tmp_path, monkeypatch):
+    from engines.forge import codedeck as CDK, thin
+    plan = {"governing_thought": "g", "conclusions": [{"claim": "Revenue grows twelve percent a year", "numbers": ["5.5"]}]}
+    for issue in ("the page has a title and no body: add the exhibit", "figures 753 are in no fact and the page shows no arithmetic",
+                  "the page's code raised an error, so it is half drawn: TypeError"):
+        monkeypatch.setattr(CDK, "write", lambda *a, _i=issue, **k: {"pptx": str(tmp_path / "d.pptx"), "calls": 3, "issues": [(4, _i)]})
+        assert thin.run(object(), "m", "brief", [], tmp_path, "t", lambda *a: plan) is None
+    monkeypatch.setattr(CDK, "write", lambda *a, **k: {"pptx": str(tmp_path / "d.pptx"), "calls": 3, "issues": [(2, "text is small")]})
+    assert thin.run(object(), "m", "brief", [], tmp_path, "t", lambda *a: plan)["mode"] == "thin"

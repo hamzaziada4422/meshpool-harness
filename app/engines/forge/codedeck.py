@@ -219,9 +219,25 @@ def _run(script: Path, out: Path, timeout: int = 150) -> tuple[bool, str]:
                            text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return False, f"the script ran over {timeout}s"
+    PAGE_ERRORS[:] = page_errors(r.stderr or "")
     if r.returncode != 0 or not out.exists():
         return False, (r.stderr or r.stdout or "no output file")[-1800:]
     return True, ""
+
+
+PAGE_ERRORS: list = []        # (slide number, last line of the traceback) of the pages whose function raised in the last run
+
+
+def page_errors(stderr: str) -> list[tuple[int, str]]:
+    """A page function that raises is caught by the assembled script, so the deck still saves with that page half drawn. The
+    error was only ever printed: it never went back to the writer (DeepSeek MADS run: four title-only slides). Now it is a finding."""
+    out: list = []
+    for blk in re.split(r"(?m)^Traceback \(most recent call last\):\n", stderr or "")[1:]:
+        m = re.findall(r"in slide_(\d+)", blk)
+        lines = [x for x in blk.strip().splitlines() if x.strip()]
+        if m and lines:
+            out.append((int(m[-1]), lines[-1][:220]))
+    return out
 
 
 def lint_file(path: Path, ask: str = "") -> list[tuple[int, str]]:
@@ -586,7 +602,8 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
             _DE.strip_effects(pptx)               # no shadows or effects anywhere, whatever the script drew
         except Exception as e:  # noqa: BLE001
             log(f"code deck: could not strip effects: {e}")
-        issues = lint_file(pptx, brief) + structured_checks(pptx, brief, lambda sy, us, mt: chat(sy, us, mt)) + numbers_unsupported(pptx, facts)
+        issues = [(n_, f"the page's code raised an error, so it is half drawn: {m_}. Fix the call that failed (check the K helper's arguments) and draw the whole page")
+                  for n_, m_ in PAGE_ERRORS] + lint_file(pptx, brief) + structured_checks(pptx, brief, lambda sy, us, mt: chat(sy, us, mt)) + numbers_unsupported(pptx, facts)
         try:
             from engines.forge import canon as _CN
             from pptx import Presentation as _P

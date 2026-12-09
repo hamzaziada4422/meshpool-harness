@@ -10,6 +10,9 @@ import os
 from pathlib import Path
 
 
+BLOCKING = __import__('re').compile(r"title and no body|no body|half drawn|are in no fact|recompute it from every row|one figure, one value")
+
+
 def template_ok(template) -> bool:
     """A client master the kit can build on: a file, 13.333 x 7.5 in (the kit's coordinates), at least one layout."""
     try:
@@ -81,6 +84,11 @@ def run(client, model: str, brief: str, facts: list, out: Path, task_id: str, as
             else:
                 os.environ[k] = v
     if not cd:
+        return None
+    blocking = [(n, t) for n, t in cd.get("issues") or [] if BLOCKING.search(str(t))]
+    if blocking:                                         # a mostly empty or wrongly totalled deck is never delivered as finished:
+        import sys                                       # the full pipeline takes over (under its 3-minute cap)
+        print(f"thin deck path: {len(blocking)} blocking findings left after the repair rounds, e.g. slide {blocking[0][0]}: {str(blocking[0][1])[:120]}", file=sys.stderr)
         return None
     (out / "code_deck.json").write_text(json.dumps(cd, indent=1, default=str))
     (out / "facts.json").write_text(json.dumps(facts, indent=1))
