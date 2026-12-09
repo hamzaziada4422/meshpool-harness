@@ -96,3 +96,43 @@ def test_an_icon_carries_the_decks_hex_colour(tmp_path):
     shp = [s for s in sl.shapes if s.name.startswith("ov_Icon")][-1]
     hexes = {str(c.rgb) for c in (shp.fill.fore_color if shp.fill.type else None, shp.line.color if shp.line.fill.type else None) if c is not None}
     assert hexes == {str(K.ACC)}
+
+
+def test_a_stated_average_is_recomputed_from_the_pages_own_series(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines" / "forge"))
+    import kit as K
+    from engines.forge import layoutcheck as LC
+    vals = [60, 70, 80, 62]            # mean 68
+    def deck(avg):
+        prs = K.new_prs()
+        K.cover(prs, "T", "S")
+        sl = K.frame(prs, "Partner attendance by event shows where the programme is strongest this year", "Source: x", 2, 2)
+        K.chart(sl, 0.6, 1.5, 7, 4, ["A", "B", "C", "D"], [("Partners", vals)])
+        K.bullets(sl, 8, 1.5, 4.5, 3, [f"The partner average is {avg} across the four events shown on the chart"])
+        p = tmp_path / f"d{avg}.pptx"
+        prs.save(str(p))
+        return p
+    assert not [t for _, t in LC.findings(deck(68)) if "recompute" in t]
+    assert [t for _, t in LC.findings(deck(74)) if "recompute" in t]
+
+
+def test_the_same_labelled_figure_with_two_values_is_found(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines" / "forge"))
+    import kit as K
+    from engines.forge import layoutcheck as LC
+
+    def deck(a, b):
+        prs = K.new_prs()
+        K.cover(prs, "T", "S")
+        for n, v in ((2, a), (3, b)):
+            sl = K.frame(prs, f"Page {n} says something definite about how the programme is performing", "Source: x", n, n)
+            K.bullets(sl, 0.6, 1.5, 8, 3, [f"The academic average is {v} attendees across the events held this year in total"])
+        p = tmp_path / f"f{a}{b}.pptx"
+        prs.save(str(p))
+        return p
+    assert not [t for _, t in LC.findings(deck(75, 75)) if "one figure" in t]
+    assert [t for _, t in LC.findings(deck(75, 60)) if "one figure" in t]

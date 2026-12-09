@@ -3431,6 +3431,17 @@ def handle(msg: dict, wait_s: float = 900) -> dict | None:
     return json.loads(lines[0]) if lines else None
 
 
+def _note_exit(reason: str) -> None:
+    """Record why the office server is going away and which jobs were still building (incidents log, never raises)."""
+    try:
+        live = [f"{i}:{j.get('engine')}" for i, j in JOBS.items() if not j.get("done")]
+        if live:
+            from meshpool_harness import incidents as _IN
+            _IN.record("office", "server_exit", "office_mcp_server", msg=f"{reason}; jobs still building: {', '.join(live)}")
+    except Exception:  # noqa: BLE001, S110
+        pass
+
+
 def main():
     import signal
     try:                                     # decks and workbooks are background work: the laptop stays quick for the user
@@ -3438,8 +3449,12 @@ def main():
         lowpri.lower_process()
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "agent.office_mcp_server.main")
+    def _why(sig, _frm=None):                # the exit reason is logged with the jobs it takes down, so a lost build has a cause
+        _note_exit(f"signal {getattr(sig, 'name', sig)}")
+        sys.exit(128 + int(sig))
     try:                                     # the app ends the server with SIGTERM: exit, so atexit ends the jobs
-        signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+        signal.signal(signal.SIGTERM, _why)
+        signal.signal(signal.SIGHUP, _why)
     except (ValueError, OSError, AttributeError):
         pass
     sys.path.insert(0, str(APP))
@@ -3452,6 +3467,7 @@ def main():
     try:
         mcp_stdio.serve("meshpool-office", tools())
     finally:                                 # the client went away (chat closed, app quit): its jobs go too
+        _note_exit("the client closed the connection or the server stopped")
         OJ.kill_jobs()
 
 if __name__ == "__main__":

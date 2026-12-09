@@ -78,6 +78,52 @@ def findings(path) -> list[tuple[int, str]]:
                 if key in seen_charts and seen_charts[key] != n:
                     out.append((n, f"this chart shows the same data as the chart on page {seen_charts[key]}: show a different exhibit here (another cut of the data, a table or a library visual)"))
                 seen_charts.setdefault(key, n)
+    # a stated average or total must be what the page's own series add up to (the partner average that left a row out)
+    import re as _re0
+    for n, sl in enumerate(prs.slides, 1):
+        series: list = []
+        for sh in sl.shapes:
+            try:
+                if getattr(sh, "has_chart", False) and sh.has_chart:
+                    series += [[float(v) for v in s_.values if v is not None] for s_ in sh.chart.plots[0].series]
+                elif getattr(sh, "has_table", False) and sh.has_table:
+                    rows = [[c.text for c in r.cells] for r in sh.table.rows][1:]
+                    for j in range(1, len(rows[0]) if rows else 0):
+                        col = [float(_re0.sub(r"[^0-9.\-]", "", r_[j])) for r_ in rows if _re0.search(r"\d", r_[j])]
+                        if len(col) >= 3 and len(col) == len(rows):
+                            series.append(col)
+            except Exception:  # noqa: BLE001
+                continue
+        series = [x for x in series if len(x) >= 3]
+        if not series:
+            continue
+        body = " ".join(_text_of(x) or "" for x in _shapes(sl))
+        for m in _re0.finditer(r"(?i)\b(average|avg\.?|mean|total|sum)\b[^0-9\n]{0,25}(\d[\d,]*\.?\d*)", body):
+            try:
+                v = float(m.group(2).replace(",", "").rstrip("."))
+            except ValueError:
+                continue
+            kind = m.group(1).lower()
+            cands = [(sum(x) / len(x)) if kind in ("average", "avg", "avg.", "mean") else sum(x) for x in series]
+            if v and not any(abs(v - c) <= 0.015 * max(abs(c), 1e-9) + 0.051 for c in cands):
+                out.append((n, f"the page says '{m.group(0).strip()}' but its own data gives {', '.join(f'{c:.4g}' for c in cands[:3])}: recompute it from every row of the data (a row left out changes it) and state the right figure"))
+    # the same labelled figure (e.g. 'academic average') with two different values on different pages
+    import re as _re1
+    seen_fig: dict = {}
+    for n, sl in enumerate(prs.slides, 1):
+        body = " ".join(_text_of(x) or "" for x in _shapes(sl))
+        for m in _re1.finditer(r"(?i)\b([a-z]+(?: [a-z]+)?)\s+(average|avg\.?|mean|total)\b(?: of| is| was| at|:)?\s*(\d[\d,]*\.?\d*)", body):
+            qual = m.group(1).lower().split()[-1]
+            if qual in ("the", "a", "an", "of", "and", "is", "was", "at", "with", "an", "our", "its", "their", "this", "that"):
+                continue
+            try:
+                v = float(m.group(3).replace(",", "").rstrip("."))
+            except ValueError:
+                continue
+            k = (qual, m.group(2).lower().rstrip("."))
+            if k in seen_fig and seen_fig[k][1] != n and abs(v - seen_fig[k][0]) > 0.015 * max(abs(v), 1e-9) + 0.051:
+                out.append((n, f"the {qual} {k[1]} is {v:g} here but {seen_fig[k][0]:g} on page {seen_fig[k][1]}: one figure, one value; recompute it once from the facts and use it on every page"))
+            seen_fig.setdefault(k, (v, n))
     # a note may not cite a number the slides do not carry ("the 183")
     import re as _re
     for n, sl in enumerate(prs.slides, 1):
