@@ -2450,6 +2450,41 @@ except Exception as _e:
     swallowed(_e, "agent.office_mcp_server.<module>")
 
 
+def _kit_tool(name):
+    """A tool of the office kits (engines/office_kits/tools.py). Every file argument is resolved against the project and
+    fenced like read_document; a file it makes goes in the project, never next to an attachment, and never over its
+    input (the wrappers refuse that)."""
+    def call(**kw):
+        from engines.office_kits import tools as KT
+        fn = KT.TOOLS[name][0]
+        for k in KT.PATH_KEYS:
+            v = kw.get(k)
+            if not isinstance(v, str) or not v:
+                continue
+            p = _resolve(v)
+            if k != "output" and not _readable(p):
+                return (f"{v} is outside the project. Ask the user to attach it (or open the folder it is in as "
+                        "the project) and run this tool from there."), True
+            if k == "output" and not _readable(p.parent if not p.exists() else p):
+                return f"{v} is outside the project; write the result inside the project folder.", True
+            kw[k] = str(p)
+        if "output" in KT.TOOLS[name][2] and not kw.get("output"):        # default name, in the project
+            src = kw.get("path")
+            if src and _project().resolve() not in Path(src).resolve().parents:     # an attachment: write in the project
+                ext = {"deck_profile": ".json", "excel_style": ".json", "deck_idmap": ".png"}.get(name, Path(src).suffix)
+                kw["output"] = str(_project() / (Path(src).stem + "_" + name.split("_", 1)[1] + ext))
+        return fn(**kw)
+    return call
+
+
+try:                                        # the office kits: deck template fill, house template, Excel model tools
+    from engines.office_kits.tools import TOOLS as _KITS
+    for _k, (_fn, _d, _p, _r) in _KITS.items():
+        TOOLS[_k] = (_kit_tool(_k), _d, _p, _r)
+except Exception as _e:
+    swallowed(_e, "agent.office_mcp_server.<module>")
+
+
 def _as_mcp(fn, props: dict):
     """An office tool (returns (text, failed)) as an mcp_stdio tool (returns text, raises on failure). Made-up
     arguments not in the schema (seen: engine=) are dropped with a note instead of failing the call."""
