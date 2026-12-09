@@ -33,12 +33,13 @@ if [ -n "${BENCH_ANTHROPIC:-}" ]; then   # builder on Anthropic directly: the ke
   AKEY="$(grep -E '^(export )?ANTHROPIC_API_KEY=' "$KEYFILE" | head -1 | sed -E 's/^(export )?ANTHROPIC_API_KEY=//; s/^["'"'"']//; s/["'"'"']$//')"
   [ -n "$AKEY" ] || { echo "no ANTHROPIC_API_KEY in $KEYFILE"; exit 1; }
   touch "$BENCH_HOME/meshpool.config"
-  grep -vE '^(MESHPOOL_API_KEY|MESHPOOL_BASE_URL|MH_API_KIND|MH_API_WIRE|MH_MODEL)=' "$BENCH_HOME/meshpool.config" > "$BENCH_HOME/cfg.tmp"
+  grep -vE '^(MESHPOOL_API_KEY|MESHPOOL_BASE_URL|MH_API_KIND|MH_API_WIRE|MH_MODEL|MH_PROVIDER|MH_WIRE|MH_HARNESS_PROFILE|MH_API_VERSION|MH_AUTH_HEADER[A-Z_]*|MH_EXTRA_HEADER[A-Z_]*)=' "$BENCH_HOME/meshpool.config" > "$BENCH_HOME/cfg.tmp"
   { echo "MESHPOOL_BASE_URL=https://api.anthropic.com/v1"; echo "MESHPOOL_API_KEY=$AKEY"; echo "MH_API_KIND=anthropic"
     echo "MH_API_WIRE=anthropic"; echo "MH_MODEL=${MODEL:-claude-sonnet-5-5}"; } >> "$BENCH_HOME/cfg.tmp"
   mv "$BENCH_HOME/cfg.tmp" "$BENCH_HOME/meshpool.config"; chmod 600 "$BENCH_HOME/meshpool.config"; unset AKEY
 fi
 export MESHPOOL_HOME="$BENCH_HOME"
+export MH_DEBUG_MAXTOK=1   # logs the output limit each request really sends
 export MH_SLOTS_DIR="$BENCH_HOME/slots"; mkdir -p "$MH_SLOTS_DIR"   # its own slot locks: never Hamza's model slots
 env -u MESHPOOL_API_KEY -u MESHPOOL_BASE_URL PYTHONPATH="$PWD" \
   MH_SOFFICE="$APP/app/vendor/libreoffice/LibreOffice.app/Contents/MacOS/soffice" \
@@ -47,6 +48,7 @@ env -u MESHPOOL_API_KEY -u MESHPOOL_BASE_URL PYTHONPATH="$PWD" \
 cd "$DIR" || exit 1
 rm -f "$OUT/app.log"; find "$OUT" -name .venv -prune -exec rm -rf {} + 2>/dev/null
 grep -rIl "/Users/" "$OUT" 2>/dev/null | xargs -r sed -i '' -E 's#/Users/[A-Za-z0-9._-]+#/Users/user#g'
+grep -rIlE 'sk-[A-Za-z0-9_-]{20,}|ANTHROPIC_API_KEY=[^ ]+' "$OUT" 2>/dev/null | xargs -r sed -i '' -E 's#sk-[A-Za-z0-9_-]{20,}#sk-REDACTED#g; s#ANTHROPIC_API_KEY=[^ ]+#ANTHROPIC_API_KEY=REDACTED#g'   # never commit a key
 git add testkit/dcf_runs && git commit -q -m "DCF bench $ROUND results [skip ci]" && \
   (git pull -q --no-rebase origin "$BRANCH"; git push -q origin "$BRANCH")
 rm -rf "$BENCH_HOME"
