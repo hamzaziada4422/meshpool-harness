@@ -1,0 +1,194 @@
+{
+ "currency": "EUR",
+ "quantities": [
+  {
+   "key": "race_q3_2026_net_revenues",
+   "label": "Ferrari Q3 2026 net revenues",
+   "unit": "EUR m",
+   "value": "1,896",
+   "from": "F36",
+   "why": "The Q3 2026 results release and the 10-Q-style filing on sec.gov give the same figure (F36, F46, F52). F36 is the filing text and also gives the prior-year comparison.",
+   "rejected": []
+  },
+  {
+   "key": "race_q3_2026_growth_pct",
+   "label": "Ferrari Q3 2026 net revenue growth, reported",
+   "unit": "%",
+   "value": "7.4",
+   "from": "F36",
+   "why": "The filing gives the precise figure. The press release rounds it to 7%, and the constant-currency 9.9% or 10% is a different definition.",
+   "rejected": [
+    "7",
+    "9.9",
+    "10"
+   ]
+  },
+  {
+   "key": "race_q3_2026_ebit_margin",
+   "label": "Ferrari Q3 2026 EBIT margin",
+   "unit": "%",
+   "value": "29.7",
+   "from": "F47",
+   "why": "Issuer results release; F55 repeats it. EBIT of 563 on revenue of 1,896 is consistent with 29.7%.",
+   "rejected": []
+  },
+  {
+   "key": "race_debt_total",
+   "label": "Ferrari total debt at 31 Dec 2025",
+   "unit": "EUR m",
+   "value": "2,884",
+   "from": "F91",
+   "why": "The 20-F is the primary source, and the figure includes financial services. It is the only stated total.",
+   "rejected": []
+  },
+  {
+   "key": "race_dividend_per_share_2026",
+   "label": "Ferrari dividend per share approved April 2026",
+   "unit": "EUR",
+   "value": "3.615",
+   "from": "F32",
+   "why": "The latest dividend, from the issuer filing. The \u20ac2.986 in F34 is the 2025 dividend, a different period.",
+   "rejected": [
+    "2.986"
+   ]
+  },
+  {
+   "key": "race_shares_outstanding",
+   "label": "Ferrari common shares outstanding at 31 Dec 2025",
+   "unit": "shares",
+   "value": "177,278,893",
+   "from": "F82",
+   "why": "Annual report cover page; the issuer states the figure at the period end. The treasury shares in F110 are a subset.",
+   "rejected": []
+  },
+  {
+   "key": "race_risk_free_rate",
+   "label": "Risk-free rate for cost of capital",
+   "unit": "%",
+   "value": "5.00",
+   "from": "F7",
+   "why": "The 10-year yield matches the long-dated horizon of an acquisition valuation. The 13-week bill is a short-term rate and is not suited to a WACC.",
+   "rejected": [
+    "4.25"
+   ]
+  },
+  {
+   "key": "pirelli_camfin_control",
+   "label": "Camfin's control of Pirelli",
+   "unit": "text",
+   "value": "Camfin is the direct controlling shareholder since 25 June 2026 (F31). It holds 15.53% directly and 10.97% indirectly (F29). Longmarch adds 3.39% (F30).",
+   "from": "F29",
+   "why": "These come from Camfin's own site. They are not conflicting figures but different layers of the stake, so they must be summed carefully and not mixed.",
+   "rejected": []
+  }
+ ],
+ "required": {
+  "figures": [
+   {
+    "label": "Pirelli revisit cap price per share (EUR 7.25)",
+    "status": "missing"
+   },
+   {
+    "label": "Pirelli net debt (EUR 2.2bn / EUR 2,163m)",
+    "status": "missing"
+   },
+   {
+    "label": "Ferrari cash and undrawn lines (EUR 769m)",
+    "status": "computable",
+    "formula": "F18 (EUR 550m undrawn lines) + cash balance (not in facts)",
+    "facts": [
+     "F18"
+    ]
+   },
+   {
+    "label": "Net debt to Ferrari liquidity multiple (2.8x)",
+    "status": "missing"
+   },
+   {
+    "label": "Ferrari EBIT margin 29.7%",
+    "status": "in_facts",
+    "facts": [
+     "F47",
+     "F55"
+    ]
+   },
+   {
+    "label": "Pro forma combined EBIT margin (about 23.2%)",
+    "status": "missing"
+   },
+   {
+    "label": "EBIT margin dilution (6.5 points)",
+    "status": "computable",
+    "formula": "F47 margin 29.7% minus pro forma margin (23.2%, not in facts)",
+    "facts": [
+     "F47"
+    ]
+   },
+   {
+    "label": "Pirelli net margin 7.3%",
+    "status": "missing"
+   },
+   {
+    "label": "Ferrari net margin 22.7%",
+    "status": "computable",
+    "formula": "F48/F46 = 431/1896",
+    "facts": [
+     "F48",
+     "F46"
+    ]
+   },
+   {
+    "label": "Value of one EV/EBITDA turn lost on Ferrari (about EUR 3.0bn)",
+    "status": "computable",
+    "formula": "annualised EBITDA from F49*4 (about EUR 3.0bn) x 1 turn; a full-year EBITDA figure is not in facts, so this is only an approximation",
+    "facts": [
+     "F49"
+    ]
+   },
+   {
+    "label": "Five-year buyback (EUR 3.5bn)",
+    "status": "in_facts",
+    "facts": [
+     "F20"
+    ]
+   },
+   {
+    "label": "Camfin stake in Pirelli 26.50%",
+    "status": "computable",
+    "formula": "F29 15.53% direct + 10.97% indirect",
+    "facts": [
+     "F29"
+    ]
+   },
+   {
+    "label": "Tronchetti Provera group stake 29.90%",
+    "status": "computable",
+    "formula": "F29 (15.53% + 10.97%) + F30 3.39%",
+    "facts": [
+     "F29",
+     "F30"
+    ]
+   },
+   {
+    "label": "Exor and Piero Ferrari 48.5% of Ferrari votes",
+    "status": "missing"
+   },
+   {
+    "label": "Sinochem selling in pieces / stake",
+    "status": "missing"
+   },
+   {
+    "label": "Pirelli F1 sole supplier to 2028",
+    "status": "missing"
+   },
+   {
+    "label": "Verified synergy versus premium twice over (threshold)",
+    "status": "missing"
+   },
+   {
+    "label": "Pirelli current share price / premium to price",
+    "status": "missing"
+   }
+  ]
+ }
+}

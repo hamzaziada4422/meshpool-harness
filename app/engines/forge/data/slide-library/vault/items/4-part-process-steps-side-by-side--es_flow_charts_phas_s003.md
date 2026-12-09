@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[4-part-text-blocks-side-by-side--troductions_contact_s005]], [[6-part-process-steps-stacked--xt_boxes_text_boxes_s007]], [[3-part-pyramid-layers-stacked--ams_funnels_funnels_s001]]
+Similar: [[4-part-text-blocks-side-by-side--troductions_contact_s005]], [[5-part-process-steps-side-by-side--ing_shapes_diagrams_s102]], [[6-part-process-steps-stacked--xt_boxes_text_boxes_s007]]
 
 Category: [[process_flow]]
 

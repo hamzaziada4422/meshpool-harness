@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[cycle]]
 
-Similar: [[4-part-process-steps-stacked-numbered--es_flow_charts_phas_s028]], [[4-part-text-blocks-stacked-numbered--_template_maps_maps_s002]], [[8-part-chart-stacked-numbered--ell_charts_bar_colu_s003]]
+Similar: [[5-part-diagram-side-by-side-numbered--ing_shapes_diagrams_s114]], [[2-part-cycle-loop-side-by-side-numbered--ing_shapes_diagrams_s025]], [[4-part-process-steps-stacked-numbered--es_flow_charts_phas_s028]]
 
 Category: [[cycle]]
 

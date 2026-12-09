@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[9-part-text-blocks-stacked--elements_tables_tab_s001]], [[12-part-text-blocks-stacked--troductions_contact_s007]], [[8-part-text-blocks-stacked--troductions_contact_s002]]
+Similar: [[9-part-text-blocks-stacked--elements_tables_tab_s001]], [[11-part-text-blocks-stacked--ing_shapes_diagrams_s126]], [[12-part-text-blocks-stacked--troductions_contact_s007]]
 
 Category: [[text_layout]]
 

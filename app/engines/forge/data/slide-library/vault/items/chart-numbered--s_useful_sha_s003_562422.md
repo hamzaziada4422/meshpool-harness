@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[column_trend]]
 
-Similar: [[pyramid-layers-numbered--s_diagrams_p_s002_3687e8]], [[pyramid-layers-numbered--elements_diagrams_p_s009]], [[pyramid-layers-numbered--elements_diagrams_f_s005]]
+Similar: [[pyramid-layers-numbered--s_diagrams_p_s002_3687e8]], [[pyramid-layers-numbered--elements_diagrams_p_s009]], [[cycle-loop-numbered--ing_shapes_diagrams_s015]]
 
 Category: [[chart]]
 

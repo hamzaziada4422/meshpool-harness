@@ -4,7 +4,7 @@ id: "ing_01_thinkcell_template_mental_models_frameworks_c_s002"
 category: "text_layout"
 subcategory: "puzzles"
 quality: 5
-golden: true
+golden: false
 tier: "business"
 density: "medium"
 framework: ""

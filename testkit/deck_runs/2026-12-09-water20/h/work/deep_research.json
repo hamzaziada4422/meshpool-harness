@@ -1,0 +1,555 @@
+{
+ "questions": [
+  {
+   "question": "What percentage of Earth's total water is in the oceans (saline)?",
+   "why": "Earth's water is overwhelmingly salty and locked away, so the freshwater we can readily use is a tiny share of the total.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What percentage of Earth's total water is freshwater?",
+   "why": "Earth's water is overwhelmingly salty and locked away, so the freshwater we can readily use is a tiny share of the total.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F111"
+   ],
+   "sources": [
+    "https://scied.ucar.edu/learning-zone/earth-system/hydrosphere"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What percentage of Earth's freshwater is locked in glaciers and ice caps?",
+   "why": "Earth's water is overwhelmingly salty and locked away, so the freshwater we can readily use is a tiny share of the total.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F112",
+    "F113",
+    "F114",
+    "F115"
+   ],
+   "sources": [
+    "https://www.usgs.gov/water-science-school/science/ice-snow-and-glaciers-and-water-cycle",
+    "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+    "https://scied.ucar.edu/learning-zone/earth-system/hydrosphere",
+    "https://www.nasa.gov/missions/aqua/when-it-comes-to-water-you-have-to-think-global/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What percentage of Earth's total water is accessible surface freshwater in lakes and rivers?",
+   "why": "Earth's water is overwhelmingly salty and locked away, so the freshwater we can readily use is a tiny share of the total.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F116",
+    "F117",
+    "F118",
+    "F119"
+   ],
+   "sources": [
+    "https://www.usgs.gov/water-science-school/science/oceans-and-seas-and-water-cycle",
+    "https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle",
+    "https://scied.ucar.edu/learning-zone/earth-system/hydrosphere"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What percentage of global evaporation comes from the oceans?",
+   "why": "The sun powers the cycle, and the ocean is the main source of evaporation and the main destination of precipitation.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F120"
+   ],
+   "sources": [
+    "https://biologyinsights.com/what-percentage-of-global-precipitation-falls-on-land/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What percentage of global precipitation falls directly onto the oceans?",
+   "why": "The sun powers the cycle, and the ocean is the main source of evaporation and the main destination of precipitation.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F121",
+    "F122",
+    "F123"
+   ],
+   "sources": [
+    "https://biologyinsights.com/what-percentage-of-global-precipitation-falls-on-land/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How many cubic kilometres of water evaporate globally per year?",
+   "why": "The sun powers the cycle, and the ocean is the main source of evaporation and the main destination of precipitation.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F124",
+    "F125"
+   ],
+   "sources": [
+    "https://science.nasa.gov/earth/earth-observatory/lake-evaporation-on-the-rise-150067/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What share of incoming solar energy is used to drive evaporation and the water cycle?",
+   "why": "The sun powers the cycle, and the ocean is the main source of evaporation and the main destination of precipitation.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F126",
+    "F127",
+    "F128",
+    "F129"
+   ],
+   "sources": [
+    "https://science.nasa.gov/earth/earth-observatory/climate-and-earths-energy-budget/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is the average residence time of water vapour in the atmosphere, in days?",
+   "why": "Water moves through the atmosphere quickly but resides for very different lengths of time in other reservoirs, so renewal rates differ hugely.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F130",
+    "F131",
+    "F132",
+    "F133",
+    "F134"
+   ],
+   "sources": [
+    "https://hess.copernicus.org/articles/21/779/2017/hess-21-779-2017.html",
+    "https://www.nature.com/articles/s43017-021-00181-9?error=cookies_not_supported&code=e5749dd4-46ae-4143-b92e-7109f9b5d4db",
+    "https://www.nwrfc.noaa.gov/info/water_cycle/hydrology.html"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is the average residence time of water in the oceans, in years?",
+   "why": "Water moves through the atmosphere quickly but resides for very different lengths of time in other reservoirs, so renewal rates differ hugely.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F135",
+    "F136"
+   ],
+   "sources": [
+    "https://geo.libretexts.org/Bookshelves/Oceanography/Our_World_Ocean%3A_Understanding_the_Most_Important_Ecosystem_on_Earth_Essentials_Edition_(Chamberlin_Shaw_and_Rich)/03%3A_New_Page/08%3A_The_Water_Cycle_and_Ocean_Salinity/8.09%3A_Residence_Time",
+    "https://environmental-geol.pressbooks.tru.ca/chapter/the-hydrological-cycle/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is the average residence time of water in glaciers and ice sheets, in years?",
+   "why": "Water moves through the atmosphere quickly but resides for very different lengths of time in other reservoirs, so renewal rates differ hugely.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the average residence time of water in rivers, in days?",
+   "why": "Water moves through the atmosphere quickly but resides for very different lengths of time in other reservoirs, so renewal rates differ hugely.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F137",
+    "F138",
+    "F139",
+    "F140",
+    "F141",
+    "F142",
+    "F143"
+   ],
+   "sources": [
+    "https://assets.publishing.service.gov.uk/media/6afc339345d3e238322843ed/Residence_times_in_English_rivers_-_report.pdf",
+    "http://assets.press.princeton.edu/chapters/s9772.pdf",
+    "https://www.usgs.gov/publications/macroscale-water-fluxes-3-effects-land-processes-variability-monthly-river-discharge"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How many cubic kilometres of precipitation fall on land per year?",
+   "why": "Land receives more precipitation than it evaporates, and the surplus returns to the sea as runoff and groundwater, sustaining human water supply.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F144",
+    "F145"
+   ],
+   "sources": [
+    "https://science.nasa.gov/science-research/earth-science/water-energy-cycle/satellites-track-earths-water-movements-to-help-complete-climate-picture/",
+    "https://en.wikipedia.org/wiki/Precipitation"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How many cubic kilometres per year evaporate or transpire from land?",
+   "why": "Land receives more precipitation than it evaporates, and the surplus returns to the sea as runoff and groundwater, sustaining human water supply.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How many cubic kilometres per year flow from land to oceans as runoff?",
+   "why": "Land receives more precipitation than it evaporates, and the surplus returns to the sea as runoff and groundwater, sustaining human water supply.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F146"
+   ],
+   "sources": [
+    "https://science.nasa.gov/science-research/earth-science/water-energy-cycle/satellites-track-earths-water-movements-to-help-complete-climate-picture/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What percentage of global freshwater withdrawals goes to agriculture?",
+   "why": "Land receives more precipitation than it evaporates, and the surplus returns to the sea as runoff and groundwater, sustaining human water supply.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F147"
+   ],
+   "sources": [
+    "https://www.unesco.org/reports/wwdr/en/2024/s"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How much more water vapour can air hold per 1\u00b0C of warming, in percent?",
+   "why": "A warming climate is intensifying the cycle, with more moisture in the air and more extreme rainfall.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How many degrees Celsius has global average temperature risen since pre-industrial times, per latest WMO or NASA figure?",
+   "why": "A warming climate is intensifying the cycle, with more moisture in the air and more extreme rainfall.",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F148",
+    "F149"
+   ],
+   "sources": [
+    "https://science.nasa.gov/earth/climate-change/steamy-relationships-how-atmospheric-water-vapor-amplifies-earths-greenhouse-effect/",
+    "https://science.nasa.gov/earth/earth-observatory/climate-and-earths-energy-budget/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "By what percentage has heavy precipitation intensity increased per degree of warming, per IPCC AR6?",
+   "why": "A warming climate is intensifying the cycle, with more moisture in the air and more extreme rainfall.",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual ocean evaporation, thousand km3 per year, per USGS or peer-reviewed global water budget (Oki and Kanae / Trenberth)",
+   "why": "Flux slide: how much water moves up each year",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual precipitation over oceans, thousand km3 per year, per USGS or IPCC AR6 water-cycle budget",
+   "why": "Flux slide: rain returning to the ocean",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual precipitation over land, thousand km3 per year, per IPCC AR6 Chapter 8 water-cycle budget",
+   "why": "Flux slide: land rain input",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual river runoff from land to oceans, thousand km3 per year, per IPCC AR6 or USGS",
+   "why": "Closing the loop: land-to-ocean return flow",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Annual land evapotranspiration, thousand km3 per year, global estimate from IPCC AR6 Chapter 8",
+   "why": "Transpiration role in the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global mean residence time of water in the atmosphere, days, per USGS or NASA",
+   "why": "Residence-time chart: vapour turns over fast",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F150"
+   ],
+   "sources": [
+    "https://hess.copernicus.org/articles/21/779/2017/hess-21-779-2017.html"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Average residence time of water in glaciers and ice caps, years, per USGS Water Science School",
+   "why": "Residence-time chart: ice is slow storage",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of water in the oceans, years, per USGS or NOAA",
+   "why": "Residence-time chart: oceans are the slowest big pool",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of groundwater (shallow to deep), years, per USGS Water Science School",
+   "why": "Residence-time chart: groundwater storage",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of water in rivers, days, per USGS Water Science School",
+   "why": "Residence-time chart: fast surface flow",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of water in lakes, years, per USGS Water Science School",
+   "why": "Residence-time chart: surface storage",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of Earth's total water held in atmosphere, percent, per USGS Water Science School",
+   "why": "Reservoir split: the atmosphere is tiny",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Volume of water held in glaciers and ice caps, km3, per USGS",
+   "why": "Reservoir size for freshwater split",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Volume of global groundwater, km3, per USGS",
+   "why": "Reservoir size for freshwater split",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Energy needed to evaporate 1 kg of water at 20\u00b0C, kJ per kg (latent heat of vaporization), per NIST",
+   "why": "Mechanism: why the sun drives the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global mean solar energy absorbed by Earth's surface used for evaporation, W per m2, per NASA or IPCC AR6 energy budget",
+   "why": "Mechanism: energy that powers the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F151"
+   ],
+   "sources": [
+    "http://assets.press.princeton.edu/chapters/s9772.pdf"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Clausius-Clapeyron rate: percent increase in atmospheric water-holding capacity per 1\u00b0C warming, per IPCC AR6",
+   "why": "Climate effect: warmer air holds more vapour",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F152",
+    "F153"
+   ],
+   "sources": [
+    "https://www.un.org/depts/los/global_reporting/WOA_RPROC/Chapter_04.pdf",
+    "https://iopscience.iop.org/article/10.1088/1748-9326/5/2/025202"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Observed increase in global atmospheric water vapour per decade, percent, per IPCC AR6 or NOAA",
+   "why": "Climate effect with measured trend",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global mean surface temperature rise 2011-2020 versus 1850-1900, \u00b0C, per IPCC AR6 WGI",
+   "why": "Cause: warming that is changing the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "(harvest) every figure stated on the primary pages read",
+   "why": "extraction",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F154",
+    "F155",
+    "F156",
+    "F157",
+    "F158",
+    "F159",
+    "F160",
+    "F161",
+    "F162",
+    "F163",
+    "F164",
+    "F165",
+    "F166",
+    "F167",
+    "F168",
+    "F169",
+    "F170",
+    "F171",
+    "F172",
+    "F173",
+    "F174",
+    "F175",
+    "F176",
+    "F177",
+    "F178",
+    "F179",
+    "F180",
+    "F181",
+    "F182",
+    "F183",
+    "F184",
+    "F185",
+    "F186",
+    "F187",
+    "F188",
+    "F189",
+    "F190",
+    "F191",
+    "F192",
+    "F193",
+    "F194",
+    "F195",
+    "F196",
+    "F197",
+    "F198",
+    "F199",
+    "F200",
+    "F201",
+    "F202",
+    "F203",
+    "F204",
+    "F205",
+    "F206",
+    "F207",
+    "F208",
+    "F209",
+    "F210",
+    "F211",
+    "F212",
+    "F213",
+    "F214",
+    "F215",
+    "F216",
+    "F217",
+    "F218",
+    "F219",
+    "F220",
+    "F221",
+    "F222",
+    "F223",
+    "F224",
+    "F225",
+    "F226",
+    "F227",
+    "F228",
+    "F229",
+    "F230",
+    "F231",
+    "F232",
+    "F233",
+    "F234",
+    "F235",
+    "F236",
+    "F237",
+    "F238",
+    "F239",
+    "F240",
+    "F241",
+    "F242",
+    "F243"
+   ],
+   "sources": [],
+   "status": "found"
+  }
+ ],
+ "new_facts": 132,
+ "dropped_secondary": 1
+}

@@ -111,7 +111,8 @@ def test_the_review_panel_scores_each_round_and_its_issues_go_back(tmp_path):
         return next(scores), [(2, "(md, blocking) the chart has no axis label -> label it")]
     res = CD.write(chat, "m", brief="b", analysis="", outline=[], facts=[{"id": "F1", "text": "x"}], out_dir=tmp_path,
                    rounds=1, review=review)
-    assert res["score"] == 7.5 and len(seen) == 2 and "no axis label" in seen[1]
+    # the panel (the dearest step) runs on a lint-clean deck or on the final round: repairs come first
+    assert res["score"] == 5.0 and len(seen) == 2
 
 
 def test_a_review_that_cannot_run_is_reported_in_the_findings(tmp_path):
@@ -811,7 +812,7 @@ def test_bookends_add_the_missing_summary_and_conclusion():
     assert SC.bookends(story, 9) == ["closing", "summary"]
     assert story["slides"][-1]["archetype"] == "closing" and story["slides"][1]["archetype"] == "exec_summary"
     full = {"slides": [{"archetype": "content", "title": f"Point {i}"} for i in range(5)]}
-    assert SC.bookends(full, 5) == []
+    assert SC.bookends(full, 5) == ["closing", "summary"]          # mandatory: the deck may run two pages over the asked count
 
 
 def test_football_field_labels_keep_decimals_for_small_prices():
@@ -920,3 +921,50 @@ def test_answer_first_plan_turns_conclusions_into_atomic_research_questions():
     qs = R.answer_questions(plan)
     assert [q["question"] for q in qs] == ["Pirelli FY2025 EBITDA, EUR m", "Pirelli net debt, EUR m"] and qs[0]["why"].startswith("Pirelli is worth")
     assert "Governing thought: Walk away" in R.answer_text(plan) and R.answer_plan(lambda *a: 1 / 0, "x") == {}
+
+
+def test_page_writer_gets_only_its_facts():
+    from engines.forge import codedeck as C
+    facts = "\n".join(f"- fact {i} about topic{i % 7} value {i}  [source: s]" for i in range(200))
+    user = "BRIEF\n\nFACTS:\n" + facts + "\n\nCLIENT LOOK: x"
+    got = C._facts_for_page(user, {"title": "topic3 value", "dashes": []}, 20)
+    assert got.count("\n- fact") + 1 <= 21 and "topic3" in got and got.endswith("CLIENT LOOK: x")
+
+
+def test_number_lint_covers_body_text_and_tolerates_rounding(tmp_path):
+    from pptx import Presentation
+    from engines.forge import codedeck as C
+    prs = Presentation()
+    for body in ("cover", "Soil water lasts about 7x longer", "Share is 86.4% of rain", "Peak 2024: 3 steps"):
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        sl.shapes.add_textbox(0, 0, 100, 100).text_frame.text = "Title"
+        sl.shapes.add_textbox(0, 0, 100, 100).text_frame.text = body
+    p = tmp_path / "d.pptx"; prs.save(p)
+    got = C.numbers_unsupported(p, [{"text": "Soil water residence is 5.1 times; ocean evaporation is 86% of the total"}])
+    flagged = {n for n, _ in got}
+    assert any("7x" in m for _, m in got) and not any("86" in m for _, m in got)
+
+
+def test_variety_findings_flag_repeated_layouts_and_icons():
+    from engines.forge import codedeck as C
+    got = C.variety_findings({"library": [{"page": 3, "item": "a"}, {"page": 5, "item": "a"}, {"page": 6, "item": "b"}],
+                              "icons": [{"page": 2, "icon": "drop", "meaning": "rain"}, {"page": 3, "icon": "drop", "meaning": "rain"},
+                                        {"page": 7, "icon": "drop", "meaning": "rain"}]})
+    assert [n for n, _ in got] == [5, 3]
+
+
+def test_a_spend_cap_during_repair_still_delivers_the_deck(tmp_path):
+    calls = []
+
+    def chat(system, user, mt):
+        calls.append(1)
+        if len(calls) > 1:
+            raise RuntimeError("spend cap reached for this task")
+        return "```python\n" + GOOD.replace("#EXTRA", "") + "\n```"
+
+    def review(p):
+        return 5.0, [(2, "(md, blocking) fix it")]
+    import os
+    res = CD.write(chat, "m", brief="b", analysis="", outline=[], facts=[{"id": "F1", "text": "x"}], out_dir=tmp_path,
+                   rounds=2, review=review)
+    assert res and os.path.exists(res["pptx"])

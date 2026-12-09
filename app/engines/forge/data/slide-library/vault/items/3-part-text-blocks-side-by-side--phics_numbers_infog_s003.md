@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[4-part-diagram-stacked--s_organizational_ch_s006]], [[3-part-chart-side-by-side--ell_charts_bar_colu_s008]], [[5-part-chart-side-by-side--ell_charts_line_are_s004]]
+Similar: [[4-part-diagram-stacked--s_organizational_ch_s006]], [[3-part-chart-side-by-side--ell_charts_bar_colu_s008]], [[3-part-cycle-loop-side-by-side--ing_shapes_diagrams_s041]]
 
 Category: [[text_layout]]
 

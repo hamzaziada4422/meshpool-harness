@@ -23,7 +23,7 @@ Slots:
 
 
 
-Similar: [[shapes--elements_call_outs__s001]], [[timeline-milestones--es_milestones_proje_s013]], [[2-part-text-blocks-side-by-side--es_flow_charts_phas_s029]]
+Similar: [[diagram--ing_shapes_diagrams_s119]], [[shapes--elements_call_outs__s001]], [[timeline-milestones--es_milestones_proje_s013]]
 
 Category: [[shape_basic]]
 

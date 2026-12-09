@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[2-part-pyramid-layers-side-by-side-numbered--s_pyramids_core_ele_s009]], [[6-part-process-steps-stacked-numbered--xt_boxes_text_boxes_s006]], [[7-part-gantt-schedule-side-by-side-numbered--es_milestones_proje_s016]]
+Similar: [[5-part-text-blocks-side-by-side-numbered--ing_shapes_diagrams_s108]], [[2-part-pyramid-layers-side-by-side-numbered--s_pyramids_core_ele_s009]], [[6-part-text-blocks-side-by-side-numbered--ing_shapes_diagrams_s107]]
 
 Category: [[text_layout]]
 

@@ -1,0 +1,49 @@
+{
+ "governing_thought": "Ferrari should not acquire Pirelli: a full purchase would cost several times Ferrari's annual profit, dilute its luxury-style margins and multiple and alienate F1 and rival customers, so it should partner through an expanded supply and development agreement and walk away from control unless the pric",
+ "conclusions": [
+  {
+   "claim": "Pirelli is too large and too low-margin for Ferrari to absorb without diluting margin and multiple",
+   "numbers": [
+    "Ferrari FY2025 net revenues, EBITDA and EBITDA margin in euro and percent, from its annual report?",
+    "Pirelli FY2025 net sales, adjusted EBIT and adjusted EBIT margin in euro and percent, from its annual report?",
+    "Ferrari market capitalisation and EV/EBITDA multiple in euro and times at a recent dated close?",
+    "Pirelli market capitalisation and EV/EBITDA multiple in euro and times at a recent dated close?"
+   ]
+  },
+  {
+   "claim": "No realistic synergy pays for a control premium, so a full acquisition destroys value for Ferrari shareholders",
+   "numbers": [
+    "Ferrari annual tyre purchases from Pirelli in euro, or Ferrari's cost of sales for tyres, per filings?",
+    "Pirelli standalone DCF equity value per share in euro, from stated WACC, growth and net debt inputs?",
+    "Control premium paid in comparable European listed industrial takeovers, median percent over undisturbed price?",
+    "Ferrari walk-away price per Pirelli share, computed as standalone value plus capitalised synergies in euro?"
+   ]
+  },
+  {
+   "claim": "The financing would strain Ferrari's balance sheet and cut EPS, which rules out a full cash purchase",
+   "numbers": [
+    "Ferrari net industrial debt or cash at 31 December 2025 in euro, per annual report?",
+    "Pirelli net financial debt at 30 September 2026 in euro, per quarterly report?",
+    "Ferrari FY2025 net profit and diluted EPS in euro, per annual report?",
+    "Pro forma Ferrari EPS accretion or dilution percent, from Pirelli net income, financing cost and share issuance?"
+   ]
+  },
+  {
+   "claim": "Owning Pirelli would put customers at risk, because most of its revenue and the whole F1 grid depend on neutrality",
+   "numbers": [
+    "Share of Pirelli revenue from Ferrari's direct competitors in premium and prestige, percent, per filings?",
+    "Pirelli High Value share of FY2025 sales in percent, per annual report?",
+    "Pirelli's F1 sole-supply contract end year and number of teams supplied, per FIA or Pirelli releases?"
+   ]
+  },
+  {
+   "claim": "Control is not available on acceptable terms: Sinochem's stake and governance disputes, golden power and antitrust make a deal slow and uncertain",
+   "numbers": [
+    "Sinochem's percentage holding in Pirelli, and Camfin's holding, in percent, per latest Consob filings?",
+    "Pirelli free float percent of share capital, per latest Consob filings?",
+    "Months from announcement to closing in precedent Italian golden power reviewed deals, with dates?",
+    "Pirelli shareholders' agreement expiry date and Italian government golden power actions on Sinochem, per official decrees?"
+   ]
+  }
+ ]
+}

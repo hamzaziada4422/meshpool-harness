@@ -1,0 +1,114 @@
+"""Geometry checks on a built deck, no model: what a reviewer sees that a text lint does not (Hamza's water-deck review, 9 Dec 2026).
+- text boxes that sit on a table or chart frame (the page-7 footnote printed over a table row)
+- the same graphic on two pages (a loop drawn on pages 4 and 8: same shape structure, same positions)
+- the same icon picture on one slide or on neighbouring slides
+- a page with a title and no body at all (water21 page 2)
+Each finding is (slide number, message) on the LATER page, so that page alone is rewritten."""
+from __future__ import annotations
+
+import collections
+import hashlib
+from pathlib import Path
+
+
+def _shapes(sl):
+    for sh in sl.shapes:
+        if sh.shape_type == 6:                       # a group: its children count
+            try:
+                yield from _flat(sh)
+            except Exception:  # noqa: BLE001
+                yield sh
+        else:
+            yield sh
+
+
+def _flat(g):
+    for c in g.shapes:
+        if c.shape_type == 6:
+            yield from _flat(c)
+        else:
+            yield c
+
+
+def _box(sh):
+    try:
+        return sh.left / 914400, sh.top / 914400, sh.width / 914400, sh.height / 914400
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _inter(a, b) -> float:
+    x = max(0, min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]))
+    y = max(0, min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]))
+    return x * y
+
+
+def _geom(sh) -> str:
+    try:
+        v = sh._element.xpath(".//a:prstGeom/@prst")
+        return v[0] if v else str(sh.shape_type)
+    except Exception:  # noqa: BLE001
+        return "?"
+
+
+def _text_of(sh) -> str:
+    return sh.text_frame.text.strip() if getattr(sh, "has_text_frame", False) and sh.has_text_frame else ""
+
+
+def findings(path) -> list[tuple[int, str]]:
+    from pptx import Presentation
+    out: list[tuple[int, str]] = []
+    try:
+        prs = Presentation(str(path))
+    except Exception:  # noqa: BLE001
+        return out
+    mixes: list = []
+    icon_last: dict = {}
+    for n, sl in enumerate(prs.slides, 1):
+        if n == 1:
+            continue
+        shapes = [s for s in _shapes(sl) if _box(s)]
+        texts = [s for s in shapes if _text_of(s)]
+        frames = [s for s in sl.shapes if getattr(s, "has_table", False) and s.has_table or getattr(s, "has_chart", False) and s.has_chart]
+        # 1. a text box on a table or chart frame (not the frame's own caption inside it)
+        for t in texts:
+            tb = _box(t)
+            area = max(tb[2] * tb[3], 1e-6)
+            for f in frames:
+                fb = _box(f)
+                if _inter(tb, fb) / area > 0.25 and t.top > f.top - 1 and len(_text_of(t)) > 12:
+                    out.append((n, f"the text '{_text_of(t)[:40]}' sits on top of a table/chart: move it clear of the exhibit, or shrink the exhibit"))
+                    break
+        # 2. no body at all
+        body = [s for s in shapes if 1.3 < s.top / 914400 < 6.6 and (_text_of(s) or s.shape_type in (13, 19) or getattr(s, "has_chart", False))]
+        if not body:
+            out.append((n, "the page has a title and no body: add the exhibit and its supporting points, or cut the page"))
+        # 3. the same graphic as an earlier page (>= 5 non-text shapes with the same geometry and positions)
+        geo = sorted((_geom(s), round(_box(s)[0], 1), round(_box(s)[1], 1),
+                      round(_box(s)[2], 1), round(_box(s)[3], 1)) for s in shapes if not _text_of(s) and s.shape_type != 13)
+        if len(geo) >= 8:                       # a larger graphic is the same one when its shape mix is (80% overlap), at any size or place
+            mix = collections.Counter(g[0] for g in geo)
+            for m_, pg in mixes:
+                inter = sum(min(mix[k], m_[k]) for k in mix)
+                union = sum(max(mix[k], m_[k]) for k in set(mix) | set(m_))
+                if union and inter / union >= 0.8:
+                    out.append((n, f"this page draws the same graphic as page {pg}: a deck never shows one visual twice; use a different "
+                                   "layout, chart or map here"))
+                    break
+            else:
+                mixes.append((mix, n))
+        # 4. the same icon picture on the same or the next slide
+        pics = set()
+        for s in shapes:
+            if s.shape_type == 13:
+                try:
+                    pics.add(hashlib.md5(s.image.blob).hexdigest())
+                except Exception:  # noqa: BLE001
+                    pass
+        for h in pics:
+            if h in icon_last and n - icon_last[h] <= 1:
+                out.append((n, f"an icon repeats one used on page {icon_last[h]}: no icon twice on a slide or on neighbouring slides"))
+                break
+        for h in pics:
+            icon_last[h] = n
+    return out

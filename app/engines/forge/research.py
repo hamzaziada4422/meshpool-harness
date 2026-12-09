@@ -998,7 +998,7 @@ def deep_rules(rules: dict | None, n: int = 24) -> dict:
     r = dict(rules or {})
     rv = dict(r.get("review") or {})
     rv["research"] = dict(((rules or {}).get("review") or {}).get("research") or {}, max_questions=n, facts_per_question=8,
-                          max_sources_per_question=5, time_budget_s=540, enabled=True)
+                          max_sources_per_question=5, time_budget_s=int(os.environ.get("MH_DEEP_RESEARCH_S") or 180), enabled=True)
     r["review"] = rv
     return r
 

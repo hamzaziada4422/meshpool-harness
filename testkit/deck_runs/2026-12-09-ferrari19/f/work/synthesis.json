@@ -1,0 +1,206 @@
+{
+ "analysis": {
+  "question": "Should Ferrari acquire Pirelli outright, take a stake or joint venture, expand its supply and development agreement, or walk away?",
+  "audience": "Ferrari's CEO and board, who want to protect the brand's performance and exclusivity and the 2030 plan's capital returns, and who fear overpaying for a low-margin, capital-heavy, multi-customer business.",
+  "governing_thought": "Walk away from a full acquisition of Pirelli and pursue an expanded supply and development agreement: Pirelli's EUR 6.77bn market cap is about 4.2x Ferrari's EUR 1,600m net profit and would dilute margins and the multiple.",
+  "arguments": [
+   {
+    "claim": "Pirelli is too large for Ferrari to absorb: its equity value is about 4.2x Ferrari's net profit and its enterprise value is EUR 9.40bn.",
+    "evidence": [
+     "F146",
+     "F147",
+     "F188",
+     "F164",
+     "F162",
+     "F37"
+    ],
+    "reasoning": "Pirelli's market cap is EUR 6.77bn (F146, an aggregator figure to be reconciled) and its EV EUR 9.40bn (F147). Ferrari's FY25 net profit was EUR 1,600m (F188), so equity alone is about 4.2x (derived: 6,770/1,600). Pirelli carries net financial debt of EUR 1,102.0m (F162), and Ferrari's own debt is EUR 2,884m including financial services (F37). A control premium would lift the price above EUR 6.77bn. A cash deal would absorb the EUR 3.5bn buyback programme (F21) and then some, so it would need shares or heavy debt.",
+    "implication": "A full cash purchase is not financeable without shares or heavy debt, either of which hurts Ferrari's shareholders."
+   },
+   {
+    "claim": "The margin and multiple effect is negative: Pirelli earns a 16.0% adjusted EBIT margin against Ferrari's 38.8% EBITDA margin, so owning it dilutes the profile that earns Ferrari's premium multiple.",
+    "evidence": [
+     "F145",
+     "F187",
+     "F161",
+     "F9"
+    ],
+    "reasoning": "Pirelli's adjusted EBIT margin is 16.0% on EUR 6,776m of net revenue (F145, F161). Ferrari's EBITDA margin is 38.8% (F187). The measures differ, so the comparison is directional only. Ferrari's margin growth comes from mix, pricing and personalization (F9), which a tyre maker cannot replicate. Pirelli would add much revenue at a lower margin. No synergy is evidenced in the facts.",
+    "implication": "Consolidating Pirelli would pull Ferrari's blended margin down and risk de-rating the stock, with no evidenced synergy to offset it."
+   },
+   {
+    "claim": "The customer conflict is the core strategic cost: Pirelli is the single supplier to the whole F1 grid and to Ferrari's rivals, and ownership would make it conflicted.",
+    "evidence": [
+     "F150",
+     "F151",
+     "F152",
+     "F153"
+    ],
+    "reasoning": "Pirelli supplies every F1 car under one agreement (F150), and the FIA extended it to 2028 (F151-F153). An owner that is also a competitor invites FIA and rival scrutiny and antitrust attention. Rival carmakers could shift business away. The research could not size Ferrari's share of Pirelli revenue or the Perfect Fit profit pool.",
+    "implication": "Ownership could destroy the neutrality that makes Pirelli valuable, so the value of owning is unproven. Obtaining Pirelli segment and customer data is the first diligence item."
+   },
+   {
+    "claim": "Control is not available on clean terms: Sinochem is selling down, Camfin is not locked in, and golden power adds approval risk and delay.",
+    "evidence": [
+     "F24",
+     "F170",
+     "F171",
+     "F172",
+     "F175",
+     "F26",
+     "F184",
+     "F185",
+     "F155",
+     "F158",
+     "F25",
+     "F148"
+    ],
+    "reasoning": "Sinochem fell from 34.1% to 20.1% in July (F170), sold about 70m shares at EUR 6.50 in November (F171), and Consob recorded it at 13.67% on 17 November (F24). Camfin holds 14.62% (F172) and the pact lapsed (F25). Free float is about 40.6% (F148). Crossing 30% triggers a mandatory bid for all shares (F185). Golden power screening takes 45 days plus 20, and AGCM Phase I takes 30 days, run in parallel (F155, F158, F160).",
+    "implication": "Control means a full bid at or above the EUR 6.77bn market cap, realistically needing Camfin's agreement. A toehold below 29.9% (F186) buys little influence."
+   },
+   {
+    "claim": "The alternatives deliver most of the benefit at a fraction of the cost, so an expanded supply and development agreement is the best option.",
+    "evidence": [
+     "F151",
+     "F179",
+     "F186",
+     "F9",
+     "F12"
+    ],
+    "reasoning": "Ferrari's edge is performance and design (F12). Pirelli holds the F1 position to 2028 (F151). A multi-year co-development agreement can secure tyres for Ferrari models without owning the tyre business. A stake up to 29.9% (F186) puts capital at risk with no control, and a joint venture adds governance complexity while Pirelli's governance is unsettled (F179).",
+    "implication": "Negotiate a development and priority-supply agreement with Pirelli now, and revisit ownership only if the facts change."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Ferrari's profit growth comes from mix, pricing and personalization, not volume, so adding a volume-driven tyre business does not extend the driver.",
+     "evidence": [
+      "F9",
+      "F15"
+     ]
+    },
+    {
+     "point": "Pirelli's governance is in flux after the pact lapsed and the Sinochem sell-down.",
+     "evidence": [
+      "F25",
+      "F170",
+      "F26"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "Pirelli adjusted EBIT margin of 16.0% against Ferrari EBITDA margin of 38.8% (different measures, directional).",
+     "evidence": [
+      "F145",
+      "F187"
+     ]
+    },
+    {
+     "point": "Pirelli equity of EUR 6.77bn against Ferrari net profit of EUR 1,600m, about 4.2x (derived: 6,770/1,600).",
+     "evidence": [
+      "F146",
+      "F188"
+     ]
+    },
+    {
+     "point": "Sinochem sold at EUR 6.50 against a prior close of EUR 6.76, a 3.8% discount (derived: 6.50/6.76-1). This is a block-sale price and sets no control premium.",
+     "evidence": [
+      "F171"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "Italy used golden power to cap Sinochem's board seats and barred its nominees from chair or CEO, which is why Sinochem is selling.",
+     "evidence": [
+      "F26",
+      "F175",
+      "F176"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "Rivals could move business away from a Ferrari-owned Pirelli. This bites only if Ferrari's share of Pirelli revenue is small, and that share is unknown.",
+     "evidence": [
+      "F150"
+     ]
+    },
+    {
+     "point": "A debt-funded deal at a 54% floating-rate debt mix raises interest cost.",
+     "evidence": [
+      "F38",
+      "F37"
+     ]
+    },
+    {
+     "point": "The US was 28% of Ferrari car revenue, and the tariff cut to 15% could reverse.",
+     "evidence": [
+      "F34",
+      "F33"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Walk away and sign a supply and development agreement: low cost, keeps flexibility."
+    },
+    {
+     "point": "Camfin or a third party consolidates control of Pirelli: Ferrari's supply terms may weaken, so lock in the agreement early."
+    },
+    {
+     "point": "Ferrari takes a stake of up to 29.9% for supply security: capital at risk with no control."
+    }
+   ],
+   "surprises": [
+    {
+     "point": "Sinochem sold below the market price, so the market is not paying a control premium for a block.",
+     "evidence": [
+      "F171"
+     ]
+    },
+    {
+     "point": "The exclusive F1 supply contract is already extended to 2028 regardless of ownership.",
+     "evidence": [
+      "F151"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "Owning Pirelli would secure F1 and Perfect Fit tyre supply as Sinochem exits and the stock trades near the low of its range at EUR 6.26 against a 52-week range of EUR 5.55 to 6.98.",
+   "answer": "Cheap against its own range is not cheap against Ferrari's economics. The 2028 F1 extension and a development agreement secure supply without a bill of at least the EUR 6.77bn market cap. It would change if Ferrari learns its tyres depend on Pirelli more than the research shows."
+  },
+  "recommendation": {
+   "action": "Walk away from acquisition and pursue an expanded supply and development agreement with Pirelli. Do not build a toehold.",
+   "conditions": "Holds unless diligence shows Ferrari-critical Perfect Fit supply at risk, or a hostile or rival consolidator emerges.",
+   "next_steps": [
+    "Open talks with Pirelli on a multi-year priority supply and co-development agreement, ahead of the 2028 F1 renewal.",
+    "Commission the missing data: Pirelli Perfect Fit share of revenue and profit and Ferrari's share of it.",
+    "Build a reconciled standalone valuation from Pirelli's annual report, since the EUR 6.77bn market cap comes from an aggregator and share counts differ across sources (1.06bn to 1.088bn).",
+    "Prepare a contingency view of financing and EPS dilution, and a walk-away price, in case control becomes contestable.",
+    "Brief counsel on golden power and AGCM timing (45 + 20 days, 30 days Phase I) so a response is ready."
+   ]
+  }
+ },
+ "log": {
+  "calls": 4,
+  "issues": [
+   "the governing thought states 6.8bn, which no fact states and no argument's reasoning works out: use a figure from the facts, or show the arithmetic in the reasoning and use that exact figure"
+  ],
+  "repaired": true,
+  "issues_after": [],
+  "consult": {
+   "accept": false,
+   "objections": [
+    "The governing thought justifies the decision with a size ratio that doesn't matter: 'Pirelli's EUR 6.77bn market cap is about 4.2x Ferrari's EUR 1,600m net profit'. Dividing a target's equity value by the acquirer's net profit says nothing about value, accretion or affordability. The real tests are the price paid against Pirelli's own earnings, the financing capacity and the EPS effect, and none of them is quantified. The number answers 'is it big?' rather than 'does it pay?'",
+    "The margin comparison mixes measures: Pirelli's 16.0% adjusted EBIT margin against Ferrari's 38.8% EBITDA margin. The deck admits it is 'directional only' yet builds the dilution and de-rating claim on it. Put both on EBIT, or both on EBITDA, from the filings. As it stands, 'would dilute margins and the multiple' is asserted rather than shown, and no pro-forma blended margin is computed.",
+    "The case rests on a market cap labelled 'an aggregator figure to be reconciled' (F146), and the EV (F147) has the same weakness. The brief bans aggregator sources, and the required 'standalone valuation that reconciles' is missing entirely. There is no DCF or multiples-based value, no control premium, and no walk-away price. The only price datapoint is the 6.50 block sale, which the deck itself says sets no premium.",
+    "There is no EPS accretion/dilution, leverage or pro-forma balance-sheet calculation. 'Not financeable without shares or heavy debt' is asserted without a figure for Ferrari's debt capacity or the cost of financing. The EUR 3.5bn buyback is compared with the price without showing the cash gap. The brief explicitly asks for effect on EPS and the balance sheet."
+   ],
+   "change": "Replace the 4.2x size ratio with a reconciled deal model built from filings: Pirelli standalone value from its reported EBIT/EBITDA and net debt (F161, F162) against a stated control premium, a walk-away price, and Ferrari's pro-forma EPS, net debt/EBITDA and blended margin on one consistent measure. Add precedent and peer multiples, then make the walk-away recommendation fall out of those numbers."
+  }
+ }
+}

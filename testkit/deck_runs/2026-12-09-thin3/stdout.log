@@ -1,0 +1,5 @@
+code deck round 0: 39 findings in 25 s
+code deck round 1: 43 findings in 28 s
+code deck round 2: 42 findings in 25 s
+{"pptx": "~/mh-deckbench-ab/thin/out_thin3/deck.pptx", "calls": 25}
+usage {'in': 357827, 'out': 50176, 'calls': 23} cost~ 1.8261

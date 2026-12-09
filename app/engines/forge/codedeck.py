@@ -41,8 +41,10 @@ each title (chart, table, waterfall, football field, KPI cards, process, two-col
   gaps all 0.3 in; no shadows, no gradients, no accent lines, no clip art, no decoration that carries no information; a
   page with no chart, diagram, icon or table is a failed page; use an icon (K.icon) for every step or card that stands
   for a thing, or for none; use library layouts (K.library) and the kit's charts before drawing anything from scratch.
-- Slides are READ documents, dense with evidence: each carries a chart or table plus 3-5 supporting points with numbers
-  and a "So what" bar. Never a slide of bullets alone, never a half-empty slide.
+- Slides are READ documents, dense with evidence: each carries ONE exhibit plus 3-5 supporting points with numbers and a
+  "So what" bar. The exhibit follows the content: a chart ONLY when the page has a real data series (three or more comparable
+  numbers) that proves its point; otherwise a library layout, framework, process, cycle, icon list, table or timeline. Never
+  a chart for the sake of a chart, never a chart of two numbers. Never a slide of bullets alone, never a half-empty slide.
 - Each title is a full-sentence action title stating what the page proves; titles read in order tell the whole story.
 - Every number comes from the facts below or from arithmetic on them shown in a footnote or the Source line. A figure
   the facts do not give is left out or written as a labelled assumption; never invent a number, owner, date or source.
@@ -121,6 +123,22 @@ def _assemble(fns: dict, total: int, F: dict) -> str:
             "prs.save(os.environ['DECK_OUT'])\n")
 
 
+def _facts_for_page(user: str, page: dict, cap: int = 45) -> str:
+    """A page writer needs its own facts, not all of them: the FACTS list is cut to the lines that share words (and numbers)
+    with the page, so each parallel call carries a fraction of the input (water20: 47k tokens a call, 9 calls = US$1.35)."""
+    head, sep, tail = user.partition("\n\nFACTS:\n")
+    if not sep:
+        return user
+    facts, _, rest = tail.partition("\n\n")
+    lines = [x for x in facts.split("\n") if x.strip()]
+    if len(lines) <= cap:
+        return user
+    want = set(re.findall(r"[a-z]{4,}|\d[\d.,]*", json.dumps(page, default=str).lower()))
+    scored = sorted(range(len(lines)), key=lambda i: (-len(want & set(re.findall(r"[a-z]{4,}|\d[\d.,]*", lines[i].lower()))), i))
+    keep = sorted(scored[:cap])
+    return head + sep + "\n".join(lines[i] for i in keep) + ("\n\n" + rest if rest else "")
+
+
 def write_pages_parallel(chat, system: str, user: str, outline: list, canon: dict, log=print, only: dict | None = None,
                          current: str = "") -> dict:
     """One writer call per page, all at once (a 15-page deck in the time of one page): {slide_NN: function source}.
@@ -139,7 +157,7 @@ def write_pages_parallel(chat, system: str, user: str, outline: list, canon: dic
         if only is not None and name in old:
             extra = (f"\n\nTHE CURRENT FUNCTION:\n```python\n{old[name]}\n```\nA reviewer found these problems on it; fix each "
                      f"(change the layout or exhibit where the problem is a weak visual):\n{only[name]}")
-        msg = (user + "\n\nTHE WHOLE STORY, TITLES IN ORDER:\n" + "\n".join(f"{j + 1}. {x.get('title')}" for j, x in enumerate(pages))
+        msg = (_facts_for_page(user, pages[i]) + "\n\nTHE WHOLE STORY, TITLES IN ORDER:\n" + "\n".join(f"{j + 1}. {x.get('title')}" for j, x in enumerate(pages))
                + f"\n\nYOUR PAGE ({nn} of {total}):\n" + json.dumps({k: v for k, v in pages[i].items()
                                                                     if k in ("title", "dashes", "archetype", "so_what", "exhibit")}) + extra)
         for attempt in (0, 1):
@@ -263,30 +281,48 @@ def _norm_num(t: str) -> str:
 
 
 def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
-    """Headline figures (a page's title) that no fact holds and whose page shows no arithmetic: the writer derived them
-    itself (the 400,000x headline on a residence time that conflicted with NOAA's). Each is a finding on its page."""
+    """Every figure in a page's text (title, bodies, table cells) must be in a fact (within rounding) or shown as arithmetic on the
+    page: the writer deriving a number in prose is the commonest correctness failure ("7x" where the facts give 5x, a 86% title
+    whose bullet says 86% of something else). Each is a finding on its page, so that page's writer regenerates it."""
     try:
         from pptx import Presentation
-        have = set()
+        vals = []
         for f in facts:
             for m in _NUM.finditer(str(f.get("text") or "")):
-                have.add(_norm_num(m.group(1)))
+                try:
+                    vals.append(float(m.group(1).replace(",", "")))
+                except ValueError:
+                    pass
+
+        def known(x: float, raw: str) -> bool:
+            dec = len(raw.split(".")[1]) if "." in raw else 0
+            return any(abs(v - x) <= max(abs(v) * 0.015, 0.5 * 10 ** -dec) for v in vals)
         out = []
         for i, sl in enumerate(Presentation(str(path)).slides, 1):
             if i == 1:
                 continue
             texts = [sh.text_frame.text for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
-            if not texts:
+            for sh in sl.shapes:
+                if getattr(sh, "has_table", False) and sh.has_table:
+                    texts += [c.text_frame.text for r in sh.table.rows for c in r.cells if c.text_frame.text.strip()]
+            if not texts or _SHOWN.search(" ".join(texts)):
                 continue
-            title, body = texts[0], " ".join(texts[1:])
-            if _SHOWN.search(title + " " + body):
-                continue
-            bad = sorted({m.group(1) for m in _NUM.finditer(title)
-                          if len(re.sub(r"\D", "", m.group(1))) >= 2 and _norm_num(m.group(1)) not in have
-                          and not re.fullmatch(r"(19|20)\d\d", m.group(1))})
+            bad = set()
+            for t in texts:
+                for m in _NUM.finditer(t):
+                    raw, unit = m.group(1), (m.group(2) or "").lower()
+                    digits = len(re.sub(r"\D", "", raw))
+                    if re.fullmatch(r"(19|20)\d\d", raw) or (digits < 2 and unit not in ("x", "×", "%")):
+                        continue
+                    try:
+                        x = float(raw.replace(",", ""))
+                    except ValueError:
+                        continue
+                    if not known(x, raw):
+                        bad.add(raw + (unit if unit in ("x", "×", "%") else ""))
             if bad:
-                out.append((i, "the title's figure " + ", ".join(bad) + " is in no fact and the page shows no arithmetic: take it from "
-                               "a fact id, or compute it in the script from fact values and show the sum in the Source line"))
+                out.append((i, "figures " + ", ".join(sorted(bad)[:8]) + " are in no fact and the page shows no arithmetic: use the fact's own "
+                               "value, or compute it in the script from fact values and show the sum in the Source line"))
         return out
     except Exception:  # noqa: BLE001
         return []
@@ -300,6 +336,11 @@ def structured_checks(path: Path, brief: str = "", chat=None) -> list[tuple[int,
     except Exception:  # noqa: BLE001
         return []
     found: list[tuple[int, str]] = []
+    try:
+        from engines.forge import layoutcheck as _LC
+        found += _LC.findings(path)
+    except Exception:  # noqa: BLE001 - a check that cannot run is skipped, never a finding
+        pass
     runs = [CON.check, B.repeat_checks, B.date_checks, B.tie_checks, B.arith_checks]
     if SY.checks_on():
         runs.append(SY.deck_checks)
@@ -384,6 +425,31 @@ def library_findings(pairs: list[tuple[int, str]], usage: dict) -> list[tuple[in
         bad.append((n, f"this is a {st} page and the library has {kind} layouts: draw it with K.library('{kind}', items, box) "
                        f"and use K.cycle / K.chevrons only if it returns None{extra}"))
     return bad
+
+
+def variety_findings(usage: dict) -> list[tuple[int, str]]:
+    """Deck-level variety (Hamza's page review of the water deck, 9 Dec): no library layout twice in a deck, no icon twice on a
+    slide or on neighbouring slides. Each is a finding on the LATER page, so that page alone is rewritten with another layout/icon."""
+    out: list[tuple[int, str]] = []
+    seen: dict = {}
+    for u in usage.get("library", []):
+        pg, it = u.get("page"), u.get("item")
+        if not pg or not it:
+            continue
+        if it in seen and seen[it] != pg:
+            out.append((pg, f"this page uses the same library layout as page {seen[it]}: a deck never shows one visual twice; choose a "
+                            "different layout (another K.library kind, a chart, a table or a map) for this page"))
+        seen.setdefault(it, pg)
+    last: dict = {}
+    for u in usage.get("icons", []):
+        pg, ic = u.get("page"), u.get("icon")
+        if not pg or not ic:
+            continue
+        if ic in last and abs(pg - last[ic]) <= 1:
+            out.append((pg, f"the icon '{u.get('meaning')}' repeats one used on page {last[ic]}: an icon is never reused on the same or the "
+                            "next slide; use a different icon or none"))
+        last[ic] = pg
+    return out
 
 
 def skill_notes(outline: list[dict]) -> str:
@@ -531,17 +597,17 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
             swallowed(_e, "forge.codedeck.canon")
         from pptx import Presentation as _P
         n_made = len(_P(str(pptx)).slides)
-        if want_slides and n_made != want_slides:
+        if want_slides and not (want_slides <= n_made <= want_slides + 2):
             issues.append((0, f"the deck has {n_made} slides; the brief and outline call for {want_slides}: one page per outline entry, plus the cover"))
         want = [m for m in re.findall(r"type (cycle|process|pyramid_funnel|venn_overlap|timeline_roadmap|matrix_framework)", skill)]
         if want and not usage.get("library") and not usage.get("cycle_used"):
             issues.append((0, "no library layout was used although the skill named page types that have one (" + ", ".join(sorted(set(want)))
                            + "): draw those pages with K.library(...) first, falling back to K.cycle / K.chevrons only when it returns None"))
-        issues += library_findings(page_types(outline, want_slides), usage)
+        issues += library_findings(page_types(outline, want_slides), usage) + variety_findings(usage)
         if re.search(r"icons allowed", skill) and not usage.get("icons"):
             issues.append((0, "no icon was used although the skill allows icons on some pages: place K.icon(...) on every item of those pages"))
         score = None
-        if review is not None:                  # the senior-partner and MD panel on the rendered pages (critics.deck_panel)
+        if review is not None and (not issues or k == rounds):   # the panel (4 calls, the dearest step) judges a deck whose lint is clean or the final round: repairs first, so a spend cap can never stop a deck with open findings (water21)
             try:
                 score, found = review(pptx)
                 issues = issues + [(n, t) for n, t in found]

@@ -4,7 +4,7 @@ id: "ing_01_thinkcell_template_text_boxes_text_boxes_s001"
 category: "text_layout"
 subcategory: "box, photo, photos, picture"
 quality: 4
-golden: true
+golden: false
 tier: "business"
 density: "low"
 framework: ""
@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[4-part-text-blocks-side-by-side--models_frameworks_c_s005]], [[2-part-venn-overlap-circles-side-by-side--elements_diagrams_v_s006]], [[2-part-process-steps-side-by-side--models_frameworks_c_s016]]
+Similar: [[2-part-diagram-side-by-side--ing_shapes_diagrams_s079]], [[2-part-diagram-side-by-side--ing_shapes_diagrams_s081]], [[4-part-text-blocks-side-by-side--models_frameworks_c_s005]]
 
 Category: [[text_layout]]
 

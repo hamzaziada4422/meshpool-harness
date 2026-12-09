@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[cycle]]
 
-Similar: [[cycle-loop--s_diagrams_c_s004_d8e1f0]], [[cycle-loop--s_diagrams_c_s004_d03aad]], [[cycle-loop--s_diagrams_c_s006_d03aad]]
+Similar: [[cycle-loop--ing_shapes_diagrams_s036]], [[cycle-loop--s_diagrams_c_s004_d8e1f0]], [[chart--ing_shapes_diagrams_s087]]
 
 Category: [[cycle]]
 

@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[8-part-chart-stacked-numbered--ell_charts_bar_colu_s003]], [[4-part-process-steps-stacked-numbered--es_flow_charts_phas_s028]], [[6-part-timeline-milestones-stacked-numbered--ams_funnels_funnels_s003]]
+Similar: [[4-part-diagram-side-by-side-numbered--shapes_diagrams_s149_c02]], [[8-part-chart-stacked-numbered--ell_charts_bar_colu_s003]], [[4-part-process-steps-stacked-numbered--es_flow_charts_phas_s028]]
 
 Category: [[text_layout]]
 

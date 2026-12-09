@@ -1,0 +1,816 @@
+{
+ "target": "deck",
+ "reviews": [
+  {
+   "persona": "partner",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "storyline": 5.5,
+    "proof": 5.5,
+    "visuals": 5.0,
+    "craft": 4.0,
+    "language": 6.5
+   },
+   "overall": 5.2,
+   "calibrated": 5.2,
+   "verdict": "revise",
+   "headline": "The answer is on the cover, but page 2 is blank, so the 0.015% headline has no page behind it, and the loop diagram clips its own text.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "layout",
+     "where": "slide 2",
+     "issue": "The page is empty: a title and a source line, with no exhibit. The title 'Water is never used up, only moved: 2.5% is fresh, so timing and place decide who has enough' is unproven. The cover's headline number (0.015% in lakes and streams) and its 2.5% / 98.8% breakdown have no body page. The source line cites a use-share calculation (9,100 / 116,500) that is not shown.",
+     "fix": "Build the exhibit the plan calls for: one 100% stacked bar. Ocean 96.5% and fresh 2.5%. Then fresh split into ice 68.7%, groundwater 30.1% and surface 1.2%. Call out lakes and streams at 0.015% of all water. Label every share as 'of all water' or 'of freshwater'. Add a one-line so-what: 'Almost all fresh water is locked in ice or underground.' Move the use-share arithmetic to slide 6.",
+     "persona": "partner"
+    },
+    {
+     "severity": "blocking",
+     "scope": "data",
+     "where": "slide 2 (machine check: no thesis, no support up front)",
+     "issue": "I confirm this for slide 2 only. The page that should carry the scarcity argument is empty. The deck's answer lives only in the cover paragraph.",
+     "fix": "Fill slide 2 as above. The cover then states the thesis and slide 2 proves the number in it.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "storyline, slides 2-6 vs the cover agenda",
+     "issue": "The cover lists four parts in the order loop, where the water is, how fast, why it matters. The deck runs where (blank), speed (slide 3), loop (slide 4), warming (slide 5), human use (slide 6). The mental model arrives on slide 4 and warming comes before the human-use page it builds on. Slides 2 and 4 both open with 'moved, not lost'.",
+     "fix": "Reorder to loop, where the water is, how fast, human use, warming, close. Give slide 2 the stock breakdown only and keep 'moved, not lost' for the loop page. Use one title per claim.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 1",
+     "issue": "The cover is a paragraph on a title slide. It reads 'Answer: the planet will not run out of water, but only 2.5% of it is fresh, and 98.8% of that is ice or groundwater. ...' and runs on past the three-line mark. It carries a parenthetical ('the 1.2% surface share of freshwater is about 0.03% of all water and also counts swamps and soil moisture'). The date is jammed on the end ('arrives. December 2026'). The agenda sits tight under it. Nothing is hierarchical.",
+     "fix": "Cut the answer to two sentences: 'Earth never loses water, but only 0.015% of it sits in lakes and streams. Warming shifts snow to rain, so what matters is where and when water arrives.' Move the 0.03% reconciliation to slide 2's footnote. Put the date on its own line. Keep the agenda, reordered to match the deck.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 4",
+     "issue": "The exhibit has visible defects. The chart subtitle 'The loop in its real sequence, ocean first (shares in % of Earth's water and of global ...' is cut off by the first boxes. The text in box 4 ('ocean evaporation falls on land') overflows the box. There is dead space around 'Total fixed: 332.5 million mi3'. The navy and grey boxes alternate with no legend. The 'Return to the sea' icon is a trend arrow.",
+     "fix": "Shorten the subtitle to one line and move it clear of the boxes. Enlarge the boxes or cut the box text to one fact each. Drop the alternating colours, or colour only the ocean box and explain it in a one-line legend. Use a water icon for 'Return to the sea'. Put the fixed-total fact in the right-hand list and use the centre for the 86% / 78% ocean shares.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 4",
+     "issue": "The title joins two claims and uses an ambiguous pronoun: 'Water is moved, not lost: oceans supply 86% of evaporation, yet only about 10% of it falls on land'. 'It' can mean the evaporation or the ocean's evaporation. The diagram also does not show the largest short-circuit: most ocean evaporation falls straight back into the ocean. The only unit here is 'mi3', but slides 5 and 6 use km3.",
+     "fix": "Retitle: 'Over 90% of ocean evaporation rains straight back into the sea, so land gets only a thin delivery'. Add the ocean-to-ocean arrow with its share to the diagram. Use km3 throughout and footnote the mi3 equivalent once.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 3",
+     "issue": "The title 'A water molecule spends about 10 days in the air but up to 10,000 years in a deep aquifer' states the data and not what it means. The so-what is only in the grey bar. The axis labels '1,000,000' and '10,000,000' collide. The scale is in days, so a reader sees 3,650,000 days for 10,000 years. Colours are inconsistent: deep aquifers are orange and polar ice is navy, with no key. The page says 'about 2 weeks' and '16 days' for rivers and '8 to 10 days' against '9 to 10 days' for air.",
+     "fix": "Retitle: 'Rain refills rivers within weeks, but deep groundwater and ice take millennia, so drawing them down is permanent'. Plot years on the axis, with the labels spaced. Colour the two slow stores the same and explain the colour. Use one figure per store.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 3 (machine check: headline only describes the data)",
+     "issue": "I agree the title describes. I do not agree it is blocking: the grey 'So what' bar carries the insight and the exhibit proves it.",
+     "fix": "Move the so-what into the title as above and keep the bar as the closing line.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 5",
+     "issue": "The title 'Each degree of warming lets air hold 7% more vapor and shifts snow to rain, cutting summer storage' joins two facts with 'and'. 'Cutting summer storage' is never sized: no number shows how much storage is lost. The glacier figure '273 bn t' has no benchmark. The page uses 'K' and 'Saturation vapor pressure' for a general audience, and the cards' sub-labels ('more vapor per 1 K / Saturation vapor pressure') are broken lines. The table repeats the cards.",
+     "fix": "Pick one claim for the title, e.g. 'Warming moves water from snow to rain and from summer to winter, so storms can be plentiful while summer runs short'. Use '\u00b0C', not K. Delete 'Saturation vapor pressure'. Give the glacier loss a denominator or drop it. Cut the 7% and 273 bn t cards, which the table repeats. Replace them with one number that sizes the summer shortfall, e.g. snowpack's share of supply (80% in Colorado). If no summer-storage figure exists, ask research for it and drop 'cutting summer storage' from the title.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 5 (machine check: headline only describes the data)",
+     "issue": "I partly disagree. The title does carry a mechanism and an effect. The real fault is the compound claim and the unsized threat, not that it is descriptive.",
+     "fix": "Handle it as in the slide 5 fix above.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6",
+     "issue": "The scope is wrong. '145 million Americans, one third of the population, drink tap water from groundwater; 43 million more use private wells' is a US statistic in a global explainer. The so-what says 'the risk is local' but nothing on the page shows a local case. The title joins two facts: 'People use under 8% of land rainfall, yet groundwater is drawn down 204 km3 a year'. The page calls the counter-argument a 'counter-argument' in the commentary. 'Human consumption' here, 'use' in the title and the source: one term is needed.",
+     "fix": "Retitle: 'Humans use under 8% of land rainfall, but groundwater drawn down faster than it refills makes the risk local'. Label the US item 'US:' or swap for a global figure. Add one named local example if research supplies it. Use 'consumption' everywhere. Turn the counter-argument box into a plain statement, e.g. 'The 8% is a global average; rain falls unevenly'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "data",
+     "where": "slide 6 (machine check: headline only describes the data)",
+     "issue": "I agree the title is a contrast, not a conclusion. The so-what is strong but sits in the bar below.",
+     "fix": "Retitle as in the slide 6 fix above.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slides 4 and 5 vs slides 3 and 6",
+     "issue": "Titles wrap to two lines on slides 4 and 5 and start higher than the one-line titles on 3 and 6. The exhibit subtitles sit tight under the title ('Size of the shift: ...').",
+     "fix": "Shorten titles to a single line, or fix the title box height so exhibits start at the same y on every page.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 7 (not shown; title only)",
+     "issue": "The title 'Water is never lost, but only 0.015% sits in lakes and streams: learn where your supply comes from and when it arrives' repeats the cover. The ask 'learn where your supply comes from' is vague. The machine check says the deck ends with no recommendation. I only see the title, so I do not confirm blocking. A general reader needs two or three concrete actions with a trigger. Each must be argued on an earlier page. The close must also not introduce new evidence.",
+     "fix": "Close with 2-3 actions such as 'find out whether your tap water is surface or groundwater this month' and 'check whether your area depends on snowmelt'. Tie each to slides 5 and 6. Add no new figures. Use a title that tells the reader what to do, not a repeat of the cover.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 7, row 4 and footnote",
+     "issue": "The footnote 'Share of land rain: 9,100 km3 used / 116,500 km3 land precipitation = 7.8% a year (global estimate; datasets differ).' prints on top of row 4. It overwrites 'shortfalls' and 'groundwater down 204 km3 a year'. The page cannot go out like this.",
+     "fix": "Move the footnote below the so-what box, next to the source line, or add padding under the table. Add row-height slack so no table text touches anything else.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 title: 'Water is never lost, but only 0.015% sits in lakes and streams: learn where your supply comes from and when it arrives'",
+     "issue": "The title joins two claims with a colon and puts a 0.015% figure in the lead that no body title (slides 2-6) proves. A reader will infer that the tiny share is why they must check their source. The deck never shows that link. The title also runs to two long lines.",
+     "fix": "Retitle: 'Check where your water comes from and when it arrives: the risk is place and timing, not the total'. Drop 0.015% here unless slide 2 or 3 carries the breakdown exhibit (96.5% ocean, 2.5% fresh, 68.7% ice, 30.1% groundwater). If it does, say so in the source line.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, row 4 'Use under 8% of land rain; groundwater down 204 km3 a year'",
+     "issue": "204 km3 a year has no benchmark. The reader cannot tell whether it is large or small. The 8% sits in a footnote, so the table cell does not show it as a global average hiding local pressure.",
+     "fix": "Size the 204 km3: give it as a % of annual groundwater use or of the 9,100 km3 used, with the period. If that number is not in the material, ask research for it. Otherwise drop it from this row.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 7, whole page",
+     "issue": "The page is a four-row text table with no visual. The Key number column holds the proof, but no number is emphasised. Every cell has equal weight, so the eye finds nothing.",
+     "fix": "Bold the number in each Key number cell ('10 days', '86%', '7%', '204 km3'). Add one small icon per row (tap, wave, snowflake, well). Shade only the recommended action column, with a legend if shading carries meaning.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "storyline, slides 2-6 vs governing thought",
+     "issue": "The governing thought says warming 'threatens supply, not the total'. Slide 5's title says 'cutting summer storage', but the outline shows no sized threat. A reader afraid of running out will not know how big the risk is.",
+     "fix": "On slide 5, add one sized example for the summer-storage claim, using Colorado's roughly 80% reliance on snowpack. Say what share of supply that is. Add context for the glacier figure (273 billion tonnes a year) or drop it. Remove the word 'threatens' unless the page quantifies it.",
+     "persona": "partner"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 3 title: 'A water molecule spends about 10 days in the air but up to 10,000 years in a deep aquifer'",
+     "issue": "I agree with the machine check. The title describes the data and stops. The so-what, that drawn-down groundwater and ice are not renewable on human timescales, is left to the reader.",
+     "fix": "Retitle: 'Rain refills rivers in days, but deep aquifers take thousands of years, so drawn-down groundwater is effectively gone'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "storyline",
+     "where": "storyline, machine check on slides 2, 5 and 7",
+     "issue": "I do not agree these are blocking. The cover title carries the answer and slide 7 closes on actions and a so-what. Slide 5's title already includes a consequence ('cutting summer storage'). What is missing is sizing, not a thesis.",
+     "fix": "Keep the cover as the answer page. Do not add an executive summary. Instead make slide 2 state the one message: no global shortage, but local stores deplete faster than they refill.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 7, Trigger column",
+     "issue": "The triggers are events, not dates or owners. 'Your next water quality report' and 'Falling well levels or new limits' are fine for a general reader but do not say when to act.",
+     "fix": "Add timing where the facts allow, e.g. 'when your annual water report arrives' and 'before the summer season'. Keep one trigger per row.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 7, subhead 'Four conclusions from this explainer and the check each one gives you'",
+     "issue": "The subhead is a label sitting between the title and the table. It adds a line without adding a claim and sits close to the title.",
+     "fix": "Cut it, or make it the column message: 'Each conclusion gives you one check to run'.",
+     "persona": "partner"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "Is there a sourced figure for how much summer water supply is lost when snow shifts to rain (e.g. change in snowpack share of runoff or April 1 snow water equivalent)?",
+     "why": "Slide 5 says warming cuts summer storage but nothing sizes it. The governing thought's word 'threatens' is asserted, not shown."
+    },
+    {
+     "question": "Is there a global or named-region example of groundwater depletion with a refill rate, to show a local shortfall?",
+     "why": "Slide 6 says 'the risk is local' but shows only global averages and a US-only count."
+    },
+    {
+     "question": "What share of annual groundwater use, or of global freshwater withdrawals, does the 204 km3 a year of groundwater depletion represent, and over what period was it measured?",
+     "why": "Without a denominator the largest absolute figure in the deck (slides 6 and 7) cannot be judged."
+    },
+    {
+     "question": "Is the 0.015% (freshwater lakes and streams as a share of all water) shown with its full breakdown on slide 2 or 3, and does it reconcile with 'under 1%' in the governing thought?",
+     "why": "The cover and close lead with 0.015%, so a body page must prove it. The governing thought uses a different figure."
+    },
+    {
+     "question": "What fraction of a typical Colorado-style snowpack-dependent supply is lost when snow shifts to rain, or how much earlier does melt occur?",
+     "why": "This would size the summer-storage claim on slide 5 and justify the word 'threatens'."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  },
+  {
+   "persona": "md",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "accuracy": 6.0,
+    "consistency": 5.0,
+    "sourcing": 6.0,
+    "rigour": 5.0,
+    "honesty": 5.5,
+    "polish": 4.0
+   },
+   "overall": 5.25,
+   "calibrated": 5.25,
+   "verdict": "revise",
+   "headline": "Slide 2 is empty, the cover's 0.015% is proved nowhere, and the pages contradict each other on 'consumed' and on 8-10 days. Send it back.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "layout",
+     "where": "slide 2",
+     "issue": "The page has only the title 'Water is never used up, only moved: 2.5% is fresh, so timing and place decide who has enough' and a source line. There is no exhibit and no body. The source line defines 'Use share = 9,100 / 116,500 km3 a year' for a figure that is not on the page. The 2.5% fresh and the 68.7% / 30.1% / 1.2% breakdown are the core of the cover's answer and are shown nowhere.",
+     "fix": "Build the planned exhibit: one 100% stacked bar (or nested bars) with 96.5% ocean, 2.5% fresh, then within fresh 68.7% ice, 30.1% groundwater, 1.2% surface, with the 0.015% lakes-and-streams slice called out and a visible scale. Add a footnote that 1.2% is a share of freshwater (about 0.03% of all water). Move the 9,100/116,500 definition to slide 6.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 1 and slide 7 titles vs the body",
+     "issue": "The cover headline ('only 0.015% of it sits in lakes and streams') and the closing title ('only 0.015% sits in lakes and streams') both lead with a number that no body page proves. Slide 2 is blank. The cover's 98.8% and 0.03% derivations have no exhibit behind them either.",
+     "fix": "Prove 0.015% on a populated slide 2 with the breakdown exhibit, or drop the number from the cover and close. Give the figure one name ('lakes and streams') and one denominator ('of all water') everywhere.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 6 title vs its own footnote",
+     "issue": "The title says 'People use under 8% of land rainfall'. That is 9,100 / 116,500 = 7.8%. The page's own note says 'Land precipitation datasets range from 92,600 to 126,600 km3'. At 92,600 the share is 9.8%, so 'under 8%' fails across the range the page admits. Only the mid-range bar supports the claim.",
+     "fix": "Retitle with the range, e.g. 'People use about 7-10% of land rainfall...', or state 7.8% as 'about 8%' with the 7.2-9.8% range shown. Use the same wording on the cover and slide 7.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 6, bullet 2",
+     "issue": "'145 million Americans, one third of the population' does not tie. 145 million is well over 40% of a US population of roughly 330-335 million. It is also a US-only statistic on a global page, and the title and chart are global. The '43 million more' on private wells is unreconciled with the 145 million.",
+     "fix": "Write 'US: 145 million people, X% of the population (NOAA NESDIS, date)', using a share that ties to the population figure. Or replace it with a global equivalent. Say whether the 43 million is additional to the 145 million.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 4 'Evaporation gives... so nothing is consumed' vs slide 6 chart 'Human consumption 9,100'",
+     "issue": "Slide 4 says the same water existed millions of years ago, 'so nothing is consumed'. Slide 6 plots 'Human consumption' of 9,100 km3 a year, uses 'use' in the title, and 'consume' in the text. The source line on slide 2 says 'Use share'. One flow carries three names, and slide 4's 'nothing is consumed' contradicts slide 6's label.",
+     "fix": "Define one term, e.g. 'human water use (withdrawals)', and use it in every title, chart label and source line. Rephrase slide 4 as 'water is not destroyed; it returns to the cycle'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 3, bar label vs side text",
+     "issue": "The chart labels the atmosphere 'Atmosphere 9 to 10 days' and the first side-panel point says 'The air turns over every 8 to 10 days'. The cover and next steps say 10 days. The 'Gap' line then uses 10 days: '10 yr x 365 / 10 days = about 365,000 times'. At 9 days it is about 405,000.",
+     "fix": "Pick one range and one source (9-10 days, per the chart). Footnote the 8-day variant or drop it. Show the gap as 'about 365,000-405,000 times' or compute it on a stated midpoint.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 3 chart",
+     "issue": "Residence time is drawn as bars on a log axis, so bar length is not proportional to value and the bars have no true zero. Deep aquifers (10,000 years) look only about 5x the atmosphere bar. 'Up to 10,000 years' is a ceiling plotted as a point. It sits against 'about 11,500 years' for ice, which hides that deep-aquifer ages are a range. The x-axis labels collide: '1,000,00010,000,000'. The axis unit is days, but the labels are in years.",
+     "fix": "Use a dot or range plot on the log axis, with the aquifer range shown low to high, or label the bars 'log scale, not to scale'. Fix the overlapping tick labels. Put axis labels in one unit (days, with years in the bar labels) and say so.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 3 so-what",
+     "issue": "'a drought ends with the next rain' is an unqualified reassurance. Droughts last seasons to years, and slide 5 argues that timing shifts make summer shortfalls worse. The slide 3 headline also only compares two numbers; the insight sits in the so-what box.",
+     "fix": "Retitle: 'Rain and rivers refill within weeks; deep aquifers and ice take millennia, so over-drawing them is permanent on human timescales.' Change the so-what to 'surface supplies recover once rain returns; deep groundwater and ice do not'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 5 (title and cards)",
+     "issue": "The title claims 'cutting summer storage', but none of the four cards quantifies a summer storage loss. They show 7% vapor, 8% atmospheric rivers, 80% of Colorado supply and 273 bn t of glacier loss. The title also joins two unlike facts with 'and' (7% more vapor, snow to rain), and the page never shows a link between them. The governing thought says warming 'threatens supply', but nothing is sized. 273 bn t a year has only a sea-level translation (0.75 mm), no share of glacier mass or of freshwater supply. The 80% is a Colorado/US figure on a global page, with no global equivalent. '7% per 1 K' sits beside 'degree' in the title and '1.2 degrees', so the unit is mixed; the deck should use \u00b0C.",
+     "fix": "Retitle with one claim, e.g. 'Warming moves water from snow to rain and from summer to winter, so the supply that matters arrives earlier than demand'. Add one sourced figure that sizes the loss (snowpack or April-1 snow-water change, or runoff timing shift) and give the glacier loss a denominator. Use \u00b0C throughout. Label the Colorado card as a US example and add a global one if the research finds it.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 4 diagram",
+     "issue": "The exhibit subtitle ('The loop in its real sequence, ocean first (shares in % of Earth's water and of global...') is cut off and overprinted by box 1. Box 4 text is clipped ('~10% of ocean evaporation falls on land'). The diagram is not the real mechanism: the arrows send all precipitation through runoff and infiltration to return to the sea, although the page says 78% of rain falls straight on the ocean and about 90% of ocean evaporation returns directly. Transpiration and land evaporation are missing. 'Total fixed: 332.5 million mi3' uses cubic miles while slide 6 uses km3.",
+     "fix": "Rebuild the diagram so there is a short ocean-to-ocean loop (about 90%) and a land branch (about 10% to land, then runoff/infiltration, then back). Add transpiration and land evaporation. Fix the subtitle and box text so nothing is clipped. Use km3 with a footnoted mi3 conversion.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "layout",
+     "where": "slide 7, table row 4 and footnote",
+     "issue": "The footnote 'Share of land rain: 9,100 km3 used / 116,500 km3 land precipitation = 7.8% a year (global estimate; datasets differ).' prints on top of row 4. It overlaps '4. A global average hides local shortfalls' and 'groundwater down 204 km3 a year'. Both the row and the only derivation on the page are partly illegible, and a client would see this at once.",
+     "fix": "Move the footnote below the 'So what' bar or above the source line, or shrink the row heights so the table ends above it. Re-render and check that no text overlaps.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, title '...only 0.015% sits in lakes and streams: learn where your supply comes from and when it arrives'",
+     "issue": "The title number (0.015%) appears nowhere in the table or the So-what. The source line says 'figures as on pages 3 to 6', but the 0.015% and the 2.5% sit on the cover and slide 2, outside that range. The title also joins a fact and an instruction with a colon, so the reader infers that the 0.015% is why they should check their source.",
+     "fix": "Retitle with one claim and the action, e.g. 'Water is not running out, but supply depends on where and when it arrives: check your source and its season'. If 0.015% stays on the cover, add it to the table and cite the page that proves it. If you cannot show it, cut it from the close.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, row 4 key number 'groundwater down 204 km3 a year'",
+     "issue": "A large absolute figure has no benchmark, denominator or period. 204 km3 a year is not set against annual use or recharge. The footnote uses 'used', while slide 6 and the analysis use drawdown and depletion, so one measure carries different names. The row says 'a global average hides local shortfalls' but gives no local number.",
+     "fix": "Write '204 km3 a year of groundwater depletion (global, period and source), about X% of annual groundwater use' with X from the sourced facts, or ask research for the denominator. Use one defined term, 'withdrawals' or 'depletion', across slides 6 and 7 and the footnote.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, row 2 key number '86% of evaporation from oceans; about 10% falls on land'",
+     "issue": "'About 10% falls on land' reads as 10% of all rainfall. The body of the analysis says the ocean receives 78% of rainfall, so land gets about 22%. The 10% is a share of ocean evaporation, so the compressed wording invites a visible contradiction. The action in this row, 'Ask where and when rain arrives, not whether water exists', is not something a reader can do.",
+     "fix": "Write '86% of evaporation comes from the oceans; only about 10% of ocean evaporation reaches land (the rest falls back into the sea)'. Replace the action with something concrete, e.g. 'Look up your region's rainfall and reservoir levels for the dry season'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, row 3 'Colorado about 80% from snowpack'",
+     "issue": "A single US state's figure sits in a global explainer's closing list with no scope label. Row 4 also uses a global average (7.8%) beside a local action. The audience is a general public that may not live in the US West.",
+     "fix": "Label it 'Colorado (US): about 80% of surface supply from snowpack (source)' and word the action for any snowmelt-fed supply. Pair the global 7.8% explicitly with the local test.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 7 vs slides 2-6",
+     "issue": "The closing table is ordered 1 slow storage, 2 moved not lost, 3 warming, 4 average hides local shortfalls. The deck runs 2.5% fresh, residence time, 86%/10%, warming, then use. The 2.5% fresh and the 'tiny usable share' on slide 2 are not among the four conclusions, although they are the cover's headline. The governing thought says warming 'threatens supply', but nothing sizes the threat. Slide 5's glacier loss and Colorado figure are not tied to a supply loss.",
+     "fix": "Order the table as the deck is ordered. Add the usable-share conclusion, or drop the 0.015% from cover and title. Either size the warming risk (e.g. share of supply from snowmelt) or change 'threatens' to 'shifts the timing of'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 3, title 'A water molecule spends about 10 days in the air but up to 10,000 years in a deep aquifer'",
+     "issue": "I agree with the machine check in part. This headline states the contrast but not what it means. The meaning, that groundwater, once drawn down, is not renewed by the next rain, only appears on slide 7. The analysis also gives about 11,500 years for polar ice, but the slide title uses 'up to 10,000 years' for the aquifer. Check that the page body carries both figures and one source.",
+     "fix": "Retitle: 'Rain refills rivers within weeks, but deep groundwater takes up to 10,000 years, so over-pumping cannot be undone'. Tie each figure on the page to a single source.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 7, trigger column",
+     "issue": "The triggers are all reactive ('A local drought notice', 'A low-snowpack report', 'Falling well levels or new limits'). None has a timing or an owner of the check. The table is titled 'Four conclusions... and the check each one gives you', but the checks are not dated.",
+     "fix": "Give each action a time anchor, e.g. 'when your annual water quality report arrives (usually mid-year)' or 'each April for snowpack'. Remove any timing you cannot source.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 7, source line 'Wada et al. 2012 via PMC; NASA (2015) water-cycle study'",
+     "issue": "The sources are cited by name only, with no pointer to which figure comes from which source. Wada 2012 is a secondary route and is dated for a December 2026 deck. There is no flag on which figures are rounded estimates.",
+     "fix": "Map sources to rows (e.g. '204 km3: Wada et al. 2012') and add 'rounded estimates; datasets differ'. Say plainly that the groundwater figure is 2012 data.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "storyline",
+     "where": "machine checks on slides 2, 5, 6, 7",
+     "issue": "I do not confirm these as blocking. Slide 7 does close on actions, triggers and a So-what, so 'ends without a recommendation' is wrong; it needs sharper actions, not a new page. The cover title carries the answer with a number, so the 'no thesis up front' flag is overstated. Slide 5's title does state a cause and consequence ('shifts snow to rain, cutting summer storage'). Slide 6's title is a contrast with no so-what, which is a minor fix.",
+     "fix": "Retitle slide 6 to state the consequence, e.g. 'Humans use under 8% of land rainfall, but local groundwater is being drawn down faster than it refills'. Leave slides 5 and 7 as they are in structure.",
+     "persona": "md"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What is global annual groundwater use (km3 a year), and what period and source does the 204 km3 depletion figure cover?",
+     "why": "The 204 km3 needs a denominator and a year to be judged. Without it, 'groundwater down 204 km3 a year' is unsized."
+    },
+    {
+     "question": "What share of global or US freshwater supply comes from snowmelt?",
+     "why": "The deck says warming 'threatens supply', but the only sizing is Colorado's 80% and the glacier loss. A broader share would size the risk."
+    },
+    {
+     "question": "Which page and source prove the 0.015% figure for lakes and streams?",
+     "why": "The cover and title lead with it, but the proof page is not in the slides I reviewed and the closing source line does not cover it."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  }
+ ],
+ "signed_off": false,
+ "issues": [
+  {
+   "severity": "blocking",
+   "scope": "layout",
+   "where": "slide 2",
+   "issue": "The page is empty: a title and a source line, with no exhibit. The title 'Water is never used up, only moved: 2.5% is fresh, so timing and place decide who has enough' is unproven. The cover's headline number (0.015% in lakes and streams) and its 2.5% / 98.8% breakdown have no body page. The source line cites a use-share calculation (9,100 / 116,500) that is not shown.",
+   "fix": "Build the exhibit the plan calls for: one 100% stacked bar. Ocean 96.5% and fresh 2.5%. Then fresh split into ice 68.7%, groundwater 30.1% and surface 1.2%. Call out lakes and streams at 0.015% of all water. Label every share as 'of all water' or 'of freshwater'. Add a one-line so-what: 'Almost all fresh water is locked in ice or underground.' Move the use-share arithmetic to slide 6.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 2 (machine check: no thesis, no support up front)",
+   "issue": "I confirm this for slide 2 only. The page that should carry the scarcity argument is empty. The deck's answer lives only in the cover paragraph.",
+   "fix": "Fill slide 2 as above. The cover then states the thesis and slide 2 proves the number in it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 3 title: 'A water molecule spends about 10 days in the air but up to 10,000 years in a deep aquifer'",
+   "issue": "I agree with the machine check. The title describes the data and stops. The so-what, that drawn-down groundwater and ice are not renewable on human timescales, is left to the reader.",
+   "fix": "Retitle: 'Rain refills rivers in days, but deep aquifers take thousands of years, so drawn-down groundwater is effectively gone'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "layout",
+   "where": "slide 2",
+   "issue": "The page has only the title 'Water is never used up, only moved: 2.5% is fresh, so timing and place decide who has enough' and a source line. There is no exhibit and no body. The source line defines 'Use share = 9,100 / 116,500 km3 a year' for a figure that is not on the page. The 2.5% fresh and the 68.7% / 30.1% / 1.2% breakdown are the core of the cover's answer and are shown nowhere.",
+   "fix": "Build the planned exhibit: one 100% stacked bar (or nested bars) with 96.5% ocean, 2.5% fresh, then within fresh 68.7% ice, 30.1% groundwater, 1.2% surface, with the 0.015% lakes-and-streams slice called out and a visible scale. Add a footnote that 1.2% is a share of freshwater (about 0.03% of all water). Move the 9,100/116,500 definition to slide 6.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 1 and slide 7 titles vs the body",
+   "issue": "The cover headline ('only 0.015% of it sits in lakes and streams') and the closing title ('only 0.015% sits in lakes and streams') both lead with a number that no body page proves. Slide 2 is blank. The cover's 98.8% and 0.03% derivations have no exhibit behind them either.",
+   "fix": "Prove 0.015% on a populated slide 2 with the breakdown exhibit, or drop the number from the cover and close. Give the figure one name ('lakes and streams') and one denominator ('of all water') everywhere.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 6 title vs its own footnote",
+   "issue": "The title says 'People use under 8% of land rainfall'. That is 9,100 / 116,500 = 7.8%. The page's own note says 'Land precipitation datasets range from 92,600 to 126,600 km3'. At 92,600 the share is 9.8%, so 'under 8%' fails across the range the page admits. Only the mid-range bar supports the claim.",
+   "fix": "Retitle with the range, e.g. 'People use about 7-10% of land rainfall...', or state 7.8% as 'about 8%' with the 7.2-9.8% range shown. Use the same wording on the cover and slide 7.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "layout",
+   "where": "slide 7, table row 4 and footnote",
+   "issue": "The footnote 'Share of land rain: 9,100 km3 used / 116,500 km3 land precipitation = 7.8% a year (global estimate; datasets differ).' prints on top of row 4. It overlaps '4. A global average hides local shortfalls' and 'groundwater down 204 km3 a year'. Both the row and the only derivation on the page are partly illegible, and a client would see this at once.",
+   "fix": "Move the footnote below the 'So what' bar or above the source line, or shrink the row heights so the table ends above it. Re-render and check that no text overlaps.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "storyline, slides 2-6 vs the cover agenda",
+   "issue": "The cover lists four parts in the order loop, where the water is, how fast, why it matters. The deck runs where (blank), speed (slide 3), loop (slide 4), warming (slide 5), human use (slide 6). The mental model arrives on slide 4 and warming comes before the human-use page it builds on. Slides 2 and 4 both open with 'moved, not lost'.",
+   "fix": "Reorder to loop, where the water is, how fast, human use, warming, close. Give slide 2 the stock breakdown only and keep 'moved, not lost' for the loop page. Use one title per claim.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 1",
+   "issue": "The cover is a paragraph on a title slide. It reads 'Answer: the planet will not run out of water, but only 2.5% of it is fresh, and 98.8% of that is ice or groundwater. ...' and runs on past the three-line mark. It carries a parenthetical ('the 1.2% surface share of freshwater is about 0.03% of all water and also counts swamps and soil moisture'). The date is jammed on the end ('arrives. December 2026'). The agenda sits tight under it. Nothing is hierarchical.",
+   "fix": "Cut the answer to two sentences: 'Earth never loses water, but only 0.015% of it sits in lakes and streams. Warming shifts snow to rain, so what matters is where and when water arrives.' Move the 0.03% reconciliation to slide 2's footnote. Put the date on its own line. Keep the agenda, reordered to match the deck.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 4",
+   "issue": "The exhibit has visible defects. The chart subtitle 'The loop in its real sequence, ocean first (shares in % of Earth's water and of global ...' is cut off by the first boxes. The text in box 4 ('ocean evaporation falls on land') overflows the box. There is dead space around 'Total fixed: 332.5 million mi3'. The navy and grey boxes alternate with no legend. The 'Return to the sea' icon is a trend arrow.",
+   "fix": "Shorten the subtitle to one line and move it clear of the boxes. Enlarge the boxes or cut the box text to one fact each. Drop the alternating colours, or colour only the ocean box and explain it in a one-line legend. Use a water icon for 'Return to the sea'. Put the fixed-total fact in the right-hand list and use the centre for the 86% / 78% ocean shares.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4",
+   "issue": "The title joins two claims and uses an ambiguous pronoun: 'Water is moved, not lost: oceans supply 86% of evaporation, yet only about 10% of it falls on land'. 'It' can mean the evaporation or the ocean's evaporation. The diagram also does not show the largest short-circuit: most ocean evaporation falls straight back into the ocean. The only unit here is 'mi3', but slides 5 and 6 use km3.",
+   "fix": "Retitle: 'Over 90% of ocean evaporation rains straight back into the sea, so land gets only a thin delivery'. Add the ocean-to-ocean arrow with its share to the diagram. Use km3 throughout and footnote the mi3 equivalent once.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3",
+   "issue": "The title 'A water molecule spends about 10 days in the air but up to 10,000 years in a deep aquifer' states the data and not what it means. The so-what is only in the grey bar. The axis labels '1,000,000' and '10,000,000' collide. The scale is in days, so a reader sees 3,650,000 days for 10,000 years. Colours are inconsistent: deep aquifers are orange and polar ice is navy, with no key. The page says 'about 2 weeks' and '16 days' for rivers and '8 to 10 days' against '9 to 10 days' for air.",
+   "fix": "Retitle: 'Rain refills rivers within weeks, but deep groundwater and ice take millennia, so drawing them down is permanent'. Plot years on the axis, with the labels spaced. Colour the two slow stores the same and explain the colour. Use one figure per store.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 3 (machine check: headline only describes the data)",
+   "issue": "I agree the title describes. I do not agree it is blocking: the grey 'So what' bar carries the insight and the exhibit proves it.",
+   "fix": "Move the so-what into the title as above and keep the bar as the closing line.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5",
+   "issue": "The title 'Each degree of warming lets air hold 7% more vapor and shifts snow to rain, cutting summer storage' joins two facts with 'and'. 'Cutting summer storage' is never sized: no number shows how much storage is lost. The glacier figure '273 bn t' has no benchmark. The page uses 'K' and 'Saturation vapor pressure' for a general audience, and the cards' sub-labels ('more vapor per 1 K / Saturation vapor pressure') are broken lines. The table repeats the cards.",
+   "fix": "Pick one claim for the title, e.g. 'Warming moves water from snow to rain and from summer to winter, so storms can be plentiful while summer runs short'. Use '\u00b0C', not K. Delete 'Saturation vapor pressure'. Give the glacier loss a denominator or drop it. Cut the 7% and 273 bn t cards, which the table repeats. Replace them with one number that sizes the summer shortfall, e.g. snowpack's share of supply (80% in Colorado). If no summer-storage figure exists, ask research for it and drop 'cutting summer storage' from the title.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 5 (machine check: headline only describes the data)",
+   "issue": "I partly disagree. The title does carry a mechanism and an effect. The real fault is the compound claim and the unsized threat, not that it is descriptive.",
+   "fix": "Handle it as in the slide 5 fix above.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6",
+   "issue": "The scope is wrong. '145 million Americans, one third of the population, drink tap water from groundwater; 43 million more use private wells' is a US statistic in a global explainer. The so-what says 'the risk is local' but nothing on the page shows a local case. The title joins two facts: 'People use under 8% of land rainfall, yet groundwater is drawn down 204 km3 a year'. The page calls the counter-argument a 'counter-argument' in the commentary. 'Human consumption' here, 'use' in the title and the source: one term is needed.",
+   "fix": "Retitle: 'Humans use under 8% of land rainfall, but groundwater drawn down faster than it refills makes the risk local'. Label the US item 'US:' or swap for a global figure. Add one named local example if research supplies it. Use 'consumption' everywhere. Turn the counter-argument box into a plain statement, e.g. 'The 8% is a global average; rain falls unevenly'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 7 (not shown; title only)",
+   "issue": "The title 'Water is never lost, but only 0.015% sits in lakes and streams: learn where your supply comes from and when it arrives' repeats the cover. The ask 'learn where your supply comes from' is vague. The machine check says the deck ends with no recommendation. I only see the title, so I do not confirm blocking. A general reader needs two or three concrete actions with a trigger. Each must be argued on an earlier page. The close must also not introduce new evidence.",
+   "fix": "Close with 2-3 actions such as 'find out whether your tap water is surface or groundwater this month' and 'check whether your area depends on snowmelt'. Tie each to slides 5 and 6. Add no new figures. Use a title that tells the reader what to do, not a repeat of the cover.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 7, row 4 and footnote",
+   "issue": "The footnote 'Share of land rain: 9,100 km3 used / 116,500 km3 land precipitation = 7.8% a year (global estimate; datasets differ).' prints on top of row 4. It overwrites 'shortfalls' and 'groundwater down 204 km3 a year'. The page cannot go out like this.",
+   "fix": "Move the footnote below the so-what box, next to the source line, or add padding under the table. Add row-height slack so no table text touches anything else.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 title: 'Water is never lost, but only 0.015% sits in lakes and streams: learn where your supply comes from and when it arrives'",
+   "issue": "The title joins two claims with a colon and puts a 0.015% figure in the lead that no body title (slides 2-6) proves. A reader will infer that the tiny share is why they must check their source. The deck never shows that link. The title also runs to two long lines.",
+   "fix": "Retitle: 'Check where your water comes from and when it arrives: the risk is place and timing, not the total'. Drop 0.015% here unless slide 2 or 3 carries the breakdown exhibit (96.5% ocean, 2.5% fresh, 68.7% ice, 30.1% groundwater). If it does, say so in the source line.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, row 4 'Use under 8% of land rain; groundwater down 204 km3 a year'",
+   "issue": "204 km3 a year has no benchmark. The reader cannot tell whether it is large or small. The 8% sits in a footnote, so the table cell does not show it as a global average hiding local pressure.",
+   "fix": "Size the 204 km3: give it as a % of annual groundwater use or of the 9,100 km3 used, with the period. If that number is not in the material, ask research for it. Otherwise drop it from this row.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 7, whole page",
+   "issue": "The page is a four-row text table with no visual. The Key number column holds the proof, but no number is emphasised. Every cell has equal weight, so the eye finds nothing.",
+   "fix": "Bold the number in each Key number cell ('10 days', '86%', '7%', '204 km3'). Add one small icon per row (tap, wave, snowflake, well). Shade only the recommended action column, with a legend if shading carries meaning.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "storyline, slides 2-6 vs governing thought",
+   "issue": "The governing thought says warming 'threatens supply, not the total'. Slide 5's title says 'cutting summer storage', but the outline shows no sized threat. A reader afraid of running out will not know how big the risk is.",
+   "fix": "On slide 5, add one sized example for the summer-storage claim, using Colorado's roughly 80% reliance on snowpack. Say what share of supply that is. Add context for the glacier figure (273 billion tonnes a year) or drop it. Remove the word 'threatens' unless the page quantifies it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 6, bullet 2",
+   "issue": "'145 million Americans, one third of the population' does not tie. 145 million is well over 40% of a US population of roughly 330-335 million. It is also a US-only statistic on a global page, and the title and chart are global. The '43 million more' on private wells is unreconciled with the 145 million.",
+   "fix": "Write 'US: 145 million people, X% of the population (NOAA NESDIS, date)', using a share that ties to the population figure. Or replace it with a global equivalent. Say whether the 43 million is additional to the 145 million.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 4 'Evaporation gives... so nothing is consumed' vs slide 6 chart 'Human consumption 9,100'",
+   "issue": "Slide 4 says the same water existed millions of years ago, 'so nothing is consumed'. Slide 6 plots 'Human consumption' of 9,100 km3 a year, uses 'use' in the title, and 'consume' in the text. The source line on slide 2 says 'Use share'. One flow carries three names, and slide 4's 'nothing is consumed' contradicts slide 6's label.",
+   "fix": "Define one term, e.g. 'human water use (withdrawals)', and use it in every title, chart label and source line. Rephrase slide 4 as 'water is not destroyed; it returns to the cycle'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 3, bar label vs side text",
+   "issue": "The chart labels the atmosphere 'Atmosphere 9 to 10 days' and the first side-panel point says 'The air turns over every 8 to 10 days'. The cover and next steps say 10 days. The 'Gap' line then uses 10 days: '10 yr x 365 / 10 days = about 365,000 times'. At 9 days it is about 405,000.",
+   "fix": "Pick one range and one source (9-10 days, per the chart). Footnote the 8-day variant or drop it. Show the gap as 'about 365,000-405,000 times' or compute it on a stated midpoint.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 3 chart",
+   "issue": "Residence time is drawn as bars on a log axis, so bar length is not proportional to value and the bars have no true zero. Deep aquifers (10,000 years) look only about 5x the atmosphere bar. 'Up to 10,000 years' is a ceiling plotted as a point. It sits against 'about 11,500 years' for ice, which hides that deep-aquifer ages are a range. The x-axis labels collide: '1,000,00010,000,000'. The axis unit is days, but the labels are in years.",
+   "fix": "Use a dot or range plot on the log axis, with the aquifer range shown low to high, or label the bars 'log scale, not to scale'. Fix the overlapping tick labels. Put axis labels in one unit (days, with years in the bar labels) and say so.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3 so-what",
+   "issue": "'a drought ends with the next rain' is an unqualified reassurance. Droughts last seasons to years, and slide 5 argues that timing shifts make summer shortfalls worse. The slide 3 headline also only compares two numbers; the insight sits in the so-what box.",
+   "fix": "Retitle: 'Rain and rivers refill within weeks; deep aquifers and ice take millennia, so over-drawing them is permanent on human timescales.' Change the so-what to 'surface supplies recover once rain returns; deep groundwater and ice do not'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5 (title and cards)",
+   "issue": "The title claims 'cutting summer storage', but none of the four cards quantifies a summer storage loss. They show 7% vapor, 8% atmospheric rivers, 80% of Colorado supply and 273 bn t of glacier loss. The title also joins two unlike facts with 'and' (7% more vapor, snow to rain), and the page never shows a link between them. The governing thought says warming 'threatens supply', but nothing is sized. 273 bn t a year has only a sea-level translation (0.75 mm), no share of glacier mass or of freshwater supply. The 80% is a Colorado/US figure on a global page, with no global equivalent. '7% per 1 K' sits beside 'degree' in the title and '1.2 degrees', so the unit is mixed; the deck should use \u00b0C.",
+   "fix": "Retitle with one claim, e.g. 'Warming moves water from snow to rain and from summer to winter, so the supply that matters arrives earlier than demand'. Add one sourced figure that sizes the loss (snowpack or April-1 snow-water change, or runoff timing shift) and give the glacier loss a denominator. Use \u00b0C throughout. Label the Colorado card as a US example and add a global one if the research finds it.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 4 diagram",
+   "issue": "The exhibit subtitle ('The loop in its real sequence, ocean first (shares in % of Earth's water and of global...') is cut off and overprinted by box 1. Box 4 text is clipped ('~10% of ocean evaporation falls on land'). The diagram is not the real mechanism: the arrows send all precipitation through runoff and infiltration to return to the sea, although the page says 78% of rain falls straight on the ocean and about 90% of ocean evaporation returns directly. Transpiration and land evaporation are missing. 'Total fixed: 332.5 million mi3' uses cubic miles while slide 6 uses km3.",
+   "fix": "Rebuild the diagram so there is a short ocean-to-ocean loop (about 90%) and a land branch (about 10% to land, then runoff/infiltration, then back). Add transpiration and land evaporation. Fix the subtitle and box text so nothing is clipped. Use km3 with a footnoted mi3 conversion.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, title '...only 0.015% sits in lakes and streams: learn where your supply comes from and when it arrives'",
+   "issue": "The title number (0.015%) appears nowhere in the table or the So-what. The source line says 'figures as on pages 3 to 6', but the 0.015% and the 2.5% sit on the cover and slide 2, outside that range. The title also joins a fact and an instruction with a colon, so the reader infers that the 0.015% is why they should check their source.",
+   "fix": "Retitle with one claim and the action, e.g. 'Water is not running out, but supply depends on where and when it arrives: check your source and its season'. If 0.015% stays on the cover, add it to the table and cite the page that proves it. If you cannot show it, cut it from the close.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, row 4 key number 'groundwater down 204 km3 a year'",
+   "issue": "A large absolute figure has no benchmark, denominator or period. 204 km3 a year is not set against annual use or recharge. The footnote uses 'used', while slide 6 and the analysis use drawdown and depletion, so one measure carries different names. The row says 'a global average hides local shortfalls' but gives no local number.",
+   "fix": "Write '204 km3 a year of groundwater depletion (global, period and source), about X% of annual groundwater use' with X from the sourced facts, or ask research for the denominator. Use one defined term, 'withdrawals' or 'depletion', across slides 6 and 7 and the footnote.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, row 2 key number '86% of evaporation from oceans; about 10% falls on land'",
+   "issue": "'About 10% falls on land' reads as 10% of all rainfall. The body of the analysis says the ocean receives 78% of rainfall, so land gets about 22%. The 10% is a share of ocean evaporation, so the compressed wording invites a visible contradiction. The action in this row, 'Ask where and when rain arrives, not whether water exists', is not something a reader can do.",
+   "fix": "Write '86% of evaporation comes from the oceans; only about 10% of ocean evaporation reaches land (the rest falls back into the sea)'. Replace the action with something concrete, e.g. 'Look up your region's rainfall and reservoir levels for the dry season'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, row 3 'Colorado about 80% from snowpack'",
+   "issue": "A single US state's figure sits in a global explainer's closing list with no scope label. Row 4 also uses a global average (7.8%) beside a local action. The audience is a general public that may not live in the US West.",
+   "fix": "Label it 'Colorado (US): about 80% of surface supply from snowpack (source)' and word the action for any snowmelt-fed supply. Pair the global 7.8% explicitly with the local test.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 7 vs slides 2-6",
+   "issue": "The closing table is ordered 1 slow storage, 2 moved not lost, 3 warming, 4 average hides local shortfalls. The deck runs 2.5% fresh, residence time, 86%/10%, warming, then use. The 2.5% fresh and the 'tiny usable share' on slide 2 are not among the four conclusions, although they are the cover's headline. The governing thought says warming 'threatens supply', but nothing sizes the threat. Slide 5's glacier loss and Colorado figure are not tied to a supply loss.",
+   "fix": "Order the table as the deck is ordered. Add the usable-share conclusion, or drop the 0.015% from cover and title. Either size the warming risk (e.g. share of supply from snowmelt) or change 'threatens' to 'shifts the timing of'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 3, title 'A water molecule spends about 10 days in the air but up to 10,000 years in a deep aquifer'",
+   "issue": "I agree with the machine check in part. This headline states the contrast but not what it means. The meaning, that groundwater, once drawn down, is not renewed by the next rain, only appears on slide 7. The analysis also gives about 11,500 years for polar ice, but the slide title uses 'up to 10,000 years' for the aquifer. Check that the page body carries both figures and one source.",
+   "fix": "Retitle: 'Rain refills rivers within weeks, but deep groundwater takes up to 10,000 years, so over-pumping cannot be undone'. Tie each figure on the page to a single source.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "data",
+   "where": "slide 6 (machine check: headline only describes the data)",
+   "issue": "I agree the title is a contrast, not a conclusion. The so-what is strong but sits in the bar below.",
+   "fix": "Retitle as in the slide 6 fix above.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slides 4 and 5 vs slides 3 and 6",
+   "issue": "Titles wrap to two lines on slides 4 and 5 and start higher than the one-line titles on 3 and 6. The exhibit subtitles sit tight under the title ('Size of the shift: ...').",
+   "fix": "Shorten titles to a single line, or fix the title box height so exhibits start at the same y on every page.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "storyline",
+   "where": "storyline, machine check on slides 2, 5 and 7",
+   "issue": "I do not agree these are blocking. The cover title carries the answer and slide 7 closes on actions and a so-what. Slide 5's title already includes a consequence ('cutting summer storage'). What is missing is sizing, not a thesis.",
+   "fix": "Keep the cover as the answer page. Do not add an executive summary. Instead make slide 2 state the one message: no global shortage, but local stores deplete faster than they refill.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 7, Trigger column",
+   "issue": "The triggers are events, not dates or owners. 'Your next water quality report' and 'Falling well levels or new limits' are fine for a general reader but do not say when to act.",
+   "fix": "Add timing where the facts allow, e.g. 'when your annual water report arrives' and 'before the summer season'. Keep one trigger per row.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 7, subhead 'Four conclusions from this explainer and the check each one gives you'",
+   "issue": "The subhead is a label sitting between the title and the table. It adds a line without adding a claim and sits close to the title.",
+   "fix": "Cut it, or make it the column message: 'Each conclusion gives you one check to run'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 7, trigger column",
+   "issue": "The triggers are all reactive ('A local drought notice', 'A low-snowpack report', 'Falling well levels or new limits'). None has a timing or an owner of the check. The table is titled 'Four conclusions... and the check each one gives you', but the checks are not dated.",
+   "fix": "Give each action a time anchor, e.g. 'when your annual water quality report arrives (usually mid-year)' or 'each April for snowpack'. Remove any timing you cannot source.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 7, source line 'Wada et al. 2012 via PMC; NASA (2015) water-cycle study'",
+   "issue": "The sources are cited by name only, with no pointer to which figure comes from which source. Wada 2012 is a secondary route and is dated for a December 2026 deck. There is no flag on which figures are rounded estimates.",
+   "fix": "Map sources to rows (e.g. '204 km3: Wada et al. 2012') and add 'rounded estimates; datasets differ'. Say plainly that the groundwater figure is 2012 data.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "storyline",
+   "where": "machine checks on slides 2, 5, 6, 7",
+   "issue": "I do not confirm these as blocking. Slide 7 does close on actions, triggers and a So-what, so 'ends without a recommendation' is wrong; it needs sharper actions, not a new page. The cover title carries the answer with a number, so the 'no thesis up front' flag is overstated. Slide 5's title does state a cause and consequence ('shifts snow to rain, cutting summer storage'). Slide 6's title is a contrast with no so-what, which is a minor fix.",
+   "fix": "Retitle slide 6 to state the consequence, e.g. 'Humans use under 8% of land rainfall, but local groundwater is being drawn down faster than it refills'. Leave slides 5 and 7 as they are in structure.",
+   "persona": "md"
+  }
+ ],
+ "research_requests": [
+  {
+   "question": "Is there a sourced figure for how much summer water supply is lost when snow shifts to rain (e.g. change in snowpack share of runoff or April 1 snow water equivalent)?",
+   "why": "Slide 5 says warming cuts summer storage but nothing sizes it. The governing thought's word 'threatens' is asserted, not shown."
+  },
+  {
+   "question": "Is there a global or named-region example of groundwater depletion with a refill rate, to show a local shortfall?",
+   "why": "Slide 6 says 'the risk is local' but shows only global averages and a US-only count."
+  },
+  {
+   "question": "What share of annual groundwater use, or of global freshwater withdrawals, does the 204 km3 a year of groundwater depletion represent, and over what period was it measured?",
+   "why": "Without a denominator the largest absolute figure in the deck (slides 6 and 7) cannot be judged."
+  },
+  {
+   "question": "Is the 0.015% (freshwater lakes and streams as a share of all water) shown with its full breakdown on slide 2 or 3, and does it reconcile with 'under 1%' in the governing thought?",
+   "why": "The cover and close lead with 0.015%, so a body page must prove it. The governing thought uses a different figure."
+  },
+  {
+   "question": "What fraction of a typical Colorado-style snowpack-dependent supply is lost when snow shifts to rain, or how much earlier does melt occur?",
+   "why": "This would size the summer-storage claim on slide 5 and justify the word 'threatens'."
+  },
+  {
+   "question": "What is global annual groundwater use (km3 a year), and what period and source does the 204 km3 depletion figure cover?",
+   "why": "The 204 km3 needs a denominator and a year to be judged. Without it, 'groundwater down 204 km3 a year' is unsized."
+  },
+  {
+   "question": "What share of global or US freshwater supply comes from snowmelt?",
+   "why": "The deck says warming 'threatens supply', but the only sizing is Colorado's 80% and the glacier loss. A broader share would size the risk."
+  },
+  {
+   "question": "Which page and source prove the 0.015% figure for lakes and streams?",
+   "why": "The cover and title lead with it, but the proof page is not in the slides I reviewed and the closing source line does not cover it."
+  }
+ ],
+ "scores": {
+  "partner": 5.2,
+  "md": 5.25
+ },
+ "not_run": [],
+ "pages": 7,
+ "batches": 2
+}

@@ -1,0 +1,203 @@
+[
+ {
+  "node": "0",
+  "title": "The water cycle: Earth never loses its water, but only 0.015% of it sits in lakes and streams",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "cover",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "cover",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "title": "Water is never used up, only moved, and the usable sliver is so thin that timing shifts matter",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "summary",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "executive_summary",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "2.1",
+  "title": "A water molecule spends about 10 days in the air but up to 10,000 years in a deep aquifer",
+  "intent": "ranking",
+  "intent_from": "storyline",
+  "form": "chart_full",
+  "pattern": "chart:full-width",
+  "kind": "bar",
+  "annotations": [
+   "highlight",
+   "deltas"
+  ],
+  "layout": null,
+  "label": "one big chart across the page",
+  "confidence": 0.4,
+  "why": [
+   "ranking fits a bar (0.95), shown as one big chart across the page",
+   "hero page opens the section"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar",
+    "pattern": "chart:2/3+panel",
+    "arch": "bar_takeaway",
+    "why": "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+   },
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+   }
+  ]
+ },
+ {
+  "node": "3.1",
+  "title": "Water is moved, not lost: oceans supply 86% of evaporation, yet only about 10% of it falls on land",
+  "intent": "process",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "cycle:",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "cycle",
+  "confidence": 1.0,
+  "why": [
+   "the storyline's own form is kept"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "4.1",
+  "title": "Each degree of warming lets air hold 7% more vapor and shifts snow to rain",
+  "intent": "from_to",
+  "intent_from": "storyline",
+  "form": "shift",
+  "pattern": "shift:from-to",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "from-to rows with the size of the shift",
+  "confidence": 0.7,
+  "why": [
+   "from_to fits from-to rows with the size of the shift (0.90) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "from_to fits table with one row in focus (0.30)"
+   },
+   {
+    "form": "layout:comparison",
+    "kind": null,
+    "annotations": [],
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison",
+    "pattern": "layout:comparison",
+    "arch": "layout",
+    "why": "from_to fits built-in layout (comparison) (0.40)"
+   }
+  ]
+ },
+ {
+  "node": "4.2",
+  "title": "People use under 8% of land rainfall, yet groundwater is drawn down 204 km3 a year",
+  "intent": "deviation",
+  "intent_from": "storyline",
+  "form": "chart_panel",
+  "pattern": "chart:2/3+panel",
+  "kind": "bar",
+  "annotations": [
+   "highlight",
+   "deltas"
+  ],
+  "layout": null,
+  "label": "chart with its takeaway beside it",
+  "confidence": 0.7,
+  "why": [
+   "deviation fits a bar (0.60), shown as chart with its takeaway beside it"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "deviation fits a bar (0.60), shown as chart with 2-3 big figures"
+   },
+   {
+    "form": "chart_numbers",
+    "kind": "column",
+    "annotations": [
+     "value_line",
+     "deltas"
+    ],
+    "label": "Column chart with big figures beside it",
+    "visual": "chart_numbers/column",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "deviation fits a column (0.45), shown as chart with 2-3 big figures"
+   }
+  ]
+ },
+ {
+  "node": null,
+  "title": "What this means: the conclusion to act on and the next step",
+  "intent": "process",
+  "intent_from": "title",
+  "form": null,
+  "pattern": "closing",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "closing",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ }
+]

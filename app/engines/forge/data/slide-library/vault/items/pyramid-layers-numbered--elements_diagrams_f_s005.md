@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[pyramid]]
 
-Similar: [[pyramid-layers-numbered--elements_diagrams_p_s009]], [[chart-numbered--s_useful_sha_s003_562422]], [[pyramid-layers-numbered--s_diagrams_p_s002_3687e8]]
+Similar: [[cycle-loop-numbered--ing_shapes_diagrams_s015]], [[diagram-numbered--shapes_diagrams_s076_c00]], [[pyramid-layers-numbered--elements_diagrams_p_s009]]
 
 Category: [[pyramid_funnel]]
 

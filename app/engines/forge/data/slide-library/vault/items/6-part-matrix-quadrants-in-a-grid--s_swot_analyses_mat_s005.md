@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[3-part-text-blocks-stacked--es_flow_charts_phas_s038]], [[4-part-matrix-quadrants-in-a-grid--s_swot_analyses_mat_s011]], [[8-part-chart-stacked--ell_charts_bar_colu_s009]]
+Similar: [[3-part-text-blocks-stacked--es_flow_charts_phas_s038]], [[4-part-matrix-quadrants-in-a-grid--s_swot_analyses_mat_s011]], [[6-part-chart-in-a-grid--ing_shapes_diagrams_s067]]
 
 Category: [[matrix_framework]]
 

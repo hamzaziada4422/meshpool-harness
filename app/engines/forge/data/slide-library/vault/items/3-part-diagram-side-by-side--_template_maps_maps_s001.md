@@ -23,7 +23,7 @@ Slots:
 
 
 
-Similar: [[3-part-diagram-side-by-side--phics_numbers_infog_s010]], [[3-part-pyramid-layers-stacked--s_pyramids_core_ele_s013]], [[5-part-chart-side-by-side--ell_charts_line_are_s004]]
+Similar: [[3-part-diagram-side-by-side--phics_numbers_infog_s010]], [[2-part-diagram-side-by-side--ing_shapes_diagrams_s136]], [[3-part-diagram-side-by-side--ing_shapes_diagrams_s132]]
 
 Category: [[other]]
 

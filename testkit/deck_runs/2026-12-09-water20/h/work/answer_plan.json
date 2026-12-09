@@ -1,0 +1,49 @@
+{
+ "governing_thought": "The water cycle is a continuous, solar-driven loop that moves the same finite water between oceans, air, land and ice, and it shapes the weather, freshwater supply and climate we depend on.",
+ "conclusions": [
+  {
+   "claim": "Earth's water is overwhelmingly salty and locked away, so the freshwater we can readily use is a tiny share of the total.",
+   "numbers": [
+    "What percentage of Earth's total water is in the oceans (saline)?",
+    "What percentage of Earth's total water is freshwater?",
+    "What percentage of Earth's freshwater is locked in glaciers and ice caps?",
+    "What percentage of Earth's total water is accessible surface freshwater in lakes and rivers?"
+   ]
+  },
+  {
+   "claim": "The sun powers the cycle, and the ocean is the main source of evaporation and the main destination of precipitation.",
+   "numbers": [
+    "What percentage of global evaporation comes from the oceans?",
+    "What percentage of global precipitation falls directly onto the oceans?",
+    "How many cubic kilometres of water evaporate globally per year?",
+    "What share of incoming solar energy is used to drive evaporation and the water cycle?"
+   ]
+  },
+  {
+   "claim": "Water moves through the atmosphere quickly but resides for very different lengths of time in other reservoirs, so renewal rates differ hugely.",
+   "numbers": [
+    "What is the average residence time of water vapour in the atmosphere, in days?",
+    "What is the average residence time of water in the oceans, in years?",
+    "What is the average residence time of water in glaciers and ice sheets, in years?",
+    "What is the average residence time of water in rivers, in days?"
+   ]
+  },
+  {
+   "claim": "Land receives more precipitation than it evaporates, and the surplus returns to the sea as runoff and groundwater, sustaining human water supply.",
+   "numbers": [
+    "How many cubic kilometres of precipitation fall on land per year?",
+    "How many cubic kilometres per year evaporate or transpire from land?",
+    "How many cubic kilometres per year flow from land to oceans as runoff?",
+    "What percentage of global freshwater withdrawals goes to agriculture?"
+   ]
+  },
+  {
+   "claim": "A warming climate is intensifying the cycle, with more moisture in the air and more extreme rainfall.",
+   "numbers": [
+    "How much more water vapour can air hold per 1\u00b0C of warming, in percent?",
+    "How many degrees Celsius has global average temperature risen since pre-industrial times, per latest WMO or NASA figure?",
+    "By what percentage has heavy precipitation intensity increased per degree of warming, per IPCC AR6?"
+   ]
+  }
+ ]
+}

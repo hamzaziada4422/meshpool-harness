@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[2-part-matrix-quadrants-side-by-side--s_swot_analyses_mat_s003]], [[3-part-venn-overlap-circles-side-by-side--elements_diagrams_v_s007]], [[5-part-process-steps-stacked--models_frameworks_c_s012]]
+Similar: [[2-part-diagram-side-by-side--ing_shapes_diagrams_s081]], [[2-part-matrix-quadrants-side-by-side--s_swot_analyses_mat_s003]], [[3-part-cycle-loop-side-by-side--ing_shapes_diagrams_s032]]
 
 Category: [[text_layout]]
 

@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[cycle]]
 
-Similar: [[4-part-chart-side-by-side--phics_numbers_infog_s008]], [[4-part-text-blocks-side-by-side--models_frameworks_c_s005]], [[2-part-venn-overlap-circles-side-by-side--elements_diagrams_v_s004]]
+Similar: [[4-part-chart-side-by-side--phics_numbers_infog_s008]], [[2-part-diagram-side-by-side--ing_shapes_diagrams_s079]], [[4-part-text-blocks-side-by-side--models_frameworks_c_s005]]
 
 Category: [[cycle]]
 

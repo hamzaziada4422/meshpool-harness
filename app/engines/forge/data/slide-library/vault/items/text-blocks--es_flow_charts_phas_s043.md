@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[4-part-cycle-loop-side-by-side--es_flow_charts_phas_s041]], [[2-part-process-steps-side-by-side--models_frameworks_c_s016]], [[cycle-loop--s_diagrams_c_s005_d03aad]]
+Similar: [[3-part-cycle-loop-side-by-side--ing_shapes_diagrams_s071]], [[3-part-cycle-loop-side-by-side--ing_shapes_diagrams_s059]], [[2-part-cycle-loop-side-by-side--ing_shapes_diagrams_s048]]
 
 Category: [[text_layout]]
 

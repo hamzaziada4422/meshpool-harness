@@ -407,7 +407,7 @@ review:
     max_questions: 6            # questions per research step
     max_sources_per_question: 3 # pages read per question
     facts_per_question: 3
-    time_budget_s: 240          # wall clock per research step
+    time_budget_s: 150          # wall clock per research step
     max_research_steps: 3       # research steps per build (storyboard and deck review together)
 
 quality:                        # Q1: the build gate on every slide (whitespace.quality, critics.gate_report)

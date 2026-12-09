@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[2-part-cycle-loop-side-by-side--es_flow_charts_phas_s017]], [[4-part-text-blocks-side-by-side--troductions_contact_s001]], [[3-part-chart-side-by-side--phics_numbers_infog_s006]]
+Similar: [[2-part-diagram-side-by-side--ing_shapes_diagrams_s079]], [[2-part-cycle-loop-side-by-side--es_flow_charts_phas_s017]], [[4-part-text-blocks-side-by-side--troductions_contact_s001]]
 
 Category: [[matrix_framework]]
 

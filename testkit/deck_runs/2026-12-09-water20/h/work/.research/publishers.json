@@ -1,0 +1,64 @@
+{
+ "domain": "Hydrology and climate science (global water cycle, water budget, climate change)",
+ "publishers": [
+  {
+   "name": "U.S. Geological Survey (USGS) Water Science School",
+   "domain": "usgs.gov",
+   "urls": [
+    "https://www.usgs.gov/special-topics/water-science-school/science/water-cycle",
+    "https://www.usgs.gov/special-topics/water-science-school/science/how-much-water-there-earth"
+   ]
+  },
+  {
+   "name": "IPCC (AR6 Working Group I, Chapter 8 Water Cycle Changes)",
+   "domain": "ipcc.ch",
+   "urls": [
+    "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/"
+   ]
+  },
+  {
+   "name": "NASA (Global Climate Change / Earth Observatory)",
+   "domain": "nasa.gov",
+   "urls": [
+    "https://science.nasa.gov/climate-change/"
+   ]
+  },
+  {
+   "name": "World Meteorological Organization (WMO)",
+   "domain": "wmo.int",
+   "urls": [
+    "https://wmo.int/topics/global-climate"
+   ]
+  },
+  {
+   "name": "FAO AQUASTAT",
+   "domain": "fao.org",
+   "urls": [
+    "https://www.fao.org/aquastat/en/"
+   ]
+  },
+  {
+   "name": "NOAA",
+   "domain": "noaa.gov",
+   "urls": [
+    "https://www.noaa.gov/education/resource-collections/freshwater"
+   ]
+  }
+ ],
+ "read": [
+  "https://www.usgs.gov/water-science-school/science/water-cycle",
+  "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+  "https://www.usgs.gov/water-science-school/science/where-earths-water",
+  "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+  "https://www.usgs.gov/water-science-school/science/groundwater-storage",
+  "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "https://gpm.nasa.gov/education/water-cycle",
+  "https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change",
+  "https://www.usgs.gov/special-topics/water-science-school/science/water-cycle",
+  "https://www.usgs.gov/special-topics/water-science-school/science/how-much-water-there-earth",
+  "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/",
+  "https://science.nasa.gov/climate-change/",
+  "https://wmo.int/topics/global-climate",
+  "https://www.fao.org/aquastat/en/"
+ ]
+}

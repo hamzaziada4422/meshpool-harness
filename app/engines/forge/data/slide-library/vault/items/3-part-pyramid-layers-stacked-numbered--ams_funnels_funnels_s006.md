@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[pyramid]]
 
-Similar: [[3-part-text-blocks-stacked-numbered--iagrams_cubes_cubes_s003]], [[3-part-process-steps-stacked-numbered--models_frameworks_c_s013]], [[4-part-text-blocks-in-a-grid-numbered--s_sunbursts_spiderw_s001]]
+Similar: [[4-part-process-steps-stacked-numbered--ing_shapes_diagrams_s095]], [[3-part-text-blocks-stacked-numbered--iagrams_cubes_cubes_s003]], [[3-part-process-steps-stacked-numbered--models_frameworks_c_s013]]
 
 Category: [[pyramid_funnel]]
 

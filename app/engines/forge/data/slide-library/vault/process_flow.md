@@ -6,6 +6,15 @@ category: "process_flow"
 
 - [[3-part-process-steps-stacked-numbered--models_frameworks_c_s013]]: the slide has 3 parallel items: process steps
 - [[2-part-process-steps-side-by-side-numbered--elements_diagrams_p_s003]]: the slide has 2 parallel items: process steps
+- [[3-part-process-steps-side-by-side--ing_shapes_diagrams_s088]]: the slide has 3 parallel items: process steps
+- [[3-part-process-steps-stacked--ing_shapes_diagrams_s091]]: the slide has 3 parallel items: process steps
+- [[6-part-process-steps-stacked--ing_shapes_diagrams_s092]]: the slide has 6 parallel items: process steps
+- [[4-part-process-steps-stacked-numbered--ing_shapes_diagrams_s095]]: the slide has 4 parallel items: process steps
+- [[4-part-process-steps-stacked-numbered--ing_shapes_diagrams_s097]]: the slide has 4 parallel items: process steps
+- [[4-part-process-steps-stacked--ing_shapes_diagrams_s098]]: the slide has 4 parallel items: process steps
+- [[5-part-process-steps-side-by-side--ing_shapes_diagrams_s102]]: the slide has 5 parallel items: process steps
+- [[2-part-process-steps-stacked--ing_shapes_diagrams_s103]]: the slide has 2 parallel items: process steps
+- [[6-part-process-steps-in-a-grid-numbered--ing_shapes_diagrams_s109]]: the slide has 6 parallel items: process steps
 - [[5-part-process-steps-stacked--models_frameworks_c_s012]]: the slide has 5 parallel items: process steps
 - [[2-part-process-steps-side-by-side--models_frameworks_c_s015]]: the slide has 2 parallel items: process steps
 - [[2-part-process-steps-side-by-side--models_frameworks_c_s016]]: the slide has 2 parallel items: process steps
@@ -17,8 +26,20 @@ category: "process_flow"
 - [[6-part-process-steps-stacked-numbered--xt_boxes_text_boxes_s006]]: the slide has 6 parallel items: process steps
 - [[6-part-process-steps-stacked--xt_boxes_text_boxes_s007]]: the slide has 6 parallel items: process steps
 - [[process-steps-numbered--elements_diagrams_p_s001]]: process steps
+- [[2-part-process-steps-side-by-side--ing_shapes_diagrams_s009]]: the slide has 2 parallel items: process steps
+- [[2-part-process-steps-side-by-side--shapes_diagrams_s029_c04]]: the slide has 2 parallel items: process steps
+- [[2-part-process-steps-side-by-side--shapes_diagrams_s051_c02]]: the slide has 2 parallel items: process steps
+- [[5-part-process-steps-stacked--ing_shapes_diagrams_s089]]: the slide has 5 parallel items: process steps
+- [[process-steps-numbered--ing_shapes_diagrams_s093]]: process steps
+- [[5-part-process-steps-side-by-side--ing_shapes_diagrams_s099]]: the slide has 5 parallel items: process steps
+- [[7-part-process-steps-side-by-side-numbered--ing_shapes_diagrams_s100]]: the slide has 7 parallel items: process steps
+- [[6-part-process-steps-in-a-grid-numbered--shapes_diagrams_s109_c02]]: the slide has 6 parallel items: process steps
 - [[6-part-process-steps-in-a-grid--s_organizational_ch_s009]]: the slide has 6 parallel items: process steps
 - [[5-part-process-steps-side-by-side--es_flow_charts_phas_s027]]: the slide has 5 parallel items: process steps
 - [[4-part-process-steps-stacked-numbered--es_flow_charts_phas_s028]]: the slide has 4 parallel items: process steps
 - [[6-part-process-steps-side-by-side--es_flow_charts_phas_s031]]: the slide has 6 parallel items: process steps
 - [[process-steps-numbered--elements_diagrams_p_s002]]: process steps
+- [[4-part-process-steps-in-a-grid-numbered--ing_shapes_diagrams_s094]]: the slide has 4 parallel items: process steps
+- [[process-steps-numbered--shapes_diagrams_s095_c02]]: process steps
+- [[3-part-process-steps-stacked--ing_shapes_diagrams_s096]]: the slide has 3 parallel items: process steps
+- [[3-part-process-steps-side-by-side-numbered--ing_shapes_diagrams_s101]]: the slide has 3 parallel items: process steps

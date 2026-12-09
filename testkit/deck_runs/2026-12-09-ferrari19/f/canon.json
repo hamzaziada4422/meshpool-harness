@@ -1,0 +1,151 @@
+{
+ "currency": "EUR",
+ "quantities": [
+  {
+   "key": "us_auto_tariff_pct",
+   "label": "US tariff on EU-origin automobiles currently applicable",
+   "unit": "%",
+   "value": "15",
+   "from": "F33",
+   "why": "Ferrari's 20-F gives the latest rate, in force from 1 August 2025; the 2.5% and 27.5% figures are earlier states in the sequence",
+   "rejected": [
+    "2.5",
+    "27.5"
+   ]
+  },
+  {
+   "key": "us_share_of_sales_pct",
+   "label": "US share of Ferrari 2025 sales for tariff exposure",
+   "unit": "%",
+   "value": "28",
+   "from": "F34",
+   "why": "Same filing; revenue share is the measure that matches exposure of earnings, while the 25% figure counts shipments",
+   "rejected": [
+    "25"
+   ]
+  },
+  {
+   "key": "risk_free_rate_pct",
+   "label": "risk-free rate for cost-of-capital build",
+   "unit": "%",
+   "value": "5.00",
+   "from": "F7",
+   "why": "10-year Treasury tenor matches a long-lived acquisition valuation; the 13-week bill is a short-term rate",
+   "rejected": [
+    "4.25"
+   ]
+  }
+ ],
+ "required": {
+  "figures": [
+   {
+    "label": "Pirelli share price (market reference for premium)",
+    "status": "in_facts",
+    "formula": "F117",
+    "facts": [
+     "F117"
+    ]
+   },
+   {
+    "label": "Ferrari share price",
+    "status": "in_facts",
+    "formula": "F3",
+    "facts": [
+     "F3"
+    ]
+   },
+   {
+    "label": "Ferrari debt (\u20ac2.9bn)",
+    "status": "in_facts",
+    "formula": "F37",
+    "facts": [
+     "F37"
+    ]
+   },
+   {
+    "label": "Ferrari buyback program (\u20ac3.5bn)",
+    "status": "in_facts",
+    "formula": "F21",
+    "facts": [
+     "F21"
+    ]
+   },
+   {
+    "label": "Ferrari shares outstanding",
+    "status": "in_facts",
+    "formula": "F28",
+    "facts": [
+     "F28"
+    ]
+   },
+   {
+    "label": "Largest Pirelli holder stake (Sinochem 13.67%; the 14.7% figure is not stated)",
+    "status": "in_facts",
+    "formula": "F24",
+    "facts": [
+     "F24"
+    ]
+   },
+   {
+    "label": "Pirelli shares outstanding",
+    "status": "missing"
+   },
+   {
+    "label": "Pirelli equity value at market (\u20ac6.77bn)",
+    "status": "missing"
+   },
+   {
+    "label": "Equity cost of a 30% premium bid (\u20ac8.8bn)",
+    "status": "missing"
+   },
+   {
+    "label": "Premium value cost (\u20ac2.0bn)",
+    "status": "missing"
+   },
+   {
+    "label": "Ferrari net profit",
+    "status": "missing"
+   },
+   {
+    "label": "Pirelli net profit",
+    "status": "missing"
+   },
+   {
+    "label": "Ferrari and Pirelli revenues",
+    "status": "missing"
+   },
+   {
+    "label": "Ferrari P/E (39x) and Pirelli P/E (13.6x)",
+    "status": "missing"
+   },
+   {
+    "label": "EPS accretion (14.7%) and value per share dilution (2.8%) in a share deal",
+    "status": "missing"
+   },
+   {
+    "label": "Exor stake before and after (21.3% to 18.7%)",
+    "status": "missing"
+   },
+   {
+    "label": "Cash cost as multiple of Ferrari debt (3.1x)",
+    "status": "computable",
+    "formula": "missing equity bid cost / F37",
+    "facts": [
+     "F37"
+    ]
+   },
+   {
+    "label": "Synergy threshold (\u20ac150m a year after tax)",
+    "status": "missing"
+   },
+   {
+    "label": "Regulatory timeline (2 to 4 months)",
+    "status": "missing"
+   },
+   {
+    "label": "Order book runs into 2028",
+    "status": "missing"
+   }
+  ]
+ }
+}

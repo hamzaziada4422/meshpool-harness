@@ -1,0 +1,266 @@
+{
+ "governing_thought": "The water cycle never loses water, but almost none of it is usable: only 2.5% of Earth's water is fresh and lakes and streams hold about 0.015%, so warming that turns snow into rain threatens when water is available, not how much exists.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "water",
+   "title": "The water cycle: Earth never loses its water, but only 0.015% of it sits in lakes and streams",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F102",
+    "F175"
+   ],
+   "needs": "Cover with deck title, subtitle 'An explainer for a general audience', date December 2026",
+   "dashes": [
+    "Freshwater lakes and streams are about 0.015% of all water on Earth (F102)",
+    "The same 332.5 million cubic miles of water existed millions of years ago (F175)"
+   ]
+  },
+  {
+   "archetype": "exec_summary",
+   "title": "The answer in one page: what we found and what follows",
+   "dashes": [
+    "1. Water is never used up, only moved, and the usable sliver is so thin that timing shifts matter",
+    "2. Only 2.5% of Earth's water is fresh, and ice and groundwater hold 98.8% of it",
+    "3. A water molecule spends about 10 days in the air but up to 10,000 years in a deep aquifer",
+    "4. Water is moved, not lost: oceans supply 86% of evaporation, yet only about 10% of it falls on land"
+   ],
+   "needs": "the governing thought and its proof points",
+   "so_what": "The reader has the answer before the detail."
+  },
+  {
+   "node": "0.1",
+   "section": "Summary",
+   "section_no": "0",
+   "section_icon": "answer",
+   "title": "Water is never used up, only moved, and the usable sliver is so thin that timing shifts matter",
+   "archetype": "executive_summary",
+   "visual": "answer-first text with metrics panel",
+   "intent": "argument",
+   "evidence": [
+    "F49",
+    "F50",
+    "F102",
+    "F124",
+    "F134",
+    "F107",
+    "F95",
+    "F141",
+    "F91",
+    "F144"
+   ],
+   "needs": "Governing thought as title; one point per section in order (1 stock, 2 speed, 3 loop, 4 warming and local pressure); metrics 2.5% fresh, 0.015% lakes and streams, 7% more vapor per degree",
+   "insight": "The worry about running out is really a worry about where and when water is.",
+   "implication": "Read water news as a question of form, place and season, not total volume.",
+   "why_it_matters": "A general reader fears either endless water or imminent depletion; both miss the real constraint, access.",
+   "dashes": [
+    "Section 1: 96.5% of water is ocean and 2.5% is fresh; ice and groundwater hold 98.8% of the fresh share (F49, F50)",
+    "Section 2: a molecule stays about 10 days in the air but up to 10,000 years in deep aquifers (F124, F135)",
+    "Section 3: oceans supply 86% of evaporation and only about 10% of it falls on land (F107, F95)",
+    "Section 4: warmer air holds 7% more vapor per degree, while people use under 8% of land rain yet draw groundwater down 204 km3 a year (F141, F91, F144)"
+   ],
+   "exhibit": {
+    "kind": "text",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Answer first with big numbers beside four numbered points"
+   }
+  },
+  {
+   "node": "1.1",
+   "section": "Earth is a water planet, yet only 2.5% of its water is fresh",
+   "section_no": "1",
+   "section_icon": "stock",
+   "title": "Only 2.5% of Earth's water is fresh, and ice and groundwater hold 98.8% of it",
+   "archetype": "grid",
+   "visual": "three small-multiple 100% stacked bars with takeaway",
+   "intent": "part_whole",
+   "evidence": [
+    "F49",
+    "F50",
+    "F8",
+    "F102",
+    "F155"
+   ],
+   "needs": "Three 100% stacked bars, each labelled with its own base: all water (ocean 96.5, fresh 2.5, other saline 0.9); all freshwater (ice 68.7, groundwater 30.1, surface 1.2); surface freshwater (ground ice 69.0, lakes 20.9, soil moisture 3.8, atmosphere 3.0, swamps 2.6, rivers 0.49, living things 0.26). Callout: lakes and streams are about 0.015% of all water.",
+   "insight": "Earth holds vast water, but access, not volume, is the limit: the part people draw on daily is a rounding error of the total.",
+   "implication": "A reader should stop asking whether there is enough water on Earth and ask how much is reachable where they live.",
+   "why_it_matters": "It replaces the 'endless water' intuition with a number the reader can repeat.",
+   "dashes": [
+    "All water: oceans 96.5%, freshwater 2.5%, other saline water 0.9% (F49)",
+    "All freshwater: glaciers and ice caps 68.7%, groundwater 30.1%, surface and other freshwater 1.2% (F50)",
+    "Surface freshwater: lakes 20.9%, rivers 0.49%; freshwater lakes and streams are about 0.015% of all water (F8, F102)",
+    "Rivers hold about 2,120 km3, about 1/10,000th of one percent of total water (F155)"
+   ],
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "pct_stacked_bar",
+    "why": "Three nested shares, each on its own labelled base, with the 0.015% callout"
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "Water moves in days through air and rivers but in millennia through ice and aquifers",
+   "section_no": "2",
+   "section_icon": "clock",
+   "title": "A water molecule spends about 10 days in the air but up to 10,000 years in a deep aquifer",
+   "archetype": "bar_takeaway",
+   "visual": "horizontal bar chart on a log scale with descriptors",
+   "intent": "ranking",
+   "evidence": [
+    "F124",
+    "F129",
+    "F132",
+    "F135",
+    "F134",
+    "F122"
+   ],
+   "needs": "Horizontal bars of average residence time in years on a log scale: atmosphere 9 to 10 days, rivers 16 days, topsoil groundwater about 3 months, deep aquifers up to 10,000 years, polar ice about 11,500 years. Delta arrow from air to ice. Takeaway: rain and rivers refill fast; deep groundwater and ice do not on human timescales.",
+   "insight": "The atmosphere holds about 0.001% of Earth's water yet turns over in days, while the biggest freshwater stores turn over in millennia.",
+   "implication": "Water drawn from rivers is replaced quickly; water drawn from deep aquifers or ice is effectively not replaced within a lifetime.",
+   "why_it_matters": "It explains why the same 'water cycle' gives fast relief in one place and none in another.",
+   "dashes": [
+    "Atmosphere: 9 to 10 days as vapor; only about 0.001% of Earth's water is in the air at any time (F124, F122)",
+    "Rivers renew about every 16 days; topsoil groundwater about 3 months (F129, F135)",
+    "Deep aquifers up to 10,000 years; polar ice caps and glaciers about 11,500 years (F135, F134)"
+   ],
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "bar",
+    "why": "Ranking across five orders of magnitude needs a labelled log scale and a gap arrow"
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "The sun and ocean keep the same water circulating, so total supply never changes",
+   "section_no": "3",
+   "section_icon": "loop",
+   "title": "Water is moved, not lost: oceans supply 86% of evaporation, yet only about 10% of it falls on land",
+   "archetype": "cycle",
+   "visual": "cycle diagram with annual fluxes",
+   "intent": "process",
+   "evidence": [
+    "F3",
+    "F107",
+    "F95",
+    "F96",
+    "F108",
+    "F109",
+    "F127",
+    "F128",
+    "F240",
+    "F175",
+    "F84",
+    "F89"
+   ],
+   "needs": "Closed loop with ocean as a drawn and sized box: evaporation and transpiration, condensation, precipitation, runoff, infiltration. Annual fluxes in km3: ocean evaporation about 450,000, land evaporation about 71,000, ocean rain about 403,500, land rain about 116,500, runoff about 40,000. Key: sun-driven flows vs land flows. Footnote: figures are rounded estimates from different sources and datasets disagree by tens of thousands of km3 (F139).",
+   "insight": "The land's water is a thin delivery from the sea powered by the sun; nothing is consumed in the loop.",
+   "implication": "The right question is whether water arrives as rain or snow, in the right place and season, and into storage people can reach.",
+   "why_it_matters": "It removes the idea that water disappears and shows where the supply on land comes from.",
+   "dashes": [
+    "Oceans supply 86% of global evaporation and receive 78% of all rainfall (F107)",
+    "Of ocean evaporation, a little over 90% falls straight back into the sea and about 10% falls on land (F95, F96)",
+    "Evaporation provides nearly 90% of atmospheric moisture and carries about 75% of the atmosphere's heat transfer (F84, F89)",
+    "The same 332.5 million cubic miles existed millions of years ago (F175)"
+   ],
+   "exhibit": {
+    "kind": "cycle",
+    "library_kind": "cycle",
+    "chart_kind": "",
+    "why": "A loop that feeds itself; arrows follow the real sequence and the ocean is drawn and sized"
+   }
+  },
+  {
+   "node": "4.1",
+   "section": "Warming changes when water arrives and people feel it locally, not globally",
+   "section_no": "4",
+   "section_icon": "warming",
+   "title": "Each degree of warming lets air hold 7% more vapor and shifts snow to rain",
+   "archetype": "grid",
+   "visual": "big numbers beside from-to rows",
+   "intent": "from_to",
+   "evidence": [
+    "F141",
+    "F142",
+    "F11",
+    "F12",
+    "F181",
+    "F145",
+    "F146"
+   ],
+   "needs": "Left: stats 7% more vapor per kelvin, about 8% more moisture in atmospheric rivers at 1.2 degrees of warming, 273 billion tonnes of glacier mass lost a year 2000-2023 (0.75 mm a year of sea level). Right: from-to rows: snow stored through winter to rain that runs off; snowmelt in spring and summer to early melt before demand peaks. Colorado draws about 80% of surface supply from snowpack. Takeaway: even winters with storms can leave less water for summer.",
+   "insight": "Warming loads the dice on timing: more vapor means heavier storms, while earlier melt removes the natural summer reservoir.",
+   "implication": "Expect timing risk: plentiful winter storms do not guarantee summer supply.",
+   "why_it_matters": "It shows the reader why 'more rain' and 'less water in summer' can both be true.",
+   "dashes": [
+    "Saturation vapor pressure rises 7% per 1 K; about 8% more moisture in atmospheric rivers at 1.2 degrees (F141, F142)",
+    "Warmer winters turn snow into rain; early heat melts snowpack before summer demand peaks, leaving less water in rivers, reservoirs and aquifers (F11, F12)",
+    "Colorado draws about 80% of surface water supply from melting snowpack (F181)",
+    "Glaciers lost about 273 billion tonnes a year in 2000-2023, about 0.75 mm a year of sea-level rise (F145, F146)"
+   ],
+   "exhibit": {
+    "kind": "kpi",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Big numbers size the shift; from-to rows show the old pattern against the new"
+   }
+  },
+  {
+   "node": "4.2",
+   "section": "Warming changes when water arrives and people feel it locally, not globally",
+   "section_no": "4",
+   "section_icon": "people",
+   "title": "People use under 8% of land rainfall, yet groundwater is drawn down 204 km3 a year",
+   "archetype": "exhibit_argument",
+   "visual": "bar chart of annual volumes plus counter-argument blocks",
+   "intent": "deviation",
+   "evidence": [
+    "F91",
+    "F128",
+    "F144",
+    "F57",
+    "F139",
+    "F132"
+   ],
+   "needs": "Bar chart in km3 a year: land precipitation about 116,500, human consumption for agriculture, industry and water supply 9,100, global groundwater depletion 204. Blocks: counter-argument (global use is small) and why it does not settle it (rain is uneven and often not stored; 145 million US residents rely on public groundwater supply; deep groundwater takes up to 10,000 years to refill). Footnote: depletion rate is a 2012 study estimate; global precipitation datasets disagree by tens of thousands of km3.",
+   "insight": "The global average hides local shortfalls: scarcity is local and seasonal, not a worldwide lack of water.",
+   "implication": "Pressure is concentrated where people depend on groundwater or snowpack, so the relevant number is the local one.",
+   "why_it_matters": "It tells the reader to watch their own region's source and season, not global totals.",
+   "dashes": [
+    "Humans consume 9,100 km3 a year, under 8% of land precipitation of about 116,500 km3 (F91, F128)",
+    "Global groundwater is being depleted at 204 km3 a year (F144)",
+    "145 million people in the United States, one third of the population, get tap water from groundwater, and 43 million more use private wells (F57)",
+    "Deep aquifers can hold water up to 10,000 years, so a local draw-down is not undone by the next rain (F135)"
+   ],
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "bar",
+    "why": "Three annual flows in one unit with the 8% gap drawn on it, beside the counter-argument"
+   }
+  },
+  {
+   "archetype": "closing",
+   "title": "What this means: the conclusion to act on and the next step",
+   "dashes": [
+    "1. A water molecule spends about 10 days in the air but up to 10,000 years in a deep aquifer",
+    "2. Water is moved, not lost: oceans supply 86% of evaporation, yet only about 10% of it falls on land",
+    "3. Each degree of warming lets air hold 7% more vapor and shifts snow to rain",
+    "4. People use under 8% of land rainfall, yet groundwater is drawn down 204 km3 a year"
+   ],
+   "needs": "the conclusion and next step, from the pages above",
+   "so_what": "The reader leaves knowing what to do next."
+  }
+ ],
+ "cut_to_fit_count": [
+  "The answer in one page: what we found and what follows",
+  "Only 2.5% of Earth's water is fresh, and ice and groundwater hold 98.8% of it"
+ ]
+}

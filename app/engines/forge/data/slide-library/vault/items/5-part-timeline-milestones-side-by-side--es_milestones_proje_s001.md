@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[2-part-chart-side-by-side--ell_charts_pie_doug_s003]], [[4-part-text-blocks-side-by-side--troductions_contact_s001]], [[6-part-chart-side-by-side--ell_charts_waterfal_s001]]
+Similar: [[6-part-table-side-by-side--ing_shapes_diagrams_s145]], [[2-part-chart-side-by-side--ell_charts_pie_doug_s003]], [[4-part-text-blocks-side-by-side--troductions_contact_s001]]
 
 Category: [[timeline_roadmap]]
 

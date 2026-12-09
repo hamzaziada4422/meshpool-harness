@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[cycle]]
 
-Similar: [[4-part-matrix-quadrants-in-a-grid--s_swot_analyses_mat_s010]], [[4-part-diagram-stacked--s_organizational_ch_s006]], [[4-part-matrix-quadrants-in-a-grid--s_swot_analyses_mat_s011]]
+Similar: [[4-part-matrix-quadrants-in-a-grid--s_swot_analyses_mat_s010]], [[2-part-chart-stacked--ing_shapes_diagrams_s068]], [[4-part-diagram-stacked--s_organizational_ch_s006]]
 
 Category: [[cycle]]
 

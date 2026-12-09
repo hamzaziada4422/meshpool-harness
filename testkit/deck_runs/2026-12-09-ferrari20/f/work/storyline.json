@@ -1,0 +1,507 @@
+{
+ "governing_thought": "Ferrari should not bid for Pirelli: control is not on offer, a full purchase would cut its EBIT margin from 29.7% to about 23% and put its multiple at risk, and ownership would compromise Pirelli's neutral F1 role, so partner through a supply and development agreement and cap any revisit at EUR 7.25 a share.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "flag",
+   "title": "Do not bid for Pirelli: partner through a supply and development agreement, and cap any revisit at EUR 7.25 a share",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover with the answer, 'Board paper for the CEO of Ferrari N.V.', December 2026",
+   "dashes": [
+    "Date: December 2026 (F2)",
+    "Question: Should Ferrari acquire Pirelli? (F1)"
+   ],
+   "insight": "The answer is stated on the cover.",
+   "implication": "The board reads the verdict before the evidence.",
+   "why_it_matters": "The CEO needs a decision, not a survey.",
+   "exhibit": {
+    "kind": "text",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "cover"
+   }
+  },
+  {
+   "archetype": "exec_summary",
+   "title": "The answer in one page: what we found and what follows",
+   "dashes": [
+    "1. Do not acquire Pirelli: control is unavailable, a deal cuts EBIT margin to 23.2% and the multiple, and neutral F1 supply is at risk",
+    "2. Pirelli is F1's sole tyre supplier to 2028 because it serves every team, so Ferrari ownership would put that role at risk",
+    "3. Only a supply and development agreement secures access to CYBER tyre technology without buying EUR 2.2bn of net debt",
+    "4. Adding Pirelli would cut Ferrari's EBIT margin from 29.7% to about 23.2%, a 6.5-point dilution"
+   ],
+   "needs": "the governing thought and its proof points",
+   "so_what": "The reader has the answer before the detail."
+  },
+  {
+   "node": "1.1",
+   "section": "The answer: partner, do not acquire, and walk away above EUR 7.25 a share",
+   "section_no": "0",
+   "section_icon": "target",
+   "title": "Do not acquire Pirelli: control is unavailable, a deal cuts EBIT margin to 23.2% and the multiple, and neutral F1 supply is at risk",
+   "archetype": "executive_summary",
+   "visual": "exec summary with 3 metrics",
+   "intent": "argument",
+   "evidence": [
+    "F47",
+    "F232",
+    "F238",
+    "F239",
+    "F270",
+    "F314",
+    "F316",
+    "F262"
+   ],
+   "needs": "Governing thought as title; one point per section (4); three metrics; decision line",
+   "dashes": [
+    "Pro forma EBIT margin 23.2% against Ferrari 29.7% (F47, F232, F259, F290)",
+    "Case maximum EUR 8.30 hands sellers all EUR 2.10 of synergy; our ceiling EUR 7.25 (F239, F240)",
+    "Camfin 26.50%, Exor plus Piero Ferrari 48.5% of Ferrari votes (F270, F314, F316)",
+    "Pirelli is sole F1 tyre supplier to end 2028 (F262)",
+    "Decision today: reject a bid, mandate supply and development talks, set EUR 7.25 as the ceiling"
+   ],
+   "insight": "Every argument points away from control and toward a contract.",
+   "implication": "Approve the partner route and the ceiling; revisit a bid only if the gates pass.",
+   "why_it_matters": "It gives the CEO one repeatable sentence and a sized ask.",
+   "exhibit": {
+    "kind": "text",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "answer first with metrics panel"
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "Owning Pirelli buys little Ferrari cannot contract for, and it risks neutral F1 supply",
+   "section_no": "1",
+   "section_icon": "shield",
+   "title": "Pirelli is F1's sole tyre supplier to 2028 because it serves every team, so Ferrari ownership would put that role at risk",
+   "archetype": "layout",
+   "visual": "roadmap with chevrons and rival list",
+   "intent": "plan",
+   "evidence": [
+    "F245",
+    "F246",
+    "F262",
+    "F263",
+    "F264",
+    "F27",
+    "F28"
+   ],
+   "needs": "Timeline: 2025-2027 award by FIA and Formula 1, one-year option exercised 11 Jun 2026, term to end 2028; named rival brands. State that Pirelli's contracts with those brands are not in the facts.",
+   "dashes": [
+    "Sole supplier to F1, F2 and F3 until end 2028; option exercised by FIA with FOM and Pirelli (F262, F263, F264)",
+    "Award sits with the FIA and the F1 commercial rights holder, so Ferrari could not guarantee renewal (F245, F246)",
+    "Ferrari names Lamborghini, McLaren, Aston Martin, Rolls-Royce and Bentley as main competitors (F27); Porsche, Mercedes and Land Rover in some segments (F28)"
+   ],
+   "insight": "Pirelli's F1 role depends on being neutral and is not Ferrari's to protect.",
+   "implication": "Ownership by a team principal invites challenge at the next F1 award.",
+   "why_it_matters": "The customer question is the first test a board will ask.",
+   "exhibit": {
+    "kind": "timeline",
+    "library_kind": "timeline",
+    "chart_kind": "",
+    "why": "contract sequence"
+   }
+  },
+  {
+   "node": "2.2",
+   "section": "Owning Pirelli buys little Ferrari cannot contract for, and it risks neutral F1 supply",
+   "section_no": "1",
+   "section_icon": "shield",
+   "title": "Only a supply and development agreement secures access to CYBER tyre technology without buying EUR 2.2bn of net debt",
+   "archetype": "table_focus",
+   "visual": "options vs criteria",
+   "intent": "options",
+   "evidence": [
+    "F283",
+    "F10",
+    "F241",
+    "F270",
+    "F250",
+    "F23"
+   ],
+   "needs": "Four options (full purchase, minority stake, joint venture, supply and development agreement) against capital, control, neutrality, approvals, F1 exposure; recommended row boxed",
+   "dashes": [
+    "CYBER technology is a strategic asset in Rome's 2026 decision, the real prize (F283)",
+    "Pirelli net financial position EUR -2,162.9m at 30 Sep 2026 comes with any control purchase (F241)",
+    "A stake would sit beside Camfin's 26.50% bloc with no control (F270, F250)",
+    "Ferrari's strategy is asset light, high margin (F10)"
+   ],
+   "insight": "Minority stake and JV add exposure without control, and the full deal contradicts the asset-light model.",
+   "implication": "Negotiate priority development rights by contract.",
+   "why_it_matters": "It shows the alternatives on one baseline before the recommendation.",
+   "exhibit": {
+    "kind": "table",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "options vs criteria with recommended row boxed"
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "The economics fail: margin, multiple and synergy all work against Ferrari shareholders",
+   "section_no": "2",
+   "section_icon": "scale",
+   "title": "Adding Pirelli would cut Ferrari's EBIT margin from 29.7% to about 23.2%, a 6.5-point dilution",
+   "archetype": "column_trend",
+   "visual": "column chart with gap arrow",
+   "intent": "bridge",
+   "evidence": [
+    "F47",
+    "F55",
+    "F232",
+    "F259",
+    "F260",
+    "F261"
+   ],
+   "needs": "Columns: Ferrari 29.7%, Pirelli 16.0%, pro forma 23.2%. Arithmetic: (563x4 + 1,081.4)/(1,896x4 + 6,776) = 3,333/14,360. Footnote: Ferrari Q3 2026 annualised x4, Pirelli FY2025 adjusted EBIT, illustrative; Pirelli revenue is 89% of Ferrari's annualised EUR 7.6bn; Pirelli net income EUR 497.5m is 29% of Ferrari's annualised EUR 1.7bn.",
+   "dashes": [
+    "Pirelli adjusted EBIT margin 16.0% in FY2025 and H1 2026, flat (F232, F261)",
+    "Pirelli revenue EUR 6,776m; net income EUR 497.5m (F259, F260)",
+    "Ferrari Q3 revenue EUR 1,896m, EBIT EUR 563m, net profit EUR 431m (F36, F47, F48)"
+   ],
+   "insight": "Pirelli is nearly Ferrari's size by revenue but earns a third of the profit.",
+   "implication": "The deal must be justified by synergy, not growth.",
+   "why_it_matters": "Margin is the CEO's stated first concern.",
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "column",
+    "why": "gap drawn between Ferrari and pro forma"
+   }
+  },
+  {
+   "node": "3.2",
+   "section": "The economics fail: margin, multiple and synergy all work against Ferrari shareholders",
+   "section_no": "2",
+   "section_icon": "scale",
+   "title": "Pirelli earns a 7.3% net margin against Ferrari's 22.7%, and the only listed tyre peer is loss-making",
+   "archetype": "bar_takeaway",
+   "visual": "bar chart ranking",
+   "intent": "multiples",
+   "evidence": [
+    "F48",
+    "F36",
+    "F260",
+    "F259",
+    "F128",
+    "F127",
+    "F173",
+    "F172",
+    "F226",
+    "F238",
+    "F234"
+   ],
+   "needs": "Net margin bars: Ferrari 22.7% (Q3 2026), Pirelli 7.3% (FY2025), Harley-Davidson 4.2% (9M 2026), Goodyear -5.5% (9M 2026). Footnote periods. Add EV/EBITDA: Pirelli 6.24x, Ferrari 22.4x (28.7x on another aggregator, not a filing). Say Michelin, Continental, Bridgestone and precedent tyre deals need sourcing before any bid.",
+   "dashes": [
+    "Goodyear market cap USD 0.90bn, net loss USD 691m in 9M 2026 (F226, F128)",
+    "Pirelli 6.24x EV/EBITDA against Ferrari 22.4x or 28.7x (F238, F234, F237)",
+    "Harley-Davidson net income USD 147.3m on USD 3.49bn revenue (F173, F172)"
+   ],
+   "insight": "Pirelli sits in an industry priced like an industrial, not a luxury brand.",
+   "implication": "A blended group invites re-rating toward the industrial multiple.",
+   "why_it_matters": "Comparables test whether Ferrari's premium survives the deal.",
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "bar",
+    "why": "ranking with Ferrari to Pirelli gap"
+   }
+  },
+  {
+   "node": "3.3",
+   "section": "The economics fail: margin, multiple and synergy all work against Ferrari shareholders",
+   "section_no": "2",
+   "section_icon": "scale",
+   "title": "Each turn of EV/EBITDA lost on Ferrari costs about EUR 3.0bn, nearly the EUR 3.5bn five-year buyback",
+   "archetype": "column_trend",
+   "visual": "column chart sensitivity",
+   "intent": "driver_sensitivity",
+   "evidence": [
+    "F49",
+    "F20",
+    "F82",
+    "F302",
+    "F3",
+    "F233",
+    "F234"
+   ],
+   "needs": "Columns: 1x, 2x, 3x de-rating = EUR 3.0bn, 6.0bn, 9.0bn on annualised Q3 EBITDA EUR 753m x4 = 3,012m; buyback line EUR 3.5bn. Ferrari market cap USD 71.9bn = USD 410.25 x 175.24m shares (177.28m issued less 2.04m treasury). Label as illustrative sensitivity.",
+   "dashes": [
+    "Ferrari EBITDA EUR 753m in Q3 2026, margin 39.7% (F49)",
+    "Market cap about USD 71B on the aggregator, matching our USD 71.9bn (F233, F3, F82, F302)",
+    "Multiple basis conflicts: 22.4x or 28.7x, both aggregators; the loss is per turn on either (F234, F237)"
+   ],
+   "insight": "Small re-rating moves wipe out more value than any buyback creates.",
+   "implication": "The deal must not lower Ferrari's multiple by even one turn.",
+   "why_it_matters": "It sizes the shareholder downside the board will ask about.",
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "column",
+    "why": "sensitivity with buyback target line"
+   }
+  },
+  {
+   "node": "3.4",
+   "section": "The economics fail: margin, multiple and synergy all work against Ferrari shareholders",
+   "section_no": "2",
+   "section_icon": "scale",
+   "title": "At the EUR 8.30 case maximum Ferrari hands sellers all EUR 2.10 of synergy, so we cap any approach at EUR 7.25",
+   "archetype": "bar_takeaway",
+   "visual": "price ladder bars",
+   "intent": "valuation_range",
+   "evidence": [
+    "F122",
+    "F123",
+    "F239",
+    "F240"
+   ],
+   "needs": "Per-share ladder in EUR: standalone 6.20, market close 6.32, 52-week high 6.98, ceiling 7.25 (judgment: Ferrari keeps half of the EUR 2.10), case maximum 8.30. Premiums to EUR 6.32: 14.7% and 31.3%. The case's '21% premium' implies a base near 6.86, close to the 52-week high. Footnote: Milan line, euro terms; synergy estimate comes from an undated Harvard case summary, not a filing.",
+   "dashes": [
+    "Standalone EUR 6.20 plus synergy EUR 2.10 equals EUR 8.30 (F239, F240)",
+    "Close 6.32 on 9 Dec 2026, 52-week range 5.55 to 6.98 (F122, F123)",
+    "Headroom at today's price is EUR 0.12 a share (2.10 less 1.98)"
+   ],
+   "insight": "The case maximum pays away the whole synergy; no value is left for Ferrari holders.",
+   "implication": "EUR 7.25 is the walk-away until Ferrari verifies the synergy.",
+   "why_it_matters": "The board asked what Ferrari would have to pay.",
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "bar",
+    "why": "price ladder with ceiling marked"
+   }
+  },
+  {
+   "node": "3.5",
+   "section": "The economics fail: margin, multiple and synergy all work against Ferrari shareholders",
+   "section_no": "2",
+   "section_icon": "scale",
+   "title": "Pirelli's EUR 2,163m net debt is 2.8 times Ferrari's EUR 769m of cash and undrawn lines, before any equity is bought",
+   "archetype": "waterfall_bridge",
+   "visual": "bars: sources against uses",
+   "intent": "bridge",
+   "evidence": [
+    "F298",
+    "F18",
+    "F241",
+    "F20",
+    "F91",
+    "F48",
+    "F260"
+   ],
+   "needs": "Bars on EUR m: Ferrari net industrial cash 219 (30 Sep 2026) plus undrawn lines 550 = 769; Pirelli net financial position 2,163; buyback programme 3,500 over 2026 to 2030. Note funding by debt or new shares; EPS effect needs Pirelli's share count from its filings.",
+   "dashes": [
+    "Net industrial cash EUR 219m after EUR 173m of Q3 buybacks (F298)",
+    "Committed credit lines EUR 550m (F18)",
+    "Funding by shares: all-stock may look EPS-accretive at 6x against 22x, but multiple dilution offsets (F238, F234)"
+   ],
+   "insight": "Ferrari's liquidity cannot carry the target's debt, let alone its equity.",
+   "implication": "Any bid forces new debt or new shares and competes with the buyback.",
+   "why_it_matters": "Financing capacity decides whether a bid is feasible at all.",
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "waterfall",
+    "why": "stock bars with the shortfall drawn"
+   }
+  },
+  {
+   "node": "4.1",
+   "section": "Control is not on offer: Camfin leads, Rome holds golden power, Ferrari's owners can block",
+   "section_no": "3",
+   "section_icon": "lock",
+   "title": "No seller can deliver control: Camfin holds 26.50%, the Tronchetti Provera group 29.90%, and Sinochem is selling in pieces",
+   "archetype": "table_focus",
+   "visual": "table with highlighted row",
+   "intent": "lookup",
+   "evidence": [
+    "F270",
+    "F30",
+    "F249",
+    "F267",
+    "F268",
+    "F253",
+    "F31"
+   ],
+   "needs": "Table: holder, stake, date, source, what it can do. Camfin 26.50% (23 Sep 2026); Tronchetti Provera group 29.90%; Sinochem about 34.1% (Jun 2026) less 14% to Lumina Crown (secondary report, residual about 20.1% unconfirmed); free float about 40.6%.",
+   "dashes": [
+    "Camfin direct controlling shareholder since 25 Jun 2026 (F31)",
+    "Sinochem no longer largest holder and not described as having unilateral control (F268)",
+    "Free float about 40.6% of share capital (F253)"
+   ],
+   "insight": "Control sits with a bloc that will not sell and a free float too fragmented to deliver it.",
+   "implication": "Only a negotiated deal with Camfin could work; a market route cannot.",
+   "why_it_matters": "It answers the question of who sells.",
+   "exhibit": {
+    "kind": "table",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "stake table with focus row"
+   }
+  },
+  {
+   "node": "4.2",
+   "section": "Control is not on offer: Camfin leads, Rome holds golden power, Ferrari's owners can block",
+   "section_no": "3",
+   "section_icon": "lock",
+   "title": "Rome has twice used golden power on Pirelli and reserves the CEO appointment for the Italian shareholder",
+   "archetype": "layout",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F256",
+    "F273",
+    "F276",
+    "F277",
+    "F278",
+    "F282",
+    "F283",
+    "F257",
+    "F258"
+   ],
+   "needs": "Timeline: 2023 first golden power limits; pact in force 19 May 2023; Jan 2026 pact not renewed; 9 Apr 2026 decree; 25 Jun 2026 Camfin controlling; new review expected. Note EU antitrust timing is not in the facts and is a diligence gate.",
+   "dashes": [
+    "2026 decision confirms Pirelli as strategic and names CYBER an asset of strategic importance (F282, F283)",
+    "Italian shareholder appoints the CEO and sets strategy; Sinochem barred from steering influence (F257)",
+    "A new review is expected to set conditions for the next governance framework (F258)"
+   ],
+   "insight": "The state treats Pirelli as a national asset with Italian-controlled governance.",
+   "implication": "A Dutch-listed bidder faces a political test with no precedent.",
+   "why_it_matters": "It sets the approvals and timing risk of the path to control.",
+   "exhibit": {
+    "kind": "timeline",
+    "library_kind": "timeline",
+    "chart_kind": "",
+    "why": "dated sequence of Rome's interventions"
+   }
+  },
+  {
+   "node": "4.3",
+   "section": "Control is not on offer: Camfin leads, Rome holds golden power, Ferrari's owners can block",
+   "section_no": "3",
+   "section_icon": "lock",
+   "title": "Exor and Piero Ferrari hold 48.5% of Ferrari's votes and can delay any deal needing new shares",
+   "archetype": "bar_takeaway",
+   "visual": "stacked bar of voting power",
+   "intent": "part_whole",
+   "evidence": [
+    "F314",
+    "F316",
+    "F23",
+    "F21",
+    "F22",
+    "F20"
+   ],
+   "needs": "Stacked bar of voting power: Exor 32.32%, Piero Ferrari 16.17%, others 51.51%. Sum 48.49% derived. Date 4 Feb 2026. Note 21.33% and 10.67% of common shares; buyback of EUR 3.5bn already commits cash.",
+   "dashes": [
+    "Exor 21.33% of shares, 32.32% of votes (F314)",
+    "Trust Piero Ferrari 10.67% of shares, 16.17% of votes via usufruct and loyalty voting (F315, F316)",
+    "Both are party to a shareholder agreement and may prevent or delay change of control (F21, F22, F23)"
+   ],
+   "insight": "The two anchor holders, not the market, decide whether Ferrari issues shares.",
+   "implication": "A share-funded deal needs their backing; the cash route is infeasible.",
+   "why_it_matters": "The board must know its own shareholders' stance first.",
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "pct_stacked_bar",
+    "why": "voting blocks with threshold"
+   }
+  },
+  {
+   "node": "5.1",
+   "section": "Partner with a priced ceiling and dated gates; revisit control only if the gates pass",
+   "section_no": "4",
+   "section_icon": "alert",
+   "title": "Four events would reopen the question: synergy verified, price below EUR 7.25, Camfin consent and a clear golden power review",
+   "archetype": "matrix_3x3",
+   "visual": "risk matrix",
+   "intent": "risk",
+   "evidence": [
+    "F239",
+    "F258",
+    "F267",
+    "F23",
+    "F283",
+    "F262"
+   ],
+   "needs": "Risks to the partner route and triggers: Pirelli refuses priority access; Camfin or a third party buys more; Rome's new review; synergy proves higher; counterargument that a bid secures CYBER and why it does not change the answer. Rank by likelihood and impact (qualitative).",
+   "dashes": [
+    "Counter-case: control secures CYBER outright, but Rome treats it as strategic (F283)",
+    "Synergy of EUR 2.10 a share is unverified and must be checked against filings (F239)",
+    "A rival buyer for Sinochem's 14% would harden Camfin's bloc (F267)"
+   ],
+   "insight": "The partner route has its own risk of refusal, but none that a bid cures.",
+   "implication": "Keep a standing trigger list rather than a standing bid.",
+   "why_it_matters": "The board sees what would change the call before it is asked.",
+   "exhibit": {
+    "kind": "matrix",
+    "library_kind": "matrix",
+    "chart_kind": "",
+    "why": "risk ranking"
+   }
+  },
+  {
+   "node": "5.2",
+   "section": "Partner with a priced ceiling and dated gates; revisit control only if the gates pass",
+   "section_no": "4",
+   "section_icon": "alert",
+   "title": "Resolve to reject a bid, open supply and development talks, and revisit only if verified synergy beats the premium twice over",
+   "archetype": "closing",
+   "visual": "numbered steps with gates",
+   "intent": "plan",
+   "evidence": [
+    "F239",
+    "F240",
+    "F122",
+    "F232",
+    "F20",
+    "F258",
+    "F262"
+   ],
+   "needs": "Steps: (1) Board resolves no bid and mandates talks on priority CYBER and co-development access; (2) CFO-led verification from Pirelli's filings of share count, EBITDA and the EUR 2.10 synergy; (3) legal review of Pirelli's F1 and rival-brand contracts and EU antitrust; (4) sound out Camfin only after Rome's review. Gate: price at or below EUR 7.25 (14.7% above EUR 6.32) and verified synergy at least twice the premium paid. Default: stay on the contract and continue the EUR 3.5bn buyback. No owner or date invented; the Board and CEO are the only named parties.",
+   "dashes": [
+    "Ceiling EUR 7.25 against case maximum EUR 8.30 (F239, F240)",
+    "Buyback of about EUR 3.5bn continues through 2030 (F20)",
+    "F1 award runs to end 2028 (F262)"
+   ],
+   "insight": "The ask is small and reversible, and the default protects the margin.",
+   "implication": "Approve the partner route and the ceiling today.",
+   "why_it_matters": "It gives the CEO one executable resolution with numeric gates.",
+   "exhibit": {
+    "kind": "process",
+    "library_kind": "process_flow",
+    "chart_kind": "",
+    "why": "steps with gates and default"
+   }
+  },
+  {
+   "archetype": "closing",
+   "title": "What this means: the conclusion to act on and the next step",
+   "dashes": [
+    "1. No seller can deliver control: Camfin holds 26.50%, the Tronchetti Provera group 29.90%, and Sinochem is selling in pieces",
+    "2. Rome has twice used golden power on Pirelli and reserves the CEO appointment for the Italian shareholder",
+    "3. Exor and Piero Ferrari hold 48.5% of Ferrari's votes and can delay any deal needing new shares",
+    "4. Four events would reopen the question: synergy verified, price below EUR 7.25, Camfin consent and a clear golden power review"
+   ],
+   "needs": "the conclusion and next step, from the pages above",
+   "so_what": "The reader leaves knowing what to do next."
+  }
+ ],
+ "cut_to_fit_count": [
+  "The answer in one page: what we found and what follows",
+  "At the EUR 8.30 case maximum Ferrari hands sellers all EUR 2.10 of synergy, so we cap any approach at EUR 7.25"
+ ]
+}

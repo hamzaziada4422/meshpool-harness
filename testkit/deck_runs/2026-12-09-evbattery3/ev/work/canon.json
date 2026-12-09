@@ -1,0 +1,250 @@
+{
+ "currency": "USD",
+ "quantities": [
+  {
+   "key": "china_battery_cell_capacity_share_pct",
+   "label": "China's share of global battery cell production capacity",
+   "unit": "%",
+   "value": "85",
+   "from": "F25",
+   "why": "EIA (a US agency) states it for 2023 by monetary value. F5 and F10 are from a secondary aggregator and give a rounded 80%. F4 is a wiki figure with no period.",
+   "rejected": [
+    "80 (F4, wiki, no period)",
+    "80 (F5, aggregator, end-2025 nameplate capacity)",
+    "~80 (F10, aggregator, output)"
+   ]
+  },
+  {
+   "key": "china_natural_graphite_production_share_pct",
+   "label": "China's share of world natural graphite production",
+   "unit": "%",
+   "value": "79",
+   "from": "F15",
+   "why": "EIA cites USGS for 2024, the latest period. F122 gives the same 79% for 2021. F47 says about 80%, and F58 gives 67% for 2017 and is outdated.",
+   "rejected": [
+    "67 (F58, USGS 2017, outdated)",
+    "80 (F47, WIPO rounded, undated)"
+   ]
+  },
+  {
+   "key": "china_anode_production_share_pct",
+   "label": "China's share of anode active material production",
+   "unit": "%",
+   "value": "85",
+   "from": "F23",
+   "why": "EIA gives a specific 2022 figure. F4 says more than 90% but is a wiki source. F101 gives a 70-85% range from an aggregator. F130 gives 90% for graphite anode material and is dated.",
+   "rejected": [
+    "90+ (F4, wiki)",
+    "90 (F130, WIPO older)",
+    "70-85 (F101, range)"
+   ]
+  },
+  {
+   "key": "china_cathode_production_share_pct",
+   "label": "China's share of cathode production",
+   "unit": "%",
+   "value": "70",
+   "from": "F23",
+   "why": "EIA states it for 2022 as a primary source. F4 gives 85% for cathode active material from a wiki, which uses a different definition and carries no date.",
+   "rejected": [
+    "85 (F4, wiki, cathode active material)"
+   ]
+  },
+  {
+   "key": "china_processed_minerals_export_share_pct",
+   "label": "China's share of world battery mineral export trade (processed)",
+   "unit": "%",
+   "value": "58",
+   "from": "F21",
+   "why": "EIA states it for 2023. F12 repeats the 58% as a share of interregional trade.",
+   "rejected": [
+    "58 (F12, duplicate)"
+   ]
+  },
+  {
+   "key": "china_lithium_mining_share_pct",
+   "label": "China's share of world mined lithium",
+   "unit": "%",
+   "value": "18",
+   "from": "F13",
+   "why": "EIA gives a 2023 production figure. F3 is a wiki figure for 2021 at 10%, which is older and secondary.",
+   "rejected": [
+    "10 (F3, wiki 2021)",
+    "25 (F13, capacity not output)"
+   ]
+  },
+  {
+   "key": "china_raw_mineral_import_share_pct",
+   "label": "China's share of world raw battery mineral import trade",
+   "unit": "%",
+   "value": "46",
+   "from": "F17",
+   "why": "EIA cites UN Comtrade for raw minerals in 2023. F12 gives 44%, which uses a different scope that includes processed minerals.",
+   "rejected": [
+    "44 (F12, raw and processed combined)"
+   ]
+  },
+  {
+   "key": "ev_sales_2026_m",
+   "label": "Global passenger EV sales 2026",
+   "unit": "million",
+   "value": "23.3",
+   "from": "F90",
+   "why": "BNEF is the only source for this figure.",
+   "rejected": []
+  }
+ ],
+ "required": {
+  "figures": [
+   {
+    "label": "China share of global cell capacity (~80%)",
+    "status": "in_facts",
+    "facts": [
+     "F4",
+     "F5",
+     "F10"
+    ]
+   },
+   {
+    "label": "China share of lithium mining 2021 (10%)",
+    "status": "in_facts",
+    "facts": [
+     "F3"
+    ]
+   },
+   {
+    "label": "China graphite processing share (over 90%)",
+    "status": "in_facts",
+    "facts": [
+     "F19"
+    ]
+   },
+   {
+    "label": "China anode share (85%)",
+    "status": "in_facts",
+    "facts": [
+     "F23"
+    ]
+   },
+   {
+    "label": "China electrolyte share (82%)",
+    "status": "in_facts",
+    "facts": [
+     "F23"
+    ]
+   },
+   {
+    "label": "China separator share (74%)",
+    "status": "in_facts",
+    "facts": [
+     "F23"
+    ]
+   },
+   {
+    "label": "China cathode share (70%)",
+    "status": "in_facts",
+    "facts": [
+     "F23"
+    ]
+   },
+   {
+    "label": "Global nameplate cell capacity (4 TWh, end 2025)",
+    "status": "in_facts",
+    "facts": [
+     "F5"
+    ]
+   },
+   {
+    "label": "China share of nameplate capacity (over 80%)",
+    "status": "in_facts",
+    "facts": [
+     "F5"
+    ]
+   },
+   {
+    "label": "EU and US share of nameplate capacity (6% to 7% each)",
+    "status": "in_facts",
+    "facts": [
+     "F5"
+    ]
+   },
+   {
+    "label": "Date of China's export licensing (November 2025; materials covered)",
+    "status": "in_facts",
+    "facts": [
+     "F6",
+     "F99"
+    ]
+   },
+   {
+    "label": "Expected duration of revised controls (through at least November 2026)",
+    "status": "in_facts",
+    "facts": [
+     "F100"
+    ]
+   },
+   {
+    "label": "Global EV sales 2026 (23.3 million)",
+    "status": "in_facts",
+    "facts": [
+     "F90"
+    ]
+   },
+   {
+    "label": "EV sales growth vs 2025 (11%)",
+    "status": "in_facts",
+    "facts": [
+     "F91"
+    ]
+   },
+   {
+    "label": "China natural graphite production share (79% in 2024)",
+    "status": "in_facts",
+    "facts": [
+     "F15"
+    ]
+   },
+   {
+    "label": "China graphite pricing power (ability to set world prices)",
+    "status": "in_facts",
+    "facts": [
+     "F58"
+    ]
+   },
+   {
+    "label": "Share of China's graphite processing relative to lithium mining (gap)",
+    "status": "computable",
+    "formula": "F19 - F3 (over 90% minus 10%, i.e. about 80 points)",
+    "facts": [
+     "F19",
+     "F3"
+    ]
+   },
+   {
+    "label": "China capacity advantage over EU or US (gap in points)",
+    "status": "computable",
+    "formula": "F5 China share (over 80%) minus F5 EU/US share (6-7%), about 73+ points",
+    "facts": [
+     "F5"
+    ]
+   },
+   {
+    "label": "China cell capacity in TWh (over 3.2 TWh)",
+    "status": "computable",
+    "formula": "F5 4 TWh * F5 80%",
+    "facts": [
+     "F5"
+    ]
+   },
+   {
+    "label": "2025 EV sales base (about 21 million)",
+    "status": "computable",
+    "formula": "F90 / (1 + F91) = 23.3 / 1.11",
+    "facts": [
+     "F90",
+     "F91"
+    ]
+   }
+  ]
+ }
+}

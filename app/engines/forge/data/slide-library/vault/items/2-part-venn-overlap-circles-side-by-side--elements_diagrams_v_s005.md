@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[venn]]
 
-Similar: [[2-part-venn-overlap-circles-side-by-side--elements_diagrams_v_s004]], [[3-part-venn-overlap-circles-side-by-side--elements_diagrams_v_s007]], [[2-part-matrix-quadrants-side-by-side--s_swot_analyses_mat_s003]]
+Similar: [[2-part-venn-overlap-circles-side-by-side--elements_diagrams_v_s004]], [[2-part-diagram-side-by-side--shapes_diagrams_s079_c02]], [[3-part-venn-overlap-circles-side-by-side--elements_diagrams_v_s007]]
 
 Category: [[venn_overlap]]
 

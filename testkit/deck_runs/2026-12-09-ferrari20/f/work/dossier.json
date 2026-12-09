@@ -1,0 +1,1791 @@
+{
+ "identity": {
+  "companies": [
+   {
+    "name": "Ferrari N.V.",
+    "short": "Ferrari",
+    "ticker": "RACE",
+    "exchange": "NYSE",
+    "country": "Italy",
+    "market_symbol": "RACE",
+    "ir_site": "corporate.ferrari.com"
+   },
+   {
+    "name": "Pirelli & C. S.p.A.",
+    "short": "Pirelli",
+    "ticker": "PIRC",
+    "exchange": "Borsa Italiana (Euronext Milan)",
+    "country": "Italy",
+    "market_symbol": "PIRC.MI",
+    "ir_site": "corporate.pirelli.com"
+   }
+  ],
+  "decision": "Whether Ferrari should acquire Pirelli outright, take a minority stake, form a joint venture or sign an expanded supply and development agreement, or walk away, and at what price and financing.",
+  "market": {
+   "name": "Premium and high-performance tyres",
+   "geography": "Global, Europe and Italy"
+  },
+  "questions": [
+   "Who controls Pirelli's shares today (Sinochem, Camfin/Tronchetti Provera, free float) and what do the shareholder pact, the governance dispute over Sinochem's stake and its Italian golden power conditions allow a buyer to do?",
+   "What does Pirelli's Formula 1 sole-supplier contract (term, exclusivity, FIA terms) and its supply to Ferrari's competitors (Lamborghini, Porsche, McLaren, Aston Martin) require, and would ownership by Ferrari put those contracts or the F1 role at risk?",
+   "How large is Pirelli's high-value Car Fitment and Prestige business relative to its mass-market tyre volume, and what share of Pirelli's revenue, EBIT and capex would Ferrari be absorbing that has no link to Ferrari cars?",
+   "What is Ferrari's actual spend with Pirelli, and how much of Pirelli's profit comes from Ferrari, so that the synergy and vertical-integration gain can be sized against the purchase price?",
+   "Can Ferrari fund a purchase of Pirelli's equity plus its net debt (cash, new debt, shares) without breaching its leverage policy, diluting EPS, or losing its luxury-brand multiple to a cyclical tyre-maker multiple?",
+   "Which tyre and auto-supplier precedent deals (e.g. ChemChina-Pirelli 2015, Bridgestone, Continental, Goodyear, Michelin transactions) and which luxury-brand or supplier-integration deals give a defensible control premium and a walk-away price?"
+  ]
+ },
+ "questions": [
+  {
+   "question": "What changed in Ferrari's strategy or business model in the last 24 months (asset-light shift, sale and leaseback, management contracts, divestitures, spin-offs, new segments or markets)?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F8",
+    "F9",
+    "F10"
+   ],
+   "sources": [
+    "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2025/ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What did Ferrari report in its latest earnings release or quarterly results (revenue, EBITDA, net income, margins, growth)?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F11",
+    "F12",
+    "F13"
+   ],
+   "sources": [
+    "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/h1-26/Ferrari-Group-plc_H126-Results-Presentation_17092026_vf.pdf.downloadasset.pdf",
+    "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/fy25/Ferrari-Group-plc_FY25-Results-Presentation_09.04.26_vf.pdf.downloadasset.pdf"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What does Ferrari's latest annual report or investor presentation say about segments, capacity and strategy?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F14"
+   ],
+   "sources": [
+    "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2025/ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What guidance or outlook has Ferrari's management given for the current and next year?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F15",
+    "F16",
+    "F17"
+   ],
+   "sources": [
+    "https://finance.yahoo.com/markets/stocks/articles/ferrari-q3-earnings-call-highlights-081421676.html",
+    "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Which acquisitions, disposals, partnerships or asset sales has Ferrari announced since 2024?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How is Ferrari financed: debt, refinancing, capital raises, leases and credit ratings since 2024?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F18"
+   ],
+   "sources": [
+    "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is Ferrari's capital expenditure plan and expansion pipeline (new facilities, beds, stores, capacity)?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F19"
+   ],
+   "sources": [
+    "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/h1-26/Ferrari-Group-plc_H126-Results-Presentation_17092026_vf.pdf.downloadasset.pdf"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is Ferrari's dividend and share buyback policy and recent payouts?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F20"
+   ],
+   "sources": [
+    "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Have there been management changes, major shareholder moves or takeover offers at Ferrari since 2024?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F21",
+    "F22",
+    "F23"
+   ],
+   "sources": [
+    "https://www.sec.gov/Archives/edgar/data/1648416/000164841625000027/race-20241231.htm",
+    "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Which regulation, pricing, currency or inflation factors in Italy affect Ferrari now?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F24",
+    "F25",
+    "F26"
+   ],
+   "sources": [
+    "https://www.sec.gov/Archives/edgar/data/1648416/000164841625000027/race-20241231.htm"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Who are Ferrari's main competitors and how does Ferrari compare on size, growth and margins?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F27",
+    "F28"
+   ],
+   "sources": [
+    "https://www.stratrix.com/data/companies/ferrari/competitors"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What are the most important news items about Ferrari in the last six months?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Who controls Pirelli's shares today (Sinochem, Camfin/Tronchetti Provera, free float) and what do the shareholder pact, the governance dispute over Sinochem's stake and its Italian golden power conditions allow a buyer to do?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F29",
+    "F30",
+    "F31"
+   ],
+   "sources": [
+    "http://www.gruppocamfin.it/indexen.html"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What does Pirelli's Formula 1 sole-supplier contract (term, exclusivity, FIA terms) and its supply to Ferrari's competitors (Lamborghini, Porsche, McLaren, Aston Martin) require, and would ownership by Ferrari put those contracts or the F1 role at risk?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "(harvest) every figure stated on the primary pages read",
+   "why": "extraction",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F32",
+    "F33",
+    "F34",
+    "F35",
+    "F36",
+    "F37",
+    "F38",
+    "F39",
+    "F40",
+    "F41",
+    "F42",
+    "F43",
+    "F44",
+    "F45",
+    "F46",
+    "F47",
+    "F48",
+    "F49",
+    "F50",
+    "F51",
+    "F52",
+    "F53",
+    "F54",
+    "F55",
+    "F56",
+    "F57",
+    "F58",
+    "F59",
+    "F60",
+    "F61",
+    "F62",
+    "F63",
+    "F64",
+    "F65",
+    "F66",
+    "F67",
+    "F68",
+    "F69",
+    "F70",
+    "F71",
+    "F72",
+    "F73",
+    "F74",
+    "F75",
+    "F76",
+    "F77",
+    "F78",
+    "F79",
+    "F80",
+    "F81",
+    "F82",
+    "F83",
+    "F84",
+    "F85",
+    "F86",
+    "F87",
+    "F88",
+    "F89",
+    "F90",
+    "F91",
+    "F92",
+    "F93",
+    "F94",
+    "F95",
+    "F96",
+    "F97",
+    "F98",
+    "F99",
+    "F100",
+    "F101",
+    "F102",
+    "F103",
+    "F104",
+    "F105",
+    "F106",
+    "F107",
+    "F108",
+    "F109",
+    "F110",
+    "F111",
+    "F112",
+    "F113",
+    "F114",
+    "F115",
+    "F116",
+    "F117",
+    "F118",
+    "F119",
+    "F120",
+    "F121"
+   ],
+   "sources": [],
+   "status": "found"
+  }
+ ],
+ "facts": [
+  {
+   "id": "F3",
+   "text": "Ferrari N.V. (RACE) share price $410.25 at close on 2026-12-08 (Yahoo Finance daily close; https://finance.yahoo.com/quote/RACE)",
+   "source": "https://finance.yahoo.com/quote/RACE",
+   "research": true,
+   "company": "Ferrari N.V.",
+   "label": "share price",
+   "value": 410.25
+  },
+  {
+   "id": "F4",
+   "text": "Ferrari N.V. (RACE) 52-week closing range $314.63 to $436.54 to 2026-12-08 (Yahoo Finance; https://finance.yahoo.com/quote/RACE)",
+   "source": "https://finance.yahoo.com/quote/RACE",
+   "research": true
+  },
+  {
+   "id": "F5",
+   "text": "Ferrari N.V. (RACE) beta 0.82 against the S&P 500, from 2 years of weekly returns to 2026-12-07 (computed from Yahoo Finance weekly closes; https://finance.yahoo.com/quote/RACE)",
+   "source": "https://finance.yahoo.com/quote/RACE",
+   "research": true,
+   "company": "Ferrari N.V.",
+   "label": "beta",
+   "value": 0.8198238584030646
+  },
+  {
+   "id": "F6",
+   "text": "US 13-week Treasury bill yield 4.25% at close on 2026-12-08 (Yahoo Finance, 13-week T-bill index; https://finance.yahoo.com/quote/%5EIRX)",
+   "source": "https://finance.yahoo.com/quote/%5EIRX",
+   "research": true,
+   "label": "treasury bill yield",
+   "value": 4.247000217437744
+  },
+  {
+   "id": "F7",
+   "text": "US 10-year Treasury yield 5.00% at close on 2026-12-08 (Yahoo Finance, US 10-year Treasury yield index; https://finance.yahoo.com/quote/%5ETNX)",
+   "source": "https://finance.yahoo.com/quote/%5ETNX",
+   "research": true,
+   "label": "treasury yield",
+   "value": 5.004000186920166
+  },
+  {
+   "id": "F8",
+   "text": "In doing so, the Group intends to utilise its existing long-term client relationships, win new clients, and diversify its existing customer base which comprises primarily traditional hard luxury goods brands, to include e-commerce players in the luxury goods sector. (Source: investors.ferrarigroup.net, ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf, 2025-04-30; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2025/ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf)",
+   "passage": "S30.p19",
+   "source": "investors.ferrarigroup.net, ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf, 2025-04-30",
+   "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2025/ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf",
+   "tier": 1,
+   "research": true,
+   "question": "What changed in Ferrari's strategy or business model in the last 24 months (asset-light shift, sale and leaseback, management contracts, divestitures, spin-offs, new segments or markets)?"
+  },
+  {
+   "id": "F9",
+   "text": "This strategy is based on four key value creation drivers: (i) increasing the Share of Wallet, (ii) regional expansion, (iii) growing new customer segments and (iv) improving margins (Source: investors.ferrarigroup.net, ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf, 2025-04-30; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2025/ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf)",
+   "passage": "S30.p18",
+   "source": "investors.ferrarigroup.net, ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf, 2025-04-30",
+   "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2025/ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf",
+   "tier": 1,
+   "research": true,
+   "question": "What changed in Ferrari's strategy or business model in the last 24 months (asset-light shift, sale and leaseback, management contracts, divestitures, spin-offs, new segments or markets)?"
+  },
+  {
+   "id": "F10",
+   "text": "With its growth strategy, the Group intends to take its proven and scalable business model, which is based on an \u201casset light\u201d structure with high margin and high barriers to entry to further develop its top line (Source: investors.ferrarigroup.net, ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf, 2025-04-30; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2025/ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf)",
+   "passage": "S30.p19",
+   "source": "investors.ferrarigroup.net, ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf, 2025-04-30",
+   "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2025/ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf",
+   "tier": 1,
+   "research": true,
+   "question": "What changed in Ferrari's strategy or business model in the last 24 months (asset-light shift, sale and leaseback, management contracts, divestitures, spin-offs, new segments or markets)?"
+  },
+  {
+   "id": "F11",
+   "text": "Broadly stable margins despite investment for growth (Source: investors.ferrarigroup.net, ferrari-group-plc_h126-results-presentation_17092026_vf.pdf.downloadasset.pdf, 2026-09-16; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/h1-26/Ferrari-Group-plc_H126-Results-Presentation_17092026_vf.pdf.downloadasset.pdf)",
+   "passage": "S33.p19",
+   "source": "investors.ferrarigroup.net, ferrari-group-plc_h126-results-presentation_17092026_vf.pdf.downloadasset.pdf, 2026-09-16",
+   "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/h1-26/Ferrari-Group-plc_H126-Results-Presentation_17092026_vf.pdf.downloadasset.pdf",
+   "tier": 1,
+   "research": true,
+   "question": "What did Ferrari report in its latest earnings release or quarterly results (revenue, EBITDA, net income, margins, growth)?"
+  },
+  {
+   "id": "F12",
+   "text": "Steady growth driven by successful execution Continued strong profitability (Source: investors.ferrarigroup.net, ferrari-group-plc_fy25-results-presentation_09.04.26_vf.pdf.downloadasset.pdf, 2026-04-09; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/fy25/Ferrari-Group-plc_FY25-Results-Presentation_09.04.26_vf.pdf.downloadasset.pdf)",
+   "passage": "S19.p23",
+   "source": "investors.ferrarigroup.net, ferrari-group-plc_fy25-results-presentation_09.04.26_vf.pdf.downloadasset.pdf, 2026-04-09",
+   "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/fy25/Ferrari-Group-plc_FY25-Results-Presentation_09.04.26_vf.pdf.downloadasset.pdf",
+   "tier": 1,
+   "research": true,
+   "question": "What did Ferrari report in its latest earnings release or quarterly results (revenue, EBITDA, net income, margins, growth)?"
+  },
+  {
+   "id": "F13",
+   "text": "Revenue growth guidance tightened to 4-6% (Source: investors.ferrarigroup.net, ferrari-group-plc_h126-results-presentation_17092026_vf.pdf.downloadasset.pdf, 2026-09-16; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/h1-26/Ferrari-Group-plc_H126-Results-Presentation_17092026_vf.pdf.downloadasset.pdf)",
+   "passage": "S33.p29",
+   "source": "investors.ferrarigroup.net, ferrari-group-plc_h126-results-presentation_17092026_vf.pdf.downloadasset.pdf, 2026-09-16",
+   "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/h1-26/Ferrari-Group-plc_H126-Results-Presentation_17092026_vf.pdf.downloadasset.pdf",
+   "tier": 1,
+   "research": true,
+   "question": "What did Ferrari report in its latest earnings release or quarterly results (revenue, EBITDA, net income, margins, growth)?"
+  },
+  {
+   "id": "F14",
+   "text": "It is noted that these four drivers are interconnected, whereby each driver depends on and mutually strengthens the others, forming a cohesive approach to growth of the Group. (Source: investors.ferrarigroup.net, ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf, 2025-04-30; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2025/ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf)",
+   "passage": "S30.p18",
+   "source": "investors.ferrarigroup.net, ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf, 2025-04-30",
+   "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2025/ferrari-group-plc_annual-report_2024.pdf.downloadasset.pdf",
+   "tier": 1,
+   "research": true,
+   "question": "What does Ferrari's latest annual report or investor presentation say about segments, capacity and strategy?"
+  },
+  {
+   "id": "F15",
+   "text": "The company raised its full-year guidance, citing expectations for continued strength in personalization, a higher concentration of special versions in the fourth quarter, improved U.S. dollar-to-euro conditions relative to the third quarter and lower Formula 1 costs based on its current second-place championship position. (Source: finance.yahoo.com, Ferrari Q3 Earnings Call Highlights, 2026-11-04; https://finance.yahoo.com/markets/stocks/articles/ferrari-q3-earnings-call-highlights-081421676.html)",
+   "passage": "S11.p17",
+   "source": "finance.yahoo.com, Ferrari Q3 Earnings Call Highlights, 2026-11-04",
+   "url": "https://finance.yahoo.com/markets/stocks/articles/ferrari-q3-earnings-call-highlights-081421676.html",
+   "tier": 3,
+   "research": true,
+   "question": "What guidance or outlook has Ferrari's management given for the current and next year?"
+  },
+  {
+   "id": "F16",
+   "text": "2026 guidance further upgraded, based on the updated assumptions: Lower than anticipated currency headwinds, net of hedges Second place in the Formula 1 Championship (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p193",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What guidance or outlook has Ferrari's management given for the current and next year?"
+  },
+  {
+   "id": "F17",
+   "text": "Confirmed the below, compared with 2025: Significant model change-over to shape the year and positive product mix (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p193",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What guidance or outlook has Ferrari's management given for the current and next year?"
+  },
+  {
+   "id": "F18",
+   "text": "To preventively and prudently manage potential liquidity or refinancing risks in the foreseeable future, the Group has secured available undrawn committed credit lines, which amounted to \u20ac550 million at both December 31, 2025 and 2024. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p2046",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "question": "How is Ferrari financed: debt, refinancing, capital raises, leases and credit ratings since 2024?"
+  },
+  {
+   "id": "F19",
+   "text": "Network expansion, including new hub openings: Initial capex and opex impact at launch; Material revenue contribution expected after 12\u201318 months. (Source: investors.ferrarigroup.net, ferrari-group-plc_h126-results-presentation_17092026_vf.pdf.downloadasset.pdf, 2026-09-16; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/h1-26/Ferrari-Group-plc_H126-Results-Presentation_17092026_vf.pdf.downloadasset.pdf)",
+   "passage": "S33.p28",
+   "source": "investors.ferrarigroup.net, ferrari-group-plc_h126-results-presentation_17092026_vf.pdf.downloadasset.pdf, 2026-09-16",
+   "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/h1-26/Ferrari-Group-plc_H126-Results-Presentation_17092026_vf.pdf.downloadasset.pdf",
+   "tier": 1,
+   "research": true,
+   "question": "What is Ferrari's capital expenditure plan and expansion pipeline (new facilities, beds, stores, capacity)?"
+  },
+  {
+   "id": "F20",
+   "text": "Following the Capital Markets Day held on October 9, 2025, Ferrari announced a new multi-year share buyback program of approximately Euro 3.5 billion expected to be executed between 2026 and 2030. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p2095",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What is Ferrari's dividend and share buyback policy and recent payouts?"
+  },
+  {
+   "id": "F21",
+   "text": "In addition, Exor and Piero Ferrari informed us that they have entered into a shareholder agreement, recently amended to reflect adherence by Trust Piero Ferrari, summarized under \u201cMajor Shareholders\u2014Shareholders\u2019 Agreement\u201d. (Source: sec.gov, race-20241231, 2025-02-21; https://www.sec.gov/Archives/edgar/data/1648416/000164841625000027/race-20241231.htm)",
+   "passage": "S50.p324",
+   "source": "sec.gov, race-20241231, 2025-02-21",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841625000027/race-20241231.htm",
+   "tier": 1,
+   "research": true,
+   "question": "Have there been management changes, major shareholder moves or takeover offers at Ferrari since 2024?"
+  },
+  {
+   "id": "F22",
+   "text": "In addition, Exor and Piero Ferrari informed us that they have entered into a shareholder agreement, recently amended to reflect adherence by Trust Piero Ferrari, summarized under \u201cMajor Shareholders\u201d. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p332",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "question": "Have there been management changes, major shareholder moves or takeover offers at Ferrari since 2024?"
+  },
+  {
+   "id": "F23",
+   "text": "Exor and Piero Ferrari and other shareholders participating in the loyalty voting program may have the power effectively to prevent or delay change of control or other transactions that may otherwise benefit our shareholders. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p332",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "question": "Have there been management changes, major shareholder moves or takeover offers at Ferrari since 2024?"
+  },
+  {
+   "id": "F24",
+   "text": "If inflation remains elevated or increases in the future we could face further increases in the costs we incur for raw materials, utilities or services, which could adversely affect our business and results of operations if we are not able to pass on the increased costs to our customers or successfully implement other mitigating actions. (Source: sec.gov, race-20241231, 2025-02-21; https://www.sec.gov/Archives/edgar/data/1648416/000164841625000027/race-20241231.htm)",
+   "passage": "S50.p207",
+   "source": "sec.gov, race-20241231, 2025-02-21",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841625000027/race-20241231.htm",
+   "tier": 1,
+   "research": true,
+   "question": "Which regulation, pricing, currency or inflation factors in Italy affect Ferrari now?"
+  },
+  {
+   "id": "F25",
+   "text": "Inflation recorded in 2023 was more moderate than in 2022, and inflation levels in 2024 continued to decrease. (Source: sec.gov, race-20241231, 2025-02-21; https://www.sec.gov/Archives/edgar/data/1648416/000164841625000027/race-20241231.htm)",
+   "passage": "S50.p207",
+   "source": "sec.gov, race-20241231, 2025-02-21",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841625000027/race-20241231.htm",
+   "tier": 1,
+   "research": true,
+   "question": "Which regulation, pricing, currency or inflation factors in Italy affect Ferrari now?"
+  },
+  {
+   "id": "F26",
+   "text": "While certain central banks now appear to follow a softer monetary stance, a higher cost of borrowing compared to recent historical periods may persist in the market. (Source: sec.gov, race-20241231, 2025-02-21; https://www.sec.gov/Archives/edgar/data/1648416/000164841625000027/race-20241231.htm)",
+   "passage": "S50.p207",
+   "source": "sec.gov, race-20241231, 2025-02-21",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841625000027/race-20241231.htm",
+   "tier": 1,
+   "research": true,
+   "question": "Which regulation, pricing, currency or inflation factors in Italy affect Ferrari now?"
+  },
+  {
+   "id": "F27",
+   "text": "Lamborghini, McLaren, Aston Martin, Rolls-Royce and Bentley are its \"main competitors\". (Source: stratrix.com, Ferrari Competitors: Who It Names, Who Names It, and the Field | Stratrix; https://www.stratrix.com/data/companies/ferrari/competitors)",
+   "passage": "S39.p3",
+   "source": "stratrix.com, Ferrari Competitors: Who It Names, Who Names It, and the Field | Stratrix",
+   "url": "https://www.stratrix.com/data/companies/ferrari/competitors",
+   "tier": 3,
+   "research": true,
+   "question": "Who are Ferrari's main competitors and how does Ferrari compare on size, growth and margins?"
+  },
+  {
+   "id": "F28",
+   "text": "Porsche, Mercedes Benz and Land Rover get different wording. They compete \"in certain segments of the market\". (Source: stratrix.com, Ferrari Competitors: Who It Names, Who Names It, and the Field | Stratrix; https://www.stratrix.com/data/companies/ferrari/competitors)",
+   "passage": "S39.p3",
+   "source": "stratrix.com, Ferrari Competitors: Who It Names, Who Names It, and the Field | Stratrix",
+   "url": "https://www.stratrix.com/data/companies/ferrari/competitors",
+   "tier": 3,
+   "research": true,
+   "question": "Who are Ferrari's main competitors and how does Ferrari compare on size, growth and margins?"
+  },
+  {
+   "id": "F29",
+   "text": "Today, its main investment is in Pirelli & C. S.p.A., of which it is the controlling shareholder, holding 15.53% of the share capital directly and 10.97% indirectly through its subsidiary Camfin Alternative Assets, for a total stake of 26.50%. (Source: gruppocamfin.it, CAMFIN - Index; http://www.gruppocamfin.it/indexen.html)",
+   "passage": "S58.p2",
+   "source": "gruppocamfin.it, CAMFIN - Index",
+   "url": "http://www.gruppocamfin.it/indexen.html",
+   "tier": 3,
+   "research": true,
+   "question": "Who controls Pirelli's shares today (Sinochem, Camfin/Tronchetti Provera, free float) and what do the shareholder pact, the governance dispute over Sinochem's stake and its Italian golden power conditions allow a buyer to do?"
+  },
+  {
+   "id": "F30",
+   "text": "In addition to the shares in Pirelli held by Camfin and Camfin Alternative Assets, there is also the 3.39% of Pirelli held by Longmarch Holding S.r.l., also controlled by Marco Tronchetti Provera, for a total shareholding in Pirelli of the group headed by Marco Tronchetti Provera amounting to 29.90% of the capital. (Source: gruppocamfin.it, CAMFIN - Index; http://www.gruppocamfin.it/indexen.html)",
+   "passage": "S58.p4",
+   "source": "gruppocamfin.it, CAMFIN - Index",
+   "url": "http://www.gruppocamfin.it/indexen.html",
+   "tier": 3,
+   "research": true,
+   "question": "Who controls Pirelli's shares today (Sinochem, Camfin/Tronchetti Provera, free float) and what do the shareholder pact, the governance dispute over Sinochem's stake and its Italian golden power conditions allow a buyer to do?"
+  },
+  {
+   "id": "F31",
+   "text": "Since 25 June 2026, Camfin has been the direct controlling shareholder of Pirelli. (Source: gruppocamfin.it, CAMFIN - Index; http://www.gruppocamfin.it/indexen.html)",
+   "passage": "S58.p5",
+   "source": "gruppocamfin.it, CAMFIN - Index",
+   "url": "http://www.gruppocamfin.it/indexen.html",
+   "tier": 3,
+   "research": true,
+   "question": "Who controls Pirelli's shares today (Sinochem, Camfin/Tronchetti Provera, free float) and what do the shareholder pact, the governance dispute over Sinochem's stake and its Italian golden power conditions allow a buyer to do?"
+  },
+  {
+   "id": "F32",
+   "text": "(2)Following approval of the annual accounts by the shareholders at the Annual General Meeting of the Shareholders on April 15, 2026, a dividend distribution of \u20ac3.615 per outstanding common share was approved, corresponding to a total distribution to be paid of approximately \u20ac638 million. (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p25",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F33",
+   "text": "In the first nine months of 2026 the Company paid \u20ac635 million of the distribution to owners of the parent and the remaining balance, which mainly relates to withholding taxes, is expected to be paid in the fourth quarter of 2026. (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p25",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F34",
+   "text": "(3)Following approval of the annual accounts by the shareholders at the Annual General Meeting of the Shareholders on April 16, 2025, a dividend distribution of \u20ac2.986 per outstanding common share was approved, corresponding to a total distribution of approximately \u20ac534 million. (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p26",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F35",
+   "text": "In May 2025 the Company paid \u20ac498 million of the distribution to owners of the parent and the remaining balance, which mainly relates to withholding taxes, was paid in the third quarter of 2025. (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p26",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F36",
+   "text": "Net revenues for the three months ended September 30, 2026 were \u20ac1,896 million, an increase of \u20ac130 million or 7.4 percent (an increase of 9.9 percent on a constant currency basis), compared to \u20ac1,766 million for the three months ended September 30, 2025. (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p45",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F37",
+   "text": "The increase in net revenues was attributable to the combination of (i) a \u20ac107 million increase in cars and spare parts,(ii) a \u20ac9 million increase in sponsorship, commercial and brand, and (iii) a \u20ac14 million increase in other net revenues, mainly driven by racing activities. (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p46",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F38",
+   "text": "Net revenues generated from cars and spare parts were \u20ac1,586 million for the three months ended September 30, 2026, an increase of \u20ac107 million or 7.2 percent, compared to \u20ac1,479 million for the three months ended September 30, 2025. (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p46",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F39",
+   "text": "The product portfolio in the quarter included 6 internal combustion engine (ICE) models and 8 hybrid engine models, which represented 67.5 percent and 32.5 percent of total shipments, respectively. (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p47",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F40",
+   "text": "The \u20ac107 million increase in net revenues from cars and spare parts was driven by (i) a \u20ac87 million increase in the Americas, (ii) a \u20ac70 million increase in EMEA and (iii) a \u20ac18 million increase in Rest of APAC, partially offset by (iv) a \u20ac68 million decrease in Mainland China, Hong Kong and Taiwan. (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p49",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F41",
+   "text": "Net revenues generated from sponsorship, commercial agreements and brand management activities were \u20ac220 million for the three months ended September 30, 2026, an increase of \u20ac9 million or 4.4 percent, compared to \u20ac211 million for the three months ended September 30, 2025. (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p50",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F42",
+   "text": "Other net revenues were \u20ac90 million for the three months ended September 30, 2026, an increase of \u20ac14 million or 18.1 percent, compared to \u20ac76 million for the three months ended September 30, 2025. (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p51",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F43",
+   "text": "Cost of sales for the three months ended September 30, 2026 was \u20ac902 million, an increase of \u20ac20 million or 2.3 percent, compared to \u20ac882 million for the three months ended September 30, 2025. (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p53",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F44",
+   "text": "As a percentage of net revenues, cost of sales was 47.6 percent for the three months ended September 30, 2026 compared to 49.9 percent for the three months ended September 30, 2025. (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p53",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F45",
+   "text": "The increase of \u20ac20 million in cost of sales was primarily attributable to a change in product mix, as well as higher industrial costs and costs for other supporting activities, partially offset by lower volumes. (Source: sec.gov, Document, 2026-11-03; https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm)",
+   "passage": "S6.p54",
+   "source": "sec.gov, Document, 2026-11-03",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000162828026069195/ferrarinvinterimreport-093.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F46",
+   "text": "\u2022Net revenues of Euro 1,896 million, up 7% versus prior year (up 10% at constant currency(1)) (Source: sec.gov, Document; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm)",
+   "passage": "S10.p1",
+   "source": "sec.gov, Document",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F47",
+   "text": "\u2022Operating profit (EBIT)(1) of Euro 563 million, with Operating profit (EBIT) margin of 29.7%, up 12% versus prior year (up 23% at constant currency) (Source: sec.gov, Document; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm)",
+   "passage": "S10.p1",
+   "source": "sec.gov, Document",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F48",
+   "text": "\u2022Net profit of Euro 431 million and diluted EPS at Euro 2.44 (Source: sec.gov, Document; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm)",
+   "passage": "S10.p2",
+   "source": "sec.gov, Document",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F49",
+   "text": "\u2022EBITDA(1) of Euro 753 million, with EBITDA margin of 39.7%, up 12% versus prior year (up 20% at constant currency) (Source: sec.gov, Document; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm)",
+   "passage": "S10.p2",
+   "source": "sec.gov, Document",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F50",
+   "text": "\u2022Industrial free cash flow(1)(2) of Euro 567 million, up 43% versus the prior year (Source: sec.gov, Document; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm)",
+   "passage": "S10.p2",
+   "source": "sec.gov, Document",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F51",
+   "text": "2 Free cash flow from industrial activities for the three and nine months ended September 30, 2025 have been re-presented to include Euro 32 million mainly related to withholding taxes, which were paid in the third quarter. (Source: sec.gov, Document; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm)",
+   "passage": "S10.p8",
+   "source": "sec.gov, Document",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F52",
+   "text": "Net revenues for Q3 2026 were Euro 1,896 million, up 7% (up 10% at constant currency). (Source: sec.gov, Document; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm)",
+   "passage": "S10.p14",
+   "source": "sec.gov, Document",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F53",
+   "text": "Revenues from Cars and spare parts were Euro 1,586 million, up 7%, thanks to a richer sports cars mix and higher personalizations. (Source: sec.gov, Document; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm)",
+   "passage": "S10.p14",
+   "source": "sec.gov, Document",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F54",
+   "text": "Sponsorship, commercial and brand revenues reached Euro 220 million, up 4%, mainly attributable to higher sponsorships and lifestyle activities, partially offset by lower Formula 1 commercial revenues linked to the prior year Formula 1 ranking. (Source: sec.gov, Document; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm)",
+   "passage": "S10.p14",
+   "source": "sec.gov, Document",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F55",
+   "text": "Q3 2026 Operating profit (EBIT) was Euro 563 million, up 12% versus the prior year (up 23% at constant currency) and with an Operating profit (EBIT) margin of 29.7%. (Source: sec.gov, Document; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm)",
+   "passage": "S10.p17",
+   "source": "sec.gov, Document",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F56",
+   "text": "Q3 2026 EBITDA reached Euro 753 million, up 12% versus the prior year (up 20% at constant currency) and with an EBITDA margin of 39.7%. (Source: sec.gov, Document; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm)",
+   "passage": "S10.p17",
+   "source": "sec.gov, Document",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F57",
+   "text": "The effective tax rate(7) in the quarter was 23.0%, mainly reflecting the estimate of the benefit attributable to the new Patent Box. (Source: sec.gov, Document; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm)",
+   "passage": "S10.p21",
+   "source": "sec.gov, Document",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F58",
+   "text": "As a result, the Net profit in the quarter increased to Euro 431 million and the diluted earnings per share reached Euro 2.44, compared to Euro 2.14 in Q3 2025. (Source: sec.gov, Document; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm)",
+   "passage": "S10.p21",
+   "source": "sec.gov, Document",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F59",
+   "text": "Industrial free cash flow in the quarter was strong at Euro 567 million, sustained by profitability and a positive change in working capital, partially offset by capital expenditures(8). (Source: sec.gov, Document; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm)",
+   "passage": "S10.p22",
+   "source": "sec.gov, Document",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000141/fnvq32026results.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F60",
+   "text": "| $140,000,000 9.0% Three-Year Cash Interest Notes (Source: Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09; https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm)",
+   "passage": "S12.p2",
+   "source": "Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F61",
+   "text": "| $110,000,000 9.0% Three-Year Compound Interest Notes (Source: Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09; https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm)",
+   "passage": "S12.p2",
+   "source": "Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F62",
+   "text": "| $40,000,000 10.0% Five-Year Cash Interest Notes (Source: Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09; https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm)",
+   "passage": "S12.p2",
+   "source": "Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F63",
+   "text": "| $40,000,000 10.0% Five-Year Compound Interest Notes (Source: Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09; https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm)",
+   "passage": "S12.p2",
+   "source": "Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F64",
+   "text": "| $30,000,000 11.0% Seven-Year Cash Interest Notes (Source: Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09; https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm)",
+   "passage": "S12.p3",
+   "source": "Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F65",
+   "text": "| $30,000,000 11.0% Seven-Year Compound Interest Notes (Source: Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09; https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm)",
+   "passage": "S12.p3",
+   "source": "Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F66",
+   "text": "| $170,000,000 12.0% Eleven-Year Cash Interest Notes (Source: Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09; https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm)",
+   "passage": "S12.p3",
+   "source": "Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F67",
+   "text": "| $190,000,000 12.0% Eleven-Year Compound Interest Notes (Source: Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09; https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm)",
+   "passage": "S12.p3",
+   "source": "Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F68",
+   "text": "Interest will accrue on the Notes at the rates set forth in this prospectus for each maturity and interest payment method, which range from 9.00% per annum to 12.00% per (Source: Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09; https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm)",
+   "passage": "S12.p4",
+   "source": "Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F69",
+   "text": "$1,109.4 million of indebtedness outstanding, including $550.2 million that will rank contractually senior to the Notes, no additional amounts that will rank pari passu with the Notes, and $559.2 million that will be (Source: Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09; https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm)",
+   "passage": "S12.p7",
+   "source": "Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F70",
+   "text": "We recorded net losses of $24.8 million and $16.2 million for the years ended (Source: Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09; https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm)",
+   "passage": "S12.p9",
+   "source": "Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F71",
+   "text": "December 31, 2024 and 2023, respectively, and net income of $5.7 million for the year ended December 31, 2022. (Source: Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09; https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm)",
+   "passage": "S12.p9",
+   "source": "Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F72",
+   "text": "Furthermore, as of December 31, 2024, we estimate that we will need to make approximately $749.3 million and $3,224.8 million in capital expenditures to develop all our proved and probable undeveloped reserves, respectively, and (Source: Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09; https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm)",
+   "passage": "S12.p10",
+   "source": "Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F73",
+   "text": "that we will need to raise approximately $658.9 million in additional capital through the end of 2028 to fund such development. (Source: Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09; https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm)",
+   "passage": "S12.p10",
+   "source": "Phoenix Energy One, LLC, S-1/A for period ending n/a (d835594ds1a.htm), 2025-05-09",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312525116847/d835594ds1a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F74",
+   "text": "June 30, 2026, after giving effect to the sale of the Notes offered hereby (but not the use of proceeds therefrom, including to repay other indebtedness), we would have had approximately $2,320.8 million of indebtedness outstanding, including (Source: Phoenix Energy One, LLC (PHXE-P), S-1 for period ending n/a (d194117ds1.htm), 2026-10-22; https://www.sec.gov/Archives/edgar/data/1818643/000119312526429061/d194117ds1.htm)",
+   "passage": "S13.p4",
+   "source": "Phoenix Energy One, LLC (PHXE-P), S-1 for period ending n/a (d194117ds1.htm), 2026-10-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312526429061/d194117ds1.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F75",
+   "text": "with the Notes (which amount excludes the Notes), without giving effect to collateral arrangements, and $828.4 million that will be contractually subordinated to the Notes. (Source: Phoenix Energy One, LLC (PHXE-P), S-1 for period ending n/a (d194117ds1.htm), 2026-10-22; https://www.sec.gov/Archives/edgar/data/1818643/000119312526429061/d194117ds1.htm)",
+   "passage": "S13.p4",
+   "source": "Phoenix Energy One, LLC (PHXE-P), S-1 for period ending n/a (d194117ds1.htm), 2026-10-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312526429061/d194117ds1.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F76",
+   "text": "$67.6 million in liquidation preference of Series A Preferred Shares (as defined below) outstanding. (Source: Phoenix Energy One, LLC (PHXE-P), S-1 for period ending n/a (d194117ds1.htm), 2026-10-22; https://www.sec.gov/Archives/edgar/data/1818643/000119312526429061/d194117ds1.htm)",
+   "passage": "S13.p4",
+   "source": "Phoenix Energy One, LLC (PHXE-P), S-1 for period ending n/a (d194117ds1.htm), 2026-10-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312526429061/d194117ds1.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F77",
+   "text": "We recorded net income (loss) of $(34.1) million and $24.3 million for the six months ended June 30, 2026 and 2025, respectively, (Source: Phoenix Energy One, LLC (PHXE-P), S-1 for period ending n/a (d194117ds1.htm), 2026-10-22; https://www.sec.gov/Archives/edgar/data/1818643/000119312526429061/d194117ds1.htm)",
+   "passage": "S13.p6",
+   "source": "Phoenix Energy One, LLC (PHXE-P), S-1 for period ending n/a (d194117ds1.htm), 2026-10-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312526429061/d194117ds1.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F78",
+   "text": "and net income (loss) of $66.1 million, $(24.8) million, and $(16.2) million for the years ended December 31, 2025, 2024, and 2023, respectively. (Source: Phoenix Energy One, LLC (PHXE-P), S-1 for period ending n/a (d194117ds1.htm), 2026-10-22; https://www.sec.gov/Archives/edgar/data/1818643/000119312526429061/d194117ds1.htm)",
+   "passage": "S13.p6",
+   "source": "Phoenix Energy One, LLC (PHXE-P), S-1 for period ending n/a (d194117ds1.htm), 2026-10-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312526429061/d194117ds1.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F79",
+   "text": "Furthermore, as of December 31, 2025, we estimate that we will need to make approximately $1,064.1 million and $2,167.3 million in capital expenditures to (Source: Phoenix Energy One, LLC (PHXE-P), S-1 for period ending n/a (d194117ds1.htm), 2026-10-22; https://www.sec.gov/Archives/edgar/data/1818643/000119312526429061/d194117ds1.htm)",
+   "passage": "S13.p7",
+   "source": "Phoenix Energy One, LLC (PHXE-P), S-1 for period ending n/a (d194117ds1.htm), 2026-10-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312526429061/d194117ds1.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F80",
+   "text": "develop all our proved and probable undeveloped reserves, respectively, and that we will need to raise approximately $669.8 million in additional capital through the end of 2028 to fund such development. (Source: Phoenix Energy One, LLC (PHXE-P), S-1 for period ending n/a (d194117ds1.htm), 2026-10-22; https://www.sec.gov/Archives/edgar/data/1818643/000119312526429061/d194117ds1.htm)",
+   "passage": "S13.p7",
+   "source": "Phoenix Energy One, LLC (PHXE-P), S-1 for period ending n/a (d194117ds1.htm), 2026-10-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312526429061/d194117ds1.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F81",
+   "text": "| Common Shares (par value of \u20ac0.01 each) | | RACE | | New York Stock Exchange (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p91",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F82",
+   "text": "Indicate the number of outstanding shares of each of the issuer\u2019s classes of capital or common stock as of the close of the period covered by the annual report: 177,278,893 common shares, par value \u20ac0.01 per share, and 56,665,641 special voting shares, par value \u20ac0.01 per share. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p91",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F83",
+   "text": "(\u201cFCA Bank\u201d), which, following the sale by the Stellantis Group of its 50 percent ownership interest in FCA Bank to Cr\u00e9dit Agricole Consumer Finance S.A. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p114",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F84",
+   "text": "Congress enacted the \u201cOne Big Beautiful Bill Act,\u201d a comprehensive budget reconciliation package that, among other measures, effectively removed civil penalties for manufacturers violating CAFE standards to $0. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p174",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F85",
+   "text": "Within the context of broader tariff impositions on raw materials and finished goods, imports of automobiles from the European Union into the United States were already subject to a 2.5% tariff. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p218",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F86",
+   "text": "administration issued a proclamation imposing an additional 25% ad valorem tariff on imported automobiles and certain automobile parts, resulting in a combined tariff rate of 27.5%. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p218",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F87",
+   "text": "Subsequently, from August 1, 2025, the overall tariff level applicable to imported automobiles was reduced to 15%. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p218",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F88",
+   "text": "In 2025, the United States represented 25 percent of our shipments and 28 percent of our revenues from cars and spare parts. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p219",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F89",
+   "text": "In addition, although Mainland China, Hong Kong and Taiwan only represented 7 percent of our net revenues in 2025 and are expected to represent a limited proportion of our growth in the short term, slowing economic conditions in Mainland China, Hong Kong and Taiwan may adversely affect our revenues in that region. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p220",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F90",
+   "text": "For the 2026 season, the FIA set the operational cost cap for F1 teams to approximately \u20ac199 million in relation to the development and manufacturing of the racing car chassis and $130 million relating to the power units. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p269",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F91",
+   "text": "As of December 31, 2025, our debt was \u20ac2,884 million (which includes our financial services). (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p301",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F92",
+   "text": "Our current and long-term debt, of which 54 percent and 48 percent bore floating rates of interest at December 31, 2025 and 2024, respectively, requires us to dedicate a portion of our cash flow to service interest and principal payments and, if interest rates rise, this amount may increase. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p301",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F93",
+   "text": "Dollars for 1 Euro at December 31, 2024 to 1.1750 at December 31, 2025), and the Pound Sterling and the Japanese Yen also weakened against the Euro over the course of the year. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p304",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F94",
+   "text": "At December 31, 2025, an amount of $1,514 million was outstanding under revolving securitizations carried out by Ferrari Financial Services Inc. (Source: sec.gov, race-20251231, 2026-02-19; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm)",
+   "passage": "S18.p313",
+   "source": "sec.gov, race-20251231, 2026-02-19",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F95",
+   "text": "Similarly, as of December 31, 2025, we had concentrations in accounts receivable of 13.0% with one third-party E&P operator, as compared to 17.0%, 15.0%, and 13.0% with three third-party E&P operators as of December 31, 2024, and 26.0% and 14.0% with two third-party E&P operators as of December 31, 2023. (Source: Phoenix Energy One, LLC (PHXE-P), 10-K for period ending 2025-12-31 (ck0001818643-20251231.htm), 2026-03-17; https://www.sec.gov/Archives/edgar/data/1818643/000119312526110825/ck0001818643-20251231.htm)",
+   "passage": "S22.p2",
+   "source": "Phoenix Energy One, LLC (PHXE-P), 10-K for period ending 2025-12-31 (ck0001818643-20251231.htm), 2026-03-17",
+   "url": "https://www.sec.gov/Archives/edgar/data/1818643/000119312526110825/ck0001818643-20251231.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F96",
+   "text": "Completed the divestment of our Textile Effects business to Archroma, a portfolio company of SK Capital, in February 2023 for approximately $593 million and pension liabilities, further simplifying our overall portfolio. (Source: Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22; https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm)",
+   "passage": "S23.p42",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F97",
+   "text": "Exceeded target savings for our global cost optimization and synergy programs (the \u201cOptimization Program\u201d) with a total annualized run-rate of greater than $280 million in savings at the end of 2023. (Source: Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22; https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm)",
+   "passage": "S23.p43",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F98",
+   "text": "We enhanced stockholder return by leveraging our strong balance sheet and divestment proceeds to increase our dividend and repurchased approximately $350 million worth of our stock: (Source: Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22; https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm)",
+   "passage": "S23.p46",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F99",
+   "text": "Increased our quarterly dividend by 12% in February 2023 and distributed approximately $169 million in dividends in 2023, making this the third year in a row we have increased the dividend. (Source: Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22; https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm)",
+   "passage": "S23.p47",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F100",
+   "text": "Repurchased approximately 13 million shares for approximately $350 million over the course of 2023. (Source: Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22; https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm)",
+   "passage": "S23.p47",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F101",
+   "text": "Five of our 10 director nominees are women (50% gender diversity), two add ethnic diversity, and one, as a retired Vice Admiral of the U.S. (Source: Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22; https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm)",
+   "passage": "S23.p58",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F102",
+   "text": "Stockholders may request special meetings of stockholders at the ownership threshold of 15% (Source: Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22; https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm)",
+   "passage": "S23.p61",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F103",
+   "text": "Dedicated and 100% independent Sustainability Committee provides Board-level focus and regular and systematic oversight of key ESG-related matters, including environmental, sustainability and other corporate social responsibility and governance matters (Source: Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22; https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm)",
+   "passage": "S23.p63",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F104",
+   "text": "Reducing his base salary by 23.5% from prior year (Source: Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22; https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm)",
+   "passage": "S23.p74",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F105",
+   "text": "Increasing the target value of his long-term stock incentives by 19% (Source: Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22; https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm)",
+   "passage": "S23.p74",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F106",
+   "text": "In response, the Committee exercised its discretion to reduce the payout of the 2023 annual cash performance awards to our executive officers by half the amount that would have been payable under the preset goals and capped any such award at $250,000. (Source: Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22; https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm)",
+   "passage": "S23.p75",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F107",
+   "text": "With these actions, the Committee reduced our CEO\u2019s cash award to 14% of his target and our other NEOs\u2019 awards were reduced to between 29% and 42% of their respective targets. (Source: Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22; https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm)",
+   "passage": "S23.p76",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F108",
+   "text": "Specifically, the weighting of performance share units has doubled from 30% of equity-based incentives in 2019 to 60% in 2023. (Source: Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22; https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm)",
+   "passage": "S23.p79",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F109",
+   "text": "At our 2023 annual meeting, the say-on-pay proposal received the support of approximately 97% of the stockholders casting their votes. (Source: Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22; https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm)",
+   "passage": "S23.p80",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2024-05-02 (tm242902d3_def14a.htm), 2024-03-22",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465924037899/tm242902d3_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F110",
+   "text": "2,038,689 common shares, net of shares assigned under the Company\u2019s equity incentive plan, corresponding to 1.15% of the then total issued common shares. (Source: sec.gov, Document, 2026-11-02; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000138/fnvbb21126prex.htm)",
+   "passage": "S24.p5",
+   "source": "sec.gov, Document, 2026-11-02",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000138/fnvbb21126prex.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F111",
+   "text": "Including the special voting shares, the Company held in treasury 0.87% of the then total issued share capital. (Source: sec.gov, Document, 2026-11-02; https://www.sec.gov/Archives/edgar/data/1648416/000164841626000138/fnvbb21126prex.htm)",
+   "passage": "S24.p5",
+   "source": "sec.gov, Document, 2026-11-02",
+   "url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000138/fnvbb21126prex.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F112",
+   "text": "Modestly increased our quarterly dividend by 5% in February 2024 and distributed approximately $174 million in dividends in 2024, making this the fourth year in a row we have increased the dividend. (Source: Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17; https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm)",
+   "passage": "S28.p44",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F113",
+   "text": "Return to Shareholders: Modestly increased the quarterly dividend by 5%, representing the fourth consecutive annual increase in the dividend (Source: Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17; https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm)",
+   "passage": "S28.p66",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F114",
+   "text": "Placed a significant portion of our CEO\u2019s total compensation \u201cat risk\u201d with the target value of his cash performance award and his long-term stock incentives amounting to 90% of his total direct compensation (Source: Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17; https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm)",
+   "passage": "S28.p71",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F115",
+   "text": "Approved the results of the 2022-2024 PSU awards at 65.9% of target, aligning the payout with our TSR performance relative to peers (Source: Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17; https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm)",
+   "passage": "S28.p73",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F116",
+   "text": "At our 2024 annual meeting, the say-on-pay proposal received the support of approximately 85% of the stockholders casting their votes. (Source: Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17; https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm)",
+   "passage": "S28.p77",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F117",
+   "text": "Approximately 97% and 85% of the shares voted at our 2023 and 2022 annual meetings, respectively, were voted in favor of the advisory say-on-pay proposal. (Source: Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17; https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm)",
+   "passage": "S28.p77",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F118",
+   "text": "We have retained Innisfree M&A Incorporated to help us distribute and solicit proxies and agreed to pay them $17,500 and reimburse them for out-of-pocket expenses for these services. (Source: Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17; https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm)",
+   "passage": "S28.p81",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F119",
+   "text": "Owners of record of our common stock, par value $0.01 per share (\u201ccommon stock\u201d) at the close of business on the Record Date are entitled to: (Source: Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17; https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm)",
+   "passage": "S28.p101",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F120",
+   "text": "Demonstrated competency and success in leading acquisition integration over more than 25 transactions and in executing cost optimization programs in excess of $500 million (Source: Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17; https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm)",
+   "passage": "S28.p129",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F121",
+   "text": "Board member, European Chemical Industry Council (CEFIC) (2023\u2009\u2013\u2009present); CEFIC is the European counterpart of the American Chemistry Council representing chemical industry members employing more than 1.2 million workers with revenues in excess of $500 billion and R&I investments in excess of $10.5 billion (Source: Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17; https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm)",
+   "passage": "S28.p131",
+   "source": "Huntsman CORP (HUN), DEF 14A for period ending 2025-04-30 (tm252502-4_def14a.htm), 2025-03-17",
+   "url": "https://www.sec.gov/Archives/edgar/data/1307954/000110465925024451/tm252502-4_def14a.htm",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F122",
+   "text": "Pirelli & C. S.p.A. (PIRC.MI) share price $6.32 at close on 2026-12-09 (Yahoo Finance daily close; https://finance.yahoo.com/quote/PIRC.MI)",
+   "source": "https://finance.yahoo.com/quote/PIRC.MI",
+   "research": true,
+   "company": "Pirelli & C. S.p.A.",
+   "label": "share price",
+   "value": 6.315000057220459
+  },
+  {
+   "id": "F123",
+   "text": "Pirelli & C. S.p.A. (PIRC.MI) 52-week closing range $5.55 to $6.98 to 2026-12-09 (Yahoo Finance; https://finance.yahoo.com/quote/PIRC.MI)",
+   "source": "https://finance.yahoo.com/quote/PIRC.MI",
+   "research": true
+  }
+ ],
+ "changes": [
+  {
+   "change": "New multi-year share buyback of about \u20ac3.5bn, announced after the 9 Oct 2025 Capital Markets Day. Cash dividends also step up: \u20ac3.615/share (about \u20ac638m) approved April 2026, versus \u20ac2.986/share (about \u20ac534m) in 2025.",
+   "when": "Announced Oct 2025; executed 2026-2030. Dividend approved 15 Apr 2026, paid mostly in 9M 2026 with the withholding-tax balance in Q4 2026.",
+   "evidence": [
+    "F20",
+    "F32",
+    "F33",
+    "F34",
+    "F35"
+   ],
+   "affects": [
+    "share count",
+    "EPS",
+    "cash and net debt",
+    "dividends / equity",
+    "financing cash flow"
+   ],
+   "so_what": "Model a declining share count and higher cash returns each year to 2030 instead of using the historical share count. Show the buyback and dividend as separate financing outflows, with the Q4 withholding-tax timing in the 2026 cash flow."
+  },
+  {
+   "change": "Product cycle and mix shift: a significant model change-over in 2026 with positive product mix. Q3 2026 shipments were 67.5% ICE and 32.5% hybrid across 6 ICE and 8 hybrid models. Cost of sales fell to 47.6% of revenue from 49.9%, attributed mainly to product mix, with higher personalization.",
+   "when": "FY2026 (Q3 2026 data)",
+   "evidence": [
+    "F17",
+    "F39",
+    "F43",
+    "F44",
+    "F45",
+    "F53"
+   ],
+   "affects": [
+    "revenue mix",
+    "gross margin",
+    "cost of sales",
+    "EBIT margin"
+   ],
+   "so_what": "Rebuild cars revenue by powertrain and model mix, with price/mix separated from volume. Do not carry forward historical gross margins. The findings do not say whether the Q3 margin step-up is permanent, so show a range."
+  },
+  {
+   "change": "Regional revenue mix shift in cars and spare parts in Q3 2026: Americas +\u20ac87m, EMEA +\u20ac70m and Rest of APAC +\u20ac18m, offset by Mainland China/HK/Taiwan -\u20ac68m.",
+   "when": "Q3 2026 versus Q3 2025",
+   "evidence": [
+    "F40"
+   ],
+   "affects": [
+    "revenue mix by region",
+    "FX exposure",
+    "revenue growth"
+   ],
+   "so_what": "Forecast revenue by region rather than as a single growth rate. Add a slide on regional mix and the China decline. The findings do not state whether this is lasting, so treat it as a Q3 data point."
+  },
+  {
+   "change": "Currency shock: Q3 2026 revenue grew 7.4% reported versus 9.9% at constant currency, and EBIT grew 12% reported versus 23% at constant currency. FY2026 guidance was upgraded on lower-than-anticipated currency headwinds net of hedges and improved USD/EUR conditions.",
+   "when": "2026 (Q3 reporting, Nov 2026)",
+   "evidence": [
+    "F15",
+    "F16",
+    "F36",
+    "F46",
+    "F47",
+    "F49"
+   ],
+   "affects": [
+    "revenue",
+    "EBIT and EBITDA margin",
+    "hedging gains/losses",
+    "guidance bridge"
+   ],
+   "so_what": "Forecast at constant currency and add an explicit FX and hedge line. Show reported versus constant-currency growth side by side on the guidance slide."
+  },
+  {
+   "change": "Lower effective tax rate: the Q3 2026 rate was 23.0%, mainly reflecting the estimated benefit of the new Patent Box.",
+   "when": "Q3 2026",
+   "evidence": [
+    "F57",
+    "F58"
+   ],
+   "affects": [
+    "tax",
+    "net profit",
+    "EPS"
+   ],
+   "so_what": "Set the forecast tax rate from the Patent Box-adjusted level, not the historical effective rate. Flag the benefit as an estimate and run a sensitivity."
+  },
+  {
+   "change": "Formula 1 ranking now drives sponsorship/commercial revenue and racing costs. Q3 sponsorship revenue was lower on F1 commercial revenue tied to the prior-year ranking. Guidance assumes second place, which lowers F1 costs.",
+   "when": "FY2026 (Q3 2026 reporting)",
+   "evidence": [
+    "F15",
+    "F16",
+    "F54",
+    "F41"
+   ],
+   "affects": [
+    "sponsorship, commercial and brand revenue",
+    "opex (F1 costs)",
+    "EBIT margin"
+   ],
+   "so_what": "Model F1 commercial revenue and F1 costs as functions of championship position, not as flat growth. State the second-place assumption on the guidance slide."
+  },
+  {
+   "change": "Cash-flow comparability: 2025 industrial free cash flow was re-presented to include \u20ac32m, mainly withholding taxes paid in Q3 2025. Q3 2026 FCF of \u20ac567m (up 43%) was helped by a positive working-capital change.",
+   "when": "Q3 2026 reporting; restated 2025 comparatives",
+   "evidence": [
+    "F50",
+    "F51",
+    "F59"
+   ],
+   "affects": [
+    "working capital",
+    "free cash flow",
+    "capex",
+    "dividends / withholding-tax timing"
+   ],
+   "so_what": "Use the re-presented 2025 FCF base for comparisons. Do not extrapolate the Q3 working-capital inflow."
+  },
+  {
+   "change": "Ownership arrangement: Exor and Piero Ferrari have a shareholder agreement, recently amended to reflect adherence by Trust Piero Ferrari. They and other holders in the loyalty voting program may be able to prevent or delay a change of control.",
+   "when": "Disclosed in the FY2024 20-F (Feb 2025) and repeated in the FY2025 20-F (Feb 2026)",
+   "evidence": [
+    "F21",
+    "F22",
+    "F23"
+   ],
+   "affects": [
+    "governance / control (no model line stated)"
+   ],
+   "so_what": "Cover this in the deck's governance and risk section. The findings state no effect on the share count or financials, so make no model adjustment."
+  }
+ ],
+ "open": [
+  "Which acquisitions, disposals, partnerships or asset sales has Ferrari announced since 2024?",
+  "What are the most important news items about Ferrari in the last six months?",
+  "What does Pirelli's Formula 1 sole-supplier contract (term, exclusivity, FIA terms) and its supply to Ferrari's competitors (Lamborghini, Porsche, McLaren, Aston Martin) require, and would ownership by Ferrari put those contracts or the F1 role at risk?"
+ ],
+ "seconds": 429.2,
+ "failures": [
+  {
+   "what": "https://www.marketbeat.com/stocks/NYSE/RACE/earnings/",
+   "why": "HTTP 403 from https://www.marketbeat.com/stocks/NYSE/RACE/earnings/ (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://tickerleague.com/companies/RACE/financials/capex",
+   "why": "HTTP 404 from https://tickerleague.com/companies/RACE/financials/capex"
+  },
+  {
+   "what": "https://6ix.com/event/ferrari-nv-common-shares-race-q4-2024-earnings-call",
+   "why": "too little text"
+  },
+  {
+   "what": "https://finbox.com/NYSE:RACE/explorer/capex/",
+   "why": "too little text"
+  },
+  {
+   "what": "https://ferrari.scene7.com/is/content/ferrari/Ferrari_Annual_Report_2025",
+   "why": "too little text"
+  },
+  {
+   "what": "https://www.reuters.com/business/ferrari-nudges-up-full-year-forecasts-after-beating-consensus-q3-2026-11-03",
+   "why": "HTTP 401 from https://www.reuters.com/business/ferrari-nudges-up-full-year-forecasts-after-beating-consensus-q3-2026-11-03 (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://www.sec.gov/ix?doc=/Archives/edgar/data/1648416/000164841625000027/race-20241231.htm",
+   "why": "too little text"
+  },
+  {
+   "what": "https://www.reuters.com/world/china/chinas-sinochem-sells-14-pirelli-stake-czech-billionaire-michal-strnad-2026-07-30",
+   "why": "HTTP 401 from https://www.reuters.com/world/china/chinas-sinochem-sells-14-pirelli-stake-czech-billionaire-michal-strnad-2026-07-30 (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://ferrari.scene7.com/is/content/ferrari/Ferrari_Annual_Report_2025_20F%20Form",
+   "why": "too little text"
+  },
+  {
+   "what": "https://www.ferrari.com/content/dam/ferrari-fcom/old/pdf/agm-2025/Ferrari_Annual_Report_2024.pdf",
+   "why": "too little text"
+  }
+ ]
+}

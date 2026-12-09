@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[pyramid]]
 
-Similar: [[5-part-agenda-contents-stacked-numbered--_schedules_timetabl_s001]], [[3-part-text-blocks-stacked-numbered--iagrams_cubes_cubes_s002]], [[6-part-timeline-milestones-stacked-numbered--ams_funnels_funnels_s003]]
+Similar: [[5-part-agenda-contents-stacked-numbered--_schedules_timetabl_s001]], [[4-part-text-blocks-in-a-grid-numbered--ing_shapes_diagrams_s010]], [[3-part-text-blocks-stacked-numbered--iagrams_cubes_cubes_s002]]
 
 Category: [[pyramid_funnel]]
 

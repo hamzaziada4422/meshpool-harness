@@ -1,0 +1,47 @@
+{
+ "governing_thought": "The EV battery supply chain is concentrated in China at every stage from refining to cell manufacturing, with a handful of firms controlling cells, so board-level risk is single-country dependence in processing and cell making, plus mineral price volatility and trade-policy exposure.",
+ "conclusions": [
+  {
+   "claim": "Demand is large and growing fast, making batteries the main driver of lithium, nickel, cobalt and graphite demand",
+   "numbers": [
+    "Global EV battery demand in GWh in 2025, per IEA or BNEF?",
+    "Global EV sales in millions and share of new car sales in 2025?",
+    "Projected global EV battery demand in GWh in 2030 under stated policies?"
+   ]
+  },
+  {
+   "claim": "Raw material mining is concentrated in a few countries, while refining is even more concentrated in China",
+   "numbers": [
+    "Share of global lithium mined by Australia and Chile in 2025?",
+    "Share of global cobalt mined in DR Congo in 2025?",
+    "Share of global lithium, cobalt and graphite refining/processing held by China in 2025?",
+    "Share of global battery-grade graphite anode production from China in 2025?"
+   ]
+  },
+  {
+   "claim": "Cell manufacturing is dominated by China and a few firms, with CATL and BYD alone holding about half the market",
+   "numbers": [
+    "China's share of global EV battery cell production capacity in 2025?",
+    "CATL global EV battery installed share by GWh in 2025?",
+    "BYD global EV battery installed share by GWh in 2025?",
+    "Combined share of LG Energy Solution, Panasonic and SK On in 2025?"
+   ]
+  },
+  {
+   "claim": "Pack assembly sits close to vehicle plants and the cost structure shows where value and exposure lie",
+   "numbers": [
+    "Average lithium-ion EV battery pack price in USD per kWh in 2025, BNEF?",
+    "Share of cell cost from cathode and raw materials in percent?",
+    "Pack-assembly share of total battery cost in percent?"
+   ]
+  },
+  {
+   "claim": "Key risks are concentration, price volatility and trade policy, and these are already moving costs and investment",
+   "numbers": [
+    "Lithium carbonate price change in percent from 2022 peak to 2025 level?",
+    "US tariff rate on Chinese EV batteries and graphite in 2026?",
+    "China export controls on graphite and battery technology: date introduced and materials covered?"
+   ]
+  }
+ ]
+}

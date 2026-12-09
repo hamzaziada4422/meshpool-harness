@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[column_trend]]
 
-Similar: [[5-part-agenda-contents-stacked-numbered--_schedules_timetabl_s006]], [[7-part-gantt-schedule-side-by-side-numbered--es_milestones_proje_s016]], [[8-part-chart-stacked-numbered--ell_charts_bar_colu_s003]]
+Similar: [[5-part-agenda-contents-stacked-numbered--_schedules_timetabl_s006]], [[7-part-gantt-schedule-side-by-side-numbered--es_milestones_proje_s016]], [[4-part-cycle-loop-in-a-grid-numbered--ing_shapes_diagrams_s044]]
 
 Category: [[chart]]
 

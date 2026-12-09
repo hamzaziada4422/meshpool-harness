@@ -1,0 +1,233 @@
+[
+ {
+  "node": "0",
+  "title": "EV battery supply chain: China holds about 80% of cell capacity, and export licences now decide who gets materials",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "cover",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "cover",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "1.1",
+  "title": "China's lead is downstream: 10% of lithium mining in 2021, but over 90% of graphite processing and about 80% of cell capacity",
+  "intent": "deviation",
+  "intent_from": "storyline",
+  "form": "chart_numbers",
+  "pattern": "chart+big-numbers",
+  "kind": "column",
+  "annotations": [
+   "deltas",
+   "highlight"
+  ],
+  "layout": null,
+  "label": "chart with 2-3 big figures",
+  "confidence": 0.7,
+  "why": [
+   "deviation fits a column (0.45), shown as chart with 2-3 big figures"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "deviation fits table with one row in focus (0.35)"
+   },
+   {
+    "form": "chart_full",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart across the full page",
+    "visual": "chart_full/bar",
+    "pattern": "chart:full-width",
+    "arch": "grid",
+    "why": "deviation fits a bar (0.60), shown as one big chart across the page"
+   }
+  ]
+ },
+ {
+  "node": "1.2",
+  "title": "China makes 85% of anodes, 82% of electrolytes, 74% of separators and 70% of cathodes, so a non-Chinese cell plant still depends on it",
+  "intent": "ranking",
+  "intent_from": "storyline",
+  "form": "chart_panel",
+  "pattern": "chart:2/3+panel",
+  "kind": "bar",
+  "annotations": [
+   "highlight",
+   "deltas"
+  ],
+  "layout": null,
+  "label": "chart with its takeaway beside it",
+  "confidence": 0.7,
+  "why": [
+   "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_full",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart across the full page",
+    "visual": "chart_full/bar",
+    "pattern": "chart:full-width",
+    "arch": "grid",
+    "why": "ranking fits a bar (0.95), shown as one big chart across the page"
+   },
+   {
+    "form": "chart_cards",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with the argument in cards",
+    "visual": "chart_cards/bar",
+    "pattern": "chart+cards",
+    "arch": "exhibit_argument",
+    "why": "ranking fits a bar (0.95), shown as chart with an argument in cards"
+   }
+  ]
+ },
+ {
+  "node": "2.1",
+  "title": "China holds over 80% of 4 TWh nameplate cell capacity, against 6% to 7% each for the EU and US",
+  "intent": "flow",
+  "intent_from": "storyline",
+  "form": "funnel",
+  "pattern": "diagram:funnel",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "funnel",
+  "confidence": 0.7,
+  "why": [
+   "flow fits funnel (0.60)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "flow fits a bar (0.35), shown as chart with 2-3 big figures"
+   },
+   {
+    "form": "chart_numbers",
+    "kind": "waterfall",
+    "annotations": [],
+    "label": "Bridge (waterfall) chart with big figures beside it",
+    "visual": "chart_numbers/waterfall",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "flow fits a waterfall (0.35), shown as chart with 2-3 big figures"
+   }
+  ]
+ },
+ {
+  "node": "3.1",
+  "title": "China's November 2025 licensing covers cathode, precursors, graphite anodes and equipment, so a signed off-take no longer secures supply",
+  "intent": "risk",
+  "intent_from": "storyline",
+  "form": "icon_rows",
+  "pattern": "rows:icons",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "rows of issues with evidence",
+  "confidence": 0.7,
+  "why": [
+   "risk fits rows of issues with evidence (0.30) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "risk fits table with one row in focus (0.30)"
+   }
+  ]
+ },
+ {
+  "node": "3.2",
+  "title": "EV sales of 23.3 million raise the cost of disruption, and graphite buyers hold little pricing power",
+  "intent": "headline_numbers",
+  "intent_from": "storyline",
+  "form": "big_numbers",
+  "pattern": "numbers:hero",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "big numbers page",
+  "confidence": 0.7,
+  "why": [
+   "headline_numbers fits big numbers page (0.90) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": null,
+    "annotations": [],
+    "label": "Chart with 2-3 big figures",
+    "visual": "chart_numbers",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "headline_numbers fits chart with 2-3 big figures (0.60) (the storyline's own choice)"
+   },
+   {
+    "form": "layout:kpi_metrics",
+    "kind": null,
+    "annotations": [],
+    "label": "Key figures in tiles",
+    "visual": "layout:kpi_metrics",
+    "pattern": "layout:kpi_metrics",
+    "arch": "layout",
+    "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+   }
+  ]
+ },
+ {
+  "node": null,
+  "title": "What this means: the conclusion to act on and the next step",
+  "intent": "process",
+  "intent_from": "title",
+  "form": null,
+  "pattern": "closing",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "closing",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ }
+]
