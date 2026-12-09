@@ -24,7 +24,7 @@ mock = subprocess.Popen([sys.executable, str(R / "testkit/mock_llm_long.py"), "8
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 app = subprocess.Popen([sys.executable, "-m", "meshpool_harness", "ui", "--port", "8797", "--no-browser"], cwd=R / "app",
                        env=dict(os.environ, MH_UI_OPEN_PAGE="1", MESHPOOL_HOME=str(home), HOME=str(home / "user"),
-                                MH_LEARN=0 and "0" or "0", PYTHONPATH=str(R / "app")),
+                                MH_LEARN="0", PYTHONPATH=str(R / "app")),
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 for _ in range(60):
     try:
@@ -32,6 +32,43 @@ for _ in range(60):
         break
     except Exception:
         time.sleep(0.5)
+
+# pywebview runs its scripts with eval, which the app's own Content-Security-Policy forbids (rightly). A small proxy in
+# front of the test app drops that one header, so only this measurement page can be driven; the app is unchanged.
+import http.client
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class Proxy(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.0"
+
+    def log_message(self, *a):
+        pass
+
+    def _go(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(n) if n else None
+        c = http.client.HTTPConnection("127.0.0.1", 8797, timeout=600)
+        c.request(self.command, self.path, body, {k: v for k, v in self.headers.items() if k.lower() != "host"})
+        r = c.getresponse()
+        self.send_response(r.status)
+        for k, v in r.getheaders():
+            if k.lower() not in ("content-security-policy", "transfer-encoding", "connection"):
+                self.send_header(k, v)
+        self.end_headers()
+        while True:
+            b = r.read1(65536) if hasattr(r, "read1") else r.read(65536)
+            if not b:
+                break
+            self.wfile.write(b)
+            self.wfile.flush()
+
+    do_GET = do_POST = do_PUT = do_DELETE = _go
+
+
+srv = ThreadingHTTPServer(("127.0.0.1", 8798), Proxy)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
 
 INSTR = """(function(){const M=window.__m={frames:[],shift:0,long:0,longms:0,scroll:[]};
 try{new PerformanceObserver(l=>l.getEntries().forEach(e=>{if(!e.hadRecentInput)M.shift+=e.value})).observe({type:'layout-shift',buffered:true})}catch(e){}
@@ -61,7 +98,7 @@ def run(w):
         w.destroy()
 
 
-win = webview.create_window("motion", "http://127.0.0.1:8797/", width=1280, height=860)
+win = webview.create_window("motion", "http://127.0.0.1:8798/", width=1280, height=860)
 try:
     webview.start(run, win)
 finally:
