@@ -25,13 +25,15 @@ DECK = HERE / "deck"
 EXCEL = HERE / "excel"
 DECKKIT = DECK / "tools" / "deckkit.py"
 MAKE_HOUSE = DECK / "tools" / "make_house.py"
+STRUCTURE = DECK / "tools" / "structure.py"
 PPTX_VALIDATE = DECK / "third_party" / "pptx" / "scripts" / "office" / "validate.py"
 MODELMAP = EXCEL / "tools" / "modelmap.py"
 MODELAUDIT = EXCEL / "tools" / "modelaudit.py"
 MODELKIT = EXCEL / "tools" / "modelkit.py"
 VERIFY = EXCEL / "tools" / "verify.py"
 HOUSE_TEMPLATE = DECK / "house" / "house_neutral.pptx"
-HOUSE_LIBRARY = DECK / "house" / "library"
+HOUSE_LIBRARY = DECK / "house" / "library"                   # a folder holding library/components.db
+FORGE_LIBRARY = HERE.parent / "forge" / "data" / "slide-library"     # forge's own library, searched in place, never copied
 
 TIMEOUT = 300
 MAX_TEXT = 12000
@@ -148,11 +150,26 @@ def deck_fill(path: str, spec: str, output: str | None = None) -> tuple[str, boo
     return _result(f"{text}\nFilled deck written to {out}" if rc == 0 else text, rc)
 
 
+def deck_structure(path: str, order: str, output: str | None = None) -> tuple[str, bool]:
+    """Keep, reorder and repeat slides: `order` lists source slide numbers ("1,2,5,5,11"; a number twice is duplicated,
+    unlisted slides are dropped). Makes a new file; profile it and copy it as the baseline before filling."""
+    if (e := _exists(path)):
+        return e, True
+    try:
+        out = _out_path(path, output, "structured")
+    except ValueError as e:
+        return str(e), True
+    t, rc = _run(STRUCTURE, [path, "--order", order, "-o", out])
+    return _result(f"{t}\nNext: deck_profile on it, then copy it as the unfilled baseline before deck_fill." if rc == 0 else t, rc)
+
+
 def deck_check(path: str, template: str | None = None, baseline: str | None = None,
-               slides: str | None = None) -> tuple[str, bool]:
-    """Every kit check on a filled deck: fit (against `baseline`, the unfilled structure deck), leftover sample text
-    and unchanged theme, masters and layouts (against `template`), overlaps, numbers, and the OOXML validator.
-    Fails when any check reports a problem."""
+               slides: str | None = None, requested: str | None = None) -> tuple[str, bool]:
+    """Every check on a filled deck. The kit's: fit (against `baseline`, the unfilled structure deck), leftover sample
+    text and unchanged theme, masters and layouts (against `template`), overlaps, numbers, the OOXML validator. The
+    harness's, on top (the stricter rule wins): check_deck (validate_pptx, render_qa, ooxml_check) and deck_gates
+    (template cover and closing, rendered text overlap, contrast, empty boxes, figures in no fact, slide count against
+    `requested`, e.g. "6-8 slides"). Fails when any check reports a problem."""
     if (e := _exists(path, template, baseline)):
         return e, True
     base = baseline or template
@@ -176,15 +193,31 @@ def deck_check(path: str, template: str | None = None, baseline: str | None = No
     good = rc == 0 and "PASSED" in text
     bad = bad or not good
     parts.append(f"== validate: {'ok' if good else 'PROBLEMS'}\n{text}")
+    try:                                                      # the harness's own gates, in the app and in a checkout
+        if str(HERE.parent.parent) not in sys.path:
+            sys.path.insert(0, str(HERE.parent.parent))
+        from engines.forge import deck_gates
+        g = deck_gates.report(Path(path), template=Path(template) if template else None, requested=requested)
+        gbad = not g.endswith("no findings")
+        bad = bad or gbad
+        parts.append(f"== deck gates: {'PROBLEMS' if gbad else 'ok'}\n{g}")
+        from engines.forge.tools import check_deck
+        t, f = check_deck(path)
+        bad = bad or bool(f)
+        parts.append(f"== harness check_deck: {'PROBLEMS' if f else 'ok'}\n{t}")
+    except Exception as e:  # noqa: BLE001
+        parts.append(f"== harness gates: not run ({type(e).__name__}: {e})")
     return "\n\n".join(parts), bad
 
 
 def deck_search(text: str = "", category: str | None = None, scope: str | None = None,
                 limit: int = 8, kb: str | None = None) -> tuple[str, bool]:
-    """Search the house slide library, plus any extra library folder `kb` holding library/components.db."""
-    args = ["search", "--kb", str(HOUSE_LIBRARY.parent), "--limit", limit]
-    if kb:
-        args += ["--kb", kb]
+    """Search the house slide library and, when it ships, forge's library (house pieces rank first), plus any extra
+    library folder `kb` holding library/components.db."""
+    args = ["search", "--limit", limit]
+    for lib in (HOUSE_LIBRARY, FORGE_LIBRARY, Path(kb) if kb else None):
+        if lib and (lib / "library" / "components.db").is_file():
+            args += ["--kb", str(lib)]
     if text:
         args += ["--text", text]
     if category:
@@ -367,13 +400,16 @@ TOOLS = {
                      {"path": S, "output": S}, ["path"]),
     "deck_idmap": (deck_idmap, "Render one slide with every text, chart and table box labelled by shape id (a PNG).",
                    {"path": S, "slide": I, "output": S}, ["path", "slide"]),
+    "deck_structure": (deck_structure, "Keep, reorder and repeat the slides of a deck or template before filling: `order` is "
+                       "source slide numbers (\"1,2,5,5,11\"; a number twice is duplicated, unlisted slides are dropped). "
+                       "Makes a new file.", {"path": S, "order": S, "output": S}, ["path", "order"]),
     "deck_fill": (deck_fill, "Write text, tables and chart data into existing shapes of a template deck by shape id, "
                   "from a JSON spec; makes a new file and never changes the original.",
                   {"path": S, "spec": S, "output": S}, ["path", "spec"]),
     "deck_check": (deck_check, "Every kit check on a filled deck: text fit, sample text left over, theme/masters/layouts "
                    "unchanged, overlaps, numbers, OOXML validity. `template` is the file it was filled from; "
                    "`baseline` the unfilled structure deck (defaults to the template).",
-                   {"path": S, "template": S, "baseline": S, "slides": S}, ["path"]),
+                   {"path": S, "template": S, "baseline": S, "slides": S, "requested": S}, ["path"]),
     "deck_search": (deck_search, "Search the house slide library (297 consulting slide parts) by text, category "
                     "(chart, hierarchy_org, kpi_metrics, pyramid_funnel...) and scope (full_slide, partial_slide, shape).",
                     {"text": S, "category": S, "scope": S, "limit": I, "kb": S}, []),
@@ -405,3 +441,9 @@ TOOLS = {
     "excel_verify": (excel_verify, "Check a built DCF or LBO workbook against the kit's independent Python calculation.",
                      {"kind": S, "inputs": S, "path": S}, ["kind", "inputs", "path"]),
 }
+
+from engines.office_kits.route import office_find  # noqa: E402  (route reads TOOLS lazily)
+
+TOOLS["office_find"] = (office_find, "Start here for deck and workbook work: describe the task in a few words and get the route "
+                        "(tools in order), the skill to follow, the checks that must pass and the mistakes to avoid. A lookup "
+                        "table over the recipes, the skills and the tools.", {"query": S, "limit": I}, ["query"])

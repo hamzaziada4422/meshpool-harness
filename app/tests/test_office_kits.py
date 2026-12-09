@@ -76,7 +76,7 @@ def test_soffice_found_from_environment(tmp_path, monkeypatch):
 # ---- wrappers: refusals that need no Office or LibreOffice
 
 def test_every_tool_has_schema_and_function():
-    assert len(KT.TOOLS) == 16
+    assert len(KT.TOOLS) == 18
     for name, (fn, desc, props, req) in KT.TOOLS.items():
         assert callable(fn) and desc.strip() and set(req) <= set(props), name
 
@@ -161,9 +161,9 @@ def test_deck_profile_fill_and_check(tmp_path):
 
 @needs_packages
 def test_deck_search_house_library():
-    text, failed = KT.deck_search(text="revenue growth", limit=3)
+    text, failed = KT.deck_search(category="chart", limit=5)
     assert not failed, text
-    assert text.strip()
+    assert "no index" not in text and '"tier": "house"' in text, text      # rows from the house library, not an empty search
 
 
 @needs_office
@@ -196,3 +196,45 @@ def test_registered_with_the_office_server(monkeypatch, tmp_path):
     assert failed and "outside the project" in text
     text, failed = fn(path="nothing.xlsx")
     assert failed and "is not a file" in text
+
+
+@needs_packages
+def test_deck_structure_keeps_orders_and_repeats(tmp_path):
+    from pptx import Presentation
+    src = KT.HOUSE_TEMPLATE
+    n_src = len(Presentation(str(src)).slides)
+    assert n_src >= 11
+    before = src.read_bytes()
+    text, failed = KT.deck_structure(str(src), "1,2,5,5,11", output=str(tmp_path / "s.pptx"))
+    assert not failed, text
+    assert len(Presentation(str(tmp_path / "s.pptx")).slides) == 5
+    assert src.read_bytes() == before
+    v = subprocess.run([sys.executable, str(KT.PPTX_VALIDATE), str(tmp_path / "s.pptx"), "--original", str(src)],
+                       capture_output=True, text=True)
+    assert "PASSED" in v.stdout, v.stdout + v.stderr
+    text, failed = KT.deck_structure(str(src), "1,999", output=str(tmp_path / "t.pptx"))
+    assert failed and "not found" in text
+
+
+@pytest.mark.parametrize("query,expect", [
+    ("fill the attached client template with this report", "deck-template-fill"),
+    ("make an executive deck, no template, with our brand colour and logo", "deck-house-template"),
+    ("change the WACC and tell me which outputs move", "excel-whatif"),
+    ("make this model look like the company's workbook template", "excel-restyle"),
+    ("build a DCF for this company", "excel-build-dcf"),
+    ("what changed between the two versions of this workbook", "excel-compare"),
+    ("review this model for hardcoded numbers and broken formulas", "excel-audit"),
+])
+def test_office_find_routes_the_task(query, expect):
+    from engines.office_kits import route
+    ids = [h["id"] for h in route.find(query, 3) if h["kind"] == "recipe"]
+    assert expect in ids[:2], (query, ids)
+    text, failed = route.office_find(query)
+    assert not failed and "Checks that must pass" in text
+
+
+def test_office_find_indexes_skills_and_tools():
+    from engines.office_kits import route
+    entries, post = route._index()
+    assert any(k.startswith("skill:") for k in entries) and "tool:deck_fill" in entries
+    assert route.office_find("")[1]

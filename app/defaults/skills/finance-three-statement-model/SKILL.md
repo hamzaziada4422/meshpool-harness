@@ -10,6 +10,10 @@ income statement, the balance sheet and the cash flow statement are linked, ever
 and the balance sheet balances in every year. Changing one driver then moves revenue, margins, working capital,
 capex, funding and value consistently.
 
+## 0. A workbook was supplied
+
+Map it first (excel_map) and follow skill `excel-model-edit`: its conventions win, you edit a copy, and you report which outputs moved. When the company gives a template workbook, read its look (excel_style) and apply it to the model (excel_restyle); the audit (excel_audit) then checks the template's own input and link colours. Conditional formatting only on check flags, sensitivity grids, variance columns and thresholds.
+
 ## 1. Spread the history
 
 - Pull the filed numbers, not a data vendor's restatement of them. For US filers the SEC's XBRL "company facts" API
