@@ -41,6 +41,13 @@ from meshpool_harness import harnesses as HR  # noqa: E402
 from meshpool_harness.agent import core  # noqa: E402
 from test_rescore2_behaviour import FAKE_ACP, _idle, _model, _until, chat, home  # noqa: E402,F401
 
+
+@pytest.fixture(autouse=True)
+def _no_file_claim_check(monkeypatch):
+    """These tests are about another check; the reply names a file that is not on disk (core/deliver.py has its own tests)."""
+    monkeypatch.setenv("MH_FILE_CLAIM_CHECK", "0")
+
+
 PRIYA = ("Take rooms.xlsx, which lists 8 rooms with length and width, and make a new workbook called rooms-summary.xlsx "
          "with the area of every room and a total at the bottom.")
 SARA = ["Budget_2026.xlsx has a wrong Total SUM in the Total column (it seems to leave out a quarter). Please fix it.",

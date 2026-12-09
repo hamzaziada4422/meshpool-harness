@@ -12,6 +12,13 @@ from meshpool_harness.agent import core, grader as GR  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
+def _no_file_claim_check(monkeypatch):
+    """These tests are about another check; the reply names a file that is not on disk (core/deliver.py has its own tests)."""
+    monkeypatch.setenv("MH_FILE_CLAIM_CHECK", "0")
+
+
+
+@pytest.fixture(autouse=True)
 def _full_cowork_lane(monkeypatch):
     """These tests cover the full Cowork lane (classic tools, ask_user, grader); lean Work is the default since work1
     and is tested in test_lean_work.py."""

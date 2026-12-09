@@ -171,7 +171,7 @@ _CONN_RE = re.compile(r"HTTP 0|Can't reach |Couldn't reach|connection problem|ti
 
 _KEEP = {"user", "assistant", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
-         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed"}
+         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files"}
 # A step's files, for "a later step redid it" (Session._mark_retried_steps): names with an extension in its summary.
 _STEP_FILE = re.compile(r"[\w][\w ()+-]*\.(?:xlsx|xlsm|xls|csv|tsv|docx|doc|pptx|ppt|pdf|md|txt|html?|json|png|jpe?g|"
                         r"svg|py|js|ts)\b", re.I)
@@ -1178,6 +1178,7 @@ class Session:
                         break
             return
         if t == "turn_end":
+            self._deliver_files()                    # the files this turn really made, as cards; claims about missing ones
             self._mark_retried_steps()               # failed steps a later step redid: not problems in the count
         if t == "status" and _RETRY_RE.search(str(ev.get("text") or "")):
             ev = dict(ev, retry=True)                # a transient notice: resolved by retry_ok once the call works
@@ -1226,6 +1227,11 @@ class Session:
                 AS.renew(tid, tok)
             threading.Thread(target=beat, daemon=True).start()
         if ev.get("type") == "user" and not ev.get("steer"):
+            try:
+                from meshpool_harness.core import deliver as _DL
+                self._fs_mark = _DL.snapshot(self.workdir)   # what the folder held before this turn: new files are its output
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.Session.emit")
             self._turn_open = True                   # a turn is running until its turn_end arrives
         elif ev.get("type") == "turn_end":
             self._turn_open = False
@@ -1260,6 +1266,30 @@ class Session:
             return bool(getattr(self, "workdir", "")) and PS.is_scratch(self.workdir)
         except Exception:  # noqa: BLE001
             return False
+
+    def _deliver_files(self) -> None:
+        """Before a turn ends: check on disk every file this turn's tools said they made. Those that pass are sent
+        as one "files" event (the page draws a card for each, in Chat and in Work); a file the reply names as made
+        that is nowhere on disk is sent as `missing`, so the page says so under the reply. Never raises."""
+        try:
+            from meshpool_harness.core import deliver as DL
+            with self.lock:
+                evs = list(self.events)
+            start = max((i for i, e in enumerate(evs) if e.get("type") == "user" and not e.get("steer")), default=0)
+            turn = evs[start:]
+            root = Path(self.workdir)
+            seen = DL.paths_in_events(turn, root) + DL.changed_since(self.__dict__.get("_fs_mark"), root)
+            good, bad = DL.verified(seen, root)
+            from meshpool_harness.ui import workbench as _WB
+            good = [g for g in good if not (g["inside"] and _WB.is_build_file(g["path"]))]   # an engine's own build files are not output
+            reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
+            missing = DL.claims_missing(reply, root, good)
+            if good:
+                DL.register([g for g in good if not g["inside"]])
+            if good or bad or missing:
+                self.emit({"type": "files", "files": good[:50], "broken": bad[:10], "missing": missing[:10]})
+        except Exception as _e:  # noqa: BLE001 - a check must never break a turn
+            swallowed(_e, "ui.agent_api.Session._deliver_files")
 
     def _turn_made_file(self) -> bool:
         """True when a step of this turn that writes files (make_*, write, edit, save...) worked."""

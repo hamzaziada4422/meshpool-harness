@@ -406,8 +406,8 @@ def test_the_project_brief_gives_up_waiting_after_a_few_seconds(app, page):
 
 def test_download_says_so_in_a_toast(app, page):
     """No toast followed Download."""
-    page.evaluate("() => pvDownload('/r', 'Budget.xlsx')")
-    assert "Downloaded Budget.xlsx" in page.inner_text(".toast")
+    page.evaluate("""() => { window.fetch = async () => new Response(JSON.stringify({ok: true, name: "Budget.xlsx", path: "/d/Budget.xlsx"}), {headers: {"Content-Type": "application/json"}}); return pvDownload('/r', 'Budget.xlsx'); }""")
+    assert "Saved Budget.xlsx to Downloads" in page.inner_text(".toast")
 
 
 # ------------------------------------------------------------------------------------------------------ item 11

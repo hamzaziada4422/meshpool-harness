@@ -5438,6 +5438,24 @@ class Agent(GuardsMixin):
                         self.emit({"type": "assistant", "text": note, "streamed": False, "has_tools": False})
                     if self.has_steers():           # the user added something while this reply was written
                         continue
+                    if os.environ.get("MH_FILE_CLAIM_CHECK", "1") != "0" and not tools_off and content.strip():  # 0 lets a reply name a file that is not on disk
+                        # A reply may call a file made only if it is on disk (core/deliver.py). Twice the model is sent
+                        # back to make it or correct itself; after that the reply gets a plain note instead.
+                        from meshpool_harness.core import deliver as _DL
+                        gone = _DL.claims_missing(content, self.root, [])
+                        if gone and g.get("file_claim_nudges", 0) < 2:
+                            g["file_claim_nudges"] = g.get("file_claim_nudges", 0) + 1
+                            self.messages.append({"role": "user", "content": (
+                                "[meshpool] Your reply says " + ", ".join(gone[:5]) + (" was" if len(gone) == 1 else " were")
+                                + " made, but no such file exists on disk (checked). Do not say a file exists until you "
+                                "have checked it. Make it now with the right tool and check that it exists and is not "
+                                "empty, or say plainly that it was not made and why.")})
+                            continue
+                        if gone:
+                            note = ("\n\n(I could not confirm that " + ", ".join(gone[:5]) + (" exists" if len(gone) == 1 else " exist")
+                                    + " on your computer, so treat " + ("it" if len(gone) == 1 else "them") + " as not made.)")
+                            final += note
+                            self.emit({"type": "assistant", "text": note, "streamed": False, "has_tools": False})
                     if g.get("cut_pending") and not tools_off and not self._pace_wrapped and g.get("cut_nudges", 0) < 3:
                         g["cut_nudges"] = g.get("cut_nudges", 0) + 1
                         what = g["cut_pending"]

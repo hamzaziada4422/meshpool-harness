@@ -2416,6 +2416,12 @@ function applyEvRaw(ev) {
       $("[data-cont]", n)?.addEventListener("click", () => { if (cfg().busy) return; const inp = $("#input"); inp.value = RESUME_NEXT; inp.dispatchEvent(new Event("input")); sendNow(false); });
       $("[data-resend]", n)?.addEventListener("click", () => { const inp = $("#input"); inp.value = ev.resend; inp.dispatchEvent(new Event("input")); inp.focus(); });
       break; }
+    case "files": {                                      // the server checked these on disk (core/deliver.py): each gets a card
+      for (const f of ev.files || []) { if (f.inside) { if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); } else (cur.xfiles ||= []).push(f); }
+      const bad = [...(ev.broken || []).map(b => `${String(b.path).split(/[\\/]/).pop()} (${b.why})`), ...(ev.missing || []).map(n => `${String(n).split(/[\\/]/).pop()} (it does not exist)`)];
+      if (bad.length) add(esc(`I could not find a usable file for: ${bad.join(", ")}. Treat ${bad.length === 1 ? "it" : "them"} as not made, and ask me to make ${bad.length === 1 ? "it" : "them"} again.`), "note warn");
+      if (cur.xfiles?.length) safe(() => pvExternalCards(add, cur.xfiles.splice(0)));
+      break; }
     case "checkpoint": {
       const t = (ev.turns || [])[0];
       // files the turn saved and then deleted (a preview PDF): no card, no entry in the outputs list (Daniel, 0.0.18)
