@@ -370,10 +370,20 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
     skill = "\n\n".join(x for x in (skill_notes(outline), skill) if x)
     script, pptx = out_dir / "deck_script.py", out_dir / "deck.pptx"
     system = SYSTEM.replace("{kit}", KIT_API)
+    canon, canon_block = {}, ""
+    if os.environ.get("MH_CANON", "1") != "0" and len(facts) >= 20:       # one value per quantity, fixed before the writer starts
+        try:
+            from engines.forge import canon as _CN
+            canon = _CN.build(lambda sy, us, mt: chat(sy, us, mt), facts)
+            canon_block = _CN.block(canon)
+            (out_dir / "canon.json").write_text(json.dumps(canon, indent=1))
+        except Exception as _ce:  # noqa: BLE001
+            log(f"code deck: canonical figures skipped: {_ce}")
     user = (f"BRIEF:\n{brief}\n\n" + (f"THE ANALYSIS (what the deck concludes):\n{analysis}\n\n" if analysis else "")
             + "DOT-DASH OUTLINE (dots are the action titles, dashes the supporting facts; write each page to prove its title):\n"
             + "\n".join(json.dumps({k: v for k, v in x.items() if k in ("title", "dashes", "archetype", "so_what", "exhibit")})
                         for x in outline if x.get("archetype") not in ("agenda", "section_divider"))
+            + ("\n\n" + canon_block if canon_block else "")
             + "\n\nFACTS:\n" + "\n".join(f"- {f['text']}  [source: {f.get('source') or f.get('src') or 'research'}]" for f in facts)
             + (f"\n\nCLIENT LOOK: {theme}" if theme else "") + (f"\n\n{skill}" if skill else ""))
     calls, best, best_issues, best_score, msgs, prev_code = 0, None, None, None, user, ""
@@ -418,6 +428,15 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         except Exception as e:  # noqa: BLE001
             log(f"code deck: could not strip effects: {e}")
         issues = lint_file(pptx, brief) + structured_checks(pptx, brief, lambda sy, us, mt: chat(sy, us, mt)) + numbers_unsupported(pptx, facts)
+        try:
+            from engines.forge import canon as _CN
+            from pptx import Presentation as _P
+            _pages = [" ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame) + " " + " ".join(
+                c.text_frame.text for sh in sl.shapes if getattr(sh, "has_table", False) and sh.has_table for r in sh.table.rows for c in r.cells)
+                for sl in _P(str(pptx)).slides]
+            issues = issues + [(n, "[canon] " + m) for n, m in _CN.findings(canon, _pages) + _CN.currency_findings(_pages)]
+        except Exception:  # noqa: BLE001
+            pass
         from pptx import Presentation as _P
         n_made = len(_P(str(pptx)).slides)
         if want_slides and n_made != want_slides:

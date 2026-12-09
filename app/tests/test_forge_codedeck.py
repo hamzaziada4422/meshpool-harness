@@ -842,3 +842,16 @@ def test_source_lines_must_name_a_publisher_and_a_year():
     K.tb(s4, 0.5, 6.9, 10, 0.4, "Source: USGS Water Science School, accessed 2026", size=10)
     msgs = [(i, m) for i, m in K.lint(prs) if "source line" in m]
     assert any(i == 2 and "working file" in m for i, m in msgs) and any(i == 3 and "no year" in m for i, m in msgs) and not any(i == 4 for i, m in msgs)
+
+
+def test_canon_gives_one_value_and_catches_rejected_ones_and_mixed_currency():
+    from engines.forge import canon as C
+    reply = ('{"currency":"EUR","quantities":[{"key":"ocean","label":"ocean share of water","unit":"%","value":"96.5","from":"F3",'
+             '"rejected":["96.6","97"]}]}')
+    cn = C.build(lambda sy, us, mt: reply, [{"id": "F3", "text": "Oceans hold 96.5%"}, {"id": "F4", "text": "97% is ocean"}])
+    assert "96.5" in C.block(cn) and "DECK CURRENCY: EUR" in C.block(cn)
+    pages = ["cover", "Oceans hold 96.5% of water", "Oceans hold 97% of water", "Both 96.5% and 96.6% appear"]
+    got = C.findings(cn, pages)
+    assert [n for n, _ in got] == [3, 4]
+    assert C.currency_findings(["c", "Revenue EUR 3.5bn", "Price $4.1"]) and not C.currency_findings(["c", "EUR 3.5bn", "$4.1 at an exchange rate of 1.08 on 1 Dec"])
+    assert C.build(lambda *a: 1 / 0, [{"id": "F1", "text": "1"}]) == {}
