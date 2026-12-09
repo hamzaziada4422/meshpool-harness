@@ -100,3 +100,13 @@ def test_a_reopened_chat_streams_one_thinking_block_not_one_per_piece(page):
       cur.q = Array.from({length: 200}, (_, i) => ({i: 9300 + i, type: "thought", delta: true, text: "w" + i + " "}));
       drainQ(cur, true); return {blocks: cur.stage.querySelectorAll('.think').length, words: cur.stage.querySelector('.think div')?.textContent.trim().split(' ').length}; }""")
     assert got == {"blocks": 1, "words": 200}, got
+
+
+def test_model_pill_keeps_a_model_name_when_the_list_has_not_loaded(page):
+    page.wait_for_selector("#mPill")
+    page.wait_for_function("S.booted === true")
+    got = page.evaluate("""() => { const name = document.querySelector('#mPill .lbl').textContent;
+      const saved = S.models; S.models = {models: [], default: ""}; S.draft.model = ""; renderBar();
+      const after = document.querySelector('#mPill .lbl').textContent; S.models = saved; renderBar(); return {name, after}; }""")
+    assert got["name"] and got["name"] != "Recommended", got
+    assert got["after"] == got["name"], got
