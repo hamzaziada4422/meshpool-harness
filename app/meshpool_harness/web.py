@@ -1160,6 +1160,25 @@ def _sharp_retry(status: int, body: bytes, text_len: int | None = None) -> bool:
     return sharp_fetch.mode() == "fallback" and sharp_fetch.available() and sharp_fetch.worth_retry(status, body, text_len)
 
 
+PAGE_LIMIT = int(os.environ.get("MH_PAGE_LIMIT", "80000000"))    # annual reports run to tens of MB; 8 MB cut them in half
+
+
+def _wayback(url: str):
+    """(final url, body) of the Internet Archive's copy of a page the site refuses to serve to scripts, or None.
+    Public, keyless, and the archive is allowed to be read by programs."""
+    try:
+        st, hdr, body, _ = _get("https://archive.org/wayback/available?url=" + urllib.parse.quote(url, safe=""), timeout=15)
+        snap = (json.loads(body or b"{}").get("archived_snapshots") or {}).get("closest") or {}
+        if st != 200 or not snap.get("available") or not str(snap.get("url", "")).startswith("http"):
+            return None
+        raw = snap["url"]
+        raw = re.sub(r"(/web/\d+)/", r"\1id_/", raw, count=1)      # id_: the file as archived, without the archive's banner
+        st2, hdr2, body2, final2 = _get(raw.replace("http://", "https://", 1), timeout=40, limit=PAGE_LIMIT)
+        return (url, hdr2, body2) if st2 == 200 and body2 else None
+    except (WebError, ValueError):
+        return None
+
+
 def _load_page(url: str) -> tuple[int, dict, bytes, str, str]:
     """(status, headers, body, final url, "plain" or "sharp"). MH_SHARP_FETCH chooses whether the bot-check loader
     goes first, steps in when the plain fetch was refused or could not connect, or is not used (the default)."""
@@ -1172,7 +1191,7 @@ def _load_page(url: str) -> tuple[int, dict, bytes, str, str]:
             if str(e).startswith("refused"):
                 raise
     try:
-        got = _get(url, timeout=30, public_only=True, headers=_site_headers(url))
+        got = _get(url, timeout=60, limit=PAGE_LIMIT, public_only=True, headers=_site_headers(url))
     except WebError as e:
         if m != "fallback" or str(e).startswith(("refused", "too many redirects")):
             raise
@@ -1211,10 +1230,19 @@ def fetch(url: str, refresh: bool = False) -> dict:
     ctype = hdr.get("content-type", "").lower()
     if st >= 400:
         shown = _browser_page(url) if st in (401, 403, 429, 503) else None      # the site refuses scripts: a browser
-        if shown is None:
+        if shown is None and st in (401, 403, 429, 503) and os.environ.get("MH_ARCHIVE_FETCH", "1") != "0":
+            old = _wayback(url)                                             # then the archived copy of the same page
+            if old is not None:
+                final, hdr, body, via, st = old[0], old[1], old[2], "archive", 200
+                ctype = hdr.get("content-type", "").lower()
+                shown = ()
+        if shown == ():
+            pass
+        elif shown is None:
             raise WebError(f"HTTP {st} from {url}" + (" (the site blocks automated reading; try another source)" if st in (401, 403, 429) else ""))
-        final, body, st, via = shown[0], shown[1].encode("utf-8"), 200, "browser"
-        ctype = "text/html; charset=utf-8"
+        else:
+            final, body, st, via = shown[0], shown[1].encode("utf-8"), 200, "browser"
+            ctype = "text/html; charset=utf-8"
     path = urllib.parse.urlparse(final).path.lower()
     res = {"url": final, "status": st, "type": ctype.split(";")[0], "title": "", "date": "", "description": "", "links": []}
     if "pdf" in ctype or body[:5] == b"%PDF-" or path.endswith(DOC_EXT) or "officedocument" in ctype or "ms-excel" in ctype:
@@ -1264,8 +1292,10 @@ def fetch(url: str, refresh: bool = False) -> dict:
         res["text"] = f"[image, {len(body)} bytes; download it with bash if you need to look at it]"
     else:
         res["text"] = _decode(body, ctype)
-    if via in ("sharp", "browser"):
+    if via in ("sharp", "browser", "archive"):
         res["via"] = via
+        if via == "archive":
+            res["note"] = "The site refuses automated reading; this is the Internet Archive's copy, which may be older."
     with _LOCK:
         if len(_CACHE) > 200:
             _CACHE.pop(next(iter(_CACHE)))
@@ -1572,3 +1602,116 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
             "Read a source in full with your page-reading tool (fetch_url, or web_fetch where that is the "
             "tool's name).\n\n")
     return head + ("\n\n".join(out) if out else "None of the top pages could be read.") + tail
+
+
+# ---- deep research: rounds of search and reading until every sub-question is answered or shown unavailable ----------
+_NEEDS_NUMBER = re.compile(r"\b(how much|how many|revenues?|sales|profit|margins?|ebitda|growth|size|share|price|cost|rate|"
+                           r"percent|%|billion|million|capex|dividend|debt|employees|volume|capacity|forecast|guidance)\b", re.I)
+
+
+def _sub_queries(sub: str, rnd: int, question: str) -> list[str]:
+    """Searches for one sub-question, each round different from the last: its key words, then its names with the
+    annual report or results PDF, then the local exchange or regulator, then the question's own names."""
+    kw, names = _keywords(sub), _names_query(sub) or _keywords(sub)
+    if rnd == 0:
+        return [kw] + _worldwide_queries(sub, [kw])[:1]
+    if rnd == 1:
+        return [f"{names} annual report filetype:pdf", f"{names} results presentation filetype:pdf", f"{names} official statistics report"]
+    qs = [f"{_names_query(question) or kw} {' '.join(_terms(sub)[:4])}"]
+    qs += [q for q in _worldwide_queries(sub or question, []) if "site:" in q]
+    return qs + [f'"{" ".join(_terms(sub)[:3])}" report pdf']
+
+
+def _answered(sub: str, text: str, terms: list[str]) -> str:
+    """The best passage of a page that answers a sub-question, or '' (most of its words together; a number when the
+    question asks for one). A deterministic check: it finds a passage that is on the point, the reader still judges it."""
+    if not text or not terms:
+        return ""
+    need = max(2, int(len(set(terms)) * 0.6 + 0.5)) if len(set(terms)) > 2 else len(set(terms))
+    want_num = bool(_NEEDS_NUMBER.search(sub))
+    best, score = "", 0
+    for p in re.split(r"\n\s*\n|\n(?=#)", text):
+        if len(p.strip()) < 40:
+            continue
+        have = len(set(terms) & set(_terms(p)))
+        if have >= need and (not want_num or re.search(r"\d", p)) and have > score:
+            best, score = p.strip(), have
+    return best[:900]
+
+
+def deep_research(question: str, subquestions: list | None = None, max_rounds: int = 3, max_sources: int = 8,
+                  recency: str = "", budget_s: float | None = None) -> str:
+    """Research that does not stop halfway. Each sub-question is searched, its best sources are read (web pages, PDFs
+    with the scanned pages read by OCR, archived copies of pages that refuse scripts), and it is checked for a passage
+    that answers it. Sub-questions still open go through another round with different searches; the run ends when every
+    one is answered, after max_rounds, or at the time budget (MH_DEEP_S, default 240 s). Each sub-question is reported
+    as answered (with its passages and links) or unavailable (with what was tried and which pages blocked us)."""
+    question = (question or "").strip()
+    subs = [str(x).strip() for x in (subquestions or []) if str(x).strip()][:8] or [question]
+    deadline = time.time() + float(budget_s or os.environ.get("MH_DEEP_S", "240"))
+    state = {i: {"q": q, "found": [], "tried": [], "blocked": [], "seen": set()} for i, q in enumerate(subs)}
+    max_rounds = max(1, min(int(max_rounds or 3), 5))
+    notes: list[str] = []
+    for rnd in range(max_rounds):
+        open_ = [i for i, st in state.items() if len(st["found"]) < 2]            # two answering sources close one
+        if not open_ or time.time() > deadline:
+            break
+        for i in open_:
+            if time.time() > deadline:
+                notes.append("Stopped at the time limit; the open sub-questions are listed as not finished.")
+                break
+            st = state[i]
+            rows: list[dict] = []
+            for q in _sub_queries(st["q"], rnd, question):
+                st["tried"].append(q)
+                try:
+                    rows += search(q, 8, recency)
+                except WebError as e:
+                    st.setdefault("errors", []).append(str(e)[:120])
+            urls, hosts = [], set()
+            for r in rows:
+                u = r["url"]
+                host = urllib.parse.urlparse(u).netloc.lower()
+                if u in st["seen"] or any(h in host for h in SKIP_HOSTS) or "wikipedia.org" in host:
+                    continue
+                st["seen"].add(u)
+                urls.append(u)
+            ex = ThreadPoolExecutor(5)
+            futs = {ex.submit(fetch, u): u for u in urls[:7]}
+            terms = _terms(st["q"])
+            try:
+                for f in as_completed(futs, timeout=max(5.0, min(60.0, deadline - time.time()))):
+                    try:
+                        page = f.result()
+                    except WebError as e:
+                        if "blocks automated" in str(e) or "HTTP 4" in str(e):
+                            st["blocked"].append(futs[f])
+                        continue
+                    except Exception as _e:                      # noqa: BLE001 - a dead source is skipped
+                        swallowed(_e, "web.deep")
+                        continue
+                    hit = _answered(st["q"], page.get("text") or "", terms)
+                    if hit and len(st["found"]) < max_sources:
+                        st["found"].append({"url": page["url"], "title": page.get("title") or futs[f], "passage": hit,
+                                            "date": (page.get("date") or "")[:10], "via": page.get("via", "")})
+            except (TimeoutError, _FutTimeout):
+                pass
+            finally:
+                ex.shutdown(wait=False, cancel_futures=True)
+    out = [f"Deep research on: {question}", f"{sum(1 for s_ in state.values() if s_['found'])} of {len(subs)} sub-questions have an answering source. "
+           "Cite by number and link; where two sources give different figures, say so."]
+    n = 0
+    for st in state.values():
+        out.append(f"\n## {st['q']}")
+        if not st["found"]:
+            out.append(f"Not found after {len(st['tried'])} searches. Tried: " + "; ".join(st["tried"][:6]))
+            if st["blocked"]:
+                out.append("Pages that refused automated reading (open them with the browser tools or ask the user for the file): "
+                           + ", ".join(st["blocked"][:4]))
+            continue
+        out.append("Answered by " + ("one source only, so not yet corroborated." if len(st["found"]) == 1 else f"{len(st['found'])} sources."))
+        for f in st["found"]:
+            n += 1
+            out.append(f"[{n}] {f['title']}\n{f['url']}" + (f"\npublished {f['date']}" if f["date"] else "")
+                       + (f"\n(archived copy, may be older)" if f["via"] == "archive" else "") + f"\n{f['passage']}")
+    return "\n".join(out + notes)

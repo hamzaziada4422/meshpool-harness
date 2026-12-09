@@ -200,3 +200,76 @@ def test_other_questions_get_no_extra_searches():
 def test_a_filetype_operator_does_not_make_results_look_unrelated():
     got = [{"title": "Edita annual report 2025", "url": "https://edita.com/ar.pdf", "snippet": "Edita Food Industries"}]
     assert W._relevant(got, "Edita annual report filetype:pdf") == got
+
+
+# ---- deep research and the blocked-site ladder ----------------------------------------------------------------------
+def _page(url, text):
+    return {"url": url, "title": url.split("/")[-1], "text": text, "date": "2026-03-01", "status": 200}
+
+
+def test_deep_research_runs_another_round_for_an_open_sub_question(monkeypatch):
+    searched = []
+    pages = {
+        "https://edita.com/ar2025.pdf": "Edita Food Industries revenue reached EGP 21.4 billion in 2025, up 24 percent year on year, "
+                                        "with gross margin of 31 percent as wheat costs eased across the year.",
+        "https://egx.com.eg/edita-disclosure": "Edita Food Industries board proposed a dividend of EGP 0.5 per share for the year 2025, "
+                                               "to be paid to all shareholders registered after the general assembly.",
+        "https://example.com/blog": "A post about baking cakes at home with no company figures in it at all, just recipes and tips.",
+    }
+
+    def search(q, n=8, recency="", region="", site=""):
+        searched.append(q)
+        if "dividend" in q and "filetype:pdf" not in q and "site:" not in q:
+            return [{"title": "blog", "url": "https://example.com/blog", "snippet": ""}]       # round 1 finds nothing useful
+        if "dividend" in q:
+            return [{"title": "d", "url": "https://egx.com.eg/edita-disclosure", "snippet": ""}]
+        return [{"title": "ar", "url": "https://edita.com/ar2025.pdf", "snippet": ""}]
+    monkeypatch.setattr(W, "search", search)
+    monkeypatch.setattr(W, "fetch", lambda u, refresh=False: _page(u, pages[u]))
+    out = W.deep_research("Edita Food Industries 2025", ["Edita revenue 2025 EGP billion", "Edita dividend per share 2025"], budget_s=30)
+    assert "EGP 21.4 billion" in out and "EGP 0.5 per share" in out
+    assert "2 of 2 sub-questions have an answering source" in out
+    assert any("filetype:pdf" in q for q in searched)          # the second round asked for the report itself
+
+
+def test_deep_research_names_what_is_unavailable_and_what_blocked_it(monkeypatch):
+    monkeypatch.setattr(W, "search", lambda q, n=8, recency="", region="", site="": [{"title": "x", "url": "https://locked.example.com/r.pdf", "snippet": ""}])
+
+    def fetch(u, refresh=False):
+        raise W.WebError(f"HTTP 403 from {u} (the site blocks automated reading; try another source)")
+    monkeypatch.setattr(W, "fetch", fetch)
+    out = W.deep_research("Zorbex Corp backlog 2025", budget_s=30)
+    assert "Not found after" in out and "locked.example.com/r.pdf" in out and "refused automated reading" in out
+
+
+def test_deep_research_never_cites_wikipedia(monkeypatch):
+    monkeypatch.setattr(W, "search", lambda q, n=8, recency="", region="", site="": [
+        {"title": "w", "url": "https://en.wikipedia.org/wiki/Edita", "snippet": ""}])
+    monkeypatch.setattr(W, "fetch", lambda u, refresh=False: _page(u, "Edita Food Industries revenue 2025 was 21.4 billion pounds and grew 24 percent."))
+    assert "Not found" in W.deep_research("Edita revenue 2025", budget_s=20)
+
+
+def test_a_blocked_page_is_read_from_the_archive(monkeypatch):
+    html = ("<html><body><article>" + "<p>Edita revenue reached EGP 21.4 billion in 2025 with growth in every segment of the business.</p>" * 6
+            + "</article></body></html>").encode()
+    monkeypatch.setattr(W, "_load_page", lambda url: (403, {"content-type": "text/html"}, b"denied", url, "plain"))
+    monkeypatch.setattr(W, "_browser_page", lambda url: None)
+    monkeypatch.setattr(W, "_wayback", lambda url: (url, {"content-type": "text/html"}, html))
+    monkeypatch.setattr(W, "_CACHE", {})
+    monkeypatch.setattr(W, "check_domain", lambda u: None)
+    r = W.fetch("https://locked.example.com/results")
+    assert "EGP 21.4 billion" in r["text"] and r["via"] == "archive" and "Archive" in r["note"]
+
+
+def test_a_page_nobody_can_read_still_fails_with_the_blocked_message(monkeypatch):
+    monkeypatch.setattr(W, "_load_page", lambda url: (403, {"content-type": "text/html"}, b"denied", url, "plain"))
+    monkeypatch.setattr(W, "_browser_page", lambda url: None)
+    monkeypatch.setattr(W, "_wayback", lambda url: None)
+    monkeypatch.setattr(W, "_CACHE", {})
+    monkeypatch.setattr(W, "check_domain", lambda u: None)
+    with pytest.raises(W.WebError, match="blocks automated reading"):
+        W.fetch("https://locked.example.com/other")
+
+
+def test_pdfs_are_not_cut_at_eight_megabytes():
+    assert W.PAGE_LIMIT >= 40_000_000
