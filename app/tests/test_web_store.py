@@ -590,3 +590,26 @@ def test_a_non_company_question_never_asks_a_vendor(monkeypatch):
     monkeypatch.setattr(W, "search", lambda *a, **k: [])
     W.deep_research("What is the best pasta shape for carbonara", budget_s=10)
     assert not seen
+
+
+def test_parallel_and_mojeek_are_off_by_default_and_exa_stays_on(monkeypatch):
+    for k in ("MH_PARALLEL", "MH_MOJEEK"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("MH_SEARCH_CACHE_S", "0")
+    called = []
+
+    def eng(name):
+        def f(q, n=8, recency="", region=""):
+            called.append(name)
+            return [{"title": q, "url": f"https://{name.lower()}.example.com/{q.replace(' ', '-')}", "snippet": q}] * 2
+        return f
+    for name, attr in W.ENGINES.items():
+        monkeypatch.setattr(W, attr, eng(name))
+    W.search("zzz default engines question", 20)
+    assert "Parallel" not in called and "Mojeek" not in called and "Exa" in called
+    monkeypatch.setenv("MH_PARALLEL", "1")
+    monkeypatch.setenv("MH_MOJEEK", "1")
+    W._SEARCH_CACHE.clear()
+    called.clear()
+    W.search("zzz flagged engines question", 20)
+    assert "Parallel" in called

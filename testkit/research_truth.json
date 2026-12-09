@@ -2,19 +2,117 @@
  "_about": "Ground-truth questions for research_bench.py --truth. Values are base units (USD, local currency, percent as written). Every entry was written from the compiling model's memory of well-known figures, NOT checked against the primary source: 'verified' is empty until a person opens the source_hint and ticks it. A mismatch is either an app miss or a wrong expectation, so check the source before blaming the app.",
  "tolerance": "relative 0.6% (3 significant digits), percentages within 0.15 points",
  "items": [
-  {"id": "adsk_fy24_rev", "q": "Autodesk total net revenue for fiscal 2024 (year ended January 31, 2024)", "expect": 5497000000, "kind": "money", "source_hint": "Autodesk FY24 Form 10-K / Q4 FY24 press release", "verified": ""},
-  {"id": "aapl_fy23_rev", "q": "Apple total net sales fiscal year 2023 (ended September 30, 2023)", "expect": 383285000000, "kind": "money", "source_hint": "Apple FY23 Form 10-K", "verified": ""},
-  {"id": "msft_fy23_rev", "q": "Microsoft total revenue fiscal year 2023 (ended June 30, 2023)", "expect": 211915000000, "kind": "money", "source_hint": "Microsoft FY23 Form 10-K", "verified": ""},
-  {"id": "aramco_2023_ni", "q": "Saudi Aramco net income 2023 in US dollars", "expect": 121300000000, "kind": "money", "source_hint": "Aramco 2023 annual report / full-year results (aramco.com)", "verified": ""},
-  {"id": "aramco_2022_ni", "q": "Saudi Aramco net income 2022 in US dollars", "expect": 161100000000, "kind": "money", "source_hint": "Aramco 2022 annual report", "verified": ""},
-  {"id": "toyota_fy24_oi", "q": "Toyota Motor operating income fiscal year ended March 2024", "expect": 5352900000000, "kind": "money", "source_hint": "Toyota FY2024 financial summary (global.toyota)", "verified": ""},
-  {"id": "samsung_2023_rev", "q": "Samsung Electronics consolidated revenue 2023 in Korean won", "expect": 258940000000000, "kind": "money", "source_hint": "Samsung 2023 Q4 earnings release", "verified": ""},
-  {"id": "nestle_2023_sales", "q": "Nestle group sales 2023 in Swiss francs", "expect": 93000000000, "kind": "money", "source_hint": "Nestle full-year results 2023", "verified": ""},
-  {"id": "siemens_fy23_rev", "q": "Siemens AG revenue fiscal 2023 in euros", "expect": 77800000000, "kind": "money", "source_hint": "Siemens annual report FY2023", "verified": ""},
-  {"id": "unilever_2023_turnover", "q": "Unilever turnover 2023 in euros", "expect": 59600000000, "kind": "money", "source_hint": "Unilever full-year 2023 results", "verified": ""},
-  {"id": "tata_fy24_rev", "q": "Tata Motors consolidated total revenue fiscal 2024 in rupees crore", "expect": 4379280000000, "kind": "money", "source_hint": "Tata Motors FY24 results (tatamotors.com); 4,37,928 crore", "verified": ""},
-  {"id": "wb_egypt_gdp_2023", "q": "Egypt real GDP growth rate in 2023 World Bank", "expect": 3.8, "kind": "percent", "source_hint": "data.worldbank.org NY.GDP.MKTP.KD.ZG, Egypt, Arab Rep., 2023", "verified": ""},
-  {"id": "wb_nigeria_cpi_2022", "q": "Nigeria inflation consumer prices annual percent in 2022 World Bank", "expect": 18.8, "kind": "percent", "source_hint": "data.worldbank.org FP.CPI.TOTL.ZG, Nigeria, 2022", "verified": ""},
-  {"id": "wb_turkey_ca_2022", "q": "Turkey current account balance percent of GDP 2022 World Bank", "expect": -5.4, "kind": "percent", "source_hint": "data.worldbank.org BN.CAB.XOKA.GD.ZS, Turkiye, 2022", "verified": ""}
+  {
+   "id": "adsk_fy24_rev",
+   "q": "Autodesk total net revenue for fiscal 2024 (year ended January 31, 2024)",
+   "expect": 5497000000,
+   "kind": "money",
+   "source_hint": "Autodesk FY24 Form 10-K / Q4 FY24 press release",
+   "verified": ""
+  },
+  {
+   "id": "aapl_fy23_rev",
+   "q": "Apple total net sales fiscal year 2023 (ended September 30, 2023)",
+   "expect": 383285000000,
+   "kind": "money",
+   "source_hint": "Apple FY23 Form 10-K",
+   "verified": ""
+  },
+  {
+   "id": "msft_fy23_rev",
+   "q": "Microsoft total revenue fiscal year 2023 (ended June 30, 2023)",
+   "expect": 211915000000,
+   "kind": "money",
+   "source_hint": "Microsoft FY23 Form 10-K",
+   "verified": ""
+  },
+  {
+   "id": "aramco_2023_ni",
+   "q": "Saudi Aramco net income 2023 in US dollars",
+   "expect": 121300000000,
+   "kind": "money",
+   "source_hint": "Aramco 2023 annual report / full-year results (aramco.com)",
+   "verified": ""
+  },
+  {
+   "id": "aramco_2022_ni",
+   "q": "Saudi Aramco net income 2022 in US dollars",
+   "expect": 161100000000,
+   "kind": "money",
+   "source_hint": "Aramco 2022 annual report",
+   "verified": ""
+  },
+  {
+   "id": "toyota_fy24_oi",
+   "q": "Toyota Motor operating income fiscal year ended March 2024",
+   "expect": 5352900000000,
+   "kind": "money",
+   "source_hint": "Toyota FY2024 financial summary (global.toyota)",
+   "verified": ""
+  },
+  {
+   "id": "samsung_2023_rev",
+   "q": "Samsung Electronics consolidated revenue 2023 in Korean won",
+   "expect": 258940000000000,
+   "kind": "money",
+   "source_hint": "Samsung 2023 Q4 earnings release",
+   "verified": ""
+  },
+  {
+   "id": "nestle_2023_sales",
+   "q": "Nestle group sales 2023 in Swiss francs",
+   "expect": 93000000000,
+   "kind": "money",
+   "source_hint": "Nestle full-year results 2023",
+   "verified": ""
+  },
+  {
+   "id": "siemens_fy23_rev",
+   "q": "Siemens AG revenue fiscal 2023 in euros",
+   "expect": 77800000000,
+   "kind": "money",
+   "source_hint": "Siemens annual report FY2023",
+   "verified": ""
+  },
+  {
+   "id": "unilever_2023_turnover",
+   "q": "Unilever turnover 2023 in euros",
+   "expect": 59600000000,
+   "kind": "money",
+   "source_hint": "Unilever full-year 2023 results",
+   "verified": ""
+  },
+  {
+   "id": "tata_fy24_rev",
+   "q": "Tata Motors consolidated total revenue fiscal 2024 in rupees crore",
+   "expect": 4379280000000,
+   "kind": "money",
+   "source_hint": "Tata Motors FY24 results (tatamotors.com); 4,37,928 crore",
+   "verified": ""
+  },
+  {
+   "id": "wb_egypt_gdp_2023",
+   "q": "Egypt real GDP growth rate in 2023 World Bank",
+   "expect": 3.8,
+   "kind": "percent",
+   "source_hint": "data.worldbank.org NY.GDP.MKTP.KD.ZG, Egypt, Arab Rep., 2023",
+   "verified": ""
+  },
+  {
+   "id": "wb_nigeria_cpi_2022",
+   "q": "Nigeria inflation consumer prices annual percent in 2022 World Bank",
+   "expect": 18.8,
+   "kind": "percent",
+   "source_hint": "data.worldbank.org FP.CPI.TOTL.ZG, Nigeria, 2022",
+   "verified": ""
+  },
+  {
+   "id": "wb_turkey_ca_2022",
+   "q": "Turkey current account balance percent of GDP 2022 World Bank",
+   "expect": -5.0,
+   "kind": "percent",
+   "source_hint": "data.worldbank.org BN.CAB.XOKA.GD.ZS, Turkiye, 2022 (World Bank now prints -5.039 for 2022; the earlier -5.4 was from memory and predates a revision)",
+   "verified": ""
+  }
  ]
 }

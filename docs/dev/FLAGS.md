@@ -238,6 +238,8 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_HARNESS_SCORECARD` |  | `hrouter/harness_select.py` | Path of an extra harness scorecard JSON, merged after the shipped file and the data folder's. |
 | `MH_HISTORY` | `1` | `agent/tui_more.py` | 0: the terminal does not save or recall earlier prompts. |
 | `MH_HOSTED_SEARCH` | `1` | `web.py` | Hosted search that needs no account: three services that publish a keyless tier for programs on a user's own machine (You.com about 100 searches a day per... |
+| `MH_PARALLEL` | `0` | `web.py` | Parallel's hosted search MCP is off by default (0 answers in 59 calls on a customer's machine, Dec 2026); `1` puts it back as the first tier. Exa stays on. |
+| `MH_MOJEEK` | `0` | `web.py` | Mojeek HTML search is off by default (403 from most networks); `1` puts it back in the third tier. |
 | `MH_HROUTER` | `1` | `api.py` | the specialised harness, as the app picks it (0: the base agent) |
 | `MH_HTTP_RESULT_URL` |  | `connectors/generic.py` | Where the http connector POSTs a task's result. Default: the task URL plus /result. |
 | `MH_HTTP_TOKEN` |  | `connectors/generic.py` | Optional Bearer token the http connector sends with its requests. |

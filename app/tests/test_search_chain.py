@@ -27,6 +27,8 @@ def _wikipedia_allowed(monkeypatch):
     """Wikipedia is not a source by default (MH_WIKIPEDIA=1 allows it); this file tests the allowed path, and
     test_web_store.py tests the default."""
     monkeypatch.setenv("MH_WIKIPEDIA", "1")
+    monkeypatch.setenv("MH_PARALLEL", "1")           # the chain tests cover every engine; the default is tested in test_web_store.py
+    monkeypatch.setenv("MH_MOJEEK", "1")
 
 
 @pytest.fixture
