@@ -606,7 +606,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         if re.search(r"icons allowed", skill) and not usage.get("icons"):
             issues.append((0, "no icon was used although the skill allows icons on some pages: place K.icon(...) on every item of those pages"))
         score = None
-        if review is not None:                  # the senior-partner and MD panel on the rendered pages (critics.deck_panel)
+        if review is not None and (not issues or k == rounds):   # the panel (4 calls, the dearest step) judges a deck whose lint is clean or the final round: repairs first, so a spend cap can never stop a deck with open findings (water21)
             try:
                 score, found = review(pptx)
                 issues = issues + [(n, t) for n, t in found]

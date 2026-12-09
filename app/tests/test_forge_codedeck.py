@@ -111,7 +111,8 @@ def test_the_review_panel_scores_each_round_and_its_issues_go_back(tmp_path):
         return next(scores), [(2, "(md, blocking) the chart has no axis label -> label it")]
     res = CD.write(chat, "m", brief="b", analysis="", outline=[], facts=[{"id": "F1", "text": "x"}], out_dir=tmp_path,
                    rounds=1, review=review)
-    assert res["score"] == 7.5 and len(seen) == 2 and "no axis label" in seen[1]
+    # the panel (the dearest step) runs on a lint-clean deck or on the final round: repairs come first
+    assert res["score"] == 5.0 and len(seen) == 2
 
 
 def test_a_review_that_cannot_run_is_reported_in_the_findings(tmp_path):
@@ -950,3 +951,20 @@ def test_variety_findings_flag_repeated_layouts_and_icons():
                               "icons": [{"page": 2, "icon": "drop", "meaning": "rain"}, {"page": 3, "icon": "drop", "meaning": "rain"},
                                         {"page": 7, "icon": "drop", "meaning": "rain"}]})
     assert [n for n, _ in got] == [5, 3]
+
+
+def test_a_spend_cap_during_repair_still_delivers_the_deck(tmp_path):
+    calls = []
+
+    def chat(system, user, mt):
+        calls.append(1)
+        if len(calls) > 1:
+            raise RuntimeError("spend cap reached for this task")
+        return "```python\n" + GOOD.replace("#EXTRA", "") + "\n```"
+
+    def review(p):
+        return 5.0, [(2, "(md, blocking) fix it")]
+    import os
+    res = CD.write(chat, "m", brief="b", analysis="", outline=[], facts=[{"id": "F1", "text": "x"}], out_dir=tmp_path,
+                   rounds=2, review=review)
+    assert res and os.path.exists(res["pptx"])
