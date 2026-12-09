@@ -23,7 +23,7 @@ def _tracked() -> list[Path]:
 def test_no_large_pptx_in_repo():
     big = [str(p.relative_to(ROOT)) for p in _tracked()
            if p.suffix.lower() in (".pptx", ".potx", ".ppt") and p.exists() and p.stat().st_size > 1_000_000
-           and BUILTIN not in p.parents]
+           and BUILTIN not in p.parents and p.name != "house_neutral.pptx"]     # the office kits' neutral house template: generated, no client material
     assert not big, f"PowerPoint files over 1 MB are not allowed in the repo (knowledge base content?): {big}"
 
 

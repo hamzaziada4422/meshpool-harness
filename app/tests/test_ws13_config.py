@@ -108,12 +108,15 @@ def _declared():
 
 def test_C_23_requirements_cover_imports():
     local = {p.stem for p in (APP / "meshpool_harness").iterdir()} | {p.stem for p in (APP / "engines").iterdir()}
+    local |= {"helpers", "kitenv", "validators"}      # scripts of the office kits, imported from their own tools folders
     local |= {"meshpool_harness", "engines", "tests", "meshpool_recover", "sitecustomize",
               "kit"}                                       # engines/forge/kit.py, put on sys.path by codedeck.lint_file
     declared, missing, eager = _declared(), set(), set()
     for d in ("meshpool_harness", "engines"):
         for p in (APP / d).rglob("*.py"):
             if p.name == "build_bundles.py":                  # a build-time tool, not shipped code
+                continue
+            if "third_party" in p.parts:                      # vendored skill scripts of the office kits, run as subprocesses with the bundled Python (defusedxml is in requirements-cli)
                 continue
             if p.name == "lo_worker.py":                      # runs in LibreOffice's own Python (uno), not meshpool's
                 continue

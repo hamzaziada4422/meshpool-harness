@@ -217,7 +217,7 @@ def test_office_tool_descriptions_stay_short():
     for name, (_f, desc, _p, _r) in t.items():
         assert len(desc) <= 400, name
     size = sum(len(json.dumps({"name": n, "description": d, "parameters": p})) for n, (_f, d, p, _r) in t.items())
-    assert size <= 14000          # was 10.9k chars for 16 tools; the 16 office-kit tools (engines/office_kits) add about 4.7k
+    assert size <= 15500          # was 10.9k chars for 16 tools; the 18 office-kit tools (engines/office_kits) add about 5.5k
 
 
 def test_edit_office_file_lists_its_operations_when_none_given(home, tmp_path):
