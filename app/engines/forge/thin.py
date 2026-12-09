@@ -25,7 +25,9 @@ def template_ok(template) -> bool:
 
 
 def on(client, insert=False, start=False, fixed_pages=None, revise=None, template=None, house_rules=None, strict=False) -> bool:
-    if os.environ.get("MH_DECK_THIN", "1") == "0" or insert or start or fixed_pages or revise or house_rules or strict:
+    if os.environ.get("MH_DECK_THIN", "1") == "0" or insert or start or fixed_pages or revise:
+        return False                                      # a template (strict master, house rules) stays on this path when the kit can build on it
+    if (house_rules or strict) and not template:
         return False
     if template and not template_ok(template):          # a master the kit cannot build on: the full pipeline keeps it
         return False
@@ -86,6 +88,10 @@ def run(client, model: str, brief: str, facts: list, out: Path, task_id: str, as
     if not cd:
         return None
     blocking = [(n, t) for n, t in cd.get("issues") or [] if BLOCKING.search(str(t))]
+    if template:
+        left = template_leftovers(template, cd["pptx"])
+        if left:
+            blocking.append((0, f"the template's own text came across: {left[0][:60]}"))
     if blocking:                                         # a mostly empty or wrongly totalled deck is never delivered as finished:
         import sys                                       # the full pipeline takes over (under its 3-minute cap)
         print(f"thin deck path: {len(blocking)} blocking findings left after the repair rounds, e.g. slide {blocking[0][0]}: {str(blocking[0][1])[:120]}", file=sys.stderr)
@@ -162,3 +168,21 @@ def client_master(template, theme=None):
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
+
+
+def template_leftovers(template, pptx) -> list[str]:
+    """Text lines of the template's own slides (12+ characters) found in the output: its content must not come across."""
+    try:
+        from pptx import Presentation
+        def lines(path):
+            out = set()
+            for sl in Presentation(str(path)).slides:
+                for sh in sl.shapes:
+                    if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
+                        for ln in sh.text_frame.text.splitlines():
+                            if len(ln.strip()) >= 12:
+                                out.add(ln.strip().lower())
+            return out
+        return sorted(lines(template) & lines(pptx))[:5]
+    except Exception:  # noqa: BLE001
+        return []

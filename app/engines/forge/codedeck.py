@@ -109,6 +109,29 @@ def _f_dict(canon: dict) -> dict:
     return out
 
 
+def _master_note() -> str:
+    """When the deck builds on the client's own master (KIT_TEMPLATE): its layouts, so the writer keeps content inside the body area."""
+    t = os.environ.get("KIT_TEMPLATE")
+    if not t:
+        return ""
+    try:
+        sys.path.insert(0, str(KIT.parent))
+        import kit as K
+        from pptx import Presentation
+        cat = K.layout_catalogue(Presentation(t))
+        return ("\n\nCLIENT MASTER: this deck is built on the client's own slide master (its fonts, colours, logo, footer and page furniture come "
+                "from it). K.cover and K.frame add slides from its layouts and fill the title placeholder for you: do NOT draw your own title or "
+                "page number, and keep your content inside the free body area below the title. Layouts (name, placeholder idx/type, box in inches): "
+                + json.dumps(cat)[:3500])
+    except Exception:  # noqa: BLE001
+        return ""
+    finally:
+        try:
+            sys.path.remove(str(KIT.parent))
+        except ValueError:
+            pass
+
+
 def _page_entries(outline: list[dict]) -> list[dict]:
     return [x for x in outline if x.get("archetype") not in ("agenda", "section_divider")]
 
@@ -542,7 +565,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
                         for x in outline if x.get("archetype") not in ("agenda", "section_divider"))
             + ("\n\n" + canon_block if canon_block else "")
             + "\n\nFACTS:\n" + "\n".join(f"- {f['text']}  [source: {f.get('source') or f.get('src') or 'research'}]" for f in facts)
-            + (f"\n\nCLIENT LOOK: {theme}" if theme else "") + (f"\n\n{skill}" if skill else ""))
+            + (f"\n\nCLIENT LOOK: {theme}" if theme else "") + _master_note() + (f"\n\n{skill}" if skill else ""))
     par = os.environ.get("MH_DECK_PARALLEL", "1") != "0" and len(_page_entries(outline)) >= 3
     fix_pages: dict = {}
     calls, best, best_issues, best_score, msgs, prev_code = 0, None, None, None, user, ""
