@@ -1,0 +1,27 @@
+{
+ "harness_version": "0.0.29",
+ "files": [
+  "AUC MBA Lecture#4 MVP Specs, Product Roadmap and Branding - Refreshed.pptx",
+  "Report 1.docx"
+ ],
+ "ok": true,
+ "answer": "Built deck.pptx: 7 slides, checked after rendering. Checks that did not fully pass: the slide count matches the brief; no number the sources do not support (4 items; the details are in qa.json next to the deck). Storyboard: 2 review rounds before any slide was written, not signed off; research answered 3 of 18 reviewer questions with 7 sourced facts. Review panel after 3 rounds: Senior partner 5.6/10: revise, top issue: The deck opens with a partial answer that undercuts the governing thought: the title says 'cut the two smallest socials and move the three capped formats to big (slide 1); MD 4.8/10: revise, top issue: Two values for the retained-portfolio average draw: 72 on slides 1 and 5, 95 on the agenda. Both cannot be right, and the agenda's 95 is the number the committe (slide 1 (\"Average draw, retained eight events  72\", \"lifts the average draw from 61 to 72\") vs 2 (\"Cutting the 15 and 20-attendee socials lifts the average draw from 61 to 95\")). Not signed off: 20 open issues (14 blocking), among them slide 1: The deck opens with a partial answer that undercuts the governing thought: the title says 'cut the two smallest socials and move the three capped formats to bigger rooms' but the numbers on the page show the average moving 61 to 72, while the analysis and slide 2 claim a move to 95. Two different answers in one deck. The question asks which to fund, which to cut, and the shift \u2014 this deck gives two contradictory shifts; slide 1: Machine check confirmed: the page is a grid of four tiles with no synthesis line that ties them to a decision. A reader gets 61, 72, 3, 85 with no sentence explaining why these four numbers are the ones that matter; slide 2: Title is truncated mid-sentence: 'Concentrate next year's MADS calendar on the three capacity-capped formats (industry talks, the maths-and-music seminar, the research competition) at' \u2014 the sentence never ends. And item 03 promises 'Cutting the 15 and 20-attendee socials lifts the average draw from 61 to 95', which contradicts slide 5's 61 to 72; slide 3: The takeaway panel states the title again in different words ('Career and research formats fill the room; the social tail does not') rather than saying what the pattern means for a decision. The '0.4x' callout is unexplained \u2014 no label says what is being compared to what. The rest are in qa.json. Not ready to send: 6 slides not ready: slide 1 (a client reading it cold would not follow the slide); slide 3 (a client reading it cold would not follow the slide); slide 4 (a client reading it cold would not follow the slide); slide 5 (the page states a target the sources do not set); slide 6 (the page states a target the sources do not set); slide 7 (the page states a target the sources do not set).",
+ "artifacts": [
+  "~/mh-deckbench-ab/runs/2026-12-09-b8-v0029-eac0560e/out/work/deck.pptx"
+ ],
+ "mode": null,
+ "reason": null,
+ "keys": [
+  "answer",
+  "artifacts",
+  "evidence",
+  "ok",
+  "quality",
+  "reason",
+  "turns"
+ ],
+ "seconds": 526,
+ "spend_usd": 0.1377,
+ "calls": 76,
+ "cost_reported_usd": 0.1377
+}
