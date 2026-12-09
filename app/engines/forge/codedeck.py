@@ -382,7 +382,10 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
     t0 = time.monotonic()
     last = 0.0
     for k in range(rounds + 1):
-        if best is not None and budget and (time.monotonic() - t0) + last > budget:
+        # a deck with open findings is not finished: the clock stretches (to 2.2x) while more than 5 remain, so a repair round
+        # that would fix them is not cut off (water17 stopped with 43 open findings after 157 s of repair)
+        cap_ = budget * (2.2 if best is not None and len(best_issues or []) > 5 else 1.0)
+        if best is not None and budget and (time.monotonic() - t0) + last > cap_:
             log(f"code deck: stopping repair after round {k - 1}: the {budget:.0f} s time budget would be exceeded")
             break
         t_round = time.monotonic()

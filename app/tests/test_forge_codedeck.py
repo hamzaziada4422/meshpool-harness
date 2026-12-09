@@ -774,3 +774,13 @@ def test_publishers_and_company_ir_for_any_topic(tmp_path, monkeypatch):
     assert R.resolve_ir(c, "Ferrari", reg) == ["https://www.ferrari.com/en-EN/corporate/investors"]
     assert "ferrari" in _j.loads(reg.read_text())
     assert R.resolve_ir(L.Corpus(str(tmp_path / "d"), search_fn=lambda *a, **k: 1 / 0), "Ferrari", reg)
+
+
+def test_lint_flags_dollar_chart_on_a_euro_page_and_repeated_range_labels():
+    from engines.forge import kit as K
+    prs = K.new_prs(); sl = prs.slides.add_slide(prs.slide_layouts[6])
+    K.tb(sl, 0.5, 0.3, 12, 0.6, "Revenue reached EUR 7.1bn in FY2025, up 11% on the year before it", size=20)
+    K.chart(sl, 1, 1.5, 6, 3, ["6 - 6", "8 - 8"], [("x", [1, 2])], fmt="$0")
+    prs.slides.add_slide(prs.slide_layouts[6])
+    msgs = " ".join(m for _, m in K.lint(prs))
+    assert "dollars" in msgs and "range label" in msgs
