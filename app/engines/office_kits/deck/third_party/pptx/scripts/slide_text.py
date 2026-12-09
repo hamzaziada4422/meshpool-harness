@@ -113,7 +113,7 @@ def _shape(shape) -> list[str]:
 def _members(shapes) -> list:
     try:
         return list(shapes)
-    except Exception:
+    except Exception:  # noqa: S110 - not iterable: the caller falls back to the plain shape list
         pass
     members = []
     for i in range(len(shapes)):

@@ -11,7 +11,10 @@ if [ ! -f "$S/add_slide.py" ]; then
   S="$(dirname "$(find / -path /proc -prune -o -name add_slide.py -path '*pptx*' -print 2>/dev/null | head -1)")"
 fi
 [ -f "$S/add_slide.py" ] || { echo "FAIL: pptx skill scripts not found; set PPTX_SKILL_DIR"; exit 1; }
-W="$(mktemp -d)"; cd "$W"
+# LibreOffice: SOFFICE, the meshpool app's bundled copy, /Applications/LibreOffice.app, then PATH (tools/kitenv.py)
+eval "$(python3 "$KIT/tools/kitenv.py" --shell)"
+PYTHONDONTWRITEBYTECODE=1 python3 "$KIT/tools/kitenv.py" >/dev/null || { echo "FAIL: LibreOffice not found; install it or set SOFFICE"; exit 1; }
+W="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")"; cd "$W"
 echo "== work dir $W, pptx scripts $S"
 python3 "$KIT/tests/make_template.py" >/dev/null
 python3 -c "import zipfile; zipfile.ZipFile('template.pptx').extractall('un')"

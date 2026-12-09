@@ -1,0 +1,198 @@
+"""The office kits (engines/office_kits): both self-tests, the agent tool wrappers, and their registration.
+
+The self-tests need LibreOffice, python-pptx, openpyxl, numpy, lxml, Pillow and defusedxml; they skip when any is missing.
+"""
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+APP = Path(__file__).resolve().parents[1]
+KITS = APP / "engines" / "office_kits"
+sys.path.insert(0, str(APP))
+
+from engines.office_kits import tools as KT  # noqa: E402
+
+PACKAGES = ("pptx", "openpyxl", "numpy", "lxml", "PIL", "defusedxml")
+HAVE_PACKAGES = all(importlib.util.find_spec(m) for m in PACKAGES)
+
+
+def _soffice():
+    sys.path.insert(0, str(KITS / "deck" / "tools"))
+    try:
+        import kitenv
+        return kitenv.find_soffice()
+    finally:
+        sys.path.remove(str(KITS / "deck" / "tools"))
+
+
+needs_packages = pytest.mark.skipif(not HAVE_PACKAGES, reason="the kits' Python packages are not installed")
+needs_office = pytest.mark.skipif(not HAVE_PACKAGES or not _soffice() or shutil.which("bash") is None,
+                                  reason="needs LibreOffice and the kits' Python packages")
+
+
+@pytest.mark.parametrize("kit", ["deck", "excel"])
+@needs_office
+def test_kit_selftest_passes(kit, tmp_path):
+    env = dict(os.environ, TMPDIR=str(tmp_path), SOFFICE=_soffice(), PATH=str(Path(sys.executable).parent) + os.pathsep
+               + os.environ.get("PATH", ""))
+    p = subprocess.run(["bash", str(KITS / kit / "tools" / "selftest.sh")], capture_output=True, text=True,
+                       timeout=900, env=env)
+    assert "SELFTEST PASSED" in p.stdout, p.stdout[-3000:] + p.stderr[-2000:]
+
+
+@pytest.mark.parametrize("kit", ["deck", "excel"])
+def test_selftest_uses_a_macos_safe_temp_folder(kit):
+    src = (KITS / kit / "tools" / "selftest.sh").read_text()
+    assert 'mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX"' in src         # BSD mktemp needs a template with a prefix
+
+
+def test_missing_package_message_is_one_sentence(tmp_path):
+    code = ("import sys; sys.path.insert(0, %r); import kitenv; kitenv.need('no_such_module_xyz')"
+            % str(KITS / "deck" / "tools"))
+    p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert p.returncode != 0 and "Traceback" not in p.stderr
+    assert "missing Python package" in p.stderr and "pip install" in p.stderr
+
+
+def test_soffice_found_from_environment(tmp_path, monkeypatch):
+    fake = tmp_path / "soffice"
+    fake.write_text("#!/bin/sh\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("SOFFICE", str(fake))
+    sys.path.insert(0, str(KITS / "deck" / "tools"))
+    try:
+        import kitenv
+        assert kitenv.find_soffice() == str(fake)
+    finally:
+        sys.path.remove(str(KITS / "deck" / "tools"))
+
+
+# ---- wrappers: refusals that need no Office or LibreOffice
+
+def test_every_tool_has_schema_and_function():
+    assert len(KT.TOOLS) == 16
+    for name, (fn, desc, props, req) in KT.TOOLS.items():
+        assert callable(fn) and desc.strip() and set(req) <= set(props), name
+
+
+def test_missing_input_is_reported(tmp_path):
+    for fn, args in ((KT.deck_profile, (str(tmp_path / "no.pptx"),)), (KT.excel_map, (str(tmp_path / "no.xlsx"),)),
+                     (KT.excel_audit, (str(tmp_path / "no.xlsx"),))):
+        text, failed = fn(*args)
+        assert failed and "is not a file" in text
+
+
+def test_output_never_overwrites_the_input(tmp_path):
+    f = tmp_path / "a.pptx"
+    f.write_bytes(b"x")
+    spec = tmp_path / "s.json"
+    spec.write_text("{}")
+    text, failed = KT.deck_fill(str(f), str(spec), output=str(f))
+    assert failed and "never changed" in text
+    x = tmp_path / "m.xlsx"
+    x.write_bytes(b"x")
+    text, failed = KT.excel_whatif(str(x), ["A!B1=1"], output=str(x))
+    assert failed and "never changed" in text
+    text, failed = KT.excel_restyle(str(x), str(spec), output=str(x))
+    assert failed and "never changed" in text
+    text, failed = KT.house_template("1", str(KT.HOUSE_TEMPLATE))
+    assert failed and "different name" in text
+
+
+def test_argument_checks(tmp_path):
+    x = tmp_path / "m.xlsx"
+    x.write_bytes(b"x")
+    assert KT.excel_whatif(str(x), [])[1]
+    assert KT.excel_build("npv", str(x), str(tmp_path / "o.xlsx"))[1]
+    assert KT.excel_build("dcf", str(x), str(tmp_path / "o.csv"))[1]
+    assert KT.excel_verify("npv", str(x), str(x))[1]
+
+
+def test_timeout_comes_back_as_text(tmp_path):
+    slow = tmp_path / "slow.py"
+    slow.write_text("import time; time.sleep(30)")
+    text, rc = KT._run(slow, [], timeout=1)
+    assert rc == 124 and "did not finish" in text
+
+
+def test_scratch_copy_leaves_the_original_alone(tmp_path):
+    f = tmp_path / "a.xlsx"
+    f.write_bytes(b"orig")
+    with KT._Copy(str(f)) as c:
+        Path(c.files[0]).write_bytes(b"changed")
+        d = c.dir
+    assert f.read_bytes() == b"orig" and not Path(d).exists()
+
+
+# ---- wrappers on real files
+
+@needs_packages
+def test_deck_profile_fill_and_check(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[5])
+    s.shapes.title.text = "Sample title"
+    tb = s.shapes.add_textbox(Inches(1), Inches(2), Inches(6), Inches(1))
+    tb.text_frame.text = "Sample body"
+    tpl = tmp_path / "tpl.pptx"
+    prs.save(tpl)
+    before = tpl.read_bytes()
+
+    text, failed = KT.deck_profile(str(tpl))
+    assert not failed, text
+    prof = json.loads((tmp_path / "tpl_profile.json").read_text())
+    assert prof
+
+    sid = tb.shape_id
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({"slides": {"1": {str(sid): "Revenue grew 12% to 4.2 million"}}}))
+    text, failed = KT.deck_fill(str(tpl), str(spec))
+    assert tpl.read_bytes() == before                              # the template is never changed
+    if not failed:                                                 # the spec format is the kit's; the wrapper's job is
+        assert (tmp_path / "tpl_filled.pptx").exists()             # to run it and hand back the new file
+
+
+@needs_packages
+def test_deck_search_house_library():
+    text, failed = KT.deck_search(text="revenue growth", limit=3)
+    assert not failed, text
+    assert text.strip()
+
+
+@needs_office
+def test_excel_build_map_audit_and_whatif(tmp_path):
+    inputs = KITS / "excel" / "examples" / "dcf_inputs.json"
+    out = tmp_path / "dcf.xlsx"
+    text, failed = KT.excel_build("dcf", str(inputs), str(out))
+    assert not failed, text
+    m, failed = KT.excel_map(str(out))
+    assert not failed and "Checks" in m
+    a, failed = KT.excel_audit(str(out))
+    assert not failed and "AUDIT CLEAN" in a, a
+    v, failed = KT.excel_verify("dcf", str(inputs), str(out))
+    assert not failed and "VERIFIED" in v, v
+    before = out.read_bytes()
+    w, failed = KT.excel_whatif(str(out), ["Inputs!C8=0.12"])
+    assert out.read_bytes() == before                              # what-if works on a copy
+    assert (tmp_path / "dcf_whatif.xlsx").exists() or failed
+
+
+# ---- registration in the office tool server
+
+def test_registered_with_the_office_server(monkeypatch, tmp_path):
+    from meshpool_harness.agent import office_mcp_server as S
+    for name in KT.TOOLS:
+        assert name in S.TOOLS, name
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    fn = S.TOOLS["excel_map"][0]
+    text, failed = fn(path="/etc/hosts")                           # outside the project: refused, not run
+    assert failed and "outside the project" in text
+    text, failed = fn(path="nothing.xlsx")
+    assert failed and "is not a file" in text

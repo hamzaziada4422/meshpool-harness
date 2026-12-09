@@ -18,7 +18,11 @@ usage: make_house.py SRC.pptx --slides 1,2,7,19 -o HOUSE.pptx [--neutralize] [--
 
 The result is treated exactly like a client template (playbook path A): profile, duplicate, fill, check.
 """
-import argparse, copy, os, re, shutil, subprocess, sys, tempfile, zipfile, json
+import argparse, copy, os, re, shutil, subprocess, sys, tempfile, zipfile
+
+import kitenv
+kitenv.need("lxml", "pptx", "PIL", "numpy")
+kitenv.use_soffice()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -517,8 +521,6 @@ def rehue(path, target, source=None, span=0.11):
     whites and blacks are untouched. Single-hue raster icons are rotated too; multi-hue pictures
     (flags, photos, logos) are left alone. source defaults to the theme's accent2 or dk2.
     """
-    import io, colorsys
-    from PIL import Image
     tmp = tempfile.mkdtemp()
     zipfile.ZipFile(path).extractall(tmp)
     if not source:

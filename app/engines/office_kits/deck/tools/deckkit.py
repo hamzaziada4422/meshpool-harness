@@ -19,8 +19,12 @@ Commands
 Structural work (duplicate, reorder, delete slides) is NOT done here: use the pptx skill's
 add_slide.py, <p:sldIdLst> edits and clean.py first, then fill.
 """
-import argparse, copy, hashlib, json, re, subprocess, sys, zipfile
+import argparse, copy, json, re, subprocess, sys, zipfile
 from functools import lru_cache
+
+import kitenv
+kitenv.need("lxml", "pptx", "PIL")
+kitenv.use_soffice()
 
 from lxml import etree
 
@@ -80,7 +84,7 @@ def inherited(shape):
                 size = int(m.group(1)) / 100 if m else None
                 if font is None:
                     m = LATIN.search(blk.group(1)); font = m.group(1) if m else None
-    except Exception:
+    except Exception:  # noqa: S110 - a theme part that cannot be read leaves the font unnamed; the profile says so
         pass
     return size, font
 
@@ -215,7 +219,6 @@ def cmd_profile(a):
     tf = theme_fonts(prs)
     fonts_used = set(tf.values())
     slides = []
-    sld_ids = prs.slides._sldIdLst
     for i, slide in enumerate(prs.slides, 1):
         hidden = slide._element.get("show") == "0"
         entry = {"slide": i, "hidden": hidden, "layout": slide.slide_layout.name, "shapes": []}
@@ -359,7 +362,6 @@ def unshare_chart(prs, slide, gframe):
     without this, replacing data on the copy also changes the original.
     """
     from pptx.opc.package import Part, XmlPart
-    from pptx.opc.packuri import PackURI
     from pptx.opc.constants import RELATIONSHIP_TYPE as RT
     from pptx.parts.chart import ChartPart
     old = gframe.chart_part
@@ -766,7 +768,6 @@ def cmd_place(a):
     component re-skins to the template. Pictures are copied; charts and embedded objects are
     skipped (build charts natively from data instead).
     """
-    import io
     from pptx.oxml.ns import qn
     R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     prs = Presentation(a.deck)
@@ -991,9 +992,9 @@ def cmd_idmap(a):
     W, H = prs.slide_width, prs.slide_height
     slide = prs.slides[a.slide - 1]
     tmp = tempfile.mkdtemp()
-    soffice = os.environ.get("SOFFICE") or shutil.which("soffice") or shutil.which("libreoffice")
+    soffice = kitenv.find_soffice()
     if not soffice:
-        sys.exit("idmap needs LibreOffice: set SOFFICE to the soffice program")
+        sys.exit("idmap needs LibreOffice: install it or set SOFFICE to the soffice program")
     subprocess.run([soffice, "--headless", f"-env:UserInstallation=file://{tmp}/u", "--convert-to", "pdf", "--outdir", tmp, a.deck],
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=240)
     pdf = os.path.join(tmp, os.path.splitext(os.path.basename(a.deck))[0] + ".pdf")

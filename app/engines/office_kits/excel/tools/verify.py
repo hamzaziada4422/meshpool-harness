@@ -8,6 +8,10 @@ For the DCF it flips the scenario selector in temporary copies, recalculates eac
 headline outputs of every scenario. A clean recalc proves formulas evaluate; this proves they are right.
 """
 import argparse, json, os, shutil, subprocess, sys, tempfile
+import kitenv
+kitenv.need("openpyxl")
+kitenv.use_soffice()
+
 from openpyxl import load_workbook
 
 TOL = 1e-6

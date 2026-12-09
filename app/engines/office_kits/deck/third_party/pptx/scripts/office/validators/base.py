@@ -159,7 +159,7 @@ class BaseSchemaValidator:
                         print(message)
                     repairs += len(pending)
 
-            except Exception:
+            except Exception:  # noqa: S110 - a repair count that cannot be taken only leaves the count lower
                 pass
 
         return repairs

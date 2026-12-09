@@ -1,0 +1,407 @@
+"""Agent tools for the office kits (deck and excel), in the same shape as engines/forge/tools.py TOOLS.
+
+Each tool is a thin wrapper: it runs one kit program in a subprocess with a timeout and returns (text, failed), the
+text being what the model can act on. Rules every wrapper keeps:
+
+* The user's file is never changed. Read-only tools run on a copy in a temporary folder (recalc.py rewrites the file
+  it is given); tools that make a file write a new one next to the input (or at `output`) and refuse to overwrite
+  the input.
+* LibreOffice is the one the harness bundles (kitenv.find_soffice, then the usual places); SOFFICE is set for the
+  child process.
+* A missing Python package or LibreOffice comes back as one plain sentence, not a traceback.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DECK = HERE / "deck"
+EXCEL = HERE / "excel"
+DECKKIT = DECK / "tools" / "deckkit.py"
+MAKE_HOUSE = DECK / "tools" / "make_house.py"
+PPTX_VALIDATE = DECK / "third_party" / "pptx" / "scripts" / "office" / "validate.py"
+MODELMAP = EXCEL / "tools" / "modelmap.py"
+MODELAUDIT = EXCEL / "tools" / "modelaudit.py"
+MODELKIT = EXCEL / "tools" / "modelkit.py"
+VERIFY = EXCEL / "tools" / "verify.py"
+HOUSE_TEMPLATE = DECK / "house" / "house_neutral.pptx"
+HOUSE_LIBRARY = DECK / "house" / "library"
+
+TIMEOUT = 300
+MAX_TEXT = 12000
+
+# arguments that name files: the caller (the office MCP server) resolves and fences them like any other path
+PATH_KEYS = ("path", "template", "other", "style", "spec", "inputs", "component", "logo", "output", "baseline", "kb", "source")
+
+
+def _soffice_env() -> dict:
+    env = dict(os.environ)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    try:
+        sys.path.insert(0, str(DECK / "tools"))
+        import kitenv
+        soffice = kitenv.find_soffice()
+        if soffice:
+            env["SOFFICE"] = soffice
+            env["PATH"] = str(Path(soffice).parent) + os.pathsep + env.get("PATH", "")
+    except Exception as e:  # noqa: BLE001
+        env["MH_KIT_NOTE"] = f"LibreOffice lookup failed: {e}"       # the child reports a missing LibreOffice itself
+    finally:
+        if str(DECK / "tools") in sys.path:
+            sys.path.remove(str(DECK / "tools"))
+    return env
+
+
+def _run(script: Path, args: list, timeout: int = TIMEOUT, cwd: str | None = None) -> tuple[str, int]:
+    cmd = [sys.executable, "-u", str(script), *[str(a) for a in args]]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=_soffice_env(), cwd=cwd)
+    except subprocess.TimeoutExpired:
+        return f"{script.name} did not finish in {timeout} s. Try a smaller scope (fewer slides or sheets).", 124
+    out = (p.stdout or "") + (("\n" + p.stderr.strip()) if p.stderr and p.stderr.strip() else "")
+    out = out.strip()
+    if len(out) > MAX_TEXT:
+        out = out[:MAX_TEXT] + f"\n... ({len(out) - MAX_TEXT} more characters cut)"
+    return out or "(no output)", p.returncode
+
+
+def _exists(*paths: str | None) -> str | None:
+    for p in paths:
+        if p and not Path(p).is_file():
+            return f"{p} is not a file."
+    return None
+
+
+def _out_path(src: str, output: str | None, suffix: str) -> str:
+    """Where a made file goes: `output`, else next to the source as <stem>_<suffix>.<ext>. Never the source."""
+    s = Path(src)
+    o = Path(output) if output else s.with_name(f"{s.stem}_{suffix}{s.suffix}")
+    if o.resolve() == s.resolve():
+        raise ValueError(f"{o.name} is the input file; pass a different `output` name. The original is never changed.")
+    o.parent.mkdir(parents=True, exist_ok=True)
+    return str(o)
+
+
+class _Copy:
+    """A scratch copy of files, so a program that rewrites its input (LibreOffice recalculation) cannot touch the
+    user's."""
+
+    def __init__(self, *files: str | None):
+        self.dir = tempfile.mkdtemp(prefix="kit.")
+        self.files = []
+        for f in files:
+            if f:
+                d = Path(self.dir) / Path(f).name
+                n = 1
+                while d.exists():
+                    d = Path(self.dir) / f"{n}_{Path(f).name}"
+                    n += 1
+                shutil.copy2(f, d)
+                self.files.append(str(d))
+            else:
+                self.files.append(None)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def _result(text: str, rc: int, ok_codes=(0,)) -> tuple[str, bool]:
+    return text, rc not in ok_codes
+
+
+# ---------------------------------------------------------------- deck
+
+def deck_profile(path: str, output: str | None = None) -> tuple[str, bool]:
+    if (e := _exists(path)):
+        return e, True
+    out = output or str(Path(path).with_name(Path(path).stem + "_profile.json"))
+    text, rc = _run(DECKKIT, ["profile", path, "-o", out])
+    return _result(f"{text}\nProfile written to {out}" if rc == 0 else text, rc)
+
+
+def deck_idmap(path: str, slide: int, output: str | None = None) -> tuple[str, bool]:
+    if (e := _exists(path)):
+        return e, True
+    out = output or str(Path(path).with_name(f"{Path(path).stem}_s{slide}_ids.png"))
+    text, rc = _run(DECKKIT, ["idmap", path, "--slide", slide, "-o", out], timeout=180)
+    return _result(f"{text}\nShape-id picture written to {out}" if rc == 0 else text, rc)
+
+
+def deck_fill(path: str, spec: str, output: str | None = None) -> tuple[str, bool]:
+    """Fill shapes by id from a JSON spec into a copy of `path` (the template or the structure deck)."""
+    if (e := _exists(path, spec)):
+        return e, True
+    try:
+        out = _out_path(path, output, "filled")
+    except ValueError as e:
+        return str(e), True
+    text, rc = _run(DECKKIT, ["fill", path, spec, "-o", out])
+    return _result(f"{text}\nFilled deck written to {out}" if rc == 0 else text, rc)
+
+
+def deck_check(path: str, template: str | None = None, baseline: str | None = None,
+               slides: str | None = None) -> tuple[str, bool]:
+    """Every kit check on a filled deck: fit (against `baseline`, the unfilled structure deck), leftover sample text
+    and unchanged theme, masters and layouts (against `template`), overlaps, numbers, and the OOXML validator.
+    Fails when any check reports a problem."""
+    if (e := _exists(path, template, baseline)):
+        return e, True
+    base = baseline or template
+    sl = ["--slides", slides] if slides else []
+    parts, bad = [], False
+
+    def add(name, args, ok=lambda t, rc: rc == 0):
+        nonlocal bad
+        text, rc = _run(DECKKIT, args)
+        good = ok(text, rc)
+        bad = bad or not good
+        parts.append(f"== {name}: {'ok' if good else 'PROBLEMS'}\n{text}")
+
+    add("fitcheck", ["fitcheck", path, *sl, *(["--baseline", base] if base else [])])
+    if template:
+        add("leftovers", ["leftovers", template, path])
+        add("integrity", ["integrity", template, path])
+    add("overlaps", ["overlaps", path, *sl, *(["--baseline", base] if base else [])])
+    add("numbers", ["numbers", path])
+    text, rc = _run(PPTX_VALIDATE, [path, *(["--original", template] if template else [])])
+    good = rc == 0 and "PASSED" in text
+    bad = bad or not good
+    parts.append(f"== validate: {'ok' if good else 'PROBLEMS'}\n{text}")
+    return "\n\n".join(parts), bad
+
+
+def deck_search(text: str = "", category: str | None = None, scope: str | None = None,
+                limit: int = 8, kb: str | None = None) -> tuple[str, bool]:
+    """Search the house slide library, plus any extra library folder `kb` holding library/components.db."""
+    args = ["search", "--kb", str(HOUSE_LIBRARY.parent), "--limit", limit]
+    if kb:
+        args += ["--kb", kb]
+    if text:
+        args += ["--text", text]
+    if category:
+        args += ["--category", category]
+    if scope:
+        args += ["--scope", scope]
+    t, rc = _run(DECKKIT, args)
+    return _result(t, rc)
+
+
+def deck_place(path: str, component: str, slide: int, x: float, y: float, w: float, h: float,
+               output: str | None = None, center: bool = False) -> tuple[str, bool]:
+    if (e := _exists(path, component)):
+        return e, True
+    try:
+        out = _out_path(path, output, "placed")
+    except ValueError as e:
+        return str(e), True
+    args = ["place", path, component, "--slide", slide, "--x", x, "--y", y, "--w", w, "--h", h, "-o", out]
+    if center:
+        args.append("--center")
+    t, rc = _run(DECKKIT, args)
+    return _result(f"{t}\nDeck with the piece placed written to {out}" if rc == 0 else t, rc)
+
+
+def house_template(slides: str, output: str, rehue: str | None = None, logo: str | None = None,
+                   logo_part: str | None = None, palette: str | None = None,
+                   source: str | None = None) -> tuple[str, bool]:
+    """Path B: a clean house template from the bundled neutral one (or `source`): keep the slides in `slides`
+    (e.g. "1,4,7"), rebrand to the colour `rehue` (hex) and swap in `logo`. Run deck_profile on the result."""
+    src = source or str(HOUSE_TEMPLATE)
+    if (e := _exists(src, logo)):
+        return e, True
+    if Path(output).resolve() == Path(src).resolve():
+        return "`output` is the source template; pass a different name.", True
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    args = [src, "--slides", slides, "-o", output, "--prune-layouts"]
+    if rehue:
+        args += ["--rehue", rehue.lstrip("#")]
+    if palette:
+        args += ["--palette", palette]
+    if logo:
+        args += ["--logo", logo]
+        if logo_part:
+            args += ["--logo-part", logo_part]
+    t, rc = _run(MAKE_HOUSE, args)
+    return _result(f"{t}\nHouse template written to {output}" if rc == 0 else t, rc)
+
+
+# ---------------------------------------------------------------- excel
+
+def excel_map(path: str) -> tuple[str, bool]:
+    if (e := _exists(path)):
+        return e, True
+    with _Copy(path) as c:
+        t, rc = _run(MODELMAP, ["map", c.files[0]])
+    return _result(t, rc)
+
+
+def excel_trace(path: str, cell: str, down: bool = False, depth: int = 4) -> tuple[str, bool]:
+    if (e := _exists(path)):
+        return e, True
+    with _Copy(path) as c:
+        t, rc = _run(MODELMAP, ["trace", c.files[0], cell, "--depth", depth, *(["--down"] if down else [])])
+    return _result(t, rc)
+
+
+def excel_whatif(path: str, sets: list, watch: str | None = None, output: str | None = None) -> tuple[str, bool]:
+    """Change inputs ("Inputs!C8=0.12") in a copy, recalculate both, report what moved."""
+    if (e := _exists(path)):
+        return e, True
+    if not sets:
+        return "Give at least one input change in `sets`, e.g. [\"Inputs!C8=0.12\"].", True
+    try:
+        out = _out_path(path, output, "whatif")
+    except ValueError as e:
+        return str(e), True
+    args = ["whatif", path, "-o", out]
+    for s in sets:
+        args += ["--set", s]
+    if watch:
+        args += ["--watch", watch]
+    t, rc = _run(MODELMAP, args)
+    return _result(f"{t}\nChanged copy written to {out}" if rc == 0 else t, rc)
+
+
+def excel_diff(path: str, other: str, values: bool = True) -> tuple[str, bool]:
+    if (e := _exists(path, other)):
+        return e, True
+    with _Copy(path, other) as c:
+        t, rc = _run(MODELMAP, ["diff", c.files[0], c.files[1], *(["--values"] if values else [])])
+    return _result(t, rc)
+
+
+def excel_style(path: str, output: str | None = None) -> tuple[str, bool]:
+    if (e := _exists(path)):
+        return e, True
+    out = output or str(Path(path).with_name(Path(path).stem + "_style.json"))
+    t, rc = _run(MODELMAP, ["style", path, "-o", out])
+    return _result(f"{t}\nStyle written to {out}" if rc == 0 else t, rc)
+
+
+def excel_restyle(path: str, style: str, output: str | None = None) -> tuple[str, bool]:
+    if (e := _exists(path, style)):
+        return e, True
+    try:
+        out = _out_path(path, output, "restyled")
+    except ValueError as e:
+        return str(e), True
+    t, rc = _run(MODELMAP, ["restyle", path, "--style", style, "-o", out])
+    return _result(f"{t}\nRestyled copy written to {out}. Run excel_audit with the style's colours next."
+                   if rc == 0 else t, rc)
+
+
+def excel_audit(path: str, style: str | None = None, strict: bool = True) -> tuple[str, bool]:
+    """The kit's audit after a recalculation. With `style` (from excel_style) it checks the company's own input and
+    link colours instead of blue and green. Fails when a problem is found."""
+    if (e := _exists(path, style)):
+        return e, True
+    args = []
+    if style:
+        try:
+            st = json.loads(Path(style).read_text())
+            for key, flag in (("input_color", "--input-color"), ("link_color", "--link-color")):
+                v = st.get(key) or (st.get("colors") or {}).get(key)
+                if isinstance(v, str) and v:
+                    args += [flag, v.lstrip("#")[-6:]]
+        except (OSError, ValueError) as e:
+            return f"Cannot read the style file: {e}", True
+    if strict:
+        args.append("--strict")
+    with _Copy(path) as c:
+        t, rc = _run(MODELAUDIT, [c.files[0], *args])
+    return _result(t, rc)
+
+
+def excel_build(kind: str, inputs: str, output: str) -> tuple[str, bool]:
+    """Build a DCF or LBO workbook from an inputs JSON, recalculate it and audit it."""
+    if kind not in ("dcf", "lbo"):
+        return "`kind` is dcf or lbo.", True
+    if (e := _exists(inputs)):
+        return e, True
+    if not output.lower().endswith(".xlsx"):
+        return "`output` must end in .xlsx.", True
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    t, rc = _run(MODELKIT, [kind, inputs, "-o", output])
+    if rc != 0:
+        return t, True
+    r = _recalc(output)
+    a, arc = _run(MODELAUDIT, [output, "--strict"])
+    return f"{t}\n{r}\n== audit\n{a}", arc != 0
+
+
+def _recalc(path: str) -> str:
+    """Recalculate in place with the kit's recalc.py: it writes only the values LibreOffice computed into the
+    workbook, so the dropdowns, conditional formats and styles the kit built stay as built (engines.sheets.qa.recalc
+    re-saves the whole file through LibreOffice). The LibreOffice is the harness's bundled one (see _soffice_env)."""
+    t, rc = _run(EXCEL / "third_party" / "xlsx" / "recalc.py", [path, 120], cwd=str(EXCEL / "third_party" / "xlsx"))
+    return t if rc == 0 else f"recalc failed: {t}"
+
+
+def excel_verify(kind: str, inputs: str, path: str) -> tuple[str, bool]:
+    """Check a built DCF or LBO workbook against the kit's independent Python calculation."""
+    if kind not in ("dcf", "lbo"):
+        return "`kind` is dcf or lbo.", True
+    if (e := _exists(inputs, path)):
+        return e, True
+    with _Copy(path) as c:
+        t, rc = _run(VERIFY, [kind, inputs, c.files[0]])
+    return _result(t, rc)
+
+
+S = {"type": "string"}
+I = {"type": "integer"}
+N = {"type": "number"}
+B = {"type": "boolean"}
+TOOLS = {
+    "deck_profile": (deck_profile, "Profile a .pptx template or structure deck: every slide's shapes with ids, boxes, "
+                     "font sizes and text capacity, written to a JSON next to it.",
+                     {"path": S, "output": S}, ["path"]),
+    "deck_idmap": (deck_idmap, "Render one slide with every text, chart and table box labelled by shape id (a PNG).",
+                   {"path": S, "slide": I, "output": S}, ["path", "slide"]),
+    "deck_fill": (deck_fill, "Write text, tables and chart data into existing shapes of a template deck by shape id, "
+                  "from a JSON spec; makes a new file and never changes the original.",
+                  {"path": S, "spec": S, "output": S}, ["path", "spec"]),
+    "deck_check": (deck_check, "Every kit check on a filled deck: text fit, sample text left over, theme/masters/layouts "
+                   "unchanged, overlaps, numbers, OOXML validity. `template` is the file it was filled from; "
+                   "`baseline` the unfilled structure deck (defaults to the template).",
+                   {"path": S, "template": S, "baseline": S, "slides": S}, ["path"]),
+    "deck_search": (deck_search, "Search the house slide library (297 consulting slide parts) by text, category "
+                    "(chart, hierarchy_org, kpi_metrics, pyramid_funnel...) and scope (full_slide, partial_slide, shape).",
+                    {"text": S, "category": S, "scope": S, "limit": I, "kb": S}, []),
+    "deck_place": (deck_place, "Place a library component (.pptx) into a box on a slide of a deck (inches); makes a "
+                   "new file.", {"path": S, "component": S, "slide": I, "x": N, "y": N, "w": N, "h": N,
+                                 "output": S, "center": B}, ["path", "component", "slide", "x", "y", "w", "h"]),
+    "house_template": (house_template, "No template supplied: build a clean house template from the bundled neutral one, "
+                       "keeping the slides in `slides` (\"1,4,7\"), recolouring to `rehue` (hex) and swapping in `logo`.",
+                       {"slides": S, "output": S, "rehue": S, "logo": S, "logo_part": S, "palette": S, "source": S},
+                       ["slides", "output"]),
+    "excel_map": (excel_map, "Understand any workbook before changing it: sheets, inputs, calculations, outputs, flows "
+                  "between sheets, scenario switches, colours, circular references, errors.", {"path": S}, ["path"]),
+    "excel_trace": (excel_trace, "Trace a cell to what it is built from (or, with down, what it feeds).",
+                    {"path": S, "cell": S, "down": B, "depth": I}, ["path", "cell"]),
+    "excel_whatif": (excel_whatif, "Change inputs (\"Inputs!C8=0.12\") in a copy, recalculate, and report every output "
+                     "that moved and by how much.", {"path": S, "sets": {"type": "array", "items": S}, "watch": S,
+                                                     "output": S}, ["path", "sets"]),
+    "excel_diff": (excel_diff, "What changed between two versions of a workbook: formulas, hardcoded-over formulas, "
+                   "inputs, and outputs that moved.", {"path": S, "other": S, "values": B}, ["path", "other"]),
+    "excel_style": (excel_style, "Read a company workbook's look (fonts, header and input colours, number formats) "
+                    "into a style JSON.", {"path": S, "output": S}, ["path"]),
+    "excel_restyle": (excel_restyle, "Apply a style JSON to a model by cell role without touching formulas or values; "
+                      "makes a copy.", {"path": S, "style": S, "output": S}, ["path", "style"]),
+    "excel_audit": (excel_audit, "Audit a model after recalculation: errors, broken rows, hardcodes, colours, formats, "
+                    "links, volatile and unsupported functions, checks flag. Pass `style` to audit in a company's colours.",
+                    {"path": S, "style": S, "strict": B}, ["path"]),
+    "excel_build": (excel_build, "Build a formula-driven DCF or LBO workbook from an inputs JSON, recalculate and audit it.",
+                    {"kind": S, "inputs": S, "output": S}, ["kind", "inputs", "output"]),
+    "excel_verify": (excel_verify, "Check a built DCF or LBO workbook against the kit's independent Python calculation.",
+                     {"kind": S, "inputs": S, "path": S}, ["kind", "inputs", "path"]),
+}
