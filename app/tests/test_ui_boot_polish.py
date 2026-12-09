@@ -68,6 +68,7 @@ def test_onboarding_logo_stays_put_when_the_fields_scroll(page):
     page.evaluate("showOnboarding()")
     page.wait_for_selector("#onb .onb-card img.logo")
     assert page.evaluate("document.querySelector('#onb .onb-card > img.logo') !== null")     # outside the scrolling body
+    page.wait_for_function("document.getAnimations().length === 0")      # the card's entrance has finished: a settled position
     before = page.evaluate("document.querySelector('#onb img.logo').getBoundingClientRect().top")
     page.evaluate("document.querySelector('#onb .onb-body').scrollTop = 80")
     assert page.evaluate("document.querySelector('#onb img.logo').getBoundingClientRect().top") == before
