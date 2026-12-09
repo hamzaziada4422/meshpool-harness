@@ -118,3 +118,37 @@ def test_the_fallback_pipeline_gets_a_hard_three_minutes():
     TLN.begin(60)
     TLN.cap_fallback()
     assert TLN._T["budget"] <= 60
+
+
+def test_a_look_learned_from_a_deck_builds_on_that_decks_layouts(live, tmp_path, monkeypatch):
+    import json as _j
+    import test_forge_panel as FP
+    from pptx import Presentation
+    from pptx.util import Inches
+    from test_forge_codedeck import GOOD
+    from engines.forge import build as B
+    monkeypatch.setenv("MH_DECK_MODE", "code")
+    monkeypatch.setenv("MH_DECK_PARALLEL", "0")
+    t = tmp_path / "hrc.pptx"
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    for i, l in enumerate(prs.slide_layouts):
+        l.name = f"HRC_{i}"
+    prs.save(str(t))
+    plan = {"governing_thought": "g", "conclusions": [{"claim": "Revenue is contracted and growing twelve percent a year", "numbers": ["5.5"]}]}
+
+    class S(FP.Stub):
+        def chat(self, *, model, messages, **kw):
+            tid = kw.get("task_id", "")
+            if tid.endswith("-answer"):
+                return {"choices": [{"message": {"content": _j.dumps(plan)}}]}
+            if tid.endswith(("-code", "-thin")):
+                return {"choices": [{"message": {"content": "```python\n" + GOOD.replace("#EXTRA", "") + "\n```"}}]}
+            return super().chat(model=model, messages=messages, **kw)
+    out = tmp_path / "o"
+    out.mkdir()
+    res = B.build(FP.BRIEF, str(out), slides_wanted=4, client=S(lambda w, t_, x, n: FP._signoff(w, t_, x, n)), rules=live,
+                  task_id="t", density="read", brand={"template_file": str(t)}, theme={"dk2": "112233", "accent1": "FF8800"})
+    assert res["mode"] == "thin"
+    names = {l.name for l in Presentation(str(out / "deck.pptx")).slide_layouts}
+    assert "HRC_0" in names

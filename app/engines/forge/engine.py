@@ -1259,6 +1259,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     cl = chrome_look(task, options)                            # what the request or the options ask for
     if cl:
         look = {**look, "brand": {**(look.get("brand") or {}), **cl}}
+    if prof and prof.get("template") and Path(str(prof["template"])).is_file():     # the fast path builds on the client's own master even
+        look = {**look, "brand": {**(look.get("brand") or {}), "template_file": str(prof["template"])}}   # when the look is applied as colours
     iset = icon_set_for(task, options, look.get("theme"))
     if iset:                                                    # one icon set for the whole deck
         th = look.get("theme")

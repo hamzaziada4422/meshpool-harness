@@ -3040,13 +3040,14 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             except Exception as _pe:  # noqa: BLE001 - no comparison is a thinner deck, never a failed build
                 swallowed(_pe, "forge.build.peers")
     from engines.forge import thin as _THIN
-    if _THIN.on(client, insert, start, fixed_pages, revise, template, house_rules, strict):
+    _thin_tpl = template or ((brand or {}).get("template_file") if isinstance(brand, dict) else None)
+    if _THIN.on(client, insert, start, fixed_pages, revise, _thin_tpl, house_rules, strict):
         _stage("writing the deck (thin path)")
         try:                                   # answer first, then the pages in parallel; any failure falls through to the full pipeline
             _res = _THIN.run(client, os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, brief, facts, out, task_id,
                              lambda sy_, us_, mt_: _call(client, STORY_MODEL, sy_, us_, f"{task_id}-answer", mt_),
                              theme=json.dumps(theme or brand or {}) if (theme or brand) else "",
-                               template=template, palette=_THIN.palette_from(theme))
+                               template=_thin_tpl, palette=_THIN.palette_from(theme))
             if _res:
                 _res["density"] = density
                 return _res
