@@ -554,6 +554,7 @@ def bullets(sl, x, y, w, h, items, size=13, head=None):
 
 
 # ------------------------------------------------------------------ lint
+BAD_SOURCE = re.compile(r"(?i)\\bbrief\\b|research (?:file|summary|notes?)|as cited in|analyst (?:judge?ment|view)|[a-z]+ judge?ment|internal|assumption|working (?:file|paper)|\\bfacts?\\b file|own estimate")
 META = re.compile(r"(?i)not in the facts|not in the (?:research|sources|data)|no (?:data|facts?|figures?) (?:found|available|provided)|"
                   r"unsourced|source missing|sources? (?:not|n/a)|\bTODO\b|to be (?:confirmed|determined|sourced)|"
                   r"verify against|the facts (?:do not|don't|provided)|figure (?:is )?missing|insert (?:figure|number)|placeholder")
@@ -629,6 +630,13 @@ def lint(prs, min_words=45, max_title_words=30):
             if len(ttl.split()) < 8: bad.append((i, 'title is not a full-sentence action title'))
             if wordcount(sl) < min_words: bad.append((i, f'only {wordcount(sl)} words: a reading slide carries more'))
             if not re.search(r"(?i)source", t): bad.append((i, 'no source line'))
+            for sh_ in sl.shapes:                              # a source line a client can check: publisher and year, not our working files
+                if sh_.has_text_frame and re.match(r"(?i)\s*sources?\s*:", sh_.text_frame.text):
+                    src_ = sh_.text_frame.text
+                    if BAD_SOURCE.search(src_):
+                        bad.append((i, f"the source line cites a working file or an unnamed basis ('{BAD_SOURCE.search(src_).group(0)}'): cite the publisher, document and year"))
+                    elif not re.search(r"(19|20)\d\d|FY\s?\d\d", src_):
+                        bad.append((i, "the source line has no year: give the edition or fiscal year of the figures, or the year it was accessed (accessed 2026) when the page carries no date"))
     titles = {}
     for i, sl in enumerate(prs.slides, 1):
         first = [x for x in sl.shapes if x.has_text_frame and x.text_frame.text.strip()]

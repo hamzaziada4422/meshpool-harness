@@ -855,7 +855,8 @@ def harvest_figures(corpus, known: set, start: int, per_source: int = 14, total:
             continue
         for sent in re.split(r"(?<=[.!?])\s+|\n+", p.text):
             sent = sent.strip()
-            if not (40 <= len(sent) <= 320) or not _QTY.search(sent) or seen_src.get(src.id, 0) >= per_source:
+            if not (40 <= len(sent) <= 320) or not _QTY.search(sent) or seen_src.get(src.id, 0) >= per_source \
+                    or re.search(r"(?i)\b(photo|image|credit|caption|click|download|subscribe|cookie|copyright)\b", sent):
                 continue
             key = re.sub(r"\W+", "", sent.lower())[:200]
             if key in known:

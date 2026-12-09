@@ -828,3 +828,17 @@ def test_search_budget_counts_only_real_searches(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "_web", lambda: type("W", (), {"search": staticmethod(ws)}))
     c = L.Corpus(str(tmp_path)); c.qbudget = 2
     assert c.search("a") and c.search("a") and c.search("b") and c.search("c") == [] and c.qcount == 2 and len(calls) == 2
+
+
+def test_source_lines_must_name_a_publisher_and_a_year():
+    from engines.forge import kit as K
+    prs = K.new_prs(); sl = prs.slides.add_slide(prs.slide_layouts[6])
+    prs.slides.add_slide(prs.slide_layouts[6])
+    s2 = prs.slides[1]
+    K.tb(s2, 0.5, 6.9, 10, 0.4, "Source: Pirelli research summary; brief", size=10)
+    s3 = prs.slides.add_slide(prs.slide_layouts[6])
+    K.tb(s3, 0.5, 6.9, 10, 0.4, "Source: USGS Water Science School", size=10)
+    s4 = prs.slides.add_slide(prs.slide_layouts[6])
+    K.tb(s4, 0.5, 6.9, 10, 0.4, "Source: USGS Water Science School, accessed 2026", size=10)
+    msgs = [(i, m) for i, m in K.lint(prs) if "source line" in m]
+    assert any(i == 2 and "working file" in m for i, m in msgs) and any(i == 3 and "no year" in m for i, m in msgs) and not any(i == 4 for i, m in msgs)
