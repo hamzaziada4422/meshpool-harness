@@ -311,5 +311,6 @@
   "MH_VISION": "0: the model is treated as unable to take images, so no pictures are sent.",
   "MH_WAIT_NOTE_S": "Seconds between notes to the terminal while the model says nothing (default 60).",
   "MH_WIRE": "chat, responses or messages: the API format for model requests, over what meshpool picks.",
-  "MH_WORLDWIDE_QUERIES": "1 adds local-language and country-specific query variants to research searches."
+  "MH_WORLDWIDE_QUERIES": "1 adds local-language and country-specific query variants to research searches.",
+  "MH_XLSX_ERROR_SCAN": "1 scans every workbook the agent writes for error values (#REF!, #DIV/0!) and sends it back up to 3 times; 0 turns the scan off."
 }

@@ -134,7 +134,7 @@ def _chart_impl(sl,x,y,w,h,cats,series,colors=None,fmt='0.0',stacked=False,horiz
         if nol is not None: nol.addprevious(skip)
         if len(cats)>6 and not horizontal:
             ca.tick_labels.font.size=Pt(max(8,fsize-2 if len(cats)<=10 else fsize-3))
-    except Exception: pass
+    except Exception as _e: SKIPPED.append(repr(_e)[:200])
     ca.has_major_gridlines=False
     pl=ch.plots[0]; pl.gap_width=gap
     if stacked: pl.overlap=100

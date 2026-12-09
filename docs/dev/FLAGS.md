@@ -498,4 +498,4 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_WIRE` | `chat` | `agent/core.py`, `core/modelcaps.py`, `core/wire.py` | chat, responses or messages: the API format for model requests, over what meshpool picks. |
 | `MH_WORK_OFFICE_STYLE` | `c171` | `agent/core.py` | MH_WORK_OFFICE_STYLE=c171: this Work chat's office job sends Codex 0.171's request |
 | `MH_WORLDWIDE_QUERIES` | `1` | `web.py` | 1 adds local-language and country-specific query variants to research searches. |
-| `MH_XLSX_ERROR_SCAN` | `1` | `agent/core.py` | Not described yet. |
+| `MH_XLSX_ERROR_SCAN` | `1` | `agent/core.py` | 1 scans every workbook the agent writes for error values (#REF!, #DIV/0!) and sends it back up to 3 times; 0 turns the scan off. |

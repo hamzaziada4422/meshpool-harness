@@ -980,8 +980,8 @@ def answer_plan(call, brief: str, kind: str = "") -> dict:
             if cs:
                 return {"governing_thought": str(got.get("governing_thought") or "")[:300], "conclusions": [
                     {"claim": str(c["claim"])[:200], "numbers": [str(n)[:200] for n in (c.get("numbers") or [])][:4]} for c in cs[:5]]}
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "forge.research.plan_json")
     import sys
     print("answer plan: the model returned no usable plan twice; the build goes on without it", file=sys.stderr)
     return {}
