@@ -1,0 +1,16 @@
+commit 7f7f2590 (head of claude/template-on-integration); python 3.12.16
+KIT_TEMPLATE set to the real AUC template (not copied into the repo)
+imported kit as top-level module from <checkout>/app/engines/forge/kit.py
+kit.MASTER = True
+slides in prs = 2
+slide size in = 13.333 x 7.5
+layout names = ['Title Slide', 'Title and Content', 'Section Header', 'Two Content', 'Comparison', 'Title Only', 'Blank', 'Content with Caption', 'Picture with Caption', 'Title and Vertical Text', 'Vertical Title and Text']
+kit.SKIPPED = []
+kit.cover ok; returned Slide ; slides now 2 ; SKIPPED []
+kit.frame ok; returned Slide ; slides now 3 ; SKIPPED []
+kit.finalize ok; returned NoneType ; slides now 3 ; SKIPPED []
+slide 1: layout='Blank' pictures=3 shapes=8 placeholders=0 texts=['December 2026', 'MADS review']
+slide 2: layout='Title and Content' pictures=0 shapes=2 placeholders=1 texts=['A body title', 'Source: x']
+slide 3: layout='Blank' pictures=1 shapes=6 placeholders=0 texts=['Thank you']
+final kit.SKIPPED = []
+thin.template_ok(real AUC template) = True
