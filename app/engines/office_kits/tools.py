@@ -16,6 +16,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 import sys
 import tempfile
 from pathlib import Path
@@ -60,7 +61,24 @@ def _soffice_env() -> dict:
     return env
 
 
+_TRANSIENT = ("usable profile", "could not be started", "Resource temporarily", "Text file busy", "BrokenPipe",
+              "Connection reset", "No such file or directory: '/tmp/", "soffice")
+
+
 def _run(script: Path, args: list, timeout: int = TIMEOUT, cwd: str | None = None) -> tuple[str, int]:
+    """Run a kit script; one retry when the failure looks like the machine (a LibreOffice profile that would not start,
+    a busy file) and not the input. A timeout is never retried: the same call would time out again."""
+    text, rc = _run_once(script, args, timeout, cwd)
+    if rc not in (0, 124) and any(m in text for m in _TRANSIENT):
+        time.sleep(1.5)
+        text2, rc2 = _run_once(script, args, timeout, cwd)
+        if rc2 == 0:
+            return text2, rc2
+        text = text + f"\n(retried once; same failure)"
+    return text, rc
+
+
+def _run_once(script: Path, args: list, timeout: int = TIMEOUT, cwd: str | None = None) -> tuple[str, int]:
     cmd = [sys.executable, "-u", str(script), *[str(a) for a in args]]
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=_soffice_env(), cwd=cwd)
@@ -83,6 +101,11 @@ def _exists(*paths: str | None) -> str | None:
         if p and not Path(p).is_file():
             return f"{p} is not a file."
     return None
+
+
+def _ensure_parent(path: str) -> str:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    return path
 
 
 def _out_path(src: str, output: str | None, suffix: str) -> str:
@@ -130,15 +153,19 @@ def _result(text: str, rc: int, ok_codes=(0,)) -> tuple[str, bool]:
 def deck_profile(path: str, output: str | None = None) -> tuple[str, bool]:
     if (e := _exists(path)):
         return e, True
-    out = output or str(Path(path).with_name(Path(path).stem + "_profile.json"))
+    out = _ensure_parent(output or str(Path(path).with_name(Path(path).stem + "_profile.json")))
     text, rc = _run(DECKKIT, ["profile", path, "-o", out])
-    return _result(f"{text}\nProfile written to {out}" if rc == 0 else text, rc)
+    if rc == 0:
+        text += (f"\nProfile written to {out}\nNext: this is a supplied template, so the procedure is deck-template-fill. "
+                 "Call office_find with 'fill the attached client template' and follow what it returns (it lists the "
+                 "steps and the checks that must pass). Fill the template's own slides; do not build a new deck.")
+    return _result(text, rc)
 
 
 def deck_idmap(path: str, slide: int, output: str | None = None) -> tuple[str, bool]:
     if (e := _exists(path)):
         return e, True
-    out = output or str(Path(path).with_name(f"{Path(path).stem}_s{slide}_ids.png"))
+    out = _ensure_parent(output or str(Path(path).with_name(f"{Path(path).stem}_s{slide}_ids.png")))
     text, rc = _run(DECKKIT, ["idmap", path, "--slide", slide, "-o", out], timeout=180)
     return _result(f"{text}\nShape-id picture written to {out}" if rc == 0 else text, rc)
 
@@ -157,6 +184,8 @@ def normalize_spec(spec):
         sl = dict(sl)
         if "slide" not in sl:
             sl["slide"] = sl.pop("index", sl.pop("number", sl.pop("n", 1)))
+        if isinstance(sl.get("text"), list):                    # "text": [{"id": 5, "text": "..."}]
+            sl["shapes"] = list(sl.pop("text")) + list(sl.get("shapes") or [])
         shapes = sl.pop("shapes", None)
         if isinstance(shapes, list):
             text = dict(sl.get("text") or {})
@@ -166,6 +195,57 @@ def normalize_spec(spec):
             sl["text"] = text
         out.append(sl)
     return {"slides": out}
+
+
+def _safe_type(sh):
+    try:
+        return sh.shape_type
+    except NotImplementedError:
+        return None
+
+
+def _shape_ids(shapes):
+    for sh in shapes:
+        yield sh.shape_id
+        if getattr(sh, "shapes", None) is not None and _safe_type(sh) == 6:      # a group
+            yield from _shape_ids(sh.shapes)
+
+
+def _drop_unknown_ids(deck: str, spec_file: str) -> str:
+    """A spec entry for a shape id that is not on its slide would fail the whole fill. Fill what is valid, remove the
+    rest from the spec and say which ids were skipped and which ids the slide has, so the caller can fix and rerun."""
+    try:
+        from pptx import Presentation
+        spec = json.loads(Path(spec_file).read_text(encoding="utf8"))
+        prs = Presentation(deck)
+        skipped = []
+        for sl in spec.get("slides", []):
+            n = int(sl.get("slide", 0))
+            if not 1 <= n <= len(prs.slides):
+                skipped.append(f"slide {n} (the deck has {len(prs.slides)})")
+                sl.clear()
+                continue
+            have = set(_shape_ids(prs.slides[n - 1].shapes))
+            for key in ("text", "table", "chart", "image"):
+                d = sl.get(key)
+                if isinstance(d, dict):
+                    for sid in [k for k in d if str(k).isdigit() and int(k) not in have]:
+                        skipped.append(f"slide {n} shape {sid}")
+                        del d[sid]
+            if isinstance(sl.get("delete"), list):
+                sl["delete"] = [x for x in sl["delete"] if x in have]
+            if skipped and any(f"slide {n} " in x for x in skipped):
+                sl["_valid_ids"] = sorted(have)
+        spec["slides"] = [sl for sl in spec.get("slides", []) if sl]
+        msg = ""
+        if skipped:
+            ids = {sl["slide"]: sl.pop("_valid_ids") for sl in spec["slides"] if "_valid_ids" in sl}
+            msg = ("NOT FILLED, the shape id is not on that slide: " + "; ".join(skipped) + ". Ids that exist: "
+                   + "; ".join(f"slide {k}: {v}" for k, v in ids.items()) + ". Fix those entries and run deck_fill again.")
+        Path(spec_file).write_text(json.dumps(spec), encoding="utf8")
+        return msg
+    except Exception:  # noqa: BLE001 - the check is a help; the fill itself reports real problems
+        return ""
 
 
 def deck_fill(path: str, spec: str, output: str | None = None) -> tuple[str, bool]:
@@ -187,7 +267,10 @@ def deck_fill(path: str, spec: str, output: str | None = None) -> tuple[str, boo
                 Path(sp).write_text(json.dumps(normalize_spec(json.loads(spec))), encoding="utf8")
             except ValueError as e:
                 return f"`spec` is not valid JSON: {e}", True
+        dropped = _drop_unknown_ids(path, sp)
         text, rc = _run(DECKKIT, ["fill", path, sp, "-o", out])
+        if rc == 0 and dropped:
+            text += "\n" + dropped
     if rc != 0 and "KeyError" in text:
         text += "\n" + SPEC_HELP
     return _result(f"{text}\nFilled deck written to {out}" if rc == 0 else text, rc)
@@ -203,7 +286,38 @@ def deck_structure(path: str, order: str, output: str | None = None) -> tuple[st
     except ValueError as e:
         return str(e), True
     t, rc = _run(STRUCTURE, [path, "--order", order, "-o", out])
-    return _result(f"{t}\nNext: deck_profile on it, then copy it as the unfilled baseline before deck_fill." if rc == 0 else t, rc)
+    if rc == 0:
+        t += (f"\n\nShapes to fill, by slide (id: kind, size in inches, current text). No picture is needed to fill "
+              f"them; use deck_idmap only for a slide whose layout is unclear:\n{_outline(out)}"
+              "\nNext: copy it as the unfilled baseline, then deck_fill with a spec by shape id.")
+    return _result(t, rc)
+
+
+def _outline(deck: str, per_slide: int = 14) -> str:
+    """The fillable shapes of every slide as text, so the caller need not render a picture of each slide."""
+    try:
+        from pptx import Presentation
+        from pptx.util import Emu
+        lines = []
+        for i, sl in enumerate(Presentation(deck).slides, 1):
+            lines.append(f"slide {i}:")
+            n = 0
+            for sh in sl.shapes:
+                if n >= per_slide:
+                    lines.append("  ...")
+                    break
+                kind = ("table" if getattr(sh, "has_table", False) and sh.has_table else
+                        "chart" if getattr(sh, "has_chart", False) and sh.has_chart else
+                        "text" if sh.has_text_frame and sh.text_frame.text.strip() else None)
+                if not kind:
+                    continue
+                txt = sh.text_frame.text.strip().replace("\n", " / ")[:60] if kind == "text" else ""
+                w, h = (Emu(sh.width or 0).inches, Emu(sh.height or 0).inches)
+                lines.append(f"  {sh.shape_id}: {kind} {w:.1f}x{h:.1f}" + (f"  '{txt}'" if txt else ""))
+                n += 1
+        return "\n".join(lines)
+    except Exception as e:  # noqa: BLE001
+        return f"(outline not available: {e})"
 
 
 def deck_check(path: str, template: str | None = None, baseline: str | None = None,
