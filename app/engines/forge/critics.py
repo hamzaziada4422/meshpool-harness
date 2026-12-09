@@ -538,14 +538,22 @@ def gate_instruction(slide: dict, problems: list[dict], prev_title: str | None =
     return msg
 
 
+# layout and density findings: shown as suggestions, they never mark a slide not ready (restrictions audit, 9 Dec 2026).
+# Only an unfilled placeholder (and the content blockers below) still does.
+STYLE_CODES = ("dead_space", "thin_evidence", "words_only", "unframed")
+
+
 def gate_report(records: list[dict], slides: list[dict] | None = None) -> dict:
     """The build's quality field, from whitespace.quality() records."""
     out = []
     for r in records:
         s = slides[r["n"] - 1] if slides and r["n"] - 1 < len(slides) else {}
-        out.append({"n": r["n"], "ok": bool(r.get("ok")), "title": str(s.get("title") or "")[:120],
-                    "problems": [gate_plain(p) for p in r.get("problems") or []],
-                    "codes": [p.get("code") for p in r.get("problems") or []]})
+        probs = r.get("problems") or []
+        hard = [p for p in probs if p.get("code") not in STYLE_CODES]
+        out.append({"n": r["n"], "ok": bool(r.get("ok")) or not hard, "title": str(s.get("title") or "")[:120],
+                    "problems": [gate_plain(p) for p in hard],
+                    "suggestions": [gate_plain(p) for p in probs if p.get("code") in STYLE_CODES],
+                    "codes": [p.get("code") for p in hard]})
     bad = [o for o in out if not o["ok"]]
     summary = ("Every slide meets the quality bar." if not bad else
                f"{len(bad)} slide{'s' if len(bad) != 1 else ''} below the quality bar: " + "; ".join(

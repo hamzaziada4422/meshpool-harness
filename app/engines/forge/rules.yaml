@@ -413,5 +413,5 @@ review:
 quality:                        # Q1: the build gate on every slide (whitespace.quality, critics.gate_report)
   gate:
     enabled: true               # MH_QUALITY_GATE=0 turns it off for a build
-    max_rounds: 2               # rework rounds after the rule repairs (MH_QUALITY_ROUNDS); what still fails is reported
+    max_rounds: 0               # rework rounds (0: layout and density findings are suggestions and never loop; was 2) after the rule repairs (MH_QUALITY_ROUNDS); what still fails is reported
                                 # per slide and the deck is not marked ready. Other thresholds: whitespace.GATE_DEFAULTS

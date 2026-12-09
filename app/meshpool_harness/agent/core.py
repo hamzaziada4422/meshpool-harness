@@ -5556,6 +5556,15 @@ class Agent(GuardsMixin):
                                 "since. The job is not done: change the file so it does what the request asks, save "
                                 "it and check again. If the request really cannot be met, say exactly why in one line.")})
                             continue
+                    if not self._office_direct() and os.environ.get("MH_XLSX_ERROR_SCAN", "1") != "0" \
+                            and g.get("xl_scan", 0) < 3:
+                        # zero Excel errors on every route (Hamza, 9 Dec 2026): a workbook any route wrote this turn is
+                        # recalculated and sent back while a formula comes out as an error value
+                        g["xl_scan"] = g.get("xl_scan", 0) + 1       # up to three send-backs, then it is delivered with the note
+                        miss = _formula_result_miss(getattr(self, "_asked_text", ""), self.root, g.get("t0", 0))
+                        if miss:
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
+                            continue
                     if self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0":
                         # the request's own terms, checked on the files written this turn; each check speaks once
                         ask, t0 = getattr(self, "_asked_text", ""), g.get("t0", 0)

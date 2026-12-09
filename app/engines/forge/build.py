@@ -4462,7 +4462,7 @@ slide JSON.
     if gate_on(rules) and not insert:
         import copy as _cp
         g_max = max(0, _cap(int(os.environ.get("MH_QUALITY_ROUNDS") or (((rules.get("quality") or {}).get("gate") or {})
-                                                                         .get("max_rounds", 2)))))
+                                                                         .get("max_rounds", 0)))))
         n_bad = lambda f: sum(1 for v in f.values() if any(m.startswith("[quality]") for m in v))  # noqa: E731
         g_best = None                                        # (failing slides, slides): a rework can make it worse
         pre_g = (_cp.deepcopy(slides), {n: list(v) for n, v in fails.items()})

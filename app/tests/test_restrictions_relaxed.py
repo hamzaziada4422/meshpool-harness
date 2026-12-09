@@ -57,3 +57,16 @@ def test_graphics_ask_allows_picture_slides():
     from meshpool_harness.office_intent import draws_slide_picture
     cmd = "from PIL import Image, ImageDraw\nImageDraw.Draw(img)\nimg.save('slide1.png')"
     assert not draws_slide_picture(cmd, "make a deck with some graphics and photos")
+
+
+def test_layout_rework_rounds_default_to_zero():
+    import yaml
+    from pathlib import Path
+    r = yaml.safe_load((Path(__file__).parent.parent / "engines/forge/rules.yaml").read_text())
+    assert r["quality"]["gate"]["max_rounds"] == 0
+
+
+def test_every_route_scans_workbooks_for_errors():
+    import inspect
+    src = inspect.getsource(Agent)
+    assert "MH_XLSX_ERROR_SCAN" in src and "_formula_result_miss(getattr(self, \"_asked_text\"" in src
