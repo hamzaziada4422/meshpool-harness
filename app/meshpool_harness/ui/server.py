@@ -2042,7 +2042,7 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
     threading.Thread(target=A.purge_due, daemon=True).start()          # chats deleted before the last close
     if desktop or os.environ.get("MH_LO_REAP") == "1":   # LibreOffice a crashed or killed meshpool left running
         from meshpool_harness import lo_shared as _LS
-        threading.Thread(target=_LS.reap, daemon=True, name="meshpool-lo-reap").start()
+        threading.Thread(target=lambda: (_LS.reap(), _LS.reap_forever()), daemon=True, name="meshpool-lo-reap").start()
     threading.Thread(target=A.scheduler_loop, daemon=True).start()
     try:
         from meshpool_harness.agent import mcp as _M
