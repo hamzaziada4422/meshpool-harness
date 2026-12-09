@@ -115,8 +115,13 @@ def main():
             stats[name]["rows"] += len(rows or [])
             stats[name]["ms"].append((time.time() - t0) * 1000)
             return rows
-        except Exception:
-            stats.setdefault(name, {"calls": 0, "ok": 0, "rows": 0, "ms": []})["calls"] += 1
+        except Exception as e:
+            st = stats.setdefault(name, {"calls": 0, "ok": 0, "rows": 0, "ms": []})
+            st["calls"] += 1
+            st.setdefault("errors", {})
+            msg = str(e)[:140]
+            if "resting" not in msg:                       # the first real failure, not the rests that follow it
+                st["errors"][msg] = st["errors"].get(msg, 0) + 1
             raise
     W._try = traced
     out, qs = [], QUESTIONS[: a.limit or None]
@@ -151,7 +156,8 @@ def main():
                "median_seconds": round(statistics.median(o["seconds"] for o in out), 1) if out else 0,
                "median_sources": statistics.median(o["sources"] for o in out) if out else 0,
                "engines": {k: {"calls": v["calls"], "answered": v["ok"], "rows": v["rows"],
-                               "median_ms": round(statistics.median(v["ms"])) if v["ms"] else None} for k, v in sorted(stats.items())}}
+                               "median_ms": round(statistics.median(v["ms"])) if v["ms"] else None,
+                               "errors": v.get("errors", {})} for k, v in sorted(stats.items())}}
     os.makedirs(a.out, exist_ok=True)
     Path(a.out, "research_bench.json").write_text(json.dumps({"summary": summary, "questions": out}, indent=1), encoding="utf-8")
     print(json.dumps(summary, indent=1))
