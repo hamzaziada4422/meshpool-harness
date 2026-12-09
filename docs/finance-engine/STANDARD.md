@@ -42,7 +42,13 @@ refuses its absence), **Gap** (not built).
 | M18 | Deferred taxes and NOLs; intangibles amortisation; minority interest and equity-method investments | Macabacus; M&I | Gap |
 | M19 | Sanity checks: growth declines over time; margins and growth rarely rise together; capex ≥ D&A for growers; ΔNWC within history; FCF conversion reasonable; output vs consensus | BIWS; ICAEW review | Built (`alerts`: OK / REVIEW outside the master check; the Market check tab compares the DCF with the market price and the consensus target, `market_check.py`); Gap: ΔNWC vs history |
 | M20 | Cover lists qualifications and weaknesses; version log; every schedule printable | FAST 2.06; CFI | Gap |
-| M21 | Independent recompute of key outputs | ICAEW (self-review catches 34–69% of errors) | Built in tests; Gap: the engine writes no X7 recompute sidecar |
+| M21 | Independent recompute of key outputs | ICAEW (self-review catches 34–69% of errors) | Built in tests; Gap: the engine writes no X7 recompute sidecar. Built for kit DCF and LBO builds (`excel_verify` recomputes every scenario in plain Python) |
+| M22 | Any workbook is mapped before it is edited (sheets and roles, flows, key outputs and their drivers, switches, conditional formats, circular references, errors) | office kits (`excel_map`) | Built (`engines/office_kits`, tool `excel_map`) |
+| M23 | A cell is traced to what it is built from and what it feeds before it is changed | office kits | Built (`excel_trace`) |
+| M24 | A change to a model reports which outputs moved and by how much; a typed number over a formula is flagged | office kits | Built (`excel_whatif`, `excel_diff`) |
+| M25 | A company template's look (font, header and input colours, number formats) is read from their workbook and applied by cell role, never touching a formula or value; the audit then runs in the template's own colours | office kits | Built (`excel_style`, `excel_restyle`, `excel_audit` with `style`) |
+| M26 | Conditional formatting only where it carries a signal the number format cannot: check flags, sensitivity grids, variance columns, thresholds held in input cells | office kits (`FORMATTING_AND_TEMPLATES.md`) | Built for the kit's DCF and LBO (checks, grids, scenario and method dropdowns); Gap: the sheets engine's own workbooks |
+| M27 | Every workbook passes forge's `validate_xlsx` (X0 to X14) and the kit's `modelaudit --strict` | stricter of the two | Enforced for kit builds (`excel_build` runs the audit; `check_workbook` runs X0 to X14) |
 
 ## 2. Valuation and transactions
 
@@ -75,6 +81,11 @@ refuses its absence), **Gap** (not built).
 | D8 | Same metric identical on every page; executive summary matches the body | WSO; Macabacus | Gap: deck-wide consistency check |
 | D9 | Deck numbers come from the workbook's named outputs, not re-typed | IB practice | Built (`finance_pages`: computed pages inserted untouched; W-facts cite sheet and cell) |
 | D10 | Decks in the client's own look: their colours, fonts, logo, name and slide master, learned from a few of their existing decks and editable; the page grammar still holds (readable contrast per colour role, grid, deck rules) | banks and firms ship on their own template | Built (`engines/forge/brand.py`, Settings > Company and brand; the active look is used unless the request names a theme or says "no branding") |
+| D11 | A supplied .pptx or .potx template is filled, never redrawn: shapes are filled by id, masters, layouts and theme stay byte-identical, no sample text, `Xxxx`, Logo or Flag slot is left | office kits (`PLAYBOOK.md`) | Built (`deck_profile`, `deck_structure`, `deck_fill`, `deck_check`: fitcheck, leftovers, integrity, overlaps, numbers) |
+| D12 | With no template, a consulting or executive deck is built on the rebranded house template (19 archetypes), not generated plain | office kits (`PATH_B_NO_TEMPLATE.md`) | Built (`house_template`, `deck_search`, `deck_place`) |
+| D13 | Text that does not fit is cut, never set smaller than the template's size | office kits | Enforced on the kit routes (`fitcheck --baseline`) |
+| D14 | Fit is measured in Segoe UI's own widths on every machine | office kits | Built (Selawik, bundled, is the metric twin) |
+| D15 | A deck from the kit path passes the kit's checks and the harness's: `validate_pptx`, `render_qa`, `ooxml_check` (`check_deck`) and the deck gates (template cover and closing, rendered overlap, contrast, empty boxes, figures in no fact, slide count against the request) | stricter of the two | Enforced (`deck_check` runs all of them) |
 
 ## 4. Research (research engine)
 
@@ -156,3 +167,18 @@ Equity research: Valentine, *Best Practices for Equity Research Analysts* (McGra
 | Options in share count | exercisable for trading comps | outstanding at offer price for transactions |
 | Terminal growth | ≤ risk-free rate (Damodaran) | 1–3% / 2–4% bands (BIWS / WSP) |
 | Sponsor hurdle | 20–25% IRR | 15–30% by market |
+
+## 5. Office kits: where the kit and the harness disagreed
+
+The kits (`engines/office_kits`, work order `HARNESS_INTEGRATION.md`) came with their own rules. Where a kit rule and a harness rule differ, the stricter one is the rule. The decisions:
+
+| Topic | Kit | Harness | Rule |
+| --- | --- | --- | --- |
+| Input colour | blue font; yellow fill for judgment inputs | blue on a fill (M2, X10) | Blue on a fill by default. When a company template is supplied its own input and link colours win, but only through its style file (`excel_style`), and the audit then checks those colours instead of blue and green; a model with mixed colours fails either way |
+| Required checks on a workbook | `modelaudit --strict` | `validate_xlsx` X0 to X14, M1 to M16 | Both. `excel_build` runs the audit; `check_workbook` runs X0 to X14 |
+| Required checks on a deck | fitcheck, leftovers, integrity, overlaps, numbers, validate | `validate_pptx`, `render_qa`, `ooxml_check`, deck gates | All of them, in `deck_check` |
+| Text that does not fit | cut words | forge may reflow | Cut words, never below the template's type size |
+| Recalculation | `recalc.py` writes only computed values into the file | `engines.sheets.qa.recalc` re-saves through LibreOffice | `recalc.py` where a file is delivered (it keeps dropdowns, conditional formats and styles as built); `qa.recalc` for reading values. Both run the harness's bundled LibreOffice |
+| Fonts | metric twins by name | Selawik for Segoe UI | Selawik is the Segoe UI twin in `deckkit.py` |
+| Slide library | house library (297 pieces, client-free) | forge's think-cell library (restricted licence) | `deck_search` reads both in place, house first. The think-cell pieces are never copied into the kits |
+| Original files | edit a copy | in-place edits allowed | Kit tools write new files and refuse to overwrite their input |

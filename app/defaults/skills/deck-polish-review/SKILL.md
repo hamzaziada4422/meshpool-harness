@@ -9,7 +9,8 @@ description: Review a slide deck the way a demanding engagement partner or clien
 2. For each slide ask: what would a partner send back, and what would the client complain about? Check the list below.
 3. Report per slide: ship or fix, a score from 1 to 10, and each complaint as "what is wrong (quote the slide) -> the concrete change". Mark each high, medium or low. Raise only what you can point to on the slide; taste is not a complaint.
    When a slide's layout does not fit its point and the slide_layouts tool is available, call it with the slide's title and name the better layout in the fix.
-4. End with the deck verdict: the overall score, the slides to fix, and the complaints that recur. If the user wants the fixes made, rebuild with make_deck and review again.
+   If the deck is a .pptx you can open, run deck_check on it first (with the template it was built from, when there is one) and include its findings: they are measured, not opinion.
+4. End with the deck verdict: the overall score, the slides to fix, and the complaints that recur. If the user wants the fixes made, fix a copy: a deck on a client template goes through skill `deck-template-fill` (deck_fill by shape id, never a redraw), any other deck through make_deck. Review again.
 
 What a partner checks:
 - Story: every title is a full sentence that gives the so-what; one message per slide; the body proves the title; the answer or recommendation comes first; no point is made twice; the last slide names the decision, owners and dates.

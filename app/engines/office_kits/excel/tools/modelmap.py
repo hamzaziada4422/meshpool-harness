@@ -188,6 +188,12 @@ def kind(cell):
     return None
 
 
+def _hex(v, default):
+    """A 6-digit hex colour, else the default: a template cell coloured from the theme has no RGB value, and a style file
+    holding the word "theme" made restyle fail."""
+    return v.upper() if isinstance(v, str) and re.fullmatch(r"[0-9A-Fa-f]{6}", v) else default
+
+
 def font_rgb(cell):
     c = cell.font.color if cell.font else None
     if c is None or c.type != "rgb" or not isinstance(c.rgb, str):
@@ -597,6 +603,12 @@ def cmd_style(a):
         "gridlines": top(grid, False), "tab_colors": [t for t, _ in tabs.most_common(6)],
         "label_column_width": top(widths, 40), "conditional_formatting_kinds": dict(cf_kinds),
     }
+    for key, d in (("input_color", "0000FF"), ("formula_color", "000000"), ("link_color", "008000")):
+        style[key] = _hex(style[key], d)
+    style["title"]["color"] = _hex(style["title"].get("color"), "000000")
+    style["title"]["fill"] = _hex(style["title"].get("fill"), None) if style["title"].get("fill") else None
+    style["header"]["color"] = _hex(style["header"].get("color"), "FFFFFF")
+    style["header"]["fill"] = _hex(style["header"].get("fill"), "1F3864")
     json.dump(style, open(a.o, "w"), indent=1)
     print(json.dumps(style, indent=1))
     print(f"style written: {a.o}. Check it by eye against the template before applying: inferred, not declared.")
@@ -605,6 +617,13 @@ def cmd_style(a):
 def cmd_restyle(a):
     from openpyxl.styles import Font, PatternFill
     st = json.load(open(a.style))
+    for key, d in (("input_color", "0000FF"), ("formula_color", "000000"), ("link_color", "008000")):
+        st[key] = _hex(st.get(key), d)                                   # an older style file may hold "theme"
+    st["title"] = dict(st.get("title") or {}, color=_hex((st.get("title") or {}).get("color"), "000000"),
+                       fill=_hex((st.get("title") or {}).get("fill"), None))
+    st["header"] = dict(st.get("header") or {}, color=_hex((st.get("header") or {}).get("color"), "FFFFFF"),
+                        fill=_hex((st.get("header") or {}).get("fill"), "1F3864"))
+    st.setdefault("font", {"name": "Arial", "size": 10.0})
     wb = load_workbook(a.model)
     B = Book(a.model, None, values=False)
     F = st["font"]
