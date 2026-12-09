@@ -276,6 +276,44 @@ def findings(path) -> list[tuple[int, str]]:
                         break
             except Exception:  # noqa: BLE001
                 continue
+        # 1f. a large empty region inside the content frame (half a page with nothing in it)
+        try:
+            gx0, gx1, gy0, gy1, cw, ch_ = 0.4, 12.9, 1.4, 6.0, 0.5, 0.46
+            cols, rows_ = int((gx1 - gx0) / cw), int((gy1 - gy0) / ch_)
+            grid = [[False] * cols for _ in range(rows_)]
+            for sh in shapes:
+                bx = _box(sh)
+                if not bx or sh.is_placeholder and not _text_of(sh):
+                    continue
+                if sh.shape_type == 1 and not _text_of(sh) and not (sh.fill.type == 1):
+                    continue
+                if getattr(sh, "has_chart", False) and sh.has_chart:
+                    try:
+                        if not [v for pl in sh.chart.plots for se in pl.series for v in se.values if v is not None]:
+                            continue
+                    except Exception:  # noqa: BLE001
+                        pass
+                for r_ in range(rows_):
+                    for c_ in range(cols):
+                        cx0, cy0 = gx0 + c_ * cw, gy0 + r_ * ch_
+                        ox = max(0, min(bx[0] + bx[2], cx0 + cw) - max(bx[0], cx0))
+                        oy = max(0, min(bx[1] + bx[3], cy0 + ch_) - max(bx[1], cy0))
+                        if ox * oy > 0.3 * cw * ch_:
+                            grid[r_][c_] = True
+            best_area, heights = 0, [0] * cols            # largest empty rectangle (histogram method)
+            for r_ in range(rows_):
+                heights = [(heights[c_] + 1) if not grid[r_][c_] else 0 for c_ in range(cols)]
+                for c_ in range(cols):
+                    mn = heights[c_]
+                    for d_ in range(c_, cols):
+                        mn = min(mn, heights[d_])
+                        if mn == 0:
+                            break
+                        best_area = max(best_area, mn * (d_ - c_ + 1))
+            if best_area >= 0.4 * cols * rows_ and len([s for s in shapes if _text_of(s)]) >= 1:
+                out.append((n, "about half of the page body is empty: fill it with the exhibit it is meant to hold or resize the other content to use the space"))
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "forge.layoutcheck.blank_region")
         # 1d. a big filled box with nothing in it
         for sh in shapes:
             try:

@@ -241,3 +241,40 @@ def test_text_on_a_filled_shape_behind_it_is_checked_for_contrast(tmp_path):
     f = tmp_path / "c.pptx"
     p.save(str(f))
     assert any("unreadable" in x for _, x in LC.findings(f))
+
+
+def test_half_an_empty_page_body_is_a_finding(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import layoutcheck as LC
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    p.slides.add_slide(p.slide_layouts[6])
+    sl = p.slides.add_slide(p.slide_layouts[6])
+    sl.shapes.add_textbox(Inches(7.2), Inches(1.5), Inches(5.5), Inches(4.4)).text_frame.text = "Evidence on the right only, nothing on the left half of the page"
+    f = tmp_path / "e.pptx"
+    p.save(str(f))
+    assert any("empty" in t for _, t in LC.findings(f))
+    full = Presentation()
+    full.slide_width, full.slide_height = Inches(13.333), Inches(7.5)
+    full.slides.add_slide(full.slide_layouts[6])
+    s2 = full.slides.add_slide(full.slide_layouts[6])
+    s2.shapes.add_textbox(Inches(0.5), Inches(1.5), Inches(12.2), Inches(4.4)).text_frame.text = "full width"
+    g = tmp_path / "f.pptx"
+    full.save(str(g))
+    assert not any("page body is empty" in t for _, t in LC.findings(g))
+
+
+def test_a_percentage_must_be_a_percentage_in_the_facts_and_outside_sources_are_blocked(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import codedeck as C
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    p.slides.add_slide(p.slide_layouts[6])
+    sl = p.slides.add_slide(p.slide_layouts[6])
+    sl.shapes.add_textbox(Inches(1), Inches(1.5), Inches(11), Inches(3)).text_frame.text = "Move 60% of the budget. Source: whos-in.app, 2026. Industry talk drew 60 people."
+    f = tmp_path / "n.pptx"
+    p.save(str(f))
+    got = " | ".join(t for _, t in C.numbers_unsupported(f, [{"id": "F1", "text": "Industry talk attendance 60"}]))
+    assert "60%" in got and "whos-in.app" in got

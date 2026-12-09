@@ -340,6 +340,15 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
                 except ValueError:
                     pass
 
+        pct_vals = []
+        for f in facts:
+            for m in re.finditer(r"(\d[\d,]*(?:\.\d+)?)\s*(?:%|percent|per cent|pp\b)", str(f.get("text") or ""), re.I):
+                try:
+                    pct_vals.append(float(m.group(1).replace(",", "")))
+                except ValueError:
+                    pass
+        ftext = " ".join(str(f.get("text") or "") for f in facts).lower()
+
         def known(x: float, raw: str) -> bool:
             dec = len(raw.split(".")[1]) if "." in raw else 0
             return any(abs(v - x) <= max(abs(v) * 0.015, 0.5 * 10 ** -dec) for v in vals)
@@ -351,8 +360,15 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
             for sh in sl.shapes:
                 if getattr(sh, "has_table", False) and sh.has_table:
                     texts += [c.text_frame.text for r in sh.table.rows for c in r.cells if c.text_frame.text.strip()]
-            if not texts or _SHOWN.search(" ".join(texts)):
+            if not texts:
                 continue
+            page = " ".join(texts)
+            made = set()                               # numbers the page itself derives: 'a / b = c', 'a x b = c'
+            for mm in re.finditer(r"(\d[\d,]*(?:\.\d+)?)\s*(?:[=≈]|equals|is about)\s*(\d[\d,]*(?:\.\d+)?)", page):
+                made.add(mm.group(2).replace(",", ""))
+            for mm in re.finditer(r"\d[\d,.]*[a-zA-Z%]{0,3}\s*(?:/|÷|×|x|\+|-|–)\s*\d[\d,.]*[a-zA-Z%]{0,3}\s*(?:=|≈)?\s*(\d[\d,]*(?:\.\d+)?)?", page):
+                for nm_ in re.findall(r"\d[\d,]*(?:\.\d+)?", mm.group(0)):      # the operands of shown arithmetic are shown, not invented
+                    made.add(nm_.replace(",", ""))
             bad = set()
             for t in texts:
                 for m in _NUM.finditer(t):
@@ -364,8 +380,17 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
                         x = float(raw.replace(",", ""))
                     except ValueError:
                         continue
+                    if raw.replace(",", "") in made:
+                        continue
+                    if unit == "%":                     # a percentage must be a percentage in the facts (60% is not the 60 attendees)
+                        if not any(abs(v - x) <= max(abs(v) * 0.015, 0.05) for v in pct_vals):
+                            bad.add(raw + "%")
+                        continue
                     if not known(x, raw):
                         bad.add(raw + (unit if unit in ("x", "×", "%") else ""))
+            for dom in sorted(set(re.findall(r"\b[a-z0-9][a-z0-9-]{2,}\.(?:com|app|io|org|net|ai|co|gov|edu)\b", page.lower()))):
+                if dom not in ftext:
+                    out.append((i, f"the page cites '{dom}', which is not in the facts or the attachments: remove the claim or use a source from the facts"))
             if bad:
                 out.append((i, "figures " + ", ".join(sorted(bad)[:8]) + " are in no fact and the page shows no arithmetic: use the fact's own "
                                "value, or compute it in the script from fact values and show the sum in the Source line"))
