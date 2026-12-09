@@ -26,13 +26,13 @@ def template_ok(template) -> bool:
 
 
 def on(client, insert=False, start=False, fixed_pages=None, revise=None, template=None, house_rules=None, strict=False) -> bool:
-    if os.environ.get("MH_DECK_THIN", "1") == "0" or insert or start or fixed_pages or revise:
+    if os.environ.get("MH_DECK_THIN", "0") != "1" or insert or start or fixed_pages or revise:
         return False                                      # a template (strict master, house rules) stays on this path when the kit can build on it
     if (house_rules or strict) and not template:
         return False
     if template and not template_ok(template):          # a master the kit cannot build on: the full pipeline keeps it
         return False
-    return client is not None and os.environ.get("MH_DECK_MODE", "code") == "code"
+    return client is not None and os.environ.get("MH_DECK_MODE", "slide") == "code"
 
 
 def outline_from(plan: dict, brief: str) -> list[dict]:
