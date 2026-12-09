@@ -546,3 +546,6 @@ html[dir="rtl"] .composer textarea,html[dir="rtl"] .composer-wrap{text-align:sta
 [dir=rtl] :where(.msg-ai,.msg-user) :where(p,li,h1,h2,h3){text-align:start}
 [dir=rtl] :where(input,textarea){unicode-bidi:plaintext}
 [dir=rtl] :where(#input,textarea,input):placeholder-shown{text-align:right}
+
+/* The logo stays above the scrolling fields: it never scrolls out of view or under the fade */
+.onb-card>img.logo{flex:none;align-self:flex-start;width:auto;max-width:100%;margin-bottom:16px}.onb-card>img.logo+.onb-body .onb-steps{margin-top:0}

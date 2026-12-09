@@ -4131,8 +4131,7 @@ function showOnboarding() {
   if ($("#onb")) return;
   store("onbFull", 1);
   const o = document.createElement("div"); o.className = "onb"; o.id = "onb";
-  o.innerHTML = `<div class="onb-card" id="onbKey"><div class="onb-body">
-    <img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
+  o.innerHTML = `<div class="onb-card" id="onbKey"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool"><div class="onb-body">
     ${onbSteps(1)}<h1>${onbProviders().length > 1 ? T('onb.choose_what_meshpool_runs_on') : T('onb.connect_your_meshpool_account')}</h1><p>${T('onb.it_stays_on_this_computer')}</p>
     <div class="scope prov" role="radiogroup" aria-label="${T('onb.what_meshpool_runs_on')}"${onbProviders().length > 1 ? "" : " hidden"}>${onbProviders().map(([id, name, desc], i) => `<button class="scopeopt" data-prov="${id}" role="radio" aria-checked="${i === 0}"><b>${name}</b><small>${desc}</small></button>`).join("")}</div>
     <div id="oKeyBox">
@@ -4459,7 +4458,7 @@ function permStep(host, opts = {}) {
   const mine = () => S.pj.filter(q => q.link?.type === "folder" && q.pinned);
   let chosen = mine().length ? "pick" : "later";
   const opt = (id, name, text, extra = "") => `<button class="scopeopt${id === "home" ? " quiet" : ""}" data-scope="${id}" role="radio" aria-checked="${id === chosen}"><b>${name}</b><small>${text}</small>${extra}</button>`;
-  card.innerHTML = `<div class="onb-body"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
+  card.innerHTML = `<img class="logo mlogo" src="${logoSrc()}" alt="meshpool"><div class="onb-body">
     ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p><p class="pnote" id="oCap">${esc(capLine())}</p>
     ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">${T('onb.your_key_works_but_your')}<a href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a> before your first message.</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${esc(keySpendLine(opts.spend))} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? T('onb.add_credit_at_meshpoolai') : T('onb.add_credit_or_manage_your')}</a></p>` : ""}
     <div class="scope rows" role="radiogroup" aria-label="${esc(T('onb.where_meshpool_can_work'))}">
@@ -4526,7 +4525,7 @@ function endOnboarding(o, next) {
 function setupStep(o, prev) {
   prev?.remove();
   const card = document.createElement("div"); card.className = "onb-card"; card.id = "onbSetup"; o.appendChild(card);
-  card.innerHTML = `<div class="onb-body"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
+  card.innerHTML = `<img class="logo mlogo" src="${logoSrc()}" alt="meshpool"><div class="onb-body">
     <h1>Import (optional)</h1><p>${T('onb.nothing_from_other_apps_is')}</p>
     <div id="oImport"></div>
     <div id="oContext"></div>

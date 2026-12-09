@@ -61,3 +61,13 @@ def test_research_status_events_make_one_collapsible_trail(page):
       return {trails: document.querySelectorAll('.srchtrail').length, rows: document.querySelectorAll('.srchtrail .srow').length,
               dom: document.querySelector('.srchtrail .slist .dm')?.textContent, title: document.querySelector('.srchtrail .sn')?.textContent}; }""")
     assert got == {"trails": 1, "rows": 3, "dom": "sec.gov", "title": "2 searches"}, got
+
+
+def test_onboarding_logo_stays_put_when_the_fields_scroll(page):
+    page.set_viewport_size({"width": 1024, "height": 500})
+    page.evaluate("showOnboarding()")
+    page.wait_for_selector("#onb .onb-card img.logo")
+    assert page.evaluate("document.querySelector('#onb .onb-card > img.logo') !== null")     # outside the scrolling body
+    before = page.evaluate("document.querySelector('#onb img.logo').getBoundingClientRect().top")
+    page.evaluate("document.querySelector('#onb .onb-body').scrollTop = 80")
+    assert page.evaluate("document.querySelector('#onb img.logo').getBoundingClientRect().top") == before
