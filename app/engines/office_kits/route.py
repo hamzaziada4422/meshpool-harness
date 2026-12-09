@@ -184,6 +184,25 @@ def _skill_body(name: str, limit: int = 3500) -> str:
     return t if len(t) <= limit else t[:limit].rsplit("\n", 1)[0] + "\n..."
 
 
+def _workflow_extract(limit: int = 7000) -> str:
+    """The deck workflow's rules every deck follows: the standing rules, the never list, the failure modes and done-means
+    (engines/office_kits/deck/DECK_WORKFLOW.md has the whole workflow; its path is printed for the agent to read)."""
+    f = Path(__file__).resolve().parent / "deck" / "DECK_WORKFLOW.md"
+    if not f.is_file():
+        return ""
+    text = f.read_text(encoding="utf8", errors="replace")
+    keep = []
+    for head in ("### Standing rules from the user", "### Never", "## 5. Failure modes", "## 7. Done means"):
+        i = text.find(head)
+        if i < 0:
+            continue
+        j = text.find("\n#", i + 5)
+        keep.append(text[i: j if j > 0 else len(text)].strip())
+    out = "\n\n".join(keep)
+    out = out if len(out) <= limit else out[:limit].rsplit("\n", 1)[0] + "\n..."
+    return out + f"\n\nThe whole workflow, step by step: {f}"
+
+
 def office_find(query: str, limit: int = 3) -> tuple[str, bool]:
     """Describe the task in a few words; get the route, the skill, the checks and the pitfalls."""
     if not (query or "").strip():
@@ -204,6 +223,10 @@ def office_find(query: str, limit: int = 3) -> tuple[str, bool]:
         body = _skill_body(recipes[0].get("skill", ""))
         if body:
             lines.append(f"### The procedure ({recipes[0]['skill']}), follow it:\n{body}\n")
+        if str(recipes[0].get("skill", "")).startswith("deck"):
+            wf = _workflow_extract()
+            if wf:
+                lines.append("### Deck workflow rules (every deck, no exceptions):\n" + wf + "\n")
     rest = [h for h in hits if h["kind"] != "recipe"][:limit * 2]
     if rest:
         lines.append("Also relevant: " + "; ".join(f"{h['kind']} {h['title']}" for h in rest))

@@ -66,3 +66,9 @@ def test_two_short_points_with_the_same_figure_are_flagged(tmp_path):
     s.shapes.add_textbox(Inches(1), Inches(3), Inches(5), Inches(1)).text_frame.text = "Our best internal event drew 93"
     f = LC.repeated_points(prs)
     assert f and "same thing twice" in f[0][1]
+
+
+def test_office_find_carries_the_deck_workflow_rules():
+    from engines.office_kits.route import office_find
+    t, _ = office_find("fill the attached client template with this report")
+    assert "No text in all caps" in t and "No em dashes" in t and "DECK_WORKFLOW.md" in t
