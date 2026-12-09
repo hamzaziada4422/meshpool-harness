@@ -50,12 +50,65 @@ QUESTIONS = [
 ]
 
 
+def matches(found, expect: float, kind: str) -> bool:
+    """A found figure equals the expected one to its rounding: money within 0.6% (any unit, 21.4 billion = 21,400 million), a
+    percentage within 0.15 points."""
+    if kind == "percent":
+        return abs(found - expect) <= 0.15
+    return expect != 0 and abs(found - expect) / abs(expect) <= 0.006
+
+
+def truth(a):
+    """Accuracy, not coverage: ask each known-answer question through deep research and look for the expected figure in
+    the facts it returned. correct = the figure is there; missing = a source was found but not the figure; none = no source."""
+    home = tempfile.mkdtemp(prefix="mp-research-truth-")
+    os.environ.update(MESHPOOL_HOME=home, MH_SEARCH_CACHE_S="0", MH_PAGE_CACHE_S="0")
+    from meshpool_harness import web as W
+    items = json.loads((Path(__file__).parent / "research_truth.json").read_text(encoding="utf-8"))["items"]
+    res = []
+    if a.only:
+        items = [x for x in items if x["id"] in a.only.split(",")]
+    for i, it in enumerate(items[: a.limit or None]):
+        t0 = time.time()
+        try:
+            text = W.deep_research(it["q"], budget_s=150)
+            err = ""
+        except Exception as e:  # noqa: BLE001
+            text, err = "", str(e)[:200]
+        figs = [v for v, _, unit in W._numbers(text)]
+        # a percent figure is read as written, a money figure in base units
+        raw = [float(x.replace(",", "")) for x in __import__("re").findall(r"-?\d[\d,]*\.?\d*", text) if x.replace(",", "").replace(".", "").replace("-", "").isdigit()]
+        if a.out:
+            os.makedirs(a.out, exist_ok=True)
+            Path(a.out, it["id"] + ".txt").write_text(text or err, encoding="utf-8")
+        ok = any(matches(v, it["expect"], it["kind"]) for v in (raw if it["kind"] == "percent" else figs))
+        sources = sum(1 for l in text.splitlines() if l[:1] == "[" and "]" in l[:4])
+        status = "correct" if ok else ("missing" if sources else "none")
+        res.append({"id": it["id"], "status": status, "sources": sources, "verified": bool(it.get("verified")), "seconds": round(time.time() - t0, 1), "error": err})
+        print(f"{i + 1:2}/{len(items)} {status.upper():8} {sources} src {res[-1]['seconds']:5.1f}s  {it['id']}  (expected {it['expect']:,}, answer key {'verified' if it.get('verified') else 'UNVERIFIED'})", flush=True)
+        if status != "correct":                      # why: the trail's tail and the figures it did find, short enough to paste
+            tl = [l for l in text.splitlines() if l.startswith("- ") and ("unavailable" in l or "not read" in l or "no results" in l)]
+            nums = sorted({x for x in __import__("re").findall(r"\d[\d,]*\.?\d*", text) if len(x) > 3})[:12]
+            print(f"   why: error={err or '-'} | {' ; '.join(t[:110] for t in tl[:3]) or 'no failure noted'} | figures seen: {' '.join(nums)}", flush=True)
+        time.sleep(a.pause)
+    summ = {"asked": len(res), "correct": sum(r["status"] == "correct" for r in res), "missing": sum(r["status"] == "missing" for r in res),
+            "none": sum(r["status"] == "none" for r in res), "answer_key_verified": sum(r["verified"] for r in res)}
+    os.makedirs(a.out, exist_ok=True)
+    Path(a.out, "research_truth_result.json").write_text(json.dumps({"summary": summ, "items": res}, indent=1), encoding="utf-8")
+    print(json.dumps(summ, indent=1))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="research_bench_out")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--mode", choices=("deep", "research"), default="deep", help="deep: web.deep_research (default); research: the one-shot web.research")
+    ap.add_argument("--only", default="", help="with --truth: comma-separated item ids")
+    ap.add_argument("--truth", action="store_true", help="score against research_truth.json (known answers) instead of coverage")
     ap.add_argument("--pause", type=float, default=4.0, help="seconds between questions (engines throttle fast clients)")
     a = ap.parse_args()
+    if a.truth:
+        return truth(a)
     home = tempfile.mkdtemp(prefix="mp-research-bench-")
     os.environ.update(MESHPOOL_HOME=home, MH_SEARCH_CACHE_S="0", MH_PAGE_CACHE_S="0")
     from meshpool_harness import web as W
@@ -72,15 +125,20 @@ def main():
             stats[name]["rows"] += len(rows or [])
             stats[name]["ms"].append((time.time() - t0) * 1000)
             return rows
-        except Exception:
-            stats.setdefault(name, {"calls": 0, "ok": 0, "rows": 0, "ms": []})["calls"] += 1
+        except Exception as e:
+            st = stats.setdefault(name, {"calls": 0, "ok": 0, "rows": 0, "ms": []})
+            st["calls"] += 1
+            st.setdefault("errors", {})
+            msg = str(e)[:140]
+            if "resting" not in msg:                       # the first real failure, not the rests that follow it
+                st["errors"][msg] = st["errors"].get(msg, 0) + 1
             raise
     W._try = traced
     out, qs = [], QUESTIONS[: a.limit or None]
     for i, (tag, q, terms) in enumerate(qs):
         t0 = time.time()
         try:
-            text = W.research(q)
+            text = W.deep_research(q, budget_s=120) if a.mode == "deep" else W.research(q)
             err = ""
         except Exception as e:  # noqa: BLE001 - a bench records, it does not stop
             text, err = "", str(e)[:200]
@@ -88,18 +146,28 @@ def main():
         urls = [l.strip() for l in text.splitlines() if l.strip().startswith("http")]
         hosts = {urllib.parse.urlparse(u).netloc.removeprefix("www.") for u in urls}
         sources = sum(1 for l in text.splitlines() if l[:1] == "[" and "]" in l[:4])
+        pubs = {W._pub(u) for u in urls}
+        corroborated = "Corroborated by" in text and "not corroborated" not in text.split("Corroborated by", 1)[0][-40:]
+        pdfs = sum(1 for u in urls if u.lower().split("?")[0].endswith(".pdf"))
         found = any(t in text.lower() for t in terms)
         out.append({"tag": tag, "question": q, "sources": sources, "sites": len(hosts), "terms_found": found,
-                    "seconds": round(dt, 1), "hit": sources >= 2 and found, "error": err, "urls": urls[:8]})
-        print(f"{i + 1:2}/{len(qs)} {'HIT ' if out[-1]['hit'] else 'MISS'} {sources} src {len(hosts)} sites {dt:5.1f}s  {tag}", flush=True)
+                    "seconds": round(dt, 1), "hit": sources >= 1 and found if a.mode == "deep" else sources >= 2 and found,
+                    "publishers": len(pubs), "corroborated": corroborated, "pdfs": pdfs, "error": err, "urls": urls[:8],
+                    "head": text[:600] if not (sources and found) else ""})
+        print(f"{i + 1:2}/{len(qs)} {'HIT ' if out[-1]['hit'] else 'MISS'} {sources} src {len(pubs)} publishers {'corroborated' if corroborated else 'single/none'} {pdfs} pdf {dt:5.1f}s  {tag}", flush=True)
+        if not out[-1]["hit"]:
+            print("      why:", (err or text[:300]).replace("\n", " | ")[:300], flush=True)
         time.sleep(a.pause)
     hit = sum(o["hit"] for o in out)
-    summary = {"questions": len(out), "hits": hit, "hit_rate": round(hit / max(1, len(out)), 2),
+    summary = {"mode": a.mode, "questions": len(out), "hits": hit, "hit_rate": round(hit / max(1, len(out)), 2),
+               "corroborated": sum(o["corroborated"] for o in out), "with_pdf": sum(o["pdfs"] > 0 for o in out),
+               "median_publishers": statistics.median(o["publishers"] for o in out) if out else 0,
                "with_2_sources": sum(o["sources"] >= 2 for o in out),
                "median_seconds": round(statistics.median(o["seconds"] for o in out), 1) if out else 0,
                "median_sources": statistics.median(o["sources"] for o in out) if out else 0,
                "engines": {k: {"calls": v["calls"], "answered": v["ok"], "rows": v["rows"],
-                               "median_ms": round(statistics.median(v["ms"])) if v["ms"] else None} for k, v in sorted(stats.items())}}
+                               "median_ms": round(statistics.median(v["ms"])) if v["ms"] else None,
+                               "errors": v.get("errors", {})} for k, v in sorted(stats.items())}}
     os.makedirs(a.out, exist_ok=True)
     Path(a.out, "research_bench.json").write_text(json.dumps({"summary": summary, "questions": out}, indent=1), encoding="utf-8")
     print(json.dumps(summary, indent=1))

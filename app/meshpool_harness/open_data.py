@@ -173,7 +173,7 @@ def macro(question: str, n: int = 4) -> list[dict]:
                          "snippet": "Rates By Exchange Rate API, https://www.exchangerate-api.com", "date": ""})
     try:
         rows += macro_dynamic(question, n)
-    except (WebError, ValueError, KeyError, IndexError, TypeError) as e:
+    except (WebError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
         web.swallowed(e, "open_data.macro_dynamic")
     return rows[:n + 4]
 
@@ -208,14 +208,14 @@ def _kept(key: str, ttl: float, make):
 def _wb_catalog() -> list[tuple[str, str, str]]:
     def make():
         j = json.loads(_get_text(f"{_WB_BASE}/indicator?format=json&per_page=20000&source=2", timeout=25))
-        return [(i["id"], i.get("name", ""), (i.get("sourceNote") or "")[:300]) for i in j[1] if i.get("id")]
+        return [(i["id"], i.get("name", ""), (i.get("sourceNote") or "")[:300]) for i in ((j[1] if j and len(j) > 1 else None) or []) if i and i.get("id")]
     return [tuple(x) for x in _kept("wb-indicators", 604800, make)]
 
 
 def _imf_catalog() -> list[tuple[str, str, str]]:
     def make():
         j = json.loads(_get_text(f"{_IMF_BASE}/indicators", timeout=25))
-        return [(k, v.get("label", ""), (v.get("description") or "")[:300]) for k, v in (j.get("indicators") or {}).items()]
+        return [(k, (v or {}).get("label", ""), ((v or {}).get("description") or "")[:300]) for k, v in ((j or {}).get("indicators") or {}).items()]
     return [tuple(x) for x in _kept("imf-indicators", 604800, make)]
 
 
@@ -282,10 +282,12 @@ def render_series(url: str) -> str:
     if url.startswith(_IMF_BASE + "/"):
         j = json.loads(_get_text(url))
         out = []
-        for ind, by_country in (j.get("values") or {}).items():
+        for ind, by_country in ((j or {}).get("values") or {}).items():
             meta = next((l for i, l, _ in _imf_catalog() if i == ind), ind)
-            for iso, series in by_country.items():
-                last = sorted(series.items())[-12:]
+            for iso, series in (by_country or {}).items():
+                last = sorted((series or {}).items())[-12:]
+                if not last:
+                    continue
                 out.append(f"{iso}: {meta} (IMF World Economic Outlook, indicator {ind}; later years are IMF projections)\n"
                            + "\n".join(f"{y}: {v}" for y, v in last))
         return "\n".join(out)

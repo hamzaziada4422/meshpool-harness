@@ -1801,9 +1801,10 @@ def _save_ledger(question: str, state: dict) -> str:
     return lid
 
 
-_NUM = re.compile(r"(?<![\w.])[-+]?\$?\d[\d,]*(?:\.\d+)?\s*(%|percent|bn|billion|b|m|mn|million|k|thousand|trillion|tn)?(?![\w])", re.I)
+_NUM = re.compile(r"(?<![\w.])[-+]?\$?\d[\d,]*(?:\.\d+)?\s*(%|percent|lakh\s+crores?|crores?|cr|lakhs?|bn|billion|b|m|mn|million|k|thousand|trillion|tn)?(?![\w])", re.I)
 _SCALE = {"": 1.0, "%": 1.0, "percent": 1.0, "k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9,
-          "billion": 1e9, "tn": 1e12, "trillion": 1e12}
+          "billion": 1e9, "tn": 1e12, "trillion": 1e12, "crore": 1e7, "crores": 1e7, "cr": 1e7, "lakh": 1e5, "lakhs": 1e5,
+          "lakh crore": 1e12, "lakh crores": 1e12}
 
 
 def _numbers(text: str):
@@ -1816,7 +1817,7 @@ def _numbers(text: str):
             v = float(txt.replace(",", ""))
         except ValueError:
             continue
-        unit = (m.group(1) or "").lower()
+        unit = re.sub(r"\s+", " ", (m.group(1) or "").lower())
         if not unit and 1900 <= v <= 2100 and "," not in txt and "." not in txt:
             continue                                   # a year
         if not unit and v < 10 and "." not in txt:
@@ -1943,13 +1944,15 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
                         st["seen"].add(r["url"])
                         try:
                             txt = open_data.render_series(r["url"])
-                        except (WebError, ValueError, KeyError, IndexError, TypeError):
+                        except (WebError, ValueError, KeyError, IndexError, TypeError, AttributeError) as _e2:
                             txt = ""
+                            st["trail"].append(f"series not read ({r['url'].split('/indicator/')[-1][:40]}): {str(_e2)[:90]}")
                         if txt:
                             st["found"].append({"url": r["url"], "title": r["title"], "passage": txt[:900], "date": "", "via": "data",
                                                 "sha": _sha(txt), "at": _utc(), "pages": ""})
-            except (WebError, ValueError, KeyError, IndexError, TypeError) as _e:
+            except (WebError, ValueError, KeyError, IndexError, TypeError, AttributeError) as _e:
                 swallowed(_e, "web.deep.macro")
+                st["trail"].append(f"World Bank/IMF series unavailable: {str(_e)[:100]}")
             by_pub: dict[str, list[str]] = {}
             for r in rows:                         # one link per publisher first, so the sources are independent
                 u = r["url"]
