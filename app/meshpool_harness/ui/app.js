@@ -1381,7 +1381,12 @@ function unparkBlock(w) {
   w.replaceChildren(...p.kids); w.style.height = "";
   if (above) { const d = w.offsetHeight - p.h; if (d) conv.scrollTop += d; }
 }
-function unparkAll() { for (const w of document.querySelectorAll("#col .hist[data-parked]")) unparkBlock(w); }
+// every block is looked at again (an observer tells only of changes, so blocks opened by hand would stay open)
+function parkSweep() { if (!parkIO) return; for (const w of document.querySelectorAll("#col .hist > .hist")) { parkIO.unobserve(w); parkIO.observe(w); } }
+function unparkAll() {
+  for (const w of document.querySelectorAll("#col .hist[data-parked]")) unparkBlock(w);
+  clearTimeout(unparkAll.t); unparkAll.t = setTimeout(parkSweep, 8000);      // a search, then a rest: the far blocks close again
+}
 function foldHistory(col) {
   if (!col || col.childElementCount < FOLD_AT) return 0;
   const kids = []; for (const n of col.children) if (!n.classList.contains("hist") && n.id !== "trustBar") kids.push(n);
