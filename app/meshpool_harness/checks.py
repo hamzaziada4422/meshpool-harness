@@ -181,8 +181,9 @@ def last_stage(run_id: str = "") -> str:
         for r in reversed(_rows(run_id or current())):
             if r.get("kind") == "stage" and r.get("label"):
                 return str(r["label"])
-    except Exception:  # noqa: BLE001 - a progress line never breaks a call
-        pass
+    except Exception as _e:  # noqa: BLE001 - a progress line never breaks a call
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(_e, "checks.stage_label")
     return ""
 
 
