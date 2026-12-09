@@ -255,7 +255,12 @@ def frame(prs,title,source,page,total):
 
 def sowhat(sl,text,y=6.12,h=0.68):
     text = re.sub(r"(?i)^\s*so what\s*[:\-]?\s*", "", str(text))      # the bar prints the label itself
-    tb(sl,0.55,y,12.2,h,[[("So what: ",True,ACC),(text,True,NAVY)]],size=14,fill=LG,anchor=MSO_ANCHOR.MIDDLE)
+    lab=ACC
+    try:                                                   # the label takes the accent only when it reads on the bar's fill (template palettes can fail it)
+        a,b=sorted((_lum(str(ACC)),_lum(str(LG))),reverse=True)
+        if (a+0.05)/(b+0.05)<4.5: lab=NAVY
+    except Exception as _e: SKIPPED.append(repr(_e)[:200])
+    tb(sl,0.55,y,12.2,h,[[("So what: ",True,lab),(text,True,NAVY)]],size=14,fill=LG,anchor=MSO_ANCHOR.MIDDLE)
 
 def table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl=None,fmt=None,header=True,align_right_from=None):
     """rows: list of lists of str. hl: set of row indexes highlighted. fmt: {(r,c):dict(fill,bold,color)}"""

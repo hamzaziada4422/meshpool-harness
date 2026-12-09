@@ -186,3 +186,23 @@ def test_unreadable_text_on_its_own_fill_is_a_finding(tmp_path):
     f = tmp_path / "c.pptx"
     p.save(str(f))
     assert any("unreadable" in t for _, t in LC.findings(f))
+
+
+def test_the_so_what_label_is_readable_on_a_template_palette(tmp_path):
+    import sys
+    from pathlib import Path
+    from pptx.dml.color import RGBColor
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines" / "forge"))
+    import kit as K
+    from engines.forge import layoutcheck as LC
+    old = (K.ACC, K.LG)
+    try:
+        K.ACC, K.LG = RGBColor.from_string("C8963E"), RGBColor.from_string("F1F3F6")
+        prs = K.new_prs()
+        sl = K.frame(prs, "t", "s", 2, 3)
+        K.sowhat(sl, "x")
+        f = tmp_path / "s.pptx"
+        prs.save(str(f))
+        assert not [x for x in LC.findings(f) if "unreadable" in x[1]]
+    finally:
+        K.ACC, K.LG = old
