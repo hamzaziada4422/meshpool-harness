@@ -1343,6 +1343,7 @@ function commitStage(cur) {
 // Coming from a search: scroll to the first message that holds the words and mark the match for a moment.
 function findInChat(q) {
   const col = $("#col"), conv = $("#conv"); if (!col || !conv) return false;
+  unparkAll();                                       // the search reads every message
   const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean); if (!words.length) return false;
   const phrase = words.join(" "), msgs = $$(".msg-user .b, .msg-ai", col);
   const text = el => (el.textContent || "").replace(/\s+/g, " ").toLowerCase();
@@ -1367,6 +1368,42 @@ function findInChat(q) {
    A block ends before a message of the user where it can, so the space between items stays what it was. The newest
    FOLD_KEEP items always stay where they are. */
 const FOLD_AT = 160, FOLD_KEEP = 40, FOLD_SIZE = 100;
+/* Part two: a block far from the screen (PARK_MARGIN px) gives up its elements, which wait in memory without a render
+   tree, and gets them back before it comes near. Measured on the owner's longest chat (859 messages, 938 tool rows,
+   24,000 elements): the page process held 665 MB after scrolling through it, content-visibility notwithstanding
+   (testkit/wk_longchat.py). The block keeps its height while parked, and the scroll position is corrected when a block
+   above the screen comes back with another height (WKWebView does not anchor the scroll itself). */
+const PARK_MARGIN = 3000, PARKED = new WeakMap();
+let parkIO = null;
+function parkWatch(w) {
+  if (!window.IntersectionObserver || (typeof matchMedia === "function" && matchMedia("print").matches)) return;
+  const root = $("#conv");
+  if (parkIO && parkIO.root !== root) { parkIO.disconnect(); parkIO = null; }   // the chat view was drawn again
+  parkIO ||= new IntersectionObserver(es => { for (const e of es) { if (e.isIntersecting) unparkBlock(e.target); else parkBlock(e.target); } },
+    {root, rootMargin: `${PARK_MARGIN}px 0px`});
+  parkIO.observe(w);
+}
+function parkBlock(w) {
+  if (PARKED.has(w) || !w.isConnected || !w.childNodes.length) return;
+  const sel = getSelection(); if (sel && sel.rangeCount && !sel.isCollapsed && sel.containsNode(w, true)) return;   // a selection in it stays
+  if (w.contains(document.activeElement) && document.activeElement !== document.body) return;
+  const h = w.offsetHeight; if (!h) return;
+  PARKED.set(w, {kids: [...w.childNodes], h});
+  w.style.height = h + "px"; w.replaceChildren(); w.dataset.parked = "1";
+}
+function unparkBlock(w) {
+  const p = PARKED.get(w); if (!p) return;
+  PARKED.delete(w); delete w.dataset.parked;
+  const conv = $("#conv"), above = conv && w.getBoundingClientRect().bottom < conv.getBoundingClientRect().top;
+  w.replaceChildren(...p.kids); w.style.height = "";
+  if (above) { const d = w.offsetHeight - p.h; if (d) conv.scrollTop += d; }
+}
+// every block is looked at again (an observer tells only of changes, so blocks opened by hand would stay open)
+function parkSweep() { if (!parkIO) return; for (const w of document.querySelectorAll("#col .hist > .hist")) { parkIO.unobserve(w); parkIO.observe(w); } }
+function unparkAll() {
+  for (const w of document.querySelectorAll("#col .hist[data-parked]")) unparkBlock(w);
+  clearTimeout(unparkAll.t); unparkAll.t = setTimeout(parkSweep, 8000);      // a search, then a rest: the far blocks close again
+}
 function foldHistory(col) {
   if (!col || col.childElementCount < FOLD_AT) return 0;
   const kids = []; for (const n of col.children) if (!n.classList.contains("hist") && n.id !== "trustBar") kids.push(n);
@@ -1385,7 +1422,7 @@ function foldHistory(col) {
     made.push(w);
   }
   const hs = made.map(w => w.offsetHeight);       // one layout: the size each block keeps while it is skipped
-  made.forEach((w, k) => { w.style.cssText = `contain-intrinsic-size:auto ${hs[k]}px`; });
+  made.forEach((w, k) => { w.style.cssText = `contain-intrinsic-size:auto ${hs[k]}px`; parkWatch(w); });
   let outer = col.querySelector(":scope > .hist.histo");
   if (!outer) { outer = document.createElement("div"); outer.className = "hist histo"; outer.dataset.h = "0"; col.insertBefore(outer, made[0]); }
   const h = Number(outer.dataset.h || 0) + hs.reduce((x, y) => x + y, 0);
