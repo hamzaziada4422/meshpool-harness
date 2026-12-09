@@ -175,7 +175,7 @@ def answer_note(report: dict) -> str:
     for name, why in unchecked[:4] + errors[:2]:
         parts.append(f"Not checked in {name}: {why.rstrip('.')}.")
     if unchecked and not office_runtime.find_soffice():
-        parts.append(f"To check values, LibreOffice is needed: {office_runtime.missing_reason()}.")
+        parts.append(f"To check values, LibreOffice is needed, and {office_runtime.plain_reason()}.")
     return ("Office checks: " + " ".join(parts)) if parts else ""
 
 

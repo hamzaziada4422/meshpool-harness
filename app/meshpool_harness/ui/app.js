@@ -4715,7 +4715,7 @@ async function restartApp(bootBefore) {
   newThread();
   if (!S.settings.ready) showOnboarding();
   else {
-    loadModels().then(renderBar);
+    S.modelsP = loadModels().then(renderBar);
     if (S.settings.storage_notice) setTimeout(storageNotice, 1500);   // once: a large data folder, offer to keep less
     // chats started in the terminal do not count: the app's first start still offers its folder and permission steps
     if (!store("onbDone") && get0("MH_ONBOARDED") !== "1") { store("onbDone", 1); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {}); }
@@ -4730,7 +4730,7 @@ async function restartApp(bootBefore) {
   if (S.panel && !S.cur) { S.panelWas = S.panel; S.panel = null; }
   renderPanel();
   slideLibEmpty();   // the slide-library card is drawn with the first screen, not pushed in after it
-  Promise.race([Promise.all([booting, S.libP]).catch(() => {}), new Promise(r => setTimeout(r, 1200))]).then(() => requestAnimationFrame(reveal));
+  Promise.race([Promise.all([booting, S.libP, S.modelsP]).catch(() => {}), new Promise(r => setTimeout(r, 1200))]).then(() => requestAnimationFrame(reveal));
   if (MP.desktop) { const ping = () => post("/api/ping").catch(() => {}); ping(); setInterval(ping, 30000); }
   setTimeout(() => checkUpdate(false), 3000); setTimeout(updStatus, 1000);
   window.addEventListener("resize", () => { clearTimeout(S.rzT); S.rzT = setTimeout(fitPanel, 120); });

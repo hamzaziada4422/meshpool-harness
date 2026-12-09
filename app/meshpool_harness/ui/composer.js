@@ -237,7 +237,8 @@ const heroTitle = () => (S.pj || []).find(p => p.id === S.draft?.pid)?.name || T
 function renderSel() {
   const c = cfg(), code = S.mode === "code", home = !S.cur && S.view === "chat";
   // the model's own name in every mode, never the word "Model" when a model is known (user report, 0.0.24)
-  const mid = c.model || (S.models || {}).default || "";
+  let mid = c.model || (S.models || {}).default || "";
+  if (mid) store("lastModel", mid); else mid = store("lastModel") || "";   // models not loaded (yet, or the service is down): the last model shown, never the word "Recommended"
   const auto = modelIsAuto(c);                       // Auto chosen: the chip says "Auto"; the model is in the tooltip
   const plainChat = !code && !devOn();             // chat for non-developers: "Recommended", never "Auto" next to model and effort words
   const tier = teamsModels() ? teamsTier(c) : "";
