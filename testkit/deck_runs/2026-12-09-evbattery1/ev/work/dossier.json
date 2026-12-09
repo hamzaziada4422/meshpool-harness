@@ -1,0 +1,326 @@
+{
+ "identity": {
+  "companies": [],
+  "decision": "Give leadership a shared view of how the global EV battery supply chain works, where it is concentrated, and which risks to monitor.",
+  "market": {
+   "name": "EV battery supply chain",
+   "geography": "Global"
+  },
+  "questions": [
+   "What share of global capacity does each country hold at each stage (mining, refining, cathode and anode materials, cells, packs), using the latest full-year data?",
+   "Who are the largest cell manufacturers by installed capacity and EV market share in 2025-2026 (e.g. CATL, BYD, LG Energy Solution, Panasonic, SK On, Samsung SDI), and how has the ranking changed?",
+   "How is the chemistry mix shifting between LFP and NMC/NCA, and how material is sodium-ion becoming by 2026?",
+   "What have lithium, nickel, cobalt and graphite prices and average pack cost per kWh done over 2023-2026, and what drove the moves?",
+   "Which trade and policy measures now shape sourcing: China export controls on graphite and battery technology, US IRA and foreign-entity-of-concern rules, tariffs, and the EU Battery Regulation?",
+   "How much recycled supply is expected by 2030, and does the outlook point to a supply surplus or shortfall in key materials?"
+  ]
+ },
+ "questions": [
+  {
+   "question": "What share of global capacity does each country hold at each stage (mining, refining, cathode and anode materials, cells, packs), using the latest full-year data?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Who are the largest cell manufacturers by installed capacity and EV market share in 2025-2026 (e.g. CATL, BYD, LG Energy Solution, Panasonic, SK On, Samsung SDI), and how has the ranking changed?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F23",
+    "F24"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/EVE_Energy"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How is the chemistry mix shifting between LFP and NMC/NCA, and how material is sodium-ion becoming by 2026?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F25",
+    "F26",
+    "F27"
+   ],
+   "sources": [
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/",
+    "https://en.wikipedia.org/wiki/Electric_vehicle_supply_chain",
+    "https://about.bnef.com/insights/clean-transport/battery-pack-prices-rise-5-to-117-per-kilowatt-hour-as-storage-demand-and-policy-changes-push-up-costs-bloombergnef/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What have lithium, nickel, cobalt and graphite prices and average pack cost per kWh done over 2023-2026, and what drove the moves?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F28",
+    "F29",
+    "F30"
+   ],
+   "sources": [
+    "https://about.bnef.com/insights/clean-transport/lithium-ion-battery-pack-prices-fall-to-108-per-kilowatt-hour-despite-rising-metal-prices-bloombergnef/",
+    "https://about.bnef.com/insights/clean-transport/battery-pack-prices-rise-5-to-117-per-kilowatt-hour-as-storage-demand-and-policy-changes-push-up-costs-bloombergnef/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Which trade and policy measures now shape sourcing: China export controls on graphite and battery technology, US IRA and foreign-entity-of-concern rules, tariffs, and the EU Battery Regulation?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F31",
+    "F32"
+   ],
+   "sources": [
+    "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How much recycled supply is expected by 2030, and does the outlook point to a supply surplus or shortfall in key materials?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  }
+ ],
+ "facts": [
+  {
+   "id": "F23",
+   "text": "Global EV battery market share in 2023: CATL 36.8%, BYD 15.8% (Source: en.wikipedia.org, EVE Energy - Wikipedia, 2024-11-03; https://en.wikipedia.org/wiki/EVE_Energy)",
+   "passage": "S104.p36",
+   "source": "en.wikipedia.org, EVE Energy - Wikipedia, 2024-11-03",
+   "url": "https://en.wikipedia.org/wiki/EVE_Energy",
+   "tier": 3,
+   "research": true,
+   "question": "Who are the largest cell manufacturers by installed capacity and EV market share in 2025-2026 (e.g. CATL, BYD, LG Energy Solution, Panasonic, SK On, Samsung SDI), and how has the ranking changed?"
+  },
+  {
+   "id": "F24",
+   "text": "Global EV battery market share in 2024: CATL 37.9%, BYD 17.2% (Source: en.wikipedia.org, EVE Energy - Wikipedia, 2024-11-03; https://en.wikipedia.org/wiki/EVE_Energy)",
+   "passage": "S104.p36",
+   "source": "en.wikipedia.org, EVE Energy - Wikipedia, 2024-11-03",
+   "url": "https://en.wikipedia.org/wiki/EVE_Energy",
+   "tier": 3,
+   "research": true,
+   "question": "Who are the largest cell manufacturers by installed capacity and EV market share in 2025-2026 (e.g. CATL, BYD, LG Energy Solution, Panasonic, SK On, Samsung SDI), and how has the ranking changed?"
+  },
+  {
+   "id": "F25",
+   "text": "We consider a case where the chemical composition of EV batteries sold each year increasingly shifts away from NMC and NCA chemistries towards LFP, with LFP batteries installed in 60% of EVs sold in 2030 and thereafter, relative to 36% today. (Source: pmc.ncbi.nlm.nih.gov, Climate impacts of critical mineral supply chain bottlenecks for electric vehicle deployme; https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/)",
+   "passage": "S9.p105",
+   "source": "pmc.ncbi.nlm.nih.gov, Climate impacts of critical mineral supply chain bottlenecks for electric vehicle deployment",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/",
+   "tier": 1,
+   "research": true,
+   "question": "How is the chemistry mix shifting between LFP and NMC/NCA, and how material is sodium-ion becoming by 2026?"
+  },
+  {
+   "id": "F26",
+   "text": "LFP has become widely used in China in the 2020s, while in most other countries NMC and NCA are currently dominant. (Source: en.wikipedia.org, Electric vehicle supply chain - Wikipedia, 2023-04-17; https://en.wikipedia.org/wiki/Electric_vehicle_supply_chain)",
+   "passage": "S23.p3",
+   "source": "en.wikipedia.org, Electric vehicle supply chain - Wikipedia, 2023-04-17",
+   "url": "https://en.wikipedia.org/wiki/Electric_vehicle_supply_chain",
+   "tier": 3,
+   "research": true,
+   "question": "How is the chemistry mix shifting between LFP and NMC/NCA, and how material is sodium-ion becoming by 2026?"
+  },
+  {
+   "id": "F27",
+   "text": "BNEF's survey also includes sodium-ion pricing for the first time, reflecting the technology's growing commercial adoption. In China, sodium-ion cells averaged $80/kWh \u2013 still more expensive than LFP, but cheaper than lithium-ion batteries using nickel cathode chemistries. (Source: about.bnef.com, Battery Pack Prices Rise 5% to $117 per Kilowatt-Hour, as Storage Demand and Policy Change, 2026-12-01; https://about.bnef.com/insights/clean-transport/battery-pack-prices-rise-5-to-117-per-kilowatt-hour-as-storage-demand-and-policy-changes-push-up-costs-bloombergnef/)",
+   "passage": "S182.p4",
+   "source": "about.bnef.com, Battery Pack Prices Rise 5% to $117 per Kilowatt-Hour, as Storage Demand and Policy Changes Push Up Costs: BloombergNEF | BloombergNEF, 2026-12-01",
+   "url": "https://about.bnef.com/insights/clean-transport/battery-pack-prices-rise-5-to-117-per-kilowatt-hour-as-storage-demand-and-policy-changes-push-up-costs-bloombergnef/",
+   "tier": 3,
+   "research": true,
+   "question": "How is the chemistry mix shifting between LFP and NMC/NCA, and how material is sodium-ion becoming by 2026?"
+  },
+  {
+   "id": "F28",
+   "text": "Evelina Stoikou, the head of BNEF's battery technology team and lead author of the report, said: \"Cut-throat competition is making batteries cheaper every year.\" (Source: about.bnef.com, Lithium-Ion Battery Pack Prices Fall to $108 Per Kilowatt-Hour, Despite Rising Metal Price, 2025-12-09; https://about.bnef.com/insights/clean-transport/lithium-ion-battery-pack-prices-fall-to-108-per-kilowatt-hour-despite-rising-metal-prices-bloombergnef/)",
+   "passage": "S10.p5",
+   "source": "about.bnef.com, Lithium-Ion Battery Pack Prices Fall to $108 Per Kilowatt-Hour, Despite Rising Metal Prices: BloombergNEF | BloombergNEF, 2025-12-09",
+   "url": "https://about.bnef.com/insights/clean-transport/lithium-ion-battery-pack-prices-fall-to-108-per-kilowatt-hour-despite-rising-metal-prices-bloombergnef/",
+   "tier": 3,
+   "research": true,
+   "question": "What have lithium, nickel, cobalt and graphite prices and average pack cost per kWh done over 2023-2026, and what drove the moves?"
+  },
+  {
+   "id": "F29",
+   "text": "LFP remained the lowest-cost battery chemistry, with average pack and cell prices of $88/kWh and $58/kWh, respectively. (Source: about.bnef.com, Battery Pack Prices Rise 5% to $117 per Kilowatt-Hour, as Storage Demand and Policy Change, 2026-12-01; https://about.bnef.com/insights/clean-transport/battery-pack-prices-rise-5-to-117-per-kilowatt-hour-as-storage-demand-and-policy-changes-push-up-costs-bloombergnef/)",
+   "passage": "S182.p4",
+   "source": "about.bnef.com, Battery Pack Prices Rise 5% to $117 per Kilowatt-Hour, as Storage Demand and Policy Changes Push Up Costs: BloombergNEF | BloombergNEF, 2026-12-01",
+   "url": "https://about.bnef.com/insights/clean-transport/battery-pack-prices-rise-5-to-117-per-kilowatt-hour-as-storage-demand-and-policy-changes-push-up-costs-bloombergnef/",
+   "tier": 3,
+   "research": true,
+   "question": "What have lithium, nickel, cobalt and graphite prices and average pack cost per kWh done over 2023-2026, and what drove the moves?"
+  },
+  {
+   "id": "F30",
+   "text": "Europe moved in the opposite direction, with average pack prices falling 4% to $130/kWh due to strong competition among suppliers and continued access to lower-cost Chinese batteries. (Source: about.bnef.com, Battery Pack Prices Rise 5% to $117 per Kilowatt-Hour, as Storage Demand and Policy Change, 2026-12-01; https://about.bnef.com/insights/clean-transport/battery-pack-prices-rise-5-to-117-per-kilowatt-hour-as-storage-demand-and-policy-changes-push-up-costs-bloombergnef/)",
+   "passage": "S182.p6",
+   "source": "about.bnef.com, Battery Pack Prices Rise 5% to $117 per Kilowatt-Hour, as Storage Demand and Policy Changes Push Up Costs: BloombergNEF | BloombergNEF, 2026-12-01",
+   "url": "https://about.bnef.com/insights/clean-transport/battery-pack-prices-rise-5-to-117-per-kilowatt-hour-as-storage-demand-and-policy-changes-push-up-costs-bloombergnef/",
+   "tier": 3,
+   "research": true,
+   "question": "What have lithium, nickel, cobalt and graphite prices and average pack cost per kWh done over 2023-2026, and what drove the moves?"
+  },
+  {
+   "id": "F31",
+   "text": "any vehicle placed in service after December 31, 2023, with respect to which any of the components contained in the battery of such vehicle ... were manufactured or assembled by a foreign entity of concern (as so defined). (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+   "passage": "S35.p590",
+   "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+   "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+   "tier": 1,
+   "research": true,
+   "question": "Which trade and policy measures now shape sourcing: China export controls on graphite and battery technology, US IRA and foreign-entity-of-concern rules, tariffs, and the EU Battery Regulation?"
+  },
+  {
+   "id": "F32",
+   "text": "Under this interpretation, minerals must be mined in eligible countries to qualify as domestic content, regardless of where these minerals are processed. (Source: pmc.ncbi.nlm.nih.gov, Climate impacts of critical mineral supply chain bottlenecks for electric vehicle deployme; https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/)",
+   "passage": "S9.p82",
+   "source": "pmc.ncbi.nlm.nih.gov, Climate impacts of critical mineral supply chain bottlenecks for electric vehicle deployment",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/",
+   "tier": 1,
+   "research": true,
+   "question": "Which trade and policy measures now shape sourcing: China export controls on graphite and battery technology, US IRA and foreign-entity-of-concern rules, tariffs, and the EU Battery Regulation?"
+  }
+ ],
+ "changes": [
+  {
+   "change": "Battery chemistry mix is shifting from NMC/NCA toward LFP. LFP is already widely used in China, while NMC/NCA still dominate elsewhere. The 60%-of-EVs-by-2030 figure (vs 36% today) is a scenario in the cited study, not a reported outcome. The findings do not say how the company's own product mix is changing.",
+   "when": "2020s to 2030 (scenario)",
+   "evidence": [
+    "F25",
+    "F26"
+   ],
+   "affects": [
+    "revenue mix",
+    "average selling price",
+    "gross margin",
+    "capex"
+   ],
+   "so_what": "Model chemistry mix and regional mix as explicit scenario drivers instead of extrapolating historical mix and margins. Label the 60% LFP share as a scenario on the slide."
+  },
+  {
+   "change": "Sodium-ion batteries have entered commercial adoption and are now priced in the BNEF survey for the first time. China cells average $80/kWh, above LFP but below nickel-cathode lithium-ion. The findings do not say whether the company sells sodium-ion.",
+   "when": "BNEF survey dated 2026-12-01",
+   "evidence": [
+    "F27",
+    "F29"
+   ],
+   "affects": [
+    "revenue mix",
+    "pricing",
+    "margins",
+    "capex"
+   ],
+   "so_what": "Treat sodium-ion as a possible new product line and price benchmark. Do not build it into history, and show it as an option or risk on the competitive slide."
+  },
+  {
+   "change": "Battery pricing is driven by intense competition and now varies by region. LFP is the lowest-cost chemistry, with packs at $88/kWh and cells at $58/kWh. Europe pack prices fell 4% to $130/kWh on supplier competition and access to cheaper Chinese batteries. The BNEF titles also show the global average pack price falling to $108 in the 2025 report and rising 5% to $117 in the later one.",
+   "when": "BNEF reports dated 2025-12-09 and 2026-12-01",
+   "evidence": [
+    "F28",
+    "F29",
+    "F30",
+    "F27"
+   ],
+   "affects": [
+    "revenue (price/volume)",
+    "gross margin",
+    "working capital"
+   ],
+   "so_what": "Forecast price per kWh by chemistry and region, with sensitivities. Do not hold historical price declines or margins constant."
+  },
+  {
+   "change": "US policy now excludes vehicles from credit eligibility if battery components were made or assembled by a foreign entity of concern. This applies to vehicles placed in service after 31 Dec 2023. One reading of the rules requires minerals to be mined in eligible countries to count as domestic content, wherever they are processed.",
+   "when": "Vehicles placed in service after 2023-12-31",
+   "evidence": [
+    "F31",
+    "F32"
+   ],
+   "affects": [
+    "revenue mix by geography",
+    "pricing and demand",
+    "margins",
+    "tax and incentives"
+   ],
+   "so_what": "Add a regulatory scenario for US-linked revenue and supply-chain eligibility. Flag that the findings do not show the company's own exposure."
+  },
+  {
+   "change": "Market concentration is rising among the leaders. CATL went from 36.8% to 37.9% and BYD from 15.8% to 17.2% between 2023 and 2024. The findings do not state the company's own share.",
+   "when": "2023 to 2024",
+   "evidence": [
+    "F23",
+    "F24"
+   ],
+   "affects": [
+    "revenue growth",
+    "market share assumptions",
+    "pricing power"
+   ],
+   "so_what": "Base the company's share and growth on the competitive structure, which is moving toward the top two. Do not assume a historical share trend continues."
+  }
+ ],
+ "open": [
+  "What share of global capacity does each country hold at each stage (mining, refining, cathode and anode materials, cells, packs), using the latest full-year data?",
+  "How much recycled supply is expected by 2030, and does the outlook point to a supply surplus or shortfall in key materials?"
+ ],
+ "seconds": 96.8,
+ "failures": [
+  {
+   "what": "https://doi.org/10.1351%2Fgoldbook",
+   "why": "HTTP 403 from https://doi.org/10.1351%2Fgoldbook (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://doi.org/10.1111%2Fntwe.12008",
+   "why": "HTTP 403 from https://doi.org/10.1111%2Fntwe.12008 (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://linkinghub.elsevier.com/retrieve/pii/S2352152X17304437",
+   "why": "too little text"
+  },
+  {
+   "what": "https://linkinghub.elsevier.com/retrieve/pii/S0378775306022890",
+   "why": "too little text"
+  },
+  {
+   "what": "https://linkinghub.elsevier.com/retrieve/pii/0378775395023151",
+   "why": "too little text"
+  },
+  {
+   "what": "https://web.mit.edu/most/Public/Tesla1/etradict2.htm",
+   "why": "HTTP 404 from https://web.mit.edu/most/Public/Tesla1/etradict2.htm"
+  },
+  {
+   "what": "https://doi.org/10.1049%2Fpi-a.1962.0143",
+   "why": "HTTP 403 from https://doi.org/10.1049%2Fpi-a.1962.0143 (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://doi.org/10.3366%2Fgels.2025.0141",
+   "why": "HTTP 403 from https://doi.org/10.3366%2Fgels.2025.0141 (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://linkinghub.elsevier.com/retrieve/pii/S089268752030563X",
+   "why": "too little text"
+  },
+  {
+   "what": "https://linkinghub.elsevier.com/retrieve/pii/S1364032126001607",
+   "why": "too little text"
+  }
+ ]
+}

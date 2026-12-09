@@ -1,0 +1,289 @@
+{
+ "questions": [
+  {
+   "question": "Global electric vehicle sales, million units, calendar year 2025 (IEA Global EV Outlook 2026)",
+   "why": "Demand anchor for the whole chain on the opening page",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global EV battery demand, GWh, calendar year 2025 (IEA Global EV Outlook)",
+   "why": "Sizes the battery market and links EV sales to material demand",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global lithium-ion battery pack price, USD per kWh, volume-weighted average, 2025 (BloombergNEF survey)",
+   "why": "Cost trend exhibit and value-chain economics",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F17",
+    "F18",
+    "F19",
+    "F20",
+    "F21"
+   ],
+   "sources": [
+    "https://about.bnef.com/insights/clean-transport/lithium-ion-battery-pack-prices-fall-to-108-per-kilowatt-hour-despite-rising-metal-prices-bloombergnef/",
+    "https://about.bnef.com/insights/clean-transport/new-record-lows-for-battery-prices/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global lithium mine production, tonnes of lithium content, 2025 (USGS Mineral Commodity Summaries 2026)",
+   "why": "Raw materials size and country split",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Australia share of global lithium mine production, percent, 2025 (USGS)",
+   "why": "Country concentration in lithium mining",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "China share of global lithium chemical refining, percent, 2025 (IEA Global Critical Minerals Outlook 2026)",
+   "why": "Midstream concentration for raw materials page",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Democratic Republic of Congo share of global cobalt mine production, percent, 2025 (USGS)",
+   "why": "Cobalt concentration and geopolitical risk",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "China share of global cobalt refining, percent, 2025 (IEA Global Critical Minerals Outlook 2026)",
+   "why": "Refining chokepoint exhibit",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Indonesia share of global nickel mine production, percent, 2025 (USGS)",
+   "why": "Nickel country concentration",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "China share of global natural and synthetic graphite anode material production, percent, 2025 (IEA)",
+   "why": "Anode chokepoint",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Lithium carbonate spot price, USD per tonne, December 2026 (Fastmarkets or China exchange data)",
+   "why": "Price volatility and current market state",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Lithium carbonate price peak in 2022 versus 2025 trough, USD per tonne (Benchmark Mineral Intelligence)",
+   "why": "Quantifies price risk with a number",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global lithium-ion cell manufacturing capacity, GWh, by country, 2025 (BloombergNEF or IEA)",
+   "why": "Cell manufacturing country split chart",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "CATL global EV battery installation market share, percent, January\u2013October 2026 (SNE Research)",
+   "why": "Company ranking exhibit",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "BYD global EV battery installation market share, percent, January\u2013October 2026 (SNE Research)",
+   "why": "Company ranking exhibit",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "LG Energy Solution global EV battery installation market share, percent, 2026 year to date (SNE Research)",
+   "why": "Non-Chinese leader benchmark",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Panasonic Energy global EV battery installation market share, percent, 2026 year to date (SNE Research)",
+   "why": "Company ranking exhibit",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "CATL FY2025 revenue, CNY billion, and gross margin percent (CATL annual report)",
+   "why": "Scale and profitability of the leading cell maker",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Cell share of EV battery pack cost, percent, 2025 (IEA or BloombergNEF)",
+   "why": "Explains value split between cell and pack assembly",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "LFP share of global EV battery demand by GWh, percent, 2025 (IEA Global EV Outlook 2026)",
+   "why": "Chemistry mix shift exhibit",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "United States share of global EV battery cell production capacity, percent, 2025 (IEA)",
+   "why": "Comparison with China for the country page",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Europe share of global EV battery cell production capacity, percent, 2025 (IEA)",
+   "why": "Regional benchmark for the country page",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pack assembly: BYD or CATL cell-to-pack volumetric energy density gain, percent versus module pack (company disclosure)",
+   "why": "Pack assembly mechanism",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F22"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/CATL"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "China export control on graphite and battery cathode technology, effective date and scope (MOFCOM announcement)",
+   "why": "Policy risk with a date",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "DRC cobalt export quota, tonnes per year, 2026 (DRC ARECOMS decision)",
+   "why": "Quantified export-policy risk",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Cobalt price, USD per tonne, change in 2025 after DRC export ban (Fastmarkets or LME)",
+   "why": "Risk with a number",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "US Section 301 tariff rate on Chinese EV lithium-ion batteries, percent, 2026 (USTR)",
+   "why": "Trade policy risk",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Inflation Reduction Act 45X advanced manufacturing credit per kWh for battery cells, USD, 2026 (US Treasury)",
+   "why": "Policy support precedent for non-Chinese supply",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "EU Battery Regulation recycled-content minimum for lithium, percent, 2031 (Regulation (EU) 2023/1542)",
+   "why": "Regulatory driver and recycling lever",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global EV battery recycling capacity, GWh or tonnes, 2025 (IEA Global EV Outlook)",
+   "why": "Mitigation lever for supply risk",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  }
+ ],
+ "new_facts": 6,
+ "dropped_secondary": 0
+}

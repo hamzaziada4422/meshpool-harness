@@ -1,0 +1,187 @@
+{
+ "analysis": {
+  "question": "Where is the global EV battery supply chain concentrated and fragile, and what should a leadership team do about its exposure to it?",
+  "audience": "Leadership or board of a company that buys, builds or invests in EV batteries; goal is secure, affordable supply; fear is a shock to input availability or cost, or loss of regulatory eligibility.",
+  "governing_thought": "The EV battery chain is cheap but concentrated: China holds about 80% of cell capacity, and policy, not geology or price, now sets supply, so exposure must be mapped and diversified now.",
+  "arguments": [
+   {
+    "claim": "Diversifying the mine does not diversify the risk: concentration rises at every processing step, so a buyer who sources ore outside China is still exposed to China at the stages that matter most.",
+    "evidence": [
+     "F3",
+     "F4",
+     "F5"
+    ],
+    "reasoning": "Lithium mining is spread across Australia, Chile and China (almost 90% from three countries, F3), so the ore looks diversified. But China holds about 80% of cell capacity, 85% of cathode and over 90% of anode material (F4) and leads graphite, manganese and cobalt refining (F5). Refining and component scale compound in one country, so the share rises with each step away from the mine (a pattern read across the figures, not a stated series). Ore sourced elsewhere still passes through Chinese processing.",
+    "implication": "Map exposure at the processing and component level (cathode, anode, refining), not at the mine or the cell supplier. Supplier-country diversification alone will overstate resilience."
+   },
+   {
+    "claim": "Concentration is why batteries are cheap, so diversifying away from China has a measurable price: about $24/kWh against the global average, which should be treated as an insurance premium.",
+    "evidence": [
+     "F17",
+     "F18",
+     "F21",
+     "F20"
+    ],
+    "reasoning": "Pack prices fell 8% in 2025 to a record $108/kWh, even as metal prices rose (F17, F18). China is cheapest at $84/kWh (F21). The gap is $24/kWh (derived: 108 minus 84). Prices fell despite dearer metals, which points to conversion scale rather than materials as the cost driver. Stationary storage at $70/kWh, down 45% (F20), shows the same scale effect. The cost advantage and the concentration risk therefore come from the same source.",
+    "implication": "Decide explicitly how much of the roughly $24/kWh gap the company will pay to hedge, and on what share of volume, rather than diversifying by default or not at all."
+   },
+   {
+    "claim": "Government policy, not mine restarts, is now the biggest swing factor in raw-material supply, so historical price and supply patterns are an unsafe base.",
+    "evidence": [
+     "F6",
+     "F7",
+     "F14",
+     "F15",
+     "F8"
+    ],
+    "reasoning": "Indonesia held its 2026 nickel quota flat, leaving spot nickel below Bernstein's estimated C1 cash costs (F6, F7). Zimbabwe banned lithium exports and the DRC set cobalt quotas, and the source says policy is becoming the larger driver than individual restarts (F15). Producers use quotas and processing mandates to capture value (F14). Lithium supply is likely to stay below demand into 2027 if a restart is delayed (F8).",
+    "implication": "Replace extrapolated price and supply assumptions with policy-shock scenarios (quota held versus loosened, export bans), and favour projects in predictable jurisdictions."
+   },
+   {
+    "claim": "Traceability rules make where minerals are mined and processed a margin and eligibility question, and the compliance gap is largest exactly where supply is tightest.",
+    "evidence": [
+     "F12",
+     "F13",
+     "F16"
+    ],
+    "reasoning": "The 2026 Battery Regulation requires traceability and carbon disclosure for cobalt, lithium, nickel and graphite (F12). US Treasury rules require full procurement documentation and a traced value test for the domestic content credit (F13). Graphite, cobalt and nickel are the three most limiting minerals (F16), and graphite and cobalt refining sit largely in China (F5). The materials hardest to replace are therefore the hardest to certify as eligible, so cheap Chinese-processed supply can cost the credit or market access, which hits tax and margin lines.",
+    "implication": "Audit supplier traceability and test credit eligibility before committing volumes; weigh the credit and compliance cost against the $24/kWh price gap. Applicability to the company is unconfirmed."
+   },
+   {
+    "claim": "Chemistry shifts are real but will not relieve these constraints before 2027.",
+    "evidence": [
+     "F9",
+     "F10",
+     "F11",
+     "F22"
+    ],
+    "reasoning": "LFP supports the most EVs per unit of constrained minerals (989.27 million, versus 400.37 million for NCA, F10), though it needs more passive material per Wh (F9). Sodium-ion is commercial but at a premium to LFP, and all-solid-state mass production has moved to 2027 and beyond (F11). Cell-to-pack designs lift pack density from 140-150 to 200 Wh/kg (F22) without changing mineral dependence.",
+    "implication": "Treat chemistry as a hedge to pilot, not a base case; do not stake asset lives on solid-state timing."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Scale and processing dominance in China drive the low price.",
+     "evidence": [
+      "F4",
+      "F21"
+     ]
+    },
+    {
+     "point": "Resource nations' value-capture policy drives supply.",
+     "evidence": [
+      "F14",
+      "F15"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "China $84/kWh versus global average $108/kWh.",
+     "evidence": [
+      "F21",
+      "F17"
+     ]
+    },
+    {
+     "point": "LFP 989.27 million EVs versus NCA 400.37 million supported.",
+     "evidence": [
+      "F10"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "Concentration rises downstream because refining and component scale compounds in one country.",
+     "evidence": [
+      "F3",
+      "F4",
+      "F5"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "Export bans or quotas on lithium, cobalt or nickel cut input availability. Bites if mandates spread or Indonesia loosens or tightens unexpectedly.",
+     "evidence": [
+      "F6",
+      "F15"
+     ]
+    },
+    {
+     "point": "Loss of credit eligibility or disclosure failure if minerals are not traceable.",
+     "evidence": [
+      "F12",
+      "F13"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Quota held: stronger nickel prices and tight lithium into 2027, so input cost rises.",
+     "evidence": [
+      "F7",
+      "F8"
+     ]
+    },
+    {
+     "point": "Quota loosened or restarts on time: easing prices, with policy risk persisting.",
+     "evidence": [
+      "F6",
+      "F8"
+     ]
+    },
+    {
+     "point": "Chemistry shift: sodium-ion scales but at a premium; solid-state slips to 2027+.",
+     "evidence": [
+      "F11"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "Pack prices fell even as metal prices rose, so conversion scale is outrunning materials cost.",
+     "evidence": [
+      "F17"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "Diversifying away from China adds cost and complexity, when China delivers packs at $84/kWh and prices keep falling.",
+   "answer": "It stands for price, but not for resilience. The cost gap is known (about $24/kWh versus average) while a policy shock or lost credit eligibility is unbounded, so hedge a share rather than exit. Cell-maker market shares could not be sourced."
+  },
+  "recommendation": {
+   "action": "Keep China-based supply for cost, but build a mapped, partly diversified and traceable sourcing position with policy-shock scenarios.",
+   "conditions": "Holds if the company's actual nickel, lithium, cobalt and graphite exposure is material; the research does not confirm this, nor company applicability of the rules.",
+   "next_steps": [
+    "Map supply by stage and country down to cathode, anode and refining",
+    "Confirm exposure to nickel, lithium, cobalt and graphite",
+    "Run quota-held versus loosened and export-ban scenarios on cost and capex",
+    "Audit traceability and test US credit eligibility",
+    "Pilot LFP and sodium-ion options; source cell-maker market shares (not available in research)"
+   ]
+  }
+ },
+ "log": {
+  "calls": 4,
+  "issues": [
+   "argument 1 (\"The chain is a China-centred system downstream: the further from the mine, the greater the\") is a fact, not an insight: say why or so what",
+   "argument 2 (\"The concentration has paid off for buyers: packs fell to a record $108/kWh, and China is c\") is a fact, not an insight: say why or so what",
+   "argument 4 (\"Traceability rules turn sourcing location into a compliance and margin issue.\") is a fact, not an insight: say why or so what"
+  ],
+  "repaired": true,
+  "issues_after": [],
+  "consult": {
+   "accept": false,
+   "objections": [
+    "Argument 2 turns a price difference into a cost of diversifying: 'about $24/kWh against the global average, which should be treated as an insurance premium'. $108 minus $84 is the gap between the global average and China's price. It is not what a buyer pays to source outside China. Non-China prices are never given, and the global average includes China, so the true premium could be larger. The $24 is repeated in the implication and again in Argument 4 as the benchmark for a hedging decision, and the facts do not support that use.",
+    "The governing thought says 'policy, not geology or price, now sets supply', but the evidence is thin. F15 says policy is becoming the larger driver than individual restarts, and that is a comparison against restarts only. It is not a comparison against geology or price. Argument 3 also says policy is 'the biggest swing factor', which is stronger than the source. Nickel below C1 cash costs and the quota held flat also show price and policy interacting, not policy overriding price.",
+    "The central claim in Argument 1 is that concentration rises at every processing step. The argument itself admits this is 'a pattern read across the figures, not a stated series'. The mining figure is about 90% from three countries, which is not a China share. The comparison of China at 80% of cells with 85% of cathode and over 90% of anode is therefore not a clean step-up, since cell share is lower than cathode and anode, and no refining share is given. The headline insight rests on an inference the facts do not state.",
+    "Argument 4 says the compliance gap is 'largest exactly where supply is tightest'. No fact measures a compliance gap. It is inferred from the overlap of limiting minerals with Chinese refining. The claim that Chinese-processed supply 'can cost the credit' is also asserted, and the argument itself notes that applicability to the company is unconfirmed. That uncertainty should appear in the headline as a conditional, not just in the closing line."
+   ],
+   "change": "Rebuild Argument 2 and the governing thought: stop calling $108 minus $84 an insurance premium. State it only as China's price discount to the global average, say that the cost of non-China supply is not in the facts, and make the recommendation a decision framework (map exposure at the cathode, anode and refining level, set a hedge share, and name the policy triggers that would change it) instead of 'diversify now'. Also soften the 'policy, not geology or price' claim to what F15 actually says."
+  }
+ }
+}

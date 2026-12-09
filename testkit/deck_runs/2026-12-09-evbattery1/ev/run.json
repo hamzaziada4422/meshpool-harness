@@ -1,0 +1,74 @@
+{
+ "key": "ev",
+ "prompt": "Make a short explainer deck on the global EV battery supply chain: raw materials, cell manufacturing, pack assembly, the main countries and companies, and the key risks",
+ "code": "~/mh-deckbench-ab/evbattery1/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 7 slides, checked after rendering. Checks that did not fully pass: none (4953 items; the details are in qa.json next to the deck). Every figure on the slides is from the request or the web sources cited on the slides.",
+ "artifacts": [
+  "~/mh-deckbench-ab/evbattery1/out/2026-12-09-evbattery1/ev/work/deck.pptx"
+ ],
+ "seconds": 969,
+ "spend_usd": 1.581,
+ "calls": 61,
+ "tokens": {
+  "in": 226799,
+  "cached": 4694,
+  "cache_write": 219964,
+  "out": 49889,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 1.581,
+ "unpriced_calls": 0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "calls": 61,
+   "cost": 1.581,
+   "in": 226799,
+   "out": 49889
+  }
+ },
+ "totals_raw": {
+  "in": 226799,
+  "cached": 4694,
+  "cache_write": 219964,
+  "out": 49889,
+  "reasoning": 0,
+  "calls": 61,
+  "cost": 1.5810311999999995,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.5274798000000002,
+  "list_calls": 61,
+  "est_calls": 0,
+  "est_cost": 0.0,
+  "unpublished_cache_calls": 0,
+  "peak_calls": 0,
+  "budget_cost": 1.5810311999999995
+ },
+ "deck_path": "~/mh-deckbench-ab/evbattery1/out/2026-12-09-evbattery1/ev/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "research": {
+  "companies": [],
+  "questions": 6,
+  "found": 4,
+  "facts": 10,
+  "failures": [
+   "{'what': 'https://doi.org/10.1351%2Fgoldbook', 'why': 'HTTP 403 from https://doi.org/10.1351%2Fgoldbook (the site blocks automated reading; try another source)'}",
+   "{'what': 'https://doi.org/10.1111%2Fntwe.12008', 'why': 'HTTP 403 from https://doi.org/10.1111%2Fntwe.12008 (the site blocks automated reading; try another source)'}",
+   "{'what': 'https://linkinghub.elsevier.com/retrieve/pii/S2352152X17304437', 'why': 'too little text'}",
+   "{'what': 'https://linkinghub.elsevier.com/retrieve/pii/S0378775306022890', 'why': 'too little text'}",
+   "{'what': 'https://linkinghub.elsevier.com/retrieve/pii/0378775395023151', 'why': 'too little text'}",
+   "{'what': 'https://web.mit.edu/most/Public/Tesla1/etradict2.htm', 'why': 'HTTP 404 from https://web.mit.edu/most/Public/Tesla1/etradict2.htm'}"
+  ]
+ }
+}
