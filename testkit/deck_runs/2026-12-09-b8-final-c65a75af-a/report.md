@@ -5,8 +5,8 @@ Here's a list of everything our student association (MADS) ran this year. I need
 No deck was produced.
 
 ## Result
-- ok=False, mode=None, harness_version=0.0.29, time 7 s, ledger US$0.0 (0 calls). DeepSeek only, no Anthropic key.
-- ERROR: RuntimeError: storyline came back empty from deepseek-v4.1-flash: meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance.
+- ok=False, mode=None, harness_version=0.0.29, time 198 s, ledger US$0.5052 (14 calls). Anthropic API direct (api.anthropic.com), model claude-sonnet-5-5 for every deck call; the key comes from the bench env and is never printed.
+- ERROR: BudgetExceeded: Spending limit reached. Stopped at your $0.50 limit: this task has used $0.51 (Settings, Plan and billing, Spending limit per task).
 - Path: no fallback recorded (thin path or none)
 - Reply (exact): None
 
