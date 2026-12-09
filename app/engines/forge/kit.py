@@ -611,11 +611,17 @@ def icon(sl, meaning, x, y, d=0.5, color=None):
         shp = R.draw_icon(sl, name, x, y, d, tc, str(meaning))
         if shp is None:
             return False
-        if tc == TC.ACCENT_1 and want not in ("1B2A4A",):
-            try:
-                shp.fill.fore_color.rgb = RGBColor.from_string(want)
-            except Exception:
-                pass
+        rgb = RGBColor.from_string(want)           # the deck's (template's) colour baked in as hex, whatever the theme slot says
+        try:
+            if shp.fill.type is not None:
+                shp.fill.solid(); shp.fill.fore_color.rgb = rgb
+        except Exception:
+            pass
+        try:
+            if shp.line.fill.type is not None:
+                shp.line.color.rgb = rgb
+        except Exception:
+            pass
         USAGE["icons"].append({"page": _page_of(sl), "meaning": str(meaning), "icon": name})
         return True
     except Exception:

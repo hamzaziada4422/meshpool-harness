@@ -83,3 +83,16 @@ def test_every_bar_is_named_a_repeated_chart_and_an_orphan_note_figure_are_found
     assert 'tickLblSkip val="1"' in xml
     got = [t for _, t in LC.findings(p)]
     assert any("same data" in t for t in got) and any("the 183" in t for t in got)
+
+
+def test_an_icon_carries_the_decks_hex_colour(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines" / "forge"))
+    import kit as K
+    prs = K.new_prs()
+    sl = K.frame(prs, "A page with one icon that must be drawn in the deck's own colour today", "Source: x", 2, 2)
+    assert K.icon(sl, "water", 1, 2, 0.6, color=K.ACC)
+    shp = [s for s in sl.shapes if s.name.startswith("ov_Icon")][-1]
+    hexes = {str(c.rgb) for c in (shp.fill.fore_color if shp.fill.type else None, shp.line.color if shp.line.fill.type else None) if c is not None}
+    assert hexes == {str(K.ACC)}
