@@ -66,6 +66,8 @@ def truth(a):
     from meshpool_harness import web as W
     items = json.loads((Path(__file__).parent / "research_truth.json").read_text(encoding="utf-8"))["items"]
     res = []
+    if a.only:
+        items = [x for x in items if x["id"] in a.only.split(",")]
     for i, it in enumerate(items[: a.limit or None]):
         t0 = time.time()
         try:
@@ -76,11 +78,18 @@ def truth(a):
         figs = [v for v, _, unit in W._numbers(text)]
         # a percent figure is read as written, a money figure in base units
         raw = [float(x.replace(",", "")) for x in __import__("re").findall(r"-?\d[\d,]*\.?\d*", text) if x.replace(",", "").replace(".", "").replace("-", "").isdigit()]
+        if a.out:
+            os.makedirs(a.out, exist_ok=True)
+            Path(a.out, it["id"] + ".txt").write_text(text or err, encoding="utf-8")
         ok = any(matches(v, it["expect"], it["kind"]) for v in (raw if it["kind"] == "percent" else figs))
         sources = sum(1 for l in text.splitlines() if l[:1] == "[" and "]" in l[:4])
         status = "correct" if ok else ("missing" if sources else "none")
         res.append({"id": it["id"], "status": status, "sources": sources, "verified": bool(it.get("verified")), "seconds": round(time.time() - t0, 1), "error": err})
         print(f"{i + 1:2}/{len(items)} {status.upper():8} {sources} src {res[-1]['seconds']:5.1f}s  {it['id']}  (expected {it['expect']:,}, answer key {'verified' if it.get('verified') else 'UNVERIFIED'})", flush=True)
+        if status != "correct":                      # why: the trail's tail and the figures it did find, short enough to paste
+            tl = [l for l in text.splitlines() if l.startswith("- ") and ("unavailable" in l or "not read" in l or "no results" in l)]
+            nums = sorted({x for x in __import__("re").findall(r"\d[\d,]*\.?\d*", text) if len(x) > 3})[:12]
+            print(f"   why: error={err or '-'} | {' ; '.join(t[:110] for t in tl[:3]) or 'no failure noted'} | figures seen: {' '.join(nums)}", flush=True)
         time.sleep(a.pause)
     summ = {"asked": len(res), "correct": sum(r["status"] == "correct" for r in res), "missing": sum(r["status"] == "missing" for r in res),
             "none": sum(r["status"] == "none" for r in res), "answer_key_verified": sum(r["verified"] for r in res)}
@@ -94,6 +103,7 @@ def main():
     ap.add_argument("--out", default="research_bench_out")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--mode", choices=("deep", "research"), default="deep", help="deep: web.deep_research (default); research: the one-shot web.research")
+    ap.add_argument("--only", default="", help="with --truth: comma-separated item ids")
     ap.add_argument("--truth", action="store_true", help="score against research_truth.json (known answers) instead of coverage")
     ap.add_argument("--pause", type=float, default=4.0, help="seconds between questions (engines throttle fast clients)")
     a = ap.parse_args()

@@ -1944,13 +1944,15 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
                         st["seen"].add(r["url"])
                         try:
                             txt = open_data.render_series(r["url"])
-                        except (WebError, ValueError, KeyError, IndexError, TypeError):
+                        except (WebError, ValueError, KeyError, IndexError, TypeError) as _e2:
                             txt = ""
+                            st["trail"].append(f"series not read ({r['url'].split('/indicator/')[-1][:40]}): {str(_e2)[:90]}")
                         if txt:
                             st["found"].append({"url": r["url"], "title": r["title"], "passage": txt[:900], "date": "", "via": "data",
                                                 "sha": _sha(txt), "at": _utc(), "pages": ""})
             except (WebError, ValueError, KeyError, IndexError, TypeError) as _e:
                 swallowed(_e, "web.deep.macro")
+                st["trail"].append(f"World Bank/IMF series unavailable: {str(_e)[:100]}")
             by_pub: dict[str, list[str]] = {}
             for r in rows:                         # one link per publisher first, so the sources are independent
                 u = r["url"]
