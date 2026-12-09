@@ -175,6 +175,17 @@ def stage(text: str) -> bool:
     return record("stage", str(text or "")[:120])
 
 
+def last_stage(run_id: str = "") -> str:
+    """The latest stage line an engine recorded for this run ("Deck: writing the slides"), or ""."""
+    try:
+        for r in reversed(_rows(run_id or current())):
+            if r.get("kind") == "stage" and r.get("label"):
+                return str(r["label"])
+    except Exception:  # noqa: BLE001 - a progress line never breaks a call
+        pass
+    return ""
+
+
 def passed(kind: str, label: str, count: int | None = None, subject: str = "") -> bool:
     return record(kind, label, count, True, subject)
 

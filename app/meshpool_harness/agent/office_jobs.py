@@ -798,7 +798,14 @@ def still_running(jid: str) -> str:
     calls, three builds, the same build approved twice, 45 minutes)."""
     j = JOBS[jid]
     mins = int((time.time() - j["started"]) // 60)
-    return (f"Still working: the {j['engine']} job is building ({mins} min so far); nothing failed. Job id: {jid}. "
+    try:                                          # the stage the engine is on, so the model and the chat can say it
+        from meshpool_harness import checks as CK
+        stage = CK.last_stage()
+    except Exception:  # noqa: BLE001
+        stage = ""
+    sec = int(time.time() - j["started"])
+    prog = f"Progress: {stage or 'starting'} ({sec // 60}:{sec % 60:02d} elapsed). "
+    return (f"Still working: the {j['engine']} job is building ({mins} min so far); nothing failed. {prog}Job id: {jid}. "
             f"Call office_job_status with this id to wait for it; it needs no approval. Do not call the build "
             f"tool again for this request: that starts no new build and only asks the user again. The file lands "
             f"in the user's folder when the job is done.")
