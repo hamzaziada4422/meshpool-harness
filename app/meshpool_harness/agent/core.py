@@ -7865,6 +7865,8 @@ class Agent(GuardsMixin):
         # an Anthropic-style key endpoint (Settings, Account and models): the Messages API, translated both ways
         # (core/anthropic_wire.py) and streamed as Messages events; every other endpoint speaks chat completions
         anthropic = _PV.wire_for(base) == "anthropic"
+        if os.environ.get("MH_DEBUG_MAXTOK"):
+            print(f"[maxtok] agent {b.get('model')} sent={b.get('max_tokens') or b.get('max_completion_tokens')} wire={'anthropic' if anthropic else 'chat'}", file=__import__('sys').stderr, flush=True)
         if anthropic:
             from meshpool_harness.core import anthropic_wire as AW
             from meshpool_harness.core import modelcaps as _MC

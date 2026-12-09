@@ -301,6 +301,8 @@ class LiveClient:
                 req_chars = _request_chars(send)
                 ubase = getattr(self.ledger, "base_url", "") or ""
                 res = usage.reserve(model, request_chars=req_chars, max_tokens=out_tok, base=ubase)   # may raise
+                if os.environ.get("MH_DEBUG_MAXTOK"):          # which output limit really went out (bench diagnosis)
+                    print(f"[maxtok] client {model} asked={max_tokens} sent={out_tok} role={role}", file=sys.stderr, flush=True)
                 from meshpool_harness.core.wire import SimpleLedger
                 sk = {"side": side} if isinstance(self.ledger, SimpleLedger) else {}   # side: no waiting out an outage
                 try:
