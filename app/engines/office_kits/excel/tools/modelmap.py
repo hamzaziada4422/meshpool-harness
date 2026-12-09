@@ -26,7 +26,7 @@ Commands
 Values come from a LibreOffice recalculation (the xlsx skill's recalc.py, found through --recalc, the
 XLSX_RECALC environment variable, the kit's third_party folder, or /mnt/skills/public/xlsx/scripts).
 """
-import argparse, copy, json, os, re, shutil, subprocess, sys, tempfile
+import argparse, json, os, re, shutil, subprocess, sys, tempfile
 from collections import Counter, defaultdict, deque
 import kitenv
 kitenv.need("openpyxl")
@@ -34,7 +34,7 @@ kitenv.use_soffice()
 
 from openpyxl import load_workbook
 from openpyxl.formula.tokenizer import Tokenizer
-from openpyxl.utils import column_index_from_string, get_column_letter, range_boundaries
+from openpyxl.utils import get_column_letter, range_boundaries
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 YEAR = re.compile(r"^(FY)?\s?'?(19|20)\d\d\s?[AEFBP]?$|^(19|20)\d\d[AEFBP]?$|^[AEFB]\s?(19|20)\d\d$", re.I)
@@ -603,7 +603,7 @@ def cmd_style(a):
 
 
 def cmd_restyle(a):
-    from openpyxl.styles import Font, PatternFill, Border, Side
+    from openpyxl.styles import Font, PatternFill
     st = json.load(open(a.style))
     wb = load_workbook(a.model)
     B = Book(a.model, None, values=False)

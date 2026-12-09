@@ -22,7 +22,7 @@ kitenv.need("openpyxl")
 kitenv.use_soffice()
 
 from openpyxl import load_workbook
-from openpyxl.utils import column_index_from_string, get_column_letter
+from openpyxl.utils import column_index_from_string
 
 REF = re.compile(r"(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(])")
 SHEETREF = re.compile(r"(?:'[^']+'|[A-Za-z_][\w. ]*)!")
