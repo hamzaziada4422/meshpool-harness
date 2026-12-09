@@ -555,6 +555,8 @@ def office_kits(h: Health):
         if (ex / f).is_file():
             shutil.copy(ex / f, P / f)
     kit("deck_profile", {"path": "health.pptx", "output": "kit_profile.json"})
+    kit("deck_structure", {"path": "health.pptx", "order": "1,1", "output": "kit_two.pptx"})
+    kit("office_find", {"query": "fill the attached client template"}, "deck-template-fill", "Checks that must pass")
     kit("deck_idmap", {"path": "health.pptx", "slide": 1, "output": "kit_idmap.png"})
     kit("deck_fill", {"path": "health.pptx", "spec": "{}", "output": "kit_filled.pptx"})
     kit("deck_check", {"path": "health.pptx"})

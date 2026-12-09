@@ -41,3 +41,14 @@ python ../testkit/forge_kb_eval.py OUT --split dev                     # rendere
 ```
 
 Thresholds: `app/engines/forge/rules.yaml`. Pass a client override with `--rules client.yaml`.
+
+## Routes
+
+| Request | Route | Tools | Skill |
+| --- | --- | --- | --- |
+| A .pptx or .potx template is attached | Path A: fill the template | `deck_profile`, `deck_structure`, `deck_search`, `deck_place`, `deck_idmap`, `deck_fill`, `deck_check` | `deck-template-fill` |
+| No template; consulting or executive deck | Path B: rebranded house template | `house_template`, then the same tools | `deck-house-template` |
+| Any other deck (summary, report-style, research-led) | forge | `make_deck`, `add_slides`, `revise_slides` | `deck-from-document` |
+| "Which route?" | lookup | `office_find` | |
+
+`office_find` is a lookup table: describe the task in a few words and it returns the route, the skill, the checks that must pass and the pitfalls, drawn from the recipes, the skills and the tools. The house slide library and forge's library are searched together by `deck_search` (the think-cell pieces are read in place and never copied into the kits).

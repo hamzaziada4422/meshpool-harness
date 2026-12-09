@@ -116,13 +116,33 @@ def run_font(run, para, shape, tfonts):
 
 # metric-compatible substitutes: same character widths, so render QA stays trustworthy
 METRIC_TWIN = {"calibri": "carlito", "cambria": "caladea", "arial": "liberation sans",
-               "helvetica": "liberation sans", "times new roman": "liberation serif", "courier new": "liberation mono"}
+               "helvetica": "liberation sans", "times new roman": "liberation serif", "courier new": "liberation mono",
+               "segoe ui": "selawik", "segoe ui semibold": "selawik", "segoe ui light": "selawik"}
+
+# Selawik ships with the harness (engines/forge/fonts): the open font with Segoe UI's metrics, so fit checks are exact on
+# machines without Segoe UI (every Mac and Linux box). The path is looked up beside the kit when it sits in the app.
+_BUNDLED = {"segoe ui": "Selawik"}
+
+
+def _bundled_font(name, bold):
+    fam = _BUNDLED.get(name.lower())
+    if not fam:
+        return None
+    from pathlib import Path
+    for parent in Path(__file__).resolve().parents:
+        f = parent / "forge" / "fonts" / f"{fam}-{'Bold' if bold else 'Regular'}.ttf"
+        if f.is_file():
+            return str(f)
+    return None
 
 
 @lru_cache(None)
 def font_file(name, bold=False):
     """Path of the font file fontconfig would use, and whether it renders true to width."""
     pat = f"{name}:bold" if bold else name
+    bundled = _bundled_font(name, bold)
+    if bundled:                                              # Segoe UI measured with Selawik: same widths, exact fit
+        return bundled, True
     try:
         out = subprocess.run(["fc-match", "-f", "%{file}|%{family}", pat], capture_output=True, text=True).stdout
         path, fam = out.split("|", 1)

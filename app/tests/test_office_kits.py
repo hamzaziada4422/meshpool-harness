@@ -76,7 +76,7 @@ def test_soffice_found_from_environment(tmp_path, monkeypatch):
 # ---- wrappers: refusals that need no Office or LibreOffice
 
 def test_every_tool_has_schema_and_function():
-    assert len(KT.TOOLS) == 16
+    assert len(KT.TOOLS) == 18
     for name, (fn, desc, props, req) in KT.TOOLS.items():
         assert callable(fn) and desc.strip() and set(req) <= set(props), name
 
@@ -161,9 +161,9 @@ def test_deck_profile_fill_and_check(tmp_path):
 
 @needs_packages
 def test_deck_search_house_library():
-    text, failed = KT.deck_search(text="revenue growth", limit=3)
+    text, failed = KT.deck_search(category="chart", limit=5)
     assert not failed, text
-    assert text.strip()
+    assert "no index" not in text and '"tier": "house"' in text, text      # rows from the house library, not an empty search
 
 
 @needs_office
@@ -196,3 +196,133 @@ def test_registered_with_the_office_server(monkeypatch, tmp_path):
     assert failed and "outside the project" in text
     text, failed = fn(path="nothing.xlsx")
     assert failed and "is not a file" in text
+
+
+@needs_packages
+def test_deck_structure_keeps_orders_and_repeats(tmp_path):
+    from pptx import Presentation
+    src = KT.HOUSE_TEMPLATE
+    n_src = len(Presentation(str(src)).slides)
+    assert n_src >= 11
+    before = src.read_bytes()
+    text, failed = KT.deck_structure(str(src), "1,2,5,5,11", output=str(tmp_path / "s.pptx"))
+    assert not failed, text
+    assert len(Presentation(str(tmp_path / "s.pptx")).slides) == 5
+    assert src.read_bytes() == before
+    v = subprocess.run([sys.executable, str(KT.PPTX_VALIDATE), str(tmp_path / "s.pptx"), "--original", str(src)],
+                       capture_output=True, text=True)
+    assert "PASSED" in v.stdout, v.stdout + v.stderr
+    text, failed = KT.deck_structure(str(src), "1,999", output=str(tmp_path / "t.pptx"))
+    assert failed and "not found" in text
+
+
+@pytest.mark.parametrize("query,expect", [
+    ("fill the attached client template with this report", "deck-template-fill"),
+    ("make an executive deck, no template, with our brand colour and logo", "deck-house-template"),
+    ("change the WACC and tell me which outputs move", "excel-whatif"),
+    ("make this model look like the company's workbook template", "excel-restyle"),
+    ("build a DCF for this company", "excel-build-dcf"),
+    ("what changed between the two versions of this workbook", "excel-compare"),
+    ("review this model for hardcoded numbers and broken formulas", "excel-audit"),
+])
+def test_office_find_routes_the_task(query, expect):
+    from engines.office_kits import route
+    ids = [h["id"] for h in route.find(query, 3) if h["kind"] == "recipe"]
+    assert expect in ids[:2], (query, ids)
+    text, failed = route.office_find(query)
+    assert not failed and "Checks that must pass" in text
+
+
+def test_office_find_indexes_skills_and_tools():
+    from engines.office_kits import route
+    entries, post = route._index()
+    assert any(k.startswith("skill:") for k in entries) and "tool:deck_fill" in entries
+    assert route.office_find("")[1]
+
+
+@pytest.mark.parametrize("name", ["deck-template-fill", "deck-house-template", "excel-model-edit", "deck-from-document",
+                                  "deck-polish-review", "excel-model", "finance-dcf-valuation", "finance-three-statement-model"])
+def test_office_skills_have_valid_front_matter(name):
+    import yaml
+    text = (APP / "defaults" / "skills" / name / "SKILL.md").read_text(encoding="utf8")
+    head = text.split("---")[1]
+    meta = yaml.safe_load(head)                                  # a colon in a description made the app skip the skill
+    assert meta["name"] == name and meta["description"].strip()
+
+
+def test_every_kit_tool_has_a_release_health_check():
+    """The release smoke (packaging/tool_health.py) fails any tool it has no check for."""
+    import re
+    src = (APP.parent / "packaging" / "tool_health.py").read_text(encoding="utf-8")
+    checked = set(re.findall(r"""h\.mcp\(S, ["']([A-Za-z0-9_]+)["']""", src))
+    checked |= set(re.findall(r"""\bkit\(["']([A-Za-z0-9_]+)["']""", src))        # packaging/tool_health.py office_kits()
+    missing = sorted(n for n in KT.TOOLS if n not in checked)
+    assert not missing, f"add a health check to packaging/tool_health.py for: {missing}"
+
+
+@needs_packages
+def test_segoe_ui_is_measured_with_selawik():
+    sys.path.insert(0, str(KITS / "deck" / "tools"))
+    try:
+        import deckkit
+        path, exact = deckkit.font_file("Segoe UI")
+        bold, _ = deckkit.font_file("Segoe UI", True)
+        assert exact and path.endswith("Selawik-Regular.ttf") and bold.endswith("Selawik-Bold.ttf")
+        assert deckkit.text_width_in("Revenue grew 12%", "Segoe UI", 12) > 0
+    finally:
+        sys.path.remove(str(KITS / "deck" / "tools"))
+
+
+def test_a_kit_crash_comes_back_as_one_sentence(tmp_path):
+    bad = tmp_path / "crash.py"
+    bad.write_text("raise ValueError('Colors must be aRGB hex values')")
+    text, rc = KT._run(bad, [])
+    assert rc != 0 and "Traceback" not in text and "Colors must be aRGB hex values" in text and "crash.py" in text
+
+
+@needs_packages
+def test_restyle_survives_a_template_that_colours_from_the_theme(tmp_path):
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Sheet"
+    ws.append(["region", "sales", "double"])
+    ws.append(["North", 120, "=B2*2"])
+    wb.save(tmp_path / "t.xlsx")                       # default fonts are coloured from the theme: no RGB value
+    text, failed = KT.excel_style(str(tmp_path / "t.xlsx"))
+    assert not failed, text
+    style = json.loads((tmp_path / "t_style.json").read_text())
+    for k in ("input_color", "formula_color", "link_color"):
+        assert len(style[k]) == 6 and style[k] != "theme", style
+    text, failed = KT.excel_restyle(str(tmp_path / "t.xlsx"), str(tmp_path / "t_style.json"))
+    assert not failed, text
+    (tmp_path / "old.json").write_text(json.dumps({"font": {"name": "Arial", "size": 10}, "input_color": "theme"}))
+    text, failed = KT.excel_restyle(str(tmp_path / "t.xlsx"), str(tmp_path / "old.json"), output=str(tmp_path / "o2.xlsx"))
+    assert not failed, text                            # a style file written before the fix still works
+
+
+def test_office_find_carries_the_procedure():
+    from engines.office_kits import route
+    text, failed = route.office_find("fill the attached client template with this report")
+    assert not failed and "The procedure (deck-template-fill)" in text and "deck_structure" in text
+
+
+def test_deck_fill_accepts_the_spec_inline_in_the_shapes_models_write():
+    spec = {"slides": [{"index": 2, "shapes": [{"id": 5, "text": "New"}]}]}
+    assert KT.normalize_spec(spec) == {"slides": [{"slide": 2, "text": {"5": "New"}}]}
+    assert KT.normalize_spec([{"slide": 1, "text": {"3": "x"}}]) == {"slides": [{"slide": 1, "text": {"3": "x"}}]}
+
+
+@needs_packages
+def test_deck_fill_inline_spec_end_to_end(tmp_path):
+    from pptx import Presentation
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[5])
+    s.shapes.title.text = "Old title"
+    tid = s.shapes.title.shape_id
+    prs.save(tmp_path / "t.pptx")
+    text, failed = KT.deck_fill(str(tmp_path / "t.pptx"), json.dumps({"slides": [{"index": 1, "shapes": [{"id": tid, "text": "New title"}]}]}))
+    assert not failed, text
+    assert Presentation(str(tmp_path / "t_filled.pptx")).slides[0].shapes.title.text_frame.text == "New title"
+    text, failed = KT.deck_fill(str(tmp_path / "t.pptx"), "nope.json")
+    assert failed and "JSON file or the JSON itself" in text

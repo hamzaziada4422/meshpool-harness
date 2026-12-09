@@ -87,6 +87,8 @@ model) and `ask_user` (Office panel); the classic lane (`MH_LEAN_WORK=0`, plan m
 | find_icon | the icon sets in `engines/icons` | a search for "chart" |
 | check_deck, check_workbook, check_document | LibreOffice (recalculation) | run on the files made above; no crash |
 | measure_office_file, slide_layouts | | run on the deck; no crash |
+| deck_structure | python-pptx, the kit's `structure.py` | repeats slide 1 of the health deck: two slides, no crash |
+| office_find | the recipes, skills and tools index (`engines/office_kits/route.py`) | a lookup for "fill the attached client template" returns the deck-template-fill route and its checks |
 | deck_profile, deck_idmap, deck_fill, deck_check, deck_search, deck_place, house_template | | each called once on the health deck; answers without a crash (deck_fill and deck_place are called with an unknown input, so they prove dispatch and the file fence, not a fill) |
 | excel_map, excel_trace, excel_whatif, excel_diff, excel_style, excel_restyle, excel_audit, excel_build, excel_verify | | each called once on the kits' example workbooks and inputs; excel_build makes a DCF and excel_verify recomputes it |
 | research_pack | | called offline; answers with a thin-pack note, no crash |
