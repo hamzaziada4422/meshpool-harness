@@ -78,7 +78,10 @@ def new_prs():
                 try: strip_template_text(p)
                 except Exception as _e: SKIPPED.append(repr(_e)[:200])
                 return p
-        except Exception as _e: SKIPPED.append(repr(_e)[:200])
+        except Exception as _e:
+            import traceback as _tb, sys as _sys
+            SKIPPED.append(repr(_e)[:200])
+            print("kit: the client template could not be opened, the default design is used: "+_tb.format_exc()[-600:], file=_sys.stderr)
     p=Presentation(); p.slide_width=Inches(13.333); p.slide_height=Inches(7.5); return p
 
 KEPT: dict = {}
