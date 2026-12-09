@@ -77,3 +77,18 @@ def test_layout_and_render_checks_run_on_a_plain_deck(tmp_path):
     assert isinstance(G.run(d, render=False), list)
     from engines.forge import render_text_check as RTC
     assert isinstance(RTC.findings(d), list)
+
+
+def test_dedupe_findings_and_reply_lines():
+    f = [(2, "'Scale' is unreadable on its fill (FFFFFF on F58550)"), (2, "'Redesign' is unreadable on its fill (FFFFFF on F58550)"), (4, "about half of the page body is empty")]
+    d = G.dedupe(f)
+    assert len(d) == 2 and "and 1 more" in d[0][1]
+    txt = G.reply_lines(f)
+    assert txt.startswith("Open in the file (2)") and txt.count("unreadable") == 1
+    assert G.reply_lines([]) == ""
+
+
+def test_dedupe_facts_counts_one_event_once():
+    facts = [{"text": "SOA symposium ushered event drew 200 attendees"}, {"text": "Largest owned event symposium ushered drew 200 attendees"},
+             {"text": "Alumni dinner had 50 attendees"}]
+    assert len(G.dedupe_facts(facts)) == 2

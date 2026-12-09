@@ -13,7 +13,7 @@ from pathlib import Path
 
 from meshpool_harness.core.swallowed import swallowed
 
-__all__ = ["run", "report", "content_slides", "numbers_unsupported", "template_ends", "slide_count"]
+__all__ = ["run", "report", "dedupe", "dedupe_facts", "reply_lines", "content_slides", "numbers_unsupported", "template_ends", "slide_count"]
 
 _WORST = re.compile(r"no body|empty|unreadable|overlap|on top of|broken across|in no fact|cites '|template")
 
@@ -189,7 +189,7 @@ def run(pptx, template=None, facts: list[dict] | None = None, requested: str | i
     if template:
         found += template_ends(pptx, template)
     found += slide_count(pptx, requested)
-    return sorted(found, key=lambda f: (0 if _WORST.search(f[1]) else 1, f[0]))
+    return dedupe(sorted(found, key=lambda f: (0 if _WORST.search(f[1]) else 1, f[0])))
 
 
 def report(pptx, **kw) -> str:
@@ -197,3 +197,53 @@ def report(pptx, **kw) -> str:
     if not f:
         return "deck gates: no findings"
     return "deck gates: " + str(len(f)) + " findings, worst first\n" + "\n".join(f"- slide {n}: {m}" if n else f"- {m}" for n, m in f)
+
+
+def dedupe(found: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """One line per problem: the same finding repeated for several words or shapes of a slide becomes one line with a count."""
+    seen: dict[tuple[int, str], int] = {}
+    for n, m in found:
+        key = (n, re.sub(r"'[^']{0,60}'|\"[^\"]{0,60}\"|\b[0-9A-Fa-f]{6}\b", "#", m))
+        if key not in seen:
+            seen[key] = 0
+        seen[key] += 1
+    out, done = [], set()
+    for n, m in found:
+        key = (n, re.sub(r"'[^']{0,60}'|\"[^\"]{0,60}\"|\b[0-9A-Fa-f]{6}\b", "#", m))
+        if key in done:
+            continue
+        done.add(key)
+        out.append((n, m if seen[key] == 1 else f"{m} (and {seen[key] - 1} more like it)"))
+    return out
+
+
+def dedupe_facts(facts: list[dict]) -> list[dict]:
+    """The same event under two names counts once: facts whose text carries the same figure and share most of their words are one
+    fact (an 'SOA symposium' and 'largest owned event' with the same 200 must not become two bars)."""
+    def words(t: str) -> set[str]:
+        return {w for w in re.findall(r"[a-z]{4,}", t.lower())}
+    kept: list[dict] = []
+    for f in facts:
+        t = str(f.get("text") or "")
+        nums = set(re.findall(r"\d[\d,.]*", t))
+        dup = False
+        for k in kept:
+            kt = str(k.get("text") or "")
+            if nums and nums == set(re.findall(r"\d[\d,.]*", kt)) and len(words(t) & words(kt)) >= 0.6 * min(len(words(t)), len(words(kt)) or 1):
+                dup = True
+                break
+        if not dup:
+            kept.append(f)
+    return kept
+
+
+def reply_lines(found: list[tuple[int, str]], requested=None, slides: int | None = None, limit: int = 8) -> str:
+    """The sentence the reply carries about the file, generated from the gate's findings only: what is still wrong, worst first,
+    once each, with the slide count against the range. Empty when the gate found nothing."""
+    f = dedupe(found)
+    if not f:
+        return ""
+    head = f"Open in the file ({len(f)})"
+    body = "; ".join((f"slide {n}: {m}" if n else m) for n, m in f[:limit])
+    more = f"; and {len(f) - limit} more" if len(f) > limit else ""
+    return f"{head}: {body}{more}."
