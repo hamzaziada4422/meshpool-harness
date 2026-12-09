@@ -804,7 +804,7 @@ def test_scaffold_leaves_other_spreadsheets_and_the_switch_alone(monkeypatch):
     monkeypatch.setattr(O, "_engine", lambda *a, **k: (called.append(a) or ("built", False)))
     monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: pytest.fail("not a valuation"))
     assert O.make_spreadsheet("a monthly budget tracker with formulas") == ("built", False)
-    monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: ("no filings found", True))
+    monkeypatch.setenv("MH_DCF_SCAFFOLD", "0")
     monkeypatch.setattr(O, "research_pack", lambda *a, **k: pytest.fail("off"))
     assert O.make_spreadsheet("Build a DCF for Edita Food Industries (EFID.CA)") == ("built", False)
 

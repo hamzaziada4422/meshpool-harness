@@ -59,7 +59,14 @@ def _xlsx(path: Path) -> Path:
 
 def _soffice_children() -> list:
     import psutil
-    return [p for p in psutil.Process().children(recursive=True) if p.name().startswith("soffice")]
+    found = []
+    for p in psutil.Process().children(recursive=True):
+        try:
+            if p.name().startswith("soffice"):
+                found.append(p)
+        except (psutil.Error, OSError):      # the child exited between the listing and the read
+            continue
+    return found
 
 
 def test_many_conversions_start_one_libreoffice(lo, tmp_path):
