@@ -322,3 +322,135 @@ def test_deep_research_reads_the_right_pages_of_a_long_report(monkeypatch, tmp_p
                                                                 "text": "Chairman message page 1: we thank our people, customers and partners for the year."})
     out = W.deep_research("Edita revenue gross profit net profit income statement", budget_s=60)
     assert "21,400 million" in out and "1 of 1 sub-questions have an answering source" in out
+
+
+# ---- macro series for any country: the catalogues are searched ------------------------------------------------------
+WB_CAT = {"id": "x"}
+
+
+def _macro_fixture(monkeypatch):
+    from meshpool_harness import open_data as O
+    wb = [None, [{"id": "GC.DOD.TOTL.GD.ZS", "name": "Central government debt, total (% of GDP)", "sourceNote": "Debt is the entire stock of direct government fixed-term contractual obligations."},
+                 {"id": "NY.GDP.MKTP.KD.ZG", "name": "GDP growth (annual %)", "sourceNote": "Annual percentage growth rate of GDP."},
+                 {"id": "EG.ELC.ACCS.ZS", "name": "Access to electricity (% of population)", "sourceNote": "x"}]]
+    imf = {"indicators": {"GGXWDG_NGDP": {"label": "General government gross debt (Percent of GDP)", "description": "Gross debt"},
+                          "NGDP_RPCH": {"label": "Real GDP growth (Annual percent change)", "description": "growth"}}}
+    countries = [None, [{"id": "EGY", "name": "Egypt, Arab Rep.", "region": {"value": "Middle East"}},
+                        {"id": "NGA", "name": "Nigeria", "region": {"value": "Sub-Saharan Africa"}}]]
+    series_wb = [{}, [{"indicator": {"id": "GC.DOD.TOTL.GD.ZS", "value": "Central government debt, total (% of GDP)"},
+                       "country": {"value": "Egypt, Arab Rep."}, "date": "2023", "value": 91.6},
+                      {"indicator": {"id": "GC.DOD.TOTL.GD.ZS", "value": "Central government debt, total (% of GDP)"},
+                       "country": {"value": "Egypt, Arab Rep."}, "date": "2022", "value": 88.1}]]
+    series_imf = {"values": {"GGXWDG_NGDP": {"EGY": {"2023": 95.7, "2024": 90.9, "2027": 82.0}}}}
+
+    def get_text(url, timeout=12):
+        if "/indicator?" in url:
+            return json.dumps(wb)
+        if url.endswith("/indicators"):
+            return json.dumps(imf)
+        if "/country?" in url:
+            return json.dumps(countries)
+        if "/country/EGY/indicator/GC.DOD" in url:
+            return json.dumps(series_wb)
+        if "datamapper/api/v1/GGXWDG_NGDP/EGY" in url:
+            return json.dumps(series_imf)
+        raise W.WebError("unexpected " + url)
+    monkeypatch.setattr(O, "_get_text", get_text)
+    monkeypatch.setattr(O, "_CACHE", {})
+    return O
+
+
+import json  # noqa: E402
+
+
+def test_the_world_bank_and_imf_catalogues_are_searched_for_any_indicator(monkeypatch):
+    O = _macro_fixture(monkeypatch)
+    q = "What is Egypt's government debt as a share of GDP?"
+    assert O.wants_series(q) and not O.wants_series("what is the best pasta shape")
+    rows = O.macro_dynamic(q)
+    urls = [r["url"] for r in rows]
+    assert any("/country/EGY/indicator/GC.DOD.TOTL.GD.ZS" in u for u in urls)
+    assert any(u.endswith("/GGXWDG_NGDP/EGY") for u in urls)
+    assert not any("EG.ELC" in u for u in urls)                 # electricity is not about debt
+
+
+def test_series_are_rendered_with_their_source_and_the_imf_marks_projections(monkeypatch):
+    O = _macro_fixture(monkeypatch)
+    wb = O.render_series("https://api.worldbank.org/v2/country/EGY/indicator/GC.DOD.TOTL.GD.ZS?format=json&mrv=8")
+    assert "2023: 91.6" in wb and "World Bank" in wb
+    imf = O.render_series("https://www.imf.org/external/datamapper/api/v1/GGXWDG_NGDP/EGY")
+    assert "2027: 82.0" in imf and "projections" in imf and O.render_series("https://example.com/x") == ""
+
+
+def test_deep_research_cites_the_series_for_a_country_economy_question(monkeypatch):
+    _macro_fixture(monkeypatch)
+    monkeypatch.setattr(W, "search", lambda *a, **k: [])
+    out = W.deep_research("Egypt government debt share of GDP", budget_s=20)
+    assert "1 of 1 sub-questions have an answering source" in out or "2023: 91.6" in out
+    assert "api.worldbank.org" in out and "imf.org" in out
+
+
+# ---- traceability: the evidence ledger and the number check ----------------------------------------------------------
+def _ledger_run(monkeypatch):
+    monkeypatch.setattr(W, "search", lambda q, n=8, recency="", region="", site="": [{"title": "ar", "url": "https://edita.com/ar2025.pdf", "snippet": ""}])
+    monkeypatch.setattr(W, "fetch", lambda u, refresh=False: _page(
+        u, "## Page 118\nEdita Food Industries revenue reached EGP 21,400 million in 2025, up 24 percent, with gross margin of 31 percent."))
+    return W.deep_research("Edita revenue 2025 EGP million", budget_s=20)
+
+
+def test_every_source_carries_its_link_time_hash_and_page(monkeypatch, tmp_path):
+    out = _ledger_run(monkeypatch)
+    assert "https://edita.com/ar2025.pdf" in out and "retrieved 20" in out and "content sha " in out and "page 118" in out
+    lid = out.split('ledger="')[1].split('"')[0]
+    from meshpool_harness import config
+    assert (config.home() / "cache" / "evidence" / f"{lid}.json").exists()
+
+
+def test_the_number_check_accepts_supported_figures_in_any_unit_and_flags_the_rest(monkeypatch):
+    out = _ledger_run(monkeypatch)
+    lid = out.split('ledger="')[1].split('"')[0]
+    good = W.verify_numbers("Revenue was EGP 21.4 billion in 2025, up 24%, with a 31% gross margin.", lid)
+    assert good.startswith("All 3 figures")
+    bad = W.verify_numbers("Revenue was EGP 21.4 billion and net profit was EGP 9.9 billion.", lid)
+    assert bad.startswith("1 figures are supported; 1 are NOT found") and "'9.9'" in bad and "'21.4'" not in bad
+    W._LEDGERS.clear()
+    assert "No evidence ledger" in W.verify_numbers("Revenue 5 billion", "nope")
+
+
+def test_the_number_check_catches_a_wrong_figure_and_ignores_years():
+    W._LEDGERS["t"] = {"sources": [{"passage": "Revenue was 21,400 million in 2025.", "title": "x"}]}
+    assert "NOT found" in W.verify_numbers("Revenue was 21,900 million in 2025.", "t")
+    assert W.verify_numbers("In 2025 revenue was 21,400 million.", "t").startswith("All 1 figures")
+
+
+def test_unsourced_figures_go_back_only_when_a_research_ledger_exists(monkeypatch):
+    W._LEDGERS.clear()
+    assert W.unsourced_figures(["Revenue was 99 billion."], 0) == ""            # no research this turn: nothing to trace against
+    out = _ledger_run(monkeypatch)
+    assert W.unsourced_figures(["Revenue was EGP 21.4 billion, up 24%."], 0) == ""
+    msg = W.unsourced_figures(["Revenue was EGP 21.4 billion and net profit EGP 9.9 billion."], 0)
+    assert "9.9" in msg and "estimate" in msg
+    assert W.unsourced_figures(["Net profit 9.9 billion."], time.time() + 60) == ""   # an older turn's research does not count
+    assert out
+
+
+def test_the_agent_sends_unsourced_figures_back_once_before_the_reply_is_shown(tmp_path, monkeypatch):
+    from meshpool_harness.agent import core
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "k")
+    monkeypatch.setenv("MH_AGENT_V3", "1")
+    a = core.Agent(str(tmp_path), mode="auto")
+    seen = []
+    replies = [{"role": "assistant", "content": "Revenue was EGP 21.4 billion and net profit EGP 9.9 billion."},
+               {"role": "assistant", "content": "Revenue was EGP 21.4 billion. Net profit: I could not source it."}]
+
+    def fake(base, key, body, stream):
+        seen.append([m for m in body["messages"] if m["role"] == "user"][-1]["content"])
+        return {"choices": [{"message": replies.pop(0), "finish_reason": "stop"}], "usage": {}}, False
+    a._post = fake
+    monkeypatch.setattr(W, "_LEDGERS", {"x": {"ts": time.time() + 3600, "sources": [
+        {"passage": "Revenue reached EGP 21,400 million in 2025.", "title": "ar"}]}})
+    out = a.send("what was Edita revenue and profit")
+    assert "9.9" in seen[-1] and seen[-1].startswith("[meshpool] These figures are not in any source")
+    assert out == "Revenue was EGP 21.4 billion. Net profit: I could not source it."
+    assert len(seen) == 2                                  # once: the corrected reply is shown, not checked again

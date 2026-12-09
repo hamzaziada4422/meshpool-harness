@@ -42,6 +42,10 @@ QUESTIONS = [
     ("Energy / non-finance", "Global installed solar capacity added in 2025 IEA", ["solar"]),
     ("Agriculture / non-finance", "Egypt wheat imports 2025 FAO outlook", ["wheat"]),
     ("Tech / non-finance", "How does retrieval augmented generation reduce hallucination", ["retrieval"]),
+    ("Macro / Egypt", "Egypt government debt as a share of GDP and the IMF projection", ["egypt", "debt"]),
+    ("Macro / Nigeria", "Nigeria inflation rate and GDP growth latest World Bank data", ["nigeria"]),
+    ("Macro / Turkey", "Turkey current account balance percent of GDP", ["turkey", "turkiye", "current account"]),
+    ("Macro / Indonesia", "Indonesia GDP growth forecast IMF World Economic Outlook", ["indonesia"]),
     ("Policy / non-finance", "EU CBAM carbon border adjustment definitive period 2026 rules", ["cbam", "carbon border"]),
 ]
 

@@ -171,4 +171,122 @@ def macro(question: str, n: int = 4) -> list[dict]:
             rows.append({"title": f"Exchange rates against the {base}: {', '.join(sorted(codes))} and more (updated daily)",
                          "url": f"https://open.er-api.com/v6/latest/{base}",
                          "snippet": "Rates By Exchange Rate API, https://www.exchangerate-api.com", "date": ""})
-    return rows[:n]
+    try:
+        rows += macro_dynamic(question, n)
+    except (WebError, ValueError, KeyError, IndexError, TypeError) as e:
+        web.swallowed(e, "open_data.macro_dynamic")
+    return rows[:n + 4]
+
+
+# ---- any indicator, any country: the World Bank's and the IMF's catalogues are searched, not listed by hand ------------
+_ECON = re.compile(r"\b(gdp|growth|inflation|debt|deficit|surplus|reserves|exports?|imports?|trade|unemployment|poverty|population|"
+                   r"wages?|income|investment|savings|fiscal|budget|tax|interest|credit|remittances|fdi|current account|"
+                   r"electricity|energy|emissions|agricultur\w*|manufactur\w*|industry|services|inequality|life expectancy|"
+                   r"literacy|enrol\w*|internet|mobile|urban\w*|labou?r|economy|economic|macro\w*|forecast)\b", re.I)
+_NOISE = set("the a an and or of to in on for with by from at is are was were be what which how much many does do latest "
+             "current recent data rate rates level levels total per percent annual year years country economy economic "
+             "outlook forecast trend trends since over last".split())
+_WB_BASE = "https://api.worldbank.org/v2"
+_IMF_BASE = "https://www.imf.org/external/datamapper/api/v1"
+
+
+def _kept(key: str, ttl: float, make):
+    """In memory, then on disk (a week): the catalogues are big and change slowly."""
+    hit = _CACHE.get(key)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    from meshpool_harness import web_store as _ws
+    got = _ws.get("page", key)
+    if got is None:
+        got = make()
+        from meshpool_harness import web_store
+        web_store.put("page", key, got)
+    _CACHE[key] = (time.time(), got)
+    return got
+
+
+def _wb_catalog() -> list[tuple[str, str, str]]:
+    def make():
+        j = json.loads(_get_text(f"{_WB_BASE}/indicator?format=json&per_page=20000&source=2", timeout=25))
+        return [(i["id"], i.get("name", ""), (i.get("sourceNote") or "")[:300]) for i in j[1] if i.get("id")]
+    return [tuple(x) for x in _kept("wb-indicators", 604800, make)]
+
+
+def _imf_catalog() -> list[tuple[str, str, str]]:
+    def make():
+        j = json.loads(_get_text(f"{_IMF_BASE}/indicators", timeout=25))
+        return [(k, v.get("label", ""), (v.get("description") or "")[:300]) for k, v in (j.get("indicators") or {}).items()]
+    return [tuple(x) for x in _kept("imf-indicators", 604800, make)]
+
+
+def _stem(w: str) -> str:
+    return re.sub(r"(ies|es|s|ing|ed)$", "", w) if len(w) > 4 else w
+
+
+def _rank(catalog, q: str, k: int = 2) -> list[tuple[str, str]]:
+    """The k indicators whose names best match the question's words (a name hit counts three times a description hit)."""
+    words = {_stem(w) for w in re.findall(r"[a-z]{3,}", q.lower()) if w not in _NOISE}
+    if not words:
+        return []
+    scored = []
+    for iid, label, desc in catalog:
+        lw = {_stem(w) for w in re.findall(r"[a-z]{3,}", label.lower())}
+        dw = {_stem(w) for w in re.findall(r"[a-z]{3,}", desc.lower())}
+        name_hits = len(words & lw)
+        if not name_hits:
+            continue
+        score = name_hits * 3 + len(words & dw) - len(lw - words) * 0.15
+        scored.append((score, iid, label))
+    scored.sort(reverse=True)
+    return [(i, l) for _, i, l in scored[:k]]
+
+
+def _named_countries(q: str) -> list[tuple[str, str]]:
+    q = q.lower()
+    return [(name, iso) for name, iso in _countries() if re.search(r"\b" + re.escape(name.lower()) + r"\b", q)
+            or (name == "Egypt, Arab Rep." and "egypt" in q) or (name == "Korea, Rep." and "korea" in q)
+            or (name == "Iran, Islamic Rep." and "iran" in q) or (name == "Turkiye" and "turkey" in q)][:2]
+
+
+def wants_series(question: str) -> bool:
+    """A question that names a country and asks about its economy, in any sector or region."""
+    return bool(_ECON.search(question or "")) and bool(_named_countries(question or ""))
+
+
+def macro_dynamic(question: str, n: int = 4) -> list[dict]:
+    """World Bank (all of its World Development Indicators) and IMF (WEO, with forecasts) series for the countries a
+    question names, found by searching the catalogues. Rows carry the data URL; render_series() turns it into text."""
+    if not wants_series(question):
+        return []
+    rows = []
+    for name, iso in _named_countries(question):
+        for iid, label in _rank(_wb_catalog(), question, 2):
+            rows.append({"title": f"World Bank: {name}, {label}", "url": f"{_WB_BASE}/country/{iso}/indicator/{iid}?format=json&mrv=8",
+                         "snippet": "World Bank open data", "date": ""})
+        for iid, label in _rank(_imf_catalog(), question, 2):
+            rows.append({"title": f"IMF: {name}, {label}", "url": f"{_IMF_BASE}/{iid}/{iso}",
+                         "snippet": "IMF DataMapper (World Economic Outlook, with forecasts)", "date": ""})
+    return rows[:max(n, 4)]
+
+
+def render_series(url: str) -> str:
+    """The data of a World Bank or IMF series URL as readable lines with units and the source named, or '' when the url is not
+    one of those or the answer has no data."""
+    if url.startswith(_WB_BASE + "/country/"):
+        j = json.loads(_get_text(url))
+        pts = [r for r in (j[1] if len(j) > 1 and j[1] else []) if r.get("value") is not None]
+        if not pts:
+            return ""
+        head = f"{pts[0]['country']['value']}: {pts[0]['indicator']['value']} (World Bank, indicator {pts[0]['indicator']['id']})"
+        return head + "\n" + "\n".join(f"{r['date']}: {r['value']:,.4g}" for r in pts)
+    if url.startswith(_IMF_BASE + "/"):
+        j = json.loads(_get_text(url))
+        out = []
+        for ind, by_country in (j.get("values") or {}).items():
+            meta = next((l for i, l, _ in _imf_catalog() if i == ind), ind)
+            for iso, series in by_country.items():
+                last = sorted(series.items())[-12:]
+                out.append(f"{iso}: {meta} (IMF World Economic Outlook, indicator {ind}; later years are IMF projections)\n"
+                           + "\n".join(f"{y}: {v}" for y, v in last))
+        return "\n".join(out)
+    return ""

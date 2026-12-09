@@ -376,7 +376,9 @@ T.SCHEMAS["web_research"] = T._fn(
     "sub-question is answered or shown unavailable, and takes up to four minutes.",
     {"question": T.S, "queries": {"type": "array", "items": T.S},
      "max_sources": {"type": "integer", "description": "2 to 12, default 6"}, "recency": _REC, "site": T.S,
-     "deep": {"type": "boolean"}, "subquestions": {"type": "array", "items": T.S}}, ["question"])
+     "deep": {"type": "boolean"}, "subquestions": {"type": "array", "items": T.S},
+     "check": {"type": "string", "description": "A draft answer: every figure in it is checked against the passages a deep run collected; unsupported figures are listed"},
+     "ledger": T.S}, ["question"])
 
 SYSTEM = """You are Meshpool, a coding agent. You work in the user's project folder on their own computer, through \
 tools. The user sees every tool call you make.
@@ -5488,6 +5490,18 @@ class Agent(GuardsMixin):
                                 "If they are meant to differ, say so in one plain sentence. Do not say the figures "
                                 "were checked or verified while they disagree.")})
                             continue
+                    if os.environ.get("MH_SOURCED_FIGURES", "1") != "0" and not g.get("sourced_checked"):
+                        g["sourced_checked"] = True       # once per turn: figures that trace to no collected source go back to the model
+                        try:
+                            from meshpool_harness import web as WEB
+                            rep = WEB.unsourced_figures([final] + self._turn_document_text(), g.get("t0", 0))
+                        except Exception as _e:           # noqa: BLE001 - a failing check must not block the reply
+                            rep = ""
+                            swallowed(_e, "core.sourced_figures")
+                        if rep:
+                            self._nudged(g, "sourced")
+                            self.messages.append({"role": "user", "content": "[meshpool] " + rep})
+                            continue
                     unread = list(getattr(self, "_turn_unread", None) or [])
                     if unread and not g.get("unread_checked"):
                         g["unread_checked"] = True        # the line under the reply says it, and the model hears it once
@@ -6165,7 +6179,7 @@ class Agent(GuardsMixin):
     # turned on. The budget never skips these (a turn that spent it on "go ahead" ended with a check still failing)
     # and they do not spend it. The budget is for the nudges about how a reply is worded or whether to go on.
     _NUDGE_WORK = frozenset({"verify", "check", "critic", "finish", "fail", "unchecked", "todo", "review", "autocheck",
-                             "mutation", "scope", "repro", "figures", "unread"})
+                             "mutation", "scope", "repro", "figures", "unread", "sourced"})
 
     def _look_only(self, g) -> bool:
         """This turn's request only asks to look, check, explain or report (pace.report_only), and no steer arrived
@@ -9646,7 +9660,9 @@ class Agent(GuardsMixin):
             elif name == "web_research":
                 from meshpool_harness import web as WEB
                 try:
-                    if args.get("deep") or args.get("subquestions"):
+                    if args.get("check"):
+                        out = WEB.verify_numbers(args["check"], args.get("ledger", ""))
+                    elif args.get("deep") or args.get("subquestions"):
                         out = self._wait(WEB.deep_research, args.get("question", ""), args.get("subquestions"), 3,
                                          args.get("max_sources", 8), args.get("recency", ""))
                     else:
