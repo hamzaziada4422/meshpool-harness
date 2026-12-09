@@ -5173,8 +5173,18 @@ class Agent(GuardsMixin):
             done.set()
             self._stuck_model = ""                   # an escalated model lasts for one turn only
 
+    def _status(self, text: str) -> None:
+        """A plain status line for the chat's working line ("Researching: ..."), so the first minutes of a turn say what
+        is happening (B8: 4 minutes of "Working" before the first words). Not a tool, not saved. MH_STATUS_LINES=0 off."""
+        if os.environ.get("MH_STATUS_LINES", "1") != "0":
+            try:
+                self.emit({"type": "job_stage", "text": str(text)[:90]})
+            except Exception as _e:  # noqa: BLE001 - a status line never stops a turn
+                swallowed(_e, "agent.core._status")
+
     def _turn_inner(self) -> str:
         self._begin_turn_state()
+        self._status("Reading your request and planning the work")
         turn = self._turn_usage = {"in": 0, "cached": 0, "out": 0, "calls": 0}   # sub-agents add theirs
         self.budget_stopped = False
         self._begin_usage()
@@ -9604,6 +9614,11 @@ class Agent(GuardsMixin):
                             "was not asked. Call it again with the text or the request the file is to be built from.")
         from meshpool_harness.redact import redact as _rd
         self._open_calls[cid] = name
+        _short = name.rsplit("__", 1)[-1]
+        if isinstance(args, dict) and _short in ("web_research", "web_search", "web_fetch"):
+            q = str(args.get("question") or args.get("query") or args.get("url") or "").strip()
+            self._status({"web_research": "Researching", "web_search": "Searching the web",
+                          "web_fetch": "Reading a web page"}[_short] + (f": {q[:60]}" if q else ""))
         self.emit({"type": "tool_start", "id": cid, "name": name, "summary": _rd(_summary(name, args)), "mcp": is_mcp,
                    "timeout_s": (args.get("timeout_s") if name in ("bash", "bash_many") else
                                  args["timeout_ms"] / 1000 if name == "shell" and isinstance(

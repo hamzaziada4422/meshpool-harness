@@ -2203,6 +2203,10 @@ class Session:
             self._ck_n += len(evs)
             for e in evs:
                 self.emit(e)
+            if any(e.get("type") == "job_stage" for e in evs):
+                a = getattr(self, "agent", None)      # an engine job that reports its stage is working, not stuck: the
+                if a is not None:                     # agent's stall watch (core._stall_watch) counts it as activity
+                    a._last_ev_at = time.time()
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api.Session._emit_checks")
 

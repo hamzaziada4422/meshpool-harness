@@ -55,6 +55,36 @@ WAIT = float(os.environ.get("OFFICE_WAIT_S", "100"))   # under the common 120 s 
 _CALL = threading.local()                    # the folder of the chat whose call this thread is running
 
 
+JOB_WAIT = float(os.environ.get("OFFICE_JOB_WAIT_S", "30"))   # a deck/workbook/document call answers within about this
+                                                              # long, with a progress line (the model asks again)
+
+
+def _wait_job(j: dict, seconds: float | None = None) -> bool:
+    """Wait for a job up to `seconds` (JOB_WAIT), in slices of 10 s. Each slice writes a progress line to the chat's record
+    ("Deck: still building, 1:10"), so the chat's working line moves and the stall watch sees activity (B8: calls
+    blocked 280 s and the app said "No activity for 3 min" six times while the job ran)."""
+    end = time.time() + float(min(JOB_WAIT, WAIT) if seconds is None else seconds)
+    ev = j.get("event")
+    label = {"slides": "Deck", "sheets": "Workbook", "docs": "Document", "data": "Analysis"}.get(j.get("engine"), "Build")
+    while not j.get("done"):
+        left = end - time.time()
+        if left <= 0:
+            return False
+        if ev is not None:
+            if ev.wait(min(10.0, left)):
+                return True
+        else:
+            time.sleep(min(1.0, left))
+        if not j.get("done"):
+            try:
+                from meshpool_harness import checks as CK
+                sec = int(time.time() - j.get("started", time.time()))
+                CK.stage(f"{label}: still building ({sec // 60}:{sec % 60:02d})")
+            except Exception:  # noqa: BLE001, S110 - a progress line never breaks a call
+                pass
+    return True
+
+
 def _project() -> Path:
     """The folder this call works in: the one the call names (``_project``: the caller's chat, or a sub-agent's
     isolated copy), else the server's own. A named folder that is gone is an error, never a silent switch to the
@@ -199,20 +229,22 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
                            model=getattr(_CALL, "model", None) or None)   # the chat's model, as office_task passes it
     if reused == "refused":
         return OJ.refusal_text(jid), False
+    if asked and jid in OJ.JOBS:
+        OJ.JOBS[jid].setdefault("asked", asked)  # the user's words this build answered (revise_slides: one ask, one build)
     if save_as and str(save_as).strip() and not SAVE_AS.get(jid):
         SAVE_AS[jid] = str(save_as).strip()
     if reused == "done":
         out = _report(jid, reused=reused)
         return (lost_note + str(out[0]), out[1]) if lost_note and isinstance(out, tuple) else out
     if reused == "running":                      # a retry of a build that still runs: wait on it, never a second one
-        OJ.JOBS[jid]["event"].wait(WAIT)
+        _wait_job(OJ.JOBS[jid])
         return _report(jid)
     from meshpool_harness.agent.mcp_stdio import stop_check
     # The job runs on after this call returns. Only the user's Stop ends it: a client that gave up waiting has not
     # asked for that, and killing the job made the agent build the same workbook again (Lina).
     t = threading.Thread(target=_run_job, args=(jid, stop_check()), daemon=True)
     t.start()
-    OJ.JOBS[jid]["event"].wait(WAIT)             # set once the file is delivered and checked: the report is quick
+    _wait_job(OJ.JOBS[jid])                      # set once the file is delivered and checked: the report is quick
     out = _report(jid)
     if lost_note and isinstance(out, tuple):
         return lost_note + str(out[0]), out[1]
@@ -350,6 +382,24 @@ def add_slides(deck: str, request: str, slides: int = 1, files: list | None = No
                    [deck] + [f for f in files or [] if f != deck])
 
 
+def _revise_unasked(deck: str) -> str:
+    """B8: the model called revise_slides on a deck it had just built, unasked, and one deck cost 1.6 builds of time.
+    A deck built for this very message is not revised in the same turn: the engine already ran its own checks. Only a
+    message that is itself about changing a deck (a later turn: another message) reaches the engine.
+    MH_REVISE_GUARD=0 turns it off."""
+    asked = str(getattr(_CALL, "asked", None) or "").strip()
+    if not asked or os.environ.get("MH_REVISE_GUARD", "1") == "0":
+        return ""
+    scope = _scope()
+    for j in list(OJ.JOBS.values()):
+        if j.get("scope", "") == scope and j.get("engine") == "slides" and j.get("asked") == asked \
+                and "[revise deck:" not in str(j.get("request", "")) and j.get("done") and j.get("result"):
+            return ("Not revised: this deck was built for the request above a moment ago and the engine already ran "
+                    "its own checks. Do not rebuild or revise it unless the user asks for a change. Tell the user "
+                    "where the deck is and what it contains.")
+    return ""
+
+
 def revise_slides(deck: str, request: str, slides: list | None = None, files: list | None = None):
     """The user's follow-up on a deck the slides engine built in this chat ("fix the funnel", "no gray text", "the
     numbers don't add up", "make it look like think-cell"): the engine rebuilds the slides the request is about from
@@ -357,6 +407,9 @@ def revise_slides(deck: str, request: str, slides: list | None = None, files: li
     every check, then saves it in place (Undo keeps the earlier version). Phase 2: the old chat patched shapes by hand
     with python-pptx and broke the slide."""
     nums = ",".join(str(int(n)) for n in slides or [] if str(n).strip().isdigit())
+    again = _revise_unasked(deck)
+    if again:
+        return again, False
     return _engine("slides", f"[revise deck: {deck}] [slides: {nums}] {request}",
                    [deck] + [f for f in files or [] if f != deck])
 
@@ -619,12 +672,7 @@ def office_job_status(job_id: str):
                 "make_document) and wait for it."), True
     j = JOBS[job_id]
     if not j.get("done"):                        # wait for the job; still running at the end: say so, never a timeout
-        if j.get("event") is not None:
-            j["event"].wait(WAIT)
-        else:
-            deadline = time.time() + WAIT
-            while not j.get("done") and time.time() < deadline:
-                time.sleep(1)
+        _wait_job(j)
     return _report(job_id)
 
 
