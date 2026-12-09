@@ -1,0 +1,251 @@
+{
+ "currency": "USD",
+ "quantities": [
+  {
+   "key": "ocean_share_pct",
+   "label": "share of Earth's water held by the oceans",
+   "unit": "%",
+   "value": "96.5",
+   "from": "F54",
+   "why": "USGS data via NOAA and USGS (F22) give the precise 96.5%; the others are rounded (96, 97) or less precise",
+   "rejected": [
+    "96",
+    "97",
+    "over 96"
+   ]
+  },
+  {
+   "key": "freshwater_share_pct",
+   "label": "share of Earth's water that is freshwater",
+   "unit": "%",
+   "value": "2.5",
+   "from": "F38",
+   "why": "USGS Water Science School states it directly and NOAA/NASA agree; the ~3% figure is a rounding",
+   "rejected": [
+    "3",
+    "about 3"
+   ]
+  },
+  {
+   "key": "surface_land_cover_pct",
+   "label": "share of Earth's surface covered by water",
+   "unit": "%",
+   "value": "71",
+   "from": "F22",
+   "why": "USGS dedicated page gives the specific figure; the 75% claim is a loose generalization and 70% is rounded",
+   "rejected": [
+    "75",
+    "70"
+   ]
+  },
+  {
+   "key": "glacier_share_freshwater_pct",
+   "label": "share of freshwater held in glaciers and ice caps",
+   "unit": "%",
+   "value": "68.7",
+   "from": "F8",
+   "why": "The USGS-based breakdown gives one decimal and matches F112; the others round",
+   "rejected": [
+    "68",
+    "over 68"
+   ]
+  },
+  {
+   "key": "groundwater_share_freshwater_pct",
+   "label": "share of freshwater that is groundwater",
+   "unit": "%",
+   "value": "30.1",
+   "from": "F8",
+   "why": "The precise USGS breakdown; the others round to 30",
+   "rejected": [
+    "30",
+    "approx 30"
+   ]
+  },
+  {
+   "key": "surface_freshwater_share_pct",
+   "label": "share of freshwater that is surface and other freshwater",
+   "unit": "%",
+   "value": "1.2",
+   "from": "F8",
+   "why": "The latest USGS breakdown (F39 agrees); the 1.3% figure is from an older page version",
+   "rejected": [
+    "1.3"
+   ]
+  },
+  {
+   "key": "lakes_share_surface_freshwater_pct",
+   "label": "lakes' share of surface freshwater",
+   "unit": "%",
+   "value": "20.9",
+   "from": "F55",
+   "why": "The precise figure on the current USGS page (F40 agrees); 20% is rounded",
+   "rejected": [
+    "20"
+   ]
+  },
+  {
+   "key": "rivers_share_surface_freshwater_pct",
+   "label": "rivers' share of surface freshwater",
+   "unit": "%",
+   "value": "0.49",
+   "from": "F41",
+   "why": "The current USGS page and F55 agree; 0.46 is from the older version",
+   "rejected": [
+    "0.46"
+   ]
+  },
+  {
+   "key": "total_water_volume_km3",
+   "label": "total volume of water on Earth",
+   "unit": "million km3",
+   "value": "1386",
+   "from": "F25",
+   "why": "USGS states the primary figure; UCAR (1.4 billion) is rounded and the Princeton text (1444) is an older estimate",
+   "rejected": [
+    "1400",
+    "1444"
+   ]
+  },
+  {
+   "key": "annual_ocean_evaporation_km3",
+   "label": "annual ocean evaporation",
+   "unit": "km3/yr",
+   "value": "434000",
+   "from": "F86",
+   "why": "UCAR and Princeton (0.435 million) agree closely; the UCAR figure is the more recent statement",
+   "rejected": [
+    "435000"
+   ]
+  },
+  {
+   "key": "annual_precipitation_km3",
+   "label": "annual global precipitation",
+   "unit": "km3/yr",
+   "value": "505000",
+   "from": "F85",
+   "why": "UCAR gives a precise figure that is consistent with the Princeton 0.506 million",
+   "rejected": [
+    "506000"
+   ]
+  },
+  {
+   "key": "ocean_evaporation_share_pct",
+   "label": "share of precipitation or evaporation from the ocean",
+   "unit": "%",
+   "value": "86",
+   "from": "F86",
+   "why": "The UCAR scientific source; the biologyinsights aggregator is secondary",
+   "rejected": [
+    "86 (biologyinsights)"
+   ]
+  }
+ ],
+ "required": {
+  "figures": [
+   {
+    "label": "ocean share of all water (96.5%)",
+    "status": "in_facts",
+    "formula": "F54 (also F22)",
+    "facts": [
+     "F54",
+     "F22"
+    ]
+   },
+   {
+    "label": "fresh share of all water (2.5%)",
+    "status": "in_facts",
+    "formula": "F7",
+    "facts": [
+     "F7",
+     "F38",
+     "F54"
+    ]
+   },
+   {
+    "label": "lakes and rivers share of freshwater (~0.3%)",
+    "status": "in_facts",
+    "formula": "F118",
+    "facts": [
+     "F118"
+    ]
+   },
+   {
+    "label": "days water spends in the atmosphere (~9)",
+    "status": "in_facts",
+    "formula": "F87",
+    "facts": [
+     "F87"
+    ]
+   },
+   {
+    "label": "years water spends in the ocean (>3,000)",
+    "status": "in_facts",
+    "formula": "F87",
+    "facts": [
+     "F87"
+    ]
+   },
+   {
+    "label": "ocean share of evaporation (86%)",
+    "status": "in_facts",
+    "formula": "F120 (F86 gives 86% of precipitation from ocean evaporation; F85/F86 give 505,000 and 434,000 km3)",
+    "facts": [
+     "F120",
+     "F86"
+    ]
+   },
+   {
+    "label": "share of ocean evaporation returning as ocean rain (most, >90%)",
+    "status": "in_facts",
+    "formula": "F77",
+    "facts": [
+     "F77"
+    ]
+   },
+   {
+    "label": "warmer air holds ~7% more vapor per degree",
+    "status": "missing",
+    "formula": "",
+    "facts": []
+   },
+   {
+    "label": "river flows falling (driest river discharge in 35 years, abnormal flows)",
+    "status": "in_facts",
+    "formula": "F91, F92",
+    "facts": [
+     "F91",
+     "F92"
+    ]
+   },
+   {
+    "label": "land water storage decreasing over past 10 years",
+    "status": "in_facts",
+    "formula": "F93",
+    "facts": [
+     "F93"
+    ]
+   },
+   {
+    "label": "farming share of withdrawals (~70%)",
+    "status": "missing",
+    "formula": "",
+    "facts": []
+   },
+   {
+    "label": "groundwater share of irrigation (>40%)",
+    "status": "missing",
+    "formula": "",
+    "facts": []
+   },
+   {
+    "label": "pumping exceeds recharge (cone of depression)",
+    "status": "in_facts",
+    "formula": "F16",
+    "facts": [
+     "F16"
+    ]
+   }
+  ]
+ }
+}

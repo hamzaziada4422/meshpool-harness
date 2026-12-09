@@ -1,0 +1,38 @@
+/Applications/Meshpool.app/Contents/Resources/python/lib/python3.12/site-packages/pypdfium2/_helpers/textpage.py:80: UserWarning: get_text_range() call with default params will be implicitly redirected to get_text_bounded()
+  warnings.warn("get_text_range() call with default params will be implicitly redirected to get_text_bounded()")
+incorrect startxref pointer(4)
+parsing for Object Streams
+Object 3208 0 not defined.
+Ignoring wrong pointing object 7 0 (offset 0)
+Ignoring wrong pointing object 9 0 (offset 0)
+Ignoring wrong pointing object 11 0 (offset 0)
+Ignoring wrong pointing object 13 0 (offset 0)
+Ignoring wrong pointing object 15 0 (offset 0)
+Ignoring wrong pointing object 17 0 (offset 0)
+Ignoring wrong pointing object 19 0 (offset 0)
+Ignoring wrong pointing object 21 0 (offset 0)
+Ignoring wrong pointing object 23 0 (offset 0)
+Ignoring wrong pointing object 25 0 (offset 0)
+Ignoring wrong pointing object 36 0 (offset 0)
+Ignoring wrong pointing object 38 0 (offset 0)
+Ignoring wrong pointing object 41 0 (offset 0)
+Ignoring wrong pointing object 43 0 (offset 0)
+Ignoring wrong pointing object 49 0 (offset 0)
+Ignoring wrong pointing object 51 0 (offset 0)
+Ignoring wrong pointing object 53 0 (offset 0)
+Ignoring wrong pointing object 55 0 (offset 0)
+parsing for Object Streams
+/Applications/Meshpool.app/Contents/Resources/python/lib/python3.12/site-packages/pypdfium2/_helpers/textpage.py:80: UserWarning: get_text_range() call with default params will be implicitly redirected to get_text_bounded()
+  warnings.warn("get_text_range() call with default params will be implicitly redirected to get_text_bounded()")
+incorrect startxref pointer(4)
+parsing for Object Streams
+PdfReadError("Invalid Elementary Object starting with b'o' @7999999: b' 0.0 1.0 0.0 0.0]/Gro'")
+Object 9465 0 not defined.
+/Applications/Meshpool.app/Contents/Resources/python/lib/python3.12/site-packages/pypdfium2/_helpers/textpage.py:80: UserWarning: get_text_range() call with default params will be implicitly redirected to get_text_bounded()
+  warnings.warn("get_text_range() call with default params will be implicitly redirected to get_text_bounded()")
+incorrect startxref pointer(4)
+parsing for Object Streams
+Object 894 0 not defined.
+incorrect startxref pointer(4)
+parsing for Object Streams
+Object 54 0 not defined.

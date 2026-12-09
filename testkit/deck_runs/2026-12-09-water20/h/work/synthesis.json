@@ -1,0 +1,190 @@
+{
+ "analysis": {
+  "question": "How does the water cycle work, and why should a general audience care about it now?",
+  "audience": "General public with no science background. They want to understand where water comes from and goes, and worry about whether there will be enough.",
+  "governing_thought": "Water is never lost, but only about 0.3% of Earth's freshwater sits in lakes and rivers, and warming and over-pumping are disturbing the cycle that refills it, so where and when water arrives is the constraint.",
+  "arguments": [
+   {
+    "claim": "Because the sun powers a closed loop, water is moved rather than used up, so the real question is where and when it arrives, not how much exists.",
+    "evidence": [
+     "F3",
+     "F4",
+     "F5",
+     "F126"
+    ],
+    "reasoning": "Sunlight evaporates water; about 25% of incoming solar energy leaves the surface this way (F126). Vapor condenses into clouds and returns as rain or snow, then runs off or soaks in (F5). Nothing leaves the loop, so a shortage is a matter of timing and location, not destruction.",
+    "implication": "Stop asking whether the planet has enough water and ask whether it is in the right place at the right time. That frames every later slide."
+   },
+   {
+    "claim": "The cycle has fast and slow parts: air water turns over in about 9 days, soil water in 1-2 months, ocean water in over 3,000 years, so a drawn-down slow store is not quickly refilled.",
+    "evidence": [
+     "F87",
+     "F130",
+     "F9",
+     "F10",
+     "F139"
+    ],
+    "reasoning": "Atmospheric residence time is 8.9 \u00b1 0.4 days (F130) and soil water stays one to two months (F9). A drop may spend over 3,000 years in the ocean (F87). Rain therefore tracks recent evaporation, while large stores change only very slowly. Lakes, rivers, glaciers and shallow groundwater fall between these extremes with no simple average (F139).",
+    "implication": "Rain can recover after a drought, but depleted aquifers and shrinking ice cannot. Protecting slow stores matters more than waiting for the next storm."
+   },
+   {
+    "claim": "Almost none of Earth's water is within easy reach: 96.5% is ocean, and of the 2.5% that is fresh, 98.8% (68.7% ice plus 30.1% groundwater) is locked away, leaving lakes and rivers at about 0.3% of freshwater.",
+    "evidence": [
+     "F54",
+     "F113",
+     "F55",
+     "F118",
+     "F119",
+     "F20"
+    ],
+    "reasoning": "The figures nest. Freshwater is 2.5% of all water (F54). Of freshwater, 1.2% is surface and other water (F113). Within that 1.2%, ground ice is 69.0%, lakes 20.9% and rivers 0.49% (F55). Lakes and rivers therefore come to about 0.26% of freshwater (derived: 21.4% x 1.2%), consistent with the quoted 0.3% (F118). Rivers alone are about 0.006% of freshwater (derived: 0.49% x 1.2%), matching F119. Surface and other freshwater is about 0.03% of all water (derived: 1.2% x 2.5%), consistent with F84. Yet most daily water comes from these surface sources (F20).",
+    "implication": "The usable pool is a sliver, so small changes in rivers, lakes or shallow aquifers matter greatly to people."
+   },
+   {
+    "claim": "The ocean runs the cycle, but most of its evaporation falls straight back into the sea, so land depends on a small share of moisture carried inland.",
+    "evidence": [
+     "F86",
+     "F77",
+     "F78",
+     "F121",
+     "F122",
+     "F123",
+     "F144"
+    ],
+    "reasoning": "The ocean supplies about 86% of precipitation-forming evaporation (F86). Over 90% of ocean evaporation falls back into the sea; the remaining 10% is carried over land (F77, F78). Only 22-23% of precipitation falls on land (F122), which is about 29% of Earth's surface (F123). Satellite estimates put precipitation at 403,500 km3 over ocean and 116,500 km3 over land (F144).",
+    "implication": "Land water supply hinges on moisture transport from the ocean, so shifts in temperature or circulation can change who receives water."
+   },
+   {
+    "claim": "Warming is making the cycle more extreme, and where pumping exceeds recharge, slow stores are being drawn down faster than they refill.",
+    "evidence": [
+     "F14",
+     "F152",
+     "F12",
+     "F13",
+     "F91",
+     "F93",
+     "F16",
+     "F110",
+     "F147",
+     "F212"
+    ],
+    "reasoning": "Air can hold about 7% more vapor per degree Celsius of warming (F152), which influences droughts, heavy precipitation and hurricanes (F14). 2025 was among the driest years for river discharge in 35 years and land water storage has fallen over the past 10 years (F91, F93). Agriculture takes roughly 70% of freshwater withdrawals (F147), and groundwater supplies over 40% of irrigation water (F212). Humans often pump groundwater faster than it recharges (F16); in one studied basin the aquifer lost 30% of its recharge volume over 20 years (F110). These are local and regional cases, not a measured global overdraft. Given the slow refill in argument 2, the loss is hard to reverse where it occurs.",
+    "implication": "Conservation, especially in farming and groundwater use, is a present need in places where pumping exceeds recharge. Everyone should expect more extremes."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Solar heat drives evaporation, with tropical oceans powering the atmosphere's heat engine through latent heat.",
+     "evidence": [
+      "F3",
+      "F129",
+      "F126"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "Ocean evaporation (about 434,000-450,000 km3/yr) dwarfs land evaporation (71,000 km3/yr); sources differ slightly, so the deck should quote one source.",
+     "evidence": [
+      "F86",
+      "F124",
+      "F125"
+     ]
+    },
+    {
+     "point": "Precipitation over land (22-23%) is far below land's 29% area share.",
+     "evidence": [
+      "F122",
+      "F123"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "Warmer air holds about 7% more vapor per degree, intensifying heavy rain and drought.",
+     "evidence": [
+      "F14",
+      "F152",
+      "F153"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "Groundwater overdraft threatens supply where pumping exceeds recharge. The documented evidence is local (F16, F110) plus a fall in land storage (F93); a global overdraft is not shown.",
+     "evidence": [
+      "F16",
+      "F110",
+      "F93"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "If warming and local over-pumping continue, extremes intensify and slow stores shrink. If use and warming are checked, the loop stays reliable. The facts give no quantified scenarios, so this is a framing, not a forecast.",
+     "evidence": [
+      "F12",
+      "F13",
+      "F14"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "Atmospheric water turns over in about 9 days, while the ocean holds a drop for over 3,000 years.",
+     "evidence": [
+      "F87",
+      "F130"
+     ]
+    },
+    {
+     "point": "Rivers hold only about 0.006% of freshwater (0.49% of the 1.2% surface share), yet most people's water comes from them.",
+     "evidence": [
+      "F55",
+      "F119",
+      "F20"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "Water is never destroyed and the cycle is huge, so shortage fears may seem overblown.",
+   "answer": "Total volume is not the issue. Lakes and rivers hold about 0.3% of freshwater (F118), and their timing and location are shifting (F91, F93). Pumping in some places exceeds recharge (F16). The answer holds, but the evidence of depletion is regional, not global."
+  },
+  "recommendation": {
+   "action": "Build the 7-slide navy explainer in this order: cover, how the cycle works, speeds, where water is, ocean-to-land flow, climate and human pressure, takeaways.",
+   "conditions": "Use one reconciled freshwater chain throughout: 96.5% ocean, 2.5% fresh, of which 68.7% ice, 30.1% groundwater and 1.2% surface and other (F54, F113), with lakes and rivers about 0.3% (F118). Keep read density, one idea per slide, no jargon. Phrase depletion as local ('where pumping exceeds recharge').",
+   "next_steps": [
+    "Date the cover December 2026",
+    "Slide 2: one labelled cycle diagram using the F18 processes, titled as a loop where water is moved, not used up",
+    "Slide 3: bar chart of residence times (about 9 days, 1-2 months, 3,000+ years), titled to show slow stores refill slowly",
+    "Slide 4: nested stacked bars (F54, F113, F55) with a callout that lakes and rivers are about 0.3% of freshwater",
+    "Slide 7: three practical takeaways on farming and groundwater use, local depletion and expecting extremes"
+   ]
+  }
+ },
+ "log": {
+  "calls": 4,
+  "issues": [
+   "argument 1 (\"The cycle is a sun-driven loop of evaporation, condensation and precipitation that recycle\") is a fact, not an insight: say why or so what",
+   "argument 2 (\"The cycle runs at wildly different speeds: nine days in the air versus 3,000+ years in the\") is a fact, not an insight: say why or so what",
+   "argument 5 (\"Warming and human use are speeding up and distorting the cycle, and the surface signs are \") is a fact, not an insight: say why or so what"
+  ],
+  "repaired": true,
+  "issues_after": [
+   "argument 3's claim states 99%, which no fact states and no argument's reasoning works out: use a figure from the facts, or show the arithmetic in the reasoning and use that exact figure"
+  ],
+  "consult": {
+   "accept": false,
+   "objections": [
+    "The governing thought does not answer the question with a number. 'Usable freshwater is the real constraint' is a claim, not a figure. The only number comes later, in the counter-argument ('about 1%'). The headline should carry something like 'about 1% of freshwater is surface water'.",
+    "Evidence ids are cited that do not exist. Argument 5 cites F147, F152, F154 and Argument 2 and 4 cite F120-F130, but the list of existing facts stops at F118. Claims resting on those ids (7% more vapor per degree, 9-day turnover F87 is fine, 86% ocean evaporation F86 is fine, but 'over 90% falls back to sea' F120-F122, 22-23% to land, 434,000-450,000 km3, 71,000 km3, 2025 river discharge driest in 35 years, 70% agriculture) are unverifiable or unsupported and must be dropped or re-sourced.",
+    "The freshwater numbers do not reconcile. Argument 3 says about 1.2% of freshwater is surface water, then says lakes and rivers are 0.3%, and the Surprises line says rivers are 0.006%. The counter-argument says usable freshwater is 'about 1%', and the argument also says 'about 99% is ice or groundwater'. Next steps even admit 'reconciled before release'. The headline slide cannot ship with figures that conflict.",
+    "Argument 5 is asserted rather than shown. 'Already draining slow stores faster than they refill' rests on one dry year and a 10-year storage decline. The risk line itself says it depends on pumping continuing to exceed recharge, which contradicts 'already'. The 7% per degree vapor figure is also not supported by an existing fact."
+   ],
+   "change": "Rewrite the governing thought so it leads with one reconciled number (for example, the share of Earth's water that is usable surface freshwater, using the USGS figures), then remove or re-source every claim that cites F119 and above, and make Argument 5 conditional ('where pumping exceeds recharge') instead of 'already'."
+  },
+  "revised_after_md": true
+ }
+}

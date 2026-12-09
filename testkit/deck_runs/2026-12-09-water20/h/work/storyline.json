@@ -1,0 +1,182 @@
+{
+ "governing_thought": "Water is never lost, but only about 0.3% of Earth's freshwater sits in lakes and rivers, and warming and over-pumping disturb the cycle that refills it, so where and when water arrives is the constraint.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "water",
+   "title": "The water cycle: the same water keeps moving, and only a sliver of it is within easy reach",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover with date December 2026",
+   "dashes": [
+    "Explainer for a general audience, December 2026 (F2)",
+    "Navy theme, read-ahead density (F1)"
+   ]
+  },
+  {
+   "node": "1.1",
+   "section": "The sun moves water around a closed loop, so the issue is where and when",
+   "section_no": "1",
+   "section_icon": "sun",
+   "title": "The sun drives a closed loop that moves water rather than using it up, so shortage means wrong place or time",
+   "archetype": "grid",
+   "visual": "process steps",
+   "intent": "process",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5",
+    "F126",
+    "F18"
+   ],
+   "needs": "Numbered loop: evaporation and transpiration, condensation, precipitation, runoff and infiltration, each with a plain-words line; one big figure for the solar share",
+   "dashes": [
+    "About 25% of incoming solar energy leaves the surface through evaporation (F126)",
+    "Evaporation and transpiration turn into condensation, then precipitation that enters groundwater or runs off (F5)",
+    "NOAA's diagram also shows sublimation, deposition, plant uptake and groundwater flow (F18)",
+    "Implication: ask whether water is in the right place at the right time, not whether the planet has enough"
+   ]
+  },
+  {
+   "node": "2.1",
+   "section": "Almost no water is within easy reach: lakes and rivers hold about 0.3% of freshwater",
+   "section_no": "2",
+   "section_icon": "droplet",
+   "title": "Of all water, 96.5% is ocean and only 2.5% is fresh, and lakes and rivers hold about 0.3% of that",
+   "archetype": "exhibit_argument",
+   "visual": "three nested 100% stacked bars with the small slices labelled",
+   "intent": "part_whole",
+   "evidence": [
+    "F54",
+    "F113",
+    "F55",
+    "F118",
+    "F119",
+    "F20"
+   ],
+   "needs": "Three bars on one page, each labelled with its own base: all water (oceans 96.5%, freshwater 2.5%, other saline 0.9%); all freshwater (ice 68.7%, groundwater 30.1%, surface and other 1.2%); surface and other freshwater (ground ice 69.0%, lakes 20.9%, soil moisture 3.8%, atmosphere 3.0%, swamps 2.6%, rivers 0.49%, living things 0.26%). Rivers' 0.006% of freshwater shown as a callout.",
+   "dashes": [
+    "Oceans 96.5%, freshwater 2.5%, other saline 0.9% of all water (F54)",
+    "Freshwater: ice 68.7%, groundwater 30.1%, surface and other 1.2% (F113)",
+    "Surface and other freshwater: ground ice 69.0%, lakes 20.9%, rivers 0.49% (F55)",
+    "Only about 0.3% of freshwater is lake and river water (F118); rivers alone about 0.006% (F119)",
+    "Surprise: most daily water use still comes from these surface sources (F20)"
+   ]
+  },
+  {
+   "node": "2.2",
+   "section": "Almost no water is within easy reach: lakes and rivers hold about 0.3% of freshwater",
+   "section_no": "2",
+   "section_icon": "clock",
+   "title": "Water spends about 9 days in the air but over 3,000 years in the ocean, so slow stores refill slowly",
+   "archetype": "bar_takeaway",
+   "visual": "bar chart on a log scale with labelled values",
+   "intent": "ranking",
+   "evidence": [
+    "F130",
+    "F87",
+    "F9",
+    "F139",
+    "F88",
+    "F135"
+   ],
+   "needs": "Log-scale bars: atmosphere 8.9 days, soil 1-2 months, ocean about 3,100 years; the 2.7 million year Antarctic ice as the extreme; lakes, rivers, glaciers and shallow groundwater in between with no simple average",
+   "dashes": [
+    "Atmosphere: 8.9 plus or minus 0.4 days on average (F130)",
+    "Soil water: about one to two months, varying greatly (F9)",
+    "Ocean: a drop may spend over 3,000 years before evaporating (F87)",
+    "Oldest Antarctic ice has been there 2.7 million years (F88)",
+    "Lakes, rivers, glaciers and shallow groundwater fall between, with no simple average (F139)"
+   ]
+  },
+  {
+   "node": "3.1",
+   "section": "The ocean runs the cycle, yet land gets only a small carried-over share of its moisture",
+   "section_no": "3",
+   "section_icon": "waves",
+   "title": "The ocean supplies 86% of evaporation and gets most of its rain back, so land depends on a thin share",
+   "archetype": "grid",
+   "visual": "two charts: evaporation and precipitation split between ocean and land",
+   "intent": "mix",
+   "evidence": [
+    "F86",
+    "F77",
+    "F78",
+    "F122",
+    "F123",
+    "F144",
+    "F125",
+    "F124"
+   ],
+   "needs": "Side-by-side bars of ocean versus land precipitation (403,500 and 116,500 km3 a year) against area share (71% ocean, 29% land); callout that over 90% of ocean evaporation falls back into the sea",
+   "dashes": [
+    "Ocean 86% of evaporation-fed precipitation; 434,000 km3 evaporate each year (F86)",
+    "Over 90% of ocean evaporation falls back into the sea; the remaining 10% is carried over land (F77, F78)",
+    "Land gets 22-23% of precipitation yet is 29% of the surface (F122, F123)",
+    "Satellite totals: 403,500 km3 of precipitation over ocean, 116,500 km3 over land (F144)",
+    "Of land precipitation, 45,900 km3 runs to the ocean and 70,600 km3 evaporates (F146)"
+   ]
+  },
+  {
+   "node": "4.1",
+   "section": "Warming and over-pumping strain the cycle where slow stores refill slowly",
+   "section_no": "4",
+   "section_icon": "thermometer",
+   "title": "Warmer air holds about 7% more vapor per degree, and river flows and land storage are already falling",
+   "archetype": "exhibit_argument",
+   "visual": "cause chain from warming to extremes, with sourced evidence blocks",
+   "intent": "driver_sensitivity",
+   "evidence": [
+    "F152",
+    "F14",
+    "F13",
+    "F91",
+    "F92",
+    "F93",
+    "F94",
+    "F109"
+   ],
+   "needs": "Chain: 7% more vapor per degree Celsius, then heavier rain and drought; observed evidence: 2025 among the driest years for river discharge in 35 years, seven years of abnormal river flows, land storage down over 10 years; Asia and Africa account for at least half of water-related extreme events",
+   "dashes": [
+    "Air holds about 7% more vapor per 1 degree Celsius of warming (F152)",
+    "Warming affects droughts, heavy precipitation and hurricanes (F14)",
+    "2025 was one of the driest years for river discharge in 35 years; land water storage has fallen in 10 years (F91, F93)",
+    "Asia and Africa had at least half of recorded water-related extreme events in five years (F94)"
+   ]
+  },
+  {
+   "node": "5.1",
+   "section": "What it means for the reader: water is moved, not lost, and the constraint is local",
+   "section_no": "5",
+   "section_icon": "map",
+   "title": "Where pumping beats recharge, slow stores shrink: farming takes about 70% of withdrawals and groundwater feeds over 40% of irrigation",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows: three pressures, each with evidence and what it means for readers",
+   "intent": "problem_list",
+   "evidence": [
+    "F147",
+    "F212",
+    "F16",
+    "F110",
+    "F15",
+    "F225"
+   ],
+   "needs": "Three rows: farming use (70% of withdrawals), groundwater (over 40% of irrigation, nearly 2 billion people), local overdraft (one basin aquifer lost 30% of recharge volume over 20 years); note these are local cases, not a measured global overdraft; each row ends with what readers can do or watch",
+   "dashes": [
+    "Agriculture is roughly 70% of freshwater withdrawals, industry just under 20%, domestic about 12% (F147)",
+    "Groundwater supplies nearly 2 billion people and over 40% of irrigation water (F212)",
+    "Humans often pump faster than recharge, creating a cone of depression (F16)",
+    "One studied basin aquifer lost 30% of its recharge volume in 20 years; a local case, not a global total (F110)",
+    "Dams and rerouted rivers change where water is stored (F15)"
+   ]
+  }
+ ]
+}
