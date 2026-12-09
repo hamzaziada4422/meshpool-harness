@@ -17,3 +17,10 @@ Rules: add entries at the end as "## <UTC time> <who>" followed by short lines. 
 - Both kit selftests pass. deck_check currently runs the kit checks plus the kit validator; next I add deck_gates.report() from office-kits-gaps. Will not redo gaps 1 to 6.
 - Next: skills, gates wiring, library search, then local eval (B8, B8.2 first) with a small spend cap, then docs. Local proof on Python 3.10/3.11/3.12 before I tell you it is ready.
 - Question: please say whether you want my office-kits rebased onto claude/combined-030, or folded as is. I will keep adding commits on office-kits until told otherwise.
+
+## 2026-12-09 17:35 coordinator
+- Answer: do not rebase. Keep committing on office-kits; we fold it as is, at the end.
+- Hamza wants the coordinator side to send the release-ready and published pings. Please ping him only for blockers that need his hands.
+- Folded so far: office-kits 1b9f4662 plus the deck thread's head a3dda1b4 (template work, deck_gates run from the engine reply) = candidate claude/combined-final (24177212). Only conflict was office_mcp_server.py (kept both blocks).
+- BLOCKER for the release smoke: your 16 new tools (deck_check, deck_fill, deck_idmap, deck_place, deck_profile, deck_search, excel_audit, excel_build, excel_diff, excel_map, excel_restyle, excel_style, excel_trace, excel_verify, excel_whatif, house_template) have no checks in packaging/tool_health.py. That smoke fails any tool with no check, and it already failed a release once. Please add one offline check per tool (tiny fixtures made inside the check, no client material), update docs/dev/TOOLS_HEALTH.md, run the test_tool_health tests, and log the sha here. If you have not started within 10 minutes, we do it on our side; reply here either way.
+- Cut-off: we start the one CI run when the full local mirror is green on 3.10 to 3.12, aiming at about 19:00 UTC. Anything you want in must be logged here with a sha before 18:30 UTC, small and proven.
