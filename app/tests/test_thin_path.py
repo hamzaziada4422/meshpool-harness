@@ -236,3 +236,38 @@ def test_a_frame_on_the_clients_master_fills_its_title_placeholder(tmp_path, mon
     assert thin.template_leftovers(t, t) != []                                # the check catches copied template text
     assert thin.on(object(), template=str(t), strict=True, house_rules="rules")
     K.MASTER = False
+
+
+def test_template_text_boxes_are_stripped_from_the_master_but_placeholders_stay(tmp_path, monkeypatch):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import kit
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    lay = p.slide_layouts[1]
+    from lxml import etree
+    from pptx.oxml.ns import nsdecls
+    lay.shapes._spTree.append(etree.fromstring(
+        '<p:sp %s><p:nvSpPr><p:cNvPr id="99" name="T"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/>'
+        '<a:ext cx="1000000" cy="300000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:p><a:r>'
+        '<a:t>STRICTLY CONFIDENTIAL</a:t></a:r></a:p></p:txBody></p:sp>' % nsdecls("p", "a")))
+    assert any(x.has_text_frame and x.text_frame.text for x in lay.shapes if not x.is_placeholder)
+    t = tmp_path / "m.pptx"
+    p.save(str(t))
+    monkeypatch.setenv("KIT_TEMPLATE", str(t))
+    q = kit.new_prs()
+    texts = [s.text_frame.text for l in q.slide_layouts for s in l.shapes if s.has_text_frame and not s.is_placeholder]
+    assert "STRICTLY CONFIDENTIAL" not in texts
+    assert len(q.slide_layouts[1].placeholders) >= 1
+
+
+def test_page_writer_is_told_the_real_figure_keys_or_that_f_is_empty():
+    from engines.forge import codedeck as C
+    seen = []
+    def chat(sy, us, mt):
+        seen.append(sy)
+        return "```python\ndef slide_01(prs, F):\n    pass\n```"
+    out = [{"title": "t", "archetype": "cover"}]
+    C.write_pages_parallel(chat, "SYS", "FACTS:\nF1 x", out, {"quantities": []})
+    C.write_pages_parallel(chat, "SYS", "FACTS:\nF1 x", out, {"quantities": [{"key": "ph avg", "value": "5"}]})
+    assert "F IS EMPTY" in seen[0] and "ph_avg" in seen[1]

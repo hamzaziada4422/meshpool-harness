@@ -39,9 +39,25 @@ def new_prs():
                     p.part.drop_rel(sid.rId); lst.remove(sid)
                 global MASTER
                 MASTER=True
+                try: strip_template_text(p)
+                except Exception as _e: SKIPPED.append(repr(_e)[:200])
                 return p
         except Exception as _e: SKIPPED.append(repr(_e)[:200])
     p=Presentation(); p.slide_width=Inches(13.333); p.slide_height=Inches(7.5); return p
+
+def strip_template_text(p):
+    """The template's own words are not the client's look: a text box on a layout or the master that is not a placeholder (a
+    'Strictly confidential' header, a course title) is removed. Logos and pictures, shapes without text, placeholders, and
+    slide-number or date fields stay (MADS ds4: the template's topic text printed on every slide)."""
+    n=0
+    for part in list(p.slide_masters)+list(p.slide_layouts):
+        for sh in list(part.shapes):
+            if sh.is_placeholder or not sh.has_text_frame: continue
+            if not sh.text_frame.text.strip(): continue
+            xml=etree.tostring(sh._element).decode()
+            if 'type="slidenum"' in xml or 'type="datetime' in xml or 'type="sldNum"' in xml: continue
+            sh._element.getparent().remove(sh._element); n+=1
+    return n
 
 def _blank(prs):
     """The layout with the fewest placeholders (the plain blank one in the default deck, the client's emptiest in a master)."""

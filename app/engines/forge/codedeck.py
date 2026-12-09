@@ -185,9 +185,14 @@ def write_pages_parallel(chat, system: str, user: str, outline: list, canon: dic
         msg = (_facts_for_page(user, pages[i]) + "\n\nTHE WHOLE STORY, TITLES IN ORDER:\n" + "\n".join(f"{j + 1}. {x.get('title')}" for j, x in enumerate(pages))
                + f"\n\nYOUR PAGE ({nn} of {total}):\n" + json.dumps({k: v for k, v in pages[i].items()
                                                                     if k in ("title", "dashes", "archetype", "so_what", "exhibit")}) + extra)
+        _fd = _f_dict(canon)
+        fnote = ("\n\nF HOLDS EXACTLY THESE KEYS: " + json.dumps(_fd)[:1800] if _fd else
+                 "\n\nF IS EMPTY: do not read it. Copy every number from the FACTS above as a literal in your code (parse a fact's own number, "
+                 "never a guessed key such as 'F6').") + (" Never default a missing figure to 0 or divide by a sum you did not check: "
+                 "a missing number is read from the facts, not zero.")
         for attempt in (0, 1):
             try:
-                code = _code(chat(system + PAGE_MODE.format(nn=nn, total=total), msg, 12000))
+                code = _code(chat(system + PAGE_MODE.format(nn=nn, total=total) + fnote, msg, 12000))
                 got = _functions(code)
                 if name in got:
                     head = code.split(f"def {name}(")[0]
