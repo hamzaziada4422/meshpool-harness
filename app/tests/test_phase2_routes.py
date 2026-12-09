@@ -313,6 +313,7 @@ def test_an_image_asked_for_may_be_drawn(chat, monkeypatch):
 
 
 def test_two_turn_chat_revises_through_the_engine(chat, monkeypatch):
+    monkeypatch.setenv("MH_HAND_GUARD", "1")      # the old refusal, switched on
     """Turn 1 builds the slide; turn 2, the user's follow-up: the note names revise_slides, a python-pptx edit of the
     shapes is refused, revise_slides rebuilds the slide with the engine and saves the deck in place."""
     from meshpool_harness import chat_rules as CR
@@ -487,6 +488,7 @@ def test_the_office_job_gives_the_engine_the_users_own_deck(monkeypatch, tmp_pat
 
 
 def test_reading_a_built_deck_is_not_refused(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_HAND_GUARD", "1")      # the old refusal, switched on
     """Live run, turn 2: two read-only looks at the deck (its theme colours with unzip and grep, its XML with
     ElementTree) were refused as shape edits. Only a command that saves the deck is."""
     monkeypatch.setenv("MESHPOOL_API_KEY", "k")

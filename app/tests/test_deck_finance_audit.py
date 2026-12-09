@@ -140,9 +140,13 @@ def test_a_deck_that_fails_a_hard_check_is_a_draft_not_the_result(tmp_path):
     from engines.forge import engine as E
     f = tmp_path / "deck.pptx"
     f.write_bytes(b"x")
-    pptx, answer, hard = E.mark_draft(str(f), ["P16", "P20"], 9, 10, "Built deck.pptx.")
-    assert hard == ["P16"] and pptx.endswith("(DRAFT, failed checks).pptx") and not f.exists()
-    assert answer.startswith("NOT READY TO SEND") and "slide count" in answer
+    pptx, answer, hard = E.mark_draft(str(f), ["P14", "P20"], 9, 10, "Built deck.pptx.")
+    assert hard == ["P14"] and pptx.endswith("(DRAFT, failed checks).pptx") and not f.exists()
+    assert answer.startswith("NOT READY TO SEND") and "figure" in answer
+    h = tmp_path / "short.pptx"
+    h.write_bytes(b"x")
+    pptx, answer, hard = E.mark_draft(str(h), ["P16"], 9, 10, "Built.")     # a different count is a note, not a refusal
+    assert hard == [] and h.exists() and pptx == str(h) and answer.startswith("Note: the deck has 9 slides")
     g = tmp_path / "ok.pptx"
     g.write_bytes(b"x")
     assert E.mark_draft(str(g), ["P20"], 10, 10, "Built.")[2] == [] and g.exists()

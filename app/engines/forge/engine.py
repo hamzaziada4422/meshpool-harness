@@ -1115,7 +1115,8 @@ def edit_slide_title(task: str, deck: str, *, workdir: str) -> dict | None:
             "answer": f"Changed the title of slide {i} in {Path(deck).name} to \"{new}\". Other slides are unchanged."}
 
 
-HARD_RULES = {"P16": "the slide count is not the one asked for", "P14": "a title or sentence states a figure its chart does not show"}
+SOFT_NOTES = {"P16": "the slide count is not the one asked for"}      # said in the answer; the deck is still the deck
+HARD_RULES = {"P14": "a title or sentence states a figure its chart does not show"}
 
 
 def mark_draft(pptx: str, failing: list, made: int, wanted: int, answer: str, task: str = "") -> tuple[str, str, list]:
@@ -1123,12 +1124,11 @@ def mark_draft(pptx: str, failing: list, made: int, wanted: int, answer: str, ta
     It is renamed '... (DRAFT, failed checks).pptx', the answer leads with which checks failed and why, and ok is False, so
     the chat shows a refusal in words and the user's earlier file is untouched. qa.json is kept beside it."""
     hard = [r for r in failing or [] if r in HARD_RULES]
-    if re.search(r"(?i)\b(at most|up to|no more than|maximum( of)?|not more than)\s+\d+", task or "") and made <= (wanted or made):
-        hard = [r for r in hard if r != "P16"]        # an upper bound is met by fewer pages
     at_most = bool(re.search(r"(?i)\b(at most|up to|no more than|maximum( of)?|max\.?|not more than)\s+\d+", task or ""))
-    if wanted and made < wanted and not at_most and "P16" not in hard:
-        hard.append("P16")
+    short = bool(wanted and made < wanted and not at_most) or ("P16" in (failing or []) and not (at_most and made <= (wanted or made)))
     if not hard:
+        if short:                    # a different slide count is a note, never a refusal (restrictions audit, 9 Dec 2026)
+            answer = f"Note: the deck has {made} slides, not the {wanted} asked for. " + answer
         return pptx, answer, []
     src = Path(pptx)
     dst = src.with_name(f"{src.stem} (DRAFT, failed checks){src.suffix}")

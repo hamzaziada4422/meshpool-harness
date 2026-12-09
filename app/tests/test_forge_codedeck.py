@@ -419,7 +419,7 @@ def test_at_most_n_pages_is_met_by_fewer_and_exact_count_is_a_finding(tmp_path):
     _, ans, hard = EN.mark_draft(str(p), ["P16"], 14, 15, "ok", "Make it at most 15 pages")
     assert not hard and p.exists()
     _, ans, hard = EN.mark_draft(str(p), [], 14, 15, "ok", "Make it 15 pages")
-    assert "P16" in hard
+    assert not hard and p.exists() and ans.startswith("Note: the deck has 14 slides")
 
 
 def test_research_gate_counts_only_sourced_figures(monkeypatch):
