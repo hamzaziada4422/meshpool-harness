@@ -1,0 +1,56 @@
+from engines.forge import library_pick as LP
+from engines.forge import library_query as LQ
+
+
+class _Client:
+    def __init__(self, replies):
+        self.replies, self.calls = list(replies), []
+
+    def chat(self, **kw):
+        self.calls.append(kw)
+        return {"choices": [{"message": {"content": self.replies.pop(0)}}]}
+
+
+def _process(n=4):
+    steps = [{"title": f"Step {i + 1}", "text": f"Do thing {i + 1}"} for i in range(n)]
+    return {"archetype": "grid", "title": "How we roll it out", "layout": "full",
+            "parts": [{"type": "process", "steps": steps}]}
+
+
+def test_off_by_default(monkeypatch):
+    monkeypatch.delenv("MH_LIBRARY_QUERY", raising=False)
+    LQ.set_client(_Client(["cycle"]))
+    assert LQ.on() is False
+
+
+def test_the_look_comes_from_the_vocabulary_and_varies(monkeypatch):
+    monkeypatch.setenv("MH_LIBRARY_QUERY", "1")
+    c = _Client(["I would use a cycle.", "banana", "process"])
+    LQ.set_client(c)
+    assert LQ.on()
+    assert LQ.ask_look(_process(), ("process", "cycle")) == "cycle"
+    assert LQ.ask_look(_process(), ("process", "cycle")) is None             # outside the vocabulary: ignored
+    LQ.STATE.used["process"] = 3
+    LQ.ask_look(_process(), ("process", "cycle", "timeline"))
+    assert "process x3" in c.calls[-1]["messages"][1]["content"]              # the deck's used looks are in the prompt
+
+
+def test_choose_can_draw_another_look_of_the_same_units():
+    s = _process()
+    kind, units, _ = LP.units_of(s)
+    assert kind == "process" and "cycle" in LP.FAMILY["process"]
+    assert LP.choose(s, kind="venn") is None or LP.choose(s, kind="venn")["picked_look"] == "process"   # not in the family: ignored
+
+
+def test_pick_uses_the_sheet_number_and_zero_keeps_the_default(monkeypatch):
+    monkeypatch.setenv("MH_LIBRARY_QUERY", "1")
+    cands = [{"item": "a"}, {"item": "b"}, {"item": "c"}]
+    monkeypatch.setattr(LQ, "sheet", lambda cs: (b"\x89PNG", len(cs)))
+    from engines.forge import review
+    monkeypatch.setattr(review, "image_part", lambda b: {"type": "image_url", "image_url": {"url": "data:,"}})
+    LQ.set_client(_Client(["2", "0", "7"]))
+    s = {"title": "t"}
+    assert LQ.pick(s, cands)["item"] == "b"
+    assert LQ.pick(s, cands) is None
+    assert LQ.pick(s, cands) is None                                          # 7 is not on the sheet
+    assert LQ.pick(s, cands[:1])["item"] == "a"                               # one candidate: no call
