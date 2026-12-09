@@ -804,7 +804,7 @@ def test_scaffold_leaves_other_spreadsheets_and_the_switch_alone(monkeypatch):
     monkeypatch.setattr(O, "_engine", lambda *a, **k: (called.append(a) or ("built", False)))
     monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: pytest.fail("not a valuation"))
     assert O.make_spreadsheet("a monthly budget tracker with formulas") == ("built", False)
-    monkeypatch.setenv("MH_DCF_SCAFFOLD", "0")
+    monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: ("no filings found", True))
     monkeypatch.setattr(O, "research_pack", lambda *a, **k: pytest.fail("off"))
     assert O.make_spreadsheet("Build a DCF for Edita Food Industries (EFID.CA)") == ("built", False)
 
@@ -844,6 +844,7 @@ def test_wacc_build_catches_double_tax_risk_free_as_debt_and_a_wacc_outside_its_
 
 def test_a_free_built_valuation_gets_the_spec_and_build_order(monkeypatch):
     from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: ("no filings found", True))   # no real fetch where the network is open
     got = {}
     monkeypatch.setattr(O, "research_pack", lambda company, **kw: ("", True))
     monkeypatch.setattr(O, "_engine", lambda eng, req, files, save_as=None: (got.update(req=req) or ("built", False)))
@@ -858,6 +859,7 @@ def test_a_free_built_valuation_gets_the_spec_and_build_order(monkeypatch):
 def test_a_second_full_valuation_build_is_held_once(monkeypatch, tmp_path):
     from meshpool_harness.agent import office_mcp_server as O
     O._VAL_BUILDS.clear()
+    monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: ("no filings found", True))
     monkeypatch.setattr(O, "research_pack", lambda company, **kw: ("", True))
     monkeypatch.setattr(O, "_engine", lambda *a, **k: ("built", False))
     ask = "Build a DCF for Autodesk (ADSK) in Excel"

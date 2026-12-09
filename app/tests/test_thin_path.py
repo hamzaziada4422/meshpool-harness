@@ -1,11 +1,19 @@
 import json
 import os
 
+import pytest
+
 from engines.forge import thin as T
 
 
+@pytest.fixture(autouse=True)
+def _thin_path_opted_in(monkeypatch):
+    """The fast path is opt-in in this release (the default deck path is the 0.0.29 one)."""
+    monkeypatch.setenv("MH_DECK_THIN", "1")
+    monkeypatch.setenv("MH_DECK_MODE", "code")
+
+
 def test_thin_is_on_for_live_builds_and_off_for_edits(monkeypatch):
-    monkeypatch.delenv("MH_DECK_THIN", raising=False)
     assert T.on(object()) and not T.on(None)
     assert not T.on(object(), insert=True) and not T.on(object(), fixed_pages=[1]) and not T.on(object(), template="x.potx")
     monkeypatch.setenv("MH_DECK_THIN", "0")

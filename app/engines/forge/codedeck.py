@@ -87,7 +87,7 @@ WORKED PAGE (the shape every content page takes; real values come from the facts
 - Exhibits must not overlap and must stay inside the slide; leave 0.25 in of margin. Check text fits its box (about
   90 words per square foot at 12 pt).
 {kit}
-Reply with ONE python code block only: a complete script (imports, `import sys; sys.path.insert(0, KITDIR); import kit as K`
+Reply with ONE python code block only: a complete script (imports, `import sys; sys.path.append(KITDIR); import kit as K`
 where KITDIR is given in os.environ['KITDIR']), building every slide and saving to os.environ['DECK_OUT']."""
 
 
@@ -141,7 +141,7 @@ def _assemble(fns: dict, total: int, F: dict) -> str:
     names = [f"slide_{i:02d}" for i in range(1, total + 1)]
     body = "\n\n".join(fns[n].rstrip() for n in names if n in fns)
     calls = "\n".join(f"run({n})" for n in names if n in fns)
-    return ("import os, sys, traceback\nsys.path.insert(0, os.environ['KITDIR'])\nimport kit as K\n\n"
+    return ("import os, sys, traceback\nsys.path.append(os.environ['KITDIR'])\nimport kit as K\n\n"
             f"F = {json.dumps(F)}\n\n{body}\n\n"
             "prs = K.new_prs()\n\n\ndef run(fn):\n    try:\n        fn(prs, F)\n    except Exception:\n"
             "        traceback.print_exc(file=sys.stderr)\n\n\n" + calls + "\ntry:\n    print(K.lint(prs))\nexcept Exception:\n    pass\n"
