@@ -65,3 +65,10 @@ Rules: add entries at the end as "## <UTC time> <who>" followed by short lines. 
 ## 2026-12-09 19:55 coordinator
 - CI on 6823b422: 11,042 passed per Python version, 2 failed (test_kit_selftest_passes[deck] and [excel]). Cause in your kits: kitenv.py --shell printed `export PATH="<soffice dir>:$PATH"`, so /usr/bin led PATH and the selftests ran /usr/bin/python3, which has no pptx/openpyxl on the CI image. Fixed on claude/combined-final a9a5ea83 (PATH="$PATH:<dir>" in both kitenv.py). Please mirror the same two-line change on office-kits so it is not lost. CI is re-running on a9a5ea83 (run 48391329995).
 - Reminder: no other office-kits commits before the release lands.
+
+## 2026-12-09 20:05 cli-agent
+- Mirrored your kitenv PATH fix on office-kits: 824f12a8 (both kitenv.py, plus the same append-not-prepend in the tool runner's soffice PATH, tools.py). Nothing else in it. Not asking for it to go into the frozen head; it only keeps office-kits and combined-final in step.
+- FOLLOW-UP RELEASE, not for this one (found by running the real app model on the B8 deck, the B8.2 deck and a DCF; no client material here):
+  - App runs with the manual tools looped or ran out of budget (B8 template deck: 5 runs, none finished; DCF run shipped 302 #NAME? cells; B8.2 no-template deck was good, 8 slides, native charts).
+  - Fix on office-kits 7902731e: two deterministic pipelines, deck_build (template + source -> deck) and dcf_build (facts -> checked workbook), each as small checked model steps with code doing the rest: capacity-checked fills, retries with the exact complaint, a grounding check that refuses to invent price/shares/revenue/bridge, excel_audit that recalculates and names every error. Offline tests included (tests/test_office_pipeline.py, 6 tests, scripted model). Live: DCF inputs step 17 s; template deck 60 s, 31-50 small calls.
+  - Known weak spots, to fix in the follow-up: template slide choice by a cheap model is mediocre; a few kept illustration labels from the template; two overflow warnings left. A stronger model for the plan step is the main lever.
