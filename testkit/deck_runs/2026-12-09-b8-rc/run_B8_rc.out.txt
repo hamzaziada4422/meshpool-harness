@@ -1,0 +1,2 @@
+have key: yes  base_url set:   model set: yes
+{"label": "rc", "test": "B8", "repo_sha": "d995aea354bfd901f8238a31266a732b3b9a5519", "seconds": 1783, "state": "working", "capped": true, "approvals": 0, "cost_usd": 1.5308, "event_types": {"status": 2, "user": 1, "model_start": 10, "model_end": 10, "usage": 267, "assistant": 10, "tool_start": 12, "tool_end": 11, "job_stage": 116, "stall": 6, "check": 159}, "deliverables": ["MADS Year in Review 2025-26.pptx"], "input_files_modified": [], "total_wall_s_including_startup": 1789}

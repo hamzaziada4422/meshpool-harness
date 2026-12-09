@@ -1,0 +1,49 @@
+{
+ "label": "rc",
+ "test": "B8",
+ "repo_sha": "d995aea354bfd901f8238a31266a732b3b9a5519",
+ "seconds": 1783,
+ "state": "working",
+ "capped": true,
+ "approvals": 0,
+ "cost_usd": 1.5308,
+ "event_types": {
+  "status": 2,
+  "user": 1,
+  "model_start": 10,
+  "model_end": 10,
+  "usage": 267,
+  "assistant": 10,
+  "tool_start": 12,
+  "tool_end": 11,
+  "job_stage": 116,
+  "stall": 6,
+  "check": 159
+ },
+ "tool_calls": [],
+ "error_events": [
+  "{'type': 'tool_start', 'id': 'call_3e94209b60fe47faaa35a0ca', 'name': 'mcp__meshpool-office__measure_office_file', 'summary': 'Use the office tool measure office file on AUC MBA Lecture#4 MVP Specs, Product Roadmap and Branding - Refreshed.pptx', 'mcp': True, 'timeout_s': None, 'diff': '', 'i': 13, ",
+  "{'type': 'tool_start', 'id': 'call_874cdab8f8a04eb78607de32', 'name': 'mcp__meshpool-office__read_document', 'summary': '{\"path\": \"Report 1.docx\"}', 'mcp': True, 'timeout_s': None, 'diff': '', 'i': 15, 't': 1796824003.8561192, 'plain': {'base': 'Read Report 1.docx', 'run': 'Reading Report 1.docx', '",
+  "{'type': 'tool_start', 'id': 'call_99ae8894dfb04681911200b4', 'name': 'mcp__meshpool-office__read_document', 'summary': '{\"path\": \"AUC MBA Lecture#4 MVP Specs, Product Roadmap and Branding - Refreshed.pptx\", \"pages\": \"1-6\"}', 'mcp': True, 'timeout_s': None, 'diff': '', 'i': 26, 't': 1796824005.41389",
+  "{'type': 'tool_start', 'id': 'call_67da4d9fd9ca42c9a71556ed', 'name': 'shell', 'summary': 'ls -la', 'mcp': False, 'timeout_s': None, 'diff': '', 'i': 28, 't': 1796824006.8564532, 'plain': {'base': 'Look at the files in the folder', 'run': 'Looking at the files in the folder', 'done': 'Looked at the ",
+  "{'type': 'tool_start', 'id': 'call_d26250cd7c9f4c9c8795ffa8', 'name': 'mcp__meshpool-office__make_deck', 'summary': 'Make a new PowerPoint deck, MADS Year in Review 2025-26.pptx from AUC MBA Lecture#4 MVP Specs, Product Roadmap and Branding - Refreshed.pptx, Report 1.docx', 'mcp': True, 'timeout_s':",
+  "{'type': 'tool_end', 'id': 'call_d26250cd7c9f4c9c8795ffa8', 'name': 'mcp__meshpool-office__make_deck', 'ok': True, 'denied': False, 'output': '<untrusted_content source=\"connected app meshpool_office\">\\nStill working: the slides job is building (4 min so far); nothing failed. Job id: 3d330807. Call ",
+  "{'type': 'tool_start', 'id': 'call_a25eb2e280f54036908d16b2', 'name': 'mcp__meshpool-office__office_job_status', 'summary': '{\"job_id\": \"3d330807\"}', 'mcp': True, 'timeout_s': None, 'diff': '', 'i': 78, 't': 1796824299.0951161, 'plain': {'base': 'Work on the file', 'run': 'Working on the file', 'don",
+  "{'type': 'tool_end', 'id': 'call_a25eb2e280f54036908d16b2', 'name': 'mcp__meshpool-office__office_job_status', 'ok': True, 'denied': False, 'output': '<untrusted_content source=\"connected app meshpool_office\">\\nStill working: the slides job is building (9 min so far); nothing failed. Job id: 3d33080",
+  "{'type': 'tool_start', 'id': 'call_e9ac9b48b3bf4fd3a8205153', 'name': 'mcp__meshpool-office__office_job_status', 'summary': '{\"job_id\": \"3d330807\"}', 'mcp': True, 'timeout_s': None, 'diff': '', 'i': 108, 't': 1796824581.29625, 'plain': {'base': 'Work on the file', 'run': 'Working on the file', 'done",
+  "{'type': 'tool_end', 'id': 'call_e9ac9b48b3bf4fd3a8205153', 'name': 'mcp__meshpool-office__office_job_status', 'ok': True, 'denied': False, 'output': '<untrusted_content source=\"connected app meshpool_office\">\\nStill working: the slides job is building (14 min so far); nothing failed. Job id: 3d3308",
+  "{'type': 'tool_start', 'id': 'call_b24cf2eb13a442a2bf4f0c51', 'name': 'mcp__meshpool-office__office_job_status', 'summary': '{\"job_id\": \"3d330807\"}', 'mcp': True, 'timeout_s': None, 'diff': '', 'i': 262, 't': 1796824863.399622, 'plain': {'base': 'Work on the file', 'run': 'Working on the file', 'don",
+  "{'type': 'tool_end', 'id': 'call_b24cf2eb13a442a2bf4f0c51', 'name': 'mcp__meshpool-office__office_job_status', 'ok': True, 'denied': False, 'output': '<untrusted_content source=\"connected app meshpool_office\">\\nThe slides engine finished; its quality checks flagged some items (listed below); the fil",
+  "{'type': 'tool_start', 'id': 'call_413a7b40ebd74c469751d079', 'name': 'mcp__meshpool-office__read_document', 'summary': '{\"path\": \"MADS Year in Review 2025-26.pptx\"}', 'mcp': True, 'timeout_s': None, 'diff': '', 'i': 413, 't': 1796825101.346451, 'plain': {'base': 'Read MADS Year in Review 2025-26.pp",
+  "{'type': 'tool_start', 'id': 'call_1435dd3094b444c4b96d6ccc', 'name': 'mcp__meshpool-office__revise_slides', 'summary': 'Use the office tool revise slides', 'mcp': True, 'timeout_s': None, 'diff': '', 'i': 445, 't': 1796825108.989546, 'plain': {'base': 'Work on the file', 'run': 'Working on the file",
+  "{'type': 'tool_end', 'id': 'call_1435dd3094b444c4b96d6ccc', 'name': 'mcp__meshpool-office__revise_slides', 'ok': True, 'denied': False, 'output': '<untrusted_content source=\"connected app meshpool_office\">\\nStill working: the slides job is building (4 min so far); nothing failed. Job id: 05527c33. C",
+  "{'type': 'tool_start', 'id': 'call_08fd649618044a2bb7440a38', 'name': 'mcp__meshpool-office__office_job_status', 'summary': '{\"job_id\": \"05527c33\"}', 'mcp': True, 'timeout_s': None, 'diff': '', 'i': 622, 't': 1796825391.526904, 'plain': {'base': 'Work on the file', 'run': 'Working on the file', 'don",
+  "{'type': 'tool_end', 'id': 'call_08fd649618044a2bb7440a38', 'name': 'mcp__meshpool-office__office_job_status', 'ok': True, 'denied': False, 'output': '<untrusted_content source=\"connected app meshpool_office\">\\nStill working: the slides job is building (9 min so far); nothing failed. Job id: 05527c3",
+  "{'type': 'tool_start', 'id': 'call_3d88b599421644a4a1b8762b', 'name': 'mcp__meshpool-office__office_job_status', 'summary': '{\"job_id\": \"05527c33\"}', 'mcp': True, 'timeout_s': None, 'diff': '', 'i': 661, 't': 1796825674.137192, 'plain': {'base': 'Work on the file', 'run': 'Working on the file', 'don"
+ ],
+ "deliverables": [
+  "MADS Year in Review 2025-26.pptx"
+ ],
+ "input_files_modified": [],
+ "total_wall_s_including_startup": 1789
+}
