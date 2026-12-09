@@ -1,0 +1,71 @@
+{
+ "conclusion_first": "Hypothesis to test: base DCF value per share in EGP, from EGP nominal flows and an EGP WACC, is above the EFID.CA price, because the market prices post-float FX and inflation risk and thin free float more heavily than a base case of volume growth, ASP pass-through and gross margin recovering from the 2023-24 input-cost and devaluation shock. Disprove it with a reverse DCF: which single lever (margin, volume, WACC) closes the gap, and is that lever plausible?",
+ "primary_method": "dcf, because Edita is a steady-cash-generative packaged-food operator with a modelable volume x price build. Multiples support it, since EGX peers are few, illiquid and distorted by EGP volatility, so the peer multiple only cross-checks terminal value.",
+ "revenue_drivers": [
+  {
+   "segment": "Cake (Molto, HoHos, Todo; verify against FY2024 IR)",
+   "volume_driver": "Egyptian packaged-cake market volume growth x Edita share; packs sold capped at line capacity x max utilisation",
+   "price_driver": "Price-point pack (EGP 3-10) with pack-size and weight changes; CPI/food-inflation pass-through with a lag of 1-2 quarters; mix",
+   "research": "Segment revenue, volume (tonnes or packs) and ASP growth from Edita earnings releases and annual reports FY2021-24 and the latest interim; market size and share from Euromonitor or Fitch Solutions; CAPMAS food CPI; installed capacity per line from the annual report"
+  },
+  {
+   "segment": "Croissant (Molto croissant)",
+   "volume_driver": "Packs sold: market volume growth x share, plus penetration in modern trade and traditional outlets; capacity x utilisation",
+   "price_driver": "Price-point pack; wheat, sugar, oil and packaging cost pass-through; mix",
+   "research": "Segment lines in the IR pack; plant capacity and utilisation (annual report, management call); price-increase history from results commentary"
+  },
+  {
+   "segment": "Rusks (Bake Rolls, Bake Stix) and Wafer (Freska)",
+   "volume_driver": "Category volume growth x share; new-line capacity ramp (see EGX disclosures and annual report capex notes)",
+   "price_driver": "Price-point pack; CPI pass-through; premium mix",
+   "research": "Segment revenue and volume; capex plans and line commissioning dates; competitor pricing (Chipita, \u00dclker brands in Egypt) from shelf checks and press"
+  },
+  {
+   "segment": "Candy / other, plus exports and international (verify segment names and any subsidiary or associate disclosure)",
+   "volume_driver": "Export tonnage: Africa and Gulf demand x distributor coverage; domestic candy volume",
+   "price_driver": "USD-linked export price x forecast EGP/USD; domestic CPI pass-through",
+   "research": "Export share of sales and currency of invoicing from annual report notes; CBE FX path; IMF WEO Egypt CPI and FX forecasts"
+  }
+ ],
+ "peer_set": [
+  "Juhayna Food Industries (JUFO.CA): EGX listed, Egyptian packaged-food, same FX and inflation regime",
+  "Domty / Arabian Food Industries (DOMT.CA): EGX listed, domestic FMCG, same country risk",
+  "Obour Land for Food Industries (OLFI.CA): EGX listed, Egyptian food, same country risk",
+  "Almarai (2280.SR): MENA packaged-food leader, bakery and dairy; low-inflation SAR benchmark for margins",
+  "\u00dclker Bisk\u00fcvi (ULKER.IS): the closest product match in biscuits, cakes and chocolate in an emerging, high-inflation market",
+  "Britannia Industries (BRIT.NS): emerging-market biscuits and cakes, a mature-margin and ROIC benchmark",
+  "Tiger Brands (TBS.JO): African packaged food, FX-exposed emerging-market multiple",
+  "Mondelez International (MDLZ): global snacking benchmark for the terminal EBITDA margin and mature multiple"
+ ],
+ "scenarios": {
+  "bull": "Volume growth 2-3 pts above base from share gain and new rusk, wafer and croissant capacity; full ASP pass-through; gross margin recovers to the FY2021-22 level; EGP depreciates less than inflation differential; export share rises.",
+  "base": "Volume grows in line with market (category volume CAGR from a sourced study, haircut for the consumer squeeze); price follows food CPI converging down to long-run inflation; gross margin recovers partly; EGP follows relative PPP; capex at or above D&A.",
+  "bear": "Volume falls or stays flat as the consumer trades down; pass-through lags by 2+ quarters; input costs rise with a new EGP step-devaluation; gross margin stays at trough; higher working-capital days and a higher country premium."
+ },
+ "market_gap_story": "1) The discount-rate gap: the market embeds an EGP Rf and country premium above the model's WACC; show a per-share bridge, and compare the 10y EGP T-bond with the USD Eurobond plus inflation differential. 2) The margin gap: the market capitalises trough gross margin from imported inputs (palm oil, sugar, packaging, wheat) and FX losses, against the model's recovery; show per-share value per 100bp of EBITDA margin and a reverse DCF on the implied margin. 3) The liquidity and governance gap: the free float is small and the investor base shrank after the 2022-24 outflows; evidence is traded value and free float on EGX and bid-ask spreads, set against broker targets (EFG Hermes, CI Capital, HC, Naeem, Beltone) to see which side they are on.",
+ "wacc_notes": "Choose one currency and keep it: EGP nominal flows with an EGP WACC, cross-checked in USD. Risk-free: the EGP 10-year T-bond yield (CBE or Bloomberg, dated). If the forecast runs 10 years, converge the terminal rate with a written reason, and keep terminal g below the terminal risk-free. Cross-check with US 10y plus Egypt CRP (Damodaran, dated) plus the inflation differential. ERP: Damodaran mature ERP plus Egypt CRP, both dated. Beta: unlevered from the named peer table (Bloomberg or Refinitiv, 5y weekly vs local index, plus Damodaran emerging-market food), relevered at the target D/E. Cost of debt: EGP bank borrowing rate (CBE overnight lending rate plus spread, per the debt note), not the Eurobond. Tax at the Egyptian statutory 22.5%, counted once, in the after-tax cost of debt. WACC must sit between after-tax Kd and Ke.",
+ "research_first": [
+  "Latest FY (Dec) annual report and latest interim from the Edita IR site and EGX disclosures: IS, BS, CF; segment revenue, volume and ASP; capacity and utilisation",
+  "Historical spread FY2020-24 plus LTM: revenue, EBIT, D&A, capex, NWC days, debt, cash (units: EGP mn; tie to statements)",
+  "Balance sheet for the bridge: each borrowing line, leases, cash and deposits, NCI, associates and investments, treasury and ESOP shares, diluted share count; dividend declared after the balance sheet date and its payment date",
+  "Market size and category growth for cakes, croissants, rusks and wafers in Egypt (Euromonitor, Fitch Solutions or Edita presentation) and Edita share; CAPMAS CPI food series",
+  "Cost structure: wheat, sugar, vegetable oil, packaging, energy as % of COGS; import share and FX-linked cost; commodity paths (World Bank Pink Sheet, IMF)",
+  "Macro: CBE policy rate, EGP/USD spot and forward, IMF WEO Egypt CPI and FX forecasts; check IAS 29 applicability for Egypt",
+  "Rf, ERP, CRP: EGP 10y yield, Damodaran country risk table (dated); peer betas and D/E (Bloomberg or Refinitiv)",
+  "Peer multiples (EV/EBITDA, P/E) with dates, median and range; Egyptian and regional food M&A precedents",
+  "Price, 52-week range, free float and traded value (EGX); broker targets and consensus revenue and EBITDA",
+  "Management guidance on volumes, pricing, capex pipeline and margin from the latest results call"
+ ],
+ "attack_points": [
+  "Revenue built from one growth rate or from history; no sourced market CAGR; no consensus revenue shown beside the forecast with the gap explained",
+  "Volume x price does not tie to reported segment revenue; volume exceeds capacity x utilisation; price growth is inconsistent with CPI and the FX path",
+  "Gross-margin recovery is an unsourced assumption with no input-cost and FX bridge; the bear case should still hold the trough margin",
+  "Mixed currency: USD-style Rf or ERP applied to EGP flows, or an EGP Rf against terminal g of a different basis; the terminal Rf step needs a sourced reason",
+  "WACC: relevered beta from the peer table with Ke built up visibly; Kd uses the Eurobond rather than EGP borrowing cost; tax counted twice; Ke is lower than the EGP Rf plus the CRP",
+  "Terminal value above 70% of EV; Gordon and exit multiple disagree; the implied multiple is not compared with \u00dclker, Britannia or Juhayna; terminal capex below D&A or set by a solve",
+  "Bridge omits leases, NCI, associates, ESOP or treasury shares, or the post-balance-sheet dividend; the share count has no date",
+  "Peer set small and local and uses stale multiples; no dates or sources per peer; median, range and the football field are missing",
+  "No walk from value to market price and the broker targets in per-share terms; no reverse DCF showing which lever closes the gap",
+  "NWC days, D&A and capex are typed plugs; checks show OK above open review lines; mid-year discounting is wrong; the scenario switch does not drive the drivers"
+ ]
+}

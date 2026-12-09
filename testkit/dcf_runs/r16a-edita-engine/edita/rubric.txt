@@ -1,0 +1,42 @@
+DCF MD rubric: 4.0/10, 4 blocking, NOT YET (docs/dcf/MD_RUBRIC.md)
+- M1 ok [blocking] revenue_build: revenue = 2 revenue lines: Revenue per index point; Volume index (segments, revenu (DCF!A9)
+- M2 ok [blocking] sources: 40 inputs sourced
+- M3 ok [blocking] margins: EBITDA margin (%) (DCF!A11)
+- M4 ok [blocking] da: Depreciation and amortisation (EGP m, negative) (DCF!A13)
+- M5 ok [blocking] capex: Capex (EGP m, negative) (DCF!A17)
+- M6 ok [blocking] nwc: Investment in working capital (EGP m, negative) (DCF!A19)
+- M7 ok [blocking] ufcf: from capex (egp m, negative) | investment in working capital (egp m, negative) | ebitda (egp m) | tax on ebit (egp m, negative; none on losses) (DCF!A20)
+- M8 ok [blocking] wacc_build: risk-free, beta (relevered), ERP, cost of equity, cost of debt pre and after tax, weights (Summary!A11)
+- M8 FAIL [blocking] wacc_build: the cost of debt 25.0% is not above the risk-free rate 27.4% (no credit spread) (DCF!A34)
+- M9 ok [major] beta_source: Given by the user Researched by the agent, sourced: Damodaran Food Processing emerging markets, betaemerg Jan-2026 (Inputs!A57)
+- M10 ok [blocking] tv_gordon: Upside / (downside) to the market, Gordon value (Summary!A7)
+- M11 ok [blocking] tv_exit: Terminal value, exit multiple (EGP m) (DCF!A54)
+- M12 ok [blocking] tv_crosscheck: implied multiple / implied growth shown (DCF!A56)
+- M13 ok [blocking] mid_year: Discount period (years from the last year end, mid-year convention) (DCF!A21)
+- M14 ok [blocking] bridge: EV - debt + cash (- other claims) = equity value (DCF!A69)
+- M15 ok [blocking] per_share: Value per share, Gordon growth on Diluted shares (m) (Summary!A4)
+- M16 ok [blocking] sens_wacc_g: WACC x terminal growth, 25 live cells (DCF!A77)
+- M17 ok [major] sens_wacc_exit: WACC x exit multiple, 25 live cells (DCF!A85)
+- M18 ok [blocking] live_formulas: every forecast and valuation cell is a live formula
+- M19 ok [major] sanity: WACC 27.5%, g 7.0%, TV 72% of EV
+- M20 ok [major] scenarios: base / bull / bear behind the scenario switch
+- M21 ok [blocking] errors: no error cells
+- M22 n/a [blocking] deck_ties: no deck given
+- M23 ok [blocking] units: enterprise value and revenue are on one scale
+- M24 ok [blocking] bridge_ties: debt and cash tie to the statements
+- M25 ok [blocking] shares_sourced: 1,734.0m, Given by the user, sourced: TTM attributable net income 3,45 (Inputs!B41)
+- M26 ok [blocking] terminal_reconcile: Gordon implies 6.8x against 8.0x (15% apart)
+- M27 ok [blocking] exit_peers: 2 peers named (Inputs!B61)
+- M28 ok [blocking] rf_consistent: risk-free 27.38% on every tab (Inputs!B54)
+- M29 ok [blocking] research_sourced: every headline assumption carries a source on the research tab
+- M30 FAIL [blocking] own_gates: the engine's own release gate blocked this model (1): BLOCK: gate_rate_step_far
+- M31 ok [blocking] history_tie: D&A and capex tie to the historical base
+- M32 ok [blocking] gap_explained: within 25% of the market, or no market price given
+- M33 ok [blocking] spread_filled: the spread carries revenue, operating profit, D&A, capex and working capital
+- M34 FAIL [blocking] market_driven: revenue growth at Inputs!B21 comes from the company's own history, not a sourced market view: give market_cagr (blended third-party market growth, consensus and guidance, weights shown) with market_cagr_source, revenue_method (why this build for this business) and market_triangulation, or build revenue from drivers
+- M35 ok [blocking] stale_data: last actual FY2025, valuation date 2026-09-30
+- M36 FAIL [major] structure: the workbook lacks a multiples or comps tab
+- M37 ok [major] primary_method: the summary names the primary method and why
+- M38 FAIL [major] football_complete: the football field lacks trading comps, precedents, the 52-week range, the broker target range
+- M40 ok [major] reference_depth: every sheet carries the blocks of its closest reference sheet
+- M41 FAIL [blocking] real_rates: the terminal WACC 14.8% against long-run inflation 5.4% is a real rate of 8.9%, above the 8% a business can earn in real terms in perpetuity
