@@ -44,3 +44,30 @@ def test_shell_is_revealed_after_boot(page):
     page.wait_for_selector("#input")
     page.wait_for_function("S.booted === true")
     page.wait_for_function("!document.querySelector('#app').classList.contains('booting')", timeout=5000)
+
+
+def test_research_status_events_make_one_collapsible_trail(page):
+    page.wait_for_selector("#input")
+    page.wait_for_function("S.booted === true")
+    page.evaluate("S.mode = 'chat'; syncMode(); newThread();")
+    page.fill("#input", "hi")
+    page.keyboard.press("Enter")
+    page.wait_for_selector(".msg-user")
+    got = page.evaluate("""() => { const cur = S.cur; const q = [
+        {type: "status", text: "Searched the web: first query"},
+        {type: "status", text: "Searched the web: second query", sources: [{url: "https://www.sec.gov/a", title: "10-K"}]},
+        {type: "status", text: "Reading 8 sources from 6 publishers"}];
+      cur.q = q.map((e, i) => Object.assign({i: 9000 + i}, e)); drainQ(cur, true);
+      return {trails: document.querySelectorAll('.srchtrail').length, rows: document.querySelectorAll('.srchtrail .srow').length,
+              dom: document.querySelector('.srchtrail .slist .dm')?.textContent, title: document.querySelector('.srchtrail .sn')?.textContent}; }""")
+    assert got == {"trails": 1, "rows": 3, "dom": "sec.gov", "title": "2 searches"}, got
+
+
+def test_onboarding_logo_stays_put_when_the_fields_scroll(page):
+    page.set_viewport_size({"width": 1024, "height": 500})
+    page.evaluate("showOnboarding()")
+    page.wait_for_selector("#onb .onb-card img.logo")
+    assert page.evaluate("document.querySelector('#onb .onb-card > img.logo') !== null")     # outside the scrolling body
+    before = page.evaluate("document.querySelector('#onb img.logo').getBoundingClientRect().top")
+    page.evaluate("document.querySelector('#onb .onb-body').scrollTop = 80")
+    assert page.evaluate("document.querySelector('#onb img.logo').getBoundingClientRect().top") == before
