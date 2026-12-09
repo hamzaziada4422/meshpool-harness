@@ -1358,7 +1358,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         th = look.get("theme")
         look["theme"] = {**(th if isinstance(th, dict) else {"palette": th} if th else {}), "icon_set": iset}
     from engines.forge.design import mode_from as design_mode
-    from engines.forge import select as SEL
+    from engines.forge import pick_select as SEL
     kw_ = dict(density=mode, fixed_pages=fixed, extra_facts=extra, data_expectations=expect or None,
                required_topics=narrative_topics(words or task, fixed) or None, research=(options or {}).get("research"),
                design=design_mode(task, options), **look)

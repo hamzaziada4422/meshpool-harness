@@ -21,7 +21,7 @@ front of the real gateway (only the configured model exists, every other id gets
 
 Still reproduces (above). Root cause: fixed model lists in `engines/forge/review.py` (`CHAIN`),
 `engines/forge/clarity.py` (`CHAIN`), `engines/forge/critics.py` (text/deck models built on `review.CHAIN`),
-`engines/forge/design.py` (vision models from `review.chain`), `engines/forge/select.py` (`review.CHAIN`),
+`engines/forge/design.py` (vision models from `review.chain`), `engines/forge/pick_select.py` (`review.CHAIN`),
 `engines/sheets/engine.py` (`REVIEW_CHAIN`), `meshpool_harness/importer.py` (`MH_CONTEXT_MODEL` default
 gpt-6-luna); and `core/client.py` `LiveClient.chat` never remembers a 404 model and retries a 400 with the same
 parameters. `classify_error` does not recognise "DeploymentNotFound" as a missing model.

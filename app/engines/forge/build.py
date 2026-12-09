@@ -4727,7 +4727,7 @@ if __name__ == "__main__":
             ap.error(f"unknown style {a.style!r}; styles: {', '.join(styles.names())}")
     if a.frame:
         theme = dict(theme or {"palette": "navy"}, frame=a.frame)
-    from engines.forge import select as SEL
+    from engines.forge import pick_select as SEL
     n_best = a.best_of or SEL.wanted()
     if n_best > 1:
         r = SEL.best_of(Path(a.brief).read_text(), a.out_dir, n_best, build, slides_wanted=a.slides,
