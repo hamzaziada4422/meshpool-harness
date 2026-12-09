@@ -1,0 +1,401 @@
+{
+ "slides": [
+  {
+   "node": "1.1",
+   "section": "Back the formats that filled the room (Music 93, Industry Talks 70 and 60) and cut or restructure those under 40",
+   "section_no": "1",
+   "section_icon": "lectern",
+   "title": "Back the formats that filled the room (Music 93, Industry Talks 70 and 60) and cut or restructure those under 40 (Board Game Night 35 to 15, competition 14 participants)",
+   "archetype": "executive_summary",
+   "visual": "big numbers",
+   "intent": "argument",
+   "evidence": [
+    "F258",
+    "F259",
+    "F261",
+    "F263",
+    "F247",
+    "F249",
+    "F251",
+    "F252",
+    "F265",
+    "F268"
+   ],
+   "needs": "Answer page: the recommendation in one sentence with the spread that drives it, one point per section in order, the decision being requested today, and the numbers that size it (93 at the seminar against a 50-seat room, 70 and 60 at the talks, 15 at Board Game Night #2, 14 competition participants, 40 at the final presentations). One line states the caveat: the shift rests on capacity, not retention, because no attendee identifiers exist.",
+   "dashes": [
+    "Music seminar drew 93 against a 50-seat room, the only event MADS turned people away from (F258, F259)",
+    "Industry Talk #1 drew 60 and Industry Talk #2 drew 70 (F261, F263)",
+    "Board Game Night fell from about 35 to 15 and the research competition drew 14 participants (F247, F249, F251)",
+    "The competition's 14 participants produced a 40-person final presentation, the showcase audience (F252)",
+    "MADS ushering support put 200+ at Beltone's AI Hackathon and 3,500+ at the ushering event, rooms MADS did not own (F265, F268)"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "0.1",
+   "section": "",
+   "title": "Agenda",
+   "archetype": "agenda",
+   "evidence": [],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "default",
+    "form": null,
+    "pattern": "agenda",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "agenda",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "The Music seminar and both Industry Talks are the only formats where demand met or exceeded the room",
+   "section_no": "2",
+   "section_icon": "lectern",
+   "title": "The Music seminar drew 93 against a 50-seat room and both Industry Talks drew above 60, the only formats where demand met or exceeded the room",
+   "archetype": "bar_takeaway",
+   "visual": "chart with its takeaway beside it",
+   "intent": "ranking",
+   "evidence": [
+    "F257",
+    "F258",
+    "F259",
+    "F260",
+    "F261",
+    "F262",
+    "F263"
+   ],
+   "needs": "Horizontal bar chart of the three academic and industry events (Music seminar 93, Industry Talk #2 70, Industry Talk #1 60) with a capacity reference marker at 50 on the Music seminar bar only, labelled 'Gerhart Theatre capacity, per the seminar record'; a callout that the seminar exceeded the room by 43 and the two talks drew above 60. Footnote: the Industry Talk room capacities are not in the record, so the 50 line applies to the seminar only.",
+   "dashes": [
+    "Music seminar drew 93 against a 50-seat room, 43 over the room (F258, F259)",
+    "Industry Talk #1 drew 60 and Industry Talk #2 drew 70 (F261, F263)",
+    "These are the only MADS-owned events where demand met or exceeded the room (F258, F259, F260)"
+   ],
+   "_viz": {
+    "intent": "ranking",
+    "intent_from": "storyline",
+    "form": "chart_panel",
+    "pattern": "chart:2/3+panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "chart with its takeaway beside it",
+    "confidence": 0.7,
+    "why": [
+     "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+     },
+     {
+      "form": "chart_cards",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with the argument in cards",
+      "visual": "chart_cards/bar",
+      "pattern": "chart+cards",
+      "arch": "exhibit_argument",
+      "why": "ranking fits a bar (0.95), shown as chart with an argument in cards"
+     }
+    ]
+   },
+   "chart_kind": "bar"
+  },
+  {
+   "node": "3.1",
+   "section": "Board Game Night halved and the research competition drew 14 participants, the lowest draws in the calendar",
+   "section_no": "3",
+   "section_icon": "dice",
+   "title": "Board Game Night more than halved from about 35 to 15 and the research competition drew 14 participants, the lowest draws in the calendar",
+   "archetype": "grid",
+   "visual": "one big chart across the page",
+   "intent": "deviation",
+   "evidence": [
+    "F246",
+    "F247",
+    "F248",
+    "F249",
+    "F251",
+    "F252",
+    "F253"
+   ],
+   "needs": "Column chart of Board Game Night #1 (about 35), Board Game Night #2 (15) and research competition participants (14), with a delta arrow showing the decline from about 35 to 15; a small funnel inset showing 14 participants to 40 final-presentation attendees, labelled 'showcase, not a draw'. Callout: the competition's problem is participation, not reach; the showcase is the product. State the governing metric explicitly: the competition is judged on its 40-person showcase audience, not its 14 participants.",
+   "dashes": [
+    "Board Game Night #1 drew about 35 and #2 drew 15, more than halved (F247, F249)",
+    "The research competition drew 14 participants (F251)",
+    "40 attended the final presentations, 2.9 times the participant count, the metric that governs the competition (F252)",
+    "The competition spans Mathematics, Actuarial Science and Data Science with interdisciplinary room (F253)"
+   ],
+   "_viz": {
+    "intent": "deviation",
+    "intent_from": "storyline",
+    "form": "chart_full",
+    "pattern": "chart:full-width",
+    "kind": "column",
+    "annotations": [
+     "deltas",
+     "highlight"
+    ],
+    "layout": null,
+    "label": "one big chart across the page",
+    "confidence": 0.4,
+    "why": [
+     "deviation fits a column (0.45), shown as one big chart across the page (the storyline's own choice)",
+     "hero page opens the section"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "deviation fits a bar (0.60), shown as chart with 2-3 big figures (the storyline's own choice)"
+     },
+     {
+      "form": "chart_numbers",
+      "kind": "column",
+      "annotations": [
+       "deltas",
+       "highlight"
+      ],
+      "label": "Column chart with big figures beside it",
+      "visual": "chart_numbers/column",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "deviation fits a column (0.45), shown as chart with 2-3 big figures (the storyline's own choice)"
+     }
+    ]
+   },
+   "chart_kind": "column",
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "chart"
+    ]
+   }
+  },
+  {
+   "node": "4.1",
+   "section": "MADS ushering support put 200+ and 3,500+ in rooms it did not own, a channel to fund on partnership value",
+   "section_no": "4",
+   "section_icon": "handshake",
+   "title": "MADS ushering support put 200+ at Beltone's AI Hackathon and 3,500+ at the ushering event, rooms MADS did not own, so fund the channel on partnership value, not attendance",
+   "archetype": "grid",
+   "visual": "named proof points with logos",
+   "intent": "named_proof",
+   "evidence": [
+    "F265",
+    "F266",
+    "F267",
+    "F268"
+   ],
+   "needs": "Two-panel exhibit: left panel the two supported events (Beltone's AI Hackathon 200+, the ushering event 3,500+) on their own scale, each labelled with what MADS did (ushering support, not host); right panel three points: what MADS got (partner credibility, brand exposure), what it did not get (its own attendance), what it means (decide whether to fund this channel on partnership value, not attendance). Footnote: the 3,500 event is not named in the record and the figure is unaudited.",
+   "dashes": [
+    "Beltone's 2nd AI Hackathon drew over 200 with MADS ushering, not hosting (F265, F266, F267)",
+    "The ushering event drew over 3,500 students, a room MADS did not own (F268)",
+    "MADS's largest owned event was the Music seminar at 93 (F258)"
+   ],
+   "_viz": {
+    "intent": "named_proof",
+    "intent_from": "storyline",
+    "form": "evidence",
+    "pattern": "evidence:named",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "named proof points with logos",
+    "confidence": 0.7,
+    "why": [
+     "named_proof fits named proof points with logos (0.85)"
+    ],
+    "alternatives": [
+     {
+      "form": "icon_rows",
+      "kind": null,
+      "annotations": [],
+      "label": "Rows of issues with evidence",
+      "visual": "icon_rows",
+      "pattern": "rows:icons",
+      "arch": "challenge_matrix",
+      "why": "named_proof fits rows of issues with evidence (0.30)"
+     },
+     {
+      "form": "layout:quote_callout",
+      "kind": null,
+      "annotations": [],
+      "label": "Big quote",
+      "visual": "layout:quote_callout",
+      "pattern": "layout:quote_callout",
+      "arch": "layout",
+      "why": "named_proof fits built-in layout (quote callout) (0.30)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "evidence",
+     "callout"
+    ]
+   }
+  },
+  {
+   "node": "5.1",
+   "section": "The format shift follows a draw rule: 40 or more protect, under 40 cut or restructure",
+   "section_no": "5",
+   "section_icon": "scale",
+   "title": "Apply one draw rule to next year's calendar: 40 or more protect, under 40 cut or restructure",
+   "archetype": "grid",
+   "visual": "options against criteria",
+   "intent": "options",
+   "evidence": [
+    "F258",
+    "F261",
+    "F263",
+    "F247",
+    "F249",
+    "F251",
+    "F252",
+    "F253",
+    "F257",
+    "F259",
+    "F260",
+    "F262"
+   ],
+   "needs": "Options table with three rows (protect and expand academic and industry events, cut Board Game Night, restructure the research competition as a showcase) scored on draw against the 40 threshold, capacity utilization and member value, with the recommended row highlighted and the decision rule as a column header. Define the rule on a consistent basis: attendance against capacity for owned events, showcase audience for the competition, and state the period. Include the keep/cut test for the competition: keep as showcase only if final-presentation attendance exceeds 40 and participant count is below 14 for two consecutive editions; otherwise cut.",
+   "dashes": [
+    "Academic and industry events drew 93, 70 and 60, all above the 40 threshold (F258, F261, F263)",
+    "Board Game Night fell from about 35 to 15, below the threshold (F247, F249)",
+    "The research competition drew 14 participants but 40 to the final presentations, the metric that governs it (F251, F252)",
+    "The competition spans Mathematics, Actuarial Science and Data Science with interdisciplinary room (F253)"
+   ],
+   "_viz": {
+    "intent": "options",
+    "intent_from": "storyline",
+    "form": "harvey",
+    "pattern": "grid:harvey",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "options against criteria",
+    "confidence": 0.7,
+    "why": [
+     "options fits options against criteria (0.85) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "options fits table with one row in focus (0.35)"
+     },
+     {
+      "form": "layout:comparison",
+      "kind": null,
+      "annotations": [],
+      "label": "Side-by-side comparison",
+      "visual": "layout:comparison",
+      "pattern": "layout:comparison",
+      "arch": "layout",
+      "why": "options fits built-in layout (comparison) (0.60)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "harvey",
+     "callout"
+    ]
+   }
+  },
+  {
+   "node": "6.1",
+   "section": "The ask: approve the format shift in December 2026, fund tracking in January 2027, sign off the calendar by March 2027",
+   "section_no": "6",
+   "section_icon": "calendar",
+   "title": "Approve the format shift at the December 2026 meeting, fund attendee tracking in January 2027, and sign off the next-year calendar by March 2027",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F258",
+    "F261",
+    "F263",
+    "F247",
+    "F249",
+    "F251",
+    "F252",
+    "F254"
+   ],
+   "needs": "Roadmap with three steps, each with an owner role, a decision gate and what changes if approved: (1) approve the format shift at the December 2026 department meeting (owner: MADS president; gate: department vote); (2) fund attendee tracking and a post-event survey in January 2027 (owner: MADS events lead; gate: tracking tool live before the first spring event); (3) sign off the next-year calendar with the new mix by March 2027 (owner: MADS board; gate: calendar approved). One line on cost: no incremental budget requested in 2027 beyond reallocation; tracking tooling at no cost via the existing form licence. One line on the Board Game Night cut: the cost and staff-time saving is not in the record and is requested by January 2027.",
+   "dashes": [
+    "Approve the format shift at the December 2026 department meeting (F258, F261, F263)",
+    "Fund attendee tracking and a post-event survey in January 2027 (F254)",
+    "Sign off the next-year calendar with the new mix by March 2027 (F247, F249, F251, F252)"
+   ],
+   "_viz": {
+    "intent": "plan",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "closing",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "closing",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  }
+ ]
+}

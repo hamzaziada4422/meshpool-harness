@@ -197,7 +197,7 @@ def _enum(cls, v, default):
 
 
 def tb(slide,x,y,w,h,paras,size=14,color=NAVY,bold=False,align=PP_ALIGN.LEFT,anchor=MSO_ANCHOR.TOP,
-       fill=None,bullet=False,space=4,margin=0.05,line=None):
+       fill=None,bullet=False,space=4,margin=0.05,line=None,**_ignored):
     anchor=_enum(MSO_ANCHOR,anchor,MSO_ANCHOR.TOP); align=_enum(PP_ALIGN,align,PP_ALIGN.LEFT)   # 'middle', 'center' as words are fine
     s=slide.shapes.add_textbox(Inches(x),Inches(y),Inches(w),Inches(h))
     if fill is not None:

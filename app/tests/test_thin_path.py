@@ -354,3 +354,22 @@ def test_a_smaller_16_9_template_is_scaled_to_the_kit_with_its_slides_kept(tmp_p
     o = tmp_path / "o.pptx"
     q.save(str(o))
     assert len(Presentation(str(o)).slides) == 3                       # cover, body, closing
+
+
+def test_an_attached_slide_based_template_is_used_as_the_file_itself(tmp_path, monkeypatch):
+    """brand.learn turns an attached deck into a slide-less master; the kit must build on the attached file so its own first and last slides stay."""
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import engine as E
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    for l in p.slide_layouts:
+        l.name = "Blank"
+    for i in range(4):
+        s = p.slides.add_slide(p.slide_layouts[6])
+        s.shapes.add_textbox(Inches(1), Inches(1), Inches(5), Inches(1)).text_frame.text = f"Template words on page {i} here"
+    f = tmp_path / "auc.pptx"
+    p.save(str(f))
+    look, prof = E.brand_from("Build a deck. The attached PowerPoint is just a template: follow its design.", [str(f)])
+    assert prof and prof.get("source_deck") == str(f)

@@ -1,0 +1,27 @@
+{
+ "harness_version": "0.0.29",
+ "files": [
+  "AUC MBA Lecture#4 MVP Specs, Product Roadmap and Branding - Refreshed.pptx",
+  "Report 1.docx"
+ ],
+ "ok": true,
+ "answer": "Note: the deck has 6 slides, not the 8 asked for. Built deck.pptx: 6 slides, for the DEVELOPING AN ENTREPRENEURIAL MINDSET look (see the checks on the file below), checked after rendering.json next to the deck). Checked in the file: the template's layouts are in the file, the cover is on its cover layout. Not found in the file: a closing slide on the template's closing layout. Layout problems still open in the file: slide 4: this page draws the same graphic as page 3: a deck never shows one visual twice; use a different layout, chart or map here.",
+ "artifacts": [
+  "~/mh-deckbench-ab/runs/2026-12-09-mads-template-ds10/out/work/deck.pptx"
+ ],
+ "mode": null,
+ "reason": null,
+ "keys": [
+  "answer",
+  "artifacts",
+  "evidence",
+  "ok",
+  "quality",
+  "reason",
+  "turns"
+ ],
+ "seconds": 406,
+ "spend_usd": 0.0783,
+ "calls": 29,
+ "cost_reported_usd": 0.0783
+}

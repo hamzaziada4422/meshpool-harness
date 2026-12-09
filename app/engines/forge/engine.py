@@ -129,10 +129,23 @@ def verify_deck(pptx: str, template: str | None) -> dict:
             tp = Presentation(str(template))
             want = {l.name for l in tp.slide_layouts if l.name}
             got = {l.name for l in prs.slide_layouts if l.name}
-            out["template_layouts"] = bool(want and want <= got)
+            out["template_layouts"] = bool(want and want <= got and not want <= {"Title Slide", "Title and Content", "Section Header", "Two Content", "Comparison", "Title Only", "Blank"})
+            if not out["template_layouts"] and want and want <= {"Blank"}:                   # a slide-based template: its pictures (logo, photo) must be in the file
+                import hashlib as _h
+                def _imgs(pr):
+                    s_ = set()
+                    for sl_ in list(pr.slides)[:1] + list(pr.slides)[-1:]:
+                        for sh_ in sl_.shapes:
+                            if sh_.shape_type == 13:
+                                s_.add(_h.md5(sh_.image.blob).hexdigest())
+                    return s_
+                _t = _imgs(tp)
+                out["template_layouts"] = bool(_t and _t & _imgs(prs))
             slides = list(prs.slides)
             if slides:
-                out["cover_on_template"] = slides[0].slide_layout.name in want or slides[0]._element.cSld.get("name") == "ov_cover"
+                _dflt = {"Title Slide", "Title and Content", "Section Header", "Two Content", "Comparison", "Title Only", "Blank",
+                         "Content with Caption", "Picture with Caption", "Title and Vertical Text", "Vertical Title and Text"}
+                out["cover_on_template"] = slides[0]._element.cSld.get("name") == "ov_cover" or (slides[0].slide_layout.name in want and slides[0].slide_layout.name not in _dflt)
                 out["closing_on_template"] = slides[-1]._element.cSld.get("name") == "ov_closing" or bool(re.search(r"(?i)closing|thank|end|contact|back|disclaimer", slides[-1].slide_layout.name or "")) and slides[-1].slide_layout.name in want
     except Exception as e:  # noqa: BLE001 - a check that cannot run says nothing
         swallowed(e, "forge.engine.verify_deck")
@@ -217,6 +230,8 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
         if asks_for_look(task, decks):                           # learned for this deck only, not saved
             from meshpool_harness import tempdirs          # its logo and master are used by the build that
             prof = B.clean(B.learn(decks, folder=tempdirs.short_lived("forge_look_")))   # follows, then removed
+            if prof is not None:
+                prof["source_deck"] = str(decks[0])                  # the attached file itself: its own first and last slides are the cover and closing
         else:
             prof = B.for_request(task)
     except Exception as e:                                       # noqa: BLE001 - a broken profile never blocks a deck
@@ -1352,7 +1367,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     if cl:
         look = {**look, "brand": {**(look.get("brand") or {}), **cl}}
     if prof and prof.get("template") and Path(str(prof["template"])).is_file():     # the fast path builds on the client's own master even
-        look = {**look, "brand": {**(look.get("brand") or {}), "template_file": str(prof["template"])}}   # when the look is applied as colours
+        _src = prof.get("source_deck")
+        look = {**look, "brand": {**(look.get("brand") or {}), "template_file": str(_src if _src and Path(str(_src)).is_file() else prof["template"])}}   # when the look is applied as colours
     iset = icon_set_for(task, options, look.get("theme"))
     if iset:                                                    # one icon set for the whole deck
         th = look.get("theme")
@@ -1405,14 +1421,15 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
     answer += look_notice(look, pptx, bool(prof))
     try:
-        ensure_closing(pptx, (look or {}).get("template"))
+        ensure_closing(pptx, ((look or {}).get("brand") or {}).get("template_file") or (look or {}).get("template"))
         try:                                                   # the count in the reply is the file's count after every final step
             from pptx import Presentation as _P2
             _n2 = len(_P2(str(pptx)).slides)
             answer = re.sub(r"(Built [^:]+: )\d+ slides?", lambda m_: f"{m_.group(1)}{_n2} slide{'s' if _n2 != 1 else ''}", answer, count=1)
         except Exception as _e2:  # noqa: BLE001
             swallowed(_e2, "forge.engine.count")
-        answer += verified_sentence(verify_deck(pptx, (look or {}).get("template")), (look or {}).get("template"))
+        _tpl = ((look or {}).get("brand") or {}).get("template_file") or (look or {}).get("template")
+        answer += verified_sentence(verify_deck(pptx, _tpl), _tpl)
         from engines.forge import layoutcheck as _LC
         _lf = _LC.findings(pptx)
         if _lf:
