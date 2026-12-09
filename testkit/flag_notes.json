@@ -107,6 +107,7 @@
   "MH_GRADER_TODO_CALLS": "Tool calls a turn with a 3 or more step plan needs to count as a big task for the independent check (default 8).",
   "MH_GRADER_TOKENS": "Token limit of the independent check (default 150000).",
   "MH_GUARDS": "all, none, or a comma list of loop guards to use. Default: repeat_failure, test_guard and deliverables.",
+  "MH_HAND_GUARD": "1 refuses decks and workbooks the agent builds by script when an engine tool exists; 0 (default) lets them through.",
   "MH_HANG_CPU_FRAC": "Share of one CPU core that counts as busy for the hung-command note (default 0.9; lower it on a loaded machine).",
   "MH_HANG_NOTE": "0 turns off noticing a hung command: silent while burning a core (a loop) or silent and idle (waiting on input, a lock or the network).",
   "MH_HANG_QUIET_S": "Seconds without output before a command is checked for a hang (default 120).",
