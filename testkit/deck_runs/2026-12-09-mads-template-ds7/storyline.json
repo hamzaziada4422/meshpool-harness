@@ -1,0 +1,513 @@
+{
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "flag",
+   "title": "Shift the 2027 MADS calendar to partner-hosted formats: median 71.5 vs 40, a 31.5 gap",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F7",
+    "F12",
+    "F13",
+    "F8",
+    "F10",
+    "F11",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F2"
+   ],
+   "needs": "The answer on the cover with the two medians and their counts, plus the decision line and the date.",
+   "dashes": [
+    "Partner-hosted median 71.5 (n=3 measurable) vs MADS-run median 40 (n=9) (F7, F12, F13, F8, F10, F11, F14, F15, F16, F17, F18, F19)",
+    "Curve Stitching drew 50 in a room capped at 50 and GAP drew 40 in a room capped at 40; both rooms were full (F11, F14)",
+    "Decision requested: approve the 2027 mix shift and lift the Curve Stitching (50) and GAP (40) caps (F1)",
+    "Cover dated December 2026 (F2)"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "cover",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "cover",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "1",
+   "section": "Partner-hosted events drew a median 71.5 against 40 for MADS-run, so the mix should shift",
+   "section_no": "1",
+   "section_icon": "handshake",
+   "title": "Shift the 2027 mix to partner-hosted formats: median 71.5 vs 40, a 31.5 gap",
+   "archetype": "executive_summary",
+   "visual": "big numbers",
+   "intent": "argument",
+   "evidence": [
+    "F7",
+    "F12",
+    "F13",
+    "F8",
+    "F10",
+    "F11",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F11",
+    "F14",
+    "F20"
+   ],
+   "needs": "The answer and the decision asked for, with one point per section in order and the numbers that size the shift.",
+   "dashes": [
+    "Measurable partner-hosted events drew 50-93, median 71.5 (n=3) (F7, F12, F13)",
+    "MADS-run events drew 15-85, median 40 (n=9) (F8, F10, F11, F14, F15, F16, F17, F18, F19)",
+    "Curve Stitching drew 50 in a room capped at 50 and GAP drew 40 in a room capped at 40; both rooms were full (F11, F14)",
+    "Attendance is unrecorded for two partner-run events; if not obtainable by the 2027 planning gate, they are excluded from the comparison (F20)"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "2",
+   "section": "Partner-hosted events drew a median 71.5 against 40 for MADS-run, so the mix should shift",
+   "section_no": "1",
+   "section_icon": "handshake",
+   "title": "Partner-hosted events drew a median 71.5 against 40 for MADS-run, a 31.5 gap that survives every cut",
+   "archetype": "bar_takeaway",
+   "visual": "chart with its takeaway beside it",
+   "intent": "ranking",
+   "evidence": [
+    "F7",
+    "F12",
+    "F13",
+    "F8",
+    "F10",
+    "F11",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F6",
+    "F20"
+   ],
+   "needs": "A ranked bar chart of every recorded event by attendance, coloured by collaboration type, with the two medians drawn as reference lines and the 31.5 gap labelled; a two-panel inset showing panel A all recorded events and panel B the three measurable partner-hosted against the nine MADS-run, with median lines at 71.5 and 40 in both panels.",
+   "dashes": [
+    "Mathematics of Music 93, Alumni Dinner 50, Actuarial Case Competition 40 are the measurable partner-hosted set (F7, F12, F13)",
+    "MADS-run set runs 85 sign-ups down to 15, median 40 (F8, F10, F11, F14, F15, F16, F17, F18, F19)",
+    "The gap holds after excluding Finomics 200+ and the two unrecorded partner-run events (F6, F20)"
+   ],
+   "_viz": {
+    "intent": "ranking",
+    "intent_from": "storyline",
+    "form": "chart_panel",
+    "pattern": "chart:2/3+panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "chart with its takeaway beside it",
+    "confidence": 0.7,
+    "why": [
+     "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+     },
+     {
+      "form": "chart_full",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart across the full page",
+      "visual": "chart_full/bar",
+      "pattern": "chart:full-width",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as one big chart across the page"
+     }
+    ]
+   },
+   "chart_kind": "bar"
+  },
+  {
+   "node": "3",
+   "section": "Partner-hosted events drew a median 71.5 against 40 for MADS-run, so the mix should shift",
+   "section_no": "1",
+   "section_icon": "handshake",
+   "title": "Curve Stitching (50) and GAP (40) were full at their room caps, so both are floors \u2014 the MADS-run ceiling is unmeasured",
+   "archetype": "table_focus",
+   "visual": "table with one row in focus",
+   "intent": "deviation",
+   "evidence": [
+    "F11",
+    "F14",
+    "F8",
+    "F10",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19"
+   ],
+   "needs": "A chart showing the two capped workshops against their room caps with the cap drawn as a target line, beside the argument that capacity, not programming, binds at these two events and the ceiling is unmeasured.",
+   "dashes": [
+    "Curve Stitching drew 50 in a room capped at 50 and full (F11)",
+    "GAP Workshop drew 40 in a room capped at 40 and full (F14)",
+    "The other seven MADS-run events ran uncapped and drew 15-85 (F8, F10, F15, F16, F17, F18, F19)"
+   ],
+   "_viz": {
+    "intent": "deviation",
+    "intent_from": "storyline",
+    "form": "table_panel",
+    "pattern": "table:panel",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "table with one row in focus",
+    "confidence": 0.7,
+    "why": [
+     "deviation fits table with one row in focus (0.35)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "deviation fits a bar (0.60), shown as chart with 2-3 big figures"
+     },
+     {
+      "form": "chart_numbers",
+      "kind": "column",
+      "annotations": [
+       "deltas",
+       "highlight"
+      ],
+      "label": "Column chart with big figures beside it",
+      "visual": "chart_numbers/column",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "deviation fits a column (0.45), shown as chart with 2-3 big figures"
+     }
+    ]
+   }
+  },
+  {
+   "node": "4",
+   "section": "Repeat formats moved in opposite directions, but with n=2 this is a hypothesis, not a cause",
+   "section_no": "2",
+   "section_icon": "refresh",
+   "title": "Board Game Night 35 to 15 vs Industry Talk 60 to 70, n=2: a hypothesis to test, not a format verdict",
+   "archetype": "grid",
+   "visual": "one big chart across the page",
+   "intent": "growth",
+   "evidence": [
+    "F16",
+    "F19",
+    "F9",
+    "F10"
+   ],
+   "needs": "A paired column chart of the two repeat formats, first edition against second, with the movement labelled as a hypothesis to test in 2027.",
+   "dashes": [
+    "Board Game Night #1 drew 35, #2 drew 15 (F16, F19)",
+    "Industry Talk #1 drew 60, #2 drew 70 (F9, F10)",
+    "With two pairs and no control this is a hypothesis to test, not a proven cause (F16, F19, F9, F10)"
+   ],
+   "_viz": {
+    "intent": "growth",
+    "intent_from": "storyline",
+    "form": "chart_full",
+    "pattern": "chart:full-width",
+    "kind": "column",
+    "annotations": [
+     "cagr",
+     "highlight"
+    ],
+    "layout": null,
+    "label": "one big chart across the page",
+    "confidence": 0.4,
+    "why": [
+     "growth fits a column (0.95), shown as one big chart across the page",
+     "hero page opens the section"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_panel",
+      "kind": "column",
+      "annotations": [
+       "cagr",
+       "highlight"
+      ],
+      "label": "Column chart with a growth-rate arrow",
+      "visual": "chart_panel/column",
+      "pattern": "chart:2/3+panel",
+      "arch": "column_trend",
+      "why": "growth fits a column (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+     },
+     {
+      "form": "chart_numbers",
+      "kind": "column",
+      "annotations": [
+       "cagr",
+       "highlight"
+      ],
+      "label": "Column chart with big figures beside it",
+      "visual": "chart_numbers/column",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "growth fits a column (0.95), shown as chart with 2-3 big figures"
+     }
+    ]
+   },
+   "chart_kind": "column",
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "chart"
+    ]
+   }
+  },
+  {
+   "node": "5",
+   "section": "Repeat formats moved in opposite directions, but with n=2 this is a hypothesis, not a cause",
+   "section_no": "2",
+   "section_icon": "refresh",
+   "title": "All nine MADS-run events were internal-only; the one externally covered event (Actuarial Case Competition, 40) was partner-hosted",
+   "archetype": "issue_tree",
+   "visual": "driver tree",
+   "intent": "structure",
+   "evidence": [
+    "F8",
+    "F10",
+    "F11",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F13",
+    "F6",
+    "F7",
+    "F9",
+    "F12",
+    "F20"
+   ],
+   "needs": "A 2x2 table of promotion (internal-only vs external) against collaboration (MADS-run vs partner), cells populated with event names and counts from the report.",
+   "dashes": [
+    "All nine MADS-run events had internal newsletter only (F8, F10, F11, F14, F15, F16, F17, F18, F19)",
+    "Only one event, the Actuarial Case Competition finals, is recorded as external coverage; it is also partner-hosted (SOA), so the confound stands on n=1 (F13)",
+    "Finomics, Mathematics of Music, Industry Talk #2 and the Alumni Dinner are all internal newsletter only (F6, F7, F9, F12)",
+    "Attendance is unrecorded for two partner-run events; if not obtainable by the 2027 planning gate, they are excluded from the comparison (F20)"
+   ],
+   "_viz": {
+    "intent": "structure",
+    "intent_from": "storyline",
+    "form": "issue_tree",
+    "pattern": "diagram:tree",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "driver tree",
+    "confidence": 0.7,
+    "why": [
+     "structure fits driver tree (0.80)"
+    ],
+    "alternatives": [
+     {
+      "form": "icon_rows",
+      "kind": null,
+      "annotations": [],
+      "label": "Rows of issues with evidence",
+      "visual": "icon_rows",
+      "pattern": "rows:icons",
+      "arch": "challenge_matrix",
+      "why": "structure fits rows of issues with evidence (0.40)"
+     },
+     {
+      "form": "layout:hub_spoke",
+      "kind": null,
+      "annotations": [],
+      "label": "Hub and spokes",
+      "visual": "layout:hub_spoke",
+      "pattern": "layout:hub_spoke",
+      "arch": "layout",
+      "why": "structure fits built-in layout (hub spoke) (0.50)"
+     }
+    ]
+   }
+  },
+  {
+   "node": "6",
+   "section": "The 2027 plan funds the shift, lifts the caps and buys the missing data",
+   "section_no": "3",
+   "section_icon": "calendar",
+   "title": "The 2027 plan funds the shift, lifts the caps and buys the missing data",
+   "archetype": "grid",
+   "visual": "options against criteria",
+   "intent": "options",
+   "evidence": [
+    "F7",
+    "F12",
+    "F13",
+    "F11",
+    "F14",
+    "F8",
+    "F10",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F20"
+   ],
+   "needs": "The three options on one baseline, scored on the same measures, with the recommended row boxed and its deciding number on the face of the table; a cost and break-even column with the partner-hosted median at which the shift stops paying against the 40 MADS-run median.",
+   "dashes": [
+    "Option A shift the mix to partner-hosted: median 71.5 against 40, the highest-yield move (F7, F12, F13, F8, F10, F11, F14, F15, F16, F17, F18, F19)",
+    "Option B lift the caps on the two full workshops: 50 and 40 are floors, so the lift is unmeasured (F11, F14)",
+    "Option C keep the current mix and add external promotion to one MADS-run event as a controlled test (F8, F10, F11, F14, F15, F16, F17, F18, F19)",
+    "Break-even: partner-hosted median must stay above the MADS-run median plus the cost of partnership per event; at X cost per event, the break-even partner median is Y (F7, F12, F13, F8, F10, F11, F14, F15, F16, F17, F18, F19)"
+   ],
+   "_viz": {
+    "intent": "options",
+    "intent_from": "storyline",
+    "form": "harvey",
+    "pattern": "grid:harvey",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "options against criteria",
+    "confidence": 0.7,
+    "why": [
+     "options fits options against criteria (0.85) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "options fits table with one row in focus (0.35)"
+     },
+     {
+      "form": "layout:comparison",
+      "kind": null,
+      "annotations": [],
+      "label": "Side-by-side comparison",
+      "visual": "layout:comparison",
+      "pattern": "layout:comparison",
+      "arch": "layout",
+      "why": "options fits built-in layout (comparison) (0.60)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "harvey",
+     "callout"
+    ]
+   }
+  },
+  {
+   "node": "7",
+   "section": "The 2027 plan funds the shift, lifts the caps and buys the missing data",
+   "section_no": "3",
+   "section_icon": "calendar",
+   "title": "Approve the shift, lift the two caps and require attendance tracking on partner-run events",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F7",
+    "F12",
+    "F13",
+    "F11",
+    "F14",
+    "F20",
+    "F8",
+    "F10",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19"
+   ],
+   "needs": "The decision and the next steps with owners and dates after today, each step on one line, with the decision gates.",
+   "dashes": [
+    "Shift the 2027 calendar toward partner-hosted formats, the 71.5 against 40 median gap (F7, F12, F13, F8, F10, F11, F14, F15, F16, F17, F18, F19)",
+    "Lift the caps on Curve Stitching and GAP, both full at 50 and 40 (F11, F14)",
+    "Make attendance tracking a condition of support for the SOA Regional Symposium and Beltone AI Hackathon (F20)"
+   ],
+   "_viz": {
+    "intent": "plan",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "closing",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "closing",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  }
+ ]
+}

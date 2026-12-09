@@ -1,0 +1,34 @@
+{
+ "harness_version": "0.0.29",
+ "files": [
+  "Report1_reconstructed.docx",
+  "hrc_master.pptx"
+ ],
+ "ok": true,
+ "answer": "Built deck.pptx: 8 slides, for the Harbor Ridge Capital look (see the checks on the file below), checked after rendering. Checks that did not fully pass: none (4419 items; the details are in qa.json next to the deck). Checked in the file: the template's layouts are in the file, the cover is on its cover layout, the closing slide is on its closing layout. Layout problems still open in the file: slide 2: the text 'So what:' is unreadable on its fill (C8963E on F1F3F6): use white on dark fills and dark text on light fills; slide 3: the text 'So what:' is unreadable on its fill (C8963E on F1F3F6): use white on dark fills and dark text on light fills; slide 4: the text 'So what:' is unreadable on its fill (C8963E on F1F3F6): use white on dark fills and dark text on light fills; slide 5: the text 'So what:' is unreadable on its fill (C8963E on F1F3F6): use white on dark fills and dark text on light fills (and 6 more).",
+ "artifacts": [
+  "~/mh-deckbench-ab/mads8/out/work/deck.pptx"
+ ],
+ "mode": null,
+ "reason": null,
+ "keys": [
+  "answer",
+  "artifacts",
+  "evidence",
+  "ok",
+  "quality",
+  "reason",
+  "turns"
+ ],
+ "seconds": 557,
+ "spend_usd": 0.0618,
+ "calls": 37,
+ "cost_reported_usd": 0.0618,
+ "tokens": {
+  "in": 126774,
+  "cached": 11520,
+  "cache_write": 0,
+  "out": 25540,
+  "reasoning": 0
+ }
+}
