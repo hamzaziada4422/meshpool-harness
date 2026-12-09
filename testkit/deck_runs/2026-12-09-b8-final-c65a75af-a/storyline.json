@@ -1,0 +1,135 @@
+{
+ "governing_thought": "MADS-run events drew 15 to 93 people, and the two repeat series moved in opposite directions: talks went from 60 to 70 while Board Game Night fell from about 35 to 15. We should back talks as a staged test against a gate of 60, rework one social, and close the data gaps before judging impact.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "1.1",
+   "section": "MADS-run events drew 15 to 93 people; the math and music seminar was the largest",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "Back talks as a staged test: two data points show talks up from 60 to 70 and the social down from about 35 to 15",
+   "archetype": "executive_summary",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F258",
+    "F261",
+    "F263",
+    "F247",
+    "F249",
+    "F265",
+    "F268"
+   ],
+   "needs": "One point per section in order (1 own events 15 to 93; 2 repeat series split; 3 gaps and the ask). Metrics in one attendance unit only: talk edition 2 at 70, Board Game Night edition 2 at 15, largest MADS-hosted crowd at 93. A small separate strip: partner events hosted by others, over 200 people and over 3,500 students, outside the own-event figures. Decision line: support talks as a staged test with a proposed gate of 60. Say that figures are read from the MADS list and that about 35 is approximate.",
+   "dashes": [
+    "Industry talks 60 then 70, up 10 between editions (F261, F263)",
+    "Board Game Night about 35 then 15, down about 20, derived from an approximate first figure (F247, F249)",
+    "Math and music seminar: 93 people, the largest MADS-hosted crowd on the list (F258)",
+    "Partner events with over 200 people and over 3,500 students are reported separately (F265, F268)"
+   ]
+  },
+  {
+   "node": "1.2",
+   "section": "MADS-run events drew 15 to 93 people; the math and music seminar was the largest",
+   "section_no": "1",
+   "section_icon": "chart",
+   "title": "MADS-run events drew 15 to 93 people, and the math and music seminar was the biggest crowd",
+   "archetype": "bar_takeaway",
+   "visual": "bar chart",
+   "intent": "ranking",
+   "evidence": [
+    "F258",
+    "F257",
+    "F263",
+    "F261",
+    "F255",
+    "F256",
+    "F247",
+    "F249"
+   ],
+   "needs": "One ranked bar chart of every MADS-run event with a named or capacity-marked figure: seminar 93, talk 2 at 70, talk 1 at 60, full-capacity event 50, full-capacity event 40, Board Game Night 1 about 35 (lighter, labelled approx.), Board Game Night 2 at 15. Highlight the seminar. Descriptors say what each event is. Partner events are excluded from the axis and from the 15 to 93 range, stated in a footnote. Takeaway: two events were full at 50 and 40, so those figures show room size, not how many more would have come. No count of events run is stated.",
+   "dashes": [
+    "Seminar 93 people, slightly over capacity, hosted in Gerhart Theatre (F257, F258)",
+    "Two events were full: 50 and 40, names not in the list (F255, F256)",
+    "Smallest named crowd: Board Game Night edition 2 at 15 (F249)"
+   ]
+  },
+  {
+   "node": "2.1",
+   "section": "The two repeat series moved in opposite directions between editions",
+   "section_no": "2",
+   "section_icon": "trend",
+   "title": "Talks grew by 10 between editions while Board Game Night lost about 20, so repeat formats are splitting",
+   "archetype": "column_trend",
+   "visual": "column chart",
+   "intent": "growth",
+   "evidence": [
+    "F260",
+    "F261",
+    "F262",
+    "F263",
+    "F246",
+    "F247",
+    "F248",
+    "F249"
+   ],
+   "needs": "Clustered columns, edition 1 then edition 2, for Industry Talk (60, 70) and Board Game Night (about 35 shown lighter and labelled approx., 15), with gap arrows 'up 10' and 'down about 20' marked as derived. Pattern grouping: repeat series, one-off own events, partner events. Takeaway: two editions per series is a first signal, not a trend; the cause of the change is not in the list. Keep series order talks then social on every chart.",
+   "dashes": [
+    "Industry Talk edition 1 at 60, edition 2 at 70, up 10 (F261, F263)",
+    "Board Game Night edition 1 about 35, edition 2 at 15, down about 20 (F247, F249)",
+    "Two editions per series: a first signal, not a trend (F261, F263, F247, F249)"
+   ]
+  },
+  {
+   "node": "3.1",
+   "section": "Gaps in the data are fixable, so back talks as a staged test and measure outcomes",
+   "section_no": "3",
+   "section_icon": "search",
+   "title": "Attendance cannot yet say why the social fell or how many more would have come to full events",
+   "archetype": "grid",
+   "visual": "icon rows",
+   "intent": "problem_list",
+   "evidence": [
+    "F249",
+    "F255",
+    "F256",
+    "F254",
+    "F265",
+    "F268"
+   ],
+   "needs": "Grid with label_rows, three rows: what we know, what we do not know, how we find out. (1) The social fell to 15: cause unknown, so ask attendees why. (2) Events full at 50 and 40: demand unmeasured, so track registrations and a waitlist. (3) Research competition: 85 signed up, submissions not yet available, so collect submissions; sign-ups are not attendance. Side callout on partner events: over 200 people and over 3,500 students attended events MADS ushered or supported, which shows visibility, while MADS's own largest crowd was 93. Say that figures should be confirmed against the MADS log before the presentation. Cohesion is not measured.",
+   "dashes": [
+    "Board Game Night fell to 15 and the cause is not recorded (F249)",
+    "Two events were full at 50 and 40, with no record of turned-away demand (F255, F256)",
+    "Research competition: 85 signed up, submissions not yet available (F254)",
+    "Partner events: over 200 people and over 3,500 students, hosted by others, show reach, not MADS's own draw of up to 93 (F265, F268, F258)"
+   ]
+  },
+  {
+   "node": "3.2",
+   "section": "Gaps in the data are fixable, so back talks as a staged test and measure outcomes",
+   "section_no": "3",
+   "section_icon": "rocket",
+   "title": "Next year, back talks against a gate of 60, rework one social, and track registrations at full events",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F261",
+    "F263",
+    "F249",
+    "F255",
+    "F256",
+    "F254",
+    "F306"
+   ],
+   "needs": "Four steps, each with action, detail and measure. (1) Support talk editions, with a proposed gate of 60, the edition-1 turnout, labelled as a proposed policy level because it is the lowest talk figure so far; milestone: edition 2 reached 70. (2) Rework one social and compare it with the 15; set the pass level before the event; one option is to pair it with another on-campus activity, noting that a 71% agree figure comes from a study of review quizzes at another university, so it is a hint, not MADS evidence. (3) Add registration and a waitlist at events that fill at 50 and 40, to measure turned-away demand. (4) Collect competition submissions against 85 sign-ups and record repeat attendance as the outcome measure. Costs are not recorded in the list; owners and dates are to be agreed with the department. Do not invent owners or dates.",
+   "dashes": [
+    "Gate of 60 is the edition-1 talk level, proposed as the minimum to hold (F261, F263)",
+    "Social reworked once and compared with the 15 from edition 2 (F249)",
+    "Registration and waitlist where events filled at 50 and 40 (F255, F256)",
+    "Competition submissions collected against 85 sign-ups (F254)"
+   ]
+  }
+ ]
+}
