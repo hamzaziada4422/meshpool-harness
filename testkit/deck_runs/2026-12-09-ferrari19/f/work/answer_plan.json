@@ -1,0 +1,41 @@
+{
+ "governing_thought": "Walk away from a full acquisition of Pirelli and partner instead: Pirelli's EV is several times Ferrari's net cash and its tyre margins would dilute Ferrari's premium multiple, while the same performance benefit can be secured through an expanded supply and development agreement.",
+ "conclusions": [
+  {
+   "claim": "Pirelli is too large and too low-margin for Ferrari to own without destroying its premium multiple",
+   "numbers": [
+    "Pirelli 2025 revenue and adjusted EBIT margin per Pirelli annual report, in EUR billions and percent?",
+    "Ferrari 2025 net revenues and EBITDA margin per Ferrari annual report, in EUR billions and percent?",
+    "Pirelli market capitalisation and net financial debt at latest filing, in EUR billions?",
+    "Ferrari forward EV/EBITDA versus Pirelli forward EV/EBITDA, as of December 2026?"
+   ]
+  },
+  {
+   "claim": "A full acquisition at a realistic control premium cannot be paid for by synergies and would dilute EPS and stretch the balance sheet",
+   "numbers": [
+    "Pirelli standalone equity value from DCF and peer multiples, in EUR billions, with inputs WACC and terminal growth?",
+    "Control premium paid in comparable European tyre and auto-parts deals, median percent?",
+    "Ferrari net industrial cash and Ferrari 2025 net profit per annual report, in EUR billions?",
+    "Annual cost synergies achievable on Pirelli's cost base, in EUR millions, versus annual financing cost of the deal?"
+   ]
+  },
+  {
+   "claim": "Control is not available on acceptable terms: Sinochem's stake is contested, Italian golden power applies and Pirelli's other customers would leave or object",
+   "numbers": [
+    "Sinochem, Camfin and free float percentage shareholdings in Pirelli per latest Consob filing?",
+    "Pirelli's Ferrari sales as a percent of Pirelli 2025 revenue versus sales to other premium carmakers?",
+    "Number of Formula 1 teams supplied by Pirelli and years remaining on FIA sole-supplier contract?",
+    "Months required for Italian golden power, EU merger and mandatory tender offer clearance in comparable deals?"
+   ]
+  },
+  {
+   "claim": "An expanded supply and development agreement captures most of the strategic value at a small fraction of the cost",
+   "numbers": [
+    "Pirelli annual R&D spend on Ferrari-specific and high-performance tyres, in EUR millions?",
+    "Tyre cost per Ferrari car as a share of Ferrari's cost of sales, percent?",
+    "Cost of a 5 to 10 percent minority stake in Pirelli at current market price, EUR millions?",
+    "Walk-away price per Pirelli share, computed from standalone value, synergies capitalised at WACC and Ferrari's EPS breakeven?"
+   ]
+  }
+ ]
+}
