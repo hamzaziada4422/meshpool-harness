@@ -536,6 +536,44 @@ def office(h: Health):
                                                        want_ok=False), "job"))
 
 
+def office_kits(h: Health):
+    """The office kits' tools (engines/office_kits/tools.py), served by the office server: each is called once on a small
+    file made here (a deck and a workbook from office(), the kits' own example inputs) and must answer without a crash."""
+    S, P, m = "meshpool-office", h.proj, h.mcall
+    ex = h.app / "engines" / "office_kits" / "excel" / "examples"
+
+    def kit(name, args, *words):
+        def run():
+            out = m(S, name, args, want_ok=False)
+            expect_no_crash(out)
+            if not out.strip():
+                raise Fail(f"{name} answered nothing")
+            return expect(out, *words) if words else first_line(out)[:100]
+        h.mcp(S, name, run)
+
+    for f in ("dcf_inputs.json", "lbo_inputs.json", "Example_DCF.xlsx", "Example_LBO.xlsx"):
+        if (ex / f).is_file():
+            shutil.copy(ex / f, P / f)
+    kit("deck_profile", {"path": "health.pptx", "output": "kit_profile.json"})
+    kit("deck_idmap", {"path": "health.pptx", "slide": 1, "output": "kit_idmap.png"})
+    kit("deck_fill", {"path": "health.pptx", "spec": "{}", "output": "kit_filled.pptx"})
+    kit("deck_check", {"path": "health.pptx"})
+    kit("deck_search", {"text": "chart", "limit": 3})
+    kit("deck_place", {"path": "health.pptx", "component": "none", "slide": 1, "x": 1, "y": 1, "w": 2, "h": 1,
+                       "output": "kit_placed.pptx"})
+    kit("house_template", {"slides": 3, "output": "kit_house.pptx"})
+    kit("excel_map", {"path": "Example_DCF.xlsx"})
+    kit("excel_trace", {"path": "Example_DCF.xlsx", "cell": "A1"})
+    kit("excel_whatif", {"path": "Example_DCF.xlsx", "sets": ["Inputs!C8=0.12"], "output": "kit_whatif.xlsx"})
+    kit("excel_diff", {"path": "Example_DCF.xlsx", "other": "Example_LBO.xlsx"})
+    kit("excel_style", {"path": "Example_DCF.xlsx", "output": "kit_style.json"})
+    kit("excel_restyle", {"path": "Example_LBO.xlsx", "style": "kit_style.json", "output": "kit_restyled.xlsx"})
+    kit("excel_audit", {"path": "Example_DCF.xlsx"})
+    kit("excel_build", {"kind": "dcf", "inputs": "dcf_inputs.json", "output": "kit_dcf.xlsx"})
+    kit("research_pack", {"company": "Health Test Co", "ticker": "HTC"})
+    kit("excel_verify", {"kind": "dcf", "inputs": "dcf_inputs.json", "path": "Example_DCF.xlsx"})
+
+
 def expect_no_crash(out: str) -> str:
     if re.search(r"Traceback|ModuleNotFoundError|ImportError|MCP error|is not connected", out):
         raise Fail(out[:500])
@@ -833,7 +871,7 @@ def main() -> int:
             line("version", "FAIL", f"the app says {MH.__version__}, expected {a.version}")
         h.start_servers()
         h.make_agent()
-        for part in (core_tools, office, web_server, assistant, tools_server, resources, slide_library, browser, computer,
+        for part in (core_tools, office, office_kits, web_server, assistant, tools_server, resources, slide_library, browser, computer,
                      skill_programs, sandbox):
             try:
                 part(h)
