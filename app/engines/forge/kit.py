@@ -397,6 +397,8 @@ def _library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
         except Exception:
             pass
         for row in rows:
+            if row["id"] in LP.DENY:
+                continue
             try:
                 got = LP.fit(row["id"], units, box)
             except Exception:
