@@ -396,10 +396,10 @@ def carry_answer(slides: list, thought) -> None:
         return
     for s in slides:
         if s.get("archetype") == "cover" and (str(s.get("title") or "").rstrip().endswith("?") or not s.get("subtitle")):
-            s["subtitle"] = gt if len(gt) <= 170 else __import__("engines.forge.fit", fromlist=["shorten"]).shorten(gt, 26)
+            s["subtitle"] = gt if len(gt) <= 170 else __import__("engines.forge.template_ends", fromlist=["_whole"])._whole(gt, 26)
         elif s.get("archetype") == "agenda" and str(s.get("title") or "Agenda") == "Agenda":
-            from engines.forge.fit import shorten as _sh
-            s["title"] = _sh(gt, 24)                 # a whole short phrase, never cut mid-clause
+            from engines.forge.template_ends import _whole as _wh
+            s["title"] = _wh(gt, 24)                 # a whole phrase: no bracket left open, no cut mid-clause
 
 
 KEEP_IN_COUNT = ("cover", "executive_summary", "closing", "next_steps", "end")

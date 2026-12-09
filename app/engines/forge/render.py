@@ -5465,12 +5465,23 @@ def a_agenda(ctx, s, sl, n):
     cur = str(s.get("current") or "")
     if not secs:
         return
-    from .fit import shorten as _shorten                       # a section name is a complete short phrase, never a cut sentence
-    secs = [dict(x, title=_shorten(re.sub(r"\*\*", "", x["title"]), 7, 3), full=x["title"]) for x in secs]
+    from .fit import shorten as _shorten                       # a section name is a whole phrase: cut only at a clause, never mid-way
+    def _nm(t: str) -> str:
+        t = re.sub(r"\*\*", "", t).strip()
+        if len(t.split()) <= 9:
+            return t
+        got = _shorten(t, 9, 3)                                # at a clause break when one is in reach
+        return got if t.startswith(got) and re.match(r"[,;:.!?]|\s", t[len(got):len(got) + 1] or ".") and len(got.split()) < len(t.split()) and \
+            re.search(r"[,;:]\s|\s(?:while|because|but|so|whereas)\s", t[len(got) - 1:len(got) + 12]) else t
+    secs = [dict(x, title=_nm(x["title"]), full=x["title"]) for x in secs]
+    if any(len(x["title"].split()) > 6 for x in secs):          # long names carry the page: the claim line beside them goes
+        secs = [dict(x, detail=None) for x in secs]
     top, bottom = TITLE_RULE_Y + 0.25, BODY_B - 0.1
     rh = min(1.15, (bottom - top) / len(secs))
     big = rh >= 0.95
     name_sz, det_sz = (22, 14) if big else (18, 12)
+    _lw = max(len(x["title"].split()) for x in secs)
+    name_sz = min(name_sz, 20 if _lw > 6 else 22, 18 if _lw > 9 else 22, 16 if _lw > 12 else 22)
     d = min(0.62, rh - 0.3)                                    # number disc
     icons = len(secs) <= 4                                     # at most four icons on a page (P9); the discs number it
     ix = LEFT + d + 0.3

@@ -93,15 +93,20 @@ def apply(pptx, template, title: str, subtitle: str = "") -> dict:
 
 
 def _whole(t: str, n: int = 8) -> str:
-    """At most n words, ending at a clause or sentence boundary, never on a joining word (fit.shorten)."""
+    """A phrase of at most about n words that ends at a clause or sentence boundary, never on a joining word and never inside a
+    bracket. With no boundary in reach it keeps up to twice n whole words (a long title shrinks to fit) instead of a cut."""
     from .fit import shorten
     full = re.sub(r"\s+", " ", str(t or "")).strip()
+    full = re.sub(r"\s*\([^)]*\)", "", full)                    # a bracketed aside is not part of a title
+    full = re.sub(r"\s*\([^)]*$", "", full).strip()               # an unclosed bracket and what follows it
+    if len(full.split()) <= n:
+        return full.rstrip(" ,;:-")
     got = shorten(full, n, 3)
-    if len(full.split()) > n and full.startswith(got) and not re.match(r"[,;:.!?]", full[len(got):len(got) + 1]):
-        ws = got.split()                                       # a hard cut inside a clause: back up to the last preposition
-        for k in range(len(ws) - 1, 2, -1):
-            if ws[k].lower() in ("to", "for", "on", "in", "across", "from", "into", "at", "by", "with", "of"):
-                return " ".join(ws[:k])
+    if full.startswith(got) and not re.match(r"[,;:.!?]", full[len(got):len(got) + 1]):
+        wide = shorten(full, 2 * n, 3)                         # no boundary inside n words: look further, up to 2n
+        if wide and len(wide.split()) > len(got.split()) and re.match(r"[,;:.!?]", full[len(wide):len(wide) + 1] or "."):
+            return wide
+        got = shorten(full, 2 * n, 3)
     return got
 
 

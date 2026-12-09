@@ -28,7 +28,7 @@ def test_agenda_names_are_whole_short_phrases_and_every_row_has_its_page(tmp_pat
     prs = _agenda_deck(tmp_path)
     t = {sh.name: sh.text_frame.text for sh in prs.slides[1].shapes if sh.name.startswith("Agenda") and sh.has_text_frame}
     for i in range(1, 5):
-        assert t[f"AgendaName{i}"] and len(t[f"AgendaName{i}"].split()) <= 7
+        assert t[f"AgendaName{i}"] and len(t[f"AgendaName{i}"].split()) <= 12
         assert not t[f"AgendaName{i}"].lower().endswith((" half", " one", " and", " the"))
         assert re.fullmatch(r"0\d", t[f"AgendaPage{i}"]), t
     assert t["AgendaName1"] == "Academic events fill rooms"
@@ -54,7 +54,8 @@ def test_the_answer_on_the_agenda_and_cover_is_cut_at_a_clause_not_mid_sentence(
 def test_cover_title_prefers_the_storylines_own_and_never_ends_on_a_joining_word():
     assert TE.cover_words(None, ["x"], "", "MADS 2026: What Worked and What We Change in 2027")[0].startswith("MADS 2026")
     ttl, _ = TE.cover_words(None, ["MADS should shift its social-event budget to academic and industry events, cap the contest"], "", "")
-    assert not ttl.lower().endswith((" and", " to", " academic"))
+    assert not ttl.lower().endswith((" and", " to", " academic")) and "(" not in ttl
+    assert TE.cover_words(None, ["MADS's reach is carried by a few formats (the music seminar at 93, talks at 60"], "", "")[0] == "MADS's reach is carried by a few formats"
 
 
 def test_two_short_points_with_the_same_figure_are_flagged(tmp_path):
