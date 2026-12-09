@@ -207,29 +207,55 @@ def _page(url, text):
     return {"url": url, "title": url.split("/")[-1], "text": text, "date": "2026-03-01", "status": 200}
 
 
-def test_deep_research_runs_another_round_for_an_open_sub_question(monkeypatch):
+def test_the_next_round_is_built_from_what_the_last_round_returned(monkeypatch):
     searched = []
     pages = {
         "https://edita.com/ar2025.pdf": "Edita Food Industries revenue reached EGP 21.4 billion in 2025, up 24 percent year on year, "
                                         "with gross margin of 31 percent as wheat costs eased across the year.",
-        "https://egx.com.eg/edita-disclosure": "Edita Food Industries board proposed a dividend of EGP 0.5 per share for the year 2025, "
-                                               "to be paid to all shareholders registered after the general assembly.",
+        "https://egx.com.eg/edita-disclosure": "Edita Food Industries General Assembly approved a dividend of EGP 0.5 per share for the year 2025 "
+                                               "on 14 March 2026, to be paid to all shareholders registered that week.",
+        "https://news.example.com/a": "Board decisions at Edita Food Industries were announced after the General Assembly, with no per-share figure given yet.",
         "https://example.com/blog": "A post about baking cakes at home with no company figures in it at all, just recipes and tips.",
     }
 
     def search(q, n=8, recency="", region="", site=""):
-        searched.append(q)
-        if "dividend" in q and "filetype:pdf" not in q and "site:" not in q:
-            return [{"title": "blog", "url": "https://example.com/blog", "snippet": ""}]       # round 1 finds nothing useful
+        searched.append((q, n))
+        if "General Assembly" in q:                     # only a query that names what round 0 turned up finds the disclosure
+            return [{"title": "Disclosure", "url": "https://egx.com.eg/edita-disclosure", "snippet": "General Assembly dividend"}]
         if "dividend" in q:
-            return [{"title": "d", "url": "https://egx.com.eg/edita-disclosure", "snippet": ""}]
+            return [{"title": "Edita board decisions General Assembly", "url": "https://news.example.com/a", "snippet": "General Assembly of Edita"},
+                    {"title": "Edita General Assembly date set", "url": "https://example.com/blog", "snippet": "the General Assembly meets"}]
         return [{"title": "ar", "url": "https://edita.com/ar2025.pdf", "snippet": ""}]
     monkeypatch.setattr(W, "search", search)
     monkeypatch.setattr(W, "fetch", lambda u, refresh=False: _page(u, pages[u]))
-    out = W.deep_research("Edita Food Industries 2025", ["Edita revenue 2025 EGP billion", "Edita dividend per share 2025"], budget_s=30)
+    steps = []
+    out = W.deep_research("Edita Food Industries 2025", ["Edita revenue 2025 EGP billion", "Edita dividend per share 2025"], budget_s=30,
+                          on_step=steps.append)
     assert "EGP 21.4 billion" in out and "EGP 0.5 per share" in out
-    assert "2 of 2 sub-questions have an answering source" in out
-    assert any("filetype:pdf" in q for q in searched)          # the second round asked for the report itself
+    assert "have at least one answering source" in out and "Search trail" in out
+    assert any("General Assembly" in q for q, _ in searched)    # round 1 followed the results
+    assert all(n == 20 for _, n in searched)                    # wide: twenty results a search
+    assert any(x.startswith("Searched the web: ") for x in steps) and any(x.startswith("Reading ") for x in steps)
+    assert "[follows the earlier results]" in out
+    got = []
+    W.deep_research("Edita Food Industries 2025", ["Edita revenue 2025 EGP billion"], budget_s=30, on_step=lambda t, src=None: got.append((t, src)))
+    first = next(x for x in got if x[0].startswith("Searched the web: "))
+    assert first[1] == [{"url": "https://edita.com/ar2025.pdf", "title": "ar"}]      # each search tells which pages it found
+
+
+def test_a_sub_question_is_closed_only_by_two_independent_publishers_and_copies_count_once(monkeypatch):
+    text = "Saudi Aramco said on 3 December 2026 that a tower in Riyadh was hit and 11 people were injured in the attack."
+    monkeypatch.setattr(W, "search", lambda q, n=8, recency="", region="", site="": [
+        {"title": "a", "url": "https://www.bbc.co.uk/news/1", "snippet": ""}, {"title": "b", "url": "https://news.bbc.co.uk/news/2", "snippet": ""},
+        {"title": "c", "url": "https://wire-copy.example.org/x", "snippet": ""}, {"title": "d", "url": "https://other.example.net/y", "snippet": ""}])
+    body = {"https://www.bbc.co.uk/news/1": text, "https://news.bbc.co.uk/news/2": text + " Officials gave more detail.",
+            "https://wire-copy.example.org/x": text, "https://other.example.net/y":
+            "In Riyadh a tower was struck on 3 December 2026; civil defence reported 11 injured after the attack on the financial district."}
+    monkeypatch.setattr(W, "fetch", lambda u, refresh=False: _page(u, body[u]))
+    out = W.deep_research("Saudi Aramco tower attack Riyadh injured", budget_s=30)
+    assert "Corroborated by 2 independent publishers (" in out and "other.example.net" in out
+    assert "more were copies of the same text" in out
+    assert "3 December 2026" in out and "Facts, with dates and sources:" in out
 
 
 def test_deep_research_names_what_is_unavailable_and_what_blocked_it(monkeypatch):
@@ -321,7 +347,7 @@ def test_deep_research_reads_the_right_pages_of_a_long_report(monkeypatch, tmp_p
     monkeypatch.setattr(W, "fetch", lambda u, refresh=False: {"url": u, "title": "ar", "date": "", "pdf_path": str(fp),
                                                                 "text": "Chairman message page 1: we thank our people, customers and partners for the year."})
     out = W.deep_research("Edita revenue gross profit net profit income statement", budget_s=60)
-    assert "21,400 million" in out and "1 of 1 sub-questions have an answering source" in out
+    assert "21,400 million" in out and "have at least one answering source" in out
 
 
 # ---- macro series for any country: the catalogues are searched ------------------------------------------------------
@@ -401,14 +427,14 @@ def _ledger_run(monkeypatch):
 def test_every_source_carries_its_link_time_hash_and_page(monkeypatch, tmp_path):
     out = _ledger_run(monkeypatch)
     assert "https://edita.com/ar2025.pdf" in out and "retrieved 20" in out and "content sha " in out and "page 118" in out
-    lid = out.split('ledger="')[1].split('"')[0]
+    lid = out.split("this ledger (")[1].split(")")[0]
     from meshpool_harness import config
     assert (config.home() / "cache" / "evidence" / f"{lid}.json").exists()
 
 
 def test_the_number_check_accepts_supported_figures_in_any_unit_and_flags_the_rest(monkeypatch):
     out = _ledger_run(monkeypatch)
-    lid = out.split('ledger="')[1].split('"')[0]
+    lid = out.split("this ledger (")[1].split(")")[0]
     good = W.verify_numbers("Revenue was EGP 21.4 billion in 2025, up 24%, with a 31% gross margin.", lid)
     assert good.startswith("All 3 figures")
     bad = W.verify_numbers("Revenue was EGP 21.4 billion and net profit was EGP 9.9 billion.", lid)
