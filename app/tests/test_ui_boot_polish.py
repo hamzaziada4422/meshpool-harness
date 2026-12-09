@@ -68,8 +68,14 @@ def test_onboarding_logo_stays_put_when_the_fields_scroll(page):
     page.evaluate("showOnboarding()")
     page.wait_for_selector("#onb .onb-card img.logo")
     assert page.evaluate("document.querySelector('#onb .onb-card > img.logo') !== null")     # outside the scrolling body
-    page.wait_for_function("() => document.querySelector('#onb .onb-card').getAnimations().every(a => a.playState === 'finished')")      # the card's entrance has finished: a settled position
-    before = page.evaluate("document.querySelector('#onb img.logo').getBoundingClientRect().top")
+    top = "document.querySelector('#onb img.logo').getBoundingClientRect().top"
+    seen = []
+    for _ in range(100):                       # the card's entrance is over when the logo stops moving
+        seen.append(page.evaluate(top))
+        if len(seen) >= 5 and len(set(seen[-5:])) == 1:
+            break
+        page.wait_for_timeout(50)
+    before = seen[-1]
     page.evaluate("document.querySelector('#onb .onb-body').scrollTop = 80")
     assert page.evaluate("document.querySelector('#onb img.logo').getBoundingClientRect().top") == before
 
@@ -80,3 +86,17 @@ def test_mode_switch_is_one_labelled_control(page):
     page.click("#modeCode")
     assert page.get_attribute("#modeCode", "aria-selected") == "true"
     page.click("#modeChat")
+
+
+def test_a_reopened_chat_streams_one_thinking_block_not_one_per_piece(page):
+    """Video 9 Dec: a chat built in its detached column (cur.stage) drew a new "Thinking" row for every streamed word."""
+    page.wait_for_selector("#input")
+    page.wait_for_function("S.booted === true")
+    page.evaluate("S.mode = 'chat'; syncMode(); newThread();")
+    page.fill("#input", "hi")
+    page.keyboard.press("Enter")
+    page.wait_for_selector(".msg-user")
+    got = page.evaluate("""() => { const cur = S.cur; cur.stage = document.createElement('div'); cur.thought = null;
+      cur.q = Array.from({length: 200}, (_, i) => ({i: 9300 + i, type: "thought", delta: true, text: "w" + i + " "}));
+      drainQ(cur, true); return {blocks: cur.stage.querySelectorAll('.think').length, words: cur.stage.querySelector('.think div')?.textContent.trim().split(' ').length}; }""")
+    assert got == {"blocks": 1, "words": 200}, got
