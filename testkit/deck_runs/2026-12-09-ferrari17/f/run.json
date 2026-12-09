@@ -1,0 +1,98 @@
+{
+ "key": "f",
+ "prompt": "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages. Page one answers: acquire, partner or walk away, and why. Cover: the strategic case for owning Pirelli rather than buying from it (full acquisition against a minority stake, a joint venture and an expanded supply and development agreement); the effect on Ferrari's valuation, margins, multiple and shareholders, and whether any synergy pays for it; the customer question (Pirelli supplies Ferrari's competitors and the whole Formula 1 grid); the path to control (who sells: Sinochem, Camfin, the market; terms; Italian golden power and antitrust approvals; timing); price and financing (a standalone valuation that reconciles, a realistic control premium, the walk-away price, how Ferrari pays, effect on EPS and the balance sheet); real comparables and precedent transactions. Every number tied to a filing or a dated source.",
+ "code": "~/mh-deckbench-ab/ferrari17/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 15 slides, checked after rendering. Checks that did not fully pass: none (8715 items; the details are in qa.json next to the deck). Every figure on the slides is from the request or the web sources cited on the slides.",
+ "artifacts": [
+  "~/mh-deckbench-ab/ferrari17/out/2026-12-09-ferrari17/f/work/deck.pptx"
+ ],
+ "seconds": 1177,
+ "spend_usd": 3.6573,
+ "calls": 61,
+ "tokens": {
+  "in": 653655,
+  "cached": 18576,
+  "cache_write": 634835,
+  "out": 84688,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 3.6573,
+ "unpriced_calls": 0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "calls": 61,
+   "cost": 3.6573,
+   "in": 653655,
+   "out": 84688
+  }
+ },
+ "totals_raw": {
+  "in": 653655,
+  "cached": 18576,
+  "cache_write": 634835,
+  "out": 84688,
+  "reasoning": 0,
+  "calls": 61,
+  "cost": 3.65725605,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -1.2209429500000002,
+  "list_calls": 61,
+  "est_calls": 0,
+  "est_cost": 0.0,
+  "unpublished_cache_calls": 0,
+  "peak_calls": 0,
+  "budget_cost": 3.65725605
+ },
+ "deck_path": "~/mh-deckbench-ab/ferrari17/out/2026-12-09-ferrari17/f/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "research": {
+  "companies": [
+   [
+    "Ferrari N.V.",
+    "RACE",
+    false
+   ],
+   [
+    "Pirelli & C. S.p.A.",
+    "PIRC.MI",
+    false
+   ],
+   [
+    "Sinochem Holdings Corporation Ltd.",
+    "",
+    false
+   ]
+  ],
+  "questions": 15,
+  "found": 10,
+  "facts": 115,
+  "failures": [
+   "{'what': 'https://www.sec.gov/ix?doc=/Archives/edgar/data/0001764046/000176404624000016/clvt-20231231.htm', 'why': 'too little text'}",
+   "{'what': 'http://www.planalto.gov.br/ccivil/leis/L8723.htm', 'why': 'HTTP 404 from http://www.planalto.gov.br/ccivil/leis/L8723.htm'}",
+   "{'what': 'http://lumiere.obs.coe.int/web/film_info/?id=13603', 'why': 'HTTP 404 from http://lumiere.obs.coe.int/web/film_info/?id=13603'}",
+   "{'what': 'https://www.bankingsupervision.europa.eu/ecb/pub/pdf/ssm-listofsupervisedentities1409en.pdf', 'why': 'could not reach www.bankingsupervision.europa.eu: [SSL: CERTIFICATE_VERIFY_FAILED] certi",
+   "{'what': 'https://www.sec.gov/ix?doc=/Archives/edgar/data/0001764046/000176404624000016/clvt-20231231.htm', 'why': 'too little text'}",
+   "{'what': 'https://www.bankingsupervision.europa.eu/ecb/pub/pdf/ssm-listofsupervisedentities1409en.pdf', 'why': 'could not reach www.bankingsupervision.europa.eu: [SSL: CERTIFICATE_VERIFY_FAILED] certi"
+  ]
+ }
+}
