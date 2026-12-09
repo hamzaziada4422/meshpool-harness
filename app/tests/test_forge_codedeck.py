@@ -49,6 +49,12 @@ def test_the_kit_lints_what_an_md_objects_to():
     assert any("only" in t for t in got) and all(n != 1 for n, _ in K.lint(prs))  # cover (slide 1) is exempt
 
 
+@pytest.fixture(autouse=True)
+def _serial_pages(monkeypatch):
+    monkeypatch.setenv("MH_DECK_PARALLEL", "0")        # the scripted stubs answer one whole script per call
+
+
+
 def test_a_script_runs_and_a_failed_one_is_sent_back(live, tmp_path, monkeypatch):
     monkeypatch.setenv("MH_DECK_MODE", "code")
     stub = CodeStub(lambda who, target, text, n: FP._signoff(who, target, text, n),
@@ -885,3 +891,23 @@ def test_parallel_and_exa_mcp_rows_are_parsed(monkeypatch):
     e = web._exa("global ev sales", 5)
     assert p[0]["url"].endswith("/a") and p[0]["date"] == "2025-03-01" and "event-stream" in seen["https://search.parallel.ai/mcp"]
     assert [r["url"] for r in e] == ["https://www.iea.org/reports/ev", "https://x.org/b"] and e[0]["date"] == "2025-05-14"
+
+
+def test_pages_are_written_in_parallel_and_assembled(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_DECK_PARALLEL", "1")
+    import threading
+    seen, lock = [], threading.Lock()
+
+    def chat(system, user, mt):
+        import re as _re
+        nn = int(_re.search(r"number (\d+) of", system).group(1))
+        with lock:
+            seen.append(nn)
+        body = ("sl = K.cover(prs, 'T', 's')" if nn == 1 else
+                f"sl = K.frame(prs, 'Page {nn} proves its point with the evidence shown here', 'Source: USGS 2025', {nn}, 3)\n    K.sowhat(sl, 'so what')")
+        return f"```python\ndef slide_{nn:02d}(prs, F):\n    {body}\n```"
+    outline = [{"archetype": "cover", "title": "T"}, {"title": "Two"}, {"title": "Three"}]
+    res = CD.write(chat, "m", brief="b", analysis="", outline=outline, facts=[{"id": "F1", "text": "x 1"}], out_dir=tmp_path, rounds=0)
+    assert res and sorted(seen) == [1, 2, 3]
+    from pptx import Presentation
+    assert len(Presentation(str(tmp_path / "deck.pptx")).slides) == 3
