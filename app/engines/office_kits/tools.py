@@ -167,7 +167,11 @@ def deck_idmap(path: str, slide: int, output: str | None = None) -> tuple[str, b
         return e, True
     out = _ensure_parent(output or str(Path(path).with_name(f"{Path(path).stem}_s{slide}_ids.png")))
     text, rc = _run(DECKKIT, ["idmap", path, "--slide", slide, "-o", out], timeout=180)
-    return _result(f"{text}\nShape-id picture written to {out}" if rc == 0 else text, rc)
+    if rc == 0:
+        text += (f"\nShape-id picture written to {out}. The same information as text (id: kind, size in inches, "
+                 f"current text), so you do not need to open the picture:\n{_outline(path, per_slide=40, only=int(slide))}\n"
+                 "Open the picture at most once, and only if you can view images; opening it again returns the same picture.")
+    return _result(text, rc)
 
 
 SPEC_HELP = ('{"slides": [{"slide": 2, "text": {"<shape id>": "new text"}, "table": {"<id>": [["a","b"]]}, '
@@ -293,13 +297,15 @@ def deck_structure(path: str, order: str, output: str | None = None) -> tuple[st
     return _result(t, rc)
 
 
-def _outline(deck: str, per_slide: int = 14) -> str:
+def _outline(deck: str, per_slide: int = 14, only: int | None = None) -> str:
     """The fillable shapes of every slide as text, so the caller need not render a picture of each slide."""
     try:
         from pptx import Presentation
         from pptx.util import Emu
         lines = []
         for i, sl in enumerate(Presentation(deck).slides, 1):
+            if only and i != only:
+                continue
             lines.append(f"slide {i}:")
             n = 0
             for sh in sl.shapes:

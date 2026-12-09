@@ -3361,6 +3361,7 @@ def _kit_tool(name):
                 continue
             if v.lstrip().startswith(("{", "[")):          # a spec given inline as JSON, not a path
                 continue
+            v = os.path.expandvars(os.path.expanduser(v))   # "$TMPDIR/x.png" typed by a model is not a folder called $TMPDIR
             p = _resolve(v)
             if k != "output" and not _readable(p):
                 return (f"{v} is outside the project. Ask the user to attach it (or open the folder it is in as "

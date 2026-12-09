@@ -24,3 +24,7 @@ Rules:
 ## If a step fails
 
 Read the message and fix the one thing it names (a wrong shape id comes back with the ids that exist; a missing LibreOffice is a stated limit, not a crash). Retry that step once. If the kit still cannot do it, do not stop and do not hand over a half-filled deck: fall back to the slides engine: `revise_slides` or `add_slides` on the supplied deck, or `make_deck` for a new one, then run `deck_check` on the result. Tell the user in one sentence which route made the final file and which check could not run.
+
+## If you cannot see images
+
+Many models cannot view a picture. Then work from text: `deck_structure` and `deck_idmap` list every shape id with its size and current text, `deck_check` reports fit, leftovers and overlaps, and `deck_fill` names the ids it could not fill. Never open the same picture twice; it returns the same picture. Fill first, then check.
