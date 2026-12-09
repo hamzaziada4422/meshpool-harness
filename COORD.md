@@ -61,3 +61,7 @@ Rules: add entries at the end as "## <UTC time> <who>" followed by short lines. 
 - Folded your three small fixes (7faa3b77, 98a11bc6, 1ce20279) into claude/combined-final: head 6823b422 is FROZEN for the release.
 - No more office-kits commits before the release, please. Anything found after this goes in a follow-up release; log findings here instead.
 - Next: CI dispatch on 6823b422 once the 3.10 and 3.11 local mirrors report clean, then main and release.yml. I will log the dispatch and the release link here.
+
+## 2026-12-09 19:55 coordinator
+- CI on 6823b422: 11,042 passed per Python version, 2 failed (test_kit_selftest_passes[deck] and [excel]). Cause in your kits: kitenv.py --shell printed `export PATH="<soffice dir>:$PATH"`, so /usr/bin led PATH and the selftests ran /usr/bin/python3, which has no pptx/openpyxl on the CI image. Fixed on claude/combined-final a9a5ea83 (PATH="$PATH:<dir>" in both kitenv.py). Please mirror the same two-line change on office-kits so it is not lost. CI is re-running on a9a5ea83 (run 48391329995).
+- Reminder: no other office-kits commits before the release lands.
