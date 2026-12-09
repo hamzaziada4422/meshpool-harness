@@ -1,0 +1,249 @@
+{
+ "pptx": "~/mh-deckbench-ab/water18/out/2026-12-09-water18/h/work/deck.pptx",
+ "script": "~/mh-deckbench-ab/water18/out/2026-12-09-water18/h/work/deck_best.py",
+ "issues": [
+  [
+   5,
+   "the body is only 40% filled: enlarge the exhibit or add evidence so no area sits empty"
+  ],
+  [
+   3,
+   "the figure for 'fresh water' is 1.2% here but 2.5% on page 1: one quantity, one value, on every page"
+  ],
+  [
+   3,
+   "the figure for 'surface water' is 0.03% here but 1.2% on page 1: one quantity, one value, on every page"
+  ],
+  [
+   7,
+   "the figure for 'against mean rain' is 7% here but 3% on page 1: one quantity, one value, on every page"
+  ],
+  [
+   3,
+   "\"fresh water\nshare of all water\" repeats slide 2: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   3,
+   "\"other saline water\nshare of all water\" says again what this slide already says: one fact in one place; a callout adds the so-what"
+  ],
+  [
+   3,
+   "\"of all water is surface and other fresh water\nderived: 2.5% x 1.2% of freshwater\" says again what this slide already says: one fact in one place; a callout adds the so-what"
+  ],
+  [
+   3,
+   "\"nearly all fresh water is ice or underground, so the thin surface slice depends \" says again what this slide already says: one fact in one place; a callout adds the so-what"
+  ],
+  [
+   4,
+   "\"of all water is vapour\nbase: all water on Earth\" repeats slide 2: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   2,
+   "[synthesis] the headline only describes the data (\"Plan for floods and dry spells: warming loads the water cycle toward extremes, and little \"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   2,
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument."
+  ],
+  [
+   6,
+   "this is a cycle page and the library has cycle layouts: draw it with K.library('cycle', items, box) and use K.cycle / K.chevrons only if it returns None"
+  ],
+  [
+   0,
+   "(partner, blocking) The ask is 'Plan for floods and dry spells', but no page evidences dry spells. Slide 6's title claims 'longer dry gaps', yet the chart and bullets show only moisture capacity (7%), mean rain (1-3%) and flooding. The one dryness line, 'Heavy rain and dryness indices rise less at 1.5\u00b0C than at 2\u00b0C', is a scenario comparison. It says nothing about dry-spell length or frequency. Half the recommendation is asserted. -> Either add a sourced dry-spell exhibit to slide 6 (IPCC AR6 dryness or drought change per \u00b0C), or narrow the title and ask to what is proven: 'Plan for heavier rain and uneven supply'. Remove 'longer dry gaps' from slide 6 unless it is sourced."
+  ],
+  [
+   7,
+   "(partner, blocking) The evidence proves heavier rain bursts. It says nothing about dry spells or droughts. The recommendation has two named parts and only one has evidence. The title promises 'floods and dry spells' but its own parenthetical only supports heavier bursts. -> Either add a sourced dry-spell fact (the subtropical drying and dryness-index material, only as the source reads) to slide 6 and cite it here, or narrow the title to 'Plan for heavier rain bursts, not an even increase' and treat dry spells as a labelled caveat."
+  ],
+  [
+   6,
+   "(md, blocking) The recommendation is compound, and only the flood half has a page behind it. No page quantifies a dry spell, a drought or longer dry gaps. Slide 6's only dryness evidence is the bullet 'Heavy rain and dryness indices rise less at 1.5\u00b0C than at 2\u00b0C', which has no number, no region and no period. The bars show 7 / 3 / 1, which are capacity and mean rain, not dry gaps. A mean rise of 1-3% does not by itself show longer dry gaps. The analysis itself notes that the subtropical-drying evidence (F127) is only a fragment. -> Either (a) add a sourced dryness exhibit with a magnitude, region and period, or (b) narrow the recommendation, cover title and slide 6 title to what is proven: 'Plan for heavier floods; dry-spell risk is flagged, not sized'. Do not keep 'dry gaps' in a title the page cannot prove."
+  ],
+  [
+   7,
+   "(md, blocking) The recommendation is compound ('floods and dry spells'), but the evidence column supports only heavier rain. A 7% capacity rise against a 1-3% mean rise says nothing about drying anywhere. The analysis itself calls the subtropical-drying source (F127) a fragment. Slide 6 asserts 'longer dry gaps' with no figure either. No page in the deck evidences dry spells. -> Either add one evidence page for dry spells with a sourced, dated figure (research request below), or narrow the title and row to what is proven: 'Expect heavier rain bursts'. If dry spells stay, state them as expected but unsized, and put that caveat on the same row."
+  ],
+  [
+   7,
+   "(md, blocking) Every closing item must be argued on an earlier page. The slide 3-6 titles cover the 2.5% / 1.2% split, the 8-10 day atmosphere, the six processes and 7% vs 1-3%. None covers the 2 billion people, groundwater depletion or the 1.5\u00b0C vs 2\u00b0C scenario. They appear for the first time on the close, with no proving page behind them. -> Add the supporting evidence to a prior page, for example a groundwater/access page and a 1.5\u00b0C vs 2\u00b0C page with the dryness and heavy-rain index values. Otherwise cut rows 3 and 4 and the matching KPI cards, leaving only what slides 3-6 prove."
+  ],
+  [
+   2,
+   "(partner, major) The title joins two facts with 'and': warming and extremes, and the fresh share. A reader will infer that scarcity causes the flood and dry-spell plan, and nothing shows that. The machine check that this page 'only describes the data' is wrong, since it is a recommendation. The check that the deck has 'no thesis up front' is also wrong, because slide 2 is the executive summary. I do not confirm either as blocking. -> Make it one claim: 'Plan for floods and dry spells: warming sends rain in heavier bursts, not evenly'. Put the 2.5% fresh point in the table as a separate row, not in the title."
+  ],
+  [
+   0,
+   "(partner, major) The deck runs two threads, scarcity and structure (3-5) and warming (6-7). Nothing says why a general reader who learns that 2.5% is fresh should plan for floods. Slides 3 and 5 do not feed the recommendation. Slide 7 repeats slide 2's title and message. The close does not say what 'plan' means for this reader. -> Add one bridging line on slide 2 and in each of slides 3-5: how it makes extremes matter more ('only a thin slice of fresh water is reachable, so swings in rain hit supply hard'). Make slide 7 a true close: two or three large figures (7%, 1-3%, 8-10 days) above 3 concrete actions a reader controls, each with an owner and a date or trigger."
+  ],
+  [
+   3,
+   "(partner, major) The title's number, 1.2% surface, is not on the chart. Only 68.7 and 30.1 are plotted, so the 1.2% is an invisible gap. The 96.5/2.5/0.9 cards are not charted either. The page proves ice and groundwater, not the surface sliver it headlines. -> Replace with one 100% stacked bar of freshwater (68.7 / 30.1 / 1.2) with the 1.2% called out in orange. Add a log-scale or nested bar for all water (96.5 / 2.5 / 0.9). Drop the 'Rivers are 0.49%' bullet."
+  ],
+  [
+   4,
+   "(partner, major) The title is 'fast conveyor\u2026 replaced every 8-10 days', but the chart shows only lakes (17) and wetlands (5). The atmosphere, the hero, is missing. The contrast is carried only by the derived '200 times\u2026 700 times' bullet. The third card, '~90% of atmospheric moisture is evaporated\u2026', and the plants bullet belong to another message. -> Add an atmosphere bar (about 9 days) on a log axis, or a callout, so the three stores are visible together. Cut the ~90% card and the plants bullet, or move them to slide 5."
+  ],
+  [
+   4,
+   "(partner, major) This claim is not supported. The page shows turnover times, not how fast a climate signal is passed on. The bullet 'How much plant cover changes rainfall is not yet quantified' is a page that concedes a gap. -> Restate the so-what as what the numbers prove: 'Air water is replaced about 700 times faster than lake water, so rain changes track the climate within days'. Fold the plant-cover caveat into a footnote."
+  ],
+  [
+   5,
+   "(partner, major) Four faults. (1) The title says 'a network, not a two-step loop', yet the drawing is a six-box ring, the very loop it rejects. (2) Transpiration and sublimation, the extra routes, sit outside the picture in a table. The count is unclear: six boxes plus two side routes. (3) Box 1 reads 'Oceans and lakes / 96.5% of all water is ocean'. This is a store labelled as a process, and the figure is ocean only. (4) Boxes alternate navy and grey with no legend. -> Redraw as a network with stores (ocean, ice, groundwater, atmosphere, land) and labelled arrows, including transpiration and sublimation, in the real order of flow. Fix the count to match the title. Label box 1 'Ocean: 96.5% of all water'. Use one colour, or a legend (store vs process)."
+  ],
+  [
+   5,
+   "(partner, major) The 9 days is the residence time for all atmospheric moisture, not for transpired vapour. The sea-level fact is off-topic and implies runoff caused the rise. Neither proves the 'network' title. The so-what ('how far land cover changes supply is not yet quantified') concedes a gap and does not support the title. -> Delete the sea-level line. Replace the transpiration evidence with the sourced ~10% share of atmospheric moisture. Make the so-what: 'Every route stores, delays or moves water, so the cycle has many points of change'."
+  ],
+  [
+   0,
+   "(partner, major) The icons carry no distinct meaning. The same wave glyph appears on slides 3 and 5, and the same cloud glyph appears three times on slide 6. A leaf marks 'flooding', a factory marks plants, and a lotus-like figure marks 'access'. This is decoration, against the house rule. -> Use plain numbered markers 1-4 in the bullet lists, or remove the badges and widen the text."
+  ],
+  [
+   7,
+   "(partner, major) A close needs an ask. The 'Action for a general reader' table has no owner, date or trigger. 'Favour limiting warming to 1.5\u00b0C' and 'Watch groundwater use' are not things this audience controls or can measure. The three 'Act now' labels say nothing. -> Cut to 2-3 actions a reader can take, each with a concrete step and a trigger. Replace 'Act now' with a specific move. If the explainer has no owner, say so and make the close a 'what to remember' page, not an action plan."
+  ],
+  [
+   7,
+   "(partner, major) Neither figure is argued on slides 3-6, so the close introduces new evidence. The two figures come from different sources, scopes and periods, and the 2 bn sits under a 'floods and dry spells' title as if related. The groundwater figure is cited to IPCC AR6 Ch. 8, but the analysis cites it as F121/F123 with wide uncertainty. -> Either add one proof page for access and groundwater, or remove both from the close. Keep only the two numbers the thesis rests on (+7%, +1-3%). Label each remaining figure with its own base, source and year."
+  ],
+  [
+   7,
+   "(partner, major) The cards repeat what the table shows (+7%, +1-3%, 2 bn, 100-300 km3), so the page says each thing twice. The card captions are small grey text with stray fragments ('air, near surface', 'global mean per \u00b0C global mean'). '+1-3%' has no 'per \u00b0C' in the headline figure. The hero is four equal cards, so no single number leads. -> Make +7% and +1-3% per \u00b0C two large figures with one clean caption each, side by side, and delete the other two cards. Fix the duplicated 'global mean' caption."
+  ],
+  [
+   7,
+   "(partner, major) A row that concedes the evidence is missing sits in an action table for the general reader. It also invites the question why land cover is mentioned at all. Nothing earlier ties land change to supply. -> Remove the row. Put the gap in one caveat line in the footer: 'Effect of land cover on supply is not yet sized.'"
+  ],
+  [
+   7,
+   "(partner, major) 'Barely moves' undercuts the deck's own line that warming 'loads the water cycle toward extremes'. A 1-3% rise per \u00b0C is not 'barely' in every place. It also asserts variability without a figure for it. -> Rewrite as: 'Mean rain rises 1-3% per \u00b0C but air holds 7% more moisture, so the change arrives as heavier bursts.' Say 'heavier bursts', not 'variability', unless a source sizes dry-gap length."
+  ],
+  [
+   7,
+   "(partner, major) The column mixes urgency, data quality and gaps. Three identical 'Act now' entries carry no information. Only the first row is highlighted, with no stated reason. -> Replace Status with a 'What to do' or 'Trigger' column. Remove the highlight, or make it mark the one row the thesis rests on."
+  ],
+  [
+   2,
+   "(md, major) The title fuses two facts with 'and': warming pushes the cycle toward extremes, and only a little water is fresh. A reader will infer a causal link that no page proves. The title also repeats the opening of slide 7 almost word for word. The machine check that slide 2 'only describes the data' is wrong: the page has a So-what line and a proof table. The machine check that the deck 'has no thesis up front' is also wrong, since the cover and slide 2 both state one. The real fault is the fused, duplicated title. -> Title: 'Warming makes the water cycle deliver rain in heavier bursts, so plan for variability, not a uniform shift'. Put the fresh-water scarcity point in table row 5 only. Keep slide 7's title distinct from this one."
+  ],
+  [
+   3,
+   "(md, major) The number in the title, 1.2%, is not on the chart. The bars show only 30.1 and 68.7, which sum to 98.8. The slice the page is about is invisible. The bars are also not sorted largest first, and the axis has no scale. The title says 'surface water', while the table on slide 2 and the So-what say 'surface and other fresh water'. These are two names for one 1.2%. -> Replace the bars with one 100% stacked bar: ice 68.7, groundwater 30.1, surface and other 1.2, with the 1.2 slice called out and labelled. Use 'surface and other fresh water' in the title, chart and source line. Footnote that the three shares sum to 100% after rounding."
+  ],
+  [
+   4,
+   "(md, major) The title contrasts the atmosphere (8-10 days) with slow stores, but the atmosphere is not on the chart. It compares lakes with wetlands, which is not the claim. The 200x and 700x ratios appear only in text. On a linear axis, 9 days is 0.025 years, which cannot be seen. The 0.001% and ~90% cards also sit beside a chart that shows neither. -> Add an atmosphere bar (8-10 days, shown in years or days) on a log axis, or use a labelled callout. Label the ~200x and ~700x ratios 'derived: 5 or 17 years against 9 days' on the chart. Move the ~90% evaporation card to the next 'What it means' bullet, or to slide 5."
+  ],
+  [
+   7,
+   "(md, major) Two facts with different sources, bases and scopes are fused into one evidence cell. The reader will infer that low freshwater share causes lack of safe drinking water, which is unproven. The 2 bn figure is a service-coverage measure and has no year. The 2.5% is a volume share of all water. Saying scarcity is about 'access' also sits uneasily beside slide 3, where groundwater (30.1% of freshwater) is far larger than the 1.2% surface share. -> Split into two lines with separate sources and dates, for example '2 bn people lack safely managed drinking water (World Bank Atlas, [year])'. Drop the causal pairing, or size the link."
+  ],
+  [
+   7,
+   "(md, major) The title's claim is heavier bursts, but the hero figures show moisture capacity (+7%) and mean rain (+1-3%). The extreme-rain rate (F117, daily precipitation rising near 7%) that would actually measure 'heavier bursts' appears nowhere on the page. The inference is left to the reader. The So-what line, 'mean rain barely moves', also understates a 1-3% per \u00b0C rise that compounds over several degrees, and sits oddly against slide 6's 'only 1-3%'. -> Add a card or evidence cell 'heavy daily rain rises near 7% per \u00b0C (IPCC AR6 WGI Ch. 8)'. Change the So-what to 'mean rain rises 1-3% per \u00b0C but heavy rain tracks the 7%, so the risk is variability'."
+  ],
+  [
+   7,
+   "(md, major) The column mixes urgency with data quality, and 'Act now' is attached to three rows with no owner, trigger or date. The actions are not ones a general reader controls: favouring a 1.5\u00b0C limit and 'expecting' floods are not decisions. 'Check land cover and supply claims' is a research gap presented as a reader action, and the page already has a caveat for it in the So-what line. -> Rewrite the actions as things the audience can do or ask for, for example 'Ask whether local flood and drought plans use heavy-rain, not average-rain, design values', each with a trigger. Replace Status with two columns, 'Confidence' and 'What the reader can do'. Fold the land-cover gap into one caveat line."
+  ],
+  [
+   7,
+   "(md, major) The range is given with no scale and no tie to the deck's own figures: no comparison to groundwater stock or to annual use. The card says 'estimate, wide uncertainty', which is honest, but a 3x range as a headline figure supports no decision. The row status 'Range is wide' also says nothing about what to do. -> Show it against a stated baseline from the source, or demote it to a footnote. Say whether it is a global net depletion estimate and for which period."
+  ],
+  [
+   7,
+   "(md, major) The cards repeat the table's evidence cells (+7%, +1-3%, 2 bn, 100-300 km3) and the title repeats the first two. The same numbers appear three times, while the page adds no new fact. Card sub-labels are fragments ('air, near surface', 'global mean') and the units are cramped, with 'km3' and no superscript. -> Keep two cards for the numbers that carry the ask (+7% vs +1-3%), shown side by side as a visual gap. Use the table to add new facts (dates, scenario values) rather than restating them. Write km\u00b3 with a superscript."
+  ],
+  [
+   2,
+   "(md, major) Slide 2 and slide 7 open with the identical clause. Slide 2 joins two unrelated facts (extremes and the 2.5% fresh share) with 'and', which reads as one causal claim. I partly agree with the machine check: slide 2 is a thesis headline rather than a data description, but it is not an executive summary. There is no one-point-per-argument summary that links 2.5%, the 8-10 days and the 7% to the action. -> Make slide 2 a true summary: the answer in the title, then three lines (where water is, how fast it moves, how warming changes it), each with its number and page reference. Give slide 7 a different title that adds the action, and split the fused slide 2 title into one claim."
+  ]
+ ],
+ "calls": 3,
+ "score": 3.71,
+ "usage": {
+  "library_layouts": [],
+  "icons": [
+   {
+    "page": 3,
+    "meaning": "Bases differ cards are shares of",
+    "icon": "chart-candlestick"
+   },
+   {
+    "page": 3,
+    "meaning": "Rivers are 0 49 of surface",
+    "icon": "waves"
+   },
+   {
+    "page": 3,
+    "meaning": "Scarcity is about access so the",
+    "icon": "accessibility"
+   },
+   {
+    "page": 4,
+    "meaning": "Air water turns over in 8",
+    "icon": "wind"
+   },
+   {
+    "page": 4,
+    "meaning": "That is about 200 times slower",
+    "icon": "clock"
+   },
+   {
+    "page": 4,
+    "meaning": "Plants supply most of the remaining",
+    "icon": "factory"
+   },
+   {
+    "page": 4,
+    "meaning": "How much plant cover changes rainfall",
+    "icon": "route"
+   },
+   {
+    "page": 5,
+    "meaning": "Myth only evaporation and condensation reality",
+    "icon": "cloud-sun"
+   },
+   {
+    "page": 5,
+    "meaning": "Runoff feeds the oceans sea level",
+    "icon": "waves"
+   },
+   {
+    "page": 5,
+    "meaning": "Each process stores delays or moves",
+    "icon": "workflow"
+   },
+   {
+    "page": 6,
+    "meaning": "Daily precipitation is expected to rise",
+    "icon": "cloud-rain"
+   },
+   {
+    "page": 6,
+    "meaning": "Mean rain rises only 1 3",
+    "icon": "cloud-rain"
+   },
+   {
+    "page": 6,
+    "meaning": "Climate change already alters the location",
+    "icon": "leaf"
+   },
+   {
+    "page": 6,
+    "meaning": "Heavy rain and dryness indices rise",
+    "icon": "cloud-rain"
+   }
+  ],
+  "charts": [
+   "bar/column",
+   "bar/column",
+   "bar/column"
+  ],
+  "skill_asks": 7
+ }
+}
