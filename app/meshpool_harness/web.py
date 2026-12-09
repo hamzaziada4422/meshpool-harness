@@ -1669,17 +1669,83 @@ _NEEDS_NUMBER = re.compile(r"\b(how much|how many|revenues?|sales|profit|margins
                            r"percent|%|billion|million|capex|dividend|debt|employees|volume|capacity|forecast|guidance)\b", re.I)
 
 
-def _sub_queries(sub: str, rnd: int, question: str) -> list[str]:
-    """Searches for one sub-question, each round different from the last: its key words, then its names with the
-    annual report or results PDF, then the local exchange or regulator, then the question's own names."""
+_MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
+_DATE = re.compile(rf"\b(?:\d{{1,2}}\s+)?(?:{_MONTHS})\s+(?:\d{{1,2}},?\s+)?20\d\d\b|\b(?:{_MONTHS})\s+\d{{1,2}}\b|\b20\d\d-\d\d-\d\d\b")
+_CAPS = re.compile(r"\b[A-Z][\w&'\u2019-]+(?:\s+[A-Z][\w&'\u2019-]+){0,3}")
+_SECOND = {"co", "com", "org", "net", "gov", "ac", "edu"}
+
+
+def _pub(url_or_host: str) -> str:
+    """The publisher of a link: its registrable domain (www.bbc.co.uk and news.bbc.co.uk are both bbc.co.uk)."""
+    host = urllib.parse.urlparse(url_or_host).netloc.lower() if "//" in url_or_host else url_or_host.lower()
+    parts = host.removeprefix("www.").split(".")
+    return ".".join(parts[-3:] if len(parts) >= 3 and parts[-2] in _SECOND and len(parts[-1]) == 2 else parts[-2:])
+
+
+def _entities(texts: list[str], used: str, top: int = 3) -> list[str]:
+    """Names (people, firms, places, programmes) that recur across what the last searches returned and that the searches so
+    far did not contain: the next searches are narrowed by them. Counted once per text, so one page repeating a name
+    does not make it important."""
+    count: dict[str, int] = {}
+    low = used.lower()
+    for t in texts:
+        seen = set()
+        for m in _CAPS.finditer(t or ""):
+            e = m.group(0).strip(" '\u2019-")
+            if len(e) < 4 or e.lower() in _STOP or e.lower() in _FILLER or e.lower() in low or e in seen:
+                continue
+            if re.fullmatch(rf"(?:{_MONTHS})|Skip|Main|Content|Home|News|Search|Menu|Loading|Page|Read|More|Share|Click|Subscribe|Cookie\w*|The|This|That", e):
+                continue
+            seen.add(e)
+            count[e] = count.get(e, 0) + 1
+    ranked = sorted(count.items(), key=lambda kv: (-kv[1], -len(kv[0])))
+    out: list[str] = []
+    for e, n in ranked:
+        if n < 2 or any(e in o or o in e for o in out):
+            continue
+        out.append(e)
+        if len(out) >= top:
+            break
+    return out
+
+
+def _sub_queries(sub: str, rnd: int, question: str, texts: list[str] | None = None, used: str = "") -> list[str]:
+    """Searches for one sub-question. Round 0: its key words (and the local exchange for a company). Later rounds are built from
+    what the earlier rounds returned: the names that recur in the results and the latest date found narrow the question,
+    so each round follows the evidence instead of rephrasing the question. For a company the annual report PDF and the
+    regulator's site are asked for as well."""
     kw, names = _keywords(sub), _names_query(sub) or _keywords(sub)
+    company = bool(_FINANCE.search(sub + " " + question))
     if rnd == 0:
         return [kw] + _worldwide_queries(sub, [kw])[:1]
-    if rnd == 1:
-        return [f"{names} annual report filetype:pdf", f"{names} results presentation filetype:pdf", f"{names} official statistics report"]
-    qs = [f"{_names_query(question) or kw} {' '.join(_terms(sub)[:4])}"]
-    qs += [q for q in _worldwide_queries(sub or question, []) if "site:" in q]
-    return qs + [f'"{" ".join(_terms(sub)[:3])}" report pdf']
+    qs = []
+    ents = _entities(texts or [], used)
+    dates = [m.group(0) for t in (texts or []) for m in _DATE.finditer(t or "")]
+    when = dates[0] if dates else ""
+    if ents:
+        qs.append(f"{kw} {ents[0]}" + (f" {when}" if when else ""))
+        if len(ents) > 1:
+            qs.append(f"{kw} {ents[1]}")
+        if len(ents) > 2 and rnd > 1:
+            qs.append(f"{ents[0]} {ents[2]} {' '.join(_terms(sub)[:3])}")
+    if company:
+        qs += [f"{names} annual report filetype:pdf"] if rnd == 1 else [q for q in _worldwide_queries(sub or question, []) if "site:" in q]
+    if not qs:
+        qs = [f"{names} {' '.join(_terms(sub)[:4])} report", f'"{" ".join(_terms(sub)[:3])}" latest']
+    return qs[:4]
+
+
+def _sentences(passage: str, k: int = 2) -> list[str]:
+    """The sentences of a passage that carry a date or a figure, the facts a reader can check, best first."""
+    sents = [x.strip() for x in re.split(r"(?<=[.!?])\s+|\n+", passage) if 25 <= len(x.strip()) <= 400]
+    scored = sorted(sents, key=lambda x: -(2 * bool(_DATE.search(x)) + bool(re.search(r"\d", x)) + 0.5 * bool(_NUM.search(x))))
+    return [x for x in scored[:k] if re.search(r"\d", x) or _DATE.search(x)] or scored[:1]
+
+
+def _same_story(a: str, b: str) -> bool:
+    """Two passages that are one text (syndicated wire copy): most of their words are shared. They count as one source."""
+    wa, wb = set(re.findall(r"[a-z0-9]{4,}", a.lower())), set(re.findall(r"[a-z0-9]{4,}", b.lower()))
+    return bool(wa and wb) and len(wa & wb) / max(1, min(len(wa), len(wb))) > 0.8
 
 
 def _answered(sub: str, text: str, terms: list[str]) -> str:
@@ -1817,20 +1883,29 @@ def unsourced_figures(texts: list[str], since: float = 0.0) -> str:
 
 
 def deep_research(question: str, subquestions: list | None = None, max_rounds: int = 3, max_sources: int = 8,
-                  recency: str = "", budget_s: float | None = None) -> str:
-    """Research that does not stop halfway. Each sub-question is searched, its best sources are read (web pages, PDFs
-    with the scanned pages read by OCR, archived copies of pages that refuse scripts), and it is checked for a passage
-    that answers it. Sub-questions still open go through another round with different searches; the run ends when every
-    one is answered, after max_rounds, or at the time budget (MH_DEEP_S, default 240 s). Each sub-question is reported
-    as answered (with its passages and links) or unavailable (with what was tried and which pages blocked us)."""
+                  recency: str = "", budget_s: float | None = None, on_step=None) -> str:
+    """Research that follows the evidence and does not stop halfway. Each round searches widely (20 results a query), reads
+    sources from as many independent publishers as it can (web pages, PDFs with the scanned pages read by OCR, archived copies
+    of pages that refuse scripts, World Bank and IMF series), and checks each source for a passage that answers the
+    sub-question. The next round's searches are built from what the last one returned (the names that recur, the dates
+    found). A sub-question is closed when two independent publishers answer it (syndicated copies count once); the rest
+    go on, up to max_rounds or the time budget (MH_DEEP_S, default 240 s). The result is the search trail, then for each
+    sub-question a dated, sourced list of facts and whether independent publishers corroborate it, or what was tried and
+    which pages blocked us. on_step(text) is told each search and each reading as it happens, for the chat's trail."""
+    note = on_step or (lambda t: None)
     question = (question or "").strip()
     subs = [str(x).strip() for x in (subquestions or []) if str(x).strip()][:8] or [question]
     deadline = time.time() + float(budget_s or os.environ.get("MH_DEEP_S", "240"))
-    state = {i: {"q": q, "found": [], "tried": [], "blocked": [], "seen": set()} for i, q in enumerate(subs)}
+    state = {i: {"q": q, "found": [], "tried": [], "blocked": [], "seen": set(), "trail": [], "texts": [], "dups": 0}
+             for i, q in enumerate(subs)}
     max_rounds = max(1, min(int(max_rounds or 3), 5))
     notes: list[str] = []
+
+    def closed(st) -> bool:
+        return len({_pub(f["url"]) for f in st["found"]}) >= 2
+
     for rnd in range(max_rounds):
-        open_ = [i for i, st in state.items() if len(st["found"]) < 2]            # two answering sources close one
+        open_ = [i for i, st in state.items() if not closed(st)]
         if not open_ or time.time() > deadline:
             break
         for i in open_:
@@ -1839,12 +1914,18 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
                 break
             st = state[i]
             rows: list[dict] = []
-            for q in _sub_queries(st["q"], rnd, question):
+            for q in _sub_queries(st["q"], rnd, question, st["texts"], " ".join(st["tried"])):
                 st["tried"].append(q)
+                note(f"Searched the web: {q}")
                 try:
-                    rows += search(q, 8, recency)
+                    got = search(q, 20, recency)
                 except WebError as e:
                     st.setdefault("errors", []).append(str(e)[:120])
+                    st["trail"].append(f"{q} (no results: {str(e)[:60]})")
+                    continue
+                st["trail"].append(f"{q} ({len(got)} results from {len({_pub(r['url']) for r in got})} publishers)" + (" [follows the earlier results]" if rnd else ""))
+                st["texts"] += [(r.get("title", "") + ". " + r.get("snippet", "")) for r in got]
+                rows += got
             from meshpool_harness import open_data
             try:                                  # a macro sub-question: the World Bank and IMF series themselves, as cited sources
                 if open_data.wants_series(st["q"]) or open_data.is_macro(st["q"]):
@@ -1861,17 +1942,21 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
                                                 "sha": _sha(txt), "at": _utc(), "pages": ""})
             except (WebError, ValueError, KeyError, IndexError, TypeError) as _e:
                 swallowed(_e, "web.deep.macro")
-            urls, hosts = [], set()
-            for r in rows:
+            by_pub: dict[str, list[str]] = {}
+            for r in rows:                         # one link per publisher first, so the sources are independent
                 u = r["url"]
                 host = urllib.parse.urlparse(u).netloc.lower()
                 if u in st["seen"] or any(h in host for h in SKIP_HOSTS) or "wikipedia.org" in host:
                     continue
                 st["seen"].add(u)
-                urls.append(u)
+                by_pub.setdefault(_pub(host), []).append(u)
+            have = {_pub(f["url"]) for f in st["found"]}
+            urls = [v[0] for p, v in by_pub.items() if p not in have] + [x for v in by_pub.values() for x in v[1:2]]
             ex = ThreadPoolExecutor(5)
-            futs = {ex.submit(fetch, u): u for u in urls[:7]}
+            futs = {ex.submit(fetch, u): u for u in urls[:8]}
             terms = _terms(st["q"])
+            if futs:
+                note(f"Reading {len(futs)} sources from {len({_pub(u) for u in futs.values()})} publishers")
             try:
                 for f in as_completed(futs, timeout=max(5.0, min(60.0, deadline - time.time()))):
                     try:
@@ -1889,18 +1974,30 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
                             hit = _answered(st["q"], pdf_read_best(page["pdf_path"], terms), terms)
                         except Exception as _e:                  # noqa: BLE001 - an unreadable PDF is skipped
                             swallowed(_e, "web.deep.pdf")
-                    if hit and len(st["found"]) < max_sources:
-                        st["found"].append({"url": page["url"], "title": page.get("title") or futs[f], "passage": hit,
-                                            "date": (page.get("date") or "")[:10], "via": page.get("via", ""),
-                                            "sha": _sha(page.get("text") or ""), "at": _utc(), "pages": _page_refs(hit)})
+                    if not hit or len(st["found"]) >= max_sources:
+                        continue
+                    if any(_same_story(hit, g["passage"]) for g in st["found"]):
+                        st["dups"] += 1                           # wire copy of a source already held: one source, not two
+                        continue
+                    st["found"].append({"url": page["url"], "title": page.get("title") or futs[f], "passage": hit,
+                                        "date": (page.get("date") or "")[:10], "via": page.get("via", ""),
+                                        "sha": _sha(page.get("text") or ""), "at": _utc(), "pages": _page_refs(hit)})
+                    st["texts"].append(hit)
             except (TimeoutError, _FutTimeout):
                 pass
             finally:
                 ex.shutdown(wait=False, cancel_futures=True)
     ledger_id = _save_ledger(question, state)
-    out = [f"Deep research on: {question}", f"{sum(1 for s_ in state.values() if s_['found'])} of {len(subs)} sub-questions have an answering source. "
-           "Cite by number and link; where two sources give different figures, say so. Use only figures printed below; "
-           f"before you finish, check your draft with web_research(check=<draft>, ledger=\"{ledger_id}\").",]
+    done = sum(1 for s_ in state.values() if closed(s_))
+    out = [f"Deep research on: {question}",
+           f"{done} of {len(subs)} sub-questions are corroborated by two independent publishers; "
+           f"{sum(1 for s_ in state.values() if s_['found'])} have at least one answering source. "
+           "Cite by number and link; where sources give different figures, say so. Use only figures printed below. "
+           f"The app checks the final answer's figures against this ledger ({ledger_id})."]
+    out.append("\nSearch trail")
+    for st in state.values():
+        for t in st["trail"]:
+            out.append(f"- Searched the web: {t}")
     n = 0
     for st in state.values():
         out.append(f"\n## {st['q']}")
@@ -1910,10 +2007,20 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
                 out.append("Pages that refused automated reading (open them with the browser tools or ask the user for the file): "
                            + ", ".join(st["blocked"][:4]))
             continue
-        out.append("Answered by " + ("one source only, so not yet corroborated." if len(st["found"]) == 1 else f"{len(st['found'])} sources."))
+        pubs = {_pub(f["url"]) for f in st["found"]}
+        out.append(("Corroborated by " + f"{len(pubs)} independent publishers ({', '.join(sorted(pubs)[:6])})." if len(pubs) > 1
+                    else "One publisher only (" + next(iter(pubs)) + "): not corroborated.")
+                   + (f" {st['dups']} more were copies of the same text." if st["dups"] else ""))
+        out.append("Facts, with dates and sources:")
         for f in st["found"]:
             n += 1
-            out.append(f"[{n}] {f['title']}\n{f['url']}" + (f"\npublished {f['date']}" if f["date"] else "")
+            f["n"] = n
+            for sent in _sentences(f["passage"]):
+                dm = _DATE.search(sent)
+                out.append(f"- {sent}  [{n}, {_pub(f['url'])}" + (f", {dm.group(0)}" if dm else f", published {f['date']}" if f["date"] else "") + "]")
+        out.append("Sources:")
+        for f in st["found"]:
+            out.append(f"[{f['n']}] {f['title']}\n{f['url']}" + (f"\npublished {f['date']}" if f["date"] else "")
                        + f"\nretrieved {f['at']} UTC, content sha {f['sha']}" + (f", {f['pages']}" if f["pages"] else "")
-                       + (f"\n(archived copy, may be older)" if f["via"] == "archive" else "") + f"\n{f['passage']}")
+                       + ("\n(archived copy, may be older)" if f["via"] == "archive" else "") + f"\n{f['passage']}")
     return "\n".join(out + notes)
