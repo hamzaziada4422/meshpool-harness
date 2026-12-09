@@ -384,7 +384,17 @@ def _library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
             sys.path.insert(0, root)
         from engines.forge import kb, library_pick as LP, component as CP
         units = [{"head": str(h), "value": "", "body": str(b or ""), "prov": None} for h, b in items]
-        for row in kb.search(category=kind, scope="full_slide", limit=tries):
+        rows = list(kb.search(category=kind, scope="full_slide", limit=tries))
+        try:                                    # the keyed slide index first: job, item count, no data slot; then the plain search
+            from engines.forge import slide_index as SI
+            job = {"process_flow": "process", "timeline_roadmap": "timeline", "matrix_framework": "matrix", "pyramid_funnel": "pyramid",
+                   "venn_overlap": "venn", "text_layout": "text"}.get(kind, kind)
+            keyed = SI.lookup(kb.location(), job, len(items))[:12]
+            seen_ = set(keyed)
+            rows = [{"id": i} for i in keyed] + [r for r in rows if r["id"] not in seen_]
+        except Exception:
+            pass
+        for row in rows:
             got = LP.fit(row["id"], units, box)
             if not got:
                 continue
