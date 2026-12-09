@@ -174,6 +174,16 @@ def find(query: str, limit: int = 3) -> list[dict]:
     return [dict(entries[i], score=round(score[i], 1)) for i in ranked[:limit * 3]]
 
 
+def _skill_body(name: str, limit: int = 3500) -> str:
+    f = SKILLS / name / "SKILL.md"
+    if not name or not f.is_file():
+        return ""
+    t = f.read_text(encoding="utf8", errors="replace")
+    t = t.split("---", 2)[2] if t.startswith("---") and t.count("---") >= 2 else t
+    t = t.strip()
+    return t if len(t) <= limit else t[:limit].rsplit("\n", 1)[0] + "\n..."
+
+
 def office_find(query: str, limit: int = 3) -> tuple[str, bool]:
     """Describe the task in a few words; get the route, the skill, the checks and the pitfalls."""
     if not (query or "").strip():
@@ -190,6 +200,10 @@ def office_find(query: str, limit: int = 3) -> tuple[str, bool]:
         lines.append(f"Checks that must pass: {h['checks']}")
         lines.append(f"Avoid: {h['avoid']}")
         lines.append("")
+    if recipes:                                           # the skill itself, so the agent need not find a file to follow it
+        body = _skill_body(recipes[0].get("skill", ""))
+        if body:
+            lines.append(f"### The procedure ({recipes[0]['skill']}), follow it:\n{body}\n")
     rest = [h for h in hits if h["kind"] != "recipe"][:limit * 2]
     if rest:
         lines.append("Also relevant: " + "; ".join(f"{h['kind']} {h['title']}" for h in rest))
