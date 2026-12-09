@@ -50,13 +50,55 @@ QUESTIONS = [
 ]
 
 
+def matches(found, expect: float, kind: str) -> bool:
+    """A found figure equals the expected one to its rounding: money within 0.6% (any unit, 21.4 billion = 21,400 million), a
+    percentage within 0.15 points."""
+    if kind == "percent":
+        return abs(found - expect) <= 0.15
+    return expect != 0 and abs(found - expect) / abs(expect) <= 0.006
+
+
+def truth(a):
+    """Accuracy, not coverage: ask each known-answer question through deep research and look for the expected figure in
+    the facts it returned. correct = the figure is there; missing = a source was found but not the figure; none = no source."""
+    home = tempfile.mkdtemp(prefix="mp-research-truth-")
+    os.environ.update(MESHPOOL_HOME=home, MH_SEARCH_CACHE_S="0", MH_PAGE_CACHE_S="0")
+    from meshpool_harness import web as W
+    items = json.loads((Path(__file__).parent / "research_truth.json").read_text(encoding="utf-8"))["items"]
+    res = []
+    for i, it in enumerate(items[: a.limit or None]):
+        t0 = time.time()
+        try:
+            text = W.deep_research(it["q"], budget_s=150)
+            err = ""
+        except Exception as e:  # noqa: BLE001
+            text, err = "", str(e)[:200]
+        figs = [v for v, _, unit in W._numbers(text)]
+        # a percent figure is read as written, a money figure in base units
+        raw = [float(x.replace(",", "")) for x in __import__("re").findall(r"-?\d[\d,]*\.?\d*", text) if x.replace(",", "").replace(".", "").replace("-", "").isdigit()]
+        ok = any(matches(v, it["expect"], it["kind"]) for v in (raw if it["kind"] == "percent" else figs))
+        sources = sum(1 for l in text.splitlines() if l[:1] == "[" and "]" in l[:4])
+        status = "correct" if ok else ("missing" if sources else "none")
+        res.append({"id": it["id"], "status": status, "sources": sources, "verified": bool(it.get("verified")), "seconds": round(time.time() - t0, 1), "error": err})
+        print(f"{i + 1:2}/{len(items)} {status.upper():8} {sources} src {res[-1]['seconds']:5.1f}s  {it['id']}  (expected {it['expect']:,}, answer key {'verified' if it.get('verified') else 'UNVERIFIED'})", flush=True)
+        time.sleep(a.pause)
+    summ = {"asked": len(res), "correct": sum(r["status"] == "correct" for r in res), "missing": sum(r["status"] == "missing" for r in res),
+            "none": sum(r["status"] == "none" for r in res), "answer_key_verified": sum(r["verified"] for r in res)}
+    os.makedirs(a.out, exist_ok=True)
+    Path(a.out, "research_truth_result.json").write_text(json.dumps({"summary": summ, "items": res}, indent=1), encoding="utf-8")
+    print(json.dumps(summ, indent=1))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="research_bench_out")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--mode", choices=("deep", "research"), default="deep", help="deep: web.deep_research (default); research: the one-shot web.research")
+    ap.add_argument("--truth", action="store_true", help="score against research_truth.json (known answers) instead of coverage")
     ap.add_argument("--pause", type=float, default=4.0, help="seconds between questions (engines throttle fast clients)")
     a = ap.parse_args()
+    if a.truth:
+        return truth(a)
     home = tempfile.mkdtemp(prefix="mp-research-bench-")
     os.environ.update(MESHPOOL_HOME=home, MH_SEARCH_CACHE_S="0", MH_PAGE_CACHE_S="0")
     from meshpool_harness import web as W

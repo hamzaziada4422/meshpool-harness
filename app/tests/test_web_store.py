@@ -480,3 +480,15 @@ def test_the_agent_sends_unsourced_figures_back_once_before_the_reply_is_shown(t
     assert "9.9" in seen[-1] and seen[-1].startswith("[meshpool] These figures are not in any source")
     assert out == "Revenue was EGP 21.4 billion. Net profit: I could not source it."
     assert len(seen) == 2                                  # once: the corrected reply is shown, not checked again
+
+
+def test_the_ground_truth_scorer_matches_to_the_rounding_in_any_unit():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("research_bench", Path(__file__).resolve().parents[2] / "testkit" / "research_bench.py")
+    rb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rb)
+    assert rb.matches(5.497e9, 5.497e9, "money") and rb.matches(5.5e9, 5.497e9, "money")       # 5.5 billion: 3 significant digits
+    assert not rb.matches(5.6e9, 5.497e9, "money") and not rb.matches(5.0e9, 5.497e9, "money")
+    assert rb.matches(3.8, 3.8, "percent") and rb.matches(3.9, 3.8, "percent") and not rb.matches(4.5, 3.8, "percent")
+    items = json.loads((Path(__file__).resolve().parents[2] / "testkit" / "research_truth.json").read_text(encoding="utf-8"))["items"]
+    assert len(items) >= 12 and all(i["kind"] in ("money", "percent") and i["source_hint"] and i["verified"] == "" for i in items)
