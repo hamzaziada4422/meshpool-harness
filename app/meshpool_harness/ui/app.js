@@ -2145,7 +2145,7 @@ function retryLine(el, text, ev) {
   el.appendChild(b);
 }
 function markStopped(cur) {
-  const el = cur.live && cur.live.isConnected ? cur.live : cur.lastAi && cur.lastAi.isConnected ? cur.lastAi : null;
+  const el = cur.live && inCol(cur.live) ? cur.live : cur.lastAi && inCol(cur.lastAi) ? cur.lastAi : null;
   if (!el || !(cur.liveText || cur.held || el.textContent.trim()) || el.querySelector(":scope > .stopmark")) return;
   const m = document.createElement("div"); m.className = "stopmark"; m.textContent = T("retry.stopped"); el.appendChild(m);
 }
@@ -2213,7 +2213,7 @@ function applyEvRaw(ev) {
       break; }
     case "assistant":
       if (ev.look) endLook(cur, "");                  // the line under the reply says what the look saw: the wait is over
-      if (ev.append && ev.merged && cur.lastAi && cur.lastAi.isConnected && cur.lastText) {
+      if (ev.append && ev.merged && cur.lastAi && inCol(cur.lastAi) && cur.lastText) {
         const full = cur.lastText.replace(/\s+$/, "") + "\n\n" + stripGoal(ev.text); mdRender(cur.lastAi, full); cur.lastText = full;
         cur.lookEl?.remove(); cur.lookEl = null;       // "Looking at the result..." is over: the line under the reply says what it saw
         break; }
@@ -2228,7 +2228,7 @@ function applyEvRaw(ev) {
       endLook(cur, "");                                  // this look is over: a second round writes its own line
       const el = cur.lastAi;
       if (ev.malformed) { if (el && el.isConnected) el.remove(); cur.lastAi = null; cur.lastText = ""; break; }   // a command, not an answer: it goes
-      if (el && el.isConnected && !el.closest("details")) {
+      if (el && inCol(el) && !el.closest("details")) {
         const d = document.createElement("details"); d.className = "notedet fold";
         d.innerHTML = `<summary>Draft before meshpool checked it</summary>`; el.replaceWith(d); d.appendChild(el);
         cur.foldEl = d; cur.foldText = cur.lastText || el.textContent || "";
@@ -2315,10 +2315,10 @@ function applyEvRaw(ev) {
       if (ev.final && cur.thoughtLive) {      // the saved copy of what streamed live: add only what this page missed
         const seen = cur.thoughtSeen || ""; cur.thoughtLive = false; cur.thoughtSeen = "";   // (FL-R6a: the server drops
         const rest = ev.text.startsWith(seen) ? ev.text.slice(seen.length) : "";             // the pieces once it is here)
-        if (rest && cur.thought && cur.thought.isConnected) { const tdr = $("div", cur.thought); tdr.textContent += rest; }
+        if (rest && cur.thought && inCol(cur.thought)) { const tdr = $("div", cur.thought); tdr.textContent += rest; }
         break; }
       if (ev.delta) { cur.thoughtLive = true; cur.thoughtSeen = (cur.thoughtSeen || "") + ev.text; }
-      if (!cur.thought || !cur.thought.isConnected) { closeGroup(); cur.thought = add(`<details ${S.steps ? "open" : ""}><summary>Thinking</summary><div></div></details>`, "think"); }
+      if (!cur.thought || !inCol(cur.thought)) { closeGroup(); cur.thought = add(`<details ${S.steps ? "open" : ""}><summary>Thinking</summary><div></div></details>`, "think"); }
       // Appended, not rewritten, and scrolled once per frame (frame()): reading scrollHeight here forced a layout of the
       // whole chat for every streamed piece of reasoning.
       const td = $("div", cur.thought), tn = td.lastChild;
@@ -2376,7 +2376,7 @@ function applyEvRaw(ev) {
       if (/^context [\d,]+k? \([^)]*\); older steps are summarized above/.test(ev.text || "")) { cur.ctxNote = ev.text; break; }
       if (/ is ready\. ?/.test(ev.text || "") && !cur.turn) break;
       if (ev.down !== undefined) {                     // the model service is down: one line, updated at each check
-        if (cur.downEl && !cur.downEl.isConnected) cur.downEl = null;
+        if (cur.downEl && !inCol(cur.downEl)) cur.downEl = null;
         if (!ev.down && !cur.downEl) break;              // "answering again" belongs to the chat that showed it was down
         if (ev.down) $("#waitNote")?.remove();
         const dw = downWords(ev);                         // one plain line, updated in place, with Stop while it is down
@@ -2385,18 +2385,18 @@ function applyEvRaw(ev) {
         cur.down = !!ev.down; if (!ev.down) cur.downEl = null;
         break; }
       if (ev.look) cur.activity = String(ev.text || "").replace(/\.+$/, "");   // the footer names the wait (agent/look.py)
-      if (ev.look && ev.persona && cur.lookEl && cur.lookEl.isConnected) { cur.lookEl.textContent = ev.text; break; }   // the same note says who is checking it
+      if (ev.look && ev.persona && cur.lookEl && inCol(cur.lookEl)) { cur.lookEl.textContent = ev.text; break; }   // the same note says who is checking it
       // A model call that is being tried again is one line, updated in place at each attempt (it stacked a new line per
       // attempt, five deep, while the footer still said "Writing"). The line goes once the call goes through.
       if (ev.retry || RETRY_RX.test(ev.text || "")) {
         cur.activity = "Reconnecting";
-        const rl = cur.retryEl && cur.retryEl.isConnected ? cur.retryEl : null;
+        const rl = cur.retryEl && inCol(cur.retryEl) ? cur.retryEl : null;
         if (rl) { retryLine(rl, plainStatus(ev.text), ev); colEl().appendChild(rl); markStopped(cur); break; }
       }
       { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>Details</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note");
         if (ev.retry || RETRY_RX.test(ev.text || "")) { cur.retryEl = nn; retryLine(nn, plainStatus(ev.text), ev); markStopped(cur); } if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
     case "gate": {                                      // all model slots busy: say so while it waits, drop the line once it runs
-      if (cur.gateEl && !cur.gateEl.isConnected) cur.gateEl = null;
+      if (cur.gateEl && !inCol(cur.gateEl)) cur.gateEl = null;
       if (ev.state === "waiting") {
         const t = `Waiting for a free model slot (${ev.inflight ?? "?"} of ${ev.limit ?? "?"} in use)...`;
         if (cur.gateEl) cur.gateEl.innerHTML = esc(t); else cur.gateEl = add(esc(t), "note gate");
@@ -4744,7 +4744,7 @@ async function restartApp(bootBefore) {
 /* The research trail: "Searched the web" with one row per query; a row opens to the sources it found (letter tile, title,
    domain; no favicon is fetched, so no site learns what was searched). ev.sources = [{url, title}] when the engine sends them. */
 function searchTrail(cur, ev, add, closeGroup) {
-  let el = cur.trailEl && cur.trailEl.isConnected && cur.trailTurn === cur.turn ? cur.trailEl : null;
+  let el = cur.trailEl && inCol(cur.trailEl) && cur.trailTurn === cur.turn ? cur.trailEl : null;
   if (!el) { closeGroup(); el = add(`<details class="srchd" open><summary>${ICON.search}<span class="st">Searched the web</span><span class="sn"></span>${ICON.chev}</summary><ol class="srows"></ol></details>`, "note srchtrail"); cur.trailEl = el; cur.trailN = 0; cur.trailTurn = cur.turn; }
   const ol = $(".srows", el), t = String(ev.text || "");
   const dom = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } };
