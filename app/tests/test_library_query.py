@@ -54,3 +54,25 @@ def test_pick_uses_the_sheet_number_and_zero_keeps_the_default(monkeypatch):
     assert LQ.pick(s, cands) is None
     assert LQ.pick(s, cands) is None                                          # 7 is not on the sheet
     assert LQ.pick(s, cands[:1])["item"] == "a"                               # one candidate: no call
+
+
+def test_chart_options_respect_series_limits():
+    assert "doughnut" in LQ.chart_options("pie", 1, 4)
+    assert LQ.chart_options("pie", 3, 4) == ("pie",)                          # a pie takes one series
+    assert "line" not in LQ.chart_options("column", 1, 3)                     # too few points for a trend
+
+
+def test_chart_kind_is_picked_from_its_family_and_varied(monkeypatch):
+    monkeypatch.setenv("MH_LIBRARY_QUERY", "1")
+    LQ.set_client(_Client(["I pick doughnut", "nonsense"]))
+    slides = [{"title": "Mix", "chart": {"kind": "pie", "series": [[1, 2, 3]], "categories": ["a", "b", "c"]}},
+              {"title": "Mix 2", "chart": {"kind": "pie", "series": [[1, 2, 3]], "categories": ["a", "b", "c"]}}]
+    LQ.diversify_charts(slides)
+    assert slides[0]["chart"]["kind"] == "doughnut"
+    assert slides[1]["chart"]["kind"] == "pie"                                # answer outside the options: unchanged
+
+
+def test_diversify_is_a_noop_when_off(monkeypatch):
+    monkeypatch.delenv("MH_LIBRARY_QUERY", raising=False)
+    slides = [{"title": "x", "chart": {"kind": "pie", "series": [[1]], "categories": ["a"]}}]
+    assert LQ.diversify(slides)[0]["chart"]["kind"] == "pie"
