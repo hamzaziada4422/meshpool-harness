@@ -1591,7 +1591,9 @@ def _pack_hold(company, ticker, country, sec: bool = False) -> str:
             "revenue), \"volume_growth\", \"price_growth\", \"source\"}, ...]}; one segment: volume, volume_growth, price_growth, source) "
             "for each key figure (beta, yield, margin, shares, growth) find two or three sources, judge which is the most reliable (primary filing over aggregator, latest period, stated method) and use that one: add <key>_candidates=[{value, source, note}] and <key>_choice=why it is the most reliable; sources always conflict and you decide, "
             "plus answers for what research_pack did not return (its findings are merged for you, so keep the call short and do not retype them), every figure with its source: " + ANSWER_PACK
-            + ". Leave out only what you could not find; the model says so on the Summary. Years in financials need revenue, "
+            + ". Before you send, reason through the cost-of-capital inputs against each other as an analyst would, and fix any that disagree from sources: "
+            "cost of debt above the risk-free rate (a spread over the same currency's yield), beta inside the sector's range, and one inflation story across the cash flows and the discount rate. "
+            "Leave out only what you could not find; the model says so on the Summary. Years in financials need revenue, "
             "operating_income, da and capex for every year, not only the last.")
 
 
