@@ -10,6 +10,9 @@ import os
 from pathlib import Path
 
 
+BLOCKING = __import__('re').compile(r"title and no body|no body|half drawn|are in no fact|recompute it from every row|one figure, one value")
+
+
 def on(client, insert=False, start=False, fixed_pages=None, revise=None, template=None, house_rules=None) -> bool:
     if os.environ.get("MH_DECK_THIN", "1") == "0" or insert or start or fixed_pages or revise or template or house_rules:
         return False
@@ -56,6 +59,11 @@ def run(client, model: str, brief: str, facts: list, out: Path, task_id: str, as
     cd = CDK.write(make_chat(client, model, task_id), model, brief=brief, analysis=RS.answer_text(plan), outline=outline, facts=facts,
                    out_dir=out, theme=theme, rounds=rounds, review=None, want_slides=len(outline))
     if not cd:
+        return None
+    blocking = [(n, t) for n, t in cd.get("issues") or [] if BLOCKING.search(str(t))]
+    if blocking:                                         # a mostly empty or wrongly totalled deck is never delivered as finished:
+        import sys                                       # the full pipeline takes over (under its 3-minute cap)
+        print(f"thin deck path: {len(blocking)} blocking findings left after the repair rounds, e.g. slide {blocking[0][0]}: {str(blocking[0][1])[:120]}", file=sys.stderr)
         return None
     (out / "code_deck.json").write_text(json.dumps(cd, indent=1, default=str))
     (out / "facts.json").write_text(json.dumps(facts, indent=1))
