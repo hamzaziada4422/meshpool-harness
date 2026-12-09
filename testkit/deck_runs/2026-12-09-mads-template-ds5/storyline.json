@@ -1,0 +1,511 @@
+{
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "flag",
+   "title": "MADS 2026: externally-drawn formats averaged 112 attendees, routine MADS-run events 33, so shift four events and fix measurement",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F14",
+    "F16",
+    "F19"
+   ],
+   "needs": "Title, subtitle naming the audience and purpose, date December 2026. No data bullets on the cover.",
+   "dashes": [
+    "Subtitle: Mathematics, Actuarial and Data Science Association \u2014 2026 year in review and 2027 format recommendations (F5)",
+    "Date: December 2026 (F2)",
+    "Title carries the answer: externally-drawn formats averaged 112 attendees (200+, 93, 85, 70) against 33 for routine MADS-run events (F6, F7, F8, F9, F10, F16, F19)"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "cover",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "cover",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "1",
+   "section": "Externally-drawn formats averaged 112 attendees against 33 for routine MADS-run events, so shift four events and fix measurement",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "Externally-drawn formats averaged 112 attendees against 33 for routine MADS-run events, so shift four events and fix measurement",
+   "archetype": "executive_summary",
+   "visual": "executive summary",
+   "intent": "argument",
+   "evidence": [
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F14",
+    "F16",
+    "F19",
+    "F13",
+    "F20"
+   ],
+   "needs": "The answer first, with one point per section, the decision asked for, and the numbers that size it",
+   "dashes": [
+    "Externally-drawn formats averaged 112 attendees (200+, 93, 85, 70) against 33 for routine MADS-run events (60, 40, 40, 35, 25, 20, 15) (F6, F7, F8, F9, F10, F15, F16, F17, F18, F19)",
+    "Top four by attendance: Finomics 200+ (partner-hosted), Mathematics of Music 93 (partner-hosted), Research Competition 85 (MADS-run), Industry Talk #2 70 (outside speaker) \u2014 external draw, not partner status, is the driver (F6, F7, F8, F9)",
+    "Both capped workshops hit 100% room fill (50/50, 40/40), so their attendance is a ceiling, not a demand signal (F11, F14)",
+    "Board Game Night fell 57% from 35 to 15 with the same format (F16, F19)",
+    "14 of 16 events got internal newsletter coverage only; the two external hits (SOA, Beltone) are partner-run (F13, F20)"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "2",
+   "section": "Externally-drawn formats averaged 112 attendees against 33 for routine MADS-run events, so shift four events and fix measurement",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "Top four by attendance: Finomics 200+ (partner-hosted), Mathematics of Music 93 (partner-hosted), Research Competition 85 (MADS-run), Industry Talk #2 70 (outside speaker) \u2014 external draw, not partner status, is the driver",
+   "archetype": "bar_takeaway",
+   "visual": "chart with its takeaway beside it",
+   "intent": "ranking",
+   "evidence": [
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19"
+   ],
+   "needs": "Ranked bar chart of all 14 recorded events by attendance, top four bracketed and highlighted, 200+ labelled as a floor, descriptors naming each format. No workshop rows in the dashes.",
+   "dashes": [
+    "Finomics 200+ (F6)",
+    "Mathematics of Music 93 (F7)",
+    "Research Competition sign-ups 85 (F8)",
+    "Industry Talk #2 70 (F9)",
+    "Industry Talk #1 60 (F10)",
+    "Alumni Dinner 50 (F12)",
+    "Actuarial Case Competition 40 (F13)",
+    "Orientation 40 (F15)",
+    "Board Game Night #1 35 (F16)",
+    "CineMADS 25 (F17)",
+    "Study Cafe 20 (F18)",
+    "Board Game Night #2 15 (F19)"
+   ],
+   "_viz": {
+    "intent": "ranking",
+    "intent_from": "storyline",
+    "form": "chart_panel",
+    "pattern": "chart:2/3+panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "chart with its takeaway beside it",
+    "confidence": 0.7,
+    "why": [
+     "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+     },
+     {
+      "form": "chart_full",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart across the full page",
+      "visual": "chart_full/bar",
+      "pattern": "chart:full-width",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as one big chart across the page"
+     }
+    ]
+   },
+   "chart_kind": "bar"
+  },
+  {
+   "node": "3",
+   "section": "Externally-drawn formats averaged 112 attendees against 33 for routine MADS-run events, so shift four events and fix measurement",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "Three format families, three patterns: externally-drawn events average 112, capped workshops hit their ceiling, and routine MADS-run events average 33",
+   "archetype": "issue_tree",
+   "visual": "driver tree",
+   "intent": "structure",
+   "evidence": [
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19"
+   ],
+   "needs": "Three-column exhibit: format family, events in it, attendance range, recommended action. This is the grouping slide the brief asks for.",
+   "dashes": [
+    "Externally-drawn family: Finomics 200+, Mathematics of Music 93, Research Competition 85, Industry Talk #2 70, Industry Talk #1 60 \u2014 average 112 (F6, F7, F8, F9, F10)",
+    "Capped workshops: Curve Stitching 50/50 and GAP 40/40, both full \u2014 average 45, ceiling not demand (F11, F14)",
+    "Routine MADS-run family: Orientation 40, Board Game Night #1 35, CineMADS 25, Study Cafe 20, Board Game Night #2 15 \u2014 average 33 (F15, F16, F17, F18, F19)",
+    "Recommended action: grow the externally-drawn family, test a larger room for the capped workshops, stop adding repeat social editions (F6, F7, F8, F9, F11, F14, F16, F19)"
+   ],
+   "_viz": {
+    "intent": "structure",
+    "intent_from": "storyline",
+    "form": "issue_tree",
+    "pattern": "diagram:tree",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "driver tree",
+    "confidence": 0.7,
+    "why": [
+     "structure fits driver tree (0.80)"
+    ],
+    "alternatives": [
+     {
+      "form": "icon_rows",
+      "kind": null,
+      "annotations": [],
+      "label": "Rows of issues with evidence",
+      "visual": "icon_rows",
+      "pattern": "rows:icons",
+      "arch": "challenge_matrix",
+      "why": "structure fits rows of issues with evidence (0.40)"
+     },
+     {
+      "form": "layout:hub_spoke",
+      "kind": null,
+      "annotations": [],
+      "label": "Hub and spokes",
+      "visual": "layout:hub_spoke",
+      "pattern": "layout:hub_spoke",
+      "arch": "layout",
+      "why": "structure fits built-in layout (hub spoke) (0.50)"
+     }
+    ]
+   }
+  },
+  {
+   "node": "4",
+   "section": "Externally-drawn formats averaged 112 attendees against 33 for routine MADS-run events, so shift four events and fix measurement",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "Both capped workshops hit 100% room fill (50/50, 40/40), so their attendance is a ceiling, not a demand signal",
+   "archetype": "grid",
+   "visual": "chart with 2-3 big figures",
+   "intent": "deviation",
+   "evidence": [
+    "F11",
+    "F14",
+    "F18"
+   ],
+   "needs": "Two panels: left shows the two capped workshops at 100% fill with a cap line at the top; right shows the uncapped Study Cafe at 20 with no cap line. A test line naming the threshold for next year.",
+   "dashes": [
+    "Curve Stitching: 50 attendees, room capped at 50 and full (F11)",
+    "GAP Workshop: 40 attendees, room capped at 40 and full (F14)",
+    "Study Cafe: 20 attendees, no cap (F18)",
+    "Test for 2027: a larger room moving Curve Stitching above 50 or GAP above 40 confirms the format scales; flat at 50 and 40 means the cap was the demand (F11, F14)"
+   ],
+   "_viz": {
+    "intent": "deviation",
+    "intent_from": "storyline",
+    "form": "chart_numbers",
+    "pattern": "chart+big-numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "chart with 2-3 big figures",
+    "confidence": 0.7,
+    "why": [
+     "deviation fits a bar (0.60), shown as chart with 2-3 big figures"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "deviation fits table with one row in focus (0.35)"
+     },
+     {
+      "form": "chart_full",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart across the full page",
+      "visual": "chart_full/bar",
+      "pattern": "chart:full-width",
+      "arch": "grid",
+      "why": "deviation fits a bar (0.60), shown as one big chart across the page"
+     }
+    ]
+   },
+   "chart_kind": "bar",
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "chart",
+     "stats"
+    ]
+   }
+  },
+  {
+   "node": "5",
+   "section": "Externally-drawn formats averaged 112 attendees against 33 for routine MADS-run events, so shift four events and fix measurement",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "Repeat social formats decay: Board Game Night fell 57% from 35 to 15 with the same format",
+   "archetype": "column_trend",
+   "visual": "chart with its takeaway beside it",
+   "intent": "growth",
+   "evidence": [
+    "F16",
+    "F19"
+   ],
+   "needs": "Column chart of Board Game Night #1 (35) against #2 (15) with a delta arrow showing the 57% drop. Only the two editions of the same format.",
+   "dashes": [
+    "Board Game Night #1: 35 attendees (F16)",
+    "Board Game Night #2: 15 attendees, same format (F19)",
+    "Drop of 20 attendees, 57% (F16, F19)"
+   ],
+   "_viz": {
+    "intent": "growth",
+    "intent_from": "storyline",
+    "form": "chart_panel",
+    "pattern": "chart:2/3+panel",
+    "kind": "column",
+    "annotations": [
+     "cagr",
+     "highlight"
+    ],
+    "layout": null,
+    "label": "chart with its takeaway beside it",
+    "confidence": 0.7,
+    "why": [
+     "growth fits a column (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_full",
+      "kind": "column",
+      "annotations": [
+       "cagr",
+       "highlight"
+      ],
+      "label": "Column chart across the full page",
+      "visual": "chart_full/column",
+      "pattern": "chart:full-width",
+      "arch": "grid",
+      "why": "growth fits a column (0.95), shown as one big chart across the page"
+     },
+     {
+      "form": "chart_cards",
+      "kind": "column",
+      "annotations": [
+       "cagr",
+       "highlight"
+      ],
+      "label": "Column chart with the argument in cards",
+      "visual": "chart_cards/column",
+      "pattern": "chart+cards",
+      "arch": "exhibit_argument",
+      "why": "growth fits a column (0.95), shown as chart with an argument in cards"
+     }
+    ]
+   },
+   "chart_kind": "column"
+  },
+  {
+   "node": "6",
+   "section": "Externally-drawn formats averaged 112 attendees against 33 for routine MADS-run events, so shift four events and fix measurement",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "MADS' external visibility is borrowed: both externally covered events are partner-run",
+   "archetype": "grid",
+   "visual": "big numbers page",
+   "intent": "part_whole",
+   "evidence": [
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F20"
+   ],
+   "needs": "Two big numbers (14 internal-only, 2 external) with a small table naming the two externally covered events (SOA, Beltone) and a callout that MADS' own external reach is unproven, not absent.",
+   "dashes": [
+    "14 of 16 events: internal newsletter only (F6 to F19)",
+    "2 of 16 events: external coverage, both partner-run (F13, F20)",
+    "SOA Actuarial Case Competition finals: external coverage, partner-hosted (F13)",
+    "Beltone AI Hackathon: external coverage, partner-run, MADS supported (F20)",
+    "Only 2 of 14 MADS-run events drew external coverage, so MADS' own external reach is unproven, not absent (F6 to F19)"
+   ],
+   "_viz": {
+    "intent": "part_whole",
+    "intent_from": "storyline",
+    "form": "big_numbers",
+    "pattern": "numbers:hero",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "big numbers page",
+    "confidence": 0.7,
+    "why": [
+     "part_whole fits big numbers page (0.30) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "part_whole fits a bar (0.60), shown as chart with 2-3 big figures (the storyline's own choice)"
+     },
+     {
+      "form": "chart_full",
+      "kind": "bar",
+      "annotations": [
+       "highlight"
+      ],
+      "label": "Bar chart across the full page",
+      "visual": "chart_full/bar",
+      "pattern": "chart:full-width",
+      "arch": "grid",
+      "why": "part_whole fits a bar (0.60), shown as one big chart across the page (the storyline's own choice)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "halves",
+    "parts": [
+     "stats",
+     "text"
+    ]
+   }
+  },
+  {
+   "node": "7",
+   "section": "Approve the shift, test the ceiling, and make measurement a condition of partner support",
+   "section_no": "2",
+   "section_icon": "scale",
+   "title": "Approve the shift: fund externally-drawn formats, test larger rooms for the capped workshops, and require attendance recording from partners",
+   "archetype": "closing",
+   "visual": "process steps",
+   "intent": "plan",
+   "evidence": [
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F11",
+    "F14",
+    "F16",
+    "F19",
+    "F20"
+   ],
+   "needs": "Three actions with owners and timing where the facts allow, the decision gate, and the stop line on a third Board Game Night",
+   "dashes": [
+    "Action 1: fund externally-drawn formats \u2014 flagship, cross-disciplinary, competition and outside-speaker events drew 200+, 93, 85 and 70 (F6, F7, F8, F9)",
+    "Action 2: test a larger room for Curve Stitching and GAP \u2014 both filled their rooms at 50/50 and 40/40 (F11, F14)",
+    "Action 3: require attendance recording from partners \u2014 SOA Regional Symposium and Beltone AI Hackathon have no recorded attendance (F20)",
+    "Stop line: do not fund a third Board Game Night on the current model \u2014 35 to 15 drop (F16, F19)",
+    "Decision gate: approve the shift and the larger-room test before the 2027 planning cycle (F2)"
+   ],
+   "_viz": {
+    "intent": "plan",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "closing",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "closing",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  }
+ ]
+}

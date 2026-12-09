@@ -1,0 +1,34 @@
+{
+ "harness_version": "0.0.29",
+ "files": [
+  "Report1_reconstructed.docx",
+  "hrc_master.pptx"
+ ],
+ "ok": true,
+ "answer": "Built deck.pptx: 8 slides, in the Harbor Ridge Capital look (its slide master, colours, fonts), checked after rendering. Checks that did not fully pass: none (5591 items; the details are in qa.json next to the deck).",
+ "artifacts": [
+  "~/mh-deckbench-ab/mads5/out/work/deck.pptx"
+ ],
+ "mode": null,
+ "reason": null,
+ "keys": [
+  "answer",
+  "artifacts",
+  "evidence",
+  "ok",
+  "quality",
+  "reason",
+  "turns"
+ ],
+ "seconds": 495,
+ "spend_usd": 0.0658,
+ "calls": 37,
+ "cost_reported_usd": 0.0658,
+ "tokens": {
+  "in": 125056,
+  "cached": 27136,
+  "cache_write": 0,
+  "out": 29666,
+  "reasoning": 0
+ }
+}

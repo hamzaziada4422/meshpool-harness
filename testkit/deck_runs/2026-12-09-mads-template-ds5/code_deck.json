@@ -1,0 +1,350 @@
+{
+ "pptx": "~/mh-deckbench-ab/mads5/out/work/deck.pptx",
+ "script": "~/mh-deckbench-ab/mads5/out/work/deck_best.py",
+ "issues": [
+  [
+   4,
+   "the page's code raised an error, so it is half drawn: TypeError: only True or False (and possibly None) may be assigned, got 'v'. Fix the call that failed (check the K helper's arguments) and draw the whole page"
+  ],
+  [
+   3,
+   "text does not fit its shape (0.9 in needed, 0.6 in available): 'The top four are not all partn...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   3,
+   "text does not fit its shape (0.9 in needed, 0.6 in available): 'The four externally-drawn form...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   3,
+   "text does not fit its shape (0.9 in needed, 0.6 in available): 'Partner status alone does not ...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   4,
+   "only 40 words: a reading slide carries more"
+  ],
+  [
+   5,
+   "text does not fit its shape (1.0 in needed, 0.7 in available): 'MADS Study Cafe: 20 attendees ...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   5,
+   "text does not fit its shape (1.2 in needed, 0.7 in available): 'Test for 2027: a larger room m...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   7,
+   "text does not fit its shape (1.3 in needed, 0.9 in available): 'Both externally covered events...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   8,
+   "text does not fit its shape (0.6 in needed, 0.4 in available): 'The ask: approve the 2027 form...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   3,
+   "a chart has no title or caption saying what it measures"
+  ],
+  [
+   7,
+   "a chart has no title or caption saying what it measures"
+  ],
+  [
+   4,
+   "the body is only 6% filled: enlarge the exhibit or add evidence so no area sits empty"
+  ],
+  [
+   4,
+   "page 4 repeats the content of page 2 (79% of its words): each page adds something new, so merge or cut one"
+  ],
+  [
+   6,
+   "text overlaps text: 'Routine MADS-run events a' and 'So what: do not fund a th'"
+  ],
+  [
+   6,
+   "the events average is 33 here but 102 on page 4: one figure, one value; recompute it once from the facts and use it on every page"
+  ],
+  [
+   6,
+   "the text 'So what: do not fund a third Board Game ' sits on top of a table/chart: move it clear of the exhibit, or shrink the exhibit"
+  ],
+  [
+   8,
+   "the text 'Decision gate\nApprove the shift and the ' sits on top of a table/chart: move it clear of the exhibit, or shrink the exhibit"
+  ],
+  [
+   8,
+   "the text 'What this page rests on\nAttendance as re' sits on top of a table/chart: move it clear of the exhibit, or shrink the exhibit"
+  ],
+  [
+   5,
+   "\"The report does not record how many students were turned away, so the size of th\" says again what this slide already says: one fact in one place; a callout adds the so-what"
+  ],
+  [
+   6,
+   "\"Routine MADS-run events average 33 attendees (60, 40, 35, 25, 20, 15 across six \" repeats slide 3: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   7,
+   "\"14 of the 16 events listed got internal newsletter coverage only; 2 got external\" says again what this slide already says: one fact in one place; a callout adds the so-what"
+  ],
+  [
+   7,
+   "\"The Beltone hackathon is recorded as large reach but with no attendance figure, \" repeats slide 2: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   4,
+   "[synthesis] the headline only describes the data (\"Three format families, three patterns: externally-drawn events average 102, capped worksho\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   6,
+   "[synthesis] the headline only describes the data (\"Repeat social formats decay: Board Game Night fell 57% from 35 to 15 with the same format\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   7,
+   "[synthesis] the headline only describes the data (\"MADS' external visibility is borrowed: both externally covered events are partner-run\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   2,
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument."
+  ],
+  [
+   3,
+   "figures 107, 112, 33 are in no fact and the page shows no arithmetic: use the fact's own value, or compute it in the script from fact values and show the sum in the Source line"
+  ],
+  [
+   7,
+   "figures 14, 16 are in no fact and the page shows no arithmetic: use the fact's own value, or compute it in the script from fact values and show the sum in the Source line"
+  ],
+  [
+   0,
+   "no library layout was used although the skill named page types that have one (cycle): draw those pages with K.library(...) first, falling back to K.cycle / K.chevrons only when it returns None"
+  ],
+  [
+   7,
+   "the icon '14 of the 16 events listed' repeats one used on page 6: an icon is never reused on the same or the next slide; use a different icon or none"
+  ],
+  [
+   7,
+   "the icon 'Both externally covered events are partner' repeats one used on page 7: an icon is never reused on the same or the next slide; use a different icon or none"
+  ],
+  [
+   7,
+   "the icon 'No MADS run event is listed' repeats one used on page 7: an icon is never reused on the same or the next slide; use a different icon or none"
+  ],
+  [
+   4,
+   "(partner, blocking) The page is blank. Title and source line only, no exhibit, no commentary, no so-what. A phantom orphan 'A' sits under the title on the left margin. -> Build slide 4 as the deck's spine page: a three-column table (family, events, average, what it means, 2027 action) with the three families named explicitly so they are MECE \u2014 externally-drawn (Finomics 200+, Mathematics of Music 93, Research Competition 85, Industry Talk #2 70; average 112 not 102), capped workshops (Curve Stitching 50, GAP 40), routine MADS-run (Industry Talk #1 60, Orientation 40, Board Game Night #1 35, CineMADS 25, Study Cafe 20, Board Game Night #2 15; average 33 not 27). Delete the stray 'A'."
+  ],
+  [
+   4,
+   "(partner, blocking) The three averages disagree across pages for the same events. Slide 2 and slide 3 compute externally-drawn at 112, capped workshops excluded; slide 4 says 102. Slide 2 and slide 6 compute routine MADS-run at 33; slide 4 says 27. Same 16-event table, three different numbers. -> Fix one definition and carry it everywhere. Externally-drawn = Finomics, Mathematics of Music, Research Competition, Industry Talk #2 \u2192 112. Routine MADS-run = Industry Talk #1, Orientation, Board Game Night #1, CineMADS, Study Cafe, Board Game Night #2 \u2192 33. Capped workshops held out as a third family. Correct slide 4 to 112 and 33, or restate slides 2, 3 and 6 to 102 and 27 \u2014 but not both."
+  ],
+  [
+   3,
+   "(partner, blocking) Slide 3 says 'external draw, not partner status, is the driver'. Slide 2 foot says 'format choice, not student demand, sets the room'. Slide 6 says routine MADS-run events average 33 while slide 2's own right-hand list puts Board Game Night, CineMADS and Study Cafe in that same family at 35, 25 and 20. The top four are 200+, 93, 85, 70 \u2014 Mathematics of Music 93 is partner-hosted per the fact sheet, yet slide 3's title reads as if partner status is irrelevant. The argument has not settled which variable is doing the work. -> Pick one claim and make every page serve it: 'external draw is the driver, not partner status'. Then on slide 3 state it in the so-what as a rule for 2027, and on slide 2 remove the sentence about demand because it belongs on slide 5, not the summary."
+  ],
+  [
+   2,
+   "(partner, blocking) The deck opens on a claim, not an answer. The outline shows no executive summary: slide 2 states 'Externally-drawn formats averaged 112 attendees against 33 for routine MADS-run events' with no thesis page carrying the full answer before the evidence. The house lesson says the governing thought must be quantified with the answer and the shift. -> Insert an executive summary as slide 2 whose title is the answer with numbers: 'Shift four events to externally-drawn formats and fix measurement: those formats averaged 112 attendees against 33 for routine MADS-run events, and 14 of 16 events had internal-only coverage.' Keep the current slide 2 as the evidence page behind it."
+  ],
+  [
+   3,
+   "(partner, blocking) The headline contradicts the analysis. Slide 3 says 'external draw, not partner status, is the driver', but the deck's opening claim (slides 1-2) attributes the gap to 'externally-drawn formats' as if it were a format property. The analysis says the top four include two MADS-run/outside-speaker events (Research Competition 85, Industry Talk #2 70), and the machine check on slide 2 flags the missing thesis. As written a reader gets partner-hosted as the driver on page 2 and not-partner on page 3. -> Make slides 1-2 use the analysis wording: 'externally-drawn formats' defined as flagship, cross-disciplinary, competition or outside-speaker events, not partner-hosted events. State on slide 2 that the top four are Finomics (200+), Mathematics of Music (93), Research Competition (85) and Industry Talk #2 (70), so partner status is not the driver."
+  ],
+  [
+   4,
+   "(partner, blocking) The family averages do not reconcile. Slide 2 says routine MADS-run events average 33; slide 4 says routine MADS-run events average 27; slide 8's action 1 says 'family average 112 against 33 for routine MADS-run events.' Three different numbers for the same set, and the 112 vs 102 gap between slides 2 and 4 for externally-drawn formats is unexplained. -> Recompute to one definition. Put on slide 4 a footnote listing which events sit in each family and the arithmetic, then set slides 2 and 8 to the same figures. If 112 is the externally-drawn average including Finomics and 102 excludes it, say so in the title."
+  ],
+  [
+   1,
+   "(md, blocking) The same two averages are printed three ways. Slide 1 cover: 'externally-drawn formats averaged 112 attendees, routine MADS-run events 34'. Slide 2 headline: '112 attendees against 33 for routine MADS-run events' (footnote computes 33.3). Slide 3: 'The four externally-drawn formats average 112 attendees ... against 33 for the six routine MADS-run events (60+40+40+35+25+20+15)/6'. A committee reads 34 on the cover and 33 on the next page and stops trusting the table. The externally-drawn set is also unstable in composition: slide 2 excludes the capped workshops and uses four events; slide 4 says externally-drawn average 102. -> Define the families once on slide 2 and reuse the identical labels and figures everywhere, including the cover: externally-drawn = Finomics 200+ / Mathematics of Music 93 / Research Competition 85 / Industry Talk #2 70, average 112 (n=4); routine MADS-run = Industry Talk #1 60 / Orientation 40 / Board Game Night #1 35 / CineMADS 25 / Study Cafe 20 / Board Game Night #2 15, average 33 (n=6). Round to 33 or 34 in one place only and make cover, slide 2 and slide 3 read the same number."
+  ],
+  [
+   4,
+   "(md, blocking) Slide 4 headline: 'externally-drawn events average 102, capped workshops hit their ceiling, and routine MADS-run events average 27'. Three of those figures contradict earlier pages: externally-drawn is 112 on slides 1-3, and routine MADS-run is 33 on slides 2-3 versus 27 here. Two different values for the same two families, on a page that also cannot show where 102 and 27 come from. This is the exact contradiction a hostile committee catches first. -> Recompute the three families from the event table and state the membership in the exhibit: externally-drawn n=4, average 112; capped workshops n=2 (50/50 Curve Stitching, 40/40 GAP \u2014 show as ceiling, not an average); routine MADS-run n=6, average 33. Make 102 and 27 disappear or show the arithmetic that produces them."
+  ],
+  [
+   4,
+   "(md, blocking) The page is a headline and a source line: 'Three format families, three patterns...' with a stray 'A' under the title, an empty body and only the footnote 'Source: MADS events report 2026, attendance table; averages computed from the listed attendees (Finomics 200+ is a lower bound)'. The one page whose job is to define the three families MECE and reconcile the 112/102/27 averages carries no exhibit, no membership, no numbers. -> Build the exhibit: a three-column table by family with the event names, n, attendee figures, average and the pattern claimed (external draw / room cap reached / decay), plus a reconciliation line showing how each family average is computed and why none is double-counted. Delete the orphan 'A'."
+  ],
+  [
+   1,
+   "(md, blocking) No thesis or executive summary: the cover (slide 1) is the action title alone and slide 2 is a bar chart with five bullets, so the deck never states the answer and the four arguments in one place before diving in. Per the house lesson the governing thought must be quantified, and it is now buried in an 8-page scroll. -> Make slide 2 the executive summary: headline 'External draw, not partner status, fills rooms: four externally-drawn events averaged 112 against 33 for routine MADS-run events, two capped workshops filled 100% of their rooms, and Board Game Night fell 35 to 15 on a repeat \u2014 shift four events to externally-drawn formats, test larger rooms for the capped workshops, and make attendance recording a condition of partner support', followed by one quantified line per argument."
+  ],
+  [
+   2,
+   "(md, blocking) Same metric appears twice with two values: slide 2 'Externally-drawn formats averaged 112 attendees against 33 for routine MADS-run events' and slide 4 'externally-drawn events average 102 ... routine MADS-run events average 27'. If the 102/27 numbers are the family averages after reassigning events (e.g. Study Cafe and the workshops), the 112/33 figure is wrong on slide 2; if 112/33 is a different population, six and four pages' numbers do not tie and the deck contradicts itself. -> Recompute one population definition and use it everywhere. Put the definition in the footnote on slides 2 and 4 (which events are in each family), then set the same averages on slides 1, 2 and 4 \u2014 one number for externally-drawn, one for routine MADS-run."
+  ],
+  [
+   8,
+   "(md, blocking) The table row 'Stop line: do not fund a third Board Game Night on the current model' is rendered on top of the adjacent paragraph 'Decision rule / What this page rests on', making both illegible. A client would see a broken page, not a decision. -> Fix the layout: give the stop line its own row 4 in the action table and move 'Decision rule' to a separate box below the table so no text overlaps."
+  ],
+  [
+   3,
+   "(md, blocking) Slide 3 ranks the top four as 'Finomics 200+, Mathematics of Music 93, Research Competition 85, Industry Talk #2 70' and slide 8 row 1 cites the same set, but slide 3's own headline says 'external draw, not partner status, is the driver' while slide 7 classifies 'the SOA Actuarial Case Competition finals (partner-hosted, 40)' as externally covered. The deck never states which of the top four are MADS-run vs partner-hosted, so the 'external draw, not partner status' claim cannot be checked against the slide's own evidence. -> Add a 'Run by' column to the slide 3 table for all four events (Finomics partner-hosted, Mathematics of Music partner-hosted, Research Competition MADS-run, Industry Talk #2 outside speaker) so the claim is proven by the table."
+  ],
+  [
+   0,
+   "(partner, major) The cover and slide 2 carry the same sentence. Slide 1 is a title card with a four-line paragraph and a 'December 2026' orphan; slide 2 repeats it verbatim, so the deck opens without a distinct executive summary. Nothing between the cover and page 3 tells the committee the answer before the evidence. -> Cut slide 1 to a real cover: 'MADS 2026 event strategy \u2014 December 2026'. Make slide 2 the executive summary with the answer in the title and five numbered findings, one line each, each cross-referenced to the page that proves it (1 \u2192 slide 3, 2 \u2192 slide 5, 3 \u2192 slide 6, 4 \u2192 slide 7, 5 \u2192 slide 8). Then the reader has the answer on page 2."
+  ],
+  [
+   2,
+   "(partner, major) Five bullets under 'What the numbers say' race ahead to points that slides 5, 6 and 7 make properly. Two of them \u2014 'the gap is 79 attendees... so format choice, not student demand, sets the room' and 'format choice' \u2014 are conclusions the page has not yet earned. -> Cut the list to three bullets that support this page's title only: the 112 vs 33 gap, what each average is built from, and the sample size ('6 vs 4 events'). Everything else is redundant with the pages that follow."
+  ],
+  [
+   3,
+   "(partner, major) Three of the five bullets restate numbers already in the chart ('The top four are not all partner-hosted', 'Finomics 200+ is a lower bound', 'The four externally-drawn formats average 112'). The bottom bullet adds a fact \u2014 the four highlighted events are the only ones above 60 \u2014 but does not say what to do with it. -> Keep one bullet: 'The four events above 60 are the only events above 60; the next eight sit between 15 and 60.' Replace the other three with the implication: pick the four formats to move and name them, so the reader can judge the shift that slides 1 and 2 promise."
+  ],
+  [
+   3,
+   "(partner, major) Finomics is labelled '200' as if it were a measured figure, but the fact sheet and footnote mark it '200+ (a lower bound)'. The bar is drawn to the same scale as the others, so the chart visually understates the very event that leads the ranking. -> Label the bar '200+' and show it as a truncated bar with a break mark, or annotate 'lower bound'. Add a one-line note under the chart: '200+ is a floor; the true figure is not yet recorded'."
+  ],
+  [
+   5,
+   "(partner, major) The right column has five bear icons each carrying a paragraph of text. The 50/50 and 40/40 fill rates are already in the table; the icons repeat the table's numbers in prose. A reader who looks at the table learns nothing from the icons. -> Cut the column to one icon and two sentences: 'Curve Stitching and GAP both filled their rooms; Study Cafe, uncapped, drew 20. A full capped room measures the room, not the demand.' The middle paragraph on the page \u2014 'A full capped room measures the room, not the demand...' \u2014 belongs in that single block, not in two places."
+  ],
+  [
+   6,
+   "(partner, major) A two-bar chart (35 vs 15) with the so-what stuck on top of the second bar. The chart itself is a sentence-long fact; the six-line 'What the numbers say' column is a wall of grey sentences, not a set of findings. -> Replace the two bars with one bar chart of the three repeatable social formats side by side \u2014 Board Game Night #1 35, Board Game Night #2 15, CineMADS 25, Study Cafe 20 \u2014 so the reader can see the family. Move the so-what off the bar. Cut the list to two bullets: what happened, and what it means for 2027."
+  ],
+  [
+   8,
+   "(partner, major) A decision/comment box is overlapping the action table: 'Stop line: do not fund a third Board Game Night on the current model' is printed on top of 'Decision', the box below reads 'That page rests on the four decision givens' and 'What this page rests on' text collides, and 'measurement gap' is cut across the box edge. This is unreadable as rendered. -> Move the decision notes into a solid callout below the table with clear margins, or move them to a footnote line. Nothing should share coordinates with the table."
+  ],
+  [
+   8,
+   "(partner, major) The ask has no owners and no dates. Columns are '#', 'Action', 'Evidence on the page', 'Measure of success' - no owner, no due date. The bottom box itself says 'before the 2027 planning cycle' but names no date and no one accountable. A committee cannot approve work with nobody named to do it. -> Add two columns: 'Owner' and 'Due'. Populate from the report's own content only, e.g. owner 'MADS exec' for actions 1 and 3 and 'MADS exec with department facilities' for action 2, due dates set against the 2027 planning cycle; leave blank and flag for research if the report names no owner."
+  ],
+  [
+   7,
+   "(partner, major) The title 'MADS' external visibility is borrowed: both externally covered events are partner-run' describes the data, and the two-event table below it is cut off: 'Beltone AI Hackathon / Partner-run, MADS / not recorded' is clipped at the bottom edge of the table. -> Rewrite the title as the decision: 'Require an external-coverage plan for every event MADS supports: 14 of 16 events had internal-only coverage and both externally covered events were partner-run.' Give the table enough height for both rows or reduce to the two columns that matter."
+  ],
+  [
+   6,
+   "(partner, major) The title 'Repeat social formats decay: Board Game Night fell 57% from 35 to 15 with the same format' restates the chart. It does not say what MADS should do, and the machine check agrees. A page that needs a voice-over to land the point is a fail under the house rules. -> Rewrite the title: 'Do not fund a third Board Game Night: the repeat run fell 57% to 15, so social formats need a new hook or consolidation into fewer, larger events.' Keep the 35-to-15 chart as proof."
+  ],
+  [
+   5,
+   "(partner, major) The page is half empty. Title and the '50/50, 40/40' point are made, then the page has no exhibit showing what to do next. The analysis says a larger-room test settles whether the cap hides demand, but the page stops at the observation. -> Add the test design: next year's Curve Stitching and GAP in a larger room, target attendance above 50 and above 40, with a stated venue and date from the report, or a small chart comparing capped attendance to the uncapped Study Cafe at 20."
+  ],
+  [
+   2,
+   "(md, major) Slide 2 headline says 'routine MADS-run events' average 33 and its footnote lists six events; slide 3 identifies a different, broader 'routine' set by implication and the two family definitions are not reconciled. The '(60+40+40+35+25+20+15)/6' arithmetic on slide 3 divides a seven-term sum by six \u2014 235/6 = 39.2, not 33.3 \u2014 so the footnote does not tie to the stated 33. -> Correct the slide 3 footnote to one of the two consistent sets, e.g. routine MADS-run = (60+40+35+25+20+15)/6 = 195/6 = 32.5 \u2248 33, and drop Orientation 40 from the sum if it is a first-time event, or state the correct divisor if 235 is the intended numerator."
+  ],
+  [
+   6,
+   "(md, major) The headline 'Repeat social formats decay: Board Game Night fell 57% from 35 to 15 with the same format' describes the data; it does not say why it happened, what it means for the decision, or what to do. The body then does not prove a mechanism: it offers 'novelty wearing off or a scheduling clash' with no evidence distinguishing them, and slides the two other social formats (CineMADS 25, Study Cafe 20) into 'the same low level' without showing they are comparable or decayed. -> Rewrite the headline to the conclusion: 'Board Game Night lost 57% (35 to 15) on a repeat run and the other social formats sit at 20-25, so fund social formats at most once a year or consolidate them into one larger event'. Support the mechanism with the dates, venue and promotion for both editions; if the two ran on different weeknights or against exams, say so and quantify it \u2014 otherwise cut the scheduling hypothesis."
+  ],
+  [
+   8,
+   "(md, major) The close 'Approve the shift: fund externally-drawn formats, test larger rooms for the capped workshops, and require attendance recording from partners' drops two of the five arguments: repeat social formats decay (Board Game Night 35 to 15) and MADS' external visibility is borrowed (14 of 16 events internal-only). A recommendation that omits half the analysis is not the deck's answer. -> Either cut what the close does not carry or add the two missing lines: 'and do not fund a third Board Game Night on the current model \u2014 consolidate social formats; and require an external-coverage plan for the flagship events, since 14 of 16 events were internal newsletter only'. Each item gets an owner and a date."
+  ],
+  [
+   5,
+   "(md, major) Correct and well-argued (50/50, 40/40, 'Ceiling', Study Cafe 20 as the free-demand comparator, 'the report does not record how many students were turned away'), but the page is thin on the decision it recommends: 'test a larger room for both workshops in 2027' has no venue, capacity, cost or threshold. 'Flat at 50 and 40 means the cap was the demand' is a useful falsification test but is not sized. -> Add one line to the close: the test is a room of X for Curve Stitching and Y for GAP, and if fill stays at 100% the format scales; if attendance falls below 45 and 35 the cap was the demand. Ask the department to name the room and date."
+  ],
+  [
+   4,
+   "(md, major) The 'three format families' claim is not MECE and the ranges overlap: the externally-drawn set, the capped workshops and the routine set leave the uncapped Study Cafe (20) unassigned and don't say where Orientation (40) and Alumni Dinner (50) go. The page claims to sort every event and does not. -> State the assignment rule explicitly (e.g. by attendance mechanism, not by result), list the total (16 events) and show each event placed in exactly one family, with the count per family summing to 16."
+  ],
+  [
+   7,
+   "(md, major) 'MADS' external visibility is borrowed: both externally covered events are partner-run' describes the count (2 of 16 externally covered) without the so-what. The insight \u2014 MADS cannot demonstrate its own external reach, so the department's visibility argument cannot rest on partner events \u2014 has to be stated, and the page must not slip into a partner-hosting story that slide 2's argument says it is not. -> Headline the consequence: 'Only 2 of 16 events got external coverage, and both were partner-run, so MADS cannot show external reach from its own programming \u2014 require a coverage plan for the flagship, or accept the visibility is the partner's.' Keep the SOA and Beltone attribution explicit."
+  ],
+  [
+   7,
+   "(md, major) Headline 'MADS' external visibility is borrowed: both externally covered events are partner-run' only restates the chart (14 internal vs 2 external). The page's 'So what' does the synthesis work but the headline does not say why it matters or what to do. -> Retitle to the insight: 'All of MADS' external coverage accrued to partners: 14 of 16 events, and both externally covered ones, were internal or partner-run \u2014 so no MADS-run event has proven external reach.'"
+  ],
+  [
+   8,
+   "(md, major) The ask is good (no new budget, reallocate) but row 1's measure of success 'Hold the 112 average across the family in 2027' uses the 112 figure that slide 4 supersedes with 102, so even the KPI contradicts the analysis page. -> Set row 1's Measure of success to the same family average used on slide 4 and state the event baseline, e.g. 'Hold the [slide 4] externally-drawn average in 2027; record attendance for every event.'"
+  ],
+  [
+   8,
+   "(md, major) No downside case: row 2 recommends a larger-room test but the page does not state what would falsify it. The 'Decision rule' box has the gate ('if a larger room leaves Curve Stitching at 50 and GAP at 40, the cap was the demand and the workshops are not a growth area') but it is buried under overlap and not tied to the row. -> Move that gate text into row 2's 'Measure of success' column verbatim, so the test carries its own kill criterion."
+  ]
+ ],
+ "calls": 25,
+ "score": 3.05,
+ "usage": {
+  "library_layouts": [],
+  "icons": [
+   {
+    "page": 3,
+    "meaning": "Partner status alone does not explain",
+    "icon": "handshake"
+   },
+   {
+    "page": 3,
+    "meaning": "The four highlighted events are the",
+    "icon": "calendar"
+   },
+   {
+    "page": 5,
+    "meaning": "Curve",
+    "icon": "spline"
+   },
+   {
+    "page": 5,
+    "meaning": "GAP Workshop 40 attendees in a",
+    "icon": "ruler"
+   },
+   {
+    "page": 5,
+    "meaning": "MADS Study Cafe 20 attendees with",
+    "icon": "book"
+   },
+   {
+    "page": 5,
+    "meaning": "The report does not record how",
+    "icon": "file-text"
+   },
+   {
+    "page": 5,
+    "meaning": "Test for 2027 a larger room",
+    "icon": "flask-conical"
+   },
+   {
+    "page": 6,
+    "meaning": "Board Game Night 1 drew 35",
+    "icon": "presentation"
+   },
+   {
+    "page": 6,
+    "meaning": "That is a fall of 20",
+    "icon": "trending-down"
+   },
+   {
+    "page": 6,
+    "meaning": "The other repeatable social formats sit",
+    "icon": "tabler:social"
+   },
+   {
+    "page": 6,
+    "meaning": "Routine MADS run events average 33",
+    "icon": "calendar"
+   },
+   {
+    "page": 7,
+    "meaning": "14 of the 16 events listed",
+    "icon": "calendar"
+   },
+   {
+    "page": 7,
+    "meaning": "Both externally covered events are partner",
+    "icon": "calendar"
+   },
+   {
+    "page": 7,
+    "meaning": "No MADS run event is listed",
+    "icon": "calendar"
+   }
+  ],
+  "charts": [
+   "bar/column",
+   "bar/column",
+   "bar/column",
+   "bar/column"
+  ],
+  "skill_asks": 8
+ }
+}
