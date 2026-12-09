@@ -145,7 +145,7 @@ def _assemble(fns: dict, total: int, F: dict) -> str:
             f"F = {json.dumps(F)}\n\n{body}\n\n"
             "prs = K.new_prs()\n\n\ndef run(fn):\n    try:\n        fn(prs, F)\n    except Exception:\n"
             "        traceback.print_exc(file=sys.stderr)\n\n\n" + calls + "\ntry:\n    print(K.lint(prs))\nexcept Exception:\n    pass\n"
-            "prs.save(os.environ['DECK_OUT'])\n")
+            "try:\n    K.finalize(prs)\nexcept Exception:\n    traceback.print_exc(file=sys.stderr)\nprs.save(os.environ['DECK_OUT'])\n")
 
 
 def _facts_for_page(user: str, page: dict, cap: int = 45) -> str:
@@ -723,7 +723,7 @@ def empty_pages(pptx: Path) -> list[int]:
                 body += len(sh.text_frame.text.split())
             elif sh.shape_type == 6:
                 body += 10
-        if body < 12 and not re.search(r"(?i)closing|thank|contact|disclaimer", sl.slide_layout.name or ""):
+        if body < 12 and not re.search(r"(?i)closing|thank|contact|disclaimer", sl.slide_layout.name or "") and sl._element.cSld.get("name") not in ("ov_closing", "ov_cover"):
             out.append(i)
     return out
 

@@ -123,7 +123,7 @@ def verify_deck(pptx: str, template: str | None) -> dict:
                     body += len(sh.text_frame.text.split())
                 elif sh.shape_type == 6:
                     body += 10
-            if i > 1 and body < 12 and not re.search(r"(?i)closing|thank|end|contact|disclaimer", sl.slide_layout.name or ""):
+            if i > 1 and body < 12 and not re.search(r"(?i)closing|thank|end|contact|disclaimer", sl.slide_layout.name or "") and sl._element.cSld.get("name") != "ov_closing":
                 out["empty"].append(i)
         if template:
             tp = Presentation(str(template))
@@ -132,8 +132,8 @@ def verify_deck(pptx: str, template: str | None) -> dict:
             out["template_layouts"] = bool(want and want <= got)
             slides = list(prs.slides)
             if slides:
-                out["cover_on_template"] = slides[0].slide_layout.name in want
-                out["closing_on_template"] = bool(re.search(r"(?i)closing|thank|end|contact|back|disclaimer", slides[-1].slide_layout.name or "")) and slides[-1].slide_layout.name in want
+                out["cover_on_template"] = slides[0].slide_layout.name in want or slides[0]._element.cSld.get("name") == "ov_cover"
+                out["closing_on_template"] = slides[-1]._element.cSld.get("name") == "ov_closing" or bool(re.search(r"(?i)closing|thank|end|contact|back|disclaimer", slides[-1].slide_layout.name or "")) and slides[-1].slide_layout.name in want
     except Exception as e:  # noqa: BLE001 - a check that cannot run says nothing
         swallowed(e, "forge.engine.verify_deck")
     return out
@@ -149,7 +149,7 @@ def ensure_closing(pptx: str, template: str | None) -> bool:
         prs = Presentation(str(pptx))
         sl = list(prs.slides)
         pat = re.compile(r"(?i)closing|thank|^end\b|contact|back ?cover|disclaimer|legal notice")
-        if not sl or pat.search(sl[-1].slide_layout.name or ""):
+        if not sl or pat.search(sl[-1].slide_layout.name or "") or sl[-1]._element.cSld.get("name") == "ov_closing":
             return False
         want = {l.name for l in Presentation(str(template)).slide_layouts}
         lay = [l for l in prs.slide_layouts if pat.search(l.name or "") and l.name in want]
