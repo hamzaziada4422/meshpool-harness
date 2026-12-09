@@ -1,0 +1,6 @@
+{"company": "Edita Food Industries", "ticker": "EFID.CA", "seconds": 2257, "state": "working", "error": null, "build_usd": 3.51, "workbook": "edita/Edita_DCF (2).xlsx", "deck": null, "rubric_score": 4.5, "rubric_blocking": 3, "rubric_passed": false, "rubric_failed": ["M27 exit_peers", "M33 spread_filled", "M34 market_driven", "M36 structure", "M38 football_complete"], "md_workbook": {"overall": 4.3, "verdict": "revise", "status": "ok", "error": null, "blocking": ["Debt in the bridge is 0 ('estimate (not in the statements read)') while the Historicals tab carries long-term borrowings of 5,245.9
+| Company | Rubric | Blocking failed | MD workbook | MD deck | Time | Build spend |
+|---|---|---|---|---|---|---|
+| Edita Food Industries | 4.5 | M27 exit_peers, M33 spread_filled, M34 market_driven, M36 structure, M38 football_complete | 4.3 revise | None  | 2257s | $3.51 |
+
+Build spend (app usage): $3.51; reviewer calls not included.

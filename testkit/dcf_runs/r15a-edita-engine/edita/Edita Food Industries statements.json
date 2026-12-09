@@ -1,0 +1,26 @@
+{
+ "currency": "EGP",
+ "unit": "EGP",
+ "years": {
+  "2024": {
+   "revenue": 16146500000,
+   "ebitda": 2537500000,
+   "net_income": 1415400000
+  },
+  "2025": {
+   "revenue": 20915100000,
+   "operating_income": 3542100000,
+   "pretax_income": 3450800000,
+   "income_tax": 1008500000,
+   "ebitda": 4011100000,
+   "da": 469000000,
+   "capex": 1392800000,
+   "net_income": 2442300000,
+   "inventory": 2315100000,
+   "receivables": 243500000,
+   "cash": 4741100000,
+   "debt": 5245900000
+  }
+ },
+ "source": "Edita FY2025 earnings release 11 Mar 2026 (IFRS); 3Q2026 release 15 Nov 2026. Raw EGP (reported in EGP millions)."
+}

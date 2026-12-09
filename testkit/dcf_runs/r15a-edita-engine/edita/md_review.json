@@ -1,0 +1,176 @@
+{
+ "model": "claude-sonnet-5-5",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "correctness": 4.0,
+   "consistency": 4.0,
+   "content": 4.0,
+   "defensibility": 4.0,
+   "storytelling": 5.0,
+   "look_feel": 6.0
+  },
+  "overall": 4.3,
+  "calibrated": 4.3,
+  "verdict": "revise",
+  "headline": "I would not send this: the bridge deducts zero debt against EGP 5,245.9m of borrowings on the model's own Historicals tab, the headline EGP 19.33 is not the bridge's equity divided by the shares, and the 'within 25% of the market' conclusion rests on both.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Inputs [total_debt] = 0 vs Historicals!B15 (h_long_debt_2025) = 5,245,900,000; DCF bridge (DCF!B69); Market check!B51",
+    "issue": "Debt in the bridge is 0 ('estimate (not in the statements read)') while the Historicals tab carries long-term borrowings of 5,245.9m. Equity 31,678.49 = EV 26,937.39 + cash 4,741.1, so debt never enters. Market check!B51 'Net debt' = -4,741.1 makes the market EV (38,825.33) wrong in the same way. Leases are 0 ('not read: zero until answered'). The program's M24 'bridge_ties' pass is wrong: the bridge does not tie to the balance sheet. The 27.5% debt weight in the WACC also contradicts a zero-debt bridge.",
+    "fix": "Link total_debt to h_long_debt_2025*h_to_m, add short-term borrowings and IFRS 16 leases from the filed balance sheet, and use the same net debt in DCF!B69 and Market check!B51. Rerun. On my arithmetic, deducting 5,245.9 costs about EGP 2.50 per share before the roll-forward.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "DCF!B69 dcf_equity = 31,678.49; DCF!B72 dcf_equity_vd = 40,485.41; DCF!B70 dcf_roll = 1.28; DCF!B74 dcf_per_share = 19.33",
+    "issue": "The bridge does not foot to the headline. 31,678.49 / 2,094.54 = 15.12, not 19.33. The 19.33 comes from equity rolled forward by 1.28 (about 28%, apparently at the cost of equity from 31 Dec 2025 to 9 Dec 2026). That uplift is worth about EGP 4.2 per share, is not a line on the bridge, and is not argued. It is also the reason the per-share gap to market is -7.1% while the EV gap is -30.6% (Market check!B54). Rolling cash forward at 29.9% is not a valuation of FY2026 flows already earned.",
+    "fix": "Show the bridge as EV, less debt, less leases, plus cash, equals equity at 31 Dec 2025, then a separate, labelled roll-forward line to the valuation date, then divided by diluted shares. Better: roll the balance sheet to the latest quarter (9M26) and discount from the valuation date. Show the per-share value with and without the roll on the Summary.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "Inputs!B61 [exit_multiple] = 7.00x, 'Given by the user' (M27)",
+    "issue": "The exit multiple names no peer, no peer multiple and no date. It is the second terminal method, it drives the EGP 21.50 exit value, and it sits against a market EV/EBITDA of 9.68x (Market check!C62) and a Gordon-implied 5.44x (DCF!B56). There is no comps tab (M36).",
+    "fix": "Add a Comps tab: named EGX and EM packaged-food peers, each EV/EBITDA (LTM and NTM), the date, median and range. Set the exit multiple from it, with a low/high range, and explain why it is below Edita's own 9.68x.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "research",
+    "where": "Spread / Historicals (M33); Inputs [growth_hist] formula '=0.05'",
+    "issue": "The historical base is a single year (FY2025). Revenue, operating profit, D&A, capex and working capital are not filed for any earlier year, and payables are missing (M40). 'Revenue growth, last historical year' is a typed 5.0% disguised as a formula (=0.05), not a computed figure. D&A 2.2%, capex 6.7% and margin 19.2% are therefore anchored on one data point, and M31 'history_tie' is a tie to one number.",
+    "fix": "Load at least FY2021-FY2025 for revenue, operating profit, D&A, capex, receivables, inventory and payables, plus 9M26 and 9M25. Compute growth_hist from the figures. Show the history and forecast on the same DCF rows.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "Inputs [vol_growth_base] 17.1%, [price_growth] 11.7%, [rev_growth] 30.8%; DCF!B10 = 30.8%; Checks 'Forecast revenue growth against the company's history' (status blank) (M34)",
+    "issue": "FY2026 growth of 30.8% against a 'last historical year' of 5.0% is the single assumption the value turns on, and it is not anchored on a sourced market view (no market CAGR, consensus or guidance, weights, or triangulation). The check built to catch it (difference 0.3085) has an empty status. 'Volume index' with base 100 and 'Revenue per index point' = revenue/100 = 209.15 (Inputs) is a growth rate rewritten as (1+v)(1+p)-1; it passes M1 mechanically and is not a driver build. The real driver build (packs x price by segment, Revenue build tab) does not feed the DCF. Revenue build!B27 shows a 0.49% gap to it, and my addition of the FY2030 segment column gives about 0.3%.",
+    "fix": "Drive DCF revenue off the Revenue build tab segment by segment (packs x price, 9M26 run-rate for FY2026), or state the market CAGR, source, weights and triangulation explicitly. Delete the index tautology. Give the Checks row a status and make a revenue-growth breach fail the Master check.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "DCF!F6 = -2.7% (volume growth, final year); DCF!F8 price at +11.7% a year; Inputs [capex_pct_end] 3.8% ('steady-state solve'); [ronic_spread] 22.2% -> dcf_ronic (DCF!B44) 40.5%; dcf_wacc_t 18.2% vs dcf_wacc 27.2%",
+    "issue": "The terminal year is built by solves, not assumptions. Volume growth is whatever makes revenue growth equal 8.6% (-2.7%) while price grows 11.7% against long-run inflation of 5.4% (M41). Capex falls from 6.7% to 3.8% of revenue while revenue grows 2.4x (20,915 to 50,393), and capex is solved from g and RONIC (M31 treats a solved terminal year as a plug). RONIC is 40.5% in perpetuity. The discount rate drops from 27.2% to 18.2% in a single step at the terminal value (a real 12.1%, and 3% real growth at 8.6% against 5.4% inflation). Together these make 71.8% of EV a function of the terminal assumptions.",
+    "fix": "Fade price and volume separately to inflation and real growth. Set terminal capex from an asset-base schedule (maintenance capex at replacement cost, growth capex from reinvestment), not from a solve. Cap RONIC with a stated rationale. Either fade the discount rate over the forecast or explain the 27.2% to 18.2% step. Show the TV share and per-share value at a constant terminal WACC as a stress.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "consistency",
+    "where": "Inputs vs Assumption research: cost of debt 28.7% vs 26.23%; revenue growth first year 30.8% vs 28.14%; risk-free 27.2% vs 18.36% (+8.88% CRP); terminal risk-free 17.5% vs 8.64%",
+    "issue": "The research tab does not state the values the model uses. Cost of debt and year-1 revenue growth are different numbers. The risk-free ties only after adding the CRP (18.36+8.88 = 27.24; 8.64+8.88 = 17.52), and nothing on the Inputs tab says so. The assumption book also shows 'source: MISSING' against all 16 research headline rows, which contradicts M29 'every headline assumption carries a source'.",
+    "fix": "Make the research tab pull Inputs by link, or the reverse. Show rf and CRP as two lines on Inputs, one cost of debt, one growth path, and a source (document, date) on every research row. Reconcile M29 against what the tab actually shows.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "consistency",
+    "where": "Checks!F3 MasterCheck = OK vs '18 checks, 2 not OK' (WACC band REVIEW; revenue growth vs history blank)",
+    "issue": "The master status says OK while the same tab has a REVIEW and a blank status. The checks that fail are the ones about WACC (27.2%, outside the rubric's 5-16% band) and revenue growth. Several others cannot fail: 'terminal growth below WACC: difference 0' and the solved-reproduces-price checks are identities. M19 shows 'ok' on a 27.2% WACC without the band argument being written.",
+    "fix": "Roll REVIEW and blank into the Master status. Give every check a status. Replace identity checks with tests that can fail: balance-sheet net debt vs bridge, research tab vs Inputs, segment build vs DCF revenue, bridge equity / shares vs headline. Write the EGP WACC argument beside the check.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "research",
+    "where": "Inputs valuation_date 2026-12-09 and fy_end 2025-12-31; Inputs sources quote '9M26 packs +20.8%, price +10.9%'",
+    "issue": "The valuation is dated 9 Dec 2026 and first-year FY2026 is 11 months elapsed, yet cash, debt and the base year are at Dec 2025. The drivers use 9M26 data, so the balance sheet is a year stale against its own inputs. Dividends paid since year end are 0 ('Given by the user') for a listed payer.",
+    "fix": "Rebase on the latest filed quarter: net debt and shares as of 9M26, FY2026 as 9M actual plus Q4 forecast, and dividends paid since FYE sourced from the IR page.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs [nwc_pct] 10.0% (range 10.0% to 10.0%); [ebitda_margin_base] and [exit_multiple] 'Given by the user'; [beta_unlevered] 0.47 'Given by the user'; bull/bear 'Base +/- 2% (no researched range)'",
+    "issue": "Working capital rests on payables 'assumed at 40 days' that are not in the filed spread (inventory 2,315.1 + receivables 243.5 = 12.2% of revenue, less an assumed payables figure). The range is a point. Margin, beta and multiple cite 'Given by the user' with no document or date, and the bull/bear ranges are arbitrary plus or minus steps (volume +/-3%, margin +/-2%) with no price, WACC or capex drivers.",
+    "fix": "Source payables from the statements. Give each key input a low/high with a rationale (peer margins, Damodaran date and cell for beta). Build scenarios on price growth, margin, capex and the terminal WACC. Add a static three-case output table to the Summary.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "outputs",
+    "where": "Summary!B33 = SUM(D32:D32)/SUM(C32:C32); Market check!B48 'n/a'; M38 football field",
+    "issue": "The weighted value is the Gordon value alone (19.33), while the exit method gives 21.50. The football field lacks trading comps, precedents and the broker target range (the target price is 'n/a'). The conclusion 'within 25% of the market' comes from a per-share gap that excludes the debt and includes the roll-forward. On the corrected EV the gap to market is -30.6%, and (from the roll and bridge errors above) near the 25% limit even on a corrected per-share basis.",
+    "fix": "Fix the bridge first, then rebuild the football field with DCF Gordon and exit, trading comps, precedents (if any) and broker targets. State the weighting. If the corrected DCF sits 20-30% below the market, explain it in numbers (the 9.68x market multiple vs 6.72x DCF, and the WACC, growth and margin each need to close the gap).",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs [wacc_step] 0.50%; DCF!A77 grid; Market check!C72 'The market price needs 26.3%'",
+    "issue": "At a 27.2% WACC a 0.5% step gives a grid of +/-1%. The market-implied WACC (26.3%) is within one step, and the real uncertainty (CRP, rf) is several points. The grid cannot show the decision range. Market check!G71-G72 text ('a move of 3 points closes 251% / 287% of the gap') is not meaningful.",
+    "fix": "Use 2-point WACC steps and 1-point terminal growth steps in the grid. Rewrite the Market check sentence to give the point move needed, not a percentage over 100%.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "presentation",
+    "where": "Summary!A15 'Enterprise value ($m)'; Reverse DCF!B26 '=0'; Historicals units in EGP vs the model in EGP m",
+    "issue": "The EV is labelled $m while every other figure is EGP m. A constant is typed as a formula in Reverse DCF!B26 (minorities' share =0). Statements are in EGP units and converted with a 1e-06 constant, which is acceptable but easily misread.",
+    "fix": "Relabel to EGP m, link B26 to nci_claims, and show the unit scale once at the top of each tab.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Named cells throughout; Summary and DCF rows link by name (=dcf_per_share, =Inputs!B21); no hard-coded numbers inside calculation formulas; no error cells",
+    "what": "Calculation tabs are live formulas against a single Inputs tab, with named outputs and grid-centre checks that equal the base (difference 0).",
+    "why": "This is the structure that lets scenarios and sensitivities move properly. Keep it."
+   },
+   {
+    "where": "WACC build (Inputs rf 27.2%, ERP 4.4%, unlevered beta 0.47, Ke 29.9%, WACC 27.2%)",
+    "what": "The build is complete and consistent with itself: Ke = 27.24% + about 0.59 x 4.39% = 29.9%, with the debt-weight tax shield applied once. The rf is dated and in EGP, with a separate terminal rate.",
+    "why": "The mechanics are right. The inputs and the terminal step are what need defending, not the structure."
+   },
+   {
+    "where": "Reverse DCF tab and Market check (solved growth 36.0%, margin 20.4%, WACC 26.3%, g 10.0%; proofs return 20.8)",
+    "what": "It states what the market price needs on each driver and proves it reproduces the price to 1e-11.",
+    "why": "It is the right tool for J4 and shows the answer is far more sensitive to WACC and growth than to margin. Keep it, once the base is corrected."
+   },
+   {
+    "where": "Revenue build tab (segment packs x price from FY2025 release and 9M26 trends)",
+    "what": "It builds from reported segments with sourced pack and price trends.",
+    "why": "This is the driver build the DCF should be using. Link it in rather than rewriting it."
+   }
+  ],
+  "to_8": [
+   "Fix the equity bridge: link debt (5,245.9m, h_long_debt_2025) and leases to the statements, move net debt to 9M26, and show the roll-forward as its own labelled line so equity / diluted shares equals the headline. Rerun the Market check and the gap-to-market text on the corrected numbers.",
+   "Replace the index tautology and the 30.8% first-year growth with the segment build (or a sourced market CAGR with weights). Load five years of history, including payables, and compute growth_hist, margins and D&A/capex from it.",
+   "Rebuild the terminal year as assumptions, not solves: separate price and volume fade, capex from the asset base, a capped RONIC, and an argued step from 27.2% to 18.2% WACC. Show the TV share and value per share under a constant-WACC stress. Replace the 7.0x with a named peer table and add the comps tab and the full football field.",
+   "Reconcile Inputs to the research tab (cost of debt 28.7% vs 26.23%, growth 30.8% vs 28.14%, rf split), source every headline input, and make the Master check fail on REVIEW or blank checks."
+  ],
+  "research_requests": [
+   {
+    "question": "Edita's short- and long-term borrowings, IFRS 16 lease liabilities, payables, cash and share count at 30 Sep 2026 (9M26), plus FY2021-FY2025 revenue, operating profit, D&A, capex and working capital.",
+    "why": "The bridge deducts zero debt against 5,245.9m of borrowings, and the historical base is a single year."
+   },
+   {
+    "question": "EV/EBITDA (LTM and NTM) for named EGX and emerging-market packaged-food peers, dated; consensus EBITDA and broker target prices for Edita.",
+    "why": "It is needed to source the 7.0x exit multiple, build the comps tab and football field, and explain the gap to the 20.8 market price."
+   },
+   {
+    "question": "Third-party market growth for Egyptian packaged snacks and bakery (market size and CAGR) and Edita's FY2026 guidance, with 9M26 volume and price by segment.",
+    "why": "Year-1 growth of 30.8% against 5.0% history is the key assumption and has no market anchor."
+   },
+   {
+    "question": "The source for the 8.64% 'U.S. Treasury long-run rate' behind terminal rf and g, Egypt long-run inflation (5.4%) and the CRP (8.88%) used.",
+    "why": "The terminal WACC of 18.2% and g of 8.6% drive 71.8% of EV, and the cited rate does not look like a US Treasury yield."
+   },
+   {
+    "question": "Dividends paid by Edita since 31 Dec 2025.",
+    "why": "dividends_since_fye is 0 and affects the roll-forward to the valuation date."
+   }
+  ]
+ }
+}
