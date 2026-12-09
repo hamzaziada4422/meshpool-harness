@@ -942,3 +942,11 @@ def test_number_lint_covers_body_text_and_tolerates_rounding(tmp_path):
     got = C.numbers_unsupported(p, [{"text": "Soil water residence is 5.1 times; ocean evaporation is 86% of the total"}])
     flagged = {n for n, _ in got}
     assert any("7x" in m for _, m in got) and not any("86" in m for _, m in got)
+
+
+def test_variety_findings_flag_repeated_layouts_and_icons():
+    from engines.forge import codedeck as C
+    got = C.variety_findings({"library": [{"page": 3, "item": "a"}, {"page": 5, "item": "a"}, {"page": 6, "item": "b"}],
+                              "icons": [{"page": 2, "icon": "drop", "meaning": "rain"}, {"page": 3, "icon": "drop", "meaning": "rain"},
+                                        {"page": 7, "icon": "drop", "meaning": "rain"}]})
+    assert [n for n, _ in got] == [5, 3]

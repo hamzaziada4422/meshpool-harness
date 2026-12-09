@@ -421,6 +421,31 @@ def library_findings(pairs: list[tuple[int, str]], usage: dict) -> list[tuple[in
     return bad
 
 
+def variety_findings(usage: dict) -> list[tuple[int, str]]:
+    """Deck-level variety (Hamza's page review of the water deck, 9 Dec): no library layout twice in a deck, no icon twice on a
+    slide or on neighbouring slides. Each is a finding on the LATER page, so that page alone is rewritten with another layout/icon."""
+    out: list[tuple[int, str]] = []
+    seen: dict = {}
+    for u in usage.get("library", []):
+        pg, it = u.get("page"), u.get("item")
+        if not pg or not it:
+            continue
+        if it in seen and seen[it] != pg:
+            out.append((pg, f"this page uses the same library layout as page {seen[it]}: a deck never shows one visual twice; choose a "
+                            "different layout (another K.library kind, a chart, a table or a map) for this page"))
+        seen.setdefault(it, pg)
+    last: dict = {}
+    for u in usage.get("icons", []):
+        pg, ic = u.get("page"), u.get("icon")
+        if not pg or not ic:
+            continue
+        if ic in last and abs(pg - last[ic]) <= 1:
+            out.append((pg, f"the icon '{u.get('meaning')}' repeats one used on page {last[ic]}: an icon is never reused on the same or the "
+                            "next slide; use a different icon or none"))
+        last[ic] = pg
+    return out
+
+
 def skill_notes(outline: list[dict]) -> str:
     """What the company skill (engines/forge/company_skill.py) says for each page: slide type, chart kind, whether icons
     belong, and the client's colours. The writer follows these answers instead of guessing; a cycle page must be drawn with
@@ -572,7 +597,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         if want and not usage.get("library") and not usage.get("cycle_used"):
             issues.append((0, "no library layout was used although the skill named page types that have one (" + ", ".join(sorted(set(want)))
                            + "): draw those pages with K.library(...) first, falling back to K.cycle / K.chevrons only when it returns None"))
-        issues += library_findings(page_types(outline, want_slides), usage)
+        issues += library_findings(page_types(outline, want_slides), usage) + variety_findings(usage)
         if re.search(r"icons allowed", skill) and not usage.get("icons"):
             issues.append((0, "no icon was used although the skill allows icons on some pages: place K.icon(...) on every item of those pages"))
         score = None
