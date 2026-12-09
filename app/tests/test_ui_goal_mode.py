@@ -158,6 +158,8 @@ def test_a_goal_end_to_end_rubric_work_check_below_the_bar_more_work_met(make_pa
     pg.wait_for_function("() => document.querySelectorAll('#col .note.goalcheck').length === 2", timeout=30000)
     lines = pg.eval_on_selector_all("#col .note.goalcheck", "els => els.map(e => e.innerText)")
     assert "Below the bar of 10" in lines[0] and "It meets the bar" in lines[1]
+    pg.wait_for_function("() => document.querySelector('#goalCard') && document.querySelector('#goalCard').innerText.includes('Met')",
+                         timeout=30000)                  # the card redraws after the state flips: read it once it has
     card = pg.inner_text("#goalCard")
     assert "Met" in card and "10/10" in card.replace("\n", "") and "→ 10" in card
     pg.wait_for_function("() => document.body.innerText.includes('Met: 10/10 after 2 checks.')", timeout=30000)
