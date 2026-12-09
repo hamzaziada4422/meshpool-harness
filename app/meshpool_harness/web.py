@@ -1915,7 +1915,10 @@ def _vendor_figures(sub: str) -> tuple[dict | None, str]:
     try:
         if not _FINANCE.search(sub or ""):
             return None, ""
-        from meshpool_harness import marketdata
+        try:
+            from meshpool_harness import marketdata
+        except ImportError:                       # a build without the connectors: nothing to ask
+            return None, ""
         if not marketdata.connected():
             return None, ""
         ref = _vendor_ref(sub)
