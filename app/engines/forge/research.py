@@ -817,6 +817,14 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
                 entry["sources"].append(f["url"])
         entry["status"] = "found" if entry["facts"] else "nothing found"
         log.append(entry)
+    if os.environ.get("MH_HARVEST", "1") != "0":       # every figure a primary page states, not only the ones a question asked for
+        try:
+            more = harvest_figures(corpus, known, next_fact_no(facts + new_facts))
+            new_facts += more
+            log.append({"question": "(harvest) every figure stated on the primary pages read", "why": "extraction", "persona": "",
+                        "where": "", "facts": [f["id"] for f in more], "sources": [], "status": "found" if more else "nothing found"})
+        except Exception as _hx:  # noqa: BLE001
+            swallowed(_hx, "forge.research.harvest")
     try:
         corpus.save()
     except Exception as _swx:  # noqa: BLE001
@@ -825,6 +833,40 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
             "budget": {"max_questions": cp["max_questions"], "time_budget_s": budget,
                        "dropped_questions": max(0, len(questions) - len(qs))},
             "failures": corpus.failures[-10:]}
+
+
+_QTY = re.compile(r"(?i)(\d[\d,.]*\s*(?:%|percent|per cent|km3|km\u00b3|gwh|twh|mwh|kwh|gw|mw|mt|kt|tonnes?|tons?|million|billion|trillion|"
+                  r"bn|m\b|eur|usd|\$|\u20ac|\u00a3|\u00b0c|mm|cm|km|years?|days?|x\b)|[$\u20ac\u00a3]\s?\d)")
+
+
+def harvest_figures(corpus, known: set, start: int, per_source: int = 14, total: int = 90) -> list[dict]:
+    """Facts from the primary pages (agencies, filings, issuers) as they state them: each sentence with a quantity and a
+    unit, cited to its page. water17 read 26 agency pages and kept 18 figures because only the question-matched passages were
+    used. Wiki and forum pages are never harvested."""
+    from engines.research.library import _primary_score
+    out: list[dict] = []
+    seen_src: dict = {}
+    for p in list(corpus.passages.values()):
+        src = p.source
+        if src is None or _primary_score(src.url or "") <= 0 or _SECONDARY.search(src.url or ""):
+            continue
+        if seen_src.get(src.id, 0) >= per_source or len(out) >= total:
+            continue
+        for sent in re.split(r"(?<=[.!?])\s+|\n+", p.text):
+            sent = sent.strip()
+            if not (40 <= len(sent) <= 320) or not _QTY.search(sent) or seen_src.get(src.id, 0) >= per_source:
+                continue
+            key = re.sub(r"\W+", "", sent.lower())[:200]
+            if key in known:
+                continue
+            known.add(key)
+            seen_src[src.id] = seen_src.get(src.id, 0) + 1
+            out.append({"id": f"F{start + len(out)}", "text": f"{sent} {_source_line(p)}", "passage": p.id,
+                        "source": src.label, "url": src.url, "tier": src.tier, "research": True, "harvested": True,
+                        "question": "(harvest)"})
+            if len(out) >= total:
+                break
+    return out
 
 
 class NeedFacts(RuntimeError):

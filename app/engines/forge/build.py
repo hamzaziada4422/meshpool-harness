@@ -3401,6 +3401,14 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
                                   "that ARE in the facts; never print that a figure is missing and never invent one."})
         except Exception as _pe2:  # noqa: BLE001 - thinner facts, never a failed build
             swallowed(_pe2, "forge.build.plan_research")
+    if author_md and story.get("slides"):                         # the answer first, the conclusion last: a rule, not a hope
+        try:
+            from engines.forge import storycheck as _SC
+            _added = _SC.bookends(story, int(slides_wanted or 0))
+            if _added:
+                research_log.append({"step": "story bookends", "added": _added})
+        except Exception as _bx:  # noqa: BLE001
+            swallowed(_bx, "forge.build.bookends")
     if not (out / "page_coverage.json").exists():                 # say why there is no per-page coverage, never leave it silent
         (out / "page_coverage.json").write_text(json.dumps({"covered": {}, "uncovered": [], "skipped": {
             "author_md": bool(author_md), "research_ok": bool(rs_ok), "slides": len(story.get("slides") or [])}}))

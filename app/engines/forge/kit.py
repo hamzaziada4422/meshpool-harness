@@ -275,7 +275,10 @@ def football_field(sl, x, y, w, h, rows, mark=None, fmt='$0', fsize=12):
     s = pl.series[1]; s.format.fill.solid(); s.format.fill.fore_color.rgb = NAVY
     for j, (m, a, b) in enumerate(rows[::-1]):
         dl = s.points[j].data_label; dl.has_text_frame = True
-        dl.text_frame.text = f"{a:,.0f} - {b:,.0f}"; r = dl.text_frame.paragraphs[0].runs[0]
+        dec = 0 if hi >= 100 else (1 if hi >= 20 else 2)               # 6.26 - 7.98 must not read "6 - 8", nor "6 - 6"
+        while dec < 4 and f"{a:,.{dec}f}" == f"{b:,.{dec}f}" and a != b:
+            dec += 1
+        dl.text_frame.text = f"{a:,.{dec}f}" if a == b else f"{a:,.{dec}f} - {b:,.{dec}f}"; r = dl.text_frame.paragraphs[0].runs[0]
         r.font.size = Pt(fsize); r.font.bold = True; r.font.color.rgb = WHITE; dl.position = XL_LABEL_POSITION.CENTER
     if mark is not None:   # plot area is inset ~8% each side by PowerPoint; the line is a guide, the label states the value
         span = (hi + pad) - max(0, lo - pad)

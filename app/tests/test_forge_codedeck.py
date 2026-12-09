@@ -784,3 +784,34 @@ def test_lint_flags_dollar_chart_on_a_euro_page_and_repeated_range_labels():
     prs.slides.add_slide(prs.slide_layouts[6])
     msgs = " ".join(m for _, m in K.lint(prs))
     assert "dollars" in msgs and "range label" in msgs
+
+
+def test_harvest_takes_every_quantity_from_primary_pages_only(tmp_path):
+    from engines.forge import research as R
+    from engines.research import library as L
+    c = L.Corpus(str(tmp_path))
+    body = ("Oceans hold about 96.5 percent of all Earth's water, roughly 1,338,000,000 km3 in total. " * 1
+            + "Only 2.5 percent of the planet's water is fresh, and most of it is locked in ice. "
+            + "Evaporation from the oceans lifts about 505,000 km3 of water each year into the atmosphere. " + "filler words " * 40)
+    c.add_text("Where is Earth's water", body, "https://www.usgs.gov/water-science-school/science/where-earths-water", "usgs.gov")
+    c.add_text("Water cycle wiki", body.replace("Oceans", "The seas"), "https://en.wikipedia.org/wiki/Water_cycle", "wikipedia.org")
+    got = R.harvest_figures(c, set(), 10)
+    assert len(got) >= 3 and all("usgs.gov" in (f["url"] or "") for f in got) and got[0]["id"] == "F10"
+
+
+def test_bookends_add_the_missing_summary_and_conclusion():
+    from engines.forge import storycheck as SC
+    story = {"slides": [{"archetype": "cover", "title": "t"}] + [{"archetype": "content", "title": f"Point {i} proves the claim"} for i in range(4)]}
+    assert SC.bookends(story, 9) == ["closing", "summary"]
+    assert story["slides"][-1]["archetype"] == "closing" and story["slides"][1]["archetype"] == "exec_summary"
+    full = {"slides": [{"archetype": "content", "title": f"Point {i}"} for i in range(5)]}
+    assert SC.bookends(full, 5) == []
+
+
+def test_football_field_labels_keep_decimals_for_small_prices():
+    from engines.forge import kit as K
+    prs = K.new_prs(); sl = prs.slides.add_slide(prs.slide_layouts[6])
+    K.football_field(sl, 0.6, 1.5, 8, 4, [("52-week", 5.1, 7.9), ("DCF", 6.26, 6.31)], mark=6.26, fmt="0.00")
+    from lxml import etree
+    txt = "".join(etree.tostring(sh.chart._chartSpace).decode() for sh in sl.shapes if getattr(sh, "has_chart", False) and sh.has_chart)
+    assert "5.10 - 7.90" in txt and "6.26 - 6.31" in txt and ">6 - 6<" not in txt
