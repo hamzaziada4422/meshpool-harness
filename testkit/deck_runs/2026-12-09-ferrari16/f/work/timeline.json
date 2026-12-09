@@ -1,0 +1,57 @@
+{
+ "total_s": 1172.16,
+ "budget_s": 900.0,
+ "cut": [],
+ "timeouts": [],
+ "fallbacks": [
+  {
+   "what": "research gate",
+   "why": "only 88 sourced figures, 128 wanted: built with what was found",
+   "at": 847.6
+  }
+ ],
+ "steps": [
+  {
+   "stage": "researching from primary sources",
+   "kind": "researching from primary sources",
+   "at": 254.66,
+   "secs": 299.36
+  },
+  {
+   "stage": "working out what the facts mean",
+   "kind": "working out what the facts mean",
+   "at": 554.01,
+   "secs": 104.48
+  },
+  {
+   "stage": "planning the storyline",
+   "kind": "planning the storyline",
+   "at": 658.49,
+   "secs": 189.09
+  },
+  {
+   "stage": "writing the deck as code",
+   "kind": "writing the deck as code",
+   "at": 847.58,
+   "secs": 324.58
+  }
+ ],
+ "by_kind": {
+  "researching from primary sources": {
+   "count": 1,
+   "secs": 299.36
+  },
+  "working out what the facts mean": {
+   "count": 1,
+   "secs": 104.48
+  },
+  "planning the storyline": {
+   "count": 1,
+   "secs": 189.09
+  },
+  "writing the deck as code": {
+   "count": 1,
+   "secs": 324.58
+  }
+ }
+}

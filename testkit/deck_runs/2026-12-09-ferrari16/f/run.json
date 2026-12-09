@@ -1,0 +1,97 @@
+{
+ "key": "f",
+ "prompt": "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages. Page one answers: acquire, partner or walk away, and why. Cover: the strategic case for owning Pirelli rather than buying from it (full acquisition against a minority stake, a joint venture and an expanded supply and development agreement); the effect on Ferrari's valuation, margins, multiple and shareholders, and whether any synergy pays for it; the customer question (Pirelli supplies Ferrari's competitors and the whole Formula 1 grid); the path to control (who sells: Sinochem, Camfin, the market; terms; Italian golden power and antitrust approvals; timing); price and financing (a standalone valuation that reconciles, a realistic control premium, the walk-away price, how Ferrari pays, effect on EPS and the balance sheet); real comparables and precedent transactions. Every number tied to a filing or a dated source.",
+ "code": "~/mh-deckbench-ab/ferrari16/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 14 slides, checked after rendering. Checks that did not fully pass: none (9778 items; the details are in qa.json next to the deck). Every figure on the slides is from the request or the web sources cited on the slides.",
+ "artifacts": [
+  "~/mh-deckbench-ab/ferrari16/out/2026-12-09-ferrari16/f/work/deck.pptx"
+ ],
+ "seconds": 1173,
+ "spend_usd": 2.6772,
+ "calls": 76,
+ "tokens": {
+  "in": 391872,
+  "cached": 7660,
+  "cache_write": 383908,
+  "out": 82286,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 2.6772,
+ "unpriced_calls": 0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "calls": 76,
+   "cost": 2.6772,
+   "in": 391872,
+   "out": 82286
+  }
+ },
+ "totals_raw": {
+  "in": 391872,
+  "cached": 7660,
+  "cache_write": 383908,
+  "out": 82286,
+  "reasoning": 0,
+  "calls": 76,
+  "cost": 2.6771549999999995,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.893151,
+  "list_calls": 76,
+  "est_calls": 0,
+  "est_cost": 0.0,
+  "unpublished_cache_calls": 0,
+  "peak_calls": 0,
+  "budget_cost": 2.6771549999999995
+ },
+ "deck_path": "~/mh-deckbench-ab/ferrari16/out/2026-12-09-ferrari16/f/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "research": {
+  "companies": [
+   [
+    "Ferrari N.V.",
+    "RACE",
+    false
+   ],
+   [
+    "Pirelli & C. S.p.A.",
+    "PIRC.MI",
+    false
+   ],
+   [
+    "Sinochem Holdings Corporation Ltd.",
+    "",
+    false
+   ]
+  ],
+  "questions": 14,
+  "found": 5,
+  "facts": 9,
+  "failures": [
+   "{'what': 'https://www.un.org/press/en/2015/sga1565.doc.htm', 'why': 'HTTP 406 from https://www.un.org/press/en/2015/sga1565.doc.htm'}",
+   "{'what': 'https://summit.itf-oecd.org/2023/speakers/jean-todt/', 'why': 'HTTP 503 from https://summit.itf-oecd.org/2023/speakers/jean-todt/'}",
+   "{'what': 'https://legacy.senate.gov.ph/senators/sen_bio/bmarcos_resume.asp', 'why': 'HTTP 403 from https://legacy.senate.gov.ph/senators/sen_bio/bmarcos_resume.asp (the site blocks automated reading; ",
+   "{'what': 'http://senate.gov.ph/senators/sen_bio/bmarcos_resume.asp', 'why': 'HTTP 403 from http://senate.gov.ph/senators/sen_bio/bmarcos_resume.asp (the site blocks automated reading; try another sour",
+   "{'what': 'https://senate.gov.ph/committee/list.asp', 'why': 'too little text'}",
+   "{'what': 'https://doi.org/10.1086%2F449779', 'why': 'HTTP 403 from https://doi.org/10.1086%2F449779 (the site blocks automated reading; try another source)'}"
+  ]
+ }
+}
