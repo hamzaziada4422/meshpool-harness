@@ -79,7 +79,8 @@ def test_a_run_that_crashes_twice_reports_the_crash(tmp_path, log):
     LR.mark_warm(str(exe))
     r = LR.run_soffice([str(exe), "--headless", "--convert-to", "pdf", "x.pptx"], 30)
     assert r.returncode != 0 and r.crashed_once
-    assert len((tmp_path / "profiles").read_text().split()) == 1       # no profile given: the retry got its own
+    first, second = (tmp_path / "profiles").read_text().split()           # no profile given: each run got its own
+    assert "meshpool-lo-" in first and "meshpool-lo-retry-" in second and first != second
     (row,) = [x for x in rows(log) if x["code"] == "crash"]
     assert row["recovered"] is False and "SIGABRT" in row["msg"]
 

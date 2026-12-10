@@ -62,6 +62,9 @@ for a in $ARCHS; do
   if [ -n "$lo_pl" ] && [ "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$lo_pl" 2>/dev/null)" != "true" ]; then
     echo "repack.sh: $lo_pl lost LSUIElement: LibreOffice would show in the Dock on every conversion"; exit 1
   fi
+  if [ -n "$lo_pl" ] && /usr/libexec/PlistBuddy -c 'Print :CFBundleDocumentTypes' "$lo_pl" >/dev/null 2>&1; then
+    echo "repack.sh: $lo_pl still claims document types: macOS could open files in it, with a window in the Dock"; exit 1
+  fi
   # The disk image holds meshpool.app: the name people see in Finder and Applications. The build tree keeps
   # Meshpool.app. An installed copy keeps its own name when it updates: the updater takes any .app from the image and
   # puts it where the old one is (autoupdate.stage_mac and mac_helper_script).

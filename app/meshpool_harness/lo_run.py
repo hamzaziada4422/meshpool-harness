@@ -231,14 +231,92 @@ def run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     (the check is done by then). A run that crashed (crashed_run) is run once more with a brand-new profile, since a
     profile the crash left half written fails the same way again; the result then has crashed_once=True so a caller
     that keeps its profile for the next run throws it away. Raises subprocess.TimeoutExpired once the time is up."""
-    with gate(timeout):
-        return _run_soffice(cmd, timeout)
+    cmd, own = harden(cmd)
+    try:
+        with gate(timeout):
+            return _run_soffice(cmd, timeout)
+    finally:
+        if own:
+            shutil.rmtree(own, ignore_errors=True)
+
+
+# ---------------------------------------------------------------- the command line every run gets
+# A run without these can stop to show a window: the recovery dialog after an earlier crash (--norestore), the
+# start centre (--nodefault), the splash (--nologo), or a wait on another LibreOffice's lock (--nolockcheck).
+SAFE_FLAGS = ("--norestore", "--nolockcheck", "--nologo", "--nodefault")
+HEADLESS_WHEN = ("--convert-to", "--cat", "--print-to-file", "--print-to", "--pt", "-convert-to", "-cat",
+                 "-print-to-file")
+
+
+def _has(args: list, flag: str) -> bool:
+    bare = flag.lstrip("-")
+    return any(str(a).split("=", 1)[0].lstrip("-") == bare for a in args)
+
+
+def harden(cmd: list) -> tuple[list, str | None]:
+    """(cmd as it runs, a profile made for it or None). Adds SAFE_FLAGS and --headless (when it converts or prints)
+    where the caller left them out, and a new profile of its own when it names none: a run in LibreOffice's default
+    profile shares it with the user's own LibreOffice and with any other run at the same time, which is how one run
+    hands its work to another, waits on its lock, or crashes on a profile the other left half written."""
+    out = [str(c) for c in cmd]
+    if not out:
+        return out, None
+    exe, args = out[0], out[1:]
+    add = [f for f in SAFE_FLAGS if not _has(args, f)]
+    if any(str(a).split("=", 1)[0] in HEADLESS_WHEN for a in args) and not _has(args, "--headless"):
+        add.append("--headless")
+    own = None
+    if not any(a.startswith(("-env:UserInstallation=", "--env:UserInstallation=")) for a in args) \
+            and not os.environ.get("UserInstallation"):    # (the sandbox gives each command its own, by environment)
+        try:
+            own = tempfile.mkdtemp(prefix="meshpool-lo-")
+            seed_profile(Path(own))
+            add.insert(0, f"-env:UserInstallation={Path(own).as_uri()}")
+        except OSError as _e:
+            swallowed(_e, "lo_run.harden")
+            own = None
+    return [exe, *add, *args], own
+
+
+def expected_outputs(cmd: list) -> list[Path]:
+    """The files a plain `--convert-to` run writes (out folder / input stem . format), or [] when it is not one."""
+    args = [str(a) for a in cmd[1:]]
+    to, outdir, files, i = "", os.getcwd(), [], 0
+    while i < len(args):
+        a = args[i]
+        k = a.split("=", 1)[0]
+        if k in ("--convert-to", "-convert-to"):
+            if "=" in a:
+                to = a.split("=", 1)[1]
+            elif i + 1 < len(args):
+                to, i = args[i + 1], i + 1
+        elif k in ("--outdir", "-outdir"):
+            if "=" in a:
+                outdir = a.split("=", 1)[1]
+            elif i + 1 < len(args):
+                outdir, i = args[i + 1], i + 1
+        elif not a.startswith("-"):
+            files.append(a)
+        i += 1
+    if not to or not files:
+        return []
+    ext = to.split(":", 1)[0]
+    return [Path(outdir) / f"{Path(f).stem}.{ext}" for f in files]
+
+
+def _made_since(paths: list[Path], t0: float) -> bool:
+    try:
+        return bool(paths) and all(p.is_file() and p.stat().st_size > 0 and p.stat().st_mtime >= t0 - 2
+                                   for p in paths)
+    except OSError:
+        return False
 
 
 def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     from meshpool_harness import incidents as IN
     exe = str(cmd[0])
     cold = not is_warm(exe)
+    t0 = time.time()
     try:
         r = _run_once(cmd, float(timeout))
     except subprocess.TimeoutExpired as e:
@@ -255,6 +333,14 @@ def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
             raise
         IN.record("libreoffice", "hang", "cold-start", e, recovered=True, action="tried again after a cold start")
     mark_warm(exe)
+    if crashed_run(r) and not blocked_reason(exe) and _made_since(expected_outputs(cmd), t0):
+        # it crashed on its way out, after the file was written (the Mac "libc++abi: terminating due to uncaught
+        # exception" at shutdown): the file is complete, and running it again would only crash a second time
+        IN.record("libreoffice", "crash", "after-output", msg=crash_lines(r), recovered=True,
+                  action="kept the file it wrote before it crashed")
+        done = subprocess.CompletedProcess(cmd, 0, r.stdout, r.stderr)
+        done.crashed_once = True                       # a caller that keeps its profile throws it away
+        return done
     if crashed_run(r) and not blocked_reason(exe):
         # LibreOffice crashed (a signal, an access violation, or an uncaught UNO exception: "libc++abi: terminating
         # due to uncaught exception" on a Mac). The conversion is safe to run again, in a profile of its own

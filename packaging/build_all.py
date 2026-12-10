@@ -139,6 +139,10 @@ def in_ci() -> bool:
     return any(os.environ.get(v, "").lower() in ("1", "true", "yes") for v in ("CI", "GITHUB_ACTIONS"))
 
 
+# What makes macOS treat an app as one that opens documents and links (removed from the bundled LibreOffice)
+DOC_CLAIMS = ("CFBundleDocumentTypes", "UTExportedTypeDeclarations", "UTImportedTypeDeclarations", "CFBundleURLTypes")
+
+
 def hide_lo_from_dock(dest: Path) -> bool:
     """macOS gives every process started from a normal .app bundle a Dock icon, and --headless does not change that
     (measured on macOS 15: every bundled soffice registered as a Foreground "LibreOffice" app; SAL_USE_VCLPLUGIN had no
@@ -150,6 +154,11 @@ def hide_lo_from_dock(dest: Path) -> bool:
         sys.exit(f"build_all: {pl} is missing: cannot keep LibreOffice out of the Dock")
     d = plistlib.loads(pl.read_bytes())
     d["LSUIElement"] = True
+    # It is a converter, never the app a document opens in: without these keys macOS cannot pick it to open a .docx,
+    # .xlsx or .pptx (Finder, "open", meshpool's own Open button on a Mac without Office), which started it with
+    # its full window, in the Dock, with the recovery dialog after a crash.
+    for k in DOC_CLAIMS:
+        d.pop(k, None)
     pl.write_bytes(plistlib.dumps(d))
     # The executable's own signature covers Info.plist: macOS kills the changed bundle's soffice the moment it starts
     # ("Code Signature Invalid", SIGKILL), which stopped the 0.0.29 Intel Mac build at its LibreOffice check. Signing it

@@ -185,6 +185,21 @@ def font_substitutes() -> dict:
     return {a: b for a, b in FONT_SUBSTITUTES.items() if not windows_font_file(a)}
 
 
+# Settings that keep a LibreOffice run in the background from ever putting something on the screen: no Java (the
+# bundled LibreOffice has none, and asking for it makes macOS offer to install a JDK), no auto-save or recovery data
+# (after a crash LibreOffice offers to recover it), no crash-report prompt on the next start, no update check.
+QUIET_PROFILE = "".join(
+    f'<item oor:path="{path}"><prop oor:name="{name}" oor:op="fuse"><value>{value}</value></prop></item>'
+    for path, name, value in (
+        ("/org.openoffice.Office.Java/VirtualMachine", "Enable", "false"),
+        ("/org.openoffice.Office.Recovery/AutoSave", "Enabled", "false"),
+        ("/org.openoffice.Office.Recovery/RecoveryInfo", "Enabled", "false"),
+        ("/org.openoffice.Office.Common/Misc", "CrashReport", "false"),
+        ("/org.openoffice.Office.Common/Misc", "UseDocumentSystemFileLocking", "false"),
+        ("/org.openoffice.Office.Jobs/Jobs/org.openoffice.Office.Jobs:Job['UpdateCheck']/Arguments",
+         "AutoCheckEnabled", "false")))
+
+
 def _profile_fonts(profile: Path) -> None:
     """The throwaway profile carries the bundled fonts and a substitution table, so LibreOffice draws Segoe UI with
     Selawik (same metrics) on every computer. Without it a machine lacking Segoe UI falls back to a wider face and
@@ -212,7 +227,7 @@ def _profile_fonts(profile: Path) -> None:
             '<item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="OOXMLRecalcMode" '
             'oor:op="fuse"><value>0</value></prop></item>'
             '<item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="ODFRecalcMode" '
-            'oor:op="fuse"><value>0</value></prop></item></oor:items>', encoding="utf-8")
+            'oor:op="fuse"><value>0</value></prop></item>' + QUIET_PROFILE + '</oor:items>', encoding="utf-8")
     except OSError:                                        # the conversion still runs, with the system's fonts
         pass
 
