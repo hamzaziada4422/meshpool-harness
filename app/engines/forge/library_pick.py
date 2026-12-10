@@ -510,12 +510,20 @@ def _words(t: str) -> set:
     return {w[:-1] if len(w) > 4 and w.endswith("s") else w for w in re.findall(r"[a-z]{3,}", (t or "").lower())}
 
 
-def choose(s: dict, used: set | None = None) -> dict | None:
-    """The library slide for s ({"archetype": "library", "item", "slots", ..., "fallback": s}), or None."""
+# The looks one set of units can take: the same steps read as a process, a cycle or (dated) a timeline; blocks as a text layout
+# or (four) a matrix. library_query.py lets the model pick among these by look; choose(kind=...) draws that look.
+FAMILY = {"process": ("process", "cycle", "timeline"), "cycle": ("cycle", "process"), "timeline": ("timeline", "process"),
+          "text": ("text", "matrix"), "matrix": ("matrix", "text")}
+
+
+def choose(s: dict, used: set | None = None, kind: str | None = None, many: int = 0):
+    """The library slide for s ({"archetype": "library", "item", "slots", ..., "fallback": s}), or None. kind: another look the
+    slide's units allow (FAMILY); many > 0 returns the best `many` layouts of that look instead of the best one."""
     got = units_of(s)
     if not got:
         return None
-    kind, units, side = got
+    kind0, units, side = got
+    kind = kind if kind and kind in FAMILY.get(kind0, ()) else kind0
     lo, hi = SIZES.get(kind, (2, 8))
     if not lo <= len(units) <= hi or not all(u["head"] or u["body"] for u in units):
         return None
@@ -524,6 +532,7 @@ def choose(s: dict, used: set | None = None) -> dict | None:
     has_side = bool(_t(tk) or side.get("bullets"))
     title_w = _words(" ".join(str(s.get(k) or "") for k in ("title", "subtitle")))
     best, best_key = None, None
+    ranked: list = []
     seen = set()
     for cat in cats:
         if kind == "agenda" and cat == "text_layout" and not kind_on("agenda_list"):
@@ -547,21 +556,27 @@ def choose(s: dict, used: set | None = None) -> dict | None:
                 match = len(title_w & _words(blob))
                 key = (-match, f["unused"], f["loose"], -(it.get("golden") is not None), -(it.get("quality") or 0),
                        -(it.get("score") or 0), below, iid)
+                ranked.append((key, iid, f, below))
                 if best_key is None or key < best_key:
                     best_key, best = key, (iid, f, below)
                 break
     if not best:
-        return None
-    iid, f, below = best
-    lib = {k: v for k, v in s.items() if k not in CONTENT_KEYS and k != "archetype"}
-    lib.update({"archetype": "library", "item": iid, "slots": f["slots"], "even": f["even"], "fallback": dict(s)})
-    if _t(tk):
-        lib["takeaway"] = tk if isinstance(tk, dict) else {"text": _t(tk)}
-    if side.get("bullets"):
-        lib["bullets"] = side["bullets"]
-    if below and has_side:
-        lib["text_place"] = "below"
-    return lib
+        return [] if many else None
+
+    def _lib(iid, f, below):
+        lib = {k: v for k, v in s.items() if k not in CONTENT_KEYS and k != "archetype"}
+        lib.update({"archetype": "library", "item": iid, "slots": f["slots"], "even": f["even"], "fallback": dict(s), "picked_look": kind})
+        if _t(tk):
+            lib["takeaway"] = tk if isinstance(tk, dict) else {"text": _t(tk)}
+        if side.get("bullets"):
+            lib["bullets"] = side["bullets"]
+        if below and has_side:
+            lib["text_place"] = "below"
+        return lib
+    if many:
+        ranked.sort(key=lambda r: r[0])
+        return [_lib(i, f, b) for _, i, f, b in ranked[:many]]
+    return _lib(*best)
 
 
 _SIZING = re.compile(r"(?i)^\s*(?:TAM|SAM|SOM)\b|\b(?:total|serviceable)\s+(?:addressable|available|obtainable)\b"
@@ -637,7 +652,11 @@ def prefer(slides: list) -> list:
         for _ in range(TRIES if on() and isinstance(s, dict) and not s.get("fixed") and s.get("library") is not False
                        else 0):                            # the best fitting layout, then the next, at most TRIES
             try:
-                lib = choose(s, used | tried)
+                lib = None
+                if os.environ.get("MH_LIBRARY_QUERY", "0") == "1" and not tried:   # the model's look and visual pick (library_query.py)
+                    from . import library_query as _LQ
+                    lib = _LQ.pick_for(s, used, tried) if _LQ.on() else None
+                lib = lib or choose(s, used | tried)
             except Exception:                              # noqa: BLE001 - the planner never breaks a deck
                 lib = None
             if not lib or os.environ.get("MH_LIBRARY_CHECK", "1") == "0":

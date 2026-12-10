@@ -3999,6 +3999,14 @@ built by the engine: do not write them.""",
 
     def draw():
         _stage("drawing and checking the slides")
+        if os.environ.get("MH_LIBRARY_QUERY", "0") == "1":       # the model's look and visual pick on the library step (off by default)
+            try:
+                from engines.forge import library_query as _LQ
+                if _LQ.STATE.client is not client:
+                    _LQ.set_client(client, os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, f"{task_id}-libq")
+                    _LQ.diversify(slides)                # chart forms and repeated icons, once per deck, before the first draw
+            except Exception as _swx:  # noqa: BLE001 - the deterministic library step runs instead
+                swallowed(_swx, "forge.build.library_query")
         try:                                  # one value per figure across the deck, fixed in code where mechanical
             unified.extend(unify_figures(slides, client, critics.text_models(critics.settings(rules)),
                                          f"{task_id}-consistency"))
