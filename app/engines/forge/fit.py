@@ -78,7 +78,18 @@ def shorten(text: str, n: int, floor: int | None = None) -> str:
     ws = got.split()
     while len(ws) > 1 and ws[-1].lower().strip(",;:-") in _TAIL:
         ws.pop()
-    return " ".join(ws).rstrip(",;:- ")
+    out = " ".join(ws).rstrip(",;:- ")
+    return _whole_or(out, text, floor)
+
+
+def _whole_or(out: str, text: str, floor: int) -> str:
+    """A cut that stops before its sentence is finished ("Next year's plan keeps") is not left: the stranded words go,
+    and when that leaves too little the text stays whole (the box then scales it)."""
+    from . import cutoff as CO
+    if out != text and CO.dangling(out, as_cut=True):
+        out2 = CO.strip_dangling(out)
+        return out2 if len(out2.split()) >= floor and not CO.dangling(out2, as_cut=True) else text
+    return out
 
 
 def _by_name(slide, name):
@@ -202,7 +213,7 @@ def _clause_cut(text: str, floor: int, want: int) -> str:
     ws = best.split()
     while len(ws) > 1 and ws[-1].lower().strip(",;:-") in _TAIL:
         ws.pop()
-    return " ".join(ws).rstrip(",;:- ")
+    return _whole_or(" ".join(ws).rstrip(",;:- "), text, floor)
 
 
 def _full_size(sh, floor: float, m: dict) -> float:

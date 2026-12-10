@@ -5471,6 +5471,9 @@ def a_agenda(ctx, s, sl, n):
         if len(t.split()) <= 9:
             return t
         got = _shorten(t, 9, 3)                                # at a clause break when one is in reach
+        from .cutoff import dangling as _dg
+        if _dg(got, as_cut=True):                              # a name that stops before its sentence ends stays whole
+            return t
         return got if t.startswith(got) and re.match(r"[,;:.!?]|\s", t[len(got):len(got) + 1] or ".") and len(got.split()) < len(t.split()) and \
             re.search(r"[,;:]\s|\s(?:while|because|but|so|whereas)\s", t[len(got) - 1:len(got) + 12]) else t
     secs = [dict(x, title=_nm(x["title"]), full=x["title"]) for x in secs]

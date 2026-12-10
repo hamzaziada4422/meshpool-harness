@@ -141,7 +141,7 @@ def repeated_points(prs) -> list[tuple[int, str]]:
     return out
 
 
-def findings(path) -> list[tuple[int, str]]:
+def findings(path, sources=None) -> list[tuple[int, str]]:
     from pptx import Presentation
     out: list[tuple[int, str]] = []
     try:
@@ -150,6 +150,11 @@ def findings(path) -> list[tuple[int, str]]:
         return out
     out += contrast_findings(prs)
     out += repeated_points(prs)
+    try:                                                  # a sentence or phrase that stops before it is finished
+        from . import cutoff as _CO
+        out += _CO.findings(prs, sources)
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "forge.layoutcheck.cutoff")
     mixes: list = []
     icon_last: dict = {}
     seen_charts: dict = {}

@@ -15,7 +15,7 @@ from meshpool_harness.core.swallowed import swallowed
 
 __all__ = ["run", "report", "dedupe", "dedupe_facts", "reply_lines", "content_slides", "numbers_unsupported", "template_ends", "slide_count"]
 
-_WORST = re.compile(r"no body|empty|unreadable|overlap|on top of|broken across|in no fact|cites '|template")
+_WORST = re.compile(r"is cut off|no body|empty|unreadable|overlap|on top of|broken across|in no fact|cites '|template")
 
 _NUM = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)\s*(%|x|×|bn|b|m|k|million|billion|trillion|km3|km³|years?|days?)?", re.I)
 _SHOWN = re.compile(r"[=÷×]|\bderived\b|\bcalc|\bcomputed\b|\bour (?:own )?(?:arithmetic|estimate)\b|\b\d[\d,.]*\s*(?:/|÷)\s*\d", re.I)
@@ -170,12 +170,31 @@ def template_ends(pptx, template) -> list[tuple[int, str]]:
     return out
 
 
+def source_texts(*objs) -> list[str]:
+    """Every text of the deck's own working files (storyline, slides): what a cut page text is compared with."""
+    out: list[str] = []
+
+    def walk(o):
+        if isinstance(o, str):
+            if len(o) > 8:
+                out.append(o)
+        elif isinstance(o, dict):
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, (list, tuple)):
+            for v in o:
+                walk(v)
+    for o in objs:
+        walk(o)
+    return out
+
+
 def run(pptx, template=None, facts: list[dict] | None = None, requested: str | int | None = None,
-        render: bool = True) -> list[tuple[int, str]]:
+        render: bool = True, sources: list[str] | None = None) -> list[tuple[int, str]]:
     found: list[tuple[int, str]] = []
     try:
         from engines.forge import layoutcheck as LC
-        found += LC.findings(pptx)
+        found += LC.findings(pptx, sources)
     except Exception as e:  # noqa: BLE001
         swallowed(e, "forge.deck_gates.layout")
     if render:
