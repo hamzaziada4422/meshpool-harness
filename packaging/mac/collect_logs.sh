@@ -1,10 +1,10 @@
 #!/bin/bash
 # Collect what is needed to diagnose LibreOffice crashes, the Dock icon and lost engine jobs on a Mac.
-# Usage: bash collect_logs.sh [days]   (default 3). Writes ~/Desktop/meshpool-logs-<time>.zip.
+# Usage: bash collect_logs.sh [days]   (default 3). Writes ~/Downloads/meshpool-logs-<time>.zip.
 # Takes logs, crash reports and job records only: no settings, keys, chats or the user's files.
 set -u
 DAYS="${1:-3}"
-OUT="$HOME/Desktop/meshpool-logs-$(date +%Y%m%d-%H%M%S)"
+OUT="$HOME/Downloads/meshpool-logs-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT/crash-reports" "$OUT/meshpool" "$OUT/jobs"
 
 # 1. macOS crash reports: LibreOffice, the engines' Python, meshpool itself
