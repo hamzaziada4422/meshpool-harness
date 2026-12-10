@@ -256,3 +256,24 @@ def test_the_running_build_is_tracked_from_tool_answers():
     assert Agent._JOB_OVER.search("The job 3f22250a is gone: the office engine was restarted")
     assert Agent._JOB_OVER.search("Not rebuilt: this request was built 2 times")
     assert not Agent._JOB_OVER.search("Still working: the sheets job is building")
+
+
+def test_waiting_on_a_build_is_not_counted_as_going_round_in_circles():
+    """Status calls on a 30-minute build were counted as steps that changed nothing; after 6 of them and 360 s the
+    tools went off mid-build ("the last 6 steps changed nothing")."""
+    from types import SimpleNamespace
+    from meshpool_harness.agent import agent_guards as AG
+    a = Agent.__new__(Agent)
+    a.ws = SimpleNamespace(commands=[], edits=0)
+    g = {"edits0": 0}
+    call = {"function": {"name": "meshpool-office__office_job_status", "arguments": '{"job_id": "3f22250a"}'}}
+    for _ in range(12):
+        a._track_progress([call], ["Still working: the sheets job is building (4 min so far)."], g)
+    assert g["np_x"] == 0
+    assert a._budget_escalation(dict(g, t0=time.time() - 3600), {}) == ""
+    same = {"function": {"name": "read_file", "arguments": '{"path": "a.txt"}'}}
+    for _ in range(4):
+        a._track_progress([same], ["hello"], g)
+    assert g["np_x"] == 3                                              # a real repeat still counts
+    assert AG._waiting({"function": {"name": "make_spreadsheet", "arguments": "{}"}}, "Still working: x")
+    assert not AG._waiting({"function": {"name": "make_spreadsheet", "arguments": "{}"}}, "Saved as: x.xlsx")

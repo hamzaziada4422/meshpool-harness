@@ -117,6 +117,30 @@ def _readable(p: Path) -> bool:
     return any(q == r or r in q.parents for r in ok)
 
 
+def _adopt(rec: dict) -> str:
+    """Take over a job whose server is gone (office_jobs.adopt), keeping the file name the user asked for."""
+    try:
+        jid = OJ.adopt(rec)
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "office_mcp_server.adopt")
+        return ""
+    if jid and rec.get("save_as") and not SAVE_AS.get(jid):
+        SAVE_AS[jid] = str(rec["save_as"])
+    return jid
+
+
+def _adopt_at_start() -> None:
+    """Builds a server that stopped mid-way left running (or finished, undelivered): delivered by this one."""
+    try:
+        recs = OJ.adopt_orphans()
+        for jid in recs:
+            j = OJ.JOBS.get(jid) or {}
+            if j.get("save_as"):
+                SAVE_AS.setdefault(jid, j["save_as"])
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "office_mcp_server.adopt_at_start")
+
+
 def _run_job(jid: str, should_stop=None):
     from meshpool_harness.agent import busy
     busy.enter()                                 # the call returns in ~30 s; the idle reaper must not stop this server
@@ -217,6 +241,11 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
     if st == "finished":
         return (f"Already built, not built again: {', '.join(rec['delivered'])}. Tell the user where it is; build "
                 "again only for a materially different request."), False
+    if st == "running" and not OJ._pid_alive(int(rec.get("server_pid") or 0)):
+        jid = _adopt(rec)                        # its server is gone but its engine runs or finished: take it over
+        if jid:
+            _wait_job(OJ.JOBS[jid])
+            return _report(jid)
     if st == "running":
         mins = int((time.time() - float(rec.get("started") or time.time())) // 60)
         return (f"The same request is already being built (job {rec['id']}, {mins} min so far, by another office "
@@ -256,6 +285,9 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
         OJ.JOBS[jid].setdefault("asked", asked)  # the user's words this build answered (revise_slides: one ask, one build)
     if save_as and str(save_as).strip() and not SAVE_AS.get(jid):
         SAVE_AS[jid] = str(save_as).strip()
+        if jid in OJ.JOBS:                       # on disk too: a server that adopts the job keeps the user's name
+            OJ.JOBS[jid]["save_as"] = SAVE_AS[jid]
+            OJ._write_record(jid)
     if reused == "done":
         out = _report(jid, reused=reused)
         return (lost_note + str(out[0]), out[1]) if lost_note and isinstance(out, tuple) else out
@@ -681,6 +713,11 @@ def office_job_status(job_id: str):
             swallowed(e, "office_mcp_server.job_status.disk_job")
         if st == "finished":
             return (f"The job finished and made: {', '.join(rec['delivered'])}. Tell the user where the file is."), False
+        if st == "running" and not OJ._pid_alive(int(rec.get("server_pid") or 0)) and _adopt(rec):
+            j = JOBS[job_id]                     # its server is gone, its engine is not: this server takes it over
+            if not j.get("done"):
+                _wait_job(j, WAIT)
+            return _report(job_id)
         if st == "running":
             return (f"Job {job_id} is still being built by another office process. Wait; it needs no new call to "
                     "start."), False
@@ -3588,10 +3625,12 @@ def main():
     except Exception as _e:
         swallowed(_e, "agent.office_mcp_server.main")
     from meshpool_harness.agent import mcp_stdio
+    threading.Thread(target=_adopt_at_start, daemon=True, name="office-adopt").start()
     try:
         mcp_stdio.serve("meshpool-office", tools())
     except Exception as e:                   # a crash: recorded with its traceback, never as a plain "stopped"
         _note_exit(f"crashed: {type(e).__name__}", e)
+        OJ.KEEP_JOBS[0] = True               # its builds run on; the next server delivers them (office_jobs.adopt)
         raise
     finally:                                 # the client went away (chat closed, app quit): its jobs go too
         _note_exit("its input closed: the app stopped this server (idle, chat closed or app quit)")

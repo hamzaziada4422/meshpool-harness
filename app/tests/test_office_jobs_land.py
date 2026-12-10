@@ -264,3 +264,70 @@ def test_a_revision_over_a_hand_edited_file_can_be_undone_to_the_hand_edited_byt
     assert book.read_bytes() != hand and not list(project.glob("region_summary (2)*"))
     cp.revert_to_before(1)
     assert book.read_bytes() == hand
+
+
+def test_a_build_outlives_its_server_and_the_next_server_delivers_it(project, fake_engine, monkeypatch):
+    """A server that crashed or was killed mid-build took the build with it (its engine wrote to the server's pipes
+    and ended when the server did). The engine now writes to files in its job folder and outlives the server; the
+    next server adopts the job and delivers the file."""
+    import os
+    import subprocess
+    monkeypatch.setenv("FAKE_SLEEP", "2")
+    monkeypatch.setattr(O, "_project", lambda: project)
+    monkeypatch.setattr(O, "_scope", lambda: "chat-adopt")
+    before = _tree(project)
+    jid = OJ.new_job("sheets", "Build region_summary.xlsx", [], project, scope="chat-adopt")
+    j = OJ.JOBS[jid]
+    out_f, err_f = OJ._out_files(j["out"])
+    with open(out_f, "wb") as fo, open(err_f, "wb") as fe:     # what run() starts, as a server that then died
+        proc = subprocess.Popen(j["cmd"], cwd=str(j["out"]), stdout=fo, stderr=fe, stdin=subprocess.DEVNULL)
+    threading.Thread(target=proc.wait, daemon=True).start()    # reaped as launchd would: no zombie after it ends
+    j["pid"] = proc.pid
+    OJ._write_record(jid)
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    rec_f = Path(j["out"]) / "job.json"
+    rec = json.loads(rec_f.read_text())
+    rec["server_pid"] = dead.pid                                 # its server is gone
+    rec_f.write_text(json.dumps(rec))
+    OJ.JOBS.clear()                                              # a new server: empty table
+    assert OJ.disk_job("chat-adopt", jid=jid)[0] == "running"
+    monkeypatch.setattr(O, "WAIT", 30)
+    text, failed = O.office_job_status(jid)                      # it takes the job over and waits for it
+    proc.wait(timeout=30)
+    assert not failed and "region_summary.xlsx" in text, text
+    assert _tree(project) - before == {"region_summary.xlsx"}
+    assert json.loads(rec_f.read_text())["done"]
+    assert OJ.lost_count("chat-adopt", "sheets", "Build region_summary.xlsx") == 0
+    assert os.environ.get("MH_JOB_PARENT") is None
+
+
+def test_a_build_that_finished_while_no_server_held_it_is_delivered_at_start(project, fake_engine, monkeypatch):
+    import subprocess
+    monkeypatch.setattr(O, "_project", lambda: project)
+    before = _tree(project)
+    jid = OJ.new_job("sheets", "Build region_summary.xlsx", [], project, scope="chat-adopt2")
+    j = OJ.JOBS[jid]
+    out_f, err_f = OJ._out_files(j["out"])
+    with open(out_f, "wb") as fo, open(err_f, "wb") as fe:
+        subprocess.run(j["cmd"], cwd=str(j["out"]), stdout=fo, stderr=fe, stdin=subprocess.DEVNULL, check=True)
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    rec_f = Path(j["out"]) / "job.json"
+    rec = json.loads(rec_f.read_text())
+    rec["server_pid"] = dead.pid
+    rec_f.write_text(json.dumps(rec))
+    OJ.JOBS.clear()
+    monkeypatch.setattr(OJ, "scratch_root", lambda scope="": Path(j["out"]).parent)
+    assert OJ.adopt(rec) == jid
+    assert OJ.JOBS[jid]["event"].wait(30)
+    assert _tree(project) - before == {"region_summary.xlsx"}
+
+
+def test_a_crashed_server_leaves_its_jobs_running(monkeypatch):
+    killed = []
+    monkeypatch.setattr(OJ, "_PROCS", {object()})
+    monkeypatch.setattr("meshpool_harness.agent.mcp.kill_tree", lambda p: killed.append(p))
+    monkeypatch.setattr(OJ, "KEEP_JOBS", [True])
+    OJ.kill_jobs()
+    assert not killed

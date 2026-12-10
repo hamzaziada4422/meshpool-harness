@@ -6377,7 +6377,7 @@ class Agent(GuardsMixin):
             return ""
         g["rseq"] = g.get("rseq", 0) + 1
         return (f"[meshpool] Not run: the office build {jid} is still running, and a shell sleep does not wait for it. "
-                f"Call office_job_status with job_id \"{jid}\": it waits up to 100 s and reports progress. Call it "
+                f"Call office_job_status with job_id \"{jid}\": it waits for the build (minutes at a time) and reports progress. Call it "
                 "again until the job finishes; the file lands in the user's folder by itself.")
 
     def _guarded_tool(self, c: dict, g: dict, cut: bool = False) -> str:

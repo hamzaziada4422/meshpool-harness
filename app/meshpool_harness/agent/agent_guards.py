@@ -19,6 +19,20 @@ from meshpool_harness.core.loop import _sanitize_calls
 from meshpool_harness.core.swallowed import swallowed
 
 
+
+_STILL = re.compile(r"\s*(?:Still working|Still reading the pages|The same request is already being built)")
+
+
+def _waiting(c: dict, out=None) -> bool:
+    """A call that waits on long work: polling a running command (write_stdin), asking for an office build's status, or
+    a build or scanned-report call that answered it is still going. Twelve such calls over a 30-minute build are
+    waiting, not circling: the no-progress guards counted them and turned tools off mid-build ("the last 6 steps
+    changed nothing") while the build was fine."""
+    name = str((c.get("function") or {}).get("name", "")).rsplit("__", 1)[-1]
+    if name in ("write_stdin", "office_job_status"):
+        return True
+    return out is not None and bool(_STILL.match(str(out or "")))
+
 class GuardsMixin:
     """Mixed into agent.core.Agent: the methods read and write the agent's own state."""
 
@@ -60,7 +74,7 @@ class GuardsMixin:
                 for c in calls]
         made = g.setdefault("call_keys", set())
         fresh = any(k not in made for k in keys) or any(
-            c.get("function", {}).get("name") == "write_stdin" for c in calls)   # polling a long build is not circling
+            _waiting(c, o) for c, o in zip(calls, outs))   # polling a long build is not circling
         made.update(keys)
         g["np_x"] = 0 if fresh else g.get("np_x", 0) + 1
         seen = g.setdefault("b_seen", set())
@@ -804,13 +818,13 @@ class GuardsMixin:
         notes = []
         for c in calls:
             f = c.get("function", {})
-            if f.get("name") != "write_stdin":           # polling a long command is waiting, not repeating
+            if not _waiting(c):                          # polling a long command or build is waiting, not repeating
                 g["hist"].append(f.get("name", "") + ":" + str(f.get("arguments", ""))[:500])
         if _c.E2E:                                          # the same lookup over and over, spread among other calls
             seen = g.setdefault("dups", {})
             for c in calls:
                 f = c.get("function", {})
-                if f.get("name") in ("bash", "bash_many", "bash_start", "bash_output", "bash_stop", "todo_write",
+                if _waiting(c) or f.get("name") in ("bash", "bash_many", "bash_start", "bash_output", "bash_stop", "todo_write",
                                      "update_plan", "edit", "write_file", "apply_patch", "shell", "exec_command",
                                      "write_stdin", "probe", "trace"):
                     continue

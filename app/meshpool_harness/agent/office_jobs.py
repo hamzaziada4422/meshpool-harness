@@ -42,11 +42,15 @@ _DELIVERED_SCOPES = 500                # kept after their job's record is droppe
 _DELIVERED_PATHS = 1000                # and this many files per chat
 
 
+KEEP_JOBS = [False]                    # set when this server crashed: its jobs run on and the next server adopts them
+
+
 def kill_jobs() -> None:
     """End every engine job this process started, with all it started (LibreOffice, model-written scripts). A job
     runs in its own process group, so killing the Office MCP server's tree does not reach it: the server calls this
-    when its client goes away, and at exit and on SIGTERM."""
-    if not _PROCS:
+    when its client goes away (the app quitting), and at exit and on SIGTERM. Not after a crash of the server itself
+    (KEEP_JOBS): those jobs finish and the next server delivers them (adopt)."""
+    if not _PROCS or KEEP_JOBS[0]:
         return
     from meshpool_harness.agent.mcp import kill_tree
     for p in list(_PROCS):
@@ -61,8 +65,10 @@ atexit.register(kill_jobs)
 
 
 def guard_from_env() -> None:
-    """In an engine job's own process: end the job's whole process group once its deadline passes or the process that
-    started it is gone (a killed app or server cannot end it any more). run() passes both in the environment."""
+    """In an engine job's own process: end the job's whole process group once its deadline passes or the app is gone
+    (a killed app cannot end it any more). run() passes both in the environment. The app, not the office server: a
+    server that crashed or was stopped mid-build no longer takes the build with it; the next server adopts the job
+    (adopt) and delivers its file."""
     try:                                      # taken out of the environment: not for processes the job starts
         deadline = float(os.environ.pop("MH_JOB_DEADLINE", "") or 0)
         parent = int(os.environ.pop("MH_JOB_PARENT", "") or 0)
@@ -74,7 +80,7 @@ def guard_from_env() -> None:
     def watch():
         while True:
             time.sleep(1)
-            if (deadline and time.time() > deadline) or (parent and os.getppid() != parent):
+            if (deadline and time.time() > deadline) or (parent and not _pid_alive(parent)):
                 if os.name != "nt" and os.getpgrp() == os.getpid():
                     import signal
                     os.killpg(os.getpid(), signal.SIGKILL)
@@ -215,6 +221,10 @@ def _write_record(jid: str) -> None:
         rec = {"id": jid, "engine": j["engine"], "scope": j.get("scope", ""), "request": j.get("request", ""),
                "paths": [str(x[0]) if isinstance(x, (list, tuple)) else str(x) for x in j.get("paths") or []],
                "started": j["started"], "done": j.get("done") or 0, "server_pid": os.getpid(),
+               "job_pid": int(j.get("pid") or 0), "out": str(j["out"]),
+               "root": str(j["root"]) if j.get("root") is not None else "", "build_no": j.get("build_no", 1),
+               "asked": str(j.get("asked") or "")[:3000], "stopped": bool(j.get("stopped")),
+               "save_as": str(j.get("save_as") or ""),
                "delivered": [str(x) for x in _made(j)] if j.get("done") else []}
         (Path(j["out"]) / "job.json").write_text(json.dumps(rec), encoding="utf-8")
     except Exception as _e:  # noqa: BLE001 - the record is a courtesy
@@ -222,13 +232,36 @@ def _write_record(jid: str) -> None:
 
 
 def _pid_alive(pid: int) -> bool:
-    if not pid or pid == os.getpid():
-        return False
+    """Whether process pid runs. Never signals it: os.kill(pid, 0) on Windows is TerminateProcess, so the old check
+    ended the very process it asked about."""
     try:
-        os.kill(int(pid), 0)
-        return True
-    except (OSError, ValueError):
+        pid = int(pid)
+    except (TypeError, ValueError):
         return False
+    if pid <= 0 or pid == os.getpid():
+        return False
+    if os.name == "nt":
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32
+            h = k.OpenProcess(0x1000, False, pid)      # PROCESS_QUERY_LIMITED_INFORMATION
+            if not h:
+                return k.GetLastError() == 5           # access denied: it exists
+            code = ctypes.c_ulong()
+            ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+            k.CloseHandle(h)
+            return bool(ok) and code.value == 259      # STILL_ACTIVE
+        except Exception:  # noqa: BLE001
+            return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
 
 
 def disk_job(scope: str, jid: str = "", engine: str = "", request: str = "", paths=None) -> tuple[str, dict]:
@@ -259,9 +292,10 @@ def disk_job(scope: str, jid: str = "", engine: str = "", request: str = "", pat
         files = [x for x in r.get("delivered") or [] if Path(x).is_file()]
         if r.get("done") and files:
             return "finished", dict(r, delivered=files)
-        if not r.get("done") and _pid_alive(int(r.get("server_pid") or 0)):
-            return "running", r
-        return "lost", r
+        if not r.get("done") and (_pid_alive(int(r.get("server_pid") or 0)) or _pid_alive(int(r.get("job_pid") or 0))
+                                  or _engine_output(r)):
+            return "running", r                           # its server or its engine still runs, or it is finished
+        return "lost", r                                  # and not yet delivered (adopt delivers it)
     return "", {}
 
 
@@ -293,7 +327,8 @@ def lost_count(scope: str, engine: str, request: str, paths=None) -> int:
         v = _words(r.get("request", ""))         # a reworded retry is the same request (the agent rewords after a loss)
         if _norm(r.get("request", "")) != _norm(request) and not (w and v and len(w & v) / min(len(w), len(v)) >= 0.8):
             continue
-        if not r.get("done") and not _pid_alive(int(r.get("server_pid") or 0)):
+        if (not r.get("done") and not _pid_alive(int(r.get("server_pid") or 0))
+                and not _pid_alive(int(r.get("job_pid") or 0)) and not _engine_output(r)):
             n += 1
     return n
 
@@ -623,6 +658,111 @@ def _with_md_brief(j: dict) -> None:
             pass
 
 
+def _app_pid() -> int:
+    """The app this office server serves (its parent), which a job outlives only as long as it runs."""
+    try:
+        ppid = os.getppid()
+    except OSError:
+        ppid = 0
+    return ppid if ppid > 1 else os.getpid()
+
+
+def _out_files(out) -> tuple[Path, Path]:
+    return Path(out) / ".engine-stdout.txt", Path(out) / ".engine-stderr.txt"
+
+
+def _engine_output(r: dict) -> bool:
+    """The engine of record r ended with its result written (it finished while no server held it)."""
+    try:
+        o, _ = _out_files(r.get("out") or "")
+        return bool(r.get("out")) and o.is_file() and bool(_last_json(o.read_text(encoding="utf-8", errors="replace")))
+    except (OSError, ValueError):
+        return False
+
+
+def _read_output(j: dict) -> None:
+    o, e = _out_files(j["out"])
+    try:
+        out = o.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        out = ""
+    try:
+        err = e.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        err = ""
+    try:
+        j["result"] = _last_json(out)
+    except ValueError:
+        j["result"] = {}
+    j["stderr"] = (err or "")[-1500:]
+
+
+def adopt(rec: dict) -> str:
+    """Take over a job whose server is gone: a server that crashed or was stopped mid-build no longer loses the build.
+    While its engine still runs, a thread waits for it; once it has ended with a result, the file is delivered and
+    checked as if this server had started it. Returns the job id, or "" when the record cannot be adopted (its engine
+    is gone without a result: lost)."""
+    jid = str(rec.get("id") or "")
+    if not jid or not rec.get("out") or rec.get("done"):
+        return ""
+    with _LOCK:
+        if jid in JOBS:
+            return jid
+        pid = int(rec.get("job_pid") or 0)
+        if not _pid_alive(pid) and not _engine_output(rec):
+            return ""
+        j = {"engine": rec.get("engine", ""), "cmd": [], "out": Path(rec["out"]),
+             "root": Path(rec["root"]) if rec.get("root") else None, "started": float(rec.get("started") or time.time()),
+             "build_no": int(rec.get("build_no") or 1), "scope": rec.get("scope", ""), "request": rec.get("request", ""),
+             "paths": [(p, None, None) for p in rec.get("paths") or []], "event": threading.Event(),
+             "inputs": {Path(p).name for p in rec.get("paths") or []}, "env_extra": {}, "pid": pid, "adopted": True}
+        for k in ("asked", "save_as"):
+            if rec.get(k):
+                j[k] = rec[k]
+        JOBS[jid] = j
+
+    def wait():
+        try:
+            while _pid_alive(pid):
+                time.sleep(1.0)
+            _read_output(j)
+        except Exception as e:  # noqa: BLE001
+            j["result"], j["stderr"] = {}, f"{type(e).__name__}: {e}"
+        _finish(jid)
+    threading.Thread(target=wait, daemon=True, name=f"adopt-{jid}").start()
+    try:
+        from meshpool_harness import incidents as _IN
+        _IN.record("office", "job_adopted", j["engine"], msg=f"job {jid} taken over from a server that stopped",
+                   recovered=True)
+    except Exception:  # noqa: BLE001, S110
+        pass
+    return jid
+
+
+def adopt_orphans(max_age_s: float = REBUILD_WINDOW_S) -> list[str]:
+    """At start: adopt every recent job of any chat whose server is gone but whose engine still runs or finished."""
+    from meshpool_harness import config as C
+    got, now = [], time.time()
+    try:
+        files = list((C.runs_dir() / "sessions").glob("*/office-jobs/*/job.json"))
+        files += list((C.runs_dir() / "office-jobs").glob("*/*/job.json"))
+    except OSError:
+        return got
+    for f in files:
+        try:
+            r = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (r.get("done") or now - float(r.get("started") or 0) > max_age_s
+                or _pid_alive(int(r.get("server_pid") or 0))):
+            continue
+        r.setdefault("out", str(f.parent))
+        jid = adopt(r)
+        if jid:
+            got.append(jid)
+    return got
+
+
 def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dict | None = None) -> None:
     """Run a job's engine process to the end. Its output is read while it runs (a full pipe would block the engine
     until the timeout). should_stop() true: the process is killed and the job is marked stopped."""
@@ -653,22 +793,27 @@ def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dic
             env["MH_NO_INTERNET"] = "1"
     except Exception:  # noqa: BLE001
         env["MH_NO_INTERNET"] = "1"
-    env.update(MH_JOB_DEADLINE=str(time.time() + timeout + 60), MH_JOB_PARENT=str(os.getpid()))
+    env.update(MH_JOB_DEADLINE=str(time.time() + timeout + 60), MH_JOB_PARENT=str(_app_pid()))
     env.pop("MH_CHECKPOINT_ROOT", None)     # the chat's folder, which its Undo checkpoints cover: add_slides changes a
     if j.get("root") is not None:           # deck in place only inside it (engines/forge/engine.py deck_target)
         env["MH_CHECKPOINT_ROOT"] = str(Path(j["root"]).resolve())
     kw = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}   # no console flashes up;
     # its own process group, so Stop and the timeout end LibreOffice and model-written scripts too, not only the engine
     proc = None
+    out_f, err_f = _out_files(j["out"])
     try:
-        proc = subprocess.Popen(j["cmd"], cwd=str(j["out"]), env=env, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                text=True, encoding="utf-8", errors="replace", **kw)
+        # The engine writes to files in its job folder, not to pipes of this server: a server that dies mid-build
+        # no longer breaks the engine's output (a closed pipe), and the next server reads what it wrote (adopt).
+        with open(out_f, "wb") as fo, open(err_f, "wb") as fe:
+            proc = subprocess.Popen(j["cmd"], cwd=str(j["out"]), env=env, stdin=subprocess.DEVNULL,
+                                    stdout=fo, stderr=fe, **kw)
         _PROCS.add(proc)
+        j["pid"] = proc.pid
+        _write_record(jid)
         end = time.time() + timeout
         while True:
             try:
-                out, err = proc.communicate(timeout=0.5)   # keeps reading both pipes; nothing is lost on a timeout
+                proc.wait(timeout=0.5)
                 break
             except subprocess.TimeoutExpired:
                 stop = bool(should_stop and should_stop())
@@ -676,35 +821,37 @@ def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dic
                     from meshpool_harness.agent.mcp import kill_tree
                     kill_tree(proc)
                     proc.kill()
-                    proc.communicate()
+                    proc.wait()
                     j["result"], j["stopped"] = {}, stop
                     j["stderr"] = ("Stopped." if stop else
                                    f"The engine took longer than {round(timeout / 60)} minutes and was stopped.")
                     return
-        try:
-            j["result"] = _last_json(out)
-        except ValueError:
-            j["result"] = {}
-        j["stderr"] = (err or "")[-1500:]
+        _read_output(j)
     except Exception as e:  # noqa: BLE001  report, never crash the caller
         j["result"], j["stderr"] = {}, f"{type(e).__name__}: {e}"
     finally:
         if proc is not None:
             _PROCS.discard(proc)
-        try:                                # deliver the file and run its checks before anyone reads the report, so
-            j["finishing"] = True           # a waiting call only formats text (it never runs past its client's timeout)
-            deliver(jid)
-            _qa(j)
-        except Exception as _e:  # noqa: BLE001  the report says what is missing
-            swallowed(_e, "agent.office_jobs.run")
-        try:                                # pictures of the slides for the chat (kept in the job folder)
-            previews(j)
-        except Exception as _e:  # noqa: BLE001
-            swallowed(_e, "agent.office_jobs.run")
-        j["done"] = time.time()
-        _write_record(jid)
-        if j.get("event"):
-            j["event"].set()
+        _finish(jid)
+
+
+def _finish(jid: str) -> None:
+    """Deliver a job whose engine has ended, run its checks, make its previews and mark it done (on disk too)."""
+    j = JOBS[jid]
+    try:                                # deliver the file and run its checks before anyone reads the report, so
+        j["finishing"] = True           # a waiting call only formats text (it never runs past its client's timeout)
+        deliver(jid)
+        _qa(j)
+    except Exception as _e:  # noqa: BLE001  the report says what is missing
+        swallowed(_e, "agent.office_jobs.run")
+    try:                                # pictures of the slides for the chat (kept in the job folder)
+        previews(j)
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_jobs.run")
+    j["done"] = time.time()
+    _write_record(jid)
+    if j.get("event"):
+        j["event"].set()
 
 
 PREVIEW_SLIDES = 6
