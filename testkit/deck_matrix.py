@@ -59,7 +59,7 @@ def _ssl_ctx():
 def spend(base_url: str, model: str) -> float | None:
     """The key's spend so far (USD), from the header the gateway puts on every answer: one 5-token call."""
     req = urllib.request.Request(base_url.rstrip("/") + "/chat/completions",
-                                 data=json.dumps({"model": model, "messages": [{"role": "user", "content": "ok"}],
+                                 data=json.dumps({"model": model, "messages": [{"role": "user", "content": f"ok {time.time_ns()}"}],
                                                   "max_tokens": 16}).encode(),
                                  headers={"Authorization": "Bearer proxy-injected", "Content-Type": "application/json"})
     try:
