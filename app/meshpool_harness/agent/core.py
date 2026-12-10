@@ -6406,6 +6406,7 @@ class Agent(GuardsMixin):
         try:
             from meshpool_harness.agent import tidy as TD
             texts = list(getattr(self, "_user_said", None) or []) or [getattr(self, "_asked_text", "") or ""]
+            TD.hide_sidecars(self.root, before, getattr(self, "_tidy_t0", 0.0))
             files = TD.strays(self.root, before, texts, getattr(self, "_tidy_t0", 0.0))
             folder, moved = TD.put_away(self.root, files)
             if not moved:

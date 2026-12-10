@@ -26,7 +26,7 @@ WORK_DIR = (".meshpool", "work")
 
 # Files that are only ever working material in a documents chat, unless the user asks for that kind.
 HELPER = (".py", ".pyc", ".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd", ".js", ".mjs", ".cjs", ".ts", ".vbs", ".bas",
-          ".r", ".sql", ".json", ".jsonl", ".log", ".tmp", ".bak", ".patch", ".diff", ".pkl", ".pickle", ".npy")
+          ".r", ".sql", ".json", ".jsonl", ".log", ".tmp", ".bak", ".patch", ".diff", ".pkl", ".pickle", ".npy", ".sig")
 # Files that are deliverables when asked for and working material when not (a CSV dump of each sheet, a PDF render to
 # check the slides, a second workbook copy, a notes file).
 MAYBE = (".csv", ".tsv", ".txt", ".md", ".xlsx", ".xlsm", ".xls", ".docx", ".doc", ".pptx", ".ppt", ".pdf", ".png",
@@ -134,6 +134,36 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0) -> list[Pat
             continue
         out.append(p)
     return out
+
+
+_SIDECAR = re.compile(r"^(?P<stem>.+)\.(?:brief|provenance|recompute|storyline|facts|qa|slides)\.json(?:\.sig)?$", re.I)
+_DELIVERABLE = (".pptx", ".xlsx", ".xlsm", ".docx", ".pdf")
+
+
+def hide_sidecars(root, before: set[str] | None, since: float = 0.0) -> list[tuple[Path, Path]]:
+    """The signed check files an engine wrote beside a deliverable this turn ("deck.provenance.json" and its ".sig")
+    move together to <folder>/.meshpool/sidecars/, where the checkers still find them (integrity.sidecar_path). Moved
+    to the work folder one by one, the JSON left and its ".sig" stayed in the user's folder (stress run, Dec 2026), and
+    the deck lost the provenance its checks read."""
+    if before is None:
+        return []
+    root = Path(root)
+    moved = []
+    for rel in sorted((snapshot(root, cap=40000) or set()) - before):
+        p = root / rel
+        m = _SIDECAR.match(p.name)
+        if not m or not any((p.parent / (m["stem"] + e)).exists() for e in _DELIVERABLE):
+            continue
+        try:
+            if since and p.stat().st_mtime < since - 2:
+                continue
+            dest = p.parent / ".meshpool" / "sidecars" / p.name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(p, dest)
+            moved.append((p, dest))
+        except OSError:
+            continue
+    return moved
 
 
 def put_away(root, files, stamp: str | None = None) -> tuple[Path | None, list[tuple[Path, Path]]]:

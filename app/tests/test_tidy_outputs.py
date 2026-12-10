@@ -141,3 +141,20 @@ def test_an_arabic_request_is_a_request_for_the_engines():
     from meshpool_harness.agent import office_jobs as OJ
     assert OJ.check_request("slides", "اعمل عرض تقديمي عن شركة أديداس من عشر شرائح") is None
     assert OJ.check_request("slides", "placeholder")
+
+
+def test_a_decks_signed_sidecars_move_together_and_its_checks_still_find_them(tmp_path):
+    """Stress run, Dec 2026: the Arabic deck's provenance JSON was put away and its .sig stayed in the user's folder."""
+    from engines.forge import integrity as IG
+    before = TD.snapshot(tmp_path)
+    deck = _touch(tmp_path, "مستقبل الطاقة.pptx", b"deck bytes")
+    side = _touch(tmp_path, "مستقبل الطاقة.provenance.json", json.dumps({"slides": []}).encode())
+    assert IG.sign(side, deck)
+    lone = _touch(tmp_path, "other.provenance.json.sig")           # no deliverable beside it: an ordinary stray
+    moved = TD.hide_sidecars(tmp_path, before)
+    assert {a.name for a, _ in moved} == {side.name, side.name + ".sig"}
+    left = TD.snapshot(tmp_path)
+    assert deck.name in left and side.name not in left and side.name + ".sig" not in left
+    found = IG.sidecar_path(deck, "provenance")
+    assert found is not None and ".meshpool" in found.parts and IG.trusted(found, deck)
+    assert lone in TD.strays(tmp_path, before, ["make a deck"])     # .sig is working material when nothing owns it
