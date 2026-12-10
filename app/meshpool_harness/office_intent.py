@@ -105,9 +105,16 @@ def styled_deliverable(text: str) -> bool:
         return True
     if _AR_ASK.search(t) or _AR_LEAD.search(t):
         return True
+    # "Value Apple with a DCF in Excel" has no build verb, so the chat was told to write the model by hand: 317 calls,
+    # 17 minutes and the $5 limit in the stress run "dcf". A valuation in a workbook is always a new model.
+    if not named and valuation_job(t) and _MODEL_WORD.search(t):
+        return True
     if not (_ASK.search(t) or (_LEAD.search(t) and not code_first(t))):
         return False
     return not (named and _OLD.search(t) and not _FRESH.search(t))
+
+
+_MODEL_WORD = re.compile(r"\b(?:dcf|excel|xlsx|spreadsheet|workbook|model)\b", re.I)
 
 
 # The output file named in the request: "make deck.pptx", "create budget.xlsx", "save it as q3.docx", "write report.pdf".
@@ -150,7 +157,8 @@ _STMT_TO = re.compile(r"\b(?:spread|excel|xlsx|spreadsheet|workbook|sheet|dcf|mo
 
 _VALUE = re.compile(r"\b(?:dcf|valu(?:e|ation|ing)|fair\s+value|intrinsic\s+value|price\s+target|target\s+price|"
                     r"(?:what(?:'s|\s+is)|how\s+much\s+is)\s+.{1,60}\s+worth|worth)\b|تقييم|القيمة العادلة|القيمه العادله|قي?ّ?م\s+شرك|كم\s+(?:تساوي|قيمة|قيمه)", re.I)
-_VALUE_NOT = re.compile(r"\b(?:value|values)\s+(?:in|of)\s+(?:column|cell|row|the\s+(?:column|cell|row|field))|"
+_VALUE_NOT = re.compile(r"\b(?:value|values)\s+(?:(?:is|are|was|were)\s+)?(?:in|of|at)\s+(?:column|cell|row|the\s+(?:column|cell|row|field))|"
+                        r"\bcells?\s+[A-Z]{1,3}\d+\b|"
                         r"\.(?:xlsx|xlsm|xls|docx?|pptx?|csv)\b|\b(?:deck|slides?|presentation)\b", re.I)
 
 

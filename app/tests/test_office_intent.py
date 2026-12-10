@@ -115,3 +115,12 @@ def test_a_deliverable_asked_for_as_a_brief_or_in_arabic_gets_the_engines(text):
 @pytest.mark.parametrize("text", NOT_BRIEFS)
 def test_edits_and_remarks_that_open_with_a_deliverable_do_not(text):
     assert not styled_deliverable(text)
+
+
+def test_a_valuation_in_a_workbook_brings_the_engines():
+    from meshpool_harness import office_intent as I
+    # stress run "dcf": no build verb, so the chat was told to write the model by hand (317 calls, the $5 limit)
+    for t in ("Value Apple with a DCF in Excel.", "Value Tesla in a spreadsheet", "DCF for Microsoft in Excel please"):
+        assert I.styled_deliverable(t) and I.engines_wanted(t), t
+    for t in ("What is Nvidia worth?", "What value is in cell B4 of the model?", "Update the DCF in model.xlsx"):
+        assert not I.engines_wanted(t), t

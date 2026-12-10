@@ -79,7 +79,7 @@ def test_what_the_research_found_reaches_the_dcf_call_without_the_model_retyping
     import json
     from meshpool_harness.agent import office_mcp_server as S
     monkeypatch.setattr(S, "_project", lambda: tmp_path)
-    d = tmp_path / "research" / "EFID.CA"
+    d = tmp_path / ".meshpool" / "research" / "EFID.CA"
     d.mkdir(parents=True)
     (d / "handoff.json").write_text(json.dumps({
         "dcf_args": {"consensus_target": 26.05, "consensus_date": "2026-11-20", "consensus_source": "median of 5 brokers"},

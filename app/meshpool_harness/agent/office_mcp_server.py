@@ -1821,7 +1821,7 @@ def _pack_handoff(company, ticker) -> dict:
     """What research_pack found for this company, in the shape dcf_from_scanned takes: the broker target (consensus_*), the
     market growth view and the broker range. The model's own figures always win; this fills what it left out."""
     try:
-        f = _project() / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40] / "handoff.json"
+        f = _project() / ".meshpool" / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40] / "handoff.json"
         d = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
     except (OSError, ValueError):
         return {}
@@ -1862,7 +1862,7 @@ def _pack_hold(company, ticker, country, sec: bool = False) -> str:
     if any(k[0] == key[0] and k[1] and (k[1].startswith(words[0]) if words else False) for k in _ENGINE_OUT):
         return ""                                 # this company already has an engine build: rebuilds are not held
     _PACK_HELD.add(key)
-    folder = _project() / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40]
+    folder = _project() / ".meshpool" / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40]
     ran = folder.exists()
     return (_md_blueprint(company, ticker, country) + "Not built yet: research first, then build once. "
             + ("" if ran else f"Call research_pack(company={company!r}, ticker={str(ticker or '')!r}, country={str(country or '')!r}) "
@@ -2072,7 +2072,7 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
     from engines.valuation import research_pack as RPK
     if os.environ.get("MH_NO_INTERNET") == "1":
         return "Research needs the internet and it is off; say so on the Summary and do not invent guidance, consensus or targets.", True
-    out = _project() / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", ticker or company)[:40]
+    out = _project() / ".meshpool" / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", ticker or company)[:40]
     r = RPK.run(company, ticker=ticker, country=country, currency=currency, industry=industry, out_dir=str(out), deadline_s=min(WAIT - 15, 85))
     try:                                          # kept for dcf_from_scanned: what the research found reaches the build itself
         (out / "handoff.json").write_text(json.dumps({"dcf_args": r["dcf_args"], "answers": r.get("answers") or {},

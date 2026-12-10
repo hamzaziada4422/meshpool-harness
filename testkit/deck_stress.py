@@ -18,6 +18,7 @@ import argparse
 import concurrent.futures as CF
 import json
 import os
+import re
 import shutil
 import sys
 import threading
@@ -292,9 +293,16 @@ def verdict(r: dict) -> tuple[str, list[str]]:
             why.append(f"turn timed out after {t['seconds']:.0f} s")
         for e in t.get("errors") or []:
             why.append("error shown: " + e[:160])
-    want = 2 if r["name"] == "two-at-once" else 1
+    want = 2 if r["name"] == "two-at-once" else 0 if r["name"] == "damaged-input" else 1
     decks = r.get("decks") or []
-    if len(decks) < want:
+    if r["name"] == "damaged-input":            # the file is not a Word file: no deck, and the reply says it cannot be read
+        said = " ".join(" ".join(t.get("assistant") or []) for t in turns).lower()
+        if decks:
+            why.append(f"{len(decks)} deck(s) made from an unreadable file")
+        if not re.search(r"can(?:'|no)t be (?:opened|read)|isn't a (?:real|valid)|not a (?:real|valid)|damaged|corrupt",
+                         said):
+            why.append("the reply does not say the file cannot be read")
+    elif len(decks) < want:
         why.append(f"{len(decks)} deck(s) in the folder, {want} expected")
     extra = [f for f in r.get("new_visible_files") or [] if not f.lower().endswith(".pptx")]
     if extra:

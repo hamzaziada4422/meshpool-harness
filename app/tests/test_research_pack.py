@@ -207,7 +207,7 @@ def test_tool_runs_and_saves(monkeypatch, tmp_path):
     real = RP.build
     monkeypatch.setattr(RP, "build", lambda *a, **k: real(*a, **{**k, "sources": sources(), "today": TODAY}))
     msg, err = S.research_pack("Autodesk", ticker="ADSK", country="US", currency="USD")
-    assert not err and "consensus_target" in msg and (tmp_path / "research" / "ADSK" / "research_pack.json").exists()
+    assert not err and "consensus_target" in msg and (tmp_path / ".meshpool" / "research" / "ADSK" / "research_pack.json").exists()
     assert "7150" in msg or "7,150" in msg or "revenue" in msg
 
 
