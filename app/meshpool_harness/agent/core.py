@@ -9837,11 +9837,15 @@ class Agent(GuardsMixin):
             elif is_mcp and name in getattr(self, "_lazy_hidden", ()) and name not in self._lazy.active:
                 out = self._lazy.stub(name, getattr(self, "_lazy_all", [])) or "tool not loaded"
             elif is_mcp:
-                if name.rsplit("__", 1)[-1] in ("make_deck", "add_slides", "revise_slides"):
+                if name.rsplit("__", 1)[-1] in ("make_deck", "add_slides", "revise_slides") or (
+                        name.startswith("mcp__meshpool-office__") and "_asked" not in args):
+                    # the user's own words: the slides engine keeps a unit on the user's figures only when the user
+                    # gave it (units.py); every office tool knows which ask a save is for, so a second save of the
+                    # memo the MD sent back replaces the first instead of "Memo (2).docx" .. "(5)" (stress "memo")
                     from engines.forge.units import latest_first
                     words = latest_first(self._user_texts()[-3:])
-                    if words:                          # the user's own words: the slides engine keeps a unit on the
-                        args = {**args, "_asked": words}   # user's figures only when the user gave it (units.py)
+                    if words:
+                        args = {**args, "_asked": words}
                 out, err = self._wait(self.mcp.call, name, args, on_stop=getattr(self.mcp, "abort_calls", None))
                 paged = self.__dict__.setdefault("_paged", set())
                 pre, post, ok = MA.classify(str(out), bool(err), name in paged)
