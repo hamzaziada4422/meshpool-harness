@@ -96,7 +96,7 @@ def summary(OJ, jid: str) -> dict:
     return {"job": jid, "request": j["request"], "done": bool(j.get("done")), "status": res.get("status") or "",
             "seconds": round((j.get("done") or time.time()) - j["started"], 1),
             "rounds_ok": sum(1 for r in rounds if r.get("ok")), "rounds": len(rounds),
-            "round_errors": [r["detail"][:160] for r in rounds if not r.get("ok")][:4],
+            "round_errors": [r["detail"][:1200] for r in rounds if not r.get("ok")][:4],
             "delivered": [Path(p).name for p in j.get("delivered") or []],
             "stderr": (j.get("stderr") or "")[-300:], "stopped": bool(j.get("stopped"))}
 

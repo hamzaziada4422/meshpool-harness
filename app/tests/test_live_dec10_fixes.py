@@ -236,10 +236,12 @@ def test_libreoffice_killed_midway_is_run_once_more(monkeypatch):
     monkeypatch.setattr(L, "blocked_reason", lambda exe: "")
     r = L._run_soffice(["soffice", "--headless", "--convert-to", "pdf", "x.docx"], 30)
     assert r.returncode == 0 and len(calls) == 2 and r.crashed_once
-    monkeypatch.setattr(L, "KILLED_AFTER_S", 3.0)
-    assert L.killed_midway(sp.CompletedProcess([], -9), 10) and L.killed_midway(sp.CompletedProcess([], 137), 10)
+    monkeypatch.setattr(L, "KILLED_AFTER_S", 1.0)
+    assert L.killed_midway(sp.CompletedProcess([], -9), 1.5) and L.killed_midway(sp.CompletedProcess([], 137), 1.5)
     assert not L.killed_midway(sp.CompletedProcess([], -9), 0.5)          # refused at start (macOS): no retry
     assert not L.killed_midway(sp.CompletedProcess([], 1), 10)
+    monkeypatch.setattr(L, "KILLED_AFTER_S", 0.0)                            # Linux, Windows: no floor
+    assert L.killed_midway(sp.CompletedProcess([], 137), 0.2)
 
 
 def test_an_engine_killed_midway_says_so_and_is_rebuilt_once_only(tmp_path):
@@ -256,3 +258,67 @@ def test_an_engine_killed_midway_says_so_and_is_rebuilt_once_only(tmp_path):
     assert err and "stopped partway through by the computer" in first and "again once" in first
     second, err = OJ.report(ids[1])
     assert err and "Not to be built again" in second
+
+
+def test_a_retry_after_a_kill_clears_the_dead_runs_lock_but_not_an_older_one(tmp_path, monkeypatch):
+    """LibreOffice killed while it saved leaves ".~lock.<out>#"; the run again then aborted its save and exited 0 with no
+    file (chaos run, Dec 2026). The retry removes locks made since the run started and keeps an older one."""
+    import os
+    import subprocess as sp
+    import time
+    from meshpool_harness import lo_run as L
+    out = tmp_path / "out"
+    out.mkdir()
+    src = tmp_path / "Book.xlsx"
+    src.write_bytes(b"x")
+    cmd = ["soffice", "--headless", "--convert-to", "xlsx", "--outdir", str(out), str(src)]
+    lock = out / ".~lock.Book.xlsx#"
+    seen = []
+
+    def once(c, timeout):
+        if not seen:
+            lock.write_text(",me,host,now,file:///x;")                 # the dying run's lock
+            seen.append("killed")
+            return sp.CompletedProcess(c, 137, "", "")
+        seen.append("lock" if lock.exists() else "clear")
+        (out / "Book.xlsx").write_bytes(b"PK")
+        return sp.CompletedProcess(c, 0, "", "")
+    monkeypatch.setattr(L, "_run_once", once)
+    monkeypatch.setattr(L, "blocked_reason", lambda exe: "")
+    monkeypatch.setattr(L, "KILLED_PAUSE_S", 0)
+    monkeypatch.setattr(L, "KILLED_AFTER_S", 0.0)
+    r = L._run_soffice(cmd, 30)
+    assert r.returncode == 0 and seen == ["killed", "clear"], seen
+
+    lock.write_text(",someone,host,then,file:///x;")                    # a LibreOffice the person has open
+    old = time.time() - 3600
+    os.utime(lock, (old, old))
+    L._clear_own_locks(cmd, time.time())
+    assert lock.exists()
+
+
+@pytest.mark.skipif(not shutil.which("soffice") and not shutil.which("libreoffice"), reason="needs LibreOffice")
+def test_a_stale_lock_on_the_output_is_what_aborts_the_save(tmp_path, monkeypatch):
+    """The real LibreOffice, to pin the cause: with the dead run's lock beside the output the save is aborted (exit 0,
+    no file); once the lock is gone the same conversion writes it."""
+    import getpass
+    import socket
+    from openpyxl import Workbook
+    from meshpool_harness import lo_run as L
+    exe = shutil.which("soffice") or shutil.which("libreoffice")
+    src = tmp_path / "Book.xlsx"
+    wb = Workbook()
+    wb.active["A1"] = 1
+    wb.save(src)
+    out = tmp_path / "out"
+    out.mkdir()
+    lock = out / ".~lock.Book.xlsx#"
+    lock.write_text(f",{getpass.getuser()},{socket.gethostname()},now,file:///x;")
+    cmd = [exe, f"-env:UserInstallation={(tmp_path / 'p').as_uri()}", "--headless", "--norestore", "--convert-to",
+           "xlsx:Calc MS Excel 2007 XML", "--outdir", str(out), str(src)]
+    r = L._run_once(cmd, 120)
+    assert not (out / "Book.xlsx").exists() and "impl_store" in (r.stderr or "") + (r.stdout or ""), r
+    import time
+    L._clear_own_locks(cmd, time.time() - 60)
+    L._run_once(cmd, 120)
+    assert (out / "Book.xlsx").stat().st_size > 1000

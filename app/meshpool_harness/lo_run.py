@@ -328,6 +328,21 @@ def _whole(p: Path) -> bool:
     return True
 
 
+def _clear_own_locks(cmd: list, t0: float) -> None:
+    """Remove the ".~lock.<name>#" files the run that died left next to its outputs and inputs. LibreOffice killed while
+    it saved keeps its lock on the output, and the run again then aborts the save ("SfxBaseModel::impl_store failed:
+    Io Abort") and exits 0 with no file (chaos run, Dec 2026: 1 DCF recalculation in 6). Only locks made since this
+    run started go: an older one is a LibreOffice the person has open."""
+    files = list(expected_outputs(cmd)) + [Path(a) for a in cmd[1:] if not str(a).startswith("-")]
+    for p in files:
+        lock = p.with_name(f".~lock.{p.name}#")
+        try:
+            if lock.is_file() and lock.stat().st_mtime >= t0 - 2:
+                lock.unlink()
+        except OSError as _e:
+            swallowed(_e, "lo_run._clear_own_locks")
+
+
 def _made_since(paths: list[Path], t0: float) -> bool:
     """Every file was written by this run and is whole."""
     try:
@@ -373,6 +388,7 @@ def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
         # LibreOffice crashed (a signal, an access violation, or an uncaught UNO exception: "libc++abi: terminating
         # due to uncaught exception" on a Mac). The conversion is safe to run again, in a profile of its own
         first = r
+        _clear_own_locks(cmd, t0)
         fresh = tempfile.mkdtemp(prefix="meshpool-lo-retry-")
         try:
             seed_profile(Path(fresh))
@@ -518,7 +534,9 @@ def crashed(returncode) -> bool:
                                getattr(signal, "SIGINT", 2))
 
 
-KILLED_AFTER_S = 3.0           # a kill this soon after the start is macOS refusing the program: a retry cannot help
+# a kill this soon after the start is macOS refusing the program (code signing, before any work): a retry cannot
+# help. mac_gate catches the usual refusal first (blocked_reason); elsewhere every kill is the system ending it
+KILLED_AFTER_S = 0.5 if sys.platform == "darwin" else 0.0
 KILLED_PAUSE_S = 1.5
 
 
@@ -529,7 +547,8 @@ def killed_midway(r, seconds: float) -> bool:
     first seconds is macOS refusing a program it does not trust, which a second run cannot change (crashed() leaves
     SIGKILL out for that reason). meshpool's own stops (Stop, a timeout, the job's deadline) end the whole process
     group, the caller included, so they never come back here. Chaos run, Dec 2026: LibreOffice killed during the DCF's
-    recalculation failed 3 of 6 rounds with "exit code 137" while the deck renders, which retry, recovered."""
+    recalculation failed 3 of 6 rounds with "exit code 137" while the deck renders, which retry, recovered; with a 3 s
+    floor the kills in a short recalculation's first seconds still failed, so the floor is now macOS-only and short."""
     rc = getattr(r, "returncode", None)
     return rc in (-getattr(signal, "SIGKILL", 9), 128 + getattr(signal, "SIGKILL", 9)) and seconds >= KILLED_AFTER_S
 
