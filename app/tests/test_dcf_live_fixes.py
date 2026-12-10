@@ -49,3 +49,30 @@ def test_malformed_inputs_are_set_aside_not_crashes(tmp_path, monkeypatch):
                             {"market": {"country": "Egypt"}, "assumptions": {"terminal_growth": [1, 2]}})):
         SN.build_dcf(TV._egp(), tmp_path / f"f{i}.xlsx", **kw)
         assert (tmp_path / f"f{i}.xlsx").exists()
+
+
+def test_the_market_check_tab_reading_its_own_inputs_is_not_a_hollow_check():
+    """The Market check tab sets the model against a price the user types on that tab: a live DCF was sent back four
+    times for 16 'check reads only its own typed values' failures there. A Checks tab is still judged."""
+    from openpyxl import Workbook
+    from engines.sheets import qa
+    wb = Workbook()
+    for title in ("Market check", "Checks"):
+        ws = wb.create_sheet(title)
+        ws["B3"] = 342.56
+        ws["B4"] = "=IF(ISNUMBER(B3),B3,\"NOT GIVEN\")"
+    hits = qa.hollow_checks(wb)
+    assert [h["cell"] for h in hits] == ["Checks!B4"]
+
+
+def test_figures_check_skips_formula_cells_and_self_sourced_input_rows(tmp_path, monkeypatch):
+    """A live DCF: 58 of 60 'untraced figures' were formula results or input rows that name their own source."""
+    from meshpool_harness.agent import honesty as H
+    rows = ["| Value per share, Gordon growth | 196.106370067539 [=dcf_per_share] |  |",
+            "| Revenue growth, first forecast year | 0.1074 | statements, median of FY2025-FY2026 | Retain 10.7% |",
+            "| Beta | 0.83 | Damodaran, NYU Stern, 2026-01-05 |",
+            "| Synergies | 1,250 |  |",
+            "[238 formulas shown in brackets after their values]"]
+    monkeypatch.setattr(H, "read_text", lambda path, cap=60000: "\n".join(rows))
+    figs = H.figures([tmp_path / "m.xlsx"])
+    assert [f["line"] for f in figs] == ["| Synergies | 1,250 |  |"]

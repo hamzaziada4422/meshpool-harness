@@ -93,7 +93,9 @@ def values_or_why(xlsx_path: str):
 
 MAX_SCAN_ROWS = 20000
 PLACEHOLDER = re.compile(r"\{[A-Za-z_][A-Za-z0-9_]*\}")
-CHECK_SHEETS = re.compile(r"\bchecks?\b", re.I)          # Checks, Check, Error checks (not Checklist)
+# Checks, Check, Error checks (not Checklist). Not "Market check": it sets the model against prices the user types on
+# that tab, so reading its own input cells is the design (a live DCF was sent back 4 times for 16 such "failures")
+CHECK_SHEETS = re.compile(r"(?<!market )\bchecks?\b", re.I)
 FAILING = ("ERROR", "FAIL", "FAILED", "NOT OK", "MISMATCH", "DOES NOT TIE")
 _CELLREF = re.compile(r"^(\$?[A-Za-z]{1,3}\$?\d+(:\$?[A-Za-z]{1,3}\$?\d+)?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|"
                       r"\$?\d+:\$?\d+)$")
