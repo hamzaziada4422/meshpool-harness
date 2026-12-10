@@ -2421,7 +2421,7 @@ def chart_fact_checks(slides, facts, rules) -> dict[int, list[str]]:
 
 
 _GATE_RE = re.compile(r"sits on top of|is unreadable on its fill|overlap|empty filled box|table is taller than its frame|no data to draw|"
-                      r"about half of the page body is empty|say the same thing twice|rendered text overlaps|broken across two lines")
+                      r"about half of the page body is empty|say the same thing twice|rendered text overlaps|broken across two lines|is cut off")
 
 
 def _slide_score(msgs) -> tuple[int, int]:
@@ -3840,7 +3840,8 @@ built by the engine: do not write them.""",
         if _gate_deep[0] or os.environ.get("MH_LAYOUT_GATE", "1") == "1":   # the drawn page itself: overprints, half-empty bodies, repeats
             try:
                 from engines.forge import layoutcheck as _LCg
-                found_ = list(_LCg.findings(pptx))
+                from engines.forge import deck_gates as _DGg
+                found_ = list(_LCg.findings(pptx, _DGg.source_texts(slides, nodes)))
                 if _gate_deep[0] and os.environ.get("MH_RENDER_TEXT_CHECK", "1") != "0":
                     from engines.forge import render_text_check as _RTCg
                     found_ += _RTCg.findings(pptx)
