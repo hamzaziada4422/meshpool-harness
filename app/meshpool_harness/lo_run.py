@@ -2,12 +2,16 @@
 flag on a downloaded app, one-off runs in a process group of their own, and failures said in plain words."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
+import time
 from pathlib import Path
 
 
@@ -221,9 +225,17 @@ def _run_once(cmd: list, timeout: float) -> subprocess.CompletedProcess:
 
 def run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     """Run one LibreOffice command (cmd[0] is soffice) the way every one-off conversion should: the clean environment
-    (soffice_env), its own process group killed whole on a timeout, output captured as text. The first run of a
-    program in this process may be slow while macOS checks a newly installed app: when it runs out of time it gets
-    one more try (the check is done by then). Raises subprocess.TimeoutExpired once the time is up."""
+    (soffice_env), its own process group killed whole on a timeout, output captured as text, and at most slots()
+    LibreOffice runs at once on this computer, across every meshpool process (gate). The first run of a program in
+    this process may be slow while macOS checks a newly installed app: when it runs out of time it gets one more try
+    (the check is done by then). A run that crashed (crashed_run) is run once more with a brand-new profile, since a
+    profile the crash left half written fails the same way again; the result then has crashed_once=True so a caller
+    that keeps its profile for the next run throws it away. Raises subprocess.TimeoutExpired once the time is up."""
+    with gate(timeout):
+        return _run_soffice(cmd, timeout)
+
+
+def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     from meshpool_harness import incidents as IN
     exe = str(cmd[0])
     cold = not is_warm(exe)
@@ -243,17 +255,141 @@ def run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
             raise
         IN.record("libreoffice", "hang", "cold-start", e, recovered=True, action="tried again after a cold start")
     mark_warm(exe)
-    if crashed(r.returncode) and not blocked_reason(exe):
-        # LibreOffice crashed (a signal, not an exit code): a crash on one run is often not repeated on the next
-        # (a race at start, a profile still being written), and a conversion is safe to run again
+    if crashed_run(r) and not blocked_reason(exe):
+        # LibreOffice crashed (a signal, an access violation, or an uncaught UNO exception: "libc++abi: terminating
+        # due to uncaught exception" on a Mac). The conversion is safe to run again, in a profile of its own
         first = r
-        r = _run_once(cmd, float(timeout))
-        IN.record("libreoffice", "crash", "convert", msg=failure_reason(first.returncode, first.stderr, exe),
-                  recovered=r.returncode == 0, action="ran the conversion once more")
+        fresh = tempfile.mkdtemp(prefix="meshpool-lo-retry-")
+        try:
+            seed_profile(Path(fresh))
+            again = with_profile(cmd, fresh)
+            try:
+                r = _run_once(again, float(timeout))
+            except subprocess.TimeoutExpired as e:
+                IN.record("libreoffice", "crash", "convert", e, msg=crash_lines(first),
+                          recovered=False, action="ran it again in a new profile; that run did not answer")
+                raise
+        finally:
+            shutil.rmtree(fresh, ignore_errors=True)
+        r = subprocess.CompletedProcess(cmd, r.returncode, r.stdout, r.stderr)
+        r.crashed_once = True
+        IN.record("libreoffice", "crash", "convert", msg=crash_lines(first), recovered=r.returncode == 0,
+                  action="ran the conversion again in a new profile")
     elif r.returncode:
         IN.record("libreoffice", "blocked" if blocked_reason(exe) else "exit", "convert",
                   msg=failure_reason(r.returncode, r.stderr or r.stdout, exe), recovered=False)
     return r
+
+
+# ---------------------------------------------------------------- a crash, and the profile for running it again
+# What LibreOffice prints when it dies of an error it did not handle: an uncaught C++ exception on a Mac (libc++abi,
+# the M4 MacBook Air crash), LibreOffice's own crash handler, and Windows' error text.
+CRASH_SAID = ("libc++abi", "terminating due to uncaught exception", "terminate called after throwing",
+              "fatal exception: signal", "unspecified application error", "uncaught exception")
+
+
+def crashed_run(r) -> bool:
+    """True when the run crashed: stopped by a signal (crashed), or ended with an error and said one of CRASH_SAID."""
+    if crashed(r.returncode):
+        return True
+    said = f"{r.stderr or ''}\n{r.stdout or ''}".lower()
+    return bool(r.returncode) and any(m in said for m in CRASH_SAID)
+
+
+def crash_lines(r) -> str:
+    """The lines of a crashed run worth keeping in the incident log: the crash message itself, else the last line."""
+    lines = [ln.strip() for ln in f"{r.stderr or ''}\n{r.stdout or ''}".splitlines() if ln.strip()]
+    hits = [ln for ln in lines if any(m in ln.lower() for m in CRASH_SAID)]
+    head = failure_reason(r.returncode, r.stderr or r.stdout, str((r.args or [""])[0]))
+    return (head + (": " + " | ".join(hits[:3]) if hits else ""))[:600]
+
+
+def seed_profile(profile: Path) -> None:
+    """A new LibreOffice profile with meshpool's bundled fonts, the font substitutions and recalculate-on-load
+    (engines.forge.common._profile_fonts): the settings every meshpool conversion runs with."""
+    profile.mkdir(parents=True, exist_ok=True)
+    try:
+        from engines.forge.common import _profile_fonts
+        _profile_fonts(profile)
+    except Exception as _e:  # noqa: BLE001 - an empty profile still converts, with the system's fonts
+        swallowed(_e, "lo_run.seed_profile")
+
+
+def with_profile(cmd: list, profile: str) -> list:
+    """cmd with its profile (-env:UserInstallation) set to profile, added after the program when it had none."""
+    url = f"-env:UserInstallation={Path(profile).as_uri()}"
+    out = [str(c) for c in cmd]
+    for i, a in enumerate(out[1:], 1):
+        if a.startswith(("-env:UserInstallation=", "--env:UserInstallation=")):
+            out[i] = url
+            return out
+    return [out[0], url, *out[1:]]
+
+
+# ---------------------------------------------------------------- how many LibreOffice runs at once
+# Every LibreOffice run takes 200-400 MB and a core while it starts. Two deck jobs, the office tools server and a
+# workbook check at once started 40+ LibreOffice processes on one laptop, and on an 8 GB Mac that ran it out of
+# memory: LibreOffice then crashes or hangs, not slows down. Each run takes one of slots() lock files, shared by every
+# meshpool process on the computer, for as long as it runs; a run that finds none free waits for one.
+SLOT_WAIT_S = 300.0
+_SLOT_SAID: list = []
+
+
+def slots() -> int:
+    """How many LibreOffice runs at once: MH_LO_SLOTS, else 2 on a computer with more than 8.5 GB and 1 below."""
+    try:
+        n = int(os.environ.get("MH_LO_SLOTS", "0"))     # LibreOffice runs at once on this computer (0: by memory)
+        if n > 0:
+            return n
+    except ValueError:
+        pass
+    try:
+        from meshpool_harness import lowmem
+        return 2 if lowmem.level() == 0 else 1
+    except Exception:  # noqa: BLE001
+        return 2
+
+
+def _slot_dir() -> Path:
+    from meshpool_harness import lo_shared
+    return lo_shared._root() / "slots"
+
+
+@contextlib.contextmanager
+def gate(timeout: float):
+    """Hold one of slots() lock files while LibreOffice runs. Waits up to half the run's time (at most SLOT_WAIT_S)
+    for one; when none comes free, or no lock can be taken here (a sandbox, a folder that cannot be written), the run
+    goes ahead anyway: a slow conversion is better than none. Yields True when a slot is held."""
+    from meshpool_harness import lo_shared
+    try:
+        d = _slot_dir()
+        names = [d / f"slot-{i}" for i in range(slots())]
+        d.mkdir(parents=True, exist_ok=True)
+    except Exception:  # noqa: BLE001
+        yield False
+        return
+    wait = min(SLOT_WAIT_S, max(1.0, float(timeout) / 2))
+    end = time.time() + wait
+    with contextlib.ExitStack() as stack:
+        held = False
+        try:
+            while not held:
+                for n in names:
+                    if stack.enter_context(lo_shared._lock(n, 0)):
+                        held = True
+                        break
+                    stack.close()                      # this slot is busy: let its file go and try the next
+                if held or time.time() >= end:
+                    break
+                time.sleep(0.2)
+        except OSError as _e:
+            swallowed(_e, "lo_run.gate")
+        if not held and not _SLOT_SAID:
+            _SLOT_SAID.append(True)
+            from meshpool_harness import incidents as IN
+            IN.record("libreoffice", "busy", "slot", msg=f"no free slot of {len(names)} in {int(wait)} s",
+                      recovered=True, action="ran LibreOffice without waiting longer")
+        yield held
 
 
 def crashed(returncode) -> bool:

@@ -73,3 +73,10 @@ def test_mac_relaunch_outside_a_bundle_keeps_python(monkeypatch):
     monkeypatch.delenv("MESHPOOL_PYTHON", raising=False)
     monkeypatch.setattr(updater.sys, "executable", "/usr/bin/python3")
     assert updater._relaunch_cmd()[0] == "/usr/bin/python3"
+
+
+def test_the_release_stops_when_libreoffice_would_show_in_the_dock():
+    """LSUIElement is set before signing; the signed app is checked for it before the disk image is made."""
+    sh = (Path(__file__).resolve().parents[2] / "packaging" / "mac" / "repack.sh").read_text()
+    i = sh.index("Print :LSUIElement")
+    assert sh.index("codesign --verify --deep --strict") < i < sh.index("hdiutil create") and "exit 1" in sh[i:i + 300]

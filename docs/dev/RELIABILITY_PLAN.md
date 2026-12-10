@@ -247,9 +247,10 @@ Control
 ### Still open, in order
 
 1. Release: none of this reaches users until a release containing PR 98 ships (0.0.30 has none of it).
-2. Mac LibreOffice: the uncaught com::sun::star exception in the Ferrari log and the shared profile that is never
-   repaired after a failed start. Plan: a per-start profile copy repaired from a clean template after a crash, and
-   collecting the crash reports (F1, F2).
+2. Mac LibreOffice: done in this PR, after comparing with Hermes Agent (which only runs plain one-off conversions and
+   has no crash handling). The shared LibreOffice is off on Mac and Windows; a crashed run is run again in a new
+   profile and its crash lines are logged; at most 2 LibreOffice runs at once on the computer (1 at 8 GB or less);
+   the release checks that LibreOffice stays out of the Dock after signing. Open: collect macOS crash reports.
 3. On reopen, say which builds were cut by a quit or an update (mcp/stopped_busy is recorded but never read). Ask
    before quitting while a build runs.
 4. Phase 2 (Home box for any request, SEC route from the name, input validation, content sniffing), Phase 3 (research

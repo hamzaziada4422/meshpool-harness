@@ -23,7 +23,13 @@ so no process is started per conversion and LibreOffice's Python (which crashed 
   conversion as before, which also says why a file cannot be converted. A LibreOffice that took longer than the
   caller's timeout is stopped; the next conversion starts a new one. One that could not start is not tried again for
   RETRY_S by any process.
-- MH_LO_SHARED=0 turns it off (then lo_session's per-process session and the one-off runs work as before).
+- On by default on Linux only. On a Mac the shared LibreOffice died with "libc++abi: terminating due to uncaught
+  exception com::sun::star::uno::..." (M4 MacBook Air, Dec 2026): an error inside one handed-over conversion ended the
+  LibreOffice every process was using, and every conversion in flight with it. A one-off `soffice --convert-to` per
+  conversion, as Hermes Agent's office skills run it, loses only that conversion, which lo_run.run_soffice runs again
+  in a new profile; lo_run.gate keeps the number of LibreOffice runs at once down instead. Windows is off for the same
+  reason (its pipe is the least tested part).
+- MH_LO_SHARED=1 turns it on anywhere, MH_LO_SHARED=0 off.
 """
 from __future__ import annotations
 
@@ -54,7 +60,8 @@ ASK, ARGS, DONE = b"InternalIPC::SendArguments", b"InternalIPC::Arguments", b"In
 
 
 def enabled() -> bool:
-    return os.environ.get("MH_LO_SHARED", "1").strip() != "0"
+    v = os.environ.get("MH_LO_SHARED", "").strip()
+    return v == "1" if v in ("0", "1") else sys.platform.startswith("linux")
 
 
 def idle_s() -> float:

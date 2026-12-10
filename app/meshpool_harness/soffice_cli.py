@@ -4,11 +4,12 @@ Usage: the same as soffice (`soffice --headless --convert-to pdf --outdir out fi
 small program by each name first on every agent's PATH (meshpool's own shell, Hermes, Pi, Codex, OpenCode), in place of
 LibreOffice's program folder.
 
-Hermes Agent's office skills never fail on LibreOffice because they use it in one narrow way (skills/productivity,
-xlsx_recalc.py and pptx_render.py, MIT): only the plain `soffice --headless --convert-to` command, never LibreOffice's
-own Python or its UNO bridge, each run with a fresh home and profile of its own and a minimal environment, so a
-LibreOffice the user has open, a profile from another version, or the calling program's Python settings never get in
-its way. This does the same for every command an agent types:
+Hermes Agent's office skills (skills/productivity, xlsx_recalc.py and pptx_render.py, MIT) use LibreOffice in one
+narrow way: only the plain `soffice --headless --convert-to` command, never LibreOffice's own Python or its UNO bridge,
+each run with a fresh profile of its own and a minimal environment, so a LibreOffice the user has open, a profile from
+another version, or the calling program's Python settings never get in its way. They do nothing when it crashes or
+when many runs start at once; lo_run.run_soffice adds both (a crash run again in a new profile, lo_run.gate). This does
+the same for every command an agent types:
   - its own fresh profile (-env:UserInstallation) unless the command or the sandbox gives one, removed afterwards
   - the clean environment (lo_run.soffice_env: no PYTHONHOME, PYTHONPATH, DYLD_* or LD_PRELOAD from meshpool's Python)
   - --norestore, and --headless whenever the command converts or prints, so no window or recovery dialog waits
