@@ -1701,8 +1701,11 @@ def offers_instead(final: str) -> str:
 
 # A question for facts only the user has ("tell me your actual four priorities and I'll put them in") is not an offer
 # of more work: the stress run "vague" (Q3 priorities with none given) was sent back for asking it.
-_NEEDS_USER_FACTS = re.compile(r"\byour (?:actual|real|own|true|exact|current|specific)\b|\b(?:which|what) (?:are|is|were) "
+_NEEDS_USER_FACTS = re.compile(r"\b(?:tell|send|give|share|provide|confirm|let me know)\b(?:\s+me)?[^.?!\n]{0,40}?\byour "
+                               r"(?:actual|real|own|true|exact|current|specific)\b|\byour (?:actual|real|own|true|exact|"
+                               r"current|specific)\b[^.!?\n]*\?|\b(?:which|what) (?:are|is|were) "
                                r"(?:they|your|the (?:real|actual))\b|\bwho owns\b", re.I)
+# ("Swapping in your real dates is a quick change if you want it" offers work: it asks for nothing)
 
 
 OFFER_NUDGE = ("[meshpool] Your reply ends by offering more work instead of doing it: \"{said}\". If the next step is "
@@ -1766,7 +1769,7 @@ def malformed_fallback(root, since: float, made: str | None = None) -> str:
     return "The work is done, but my last message came out as a command instead of an answer. Ask me what changed."
 
 
-def _announces_action(final: str) -> bool:
+def _announces_action(final: str, offers_wait: bool = True) -> bool:
     """True when the reply that ended the turn says what the agent will do next with a tool ("I'll check the folder
     and read the deck...") instead of doing it. An offer to the user ("If you want, I'll add a chart") is not one.
     Daniel, 0.0.18: two turns ended on "I'll check..." after a malformed tool call, and nothing ran."""
@@ -1776,8 +1779,9 @@ def _announces_action(final: str) -> bool:
     last = " ".join(re.sub(r"[*_`#>]", "", paras[-1]).split())[-500:]
     sentences = [x for x in re.split(r"(?<=[.!?\u2026])\s+", last) if x.strip()][-2:]
     for sent in sentences:
-        if sent.rstrip().endswith("?") or _ACT_OFFER.search(sent) or _OFFER_RX.search(sent):
-            continue            # "say the word and I'll rebuild it" waits on the user: not a promise (stress "vague")
+        if sent.rstrip().endswith("?") or _ACT_OFFER.search(sent) or (offers_wait and _OFFER_RX.search(sent)):
+            continue            # "say the word and I'll rebuild it" waits on the user: not a promise to nudge (stress
+                                # "vague"); a closing paragraph of it still goes from the shown reply
         if _ACT_PROMISE.search(sent) or _ACT_DOING.search(sent) or _ACT_BARE.search(sent.strip()):
             return True
     return False
@@ -7115,7 +7119,7 @@ class Agent(GuardsMixin):
         happened; the promise would contradict it. Drop that paragraph from what is shown (the chat, -p, the reply
         the run returns) and keep the full reply in the run's turn.log. A reply that is only the promise stays."""
         paras = re.split(r"\n\s*\n", str(final or "").rstrip())
-        if len(paras) < 2 or len(paras[-1]) > 300 or not _announces_action(paras[-1]) \
+        if len(paras) < 2 or len(paras[-1]) > 300 or not _announces_action(paras[-1], offers_wait=False) \
                 or not "".join(paras[:-1]).strip():
             return final
         kept = str(final).rstrip()[:len(str(final).rstrip()) - len(paras[-1])].rstrip()

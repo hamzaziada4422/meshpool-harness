@@ -3292,7 +3292,9 @@ def drop_gap_sentences(text: str, gaps: list | None = None) -> str:
 
 def _emptied(d: dict) -> bool:
     """A bullet or block whose text was all gap and that has nothing else to show."""
-    if not any(k in d for k in ("text", "lead")):
+    if "value" in d and not str(d.get("value") or "").strip() and not any(d.get(k) for k in ("text", "lead")):
+        return True                                        # a tile whose figure was the gap: its label alone says
+    if not any(k in d for k in ("text", "lead")):          # nothing ("European EV charging market estimate")
         return False
     words = "".join(str(d.get(k) or "") for k in ("text", "lead", "label", "value")).strip()
     return not words and not any(d.get(k) for k in ("bullets", "items", "chart", "table", "steps"))

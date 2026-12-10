@@ -1160,13 +1160,18 @@ DRAW = {"chart": p_chart, "table": p_table, "stats": p_stats, "text": p_text, "c
         "shift": p_shift, "evidence": p_evidence}
 
 
+_NOT_WORDS = ("type", "heading", "prov", "kind", "highlight", "values", "scores", "unit", "decimals",
+              "style", "icon", "section_icon", "look", "layout", "color", "colour", "tone", "shape", "id", "node",
+              "align", "mark")    # settings, never words: a badge list left without items showed "icon" as its text
+
+
 def _strings(v, out):
     if isinstance(v, str):
         if v.strip():
             out.append(v.strip())
     elif isinstance(v, dict):
         for k, x in v.items():
-            if k not in ("type", "heading", "prov", "kind", "highlight", "values", "scores", "unit", "decimals"):
+            if k not in _NOT_WORDS:
                 _strings(x, out)
     elif isinstance(v, list):
         for x in v:

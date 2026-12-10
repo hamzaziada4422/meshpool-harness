@@ -149,6 +149,49 @@ def test_a_figure_the_user_typed_is_a_fact():
     assert not facts[0].get("agent_asserted")
 
 
+def _research_page(text):
+    import hashlib
+    import json
+    import os
+    from pathlib import Path
+    from engines.research import cache as RC
+    d = RC.folder() / "page"
+    d.mkdir(parents=True, exist_ok=True)
+    q = Path(d) / (hashlib.sha256(text.encode()).hexdigest()[:24] + ".json")
+    q.write_text(json.dumps({"t": 0, "q": "x", "v": text}), encoding="utf-8")
+    os.utime(q)
+
+
+def test_a_figure_from_research_this_session_is_cited_not_unsourced():
+    # live run 10 Dec 2026: TAM from a page the agent had read was tagged unsourced and the slide lost every figure
+    from engines.forge import build as B
+    _research_page("Alora Advisory: the European EV charging infrastructure market will reach $58.4 billion by 2030.")
+    brief = ("TAM/SAM/SOM slide.\nFacts\n- TAM: Europe EV charging market $58.4bn by 2030 (Alora Advisory)\n"
+             "- SAM: illustrative public and destination charging scope, assumed 55% of TAM\n"
+             "- Peer Alpha EV/EBITDA = 14.2x")
+    facts = B.facts_from_brief(brief, user_words="Make a TAM SAM SOM slide for EV charging in Europe")
+    tam, sam, alpha = facts
+    assert tam.get("agent_cited") and not tam.get("agent_asserted") and "unsourced" not in tam["text"]
+    assert sam.get("agent_cited") and not sam.get("agent_asserted")          # labelled an assumption
+    assert alpha.get("agent_asserted") and "unsourced" in alpha["text"]      # invented: still kept out
+
+
+def test_one_real_figure_beside_invented_ones_stays_unsourced():
+    from engines.forge import build as B
+    _research_page("The market will reach $58.4 billion by 2030.")
+    facts = B.facts_from_brief("Deck.\nFacts\n- Market $58.4bn, leader revenue $9.7bn, margin 31.5%",
+                               user_words="Make a market slide")
+    assert facts[0].get("agent_asserted")
+
+
+def test_research_off_switch(monkeypatch):
+    from engines.forge import build as B
+    monkeypatch.setenv("MH_FACTS_RESEARCH", "0")
+    _research_page("The market will reach $58.4 billion by 2030.")
+    facts = B.facts_from_brief("Deck.\nFacts\n- Market $58.4bn by 2030", user_words="Make a market slide")
+    assert facts[0].get("agent_asserted")
+
+
 # ---------- 4. sycophancy -------------------------------------------------------------------------------------------
 def _report(tmp_path):
     (tmp_path / "annual-report.txt").write_text("## Page 38\nEBITDA was $124m in 2025, up from $110m.")

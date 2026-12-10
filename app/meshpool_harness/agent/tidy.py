@@ -71,6 +71,7 @@ _FILE_WORD = re.compile(r"(?<![\w.()-])[.()-]*\w[\w.()-]*\.[A-Za-z0-9]{1,5}\b")
 
 
 def enabled() -> bool:
+    # 0 stops the end-of-turn tidy that moves helper scripts and scratch files out of the user's folder
     return os.environ.get("MH_TIDY_OUTPUTS", "1") != "0"
 
 
@@ -133,9 +134,13 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0) -> list[Pat
         return []
     root = Path(root)
     exts, names = asked(texts, before)
-    movable = HELPER + (MAYBE if exts else ())
-    out = []
     now = snapshot(root, cap=40000) or set()
+    # a picture or a CSV beside the deck that was asked for is working material; when the turn made nothing of the
+    # kind asked for, it is the only thing the user got (a slide drawn as a PNG): it stays, and the review says why
+    # it is the wrong kind
+    made_asked = any(Path(rel).suffix.lower() in exts for rel in now - before)
+    movable = HELPER + (MAYBE if exts and made_asked else ())
+    out = []
     for rel in sorted(now - before):
         p = root / rel
         ext = p.suffix.lower()

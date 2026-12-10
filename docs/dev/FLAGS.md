@@ -403,7 +403,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_REQ_NOTE` | `1` | `agent/core.py` | check printed the regressed line without it noticing |
 | `MH_REREAD_NOTE` | `1` | `core/tools.py` | 0: a cat of a file the model already has unchanged is run in full instead of answered with a note. |
 | `MH_RESEARCH_S` | `15` | `web.py` | Read pages in parallel, but never wait on stragglers: stop once enough good pages are in or the time budget is |
-| `MH_RESEARCH_SEARCH_S` | `45` | `web.py` | Not described yet. |
+| `MH_RESEARCH_SEARCH_S` | `45` | `web.py` | seconds deep research waits for its parallel web searches before it goes on with what came back (45) |
 | `MH_RETRY_RESUMES` | `1` | `ui/agent_api.py` | 0: Try again after an error rewinds and resends the message. Default 1: it continues the turn from the last finished step. |
 | `MH_RETRY_STOP_S` | `25` | `ui/agent_api.py` | Seconds Retry waits for a busy chat to stop before it sends the message again (default 25). |
 | `MH_REVIEW` |  | `core/review.py`, `hrouter/profiles.py` | 1 or 0 turns the independent review of code changes on or off. Overrides the harness profile. |
@@ -477,7 +477,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_TERM_TITLE` | `1` | `agent/tui.py` | 0: the terminal window's title is left alone. |
 | `MH_TEST_CHROMIUM` |  | `browser_use.py` | Path of a Chromium program for browser use, tried after MH_CHROMIUM_PATH and the ones found. |
 | `MH_TEST_GUARD` |  | `core/guards.py` | additive (default): existing test lines may not change. strict: no change to tracked test files. off: no check. |
-| `MH_TIDY_OUTPUTS` | `1` | `agent/tidy.py` | Not described yet. |
+| `MH_TIDY_OUTPUTS` | `1` | `agent/tidy.py` | 0 stops the end-of-turn tidy that moves helper scripts and scratch files out of the user's folder |
 | `MH_TIMING_LOG` |  | `api.py`, `core/loop.py` | where the time goes: model calls vs tools (MH_TIMING_LOG) |
 | `MH_TODO` |  | `cli.py`, `core/loop.py` | The benchmarked flag set for the code and browser engines of `meshpool run` (run C in docs/BENCHMARKS.md). |
 | `MH_TRAFILATURA` | `1` | `web.py` | 1 extracts page text with Trafilatura; 0 uses the built-in extractor. |

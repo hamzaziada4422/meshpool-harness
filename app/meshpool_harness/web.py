@@ -1603,6 +1603,7 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
     try:
         futs = [ex.submit(search, q, 8, recency, "", site) for q in qs]
         try:
+            # seconds deep research waits for its parallel web searches before it goes on with what came back (45)
             for f in as_completed(futs, timeout=float(os.environ.get("MH_RESEARCH_SEARCH_S", "45"))):
                 try:
                     results.append(f.result())

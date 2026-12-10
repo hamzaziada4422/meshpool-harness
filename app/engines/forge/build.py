@@ -682,11 +682,86 @@ def _in_sources(line: str, pool: str) -> bool:
             if n.unit or n.scale != 1.0 or n.decimals or abs(n.value) >= 100]
     if not want:
         return True
-    have = parse_numbers(pool, keep_years=True)
+    have = _pool_numbers(pool)
     return all(any(same_number(w, h) for h in have) for w in want)
 
 
+_POOL_CACHE: dict = {}
+
+
+def _pool_numbers(pool: str) -> list:
+    """The pool's numbers, parsed once per pool (a research pool runs to megabytes and is asked once per line)."""
+    from engines.research.library import parse_numbers
+    k = (len(pool), hash(pool))
+    if k not in _POOL_CACHE:
+        _POOL_CACHE.clear()
+        _POOL_CACHE[k] = parse_numbers(pool, keep_years=True)
+    return _POOL_CACHE[k]
+
+
 UNSOURCED_TAG = " [unsourced: not in the user's files or words; do not state it as fact, leave a [GAP] or label it an assumption]"
+CITED_TAG = (" [from research the agent read this session, or stated as an assumption: keep each figure with its source, "
+             "and label an assumption or a conversion as one on the slide]")
+_ASSUMED = re.compile(r"(?i)\b(assum(?:ed|ption|ptions|e|es|ing)|illustrative|hypothetical|scenario|base case)\b")
+
+
+def _research_text(max_pages: int = 300, max_chars: int = 4_000_000) -> str:
+    """The pages the agent and the engines read in recent research (the app's shared research cache, the last
+    MH_FACTS_RESEARCH_HOURS hours, 12 by default): a figure the agent found there is sourced, not invented. A live run
+    (10 Dec 2026) sized Europe's EV charging TAM from a page it had read ($58.4bn by 2030), the brief's line was
+    tagged unsourced, and the review rounds turned every figure on the slide into a gap. MH_FACTS_RESEARCH=0 off."""
+    # 0 stops the slides engine counting recently researched pages as sources for the brief's figures
+    if os.environ.get("MH_FACTS_RESEARCH", "1") == "0":
+        return ""
+    try:
+        import time
+        from engines.research import cache as _RC
+        hours = float(os.environ.get("MH_FACTS_RESEARCH_HOURS", "12") or 12)
+        cut = time.time() - hours * 3600
+        files = sorted((_RC.folder() / "page").glob("*.json"), key=lambda q: q.stat().st_mtime, reverse=True)
+        out, n = [], 0
+        for q in files[:max_pages]:
+            if q.stat().st_mtime < cut:
+                break
+            try:
+                v = json.loads(q.read_text(encoding="utf-8")).get("v")
+            except (OSError, ValueError):
+                continue
+            t = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+            out.append(t)
+            n += len(t)
+            if n > max_chars:
+                break
+        return "\n".join(out)
+    except Exception:  # noqa: BLE001 - no cache: the user's files and words stay the only sources
+        return ""
+
+
+def _partly_sourced(line: str, pool: str) -> bool:
+    """At least half the material numbers of the line are in the pool (a researched figure with its conversion or a
+    share of it beside it)."""
+    from engines.research.library import parse_numbers, same_number
+    want = [n for n in parse_numbers(line, keep_years=False)
+            if n.unit or n.scale != 1.0 or n.decimals or abs(n.value) >= 100]
+    if not want:
+        return False
+    have = _pool_numbers(pool)
+    hit = sum(1 for w in want if any(same_number(w, h) for h in have))
+    return hit >= 1 and 2 * hit >= len(want)             # one real figure beside two invented ones stays unsourced
+
+
+def _tag(f: dict, line: str, pool: str, research: str) -> None:
+    """A brief line not found in the user's files or words: sourced by research or stated as an assumption (kept,
+    to be shown with its source or label), else the agent's own assertion (kept out of every trusted set)."""
+    if research and _in_sources(line, research):
+        f["agent_cited"] = True
+        f["text"] = line + CITED_TAG
+    elif (research and _partly_sourced(line, research)) or _ASSUMED.search(line):
+        f["agent_cited"] = True
+        f["text"] = line + CITED_TAG
+    else:
+        f["agent_asserted"] = True
+        f["text"] = line + UNSOURCED_TAG
 
 
 def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
@@ -701,6 +776,7 @@ def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
     words = user_words if user_words is not None else _user_words()
     known = bool(files_text) or words is not None
     pool = files_text + "\n" + (words or "")
+    research = _research_text() if known else ""
     part = re.split(r"(?im)^\W*facts\W*$", text)
     body = part[1] if len(part) > 1 else text
     head_lines = {ln.strip().lstrip("-*• ").strip() for ln in head.splitlines()}
@@ -710,8 +786,7 @@ def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
             continue
         f = {"id": f"F{len(facts) + 1}", "text": line}
         if known and line in head_lines and not _in_sources(line, pool):
-            f["agent_asserted"] = True
-            f["text"] = line + UNSOURCED_TAG
+            _tag(f, line, pool, research)
         facts.append(f)
     if len(part) > 1:                                    # the ask above the Facts heading states figures too: "set the
         for line in part[0].splitlines():                # price guide at $1.1B to $1.3B" failed P13 on every slide
@@ -724,8 +799,7 @@ def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
                 continue
             f = {"id": f"F{len(facts) + 1}", "text": line, "kind": "request"}
             if known and not _in_sources(line, pool):
-                f["agent_asserted"] = True
-                f["text"] = line + UNSOURCED_TAG
+                _tag(f, line, pool, research)
             facts.append(f)
     return facts
 
