@@ -300,7 +300,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_MCP_CONFIG` |  | `cli.py`, `ui/agent_api.py` | Set by meshpool from --mcp-config: the MCP servers for this run. |
 | `MH_MCP_DESTRUCTIVE_ASK` | `1` | `agent/core.py` | 0: tools a connected app marks as destructive no longer ask first in every mode. |
 | `MH_MCP_EOF_S` | `1.5` | `agent/mcp.py` | Seconds an MCP server may take to exit after its input closes before it is stopped (default 1.5). |
-| `MH_MCP_IDLE_S` |  | `agent/mcp.py` | A stdio server (the office tools, the web and assistant servers...) is a Python or Node process. Every chat used to start its own: five chats, five... |
+| `MH_MCP_IDLE_S` |  | `agent/busy.py`, `agent/mcp.py` | A stdio server (the office tools, the web and assistant servers...) is a Python or Node process. Every chat used to start its own: five chats, five... |
 | `MH_MCP_INIT_S` | `25` | `agent/mcp.py` | Seconds to wait for an MCP server to start and answer (default 25). A server's init_timeout wins. |
 | `MH_MCP_LAZY` | `1` | `agent/mcp_assist.py` | 0: every MCP tool schema is sent in full instead of an index the model looks tools up in. |
 | `MH_MCP_LAZY_AT` | `60` | `agent/mcp_assist.py` | Number of MCP tools from other servers above which tools are loaded lazily (default 60). |
