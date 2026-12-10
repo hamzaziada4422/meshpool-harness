@@ -685,6 +685,7 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
     corpus = Corpus(str(folder), search_fn=search_fn, fetch_fn=fetch_fn)
     corpus.qbudget = int(os.environ.get("MH_DECK_SEARCH_BUDGET") or corpus.qbudget or 0)   # free engines block a computer after ~50
     budget = float(cp["time_budget_s"])
+    corpus.deadline = t0 + budget          # searches and reads stop at the budget; what was read by then is used
     k = int(cp["facts_per_question"])
     n_src = int(cp["max_sources_per_question"])
 

@@ -112,3 +112,26 @@ def test_an_office_tool_called_without_a_required_argument_is_a_fixable_mistake_
         call(ops=[])
     assert "path" in str(e.value) and "Bad arguments" in str(e.value)
     assert call(path="x") == "ok"
+
+
+def test_research_stops_at_its_time_budget_instead_of_waiting_for_slow_pages(tmp_path):
+    """A one-slide dossier ran 275 s against a 120 s budget: the budget was only checked before each question, and
+    every search and page read after it was waited for. The corpus now returns at its deadline."""
+    import time
+    from engines.research.library import Corpus
+
+    def slow_search(q, *a):
+        time.sleep(0.3)
+        return [{"url": f"https://example.org/{abs(hash(q)) % 999}/{i}", "title": "t"} for i in range(3)]
+
+    def slow_fetch(url):
+        time.sleep(30)
+        return {"title": "t", "text": "x", "url": url}
+    c = Corpus(str(tmp_path), search_fn=slow_search, fetch_fn=slow_fetch)
+    c.deadline = time.time() + 2.0
+    t0 = time.time()
+    c.search_and_read(["a b", "c d"], max_new=3, workers=3)
+    assert time.time() - t0 < 5
+    assert any("time budget" in f["why"] for f in c.failures), c.failures   # it did reach the slow pages
+    t1 = time.time()
+    assert c.search_and_read(["e f"]) == [] and time.time() - t1 < 0.5      # past the deadline: nothing is waited for

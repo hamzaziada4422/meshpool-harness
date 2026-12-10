@@ -316,6 +316,7 @@ class Corpus:
         self.passages: dict[str, Passage] = {}
         self.queries: list[str] = []
         self.failures: list[dict] = []
+        self.deadline: float | None = None      # wall clock (time.time()) after which no search or read is waited for
         self._search, self._fetch = search_fn, fetch_fn
         self.now = now or time.strftime("%Y-%m-%d")
         self._sh: dict[str, set[int]] = {}
@@ -461,9 +462,35 @@ class Corpus:
                         max_new: int = 30, workers: int = 6) -> list[Source]:
         """Run the queries, open the top results (best first, interleaved across queries, skipping social sites and
         already-read URLs) in parallel, and add them. Returns the new sources."""
-        with ThreadPoolExecutor(max(1, min(len(queries), workers))) as ex:      # providers answer in parallel, in query order
-            rows = list(ex.map(lambda q: self.search(q, per_query, recency, site), queries))
-        return self._read_rows(rows, max_new, workers)
+        if self._late():
+            return []
+        rows = self._parallel([lambda q=q: self.search(q, per_query, recency, site) for q in queries],
+                              max(1, min(len(queries), workers)))
+        return self._read_rows([r or [] for r in rows], max_new, workers)
+
+    def _late(self) -> bool:
+        return self.deadline is not None and time.time() >= self.deadline
+
+    def _parallel(self, jobs: list, workers: int) -> list:
+        """Run the jobs in parallel and return their results in order; a job not done by the deadline (or failed) is
+        None, and the call returns at the deadline instead of waiting for it (a one-slide dossier ran 275 s against a
+        120 s budget because every search and read was waited for)."""
+        out: list = [None] * len(jobs)
+        ex = ThreadPoolExecutor(max(1, workers))
+        try:
+            futs = {ex.submit(j): i for i, j in enumerate(jobs)}
+            left = None if self.deadline is None else max(0.0, self.deadline - time.time())
+            try:
+                for f in as_completed(futs, timeout=left):
+                    try:
+                        out[futs[f]] = f.result()
+                    except Exception as e:                          # noqa: BLE001
+                        self.failures.append({"what": "parallel job", "why": str(e)[:300]})
+            except TimeoutError:
+                self.failures.append({"what": "research", "why": "time budget used: slower searches and pages skipped"})
+        finally:
+            ex.shutdown(wait=self.deadline is None, cancel_futures=True)
+        return out
 
     def _read_rows(self, rows: list[list[dict]], max_new: int = 30, workers: int = 6) -> list[Source]:
         with self._lock:
@@ -485,18 +512,26 @@ class Corpus:
         got = {}
         todo = list(order)
         for _wave in range(3):                                   # a refused page (403) is replaced by the next result
-            if not todo:
+            if not todo or self._late():
                 break
             failed = 0
-            with ThreadPoolExecutor(max(1, workers)) as ex:
+            ex = ThreadPoolExecutor(max(1, workers))
+            try:
                 futs = {ex.submit(fetch, r["url"]): r for r in todo}
-                for f in as_completed(futs):
-                    r = futs[f]
-                    try:
-                        got[r["url"]] = f.result()
-                    except Exception as e:                       # noqa: BLE001
-                        failed += 1
-                        self.failures.append({"what": r["url"], "why": str(e)[:700]})
+                left = None if self.deadline is None else max(0.0, self.deadline - time.time())
+                try:
+                    for f in as_completed(futs, timeout=left):
+                        r = futs[f]
+                        try:
+                            got[r["url"]] = f.result()
+                        except Exception as e:                   # noqa: BLE001
+                            failed += 1
+                            self.failures.append({"what": r["url"], "why": str(e)[:700]})
+                except TimeoutError:                             # the budget is spent: the pages read so far are kept
+                    self.failures.append({"what": "pages", "why": "time budget used: slower pages skipped"})
+                    break
+            finally:
+                ex.shutdown(wait=self.deadline is None, cancel_futures=True)
             todo, spare = spare[:failed], spare[failed:]
             order += todo
         follow: list[dict] = []
@@ -507,7 +542,7 @@ class Corpus:
                         and "wikipedia" not in str(u) and "wikimedia" not in str(u)]
                 follow += [{"url": u} for u in dict.fromkeys(refs)][:3]
         for r in follow[:6]:
-            if r["url"] in got or r["url"] in seen:
+            if r["url"] in got or r["url"] in seen or self._late():
                 continue
             try:
                 got[r["url"]] = fetch(r["url"])
