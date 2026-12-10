@@ -437,7 +437,7 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     try:                                           # a TAM/SAM/SOM in two currencies can never reconcile: one currency
         from engines.forge.brief import one_currency_sizing
         request = one_currency_sizing(request)
-    except Exception:  # noqa: BLE001 - a guard on the brief, never a reason not to build
+    except Exception:  # noqa: BLE001, S110 - a guard on the brief, never a reason not to build
         pass
     fields = {k: v for k, v in dict(audience=audience, purpose=purpose, density=density, slides=slides, theme=theme,
                                     opening=opening, closing=closing, sources=sources).items() if v not in (None, "")}
