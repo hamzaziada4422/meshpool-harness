@@ -112,3 +112,39 @@ def test_a_three_hundred_step_task_finishes_and_never_overflows(tmp_path, monkey
     assert any(notes), "it never compacted"
     assert max(sizes) < 90000, f"the conversation grew to {max(sizes)} characters"
     assert a.messages[1]["content"].startswith("Run the whole checklist")      # the task is still there, word for word
+
+
+SEARCH = ("Results for Saudi coffee market\n" + "intro text without anything useful. " * 40 + "\n"
+          "The Saudi coffee market was worth $1.2 billion in 2024, per Euromonitor.\n"
+          + "filler words that say nothing. " * 200 + "\n"
+          "Specialty cafes grew 14% a year since 2019 (https://example.org/ksa-coffee-report).\n"
+          + "more filler. " * 300)
+
+
+def test_figures_and_sources_a_search_found_survive_elision_and_every_compaction(monkeypatch):
+    """A chat that reached its context limit kept only the first 300 characters of each older tool result, and showed
+    the summariser only those: the market size and growth a search found were gone, so the agent searched again or
+    wrote the deck without them."""
+    from meshpool_harness.core import loop as L
+    monkeypatch.setenv("MH_COMPACT_MODEL", "0")
+    msgs = _convo(40)
+    msgs[5]["content"] = SEARCH                     # an early tool result, far from the kept recent messages
+    L._compact(msgs, keep_recent=2)
+    el = msgs[5]["content"]
+    assert el.startswith("[elided at compaction]") and len(el) < len(SEARCH) // 3
+    assert "$1.2 billion in 2024" in el and "14%" in el and "https://example.org/ksa-coffee-report" in el
+    K.compact_history(msgs)
+    note = msgs[2]["content"]
+    assert "Figures and sources:" in note and "$1.2 billion" in note and "example.org/ksa-coffee-report" in note
+    for i in range(40, 80):                         # more steps, then a second compaction: the figures roll forward
+        msgs.append({"role": "assistant", "content": f"Step {i}.", "tool_calls": [_call(i, "bash", {"command": "ls"})]})
+        msgs.append({"role": "tool", "tool_call_id": f"c{i}", "content": "[exit 0]\nok"})
+    K.compact_history(msgs)
+    note2 = next(m["content"] for m in msgs if m.get("role") == "user" and m["content"].startswith(K.MARK))
+    assert "$1.2 billion" in note2 and "14%" in note2 and _valid(msgs)
+
+
+def test_the_summariser_sees_the_figures_past_a_results_start():
+    log = K.render([{"role": "assistant", "content": "", "tool_calls": [_call(1, "web_search", {"q": "x"})]},
+                    {"role": "tool", "tool_call_id": "c1", "content": SEARCH}])
+    assert "$1.2 billion" in log and "14%" in log

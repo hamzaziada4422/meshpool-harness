@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import os
 from pathlib import Path
 import time
@@ -56,13 +57,42 @@ def build_prefix(system_text: str, tool_names: list[str], skill_index: dict[str,
     return sys_msg, tools, sha
 
 
+_FACT = re.compile(r"(?i)https?://\S+|\d[\d,.]*\s?(?:%|percent|bn|billion|mn|million|m\b|k\b|x\b)|[$€£¥]\s?\d|"
+                   r"\b(?:19|20)\d\d\b|\d[\d,.]*\s?(?:usd|eur|gbp|sar|aed|egp|units|users|customers|employees)")
+
+
+def fact_lines(text: str, budget: int = 1200) -> str:
+    """The lines of a tool result that carry facts a later step needs: figures (percentages, money, amounts, years)
+    and sources (URLs), in their order, each line at most 240 characters, no repeats, together at most budget.
+    Compaction used to keep only an output's first 300 characters, so the numbers and sources a search or a read
+    had found were gone after it, and the agent researched again or wrote the deck without them."""
+    out, seen, used = [], set(), 0
+    for ln in re.split(r"\n+|(?<=[.;!?])\s+(?=[A-Z0-9\"'(])", str(text or "")):
+        ln = ln.strip()
+        if len(ln) < 8 or not _FACT.search(ln):
+            continue
+        ln = ln[:240]
+        k = ln.lower()
+        if k in seen:
+            continue
+        if used + len(ln) + 1 > budget:
+            break
+        seen.add(k)
+        out.append(ln)
+        used += len(ln) + 1
+    return "\n".join(out)
+
+
 def _compact(messages: list, keep_recent: int) -> list:
-    """Elide old tool outputs (they are saved to files already). Keeps system, task, and recent turns verbatim."""
+    """Elide old tool outputs (they are saved to files already). Keeps system, task, and recent turns verbatim, and of
+    each elided output its start and the lines with figures and sources (fact_lines), at most a quarter of it."""
     tool_idx = [i for i, m in enumerate(messages) if m.get("role") == "tool"]
     for i in tool_idx[:max(0, len(tool_idx) - keep_recent)]:
         c = messages[i].get("content") or ""
         if len(c) > 400 and not c.startswith("[elided"):
-            messages[i] = dict(messages[i], content="[elided at compaction] " + c[:300])
+            facts = fact_lines(c[300:], budget=min(1500, max(0, len(c) // 4 - 300)))
+            messages[i] = dict(messages[i], content="[elided at compaction] " + c[:300]
+                               + ("\n[figures and sources it held:]\n" + facts if facts else ""))
     return messages
 
 
