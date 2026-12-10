@@ -102,13 +102,16 @@ def write_triangulation(ws, wb, r: int, answers: dict) -> int:
     B.header(ws, r, ["Method", "Value per share", "Weight", "Weighted", "Source"])
     r += 1
     first = r
-    for lab, name, key in (("DCF (Gordon growth)", "dcf_per_share", "dcf"), ("Trading multiples of named peers", "mv_per_share", "multiples"),
-                           ("Precedent transactions", "pt_per_share", "precedents")):
-        if name not in nm:
-            continue
+    present = [(lab, name, key) for lab, name, key in (
+        ("DCF (Gordon growth)", "dcf_per_share", "dcf"), ("Trading multiples of named peers", "mv_per_share", "multiples"),
+        ("Precedent transactions", "pt_per_share", "precedents")) if name in nm]
+    # the weights of the methods the model has, scaled to 100%: with only the DCF built, its 60% default stood alone,
+    # and the sheet's own "Weights add to 100%" read FALSE on every such model (Edita DCF, Dec 2026)
+    tot = sum(w[k] for _l, _n, k in present)
+    for lab, name, key in present:
         ws.cell(row=r, column=1, value=lab)
         B._f(ws, f"B{r}", f"={name}", "usd2")
-        B.input_cell(ws, f"C{r}", w[key], "pct")
+        B.input_cell(ws, f"C{r}", round(w[key] / tot, 4) if tot > 0 else round(1 / len(present), 4), "pct")
         B._f(ws, f"D{r}", f"=B{r}*C{r}", "usd2")
         ws.cell(row=r, column=5, value="Judgement of the analyst (answers method_weights), not a researched figure; change it here"
                 if answers.get("method_weights") else "Default weights, a judgement: change them here and say why")

@@ -1694,7 +1694,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         from meshpool_harness.core.swallowed import swallowed
         swallowed(_e, "engines.sheets.scanned.multiples")
     try:
-        write_summary_tab(wb, company, bool(getattr(mkt[0], 'price', None)), A.get("_answers") or {})
+        write_summary_tab(wb, company, bool(getattr(mkt[0], 'price', None)), A.get("_answers") or {},
+                          currency=fin.currency or "")
     except Exception as _e:  # noqa: BLE001 - the summary is a reading aid; the model stands without it
         from meshpool_harness.core.swallowed import swallowed
         swallowed(_e, "engines.sheets.scanned.summary")
@@ -2478,7 +2479,8 @@ _FEEDS = (("revenue|volume|price|subscri|growth, first|fade", "Revenue build (DC
           ("mid-year|valuation date|year end", "Discounting"), ("scenario|bull|bear", "Scenario switch"))
 
 
-def write_summary_tab(wb, company: str = "", price_given: bool = False, answers: dict | None = None) -> None:
+def write_summary_tab(wb, company: str = "", price_given: bool = False, answers: dict | None = None,
+                      currency: str = "") -> None:
     """Summary, placed right after the Cover: the value against the market first, the drivers that matter, a football
     field, then the map of every assumption with its value, source and reason and where it enters the forecast. Every
     figure is a live link to the model, so the page cannot disagree with it."""
@@ -2570,6 +2572,24 @@ def write_summary_tab(wb, company: str = "", price_given: bool = False, answers:
     ws.column_dimensions["D"].width = 70
     ws.column_dimensions["E"].width = 38
     B.freeze(ws, "A3")
+    _in_currency(ws, currency)
+
+
+def _in_currency(ws, currency: str) -> None:
+    """The Summary in the statements' currency: the shared builders write "$" labels and "$" number formats, which on
+    an EGP model read "Value per share ($)" and "$40.43" (Edita DCF, Dec 2026). The DCF tab was relabelled already;
+    the Summary was not. USD (or an unknown currency) keeps the dollar sign."""
+    cur = str(currency or "").strip().upper()
+    if not cur or cur in ("USD", "US$", "$"):
+        return
+    for row in ws.iter_rows():
+        for c in row:
+            if isinstance(c.value, str) and not c.value.startswith("="):
+                if "($m" in c.value or "($)" in c.value or "($/" in c.value:
+                    c.value = c.value.replace("($m", f"({cur} m").replace("($)", f"({cur})").replace("($/", f"({cur}/")
+            fmt = c.number_format or ""
+            if "$" in fmt:
+                c.number_format = fmt.replace('"$"', "").replace("$", "")
 
 
 def _merge_given(a: dict, b: dict) -> dict:
