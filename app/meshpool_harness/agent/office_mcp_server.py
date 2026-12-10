@@ -1518,6 +1518,9 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         gdocs = _GUIDANCE_DOCS.pop(company or "", [])
 
         given_a, why_a = {}, {}
+        if answers not in (None, "") and not isinstance(answers, dict):      # seen in a fuzz: answers=true
+            return ('Not built: answers must be an object of key: value pairs, for example {"terminal_growth": 0.025, '
+                    '"accept": ["ronic"]}. Call again with answers as an object.', True)
         ans0 = dict(answers or {})
         ans0["_user_given"] = _user_given(ans0, str(getattr(_CALL, "asked", "") or "") + " " + str(brief or ""))
         ho_ = _pack_handoff(company, ticker)
@@ -1555,7 +1558,11 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             if ans0.get(key_) in (None, ""):
                 ans0.pop(key_ + "_source", None)
                 continue
-            val_ = float(ans0.pop(key_))
+            try:
+                val_ = float(ans0.pop(key_))
+            except (TypeError, ValueError):      # a value the gap check let through on the last strike: left out
+                ans0.pop(key_ + "_source", None)
+                continue
             src_ = str(ans0.pop(key_ + "_source", "") or "").strip()
             who_ = "Given by the user" if key_ in ans0["_user_given"] else "Researched by the agent"
             given_a[key_], why_a[key_] = val_, f"{who_}, sourced: {src_[:400]}"
@@ -1749,10 +1756,10 @@ def _answer_gaps(ans0: dict) -> list:
         if ans0.get(key_) in (None, ""):
             continue
         try:
-            val_ = float(ans0.get(key_))
+            val_ = None if isinstance(ans0.get(key_), bool) else float(ans0.get(key_))
         except (TypeError, ValueError):
             val_ = None
-        if val_ is None or not lo_ <= val_ <= hi_:
+        if val_ is None or val_ != val_ or not lo_ <= val_ <= hi_:
             out.append((key_, f"{key_} must be a number between {lo_:g} and {hi_:g} ({what_})"))
         elif len(str(ans0.get(key_ + "_source", "") or "").strip()) < 30:
             out.append((key_, f"give {key_}_source: where {key_} comes from, in a sentence (the named peer set or table, its date, "

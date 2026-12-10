@@ -31,3 +31,21 @@ def test_a_developed_market_dcf_with_no_peer_multiple_passes_its_own_check(tmp_p
              if isinstance(c.value, str) and "impl_mult" in c.value)
     for nm in ("dcf_impl_mult", "exit_multiple_fallback"):
         assert nm in f and nm in wb.defined_names, (nm, f)
+
+
+def test_malformed_inputs_are_set_aside_not_crashes(tmp_path, monkeypatch):
+    """A fuzz of build_dcf: answers or _by_model that are not key: value pairs, and cost-of-capital inputs that are true,
+    a list or impossible (terminal growth -500%) crashed the build. Each is now set aside with the reason."""
+    _offline(monkeypatch)
+    import test_valuation_engine as TV
+    from engines.sheets import scanned as SN
+    a, bad = SN._clean_assumptions({"terminal_growth": True, "exit_multiple": [1, 2], "wacc_step": -5,
+                                    "beta_unlevered": "0.9", "risk_free": "4.5%", "other": [1]})
+    assert a == {"beta_unlevered": 0.9, "risk_free": 0.045, "other": [1]}
+    assert {b["key"] for b in bad} == {"terminal_growth", "exit_multiple", "wacc_step"}
+    for i, kw in enumerate(({"market": {"country": "Egypt", "answers": True}},
+                            {"market": {"country": "Egypt", "answers": {"_by_model": "abc"}}},
+                            {"market": {"country": "Egypt"}, "assumptions": {"terminal_growth": -5}},
+                            {"market": {"country": "Egypt"}, "assumptions": {"terminal_growth": [1, 2]}})):
+        SN.build_dcf(TV._egp(), tmp_path / f"f{i}.xlsx", **kw)
+        assert (tmp_path / f"f{i}.xlsx").exists()

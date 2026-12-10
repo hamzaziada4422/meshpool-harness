@@ -482,6 +482,39 @@ def read_financials(path: str | Path, pages: str | None = None) -> Financials:
 
 
 # ---------- the workbook --------------------------------------------------------------------------------------------------
+# what each cost-of-capital input can be: a value outside (or not a number) is set aside with the reason, never built
+# with (a fuzz of the build: terminal_growth=-5 raised a math domain error, a list or true crashed the market check)
+ASSUMPTION_RANGES = {"risk_free": (-0.02, 0.5), "risk_free_terminal": (-0.02, 0.5), "equity_risk_premium": (0.0, 0.3),
+                     "beta_unlevered": (0.05, 5.0), "cost_of_debt": (0.0, 0.5), "debt_weight": (0.0, 0.95),
+                     "terminal_growth": (-0.10, 0.2), "exit_multiple": (0.5, 200.0), "wacc_step": (0.0005, 0.05),
+                     "g_step": (0.0005, 0.05), "exit_step": (0.1, 20.0), "ronic_spread": (-0.5, 0.5)}
+
+
+def _clean_assumptions(assumptions) -> tuple:
+    """(the assumptions with every range-checked input a real number in its range, [{key, given, why}] set aside)."""
+    import math as _m
+    if not isinstance(assumptions, dict):
+        return {}, ([{"key": "assumptions", "given": assumptions, "why": "assumptions must be key: value pairs"}]
+                    if assumptions not in (None, "", [], {}) else [])
+    out, bad = {}, []
+    for k, v in assumptions.items():
+        rng = ASSUMPTION_RANGES.get(k)
+        if rng is None:
+            out[k] = v
+            continue
+        x = None if isinstance(v, bool) else v if isinstance(v, (int, float)) else None
+        if x is None and isinstance(v, str):
+            try:
+                x = float(v.strip().rstrip("%")) / (100 if v.strip().endswith("%") else 1)
+            except ValueError:
+                x = None
+        if x is None or not _m.isfinite(x) or not rng[0] <= x <= rng[1]:
+            bad.append({"key": k, "given": v, "why": f"must be a number between {rng[0]:g} and {rng[1]:g}"})
+            continue
+        out[k] = float(x)
+    return out, bad
+
+
 INPUT_ASSUMPTIONS = {"risk_free": 0.045, "equity_risk_premium": 0.05, "beta_unlevered": 0.9, "cost_of_debt": 0.06,
                      "debt_weight": 0.3, "terminal_growth": 0.025, "exit_multiple": 8.0, "wacc_step": 0.005, "g_step": 0.005,
                      "exit_step": 1.0}
@@ -841,6 +874,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     public ticker's price (and the Treasury yield) be looked up. The workbook always gets the Market check tab; without a
     price it says so and asks for one. The result carries res["market"], the same numbers in Python."""
     from engines.sheets import builder as B
+    assumptions, bad_assumptions = _clean_assumptions(assumptions)
     A = {**INPUT_ASSUMPTIONS, **{k: v for k, v in (assumptions or {}).items() if not str(k).startswith("_")}}
     A["_given_keys"] = sorted(k for k in (assumptions or {}) if not str(k).startswith("_") and k not in ("wacc_step", "g_step", "exit_step"))
     if not fin.years:
@@ -862,7 +896,14 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     rbuild, rbuild_why = _revenue_build_spec(rb_in)   # volume x price (MD rubric M1)
     if segs_ is None and isinstance(rb_in, dict) and rb_in.get("_segments_why"):
         rbuild, rbuild_why = None, rb_in["_segments_why"]
-    answers = dict(market.pop("answers", None) or {})     # the user's answers to the questions a first build asked
+    answers = market.pop("answers", None)                 # the user's answers to the questions a first build asked
+    if not isinstance(answers, dict):
+        if answers not in (None, "", [], {}):
+            bad_assumptions.append({"key": "answers", "given": answers, "why": "answers must be key: value pairs"})
+        answers = {}
+    answers = dict(answers)
+    if not isinstance(answers.get("_by_model", {}), dict):
+        answers.pop("_by_model")
     if market.get("shares_outstanding_m") is not None and answers.get("shares_outstanding_m") is not None:
         market.pop("shares_outstanding_m")      # one count: the answer, checked; the argument does not override it
     if market.get("shares_outstanding_m") is not None and answers.get("shares_outstanding_m") is None:
@@ -881,6 +922,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     answers["_by_model"] = {k: v for k, v in bm.items() if k in answers and _same(answers.get(k), prov.get("values", {}).get(k, answers.get(k)))}
     _fye = _valuation_dates(fin, {})[1]
     answers, bad_answers = _AN.clean_answers(answers, fin, _fye)
+    bad_answers.extend(bad_assumptions)
     from engines.valuation import partner as _PTv     # only records the model signed on this device count as its own
     answers["_by_model"] = {k: r for k, r in (answers.get("_by_model") or {}).items()
                             if k in answers and _PTv.verify(k, answers[k], r)}
