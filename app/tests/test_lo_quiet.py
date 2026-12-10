@@ -67,7 +67,7 @@ def test_a_crash_after_the_file_was_written_keeps_the_file_and_runs_once(tmp_pat
     calls = tmp_path / "calls"
     # writes <outdir>/a.pdf, then dies the way the Mac LibreOffice does on its way out
     exe = _fake(tmp_path, f'echo run >> "{calls}"\nwhile [ "$1" != "--outdir" ]; do shift; done\n'
-                          'echo "%PDF-1.4" > "$2/a.pdf"\necho "libc++abi: terminating due to uncaught exception" >&2\n'
+                          'printf "%%PDF-1.4\\n%%%%EOF\\n" > "$2/a.pdf"\necho "libc++abi: terminating due to uncaught exception" >&2\n'
                           'kill -ABRT $$\n')
     rec = []
     from meshpool_harness import incidents as IN
@@ -78,6 +78,30 @@ def test_a_crash_after_the_file_was_written_keeps_the_file_and_runs_once(tmp_pat
     assert r.returncode == 0 and getattr(r, "crashed_once", False) and (out / "a.pdf").is_file()
     assert calls.read_text().count("run") == 1                       # not run a second time
     assert rec and rec[-1][0][:3] == ("libreoffice", "crash", "after-output") and rec[-1][1]["recovered"] is True
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a shell script stands in for LibreOffice")
+def test_a_file_cut_off_by_the_crash_is_not_kept(tmp_path, monkeypatch):
+    calls = tmp_path / "calls"
+    # half a PDF (no %%EOF), then the crash: the conversion is run again in a new profile
+    exe = _fake(tmp_path, f'echo run >> "{calls}"\nwhile [ "$1" != "--outdir" ]; do shift; done\n'
+                          'echo "%PDF-1.4 half" > "$2/a.pdf"\nkill -ABRT $$\n')
+    from meshpool_harness import incidents as IN
+    monkeypatch.setattr(IN, "record", lambda *a, **k: None)
+    lo_run.run_soffice([exe, "--convert-to", "pdf", "--outdir", str(tmp_path), str(tmp_path / "a.docx")], 30)
+    assert calls.read_text().count("run") == 2
+
+
+def test_whole_files(tmp_path):
+    import zipfile
+    good = tmp_path / "a.xlsx"
+    with zipfile.ZipFile(good, "w") as z:
+        z.writestr("x.xml", "<x/>" * 100)
+    cut = tmp_path / "b.xlsx"
+    cut.write_bytes(good.read_bytes()[:-30])
+    pdf = tmp_path / "c.pdf"
+    pdf.write_bytes(b"%PDF-1.4\n...\n%%EOF\n")
+    assert lo_run._whole(good) and not lo_run._whole(cut) and lo_run._whole(pdf)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="a shell script stands in for LibreOffice")

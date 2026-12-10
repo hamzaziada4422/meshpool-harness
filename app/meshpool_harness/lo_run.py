@@ -304,10 +304,32 @@ def expected_outputs(cmd: list) -> list[Path]:
     return [Path(outdir) / f"{Path(f).stem}.{ext}" for f in files]
 
 
+_ZIPPED = {".docx", ".xlsx", ".pptx", ".xlsm", ".docm", ".pptm", ".odt", ".ods", ".odp", ".odg"}
+
+
+def _whole(p: Path) -> bool:
+    """The file is complete, not cut off by the crash: a PDF ends with its %%EOF marker, an Office or OpenDocument
+    file is a zip whose every member reads back. Other formats (csv, txt, png) only need to be there and not empty."""
+    ext = p.suffix.lower()
+    if ext == ".pdf":
+        with open(p, "rb") as fh:
+            fh.seek(max(0, p.stat().st_size - 2048))
+            return b"%%EOF" in fh.read()
+    if ext in _ZIPPED:
+        import zipfile
+        try:
+            with zipfile.ZipFile(p) as z:
+                return z.testzip() is None
+        except (zipfile.BadZipFile, OSError, EOFError):
+            return False
+    return True
+
+
 def _made_since(paths: list[Path], t0: float) -> bool:
+    """Every file was written by this run and is whole."""
     try:
         return bool(paths) and all(p.is_file() and p.stat().st_size > 0 and p.stat().st_mtime >= t0 - 2
-                                   for p in paths)
+                                   and _whole(p) for p in paths)
     except OSError:
         return False
 
