@@ -117,18 +117,25 @@ def test_an_idle_connection_does_not_hold_a_server_thread_for_good(httpd, monkey
     (a browser's speculative preconnect, a stuck client, a local process opening many) held a server thread until the
     app quit. The server now closes a connection that stays silent past its idle limit."""
     monkeypatch.setattr(S, "IDLE_TIMEOUT_S", 1, raising=False)
-    before = threading.active_count()
+
+    def _handlers() -> int:                  # only this server's request threads: other tests' threads come and go
+        return sum(1 for t in threading.enumerate() if "process_request_thread" in t.name and t.is_alive())
+
+    def _until(cond, secs):
+        end = time.time() + secs
+        while not cond() and time.time() < end:
+            time.sleep(0.05)
+        return cond()
+
+    _until(lambda: _handlers() == 0, 10)                              # let earlier tests' connections drain first
+    before = _handlers()
     socks = [socket.create_connection(("127.0.0.1", httpd), timeout=10) for _ in range(5)]
     try:
-        time.sleep(0.3)
-        assert threading.active_count() >= before + 5               # one thread per connection while it waits
+        assert _until(lambda: _handlers() >= before + 5, 0.9), (before, _handlers())   # one thread per connection while it waits
         for s in socks:
             s.settimeout(8)
             assert s.recv(100) == b""                               # the server hung up on its own
-        end = time.time() + 5
-        while threading.active_count() > before and time.time() < end:
-            time.sleep(0.05)
-        assert threading.active_count() <= before
+        assert _until(lambda: _handlers() <= before, 5), (before, _handlers())
     finally:
         for s in socks:
             s.close()

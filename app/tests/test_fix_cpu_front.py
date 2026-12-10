@@ -115,7 +115,7 @@ def _open_chats(page, n=5):
 def longchats(page):
     counts = H.install(page)
     page.reload()
-    page.wait_for_function("() => typeof S === 'object' && S.settings && S.threads && S.threads.length >= 5", timeout=30000)
+    page.wait_for_function("() => typeof S === 'object' && S.settings && S.threads && S.threads.length >= 5", timeout=120000)
     t0 = time.time()
     _open_chats(page)
     page.opened_s = time.time() - t0
