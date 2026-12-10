@@ -173,7 +173,20 @@ def review(root, since: float, render: bool | None = None, request: str = "", be
     for f in files:
         if str(f["file"]).lower().endswith(".pptx") and _engine_built(root, f["file"], scope, since):
             f["engine_built"] = True
+        elif str(f["file"]).lower().endswith((".xlsx", ".xlsm")) and _dcf_built(root, f["file"], since):
+            f["engine_built"] = True
     return {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "files": files}
+
+
+def _dcf_built(root, rel: str, since: float) -> bool:
+    """A DCF workbook the valuation engine (dcf_from_scanned) built this turn: its release gate and MD rubric already
+    ran on it and its not-ready points are on its Cover and in the reply. Sent back again, the agent rebuilt it round
+    after round chasing points the inputs could not clear (live Apple run: 7 builds, 11 minutes)."""
+    try:
+        side = Path(root) / (str(rel) + ".provenance.json")
+        return side.is_file() and side.stat().st_mtime >= float(since or 0) - 1.0
+    except OSError:
+        return False
 
 
 def _engine_built(root, rel: str, scope: str, since: float) -> bool:

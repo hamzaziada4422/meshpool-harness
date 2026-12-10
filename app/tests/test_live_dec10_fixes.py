@@ -106,3 +106,17 @@ def test_a_built_dcf_has_no_formula_left_blank_after_fill(tmp_path, monkeypatch)
     res = SN.build_dcf(TM._orwe_full(), tmp_path / "dcf.xlsx", market=dict(TM.MKT))
     xl_values.fill(res["path"])
     assert not xl_values.missing_after_fill(res["path"]), xl_values._uncached(res["path"])
+
+
+def test_a_fresh_dcf_build_is_not_sent_back_by_the_office_gate(tmp_path):
+    """The valuation engine's own gate and MD rubric ran on it; the office gate sending it back made the agent
+    rebuild the Apple DCF seven times in one turn."""
+    import time as _t
+    from meshpool_harness import office_finish as OF
+    since = _t.time() - 5
+    book = tmp_path / "Apple_DCF.xlsx"
+    openpyxl.Workbook().save(book)
+    assert not OF._dcf_built(tmp_path, "Apple_DCF.xlsx", since)
+    (tmp_path / "Apple_DCF.xlsx.provenance.json").write_text("{}")
+    assert OF._dcf_built(tmp_path, "Apple_DCF.xlsx", since)
+    assert not OF._dcf_built(tmp_path, "Apple_DCF.xlsx", _t.time() + 60)      # built in an earlier turn
