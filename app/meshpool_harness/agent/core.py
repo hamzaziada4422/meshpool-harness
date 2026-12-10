@@ -6354,9 +6354,38 @@ class Agent(GuardsMixin):
 
     _OFFICE_LOOKS = ("check_deck", "check_workbook", "check_document", "view_output", "measure_office_file")
 
+    _SLEEP_WAIT = re.compile(r"(?:^|[;&|(]\s*)sleep\s+(\d+(?:\.\d+)?)")
+    _JOB_ID = re.compile(r"\bJob id: ([0-9a-f]{8})\b|\(job ([0-9a-f]{8}),")
+    _JOB_OVER = re.compile(r"(?m)^(?:Not rebuilt|Refused|Stopped)|\bis gone\b|\bSaved as:|\bfinished and made\b|"
+                           r"\bAlready built\b|\bwas delivered\b")
+
+    def _office_wait_guard(self, short: str, c: dict, g: dict) -> str:
+        """A shell sleep while an office build of this turn runs is refused: office_job_status waits for it (up to
+        100 s a call, with progress). The Autodesk run slept 3 min in the shell 12 times; each sleep left the office
+        server idle (the reaper stopped it, and the build with it) and showed "No activity for 3 min"."""
+        jid = g.get("office_job")
+        if not jid or short not in ("shell", "bash", "bash_start", "exec_command"):
+            return ""
+        try:
+            a = json.loads((c.get("function") or {}).get("arguments") or "{}")
+            a = a if isinstance(a, dict) else {}
+            cmd = T.shell_script(a.get("command")) if short == "shell" else str(a.get("command") or a.get("cmd") or "")
+        except (ValueError, TypeError):
+            return ""
+        secs = [float(x) for x in self._SLEEP_WAIT.findall(cmd or "")]
+        if not secs or max(secs) < 5:
+            return ""
+        g["rseq"] = g.get("rseq", 0) + 1
+        return (f"[meshpool] Not run: the office build {jid} is still running, and a shell sleep does not wait for it. "
+                f"Call office_job_status with job_id \"{jid}\": it waits up to 100 s and reports progress. Call it "
+                "again until the job finishes; the file lands in the user's folder by itself.")
+
     def _guarded_tool(self, c: dict, g: dict, cut: bool = False) -> str:
         name = (c.get("function") or {}).get("name") or ""
         short = name.rsplit("__", 1)[-1]
+        why = self._office_wait_guard(short, c, g)
+        if why:
+            return why
         if short in self._OFFICE_LOOKS and self._office_direct():
             # Office-7 on 9cd021c0: pptx_chart ran check_deck 3-5 times a run (43 calls vs Codex's 28). Two looks at
             # the same kind of check per request; after that the agent answers or fixes what they found.
@@ -6385,6 +6414,14 @@ class Agent(GuardsMixin):
                     "again would move it a second time. Check `git log` and `git status`, then run something "
                     "different if you still need to.")
         out = self._guarded_tool_inner(c, g, cut)
+        if short in ("make_deck", "make_spreadsheet", "make_document", "analyze_data", "office_task", "office_job_status",
+                     "revise_slides", "add_slides"):
+            text = str(out or "")
+            m = self._JOB_ID.search(text)
+            if self._JOB_OVER.search(text) and not text.startswith("Still working"):
+                g.pop("office_job", None)
+            elif m:
+                g["office_job"] = m.group(1) or m.group(2)
         if hist and not str(out).lstrip().startswith(("ERROR", "Denied", "Not allowed", "Blocked")):
             g["hist_last"] = (hist, getattr(self.ws, "edits", 0))
         # consecutive refused calls (a model re-sending a call the guards just refused); any call that runs resets it

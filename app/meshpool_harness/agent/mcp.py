@@ -1179,11 +1179,19 @@ def _ensure_reaper():
 
 
 def stop_all() -> None:
-    """Stop every shared server process (the app is closing)."""
+    """Stop every shared server process (the app is closing). A server that was still building is recorded, so the
+    chat can say on reopen that its build was cut short by the app closing."""
     with _PLOCK:
         entries = list(_POOL.values())
         _POOL.clear()
     for e in entries:
+        try:
+            if _still_working(e.t):
+                from meshpool_harness import incidents as IN
+                IN.record("mcp", "stopped_busy", "app closing", msg="the app closed while a build was still running",
+                          recovered=False)
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.mcp.stop_all")
         e.stop()
 
 
@@ -1773,6 +1781,11 @@ class Server:
                 e.refs.discard(id(self))
                 last = not e.refs
             if last:
+                with e.lock:
+                    busy = _still_working(e.t)
+                if busy:                           # a build it started still runs (agent/busy.py): the server stays in
+                    self.t = None                  # the pool until the build is done; the idle reaper stops it then and
+                    return                         # a chat that reopens meanwhile joins it and finds its job
                 with _PLOCK:
                     if _POOL.get(self._key) is e:
                         del _POOL[self._key]

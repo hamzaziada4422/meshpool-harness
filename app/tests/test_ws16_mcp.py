@@ -358,6 +358,27 @@ def test_a_helper_still_building_is_not_reaped(home, monkeypatch):
     s.close()
 
 
+def test_closing_the_last_chat_does_not_stop_a_server_that_is_still_building(home, monkeypatch):
+    """A chat unused for 15 min is closed (agent_api._reap_once) and its office server went with it, taking a build
+    of 20 to 30 minutes down mid-way. The server stays until the build is done; the idle reaper stops it after."""
+    from meshpool_harness.agent import busy
+    monkeypatch.setenv("MH_MCP_IDLE_S", "1")
+    M._REAPER_STOP.set()
+    time.sleep(0.7)
+    M._REAPER.clear()
+    M._REAPER_THREAD.clear()
+    M.start_reaper()
+    s = _server(home)
+    pid = int(s.call("pid", {})[0])
+    mark = busy._path(pid)
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.touch()
+    s.close()                                       # the last chat let go
+    assert not _wait(lambda: not _alive(pid), 3)    # still building: still running
+    mark.unlink()
+    assert _wait(lambda: not _alive(pid), 10)       # done: the reaper stops it
+
+
 def test_busy_marker_follows_running_jobs(home):
     from meshpool_harness.agent import busy
     busy.enter()

@@ -222,6 +222,24 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
         return (f"The same request is already being built (job {rec['id']}, {mins} min so far, by another office "
                 "process). Do not start it again: the file lands in the user's folder when it is done. Wait with "
                 "office_job_status, or tell the user it is still building."), False
+    if st in ("lost", ""):
+        try:
+            n_lost = OJ.lost_count(_scope(), engine, request, OJ._inputs(paths))
+        except Exception as e:  # noqa: BLE001
+            n_lost = 0
+            swallowed(e, "office_mcp_server.engine.lost_count")
+        if n_lost > OJ.LOST_REBUILDS:            # it was rebuilt and lost again: a third try dies the same way
+            try:
+                from meshpool_harness import incidents as _IN
+                _IN.record("office", "job_lost_stop", engine, msg=f"{n_lost} builds of the same request lost; not rebuilt",
+                           recovered=False)
+            except Exception:  # noqa: BLE001, S110
+                pass
+            return (f"Not rebuilt: this request was built {n_lost} times and each build was lost when the office engine "
+                    "stopped, so another try would most likely be lost the same way. Nothing was saved. Tell the user "
+                    "plainly that the build failed because the office engine kept stopping, that meshpool has recorded "
+                    "it, and that they can try again later or restart meshpool first. Do not call the build tool "
+                    "again for this request in this turn."), True
     if st == "lost":
         lost_note = (f"The earlier build of this request (job {rec['id']}) was lost when the office engine restarted, "
                      "so nothing from it was saved; this is a fresh build of the same request. Say so to the user. ")
@@ -673,12 +691,13 @@ def office_job_status(job_id: str):
             pass
         return (f"The job {job_id} is gone: the office engine was restarted or stopped, and a job does not survive "
                 "that. Nothing was saved from it and searching the folder will not find it. Tell the user in one "
-                "sentence, then start the same request again with the same tool (make_deck, make_spreadsheet, "
-                "make_document) and wait for it."), True
+                "sentence, then call the same build tool (make_deck, make_spreadsheet, make_document) once more with "
+                "the same request and wait for it with office_job_status. If that tool answers \"Not rebuilt\", stop "
+                "and tell the user; never loop."), True
     j = JOBS[job_id]
-    if not j.get("done"):                        # wait for the job; still running at the end: say so, never a timeout
-        _wait_job(j)
-    return _report(job_id)
+    if not j.get("done"):                        # wait for the job; still running at the end: say so, never a timeout.
+        _wait_job(j, WAIT)                       # The full call budget: a 30 s wait made the agent sleep in the shell
+    return _report(job_id)                       # between calls (3 min "No activity" stalls, an idle server)
 
 
 # ---------- Markdown -> .docx ------------------------------------------------------------------------------------
@@ -1895,6 +1914,8 @@ def _slow(tool: str, fn, path: str, **kw):
             def work():
                 for k, v in ctx.items():
                     setattr(_CALL, k, v)
+                from meshpool_harness.agent import busy
+                busy.enter()                      # it outlives its call: the idle reaper must not stop this server
                 try:
                     from meshpool_harness import scanread as _SR
                     _SR.PROGRESS["fn"] = lambda m: j.__setitem__("progress", m)
@@ -1904,6 +1925,7 @@ def _slow(tool: str, fn, path: str, **kw):
                 except Exception as e:  # noqa: BLE001
                     j["result"] = (_err(e, tool, f"Could not finish {tool}: "), True)
                 finally:
+                    busy.leave()
                     j["event"].set()
             threading.Thread(target=work, daemon=True).start()
     if j["event"].wait(WAIT):
@@ -3521,13 +3543,21 @@ def handle(msg: dict, wait_s: float = 900) -> dict | None:
     return json.loads(lines[0]) if lines else None
 
 
-def _note_exit(reason: str) -> None:
-    """Record why the office server is going away and which jobs were still building (incidents log, never raises)."""
+_EXIT_NOTED: list = []
+
+
+def _note_exit(reason: str, exc: BaseException | None = None) -> None:
+    """Record why the office server is going away and which jobs were still building (incidents log, never raises).
+    Once per process: the first, most specific reason wins (a signal, then a crash, then the client closing)."""
+    if _EXIT_NOTED:
+        return
+    _EXIT_NOTED.append(reason)
     try:
         live = [f"{i}:{j.get('engine')}" for i, j in JOBS.items() if not j.get("done")]
         if live:
             from meshpool_harness import incidents as _IN
-            _IN.record("office", "server_exit", "office_mcp_server", msg=f"{reason}; jobs still building: {', '.join(live)}")
+            _IN.record("office", "server_exit", "office_mcp_server", exc,
+                       msg=f"{reason}; pid {os.getpid()}; jobs still building: {', '.join(live)}")
     except Exception:  # noqa: BLE001, S110
         pass
 
@@ -3540,7 +3570,11 @@ def main():
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "agent.office_mcp_server.main")
     def _why(sig, _frm=None):                # the exit reason is logged with the jobs it takes down, so a lost build has a cause
-        _note_exit(f"signal {getattr(sig, 'name', sig)}")
+        try:
+            name = signal.Signals(sig).name
+        except (ValueError, TypeError):
+            name = str(sig)
+        _note_exit(f"stopped by {name} (the app or the system ended this server)")
         sys.exit(128 + int(sig))
     try:                                     # the app ends the server with SIGTERM: exit, so atexit ends the jobs
         signal.signal(signal.SIGTERM, _why)
@@ -3556,8 +3590,11 @@ def main():
     from meshpool_harness.agent import mcp_stdio
     try:
         mcp_stdio.serve("meshpool-office", tools())
+    except Exception as e:                   # a crash: recorded with its traceback, never as a plain "stopped"
+        _note_exit(f"crashed: {type(e).__name__}", e)
+        raise
     finally:                                 # the client went away (chat closed, app quit): its jobs go too
-        _note_exit("the client closed the connection or the server stopped")
+        _note_exit("its input closed: the app stopped this server (idle, chat closed or app quit)")
         OJ.kill_jobs()
 
 if __name__ == "__main__":

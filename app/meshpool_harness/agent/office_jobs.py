@@ -265,6 +265,39 @@ def disk_job(scope: str, jid: str = "", engine: str = "", request: str = "", pat
     return "", {}
 
 
+LOST_REBUILDS = int(os.environ.get("OFFICE_LOST_REBUILDS", "1"))   # fresh builds after a lost one before we stop
+
+
+def lost_count(scope: str, engine: str, request: str, paths=None) -> int:
+    """How many builds of this request (same chat, engine and inputs, the same or a reworded request, within the
+    rebuild window) were lost:
+    not done and their server gone. Read from the job.json records, so it survives the restarts that lose the jobs.
+    The cap on rebuilds counted the in-memory table, which each restart emptied: Autodesk, Dec 2026, 7 silent rebuilds
+    in 80 minutes, every one killed the same way."""
+    try:
+        base = scratch_root(scope)
+        files = list(base.glob("*/job.json"))
+    except OSError:
+        return 0
+    want = [str(x[0]) if isinstance(x, (list, tuple)) else str(x) for x in paths or []]
+    w = _words(request)
+    now, n = time.time(), 0
+    for f in files:
+        try:
+            r = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (r.get("engine") != engine or r.get("paths") != want
+                or now - float(r.get("started") or 0) > REBUILD_WINDOW_S or r.get("id") in JOBS):
+            continue
+        v = _words(r.get("request", ""))         # a reworded retry is the same request (the agent rewords after a loss)
+        if _norm(r.get("request", "")) != _norm(request) and not (w and v and len(w & v) / min(len(w), len(v)) >= 0.8):
+            continue
+        if not r.get("done") and not _pid_alive(int(r.get("server_pid") or 0)):
+            n += 1
+    return n
+
+
 def _inputs(paths) -> list:
     """The input files as (path, mtime, size), sorted: an input changed since an earlier build makes a new request."""
     out = []
