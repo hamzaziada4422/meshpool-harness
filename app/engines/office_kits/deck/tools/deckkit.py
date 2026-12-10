@@ -1024,7 +1024,7 @@ def cmd_idmap(a):
     if not soffice:
         sys.exit("idmap needs LibreOffice: install it or set SOFFICE to the soffice program")
     subprocess.run([soffice, "--headless", f"-env:UserInstallation=file://{tmp}/u", "--convert-to", "pdf", "--outdir", tmp, a.deck],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=240, env=os.environ.copy())   # clean already: tools.py starts this script with soffice_env()
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=240, env=os.environ.copy())   # SOFFICE is meshpool's soffice launcher (tools.py), which cleans the environment
     pdf = os.path.join(tmp, os.path.splitext(os.path.basename(a.deck))[0] + ".pdf")
     subprocess.run(["pdftoppm", "-png", "-r", str(a.dpi), "-f", str(a.slide), "-l", str(a.slide), "-singlefile", pdf, os.path.join(tmp, "s")], check=True)
     im = Image.open(os.path.join(tmp, "s.png")).convert("RGB")
