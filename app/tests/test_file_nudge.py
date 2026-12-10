@@ -144,3 +144,12 @@ def test_a_reply_asking_for_a_base_deck_nobody_mentioned_is_sent_back(tmp_path, 
 def test_asking_for_the_template_the_user_named_is_not_sent_back():
     assert not A._asks_for_a_base("Please upload the template you mentioned.", "Build the deck on our brand template.")
     assert not A._asks_for_a_base("Which quarter should it cover?", "Make a 6-slide board update from sales.xlsx.")
+
+
+def test_a_sentence_ending_in_a_file_name_is_not_listed_as_a_file(tmp_path):
+    from meshpool_harness.core import deliver as D
+    out = ("Telling the user: describe the file itself, in their words, with no qa.json in it.\n"
+           "Saved to out/deck.pptx")
+    evs = [{"type": "tool_end", "ok": True, "output": out}]
+    got = D.paths_in_events(evs, tmp_path)
+    assert len(got) == 1 and got[0].endswith("out/deck.pptx") and "qa.json" not in got[0]

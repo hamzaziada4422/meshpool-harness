@@ -1322,7 +1322,7 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
                  "itself. meshpool stores the calculated values in the file after the turn, so the values are not "
                  "missing. The file is in their folder under the name above: nothing else to copy, move or delete. "
                  "The users are not technical: keep the reply to a few short plain sentences about the file, in "
-                 "their words, with no qa.json, LibreOffice, rendering, check names or counts in it.")
+                 "their words, with no check files, LibreOffice, rendering, check names or counts in it.")
     m_nf = re.search(r"Not finished: [^.\n]+", notes)
     if m_nf:
         lines.append(f"{m_nf.group(0)}. The deck is NOT done: do not say it is finished or ready. Tell the user "

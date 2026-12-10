@@ -89,6 +89,13 @@ def _best(raw: str, root: Path) -> str:
     return cands[-1]
 
 
+def _prose(cand: str) -> bool:
+    """A sentence that happens to end in a file name ("file, in their words, with no qa.json"), not a path: a comma
+    and more than three words, with no folder in it."""
+    c = cand.strip()
+    return "," in c and "/" not in c and "\\" not in c and len(c.split()) > 3
+
+
 def paths_in_events(evs, root) -> list[str]:
     """Paths a turn's tool events say they wrote (write_file/edit starts, "Saved X" outputs), as given. Order kept."""
     out: list[str] = []
@@ -99,7 +106,8 @@ def paths_in_events(evs, root) -> list[str]:
             if s:
                 out.append(s)
         elif t == "tool_end" and e.get("ok") and e.get("output"):
-            out += [_best(m.group(1).strip(), Path(root)) for m in OUT_RX.finditer(str(e["output"]))]
+            out += [_best(m.group(1).strip(), Path(root)) for m in OUT_RX.finditer(str(e["output"]))
+                    if not _prose(m.group(1))]
     return list(dict.fromkeys(out))
 
 
