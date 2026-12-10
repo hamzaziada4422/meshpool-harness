@@ -3523,6 +3523,28 @@ def _err(e: BaseException, tool: str, prefix: str = "") -> str:
     return describe(e, tool, prefix)
 
 
+# A new deck asked for with no template in sight goes to make_deck, which builds, checks and delivers one file. (Stress
+# run on the staging gateway, Dec 2026: "Turn sales.xlsx into a 6-slide board update" went to house_template, then
+# add_slides into the blank template, then copies by hand: five .pptx files in the folder, 11 minutes, and checks that
+# kept failing on the copies.) house_template is for a user who asks for a template.
+_HOUSE_REFUSED = ("Not run: the user asked for a new deck, not a template. Build it with make_deck (one call: it "
+                  "plans, builds, checks and saves one .pptx); give it the user's files in `files`.")
+_TEMPLATE_WORDS = re.compile(r"\b(?:templates?|masters?|themes?|brand(?:ed|ing)?|house style|our (?:look|style)|"
+                             r"logo|colou?rs?|layouts?)\b|\.potx\b|قالب", re.I)
+
+
+def _no_template_asked() -> bool:
+    """The user's words ask for a new deck and say nothing of a template, brand, logo or colours."""
+    asked = str(getattr(_CALL, "asked", "") or "")
+    if not asked.strip() or _TEMPLATE_WORDS.search(asked):
+        return False
+    try:
+        from meshpool_harness.office_intent import styled_deliverable
+        return styled_deliverable(asked)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _kit_tool(name):
     """A tool of the office kits (engines/office_kits/tools.py). Every file argument is resolved against the project and
     fenced like read_document; a file it makes goes in the project, never next to an attachment, and never over its
@@ -3530,6 +3552,8 @@ def _kit_tool(name):
     def call(**kw):
         from engines.office_kits import tools as KT
         fn = KT.TOOLS[name][0]
+        if name == "house_template" and not kw.get("source") and _no_template_asked():
+            return _HOUSE_REFUSED, True
         for k in KT.PATH_KEYS:
             v = kw.get(k)
             if not isinstance(v, str) or not v:

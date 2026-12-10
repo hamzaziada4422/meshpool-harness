@@ -81,3 +81,20 @@ def test_office_written_since(tmp_path):
     (tmp_path / "out").mkdir()
     (tmp_path / "out" / "paper.pptx").write_text("x")
     assert A._office_written_since(tmp_path, t0)
+
+
+def test_house_template_is_refused_for_a_new_deck_when_no_template_was_asked(tmp_path, monkeypatch):
+    """"Turn sales.xlsx into a 6-slide board update" went to house_template + add_slides: five .pptx files. With no
+    template, brand or logo in the user's words, house_template sends the model to make_deck."""
+    from meshpool_harness.agent import office_mcp_server as S
+    fn = S.TOOLS["house_template"][0]
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    S._CALL.asked = "Latest message:\nTurn sales.xlsx into a 6-slide board update on how the year went."
+    try:
+        out, failed = fn(slides="1,2", output=str(tmp_path / "board.pptx"))
+        assert failed and "make_deck" in out and not (tmp_path / "board.pptx").exists()
+        for asked in ("Make a 6-slide deck in our brand colours, navy #0B2545", "Build me a house template for decks"):
+            S._CALL.asked = asked
+            assert not S._no_template_asked(), asked
+    finally:
+        S._CALL.asked = None
