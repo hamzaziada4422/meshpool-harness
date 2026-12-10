@@ -1648,6 +1648,18 @@ def _where(e: BaseException) -> str:
     return f"{type(e).__name__}: {e}" + (f" at {Path(tb[0].filename).name}:{tb[0].lineno} in {tb[0].name}" if tb else "")
 
 
+_DCF_BUILDS: dict = {}
+
+
+def _dcf_build_count(path: str, window_s: float = 2700.0) -> int:
+    """How many times this workbook was built in the last 45 minutes, this one included."""
+    now = time.time()
+    k = str(path).lower()
+    seen = [x for x in _DCF_BUILDS.get(k, []) if now - x < window_s] + [now]
+    _DCF_BUILDS[k] = seen
+    return len(seen)
+
+
 def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
     """The reply for a built DCF workbook: what it holds, what is estimated, the gate and the MD review."""
     a = res.get("assumptions") or {}
@@ -1709,11 +1721,21 @@ def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
         swallowed(e, "office_mcp_server.dcf_from_scanned.rubric")
     asked_name = _safe_name(filename or "", "dcf.xlsx", ".xlsx") if filename else ""
     ready = bool((res.get("gate") or {}).get("passed", True)) and bool(res.get("rubric_passed", True))
+    # a live Apple run rebuilt the same workbook eleven times in one turn (15 minutes) chasing review points the inputs
+    # could not clear: from the cap on (4 by default), a not-ready build ends the rebuilding
+    builds = _dcf_build_count(res["path"])
+    try:
+        cap = max(1, int(os.environ.get("MH_DCF_REBUILDS", "4") or 4))   # builds of one DCF before a not-ready one says stop
+    except ValueError:
+        cap = 4
+    fix = ("First fix what you can by calling dcf_from_scanned again with better inputs and sourced answers. What still "
+           "stands, tell the user plainly" if builds < cap else
+           f"This is build {builds} of this workbook in the last 45 minutes, and rebuilding has not cleared these points: "
+           "do not call dcf_from_scanned again unless the user gives new facts. Tell the user plainly now")
     out += ((f" This workbook ({Path(res['path']).name}) is the deliverable: fix it by calling dcf_from_scanned again with "
              "better inputs, never by editing its cells or building another by hand." if ready else
              f" This workbook ({Path(res['path']).name}) is NOT READY TO SEND (its Cover says so and lists each point). "
-             "First fix what you can by calling dcf_from_scanned again with better inputs and sourced answers. What still "
-             "stands, tell the user plainly: the model is not ready to send, then each open point on its own line (no "
+             + fix + ": the model is not ready to send, then each open point on its own line (no "
              "score): " + _open_points(res.get("gate") or {}))
             + (f" (A different file named {asked_name} was already there and is untouched.)"
                if asked_name and Path(res["path"]).name != asked_name else ""))
