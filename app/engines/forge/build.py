@@ -2421,7 +2421,7 @@ def chart_fact_checks(slides, facts, rules) -> dict[int, list[str]]:
 
 
 _GATE_RE = re.compile(r"sits on top of|is unreadable on its fill|overlap|empty filled box|table is taller than its frame|no data to draw|"
-                      r"about half of the page body is empty|say the same thing twice|rendered text overlaps|broken across two lines|is cut off")
+                      r"about half of the page body is empty|say the same thing twice|rendered text overlaps|broken across two lines|is cut off|shows the same data as the chart")
 
 
 def _slide_score(msgs) -> tuple[int, int]:
