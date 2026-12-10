@@ -101,7 +101,23 @@ def _project() -> Path:
 
 def _resolve(f: str) -> Path:
     p = Path(f).expanduser()
-    return p if p.is_absolute() else (_project() / p)
+    p = p if p.is_absolute() else (_project() / p)
+    if not p.exists() and p.name:
+        return _same_name_in_project(p) or p
+    return p
+
+
+def _same_name_in_project(p: Path) -> Path | None:
+    """The one file named like `p` in the project folder (two levels down at most, hidden folders skipped), for a
+    long path the model mistyped. Live Apple DCF run (Dec 2026): read_document got .../693909708257/runs/dcf/work/
+    Apple_DCF.xlsx with two folders of the real path dropped, and failed with File not found three times."""
+    try:
+        root = _project().resolve()
+        hits = [q for pat in (p.name, f"*/{p.name}", f"*/*/{p.name}") for q in root.glob(pat)
+                if q.is_file() and not any(part.startswith(".") for part in q.relative_to(root).parts[:-1])]
+    except (OSError, ValueError):
+        return None
+    return hits[0] if len(hits) == 1 else None
 
 
 def _readable(p: Path) -> bool:
@@ -2613,6 +2629,14 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         except OSError:
             pass
         return _err(e, "edit_office_file", f"Could not edit {p.name}: "), True
+    if ext in (".xlsx", ".xlsm") and done:
+        # openpyxl saves formulas without their results: read back mid-turn, every formula looked blank (live Apple
+        # DCF run, Dec 2026: the model read "Value per share [=dcf_per_share]" with no value and kept editing)
+        try:
+            from meshpool_harness import xl_values
+            xl_values.fill(out)
+        except Exception as _e:  # noqa: BLE001 - the turn's end fills them again; the edit itself stands
+            swallowed(_e, "edit_office_file.fill")
     what = ", ".join(lost)
     if busy:
         msg = (f"Did not change {busy_name}: it is open in {busy} (its lock file {lock} is next to it). Saved a copy "

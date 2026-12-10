@@ -138,15 +138,12 @@ def _get(url: str, timeout: float = 20) -> str:
         return r.read().decode("utf-8", "replace")
 
 
-def lookup_price(ticker: str, fetch=None) -> dict:
-    """The latest price of a public ticker (EGX such as ORWE.CA, or a US ticker such as AAPL) from Yahoo Finance's chart
-    endpoint: unofficial, delayed, free. Returns {price, currency, date, source}; raises when it cannot be read (no
-    network, the internet switched off, an unknown ticker, a rate limit). Only the ticker is sent."""
-    t = ticker.strip()
-    if not re.fullmatch(r"[A-Za-z0-9.^=\-]{1,20}", t):
-        raise ValueError(f"'{ticker}' does not look like a ticker")
-    url = YAHOO.format(ticker=urllib.parse.quote(t))
-    raw = (fetch or _get)(url)
+STOOQ = "https://stooq.com/q/l/?s={sym}&f=sd2t2c&h&e=csv"
+
+
+def _yahoo_price(t: str, fetch, host: str) -> dict:
+    url = YAHOO.format(ticker=urllib.parse.quote(t)).replace("query1.", host + ".")
+    raw = fetch(url)
     try:
         meta = json.loads(raw)["chart"]["result"][0]["meta"]
         price = float(meta["regularMarketPrice"])
@@ -156,8 +153,49 @@ def lookup_price(ticker: str, fetch=None) -> dict:
     if not (price > 0):
         raise ValueError(f"no usable price for {t}")
     return {"price": price, "currency": str(meta.get("currency") or ""), "date": when, "url": url,
-            "source": f"Yahoo Finance chart data for {t} (query1.finance.yahoo.com), last price on {when}; "
+            "source": f"Yahoo Finance chart data for {t} ({host}.finance.yahoo.com), last price on {when}; "
                       "unofficial and delayed"}
+
+
+def _stooq_price(t: str, fetch) -> dict:
+    """A US ticker's last close from Stooq's quote CSV (Symbol,Date,Time,Close): the fallback when Yahoo refuses."""
+    if "." in t or "^" in t or "=" in t:
+        raise ValueError(f"no Stooq symbol for {t}")
+    url = STOOQ.format(sym=urllib.parse.quote(t.lower() + ".us"))
+    rows = [r.split(",") for r in fetch(url).strip().splitlines()]
+    try:
+        head, row = rows[0], rows[1]
+        rec = dict(zip([h.strip().lower() for h in head], [c.strip() for c in row]))
+        price = float(rec["close"])
+        when = rec["date"]
+    except (IndexError, KeyError, ValueError) as e:
+        raise ValueError(f"no price for {t} from Stooq") from e
+    if not (price > 0):
+        raise ValueError(f"no usable price for {t}")
+    return {"price": price, "currency": "USD", "date": when, "url": url,
+            "source": f"Stooq quote for {t} (stooq.com), last close on {when}; unofficial and delayed"}
+
+
+def lookup_price(ticker: str, fetch=None) -> dict:
+    """The latest price of a public ticker (EGX such as ORWE.CA, or a US ticker such as AAPL): Yahoo Finance's chart
+    endpoint, then its second host, then (a US ticker) Stooq's quote. Unofficial, delayed, free. Returns {price,
+    currency, date, source}; raises when none can be read (no network, the internet switched off, an unknown ticker).
+    Only the ticker is sent. Yahoo alone answered "HTTP Error 429: Too Many Requests" for AAPL in a live run (Dec 2026)
+    and the market check ran with no price."""
+    t = ticker.strip()
+    if not re.fullmatch(r"[A-Za-z0-9.^=\-]{1,20}", t):
+        raise ValueError(f"'{ticker}' does not look like a ticker")
+    fetch = fetch or _get
+    errs = []
+    for how in (lambda: _yahoo_price(t, fetch, "query1"), lambda: _yahoo_price(t, fetch, "query2"),
+                lambda: _stooq_price(t, fetch)):
+        try:
+            return how()
+        except Exception as e:  # noqa: BLE001 - the next source is tried; all failing raises below
+            errs.append(str(e)[:80])
+            if type(e).__name__ == "NoInternet":        # the internet is switched off: no other source is tried
+                break
+    raise ValueError("; ".join(dict.fromkeys(errs)))
 
 
 def resolve(args: dict | None = None, file: str | Path | None = None, currency: str = "", lookup: bool = True,

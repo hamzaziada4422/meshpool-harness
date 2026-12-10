@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
+
+import pytest
 from pathlib import Path
 
 import openpyxl
@@ -139,3 +142,75 @@ def test_a_workbook_never_reaches_pdfium_as_a_report(tmp_path, monkeypatch):
     assert "not a PDF" in S._not_a_report(tmp_path / "notes.docx")
     out, err = S._read_financials_now(str(other))
     assert err and "spreadsheet" in out and "Pdfium" not in out
+
+
+def test_price_lookup_falls_back_when_yahoo_rate_limits():
+    """Live Apple run: Yahoo answered HTTP 429 and the market check ran with no price."""
+    from engines.sheets import market_check as MC
+    seen = []
+
+    def fetch(url):
+        seen.append(url)
+        if "yahoo" in url:
+            raise OSError("HTTP Error 429: Too Many Requests")
+        return "Symbol,Date,Time,Close\nAAPL.US,2026-12-10,22:00:09,281.5\n"
+    got = MC.lookup_price("AAPL", fetch)
+    assert got["price"] == 281.5 and got["currency"] == "USD" and "Stooq" in got["source"]
+    assert [u.split("/")[2] for u in seen] == ["query1.finance.yahoo.com", "query2.finance.yahoo.com", "stooq.com"]
+    try:                                                   # an EGX ticker has no Stooq fallback: the reasons are said
+        MC.lookup_price("ORWE.CA", fetch)
+        raise AssertionError("should raise")
+    except ValueError as e:
+        assert "429" in str(e)
+
+
+def test_a_mistyped_long_path_finds_the_one_file_of_that_name(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as S
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    (tmp_path / "work").mkdir()
+    real = tmp_path / "work" / "Apple_DCF.xlsx"
+    real.write_bytes(b"x")
+    assert S._resolve("/tmp/claude-0/s/runs/dcf/work/Apple_DCF.xlsx") == real.resolve()
+    assert S._resolve("Apple_DCF.xlsx") == real.resolve()
+    (tmp_path / "Apple_DCF.xlsx").write_bytes(b"y")                 # two of that name: never guess
+    assert not S._resolve("/elsewhere/x/Apple_DCF.xlsx").exists()
+    assert not S._resolve("/elsewhere/missing.xlsx").exists()
+
+
+def test_the_look_review_leaves_an_engine_built_dcf_alone(tmp_path):
+    """Live Apple run: the persona review sent the engine's DCF back; the agent hand-edited it (its values went blank)
+    and wrote a stray noop.docx."""
+    import time as _t
+    from meshpool_harness.agent import look as L
+    t0 = _t.time() - 5
+    book = tmp_path / "Apple_DCF.xlsx"
+    openpyxl.Workbook().save(book)
+    tgt = {"file": str(book), "files": [book]}
+    assert not L._engine_built(tgt, t0)
+    (tmp_path / "Apple_DCF.xlsx.provenance.json").write_text("{}")
+    assert L._engine_built(tgt, t0)
+    assert not L._engine_built(tgt, _t.time() + 60)                # built in an earlier turn: reviewed as usual
+    assert not L._engine_built({"file": str(tmp_path / "x.docx"), "files": []}, t0)
+
+
+@pytest.mark.skipif(not shutil.which("soffice") and not shutil.which("libreoffice"), reason="LibreOffice is not installed")
+def test_an_edited_workbook_keeps_its_formula_results(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as S
+    monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    book = tmp_path / "m.xlsx"
+    wb = openpyxl.Workbook()
+    wb.active["A1"], wb.active["A2"] = 2, "=A1*3"
+    wb.save(book)
+    out, err = S.edit_office_file(str(book), [{"op": "set_cell", "sheet": wb.active.title, "cell": "A1", "value": 5}])
+    assert not err, out
+    assert openpyxl.load_workbook(book, data_only=True).active["A2"].value == 15
+
+
+def test_a_research_tab_is_not_read_as_an_input_tab():
+    from engines.forge import validate_xlsx as V
+    R = {"sheet_roles": {"checks": "(?i)check", "output": "(?i)summary|output", "calc": "(?i)calc",
+                         "input": "(?i)input|assumption|driver|data|source|raw|hist|spread"}}
+    wb = openpyxl.Workbook()
+    assert V._role("Assumption research", wb, R) == "notes"
+    assert V._role("Inputs", wb, R) == "input" and V._role("Assumptions", wb, R) == "input"

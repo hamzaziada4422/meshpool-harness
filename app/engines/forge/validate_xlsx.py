@@ -34,10 +34,15 @@ CELL_RE = re.compile(r"^\$?([A-Z]{1,3})\$?(\d+)$")
 YEAR_RE = re.compile(r"^(fy|cy)?\s*'?(\d{2}|\d{4})\s*([aebfp]|act|actual|est|budget|forecast)?$", re.I)
 
 
+_NOTES_TAB = re.compile(r"(?i)\bresearch\b|\bnotes?\b|\breadme\b|\bcover\b|\babout\b|\bsources\b")
+
+
 def _role(name: str, wb, R) -> str:
     for dn in _defined_names(wb):
         if dn[0].lower() == f"_role_{name}".lower():
             return str(dn[1]).strip("\"'").lower()
+    if _NOTES_TAB.search(name):         # a research or notes tab documents the inputs; its numbers are evidence quoted
+        return "notes"                  # from sources, not inputs ("Assumption research" read as an input tab)
     roles = R["sheet_roles"]
     for role in ("checks", "output", "input", "calc"):
         if re.search(roles[role], name):
