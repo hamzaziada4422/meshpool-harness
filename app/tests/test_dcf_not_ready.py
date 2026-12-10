@@ -73,3 +73,22 @@ def test_a_developed_market_gets_damodarans_us_or_global_beta_and_debt_weight():
         assert table in b.reason and b.evidence[0].source.source_id == "damodaran_betas"
     name, row, _ = F.dm_row("", True)
     assert name.startswith("Total Market") and row
+
+
+class _Fin:
+    years = ["FY2026"]
+
+    def __init__(self, **v):
+        self.v = v
+
+    def value(self, k, y):
+        return self.v.get(k)
+
+
+def test_the_cost_of_capital_default_only_covers_capital_that_could_not_be_read():
+    from engines.sheets import scanned as SN
+    apple = _Fin(revenue=478834, receivables=43817, inventory=14541, payables=82252)       # no fixed assets read
+    assert SN._capital_unread(apple)
+    assert SN._capital_unread(_Fin())
+    orwe = _Fin(revenue=26622, ppe=3000, receivables=4534, inventory=10152, payables=2792)  # read: the gate judges it
+    assert not SN._capital_unread(orwe)

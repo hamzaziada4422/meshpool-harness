@@ -1254,7 +1254,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                                "Statements: operating ROIC (NOPAT over fixed assets plus trade working capital), faded "
                                "halfway to the cost of capital, capped at 40%")
     elif ronic_ is None and "ronic_spread" not in A and "ronic_spread" not in (assumptions or {}) and \
-            os.environ.get("MH_DCF_RONIC_DEFAULT", "1") != "0":
+            os.environ.get("MH_DCF_RONIC_DEFAULT", "1") != "0" and _capital_unread(fin):
         # no return on capital could be read (a live run, 10 Dec 2026: Apple's invested capital was not read, the
         # terminal year reinvested nothing and the gate blocked "growth for free"): new capital earns its cost in
         # perpetuity, Damodaran's stable-growth default, so growth is paid for and adds no value of its own
@@ -2506,6 +2506,21 @@ def _ronic_for(fin, answers: dict, aset) -> float | None:
         return min(0.40, w + 0.5 * (roic - w))
     except Exception:  # noqa: BLE001 - no history to read: the cost of capital stands
         return None
+
+
+def _capital_unread(fin) -> bool:
+    """True when the statements give no invested capital to judge the return on (no revenue, or neither fixed assets
+    nor trade working capital read). A return read and found below the cost of capital is not this: the gate blocks
+    that and asks about the working capital, so the default never hides it."""
+    try:
+        last = fin.years[-1]
+        if not fin.value("revenue", last):
+            return True
+        ppe = abs(fin.value("ppe", last) or 0)
+        nwc = sum(abs(fin.value(k, last) or 0) for k in ("receivables", "inventory")) - abs(fin.value("payables", last) or 0)
+        return ppe + max(nwc, 0) <= 0
+    except Exception:  # noqa: BLE001 - nothing to read
+        return True
 
 
 def _ans_label(key: str, answers: dict) -> str:
