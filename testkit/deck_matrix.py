@@ -60,7 +60,7 @@ def spend(base_url: str, model: str) -> float | None:
     """The key's spend so far (USD), from the header the gateway puts on every answer: one 5-token call."""
     req = urllib.request.Request(base_url.rstrip("/") + "/chat/completions",
                                  data=json.dumps({"model": model, "messages": [{"role": "user", "content": "ok"}],
-                                                  "max_tokens": 3}).encode(),
+                                                  "max_tokens": 16}).encode(),
                                  headers={"Authorization": "Bearer proxy-injected", "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=60, context=_ssl_ctx()) as r:
