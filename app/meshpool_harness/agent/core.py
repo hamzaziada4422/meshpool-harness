@@ -1799,6 +1799,40 @@ def _prose_before_call(text: str) -> str:
 OFFICE_WRITERS = {"make_deck", "add_slides", "revise_slides", "make_spreadsheet", "make_document", "make_pdf",
                   "edit_office_file", "convert_document", "office_task", "analyze_data"}
 ACT_NUDGE = "[meshpool] You said you would do that. Do it now with the tools, or say why you can't."
+
+# A deck, paper, report, memo or model asked for, and the turn ends with the whole thing written in the chat and no
+# file. (Stress run on the staging gateway, Dec 2026: "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO,
+# at most 15 pages ..." was routed to the engines, but the model did its research and wrote the paper as a 9,000-
+# character chat reply; the turn ended in 56 seconds with no file.) Sent back once to build the file.
+FILE_NUDGE = ("[meshpool] The user asked for a file (a deck, paper, report, memo or model), and this turn made none: "
+              "your answer is only in the chat. Build the file now with the office tools ({tools}), from what you have "
+              "already found; do not repeat the research. If you truly cannot, say why in one sentence.")
+_OFFICE_EXT = (".docx", ".doc", ".pptx", ".ppt", ".xlsx", ".xlsm", ".xls", ".pdf", ".odt", ".odp", ".ods")
+
+
+def _office_written_since(root, t0: float) -> bool:
+    """True when an office file under the project (three levels down, hidden folders skipped) was written at or after
+    t0. On any doubt (an unreadable folder, a very large tree) it says True, so no nudge is sent on a guess."""
+    try:
+        base = str(Path(root))
+        depth0, seen = base.rstrip(os.sep).count(os.sep), 0
+        for dp, dn, fn in os.walk(base):
+            dn[:] = [d for d in dn if not d.startswith(".") and d not in ("node_modules", "__pycache__")]
+            if dp.rstrip(os.sep).count(os.sep) - depth0 >= 3:
+                dn[:] = []
+            for f in fn:
+                seen += 1
+                if seen > 20000:
+                    return True
+                if f.lower().endswith(_OFFICE_EXT):
+                    try:
+                        if os.path.getmtime(os.path.join(dp, f)) >= t0 - 1:
+                            return True
+                    except OSError:
+                        continue
+    except Exception:  # noqa: BLE001
+        return True
+    return False
 # B9 (0.0.21 audit): "I created hello.py and ran it" over two steps that both failed (unknown tool 'write'). When every
 # step of a turn failed and the reply says the work is done, the model is told once, in the same turn.
 FAILED_STEPS_NUDGE = ("[meshpool] Every tool call in this turn failed (see the errors above), but your reply says the "
@@ -5822,6 +5856,18 @@ class Agent(GuardsMixin):
                             "if that next step would change files, leave it out and end with what you found."
                             if self._look_only(g) else ""))})
                         continue
+                    if (not self.plan and not tools_off and not self._pace_wrapped and not cx
+                            and not g.get("file_nudged") and not g.get("made")
+                            and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
+                            and not getattr(self, "reports_to_agent", False)
+                            and os.environ.get("MH_FINISH_CHECK", "1") != "0" and self._turn_ask_is_own(g)
+                            and len(final) > 1200 and not final.rstrip().endswith(("?", "؟"))):
+                        office = self._office_makers()
+                        if office and self._asks_styled_file() and not _office_written_since(self.root, g["t0"]):
+                            g["file_nudged"] = len(self.messages)     # once per turn
+                            self._nudged(g, "file")
+                            self.messages.append({"role": "user", "content": FILE_NUDGE.format(tools=", ".join(office))})
+                            continue
                     if (E2E and not self.plan and not tools_off and not self._pace_wrapped and not pushed
                             and not g.get("offer_nudged") and not g.get("promise_n") and not g.get("act_nudged")
                             and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
@@ -6240,7 +6286,7 @@ class Agent(GuardsMixin):
     # turned on. The budget never skips these (a turn that spent it on "go ahead" ended with a check still failing)
     # and they do not spend it. The budget is for the nudges about how a reply is worded or whether to go on.
     _NUDGE_WORK = frozenset({"verify", "check", "critic", "finish", "fail", "unchecked", "todo", "review", "autocheck",
-                             "mutation", "scope", "repro", "figures", "unread", "sourced"})
+                             "mutation", "scope", "repro", "figures", "unread", "sourced", "file"})
 
     def _look_only(self, g) -> bool:
         """This turn's request only asks to look, check, explain or report (pace.report_only), and no steer arrived
@@ -6258,6 +6304,23 @@ class Agent(GuardsMixin):
             return False
         return not any(str(m.get("content") or "").startswith("[Added by the user")
                        for m in self.messages[i:] if m.get("role") == "user" and isinstance(m.get("content"), str))
+
+    def _office_makers(self) -> list:
+        """The office tools that make a new file, as this request offers them (short names)."""
+        try:
+            names = [t["function"]["name"] for t in self.tool_schemas()]
+        except Exception:  # noqa: BLE001
+            return []
+        return [n.rsplit("__", 1)[-1] for n in names
+                if n.rsplit("__", 1)[-1] in ("make_deck", "make_document", "make_spreadsheet", "make_pdf")]
+
+    def _asks_styled_file(self) -> bool:
+        """The turn's request asks for a new deck, paper, report, memo or model (office_intent.styled_deliverable)."""
+        try:
+            from meshpool_harness.office_intent import styled_deliverable
+            return styled_deliverable(getattr(self, "_asked_text", "") or "")
+        except Exception:  # noqa: BLE001
+            return False
 
     def _tools_offered(self) -> bool:
         """True when this request offers the model any tool."""

@@ -1,0 +1,83 @@
+"""A deck, paper, report or memo asked for, and the turn ends with the whole thing written in the chat and no file:
+the turn is sent back once to build the file (stress run on the staging gateway, Dec 2026: the Ferrari board paper came
+back as a 9,000-character chat reply in 56 seconds, with no file). Scripted model, no model calls."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from meshpool_harness import run_task  # noqa: E402
+from meshpool_harness.agent import core as A  # noqa: E402
+
+FERRARI = ("Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages. Page one answers: "
+           "acquire, partner or walk away, and why. Every number tied to a dated source.")
+PAPER = "**Board paper: Ferrari / Pirelli**\n\n" + ("Ferrari should partner with Pirelli, not acquire it. " * 40)
+
+
+def _script(monkeypatch, msgs, seen):
+    it = iter(msgs)
+
+    def fake_chat(self, turn):
+        turn["calls"] += 1
+        seen.append(json.loads(json.dumps(self.messages)))
+        return next(it), False
+    monkeypatch.setattr(A.Agent, "_chat", fake_chat)
+    monkeypatch.setattr(A.Agent, "_office_makers", lambda self: ["make_deck", "make_document"])
+
+
+def _nudges(msgs):
+    return sum(m.get("role") == "user" and "this turn made none" in str(m.get("content")) for m in msgs)
+
+
+def test_a_paper_written_in_the_chat_is_sent_back_once_to_build_the_file(tmp_path, monkeypatch):
+    seen = []
+    _script(monkeypatch, [{"role": "assistant", "content": PAPER}, {"role": "assistant", "content": PAPER},
+                          {"role": "assistant", "content": PAPER}], seen)
+    run_task(FERRARI, workdir=str(tmp_path), engine="agent")
+    assert len(seen) == 2 and _nudges(seen[-1]) == 1, [_nudges(s) for s in seen]
+    assert "make_deck, make_document" in str(seen[-1][-1].get("content"))
+
+
+def test_no_nudge_when_a_file_was_written_this_turn(tmp_path, monkeypatch):
+    """The paper was saved (by any tool: the tool sets differ by wire style) and the reply sums it up at length."""
+    from docx import Document
+    seen = []
+    _script(monkeypatch, [{"role": "assistant", "content": PAPER}, {"role": "assistant", "content": PAPER}], seen)
+    chat = A.Agent._chat
+
+    def save_then_reply(self, turn):
+        d = Document()
+        d.add_paragraph("Ferrari should partner with Pirelli rather than acquire it.")
+        d.save(Path(self.root) / "paper.docx")
+        return chat(self, turn)
+    monkeypatch.setattr(A.Agent, "_chat", save_then_reply)
+    run_task(FERRARI, workdir=str(tmp_path), engine="agent")
+    assert (tmp_path / "paper.docx").exists() and not _nudges(seen[-1])
+
+
+def test_no_nudge_for_a_question_back_a_short_reply_or_a_plain_question(tmp_path, monkeypatch):
+    for ask, reply in ((FERRARI, PAPER + "\n\nWhich currency should the paper use?"),
+                       (FERRARI, "I can't reach any sources right now."),
+                       ("What is the capital of Australia?", "Canberra. " * 200)):
+        seen = []
+        _script(monkeypatch, [{"role": "assistant", "content": reply}, {"role": "assistant", "content": reply}], seen)
+        run_task(ask, workdir=str(tmp_path), engine="agent")
+        assert len(seen) == 1 and not _nudges(seen[-1]), ask
+
+
+def test_office_written_since(tmp_path):
+    t0 = time.time()
+    (tmp_path / "old.docx").write_text("x")
+    os.utime(tmp_path / "old.docx", (t0 - 100, t0 - 100))
+    assert not A._office_written_since(tmp_path, t0)
+    (tmp_path / ".meshpool").mkdir()
+    (tmp_path / ".meshpool" / "scratch.pptx").write_text("x")      # hidden folders are not the user's files
+    assert not A._office_written_since(tmp_path, t0)
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "paper.pptx").write_text("x")
+    assert A._office_written_since(tmp_path, t0)
