@@ -347,6 +347,11 @@ def _material(tok: str) -> bool:
     return v >= 100 and not (1900 <= v <= 2100 and float(v).is_integer())
 
 
+# The user's own business: what the guard below protects ("our loan book", "my startup", "we plan to").
+_OWN_BUSINESS = re.compile(r"(?i)\b(?:our|ours|my|mine|we|us|we're|we've|we'll|i'm|i've|i am|in-house)\b|"
+                           r"(?:لدينا|عندنا|شركتنا|مشروعنا|شركتي|مشروعي)")
+
+
 def invented_figures(request: str, asked: str, file_texts: list[str] | None = None) -> list[str]:
     """Lines of an engine request that give figures marked as assumptions (illustrative, planning or management
     assumptions) which neither the user's own words nor their files hold. A live board deck on a digital lending app
@@ -354,6 +359,11 @@ def invented_figures(request: str, asked: str, file_texts: list[str] | None = No
     "management assumptions": the user had given none of them. Empty when the user asked for illustrative figures."""
     if _ASSUMED.search(asked or "") or re.search(r"(?i)\b(?:make up|invent|example numbers|sample (?:data|numbers))\b",
                                                  asked or ""):
+        return []
+    if not _OWN_BUSINESS.search(asked or ""):
+        # a public market or company ("TAM, SAM and SOM for EV charging in Europe") is sized from research, with its
+        # assumptions stated: that is the job, not the user's own figures. Refusing it twice sent the agent back to
+        # research and cost the one-slide stress case about five minutes (staging, Dec 2026).
         return []
     pool = " ".join([asked or ""] + list(file_texts or []))
     have = {re.sub(r"[^\d.]", "", m.group(0)).rstrip(".") for m in _FIG.finditer(pool)}
