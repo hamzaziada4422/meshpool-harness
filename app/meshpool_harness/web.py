@@ -1527,13 +1527,17 @@ def _extra_sources(question: str, qs: list[str], few: bool = True) -> tuple[list
         jobs.append(("Scholarly", open_data.scholar, (kw, 3)))
     if open_data.is_macro(question) or open_data.wants_series(question):
         jobs.append(("Macro data", open_data.macro, (question, 4)))
-    with ThreadPoolExecutor(len(jobs)) as ex:
+    ex = ThreadPoolExecutor(len(jobs))
+    try:
         futs = [(name, ex.submit(_try, name, fn, *a)) for name, fn, a in jobs]
+        end = time.time() + 15                     # 15 s for all of them: a `with` block waited for the slowest anyway
         for name, f in futs:
             try:
-                rows += f.result(timeout=15)
+                rows += f.result(timeout=max(0.0, end - time.time()))
             except (WebError, ValueError, _FutTimeout, TimeoutError) as e:
-                errors.append(f"{name}: {e}")
+                errors.append(f"{name}: {e or 'no answer in time'}")
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
     return rows, errors
 
 
@@ -1593,13 +1597,21 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
     results, errors = [], []
     if os.environ.get("MH_WORLDWIDE_QUERIES", "1") != "0" and len(qs) < 5:
         qs += _worldwide_queries(question, qs)[: 5 - len(qs)]
-    with ThreadPoolExecutor(min(len(qs), 4)) as ex:
+    # the searches are waited for up to MH_RESEARCH_SEARCH_S: one engine cooling down after a rate limit held a live
+    # one-slide brief for 170 s before the deck was even started
+    ex = ThreadPoolExecutor(min(len(qs), 4))
+    try:
         futs = [ex.submit(search, q, 8, recency, "", site) for q in qs]
-        for f in futs:
-            try:
-                results.append(f.result())
-            except WebError as e:
-                errors.append(str(e))
+        try:
+            for f in as_completed(futs, timeout=float(os.environ.get("MH_RESEARCH_SEARCH_S", "45"))):
+                try:
+                    results.append(f.result())
+                except WebError as e:
+                    errors.append(str(e))
+        except TimeoutError:
+            errors.append("some searches were still running when the time for searching ran out")
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
     if not queries and sum(len(r) for r in results) < max_sources:     # the engines gave little: ask again with the names
         alt = _names_query(question)
         if alt and alt not in qs:
