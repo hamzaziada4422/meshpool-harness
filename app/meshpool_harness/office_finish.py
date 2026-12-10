@@ -165,16 +165,32 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False) 
     return out
 
 
-def review(root, since: float, render: bool | None = None, request: str = "", before: set | None = None) -> dict:
-    """{"at", "files": [check_file...]} for the office files changed since `since`."""
+def review(root, since: float, render: bool | None = None, request: str = "", before: set | None = None,
+           scope: str = "") -> dict:
+    """{"at", "files": [check_file...]} for the office files changed since `since`. A deck the slides engine built in
+    this turn is checked and reported, never sent back (engine_built: its own review rounds just ran on it)."""
     files = [check_file(root, rel, render, light=not full_check(request, rel, before)) for rel in changed(root, since)]
+    for f in files:
+        if str(f["file"]).lower().endswith(".pptx") and _engine_built(root, f["file"], scope, since):
+            f["engine_built"] = True
     return {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "files": files}
 
 
-def fixable(report: dict) -> list[dict]:
-    """[(file, failures the author can fix)] that still fail."""
+def _engine_built(root, rel: str, scope: str, since: float) -> bool:
+    try:
+        from meshpool_harness.agent.office_jobs import engine_built_since
+        return engine_built_since(Path(root) / rel, scope or os.environ.get("MH_CHAT_ID", ""), since)
+    except Exception:  # noqa: BLE001 - unknown: the file is the author's to fix, as before
+        return False
+
+
+def fixable(report: dict, all_files: bool = False) -> list[dict]:
+    """[(file, failures the author can fix)] that still fail. A deck the engine built this turn is left out unless
+    all_files (the answer's note still reports it)."""
     out = []
     for f in report.get("files") or []:
+        if f.get("engine_built") and not all_files:
+            continue
         bad = [x for x in f["fails"] if x["scope"] == "content"]
         if bad:
             out.append({"file": f["file"], "tool": f["tool"], "fails": bad})
@@ -204,7 +220,7 @@ def answer_note(report: dict) -> str:
     ("" when everything checked passed)."""
     from meshpool_harness import office_runtime
     parts = []
-    for f in fixable(report):
+    for f in fixable(report, all_files=True):
         n = len(f["fails"])
         first = f["fails"][0]["message"].split(". ")[0].rstrip(".")
         first = first if len(first) <= 140 else first[:137].rstrip() + "..."
@@ -224,7 +240,7 @@ def record(session_dir, report: dict, rounds: int) -> dict:
     gate = {"at": report.get("at"), "rounds": rounds,
             "files": [{"file": f["file"], "tool": f["tool"], "fails": f["fails"], "unchecked": f["unchecked"],
                        **({"error": f["error"]} if f["error"] else {})} for f in report.get("files") or []],
-            "still_failing": sum(len(f["fails"]) for f in fixable(report)),
+            "still_failing": sum(len(f["fails"]) for f in fixable(report, all_files=True)),
             "passed": not fixable(report) and not any(f["unchecked"] or f["error"] for f in report.get("files") or [])}
     try:
         d = Path(session_dir)
@@ -247,9 +263,9 @@ class Gate:
     replies again), or "" when the turn may end; note is then what to add to the answer."""
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
-                 before: set | None = None):
+                 before: set | None = None, scope: str = ""):
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
-        self.request, self.before = str(request or ""), before
+        self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
         self.rounds = 0
         self.report: dict | None = None
         self.done = False
@@ -273,8 +289,8 @@ class Gate:
 
             def work():
                 for f in self.report["files"]:
-                    if f["fails"] or f["error"] or not f["tool"] or f.get("light"):
-                        continue                           # an edit is the user's file: no client-ready read of it
+                    if f["fails"] or f["error"] or not f["tool"] or f.get("light") or f.get("engine_built"):
+                        continue          # an edit is the user's file; an engine's deck had its own review this turn
                     rv = maker_md.review(client, reviewer_models()[0], str(self.root / f["file"]), project=self.root)
                     for o in rv["objections"]:
                         if o["blocking"]:
@@ -288,7 +304,7 @@ class Gate:
     def step(self) -> str:
         if self.done:
             return ""
-        self.report = review(self.root, self.since, self.render, self.request, self.before)
+        self.report = review(self.root, self.since, self.render, self.request, self.before, self.scope)
         self._md()
         if not self.report["files"]:
             self.done = True

@@ -192,11 +192,17 @@ def _save_copy(jid: str, want: str) -> str:
         if asked is not None and made[0].resolve() == asked:
             OJ.JOBS[jid]["saved_as"] = done = str(asked)
     if not done:
-        dest = _dest(want, made[0].name, ext, named=True)
+        # A rebuild in the same chat replaces the chat's own earlier file under that name (the turn's checkpoint keeps
+        # it for Undo) instead of leaving "name (2).pptx" beside it: stress "vague", two decks for one ask.
+        dest = _own_target(want, ext) or _dest(want, made[0].name, ext, named=True)
         try:
-            shutil.move(str(made[0]), str(dest))
+            os.replace(str(made[0]), str(dest))
         except OSError:                          # another disk, a locked file: a copy is better than nothing
-            shutil.copy2(made[0], dest)
+            try:
+                shutil.copy2(made[0], dest)
+            except OSError:                      # the user has the old one open: a free name, said in the report
+                dest = _dest(want, made[0].name, ext, named=True)
+                shutil.copy2(made[0], dest)
         done = OJ.JOBS[jid]["saved_as"] = str(dest)
         OJ.note_delivered(jid)                   # the deck under its new name is the one a follow-up revises
     try:
@@ -204,6 +210,22 @@ def _save_copy(jid: str, want: str) -> str:
     except ValueError:
         shown = done
     return f"\nSaved as: {shown} (the file the user asked for; edit this one)."
+
+
+def _own_target(want: str, ext: str) -> Path | None:
+    """The path save_as names, when a file is there and an earlier engine job of this chat made it: the chat's own
+    deck or workbook, which a rebuild replaces. A file the user brought or made is never replaced (None)."""
+    try:
+        p = _resolve(want).resolve()
+        if p.suffix.lower() != ext or not p.is_file():
+            return None
+        proj = _project().resolve()
+        if not (p.parent == proj or proj in p.parents):
+            return None
+        scope = _scope()
+        return p if (OJ._own_earlier(p, scope) or OJ.engine_made(p, scope)) else None
+    except (OSError, ValueError):
+        return None
 
 
 def _asked_file() -> str:
@@ -793,8 +815,42 @@ def _safe_name(filename: str, default: str, ext: str) -> str:
     return (stem.strip() or Path(default).stem) + ext
 
 
+_WROTE: dict = {}      # (chat, the turn's ask) -> {resolved path}: files this server wrote for that ask (_dest)
+
+
 def _dest(filename: str | None, default: str, ext: str, named: bool | None = None, subject: str = "",
           hint: str = "") -> Path:
+    """_dest_new, except that a second save under the same name for the same ask replaces the file this server wrote a
+    moment ago: the memo the MD sent back to be fixed was saved as "Memo (2).docx" beside the first one (stress run
+    "memo"), and the user got two memos for one ask. A file of the user's, or one from an earlier message, is never
+    replaced."""
+    key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip())
+    mine = _WROTE.setdefault(key, set()) if key[1] else set()
+    try:
+        given = str(filename or "").strip()
+        if mine and given:
+            name = _safe_name(given, default, ext)
+            proj = _project().resolve()
+            rel = Path(given).expanduser()
+            d = (rel.parent if rel.is_absolute() else proj / rel.parent).resolve()
+            p = (d / name).resolve()
+            if (d == proj or proj in d.parents) and str(p) in mine and p.is_file():
+                return p
+    except (OSError, ValueError):
+        pass
+    path = _dest_new(filename, default, ext, named, subject, hint)
+    if key[1]:
+        try:
+            mine.add(str(Path(path).resolve()))
+        except OSError:
+            pass
+        while len(_WROTE) > 200:
+            _WROTE.pop(next(iter(_WROTE)))
+    return path
+
+
+def _dest_new(filename: str | None, default: str, ext: str, named: bool | None = None, subject: str = "",
+              hint: str = "") -> Path:
     """Where a file made for `filename` goes. A name the user gave (not the tool's default) is written exactly there
     when it is a plain name or a path inside the project folder, so "make report.pdf" gives ./report.pdf; with no
     name (or one outside the project) it goes to the top of the project folder under that name, never into a

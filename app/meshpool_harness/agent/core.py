@@ -1694,9 +1694,15 @@ def offers_instead(final: str) -> str:
     paras = [p for p in re.split(r"\n\s*\n", str(final or "").strip()) if p.strip()]
     tail = " ".join(" ".join(re.sub(r"[*_`#>]", "", p).split()) for p in paras[-2:])
     for sent in re.split(r"(?<=[.!?])\s+", tail):
-        if _OFFER_RX.search(sent):
+        if _OFFER_RX.search(sent) and not _NEEDS_USER_FACTS.search(sent):
             return sent.strip()[:200]
     return ""
+
+
+# A question for facts only the user has ("tell me your actual four priorities and I'll put them in") is not an offer
+# of more work: the stress run "vague" (Q3 priorities with none given) was sent back for asking it.
+_NEEDS_USER_FACTS = re.compile(r"\byour (?:actual|real|own|true|exact|current|specific)\b|\b(?:which|what) (?:are|is|were) "
+                               r"(?:they|your|the (?:real|actual))\b|\bwho owns\b", re.I)
 
 
 OFFER_NUDGE = ("[meshpool] Your reply ends by offering more work instead of doing it: \"{said}\". If the next step is "
@@ -1770,8 +1776,8 @@ def _announces_action(final: str) -> bool:
     last = " ".join(re.sub(r"[*_`#>]", "", paras[-1]).split())[-500:]
     sentences = [x for x in re.split(r"(?<=[.!?\u2026])\s+", last) if x.strip()][-2:]
     for sent in sentences:
-        if sent.rstrip().endswith("?") or _ACT_OFFER.search(sent):
-            continue
+        if sent.rstrip().endswith("?") or _ACT_OFFER.search(sent) or _OFFER_RX.search(sent):
+            continue            # "say the word and I'll rebuild it" waits on the user: not a promise (stress "vague")
         if _ACT_PROMISE.search(sent) or _ACT_DOING.search(sent) or _ACT_BARE.search(sent.strip()):
             return True
     return False
@@ -6273,7 +6279,8 @@ class Agent(GuardsMixin):
             if gate is None:
                 gate = g["office_gate"] = OF.Gate(self.root, g.get("t0", 0), getattr(self, "dir", None),
                                                   request=getattr(self, "_asked_text", "") or "",   # this turn's ask
-                                                  before=getattr(self, "_tidy_before", None))
+                                                  before=getattr(self, "_tidy_before", None),
+                                                  scope=str(getattr(getattr(self, "mcp", None), "chat", "") or ""))
             msg = gate.step()
             if msg:
                 self.emit({"type": "review_round", "office_gate": gate.rounds})
@@ -6857,6 +6864,12 @@ class Agent(GuardsMixin):
             from meshpool_harness.agent.office_jobs import engine_made
             chat = str(getattr(getattr(self, "mcp", None), "chat", "") or "")
             office = [f for f in office if os.path.abspath(f) in new or engine_made(f, chat)]
+            # a deck the slides engine built in this turn: its review just ran and revise_slides refuses it until the
+            # user asks for a change, so a send-back only made the model rebuild it (stress "vague": 3 builds)
+            from meshpool_harness.agent.office_jobs import engine_built_since
+            t0 = float(g.get("t0") or getattr(self, "_turn_started", 0) or 0)
+            office = [f for f in office if not (str(f).lower().endswith(".pptx") and t0
+                                                and engine_built_since(f, chat, t0))]
         except Exception as e:  # noqa: BLE001
             swallowed(e, "agent.gate_send_back")
             office = [f for f in office if os.path.abspath(f) in new]

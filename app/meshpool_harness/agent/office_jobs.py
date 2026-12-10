@@ -676,9 +676,18 @@ def note_delivered(jid: str) -> None:
     its job folder: a later "fix the funnel" finds the run's plan (engines/forge/engine.py source_run, chat_deck)."""
     j = JOBS.get(jid) or {}
     try:
-        (Path(j["out"]) / "delivered.json").write_text(json.dumps({"files": [str(p) for p in _made(j)]}))
+        made = [str(p) for p in _made(j)]
+        (Path(j["out"]) / "delivered.json").write_text(json.dumps({"files": made}))
     except (OSError, KeyError, TypeError):
-        pass
+        return
+    shas = j.setdefault("delivered_sha", {})   # the file under its new name (save_as) is the chat's own too: a
+    for f in made:                             # rebuild replaces it (_own_earlier) instead of writing "name (2)"
+        try:
+            k = str(Path(f).resolve())
+            if not shas.get(k):
+                shas[k] = _sha_of(Path(f))
+        except OSError:
+            pass
 
 
 def engine_made(path: str | Path, scope: str = "", limit: int = 200) -> bool:
@@ -695,6 +704,30 @@ def engine_made(path: str | Path, scope: str = "", limit: int = 200) -> bool:
             try:
                 files = json.loads(d.read_text()).get("files") or []
             except (OSError, ValueError):
+                continue
+            if any(str(Path(f).resolve()) == want for f in files):
+                return True
+    except OSError:
+        pass
+    return False
+
+
+def engine_built_since(path: str | Path, scope: str, since: float, engine: str = "slides") -> bool:
+    """Whether a job of this chat's `engine` that started at or after `since` (this turn) delivered the file. Such a
+    deck went through the engine's own review rounds a moment ago, and revise_slides refuses it in the same turn
+    (office_mcp_server._revise_unasked): the end-of-turn checks report what is left instead of sending the model
+    back, which rebuilt the whole deck twice in the stress run "vague" (30 minutes, two decks for one ask)."""
+    try:
+        want = str(Path(path).resolve())
+        if not scope or str(scope).startswith("pid"):
+            return False
+        for d in scratch_root(scope).glob(f"*-{engine}-*/delivered.json"):
+            try:
+                job = json.loads((d.parent / "job.json").read_text())
+                if float(job.get("started") or 0) < float(since or 0) - 1:
+                    continue
+                files = json.loads(d.read_text()).get("files") or []
+            except (OSError, ValueError, TypeError):
                 continue
             if any(str(Path(f).resolve()) == want for f in files):
                 return True
