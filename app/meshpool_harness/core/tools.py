@@ -1402,7 +1402,8 @@ class Workspace:
             f.write_text(text, encoding="utf-8", errors="replace")
         except OSError:
             return text[:head] + f"\n... [{cut} chars truncated{'.' + more if more else ''}] ...\n" + text[-tail:]
-        return (text[:head] + f"\n... [{cut} chars truncated; full output in {f} (read_file path={f.name} reads it)"
+        # the path stays last before "]": sub-agents and reports cite the file by it ("full output in <path>]")
+        return (text[:head] + f"\n... [{cut} chars truncated; read_file path={f.name} reads it; full output in {f}"
                 f"{'.' + more if more else ''}] ...\n"
                 + text[-tail:])
 
