@@ -2,6 +2,19 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.30**
+- **Replies are not cut off.** The reply limit is raised (32,000 tokens for Claude, 16,384 for others), a reply that still ends cut off says so, an empty reply in the middle of tool work is asked again, and after a lost connection the chat carries on instead of starting over.
+- **A file you asked for is a file you get.** A file named as made but missing on disk sends the model back, and the reply says plainly when it could not confirm it. Cards always show, with Save to Downloads and Show in folder. An empty Word or PDF is refused instead of written blank.
+- **Steadier app.** The window opens once and whole, the app no longer quits after a laptop sleep, orphaned LibreOffice processes are cleaned up while it runs, very long chats use far less memory, and there is a low-memory mode for 4 GB and 8 GB laptops.
+- **Search works with no key.** Research reads rounds of sources until each question is answered, reads long PDFs and scanned pages, falls back to archived copies of blocked pages, weighs each number from two or three sources, and shows what it searched in a collapsible trail. Macro data for any country comes from the World Bank and IMF.
+- **DCFs always produce a workbook.** Gaps are listed in one message and flagged on a Checks tab instead of refusing the build. A sheet-by-sheet spec and a staged playbook drive the model, with stale-data, beta, cost of debt and exit multiple checks, and no input labelled "given by the user" unless you gave it.
+- **Excel has no error cells.** Every delivered workbook is scanned and recalculated, and every error value is fixed or named.
+- **Decks keep the 0.0.29 look and gain a library.** A bundled shapes-and-diagrams library (148 slides, 159 components) is picked from and recoloured to the deck palette; your template cover and closing are kept; text contrast, overlap, empty pages and repeated graphics are checked before delivery; pictures and logos are allowed. A faster one-call deck path and a code-deck mode are included but off by default.
+- **Office kits.** The agent has tools to read, fill and place content in your own PowerPoint templates and to build, check and audit Excel models, with the deck workflow steps (sentence case, no invented numbers, pre-render checks, a run log) served to the agent when it starts a deck.
+- **Chat for non-technical users.** Internal reviews and scores are hidden unless developer mode is on, only the meshpool agent is offered (OpenCode, Codex, Hermes and Pi appear in developer mode), the model pill shows the model name, and dropping a file or typing a company name on Home starts the right build.
+- **Safer by default.** A spend cap of $5 per task (type 0 for none), personal data scrubbed from requests, offline pricing for the spend estimate, and an uninstaller.
+- **Market-data connectors** for Capital IQ, FactSet, Daloopa, PitchBook and Bloomberg Terminal are included. They need your own vendor licence and are untested without one.
+
 **New in 0.0.29**
 - **It checks its work before it says done.** A code task that changed source files does not end with "done" until the project's tests, build or lint have run after the last edit. If the last check failed, the agent has to fix it or say plainly that it still fails. Turn it off with `MH_VERIFY_FINISH=0`.
 - **It changes course when a fix does not work.** When the same check fails the same way after an edit, the agent is told that change did not fix it and to test a different cause. On the third time it stops to write down what it tried and picks a different approach. Turn it off with `MH_STUCK_NOTE=0`.
