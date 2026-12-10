@@ -200,3 +200,15 @@ def test_two_companies_with_the_same_margin_series_are_flagged(tmp_path):
     bad = SC.audit(req, [xl])
     assert len(bad) == 1 and "copied" in bad[0] and "pirelli" in bad[0].lower()
     assert SC.audit("Ferrari EBITDA margin 26.3% 26.7% 27.2%\nPirelli EBITDA margin 14.7% 14.6% 14.7%", [xl]) == []
+
+
+def test_the_still_waiting_tick_does_not_hide_a_stalled_stream(tmp_path, monkeypatch):
+    """Dead end (9 Dec): a stream that went silent mid-reply showed no notice for 5+ minutes because the once-a-minute
+    model_wait tick counted as activity and kept resetting the stall clock."""
+    evs = []
+    a = Agent(str(tmp_path), mode="auto", emit=evs.append)
+    a._last_ev_at = 100.0
+    a.emit({"type": "model_wait", "secs": 60})
+    assert a._last_ev_at == 100.0
+    a.emit({"type": "text_delta", "text": "x"})
+    assert a._last_ev_at > 100.0

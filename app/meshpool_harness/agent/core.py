@@ -5132,7 +5132,8 @@ class Agent(GuardsMixin):
         raw = fn or (lambda ev: None)
 
         def tracked(ev, _raw=raw):
-            self._last_ev_at = time.time()           # the stall watchdog's clock: any event is activity
+            if ev.get("type") != "model_wait":       # the once-a-minute "still waiting" tick is not progress: a stream gone silent must still trip the watchdog
+                self._last_ev_at = time.time()           # the stall watchdog's clock: any other event is activity
             return _raw(ev)
         self._emit_fn = tracked
 
