@@ -331,3 +331,19 @@ def test_a_crashed_server_leaves_its_jobs_running(monkeypatch):
     monkeypatch.setattr(OJ, "KEEP_JOBS", [True])
     OJ.kill_jobs()
     assert not killed
+
+
+def test_the_engine_command_starts_python_whatever_the_app_was_started_with(monkeypatch):
+    """The Mac app runs as `<python> -m meshpool_harness app`; the engine command was cut from the relaunch command
+    (the launcher alone), which left nothing: office_task failed with "No such file or directory: 'run'"."""
+    import os
+    import subprocess
+    monkeypatch.setattr(sys, "argv", ["meshpool", "app", "--desktop"])
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr("meshpool_harness.updater.mac_launcher", lambda: "/Applications/meshpool.app/Contents/MacOS/meshpool",
+                        raising=False)
+    cmd = OJ._python_m()
+    assert cmd and Path(cmd[0]).name.startswith("python") and "run" not in cmd and "app" not in cmd
+    r = subprocess.run(cmd + ["--version"], capture_output=True, text=True, timeout=60,
+                       env=dict(os.environ, PYTHONPATH=str(OJ.APP)))
+    assert r.returncode == 0, r.stderr

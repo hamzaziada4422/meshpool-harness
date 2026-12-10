@@ -132,11 +132,21 @@ def resolve_files(root: Path, files: list | None) -> tuple[list[str], str]:
 
 def _python_m() -> list[str]:
     """`python -m meshpool_harness` that keeps its working folder off sys.path: the engine runs in a job folder
-    holding copies of the user's inputs, where a json.py would shadow Python's own (-P on 3.11+, a bootstrap on 3.10; the same
-    command the updater relaunches with, minus this process's arguments)."""
-    from meshpool_harness import updater
-    cmd = updater._relaunch_cmd()
-    return cmd[:len(cmd) - (len(sys.argv) - 1)] if len(sys.argv) > 1 else cmd
+    holding copies of the user's inputs, where a json.py would shadow Python's own (-P on 3.11+, a bootstrap on 3.10).
+    Built here, not from the updater's relaunch command: in the Mac app that command is the launcher alone, and cutting
+    this process's arguments off it left nothing, so every office_task build failed at once with
+    "No such file or directory: 'run'" (Ferrari/Pirelli deck, Dec 2026). On Windows the app runs under pythonw.exe;
+    an engine runs under python.exe (windowless through its creation flags) so its output is written."""
+    exe = sys.executable or "python3"
+    if os.name == "nt" and Path(exe).name.lower() == "pythonw.exe":
+        w = Path(exe).with_name("python.exe")
+        exe = str(w) if w.exists() else exe
+    if sys.version_info >= (3, 11):
+        return [exe, "-P", "-m", "meshpool_harness"]
+    boot = ("import sys, runpy\n"
+            "if sys.path and sys.path[0] in ('', '.'):\n    del sys.path[0]\n"
+            "runpy.run_module('meshpool_harness', run_name='__main__', alter_sys=True)\n")
+    return [exe, "-c", boot]
 
 
 def scratch_root(scope: str = "") -> Path:
@@ -793,7 +803,8 @@ def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dic
             env["MH_NO_INTERNET"] = "1"
     except Exception:  # noqa: BLE001
         env["MH_NO_INTERNET"] = "1"
-    env.update(MH_JOB_DEADLINE=str(time.time() + timeout + 60), MH_JOB_PARENT=str(_app_pid()))
+    env.update(MH_JOB_DEADLINE=str(time.time() + timeout + 60), MH_JOB_PARENT=str(_app_pid()),
+               MH_ENGINE_JOB="1")              # its model calls wait out a 429, 5xx or dropped line (core/client.py)
     env.pop("MH_CHECKPOINT_ROOT", None)     # the chat's folder, which its Undo checkpoints cover: add_slides changes a
     if j.get("root") is not None:           # deck in place only inside it (engines/forge/engine.py deck_target)
         env["MH_CHECKPOINT_ROOT"] = str(Path(j["root"]).resolve())

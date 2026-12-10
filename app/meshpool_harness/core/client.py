@@ -282,6 +282,19 @@ class LiveClient:
         max_tokens, temperature = self._apply_learned(model, ex, max_tokens, temperature)   # right the first time
         last = None
         side = (getattr(self, "phase", "phase_2_build") not in MAIN_PHASES) or role in ("router", "keepwarm")
+        offline_budget = OFFLINE_BUDGET_S
+        engine_wait = 0.0
+        if side and os.environ.get("MH_ENGINE_JOB") == "1" and role not in ("router", "keepwarm"):
+            # Inside an engine job every call is part of the file being built: the deck's storyline gave up on its first
+            # 429 or 502 (a 15 s side budget), and the whole deck failed. Wait like a main call, within a budget that
+            # leaves the job's own time limit room (MH_ENGINE_CALL_WAIT_S, 300 s).
+            try:
+                engine_wait = max(0.0, float(os.environ.get("MH_ENGINE_CALL_WAIT_S", "300")))
+            except ValueError:
+                engine_wait = 300.0
+            if engine_wait > 0:
+                side = False
+                offline_budget = min(OFFLINE_BUDGET_S, engine_wait)
         t_start, told = time.time(), False
         # The attempts (3 for a side call, 25 otherwise) are for failures that are not rate limits (sporadic 502s,
         # rejected requests). A 429 never uses one up: it is bounded by the per-call wait budget, so a long but
@@ -290,6 +303,8 @@ class LiveClient:
             rl_budget = max(0.0, float(os.environ.get("MH_RATE_LIMIT_WAIT_S", "1800")))
         except ValueError:
             rl_budget = 1800.0
+        if engine_wait:
+            rl_budget = min(rl_budget, engine_wait)
         waited, attempt, stripped_reasoning = 0.0, 0, False
         conn_n, t_down, said_down = 0, None, False         # connection losses in a row, since when, told the user yet
         while attempt < (attempts or (3 if side else 25)):
@@ -450,16 +465,16 @@ class LiveClient:
                     conn_n += 1
                     t_down = t_down or time.time()
                     wait = min(15, 2 ** min(conn_n, 4))         # 2, 4, 8, 15 s: quick to notice the connection is back
-                    if time.time() - t_down + wait > OFFLINE_BUDGET_S:
+                    if time.time() - t_down + wait > offline_budget:
                         raise                                   # still gone after the whole wait: say so
                     if not said_down:
                         said_down = True
                         (self.notify or _tell_retry)(f"Connection lost. Waiting for it to come back (up to "
-                                                     f"{int(OFFLINE_BUDGET_S // 60)} min), then resuming where it stopped.")
+                                                     f"{max(1, int(offline_budget // 60))} min), then resuming where it stopped.")
                     time.sleep(wait)
                     continue
                 wait = min(30, 2 ** (cur + 1))
-                budget = SIDE_BUDGET_S if side else CONNECT_BUDGET_S
+                budget = SIDE_BUDGET_S if side else (min(CONNECT_BUDGET_S, engine_wait) if engine_wait else CONNECT_BUDGET_S)
                 if side and cur >= 1 or time.time() - t_start + wait > budget:
                     raise                                       # out of budget: the user sees the real error now
                 if not told and not side:
