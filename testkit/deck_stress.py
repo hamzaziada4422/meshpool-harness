@@ -78,8 +78,12 @@ def inject(kind: str, at: list, home: Path, stop: threading.Event, log: list) ->
         if stop.wait(max(0.0, t0 + when - time.time())):
             return
         for pr in _ours(home):
-            cmd = " ".join(pr.info.get("cmdline") or [])
-            hit = ("office_mcp_server" in cmd) if kind == "server" else ("soffice" in cmd and "soffice_cli" not in cmd)
+            argv = pr.info.get("cmdline") or []
+            cmd = " ".join(argv)
+            prog = os.path.basename(argv[0]) if argv else ""
+            # LibreOffice itself, by its program name: matching "soffice" anywhere in the command line also hit the
+            # deck build job (its arguments name soffice), so the job was killed every 40 seconds instead
+            hit = ("office_mcp_server" in cmd) if kind == "server" else prog.startswith(("soffice", "oosplash"))
             if hit:
                 try:
                     pr.send_signal(signal.SIGKILL)
