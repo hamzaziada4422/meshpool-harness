@@ -358,7 +358,8 @@ def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
             raise
         IN.record("libreoffice", "hang", "cold-start", e, recovered=True, action="tried again after a cold start")
     mark_warm(exe)
-    if crashed_run(r) and not blocked_reason(exe) and _made_since(expected_outputs(cmd), t0):
+    killed = killed_midway(r, time.time() - t0)
+    if (crashed_run(r) or killed) and not blocked_reason(exe) and _made_since(expected_outputs(cmd), t0):
         # it crashed on its way out, after the file was written (the Mac "libc++abi: terminating due to uncaught
         # exception" at shutdown): the file is complete, and running it again would only crash a second time
         IN.record("libreoffice", "crash", "after-output", msg=crash_lines(r), recovered=True,
@@ -366,7 +367,9 @@ def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
         done = subprocess.CompletedProcess(cmd, 0, r.stdout, r.stderr)
         done.crashed_once = True                       # a caller that keeps its profile throws it away
         return done
-    if crashed_run(r) and not blocked_reason(exe):
+    if (crashed_run(r) or killed) and not blocked_reason(exe):
+        if killed:                                     # memory was short: give it a moment to come back
+            time.sleep(KILLED_PAUSE_S)
         # LibreOffice crashed (a signal, an access violation, or an uncaught UNO exception: "libc++abi: terminating
         # due to uncaught exception" on a Mac). The conversion is safe to run again, in a profile of its own
         first = r
@@ -513,6 +516,22 @@ def crashed(returncode) -> bool:
         return os.name == "nt" and (returncode & 0xFFFFFFFF) in (0xC0000005, 0xC0000409, 0xC0000374)
     return -returncode not in (getattr(signal, "SIGKILL", 9), getattr(signal, "SIGTERM", 15),
                                getattr(signal, "SIGINT", 2))
+
+
+KILLED_AFTER_S = 3.0           # a kill this soon after the start is macOS refusing the program: a retry cannot help
+KILLED_PAUSE_S = 1.5
+
+
+def killed_midway(r, seconds: float) -> bool:
+    """LibreOffice was killed from outside partway through its work: SIGKILL (-9), or 137 when the Linux launcher
+    (oosplash) reports its soffice.bin killed. On a small laptop that is the system ending it for memory (the Linux OOM
+    killer, macOS under memory pressure), and the same conversion run again a moment later usually works. A kill in the
+    first seconds is macOS refusing a program it does not trust, which a second run cannot change (crashed() leaves
+    SIGKILL out for that reason). meshpool's own stops (Stop, a timeout, the job's deadline) end the whole process
+    group, the caller included, so they never come back here. Chaos run, Dec 2026: LibreOffice killed during the DCF's
+    recalculation failed 3 of 6 rounds with "exit code 137" while the deck renders, which retry, recovered."""
+    rc = getattr(r, "returncode", None)
+    return rc in (-getattr(signal, "SIGKILL", 9), 128 + getattr(signal, "SIGKILL", 9)) and seconds >= KILLED_AFTER_S
 
 
 def _signal_name(n: int) -> str:

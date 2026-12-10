@@ -214,3 +214,29 @@ def test_a_research_tab_is_not_read_as_an_input_tab():
     wb = openpyxl.Workbook()
     assert V._role("Assumption research", wb, R) == "notes"
     assert V._role("Inputs", wb, R) == "input" and V._role("Assumptions", wb, R) == "input"
+
+
+def test_libreoffice_killed_midway_is_run_once_more(monkeypatch):
+    """Chaos run: a LibreOffice killed partway through the DCF recalculation (exit 137 through the Linux launcher, -9
+    on a Mac) was never retried. Memory kills on a small laptop look exactly like that."""
+    import subprocess as sp
+    from meshpool_harness import lo_run as L
+    calls = []
+
+    def once(cmd, timeout):
+        calls.append(cmd)
+        if len(calls) == 1:
+            import time as _t
+            _t.sleep(0.05)
+            return sp.CompletedProcess(cmd, 137, "", "")
+        return sp.CompletedProcess(cmd, 0, "", "")
+    monkeypatch.setattr(L, "_run_once", once)
+    monkeypatch.setattr(L, "KILLED_AFTER_S", 0.01)
+    monkeypatch.setattr(L, "KILLED_PAUSE_S", 0.0)
+    monkeypatch.setattr(L, "blocked_reason", lambda exe: "")
+    r = L._run_soffice(["soffice", "--headless", "--convert-to", "pdf", "x.docx"], 30)
+    assert r.returncode == 0 and len(calls) == 2 and r.crashed_once
+    monkeypatch.setattr(L, "KILLED_AFTER_S", 3.0)
+    assert L.killed_midway(sp.CompletedProcess([], -9), 10) and L.killed_midway(sp.CompletedProcess([], 137), 10)
+    assert not L.killed_midway(sp.CompletedProcess([], -9), 0.5)          # refused at start (macOS): no retry
+    assert not L.killed_midway(sp.CompletedProcess([], 1), 10)
