@@ -75,7 +75,8 @@ def test_a_workbook_request_keeps_the_workbook_and_a_deal_deck_does_not_ask_for_
     assert ".xlsx" not in TD.asked(["make a deck about Model.xlsx"], existing=["Model.xlsx"])[0]
 
 
-def test_a_helper_script_in_the_users_folder_is_refused_with_the_private_folder(tmp_path):
+def test_a_helper_script_in_the_users_folder_is_refused_with_the_private_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_HELPER_WRITE_GUARD", "1")
     scratch = tmp_path / "scratch"
     scratch.mkdir()
     why = TD.helper_refusal("fix_dcf.py", tmp_path, [FERRARI], str(scratch), existed=False)
@@ -84,6 +85,8 @@ def test_a_helper_script_in_the_users_folder_is_refused_with_the_private_folder(
     assert TD.helper_refusal("fix_dcf.py", tmp_path, [FERRARI], str(scratch), existed=True) == ""
     assert TD.helper_refusal("clean.py", tmp_path, ["write a python script that cleans the CSV"], "", False) == ""
     assert TD.helper_refusal("Deck.pptx", tmp_path, [FERRARI], "", False) == ""
+    monkeypatch.delenv("MH_HELPER_WRITE_GUARD")          # off by default: the turn-end tidy puts the script away
+    assert TD.helper_refusal("fix_dcf.py", tmp_path, [FERRARI], str(scratch), existed=False) == ""
 
 
 def _agent(tmp_path, said, profile="work"):
@@ -110,7 +113,8 @@ def test_the_agent_refuses_to_repair_the_workbook_when_a_deck_was_asked(tmp_path
     assert K.Agent._scope_guard(a, "edit_office_file", _call("edit_office_file", path="Model.xlsx")) == ""
 
 
-def test_the_agent_refuses_an_add_file_patch_for_a_script_in_the_folder(tmp_path):
+def test_the_agent_refuses_an_add_file_patch_for_a_script_in_the_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_HELPER_WRITE_GUARD", "1")
     a = _agent(tmp_path, [FERRARI])
     patch = "*** Begin Patch\n*** Add File: diag_names.py\n+print(1)\n*** End Patch"
     why = K.Agent._helper_write_guard(a, "apply_patch", _call("apply_patch", input=patch))

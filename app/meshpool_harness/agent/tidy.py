@@ -231,7 +231,10 @@ def note(root, folder: Path | None, moved) -> str:
 def helper_refusal(path: str, root, texts, scratch: str, existed: bool) -> str:
     """A file tool about to create a helper file (a script, JSON, a CSV dump) in the user's folder: refused, with the
     private folder to use. "" to let the write go ahead (an existing file, a kind the user asked for, a scratch path)."""
-    if existed or not path:
+    # 1 refuses a helper script/JSON/CSV written into the user's folder mid-turn. Off by default: the model then runs
+    # the script from the folder anyway and the turn fails (golden replays, Dec 2026); the turn-end tidy moves such
+    # files out of the folder all the same
+    if existed or not path or os.environ.get("MH_HELPER_WRITE_GUARD", "0") != "1":
         return ""
     p = Path(path)
     ext = p.suffix.lower()
