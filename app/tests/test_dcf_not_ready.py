@@ -126,3 +126,17 @@ def test_a_whole_sector_name_finds_its_one_industry_and_a_shared_word_is_still_a
     assert F.industry_close("Technology Hardware")[0] == "Computers/Peripherals"
     for shared in ("Retail", "Banking", "Software"):
         assert not F.industry_matched(shared)
+
+
+def test_the_cover_points_read_as_plain_sentences_without_rubric_codes_or_tool_syntax():
+    from engines.sheets import scanned as SN
+    a = SN._plain_point("Revenue grows at one rate. The rubric flags M1 because there is no segment build.")
+    assert a == "Revenue grows at one rate. There is no segment build."
+    assert SN._plain_point("No peer set is given, and the rubric flags M27.") == "No peer set is given."
+    c = SN._plain_point("Estimated until answered: Do you confirm these, or will you correct them? Answer "
+                        "confirm={code: true} for light items. Items: capex_solve: the solved capex (value 1.00 a "
+                        "share with it, 2.00 without) [name 13% in the why]; tax_ramp: the tax rate rising "
+                        "(used not confirmed: the file stays a draft).")
+    assert "confirm=" not in c and "capex_solve" not in c and "[" not in c
+    assert c == ("Estimated until confirmed: Confirm or correct the model's judgements: the solved capex (value 1.00 a "
+                 "share with it, 2.00 without); the tax rate rising.")

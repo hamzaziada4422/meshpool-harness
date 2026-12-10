@@ -2800,6 +2800,31 @@ def _review_points(aset) -> list:
     return out
 
 
+def _plain_point(t: str) -> str:
+    """A gate or reviewer point as the user reads it on the Cover and in the reply: no rubric codes, no tool syntax
+    (a live run put "the rubric flags M27" and "Answer confirm={code: true}" on the front page)."""
+    t = str(t or "").strip()
+    m = re.search(r"Do you confirm these, or will you correct them\?.*?Items: (.*)$", t, re.S)
+    if m:
+        items = re.split(r";\s+(?=[a-z_]+: )", m.group(1))
+        descs = []
+        for it in items:
+            d = re.sub(r"^[a-z_]+:\s*", "", it.strip())
+            d = re.sub(r"\s*\[[^\]]*\]", "", d)                     # "[name 13.01% in the why]"
+            d = re.sub(r"\s*\(used [^)]*\)\.?$|\s*Not counted.*$", "", d).strip(" .")
+            if d:
+                descs.append(d)
+        t = ("Estimated until confirmed: " if t.startswith("Estimated") else "") + \
+            "Confirm or correct the model's judgements: " + "; ".join(descs) + "."
+    t = re.sub(r"\s*The rubric flags M\d+(?: and M\d+)*\s*(?:because\s+)?", " ", t)
+    t = re.sub(r"\s*,?\s*and the rubric flags M\d+\.?", ".", t)
+    t = re.sub(r"\s*\(rubric M\d+\)|\bM\d+:\s*", "", t)
+    t = re.sub(r"\b(answers|confirm)=\{[^}]*\}\}?", "", t)
+    t = re.sub(r"\s+([.,;])", r"\1", re.sub(r"\s{2,}", " ", t)).strip()
+    t = re.sub(r"(^|[.!?]\s+)([a-z])", lambda x: x.group(1) + x.group(2).upper(), t)
+    return t
+
+
 def _cover_points(c, g: dict) -> None:
     """The Cover: the status on row 7, then one highlighted row per point to resolve before the file goes out (the
     owner, 10 Dec 2026: no score on the front page, each point on its own, highlighted). The rows below move down and
@@ -2807,7 +2832,7 @@ def _cover_points(c, g: dict) -> None:
     from openpyxl.styles import Alignment, Font, PatternFill
     from engines.sheets import builder as B
     from engines.valuation import gate as GT
-    pts = list(dict.fromkeys(x["message"] for x in (g["block"] + g["review"]) if x.get("message")))[:10]
+    pts = list(dict.fromkeys(_plain_point(x["message"]) for x in (g["block"] + g["review"]) if x.get("message")))[:10]
     c["B7"] = "Status"
     c["C7"] = GT.headline(g) + (f": {len(pts)} point{'s' if len(pts) != 1 else ''} to resolve before it is sent"
                                 if pts and g.get("status") != "ready" else "")
