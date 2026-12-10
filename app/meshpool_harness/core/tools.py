@@ -70,6 +70,8 @@ def _quiet_close(f) -> None:
         swallowed(_e, "core.tools._quiet_close")
 
 
+_SPILL_NAME = re.compile(r"out_\d{3,}_[\w-]+\.txt")   # a truncated tool output saved in the run folder
+
 class _Capped:
     """A command's output kept as its first and last characters only, so a runaway producer cannot fill memory."""
 
@@ -1338,6 +1340,10 @@ class Workspace:
         if write and (bad := reserved_name(p)):
             raise ToolError(f"'{bad}' is a reserved device name on Windows and cannot be used as a file name")
         q = (self.root / p).resolve() if not os.path.isabs(p) else Path(p).resolve()
+        if not write and not q.exists() and _SPILL_NAME.fullmatch(q.name) and getattr(self, "run_dir", None):
+            spill = Path(self.run_dir) / q.name      # a truncated output, named alone or with its long path mistyped
+            if spill.is_file():
+                return spill
         scratch = self.__dict__.get("_scratch_dir")
         if write and scratch and Path(scratch).resolve() in q.parents:
             return q                          # the task's own private scratch folder ($TMPDIR): edits there are fine
@@ -1396,7 +1402,8 @@ class Workspace:
             f.write_text(text, encoding="utf-8", errors="replace")
         except OSError:
             return text[:head] + f"\n... [{cut} chars truncated{'.' + more if more else ''}] ...\n" + text[-tail:]
-        return (text[:head] + f"\n... [{cut} chars truncated; full output in {f}{'.' + more if more else ''}] ...\n"
+        return (text[:head] + f"\n... [{cut} chars truncated; full output in {f} (read_file path={f.name} reads it)"
+                f"{'.' + more if more else ''}] ...\n"
                 + text[-tail:])
 
     # -- container (unmounted) file access

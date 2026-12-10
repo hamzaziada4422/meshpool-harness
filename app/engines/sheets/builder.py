@@ -362,10 +362,12 @@ def add_check(wb, label: str, diff_formula: str, tol: float = 0.01, sheet: str |
         formula(ch, f"C{r}", f'=IF(ABS(B{r})<=D{r},"OK","ERROR")')
     else:
         formula(ch, f"C{r}", f'=IF(ABS(B{r})<=check_tolerance,"OK","ERROR")')
-    ch["E3"] = "All checks"
+    ch["E3"] = "All checks (arithmetic)"
     ch["E3"].font = Font(name=FONT, bold=True)
     # ISERROR too: COUNTIF does not count error values, so a #DIV/0! check read "All checks OK"
     formula(ch, "F3", f'=IF(SUMPRODUCT(--ISERROR(C4:C{r}))+COUNTIF(C4:C{r},"ERROR")=0,"OK","ERROR")')
+    # judgement checks (REVIEW) are not arithmetic errors, but an "OK" beside them read as a contradiction: count them here
+    formula(ch, "G3", f'=IF(COUNTIF(C4:C{r},"REVIEW")>0,COUNTIF(C4:C{r},"REVIEW")&" to review (judgement, not arithmetic)","")')
     if "MasterCheck" not in wb.defined_names:
         define_name(wb, "MasterCheck", "'Checks'!$F$3")
     return f"Checks!C{r}"

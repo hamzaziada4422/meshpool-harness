@@ -76,7 +76,17 @@ RECIPES = [
                "excel_audit with the style's colours"],
      "checks": "audit clean in the template's own input and link colours",
      "avoid": "adding conditional formatting where FORMATTING_AND_TEMPLATES.md does not call for it"},
-    {"id": "excel-build-dcf", "title": "Build a DCF from inputs",
+    {"id": "dcf-company", "title": "Value a company with a DCF (its filings or the user's statements)",
+     "words": "dcf discounted cash flow value valuation company listed ticker share price intrinsic statements filings annual "
+              "report sec edgar fair value worth excel workbook",
+     "skill": "finance-dcf-valuation",
+     "route": ["dcf_from_scanned (fetches or reads the statements, researches every assumption, builds and checks the workbook)",
+               "ask the user what it asks for, in one message", "dcf_from_scanned again only with new answers",
+               "check_workbook"],
+     "checks": "check_workbook passes; the release gate's points are on the Cover and in the reply when it is not ready",
+     "avoid": "excel_build, excel_verify or excel_audit on this workbook (they are for an inputs JSON built with excel_build); "
+              "rebuilding without new facts from the user"},
+    {"id": "excel-build-dcf", "title": "Build a DCF from an inputs JSON the user gave",
      "words": "dcf discounted cash flow valuation wacc terminal value enterprise equity bridge fcff scenarios sensitivity football",
      "skill": "finance-dcf-valuation",
      "route": ["inputs JSON from the user's files", "excel_build dcf", "excel_verify dcf", "excel_audit", "check_workbook"],

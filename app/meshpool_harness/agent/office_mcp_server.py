@@ -434,6 +434,11 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
                 "supply."), True
     if icon_set:                                   # one icon set for the deck (engines/forge/engine.py icon_set_from)
         request = f"{request}\nIcon set: {icon_set}"
+    try:                                           # a TAM/SAM/SOM in two currencies can never reconcile: one currency
+        from engines.forge.brief import one_currency_sizing
+        request = one_currency_sizing(request)
+    except Exception:  # noqa: BLE001 - a guard on the brief, never a reason not to build
+        pass
     fields = {k: v for k, v in dict(audience=audience, purpose=purpose, density=density, slides=slides, theme=theme,
                                     opening=opening, closing=closing, sources=sources).items() if v not in (None, "")}
     try:
@@ -1417,6 +1422,19 @@ _SAFE_RETRY: dict = {}
 _SAFE_KNOBS = tuple("MH_VALUATION_" + k for k in ("LIVE", "ANALYST", "AUTOPILOT", "REVIEW", "GUIDANCE", "TARGETS"))
 
 
+def _own_dcf_book(path: str, filename: str | None) -> bool:
+    """True when `path` is a workbook this tool wrote (its provenance sidecar, or the output named in the same call)."""
+    try:
+        p = _resolve(path)
+    except Exception:  # noqa: BLE001 - an unresolvable path is judged by the normal checks below
+        return False
+    if p.suffix.lower() not in (".xlsx", ".xlsm"):
+        return False
+    if Path(str(p) + ".provenance.json").is_file():
+        return True
+    return bool(filename) and Path(filename).name.lower() == p.name.lower()
+
+
 def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, pages: str | None = None,
                           company: str | None = None, year: int | None = None, brief: str | None = None,
                           market_price: float | None = None, price_date: str | None = None,
@@ -1434,6 +1452,12 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     from engines.sheets import scanned as _SN
     sec_auto = False
     open_gaps_: list = []
+    if (path or "").strip() and _own_dcf_book(path, filename):
+        # a rebuild that names the DCF workbook itself as the source: the statements are the ones it was built from
+        if not (company or "").strip() and financials is None:
+            return ("That is the DCF workbook this tool built, not the company's statements. Call again with the same "
+                    "company (and ticker) and no path: the statements it was built from are found again."), True
+        path = ""
     path_given = bool((path or "").strip())
     if financials is None and not (path or "").strip() and (company or "").strip() and not _local_filings(country, ticker):
         got, ask_ = _sec_statements(company, ticker, country)     # a US filer: the SEC's own numbers, no model call

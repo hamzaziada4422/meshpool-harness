@@ -1570,7 +1570,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                  "The count given is used: the statements give only the weighted average for the year."
                  if sh else "The statements' weighted average share count was not read, so the count given is used.")
     else:
-        link("Shares (millions): the year's weighted average, not the period-end diluted count", f"={sh}*{fin.share_scale}/1000000" if sh else "=1",
+        link("Shares (millions): the year's weighted average, not the period-end diluted count", (f"={sh}" if fin.share_scale == 1e6 else f"={sh}*{fin.share_scale / 1e6:g}") if sh else "=1",
              "num", "diluted_shares", "Historicals (weighted average shares)" if sh else "not read",
              "Give shares_outstanding_m (period-end, less treasury shares, plus options and convertibles in the money) "
              "to replace it." if sh else "")
@@ -2629,10 +2629,9 @@ def write_summary_tab(wb, company: str = "", price_given: bool = False, answers:
             lab, val = wi.cell(rr, 1).value, wi.cell(rr, 2).value
             if not isinstance(lab, str) or isinstance(val, bool) or not isinstance(val, (int, float)) and not (isinstance(val, str) and val.startswith("=")):
                 continue
-            ws.cell(row=r, column=1, value=f"=Inputs!A{rr}")
-            ws.cell(row=r, column=2, value=f"=Inputs!B{rr}").number_format = wi.cell(rr, 2).number_format
-            ws.cell(row=r, column=3, value=f"=Inputs!C{rr}")
-            ws.cell(row=r, column=4, value=f"=Inputs!D{rr}")
+            for col in range(1, 5):                     # links to another tab are green (the audit's convention)
+                ws.cell(row=r, column=col, value=f"=Inputs!{'ABCD'[col - 1]}{rr}").font = B.LINK_FONT
+            ws.cell(row=r, column=2).number_format = wi.cell(rr, 2).number_format
             feeds = next((t for rx, t in _FEEDS if re.search(rx, lab, re.I)), "Model")
             ws.cell(row=r, column=5, value=feeds)
             r += 1

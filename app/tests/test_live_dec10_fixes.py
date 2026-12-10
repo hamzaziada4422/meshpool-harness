@@ -1,0 +1,94 @@
+"""Regressions from the live staging runs of 10 Dec: each failure fixed where it first showed up."""
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+
+import openpyxl
+from openpyxl.styles import Font
+
+APP = Path(__file__).resolve().parents[1]
+
+
+def _audit(path) -> str:
+    import subprocess, sys
+    tool = APP / "engines/office_kits/excel/tools/modelaudit.py"
+    r = subprocess.run([sys.executable, str(tool), str(path), "--no-recalc"], capture_output=True, text=True,
+                       cwd=str(tool.parent), timeout=120)
+    return r.stdout + r.stderr
+
+
+def test_audit_passes_the_builders_green_links_and_unit_scales(tmp_path):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Inputs"
+    ws["B5"] = 10
+    s = wb.create_sheet("Summary")
+    s["B2"] = "=Inputs!B5"
+    s["B2"].font = Font(color="007A33")             # the builder's link green (engines/sheets/builder.py LINK_FONT)
+    s["B3"] = "=Inputs!B5*1000000/1000000+(Inputs!B5-Inputs!B5)/365.25"
+    s["B4"] = "=Inputs!B5"
+    s["B4"].font = Font(color="0000FF")             # blue is still wrong for a link
+    p = tmp_path / "b.xlsx"
+    wb.save(p)
+    out = _audit(p)
+    assert "Summary!B2" not in out and "typed inside" not in out
+    assert "Summary!B4" in out
+
+
+def test_digest_counts_review_rows_apart_from_failures():
+    from engines.sheets import review_digest as RD
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Checks"
+    ws["E3"], ws["F3"] = "All checks (arithmetic)", "OK"
+    ws["A4"], ws["B4"], ws["C4"] = "Balance sheet balances", 0, "OK"
+    ws["A5"], ws["B5"], ws["C5"] = "Value against the consensus target", -0.6, "REVIEW"
+    out = RD.checks_section(wb, wb)
+    head = out[0]
+    assert "0 failing" in head and "1 to review" in head and "not OK" not in head
+
+
+def test_a_rebuild_naming_its_own_workbook_is_not_read_as_statements(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as S
+    book = tmp_path / "Apple_DCF.xlsx"
+    openpyxl.Workbook().save(book)
+    (tmp_path / "Apple_DCF.xlsx.provenance.json").write_text(json.dumps({"tool": "dcf_from_scanned"}))
+    monkeypatch.setattr(S, "_resolve", lambda p: Path(p) if Path(p).is_absolute() else tmp_path / p)
+    assert S._own_dcf_book(str(book), None)
+    assert S._own_dcf_book("Apple_DCF.xlsx", "Apple_DCF.xlsx")
+    other = tmp_path / "statements.xlsx"
+    openpyxl.Workbook().save(other)
+    assert not S._own_dcf_book(str(other), "Apple_DCF.xlsx")
+    msg, err = S._dcf_from_scanned_now(path=str(book), filename="Apple_DCF.xlsx")
+    assert err and "not the company's statements" in msg
+
+
+def test_mixed_currency_sizing_gets_one_currency():
+    from engines.forge.brief import one_currency_sizing as f
+    r = "TAM = US$58.4bn (sourced); SAM = €20.4bn, 35% of TAM; SOM = €204m, 1% of SAM"
+    out = f(r)
+    assert "the sourced TAM's (USD)" in out and out.startswith(r)
+    assert f(out) == out                                    # said once
+    same = "TAM $5bn, SAM $2bn, SOM $0.1bn"
+    assert f(same) == same
+    assert f("Revenue US$5bn and €3bn") == "Revenue US$5bn and €3bn"   # not a sizing
+
+
+def test_company_dcf_route_comes_before_the_inputs_json_kit():
+    from engines.office_kits.route import office_find
+    text = office_find("Value Apple with a DCF in Excel")[0]
+    first = next(l for l in text.splitlines() if l.startswith("## "))
+    assert "[dcf-company]" in first and "dcf_from_scanned" in text
+
+
+def test_a_spilled_output_is_found_by_name_or_mistyped_path(tmp_path):
+    from meshpool_harness.core.tools import Workspace
+    (tmp_path / "proj").mkdir()
+    w = Workspace(str(tmp_path / "proj"), str(tmp_path / "run"))
+    w.max_tool_chars = 500
+    note = w._cap("x" * 5000, "mcp")
+    assert "read_file path=out_001_mcp.txt" in note
+    assert "lines 1-1 of 1" in w.read_file("out_001_mcp.txt")
+    assert "lines 1-1 of 1" in w.read_file("/tmp/not/the/real/folder/out_001_mcp.txt")

@@ -27,7 +27,8 @@ from openpyxl.utils import column_index_from_string
 REF = re.compile(r"(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(])")
 SHEETREF = re.compile(r"(?:'[^']+'|[A-Za-z_][\w. ]*)!")
 NUMLIT = re.compile(r"(?<![A-Za-z$_\d.])(\d+\.\d+|\d+)(?![\d.(])")
-ALLOWED_LITERALS = {"0", "1", "2", "3", "4", "5", "12", "100", "365", "360", "1000", "0.5", "0.000001", "0.001"}
+ALLOWED_LITERALS = {"0", "1", "2", "3", "4", "5", "12", "100", "365", "360", "1000", "0.5", "0.000001", "0.001",
+                    "365.25", "1000000", "1000000.0", "1000000000"}   # days in a year, unit scales
 VOLATILE = ("OFFSET(", "INDIRECT(", "NOW(", "TODAY(", "RAND(", "RANDBETWEEN(")
 UNSUPPORTED = ("XLOOKUP(", "XMATCH(", "FILTER(", "SORT(", "UNIQUE(", "SEQUENCE(", "LET(", "LAMBDA(")
 BLUE = {"FF0000FF", "000000FF", "0000FF"}
@@ -49,6 +50,15 @@ def shape(formula, row, col):
         rs = f"R{rw}" if rabs else f"R[{rw - row}]"
         return rs + cs
     return REF.sub(rep, f)
+
+
+def _greenish(col):
+    """Any clearly green font counts as the link colour (builders use 008000, 007A33, 00B050...)."""
+    try:
+        r, g, b = (int(col[-6:][i:i + 2], 16) for i in (0, 2, 4))
+    except (TypeError, ValueError):
+        return False
+    return g >= 0x50 and g > r + 0x30 and g > b + 0x20
 
 
 def color_of(cell):
@@ -131,7 +141,7 @@ def audit(path, a):
                 pure_link = re.fullmatch(r"=-?(?:'[^']+'|[A-Za-z_][\w.]*)!\$?[A-Z]{1,3}\$?\d+", f.strip()) is not None
                 if col in BLUE:
                     findings["COLOR"].append(f"{name}!{c.coordinate}: formula in blue (blue is for typed inputs)")
-                elif pure_link and col not in GREEN and not (c.fill and c.fill.fgColor and c.fill.fgColor.rgb not in (None, "00000000")):
+                elif pure_link and col not in GREEN and not _greenish(col) and not (c.fill and c.fill.fgColor and c.fill.fgColor.rgb not in (None, "00000000")):
                     findings["COLOR"].append(f"{name}!{c.coordinate}: pure link to another sheet not in green")
                 if c.number_format == "General" and vals is not None:
                     v = vals[name][c.coordinate].value

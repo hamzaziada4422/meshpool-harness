@@ -239,9 +239,40 @@ def apply(request: str, answers: dict | None) -> str:
         bits.append(f"closing: {a['closing']}")
     if a.get("sources"):
         bits.append(f"sources: {a['sources']}")
+    request = one_currency_sizing(request)
     if not bits:
         return request
     return (request or "").rstrip() + "\n\nBrief: " + "; ".join(bits) + "."
+
+
+_CUR = [("USD", r"US\$|USD\s?|\$"), ("EUR", r"€|EUR\s?"), ("GBP", r"£|GBP\s?"), ("EGP", r"EGP\s?|E£"),
+        ("SAR", r"SAR\s?"), ("AED", r"AED\s?")]
+_MONEY = re.compile(r"(?P<cur>" + "|".join(f"(?:{rx})" for _, rx in _CUR) + r")\s?\d[\d,.]*\s?(?:bn|billion|m|mn|million|k|tn)?\b",
+                    re.I)
+
+
+def _cur_of(tok: str) -> str:
+    return next(code for code, rx in _CUR if re.fullmatch(f"(?:{rx})", tok.strip(), re.I) or re.fullmatch(rx, tok, re.I))
+
+
+def one_currency_sizing(request: str) -> str:
+    """A TAM/SAM/SOM brief that mixes currencies (TAM in US$, SAM "35% of TAM" in EUR) cannot reconcile: the sizing check
+    fails on every draft and each fix flips the currency. Keep the bands in the sourced TAM's currency."""
+    text = request or ""
+    if not (re.search(r"\bTAM\b", text) and re.search(r"\bS[AO]M\b", text)) or "one currency for TAM" in text:
+        return request
+    curs = []
+    for m in _MONEY.finditer(text):
+        try:
+            curs.append(_cur_of(m.group("cur")))
+        except StopIteration:
+            continue
+    if len(set(curs)) < 2:
+        return request
+    tam = re.search(r"\bTAM\b[^.;\n]{0,80}?(" + "|".join(f"(?:{rx})" for _, rx in _CUR) + r")\s?\d", text)
+    cur = _cur_of(tam.group(1)) if tam else curs[0]
+    return (text.rstrip() + f"\n\nCurrency: use one currency for TAM, SAM and SOM, the sourced TAM's ({cur}). Work out each "
+            f"band as its stated share of the TAM in {cur}; a conversion to another currency goes in the footnote only.")
 
 
 def complete(request: str, files=None, fields: dict | None = None) -> str:

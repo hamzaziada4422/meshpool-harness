@@ -172,7 +172,7 @@ def checks_section(wf, wv) -> list[str]:
     if "Checks" not in wf.sheetnames:
         return ["- no Checks tab"]
     ws, wsv = wf["Checks"], wv["Checks"]
-    out, bad = [], 0
+    out, bad, review = [], 0, 0
     for row in ws.iter_rows(max_row=min(ws.max_row, MAX_SCAN_ROWS)):
         for c in row:
             if c.value == "All checks" or (isinstance(c.value, str) and c.value.lower().startswith("all checks")):
@@ -188,9 +188,15 @@ def checks_section(wf, wv) -> list[str]:
         if status is None and not any(isinstance(v, (int, float)) for v in vals):
             continue
         diff = next((v for v in vals if isinstance(v, (int, float)) and not isinstance(v, bool)), None)
-        bad += str(status).upper() not in ("OK", "TRUE")
+        st_ = str(status).upper()
+        review += st_ == "REVIEW"
+        bad += st_ not in ("OK", "TRUE", "REVIEW")
         out.append(f"- {_fmt(lab)}: difference {_fmt(diff)}, status {_fmt(status)}")
-    out.insert(0, f"- {sum(1 for x in out if 'status' in x and 'Master' not in x)} checks, {bad} not OK")
+    # the master status proves the arithmetic; REVIEW rows are judgement calls the release gate weighs, not errors, so
+    # "3 not OK" beside a master "OK" is not a contradiction and is not counted as one
+    out.insert(0, f"- {sum(1 for x in out if 'status' in x and 'Master' not in x)} checks, {bad} failing"
+                  + (f", {review} to review (judgement, not arithmetic: the master status covers arithmetic only)"
+                     if review else ""))
     return out
 
 
