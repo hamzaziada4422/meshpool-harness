@@ -8817,7 +8817,10 @@ class Agent(GuardsMixin):
         followup = bool(getattr(self, "deck_followup", ""))
         from meshpool_harness.office_intent import draws_slide_picture
         from meshpool_harness.office_intent import builds_deck_by_hand
-        if not followup and _hand_guard_on() and builds_deck_by_hand(text, asked):
+        # a new deck always goes through the engine (owner, 10 Dec 2026, on a python-pptx one-slider: "an absolute
+        # no"); MH_DECK_ENGINE_ONLY=0 lets a new deck be written in code again
+        if not followup and (_hand_guard_on() or os.environ.get("MH_DECK_ENGINE_ONLY", "1") != "0") and \
+                builds_deck_by_hand(text, asked):
             return ("Not run: the user asked for slides, and slides are built by the slides engine, not with "
                     "python-pptx or pptxgenjs. Call make_deck with the user's request in their own words (add_slides "
                     "to add pages to a deck they have). It plans the storyline, draws the charts and tables, and "
