@@ -240,3 +240,19 @@ def test_libreoffice_killed_midway_is_run_once_more(monkeypatch):
     assert L.killed_midway(sp.CompletedProcess([], -9), 10) and L.killed_midway(sp.CompletedProcess([], 137), 10)
     assert not L.killed_midway(sp.CompletedProcess([], -9), 0.5)          # refused at start (macOS): no retry
     assert not L.killed_midway(sp.CompletedProcess([], 1), 10)
+
+
+def test_an_engine_killed_midway_says_so_and_is_rebuilt_once_only(tmp_path):
+    """Chaos run: an engine killed mid-build was reported only as "The slides engine failed."."""
+    import time as _t
+    from meshpool_harness.agent import office_jobs as OJ
+    ids = []
+    for _ in range(2):
+        jid = OJ.new_job("slides", "Board update deck", [], tmp_path, scope="chaos-test", work=tmp_path / "w")
+        OJ.JOBS[jid].update(result={}, stderr="", returncode=-9, done=_t.time(), delivered=[])
+        _t.sleep(0.01)
+        ids.append(jid)
+    first, err = OJ.report(ids[0])
+    assert err and "stopped partway through by the computer" in first and "again once" in first
+    second, err = OJ.report(ids[1])
+    assert err and "Not to be built again" in second

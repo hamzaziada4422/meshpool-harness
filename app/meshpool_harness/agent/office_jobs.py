@@ -1050,6 +1050,7 @@ def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dic
                     j["stderr"] = ("Stopped." if stop else
                                    f"The engine took longer than {round(timeout / 60)} minutes and was stopped.")
                     return
+        j["returncode"] = proc.returncode
         _read_output(j)
     except Exception as e:  # noqa: BLE001  report, never crash the caller
         j["result"], j["stderr"] = {}, f"{type(e).__name__}: {e}"
@@ -1262,6 +1263,16 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
             return ("No model is connected, so this file was not built. Tell the user to sign in or add a key under "
                     "Settings, Keys, then ask again. A DCF on a named company can still be built from its filings "
                     "without a model: call dcf_from_scanned with the company.", True)
+        rc = j.get("returncode")
+        if isinstance(rc, int) and (rc < 0 or rc in (137, 124)) and not err.strip():
+            # killed from outside with nothing said (chaos run, Dec 2026: the report read only "The slides engine
+            # failed."): on a small laptop that is the system ending it for memory
+            if (lost := _lost_again(j)):
+                return lost, True
+            return (f"The {j['engine']} engine was stopped partway through by the computer (most likely it ran short "
+                    "of memory), so nothing was saved. Call the same tool again once with the same request; if it stops "
+                    "again, tell the user in plain words that the build kept being stopped and that closing other "
+                    "programs, or building one file at a time, should help."), True
         return f"The {j['engine']} engine failed. {err}", True
     notes = "\n".join((s.get("answer") or "") for s in res.get("steps") or []).strip()
     if not made and not res.get("ok"):
@@ -1354,6 +1365,19 @@ _RECALC = re.compile(r"[^.\n]*\b(?:did not|didn't|not|without|could not|couldn't
 # A build whose figures are not all sourced: forge's illustrative slides, or P29 ("nothing invented") still failing.
 UNSOURCED = _UNSOURCED = re.compile(r"(?i)\bare illustrative\b|\bare not from a file the user gave\b|\brules failing:[^\n]*\bP29\b|\bP29\b[^\n]*\bfail|"
                                     r"did not fully pass:[^\n]*no number the sources do not support")
+
+
+def _lost_again(j: dict) -> str:
+    """The stop to say when this request was already built and stopped before in this chat: a third try dies the same way."""
+    same = [x for x in JOBS.values() if x is not j and x.get("started", 0) < j.get("started", 0)
+            and x.get("scope") == j.get("scope") and x.get("engine") == j.get("engine")
+            and _norm(x.get("request", "")) == _norm(j.get("request", "")) and x.get("done") and not x.get("result")]
+    if len(same) < LOST_REBUILDS:
+        return ""
+    return (f"Not to be built again: this request was stopped partway through {len(same) + 1} times, so another try would "
+            "most likely stop the same way. Nothing was saved. Tell the user plainly that the build kept being stopped by "
+            "the computer (most likely short of memory), and that closing other programs or building one file at a time "
+            "should help. Do not call the build tool again for this request in this turn.")
 
 
 def _plain_notes(notes: str) -> str:
