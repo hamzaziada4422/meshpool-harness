@@ -1275,6 +1275,30 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
                           False), p)
 
 
+def _not_a_report(p: Path) -> str:
+    """Why `p` cannot be read as a report, or "" when it can (a PDF or a picture of a page). A workbook reached PDFium
+    and failed with "Data format error" in the live Apple DCF run (Dec 2026): the agent passed the DCF it had built."""
+    from meshpool_harness import docread
+    suf = p.suffix.lower()
+    if suf in docread.IMAGE_EXT:
+        return ""
+    try:
+        with open(p, "rb") as fh:
+            head = fh.read(1024)
+    except OSError:
+        return ""
+    if b"%PDF" in head:
+        return ""
+    if suf in (".xlsx", ".xlsm", ".xls", ".csv", ".ods"):
+        if Path(str(p) + ".provenance.json").is_file():
+            return (f"{p.name} is the DCF workbook dcf_from_scanned built, not the company's statements: its numbers are "
+                    "already in it. Read it with check_workbook; to rebuild, call dcf_from_scanned with the company and no path.")
+        return (f"{p.name} is a spreadsheet, not a scanned or PDF report: its numbers can be read directly. Use the "
+                "Excel tools (check_workbook, or read_file) on it instead.")
+    return (f"{p.name} is not a PDF or a picture of a page, so it cannot be read as a report. Ask the user for the "
+            "annual report as a PDF.")
+
+
 def _read_financials_now(path: str, pages: str | None = None):
     """The financial statements in a scanned, picture or text PDF (or a picture of a page), by year."""
     p = _resolve(path)
@@ -1282,6 +1306,8 @@ def _read_financials_now(path: str, pages: str | None = None):
         return f"File not found: {p}", True
     if not _readable(p):
         return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
+    if why := _not_a_report(p):
+        return why, True
     try:
         from engines.sheets import scanned
         fin = scanned.read_financials(p, pages=pages)
@@ -1308,6 +1334,8 @@ def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str 
         return f"File not found: {p}", True
     if not _readable(p):
         return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
+    if why := _not_a_report(p):
+        return why, True
     try:
         from engines.sheets import scanned
         fin = scanned.read_financials(p, pages=pages)
@@ -1521,6 +1549,8 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             return f"File not found: {p}", True
         if not _readable(p):
             return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
+        if financials is None and (why := _not_a_report(p)):
+            return why, True
     given = {k: v for k, v in locals().items() if k in _MARKET_ARGS and v not in (None, "")}
     mf = None
     if market_file:

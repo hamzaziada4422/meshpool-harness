@@ -120,3 +120,22 @@ def test_a_fresh_dcf_build_is_not_sent_back_by_the_office_gate(tmp_path):
     (tmp_path / "Apple_DCF.xlsx.provenance.json").write_text("{}")
     assert OF._dcf_built(tmp_path, "Apple_DCF.xlsx", since)
     assert not OF._dcf_built(tmp_path, "Apple_DCF.xlsx", _t.time() + 60)      # built in an earlier turn
+
+
+def test_a_workbook_never_reaches_pdfium_as_a_report(tmp_path, monkeypatch):
+    """Live Apple run: read_financials on Apple_DCF.xlsx crashed in PDFium ("Data format error")."""
+    from meshpool_harness.agent import office_mcp_server as S
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    book = tmp_path / "Apple_DCF.xlsx"
+    openpyxl.Workbook().save(book)
+    (tmp_path / "Apple_DCF.xlsx.provenance.json").write_text("{}")
+    other = tmp_path / "sales.xlsx"
+    openpyxl.Workbook().save(other)
+    assert S._not_a_report(book).startswith("Apple_DCF.xlsx is the DCF workbook")
+    assert "spreadsheet" in S._not_a_report(other)
+    (tmp_path / "r.pdf").write_bytes(b"%PDF-1.4\n")
+    assert S._not_a_report(tmp_path / "r.pdf") == ""
+    (tmp_path / "notes.docx").write_bytes(b"PK\x03\x04")
+    assert "not a PDF" in S._not_a_report(tmp_path / "notes.docx")
+    out, err = S._read_financials_now(str(other))
+    assert err and "spreadsheet" in out and "Pdfium" not in out
