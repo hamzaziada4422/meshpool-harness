@@ -2,16 +2,27 @@
 # Collect what is needed to diagnose LibreOffice crashes, the Dock icon and lost engine jobs on a Mac.
 # Usage: bash collect_logs.sh [days]   (default 3). Writes ~/Downloads/meshpool-logs-<time>.zip.
 # Takes logs, crash reports and job records only: no settings, keys, chats or the user's files.
+# Crash reports of other apps in the same days come along: they say which program crashed, nothing about your files.
 set -u
 DAYS="${1:-3}"
 OUT="$HOME/Downloads/meshpool-logs-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT/crash-reports" "$OUT/meshpool" "$OUT/jobs"
 
-# 1. macOS crash reports: LibreOffice, the engines' Python, meshpool itself
-for d in "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports; do
-  [ -d "$d" ] && find "$d" -type f -mtime -"$DAYS" \( -iname '*soffice*' -o -iname '*libreoffice*' \
-    -o -iname '*python*' -o -iname '*meshpool*' -o -iname '*oosplash*' \) -exec cp {} "$OUT/crash-reports/" \; 2>/dev/null
+# 1. Every macOS crash, hang and kill report of the last days: LibreOffice, Python, Chromium, git, node, meshpool and
+#    anything else that put a "quit unexpectedly" prompt on the screen. summary.txt counts them by program and path.
+for d in "$HOME/Library/Logs/DiagnosticReports" "$HOME/Library/Logs/DiagnosticReports/Retired" \
+         /Library/Logs/DiagnosticReports; do
+  [ -d "$d" ] && find "$d" -maxdepth 1 -type f -mtime -"$DAYS" \( -name '*.ips' -o -name '*.crash' -o -name '*.hang' \
+    -o -name '*.diag' -o -name '*.spin' \) -exec cp {} "$OUT/crash-reports/" \; 2>/dev/null
 done
+{
+  echo "crash reports by program:"
+  ls "$OUT/crash-reports" | sed -E 's/[-_][0-9]{4}-[0-9]{2}-[0-9]{2}.*//' | sort | uniq -c | sort -rn
+  echo; echo "by executable path:"
+  grep -ho '"procPath" *: *"[^"]*"' "$OUT/crash-reports"/*.ips 2>/dev/null | sed 's/.*: *//' | sort | uniq -c | sort -rn
+  echo; echo "by exception:"
+  grep -ho '"type" *: *"EXC_[A-Z_]*"\|"signal" *: *"SIG[A-Z]*"' "$OUT/crash-reports"/*.ips 2>/dev/null | sort | uniq -c | sort -rn
+} > "$OUT/summary.txt" 2>&1
 
 # 2. meshpool's own logs and job records (both spellings of the data folder)
 for H in "$HOME/Library/Application Support/Meshpool" "$HOME/Library/Application Support/meshpool"; do
