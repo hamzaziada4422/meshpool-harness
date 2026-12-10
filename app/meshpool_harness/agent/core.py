@@ -5119,6 +5119,14 @@ class Agent(GuardsMixin):
         self._ci_fails_turn = 0                      # failed CI rounds in a row in this turn (each request starts again)
         self._stuck_model = ""                       # MH_ESCALATE_MODEL's pick for the rest of one turn
         self._flake_seen, self._flake_n = set(), 0   # agent/flaky.py: failure signatures seen, re-runs done this turn
+        self._tidy_before, self._tidy_t0 = None, time.time()   # agent/tidy.py: what the user's folder held at the start
+        if getattr(self, "profile", "") == "work":
+            try:
+                from meshpool_harness.agent import tidy as TD
+                if TD.enabled():
+                    self._tidy_before = TD.snapshot(self.root)
+            except Exception as _e:  # noqa: BLE001 - tidying never stops a turn
+                swallowed(_e, "agent.core.tidy_snapshot")
 
     DEFAULT_STEPS = 0            # no cap by default: a long task runs to the end (the loop and failure breakers still
                                  # stop a turn that goes round in circles); MH_MAX_STEPS sets one
@@ -6127,6 +6135,7 @@ class Agent(GuardsMixin):
             except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                 pass
             self._end_usage()
+            self._tidy_outputs()
             try:
                 rec = self.receipt()
                 self.last_receipt = rec
@@ -6380,11 +6389,99 @@ class Agent(GuardsMixin):
                 f"Call office_job_status with job_id \"{jid}\": it waits for the build (minutes at a time) and reports progress. Call it "
                 "again until the job finishes; the file lands in the user's folder by itself.")
 
+    def _tidy_outputs(self) -> None:
+        """Work chats: the files this turn created in the user's folder that they did not ask for (scripts, JSON
+        batches, CSV dumps, working copies of a workbook) are moved to .meshpool/work/<stamp>/ and the chat says so
+        (agent/tidy.py; the Ferrari deck chat left about 70 such files and no deck)."""
+        before = getattr(self, "_tidy_before", None)
+        self._tidy_before = None
+        if before is None:
+            return
+        try:
+            from meshpool_harness.agent import tidy as TD
+            texts = list(getattr(self, "_user_said", None) or []) or [getattr(self, "_asked_text", "") or ""]
+            files = TD.strays(self.root, before, texts, getattr(self, "_tidy_t0", 0.0))
+            folder, moved = TD.put_away(self.root, files)
+            if not moved:
+                return
+            gone = {str(a) for a, _ in moved} | {str(a.resolve()) for a, _ in moved if a.parent.exists()}
+            for attr in ("turn_files", "turn_new"):
+                cur = getattr(self.ws, attr, None)
+                if cur:
+                    setattr(self.ws, attr, {f for f in cur if str(f) not in gone
+                                            and str(Path(self.root) / f) not in gone})
+            self.emit({"type": "status", "text": TD.note(self.root, folder, moved)})
+        except Exception as _e:  # noqa: BLE001 - tidying never breaks a turn
+            swallowed(_e, "agent.core._tidy_outputs")
+
+    _OFFICE_KIND = {".xlsx": "workbook", ".xlsm": "workbook", ".docx": "document", ".pptx": "deck"}
+
+    def _scope_guard(self, short: str, c: dict) -> str:
+        """Work chats: changing a file of a kind the user did not ask for, while they asked for another kind, is
+        refused (the Ferrari chat asked for a deck and spent two hours and 15 edit_office_file calls repairing the
+        workbook). Asking to fix or edit that file ("fix the model", "update the workbook") lifts it."""
+        if getattr(self, "profile", "") != "work" or short != "edit_office_file":
+            return ""
+        try:
+            from meshpool_harness.agent import tidy as TD
+            if not TD.enabled():
+                return ""
+            a = json.loads((c.get("function") or {}).get("arguments") or "{}")
+            path = str((a if isinstance(a, dict) else {}).get("path") or "")
+            ext = os.path.splitext(path)[1].lower()
+            kind = self._OFFICE_KIND.get(ext)
+            if not kind:
+                return ""
+            texts = list(getattr(self, "_user_said", None) or []) or [getattr(self, "_asked_text", "") or ""]
+            exts, names = TD.asked(texts)
+            wanted = {self._OFFICE_KIND[e] for e in exts if e in self._OFFICE_KIND}
+            if not wanted or kind in wanted or os.path.basename(path).lower() in names:
+                return ""
+            return (f"[meshpool] Not run: the user asked for a {' and a '.join(sorted(wanted))}, not a change to "
+                    f"{os.path.basename(path)}. Build the {' and the '.join(sorted(wanted))} from what in "
+                    f"{os.path.basename(path)} is sound, and say in your reply which of its figures are wrong or "
+                    "missing. Change it only if the user asks you to.")
+        except Exception as _e:  # noqa: BLE001 - a guard never breaks a call
+            swallowed(_e, "agent.core._scope_guard")
+        return ""
+
+    def _helper_write_guard(self, short: str, c: dict) -> str:
+        """Work chats: a file tool creating a helper file (a script, JSON, a CSV dump) in the user's folder is refused,
+        with the task's private $TMPDIR to use instead (agent/tidy.py)."""
+        if getattr(self, "profile", "") != "work" or short not in ("apply_patch", "write_file", "create_file"):
+            return ""
+        try:
+            from meshpool_harness.agent import tidy as TD
+            if not TD.enabled():
+                return ""
+            a = json.loads((c.get("function") or {}).get("arguments") or "{}")
+            a = a if isinstance(a, dict) else {"input": str(a)}
+            if short == "apply_patch":
+                body = str(a.get("input") or a.get("patch") or "")
+                paths = re.findall(r"(?m)^\*\*\* Add File: (.+?)\s*$", body)
+            else:
+                paths = [str(a.get("path") or a.get("file_path") or "")]
+            env = self.ws._scratch({}) if hasattr(self.ws, "_scratch") else {}
+            scratch = str(env.get("TMPDIR") or "")
+            texts = list(getattr(self, "_user_said", None) or []) or [getattr(self, "_asked_text", "") or ""]
+            for p in paths:
+                q = Path(p) if os.path.isabs(p) else Path(self.root) / p
+                why = TD.helper_refusal(p, self.root, texts, scratch, q.exists())
+                if why:
+                    return why
+        except Exception as _e:  # noqa: BLE001 - a guard never breaks a call
+            swallowed(_e, "agent.core._helper_write_guard")
+        return ""
+
     def _guarded_tool(self, c: dict, g: dict, cut: bool = False) -> str:
         name = (c.get("function") or {}).get("name") or ""
         short = name.rsplit("__", 1)[-1]
         why = self._office_wait_guard(short, c, g)
         if why:
+            return why
+        why = self._helper_write_guard(short, c) or self._scope_guard(short, c)
+        if why:
+            g["rseq"] = g.get("rseq", 0) + 1
             return why
         if short in self._OFFICE_LOOKS and self._office_direct():
             # Office-7 on 9cd021c0: pptx_chart ran check_deck 3-5 times a run (43 calls vs Codex's 28). Two looks at

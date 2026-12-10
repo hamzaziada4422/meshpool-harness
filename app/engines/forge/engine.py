@@ -1507,11 +1507,16 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     answer += TR.reply_sentence(res.get("trace"))              # figures nothing traces: said plainly, with a question
     answer += design_sentence(res.get("design"))
     answer += panel_sentence(res.get("panel"))
-    if built_model:                                            # the Excel model behind the numbers, delivered too
+    give_model = False
+    if built_model:                                            # the Excel model behind the numbers: delivered only when
+        from meshpool_harness.agent import tidy as _TD         # the request asks for a workbook too (owner, Dec 2026:
+        give_model = ".xlsx" in _TD.asked([words or task])[0]  # "I asked for one PowerPoint and got several files")
         answer = (" ".join((built_model.get("notes") or [])[:1]) + " " if built_model.get("notes") else "") + answer
         rest = " ".join((built_model.get("notes") or [])[1:])
         answer += (f" Every number on the deal pages comes from {Path(built_model['path']).name}, which is attached"
-                   + (f". {rest}" if rest else "."))
+                   if give_model else
+                   " Every number on the deal pages comes from an Excel model built for this deck; it is kept with "
+                   "the build, and you can ask for it") + (f". {rest}" if rest else ".")
     miss = missing_exhibits(words or task, pptx)
     if miss:
         answer += " Not in the deck although asked for: " + ", ".join(miss) + "."
@@ -1549,7 +1554,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         answer += " Not ready to send: " + qual.get("summary", "some slides are below the quality bar.")
     pptx, answer, hard = mark_draft(pptx, failing, made, wanted if not one else 1, answer, task)    # M61: a deck that fails
     return {"ok": Path(pptx).exists() and not hard and bool((res.get("trace") or {}).get("done", True)), "answer": answer,   # its own hard checks is a draft
-            "artifacts": [pptx] + ([built_model["path"]] if built_model else []), "evidence": [],
+            "artifacts": [pptx] + ([built_model["path"]] if built_model and give_model else []), "evidence": [],
             "turns": res.get("calls"), "reason": None,
             # {"ready": bool, "slides": [{"n", "ok", "title", "problems": [plain English], "codes"}], "summary": str};
             # ready is False while any slide is below the bar. None when the gate did not run (MH_QUALITY_GATE=0).
