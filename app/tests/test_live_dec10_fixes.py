@@ -175,6 +175,9 @@ def test_a_mistyped_long_path_finds_the_one_file_of_that_name(tmp_path, monkeypa
     (tmp_path / "Apple_DCF.xlsx").write_bytes(b"y")                 # two of that name: never guess
     assert not S._resolve("/elsewhere/x/Apple_DCF.xlsx").exists()
     assert not S._resolve("/elsewhere/missing.xlsx").exists()
+    (tmp_path / "Apple_DCF.xlsx").unlink()
+    # a name to write to is never moved onto another file of that name (save_as: deck.pptx stayed in the job folder)
+    assert S._resolve("Apple_DCF.xlsx", find=False) == tmp_path / "Apple_DCF.xlsx"
 
 
 def test_the_look_review_leaves_an_engine_built_dcf_alone(tmp_path):

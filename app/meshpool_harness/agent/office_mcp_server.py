@@ -99,10 +99,12 @@ def _project() -> Path:
     return p if p.is_dir() else Path.cwd()
 
 
-def _resolve(f: str) -> Path:
+def _resolve(f: str, find: bool = True) -> Path:
+    """f against the project. A file that is not there is looked for by name (_same_name_in_project) when it is read;
+    a name to write to (find=False: save_as, an output) stays as given, or a new file would land on another one."""
     p = Path(f).expanduser()
     p = p if p.is_absolute() else (_project() / p)
-    if not p.exists() and p.name:
+    if find and not p.exists() and p.name:
         return _same_name_in_project(p) or p
     return p
 
@@ -202,7 +204,7 @@ def _save_copy(jid: str, want: str) -> str:
     done = OJ.JOBS[jid].get("saved_as")
     if not done:
         try:                                     # delivered under that name already: nothing to move
-            asked = _resolve(want).resolve()
+            asked = _resolve(want, find=False).resolve()
         except (OSError, ValueError):
             asked = None
         if asked is not None and made[0].resolve() == asked:
@@ -232,7 +234,7 @@ def _own_target(want: str, ext: str) -> Path | None:
     """The path save_as names, when a file is there and an earlier engine job of this chat made it: the chat's own
     deck or workbook, which a rebuild replaces. A file the user brought or made is never replaced (None)."""
     try:
-        p = _resolve(want).resolve()
+        p = _resolve(want, find=False).resolve()
         if p.suffix.lower() != ext or not p.is_file():
             return None
         proj = _project().resolve()
@@ -2434,7 +2436,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 "delete_rows{sheet,row,count}, add_sheet{name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
                 "set_column_width{sheet,column,width}. PowerPoint: replace_text{find,replace}, "
                 "set_notes{slide,text}."), True
-    out = p if in_place else (_resolve(output) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
+    out = p if in_place else (_resolve(output, find=False) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
     lost = _xlsx_lost_parts(p) if ext == ".xlsx" else []
     kept_original = False
     if lost and out.resolve() == p.resolve():          # never rewrite the user's own file without those parts
@@ -3831,7 +3833,7 @@ def _kit_tool(name):
                 continue
             if v.lstrip().startswith(("{", "[")):          # a spec given inline as JSON, not a path
                 continue
-            p = _resolve(v)
+            p = _resolve(v, find=k != "output")
             if k != "output" and not _readable(p):
                 return (f"{v} is outside the project. Ask the user to attach it (or open the folder it is in as "
                         "the project) and run this tool from there."), True
