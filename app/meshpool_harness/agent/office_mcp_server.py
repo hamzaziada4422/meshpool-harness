@@ -2173,6 +2173,43 @@ def ask_md(question: str, about: str | None = None):
     return (ans, False) if ans else ("The MD could not be reached; use your own judgement and say so.", True)
 
 
+def company_logo(company: str, website: str = ""):
+    """A company's logo as a file in the project folder, found on its own: the icon libraries first, then the company's
+    own website (engines/forge/site_logo.py). For a logo the user asks for in a deck, document or workbook."""
+    company = (company or "").strip()
+    if not company:
+        return "Give the company's name.", True
+    from meshpool_harness import offline as _OFF
+    if _OFF.blocked():
+        return "Finding a logo needs the internet and it is off for this chat. Ask the user for the logo file.", True
+    from engines.forge import logos as _LG
+    from engines.forge import site_logo as _SL
+    p, how = None, ""
+    try:
+        p = _LG.fetch(company)
+        how = "the Simple Icons / gilbarbara logo libraries (CC0)" if p else ""
+        if not p:
+            p = _SL.find(company, site=website or None)
+            src = _SL.source(p) if p else {}
+            how = f"the company's own website ({src.get('site') or website})" if p else ""
+    except Exception as e:  # noqa: BLE001 - no logo, said plainly
+        swallowed(e, "office_mcp_server.company_logo")
+        p = None
+    if not p:
+        return (f"No logo for {company} was found (not in the logo libraries, and its website gave none that shows on a "
+                "white page). Ask the user for the logo file, or for the company's website."), True
+    import shutil
+    dest = _project() / _safe_name(f"{company} logo{Path(p).suffix}", "logo" + Path(p).suffix, Path(p).suffix)
+    try:
+        if not dest.exists():
+            shutil.copyfile(p, dest)
+    except OSError as e:
+        return f"The logo was found but could not be saved in the folder: {e}", True
+    return (f"Saved {company}'s logo: {dest} (from {how}). In a deck from make_deck, ask for it in the request "
+            f"(\"with the {company} logo\") and the engine puts it on the cover and the slide header itself. Tell the "
+            "user where it came from."), False
+
+
 def research_pack(company: str, ticker: str = "", country: str = "", currency: str = "", industry: str = ""):
     """The pre-DCF research: filings, earnings releases and calls, guidance, street targets and consensus, news and
     events, every fact with its source and date. Saved beside the work; the reply is what the DCF stages read."""
@@ -3518,6 +3555,9 @@ TOOLS = {
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
     "ask_md": (ask_md, "Ask the MD mid-build; it sees the whole job.",
                {"question": S, "about": S}, ["question"]),
+    "company_logo": (company_logo, "A company's logo saved as a file in the folder, found on its own (logo libraries, then "
+                     "the company's website). Use when the user wants a logo; never ask them for the file first.",
+                     {"company": S, "website": S}, ["company"]),
     "research_pack": (research_pack, "Run before a DCF, comps or deck: filings, guidance, broker targets, news, each with "
                       "source and date. Returns anchors and what was not found.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
