@@ -818,6 +818,21 @@ def _safe_name(filename: str, default: str, ext: str) -> str:
 _WROTE: dict = {}      # (chat, the turn's ask) -> {resolved path}: files this server wrote for that ask (_dest)
 
 
+_COPY_ASKED = re.compile(r"\b(?:a |as a |separate |new )?cop(?:y|ies)\b|keep (?:the )?(?:original|old)|"
+                         r"(?:new|separate|second) (?:file|version)|save (?:it )?as\b", re.I)
+
+
+def _mine_this_ask(p) -> bool:
+    """True when this server wrote `p` for the turn's ask (a deliverable made a moment ago, not a file of the user's)."""
+    key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip())
+    if not key[1]:
+        return False
+    try:
+        return str(Path(p).resolve()) in _WROTE.get(key, set()) and Path(p).is_file()
+    except OSError:
+        return False
+
+
 def _dest(filename: str | None, default: str, ext: str, named: bool | None = None, subject: str = "",
           hint: str = "") -> Path:
     """_dest_new, except that a second save under the same name for the same ask replaces the file this server wrote a
@@ -1460,6 +1475,9 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         path = str(found)
         src_url = statements_url.split(" ")[0]
     if financials is None:
+        pp_ = _resolve(path)        # a web page saved as .pdf is said at once, before any research step asks for more
+        if pp_.suffix.lower() == ".pdf" and pp_.is_file() and _readable(pp_) and not _is_pdf(pp_):
+            return _NOT_A_PDF.format(name=pp_.name, looks=_looks_like(pp_)), True
         if path_given and (company or "").strip() and len(answers or {}) < 3 and not (revenue_build or revenue_mix):
             hold_ = _pack_hold(company, ticker, country)          # a scanned report builds only after the research too
             if hold_:
@@ -1477,6 +1495,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             return f"File not found: {mf}", True
         if not _readable(mf):
             return f"{mf} is outside the project. Ask the user to attach it and read it from there.", True
+    _build = None               # set below; a crash before it is reported, not retried (it was an UnboundLocalError)
     try:
         from engines.sheets import scanned
         fin = fin_spec if financials is not None else scanned.read_financials(p, pages=pages)
@@ -1558,7 +1577,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         where = f" ({_where(e)})"
         short = where.strip(" ()")
         # 0 stops a crashed DCF build being retried once with the live research steps off
-        if os.environ.get("MH_DCF_RETRY_OFFLINE", "1") == "0" or _SAFE_RETRY.get("on"):
+        if os.environ.get("MH_DCF_RETRY_OFFLINE", "1") == "0" or _SAFE_RETRY.get("on") or _build is None:
             return _no_years_or(p.name, e, short), True
         _SAFE_RETRY["on"] = True
         saved = {k: os.environ.get(k) for k in _SAFE_KNOBS}
@@ -1804,6 +1823,38 @@ ANSWER_PACK = ("answers={\"local_yield\": 0.2406, \"local_yield_source\": \"<10-
                "\"broker_targets\": {\"low\": 1, \"median\": 2, \"high\": 3, \"source\": \"<brokers, date>\"}, "
                "\"primary_method\": \"DCF\", \"primary_method_reason\": \"<one sentence>\", "
                "\"reason_market\": \"<why the value differs from the market price, in numbers: growth, margin, WACC, shares, net debt>\"}")
+
+
+# A statements file named .pdf that is not one: a filing page saved from the web (HTML), an error page, an empty
+# download. (Stress run on the staging gateway, Dec 2026: "Value Apple with a DCF in Excel" downloaded a "10-K PDF"
+# that was a web page; PDFium failed with "Data format error", and the retry crashed on an unset name.)
+_NOT_A_PDF = ("Not built: {name} is not a PDF ({looks}), so no statements could be read from it. Do not build the model "
+              "another way. Get the filing itself (for a US company, call dcf_from_scanned with company and ticker and no path: it "
+              "reads the SEC filing), or read the statements with read_document or fetch_url and pass them in "
+              "`financials`.")
+
+
+def _is_pdf(p: Path) -> bool:
+    try:
+        with open(p, "rb") as fh:
+            return b"%PDF-" in fh.read(1024)
+    except OSError:
+        return True               # unreadable here: the reader says why
+
+
+def _looks_like(p: Path) -> str:
+    try:
+        head = p.read_bytes()[:2048]
+    except OSError:
+        return "it could not be read"
+    if not head.strip():
+        return "it is empty"
+    low = head.lower()
+    if b"<html" in low or b"<!doctype" in low or b"<head" in low:
+        return "it is a web page saved under a .pdf name"
+    if low.lstrip().startswith((b"{", b"[")):
+        return "it is JSON text"
+    return "its contents are not a PDF"
 
 
 def _no_years_or(name, e, short) -> str:
@@ -2203,6 +2254,10 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     p = _resolve(path)
     if in_place is None:
         in_place = not output and _in_project(p)
+    if not in_place and _mine_this_ask(p) and not _COPY_ASKED.search(str(getattr(_CALL, "asked", "") or "")):
+        # a fix to the file this server wrote for this same ask goes into it: "Tesla_Credit_Memo_fixed.docx" beside
+        # "Tesla_Credit_Memo.docx" gave the user two memos for one ask (stress run "credit-memo", Dec 2026)
+        in_place = True
     if not p.exists():
         return f"File not found: {p}", True
     ext = p.suffix.lower()

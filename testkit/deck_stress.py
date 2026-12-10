@@ -312,7 +312,7 @@ def verdict(r: dict) -> tuple[str, list[str]]:
     for d in decks:
         if not isinstance(d.get("slides"), int) or d["slides"] < 1:
             why.append(f"deck unreadable: {d.get('slides')}")
-    bad = [i for i in r.get("incidents") or [] if i.get("recovered") is False]
+    bad = [i for i in r.get("incidents") or [] if i.get("recovered") is not True]    # the goal is zero engine failures
     if bad:
         why.append("unrecovered incidents: " + "; ".join(f"{i['component']}/{i['code']}" for i in bad[:6]))
     lost = [j for j in r.get("jobs") or [] if str(j.get("state") or j.get("status")) in ("lost", "failed", "error")]

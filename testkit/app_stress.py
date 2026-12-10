@@ -442,11 +442,12 @@ def verdict(case: dict, r: dict) -> tuple[str, list[str]]:
     office = [f for f in files if f.lower().endswith((".xlsx", ".docx", ".pptx", ".pdf"))]
     if len(office) > 2:
         why.append(f"{len(office)} office files made for one ask: {office[:6]}")
-    copies = [f for f in office if re.search(r" \(\d+\)\.\w+$", f)
-              and re.sub(r" \(\d+\)(\.\w+)$", r"\1", f) in office]
+    _COPY = r"(?: \(\d+\)|[ _-]?\(?(?:fixed|edited|updated|new|final|v\d+|corrected|revised)\)?(?:[ _-](?:new|final|\d+))*)"
+    copies = [f for f in office if re.search(_COPY + r"(\.\w+)$", f, re.I)
+              and re.sub(_COPY + r"(\.\w+)$", r"\1", f, flags=re.I) in office]
     if copies:                                  # "Memo.docx" and "Memo (5).docx": one ask, two copies
         why.append(f"duplicate copies of one deliverable: {copies[:4]}")
-    bad = [i for i in r.get("incidents") or [] if i.get("recovered") is False]
+    bad = [i for i in r.get("incidents") or [] if i.get("recovered") is not True]    # the goal is zero engine failures
     if bad:
         why.append("unrecovered incidents: " + "; ".join(f"{i['component']}/{i['code']}" for i in bad[:6]))
     lost = [j for j in r.get("jobs") or [] if str(j.get("state") or j.get("status")) in ("lost", "failed", "error")]
