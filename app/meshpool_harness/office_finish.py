@@ -60,16 +60,56 @@ def _forge(res: dict, out: dict) -> None:
         out["unchecked"].append(f"{what}: {why}" if why else str(what))
 
 
-def check_file(root, rel: str, render: bool | None = None) -> dict:
-    """{"file", "tool", "fails": [{"rule", "message", "scope"}], "unchecked": [str], "error": str} for one file."""
+# What a light check reports on a workbook: breakage only (a formula that errors or has no value).
+_LIGHT_XLSX = ("error_literal", "formula_no_value")
+
+
+def full_check(request: str, rel: str, before: set | None = None) -> bool:
+    """The deliverable standards (deck rules, model rules, sourced inputs, the MD's read) are for a new styled
+    deliverable the user asked for: a deck, a report or memo, a model. An edit or derivation of a file (sort, filter,
+    add a column, fix typos, change a title, convert) is checked for breakage only. Stress run, Dec 2026: "Sort
+    scores.xlsx by Score" came back with a title row, a Source column, an Assumptions tab and a Checks tab, because the
+    model rules and the MD's read sent the agent back twice, and the copy it kept was corrupt.
+    An unknown request ("") keeps the full check for files new in the turn."""
+    if before is not None and rel in before:
+        return False                                  # the user's own file, changed in this turn: an edit
+    if not request:
+        return True
+    from meshpool_harness.office_intent import styled_deliverable
+    return styled_deliverable(request)
+
+
+def _light(p: Path, ext: str, out: dict) -> None:
+    """Breakage only: the file opens without a repair prompt; a workbook recalculates without error values."""
+    from engines.forge.ooxml_check import check
+    from engines.forge.tools import _problem_words
+    r = check(str(p))
+    for x in r.get("problems") or []:
+        out["fails"].append(_fail(x.get("check") or "opens", _problem_words(x)))
+    if ext in (".xlsx", ".xlsm") and not out["fails"]:
+        from engines.sheets import qa
+        res = qa.check(str(p), allow_hardcoded=True, truth=False)
+        for i in res.get("issues") or []:
+            if i.get("check") == "recalc_failed":
+                out["unchecked"].append(str(i.get("detail")))
+            elif i.get("check") in _LIGHT_XLSX:
+                where = f" ({i['cell']})" if i.get("cell") else ""
+                out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
+
+
+def check_file(root, rel: str, render: bool | None = None, light: bool = False) -> dict:
+    """{"file", "tool", "fails": [{"rule", "message", "scope"}], "unchecked": [str], "error": str, "light": bool} for one
+    file. light: an edit or derivation, checked for breakage only (full_check)."""
     _engines()
     p = Path(root) / rel
     ext = p.suffix.lower()
-    out = {"file": rel, "tool": TOOL.get(ext, ""), "fails": [], "unchecked": [], "error": ""}
+    out = {"file": rel, "tool": TOOL.get(ext, ""), "fails": [], "unchecked": [], "error": "", "light": light}
     if render is None:
         render = os.environ.get("MH_OFFICE_GATE_RENDER", "1") != "0"
     try:
-        if ext == ".pptx":
+        if light:
+            _light(p, ext, out)
+        elif ext == ".pptx":
             from engines.forge.tools import _sidecar
             from engines.forge.validate_pptx import validate
             _forge(validate(str(p), brief=_sidecar(p, "brief"), provenance=_sidecar(p, "provenance"),
@@ -125,9 +165,9 @@ def check_file(root, rel: str, render: bool | None = None) -> dict:
     return out
 
 
-def review(root, since: float, render: bool | None = None) -> dict:
+def review(root, since: float, render: bool | None = None, request: str = "", before: set | None = None) -> dict:
     """{"at", "files": [check_file...]} for the office files changed since `since`."""
-    files = [check_file(root, rel, render) for rel in changed(root, since)]
+    files = [check_file(root, rel, render, light=not full_check(request, rel, before)) for rel in changed(root, since)]
     return {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "files": files}
 
 
@@ -206,8 +246,10 @@ class Gate:
     """One turn's gate. step() after each finished reply: a fix message to send back (then the agent works and
     replies again), or "" when the turn may end; note is then what to add to the answer."""
 
-    def __init__(self, root, since: float, session_dir=None, render: bool | None = None):
+    def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
+                 before: set | None = None):
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
+        self.request, self.before = str(request or ""), before
         self.rounds = 0
         self.report: dict | None = None
         self.done = False
@@ -231,8 +273,8 @@ class Gate:
 
             def work():
                 for f in self.report["files"]:
-                    if f["fails"] or f["error"] or not f["tool"]:
-                        continue
+                    if f["fails"] or f["error"] or not f["tool"] or f.get("light"):
+                        continue                           # an edit is the user's file: no client-ready read of it
                     rv = maker_md.review(client, reviewer_models()[0], str(self.root / f["file"]), project=self.root)
                     for o in rv["objections"]:
                         if o["blocking"]:
@@ -246,7 +288,7 @@ class Gate:
     def step(self) -> str:
         if self.done:
             return ""
-        self.report = review(self.root, self.since, self.render)
+        self.report = review(self.root, self.since, self.render, self.request, self.before)
         self._md()
         if not self.report["files"]:
             self.done = True
@@ -263,12 +305,13 @@ class Gate:
         return ""
 
 
-def run(root, since: float, ask, session_dir=None, render: bool | None = None, stopped=lambda: False) -> str:
+def run(root, since: float, ask, session_dir=None, render: bool | None = None, stopped=lambda: False,
+        request: str = "", before: set | None = None) -> str:
     """The whole gate for a harness that sends a message and waits for the agent's reply: ask(message) sends the fix
     instructions and returns when the agent's turn on them is over. Returns the note for the answer."""
     if not enabled():
         return ""
-    g = Gate(root, since, session_dir, render)
+    g = Gate(root, since, session_dir, render, request, before)
     while True:
         msg = g.step()
         if not msg or stopped():

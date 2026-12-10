@@ -6271,7 +6271,9 @@ class Agent(GuardsMixin):
                 return False, final
             gate = g.get("office_gate")
             if gate is None:
-                gate = g["office_gate"] = OF.Gate(self.root, g.get("t0", 0), getattr(self, "dir", None))
+                gate = g["office_gate"] = OF.Gate(self.root, g.get("t0", 0), getattr(self, "dir", None),
+                                                  request=getattr(self, "_asked_text", "") or "",   # this turn's ask
+                                                  before=getattr(self, "_tidy_before", None))
             msg = gate.step()
             if msg:
                 self.emit({"type": "review_round", "office_gate": gate.rounds})

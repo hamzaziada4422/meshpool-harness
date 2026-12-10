@@ -158,3 +158,13 @@ def test_a_decks_signed_sidecars_move_together_and_its_checks_still_find_them(tm
     found = IG.sidecar_path(deck, "provenance")
     assert found is not None and ".meshpool" in found.parts and IG.trusted(found, deck)
     assert lone in TD.strays(tmp_path, before, ["make a deck"])     # .sig is working material when nothing owns it
+
+
+def test_a_backup_copy_the_agent_kept_is_put_away_even_when_no_kind_was_named(tmp_path):
+    """Stress run, Dec 2026: "Sort scores.xlsx by Score" left a corrupt scores_backup.xlsx beside the sorted file."""
+    _touch(tmp_path, "scores.xlsx", b"user's own")
+    before = TD.snapshot(tmp_path)
+    backup = _touch(tmp_path, "scores_backup.xlsx")
+    sorted_ = _touch(tmp_path, "scores_sorted.xlsx")
+    got = TD.strays(tmp_path, before, ["Sort scores.xlsx by Score from highest to lowest."])
+    assert backup in got and sorted_ not in got

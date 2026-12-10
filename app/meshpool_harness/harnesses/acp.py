@@ -1407,7 +1407,7 @@ class ACPAgent:
         except Exception as _e:  # noqa: BLE001 - a nicety for the slides engine; the turn goes on without it
             swallowed(_e, "harnesses.acp.ACPAgent.send")
         self._turn_at = len(self.events)                 # the chat before this turn (earlier_context)
-        self._turn_t0 = time.time()                      # what this turn made (a malformed reply ends on it)
+        self._turn_t0, self._turn_text = time.time(), text                      # what this turn made (a malformed reply ends on it)
         self._emit({"type": "user", "text": shown, "images": [im.get("name", "image") for im in images or []],
                     "plan": self.plan})
         if self.manifest.get("engine_line"):     # the user sees meshpool, and which engine does the work
@@ -1549,7 +1549,7 @@ class ACPAgent:
                 broke.append(True)                        # no more rounds: what is known is recorded
 
         try:
-            note = OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None),
+            note = OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
                           stopped=lambda: bool(self._stop or broke))
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return final

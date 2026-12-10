@@ -111,6 +111,12 @@ def asked(texts, existing=()) -> tuple[set[str], set[str]]:
     return exts, names
 
 
+# A copy the agent kept for itself, whatever was asked: the stress run's "Sort scores.xlsx" left scores_backup.xlsx
+# (unreadable, at that) beside the sorted file.
+_WORKING_COPY = re.compile(r"(?:^|[\W_])(?:backups?|bak|copy|orig(?:inal)?|old|tmp|temp|before|scratch|working)(?:$|[\W_\d])",
+                           re.I)
+
+
 def strays(root, before: set[str] | None, texts, since: float = 0.0) -> list[Path]:
     """The files this turn created under root that the user did not ask for (see the module note)."""
     if before is None:
@@ -123,7 +129,10 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0) -> list[Pat
     for rel in sorted(now - before):
         p = root / rel
         ext = p.suffix.lower()
-        if ext not in movable or ext in exts or p.name.lower() in names:
+        if p.name.lower() in names:
+            continue
+        copy_ = ext in MAYBE and bool(_WORKING_COPY.search(p.stem))     # "scores_backup.xlsx", "deck copy.pptx"
+        if not copy_ and (ext not in movable or ext in exts):
             continue
         if p.name.startswith(("~$", ".~lock")):
             continue
