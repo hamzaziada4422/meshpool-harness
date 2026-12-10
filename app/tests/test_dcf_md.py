@@ -4,11 +4,16 @@ volume x price revenue build that still ties to its reverse DCF, gets base / bul
 deck pages show the UFCF build, the WACC build and both terminal values, in the model's own currency; a deck figure that
 is not the workbook's fails M22."""
 import copy
+import os
 import shutil
 import sys
 from pathlib import Path
 
 import pytest
+
+# a source checkout uses the system LibreOffice only on opt-in; CI sets it for the whole suite, so a plain local run
+# matches CI (as test_visual_qa does): without it every formula reads as None and ten tests fail for no product reason
+os.environ.setdefault("MH_ALLOW_SYSTEM_SOFFICE", "1")
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -893,3 +898,17 @@ def test_no_country_and_no_ticker_is_a_short_question_not_a_search(tmp_path, mon
     monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
     text, failed = O._dcf_from_scanned_now(company="Acme Holdings")
     assert failed and len(text) < 200 and "country" in text.lower() and not list(tmp_path.glob("*.xlsx"))
+
+
+def test_a_value_that_could_not_be_recalculated_is_a_review_not_a_fail(full_model, monkeypatch):
+    # without LibreOffice the formula rows are there but read as None: a check that could not run, never a defect
+    # the finish gate would send back (the stress runs' rebuild loops came from send-backs like that)
+    from engines.valuation import dcf_md
+    from meshpool_harness import office_runtime
+    monkeypatch.setattr(office_runtime, "find_soffice", lambda *a, **k: None)
+    res = dcf_md.grade(str(full_model))
+    st = _status(res)
+    if any(i["key"] == "errors" and i["status"] == "pass" for i in res["items"]):
+        pytest.skip("recalculated anyway")
+    for k in ("shares_sourced", "terminal_reconcile", "rf_consistent"):
+        assert st.get(k) in ("review", "pass", "n/a"), (k, dcf_md.report(res))
