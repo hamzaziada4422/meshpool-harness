@@ -265,7 +265,13 @@ def recompute_dcf(wb, vals: _Values, names: dict, cmp: _Cmp):
         ke = need["rf"] + beta_l * need["erp"] + (sp or 0.0)
         wacc = (1 - dw) * ke + dw * need["kd"] * (1 - tax)
         g = need["g"]
-        spv = sum(f / (1 + wacc) ** d for f, d in zip(fcf, dp))
+        dfs = [1 / (1 + wacc) ** d for d in dp]
+        dfr = _find_row(ws, r"^discount factor")
+        if dfr is not None:                                # each year at its own rate on a path to the terminal WACC
+            got = [vals.get(sh, f"{get_column_letter(c)}{dfr}") for c in cols]   # (a risk-free step-down): one flat
+            if all(_num(x) and 0 < x <= 1 for x in got):  # WACC missed an EGP model's EV by 12%
+                dfs = got
+        spv = sum(f * d for f, d in zip(fcf, dfs))
         label = f"the {sh} tab"
         cmp.add(f"{names[n][0]}!{names[n][1]}", "WACC", label, vals.get(*names[n]), wacc, "pct")
         if wacc <= g:
@@ -275,9 +281,11 @@ def recompute_dcf(wb, vals: _Values, names: dict, cmp: _Cmp):
         rs_v = vals.get(*rs_n) if rs_n else None
         wt_v = vals.get(*wt_n) if wt_n else None
         nop_v = vals.get(sh, f"B{nop_r}") if nop_r else None
-        if _num(rs_v) and abs(rs_v) > 0 and _num(wt_v) and _num(nop_v) and wt_v > g and wt_v + rs_v > 0:
+        # a spread of 0 (RONIC = terminal WACC, the default when the capital base is unread) is still the value
+        # driver: the Gordon recompute on the FCF row missed the workbook by 0.14% and the agent rebuilt it 11 times
+        if _num(rs_v) and _num(wt_v) and _num(nop_v) and wt_v > g and wt_v + rs_v > 0:
             tv = nop_v * (1 + g) * (1 - g / (wt_v + rs_v)) / (wt_v - g)      # value driver: NOPAT x (1 - g / RONIC)
-        ev = spv + tv / (1 + wacc) ** dp[-1]
+        ev = spv + tv * dfs[-1]
         # the bridge's other claims, then (as the scanned-report DCF does) a roll-forward of the equity value to the
         # valuation date and what was paid out since: claims after the first "Equity value" row apply after the roll
         extras, after, roll, seen_eq = 0.0, 0.0, 1.0, False
@@ -291,8 +299,8 @@ def recompute_dcf(wb, vals: _Values, names: dict, cmp: _Cmp):
                     after += x if _num(x) else 0.0
                 else:
                     extras += x if _num(x) else 0.0
-            elif lab.startswith("equity value") and r > fr:
-                seen_eq = True
+            elif lab.startswith("equity value") and not lab.startswith("equity value before") and r > fr:
+                seen_eq = True                             # "before minorities" is a subtotal: minorities still apply
         eq = ev - need["debt"] + need["cash"] + extras
         eq_at_date = eq * roll + after
         cmp.add("%s!%s" % names[f"{p}ev"], "enterprise value", label, vals.get(*names[f"{p}ev"]), ev, "$")

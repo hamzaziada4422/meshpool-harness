@@ -1831,3 +1831,21 @@ def test_answers_for_several_missing_lines_do_not_stack(tmp_path):
         fin.cells.pop(k)
     r = _synth_run(tmp_path, fin=fin, price=14.0, nwc_long_run=0.0, debt_m=0.0)
     assert r["gate"]["status"] != "ready"
+
+
+def test_a_zero_ronic_spread_recomputes_with_the_value_driver(tmp_path):
+    """Live run 10 Dec 2026 (Apple): with the spread at 0 the recompute fell back to Gordon on the FCF row, missed the
+    workbook's value-driver terminal value by 0.14%, and X7 told the agent to rebuild the EV, equity and per-share
+    cells; it rebuilt the model eleven times. A spread of 0 is the value driver with RONIC = terminal WACC. This EGP
+    model also has a risk-free step-down (each year discounted at its own rate: a flat WACC missed the EV by 12%) and
+    minorities after an "Equity value before minorities" subtotal (read as the equity row, the minorities were
+    applied after the roll-forward)."""
+    from openpyxl import load_workbook
+    from engines.sheets import truth as T
+    res, wv = _build(tmp_path, fin=_orwe_full(), market=MKT, assumptions={"ronic_spread": 0.0})
+    wf = load_workbook(res["path"])
+    sh, ce = next(iter(wf.defined_names["ronic_spread"].destinations))
+    assert wv[sh][ce.replace("$", "")].value == 0
+    r = T.findings(wf, wv, path=res["path"], hardcodes=False)
+    assert r.get("compared", 0) >= 3
+    assert not [f for f in r.get("findings") or [] if f.get("rule") == "X7"], r.get("findings")
