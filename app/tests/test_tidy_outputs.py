@@ -168,3 +168,15 @@ def test_a_backup_copy_the_agent_kept_is_put_away_even_when_no_kind_was_named(tm
     sorted_ = _touch(tmp_path, "scores_sorted.xlsx")
     got = TD.strays(tmp_path, before, ["Sort scores.xlsx by Score from highest to lowest."])
     assert backup in got and sorted_ not in got
+
+
+def test_preview_renders_of_a_workbook_chart_are_put_away(tmp_path):
+    """Stress run, Dec 2026: "Make an Excel workbook from sales.csv with a chart" left preview-1.png and preview-2.png."""
+    _touch(tmp_path, "sales.csv")
+    before = TD.snapshot(tmp_path)
+    book = _touch(tmp_path, "sales.xlsx")
+    pngs = [_touch(tmp_path, "preview-1.png"), _touch(tmp_path, "revenue_chart.png")]
+    got = TD.strays(tmp_path, before, ["Make an Excel workbook from sales.csv with a chart of monthly revenue."])
+    assert book not in got and all(p in got for p in pngs)
+    png_ask = TD.strays(tmp_path, before, ["Make a PNG chart of revenue from sales.csv"])
+    assert pngs[1] not in png_ask and book in png_ask             # asked as a picture: the picture stays

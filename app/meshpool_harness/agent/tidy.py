@@ -105,15 +105,25 @@ def asked(texts, existing=()) -> tuple[set[str], set[str]]:
                 names.add(nm)
                 exts.add("." + nm.rsplit(".", 1)[-1])
         bare = _FILE_WORD.sub(" ", t)
+        found: set[str] = set()
         for kind, rx in _KINDS:
             if re.search(rx, bare, re.I):
-                exts.update(kind)
+                found.update(kind)
+        # "a workbook with a chart", "a deck with charts": the chart is inside the office file, not a picture beside it
+        # (stress run: a chart request left preview-1.png and preview-2.png). A picture counts only when it is named
+        # as one ("a PNG of the chart", "an image") or no office file is asked for.
+        if found & {".xlsx", ".pptx", ".docx"} and not re.search(_PICTURE, bare, re.I):
+            found -= {".png", ".jpg", ".jpeg", ".svg"}
+        exts.update(found)
     return exts, names
+
+
+_PICTURE = r"\b(?:images?|pictures?|png|jpe?g|svg|photos?|logos?|icons?|illustrations?)\b"
 
 
 # A copy the agent kept for itself, whatever was asked: the stress run's "Sort scores.xlsx" left scores_backup.xlsx
 # (unreadable, at that) beside the sorted file.
-_WORKING_COPY = re.compile(r"(?:^|[\W_])(?:backups?|bak|copy|orig(?:inal)?|old|tmp|temp|before|scratch|working)(?:$|[\W_\d])",
+_WORKING_COPY = re.compile(r"(?:^|[\W_])(?:backups?|bak|copy|orig(?:inal)?|old|tmp|temp|before|scratch|working|preview|render|snapshot)(?:$|[\W_\d])",
                            re.I)
 
 
