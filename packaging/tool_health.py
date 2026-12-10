@@ -574,6 +574,8 @@ def office_kits(h: Health):
     kit("excel_build", {"kind": "dcf", "inputs": "dcf_inputs.json", "output": "kit_dcf.xlsx"})
     kit("research_pack", {"company": "Health Test Co", "ticker": "HTC"})
     kit("excel_verify", {"kind": "dcf", "inputs": "dcf_inputs.json", "path": "Example_DCF.xlsx"})
+    # offline the site cannot be reached: the tool must say so (no logo found), never crash
+    kit("company_logo", {"company": "Health Test Co", "website": f"{h.web}/page2.html"})
 
 
 def expect_no_crash(out: str) -> str:
