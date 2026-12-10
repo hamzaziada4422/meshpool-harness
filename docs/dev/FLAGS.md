@@ -135,7 +135,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_CHATGPT_BASE_URL` |  | `core/chatgpt.py` | Backend URL used with a ChatGPT sign-in, in place of the built-in one. |
 | `MH_CHATGPT_MODEL` |  | `core/chatgpt.py` | Model used with a ChatGPT sign-in when MH_MODEL does not name a chatgpt: model. |
 | `MH_CHATGPT_TOKEN_URL` |  | `core/chatgpt.py` | OAuth token URL used for a ChatGPT sign-in, in place of the built-in one. |
-| `MH_CHAT_ID` | empty | `agent/assistant_mcp_server.py`, `agent/browser_mcp_server.py`, `agent/mcp.py` and 3 more | one process; it starts on the first tool call (the tool list comes from a cache on disk), a chat that closes lets go of it, and one nobody has used for... |
+| `MH_CHAT_ID` | empty | `agent/assistant_mcp_server.py`, `agent/browser_mcp_server.py`, `agent/mcp.py` and 4 more | one process; it starts on the first tool call (the tool list comes from a cache on disk), a chat that closes lets go of it, and one nobody has used for... |
 | `MH_CHAT_KIND` |  | `agent/assistant_mcp_server.py`, `harnesses/pi_rpc.py` | Pi is a Code agent: what it schedules runs in Code mode |
 | `MH_CHECKPOINT_ROOT` |  | `agent/office_jobs.py` | the chat's folder, which its Undo checkpoints cover: add_slides changes a |
 | `MH_CHECK_RUN` | empty | `agent/mcp.py`, `checks.py` | PA-toplevel-23: a server outlives the turn it was started in; with the turn's MH_CHECK_RUN it would record every later turn's checks into that first one.... |
