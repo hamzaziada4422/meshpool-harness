@@ -195,6 +195,15 @@ def keep_bytecode_out_of_the_app() -> None:
         sys.dont_write_bytecode = True
 
 
+def keep_libreoffice_off_screen() -> None:
+    """Every program the packaged app starts (agents' shells, skills, kits) inherits SAL_USE_VCLPLUGIN=svp: a
+    LibreOffice one of them starts without --headless, or by its full path past meshpool's launcher, still draws
+    without the Mac's window system. 17 of the crashes in a 0.0.30 user's crash reports were such runs, on
+    LibreOffice's macOS GUI plugin, with a LibreOffice icon in the Dock. Only LibreOffice reads the variable."""
+    if packaged():
+        os.environ.setdefault("SAL_USE_VCLPLUGIN", "svp")
+
+
 _LO_GATE_STARTED = False
 
 

@@ -12,7 +12,7 @@ when many runs start at once; lo_run.run_soffice adds both (a crash run again in
 the same for every command an agent types:
   - its own fresh profile (-env:UserInstallation) unless the command or the sandbox gives one, removed afterwards
   - the clean environment (lo_run.soffice_env: no PYTHONHOME, PYTHONPATH, DYLD_* or LD_PRELOAD from meshpool's Python)
-  - --norestore, and --headless whenever the command converts or prints, so no window or recovery dialog waits
+  - --norestore, and --headless on every command, so no window or recovery dialog waits
   - on a Mac, the download mark cleared and a slow first start given one more try (lo_run.run_soffice)
   - meshpool's bundled fonts in that profile, so the result matches what meshpool's own tools draw
 LibreOffice's program folder stays off PATH: it holds LibreOffice's own python (python.exe on Windows), which a
@@ -37,7 +37,6 @@ def swallowed(exc, where):                 # one debug-log line for an error car
 
 
 APP = Path(__file__).resolve().parents[1]                 # the folder that holds meshpool_harness
-HEADLESS_WHEN = ("--convert-to", "--cat", "--print-to-file", "-convert-to", "-cat", "-print-to-file")
 TIMEOUT_S = 900.0
 # lines LibreOffice prints on every run that mean nothing for a conversion: a model reading them reported "LibreOffice's
 # Java is failing" (meshpool's LibreOffice ships without Java on purpose)
@@ -50,14 +49,15 @@ def quiet(text: str) -> str:
 
 
 def build(exe: str, args: list[str], profile: str | None) -> list[str]:
-    """The command line that runs: exe, a profile of its own when none is given, --norestore, --headless when the
-    command converts or prints, then the agent's own arguments unchanged."""
+    """The command line that runs: exe, a profile of its own when none is given, --norestore, --headless (always: a
+    macro or --accept run without it opened LibreOffice on screen, and crashed there), then the agent's own arguments
+    unchanged."""
     out = [exe]
     if profile and not any(a.startswith(("-env:UserInstallation=", "--env:UserInstallation=")) for a in args):
         out.append(f"-env:UserInstallation={Path(profile).as_uri()}")
     if "--norestore" not in args and "-norestore" not in args:
         out.append("--norestore")
-    if any(a.split("=", 1)[0] in HEADLESS_WHEN for a in args) and "--headless" not in args and "-headless" not in args:
+    if "--headless" not in args and "-headless" not in args:   # every command: meshpool never needs a window
         out.append("--headless")
     return out + list(args)
 

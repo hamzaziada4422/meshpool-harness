@@ -55,6 +55,7 @@ def soffice_env(base: dict | None = None) -> dict:
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["PYTHONNOUSERSITE"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
+    env["SAL_USE_VCLPLUGIN"] = "svp"              # LibreOffice's window-less drawing, even for a run without --headless
     if sys.platform == "darwin" and not any(env.get(k) for k in ("LC_ALL", "LC_CTYPE", "LANG")):
         env["LC_CTYPE"] = "UTF-8"
     return env
@@ -244,8 +245,10 @@ def run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
 # A run without these can stop to show a window: the recovery dialog after an earlier crash (--norestore), the
 # start centre (--nodefault), the splash (--nologo), or a wait on another LibreOffice's lock (--nolockcheck).
 SAFE_FLAGS = ("--norestore", "--nolockcheck", "--nologo", "--nodefault")
-HEADLESS_WHEN = ("--convert-to", "--cat", "--print-to-file", "--print-to", "--pt", "-convert-to", "-cat",
-                 "-print-to-file")
+# --headless used to be added only to conversions and prints; every other run (a macro, a UNO listener started with --accept and
+# --invisible, a file opened to recalculate) ran with the Mac's window system. The 0.0.30 crash reports showed 17
+# meshpool LibreOffice crashes, all on that GUI plugin (Calc input timers, NSApplication events), and a LibreOffice
+# icon in the Dock. meshpool never needs a LibreOffice window, so every run gets --headless now.
 
 
 def _has(args: list, flag: str) -> bool:
@@ -254,7 +257,7 @@ def _has(args: list, flag: str) -> bool:
 
 
 def harden(cmd: list) -> tuple[list, str | None]:
-    """(cmd as it runs, a profile made for it or None). Adds SAFE_FLAGS and --headless (when it converts or prints)
+    """(cmd as it runs, a profile made for it or None). Adds SAFE_FLAGS and --headless
     where the caller left them out, and a new profile of its own when it names none: a run in LibreOffice's default
     profile shares it with the user's own LibreOffice and with any other run at the same time, which is how one run
     hands its work to another, waits on its lock, or crashes on a profile the other left half written."""
@@ -263,7 +266,7 @@ def harden(cmd: list) -> tuple[list, str | None]:
         return out, None
     exe, args = out[0], out[1:]
     add = [f for f in SAFE_FLAGS if not _has(args, f)]
-    if any(str(a).split("=", 1)[0] in HEADLESS_WHEN for a in args) and not _has(args, "--headless"):
+    if not _has(args, "--headless"):              # every run, not only conversions (see above)
         add.append("--headless")
     own = None
     if not any(a.startswith(("-env:UserInstallation=", "--env:UserInstallation=")) for a in args) \
