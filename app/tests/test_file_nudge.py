@@ -109,3 +109,14 @@ def test_a_lean_work_chat_is_sent_to_office_task(monkeypatch):
     assert a._office_makers() == ["office_task"]
     schema.append({"type": "function", "function": {"name": "mcp__meshpool-office__make_deck"}})
     assert a._office_makers() == ["make_deck"]
+
+
+def test_a_named_deliverable_never_goes_to_the_quick_chat_lane():
+    """The chat lane has no office engines: the Ferrari board paper (pace "quick", three research words) went there
+    and came back as a chat reply with no file, run after run."""
+    import importlib
+    R = importlib.import_module("meshpool_harness.hrouter.route")
+    r = R._decide(FERRARI, [], None, "cowork")
+    assert r.lane == "task" and r.spec != "chat", r
+    q = R._decide("What is the capital of Australia?", [], None, "cowork")
+    assert q.lane == "chat"
