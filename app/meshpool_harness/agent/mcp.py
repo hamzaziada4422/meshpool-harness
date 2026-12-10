@@ -1140,10 +1140,23 @@ def _reap_loop():
         for e in entries:
             with e.lock:
                 if limit > 0 and e.t is not None and not e.inflight and not e.keep and time.time() - e.last > limit:
+                    if _still_working(e.t):
+                        continue                      # a job it started still runs after its call returned (busy.py)
                     e.stop()                          # idle: no process, no CPU; the next call starts it again
 
 
 _REAPER_STOP = threading.Event()
+
+
+def _still_working(t) -> bool:
+    """The server process behind t said it still works on something (agent/busy.py): an office build runs on in the
+    server after its call answered, and stopping the server lost the build."""
+    try:
+        from meshpool_harness.agent import busy
+        p = getattr(t, "p", None)
+        return p is not None and p.poll() is None and busy.held(p.pid)
+    except Exception:  # noqa: BLE001 - when in doubt the reaper does what it did before
+        return False
 
 
 def start_reaper() -> None:

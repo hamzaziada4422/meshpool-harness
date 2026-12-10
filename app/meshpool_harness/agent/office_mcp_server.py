@@ -118,7 +118,12 @@ def _readable(p: Path) -> bool:
 
 
 def _run_job(jid: str, should_stop=None):
-    OJ.run(jid, should_stop=should_stop)
+    from meshpool_harness.agent import busy
+    busy.enter()                                 # the call returns in ~30 s; the idle reaper must not stop this server
+    try:                                         # while the job still builds (agent/busy.py)
+        OJ.run(jid, should_stop=should_stop)
+    finally:
+        busy.leave()
 
 
 SAVE_AS: dict[str, str] = {}   # job id -> the file name the user asked for (save_as)

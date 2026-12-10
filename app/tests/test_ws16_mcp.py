@@ -336,6 +336,40 @@ def test_idle_helper_is_reaped(home, monkeypatch):
     s.close()
 
 
+def test_a_helper_still_building_is_not_reaped(home, monkeypatch):
+    """An office build runs on in its server after the call answered (~30 s). The reaper stopped that server after
+    60 s idle and the build was lost, then started again, four times in an hour (owner's Mac, Dec 2026)."""
+    from meshpool_harness.agent import busy
+    monkeypatch.setenv("MH_MCP_IDLE_S", "1")
+    M._REAPER_STOP.set()
+    time.sleep(0.7)
+    M._REAPER.clear()
+    M._REAPER_THREAD.clear()
+    M.start_reaper()
+    s = _server(home)
+    pid = int(s.call("pid", {})[0])
+    mark = busy._path(pid)
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.touch()                                    # what busy.enter() writes in the server while a job runs
+    assert busy.held(pid)
+    assert not _wait(lambda: not _alive(pid), 4)    # several idle limits: still running
+    mark.unlink()                                   # the job is done (busy.leave)
+    assert _wait(lambda: not _alive(pid), 10)
+    s.close()
+
+
+def test_busy_marker_follows_running_jobs(home):
+    from meshpool_harness.agent import busy
+    busy.enter()
+    busy.enter()
+    assert busy.held(os.getpid())
+    busy.leave()
+    assert busy.held(os.getpid())                   # one job still runs
+    busy.leave()
+    assert not busy.held(os.getpid())
+    assert not busy.held(0) and not busy.held(None)
+
+
 # ---------- S-13 / B11 / P-08 / H-20: many chats, bounded helpers, higher fd limit ----------
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows has no open-file limit to raise")

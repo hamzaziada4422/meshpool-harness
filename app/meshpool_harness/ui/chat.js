@@ -545,19 +545,48 @@ function deckEv010(ev) {
     if (st.n && !card._edit && /writing/i.test(ev.text)) card._n = st.n;
     deckDraw010(card); return;
   }
+  if (ev.type === "interrupted") { cur.deckStopped = true; return; }   // Stop ends a background build too
   if (ev.type === "turn_end") {                       // the turn ended with the card still running (a Stop): it says so
     for (const card of Object.values(cur.deckCards || {})) {
       if (card.dataset.end) continue;
+      if (card.dataset.bg && !cur.deckStopped) {         // the turn ended while the build runs on in the background
+        clearInterval(card._tick); card.dataset.end = "bg"; $(".dk-title", card).textContent = "Still building your deck";
+        setTxt($(".dk-time", card), ""); setTxt($(".dk-note", card), "It keeps going in the background and lands in your folder when it is done. Ask meshpool for its status any time.");
+        continue;
+      }
       clearInterval(card._tick); card.dataset.end = "stopped"; card.classList.add("bad");
       $(".dk-title", card).textContent = "The deck was not finished"; setTxt($(".dk-time", card), ""); setTxt($(".dk-note", card), "The work was stopped. Ask again whenever you like.");
       $$("li", card).forEach(li => { if (li.className === "now") li.className = "todo"; });
     }
-    cur.deckBuilding = 0; return;
+    cur.deckBuilding = 0; cur.deckStopped = false; return;
   }
   if (ev.type === "tool_end") {
     const card = cur.deckCards?.[ev.id]; if (!card) return;
     clearInterval(card._tick); cur.deckBuilding = Math.max(0, (cur.deckBuilding || 1) - 1);
     const secs = Math.round((Date.now() - card._t0) / 1000);
+    // a call that worked is not a deck: the build may still run in the background ("Still working", or the same
+    // request already being built) or wait for an answer. Those said "Deck built" in under a second with no file.
+    const out = String(ev.output || "");
+    if (ev.ok && /\bStill working:|already being built|^Nothing was built yet/m.test(out)) {
+      const ask = /^Nothing was built yet/m.test(out);
+      const other = Object.values(cur.deckCards).some(c => c !== card && !c.dataset.end && c.isConnected);
+      if (!ask && other) {                             // one card per build: the card already running speaks for it
+        (card._hid || []).forEach(x => x.classList.remove("deckhid")); card.remove(); delete cur.deckCards[ev.id]; return;
+      }
+      if (ask) {
+        card.dataset.end = "ask"; $(".dk-title", card).textContent = "No deck yet"; setTxt($(".dk-time", card), "");
+        setTxt($(".dk-note", card), "meshpool needs an answer from you before it can build the deck.");
+        $$("li", card).forEach(li => { if (li.className === "now") li.className = "todo"; }); return;
+      }
+      card.dataset.bg = "1"; cur.deckBuilding = (cur.deckBuilding || 0) + 1;   // still building: the card keeps going
+      card._tick = setInterval(() => { if (!card.isConnected) { clearInterval(card._tick); return; } deckDraw010(card); }, 1000);
+      deckDraw010(card); return;
+    }
+    if (ev.ok && /^Already built, not built again/m.test(out)) {
+      card.dataset.end = "ok"; card.classList.add("done"); deckDraw010(card);
+      $(".dk-title", card).textContent = "Deck already made"; setTxt($(".dk-time", card), "");
+      setTxt($(".dk-note", card), "This request was built earlier; it was not built again."); return;
+    }
     card.dataset.end = ev.ok ? "ok" : "bad";
     if (ev.ok) {
       card.classList.add("done"); deckDraw010(card);
@@ -605,7 +634,7 @@ function deckResult010(ev) {
   const nm = esc(ev.deck);
   const act = can ? `<div class="dr-act"><button class="btn primary" type="button" data-dr="open">Open</button><button class="iconbtn" type="button" data-dr="dl" aria-label="Download ${nm}" data-tip="${T('file.download')}" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn" type="button" data-dr="show" aria-label="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip-pos="above">${ICON.ext}</button></div>` : "";
   // the build's own steps and permission lines (hidden under the progress card) are folded here, under T('file.details')
-  const cards = Object.entries(cur.deckCards || {}).filter(([, c]) => c.dataset.end === "ok" && c.isConnected);
+  const cards = Object.entries(cur.deckCards || {}).filter(([, c]) => (c.dataset.end === "ok" || c.dataset.bg) && c.isConnected);
   const hid = cards.flatMap(([, c]) => (c._hid || []).filter(x => x.isConnected));
   const has = hid.length || (ev.checks && ev.checks !== ck.text) || (ev.details || []).length;
   const more = has ? `<details class="dr-det"><summary>${T('file.details')}</summary>${ev.checks && ev.checks !== ck.text ? `<p>${esc(ev.checks)}</p>` : ""}${(ev.details || []).length ? `<ul>${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}${hid.length ? `<p class="dr-steps"><button class="linkbtn" type="button" data-dr="steps" aria-expanded="false">${T('file.show_the_steps_meshpool_took')}</button></p>` : ""}</details>` : "";
