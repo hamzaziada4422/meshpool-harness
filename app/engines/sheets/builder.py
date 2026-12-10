@@ -367,7 +367,8 @@ def add_check(wb, label: str, diff_formula: str, tol: float = 0.01, sheet: str |
     # ISERROR too: COUNTIF does not count error values, so a #DIV/0! check read "All checks OK"
     formula(ch, "F3", f'=IF(SUMPRODUCT(--ISERROR(C4:C{r}))+COUNTIF(C4:C{r},"ERROR")=0,"OK","ERROR")')
     # judgement checks (REVIEW) are not arithmetic errors, but an "OK" beside them read as a contradiction: count them here
-    formula(ch, "G3", f'=IF(COUNTIF(C4:C{r},"REVIEW")>0,COUNTIF(C4:C{r},"REVIEW")&" to review (judgement, not arithmetic)","")')
+    # (never "": an empty result reads back as an uncalculated formula, and the app then says LibreOffice failed)
+    formula(ch, "G3", f'=IF(COUNTIF(C4:C{r},"REVIEW")>0,COUNTIF(C4:C{r},"REVIEW")&" to review (judgement, not arithmetic)","none to review")')
     if "MasterCheck" not in wb.defined_names:
         define_name(wb, "MasterCheck", "'Checks'!$F$3")
     return f"Checks!C{r}"

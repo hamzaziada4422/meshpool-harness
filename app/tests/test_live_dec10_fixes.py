@@ -92,3 +92,17 @@ def test_a_spilled_output_is_found_by_name_or_mistyped_path(tmp_path):
     assert "read_file path=out_001_mcp.txt" in note
     assert "lines 1-1 of 1" in w.read_file("out_001_mcp.txt")
     assert "lines 1-1 of 1" in w.read_file("/tmp/not/the/real/folder/out_001_mcp.txt")
+
+
+def test_a_built_dcf_has_no_formula_left_blank_after_fill(tmp_path, monkeypatch):
+    """Checks!G3 returned "" with nothing to review; "" reads back as an uncalculated formula and the app told the
+    user LibreOffice could not calculate the workbook (live run, 10 Dec)."""
+    import pytest
+    from meshpool_harness import office_runtime, xl_values
+    if not office_runtime.find_soffice():
+        pytest.skip("LibreOffice is not installed")
+    import test_market_check as TM
+    from engines.sheets import scanned as SN
+    res = SN.build_dcf(TM._orwe_full(), tmp_path / "dcf.xlsx", market=dict(TM.MKT))
+    xl_values.fill(res["path"])
+    assert not xl_values.missing_after_fill(res["path"]), xl_values._uncached(res["path"])
