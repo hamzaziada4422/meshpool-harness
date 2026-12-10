@@ -160,6 +160,15 @@ def atomic_write_bytes(path, data: bytes, *, fsync: bool = True, mode: int | Non
         raise
 
 
+def save_office(doc, path) -> None:
+    """Save a python-docx Document, openpyxl Workbook or python-pptx Presentation so the user's file is the old one or
+    the whole new one, never half of one (a crash, a full disk or a laptop that sleeps mid-save left a corrupt file)."""
+    import io
+    buf = io.BytesIO()
+    doc.save(buf)
+    atomic_write_bytes(path, buf.getvalue(), fsync=False)
+
+
 def atomic_write_text(path, text: str, *, encoding: str = "utf-8", fsync: bool = True, mode: int | None = None,
                       private: bool = False) -> None:
     atomic_write_bytes(path, text.encode(encoding, "surrogatepass" if encoding.startswith("utf") else "strict"),

@@ -810,7 +810,8 @@ def build_spread(fin: Financials, out_path: str | Path, company: str = "") -> di
     hist = write_historicals(wb["Historicals"], fin, 3, spread)
     _balance_checks(wb, fin, hist)
     how_to_read(wb, fin)
-    wb.save(str(out_path))
+    from meshpool_harness import fsio as _FS
+    _FS.save_office(wb, out_path)                     # never a half-written file under the user's name
     return {"path": str(out_path), "unsure": [c.__dict__ for c in fin.unsure_cells()], "note": fin.reply_note(),
             "historicals": hist, "spread": spread}
 
@@ -1700,7 +1701,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         from meshpool_harness.core.swallowed import swallowed
         swallowed(_e, "engines.sheets.scanned.summary")
     how_to_read(wb, fin)
-    wb.save(str(out_path))
+    from meshpool_harness import fsio as _FS
+    _FS.save_office(wb, out_path)                     # never a half-written file under the user's name
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress,
             "broker_targets": targets, "gate": gate, "questions": questions,

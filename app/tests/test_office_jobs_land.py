@@ -396,3 +396,19 @@ def test_the_office_server_hears_the_stop_notice(monkeypatch):
     monkeypatch.setattr(MS, "_protocol_streams", lambda: (iter(lines), io.StringIO()))
     MS.serve("t", {})
     assert got == [{"chat": "chat-a"}]
+
+
+def test_a_file_that_cannot_be_saved_is_said_and_leaves_no_part_file(project, fake_engine, monkeypatch):
+    import errno
+    import shutil
+
+    def full(src, dst, *a, **k):
+        Path(dst).write_bytes(b"half")
+        raise OSError(errno.ENOSPC, "No space left on device")
+    jid, _ = OJ.start("sheets", "region summary workbook from sales_2025.csv", [str(project / "sales_2025.csv")],
+                      project, scope="chat-full")
+    monkeypatch.setattr(shutil, "copy2", full)
+    OJ.run(jid, timeout=60)
+    text, failed = OJ.report(jid, rel_to=project)
+    assert failed and "NOT SAVED" in text and "the disk is full" in text
+    assert not list(project.glob(".*.part")) and not (project / "region_summary.xlsx").exists()

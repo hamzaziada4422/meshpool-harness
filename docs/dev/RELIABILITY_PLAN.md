@@ -187,3 +187,75 @@ Phase 6, prove it (the acceptance bar)
    Each run checks the delivered-file invariants: checks honest, no unread zero, currency consistent, gate status
    matches the file name and the reply.
 3. Run the soak in CI on every release candidate; a release that fails it does not ship.
+
+## Status after the second audit (10 December 2026, later the same day)
+
+Further evidence: the Ferrari / Pirelli deck log (2 h 5 min, $21.82, 17 deck builds and 15 lost jobs, no deck,
+about 70 working files left in the user's folder) and six code audits (Home box, research pack, delivery honesty,
+Mac lifecycle, provider failures, the user's environment). Every item below has a test that fails on the old code.
+
+### Fixed on this branch
+
+Builds that die, loop or never land
+- A1/A3: a build outlives its office server. The engine writes its output to files in its job folder, its job.json
+  records the engine's pid, and a new server adopts a running or finished orphan and delivers its file. The engine's
+  own guard now watches the app, not the server. A server whose last chat closes while a build runs is kept until
+  the build ends.
+- A4: lost builds are rebuilt at most once (OFFICE_LOST_REBUILDS) per chat and request, counted from disk, including a
+  reworded request. After that the tool says plainly that it is not rebuilding.
+- A5: office_job_status waits up to 100 s a call (280 s in the app). A shell sleep of 5 s or more while a build runs is
+  refused with the job id to wait on. Waiting on a build no longer trips the stuck or no-progress guards.
+- A6: build deadlines count awake time. A laptop that sleeps mid-build no longer comes back to a killed build.
+- E1: every server exit is recorded once with its cause (signal name, stdin closed, crash with the exception) and the
+  jobs it was running.
+- office_task failed on the Mac app with "No such file or directory: 'run'" (the engine command was cut from the
+  launcher's relaunch command). Engines now start the same Python with -m meshpool_harness on Mac and Windows.
+- Engine model calls inside a build wait out a 429, a 5xx or a dropped connection for up to MH_ENGINE_CALL_WAIT_S
+  (300 s) instead of giving up after 15 s. Forge deck calls were side calls and failed first.
+
+Small laptops (8 GB and 4 GB)
+- At most 3 builds run at once, 2 on 8 GB, 1 on 4 GB (OFFICE_MAX_JOBS). A build waits for 600 MB of free memory while
+  another runs (OFFICE_JOB_MIN_FREE_MB), then starts anyway after 15 min. office_job_status says it is waiting.
+- The computer stays awake while a build runs (caffeinate on Mac, SetThreadExecutionState on Windows), not only during
+  the turn.
+
+The user gets one file when they ask for one (Ferrari / Pirelli)
+- In work chats, a script, JSON batch or CSV dump that a file tool writes into the user's folder is refused, with the
+  task's private $TMPDIR to use instead.
+- At the end of every turn, files the turn created that the user did not ask for are moved to .meshpool/work/<stamp>/
+  in the folder. Nothing is deleted, and inputs and files that were there before the turn are never touched. The chat
+  says what was moved. A kind counts as asked when it is named in words in English or Arabic ("a deck", "an Excel
+  model", "عرض تقديمي") or by a new file name. MH_TIDY_OUTPUTS=0 turns this off.
+- edit_office_file on the attached workbook is refused when the user asked for a deck, until they ask for the workbook
+  to be fixed. The refusal tells the agent to build from what is sound and name the bad figures in its reply. The
+  Ferrari chat spent two hours repairing the workbook instead of making the deck.
+- A deal deck no longer attaches the Excel model it builds for its figures unless the request asks for a workbook.
+
+Honest delivery (D)
+- A build that runs out of time delivers the deck or workbook it already saved, if the file opens, as a draft the agent
+  must call a draft. Before, it was dropped.
+- A file that cannot be copied into the user's folder (full disk, read-only folder, a file locked on Windows) is said
+  plainly in the report with the reason, and no .part file is left behind. Before, it was skipped silently.
+- Word documents from make_document, and the statement spreads and DCFs from scanned reports, are saved atomically. A
+  crash or a full disk mid-save no longer leaves a corrupt file under the user's name.
+
+Control
+- Stop ends the chat's builds that are still running after their call returned. Before, Stop reached only a call still
+  in flight. The stdio pipe to a server is now written one message at a time.
+- Engine requests written in Arabic are no longer refused as "does not describe a deliverable".
+
+### Still open, in order
+
+1. Release: none of this reaches users until a release containing PR 98 ships (0.0.30 has none of it).
+2. Mac LibreOffice: the uncaught com::sun::star exception in the Ferrari log and the shared profile that is never
+   repaired after a failed start. Plan: a per-start profile copy repaired from a clean template after a crash, and
+   collecting the crash reports (F1, F2).
+3. On reopen, say which builds were cut by a quit or an update (mcp/stopped_busy is recorded but never read). Ask
+   before quitting while a build runs.
+4. Phase 2 (Home box for any request, SEC route from the name, input validation, content sniffing), Phase 3 (research
+   pack readers), Phase 4 remainder (one draft rule for every engine, in-sheet checks in QA, unread inputs).
+5. Provider and network: macOS PAC proxies, engine broad excepts that swallow quota errors, retry notices sent to
+   stderr only.
+6. Text: cp1256 CSVs read as mojibake, Arabic PDFs not shaped, Arabic docx not right-to-left, .key/.numbers read as
+   binary.
+7. Phase 6 soak and golden runs, on Mac and Windows runners, as the release gate.

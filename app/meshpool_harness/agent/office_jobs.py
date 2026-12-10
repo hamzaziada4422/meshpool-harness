@@ -633,9 +633,9 @@ def deliver(jid: str) -> list[Path]:
                 dest = _described(j, f, dest.parent)
             if dest.exists() and not _own_earlier(dest, j.get("scope", "")):
                 dest = _free(dest)
+            tmp = dest.with_name(f".{dest.name}.{jid}.part")
             try:
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                tmp = dest.with_name(f".{dest.name}.{jid}.part")
                 shutil.copy2(f, tmp)
                 try:
                     os.replace(tmp, dest)               # never a half-written file under the user's name
@@ -646,13 +646,29 @@ def deliver(jid: str) -> list[Path]:
                     dest = _free(dest)
                     os.replace(tmp, dest)
                     j.setdefault("copies", []).append((keep.name, dest.name))
-            except OSError:
+            except OSError as e:                        # a full disk, a folder that went read-only, a synced folder
+                try:                                    # that refused the file: said in the report, never silent,
+                    tmp.unlink()                        # and no .part file left in the user's folder
+                except OSError:
+                    pass
+                j.setdefault("not_delivered", []).append((f.name, _why_not_saved(e)))
                 continue
             got.append(dest)
             shas[str(dest.resolve())] = _sha_of(dest)
         j["delivered"], j["delivered_sha"] = [str(p) for p in got], shas
         note_delivered(jid)
         return _made(j)
+
+
+def _why_not_saved(e: OSError) -> str:
+    import errno
+    if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", -1)):
+        return "the disk is full"
+    if e.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+        return "the folder does not allow saving there"
+    if getattr(e, "winerror", 0) in (32, 33):
+        return "another program is using the file"
+    return "the copy into the folder failed"
 
 
 def note_delivered(jid: str) -> None:
@@ -1251,6 +1267,10 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
         except ValueError:
             return str(p)
     lines = [f"The {j['engine']} engine finished; its quality checks {checks}.", "Files:"] + [f"- {show(m)}" for m in made]
+    for name, why in j.get("not_delivered") or []:
+        lines.append(f"NOT SAVED to the user's folder: {name}, because {why}. Tell the user this plainly and what to "
+                     "do (free some space, or pick another folder), then call the same tool once more; do not say the "
+                     "file is ready.")
     if reused == "done":
         lines.insert(0, "This request was already built in this chat; here is that build again (nothing was rebuilt). "
                         "To build again, ask with the changes you want in the request.")

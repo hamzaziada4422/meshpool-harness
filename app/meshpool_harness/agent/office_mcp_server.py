@@ -1171,7 +1171,8 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     if DS:
         DS.finish(doc, title=title or DS.first_heading(markdown), footer=footer)
     path = _dest(filename, "document.docx", ".docx", _named, subject=title or (DS.first_heading(markdown) if DS else "") or markdown[:160])
-    doc.save(path)
+    from meshpool_harness import fsio as _FS
+    _FS.save_office(doc, path)                  # never a half-written file under the user's name
     return f"Saved the Word document: {path}.{clarity_note}{_md_note(path, markdown)}", False
 
 
