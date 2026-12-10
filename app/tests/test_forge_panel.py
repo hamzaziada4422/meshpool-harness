@@ -104,6 +104,7 @@ def live(monkeypatch, tmp_path):
             out.append((i, p))
         return out
     monkeypatch.setattr(C, "deck_pngs", pngs)
+    monkeypatch.setenv("MH_DECK_PROFILE", "full")        # these tests drive the multi-round loop; the fast one has its own
     rules = load_rules()
     rules["repair"]["max_rounds"] = 0
     return rules
@@ -499,3 +500,51 @@ def test_a_deck_at_the_round_cap_says_what_is_still_open():
     assert "after 10 rounds" in s and "Not signed off: 5 open issues (1 blocking)" in s
     assert "slide 2: Title says below peers; slide 6 says in line" in s and "slide 6: Lower half empty" in s
     assert "The rest are in qa.json." in s and "Orphan word" not in s
+
+
+def test_with_no_model_that_reads_images_the_partner_reads_the_deck_as_text(tmp_path, monkeypatch):
+    """A text-only model (meshpool-fast refuses images): the one review of the fast profile must still run, on the words
+    and figures of every page, never be skipped."""
+    from PIL import Image
+    pngs = []
+    for i in range(1, 4):
+        p = tmp_path / f"p{i}.png"
+        Image.new("RGB", (4, 3)).save(p)
+        pngs.append((i, p))
+    slides = [{"archetype": "cover", "title": "Coffee"},
+              {"archetype": "exhibit_argument", "title": "The legend is folklore", "dashes": ["Mocha by 1450 (F2)"]},
+              {"archetype": "closing", "title": "What it means", "takeaway": "The room mattered more than the drink"}]
+    seen = []
+
+    class TextOnly:
+        def chat(self, *, model, messages, **kw):
+            body = messages[1]["content"]
+            assert isinstance(body, str), "a text reviewer gets no image parts"
+            seen.append(body)
+            return {"choices": [{"message": {"content": json.dumps({"scores": _scores("partner", "deck", 7), "issues": [
+                {"severity": "major", "scope": "content", "where": "slide 2", "issue": "thin", "fix": "add the date"}]})}}]}
+    monkeypatch.setattr(C, "deck_models", lambda cfg: [])
+    monkeypatch.setattr(C, "text_models", lambda cfg: ["text-model"])
+    cfg = C.settings(load_rules())
+    cfg["who"] = ["partner"]
+    pn = C.deck_panel(TextOnly(), "", slides, str(tmp_path), cfg, pngs=pngs)
+    assert pn["read_as"] == "text" and pn["scores"]["partner"] is not None and pn["issues"]
+    assert "Mocha by 1450 (F2)" in seen[0] and "Slide 3 [closing]: What it means" in seen[0]
+
+
+def test_the_fast_profile_reviews_the_finished_deck_once_by_the_partner_and_applies_it_once(live, tmp_path, monkeypatch):
+    """The default (MH_DECK_PROFILE=fast): no storyboard rounds, one review of the deck by the senior partner, one pass
+    that applies it, and the deck ships (the hour-long builds of the Dec 2026 logs spent their time in review loops)."""
+    monkeypatch.setenv("MH_DECK_PROFILE", "fast")
+
+    def reviewer(who, target, text, n):
+        return {"scores": _scores(who, target, 7), "headline": "Not yet", "issues": [
+            {"severity": "major", "scope": "content", "where": "slide 2", "issue": "title not proved",
+             "fix": "state the 18% growth on the page"}]}
+    stub = Stub(reviewer)
+    B.build(BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", density="balanced")
+    assert stub.calls["partner"]["storyboard"] == 0 and stub.calls["md"]["storyboard"] == 0
+    assert stub.calls["partner"]["deck"] == 1 and stub.calls["md"]["deck"] == 0
+    assert "[review] (partner, major, content) title not proved" in "\n".join(stub.fixes)
+    rv = json.loads((tmp_path / "review.json").read_text())
+    assert len(rv["rounds"]) == 1 and rv["rounds"][0].get("kept_revision")

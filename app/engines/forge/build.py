@@ -32,6 +32,7 @@ from engines import max_turns as _cap  # noqa: E402
 from meshpool_harness.providers import configured_model  # noqa: E402
 MODEL = os.environ.get("FORGE_MODEL") or configured_model()
 STORY_MODEL = os.environ.get("FORGE_STORY_MODEL", MODEL)
+FAST_BUDGET_S = 420              # the fast profile's wall clock: past it no new review or quality round starts
 
 _COVER_LINE = """"date" (today's month and year; an occasion only when the brief names one)."""
 _COVER_METRICS = """
@@ -2919,7 +2920,14 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     from engines.forge import timeline as TLN
-    TLN.begin()
+    # THE FAST PROFILE (default; MH_DECK_PROFILE=full is the old loop). The build that took over an hour in the Dec 2026
+    # logs spent it in review loops: up to 3 storyboard rounds with re-research, an MD consult on the storyline, up to 10
+    # deck review rounds with two reviewers, quality rounds and a layout look. The strong part stays: research, the
+    # synthesis with its MD check, one storyline, the slide writers and every rule check and repair. Then ONE review of
+    # the finished deck by the senior partner, ONE pass that applies it, and the deck ships. The budget is 7 minutes,
+    # after which no new review or quality round starts.
+    fast = os.environ.get("MH_DECK_PROFILE", "fast") != "full"
+    TLN.begin(None if os.environ.get("MH_DECK_BUDGET_S") or not fast else FAST_BUDGET_S)
     client = TLN.GuardedClient(client)              # every model call has a deadline: one retry, then a clear failure
     facts = facts_from_brief(brief) + [dict(f) for f in extra_facts or []]
     start = Path(os.environ["FORGE_START_FROM"]) if os.environ.get("FORGE_START_FROM") else None
@@ -3312,7 +3320,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
     research_steps = 0
     research_log: list[dict] = []
     sb: dict = {"rounds": [], "research_allowed": rs_ok, "why_no_research": rs_why or None}
-    if panel_on and not start and not author_md:       # a resumed run keeps its storyline; the deck panel still runs
+    if panel_on and not start and not author_md and not fast:   # a resumed run keeps its storyline; the deck panel still runs
         max_sb = _cap(max(1, int(os.environ.get("MH_STORYBOARD_ROUNDS") or cfg["max_storyboard_rounds"])))
         for rnd in range(1, max_sb + 1):
             if rnd > 1 and TLN.over_budget("storyboard review"):
@@ -3356,9 +3364,10 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
         sb["signed_off"] = bool(sb["rounds"]) and sb["rounds"][-1]["signed_off"]
         critics.dump(out / "storyboard.json", sb)
     else:
-        sb["off"] = "reviewers off (offline client, MH_REVIEW=0, MH_PERSONAS=0 or rules)" if not insert else \
-            "slides added to an existing deck"
-    if story.get("slides") and not insert and not author_md:       # the MD sees the finished storyline with the whole engagement in view
+        sb["off"] = ("slides added to an existing deck" if insert else
+                     "fast profile: the storyline is reviewed on the finished deck" if fast and panel_on else
+                     "reviewers off (offline client, MH_REVIEW=0, MH_PERSONAS=0 or rules)")
+    if story.get("slides") and not insert and not author_md and not fast:   # the MD sees the finished storyline with the whole engagement in view
         try:
             from engines.review import deck_md as _DM
             from engines.review import engagement as _EG
@@ -4394,6 +4403,9 @@ slide JSON.
         best = None
         stall = 0
         max_rv = _cap(max(1, int(os.environ.get("MH_REVIEW_ROUNDS") or cfg["max_review_rounds"])))
+        if fast:                                          # one review by the senior partner, then one pass that applies it
+            max_rv = 1
+            cfg["who"] = list(os.environ.get("MH_FAST_REVIEWER", "partner").split(","))
         for rnd in range(1, max_rv + 1):
             if rnd > 1 and TLN.over_budget("deck review"):
                 break
@@ -4428,8 +4440,9 @@ slide JSON.
                 entry["reverted_to"] = best["round"]
                 r, res = draw()
                 fails = collect(r, res)
-            if pn["signed_off"] or rnd == max_rv or stall >= int(cfg.get("max_stall") or 3):
+            if pn["signed_off"] or (rnd == max_rv and not fast) or stall >= int(cfg.get("max_stall") or 3):
                 break
+            open_before = sum(len(v) for v in fails.values())
             entry["actions"] = apply_panel(best["panel"] if entry.get("reverted_to") else pn, f"panel{rnd}")
             r, res = draw()
             fails = collect(r, res)
@@ -4438,6 +4451,11 @@ slide JSON.
                 fails = collect(r, res)
             rounds.append({"round": f"panel{rnd}", "rules": res["rules"],
                            "content_failures": sum(len(v) for v in fails.values())})
+            if fast:                                      # the review was applied once: keep the revision unless it broke
+                if sum(len(v) for v in fails.values()) <= open_before:   # more rules than the version reviewed
+                    best = dict(best, slides=copy.deepcopy(slides), nodes=copy.deepcopy(nodes))
+                    entry["kept_revision"] = True
+                break
         if best is not None and slides != best["slides"]:   # keep the best-scoring version
             slides[:] = copy.deepcopy(best["slides"])
             nodes[:] = copy.deepcopy(best["nodes"])
@@ -4491,7 +4509,7 @@ slide JSON.
     quality = None
     if gate_on(rules) and not insert:
         import copy as _cp
-        g_max = max(0, _cap(int(os.environ.get("MH_QUALITY_ROUNDS") or (((rules.get("quality") or {}).get("gate") or {})
+        g_max = (min if fast else max)(1 if fast else 0, _cap(int(os.environ.get("MH_QUALITY_ROUNDS") or (((rules.get("quality") or {}).get("gate") or {})
                                                                          .get("max_rounds", 0)))))
         n_bad = lambda f: sum(1 for v in f.values() if any(m.startswith("[quality]") for m in v))  # noqa: E731
         g_best = None                                        # (failing slides, slides): a rework can make it worse
@@ -4545,7 +4563,7 @@ slide JSON.
         fails = {n: list(v) for n, v in fails.items()}
         for x in trace_rep["missing"]:
             fails.setdefault(x["slide"], []).append(f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
-    if _review_on(client, rules):                           # the layout-only look at the final pages (contact sheets)
+    if _review_on(client, rules) and not fast:             # the layout-only look at the final pages (contact sheets)
         try:
             from engines.forge import review as RV
             _stage("looking at how the slides are laid out")
