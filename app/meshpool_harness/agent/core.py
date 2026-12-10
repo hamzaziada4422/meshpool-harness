@@ -6311,8 +6311,11 @@ class Agent(GuardsMixin):
             names = [t["function"]["name"] for t in self.tool_schemas()]
         except Exception:  # noqa: BLE001
             return []
-        return [n.rsplit("__", 1)[-1] for n in names
-                if n.rsplit("__", 1)[-1] in ("make_deck", "make_document", "make_spreadsheet", "make_pdf")]
+        short = [n.rsplit("__", 1)[-1] for n in names]
+        makers = [n for n in short if n in ("make_deck", "make_document", "make_spreadsheet", "make_pdf")]
+        # a lean Work chat reaches the office engines through office_task until a message turns them on (the
+        # Ferrari board paper, staging rerun: no make_* tool was in the list, so this check never fired)
+        return makers or [n for n in short if n == "office_task"]
 
     def _asks_styled_file(self) -> bool:
         """The turn's request asks for a new deck, paper, report, memo or model (office_intent.styled_deliverable)."""

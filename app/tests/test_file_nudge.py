@@ -98,3 +98,14 @@ def test_house_template_is_refused_for_a_new_deck_when_no_template_was_asked(tmp
             assert not S._no_template_asked(), asked
     finally:
         S._CALL.asked = None
+
+
+def test_a_lean_work_chat_is_sent_to_office_task(monkeypatch):
+    """A lean Work chat offers the office engines only through office_task: the check names it instead of staying
+    silent (staging rerun: the Ferrari board paper still came back in the chat with no file)."""
+    a = A.Agent.__new__(A.Agent)
+    schema = [{"type": "function", "function": {"name": n}} for n in ("read_file", "web_research", "office_task")]
+    monkeypatch.setattr(A.Agent, "tool_schemas", lambda self: schema)
+    assert a._office_makers() == ["office_task"]
+    schema.append({"type": "function", "function": {"name": "mcp__meshpool-office__make_deck"}})
+    assert a._office_makers() == ["make_deck"]
