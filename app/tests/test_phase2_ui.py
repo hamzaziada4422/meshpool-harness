@@ -70,10 +70,9 @@ def test_no_library_hint_on_the_home_page_once_and_dismissible(page):  # noqa: F
         const card = document.querySelector('.setupcard[data-card="slidelib"]');
         const text = card ? card.textContent : '';
         let opened = ''; const real = window.openSettings; openSettings = s => { opened = s; };
-        const deck = [...document.querySelectorAll('.starters button')].find(b => /deck/i.test(b.textContent));
-        deck.click(); await new Promise(r => setTimeout(r, 100));
+        deckStarterHint('Make a deck'); await new Promise(r => setTimeout(r, 100));
         const toasts1 = [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ');
-        deck.click(); await new Promise(r => setTimeout(r, 100));
+        deckStarterHint('Make a deck'); await new Promise(r => setTimeout(r, 100));
         const hinted = document.querySelectorAll('.toast').length;
         card.querySelector('#cardGo').click();
         openSettings = real;
@@ -107,8 +106,7 @@ def test_with_the_built_in_library_the_hint_invites_own_templates_not_a_first_li
         await new Promise(r => setTimeout(r, 500));
         const card = document.querySelector('.setupcard[data-card="slidelib"]');
         const text = card ? card.textContent : '';
-        const deck = [...document.querySelectorAll('.starters button')].find(b => /deck/i.test(b.textContent));
-        deck.click(); await new Promise(r => setTimeout(r, 100));
+        deckStarterHint('Make a deck'); await new Promise(r => setTimeout(r, 100));
         const toasts = [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ');
         return {text, toasts}; }""")
     assert "meshpool comes with a slide library. Add your own templates" in got["text"], got

@@ -23,7 +23,7 @@ def test_m31_starter_that_says_attach_does_not_send_without_a_file():
     assert "function missingFile" in comp and "I attach" in comp
     send = app.split("async function sendNow", 1)[1][:900]
     assert "missingFile(text)" in send and send.index("missingFile(text)") < send.index("rememberSent(typed)")
-    assert "fileHint(b.dataset.s)" in comp and "fileHint(b.dataset.s)" in _src("home.js")
+    assert "fileHint(b.dataset.s)" in _src("home.js")    # the first-run starters; Home has no other preset buttons
 
 
 def test_m31_every_starter_prompt_that_needs_a_file_is_caught():
@@ -135,17 +135,18 @@ def test_new_strings_exist_in_arabic_too():
         assert k in en and k in ar and ar[k] != en[k], k
 
 
-def test_calm_ux_hides_machinery_for_chat_users_and_offers_a_drop_zone():
-    """Hamza, 8 Dec: no review rounds, checker findings or tool names for non-technical users; drop first."""
+def test_calm_ux_hides_machinery_for_chat_users_and_home_is_only_the_prompt_bar():
+    """Hamza, 8 Dec: no review rounds, checker findings or tool names for non-technical users. Hamza, 10 Dec: no
+    company-name box and no preset buttons on Home, only the prompt bar."""
     shell, css, comp = _src("shell.js"), _src("memory.css"), _src("composer.js")
     assert 'classList.toggle("calm", chatMode() && localStorage.getItem("mp_dev") !== "1")' in shell
     hidden = css.split("body.calm ", 1)[1].split("{", 1)[0]
     for sel in (".chkwrap", ".chk010", ".goalcheck", ".rev010", ".note.receipt"):
         assert sel in hidden, sel
-    assert 'id="homeDrop"' in comp and "function bindDropZone" in comp and 'T("drop.prompt_company")' in comp
-    assert "await sendNow(false)" in comp.split("function bindDropZone", 1)[1]
+    assert 'id="homeDrop"' not in comp and "bindDropZone" not in comp and "drop.prompt_company" not in comp
+    assert "STARTERS.map" not in comp.split("function renderHero", 1)[1].split("\nfunction ", 1)[0]
     en, ar = _strings("en"), _strings("ar")
-    for k in ("drop.title", "drop.sub", "drop.name_ph", "drop.prompt_deck", "drop.prompt_company", "drop.what_to_do", "calm.retrying"):
+    for k in ("calm.retrying",):
         assert k in en and k in ar and ar[k] != en[k], k
 
 

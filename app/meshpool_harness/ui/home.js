@@ -14,8 +14,9 @@ renderHero = function () {
 async function fresh010(my) {
   // New users get starters from their own files; so does anyone who has chosen a folder for this chat (its file names,
   // never what is inside). Otherwise the static starters stay.
+  // Only on a first run: after it, the home page is the prompt bar and nothing else (owner, Dec 2026).
   const chosen = !!S.draft.project;
-  if (!chosen && (store("firstrun_done") || (S.threads || []).length > 2)) return;
+  if (store("firstrun_done") || (S.threads || []).length > 2) return;
   const box = $(".starters"); if (!box) return;
   if (!chosen) firstCards(box);
   let r = {starters: [], files: 0};

@@ -102,16 +102,16 @@ def test_skills_page_hides_software_skills_by_default(page):
         assert page.locator("#skl li b").count() >= len(kinds)
 
 
-def test_starter_prompts_are_for_finance_work(page):
-    # A first launch shows three starters on bundled samples (polish 2026-12, test_firstrun*); after it, these.
+def test_after_the_first_run_home_is_only_the_prompt_bar(page):
+    # A first launch shows the sample cards (polish 2026-12, test_firstrun*); after it, only the prompt bar (Hamza,
+    # 10 Dec: no company-name box, no preset buttons).
     page.evaluate("() => store('firstrun_done', true)")
     page.click("#newThread")
-    page.wait_for_selector(".starters button", timeout=10000)
-    labels = page.eval_on_selector_all(".starters button", "els => els.map(e => e.textContent + ' | ' + (e.dataset.s || ''))")
+    page.wait_for_selector("#input", timeout=10000)
+    page.wait_for_timeout(500)
     shot(page, "qa1-015_home_after")
-    joined = " ".join(labels).lower()
-    assert "engineering" not in joined and "write or fix code" not in joined and "ai spend" not in joined, labels
-    assert "investment committee" in joined
+    assert page.locator(".starters button").count() == 0
+    assert page.locator("#homeDrop").count() == 0 and page.locator("#dzName").count() == 0
 
 
 def test_empty_project_name_keeps_the_dialog_and_says_what_is_missing(page):
