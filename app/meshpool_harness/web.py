@@ -1836,7 +1836,19 @@ def _numbers(text: str):
     return out
 
 
-def verify_numbers(answer: str, ledger: str = "", _leds: list | None = None) -> str:
+_LABELLED = re.compile(r"(?i)\b(?:illustrative|assum(?:ed|ption|ptions|ing)|our (?:own )?estimates?|estimated? by us|"
+                       r"hypothetical|placeholder|scenario|not (?:a )?(?:published|sourced) (?:market )?figures?|"
+                       r"bottom-up|user'?s (?:input|figure))\b")
+
+
+def _sentence_of(text: str, i: int) -> str:
+    a = max(text.rfind(".", 0, i), text.rfind("\n", 0, i), text.rfind(";", 0, i))
+    b = min([x for x in (text.find(". ", i), text.find("\n", i)) if x >= 0] or [len(text)])
+    return text[a + 1:b + 1]
+
+
+def verify_numbers(answer: str, ledger: str = "", _leds: list | None = None, extra_ok: str = "",
+                   labelled_ok: bool = False) -> str:
     """Check the figures of a draft answer against the passages a deep-research run collected (ledger id; the newest runs when
     none is named). A figure is supported when the same value appears in a passage, in any unit (21.4 billion = 21,400 million),
     to the precision the answer gives. Unsupported figures are listed; they must be removed or sourced before the answer is
@@ -1863,9 +1875,10 @@ def verify_numbers(answer: str, ledger: str = "", _leds: list | None = None) -> 
             step = 10 ** (-decimals) * (_SCALE.get(unit, 1.0) if unit not in ("%", "percent") else 1.0)
             return abs(v - w) <= step / 2 + 1e-9 * sig
         hit = next((f for w, f in ev if close(w)), None)
-        if hit:
-            ok += 1
-        else:
+        if hit or (extra_ok and any(close(w) for w, _, _ in _numbers(extra_ok))) or \
+                (labelled_ok and _LABELLED.search(_sentence_of(answer, answer.find(raw)))):
+            ok += 1                    # sourced; or in a deck the engine built (with its own sources); or said to be
+        else:                          # an estimate in its own sentence (the check's request was already met)
             i = answer.find(raw)
             bad.append(f"{raw!r} in: ..." + answer[max(0, i - 40): i + len(raw) + 30].replace("\n", " ") + "...")
     if not bad:
@@ -1874,7 +1887,7 @@ def verify_numbers(answer: str, ledger: str = "", _leds: list | None = None) -> 
             "or say they are your own estimate:\n- " + "\n- ".join(bad[:15]))
 
 
-def unsourced_figures(texts: list[str], since: float = 0.0) -> str:
+def unsourced_figures(texts: list[str], since: float = 0.0, engine_text: str = "") -> str:
     """The automatic check behind every final answer: when a deep-research run happened since `since` (an epoch time), every
     figure of the answer and of the documents written this turn (deck, report, memo text) must appear in what it collected.
     Returns the message to send back to the model, or '' when there is no ledger or every figure traces. The numbers the
@@ -1887,7 +1900,7 @@ def unsourced_figures(texts: list[str], since: float = 0.0) -> str:
     for t in texts:
         if not t or not t.strip():
             continue
-        r = verify_numbers(t, "", leds)
+        r = verify_numbers(t, "", leds, extra_ok=engine_text, labelled_ok=True)
         if "NOT found" in r:
             bad.append(r.split(":\n", 1)[1] if ":\n" in r else r)
     if not bad:

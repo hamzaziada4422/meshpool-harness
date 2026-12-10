@@ -374,6 +374,36 @@ _NO_AGENDA_RE = re.compile(r"(?i)\b(?:no|without(?: an?| the)?|skip(?:ping)?(?: 
                            r"| the)?)\s+(?:[\w-]+\s+(?:or|and|nor)\s+)?(?:agenda|table of contents|contents (?:slide|page))\b")
 
 
+def keep_inside(pptx: str) -> list[str]:
+    """Move (and when wider or taller than the slide, shrink) every shape that reaches past the slide's edge back
+    inside it, and save. A one-slide TAM/SAM/SOM deck shipped a row 1% past the right edge; the chat's end-of-turn
+    check then sent the agent back to hand-edit an engine deck, and each edit became a new file (8 decks for 1)."""
+    from pptx import Presentation
+    prs = Presentation(pptx)
+    W, H = int(prs.slide_width or 0), int(prs.slide_height or 0)
+    if not W or not H:
+        return []
+    moved = []
+    for i, slide in enumerate(prs.slides, 1):
+        for sh in slide.shapes:
+            x, y, w, h = sh.left, sh.top, sh.width, sh.height
+            if None in (x, y, w, h):
+                continue
+            nx, ny, nw, nh = int(x), int(y), int(w), int(h)
+            if nw > W:
+                nw = W
+            if nh > H:
+                nh = H
+            nx = min(max(nx, 0), W - nw)
+            ny = min(max(ny, 0), H - nh)
+            if (nx, ny, nw, nh) != (x, y, w, h):
+                sh.left, sh.top, sh.width, sh.height = nx, ny, nw, nh
+                moved.append(f"slide {i} {sh.name}")
+    if moved:
+        prs.save(pptx)
+    return moved
+
+
 def wants_agenda(brief: str, slides_wanted: int, insert: bool = False) -> bool:
     """An agenda after the cover: when the brief asks for one, and by default in any deck of 10 slides or more (the
     reader of a long deck needs the map). Never when slides are added to a deck the user already has."""
@@ -3036,9 +3066,13 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             TLN.fallback("research dossier", why_)
         if ok_:
             from engines.research.dossier import build_dossier
+            # research sized to the deck: one slide spent 6 of its 12 minutes here (live run, Dec 2026)
+            _few = slides_wanted <= 2
             dossier = build_dossier(brief, facts, client=client,
                                     models=_CR.text_models(_CR.settings(rules)) or [MODEL], out_dir=str(out),
-                                    rules=rules, task_id=f"{task_id}-dossier")
+                                    rules=rules, task_id=f"{task_id}-dossier",
+                                    max_questions=6 if _few else 10 if slides_wanted <= 5 else None,
+                                    time_budget_s=120 if _few else 240 if slides_wanted <= 5 else None)
             facts.extend(dossier["facts"])
             from engines.research.dossier import sec_filer     # SEC and US quotes only for US-listed subjects
             subjects[:] = [c.get("short") or c.get("name") for c in (dossier.get("identity") or {}).get("companies")
@@ -4685,6 +4719,12 @@ slide JSON.
         rounds.append({"round": f"fit{k}", "rules": res["rules"], "fixed": done_,
                        "left": len(FT.fixable(res))})
         r.setdefault("remarks", []).extend(f"fitted: {d}" for d in done_)
+    try:                                                     # nothing ships past the slide's edge
+        moved = keep_inside(str(pptx))
+        if moved:
+            r.setdefault("remarks", []).extend(f"moved inside the slide: {m}" for m in moved)
+    except Exception as _kx:  # noqa: BLE001 - a deck that cannot be reopened stays as checked
+        swallowed(_kx, "forge.build.keep_inside")
     if fit_ran:                                              # what is left is measured on the fitted deck
         fails = collect(r, res)
         if trace_rep and not trace_rep.get("done", True):

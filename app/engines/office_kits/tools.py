@@ -588,7 +588,9 @@ TOOLS = {
                        "source slide numbers (\"1,2,5,5,11\"; a number twice is duplicated, unlisted slides are dropped). "
                        "Makes a new file.", {"path": S, "order": S, "output": S}, ["path", "order"]),
     "deck_fill": (deck_fill, "Write text, tables and chart data into existing shapes of a template deck by shape id, "
-                  "from a JSON spec; makes a new file and never changes the original.",
+                  "from a JSON spec; makes a new file and never changes the original. In the app, a deck this chat made "
+                  "(the slides engine's, or one this tool filled) is updated in place when `output` is left out or "
+                  "names the same file: no second copy.",
                   {"path": S, "spec": S, "output": S}, ["path", "spec"]),
     "deck_check": (deck_check, "Every kit check on a filled deck: text fit, sample text left over, theme/masters/layouts "
                    "unchanged, overlaps, numbers, OOXML validity. `template` is the file it was filled from; "

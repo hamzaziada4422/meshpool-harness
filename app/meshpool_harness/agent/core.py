@@ -2947,9 +2947,11 @@ def _template_format_miss(asked: str, root, since: float) -> str:
             "again.")
 
 
-def _off_slide_miss(root, since: float) -> str:
+def _off_slide_miss(root, since: float, scope: str = "") -> str:
     """Shapes outside the slide in a deck written this turn, as a note; else "". Office-7 on 9cd021c0: pptx_chart r1
-    failed with 2 shapes past the slide's edge after 3-5 check_deck runs."""
+    failed with 2 shapes past the slide's edge after 3-5 check_deck runs. A deck the slides engine built this turn is
+    left out: the engine keeps its shapes inside (build.keep_inside), and sending the agent to hand-edit it made a new
+    file per fix (8 decks for one slide)."""
     try:
         from pptx import Presentation
     except ImportError:
@@ -2957,6 +2959,10 @@ def _off_slide_miss(root, since: float) -> str:
     out = []
     try:
         for f in _recent_office(root, since, ".pptx"):
+            if scope:
+                from meshpool_harness.agent import office_jobs as _OJ
+                if _OJ.engine_built_since(f, scope, since):
+                    continue
             prs = Presentation(str(f))
             W, H = prs.slide_width or 0, prs.slide_height or 0
             for i, slide in enumerate(prs.slides, 1):
@@ -5593,7 +5599,9 @@ class Agent(GuardsMixin):
                         g["sourced_checked"] = True       # once per turn: figures that trace to no collected source go back to the model
                         try:
                             from meshpool_harness import web as WEB
-                            rep = WEB.unsourced_figures([final] + self._turn_document_text(), g.get("t0", 0))
+                            rep = WEB.unsourced_figures([final] + self._turn_document_text(g.get("t0", 0)),
+                                                        g.get("t0", 0),
+                                                        engine_text=self._turn_engine_text(g.get("t0", 0)))
                         except Exception as _e:           # noqa: BLE001 - a failing check must not block the reply
                             rep = ""
                             swallowed(_e, "core.sourced_figures")
@@ -5651,7 +5659,9 @@ class Agent(GuardsMixin):
                         for key, check in (("slides", lambda: _slide_count_miss(ask, self.root, t0)),
                                            ("total", lambda: _total_row_miss(ask, self.root, t0)),
                                            ("template", lambda: _template_format_miss(ask, self.root, t0)),
-                                           ("offslide", lambda: _off_slide_miss(self.root, t0)),
+                                           ("offslide", lambda: _off_slide_miss(
+                                               self.root, t0, str(getattr(getattr(self, "mcp", None), "chat", "")
+                                                                  or "") or str(getattr(self, "id", "") or ""))),
                                            ("unchanged", lambda: _unchanged_output_miss(ask, self.root, t0)),
                                            ("volatile", lambda: _volatile_date_miss(ask, self.root, t0)),
                                            ("formula", lambda: _formula_result_miss(ask, self.root, t0))):

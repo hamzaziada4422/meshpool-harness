@@ -41,7 +41,15 @@ CASES = [
     {"name": "ferrari", "messages": [FERRARI], "limit": 3600},
     {"name": "arabic", "messages": ["اعمل عرض تقديمي من ٦ شرائح عن مستقبل الطاقة الشمسية في مصر"]},
     {"name": "data", "messages": ["Turn sales.xlsx into a 6-slide board update on how the year went."], "files": ["sales"]},
-    {"name": "one-slide", "messages": ["One slide that shows TAM, SAM and SOM for EV charging in Europe."]},
+    {"name": "one-slide", "messages": ["One slide that shows TAM, SAM and SOM for EV charging in Europe."],
+     "slides": 1, "max_seconds": 600},
+    # common words that are also tickers or company names ("pool", "block", "match"): a market brief, not a company
+    {"name": "one-slide-common-words", "messages": ["One slide sizing the market for public swimming pool maintenance in "
+                                                    "Europe: TAM, SAM and SOM, with the block of assumptions underneath."],
+     "slides": 1, "max_seconds": 600},
+    # a fix asked after the deck exists stays in that deck: one file, not a new copy per fix
+    {"name": "one-slide-fix", "messages": ["One slide with TAM, SAM and SOM for solar panels in Egypt.",
+                                           "The text overlaps on the right side, fix it."], "slides": 1},
     {"name": "long", "messages": ["Make a 20-slide training deck for new analysts on how to build a DCF."], "limit": 3600},
     {"name": "follow-up", "messages": ["Make a 5-slide deck on remote work best practices for managers.",
                                        "Make slide 2 shorter and add a slide with a simple timeline for rollout."]},
@@ -221,7 +229,8 @@ def run_case(case: dict, out: Path, a, guard: dict) -> dict:
     work = root / "work"
     work.mkdir(parents=True)
     make_files(work, case.get("files", []))
-    rec = {"name": case["name"], "turns": [], "model": a.model}
+    rec = {"name": case["name"], "turns": [], "model": a.model, "want_slides": case.get("slides"),
+           "max_seconds": case.get("max_seconds")}
     if guard.get("stop"):
         rec["skipped"] = guard["stop"]
         return rec
@@ -316,6 +325,10 @@ def verdict(r: dict) -> tuple[str, list[str]]:
     for d in decks:
         if not isinstance(d.get("slides"), int) or d["slides"] < 1:
             why.append(f"deck unreadable: {d.get('slides')}")
+        elif r.get("want_slides") and d["slides"] != r["want_slides"]:
+            why.append(f"{d['slides']} slides for {r['want_slides']} asked")
+    if r.get("max_seconds") and turns and turns[0].get("seconds", 0) > r["max_seconds"]:
+        why.append(f"first turn took {turns[0]['seconds']:.0f} s (at most {r['max_seconds']} s)")
     bad = [i for i in r.get("incidents") or [] if i.get("recovered") is not True]    # the goal is zero engine failures
     if bad:
         why.append("unrecovered incidents: " + "; ".join(f"{i['component']}/{i['code']}" for i in bad[:6]))

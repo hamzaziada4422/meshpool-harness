@@ -866,7 +866,10 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
                  f"={spv}+{tvx}*EXP(-{disc_exp(t_cell, P('wacc'), TW, N['mid_year'], nn, True)})" if PATH
                  else f"={spv}+{tvx}/(1+{P('wacc')})^{tn}",
                  name="ev_exit")
-    single("impl_mult", "Implied exit multiple from Gordon value (x)", f'=IF({ebn}<=0,"NM",{tv}/{ebn})', "x")
+    # named: with no peer multiple for a developed-market company, the exit multiple input is this cell (scanned.py);
+    # unnamed, that input read an undefined name and the engine's own check failed its first build (live run, Dec 2026)
+    single("impl_mult", "Implied exit multiple from Gordon value (x)", f'=IF({ebn}<=0,"NM",{tv}/{ebn})', "x",
+           name="impl_mult")
     if VD:   # TVx (W - g) = N (1 + g)(1 - g / R): the smaller root of (N/R) g^2 - (TVx + N (1 - 1/R)) g + TVx W - N = 0
         qa_, qb_, qc_ = f"({nopn}/{ron})", f"(-({tvx}+{nopn}*(1-1/{ron})))", f"({tvx}*{TW}-{nopn})"
         single("impl_g", "Implied growth from exit-multiple value (%, at the same return on new capital)",

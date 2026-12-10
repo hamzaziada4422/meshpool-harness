@@ -144,8 +144,13 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
             tot = sum(vals.values())
             out[k] = {n: w / tot for n, w in vals.items() if w > 0}
             continue
-        if k == "accept":
-            out[k] = [v] if isinstance(v, str) else list(v or [])
+        if k == "accept":                         # names of findings the caller accepts, e.g. ["ronic"]
+            if isinstance(v, str) and v.strip():
+                out[k] = [v.strip()]
+            elif isinstance(v, (list, tuple)) and all(isinstance(x, str) for x in v):
+                out[k] = [x.strip() for x in v if x.strip()]
+            elif v not in (None, [], ""):          # seen: accept=true. A yes with no name accepts nothing
+                drop(k, 'accept takes the names of what you accept, for example ["ronic"]')
             continue
         if k == "_by_model" or k == "confirm":    # the model's record is checked by its signature; no other
             out[k] = v                            # underscore key is the caller's to set

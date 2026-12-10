@@ -97,7 +97,9 @@ _SUFFIX = re.compile(r"(?i)\b(?:inc|incorporated|corp|corporation|co|company|ltd
 _COMMON = set("""deck slide slides board update strategy should launch market markets plan review company companies
 analyst analysts training model investment committee growth revenue product products price prices pricing target
 general global first united american national international capital financial health care energy data cloud
-service services group partners trust bank""".split())
+service services group partners trust bank pool block target gap visa match square shift ally best
+charging electric europe european power water solar wind fast public private corridor wedge focused focus pure core
+peak edge rise""".split())
 
 
 def sec_guess(brief: str, rows: list[dict] | None = None, top: int = 1500) -> list[dict]:
@@ -105,7 +107,11 @@ def sec_guess(brief: str, rows: list[dict] | None = None, top: int = 1500) -> li
     one of the SEC's largest filers ("deck on autodesk for our IC" -> AUTODESK, INC., ADSK). Used only when the
     model identified no company: a live run that identified none researched nothing and the deck invented its numbers.
     company_tickers.json is ordered by size, so only the first `top` filers count (a common word is not a small cap)."""
-    request = (brief or "").split("\n--- ", 1)[0][:2000]
+    request = (brief or "").split("\n--- ", 1)[0]
+    mark = "[[the user's own words]]"
+    if mark in request:   # the user's words only: the agent's brief is prose ("a large pool" matched POOL CORP and
+        request = request.split(mark, 1)[1].split("[[end of the user's own words]]", 1)[0]  # the deck researched it)
+    request = request[:2000]
     words = [w for w in re.findall(r"[A-Za-z][A-Za-z&.-]{3,}", request) if w.lower() not in _COMMON]
     if not words:
         return []
@@ -144,9 +150,12 @@ def _live(client) -> bool:
 def identify(brief: str, client, models, task_id: str = "dossier") -> dict:
     got = _chat_json(client, models, IDENTIFY, brief[:12000], f"{task_id}-identify") or {}
     cos = [c for c in got.get("companies") or [] if isinstance(c, dict) and (c.get("name") or c.get("short"))]
-    if not cos and os.environ.get("MH_SEC_GUESS", "1") != "0" and _live(client):
-        cos = sec_guess(brief)
     mk = got.get("market") if isinstance(got.get("market"), dict) else {}
+    # a brief about a market (TAM/SAM/SOM for EV charging in Europe) is about no company: no guess. The guess is for
+    # a brief that names a listed company the model missed ("deck on autodesk for our IC").
+    if not cos and not str(mk.get("name") or "").strip() and os.environ.get("MH_SEC_GUESS", "1") != "0" \
+            and _live(client):
+        cos = sec_guess(brief)
     return {"companies": cos[:3], "decision": str(got.get("decision") or ""),
             "market": {"name": str(mk.get("name") or ""), "geography": str(mk.get("geography") or "")},
             "questions": [str(q) for q in got.get("questions") or [] if str(q).strip()][:6]}
@@ -305,7 +314,8 @@ def _fact_where(f: dict) -> str:
 
 def build_dossier(brief: str, facts: list[dict], *, client, models: list[str], out_dir: str, rules: dict | None = None,
                   now: str | None = None, search_fn=None, fetch_fn=None, task_id: str = "dossier",
-                  max_questions: int | None = None, require_company: bool = False) -> dict:
+                  max_questions: int | None = None, require_company: bool = False,
+                  time_budget_s: float | None = None) -> dict:
     """Research the brief's company before planning. Never raises: a failed step is recorded and skipped.
     require_company: when identify() finds no company, return an empty dossier at once (no web research, nothing written)."""
     from engines.forge import research as RS
@@ -330,7 +340,8 @@ def build_dossier(brief: str, facts: list[dict], *, client, models: list[str], o
         q["queries"] = _queries(q, ident)
     r = dict(rules or {})
     caps = dict(RS.caps(rules), max_questions=len(qs), time_budget_s=float(
-        os.environ.get("MH_DOSSIER_SECONDS") or 420), facts_per_question=3, max_sources_per_question=4)
+        os.environ.get("MH_DOSSIER_SECONDS") or time_budget_s or 420), facts_per_question=3,
+        max_sources_per_question=4)
     r["review"] = dict((r.get("review") or {}), research=caps)
     # SEC filings and US quotes only for a company listed in the US: "Agility" (Kuwait) was read as Agility Robotics
     # and "ValU" (private, Egypt) as Value Line, and their US filings filled two decks as the subject's figures

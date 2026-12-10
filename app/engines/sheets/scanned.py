@@ -1543,7 +1543,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         elif name == "exit_multiple" and name not in srcs and _developed_country(market, answers):
             # no developed-market peer multiple was given: the exit method stands on the multiple the Gordon value implies, so
             # the two methods cannot disagree by construction until a named peer set replaces it (audit M46, M27 flags it)
-            book.link(lab, '=IF(ISNUMBER(impl_mult),impl_mult,8)', fmt, name, "placeholder, not researched",
+            book.add("Exit multiple when the Gordon value implies none, EBITDA at or below zero (x)", 8.0, "x",
+                     "exit_multiple_fallback", "placeholder, not researched",
+                     "Used only when final-year EBITDA is zero or negative, so no multiple is implied.")
+            book.link(lab, '=IF(ISNUMBER(dcf_impl_mult),dcf_impl_mult,exit_multiple_fallback)', fmt, name, "placeholder, not researched",
                       "The Emerging Markets industry multiple does not apply to a developed-market company, and no named peer "
                       "set was given, so this is the multiple the Gordon value implies. Replace it with a peer median "
                       "(answers exit_multiple and exit_multiple_source).")

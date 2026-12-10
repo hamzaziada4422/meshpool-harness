@@ -3610,6 +3610,48 @@ def _no_template_asked() -> bool:
         return False
 
 
+_IN_PLACE = ("deck_fill",)          # kit tools that update a deck this chat made in place, not into a new copy
+_CHAT_WROTE: dict = {}              # chat -> files the kit tools wrote for it (resolved paths)
+
+
+def _chat_made(path: str) -> bool:
+    """A deck this chat made: delivered by one of its engine jobs, or written by a kit tool for it. The agent was told
+    to revise a deck in its own file, but deck_fill never wrote over its input, so each fix of an engine deck became
+    a new file (live run: 8 decks for one slide)."""
+    chat = str(getattr(_CALL, "chat", "") or "")
+    try:
+        want = str(Path(path).resolve())
+    except OSError:
+        return False
+    if want in _CHAT_WROTE.get(chat, set()):
+        return True
+    try:
+        return bool(chat) and OJ.engine_made(want, chat)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _in_place(fn, kw: dict):
+    """Run a kit tool into a hidden file beside the deck, then put it over the deck (one atomic rename), so a failed
+    run leaves the deck as it was."""
+    src = Path(kw["path"])
+    tmp = src.with_name(f".{src.stem}.meshpool-update{src.suffix}")
+    kw["output"] = str(tmp)
+    try:
+        text, failed = fn(**kw)
+        if failed:
+            return text, True
+        if not tmp.is_file():
+            return str(text) + "\nNothing was written; the deck is unchanged.", True
+        os.replace(tmp, src)
+        return str(text).replace(str(tmp), str(src)) + f"\nUpdated {src.name} in place (no copy made).", False
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+
+
 def _kit_tool(name):
     """A tool of the office kits (engines/office_kits/tools.py). Every file argument is resolved against the project and
     fenced like read_document; a file it makes goes in the project, never next to an attachment, and never over its
@@ -3632,12 +3674,19 @@ def _kit_tool(name):
             if k == "output" and not _readable(p.parent if not p.exists() else p):
                 return f"{v} is outside the project; write the result inside the project folder.", True
             kw[k] = str(p)
+        src = kw.get("path")
+        if name in _IN_PLACE and src and Path(src).is_file() and _chat_made(src) and \
+                (not kw.get("output") or Path(kw["output"]).resolve() == Path(src).resolve()):
+            return _in_place(fn, kw)
         if "output" in KT.TOOLS[name][2] and not kw.get("output"):        # default name, in the project
-            src = kw.get("path")
             if src and _project().resolve() not in Path(src).resolve().parents:     # an attachment: write in the project
                 ext = {"deck_profile": ".json", "excel_style": ".json", "deck_idmap": ".png"}.get(name, Path(src).suffix)
                 kw["output"] = str(_project() / (Path(src).stem + "_" + name.split("_", 1)[1] + ext))
-        return fn(**kw)
+        text, failed = fn(**kw)
+        out = kw.get("output")
+        if not failed and out and Path(out).suffix.lower() == ".pptx":   # a deck this chat now made
+            _CHAT_WROTE.setdefault(str(getattr(_CALL, "chat", "") or ""), set()).add(str(Path(out).resolve()))
+        return text, failed
     return call
 
 
@@ -3663,9 +3712,18 @@ def _as_mcp(fn, props: dict):
         _CALL.asked = args.pop("_asked", None) or priv.get("_asked") or _asked_file()   # and the user's own words
         extra = sorted(k for k in args if k not in props) if props else []
         from meshpool_harness.core import usage as _U
+        kw = {k: v for k, v in args.items() if k not in extra}
+        try:
+            import inspect
+            inspect.signature(fn).bind(**kw)
+        except TypeError as e:                     # a call that does not fit the tool (seen: no path): the model's
+            _CALL.project = _CALL.model = _CALL.chat = _CALL.asked = None    # mistake to fix, not a crash to report
+            raise ToolFailed(f"Bad arguments: {e}." + (f" This tool takes: {', '.join(props)}." if props else ""))
+        except ValueError:
+            pass
         try:
             with _U.bind_chat(_CALL.chat):
-                text, err = fn(**{k: v for k, v in args.items() if k not in extra})
+                text, err = fn(**kw)
         finally:
             _CALL.project = _CALL.model = _CALL.chat = _CALL.asked = None
         if extra:

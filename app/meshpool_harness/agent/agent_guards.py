@@ -176,12 +176,38 @@ class GuardsMixin:
         if name not in self._NUDGE_WORK:
             g["nudges"] = g.get("nudges", 0) + 1
 
-    def _turn_document_text(self) -> list[str]:
-        """Text of the decks, reports and notes written this turn (pptx, docx, md, txt), for the sourced-figures check.
-        Workbooks are checked against their own sources elsewhere (figures_match, the MD rubric)."""
+    def _engine_built(self, p, since: float) -> bool:
+        """A file an engine job of this chat delivered this turn: it ran its own sourcing and checks."""
+        try:
+            from meshpool_harness.agent import office_jobs as OJ
+            scope = str(getattr(getattr(self, "mcp", None), "chat", "") or "") or str(getattr(self, "id", "") or "")
+            return OJ.engine_built_since(p, scope, since, engine="slides") or \
+                OJ.engine_built_since(p, scope, since, engine="sheets")
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _turn_engine_text(self, since: float) -> str:
+        """Text of the decks an engine built this turn: the figures in them are the engine's, traced to its sources."""
         out = []
         for f in sorted(getattr(self.ws, "turn_files", ()) or ())[:6]:
             p = Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f)
+            if p.suffix.lower() == ".pptx" and p.is_file() and self._engine_built(p, since):
+                try:
+                    from meshpool_harness import docread
+                    out.append(docread.extract(p, max_chars=60_000))
+                except Exception:  # noqa: BLE001
+                    pass
+        return "\n".join(out)
+
+    def _turn_document_text(self, since: float | None = None) -> list[str]:
+        """Text of the decks, reports and notes written this turn (pptx, docx, md, txt), for the sourced-figures check.
+        Workbooks are checked against their own sources elsewhere (figures_match, the MD rubric); a deck an engine
+        built this turn has its own sourcing (since given: those are left out)."""
+        out = []
+        for f in sorted(getattr(self.ws, "turn_files", ()) or ())[:6]:
+            p = Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f)
+            if since is not None and p.is_file() and self._engine_built(p, since):
+                continue
             if p.suffix.lower() in (".pptx", ".docx", ".md", ".txt") and p.is_file():
                 try:
                     from meshpool_harness import docread
