@@ -107,3 +107,17 @@ def test_stop_is_not_resumed():
     s = _session()
     s.events += [{"type": "user", "text": "hi"}, {"type": "error", "text": "x"}, {"type": "interrupted", "text": "Stopped."}]
     assert not s._ended_on_outage(0)
+
+
+def test_an_engine_job_waits_out_a_503_for_its_whole_budget(monkeypatch):
+    """A live deck build hit "503 service unavailable" for over two minutes; the 120 s budget of a chat turn failed the
+    deck. Inside an engine job a 5xx is waited out for MH_ENGINE_CALL_WAIT_S (300 s)."""
+    clock = [1000.0]
+    import time as _t
+    monkeypatch.setattr(_t, "time", lambda: clock[0])
+    monkeypatch.setenv("MH_ENGINE_JOB", "1")
+    cl, calls, told = _client(monkeypatch, 9, msg="meshpool HTTP 503: service unavailable", phase="forge_build")
+    monkeypatch.setattr(_t, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    r = cl.chat(model="m", messages=[{"role": "user", "content": "x"}])
+    assert r is OK and clock[0] - 1000.0 > 120                     # past a chat turn's budget, and it went through
+    assert "300 s" in told[0]

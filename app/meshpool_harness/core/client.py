@@ -474,7 +474,8 @@ class LiveClient:
                     time.sleep(wait)
                     continue
                 wait = min(30, 2 ** (cur + 1))
-                budget = SIDE_BUDGET_S if side else (min(CONNECT_BUDGET_S, engine_wait) if engine_wait else CONNECT_BUDGET_S)
+                # an engine job waits its whole budget out: a 503 that lasts two minutes failed the deck in a live run
+                budget = SIDE_BUDGET_S if side else (engine_wait if engine_wait else CONNECT_BUDGET_S)
                 if side and cur >= 1 or time.time() - t_start + wait > budget:
                     raise                                       # out of budget: the user sees the real error now
                 if not told and not side:
