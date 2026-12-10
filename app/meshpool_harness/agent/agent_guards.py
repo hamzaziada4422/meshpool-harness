@@ -942,7 +942,12 @@ class GuardsMixin:
                 out = out.rstrip() + "\n\n" + CL.conflict_line(cs)
             from meshpool_harness.agent import grader as GR
             files = GR.files_changed(self.root, g.get("t0", self.created), getattr(self.ws, "turn_files", ()))
-            res = CL.verify_turn(self.root, files, msgs, out)
+            # a deck an engine built this turn is checked by the engine's own trace below (every figure to the fact it
+            # came from): the blind check, which never sees the engine's research, called its derived SOM untraced
+            t0_ = g.get("t0", self.created)
+            blind = [f for f in files if not (str(f).lower().endswith(".pptx") and self._engine_built(
+                Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f), t0_))]
+            res = CL.verify_turn(self.root, blind, msgs, out)
             try:                                  # a deck with a figure nothing traces is not done, whatever the reply says
                 from engines.forge import trace as TR
                 nf = [TR.not_finished(TR.read_report(f if os.path.isabs(str(f)) else os.path.join(self.root, str(f))))
