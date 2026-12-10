@@ -269,12 +269,6 @@ CONSULTING = """House style (always, whatever the brief says about look):
 - Put the insight ON the exhibit, the think-cell way: the gap or multiple as an arrow ("delta"), the goal as a target
   line, what each category is in a short descriptor under it; then the side panel adds what the chart cannot show.
 - Explain what each thing is: a label alone ("Digitally enhanced") gets a short line saying what it means."""
-try:        # the hire-your-mck skill's principles, style and decision audit, preloaded for every deck (mck_skill.py)
-    from engines.forge import mck_skill as _MCK
-    if _MCK.block():
-        CONSULTING = CONSULTING + "\n\n" + _MCK.block()
-except Exception as _e:                                      # noqa: BLE001 - no skill, the house style as before
-    swallowed(_e, "forge.build.mck_skill")
 CONSULTING_BASE = CONSULTING
 
 OPENERS = ("cover", "section_divider", "end")            # title pages: only where the storyline plans them

@@ -49,10 +49,6 @@ PERSONAS: dict[str, dict] = {
                 "The visual plan varies and fits each message (ranking -> bars, change -> columns, choice -> options vs "
                 "criteria, plan -> roadmap); no run of identical layouts.",
                 "Slides that should be cut or merged, and the slide that is missing.",
-                # hire-your-mck (defaults/skills/hire-your-mck), preloaded in the slides engine: the decision audit
-                "The decision audit: known costs and constraints are in the headline number, the strongest alternative "
-                "(often a smaller or staged version) is tested, the failure threshold is named, the headline has a base "
-                "and a stress case, and the plan carries 2-5 decision gates with thresholds from the analysis.",
             ],
             "deck": [
                 "Each page proves its title; the so-what is on the page, not left to the reader.",
@@ -65,13 +61,6 @@ PERSONAS: dict[str, dict] = {
                 "nothing cut off or overlapping, no orphan words.",
                 "Language: plain, active, no jargon or filler, no hedging, sentence case, consistent terms.",
                 "The deck as a whole: flow, transitions, a clear ask and next steps with owners and dates.",
-                # hire-your-mck rules (B-05 to B-11, A-09), preloaded in the slides engine
-                "Titles give the implication, not a readout of the chart; their shapes vary (never ', so ...' on "
-                "every title); successive titles connect into one story.",
-                "Nothing said twice on a page: a sidebar or callout that restates the exhibit, or a plain sum or "
-                "difference of its numbers, is padding; nothing unrelated added to fill space.",
-                "Every number says what it measures and what it is compared with, in a sentence that reads alone "
-                "('percentage points', 'compared with', never a bare 'points'); every estimate shows its basis.",
             ],
             "workbook": [
                 "Does the model answer the question the deck asks, and is the answer easy to find (outputs up front)?",
