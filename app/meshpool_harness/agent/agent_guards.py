@@ -195,7 +195,7 @@ class GuardsMixin:
                 try:
                     from meshpool_harness import docread
                     out.append(docread.extract(p, max_chars=60_000))
-                except Exception:  # noqa: BLE001
+                except Exception:  # noqa: BLE001, S110 - an unreadable file adds no text to check
                     pass
         return "\n".join(out)
 
