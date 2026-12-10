@@ -2832,6 +2832,23 @@ def _cover_points(c, g: dict) -> None:
         c.row_dimensions[r].height = 15 * max(1, -(-len(t) // int(width * 1.1)))
 
 
+def cover_status(path) -> tuple[str, list]:
+    """(the Cover's status line, the highlighted points) of a workbook this engine built, ("", []) for any other file."""
+    try:
+        from openpyxl import load_workbook
+        wb = load_workbook(path, read_only=False)
+        c = wb["Cover"] if "Cover" in wb.sheetnames else None
+        if c is None or str(c["B7"].value or "") != "Status":
+            return "", []
+        pts, r = [], 8
+        while str(c.cell(r, 3).fill.fgColor.rgb or "").endswith("FCE4E4") and c.cell(r, 3).value:
+            pts.append(str(c.cell(r, 3).value))
+            r += 1
+        return str(c["C7"].value or ""), pts
+    except Exception:  # noqa: BLE001 - not one of ours, or unreadable
+        return "", []
+
+
 def cover_not_ready(path, points) -> bool:
     """A built workbook a reviewer did not sign off (below the bar, MD review): its Cover says "Not ready to send" and
     lists each point, highlighted, after the gate's own points. No score is written. False when the file can't be

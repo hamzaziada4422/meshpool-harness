@@ -6220,6 +6220,7 @@ class Agent(GuardsMixin):
                 pass
             self._end_usage()
             self._tidy_outputs()
+            self._not_ready_notice()
             try:
                 rec = self.receipt()
                 self.last_receipt = rec
@@ -6521,6 +6522,41 @@ class Agent(GuardsMixin):
             self.emit({"type": "status", "text": TD.note(self.root, folder, moved)})
         except Exception as _e:  # noqa: BLE001 - tidying never breaks a turn
             swallowed(_e, "agent.core._tidy_outputs")
+
+    def _not_ready_notice(self) -> None:
+        """A workbook this turn made whose Cover says it is not ready to send: the reply says so and lists each open
+        point, whatever the model wrote (the owner, 10 Dec 2026: a DCF below the bar does not go out, and the chat says
+        why; a live run ended "Rebuilt and saved" over a Cover with ten open points). MH_NOT_READY_NOTICE=0 off."""
+        # 0 stops the reply naming a built workbook's open points when its Cover says it is not ready to send
+        if os.environ.get("MH_NOT_READY_NOTICE", "1") == "0":
+            return
+        try:
+            from engines.sheets import scanned as SN
+            from meshpool_harness.agent import grader as GR
+            seen = set()
+            t0 = float(getattr(self, "_tidy_t0", 0.0) or 0.0)
+            if not t0:
+                return
+            made = GR.files_changed(self.root, t0, getattr(self.ws, "turn_files", ()) or ())   # office tools write too
+            for f in made:
+                if ".meshpool" in Path(str(f)).parts:
+                    continue
+                p = Path(f) if os.path.isabs(str(f)) else Path(self.root) / f
+                if p.suffix.lower() not in (".xlsx", ".xlsm") or not p.exists() or p.name in seen:
+                    continue
+                seen.add(p.name)
+                head, pts = SN.cover_status(str(p))
+                if not head.startswith(("Not ready to send", "Draft")):
+                    continue
+                lines = [f"**{p.name} is not ready to send.** " + (head.split(":", 1)[1].strip().capitalize() + "."
+                                                                    if ":" in head else head)]
+                lines += [f"{i}. {t}" for i, t in enumerate(pts, 1)]
+                if pts:
+                    lines.append("Each point is highlighted on the workbook's Cover.")
+                self.emit({"type": "assistant", "text": "\n".join(lines), "append": True, "merged": True,
+                           "has_tools": False, "streamed": False, "not_ready": p.name})
+        except Exception as _e:  # noqa: BLE001 - the notice never breaks a turn
+            swallowed(_e, "agent.core._not_ready_notice")
 
     _OFFICE_KIND = {".xlsx": "workbook", ".xlsm": "workbook", ".docx": "document", ".pptx": "deck"}
 

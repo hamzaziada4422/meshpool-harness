@@ -149,6 +149,30 @@ INDUSTRY_SYNONYMS = {"furniture": "Furn/Home Furnishings", "carpet": "Furn/Home 
                      "steel": "Steel", "telecom": "Telecom. Services", "banking": "Bank (Money Center)"}
 
 
+# whole sector names (GICS and plain words) that mean one of Damodaran's industries and only that one. A live run
+# (10 Dec 2026) valued Apple's "Technology Hardware" on the whole market and offered "Heathcare Information and
+# Technology" as the closest. Words that span several industries ("retail", "banks", "real estate", "oil and gas",
+# "insurance") stay out: those are asked
+INDUSTRY_PHRASES = {
+    "technology hardware": "Computers/Peripherals", "technology hardware, storage & peripherals": "Computers/Peripherals",
+    "technology hardware, storage and peripherals": "Computers/Peripherals", "computer hardware": "Computers/Peripherals",
+    "smartphones": "Computers/Peripherals", "consumer electronics": "Electronics (Consumer & Office)",
+    "semiconductors": "Semiconductor", "semiconductor equipment": "Semiconductor Equip",
+    "saas": "Software (System & Application)",
+    "enterprise software": "Software (System & Application)", "video games": "Software (Entertainment)",
+    "it services": "Computer Services", "communications equipment": "Telecom. Equipment",
+    "pharmaceuticals": "Drugs (Pharmaceutical)", "pharma": "Drugs (Pharmaceutical)",
+    "biotechnology": "Drugs (Biotechnology)", "biotech": "Drugs (Biotechnology)",
+    "medical devices": "Healthcare Products", "hospitals": "Hospitals/Healthcare Facilities",
+    "renewable energy": "Green & Renewable Energy", "renewables": "Green & Renewable Energy",
+    "mining": "Metals & Mining", "gold mining": "Precious Metals", "fertilizers": "Chemical (Basic)",
+    "fertilisers": "Chemical (Basic)", "petrochemicals": "Chemical (Basic)", "supermarkets": "Retail (Grocery and Food)",
+    "automobiles": "Auto & Truck", "automotive": "Auto & Truck", "airlines": "Air Transport", "hotels": "Hotel/Gaming",
+    "tobacco": "Tobacco", "aerospace": "Aerospace/Defense", "defense": "Aerospace/Defense",
+    "asset management": "Investments & Asset Management", "investment banking": "Brokerage & Investment Banking",
+}
+
+
 def _industry_hits(industry: str) -> list:
     rows = damodaran()["em_industries"]["rows"]
     names = [n for n in rows if not n.startswith("Total Market")]
@@ -184,6 +208,8 @@ def industry_matched(industry: str) -> bool:
         return False
     # a name matched only by spelling (no row shares its words) is asked: "Retailing" is not "Restaurant/Dining";
     # and so is one whose synonym points elsewhere ("Banking" is not "Brokerage & Investment Banking")
+    if INDUSTRY_PHRASES.get(re.sub(r"\s+", " ", (industry or "").strip().lower())) == name:
+        return True                              # a whole sector name that means this one industry
     hits = _industry_hits(industry)
     syn = INDUSTRY_SYNONYMS.get((industry or "").strip().lower())
     return len(hits) == 1 and (syn is None or syn == hits[0])
@@ -195,6 +221,9 @@ def industry_close(industry: str, n: int = 3) -> list:
     rows = damodaran()["em_industries"]["rows"]
     names = [x for x in rows if not x.startswith("Total Market")]
     out = list(_industry_hits(industry))
+    ph = INDUSTRY_PHRASES.get(re.sub(r"\s+", " ", (industry or "").strip().lower()))
+    if ph and ph not in out:
+        out.insert(0, ph)
     toks = [t for t in re.findall(r"[a-z]+", (industry or "").lower()) if len(t) >= 3]
     for t in toks:
         syn = INDUSTRY_SYNONYMS.get(t)
@@ -212,6 +241,9 @@ def industry_row(industry: str) -> tuple:
     names = [n for n in rows if not n.startswith("Total Market")]
     low = (industry or "").strip().lower()
     if low:
+        phrase = INDUSTRY_PHRASES.get(re.sub(r"\s+", " ", low))
+        if phrase in rows:
+            return phrase, rows[phrase]
         hit = next((n for n in names if n.lower() == low), None) or next(
             (n for n in names if re.search(r"(?<![a-z])" + re.escape(low) + r"(?![a-z])", n.lower())), None)
         if hit is None:

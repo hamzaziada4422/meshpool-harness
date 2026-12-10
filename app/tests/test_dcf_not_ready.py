@@ -92,3 +92,37 @@ def test_the_cost_of_capital_default_only_covers_capital_that_could_not_be_read(
     assert SN._capital_unread(_Fin())
     orwe = _Fin(revenue=26622, ppe=3000, receivables=4534, inventory=10152, payables=2792)  # read: the gate judges it
     assert not SN._capital_unread(orwe)
+
+
+def test_the_reply_says_a_workbook_is_not_ready_and_lists_its_points_whatever_the_model_wrote(tmp_path, monkeypatch):
+    import time
+    from meshpool_harness.agent import core as K
+    from engines.sheets import scanned as SN
+    t0 = time.time() - 5
+    wb = _cover()
+    SN._cover_points(wb["Cover"], {"status": "blocked", "passed": False, "review": [],
+                                   "block": [{"code": "review", "message": "Peers are not named."}]})
+    wb.save(tmp_path / "Apple_DCF.xlsx")
+    ready = _cover()
+    SN._cover_points(ready["Cover"], {"status": "ready", "passed": True, "review": [], "block": []})
+    ready.save(tmp_path / "Other_DCF.xlsx")
+    a = K.Agent.__new__(K.Agent)
+    a.root, a._tidy_t0, out = str(tmp_path), t0, []
+    a.ws = type("W", (), {"turn_files": set()})()
+    a.emit = out.append
+    a._not_ready_notice()
+    assert len(out) == 1 and out[0]["append"] and out[0]["not_ready"] == "Apple_DCF.xlsx"
+    t = out[0]["text"]
+    assert t.startswith("**Apple_DCF.xlsx is not ready to send.**") and "1. Peers are not named." in t
+    assert "/10" not in t and "score" not in t.lower()
+    monkeypatch.setenv("MH_NOT_READY_NOTICE", "0")
+    out.clear()
+    a._not_ready_notice()
+    assert out == []
+
+
+def test_a_whole_sector_name_finds_its_one_industry_and_a_shared_word_is_still_asked():
+    assert F.industry_row("Technology Hardware")[0] == "Computers/Peripherals" and F.industry_matched("Technology Hardware")
+    assert F.industry_close("Technology Hardware")[0] == "Computers/Peripherals"
+    for shared in ("Retail", "Banking", "Software"):
+        assert not F.industry_matched(shared)
