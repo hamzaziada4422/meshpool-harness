@@ -59,6 +59,13 @@ _KINDS = (
       ".sql"), r"\b(?:scripts?|python|code|macros?|vba|programs?|bash|powershell|javascript|sql)\b"),
     ((".log",), r"\blogs?\b"),
 )
+# The same kinds asked for in Arabic (meshpool's users write in Arabic as often as in English).
+_KINDS += (
+    ((".pptx", ".ppt", ".odp"), r"عرض(?:ا)? تقديمي|شرائح|شريحة|بوربوينت|باوربوينت|بريزنتيشن"),
+    ((".xlsx", ".xlsm", ".xls", ".ods"), r"إكسل|اكسل|إكسيل|جدول بيانات|ملف بيانات|نموذج مالي|مصنف"),
+    ((".docx", ".doc", ".odt", ".pdf"), r"وورد|مستند|تقرير|مذكرة|خطاب|رسالة|عقد"),
+    ((".pdf",), r"بي دي إف|بي دي اف"),
+)
 _NAMED = re.compile(r"(?<![\w.()-])[.()-]*\w[\w .()&-]*?\.([A-Za-z0-9]{1,5})\b")
 _FILE_WORD = re.compile(r"(?<![\w.()-])[.()-]*\w[\w.()-]*\.[A-Za-z0-9]{1,5}\b")
 

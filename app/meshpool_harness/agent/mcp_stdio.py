@@ -95,6 +95,9 @@ def cancel_check():
     return (lambda: bool(ev and ev.is_set()))
 
 
+NOTIFY: dict = {}      # notification method -> fn(params): meshpool's own notifications a server handles
+
+
 def stop_check():
     """Like cancel_check, but true only for a Stop: a client that cancels because it waited too long ("no reply
     within N s") has not asked for the work to end, so a background job it started keeps building."""
@@ -201,6 +204,11 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
                 if ev:
                     ev.reason = str((msg.get("params") or {}).get("reason") or "")
                     ev.set()
+            elif m in NOTIFY:                            # meshpool's own notifications (meshpool/stop_chat)
+                try:
+                    NOTIFY[m](msg.get("params") or {})
+                except Exception as _e:  # noqa: BLE001 - a notification never stops the server
+                    swallowed(_e, "agent.mcp_stdio.notify")
             return
         try:
             if m == "initialize":

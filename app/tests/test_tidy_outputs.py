@@ -129,3 +129,15 @@ def test_turn_end_puts_away_and_says_so(tmp_path):
     assert not p.exists() and (tmp_path / "Deck.pptx").is_file()
     assert a.ws.turn_files == set()
     assert a.events and "sweep5_sweep.xlsx" in a.events[0]["text"]
+
+
+def test_an_arabic_request_names_its_kind_too():
+    assert ".pptx" in TD.asked(["اعمل عرض تقديمي عن شركة أديداس من عشر شرائح"])[0]
+    assert ".xlsx" in TD.asked(["ابني نموذج مالي في إكسل"])[0]
+    assert TD.asked(["حلل الملف وقل لي النتائج"])[0] == set()
+
+
+def test_an_arabic_request_is_a_request_for_the_engines():
+    from meshpool_harness.agent import office_jobs as OJ
+    assert OJ.check_request("slides", "اعمل عرض تقديمي عن شركة أديداس من عشر شرائح") is None
+    assert OJ.check_request("slides", "placeholder")

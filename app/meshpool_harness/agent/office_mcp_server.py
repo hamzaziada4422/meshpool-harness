@@ -3619,6 +3619,11 @@ def main():
     except (ValueError, OSError, AttributeError):
         pass
     sys.path.insert(0, str(APP))
+    try:                                     # Stop in a chat ends its builds, also ones whose call returned long ago
+        from meshpool_harness.agent import mcp_stdio as _MS
+        _MS.NOTIFY["meshpool/stop_chat"] = lambda p: OJ.stop_scope(str(p.get("chat") or ""))
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_mcp_server.main")
     try:
         from meshpool_harness import config as C
         C.load_into_env()                    # the Meshpool key and model, for the engines

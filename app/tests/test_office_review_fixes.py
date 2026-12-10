@@ -133,19 +133,26 @@ def test_office_server_ends_its_jobs_when_it_ends(tmp_path, how):
 
 
 @posix
-def test_a_job_ends_itself_when_the_process_that_started_it_is_killed(tmp_path):
-    """SIGKILL of the server (or the app) leaves nobody to enforce the timeout: the job's own guard ends it."""
-    pidfile = tmp_path / "g.pid"
+def test_a_job_ends_itself_when_the_app_is_killed(tmp_path):
+    """SIGKILL of the app leaves nobody to enforce the timeout: the job's own guard ends it. The office server between
+    them may die or be stopped without ending the build (the next server adopts it), so the guard watches the app."""
+    pidfile, server_pid = tmp_path / "g.pid", tmp_path / "server.pid"
     runner = textwrap.dedent(f"""
-        import sys
+        import os, sys
         sys.path.insert(0, {str(ROOT)!r})
+        open({str(server_pid)!r}, "w").write(str(os.getpid()))
         from pathlib import Path
         from meshpool_harness.agent import office_jobs as OJ
         jid = OJ.new_job("sheets", "Build a budget", [], Path({str(tmp_path)!r}))
         OJ.JOBS[jid]["cmd"] = {_stub_job(pidfile, guard=True)!r}
         OJ.run(jid, timeout=600)
     """)
-    p = subprocess.Popen([sys.executable, "-c", runner], env=dict(os.environ, PYTHONPATH=str(ROOT)))
+    app = textwrap.dedent(f"""
+        import subprocess, sys, time
+        subprocess.Popen([sys.executable, "-c", {runner!r}])
+        time.sleep(600)
+    """)
+    p = subprocess.Popen([sys.executable, "-c", app], env=dict(os.environ, PYTHONPATH=str(ROOT)))
     try:
         assert _wait_for(lambda: pidfile.exists() and pidfile.read_text(), 30), "the job did not start its guard"
         grand = int(pidfile.read_text())
@@ -154,6 +161,10 @@ def test_a_job_ends_itself_when_the_process_that_started_it_is_killed(tmp_path):
         assert _wait_for(lambda: not _alive(grand), 15)
     finally:
         p.kill()
+        try:
+            os.kill(int(server_pid.read_text()), signal.SIGKILL)
+        except (OSError, ValueError):
+            pass
 
 
 @posix

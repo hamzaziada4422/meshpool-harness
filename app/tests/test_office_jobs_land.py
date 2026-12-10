@@ -347,3 +347,52 @@ def test_the_engine_command_starts_python_whatever_the_app_was_started_with(monk
     r = subprocess.run(cmd + ["--version"], capture_output=True, text=True, timeout=60,
                        env=dict(os.environ, PYTHONPATH=str(OJ.APP)))
     assert r.returncode == 0, r.stderr
+
+
+def test_stop_in_the_chat_ends_a_build_whose_call_returned_long_ago(project, fake_engine, monkeypatch):
+    """Stop reached only a call still in flight: a build left running after its call returned built on, and its file
+    landed after the user had stopped the chat."""
+    monkeypatch.setenv("FAKE_SLEEP", "30")
+    monkeypatch.setattr(OJ, "_STOP_AT", {})
+    jid, _ = OJ.start("sheets", "region summary workbook from sales_2025.csv", [str(project / "sales_2025.csv")],
+                      project, scope="chat-stop")
+    t = threading.Thread(target=OJ.run, args=(jid,), kwargs={"timeout": 60}, daemon=True)
+    t0 = time.time()
+    t.start()
+    time.sleep(1.5)
+    assert OJ.stop_scope("chat-other") == 0
+    assert OJ.stop_scope("chat-stop") == 1
+    t.join(20)
+    assert not t.is_alive() and time.time() - t0 < 20
+    assert OJ.JOBS[jid]["stopped"] and not (project / "region_summary.xlsx").exists()
+
+
+def test_a_build_started_after_stop_runs(project, fake_engine, monkeypatch):
+    monkeypatch.setattr(OJ, "_STOP_AT", {"chat-stop": time.time() - 5})
+    jid, _ = OJ.start("sheets", "region summary workbook from sales_2025.csv", [str(project / "sales_2025.csv")],
+                      project, scope="chat-stop")
+    OJ.run(jid, timeout=60)
+    assert not OJ.JOBS[jid].get("stopped") and (project / "region_summary.xlsx").exists()
+
+
+def test_stop_reaches_the_office_server_for_this_chat_only():
+    from meshpool_harness.agent import mcp as M
+    sent = []
+    s = M.Server.__new__(M.Server)
+    s.spec, s.status = {"chat_id": "chat-a"}, "connected"
+    s.t = type("T", (), {"notify": lambda self, m, p=None: sent.append((m, p))})()
+    assert s.stop_chat() and sent == [("meshpool/stop_chat", {"chat": "chat-a"})]
+    s.spec = {}                                              # a connector the user added: never sent meshpool's notice
+    assert not s.stop_chat() and len(sent) == 1
+
+
+def test_the_office_server_hears_the_stop_notice(monkeypatch):
+    import io
+    from meshpool_harness.agent import mcp_stdio as MS
+    got = []
+    monkeypatch.setitem(MS.NOTIFY, "meshpool/stop_chat", got.append)
+    lines = ['{"jsonrpc":"2.0","method":"meshpool/stop_chat","params":{"chat":"chat-a"}}\n',
+             '{"jsonrpc":"2.0","method":"meshpool/unknown","params":{}}\n']
+    monkeypatch.setattr(MS, "_protocol_streams", lambda: (iter(lines), io.StringIO()))
+    MS.serve("t", {})
+    assert got == [{"chat": "chat-a"}]

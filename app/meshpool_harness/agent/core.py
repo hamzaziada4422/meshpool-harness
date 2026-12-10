@@ -4566,6 +4566,12 @@ class Agent(GuardsMixin):
     def stop(self):
         self._gen = getattr(self, "_gen", 0) + 1         # anything still running from this turn sees it is stale
         self._stop = True
+        try:                                             # builds of this chat running in the background end too
+            fn = getattr(getattr(self, "mcp", None), "stop_chat", None)
+            if fn:
+                fn()
+        except Exception as _e:  # noqa: BLE001 - Stop never fails
+            swallowed(_e, "agent.core.stop")
         if getattr(self, "_delegations", None):          # the sub-agents it is running
             from meshpool_harness.agent import delegate as DL
             DL.stop_all(self)

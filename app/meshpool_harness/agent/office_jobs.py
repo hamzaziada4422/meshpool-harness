@@ -64,6 +64,131 @@ def kill_jobs() -> None:
 atexit.register(kill_jobs)
 
 
+class AwakeClock:
+    """Seconds the computer was awake since start. A laptop that sleeps with its lid closed comes back with the wall
+    clock an hour on, and a deadline read from it killed a build that had run for minutes (time.monotonic stops in sleep
+    on a Mac but not on Windows). A gap between two reads longer than `gap` counts as `gap`: the clock is read every
+    second or so while a build runs, so only a sleep makes such a gap."""
+
+    def __init__(self, gap: float = 5.0):
+        self.gap, self.last, self.total = gap, time.time(), 0.0
+
+    def elapsed(self) -> float:
+        now = time.time()
+        self.total += min(max(0.0, now - self.last), self.gap)
+        self.last = now
+        return self.total
+
+
+def max_jobs() -> int:
+    """How many engine builds run at once: OFFICE_MAX_JOBS, else from the computer's memory (an engine with LibreOffice
+    and its model calls takes 400-700 MB): 3 with more than 8.5 GB, 2 with 8 GB, 1 with 4 GB."""
+    try:
+        v = int(os.environ.get("OFFICE_MAX_JOBS", "") or 0)
+        if v > 0:
+            return v
+    except ValueError:
+        pass
+    try:
+        from meshpool_harness import lowmem
+        return {0: 3, 1: 2, 2: 1}.get(lowmem.level(), 3)
+    except Exception:  # noqa: BLE001
+        return 3
+
+
+def _free_mb() -> float:
+    """Memory free for a new process now, in MB (inf when it cannot be read)."""
+    try:
+        import psutil
+        return psutil.virtual_memory().available / 2 ** 20
+    except Exception:  # noqa: BLE001
+        return float("inf")
+
+
+_SLOTS = {"busy": 0}
+_SLOT_CV = threading.Condition()
+
+
+def _admit(j: dict, should_stop=None, wait_s: float | None = None) -> bool:
+    """Wait for a build slot and for enough free memory before an engine starts (never an error: after `wait_s` the
+    job starts anyway, one at a time). j["waiting"] says why while it waits, for office_job_status. False when the
+    user stopped it while it waited."""
+    wait_s = float(wait_s if wait_s is not None else os.environ.get("OFFICE_ADMIT_WAIT_S", "900"))
+    need = float(os.environ.get("OFFICE_JOB_MIN_FREE_MB", "600") or 0)
+    clock = AwakeClock()
+    with _SLOT_CV:
+        while True:
+            if should_stop and should_stop():
+                j.pop("waiting", None)
+                return False
+            full = _SLOTS["busy"] >= max_jobs()
+            low = _SLOTS["busy"] > 0 and need and _free_mb() < need
+            if not (full or low) or (clock.elapsed() > wait_s and not full):
+                break                               # a slot is free, and memory too or we waited long enough for it
+            j["waiting"] = ("waiting for another build to finish" if full else
+                            "waiting for memory to free up (other programs and builds are using it)")
+            _SLOT_CV.wait(timeout=1.0)
+        _SLOTS["busy"] += 1
+    j.pop("waiting", None)
+    return True
+
+
+_STOP_AT: dict[str, float] = {}
+
+
+def stop_scope(scope: str) -> int:
+    """The user pressed Stop in this chat: every build of the chat that started before now ends, including one whose
+    call returned long ago and runs on its own (Stop used to reach only a call still in flight). Returns how many."""
+    if not scope:
+        return 0
+    _STOP_AT[str(scope)] = time.time()
+    with _SLOT_CV:
+        _SLOT_CV.notify_all()                   # a build still waiting for a slot sees it at once
+    return sum(1 for j in list(JOBS.values()) if j.get("scope") == scope and not j.get("done"))
+
+
+def scope_stopped(j: dict) -> bool:
+    return _STOP_AT.get(str(j.get("scope") or ""), 0.0) >= float(j.get("started") or 0) > 0
+
+
+def _release_slot() -> None:
+    with _SLOT_CV:
+        _SLOTS["busy"] = max(0, _SLOTS["busy"] - 1)
+        _SLOT_CV.notify_all()
+
+
+_ZIPPED = (".pptx", ".xlsx", ".xlsm", ".docx")
+
+
+def _sound_file(p: Path) -> bool:
+    """A file an engine stopped mid-build can be half written: a deck, workbook or document must open as a zip."""
+    if p.suffix.lower() not in _ZIPPED:
+        return p.suffix.lower() == ".pdf" and p.stat().st_size > 0 and p.read_bytes()[:5] == b"%PDF-"
+    import zipfile
+    try:
+        with zipfile.ZipFile(p) as z:
+            return z.testzip() is None and any(n.startswith(("ppt/", "xl/", "word/")) for n in z.namelist())
+    except (OSError, zipfile.BadZipFile, ValueError):
+        return False
+
+
+def _partial(j: dict, minutes: int) -> dict:
+    """What a build that ran out of time had already saved: a result that delivers it as a draft, or {} when it had
+    saved nothing that opens. (A timeout used to drop a deck the engine had finished writing.)"""
+    out = Path(j["out"])
+    found = [p for p in sorted(out.rglob("*"), key=lambda x: x.stat().st_mtime if x.exists() else 0, reverse=True)
+             if p.is_file() and p.suffix.lower() in OFFICE_SUFFIXES
+             and not any(x.startswith(".") for x in p.relative_to(out).parts)
+             and not (p.parent == out and p.name in j.get("inputs", set())) and _sound_file(p)]
+    if not found:
+        return {}
+    kind = found[0].suffix.lower()
+    keep = [str(p) for p in found if p.suffix.lower() == kind][:1]
+    return {"ok": False, "partial": True, "steps": [{"ok": False, "artifacts": keep, "reason": "timeout",
+            "answer": f"The build ran past {minutes} minutes and was stopped before its last checks; this is the file "
+                      "it had saved by then. Tell the user it is a draft to review, not a finished file."}]}
+
+
 def guard_from_env() -> None:
     """In an engine job's own process: end the job's whole process group once its deadline passes or the app is gone
     (a killed app cannot end it any more). run() passes both in the environment. The app, not the office server: a
@@ -77,10 +202,13 @@ def guard_from_env() -> None:
     if not deadline and not parent:
         return
 
+    clock = AwakeClock()
+    budget = max(0.0, deadline - time.time()) if deadline else 0.0
+
     def watch():
         while True:
             time.sleep(1)
-            if (deadline and time.time() > deadline) or (parent and not _pid_alive(parent)):
+            if (deadline and clock.elapsed() > budget) or (parent and not _pid_alive(parent)):
                 if os.name != "nt" and os.getpgrp() == os.getpid():
                     import signal
                     os.killpg(os.getpid(), signal.SIGKILL)
@@ -105,7 +233,7 @@ def check_request(engine: str, request: str) -> str | None:
     and leaves nothing behind. In a 0.0.5 release run the Work agent sent sheets the request "placeholder" for a Word
     memo, and the engine spent 7 minutes and 50 turns inventing an unrelated valuation workbook."""
     text = (request or "").strip()
-    words = re.findall(r"[a-z0-9&/$%.]+", text.lower())
+    words = re.findall(r"[\w&/$%.]+", text.lower())          # any script: an Arabic request is a request too
     if not [w for w in (x.strip(".") for x in words) if w not in _FILLER and len(w) > 1]:
         return (f"the request {text[:60]!r} does not describe a deliverable. Describe the whole file you want "
                 "(what it is for, what goes in it, the numbers or sources to use) in `request`.")
@@ -360,7 +488,7 @@ def _norm(request: str) -> str:
 
 
 def _words(request: str) -> set[str]:
-    return set(re.findall(r"[a-z0-9]+", (request or "").lower()))
+    return set(re.findall(r"[^\W_]+", (request or "").lower()))   # letters of any script (Arabic, Chinese, ...)
 
 
 # What an engine job hands the user: the deliverable, never its build and check files (JSON, logs, scripts, research
@@ -707,6 +835,22 @@ def _read_output(j: dict) -> None:
     j["stderr"] = (err or "")[-1500:]
 
 
+def _kill_pid_tree(pid: int) -> None:
+    """End an engine this server did not start (adopted): its process group on macOS and Linux, its tree on Windows."""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=20,
+                           creationflags=0x08000000)
+        else:
+            import signal
+            try:
+                os.killpg(pid, signal.SIGKILL)  # run() starts each engine as the leader of its own group
+            except (ProcessLookupError, PermissionError):
+                os.kill(pid, signal.SIGKILL)
+    except (OSError, subprocess.SubprocessError) as e:
+        swallowed(e, "agent.office_jobs.kill_pid_tree")
+
+
 def adopt(rec: dict) -> str:
     """Take over a job whose server is gone: a server that crashed or was stopped mid-build no longer loses the build.
     While its engine still runs, a thread waits for it; once it has ended with a result, the file is delivered and
@@ -734,8 +878,13 @@ def adopt(rec: dict) -> str:
     def wait():
         try:
             while _pid_alive(pid):
+                if scope_stopped(j):            # Stop pressed in the chat: an adopted build ends too
+                    _kill_pid_tree(pid)
+                    j["result"], j["stopped"], j["stderr"] = {}, True, "Stopped."
+                    break
                 time.sleep(1.0)
-            _read_output(j)
+            else:
+                _read_output(j)
         except Exception as e:  # noqa: BLE001
             j["result"], j["stderr"] = {}, f"{type(e).__name__}: {e}"
         _finish(jid)
@@ -812,7 +961,22 @@ def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dic
     # its own process group, so Stop and the timeout end LibreOffice and model-written scripts too, not only the engine
     proc = None
     out_f, err_f = _out_files(j["out"])
+    slot = held = False
+    first = should_stop
+
+    def should_stop():                          # the call's own Stop, or a Stop pressed in the chat later on
+        return bool(first and first()) or scope_stopped(j)
     try:
+        slot = _admit(j, should_stop)
+        if not slot:
+            j["result"], j["stopped"], j["stderr"] = {}, True, "Stopped."
+            return
+        try:                                # the computer stays awake while a build runs, not only during the turn
+            from meshpool_harness import awake
+            awake.hold()
+            held = True
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.office_jobs.awake")
         # The engine writes to files in its job folder, not to pipes of this server: a server that dies mid-build
         # no longer breaks the engine's output (a closed pipe), and the next server reads what it wrote (adopt).
         with open(out_f, "wb") as fo, open(err_f, "wb") as fe:
@@ -821,19 +985,19 @@ def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dic
         _PROCS.add(proc)
         j["pid"] = proc.pid
         _write_record(jid)
-        end = time.time() + timeout
+        clock = AwakeClock()                # a laptop asleep mid-build does not use up its time
         while True:
             try:
                 proc.wait(timeout=0.5)
                 break
             except subprocess.TimeoutExpired:
                 stop = bool(should_stop and should_stop())
-                if stop or time.time() > end:
+                if stop or clock.elapsed() > timeout:
                     from meshpool_harness.agent.mcp import kill_tree
                     kill_tree(proc)
                     proc.kill()
                     proc.wait()
-                    j["result"], j["stopped"] = {}, stop
+                    j["result"], j["stopped"] = ({}, True) if stop else (_partial(j, round(timeout / 60)), False)
                     j["stderr"] = ("Stopped." if stop else
                                    f"The engine took longer than {round(timeout / 60)} minutes and was stopped.")
                     return
@@ -843,6 +1007,14 @@ def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dic
     finally:
         if proc is not None:
             _PROCS.discard(proc)
+        if slot:
+            _release_slot()
+        if held:
+            try:
+                from meshpool_harness import awake
+                awake.release()
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.office_jobs.awake")
         _finish(jid)
 
 
@@ -995,7 +1167,7 @@ def still_running(jid: str) -> str:
     except Exception:  # noqa: BLE001
         stage = ""
     sec = int(time.time() - j["started"])
-    prog = f"Progress: {stage or 'starting'} ({sec // 60}:{sec % 60:02d} elapsed). "
+    prog = f"Progress: {j.get('waiting') or stage or 'starting'} ({sec // 60}:{sec % 60:02d} elapsed). "
     return (f"Still working: the {j['engine']} job is building ({mins} min so far); nothing failed. {prog}Job id: {jid}. "
             f"Call office_job_status with this id to wait for it; it needs no approval. Do not call the build "
             f"tool again for this request: that starts no new build and only asks the user again. The file lands "

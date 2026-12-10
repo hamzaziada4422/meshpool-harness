@@ -714,9 +714,11 @@ class _Stdio:
         self._write({"jsonrpc": "2.0", "id": msg["id"], **res})
 
     def _write(self, obj):
-        try:
-            self.p.stdin.write((json.dumps(obj) + "\n").encode("utf-8"))
-            self.p.stdin.flush()
+        lock = self.__dict__.setdefault("_wlock", threading.Lock())   # one line at a time: calls from several
+        try:                                                           # threads and a Stop notice share the pipe
+            with lock:
+                self.p.stdin.write((json.dumps(obj) + "\n").encode("utf-8"))
+                self.p.stdin.flush()
         except (BrokenPipeError, OSError, ValueError):
             raise _NotSent(self._exit_reason())
 
@@ -1529,6 +1531,20 @@ class Server:
                       action="restarted the server and sent the request again")
             self._gen += 1
 
+    def stop_chat(self) -> bool:
+        """Stop pressed: a meshpool server that serves this chat (spec chat_id) ends the chat's background work too,
+        such as a build whose call returned long ago (meshpool/stop_chat; other servers never get it)."""
+        chat = self.spec.get("chat_id")
+        fn = getattr(self.t, "notify", None)
+        if not chat or not fn or self.status != "connected":
+            return False
+        try:
+            fn("meshpool/stop_chat", {"chat": str(chat)})
+            return True
+        except Exception as e:  # noqa: BLE001 - Stop never fails on a server that is gone
+            swallowed(e, "agent.mcp.Server.stop_chat")
+            return False
+
     def abort_calls(self, reason: str = "cancelled by the user") -> int:
         """Stop pressed: tell the server to drop every call in flight (notifications/cancelled with its request id)
         and stop waiting for it. Returns how many calls were cancelled."""
@@ -2185,6 +2201,10 @@ class Manager:
     def abort_calls(self, reason: str = "cancelled by the user") -> int:
         """Stop: tell every server to drop the calls in flight."""
         return sum(s.abort_calls(reason) for s in list(self.servers.values()))
+
+    def stop_chat(self) -> int:
+        """Stop: meshpool's own servers end this chat's background work (see Server.stop_chat)."""
+        return sum(bool(s.stop_chat()) for s in list(self.servers.values()))
 
     def close(self):
         """Close every server, including ones whose start has not returned yet: they stop what they started."""
