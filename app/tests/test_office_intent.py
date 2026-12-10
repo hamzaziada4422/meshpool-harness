@@ -75,3 +75,43 @@ def test_engines_only_for_an_open_ended_deliverable(text, want):
     name or not: built by hand in the desktop app it shipped with text over its boxes and no final check."""
     from meshpool_harness.office_intent import engines_wanted
     assert engines_wanted(text) is want
+
+
+# Stress run, Dec 2026: requests written as a brief, with no making verb, or in Arabic matched nothing, so the agent
+# answered in the chat (the Ferrari board paper: two web searches and a reply, no file).
+BRIEFS = [
+    "Deck on Autodesk for our investment committee: should we own the stock?",
+    "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages. Page one answers: acquire, "
+    "partner or walk away.",
+    "One slide that shows TAM, SAM and SOM for EV charging in Europe.",
+    "Turn sales.xlsx into a 6-slide board update on how the year went.",
+    "Presentation for Monday on hiring plans",
+    "A two-page brief on our pricing strategy",
+    "Pitch deck for a student budgeting app",
+    "اعمل عرض تقديمي من ٦ شرائح عن مستقبل الطاقة الشمسية في مصر",
+    "عرض تقديمي عن تاريخ القهوة",
+    "حضر لي تقرير عن مبيعات الربع الثالث",
+]
+
+NOT_BRIEFS = [
+    "Add 2 slides to deck.pptx summarizing the pricing",
+    "Insert a slide on pricing into deck.pptx",
+    "Slide 4 of the deck has a typo",
+    "Slides 3 and 4 of deck.pptx need a fix",
+    "Memo: the server is down again",
+    "The deck for Monday is fine",
+    "Check the slides for typos",
+    "Budget for Q3 is 2m, right?",
+    "عرض سعر للعميل",
+]
+
+
+@pytest.mark.parametrize("text", BRIEFS)
+def test_a_deliverable_asked_for_as_a_brief_or_in_arabic_gets_the_engines(text):
+    from meshpool_harness.office_intent import engines_wanted
+    assert styled_deliverable(text) and engines_wanted(text)
+
+
+@pytest.mark.parametrize("text", NOT_BRIEFS)
+def test_edits_and_remarks_that_open_with_a_deliverable_do_not(text):
+    assert not styled_deliverable(text)

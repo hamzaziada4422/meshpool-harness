@@ -28,6 +28,13 @@ _NOUN = (r"(?:(?:pitch |slide |board |investor |sales )?decks?|presentations?|sl
          r"|pptx|ppts?|exhibits?(?!\s+(?:[a-h]|\d{1,2}|[ivx]+|to)\b)|one[- ]pagers?"
          r"|one[- ]page (?:summary|summaries|brief|briefs|overview|report)"
          r"|reports?|memos?|memorand(?:um|a)|briefings?|white ?papers?|proposals?"
+         # papers and updates written for a reader ("a board paper for the CEO", "a 6-slide board update"); a bare
+         # "paper" or "update" is not one ("update q3.xlsx", "paper towels")
+         r"|(?:board|position|discussion|policy|strategy|research|concept|options|decision|investment|briefing"
+         r"|consultation|working|green)\s+papers?|(?:board|investor|shareholder|quarterly|annual)\s+updates?"
+         # a size makes a deliverable of whatever follows ("a 6-slide board update", "a two-page brief")
+         r"|(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty)[- ](?:slide|page)r?"
+         r"(?=\s+[a-z])(?!\s+(?:of|in|to|from)\b)"
          r"|(?:financial|three[- ]statement|3[- ]statement|dcf|lbo|valuation|operating|budget|forecast(?:ing)?"
          r"|revenue|pricing|cash ?flow|p&l|saas)\s+models?"
          r"|dashboards?"
@@ -37,7 +44,7 @@ _NOUN = (r"(?:(?:pitch |slide |board |investor |sales )?decks?|presentations?|sl
          r"|(?<!\bto )(?:budgets?|forecasts?|schedules?|models?))")
 # Asked for: a making verb a few words before the noun ("make a 10-slide pitch deck", "turn the notes into a deck").
 _ASK = re.compile(r"\b(?:make|create|build|prepare|draft|write|produce|design|generate|assemble|put together|"
-                  r"give me|need|want|into)\b(?:\W+[\w&'-]+){0,6}?\W+" + _NOUN + r"\b", re.I)
+                  r"give me|need|want|into|turn)\b(?:\W+[\w&'-]+){0,6}?\W+" + _NOUN + r"\b", re.I)
 # A deliverable the message points at as one that exists ("make the report in q3.docx shorter") ...
 _OLD = re.compile(r"\b(?:the|this|that|my|our|your|its|existing|current|attached)\s+(?:[\w&-]+\s+){0,2}?"
                   + _NOUN + r"\b", re.I)
@@ -55,6 +62,31 @@ _ONE_SLIDE = re.compile(
     r"(?:(?!(?:the|this|that|these|my|our|your|its|to|for|on|in|of|from|with|at)\b)[\w&'-]+\s+){0,3}?"
     r"slide\b(?![\s-]*(?:#\s*)?\d)(?!-(?:in|out|over)\b)(?!\s+(?:in|out|over)\b)", re.I)
 
+# Asked for with no verb, as people write a brief: the message or a sentence of it opens with the deliverable and what
+# it is about ("Deck on Autodesk for our investment committee: should we own the stock?", "A board paper for Ferrari's
+# CEO, at most 15 pages.", "One slide that shows TAM, SAM and SOM"). Only nouns that are never a verb or a column name
+# open it, so "Report the total revenue" and "Budget for Q3 is 2m?" stay out. (Stress run, Dec 2026: the Ferrari
+# board paper and the Autodesk deck matched nothing, so the agent answered in the chat and made no file.)
+_LEAD = re.compile(
+    r"(?:^|[.?!:;]\s+|\n\s*)(?:(?:a|an|one|single|my|new|quick|short)\s+)?"
+    r"(?:(?!(?:add|insert|delete|remove|drop|fix|edit|update|change|move|reorder|rename|merge|split|copy|check|review"
+    r"|read|open|send|share|print|export|convert|the|this|that|these|those|my|our|your|its|\d+)\b)[\w&'-]+\s+){0,3}?"
+    r"(?:(?:pitch |slide |board |investor |sales )?decks?|presentations?|slides|slideshows?|power ?points?"
+    r"|(?:board|position|discussion|policy|strategy|research|briefing|white)\s+papers?|memos?|briefings?|one[- ]pagers?"
+    r"|(?:board|investor)\s+updates?|(?<=\bone )slide|(?<=\ba )slide|(?<=\bsingle )slide"
+    r"|(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty)[- ](?:slide|page)r?"
+    r"(?:\s+[\w&'-]+){1,2}?)"
+    r"\s+(?:on|about|for|covering|that|which|showing|explaining|to|of|with)\s+\S", re.I)
+# Arabic: a making verb, then the deliverable within a few words ("اعمل عرض تقديمي من ٦ شرائح عن ..."), or the
+# deliverable opening the message ("عرض تقديمي عن ..."). "عرض" alone is also an offer or a price quote, so it counts
+# only as "عرض تقديمي" or a PowerPoint.
+_AR_NOUN = (r"(?:ال)?(?:عرض\s+(?:ال)?(?:تقديمي|بوربوينت|باوربوينت)|شرائح|شريحة|بوربوينت|باوربوينت|تقرير|مذكرة"
+            r"|ورقة\s+(?:ال)?(?:مجلس|موقف|سياسات|استراتيجية)|نموذج\s+(?:ال)?مالي|لوحة\s+(?:ال)?(?:تحكم|معلومات|مؤشرات))")
+_AR_ASK = re.compile(r"(?:اعمل|اعملي|اعملوا|إعمل|اصنع|إصنع|جهز|جهّز|حضر|حضّر|أنشئ|انشئ|سوي|سوّي|أبغى|ابغى|أبغي|ابغي"
+                     r"|ابي|أبي|أريد|اريد|عايز|عاوز|عايزة|محتاج|محتاجة|اكتب|صمم|ابن|حول|حوّل|أعد|اعد|أعدّ)"
+                     r"(?:\s+\S+){0,6}?\s+" + _AR_NOUN)
+_AR_LEAD = re.compile(r"(?:^|[.؟?!:]\s+)" + _AR_NOUN + r"\s+(?:عن|حول|ل|لـ|في|من)\s")
+
 
 def styled_deliverable(text: str) -> bool:
     """True when the message asks for a new deck or slide, report or memo, financial model or dashboard.
@@ -71,7 +103,9 @@ def styled_deliverable(text: str) -> bool:
     t = _FILE.sub(" ", t)                     # "report.docx", "deck.pptx" are files, not deliverables
     if _ONE_SLIDE.search(t) and not code_first(t):
         return True
-    if not _ASK.search(t):
+    if _AR_ASK.search(t) or _AR_LEAD.search(t):
+        return True
+    if not (_ASK.search(t) or (_LEAD.search(t) and not code_first(t))):
         return False
     return not (named and _OLD.search(t) and not _FRESH.search(t))
 
