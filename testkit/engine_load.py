@@ -26,6 +26,9 @@ from pathlib import Path
 APP = Path(__file__).resolve().parents[1] / "app"
 
 
+CGROUP = ""                  # with --cgroup, only LibreOffice inside it is this run's (a live app run may have its own)
+
+
 def _soffice_procs() -> list[tuple[int, int]]:
     out = []
     for d in os.listdir("/proc"):
@@ -33,6 +36,8 @@ def _soffice_procs() -> list[tuple[int, int]]:
             continue
         try:
             if open(f"/proc/{d}/comm").read().strip() != "soffice.bin":
+                continue
+            if CGROUP and f"/{CGROUP}" not in open(f"/proc/{d}/cgroup").read():
                 continue
             rss = int(open(f"/proc/{d}/statm").read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
             out.append((int(d), rss))
@@ -138,7 +143,11 @@ def main():
             Path(f"/sys/fs/cgroup/{ctl}/{a.cgroup}/cgroup.procs").write_text(str(os.getpid()))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    decks = [str(Path(d).resolve()) for d in a.decks]
+    decks = sorted(str(f.resolve()) for d in a.decks for f in ([Path(d)] if Path(d).is_file() else Path(d).glob("*.pptx")))
+    if not decks:
+        sys.exit("no .pptx in --decks")
+    global CGROUP
+    CGROUP = a.cgroup
     reps = []
     for n in [int(x) for x in a.levels.split(",")]:
         rep = level(n, a.rounds, decks, a.hang, out)
