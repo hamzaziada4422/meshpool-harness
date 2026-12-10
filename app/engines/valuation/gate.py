@@ -326,7 +326,10 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
                             "Give the latest interim (quarterly) statements to bring them up to date.")
     s = ex.get("review_score")
     if isinstance(s, (int, float)) and s < REVIEW_PASS:
-        B("review", f"The reference reviewer scored the model {s:g}/10 (pass is {REVIEW_PASS}).")
+        pts_ = [str(x) for x in ex.get("review_points") or [] if str(x).strip()]
+        # the points, never the score (owner, 10 Dec 2026: "it should not say they are 3/10 in the doc")
+        B("review", "A reviewer did not sign the model off: " + " ".join(x.rstrip(".") + "." for x in pts_[:3])
+          if pts_ else "A reviewer did not sign the model off; the reasons are on the Assumption research tab.")
     if any(b["code"] in ("ronic", "terminal_fcf") for b in block) or m.get("per_share_ronic_wacc") is not None:
         for b in block:
             if b["code"] == "market_extreme":
@@ -368,4 +371,4 @@ def summary(g: dict) -> str:
     if g["passed"] and not g["review"]:
         return "Release gate: passed."
     parts = [x["message"] for x in g["block"]] + [x["message"] for x in g["review"]]
-    return f"{headline(g)} (gate score {g['score']}/100): " + " ".join(parts[:4])
+    return f"{headline(g)}: " + " ".join(parts[:4])

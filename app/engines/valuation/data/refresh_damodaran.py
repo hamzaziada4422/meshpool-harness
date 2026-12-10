@@ -31,7 +31,9 @@ FILES = {"ctryprem.html": f"{BASE}/New_Home_Page/datafile/ctryprem.html",
          "betaemerg.xls": f"{BASE}/pc/datasets/betaemerg.xls", "vebitdaemerg.xls": f"{BASE}/pc/datasets/vebitdaemerg.xls",
          "marginemerg.xls": f"{BASE}/pc/datasets/marginemerg.xls", "capexemerg.xls": f"{BASE}/pc/datasets/capexemerg.xls",
          "wcdataemerg.xls": f"{BASE}/pc/datasets/wcdataemerg.xls", "waccemerg.xls": f"{BASE}/pc/datasets/waccemerg.xls",
-         "ctryprem.xlsx": f"{BASE}/pc/datasets/ctryprem.xlsx"}
+         "ctryprem.xlsx": f"{BASE}/pc/datasets/ctryprem.xlsx",
+         "betas.xls": f"{BASE}/pc/datasets/betas.xls", "wacc.xls": f"{BASE}/pc/datasets/wacc.xls",
+         "betaGlobal.xls": f"{BASE}/pc/datasets/betaGlobal.xls", "waccGlobal.xls": f"{BASE}/pc/datasets/waccGlobal.xls"}
 OUT = Path(__file__).with_name("damodaran.json")
 
 
@@ -120,6 +122,25 @@ def parse_em(d: Path) -> tuple:
     return out, max(dates)
 
 
+def parse_dm(d: Path, beta_file: str, wacc_file: str) -> tuple:
+    """A developed-market industry table (US, or Global): unlevered beta (and cash-corrected), D/E, D/(D+E), cost of
+    debt. A developed-market company takes these, never the Emerging Markets ones (audit M46)."""
+    out: dict = {}
+    dates = set()
+    for fname, mapping in ((beta_file, {"firms": (("Number of firms",), 0), "beta": (("Beta",), 0),
+                                        "de": (("D/E Ratio",), 0), "bu": (("Unlevered beta",), 0),
+                                        "bu_cash": (("Unlevered beta corrected",), 0)}),
+                           (wacc_file, {"dv": (("D/(D+E)",), 0), "kd": (("Cost of Debt",), 0)})):
+        names, rows, as_of = _sheet(d / fname)
+        dates.add(as_of)
+        for ind, row in rows.items():
+            rec = out.setdefault(ind, {})
+            for key, (labels, nth) in mapping.items():
+                v = row[_col(names, *labels, nth=nth)]
+                rec[key] = round(float(v), 6) if isinstance(v, float) else None
+    return out, max(dates)
+
+
 def parse_regions(path: Path) -> dict:
     """{region: {gdp_m, default_spread, erp, crp, tax}} from the GDP-weighted totals, plus 'Global'."""
     import openpyxl
@@ -139,6 +160,15 @@ def parse_regions(path: Path) -> dict:
     return out
 
 
+def dm_tables(d: Path) -> dict:
+    """us_industries (US firms) and global_industries (all firms): the developed-market betas and debt weights."""
+    out = {}
+    for key, bf, wf in (("us_industries", "betas.xls", "wacc.xls"), ("global_industries", "betaGlobal.xls", "waccGlobal.xls")):
+        rows, as_of = parse_dm(d, bf, wf)
+        out[key] = {"as_of": as_of, "url": FILES[bf], "files": {bf: FILES[bf], wf: FILES[wf]}, "rows": rows}
+    return out
+
+
 def build(d: Path) -> dict:
     countries, c_date = parse_countries((d / "ctryprem.html").read_text(encoding="utf-8", errors="replace"))
     em, em_date = parse_em(d)
@@ -148,7 +178,8 @@ def build(d: Path) -> dict:
             "ratings": {"as_of": em_date, "url": FILES["ratings.html"],
                         **parse_ratings((d / "ratings.html").read_text(encoding="utf-8", errors="replace"))},
             "em_industries": {"as_of": em_date, "url": f"{BASE}/New_Home_Page/datacurrent.html",
-                              "files": {k: v for k, v in FILES.items() if k.endswith(".xls")}, "rows": em},
+                              "files": {k: v for k, v in FILES.items() if k.endswith("emerg.xls")}, "rows": em},
+            **dm_tables(d),
             "regions": {"retrieved": dt.date.today().isoformat(), "url": FILES["ctryprem.xlsx"],
                         "sheet": "Regional Weighted Averages", "rows": parse_regions(d / "ctryprem.xlsx")}}
 

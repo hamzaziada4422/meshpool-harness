@@ -2801,6 +2801,880 @@
   },
   "url": "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datacurrent.html"
  },
+ "global_industries": {
+  "as_of": "2026-01-05",
+  "files": {
+   "betaGlobal.xls": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/betaGlobal.xls",
+   "waccGlobal.xls": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/waccGlobal.xls"
+  },
+  "rows": {
+   "Advertising": {
+    "beta": 1.272832,
+    "bu": 0.977101,
+    "bu_cash": 1.086116,
+    "de": 0.405549,
+    "dv": 0.288534,
+    "firms": 419.0,
+    "kd": 0.060013
+   },
+   "Aerospace/Defense": {
+    "beta": 1.230945,
+    "bu": 1.122078,
+    "bu_cash": 1.166684,
+    "de": 0.130004,
+    "dv": 0.115048,
+    "firms": 319.0,
+    "kd": 0.060013
+   },
+   "Air Transport": {
+    "beta": 0.990625,
+    "bu": 0.623536,
+    "bu_cash": 0.684062,
+    "de": 0.788854,
+    "dv": 0.440983,
+    "firms": 150.0,
+    "kd": 0.057772
+   },
+   "Apparel": {
+    "beta": 0.762417,
+    "bu": 0.669026,
+    "bu_cash": 0.705267,
+    "de": 0.187047,
+    "dv": 0.157573,
+    "firms": 1207.0,
+    "kd": 0.057772
+   },
+   "Auto & Truck": {
+    "beta": 1.405958,
+    "bu": 1.036222,
+    "bu_cash": 1.145382,
+    "de": 0.478107,
+    "dv": 0.323459,
+    "firms": 165.0,
+    "kd": 0.060013
+   },
+   "Auto Parts": {
+    "beta": 1.449821,
+    "bu": 1.200709,
+    "bu_cash": 1.353472,
+    "de": 0.277999,
+    "dv": 0.217527,
+    "firms": 797.0,
+    "kd": 0.057772
+   },
+   "Bank (Money Center)": {
+    "beta": 0.697494,
+    "bu": 0.270339,
+    "bu_cash": 0.362765,
+    "de": 2.117206,
+    "dv": 0.6792,
+    "firms": 604.0,
+    "kd": 0.054406
+   },
+   "Banks (Regional)": {
+    "beta": 0.513487,
+    "bu": 0.204611,
+    "bu_cash": 0.300363,
+    "de": 2.022755,
+    "dv": 0.669176,
+    "firms": 825.0,
+    "kd": 0.054406
+   },
+   "Beverage (Alcoholic)": {
+    "beta": 0.792671,
+    "bu": 0.688411,
+    "bu_cash": 0.725044,
+    "de": 0.202934,
+    "dv": 0.168699,
+    "firms": 217.0,
+    "kd": 0.057772
+   },
+   "Beverage (Soft)": {
+    "beta": 0.592848,
+    "bu": 0.520175,
+    "bu_cash": 0.542023,
+    "de": 0.187202,
+    "dv": 0.157683,
+    "firms": 94.0,
+    "kd": 0.057772
+   },
+   "Broadcasting": {
+    "beta": 0.832173,
+    "bu": 0.584518,
+    "bu_cash": 0.655771,
+    "de": 0.567723,
+    "dv": 0.362132,
+    "firms": 127.0,
+    "kd": 0.057772
+   },
+   "Brokerage & Investment Banking": {
+    "beta": 0.984614,
+    "bu": 0.421334,
+    "bu_cash": 0.489574,
+    "de": 1.791363,
+    "dv": 0.641752,
+    "firms": 623.0,
+    "kd": 0.057772
+   },
+   "Building Materials": {
+    "beta": 1.00483,
+    "bu": 0.858827,
+    "bu_cash": 0.902721,
+    "de": 0.227795,
+    "dv": 0.185532,
+    "firms": 469.0,
+    "kd": 0.057772
+   },
+   "Business & Consumer Services": {
+    "beta": 0.992146,
+    "bu": 0.859902,
+    "bu_cash": 0.90833,
+    "de": 0.206069,
+    "dv": 0.17086,
+    "firms": 994.0,
+    "kd": 0.057772
+   },
+   "Cable TV": {
+    "beta": 1.096995,
+    "bu": 0.56938,
+    "bu_cash": 0.59083,
+    "de": 1.241659,
+    "dv": 0.553902,
+    "firms": 42.0,
+    "kd": 0.057772
+   },
+   "Chemical (Basic)": {
+    "beta": 1.256026,
+    "bu": 0.912325,
+    "bu_cash": 1.002147,
+    "de": 0.504797,
+    "dv": 0.335459,
+    "firms": 909.0,
+    "kd": 0.057772
+   },
+   "Chemical (Diversified)": {
+    "beta": 1.169203,
+    "bu": 0.839974,
+    "bu_cash": 0.910057,
+    "de": 0.525192,
+    "dv": 0.344345,
+    "firms": 63.0,
+    "kd": 0.054406
+   },
+   "Chemical (Specialty)": {
+    "beta": 1.153627,
+    "bu": 0.981398,
+    "bu_cash": 1.042807,
+    "de": 0.235151,
+    "dv": 0.190383,
+    "firms": 952.0,
+    "kd": 0.057772
+   },
+   "Coal & Related Energy": {
+    "beta": 1.14294,
+    "bu": 0.995127,
+    "bu_cash": 1.133005,
+    "de": 0.199031,
+    "dv": 0.165993,
+    "firms": 212.0,
+    "kd": 0.060013
+   },
+   "Computer Services": {
+    "beta": 1.11669,
+    "bu": 1.004177,
+    "bu_cash": 1.071577,
+    "de": 0.150134,
+    "dv": 0.130536,
+    "firms": 1225.0,
+    "kd": 0.057772
+   },
+   "Computers/Peripherals": {
+    "beta": 1.486105,
+    "bu": 1.420481,
+    "bu_cash": 1.468198,
+    "de": 0.061903,
+    "dv": 0.058294,
+    "firms": 343.0,
+    "kd": 0.057772
+   },
+   "Construction Supplies": {
+    "beta": 1.034396,
+    "bu": 0.843772,
+    "bu_cash": 0.916676,
+    "de": 0.302719,
+    "dv": 0.232375,
+    "firms": 804.0,
+    "kd": 0.057772
+   },
+   "Diversified": {
+    "beta": 0.797388,
+    "bu": 0.585463,
+    "bu_cash": 0.652574,
+    "de": 0.48503,
+    "dv": 0.326613,
+    "firms": 329.0,
+    "kd": 0.057772
+   },
+   "Drugs (Biotechnology)": {
+    "beta": 1.23079,
+    "bu": 1.126925,
+    "bu_cash": 1.180809,
+    "de": 0.123499,
+    "dv": 0.109923,
+    "firms": 1193.0,
+    "kd": 0.067295
+   },
+   "Drugs (Pharmaceutical)": {
+    "beta": 1.06259,
+    "bu": 0.956001,
+    "bu_cash": 0.998754,
+    "de": 0.149397,
+    "dv": 0.129979,
+    "firms": 1260.0,
+    "kd": 0.060013
+   },
+   "Education": {
+    "beta": 0.811741,
+    "bu": 0.668925,
+    "bu_cash": 0.744577,
+    "de": 0.286078,
+    "dv": 0.222442,
+    "firms": 281.0,
+    "kd": 0.057772
+   },
+   "Electrical Equipment": {
+    "beta": 1.373475,
+    "bu": 1.245752,
+    "bu_cash": 1.340641,
+    "de": 0.13738,
+    "dv": 0.120787,
+    "firms": 1158.0,
+    "kd": 0.060013
+   },
+   "Electronics (Consumer & Office)": {
+    "beta": 1.197058,
+    "bu": 1.066989,
+    "bu_cash": 1.192587,
+    "de": 0.163342,
+    "dv": 0.140408,
+    "firms": 122.0,
+    "kd": 0.057772
+   },
+   "Electronics (General)": {
+    "beta": 1.598188,
+    "bu": 1.445357,
+    "bu_cash": 1.568505,
+    "de": 0.141685,
+    "dv": 0.124101,
+    "firms": 1481.0,
+    "kd": 0.057772
+   },
+   "Engineering/Construction": {
+    "beta": 1.001049,
+    "bu": 0.637081,
+    "bu_cash": 0.759317,
+    "de": 0.765519,
+    "dv": 0.433594,
+    "firms": 1390.0,
+    "kd": 0.057772
+   },
+   "Entertainment": {
+    "beta": 1.012731,
+    "bu": 0.924845,
+    "bu_cash": 0.982077,
+    "de": 0.127332,
+    "dv": 0.11295,
+    "firms": 733.0,
+    "kd": 0.060013
+   },
+   "Environmental & Waste Services": {
+    "beta": 1.101815,
+    "bu": 0.870023,
+    "bu_cash": 0.907997,
+    "de": 0.356989,
+    "dv": 0.263074,
+    "firms": 397.0,
+    "kd": 0.057772
+   },
+   "Farming/Agriculture": {
+    "beta": 0.669898,
+    "bu": 0.465007,
+    "bu_cash": 0.492671,
+    "de": 0.590407,
+    "dv": 0.37123,
+    "firms": 428.0,
+    "kd": 0.057772
+   },
+   "Financial Svcs. (Non-bank & Insurance)": {
+    "beta": 0.823488,
+    "bu": 0.276681,
+    "bu_cash": 0.295115,
+    "de": 2.648145,
+    "dv": 0.725888,
+    "firms": 1138.0,
+    "kd": 0.057772
+   },
+   "Food Processing": {
+    "beta": 0.673724,
+    "bu": 0.527626,
+    "bu_cash": 0.560225,
+    "de": 0.371026,
+    "dv": 0.270619,
+    "firms": 1450.0,
+    "kd": 0.057772
+   },
+   "Food Wholesalers": {
+    "beta": 0.684818,
+    "bu": 0.477334,
+    "bu_cash": 0.498877,
+    "de": 0.582435,
+    "dv": 0.368063,
+    "firms": 183.0,
+    "kd": 0.057772
+   },
+   "Furn/Home Furnishings": {
+    "beta": 0.96751,
+    "bu": 0.811666,
+    "bu_cash": 0.938384,
+    "de": 0.257275,
+    "dv": 0.204629,
+    "firms": 383.0,
+    "kd": 0.057772
+   },
+   "Green & Renewable Energy": {
+    "beta": 0.836653,
+    "bu": 0.545734,
+    "bu_cash": 0.5668,
+    "de": 0.714296,
+    "dv": 0.41667,
+    "firms": 258.0,
+    "kd": 0.057772
+   },
+   "Healthcare Products": {
+    "beta": 1.181954,
+    "bu": 1.071146,
+    "bu_cash": 1.11651,
+    "de": 0.138614,
+    "dv": 0.121739,
+    "firms": 842.0,
+    "kd": 0.060013
+   },
+   "Healthcare Support Services": {
+    "beta": 0.916559,
+    "bu": 0.713533,
+    "bu_cash": 0.778672,
+    "de": 0.381262,
+    "dv": 0.276025,
+    "firms": 478.0,
+    "kd": 0.057772
+   },
+   "Heathcare Information and Technology": {
+    "beta": 1.28992,
+    "bu": 1.168224,
+    "bu_cash": 1.207249,
+    "de": 0.139584,
+    "dv": 0.122487,
+    "firms": 430.0,
+    "kd": 0.060013
+   },
+   "Homebuilding": {
+    "beta": 0.960231,
+    "bu": 0.739903,
+    "bu_cash": 0.8224,
+    "de": 0.399009,
+    "dv": 0.285208,
+    "firms": 160.0,
+    "kd": 0.057772
+   },
+   "Hospitals/Healthcare Facilities": {
+    "beta": 0.76018,
+    "bu": 0.564077,
+    "bu_cash": 0.583851,
+    "de": 0.465834,
+    "dv": 0.317794,
+    "firms": 249.0,
+    "kd": 0.057772
+   },
+   "Hotel/Gaming": {
+    "beta": 0.79843,
+    "bu": 0.614029,
+    "bu_cash": 0.656224,
+    "de": 0.402402,
+    "dv": 0.286938,
+    "firms": 656.0,
+    "kd": 0.057772
+   },
+   "Household Products": {
+    "beta": 0.830106,
+    "bu": 0.743172,
+    "bu_cash": 0.774144,
+    "de": 0.156742,
+    "dv": 0.135503,
+    "firms": 588.0,
+    "kd": 0.057772
+   },
+   "Information Services": {
+    "beta": 1.023721,
+    "bu": 0.826468,
+    "bu_cash": 0.873736,
+    "de": 0.319803,
+    "dv": 0.242311,
+    "firms": 86.0,
+    "kd": 0.057772
+   },
+   "Insurance (General)": {
+    "beta": 0.510236,
+    "bu": 0.41674,
+    "bu_cash": 0.473078,
+    "de": 0.300615,
+    "dv": 0.231133,
+    "firms": 204.0,
+    "kd": 0.057772
+   },
+   "Insurance (Life)": {
+    "beta": 0.803781,
+    "bu": 0.515003,
+    "bu_cash": 0.794848,
+    "de": 0.751349,
+    "dv": 0.429012,
+    "firms": 143.0,
+    "kd": 0.057772
+   },
+   "Insurance (Prop/Cas.)": {
+    "beta": 0.431827,
+    "bu": 0.384899,
+    "bu_cash": 0.412371,
+    "de": 0.163368,
+    "dv": 0.140426,
+    "firms": 248.0,
+    "kd": 0.054406
+   },
+   "Investments & Asset Management": {
+    "beta": 0.74834,
+    "bu": 0.515987,
+    "bu_cash": 0.565713,
+    "de": 0.603389,
+    "dv": 0.376321,
+    "firms": 1315.0,
+    "kd": 0.057772
+   },
+   "Machinery": {
+    "beta": 1.369474,
+    "bu": 1.243658,
+    "bu_cash": 1.329622,
+    "de": 0.135557,
+    "dv": 0.119375,
+    "firms": 1553.0,
+    "kd": 0.057772
+   },
+   "Metals & Mining": {
+    "beta": 1.236271,
+    "bu": 1.054871,
+    "bu_cash": 1.12561,
+    "de": 0.230423,
+    "dv": 0.187272,
+    "firms": 1874.0,
+    "kd": 0.067295
+   },
+   "Office Equipment & Services": {
+    "beta": 0.758696,
+    "bu": 0.625363,
+    "bu_cash": 0.711301,
+    "de": 0.28569,
+    "dv": 0.222207,
+    "firms": 139.0,
+    "kd": 0.057772
+   },
+   "Oil/Gas (Integrated)": {
+    "beta": 0.688733,
+    "bu": 0.593115,
+    "bu_cash": 0.632468,
+    "de": 0.216018,
+    "dv": 0.177644,
+    "firms": 34.0,
+    "kd": 0.054406
+   },
+   "Oil/Gas (Production and Exploration)": {
+    "beta": 0.885555,
+    "bu": 0.698776,
+    "bu_cash": 0.746385,
+    "de": 0.358161,
+    "dv": 0.26371,
+    "firms": 539.0,
+    "kd": 0.060013
+   },
+   "Oil/Gas Distribution": {
+    "beta": 0.653478,
+    "bu": 0.447811,
+    "bu_cash": 0.461154,
+    "de": 0.6154,
+    "dv": 0.380958,
+    "firms": 186.0,
+    "kd": 0.057772
+   },
+   "Oilfield Svcs/Equip.": {
+    "beta": 0.948236,
+    "bu": 0.73166,
+    "bu_cash": 0.799651,
+    "de": 0.396631,
+    "dv": 0.283991,
+    "firms": 431.0,
+    "kd": 0.057772
+   },
+   "Packaging & Container": {
+    "beta": 0.759135,
+    "bu": 0.545002,
+    "bu_cash": 0.575552,
+    "de": 0.526469,
+    "dv": 0.344893,
+    "firms": 438.0,
+    "kd": 0.057772
+   },
+   "Paper/Forest Products": {
+    "beta": 0.88869,
+    "bu": 0.561497,
+    "bu_cash": 0.610654,
+    "de": 0.780808,
+    "dv": 0.438457,
+    "firms": 271.0,
+    "kd": 0.057772
+   },
+   "Power": {
+    "beta": 0.713096,
+    "bu": 0.434598,
+    "bu_cash": 0.455293,
+    "de": 0.858658,
+    "dv": 0.461977,
+    "firms": 486.0,
+    "kd": 0.057772
+   },
+   "Precious Metals": {
+    "beta": 1.397503,
+    "bu": 1.309034,
+    "bu_cash": 1.373938,
+    "de": 0.090557,
+    "dv": 0.083038,
+    "firms": 777.0,
+    "kd": 0.067295
+   },
+   "Publishing & Newspapers": {
+    "beta": 0.816628,
+    "bu": 0.675524,
+    "bu_cash": 0.778789,
+    "de": 0.279889,
+    "dv": 0.218682,
+    "firms": 307.0,
+    "kd": 0.057772
+   },
+   "R.E.I.T.": {
+    "beta": 0.564916,
+    "bu": 0.353604,
+    "bu_cash": 0.361711,
+    "de": 0.800745,
+    "dv": 0.444674,
+    "firms": 643.0,
+    "kd": 0.054406
+   },
+   "Real Estate (Development)": {
+    "beta": 0.925596,
+    "bu": 0.381405,
+    "bu_cash": 0.445943,
+    "de": 1.911843,
+    "dv": 0.656575,
+    "firms": 895.0,
+    "kd": 0.057772
+   },
+   "Real Estate (General/Diversified)": {
+    "beta": 0.927851,
+    "bu": 0.558638,
+    "bu_cash": 0.597642,
+    "de": 0.885591,
+    "dv": 0.469662,
+    "firms": 312.0,
+    "kd": 0.057772
+   },
+   "Real Estate (Operations & Services)": {
+    "beta": 0.781762,
+    "bu": 0.483849,
+    "bu_cash": 0.514124,
+    "de": 0.825024,
+    "dv": 0.452062,
+    "firms": 752.0,
+    "kd": 0.057772
+   },
+   "Recreation": {
+    "beta": 1.00638,
+    "bu": 0.805734,
+    "bu_cash": 0.889971,
+    "de": 0.333677,
+    "dv": 0.250193,
+    "firms": 332.0,
+    "kd": 0.057772
+   },
+   "Reinsurance": {
+    "beta": 0.989466,
+    "bu": 0.859399,
+    "bu_cash": 0.952668,
+    "de": 0.202796,
+    "dv": 0.168604,
+    "firms": 32.0,
+    "kd": 0.057772
+   },
+   "Restaurant/Dining": {
+    "beta": 0.754704,
+    "bu": 0.632005,
+    "bu_cash": 0.660626,
+    "de": 0.26014,
+    "dv": 0.206438,
+    "firms": 410.0,
+    "kd": 0.057772
+   },
+   "Retail (Automotive)": {
+    "beta": 0.834553,
+    "bu": 0.59882,
+    "bu_cash": 0.629806,
+    "de": 0.527485,
+    "dv": 0.345329,
+    "firms": 212.0,
+    "kd": 0.057772
+   },
+   "Retail (Building Supply)": {
+    "beta": 0.944889,
+    "bu": 0.791577,
+    "bu_cash": 0.804654,
+    "de": 0.259518,
+    "dv": 0.206045,
+    "firms": 121.0,
+    "kd": 0.057772
+   },
+   "Retail (Distributors)": {
+    "beta": 0.813594,
+    "bu": 0.597911,
+    "bu_cash": 0.642787,
+    "de": 0.483356,
+    "dv": 0.325853,
+    "firms": 1079.0,
+    "kd": 0.057772
+   },
+   "Retail (General)": {
+    "beta": 0.982546,
+    "bu": 0.895379,
+    "bu_cash": 0.937278,
+    "de": 0.130445,
+    "dv": 0.115393,
+    "firms": 252.0,
+    "kd": 0.057772
+   },
+   "Retail (Grocery and Food)": {
+    "beta": 0.873527,
+    "bu": 0.650426,
+    "bu_cash": 0.690517,
+    "de": 0.459612,
+    "dv": 0.314886,
+    "firms": 215.0,
+    "kd": 0.057772
+   },
+   "Retail (REITs)": {
+    "beta": 0.607815,
+    "bu": 0.397041,
+    "bu_cash": 0.40731,
+    "de": 0.711326,
+    "dv": 0.415658,
+    "firms": 113.0,
+    "kd": 0.054406
+   },
+   "Retail (Special Lines)": {
+    "beta": 0.960416,
+    "bu": 0.84465,
+    "bu_cash": 0.903639,
+    "de": 0.18365,
+    "dv": 0.155155,
+    "firms": 649.0,
+    "kd": 0.057772
+   },
+   "Rubber& Tires": {
+    "beta": 0.94076,
+    "bu": 0.707725,
+    "bu_cash": 0.780747,
+    "de": 0.441207,
+    "dv": 0.306137,
+    "firms": 91.0,
+    "kd": 0.057772
+   },
+   "Semiconductor": {
+    "beta": 1.876766,
+    "bu": 1.820711,
+    "bu_cash": 1.868897,
+    "de": 0.041253,
+    "dv": 0.039619,
+    "firms": 675.0,
+    "kd": 0.060013
+   },
+   "Semiconductor Equip": {
+    "beta": 2.125767,
+    "bu": 2.040356,
+    "bu_cash": 2.117252,
+    "de": 0.056091,
+    "dv": 0.053112,
+    "firms": 391.0,
+    "kd": 0.060013
+   },
+   "Shipbuilding & Marine": {
+    "beta": 0.874399,
+    "bu": 0.666887,
+    "bu_cash": 0.787125,
+    "de": 0.416944,
+    "dv": 0.294256,
+    "firms": 359.0,
+    "kd": 0.057772
+   },
+   "Shoe": {
+    "beta": 0.918373,
+    "bu": 0.829848,
+    "bu_cash": 0.893819,
+    "de": 0.14294,
+    "dv": 0.125064,
+    "firms": 84.0,
+    "kd": 0.057772
+   },
+   "Software (Entertainment)": {
+    "beta": 1.246407,
+    "bu": 1.217895,
+    "bu_cash": 1.234633,
+    "de": 0.03137,
+    "dv": 0.030416,
+    "firms": 298.0,
+    "kd": 0.060013
+   },
+   "Software (Internet)": {
+    "beta": 1.392132,
+    "bu": 1.29534,
+    "bu_cash": 1.33704,
+    "de": 0.100125,
+    "dv": 0.091012,
+    "firms": 150.0,
+    "kd": 0.060013
+   },
+   "Software (System & Application)": {
+    "beta": 1.353955,
+    "bu": 1.29745,
+    "bu_cash": 1.33095,
+    "de": 0.058356,
+    "dv": 0.055138,
+    "firms": 1532.0,
+    "kd": 0.060013
+   },
+   "Steel": {
+    "beta": 1.128858,
+    "bu": 0.834174,
+    "bu_cash": 0.929348,
+    "de": 0.473356,
+    "dv": 0.321277,
+    "firms": 719.0,
+    "kd": 0.057772
+   },
+   "Telecom (Wireless)": {
+    "beta": 0.782418,
+    "bu": 0.569898,
+    "bu_cash": 0.602842,
+    "de": 0.499675,
+    "dv": 0.333189,
+    "firms": 101.0,
+    "kd": 0.054406
+   },
+   "Telecom. Equipment": {
+    "beta": 1.327919,
+    "bu": 1.238925,
+    "bu_cash": 1.297932,
+    "de": 0.096249,
+    "dv": 0.087799,
+    "firms": 437.0,
+    "kd": 0.060013
+   },
+   "Telecom. Services": {
+    "beta": 0.728978,
+    "bu": 0.47148,
+    "bu_cash": 0.496256,
+    "de": 0.731809,
+    "dv": 0.422569,
+    "firms": 283.0,
+    "kd": 0.057772
+   },
+   "Tobacco": {
+    "beta": 0.42728,
+    "bu": 0.363151,
+    "bu_cash": 0.374314,
+    "de": 0.23662,
+    "dv": 0.191344,
+    "firms": 48.0,
+    "kd": 0.057772
+   },
+   "Total Market": {
+    "beta": 1.040286,
+    "bu": 0.751551,
+    "bu_cash": 0.832316,
+    "de": 0.514787,
+    "dv": 0.339841,
+    "firms": 48156.0,
+    "kd": 0.057772
+   },
+   "Total Market (without financials)": {
+    "beta": 1.077443,
+    "bu": 0.902639,
+    "bu_cash": 0.955364,
+    "de": 0.259493,
+    "dv": 0.20603,
+    "firms": 43056.0,
+    "kd": 0.057772
+   },
+   "Transportation": {
+    "beta": 0.963863,
+    "bu": 0.688943,
+    "bu_cash": 0.747463,
+    "de": 0.534698,
+    "dv": 0.348406,
+    "firms": 451.0,
+    "kd": 0.057772
+   },
+   "Transportation (Railroads)": {
+    "beta": 0.719979,
+    "bu": 0.531721,
+    "bu_cash": 0.55436,
+    "de": 0.474413,
+    "dv": 0.321764,
+    "firms": 54.0,
+    "kd": 0.054406
+   },
+   "Trucking": {
+    "beta": 0.849781,
+    "bu": 0.654895,
+    "bu_cash": 0.677246,
+    "de": 0.398745,
+    "dv": 0.285073,
+    "firms": 130.0,
+    "kd": 0.057772
+   },
+   "Utility (General)": {
+    "beta": 0.503859,
+    "bu": 0.321156,
+    "bu_cash": 0.334381,
+    "de": 0.762282,
+    "dv": 0.432554,
+    "firms": 52.0,
+    "kd": 0.054406
+   },
+   "Utility (Water)": {
+    "beta": 0.704596,
+    "bu": 0.419112,
+    "bu_cash": 0.445339,
+    "de": 0.912719,
+    "dv": 0.477184,
+    "firms": 106.0,
+    "kd": 0.057772
+   }
+  },
+  "url": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/betaGlobal.xls"
+ },
  "ratings": {
   "as_of": "2026-01-05",
   "financial": [
@@ -3067,5 +3941,879 @@
   "url": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/ctryprem.xlsx"
  },
  "retrieved": "2026-12-05",
- "source": "A. Damodaran, NYU Stern, pages.stern.nyu.edu/~adamodar (free with attribution)"
+ "source": "A. Damodaran, NYU Stern, pages.stern.nyu.edu/~adamodar (free with attribution)",
+ "us_industries": {
+  "as_of": "2026-01-05",
+  "files": {
+   "betas.xls": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/betas.xls",
+   "wacc.xls": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/wacc.xls"
+  },
+  "rows": {
+   "Advertising": {
+    "beta": 1.210507,
+    "bu": 0.930086,
+    "bu_cash": 1.00801,
+    "de": 0.402001,
+    "dv": 0.286734,
+    "firms": 52.0,
+    "kd": 0.052913
+   },
+   "Aerospace/Defense": {
+    "beta": 0.945491,
+    "bu": 0.846669,
+    "bu_cash": 0.869377,
+    "de": 0.155626,
+    "dv": 0.134668,
+    "firms": 79.0,
+    "kd": 0.052913
+   },
+   "Air Transport": {
+    "beta": 1.185465,
+    "bu": 0.70405,
+    "bu_cash": 0.757904,
+    "de": 0.911706,
+    "dv": 0.476907,
+    "firms": 23.0,
+    "kd": 0.052913
+   },
+   "Apparel": {
+    "beta": 0.935874,
+    "bu": 0.757982,
+    "bu_cash": 0.794563,
+    "de": 0.312923,
+    "dv": 0.238341,
+    "firms": 35.0,
+    "kd": 0.052913
+   },
+   "Auto & Truck": {
+    "beta": 1.456493,
+    "bu": 1.269033,
+    "bu_cash": 1.308165,
+    "de": 0.196959,
+    "dv": 0.164549,
+    "firms": 33.0,
+    "kd": 0.052913
+   },
+   "Auto Parts": {
+    "beta": 1.339446,
+    "bu": 1.021714,
+    "bu_cash": 1.128305,
+    "de": 0.41464,
+    "dv": 0.293106,
+    "firms": 35.0,
+    "kd": 0.052913
+   },
+   "Bank (Money Center)": {
+    "beta": 0.761046,
+    "bu": 0.341059,
+    "bu_cash": 0.443891,
+    "de": 1.641897,
+    "dv": 0.621484,
+    "firms": 15.0,
+    "kd": 0.047306
+   },
+   "Banks (Regional)": {
+    "beta": 0.398477,
+    "bu": 0.286516,
+    "bu_cash": 0.374439,
+    "de": 0.521023,
+    "dv": 0.342548,
+    "firms": 568.0,
+    "kd": 0.047306
+   },
+   "Beverage (Alcoholic)": {
+    "beta": 0.812476,
+    "bu": 0.613172,
+    "bu_cash": 0.628047,
+    "de": 0.433384,
+    "dv": 0.30235,
+    "firms": 14.0,
+    "kd": 0.052913
+   },
+   "Beverage (Soft)": {
+    "beta": 0.641469,
+    "bu": 0.555671,
+    "bu_cash": 0.575465,
+    "de": 0.205871,
+    "dv": 0.170724,
+    "firms": 27.0,
+    "kd": 0.052913
+   },
+   "Broadcasting": {
+    "beta": 0.470752,
+    "bu": 0.286362,
+    "bu_cash": 0.315293,
+    "de": 0.858543,
+    "dv": 0.461944,
+    "firms": 24.0,
+    "kd": 0.052913
+   },
+   "Brokerage & Investment Banking": {
+    "beta": 1.171457,
+    "bu": 0.580849,
+    "bu_cash": 0.679403,
+    "de": 1.355736,
+    "dv": 0.575504,
+    "firms": 32.0,
+    "kd": 0.050672
+   },
+   "Building Materials": {
+    "beta": 1.111532,
+    "bu": 0.930162,
+    "bu_cash": 0.960528,
+    "de": 0.259983,
+    "dv": 0.206339,
+    "firms": 41.0,
+    "kd": 0.050672
+   },
+   "Business & Consumer Services": {
+    "beta": 0.887979,
+    "bu": 0.773588,
+    "bu_cash": 0.806025,
+    "de": 0.197161,
+    "dv": 0.16469,
+    "firms": 155.0,
+    "kd": 0.050672
+   },
+   "Cable TV": {
+    "beta": 0.740744,
+    "bu": 0.352392,
+    "bu_cash": 0.362877,
+    "de": 1.469395,
+    "dv": 0.595042,
+    "firms": 9.0,
+    "kd": 0.050672
+   },
+   "Chemical (Basic)": {
+    "beta": 1.012247,
+    "bu": 0.580033,
+    "bu_cash": 0.636783,
+    "de": 0.99354,
+    "dv": 0.49838,
+    "firms": 29.0,
+    "kd": 0.052913
+   },
+   "Chemical (Diversified)": {
+    "beta": 0.850703,
+    "bu": 0.366552,
+    "bu_cash": 0.406143,
+    "de": 1.7611,
+    "dv": 0.637825,
+    "firms": 4.0,
+    "kd": 0.050672
+   },
+   "Chemical (Specialty)": {
+    "beta": 0.969783,
+    "bu": 0.792227,
+    "bu_cash": 0.824471,
+    "de": 0.29883,
+    "dv": 0.230076,
+    "firms": 59.0,
+    "kd": 0.050672
+   },
+   "Coal & Related Energy": {
+    "beta": 1.070993,
+    "bu": 1.016535,
+    "bu_cash": 1.182438,
+    "de": 0.07143,
+    "dv": 0.066668,
+    "firms": 16.0,
+    "kd": 0.052913
+   },
+   "Computer Services": {
+    "beta": 1.087856,
+    "bu": 0.91551,
+    "bu_cash": 0.961701,
+    "de": 0.251001,
+    "dv": 0.20064,
+    "firms": 64.0,
+    "kd": 0.052913
+   },
+   "Computers/Peripherals": {
+    "beta": 1.350329,
+    "bu": 1.305062,
+    "bu_cash": 1.324587,
+    "de": 0.046247,
+    "dv": 0.044203,
+    "firms": 36.0,
+    "kd": 0.052913
+   },
+   "Construction Supplies": {
+    "beta": 1.150356,
+    "bu": 1.016068,
+    "bu_cash": 1.04683,
+    "de": 0.176219,
+    "dv": 0.149819,
+    "firms": 40.0,
+    "kd": 0.050672
+   },
+   "Diversified": {
+    "beta": 0.880955,
+    "bu": 0.78893,
+    "bu_cash": 0.843096,
+    "de": 0.155527,
+    "dv": 0.134594,
+    "firms": 20.0,
+    "kd": 0.047306
+   },
+   "Drugs (Biotechnology)": {
+    "beta": 1.135265,
+    "bu": 1.034129,
+    "bu_cash": 1.079454,
+    "de": 0.130398,
+    "dv": 0.115356,
+    "firms": 496.0,
+    "kd": 0.060195
+   },
+   "Drugs (Pharmaceutical)": {
+    "beta": 0.982833,
+    "bu": 0.886211,
+    "bu_cash": 0.915136,
+    "de": 0.145371,
+    "dv": 0.12692,
+    "firms": 228.0,
+    "kd": 0.060195
+   },
+   "Education": {
+    "beta": 0.780906,
+    "bu": 0.660196,
+    "bu_cash": 0.7196,
+    "de": 0.243786,
+    "dv": 0.196003,
+    "firms": 32.0,
+    "kd": 0.052913
+   },
+   "Electrical Equipment": {
+    "beta": 1.251124,
+    "bu": 1.147795,
+    "bu_cash": 1.189807,
+    "de": 0.120032,
+    "dv": 0.107169,
+    "firms": 112.0,
+    "kd": 0.060195
+   },
+   "Electronics (Consumer & Office)": {
+    "beta": 0.865978,
+    "bu": 0.829853,
+    "bu_cash": 0.927377,
+    "de": 0.058043,
+    "dv": 0.054859,
+    "firms": 8.0,
+    "kd": 0.060195
+   },
+   "Electronics (General)": {
+    "beta": 0.971477,
+    "bu": 0.897365,
+    "bu_cash": 0.937455,
+    "de": 0.110118,
+    "dv": 0.099195,
+    "firms": 114.0,
+    "kd": 0.052913
+   },
+   "Engineering/Construction": {
+    "beta": 1.209972,
+    "bu": 1.094912,
+    "bu_cash": 1.137437,
+    "de": 0.140115,
+    "dv": 0.122895,
+    "firms": 48.0,
+    "kd": 0.052913
+   },
+   "Entertainment": {
+    "beta": 0.82517,
+    "bu": 0.737184,
+    "bu_cash": 0.762847,
+    "de": 0.159139,
+    "dv": 0.13729,
+    "firms": 92.0,
+    "kd": 0.052913
+   },
+   "Environmental & Waste Services": {
+    "beta": 0.945481,
+    "bu": 0.814469,
+    "bu_cash": 0.824769,
+    "de": 0.214475,
+    "dv": 0.176599,
+    "firms": 53.0,
+    "kd": 0.052913
+   },
+   "Farming/Agriculture": {
+    "beta": 1.129174,
+    "bu": 0.81302,
+    "bu_cash": 0.845784,
+    "de": 0.518485,
+    "dv": 0.341449,
+    "firms": 35.0,
+    "kd": 0.052913
+   },
+   "Financial Svcs. (Non-bank & Insurance)": {
+    "beta": 0.969713,
+    "bu": 0.318882,
+    "bu_cash": 0.327708,
+    "de": 2.7213,
+    "dv": 0.731277,
+    "firms": 176.0,
+    "kd": 0.050672
+   },
+   "Food Processing": {
+    "beta": 0.607453,
+    "bu": 0.457418,
+    "bu_cash": 0.469424,
+    "de": 0.437339,
+    "dv": 0.30427,
+    "firms": 78.0,
+    "kd": 0.050672
+   },
+   "Food Wholesalers": {
+    "beta": 0.866642,
+    "bu": 0.640882,
+    "bu_cash": 0.64776,
+    "de": 0.469686,
+    "dv": 0.319582,
+    "firms": 13.0,
+    "kd": 0.050672
+   },
+   "Furn/Home Furnishings": {
+    "beta": 0.823158,
+    "bu": 0.624788,
+    "bu_cash": 0.65213,
+    "de": 0.423334,
+    "dv": 0.297424,
+    "firms": 27.0,
+    "kd": 0.052913
+   },
+   "Green & Renewable Energy": {
+    "beta": 0.85633,
+    "bu": 0.463301,
+    "bu_cash": 0.472284,
+    "de": 1.131096,
+    "dv": 0.530758,
+    "firms": 15.0,
+    "kd": 0.060195
+   },
+   "Healthcare Products": {
+    "beta": 0.908561,
+    "bu": 0.829063,
+    "bu_cash": 0.856948,
+    "de": 0.127852,
+    "dv": 0.113359,
+    "firms": 204.0,
+    "kd": 0.052913
+   },
+   "Healthcare Support Services": {
+    "beta": 0.871954,
+    "bu": 0.688916,
+    "bu_cash": 0.744875,
+    "de": 0.354253,
+    "dv": 0.261586,
+    "firms": 104.0,
+    "kd": 0.052913
+   },
+   "Heathcare Information and Technology": {
+    "beta": 1.108334,
+    "bu": 0.991301,
+    "bu_cash": 1.016325,
+    "de": 0.157413,
+    "dv": 0.136005,
+    "firms": 115.0,
+    "kd": 0.052913
+   },
+   "Homebuilding": {
+    "beta": 0.910618,
+    "bu": 0.78496,
+    "bu_cash": 0.853223,
+    "de": 0.213442,
+    "dv": 0.175898,
+    "firms": 30.0,
+    "kd": 0.050672
+   },
+   "Hospitals/Healthcare Facilities": {
+    "beta": 0.799678,
+    "bu": 0.55173,
+    "bu_cash": 0.564859,
+    "de": 0.599204,
+    "dv": 0.374689,
+    "firms": 31.0,
+    "kd": 0.052913
+   },
+   "Hotel/Gaming": {
+    "beta": 1.080368,
+    "bu": 0.832251,
+    "bu_cash": 0.875688,
+    "de": 0.397502,
+    "dv": 0.284438,
+    "firms": 63.0,
+    "kd": 0.050672
+   },
+   "Household Products": {
+    "beta": 0.815516,
+    "bu": 0.717816,
+    "bu_cash": 0.741077,
+    "de": 0.181476,
+    "dv": 0.153601,
+    "firms": 110.0,
+    "kd": 0.052913
+   },
+   "Information Services": {
+    "beta": 0.920567,
+    "bu": 0.737177,
+    "bu_cash": 0.756356,
+    "de": 0.331698,
+    "dv": 0.249079,
+    "firms": 15.0,
+    "kd": 0.050672
+   },
+   "Insurance (General)": {
+    "beta": 0.671975,
+    "bu": 0.56364,
+    "bu_cash": 0.578072,
+    "de": 0.256276,
+    "dv": 0.203997,
+    "firms": 21.0,
+    "kd": 0.052913
+   },
+   "Insurance (Life)": {
+    "beta": 0.644493,
+    "bu": 0.427156,
+    "bu_cash": 0.531748,
+    "de": 0.678399,
+    "dv": 0.404194,
+    "firms": 20.0,
+    "kd": 0.050672
+   },
+   "Insurance (Prop/Cas.)": {
+    "beta": 0.48411,
+    "bu": 0.435656,
+    "bu_cash": 0.457023,
+    "de": 0.148293,
+    "dv": 0.129142,
+    "firms": 57.0,
+    "kd": 0.047306
+   },
+   "Investments & Asset Management": {
+    "beta": 0.659582,
+    "bu": 0.529716,
+    "bu_cash": 0.588064,
+    "de": 0.326882,
+    "dv": 0.246353,
+    "firms": 283.0,
+    "kd": 0.050672
+   },
+   "Machinery": {
+    "beta": 0.963621,
+    "bu": 0.867976,
+    "bu_cash": 0.89403,
+    "de": 0.146923,
+    "dv": 0.128102,
+    "firms": 105.0,
+    "kd": 0.052913
+   },
+   "Metals & Mining": {
+    "beta": 1.043031,
+    "bu": 0.963643,
+    "bu_cash": 1.010449,
+    "de": 0.109845,
+    "dv": 0.098973,
+    "firms": 73.0,
+    "kd": 0.060195
+   },
+   "Office Equipment & Services": {
+    "beta": 1.334375,
+    "bu": 0.980604,
+    "bu_cash": 1.03819,
+    "de": 0.481025,
+    "dv": 0.324792,
+    "firms": 14.0,
+    "kd": 0.050672
+   },
+   "Oil/Gas (Integrated)": {
+    "beta": 0.299382,
+    "bu": 0.271219,
+    "bu_cash": 0.278004,
+    "de": 0.13845,
+    "dv": 0.121613,
+    "firms": 4.0,
+    "kd": 0.047306
+   },
+   "Oil/Gas (Production and Exploration)": {
+    "beta": 0.721406,
+    "bu": 0.56276,
+    "bu_cash": 0.578541,
+    "de": 0.375876,
+    "dv": 0.27319,
+    "firms": 142.0,
+    "kd": 0.050672
+   },
+   "Oil/Gas Distribution": {
+    "beta": 0.669222,
+    "bu": 0.465076,
+    "bu_cash": 0.469256,
+    "de": 0.585271,
+    "dv": 0.369193,
+    "firms": 23.0,
+    "kd": 0.050672
+   },
+   "Oilfield Svcs/Equip.": {
+    "beta": 0.951242,
+    "bu": 0.743039,
+    "bu_cash": 0.787058,
+    "de": 0.373606,
+    "dv": 0.271989,
+    "firms": 97.0,
+    "kd": 0.052913
+   },
+   "Packaging & Container": {
+    "beta": 1.02193,
+    "bu": 0.723069,
+    "bu_cash": 0.748992,
+    "de": 0.551096,
+    "dv": 0.355295,
+    "firms": 19.0,
+    "kd": 0.047306
+   },
+   "Paper/Forest Products": {
+    "beta": 0.957978,
+    "bu": 0.721553,
+    "bu_cash": 0.769675,
+    "de": 0.436882,
+    "dv": 0.304049,
+    "firms": 6.0,
+    "kd": 0.052913
+   },
+   "Power": {
+    "beta": 0.482433,
+    "bu": 0.310024,
+    "bu_cash": 0.314578,
+    "de": 0.741487,
+    "dv": 0.425778,
+    "firms": 46.0,
+    "kd": 0.047306
+   },
+   "Precious Metals": {
+    "beta": 0.836561,
+    "bu": 0.793243,
+    "bu_cash": 0.830896,
+    "de": 0.072811,
+    "dv": 0.067869,
+    "firms": 56.0,
+    "kd": 0.060195
+   },
+   "Publishing & Newspapers": {
+    "beta": 0.563007,
+    "bu": 0.477307,
+    "bu_cash": 0.511884,
+    "de": 0.239399,
+    "dv": 0.193157,
+    "firms": 19.0,
+    "kd": 0.050672
+   },
+   "R.E.I.T.": {
+    "beta": 0.641798,
+    "bu": 0.392904,
+    "bu_cash": 0.400542,
+    "de": 0.84463,
+    "dv": 0.457886,
+    "firms": 190.0,
+    "kd": 0.047306
+   },
+   "Real Estate (Development)": {
+    "beta": 0.843566,
+    "bu": 0.478288,
+    "bu_cash": 0.564104,
+    "de": 1.018294,
+    "dv": 0.504532,
+    "firms": 14.0,
+    "kd": 0.052913
+   },
+   "Real Estate (General/Diversified)": {
+    "beta": 0.809986,
+    "bu": 0.577859,
+    "bu_cash": 0.626954,
+    "de": 0.535602,
+    "dv": 0.34879,
+    "firms": 12.0,
+    "kd": 0.050672
+   },
+   "Real Estate (Operations & Services)": {
+    "beta": 0.965497,
+    "bu": 0.814892,
+    "bu_cash": 0.857586,
+    "de": 0.246423,
+    "dv": 0.197704,
+    "firms": 54.0,
+    "kd": 0.052913
+   },
+   "Recreation": {
+    "beta": 1.023473,
+    "bu": 0.695091,
+    "bu_cash": 0.736499,
+    "de": 0.629905,
+    "dv": 0.386467,
+    "firms": 49.0,
+    "kd": 0.052913
+   },
+   "Reinsurance": {
+    "beta": 0.581332,
+    "bu": 0.438409,
+    "bu_cash": 0.577702,
+    "de": 0.434672,
+    "dv": 0.302977,
+    "firms": 1.0,
+    "kd": 0.047306
+   },
+   "Restaurant/Dining": {
+    "beta": 0.924087,
+    "bu": 0.76742,
+    "bu_cash": 0.783007,
+    "de": 0.272198,
+    "dv": 0.213959,
+    "firms": 64.0,
+    "kd": 0.050672
+   },
+   "Retail (Automotive)": {
+    "beta": 0.936015,
+    "bu": 0.698433,
+    "bu_cash": 0.713249,
+    "de": 0.453554,
+    "dv": 0.312031,
+    "firms": 34.0,
+    "kd": 0.050672
+   },
+   "Retail (Building Supply)": {
+    "beta": 1.535309,
+    "bu": 1.307014,
+    "bu_cash": 1.317657,
+    "de": 0.232892,
+    "dv": 0.188899,
+    "firms": 14.0,
+    "kd": 0.052913
+   },
+   "Retail (Distributors)": {
+    "beta": 0.948434,
+    "bu": 0.782683,
+    "bu_cash": 0.801632,
+    "de": 0.282364,
+    "dv": 0.22019,
+    "firms": 62.0,
+    "kd": 0.050672
+   },
+   "Retail (General)": {
+    "beta": 0.805241,
+    "bu": 0.759964,
+    "bu_cash": 0.780928,
+    "de": 0.079437,
+    "dv": 0.073591,
+    "firms": 23.0,
+    "kd": 0.050672
+   },
+   "Retail (Grocery and Food)": {
+    "beta": 1.118304,
+    "bu": 0.804751,
+    "bu_cash": 0.848361,
+    "de": 0.519502,
+    "dv": 0.34189,
+    "firms": 15.0,
+    "kd": 0.052913
+   },
+   "Retail (REITs)": {
+    "beta": 0.620739,
+    "bu": 0.436173,
+    "bu_cash": 0.442716,
+    "de": 0.564198,
+    "dv": 0.360695,
+    "firms": 26.0,
+    "kd": 0.047306
+   },
+   "Retail (Special Lines)": {
+    "beta": 1.0894,
+    "bu": 0.948783,
+    "bu_cash": 1.001878,
+    "de": 0.19761,
+    "dv": 0.165003,
+    "firms": 94.0,
+    "kd": 0.052913
+   },
+   "Rubber& Tires": {
+    "beta": 0.52943,
+    "bu": 0.143534,
+    "bu_cash": 0.154358,
+    "de": 3.584724,
+    "dv": 0.781884,
+    "firms": 3.0,
+    "kd": 0.052913
+   },
+   "Semiconductor": {
+    "beta": 1.518199,
+    "bu": 1.489258,
+    "bu_cash": 1.504649,
+    "de": 0.025911,
+    "dv": 0.025257,
+    "firms": 66.0,
+    "kd": 0.052913
+   },
+   "Semiconductor Equip": {
+    "beta": 1.397223,
+    "bu": 1.348073,
+    "bu_cash": 1.391691,
+    "de": 0.048613,
+    "dv": 0.046359,
+    "firms": 31.0,
+    "kd": 0.052913
+   },
+   "Shipbuilding & Marine": {
+    "beta": 0.752933,
+    "bu": 0.644013,
+    "bu_cash": 0.660767,
+    "de": 0.225502,
+    "dv": 0.184008,
+    "firms": 8.0,
+    "kd": 0.052913
+   },
+   "Shoe": {
+    "beta": 1.017318,
+    "bu": 0.933675,
+    "bu_cash": 1.000187,
+    "de": 0.119447,
+    "dv": 0.106702,
+    "firms": 11.0,
+    "kd": 0.052913
+   },
+   "Software (Entertainment)": {
+    "beta": 1.028311,
+    "bu": 1.012781,
+    "bu_cash": 1.020692,
+    "de": 0.020446,
+    "dv": 0.020036,
+    "firms": 77.0,
+    "kd": 0.052913
+   },
+   "Software (Internet)": {
+    "beta": 1.688676,
+    "bu": 1.546064,
+    "bu_cash": 1.590525,
+    "de": 0.122989,
+    "dv": 0.109519,
+    "firms": 29.0,
+    "kd": 0.052913
+   },
+   "Software (System & Application)": {
+    "beta": 1.276648,
+    "bu": 1.225392,
+    "bu_cash": 1.248199,
+    "de": 0.055771,
+    "dv": 0.052825,
+    "firms": 309.0,
+    "kd": 0.052913
+   },
+   "Steel": {
+    "beta": 1.062846,
+    "bu": 0.903514,
+    "bu_cash": 0.944943,
+    "de": 0.235129,
+    "dv": 0.190368,
+    "firms": 19.0,
+    "kd": 0.050672
+   },
+   "Telecom (Wireless)": {
+    "beta": 0.538135,
+    "bu": 0.387259,
+    "bu_cash": 0.392421,
+    "de": 0.519467,
+    "dv": 0.341874,
+    "firms": 12.0,
+    "kd": 0.050672
+   },
+   "Telecom. Equipment": {
+    "beta": 0.92322,
+    "bu": 0.863491,
+    "bu_cash": 0.887251,
+    "de": 0.092227,
+    "dv": 0.08444,
+    "firms": 57.0,
+    "kd": 0.052913
+   },
+   "Telecom. Services": {
+    "beta": 0.62872,
+    "bu": 0.365434,
+    "bu_cash": 0.3815,
+    "de": 0.960632,
+    "dv": 0.48996,
+    "firms": 39.0,
+    "kd": 0.052913
+   },
+   "Tobacco": {
+    "beta": 0.794315,
+    "bu": 0.67759,
+    "bu_cash": 0.690298,
+    "de": 0.229685,
+    "dv": 0.186784,
+    "firms": 10.0,
+    "kd": 0.060195
+   },
+   "Total Market": {
+    "beta": 0.912111,
+    "bu": 0.72173,
+    "bu_cash": 0.755717,
+    "de": 0.351712,
+    "dv": 0.260198,
+    "firms": 5994.0,
+    "kd": 0.052913
+   },
+   "Total Market (without financials)": {
+    "beta": 0.991296,
+    "bu": 0.877517,
+    "bu_cash": 0.900968,
+    "de": 0.17288,
+    "dv": 0.147398,
+    "firms": 4822.0,
+    "kd": 0.052913
+   },
+   "Transportation": {
+    "beta": 0.859922,
+    "bu": 0.675311,
+    "bu_cash": 0.711527,
+    "de": 0.364496,
+    "dv": 0.267128,
+    "firms": 19.0,
+    "kd": 0.050672
+   },
+   "Transportation (Railroads)": {
+    "beta": 0.975146,
+    "bu": 0.806948,
+    "bu_cash": 0.813722,
+    "de": 0.277916,
+    "dv": 0.217476,
+    "firms": 4.0,
+    "kd": 0.047306
+   },
+   "Trucking": {
+    "beta": 1.011349,
+    "bu": 0.850418,
+    "bu_cash": 0.868851,
+    "de": 0.252316,
+    "dv": 0.20148,
+    "firms": 26.0,
+    "kd": 0.050672
+   },
+   "Utility (General)": {
+    "beta": 0.239435,
+    "bu": 0.148613,
+    "bu_cash": 0.149111,
+    "de": 0.814843,
+    "dv": 0.448988,
+    "firms": 14.0,
+    "kd": 0.047306
+   },
+   "Utility (Water)": {
+    "beta": 0.412683,
+    "bu": 0.281177,
+    "bu_cash": 0.282473,
+    "de": 0.623594,
+    "dv": 0.384083,
+    "firms": 14.0,
+    "kd": 0.047306
+   }
+  },
+  "url": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/betas.xls"
+ }
 }

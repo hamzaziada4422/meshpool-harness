@@ -1711,8 +1711,10 @@ def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
     ready = bool((res.get("gate") or {}).get("passed", True)) and bool(res.get("rubric_passed", True))
     out += ((f" This workbook ({Path(res['path']).name}) is the deliverable: fix it by calling dcf_from_scanned again with "
              "better inputs, never by editing its cells or building another by hand." if ready else
-             f" This workbook ({Path(res['path']).name}) is a draft, not ready to send (the cover says so): tell the user what "
-             "is open, then fix it by calling dcf_from_scanned again with better inputs and sourced answers.")
+             f" This workbook ({Path(res['path']).name}) is NOT READY TO SEND (its Cover says so and lists each point). "
+             "First fix what you can by calling dcf_from_scanned again with better inputs and sourced answers. What still "
+             "stands, tell the user plainly: the model is not ready to send, then each open point on its own line (no "
+             "score): " + _open_points(res.get("gate") or {}))
             + (f" (A different file named {asked_name} was already there and is untouched.)"
                if asked_name and Path(res["path"]).name != asked_name else ""))
     out += _dcf_md_pass(res["path"])
@@ -2004,6 +2006,16 @@ def _dcf_consult(company, financials, revenue_build, answers) -> str:
             "again; it builds on the next call.")
 
 
+def _open_points(g: dict) -> str:
+    """The gate's points, numbered, for the reply (the same ones the Cover highlights)."""
+    pts = list(dict.fromkeys(x.get("message", "") for x in (g.get("block") or []) + (g.get("review") or [])
+                             if x.get("message")))[:10]
+    return " ".join(f"({i}) {t}" for i, t in enumerate(pts, 1)) or "(see the Cover)"
+
+
+MD_PASS = 7                                      # the MD review score a DCF needs before it goes out
+
+
 def _dcf_md_pass(path: str) -> str:
     """The MD who signs the model off, inside the app: a fresh reviewer (engines/review/personas.py, the MD persona)
     reads the workbook digest with the DCF rubric (review_digest) and scores it. Below the bar, its blocking issues go
@@ -2039,15 +2051,20 @@ def _dcf_md_pass(path: str) -> str:
                  + ("; ".join(f"{i.get('issue', '')}" for i in block[:4]) or "no blocking issues"), Path(path).name)
     except Exception as e:  # noqa: BLE001
         swallowed(e, "office_mcp_server.dcf_md_pass.note")
-    ok = float(rv["overall"]) >= 8 and not block
-    head = f" MD review of the model: {float(rv['overall']):g}/10" + (", signed off." if ok else ", not yet signed off.")
+    # below 7 it does not go out (the owner, 10 Dec 2026): the Cover says so and lists each point, never the score
+    ok = float(rv["overall"]) >= MD_PASS and not block
     if ok:
-        return head
-    fixes = "; ".join(f"{i.get('issue', '')} -> {i.get('fix', '')}".strip(" ->") for i in block[:5]) or \
-        (rv.get("headline") or "")
-    return (head + f" Fix these now, before you reply: {fixes}. Rework through dcf_from_scanned with the same arguments "
+        return " The MD review signed off on the model."
+    pts = [str(i.get("issue") or "").strip() for i in block[:6] if str(i.get("issue") or "").strip()] or \
+        [str(rv.get("headline") or "").strip() or "The reviewer did not sign the model off."]
+    from engines.sheets import scanned as _SN
+    _SN.cover_not_ready(path, pts)
+    fixes = "; ".join(f"{i.get('issue', '')} -> {i.get('fix', '')}".strip(" ->") for i in block[:5]) or pts[0]
+    return (" NOT READY TO SEND: the MD review did not sign the model off, and its Cover now says so and lists each "
+            f"point. Fix these now, before you reply: {fixes}. Rework through dcf_from_scanned with the same arguments "
             "plus what fixes each (answers={key: value} with a source, a revenue_build, market data, financials), at "
-            "most twice; never by editing the engine's cells. Then tell the user what changed and what still stands.")
+            "most twice; never by editing the engine's cells. If it still is not signed off, tell the user plainly that "
+            "the model is not ready to send and list each open point (no score), then what you changed.")
 
 
 _SLOW: dict = {}                                 # a scanned-report job that is still running, by what it was asked

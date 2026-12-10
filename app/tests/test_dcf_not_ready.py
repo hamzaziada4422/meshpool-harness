@@ -1,0 +1,75 @@
+"""A DCF a reviewer would not sign off does not go out as finished (the owner, 10 Dec 2026): the Cover says "Not ready
+to send" and lists each point highlighted, no score is written anywhere in the file, and the engine finds its own way
+round the gaps it can (developed-market beta and debt weight from Damodaran's US or Global table)."""
+import datetime as dt
+
+from engines.valuation import fetchers as F
+
+TODAY = dt.date(2026, 12, 10)
+
+
+def _params(**kw):
+    from engines.sheets import market_check as MC
+    base = dict(rb=1000.0, g=0.08, m=0.25, da=0.04, capex=0.06, nwc=0.10, tax=0.25, gt=0.03, debt=200.0, cash=100.0,
+                shares=100.0, rf=0.045, bu=0.9, erp=0.05, kd=0.06, dw=0.2, n=5, fade=1.0, gtf=0.03, dm=0.0,
+                dcx=-0.015)
+    base.update(kw)
+    return MC.Params(**base)
+
+
+def test_a_low_review_blocks_with_its_points_and_never_a_score():
+    from engines.valuation import gate as GT
+    g = GT.evaluate(_params(), extras={"review_score": 3, "review_points": ["Revenue has no volume driver.",
+                                                                            "Peers are not named"]})
+    msg = next(x["message"] for x in g["block"] if x["code"] == "review")
+    assert "Revenue has no volume driver." in msg and "Peers are not named." in msg
+    assert "/10" not in msg and "score" not in msg.lower()
+    assert "/100" not in GT.summary(g) and "score" not in GT.summary(g).lower()
+    assert GT.headline(g) == "Not ready to send"
+    ok = GT.evaluate(_params(), extras={"review_score": 7})
+    assert not any(x["code"] == "review" for x in ok["block"])
+
+
+def _cover():
+    from engines.sheets import builder as B
+    return B.banker_workbook("X DCF", "A DCF", "meshpool", "10 Dec 2026")
+
+
+def test_the_cover_lists_each_point_highlighted_and_the_tab_links_follow(tmp_path):
+    from openpyxl import load_workbook
+    from engines.sheets import scanned as SN
+    wb = _cover()
+    c = wb["Cover"]
+    before = {x.value: x.hyperlink.target or x.hyperlink.location for row in c.iter_rows() for x in row if x.hyperlink}
+    g = {"status": "blocked", "passed": False, "review": [{"code": "q", "message": "Give the share count."}],
+         "block": [{"code": "review", "message": "Margins have no peer support."}]}
+    SN._cover_points(c, g)
+    p = tmp_path / "m.xlsx"
+    wb.save(p)
+    c = load_workbook(p)["Cover"]
+    assert c["C7"].value == "Not ready to send: 2 points to resolve before it is sent"
+    assert [c.cell(r, 3).value for r in (8, 9)] == ["Margins have no peer support.", "Give the share count."]
+    assert all(c.cell(r, 3).fill.fgColor.rgb.endswith("FCE4E4") for r in (8, 9))
+    after = {x.value: x.hyperlink.target or x.hyperlink.location for row in c.iter_rows() for x in row if x.hyperlink}
+    assert after == before and all(c[x.hyperlink.ref] is x for row in c.iter_rows() for x in row if x.hyperlink)
+    assert SN.cover_not_ready(str(p), ["Revenue has no volume driver.", "Give the share count."])
+    c = load_workbook(p)["Cover"]
+    pts = [c.cell(r, 3).value for r in range(8, 11)]
+    assert pts == ["Revenue has no volume driver.", "Give the share count.", "Margins have no peer support."]
+    assert c["C7"].value.startswith("Not ready to send: 3 points")
+    assert not any("/10" in str(x.value or "") for row in c.iter_rows() for x in row)
+
+
+def test_a_developed_market_gets_damodarans_us_or_global_beta_and_debt_weight():
+    from engines.valuation import derive as DV
+    from engines.valuation.engine import Context
+    for country, ind, table in (("United States", "Computers/Peripherals", "US"), ("Germany", "Machinery", "Global")):
+        name, row, t = F.dm_row(ind, country == "United States")
+        assert row and t and name
+        ctx = Context.__new__(Context)
+        ctx.company = type("C", (), {"country": country, "industry": ind})()
+        b, d = DV._dm(ctx, "beta_unlevered"), DV._dm(ctx, "debt_weight")
+        assert 0.3 < b.value < 2.5 and 0 <= d.value < 0.8
+        assert table in b.reason and b.evidence[0].source.source_id == "damodaran_betas"
+    name, row, _ = F.dm_row("", True)
+    assert name.startswith("Total Market") and row

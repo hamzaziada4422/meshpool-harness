@@ -223,6 +223,21 @@ def industry_row(industry: str) -> tuple:
     return tot, rows[tot]
 
 
+def dm_row(industry: str, us: bool) -> tuple:
+    """(industry name, row, table) from Damodaran's US table (a US company) or his Global one (any other developed
+    market): the developed-market beta and debt weight, matched by the same industry names as the Emerging Markets
+    table. (None, None, None) when the snapshot has no developed-market table."""
+    d = damodaran()
+    t = d.get("us_industries" if us else "global_industries")
+    if not t:
+        return None, None, None
+    name, _ = industry_row(industry)
+    for n in (name, "Total Market (without financials)", "Total Market"):
+        if n and t["rows"].get(n):
+            return n, t["rows"][n], t                  # the name of the row actually used
+    return None, None, t
+
+
 def _fig(value, unit, sid, url, as_of, note, conf=Confidence.HIGH, page="") -> Figure:
     return Figure(value=value, unit=unit, source=SourceRef(sid, url=url, as_of=as_of, page=page,
                                                            publisher=_PUB.get(sid, "")),

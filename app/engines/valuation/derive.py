@@ -378,10 +378,41 @@ def _weighted_crp(ctx: Context, home: Figure, mix: dict):
     return a
 
 
+def _dm(ctx: Context, key: str):
+    """A developed-market company's beta or debt weight from Damodaran's US or Global industry table, when the agent
+    gave none (a live run, 10 Dec 2026: Apple shipped "no researched value for beta_unlevered, debt_weight")."""
+    from .fetchers import _fig, dm_row
+    us = country_code(ctx.company.country or "") == "US"
+    name, row, t = dm_row(ctx.company.industry, us)
+    field = {"beta_unlevered": "bu_cash", "debt_weight": "dv"}[key]
+    v = None if not row else row.get(field) if row.get(field) is not None else \
+        (row.get("bu") if key == "beta_unlevered" else None)
+    if v is None:
+        return None
+    which = "US" if us else "Global"
+    sid = "damodaran_betas" if key == "beta_unlevered" else "damodaran_wacc"
+    fig = _fig(v, "ratio" if key == "beta_unlevered" else "pct", sid, t["url"], t["as_of"],
+               f"{field} for {name} ({int(row.get('firms') or 0)} firms, {which})", page=f"{which}, {name}")
+    if key == "beta_unlevered":
+        a = _A(key, round(v, 4), "ratio", "industry_unlevered",
+               f"Damodaran's {which} unlevered beta for {name}, corrected for cash ({v:.2f}, "
+               f"{int(row.get('firms') or 0)} firms): an industry average of developed-market peers. Relevered at the "
+               "target debt weight in the model; named peer betas can replace it.", [fig])
+    else:
+        a = _A(key, round(v, 6), "pct", "industry_market_weights",
+               f"Target debt to capital at market values: Damodaran's {which} average for {name} ({v:.1%}), because "
+               "the company states no target structure.", [fig])
+    if not (ctx.company.industry or "").strip() or not name.lower().startswith((ctx.company.industry or "").lower()[:4]):
+        a.flag("industry_match", Severity.REVIEW if not ctx.company.industry else Severity.INFO,
+               f"The industry was matched to Damodaran's '{name}'"
+               + (" because none was given; give the industry." if not ctx.company.industry else "; check the match."))
+    return a
+
+
 @register("beta_unlevered")
 def beta_unlevered(ctx: Context):
     if developed_market(ctx.company.country):
-        return None            # an Emerging Markets beta does not apply: the agent researches one (answers beta_unlevered)
+        return _dm(ctx, "beta_unlevered")   # never the Emerging Markets table (M46): the US or Global one
     figs = ctx.fetch("beta_unlevered", industry=ctx.company.industry)
     if not figs:
         return None
@@ -453,7 +484,7 @@ def cost_of_debt(ctx: Context):
 @register("debt_weight")
 def debt_weight(ctx: Context):
     if developed_market(ctx.company.country):
-        return None            # the Emerging Markets industry average does not apply to a developed-market company
+        return _dm(ctx, "debt_weight")      # never the Emerging Markets average (M46): the US or Global one
     figs = ctx.fetch("debt_weight", industry=ctx.company.industry)
     if not figs:
         return None

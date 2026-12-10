@@ -378,12 +378,22 @@ def test_the_md_inside_the_app_sends_its_blocking_issues_back_as_work(scanned, m
                        "issue": "Revenue grows at one rate", "fix": "build it from volume and price"}]}
     monkeypatch.setattr(SN, "_review_client", lambda: Fake(bad))
     out = O._dcf_from_scanned_now.__globals__["_dcf_md_pass"](str(scanned["one"]["path"]))
-    assert "6/10, not yet signed off" in out and "Revenue grows at one rate -> build it from volume and price" in out
+    assert "NOT READY TO SEND" in out and "/10" not in out
+    assert "Revenue grows at one rate -> build it from volume and price" in out
+    from openpyxl import load_workbook
+    cv = load_workbook(str(scanned["one"]["path"]))["Cover"]
+    assert cv["C7"].value.startswith("Not ready to send") and "/10" not in str(cv["C7"].value)
+    texts = [cv.cell(r, 3).value for r in range(8, 30)]
+    assert "Revenue grows at one rate" in texts
+    assert cv.cell(texts.index("Revenue grows at one rate") + 8, 3).fill.fgColor.rgb.endswith("FCE4E4")
+    links = [x.hyperlink for row in cv.iter_rows() for x in row if x.hyperlink is not None]
+    assert links and all(h.ref == h.ref.upper() for h in links)
+    assert all(cv[h.ref].hyperlink is h for h in links)
     assert "dcf_from_scanned" in out and "never by editing" in out
     assert "MD rubric" in seen["user"] or "rubric" in seen["user"].lower()
     good = dict(bad, overall=9, verdict="sign_off", issues=[], scores={d: 9 for d in dims})
     monkeypatch.setattr(SN, "_review_client", lambda: Fake(good))
-    assert "signed off." in O._dcf_md_pass(str(scanned["vp"]["path"]))
+    assert "signed off on the model." in O._dcf_md_pass(str(scanned["vp"]["path"]))
     monkeypatch.setenv("MH_DCF_MD_REVIEW", "0")
     assert O._dcf_md_pass(str(scanned["vp"]["path"])) == ""
 

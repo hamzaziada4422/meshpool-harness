@@ -1253,6 +1253,14 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             A["_ronic_how"] = (_ans_label("ronic", answers) if isinstance(answers.get("ronic"), (int, float)) else
                                "Statements: operating ROIC (NOPAT over fixed assets plus trade working capital), faded "
                                "halfway to the cost of capital, capped at 40%")
+    elif ronic_ is None and "ronic_spread" not in A and "ronic_spread" not in (assumptions or {}) and \
+            os.environ.get("MH_DCF_RONIC_DEFAULT", "1") != "0":
+        # no return on capital could be read (a live run, 10 Dec 2026: Apple's invested capital was not read, the
+        # terminal year reinvested nothing and the gate blocked "growth for free"): new capital earns its cost in
+        # perpetuity, Damodaran's stable-growth default, so growth is paid for and adds no value of its own
+        A["ronic_spread"] = 0.0
+        A["_ronic_how"] = ("The cost of capital: in stable growth new investment earns what it costs (Damodaran), "
+                           "because the company's own return on capital could not be read")
     ss0 = _DV.steady_state(aset, forecast_years, fixed=fixed, ronic=ronic_)     # the reviewer judges the model as it will ship
     if _review_on():                                     # held to the references: the user's, then the model library
         from engines.valuation import review as RV
@@ -2764,6 +2772,79 @@ def _debt_workaround(fin, R: dict) -> tuple:
     return 0.0, "no borrowing line, finance cost or liability total was read; zero until it is given"
 
 
+def _review_points(aset) -> list:
+    """What the reviewer said the model still lacks, one plain sentence each (the flags it left on the assumptions), so
+    the file and the reply name the points, never a score."""
+    out = []
+    for f in [f for a in aset.assumptions.values() for f in a.flags] + list(aset.flags):
+        if getattr(f, "code", "") == "reviewer" and getattr(f, "severity", None) is not None and \
+                f.severity.value in ("review", "block"):
+            msg = str(f.message).removeprefix("Reviewer: ").strip()
+            if msg and msg not in out:
+                out.append(msg)
+    return out
+
+
+def _cover_points(c, g: dict) -> None:
+    """The Cover: the status on row 7, then one highlighted row per point to resolve before the file goes out (the
+    owner, 10 Dec 2026: no score on the front page, each point on its own, highlighted). The rows below move down and
+    the tab links follow them."""
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from engines.sheets import builder as B
+    from engines.valuation import gate as GT
+    pts = list(dict.fromkeys(x["message"] for x in (g["block"] + g["review"]) if x.get("message")))[:10]
+    c["B7"] = "Status"
+    c["C7"] = GT.headline(g) + (f": {len(pts)} point{'s' if len(pts) != 1 else ''} to resolve before it is sent"
+                                if pts and g.get("status") != "ready" else "")
+    c["C7"].alignment = Alignment(wrap_text=True, vertical="top")
+    c["C7"].font = Font(name=B.FONT, bold=True, color={"ready": "1E7B34", "draft": "B54708"}.get(g["status"], "B42318"))
+    if not pts:
+        return
+    c.insert_rows(8, len(pts))
+    for row in c.iter_rows():                  # a link keeps pointing at its own cell once the rows moved
+        for x in row:
+            if x.hyperlink is not None:
+                x.hyperlink.ref = x.coordinate
+    fill = PatternFill("solid", fgColor="FCE4E4")
+    width = max(40.0, float(c.column_dimensions["C"].width or 60))
+    for i, t in enumerate(pts):
+        r = 8 + i
+        c.cell(r, 2, f"{i + 1}.").font = Font(name=B.FONT, bold=True)
+        cl = c.cell(r, 3, t)
+        cl.fill = fill
+        cl.font = Font(name=B.FONT)
+        cl.alignment = Alignment(wrap_text=True, vertical="top")
+        c.row_dimensions[r].height = 15 * max(1, -(-len(t) // int(width * 1.1)))
+
+
+def cover_not_ready(path, points) -> bool:
+    """A built workbook a reviewer did not sign off (below the bar, MD review): its Cover says "Not ready to send" and
+    lists each point, highlighted, after the gate's own points. No score is written. False when the file can't be
+    opened or saved (the reply still names the points)."""
+    from openpyxl import load_workbook
+    pts = [str(x).strip() for x in points or [] if str(x).strip()]
+    if not pts:
+        return False
+    try:
+        wb = load_workbook(path)
+        c = wb["Cover"]
+        old, r = [], 8
+        while c.cell(r, 3).fill is not None and str(c.cell(r, 3).fill.fgColor.rgb or "").endswith("FCE4E4"):
+            old.append(str(c.cell(r, 3).value or ""))
+            r += 1
+        if old:
+            c.delete_rows(8, len(old))
+        msgs = list(dict.fromkeys(pts + old))       # the reviewer's points first: the cover shows ten
+        _cover_points(c, {"status": "blocked", "passed": False, "review": [],
+                          "block": [{"code": "review", "message": m} for m in msgs]})
+        wb.save(path)
+        return True
+    except Exception as e:  # noqa: BLE001 - the reply still says it is not ready
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "engines.sheets.scanned.cover_not_ready")
+        return False
+
+
 def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=()) -> dict:
     """The economic release gate (engines/valuation/gate.py) on the model's own inputs. Its blocks and reviews are
     flags on the Assumption research tab and lead the reply ("Not ready to send"). They join the Checks tab once the
@@ -3180,7 +3261,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                     "per_share_base": base_ps,
                                     "implied_inflation": getattr(aset.get("revenue_growth"), "_implied", None),
                                     "reasons_market": ans_.get("reason_market"),
-                                    "per_share_exit": per_exit, "review_score": score, "stale_months": stale,
+                                    "per_share_exit": per_exit, "review_score": score, "review_points": _review_points(aset), "stale_months": stale,
                                     "estimated_zero": A.get("_zeroed") or [],
                                     "nwc_far": bool(A.get("_nwc_far")),
                                     "sector_multiple": A.get("_ind_mult"),
@@ -3223,13 +3304,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             ck["C2"] = "Open items (inputs left out of the build, built with the model's own estimate): " + " | ".join(gaps_)[:600]
             ck["C2"].font = _Font(name=B.FONT, bold=True, color="B54708")
     if "Cover" in wb.sheetnames:
-        from openpyxl.styles import Alignment, Font
-        c = wb["Cover"]
-        c["B7"] = "Release gate"
-        c["C7"] = GT.headline(g) + (": " + " ".join(x["message"] for x in (g["block"] + g["review"])[:3])
-                                    if g["block"] or g["review"] else "")
-        c["C7"].alignment = Alignment(wrap_text=True, vertical="top")
-        c["C7"].font = Font(name=B.FONT, bold=True, color={"ready": "1E7B34", "draft": "B54708"}.get(g["status"], "B42318"))
+        _cover_points(wb["Cover"], g)
     return g
 
 
