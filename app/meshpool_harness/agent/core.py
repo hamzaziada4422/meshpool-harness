@@ -1806,7 +1806,21 @@ ACT_NUDGE = "[meshpool] You said you would do that. Do it now with the tools, or
 # character chat reply; the turn ended in 56 seconds with no file.) Sent back once to build the file.
 FILE_NUDGE = ("[meshpool] The user asked for a file (a deck, paper, report, memo or model), and this turn made none: "
               "your answer is only in the chat. Build the file now with the office tools ({tools}), from what you have "
-              "already found; do not repeat the research. If you truly cannot, say why in one sentence.")
+              "already found; do not repeat the research. A new file needs no template or existing deck: build a "
+              "new one. If you truly cannot, say why in one sentence.")
+# A reply that stops to ask for a base deck, template or existing file the request never mentioned ("there isn't an
+# existing PowerPoint deck to add the slides to. Please upload..." for "Turn sales.xlsx into a 6-slide board update",
+# staging, Dec 2026): a new deck needs none.
+_BASE_ASKED_FOR = re.compile(
+    r"(?i)\b(?:upload|provide|share|send|attach|give me)\b[^.?!\n]{0,80}\b(?:deck|template|presentation|powerpoint|"
+    r"master|base file|existing (?:file|document|workbook))\b|\bthere (?:isn.t|is no) (?:an? )?(?:existing|base)\b|"
+    r"\bno (?:existing|base) (?:deck|presentation|template|powerpoint)\b")
+_TEMPLATE_NAMED = re.compile(r"(?i)\b(?:template|master|theme|brand(?:ing)?|logo|our deck|my deck|the deck|existing|"
+                             r"this deck|that deck)\b|\.(?:pptx|potx|ppt)\b|قالب")
+
+
+def _asks_for_a_base(final: str, asked: str) -> bool:
+    return bool(_BASE_ASKED_FOR.search(final or "")) and not _TEMPLATE_NAMED.search(asked or "")
 _OFFICE_EXT = (".docx", ".doc", ".pptx", ".ppt", ".xlsx", ".xlsm", ".xls", ".pdf", ".odt", ".odp", ".ods")
 
 
@@ -5856,12 +5870,14 @@ class Agent(GuardsMixin):
                             "if that next step would change files, leave it out and end with what you found."
                             if self._look_only(g) else ""))})
                         continue
-                    if (not self.plan and not tools_off and not self._pace_wrapped and not cx
+                    # (every wire style: a Work chat runs in Codex's, and the Ferrari paper ended in the chat there)
+                    if (not self.plan and not tools_off and not self._pace_wrapped
                             and not g.get("file_nudged") and not g.get("made")
                             and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
                             and not getattr(self, "reports_to_agent", False)
                             and os.environ.get("MH_FINISH_CHECK", "1") != "0" and self._turn_ask_is_own(g)
-                            and len(final) > 1200 and not final.rstrip().endswith(("?", "؟"))):
+                            and ((len(final) > 1200 and not final.rstrip().endswith(("?", "؟")))
+                                 or _asks_for_a_base(final, getattr(self, "_asked_text", "") or ""))):
                         office = self._office_makers()
                         if office and self._asks_styled_file() and not _office_written_since(self.root, g["t0"]):
                             g["file_nudged"] = len(self.messages)     # once per turn
