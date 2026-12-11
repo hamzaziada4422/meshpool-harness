@@ -241,11 +241,51 @@ def run(*a, **kw):
                 d = Path(ws.run_dir if hasattr(ws, "run_dir") else os.path.join(ws.root, ".run"))
                 d.mkdir(parents=True, exist_ok=True)
                 with open(d / f"transcript-{ctx.get('task_id', 'run')}.jsonl", "w") as f:
-                    for m in box["messages"]:
-                        f.write(json.dumps(m)[:20000] + "\n")
+                    for m in box["messages"]:   # each line whole JSON: a cut line read back as nothing (0.0.32 audit)
+                        f.write(json.dumps(_short(m)) + "\n")
         except Exception as _e:
             swallowed(_e, "core.loop.run")
     return res
+
+
+def _short(m: dict, limit: int = 20000) -> dict:
+    c = m.get("content")
+    return dict(m, content=c[:limit] + " [cut]") if isinstance(c, str) and len(c) > limit else m
+
+
+class _Resume:
+    """The loop's own checkpoint: the conversation after each turn, in the job folder (meshpool_harness/checkpoint.py).
+    An engine the computer stopped is run again with MH_RESUME=1 and goes on from its last finished turn, with the
+    files it wrote, instead of starting over (0.0.32). Off outside an engine job (MH_ENGINE_JOB) unless asked."""
+
+    def __init__(self, ws, sha: str, task_text: str):
+        self.cp = None
+        if os.environ.get("MH_ENGINE_JOB") != "1" and os.environ.get("MH_LOOP_CHECKPOINT") != "1":
+            return
+        try:
+            from meshpool_harness import checkpoint as CP
+            self.cp = CP.Checkpoint(ws.root)
+            self.step = "loop-" + CP.fingerprint(sha, task_text)
+        except Exception as _e:  # noqa: BLE001 - a checkpoint never breaks a build
+            swallowed(_e, "core.loop.resume")
+            self.cp = None
+
+    def load(self) -> dict | None:
+        if self.cp is None:
+            return None
+        got = self.cp.get(self.step)
+        return got if isinstance(got, dict) and isinstance(got.get("messages"), list) and got.get("turn") else None
+
+    def save(self, turn: int, messages: list, res, ws, elapsed: float) -> None:
+        if self.cp is None:
+            return
+        self.cp.put(self.step, {"turn": turn, "messages": messages, "usage": res.usage, "edits": ws.edits,
+                                "elapsed": round(elapsed, 1)})
+
+
+RESUME_NOTE = ("This build was interrupted after step {turn} (the computer stopped it) and has been resumed with "
+               "everything so far: the files in the working directory are as you left them. Continue from where you "
+               "stopped; do not redo work that is already done.")
 
 
 def _run(*a, **kw) -> LoopResult:
@@ -295,8 +335,33 @@ def _run_loop(task_text: str, *, client, model: str, profile, ws: Workspace, ctx
     t_start = time.time()
     meter = CacheMeter()
     _cguard = CTX.CompactGuard()
-    for turn in range(1, caps.max_turns + 1):
+    saver = _Resume(ws, sha, task_text)
+    first = 1
+    if (back := saver.load()):                            # resumed: the conversation and the turns already used
+        messages[:] = back["messages"]
+        first = int(back["turn"]) + 1
+        ws.edits = max(int(getattr(ws, "edits", 0) or 0), int(back.get("edits") or 0))
+        t_start -= float(back.get("elapsed") or 0)
+        for k, v in (back.get("usage") or {}).items():
+            if isinstance(v, (int, float)) and k in res.usage:
+                res.usage[k] = v
+        note = RESUME_NOTE.format(turn=back["turn"])
+        if messages and messages[-1].get("role") == "user":
+            messages[-1] = dict(messages[-1], content=f"{messages[-1].get('content') or ''}\n{note}")
+        else:
+            messages.append({"role": "user", "content": note})
+    try:                                                 # an engine job ends cleanly before the runner's deadline
+        ends = float(os.environ.get("MH_BUILD_ENDS_MONO") or 0)            # kills it, with its answer and files said
+        hard_end = ends - 150 if ends else 0.0
+    except ValueError:                                   # (data analysis had no time limit of its own: 0.0.32 audit)
+        hard_end = 0.0
+    for turn in range(first, caps.max_turns + 1):
         res.turns = turn
+        if hard_end and time.monotonic() > hard_end and turn > first:
+            res.reason = "the build's time limit is close, so it stopped here with what it has"
+            res.answer = res.answer or last_text
+            log_failure(ctx, "time_cap", False, res.reason)
+            return res
         if caps.max_seconds and time.time() - t_start > caps.max_seconds:
             res.reason = f"wall-clock cap {caps.max_seconds}s reached"
             log_failure(ctx, "time_cap", False, res.reason)
@@ -472,6 +537,7 @@ def _run_loop(task_text: str, *, client, model: str, profile, ws: Workspace, ctx
                 injected.append(g)
         if injected:
             messages.append({"role": "user", "content": "\n".join(injected)})
+        saver.save(turn, messages, res, ws, time.time() - t_start)
     res.reason = f"turn cap {caps.max_turns} reached"
     log_failure(ctx, "turn_cap", False, res.reason)
     return res

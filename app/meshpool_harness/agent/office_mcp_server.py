@@ -310,6 +310,10 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
                     "it, and that they can try again later or restart meshpool first. Do not call the build tool "
                     "again for this request in this turn."), True
     if st == "lost":
+        jid = _adopt(rec)                        # its finished steps are kept: go on from the last one (checkpoint.py)
+        if jid:
+            _wait_job(OJ.JOBS[jid])
+            return _report(jid)
         lost_note = (f"The earlier build of this request (job {rec['id']}) was lost when the office engine restarted, "
                      "so nothing from it was saved; this is a fresh build of the same request. Say so to the user. ")
         try:

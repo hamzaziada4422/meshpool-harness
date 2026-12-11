@@ -209,6 +209,8 @@ def guard_from_env() -> None:
 
     clock = AwakeClock()
     budget = max(0.0, deadline - time.time()) if deadline else 0.0
+    if budget:                                # the agent loop wraps up before this kills it (core/loop.py)
+        os.environ["MH_BUILD_ENDS_MONO"] = str(time.monotonic() + budget)
 
     def watch():
         while True:
@@ -367,7 +369,8 @@ def _write_record(jid: str) -> None:
                "job_pid": int(j.get("pid") or 0), "out": str(j["out"]),
                "root": str(j["root"]) if j.get("root") is not None else "", "build_no": j.get("build_no", 1),
                "asked": str(j.get("asked") or "")[:3000], "stopped": bool(j.get("stopped")),
-               "save_as": str(j.get("save_as") or ""),
+               "save_as": str(j.get("save_as") or ""), "cmd": list(j.get("cmd") or []),
+               "resumes": int(j.get("resumes") or 0), "resumed_at": str(j.get("resumed_at") or ""),
                "delivered": [str(x) for x in _made(j)] if j.get("done") else []}
         if j.get("done"):                   # how it ended, for a server that reads it back (disk_job "ended")
             rec["outcome"] = _outcome(j)
@@ -958,7 +961,7 @@ def adopt(rec: dict) -> str:
             return jid
         pid = int(rec.get("job_pid") or 0)
         if not _pid_alive(pid) and not _engine_output(rec):
-            return ""
+            return _resume_dead(rec)
         j = {"engine": rec.get("engine", ""), "cmd": [], "out": Path(rec["out"]),
              "root": Path(rec["root"]) if rec.get("root") else None, "started": float(rec.get("started") or time.time()),
              "build_no": int(rec.get("build_no") or 1), "scope": rec.get("scope", ""), "request": rec.get("request", ""),
@@ -1014,6 +1017,41 @@ def adopt(rec: dict) -> str:
                    recovered=True)
     except Exception:  # noqa: BLE001, S110
         pass
+    return jid
+
+
+def _resume_dead(rec: dict) -> str:
+    """A job whose server and engine are both gone, with no result but with finished steps: run its engine again in
+    this server with MH_RESUME=1, so the build goes on from its last finished step instead of being lost. Called
+    under _LOCK. "" when it cannot be resumed (no journal, no command, Stop pressed, or no restarts left)."""
+    from meshpool_harness import checkpoint as CP
+    jid = str(rec.get("id") or "")
+    cmd = [str(x) for x in rec.get("cmd") or []]
+    if (not cmd or rec.get("stopped") or int(rec.get("resumes") or 0) >= RESUMES or not CP.has_journal(rec["out"])):
+        return ""
+    j = {"engine": rec.get("engine", ""), "cmd": cmd, "out": Path(rec["out"]),
+         "root": Path(rec["root"]) if rec.get("root") else None, "started": float(rec.get("started") or time.time()),
+         "build_no": int(rec.get("build_no") or 1), "scope": rec.get("scope", ""), "request": rec.get("request", ""),
+         "paths": [(p, None, None) for p in rec.get("paths") or []], "event": threading.Event(),
+         "inputs": {Path(p).name for p in rec.get("paths") or []}, "env_extra": {}, "adopted": True,
+         "resumes": int(rec.get("resumes") or 0)}
+    for k in ("asked", "save_as"):
+        if rec.get(k):
+            j[k] = rec[k]
+    if scope_stopped(j):
+        return ""
+    JOBS[jid] = j
+    _note_resume(j)
+    _write_record(jid)
+
+    def go():
+        from meshpool_harness.agent import busy
+        busy.enter()                            # the idle reaper leaves this server alone while it builds
+        try:
+            run(jid)
+        finally:
+            busy.leave()
+    threading.Thread(target=go, daemon=True, name=f"resume-{jid}").start()
     return jid
 
 
@@ -1115,35 +1153,45 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
         # no longer breaks the engine's output (a closed pipe), and the next server reads what it wrote (adopt).
         # The deadline starts now, not before the wait for a slot: a job that waited 15 minutes for another build got
         # an engine that killed itself a second after it started, reported as "stopped by the computer" (0.0.32 audit).
-        env["MH_JOB_DEADLINE"] = str(time.time() + timeout + 60)
-        with open(out_f, "wb") as fo, open(err_f, "wb") as fe:
-            proc = subprocess.Popen(j["cmd"], cwd=str(j["out"]), env=env, stdin=subprocess.DEVNULL,
-                                    stdout=fo, stderr=fe, **kw)
-        _PROCS.add(proc)
-        j["pid"] = proc.pid
-        _write_record(jid)
         clock = AwakeClock()                # a laptop asleep mid-build does not use up its time
         while True:
-            try:
-                proc.wait(timeout=0.5)
+            env["MH_JOB_DEADLINE"] = str(time.time() + max(60.0, timeout - clock.elapsed()) + 60)
+            if j.get("resumes"):
+                env["MH_RESUME"] = "1"      # the engine reads its finished steps back (meshpool_harness/checkpoint.py)
+            with open(out_f, "ab" if j.get("resumes") else "wb") as fo, \
+                    open(err_f, "ab" if j.get("resumes") else "wb") as fe:
+                proc = subprocess.Popen(j["cmd"], cwd=str(j["out"]), env=env, stdin=subprocess.DEVNULL,
+                                        stdout=fo, stderr=fe, **kw)
+            _PROCS.add(proc)
+            j["pid"] = proc.pid
+            _write_record(jid)
+            while True:
+                try:
+                    proc.wait(timeout=0.5)
+                    break
+                except subprocess.TimeoutExpired:
+                    stop = bool(should_stop and should_stop())
+                    if stop or clock.elapsed() > timeout:
+                        from meshpool_harness.agent.mcp import kill_tree
+                        kill_tree(proc)
+                        proc.kill()
+                        proc.wait()
+                        j["result"], j["stopped"] = ({}, True) if stop else (_partial(j, round(timeout / 60)), False)
+                        j["stderr"] = ("Stopped." if stop else
+                                       f"The engine took longer than {round(timeout / 60)} minutes and was stopped.")
+                        return
+            _PROCS.discard(proc)
+            j["returncode"] = proc.returncode
+            _read_output(j)
+            if j.get("result") or not proc.returncode:
                 break
-            except subprocess.TimeoutExpired:
-                stop = bool(should_stop and should_stop())
-                if stop or clock.elapsed() > timeout:
-                    from meshpool_harness.agent.mcp import kill_tree
-                    kill_tree(proc)
-                    proc.kill()
-                    proc.wait()
-                    j["result"], j["stopped"] = ({}, True) if stop else (_partial(j, round(timeout / 60)), False)
-                    j["stderr"] = ("Stopped." if stop else
-                                   f"The engine took longer than {round(timeout / 60)} minutes and was stopped.")
-                    return
-        j["returncode"] = proc.returncode
-        _read_output(j)
-        if not j.get("result") and proc.returncode:     # killed with no result (memory, the system, a crash): what it
-            got = _partial(j, 0, "The engine was stopped partway through by the computer")   # had saved is delivered
-            if got:                                      # as a draft, as after a timeout (0.0.32 audit)
+            if _resumable(j):               # stopped by the computer after finishing some steps: go on from there
+                _note_resume(j)
+                continue
+            got = _partial(j, 0, "The engine was stopped partway through by the computer")   # what it had saved is
+            if got:                                      # delivered as a draft, as after a timeout (0.0.32 audit)
                 j["result"] = got
+            break
     except Exception as e:  # noqa: BLE001  report, never crash the caller
         j["result"], j["stderr"] = {}, f"{type(e).__name__}: {e}"
     finally:
@@ -1158,6 +1206,49 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "agent.office_jobs.awake")
         _finish(jid)
+
+
+RESUMES = int(os.environ.get("OFFICE_RESUMES", "2"))   # restarts of an engine the computer stopped, per job
+
+
+def _killed(j: dict) -> bool:
+    """The engine was ended by the computer (a signal, an out-of-memory kill, the interpreter crashing), not by an
+    error of its own: Python prints a traceback for those, and a rerun would fail the same way."""
+    rc = j.get("returncode")
+    if not rc:
+        return False
+    err = str(j.get("stderr") or "")
+    if "MemoryError" in err or rc < 0 or rc in (134, 137, 139, 143) or (os.name == "nt" and rc >= 0xC0000000):
+        return True
+    return "Traceback (most recent call last)" not in err
+
+
+def _resumable(j: dict) -> bool:
+    """Restart this engine with MH_RESUME=1: the computer stopped it, it had finished steps, and it has restarts left."""
+    from meshpool_harness import checkpoint as CP
+    return (not j.get("stopped") and _killed(j) and int(j.get("resumes") or 0) < RESUMES
+            and CP.has_journal(j["out"]) and not scope_stopped(j))
+
+
+def _note_resume(j: dict) -> None:
+    from meshpool_harness import checkpoint as CP
+    j["resumes"] = int(j.get("resumes") or 0) + 1
+    n, last = CP.summary(j["out"])
+    j["resumed_at"] = last
+    label = {"slides": "Deck", "sheets": "Workbook", "data": "Analysis"}.get(j.get("engine", ""), "Build")
+    try:
+        from meshpool_harness import checks as CK
+        with CK.bind_chat(check_chat(j)):
+            CK.stage(f"{label}: the engine was stopped by the computer; resuming after "
+                     f"{last.replace('_', ' ') or 'the start'} ({n} step{'s' if n != 1 else ''} kept)")
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_jobs.resume")
+    try:
+        from meshpool_harness import incidents as _IN
+        _IN.record("office", "job_resumed", j.get("engine", ""), msg=f"rc {j.get('returncode')}, after {last}",
+                   recovered=True)
+    except Exception:  # noqa: BLE001, S110
+        pass
 
 
 def _finish(jid: str) -> None:
@@ -1413,6 +1504,10 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
         lines.append(f"NOT SAVED to the user's folder: {name}, because {why}. Tell the user this plainly and what to "
                      "do (free some space, or pick another folder), then call the same tool once more; do not say the "
                      "file is ready.")
+    if j.get("resumes"):
+        lines.append(f"The computer stopped the engine partway through {j['resumes']} time"
+                     f"{'s' if j['resumes'] != 1 else ''}; meshpool resumed it from its last finished step each time, "
+                     "so the file is whole. Mention it in one plain sentence only if the user asks why it took longer.")
     if reused == "done":
         lines.insert(0, "This request was already built in this chat; here is that build again (nothing was rebuilt). "
                         "To build again, ask with the changes you want in the request.")
