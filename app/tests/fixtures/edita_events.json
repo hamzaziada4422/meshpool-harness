@@ -1,0 +1,21 @@
+{
+  "_about": "Recorded excerpts of the public sources on Edita's corporate events (Dec 2026), checked by the coordinator; the texts are short paraphrases of the releases, kept offline for the regression test. fx_rate is test data (CBE rate, 10 Dec 2026). The IFC article's date was not recorded: the date below is the date it was read.",
+  "releases": [
+    {"source": "edita.com.eg press release 'Edita Increases Ownership in Moroccan Subsidiary to 99.02%', 3 Dec 2026; Zawya, 7 Dec 2026; MarketScreener",
+     "date": "2026-12-03",
+     "text": "Edita Food Industries increased its ownership in Edita Food Industries Morocco to 99.02% from about 78.7%. Through a subsidiary, Edita acquired Dislog Group's 20.35% stake in Edita Food Industries Morocco. Zilla Capital advised on the transaction."},
+    {"source": "just-food.com, Edita tag page (read 10 Dec 2026)",
+     "date": "2026-03-15",
+     "text": "Edita holds a 49% stake in Tuama Jebur Abbas, based in Baghdad. Local cake production started in Iraq in March 2026."},
+    {"source": "Dealroom, 'Edita takes $25M IFC loan to double Iraq food output' (read 10 Dec 2026)",
+     "date": "2026-12-10",
+     "fx_rate": 48.5, "fx_source": "CBE official rate, 10 Dec 2026 (test data)",
+     "text": "Edita takes a $25M loan from IFC to double Iraq food output."}
+  ],
+  "expected": {
+    "minority_buyout": {"entity": "Edita Food Industries Morocco", "stake_before": 0.787, "stake_after": 0.9902,
+                        "counterparty": "Dislog Group"},
+    "associate": {"entity": "Tuama Jebur Abbas", "stake_after": 0.49, "country": "Iraq"},
+    "financing": {"entity": "IFC", "amount_m": 25, "currency": "USD"}
+  }
+}
