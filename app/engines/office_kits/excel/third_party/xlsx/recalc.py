@@ -28,20 +28,34 @@ from xml.parsers import expat
 
 from office.soffice import get_soffice_env, run_soffice
 
-MACRO_FILENAME = "Module1.xba"
 SOFFICE_MISSING = "soffice not found on PATH; LibreOffice is required to recalculate"
 
 MAX_LOCATIONS = 100
 
-RECALCULATE_MACRO = """<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
-<script:module xmlns:script="http://openoffice.org/2000/script" script:name="Module1" script:language="StarBasic">
-    Sub RecalculateAndSave()
-      ThisComponent.calculateAll()
-      ThisComponent.store()
-      ThisComponent.close(True)
-    End Sub
-</script:module>"""
+# Meshpool: LibreOffice recalculates while it LOADS the copy (recalc mode "always") and writes it back out with
+# --convert-to. No document window is opened, so no macro runs and Calc's input timer never starts.
+# The skill's macro (open the copy, calculateAll(), store(), close(True)) opened the copy in a full document
+# window; on macOS, where the bundled LibreOffice has no window-less mode, closing that window left Calc's input
+# timer (ScInputHandler::DelayTimer) to fire on a freed editor: SIGABRT on almost every run on an M4 Mac
+# (291 of 291 recalculations of a PE DCF failed, Dec 2026).
+RECALC_PROFILE = (
+    '<?xml version="1.0" encoding="UTF-8"?><oor:items xmlns:oor="http://openoffice.org/2001/registry" '
+    'xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+    + "".join(
+        f'<item oor:path="{path}"><prop oor:name="{name}" oor:op="fuse"><value>{value}</value></prop></item>'
+        for path, name, value in (
+            ("/org.openoffice.Office.Calc/Formula/Load", "OOXMLRecalcMode", "0"),     # 0 = always recalculate
+            ("/org.openoffice.Office.Calc/Formula/Load", "ODFRecalcMode", "0"),
+            ("/org.openoffice.Office.Java/VirtualMachine", "Enable", "false"),
+            ("/org.openoffice.Office.Recovery/AutoSave", "Enabled", "false"),
+            ("/org.openoffice.Office.Recovery/RecoveryInfo", "Enabled", "false"),
+            ("/org.openoffice.Office.Common/Misc", "UseDocumentSystemFileLocking", "false"),
+            ("/org.openoffice.Office.Common/Misc", "UseDocumentOOoLockFile", "false"),
+        )
+    )
+    + "</oor:items>"
+)
+XLSX_FILTER = "xlsx:Calc MS Excel 2007 XML"
 
 
 def has_gtimeout():
@@ -59,29 +73,14 @@ def _stamp(path):
     return st.st_mtime_ns, st.st_size
 
 
-def setup_libreoffice_macro(profile_dir: Path, timeout=30):
-    url = profile_dir.as_uri()
+def setup_recalc_profile(profile_dir: Path):
+    """A new LibreOffice profile that recalculates every formula on load. LibreOffice fills in the rest itself."""
     try:
-        run_soffice(
-            ["--headless", "--terminate_after_init", f"-env:UserInstallation={url}"],
-            capture_output=True,
-            timeout=timeout,
-        )
-    except FileNotFoundError:
-        return None, SOFFICE_MISSING
-    except subprocess.TimeoutExpired:
-        return None, "LibreOffice timed out creating its profile; formulas were NOT recalculated"
-
-    macro_dir = profile_dir / "user" / "basic" / "Standard"
-    if not macro_dir.exists():
-        return None, "LibreOffice did not create a usable profile; formulas were NOT recalculated"
-
-    try:
-        (macro_dir / MACRO_FILENAME).write_text(RECALCULATE_MACRO)
+        (profile_dir / "user").mkdir(parents=True, exist_ok=True)
+        (profile_dir / "user" / "registrymodifications.xcu").write_text(RECALC_PROFILE, encoding="utf-8")
     except OSError as e:
-        return None, f"Could not install the recalculation macro: {e}"
-
-    return url, None
+        return None, f"Could not prepare LibreOffice's profile: {e}"
+    return profile_dir.as_uri(), None
 
 
 def _existing_cells(ws):
@@ -170,21 +169,26 @@ def recalc(filename, timeout=30, force=False):
 
 
 def _recalc_with_profile(filename, abs_path, copy, timeout, profile_dir: Path):
-    started = time.monotonic()
-    profile_url, err = setup_libreoffice_macro(profile_dir, timeout=timeout)
+    profile_url, err = setup_recalc_profile(profile_dir)
     if err:
         return {"error": err}
 
-    timeout = max(5, int(timeout - (time.monotonic() - started)))
-
-    before = _stamp(copy)
+    out_dir = os.path.join(os.path.dirname(os.path.dirname(copy)), "out")
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+    except OSError as e:
+        return {"error": f"Could not prepare a folder for LibreOffice's copy: {e}"}
+    made = os.path.join(out_dir, os.path.splitext(os.path.basename(copy))[0] + ".xlsx")
 
     cmd = [
         "soffice",
         "--headless",
         "--norestore",
         f"-env:UserInstallation={profile_url}",
-        "vnd.sun.star.script:Standard.Module1.RecalculateAndSave?language=Basic&location=application",
+        "--convert-to",
+        XLSX_FILTER,
+        "--outdir",
+        out_dir,
         copy,
     ]
 
@@ -211,22 +215,17 @@ def _recalc_with_profile(filename, abs_path, copy, timeout, profile_dir: Path):
         detail = (result.stderr or "").strip() or f"soffice exited {result.returncode}"
         return {"error": f"LibreOffice failed to recalculate: {detail}"}
 
-    try:
-        rewritten = _stamp(copy) != before
-    except OSError:  
-        rewritten = False
-    if not rewritten:
+    if not os.path.isfile(made) or os.path.getsize(made) == 0:
         return {
             "error": (
-                "LibreOffice exited cleanly but never rewrote its copy of the file, so nothing was "
-                "recalculated. Run it again; if the same happens, LibreOffice is not running the "
-                "recalculation macro on this machine."
+                "LibreOffice exited cleanly but wrote no recalculated copy of the file, so nothing was "
+                "recalculated. Run it again."
             )
         }
 
     try:
-        found = _write_values(abs_path, copy)
-    except Exception as e:  
+        found = _write_values(abs_path, made)
+    except Exception as e:
         why = f"which is unchanged: {str(e) or type(e).__name__}"
         return {"error": f"Could not write the new values into {filename}, {why}"}
 
