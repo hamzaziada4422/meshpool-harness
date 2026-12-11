@@ -170,29 +170,14 @@ def read_text(text: str, source: str, date: str = "") -> list:
         if re.search(r"production (?:started|began|commenced)|inaugurat\w+|new (?:plant|factory|production line|facility)"
                      r"|doubl\w+ (?:its |the )?(?:output|capacity)", low):
             out.append({"type": "facility", "entity": s[:80], "note": s[:300]})
-    countries = _countries()
+    from . import markets as MK
     for e in out:
-        c = next((n for n in countries if re.search(rf"\b{re.escape(n)}\b", e.get("note", ""), re.I)), None)
+        c = MK.country_in(e.get("note", ""))           # by its name or adjective, any country ("Iraqi", "Moroccan")
         if c and "country" not in e:
-            e["country"] = CITIES.get(c, c)
+            e["country"] = c
         e.setdefault("date", date)
         e.setdefault("source", source)
     return out
-
-
-def _countries() -> list:
-    try:
-        from engines.sheets import market_check as MC
-        names = [k.title() for k in MC.REF.COUNTRIES]
-    except Exception:  # noqa: BLE001 - the country is a nicety on the event
-        names = []
-    return names + list(CITIES)
-
-
-CITIES = {"Baghdad": "Iraq", "Erbil": "Iraq", "Basra": "Iraq", "Casablanca": "Morocco", "Riyadh": "Saudi Arabia",
-          "Jeddah": "Saudi Arabia", "Dubai": "United Arab Emirates", "Lagos": "Nigeria", "Nairobi": "Kenya",
-          "Cairo": "Egypt", "Amman": "Jordan", "Algiers": "Algeria", "Tunis": "Tunisia", "Iraq": "Iraq",
-          "Libya": "Libya", "Sudan": "Sudan", "Syria": "Syria", "Yemen": "Yemen"}
 
 
 def merge(events: list) -> list:

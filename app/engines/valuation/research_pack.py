@@ -38,6 +38,8 @@ import urllib.parse
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from . import markets as MK
+
 SCHEMA = 1
 SECTIONS = ("financials", "market", "filings", "earnings_releases", "transcripts", "guidance", "analyst_ratings", "price_targets", "consensus",
             "news", "events", "risks", "corporate_events", "value_drivers")
@@ -113,6 +115,7 @@ class Fact:
     quote: str = ""
     tier: int = 3
     via: str = ""                   # which collector found it
+    country: str = ""               # an event's country when the page names it beside the sentence (title, next lines)
 
 
 _ADD_LOCK = threading.RLock()
@@ -131,6 +134,11 @@ class Pack:
     tried: list = field(default_factory=list)           # [(collector, detail, outcome)]
     corp_docs: list = field(default_factory=list)       # annual reports the corporate search found (not saved)
     schema: int = SCHEMA
+
+    @property
+    def search_name(self) -> str:
+        """The name searches quote: without its legal form (markets.search_name)."""
+        return MK.search_name(self.company)
 
     # ---- building
     def add(self, f: Fact) -> bool:
@@ -823,6 +831,22 @@ _EXCHANGE_OF = {"EG": "EGX", "EGYPT": "EGX", "SA": "TADAWUL", "SAUDI ARABIA": "T
                 "KW": "BOURSA KUWAIT", "KUWAIT": "BOURSA KUWAIT", "QA": "QSE", "QATAR": "QSE", "GB": "LSE", "UK": "LSE",
                 "UNITED KINGDOM": "LSE", "ZA": "JSE", "SOUTH AFRICA": "JSE", "CA": "TSX", "CANADA": "TSX",
                 "AU": "ASX", "AUSTRALIA": "ASX", "HK": "HKEX", "HONG KONG": "HKEX"}
+
+
+def _fill_markets():
+    """Every market markets.py knows, beside the entries above (which win: BSE and DFM are second exchanges there)."""
+    for k, (ex, suf, _p, _l) in MK.MARKETS.items():
+        if not ex or ex == "US":
+            continue
+        if suf and ex not in _SUFFIX and suf not in _SUFFIX.values():
+            _SUFFIX[ex] = suf
+        _EXCHANGE_OF.setdefault(k, ex)
+    for a, k in MK.ALIASES.items():
+        if a and k in _EXCHANGE_OF and len(a) <= 3:
+            _EXCHANGE_OF.setdefault(a, _EXCHANGE_OF[k])
+
+
+_fill_markets()
 _US = ("", "US", "USA", "UNITED STATES", "UNITED STATES OF AMERICA")
 
 
@@ -850,7 +874,8 @@ def listing(ticker: str, country: str = "") -> tuple[str, str, list]:
 # an aggregator's page for one listing: /stocks/ci/forecast/, /quote/egx/cich/, /stocks/NYSE/CI/, /quote/CICH.CA/
 _LISTING_SEG = {"stocks", "stock", "quote", "quotes", "symbol", "symbols", "equities", "equity"}
 _EXCHANGES = {"nyse", "nasdaq", "amex", "nysearca", "otc", "egx", "tadawul", "adx", "dfm", "lse", "tsx", "asx", "hkex",
-              "jse", "nse", "bse", "qse", "kse", "bk", "xcai", "xnys", "xnas"}
+              "jse", "nse", "bse", "qse", "kse", "bk", "xcai", "xnys", "xnas"} | {e.lower() for e in _SUFFIX if " " not in e} \
+    | {m[2] for m in MK.MARKETS.values() if m[2]}
 
 
 def other_listing(url: str, ticker: str, country: str = "") -> bool:
@@ -1208,10 +1233,12 @@ def _link_pairs(d) -> list:
 
 
 def read_ir_pages(pack: Pack, src: Sources, today: dt.date, take, website: str = "") -> bool:
-    """The company's own results page, read directly (no search engine). Start from a verified address when there is
-    one (ir_pages.SEEDS); otherwise ticker -> website (profile page) -> investor sub-domain, usual paths and the
-    homepage's own investor links -> the results page it leads to (two hops at most). A page counts when it lists
-    dated documents; each document gets its period and how that was read (title, file, upload month, page heading)."""
+    """The company's own results page, read directly. Start from the page remembered for this listing from an earlier
+    run (ir_pages.remembered); otherwise ticker -> website (the market's profile page, or a search for the company's
+    investor relations when the market has none) -> investor sub-domain, usual paths and the homepage's own investor
+    links -> the results page it leads to (two hops at most). A page counts when it lists dated documents; each
+    document gets its period and how that was read (title, file, upload month, page heading). The page found is
+    remembered for the next run."""
     from . import ir_pages
     visited: set = set()
     fetched = [0]
@@ -1232,6 +1259,7 @@ def read_ir_pages(pack: Pack, src: Sources, today: dt.date, take, website: str =
         return pairs, ir_pages.parse_links(pairs, today, base=u)
 
     def accept(u, docs, how):
+        ir_pages.remember(pack.ticker, u)
         keep = []
         for kind, n in (("annual", 3), ("interim", 6), ("release", 6)):
             keep += [x for x in docs if x["kind"] == kind and x["scope"] == "consolidated" and x["lang"] == "en"][:n]
@@ -1245,13 +1273,20 @@ def read_ir_pages(pack: Pack, src: Sources, today: dt.date, take, website: str =
             accept(u, docs, "verified address")
             return True
     web = website
-    if not web and pack.ticker:
-        d = _try(pack, "ir:profile", src.fetch, ir_pages.profile_url(pack.ticker))
+    prof = ir_pages.profile_url(pack.ticker, pack.country) if pack.ticker else ""
+    if not web and prof:
+        d = _try(pack, "ir:profile", src.fetch, prof)
         web = ir_pages.website_from_profile(d.get("text", "") if isinstance(d, dict) else "")
         if web:
-            pack.tried.append(("ir:website", ir_pages.profile_url(pack.ticker), web))
+            pack.tried.append(("ir:website", prof, web))
+    if not web:                                   # a market with no profile pages: the company's site by search
+        q = f"{pack.search_name} investor relations"
+        web = ir_pages.website_from_search(_try(pack, f"ir:search:{q[:30]}", src.search, q, 8) or [], pack.search_name)
+        if web:
+            pack.tried.append(("ir:website", "search: " + q, web))
     if not web:
-        pack.gap("filings", "company website unknown (no profile page for the ticker); results-page discovery skipped")
+        pack.gap("filings", "company website unknown (no profile page for the ticker and no search result on its own "
+                            "site); results-page discovery skipped")
         return False
     queue = ir_pages.candidate_pages(web)
     home = f"https://{urllib.parse.urlparse(web if '://' in web else 'https://' + web).netloc}/"
@@ -1284,7 +1319,7 @@ def chase_latest(pack: Pack, src: Sources, today: dt.date, seen: set):
     """Targeted searches for the newest results when the locator stopped early: the last two fiscal years' earnings
     releases, annual results and the interim periods since (9M, H1, Q1-Q3 of this year). A hit counts only when its title,
     snippet or file name names the company and a period end after what the pack already holds."""
-    name = pack.company
+    name = pack.search_name
     toks = [t for t in re.findall(r"[a-z0-9]{4,}", name.lower()) if t not in ("food", "foods", "industries", "company", "group", "holding")] or \
         re.findall(r"[a-z0-9]{3,}", name.lower())[:1]
     y = today.year
@@ -1321,7 +1356,7 @@ def chase_latest(pack: Pack, src: Sources, today: dt.date, seen: set):
 
 
 def collect_news(pack: Pack, src: Sources, days: int, today: dt.date, limit: int = 40):
-    name = pack.company
+    name = pack.search_name
     qs = [f'"{name}"', f"{name} earnings guidance", f"{name} analyst price target", f"{name} lawsuit OR investigation OR downgrade"]
     forms = listing(pack.ticker, pack.country)[2]
     for f_ in forms[:1]:
@@ -1356,14 +1391,14 @@ def collect_news(pack: Pack, src: Sources, days: int, today: dt.date, limit: int
 
 
 def collect_analysts(pack: Pack, src: Sources, today: dt.date, max_pages: int = 8, max_age_days: int = 270):
-    name = pack.company
+    name = pack.search_name
     qs = [f"{name} price target analyst", f"{name} analysts rating upgrade downgrade",
           f"{name} consensus estimates revenue EPS"]
     forms = listing(pack.ticker, pack.country)[2]
     if forms:                                    # exchange-qualified (EGX:CICH, CICH.CA): a bare "CI" is Cigna
         qs += [f'"{forms[0]}" price target consensus', f'"{forms[-1]}" analyst ratings']
-    if (pack.country or "").upper() in ("EG", "EGYPT"):
-        qs += [f"{name} السعر المستهدف", f"{name} target price EFG Hermes OR HC OR Naeem OR Beltone"]
+    for lang in MK.market(pack.country)["langs"]:     # the local press writes targets in its own language
+        qs.append(f"{name} {MK.words(lang, 'target')}")
     urls, snippets = [], []
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=min(4, len(qs))) as ex:       # the searches are independent: run them together
@@ -1421,7 +1456,7 @@ def collect_analysts(pack: Pack, src: Sources, today: dt.date, max_pages: int = 
 
 
 def collect_transcripts(pack: Pack, src: Sources, today: dt.date, max_pages: int = 3):
-    name = pack.company
+    name = pack.search_name
     y = today.year
     qs = [f"{name} earnings call transcript {y}", f"{name} earnings call transcript {y - 1}"]
     for f_ in listing(pack.ticker, pack.country)[2][:1]:
@@ -1579,7 +1614,7 @@ def collect_corporate(pack: Pack, src: Sources, today: dt.date, max_pages: int =
 
     from . import event_reader as ER
     from . import value_drivers as VD
-    name = pack.company
+    name = pack.search_name
     forms = listing(pack.ticker, pack.country)[2]
     known = _known_issuer_hosts(pack)
     qs = [q.format(c=name) for q in CORP_QUERIES] + [f'"{f_}" acquisition OR stake OR bond OR buyback' for f_ in forms[:1]] \
@@ -1679,16 +1714,22 @@ def collect_corporate(pack: Pack, src: Sources, today: dt.date, max_pages: int =
                 g.tier, g.via = 1, "corporate"
                 pack.add(g)
         near = -9
-        for i, sent in enumerate(_sentences(text)):
+        sents = list(_sentences(text))
+        for i, sent in enumerate(sents):
             if ER.mentions(sent, name, forms, tuple(short)) or re.search(r"(?i)\b(the company|the group|the bank)\b", sent):
                 near = i
             if (tier > 1 and i - near > 2) or (ns and fold_title(sent).startswith(fold_title(ns))):
                 continue                                  # about someone else on that page
             if _CORP_WORDS.search(sent):
                 for e in ER.read_events(sent, name, label, when):
+                    # a sentence that names no country ("a 49% stake in X, based in <city>"): the country the page's
+                    # title or the next sentences name, other than the company's home country
+                    ctry = "" if e.get("country") else MK.country_in(
+                        f"{r.get('title', '')}. " + " ".join(sents[i:i + 3]), pack.country)
                     pack.add(Fact("corporate_events", sent[:400], date=when, url=u, publisher=pub, kind=e["type"],
                                   value=e.get("stake_after") or e.get("nci_bought") or e.get("amount_m")
-                                  or e.get("consideration_m"), quote=sent[:400], tier=tier, via="corporate"))
+                                  or e.get("consideration_m"), quote=sent[:400], tier=tier, via="corporate",
+                                  country=ctry))
             drv = [d_.to_dict() for d_ in VD.read_text(sent, label)] + ER.read_drivers(sent)
             for x in drv:
                 if all(x.get(k) is None for k in ("value", "share", "growth")):
@@ -1767,6 +1808,9 @@ def corporate_answers(pack: Pack) -> dict:
         if f.kind == "filing_note" or not f.date or not f.url:
             continue
         for e in ER.read_events(f.quote, pack.company, f.url, f.date):
+            if f.country and not e.get("country") and e["type"] in ("associate", "joint_venture", "subsidiary",
+                                                                     "acquisition", "facility"):
+                e["country"] = f.country
             g = next((g for g in groups_ if any(ER.same_entity(e, x) for x, _ in g)), None)
             if g is None:
                 groups_.append([(e, f)])
@@ -1825,7 +1869,7 @@ def collect_market(pack: Pack, src: Sources, today: dt.date, max_pages: int = 6)
         return
     ind_q = re.sub(r"^(Services|Retail|Wholesale)-", "", ind)
     qs = [f"{ind_q} market size CAGR forecast {today.year}-{today.year + 5}", f"{ind_q} industry growth forecast {today.year + 1}",
-          f"{pack.company} {ind_q} market growth rate"]
+          f"{pack.search_name} {ind_q} market growth rate"]
     urls = []
     for q in qs:
         for r in _try(pack, f"search:{q[:30]}", src.search, q, 8) or []:
