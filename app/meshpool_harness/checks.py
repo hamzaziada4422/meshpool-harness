@@ -19,6 +19,13 @@ checks. In this process the recorder is therefore also keyed by context: `begin(
 thread's context (a ContextVar), `bind()` carries it into a worker thread, and `env_for(chat)` gives an engine process
 started for one chat that chat's own run. The process-wide pointer is only the fallback (a tool server started
 before the turn, say).
+
+0.0.32 (Costco deck): the office server is one process for every chat, and the app's begin() runs in another process,
+so neither its ContextVar nor _ACTIVE ever held a run there: every progress line and check of a build fell through to
+the pointer, which is the chat that began a turn last. A Costco deck's "Deck: still building" lines showed in the chat
+the user had moved to. A call or job that knows its chat now binds it (`bind_chat`, MH_CHECK_CHAT for an engine
+process); its records go to that chat's newest turn (found on disk when the turn began in another process), or
+nowhere, never to another chat's.
 """
 from __future__ import annotations
 
@@ -56,6 +63,7 @@ _SAID = {"office_structure": ("the file opens and reads correctly", "the file ma
 
 
 _RUN: contextvars.ContextVar = contextvars.ContextVar("meshpool_check_run", default="")
+_CHAT: contextvars.ContextVar = contextvars.ContextVar("meshpool_check_chat", default="")
 _ACTIVE: dict = {}                            # run id -> start time: runs begun in this process and not ended
 _ACTIVE_LOCK = threading.Lock()
 
@@ -114,6 +122,9 @@ def current() -> str:
             live = own in _ACTIVE             # bound here and not ended (a thread reused after end() falls through)
         if live and (C.home() / "checks" / f"{_safe(own)}.jsonl").is_file():   # and its record is in this data folder
             return own
+    chat = _CHAT.get() or os.environ.get("MH_CHECK_CHAT", "")
+    if chat:                                  # work for a known chat: its own run or none, never the pointer's chat
+        return run_for(chat)
     rid = os.environ.get("MH_CHECK_RUN", "")
     if rid:
         return rid
@@ -136,21 +147,53 @@ def bind(run_id: str):
         _RUN.reset(tok)
 
 
+@contextmanager
+def bind_chat(chat_id: str):
+    """Records made inside this block go to chat `chat_id`'s newest turn (or nowhere), whatever chat began a turn
+    last. An empty id binds nothing: the caller keeps the behaviour it had."""
+    tok = _CHAT.set(str(chat_id or ""))
+    try:
+        yield
+    finally:
+        _CHAT.reset(tok)
+
+
 def run_for(chat_id: str) -> str:
-    """The newest run begun in this process for chat `chat_id` (run ids are "<chat id>:<turn start>"), else ""."""
+    """The newest run for chat `chat_id` (run ids are "<chat id>:<turn start>"), else "": one begun in this process,
+    or else the chat's newest record on disk (the app begins turns; the office server and its engines record into
+    them from other processes)."""
     if not chat_id:
         return ""
     pre = f"{chat_id}:"
     with _ACTIVE_LOCK:
         mine = [(t, r) for r, t in _ACTIVE.items() if r.startswith(pre)]
-    return max(mine)[1] if mine else ""
+    if mine:
+        return max(mine)[1]
+    stem, best, now = _safe(pre), ("", -1.0), time.time()
+    try:
+        for f in _dir().iterdir():
+            n = f.name
+            if not (n.startswith(stem) and n.endswith(".jsonl")):
+                continue
+            try:                              # "<chat>_<turn start>": another chat whose id starts alike is not a number
+                t = float(n[len(stem):-len(".jsonl")])
+                if t > best[1] and now - f.stat().st_mtime < STALE_S:
+                    best = (n[:-len(".jsonl")], t)
+            except (ValueError, OSError):
+                continue
+    except OSError:
+        return ""
+    return best[0]
 
 
 def env_for(chat_id: str) -> dict:
-    """Environment for a process started for chat `chat_id`: its checks go to that chat's run, not to whichever chat
-    began a turn last. Empty when the chat has no run here (the inherited behaviour stays)."""
+    """Environment for a process started for chat `chat_id`: its checks go to that chat's newest turn (looked up at
+    each record, so a turn that begins while the engine runs gets its lines), not to whichever chat began a turn last.
+    Empty for no chat (the inherited behaviour stays)."""
+    if not chat_id:
+        return {}
     rid = run_for(chat_id)
-    return {"MH_CHECK_RUN": rid} if rid else {}
+    return {"MH_CHECK_CHAT": str(chat_id), **({"MH_CHECK_RUN": rid} if rid else {})}
 
 
 def record(kind: str, label: str, count: int | None = None, ok: bool = True, subject: str = "") -> bool:

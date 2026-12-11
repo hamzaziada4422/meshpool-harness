@@ -936,7 +936,9 @@ def adopt(rec: dict) -> str:
                 _read_output(j)
         except Exception as e:  # noqa: BLE001
             j["result"], j["stderr"] = {}, f"{type(e).__name__}: {e}"
-        _finish(jid)
+        from meshpool_harness import checks as CK
+        with CK.bind_chat(check_chat(j)):       # its checks go to its own chat's turn
+            _finish(jid)
     threading.Thread(target=wait, daemon=True, name=f"adopt-{jid}").start()
     try:
         from meshpool_harness import incidents as _IN
@@ -971,7 +973,21 @@ def adopt_orphans(max_age_s: float = REBUILD_WINDOW_S) -> list[str]:
     return got
 
 
+def check_chat(j: dict) -> str:
+    """The chat whose turn gets a job's progress lines and checks ("" for a job of no chat: a server's own pid)."""
+    sc = str(j.get("scope") or "")
+    return "" if sc.startswith("pid") else sc
+
+
 def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dict | None = None) -> None:
+    """_run, its progress lines and checks bound to the job's own chat: it runs on a thread of its own in the office
+    server, which serves every chat (Costco deck: they went to the chat that began a turn last)."""
+    from meshpool_harness import checks as CK
+    with CK.bind_chat(check_chat(JOBS[jid])):
+        _run(jid, timeout=timeout, should_stop=should_stop, env_extra=env_extra)
+
+
+def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dict | None = None) -> None:
     """Run a job's engine process to the end. Its output is read while it runs (a full pipe would block the engine
     until the timeout). should_stop() true: the process is killed and the job is marked stopped."""
     j = JOBS[jid]
@@ -991,7 +1007,7 @@ def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dic
     env.update(extra or {})
     try:                                    # PA-toplevel-23: the engine's checks go to the turn of the chat it serves,
         from meshpool_harness import checks as CK   # not to the chat that began a turn last
-        env.update(CK.env_for(j.get("scope", "")))
+        env.update(CK.env_for(check_chat(j)))
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "agent.office_jobs.run")
     # the job ends itself after its deadline (a little after ours) or once this process is gone (guard_from_env)
@@ -1213,7 +1229,8 @@ def still_running(jid: str) -> str:
     mins = int((time.time() - j["started"]) // 60)
     try:                                          # the stage the engine is on, so the model and the chat can say it
         from meshpool_harness import checks as CK
-        stage = CK.last_stage()
+        with CK.bind_chat(check_chat(j)):         # this job's chat, not the chat that began a turn last
+            stage = CK.last_stage()
     except Exception:  # noqa: BLE001
         stage = ""
     sec = int(time.time() - j["started"])

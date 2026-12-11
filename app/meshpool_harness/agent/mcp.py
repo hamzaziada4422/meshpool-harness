@@ -473,6 +473,7 @@ def child_env() -> dict:
     # PA-toplevel-23: a server outlives the turn it was started in; with the turn's MH_CHECK_RUN it would record every
     # later turn's checks into that first one. Without it, it follows checks.current() (the pointer file).
     env.pop("MH_CHECK_RUN", None)
+    env.pop("MH_CHECK_CHAT", None)
     return env
 
 
