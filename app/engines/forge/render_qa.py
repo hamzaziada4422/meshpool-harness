@@ -153,7 +153,7 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
             pics = []
             for o in list(page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE])):
                 try:
-                    l, b, r, t = o.get_bounds()
+                    l, b, r, t = PL.obj_bounds(o)
                     pics.append((l, h_pt - t, r, h_pt - b))
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "engines.forge.render_qa.analyse")
@@ -162,7 +162,7 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
                                           # thin strokes: a rule, a dashed median, an axis
             for o in list(page.get_objects(filter=[raw.FPDF_PAGEOBJ_PATH])):
                 try:
-                    l, b, r, t = o.get_bounds()
+                    l, b, r, t = PL.obj_bounds(o)
                 except Exception:  # noqa: BLE001
                     continue
                 if (r - l <= 3.6 and t - b >= 10) or (t - b <= 3.6 and r - l >= 10):

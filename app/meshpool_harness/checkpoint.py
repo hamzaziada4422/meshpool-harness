@@ -87,11 +87,18 @@ class Checkpoint:
         return self.read and bool(self.steps())
 
     def clear(self) -> None:
-        try:
-            for f in self.dir.glob("*"):
-                f.unlink()
-        except OSError:
-            pass
+        """Everything in the journal, folders (kept workbook copies) included. Each entry on its own: one that would not
+        go stopped the loop, and on macOS a folder listed before steps.jsonl left the old request's steps in place, so
+        another request in the same folder was answered from the last one's work."""
+        import shutil
+        for f in list(self.dir.glob("*")) if self.dir.is_dir() else []:
+            try:
+                if f.is_dir() and not f.is_symlink():
+                    shutil.rmtree(f, ignore_errors=True)
+                else:
+                    f.unlink()
+            except OSError:
+                continue
         self._done = None
 
     # -- steps ------------------------------------------------------------------------------------------------------

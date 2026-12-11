@@ -101,12 +101,12 @@ def _page_info_of(page, i: int) -> PageInfo:
     best = 0.0
     for obj in page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=3):
         try:
-            l, b, r, t = obj.get_bounds()
+            l, b, r, t = PL.obj_bounds(obj)
             area = max(0.0, (r - l)) * max(0.0, (t - b)) / max(1.0, w * h)
             best = max(best, area)
             if area >= IMG_COVER:
                 try:
-                    px = obj.get_px_size()
+                    px = PL.image_px(obj)
                 except Exception:  # noqa: BLE001
                     px = (1000, 1000)
                 if px[0] >= 300 and px[1] >= 100:
