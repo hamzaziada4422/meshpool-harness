@@ -9,7 +9,10 @@ harnesses and Pi in harnesses/).
   (engines/review/doc_md.py: answer first, sourced figures, totals, no placeholders; MH_DOC_MD=0 off)
 
 A failure the author can fix (fix_scope "content", severity "error": the same failures check_deck and check_workbook
-put first, and that goal.chat_gates checks) goes back to the agent as a fix instruction, for up to ROUNDS rounds. What
+put first, and that goal.chat_gates checks) goes back to the agent as a fix instruction, for up to ROUNDS rounds, one
+review stage at a time: substance, integrity, hygiene, presentation (agent/review_loop.stage_of). A later stage waits
+while an earlier one fails: hardcode cleanup on a wrong valuation is wasted work (docs/dev/EDITA_RUN_PLAN.md). A
+hand-built DCF also gets the MD rubric's blocking substance items (engines/valuation/dcf_md). What
 still fails after that, and every check that could not run (no LibreOffice: structure checks ran, values were not
 checked, with how to install it), is added to the final answer and recorded in the session's qa.json.
 No threshold here: the validators decide, unchanged.
@@ -140,6 +143,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False) 
                         continue
                     where = f" ({i['cell']})" if i.get("cell") else ""
                     out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
+                _dcf_substance(p, out)
         elif ext == ".docx":
             from engines.forge.ooxml_check import check
             from engines.forge.tools import _problem_words
@@ -163,6 +167,28 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False) 
             out["unchecked"].append(f"formula values: {why}, so they were not recalculated")
     out["unchecked"] = list(dict.fromkeys(out["unchecked"]))
     return out
+
+
+def _dcf_substance(p: Path, out: dict) -> None:
+    """A DCF built by hand (no valuation-engine sidecar): the MD rubric's blocking items that say whether the valuation
+    makes sense (sanity, the market gap, the WACC build, terminal values, the bridge, ...), as substance-stage fails.
+    The Edita run's six review rounds asked for hardcodes, print layout and a cover; none for these. MH_GATE_DCF=0 off."""
+    if os.environ.get("MH_GATE_DCF", "1") == "0" or Path(str(p) + ".provenance.json").is_file():
+        return
+    try:
+        from engines.valuation import dcf_md
+        from meshpool_harness.agent.review_loop import stage_of
+        if not dcf_md.is_dcf(str(p)):
+            return
+        for it in dcf_md.grade(str(p)).get("items") or []:
+            rule = f"dcf:{it.get('key')}"
+            if it.get("status") == "fail" and it.get("severity") == "blocking" \
+                    and stage_of(rule) in ("substance", "integrity"):
+                where = f" ({it['where']})" if it.get("where") else ""
+                out["fails"].append(_fail(rule, f"{it.get('id')} {it.get('key')}: {it.get('detail')}{where}"))
+    except Exception as e:  # noqa: BLE001 - the rubric is extra; the other checks stand
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "office_finish.dcf_substance")
 
 
 def review(root, since: float, render: bool | None = None, request: str = "", before: set | None = None,
@@ -210,9 +236,30 @@ def fixable(report: dict, all_files: bool = False) -> list[dict]:
     return out
 
 
-def fix_message(report: dict, round_no: int) -> str:
-    """The fix instructions for the agent ("" when nothing it can fix fails)."""
+def stage_of(fail: dict) -> str:
+    from meshpool_harness.agent.review_loop import stage_of as _stage
+    return _stage(fail.get("rule", ""), fail.get("message", ""),
+                  "substance" if str(fail.get("rule", "")) == "md:review" else "hygiene")
+
+
+def by_stage(report: dict) -> dict:
+    """{stage: ["file: [rule] message", ...]} of the fixable fails, in review order (agent/review_loop.STAGES)."""
+    from meshpool_harness.agent.review_loop import STAGES
+    out: dict = {s: [] for s in STAGES}
+    for f in fixable(report):
+        for x in f["fails"]:
+            out[stage_of(x)].append(f"{f['file']}: [{x['rule']}] {x['message']}")
+    return {s: v for s, v in out.items() if v}
+
+
+def fix_message(report: dict, round_no: int, stage: str = "") -> str:
+    """The fix instructions for the agent ("" when nothing it can fix fails). stage: only that review stage's fails,
+    with a word on how many later-stage findings wait."""
     todo = fixable(report)
+    if stage:
+        later = sum(len(v) for s, v in by_stage(report).items() if s != stage)
+        todo = [dict(f, fails=[x for x in f["fails"] if stage_of(x) == stage]) for f in todo]
+        todo = [f for f in todo if f["fails"]]
     if not todo:
         return ""
     lines = [f"[meshpool] Before you finish (round {round_no} of {ROUNDS}): meshpool checked the office files you "
@@ -220,6 +267,10 @@ def fix_message(report: dict, round_no: int) -> str:
              "check named for that file again. For a deck the slides engine built in this chat, use revise_slides; "
              "for a workbook or deck it built, call the engine again with the fix in the request. If one cannot be "
              "fixed, say which and why in your answer."]
+    if stage:
+        lines.append(f"These are {stage} findings. Reviews go in order (substance, integrity, hygiene, presentation): "
+                     "fix these first." + (f" {later} finding(s) of later stages wait until these pass."
+                                           if later else ""))
     for f in todo:
         lines.append(f"{f['file']} ({f['tool']}):")
         lines += [f"- [{x['rule']}] {x['message']}" for x in f["fails"][:PER_FILE]]
@@ -276,9 +327,10 @@ class Gate:
     replies again), or "" when the turn may end; note is then what to add to the answer."""
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
-                 before: set | None = None, scope: str = ""):
+                 before: set | None = None, scope: str = "", allow=None):
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
         self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
+        self.allow = allow       # allow(stage, lines, by_stage) -> bool: the agent's review order and polish budget
         self.rounds = 0
         self.report: dict | None = None
         self.done = False
@@ -323,10 +375,16 @@ class Gate:
             self.done = True
             return ""
         if self.rounds < ROUNDS:
-            msg = fix_message(self.report, self.rounds + 1)
-            if msg:
-                self.rounds += 1
-                return msg
+            stages = by_stage(self.report)
+            first = next(iter(stages), "")              # by_stage keeps review order: the earliest failing stage
+            if first and (self.allow is None or self.allow(first, stages[first], stages)):
+                from meshpool_harness.agent.review_loop import order_on
+                msg = fix_message(self.report, self.rounds + 1, stage=first if order_on() else "")
+                if msg:
+                    self.rounds += 1
+                    return msg
+            elif self.allow is not None:
+                self.allow("substance", [], stages)     # nothing to send: what fails is still known to the agent
         self.done = True
         self.note = answer_note(self.report)
         if self.session_dir:
