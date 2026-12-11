@@ -9188,9 +9188,12 @@ class Agent(GuardsMixin):
         reader = self._offered_tool("__read_document")
         if not reader:
             return ""
+        recalc = self._offered_tool("__recalc_and_read")
         return (f"Not run: in this chat, Word, Excel and PowerPoint files are read with {reader}, which needs no "
-                "approval. Call it with the file's path (for a workbook, `sheet` picks one sheet). Use a command only "
-                "to compute or change something.")
+                "approval. Call it with the file's path (for a workbook, `sheet` picks one sheet and `range` such as "
+                "'DCF'!A17:F24 returns those cells' values and formulas)."
+                + (f" For computed values after a change, {recalc} recalculates a copy and returns the cells you name, "
+                   "with every error cell." if recalc else "") + " Use a command only to compute or change something.")
 
     def _mcp_destructive(self, name: str) -> bool:
         """A connected app's tool its server marks destructiveHint: it asks first in every mode, unless
