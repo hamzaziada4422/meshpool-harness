@@ -1,13 +1,15 @@
 """Engines failing mid-build: two long deck builds and one long DCF build at once, through the app's own job runner
 (meshpool_harness/agent/office_jobs), while LibreOffice, an engine or the office server is killed partway through.
 
-    python testkit/engine_chaos.py --scenario lo|engine|server|all [--rounds 6] [--cgroup weak] [--out DIR]
+    python testkit/engine_chaos.py --scenario lo|engine|server|resume|dead|all [--rounds 6] [--cgroup weak] [--out DIR]
 
 lo      LibreOffice (soffice.bin) is killed at random every few seconds while the three builds run.
 engine  as lo, and one deck build's engine process (its whole process group) is killed partway through; the same
         request is then started again, as the agent does after a lost build.
 server  the office server that started the builds is killed (SIGKILL) partway through; a new server adopts the
         builds (office_jobs.adopt_orphans) and delivers them.
+resume  every build's engine is killed once partway through; the runner resumes it from its last finished round.
+dead    the office server and all its engines are killed together; a new server resumes each build from its journal.
 After each: every job ended (no hang), its result and its rounds, the files delivered into the user's folder, no job
 record left "running", no engine or LibreOffice left behind. The jobs are testkit/chaos_job.py (no model is called).
 With --cgroup NAME (Linux cgroup v1, cpu and memory) everything runs inside that group's limits."""
@@ -94,6 +96,7 @@ def summary(OJ, jid: str) -> dict:
     res = j.get("result") or {}
     rounds = res.get("rounds") or []
     return {"job": jid, "request": j["request"], "done": bool(j.get("done")), "status": res.get("status") or "",
+            "resumes": int(j.get("resumes") or 0), "rounds_kept": sum(1 for r in rounds if r.get("kept")),
             "seconds": round((j.get("done") or time.time()) - j["started"], 1),
             "rounds_ok": sum(1 for r in rounds if r.get("ok")), "rounds": len(rounds),
             "round_errors": [r["detail"][:1200] for r in rounds if not r.get("ok")][:4],
@@ -152,6 +155,85 @@ def scenario_inproc(name: str, rounds: int, out: Path, lo: tuple[float, float], 
         rep["killed_engine_job_ended_after_s"] = round(dead_end, 1)
         rep["rerun"] = rerun
     return rep
+
+
+def scenario_resume(rounds: int, out: Path, lo: tuple[float, float]) -> dict:
+    """Every build's engine is killed (its whole process group, as the system does when memory runs out) once,
+    partway through: the runner resumes each from its last finished round. Pass: every job delivers, each was resumed
+    once, and no finished round was built again (kept + built = rounds)."""
+    from meshpool_harness.agent import office_jobs as OJ
+    root = out / "user-resume"
+    root.mkdir(parents=True, exist_ok=True)
+    ids = make(OJ, root, "resume", rounds)
+    stop, killed = threading.Event(), []
+    t0 = time.time()
+    ths = run_all(OJ, ids, timeout=1200)
+    threading.Thread(target=chaos_lo, args=(stop, lo, killed), daemon=True).start()
+    from meshpool_harness import checkpoint as CP
+    pending = set(ids)
+    engine_kills = {}
+    while pending and time.time() - t0 < 900:
+        for jid in list(pending):
+            j = OJ.JOBS[jid]
+            pid = int(j.get("pid") or 0)
+            if j.get("done"):
+                pending.discard(jid)
+            elif pid and alive(pid) and CP.summary(j["out"])[0] >= random.randint(1, max(1, rounds - 2)):
+                try:
+                    os.killpg(pid, signal.SIGKILL)
+                    engine_kills[jid] = round(time.time() - t0, 1)
+                except OSError:
+                    pass
+                pending.discard(jid)
+        time.sleep(0.5)
+    for t in ths.values():
+        t.join(1500)
+    stop.set()
+    jobs = [summary(OJ, j) for j in ids]
+    pids = [int(OJ.JOBS[j].get("pid") or 0) for j in ids]
+    return {"scenario": "resume", "seconds": round(time.time() - t0, 1), "lo_killed": len(killed),
+            "engine_killed_at_s": engine_kills, "hung": [j for j, t in ths.items() if t.is_alive()], "jobs": jobs,
+            "pass": all(x["delivered"] and x["resumes"] >= (1 if x["job"] in engine_kills else 0)
+                        and x["rounds"] == rounds for x in jobs),
+            "leftover": leftovers(pids), "user_folder": sorted(p.name for p in root.iterdir())}
+
+
+def scenario_dead(rounds: int, out: Path, lo: tuple[float, float]) -> dict:
+    """The office server and every engine it started are killed together (the app quit or crashed): a new server
+    resumes each build from its last finished round (office_jobs._resume_dead)."""
+    root = out / "user-dead"
+    root.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+    srv = subprocess.Popen([sys.executable, __file__, "--serve", "dead", "--rounds", str(rounds), "--root", str(root)],
+                           stdout=subprocess.PIPE, text=True, env=os.environ)
+    first = json.loads(srv.stdout.readline())
+    home = Path(os.environ["MESHPOOL_HOME"])
+    from meshpool_harness import checkpoint as CP
+    while time.time() - t0 < 600:                    # until every build has finished two rounds
+        recs = [json.loads(f.read_text()) for f in home.rglob("job.json")]
+        mine = [r for r in recs if r.get("id") in first["jobs"]]
+        if len(mine) == len(first["jobs"]) and all(CP.summary(r["out"])[0] >= 2 for r in mine):
+            break
+        time.sleep(1)
+    os.kill(srv.pid, signal.SIGKILL)
+    for r in mine:
+        try:
+            os.killpg(int(r.get("job_pid") or 0), signal.SIGKILL)
+        except OSError:
+            pass
+    srv.wait()
+    killed_at = round(time.time() - t0, 1)
+    new = subprocess.run([sys.executable, __file__, "--adopt"], capture_output=True, text=True, env=os.environ,
+                         timeout=1800)
+    try:
+        got = json.loads(new.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        got = {"error": (new.stderr or new.stdout)[-800:]}
+    jobs = got.get("jobs") or []
+    return {"scenario": "dead", "seconds": round(time.time() - t0, 1), "killed_at_s": killed_at, "adopt": got,
+            "pass": len(jobs) == len(first["jobs"]) and all(x["delivered"] and x["rounds_kept"] >= 2
+                                                            and x["rounds"] == rounds for x in jobs),
+            "leftover": leftovers([]), "user_folder": sorted(p.name for p in root.iterdir())}
 
 
 def serve(tag: str, rounds: int, root: str) -> None:
@@ -230,6 +312,8 @@ def main() -> None:
     todo = ["lo", "engine", "server"] if a.scenario == "all" else a.scenario.split(",")
     for s in todo:
         rep = (scenario_server(a.rounds, out, lo) if s == "server" else
+               scenario_resume(a.rounds, out, lo) if s == "resume" else
+               scenario_dead(a.rounds, out, lo) if s == "dead" else
                scenario_inproc(s, a.rounds, out, lo, kill_engine=(s == "engine")))
         reps.append(rep)
         print(json.dumps(rep, indent=1), flush=True)

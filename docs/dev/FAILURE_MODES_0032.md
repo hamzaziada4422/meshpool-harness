@@ -40,15 +40,16 @@ The fix is the busy marker in `agent/busy.py` (5e26ce57, 0.0.31): the reaper lea
 | R15 | Model call drops (429/5xx/reset) end the build | No retry in engine model calls | 0.0.31 |
 | R16 | Laptop sleep ends the build by deadline | Deadline counted sleep | 0.0.31 (AwakeClock, keep-awake while a job runs) |
 | R17 | Stop does not reach a background build | Stop went only to the chat loop | 0.0.31 |
-| R18 | Windows: busy and guard pid mismatch | The venv `python.exe` redirector starts a child with a different pid | open: record the real interpreter pid via the child writing its pid to the busy file |
-| R19 | Windows: Stop kills unrelated engines | `taskkill /T` on a shared parent | open: kill by the job's own pid tree only |
-| R20 | Dead job looks alive | pid reuse fools `_pid_alive` | open: compare the process start time stored in job.json |
-| R21 | Two adoptions of the same job; adoption window 45 min | No adoption lock | open: lock file per job, window from the deadline |
-| R22 | Memory slots oversubscribed with two chats | Slots are counted per process, not per machine | open: slot files under the home folder |
-| R23 | Windows long paths and long command lines fail | MAX_PATH and the 32k command line limit | open: pass the request through a file, use `\\?\` paths |
-| R24 | A "NOT SAVED" delivery triggers a full rebuild | Delivery failure is reported as failure | open: retry only the copy step |
-| R25 | CLI and ACP clients: their timeout counts as a Stop | Non-MCP clients close the call | open: treat a closed call as detach, not Stop |
-| R26 | The busy marker silently fails | MESHPOOL_HOME differs between app and server, or the folder is not writable | open: log once, and fall back to an in-memory call count |
+| R18 | Windows: busy and guard pid mismatch | The venv `python.exe` redirector starts a child with a different pid | branch 4902bef2: the pool gives each server a key (MH_BUSY_KEY) and folder (MH_BUSY_DIR); the marker is named by the key |
+| R19 | Closing the office server ends the engines of other chats with it | `taskkill /T` (Windows) and the process-tree kill (all systems) reach every engine the server started | branch a327bb96: mitigated by resume, not prevented. An engine ended this way keeps its finished steps and the next server resumes it. Stop itself goes per chat (stop_scope), so it never reaches another chat's build |
+| R20 | Dead job looks alive | pid reuse fools `_pid_alive` | branch 4902bef2: job.json keeps each process's start time; a pid with another start time is not the job |
+| R21 | Two adoptions of the same job; adoption window 45 min | No adoption lock | branch 4902bef2: a claim file per job folder; an engine still running is adopted up to 6 h after it started |
+| R22 | Builds oversubscribe memory when two office processes run | Slots were counted per process, not per machine | branch 4902bef2: each process publishes its running builds under `<home>/office-slots`; admission counts all live ones |
+| R23 | Windows long paths and long command lines fail | MAX_PATH and the 32k command line limit | branch 4902bef2: long requests go to the engine as `--request-file`. Paths over 260 characters are still open: they need Windows long-path support turned on, or a shorter job folder, and must be tested on Windows |
+| R24 | A "NOT SAVED" delivery triggers a full rebuild | Delivery failure is reported as failure | branch 4902bef2: the same request copies the kept file again instead of rebuilding |
+| R25 | Other clients' timeouts count as a Stop | A cancel reading "Request timed out" was taken as Stop | branch 4902bef2: a cancel that says the client gave up waiting detaches; the build goes on |
+| R26 | The busy marker silently fails | MESHPOOL_HOME differs between app and server, or the folder is not writable | branch 4902bef2: the pool names the folder (MH_BUSY_DIR); a failed write is recorded once as an incident |
+| R27 | A killed engine loses all its work | No checkpoints | branch a327bb96: steps are journaled; a killed engine is resumed from its last step up to twice, also by a new server; the agent loop resumes by turn |
 
 ## Slides
 

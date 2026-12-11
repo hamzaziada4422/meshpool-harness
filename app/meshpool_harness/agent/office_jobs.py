@@ -1052,11 +1052,12 @@ def adopt(rec: dict) -> str:
         pid = int(rec.get("job_pid") or 0)
         if not _rec_alive(rec, "job") and not _engine_output(rec):
             return _resume_dead(rec)
-        j = {"engine": rec.get("engine", ""), "cmd": [], "out": Path(rec["out"]),
+        j = {"engine": rec.get("engine", ""), "cmd": [str(x) for x in rec.get("cmd") or []], "out": Path(rec["out"]),
              "root": Path(rec["root"]) if rec.get("root") else None, "started": float(rec.get("started") or time.time()),
              "build_no": int(rec.get("build_no") or 1), "scope": rec.get("scope", ""), "request": rec.get("request", ""),
              "paths": [(p, None, None) for p in rec.get("paths") or []], "event": threading.Event(),
-             "inputs": {Path(p).name for p in rec.get("paths") or []}, "env_extra": {}, "pid": pid, "adopted": True}
+             "inputs": {Path(p).name for p in rec.get("paths") or []}, "env_extra": {}, "pid": pid, "adopted": True,
+             "resumes": int(rec.get("resumes") or 0)}
         for k in ("asked", "save_as"):
             if rec.get(k):
                 j[k] = rec[k]
@@ -1093,7 +1094,14 @@ def adopt(rec: dict) -> str:
                 time.sleep(1.0)
             else:
                 _read_output(j)
-                if not j.get("result"):            # it died with no result: what it had saved, as a draft
+                if not j.get("result"):
+                    j["returncode"] = -9 if "Traceback (most recent call last)" not in str(j.get("stderr")) else 1
+                    if j.get("cmd") and _resumable(j):   # it died with no result (the app quit, memory): go on from
+                        _note_resume(j)                  # its last finished step in this server, as run() does
+                        from meshpool_harness import checks as CK
+                        with CK.bind_chat(check_chat(j)):
+                            _run(jid)                    # delivers and marks it done itself
+                        return
                     j["result"] = _partial(j, 0, "The engine was stopped partway through by the computer")
         except Exception as e:  # noqa: BLE001
             j["result"], j["stderr"] = {}, f"{type(e).__name__}: {e}"

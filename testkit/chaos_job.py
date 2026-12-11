@@ -61,8 +61,14 @@ def main(argv: list[str]) -> int:
     out.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("MH_ALLOW_SYSTEM_SOFFICE", "1")
     step = _deck_round if kind == "deck" else _dcf_round
+    from meshpool_harness import checkpoint as CP      # each round is a step: a resumed run skips the finished ones
+    cp = CP.Checkpoint(out, fp=CP.fingerprint(kind, rounds))
     log, t0 = [], time.time()
     for i in range(rounds):
+        kept = cp.get(f"round:{i}")
+        if kept is not None:
+            log.append(dict(kept, kept=True))
+            continue
         t = time.time()
         try:
             detail = step(out, i)
@@ -70,6 +76,7 @@ def main(argv: list[str]) -> int:
         except Exception as e:  # noqa: BLE001 - a round that fails is recorded; the build goes on as the engine does
             log.append({"round": i, "ok": False, "s": round(time.time() - t, 1),
                         "detail": f"{type(e).__name__}: {e}"[:400], "where": traceback.format_exc()[-600:]})
+        cp.put(f"round:{i}", log[-1])
         time.sleep(random.uniform(0.2, 1.0))
     final = out / ("Board_update.pptx" if kind == "deck" else "Oriental_Weavers_DCF.xlsx")
     ok = final.is_file()
