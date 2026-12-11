@@ -4,6 +4,8 @@ Every chat run appends to <session folder>/trace.jsonl, one JSON object per line
 
     run      the user's text and attachments (name, size, sha256), the model, the app version, the settings that were set
     llm      each model call: ok, finish reason (length = cut off), tokens, seconds, the error text if it failed
+    bad_args a tool call whose arguments were not a JSON object: the raw text as the model sent it (first 2 KB), its
+             length, cut or invalid and why, and the reply's finish reason; the call itself ran with a replacement
     tool     each tool call: name, arguments, result (first part, with the sha256 of the whole), ok, seconds, and for a
              failure the traceback frames (incidents.trace) so the file and line are on record
     verdict  a check or review tool's answer (check_deck, check_workbook, check_document, review_*)
@@ -106,6 +108,18 @@ def llm(agent, ok: bool, started: float, reply=None, error: str = "") -> None:
     ch = ((reply or {}).get("choices") or [{}])[0] if isinstance(reply, dict) else {}
     _write(agent, {"ev": "llm", "ok": ok, "finish": ch.get("finish_reason"), "usage": (reply or {}).get("usage") if
                    isinstance(reply, dict) else None, "s": round(time.time() - started, 2), "error": scrub(error)[:600]})
+
+
+BAD_ARGS_CAP = 2048
+
+
+def bad_args(agent, name: str, raw, kind: str, why: str, finish=None) -> None:
+    """The arguments of a call the loop could not read, as the model sent them, so the cause (a cut-off reply, a raw
+    newline, two calls run together) can be seen after the run."""
+    s = str(raw if raw is not None else "")
+    _write(agent, {"ev": "bad_args", "name": name, "raw": scrub(s[:BAD_ARGS_CAP]), "chars": len(s),
+                   "sha256": hashlib.sha256(s.encode("utf-8", "replace")).hexdigest(), "kind": kind,
+                   "why": scrub(str(why or ""))[:400], "finish": finish})
 
 
 def tool(agent, name: str, args, out, started: float, exc: BaseException | None = None) -> None:

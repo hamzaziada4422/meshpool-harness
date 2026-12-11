@@ -15,9 +15,12 @@ import http.client
 import ipaddress
 import json
 import os
+from concurrent.futures import FIRST_COMPLETED
 from concurrent.futures import TimeoutError as _FutTimeout
+from concurrent.futures import wait as _fwait
 import re
 import socket
+import ssl
 import threading
 import time
 import urllib.error
@@ -49,6 +52,15 @@ _LOCK = threading.Lock()
 
 class WebError(Exception):
     pass
+
+
+class _TLSVerifyFailed(WebError):
+    """The server's certificate did not verify. `code` is OpenSSL's verify code (62 the name does not match, 20 or 2 an
+    issuer is missing from what the server sent), so _get can try what a browser would before giving up."""
+
+    def __init__(self, text: str, code: int | None, host: str, port: int):
+        super().__init__(text)
+        self.code, self.host, self.port = code, host, port
 
 
 # ---------- HTTP ---------------------------------------------------------------------------------------------------
@@ -221,9 +233,12 @@ _RESET = re.compile(r"(?i)reset|peer closed|closed connection|remote end closed|
 
 def _get(url: str, data: bytes | None = None, headers: dict | None = None, timeout: float = 20,
          limit: int = 8_000_000, public_only: bool = False) -> tuple[int, dict, bytes, str]:
-    """One request; a connection the server dropped under parallel load (reset, peer closed) is tried once more."""
+    """One request; a connection the server dropped under parallel load (reset, peer closed) is tried once more, and a
+    certificate that does not verify gets what a browser would try (_tls_retry) before the error is given."""
     try:
         return _get_once(url, data, headers, timeout, limit, public_only)
+    except _TLSVerifyFailed as e:
+        return _tls_retry(e, url, data, headers, timeout, limit, public_only)
     except WebError as e:
         if data is not None or not _RESET.search(str(e)):
             raise
@@ -231,8 +246,196 @@ def _get(url: str, data: bytes | None = None, headers: dict | None = None, timeo
         return _get_once(url, data, headers, timeout, limit, public_only)
 
 
+# ---- certificates that do not verify: what a browser does, never less checking --------------------------------------
+_MISMATCH, _NO_ISSUER = 62, (2, 20, 21)          # OpenSSL verify codes
+_AIA_CACHE: dict[str, str] = {}                  # host:port -> PEM of the intermediates fetched for it ("" none)
+_AIA_LOCK = threading.Lock()
+
+
+def _sibling(url: str) -> str:
+    """The same address on www.<host> or, for www.<host>, on <host>; "" for an IP address or a single-label name."""
+    p = urllib.parse.urlparse(url)
+    host = (p.hostname or "").lower()
+    if not host or "." not in host or re.fullmatch(r"[\d.]+|\[?[0-9a-f:]+\]?", host):
+        return ""
+    other = host[4:] if host.startswith("www.") else "www." + host
+    if "." not in other:
+        return ""
+    netloc = other + (f":{p.port}" if p.port else "")
+    return urllib.parse.urlunparse(p._replace(netloc=netloc))
+
+
+def _tls_retry(e: "_TLSVerifyFailed", url, data, headers, timeout, limit, public_only):
+    """A certificate that did not verify, tried again the way a browser would, with full verification every time:
+      * the name does not match (62): www.orientalweavers.com serves a certificate for another name while
+        orientalweavers.com has a valid one (Dec 2026). Chrome offers the www / no-www twin in that case; here the twin
+        is read, and its own certificate must verify for its own name;
+      * an intermediate is missing from what the server sent (2, 20, 21): browsers download it from the address in
+        the certificate (Authority Information Access). The download only helps build the chain: it must still end
+        at a root the system trusts, and a self-signed certificate from that address is never added.
+    Anything else, or a retry that fails too, gives the original error with what was tried."""
+    if e.code == _MISMATCH and data is None:
+        twin = _sibling(url)
+        if twin:
+            try:
+                return _get_once(twin, data, headers, timeout, limit, public_only)
+            except WebError as e2:
+                raise WebError(f"{e} (the certificate is for another name, a fault on the site that browsers refuse "
+                               f"too; {urllib.parse.urlparse(twin).hostname} did not answer either: {e2})") from e
+        raise WebError(f"{e} (the certificate is for another name: a fault on the site that browsers refuse too)") from e
+    if e.code in _NO_ISSUER:
+        ctx = _aia_context(e.host, e.port, timeout)
+        if ctx is not None:
+            try:
+                return _get_once(url, data, headers, timeout, limit, public_only, context=ctx)
+            except WebError as e2:
+                raise WebError(f"{e} (the missing intermediate certificate was downloaded and the chain still did "
+                               f"not verify: {e2})") from e
+    raise e
+
+
+def _base_tls_context() -> ssl.SSLContext:
+    """A new context with the app's own trust (the system's, plus MESHPOOL_CA_BUNDLE or SSL_CERT_FILE)."""
+    ctx = ssl.create_default_context()
+    try:
+        from meshpool_harness.core import http as _mh
+        b = _mh.bundle_path()
+        if b:
+            ctx.load_verify_locations(cafile=b)
+    except (ImportError, OSError, ssl.SSLError) as _e:
+        swallowed(_e, "web.tls_base")
+    return ctx
+
+
+def _peer_cert_der(host: str, port: int, timeout: float) -> bytes:
+    """The server's own certificate, read without trusting it, only to learn where its issuer is published. Nothing
+    is sent over this connection and it is closed at once; through the HTTPS proxy when one is set."""
+    from meshpool_harness.core import http as _mh
+    proxy = urllib.request.getproxies().get("https")
+    if proxy and not urllib.request.proxy_bypass(host):
+        pu = urllib.parse.urlparse(proxy if "://" in proxy else "http://" + proxy)
+        sock = socket.create_connection((pu.hostname, pu.port or 8080), timeout)
+        auth = ""
+        if pu.username:
+            tok = base64.b64encode(f"{urllib.parse.unquote(pu.username)}:{urllib.parse.unquote(pu.password or '')}"
+                                   .encode()).decode()
+            auth = f"Proxy-Authorization: Basic {tok}\r\n"
+        sock.sendall(f"CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n{auth}\r\n".encode())
+        buf = b""
+        while b"\r\n\r\n" not in buf and len(buf) < 16384:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            buf += chunk
+        if not re.match(rb"HTTP/\d(?:\.\d)? 2\d\d", buf):
+            sock.close()
+            raise OSError("the proxy did not open a tunnel")
+    else:
+        sock = socket.create_connection((host, port), timeout)
+    probe = _mh._PLAIN_SSLCONTEXT(ssl.PROTOCOL_TLS_CLIENT)
+    probe.check_hostname = False
+    probe.verify_mode = ssl.CERT_NONE                  # read-only look at the certificate; nothing is trusted from it
+    with probe.wrap_socket(sock, server_hostname=host) as ss:
+        return ss.getpeercert(binary_form=True) or b""
+
+
+def _ca_issuers(der: bytes) -> list[str]:
+    """The http(s) addresses in a certificate's Authority Information Access "CA Issuers" field."""
+    try:
+        from cryptography import x509
+        from cryptography.x509.oid import AuthorityInformationAccessOID
+        cert = x509.load_der_x509_certificate(der)
+        aia = cert.extensions.get_extension_for_class(x509.AuthorityInformationAccess).value
+        urls = [d.access_location.value for d in aia if d.access_method == AuthorityInformationAccessOID.CA_ISSUERS]
+    except ImportError:
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as f:
+            f.write(ssl.DER_cert_to_PEM_cert(der))
+        try:
+            urls = list(ssl._ssl._test_decode_cert(f.name).get("caIssuers") or ())   # noqa: SLF001
+        except (ssl.SSLError, OSError, ValueError):
+            urls = []
+        finally:
+            os.unlink(f.name)
+    except Exception:  # noqa: BLE001 - no AIA, or a certificate that does not parse
+        return []
+    return [str(u) for u in urls if str(u).lower().startswith(("http://", "https://"))]
+
+
+def _certs_in(body: bytes) -> list[bytes]:
+    """DER certificates in a downloaded issuer file: DER, PEM or a PKCS#7 bundle (.p7c)."""
+    if b"-----BEGIN CERTIFICATE-----" in body:
+        return [ssl.PEM_cert_to_DER_cert(m.decode()) for m in
+                re.findall(rb"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", body, re.S)]
+    try:
+        from cryptography import x509
+        from cryptography.hazmat.primitives.serialization import Encoding, pkcs7
+        try:
+            x509.load_der_x509_certificate(body)
+            return [body]
+        except ValueError:
+            return [c.public_bytes(Encoding.DER) for c in pkcs7.load_der_pkcs7_certificates(body)]
+    except ImportError:
+        return [body] if body[:1] == b"\x30" else []
+    except ValueError:
+        return []
+
+
+def _self_signed(der: bytes) -> bool:
+    try:
+        from cryptography import x509
+        c = x509.load_der_x509_certificate(der)
+        return c.subject == c.issuer
+    except ImportError:
+        return True                     # cannot tell: never risk adding a root
+    except ValueError:
+        return True
+
+
+def _aia_context(host: str, port: int, timeout: float) -> ssl.SSLContext | None:
+    """A context with the app's trust plus the intermediates the server left out, fetched from the addresses its
+    certificate names (up to three, following each one's own address). Partial chains stay off, so the chain must still
+    reach a root the system trusts; self-signed certificates are never added. None when nothing could be fetched."""
+    key = f"{host}:{port}"
+    with _AIA_LOCK:
+        pem = _AIA_CACHE.get(key)
+    if pem is None:
+        pems: list[str] = []
+        try:
+            der = _peer_cert_der(host, port, min(timeout, 15))
+            todo, seen = _ca_issuers(der), set()
+            while todo and len(pems) < 3:
+                u = todo.pop(0)
+                if u in seen:
+                    continue
+                seen.add(u)
+                st, _h, body, _f = _get_once(u, timeout=min(timeout, 15), limit=200_000, public_only=True)
+                if st != 200:
+                    continue
+                for c in _certs_in(body):
+                    if not _self_signed(c):
+                        pems.append(ssl.DER_cert_to_PEM_cert(c))
+                        todo += _ca_issuers(c)
+        except (OSError, ssl.SSLError, WebError, ValueError) as _e:
+            swallowed(_e, "web.aia")
+        pem = "".join(pems)
+        with _AIA_LOCK:
+            _AIA_CACHE[key] = pem
+    if not pem:
+        return None
+    ctx = _base_tls_context()
+    try:
+        ctx.verify_flags &= ~getattr(ssl, "VERIFY_X509_PARTIAL_CHAIN", 0)   # an intermediate is never an anchor
+        ctx.load_verify_locations(cadata=pem)
+    except (ssl.SSLError, ValueError, AttributeError) as _e:
+        swallowed(_e, "web.aia_ctx")
+        return None
+    return ctx
+
+
 def _get_once(url: str, data: bytes | None = None, headers: dict | None = None, timeout: float = 20,
-              limit: int = 8_000_000, public_only: bool = False) -> tuple[int, dict, bytes, str]:
+              limit: int = 8_000_000, public_only: bool = False,
+              context: ssl.SSLContext | None = None) -> tuple[int, dict, bytes, str]:
     from meshpool_harness import offline as _OFF, web_store
     _OFF.require()                                   # the internet is off: nothing is sent
     try:
@@ -243,7 +446,10 @@ def _get_once(url: str, data: bytes | None = None, headers: dict | None = None, 
     open_ = urllib.request.urlopen
     if public_only:
         check_public(url)
-        open_ = urllib.request.build_opener(_PublicRedirects, _PinnedHTTP, _PinnedHTTPS).open
+        open_ = urllib.request.build_opener(_PublicRedirects, _PinnedHTTP,
+                                            _PinnedHTTPS(context=context) if context else _PinnedHTTPS).open
+    elif context is not None:
+        open_ = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context)).open
     try:
         with open_(req, timeout=timeout) as r:
             body, hdr, final = r.read(limit), {k.lower(): v for k, v in r.headers.items()}, r.geturl()
@@ -257,7 +463,14 @@ def _get_once(url: str, data: bytes | None = None, headers: dict | None = None, 
         if 300 <= status < 400:                                # a redirect loop surfaces as HTTPError 3xx
             raise WebError(f"too many redirects from {urllib.parse.urlparse(url).netloc or url}")
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as e:
-        raise WebError(f"could not reach {urllib.parse.urlparse(url).netloc or url}: {getattr(e, 'reason', e)}")
+        why = getattr(e, "reason", e)
+        text = f"could not reach {urllib.parse.urlparse(url).netloc or url}: {why}"
+        if isinstance(why, ssl.SSLCertVerificationError) or isinstance(e, ssl.SSLCertVerificationError):
+            v = why if isinstance(why, ssl.SSLCertVerificationError) else e
+            pu = urllib.parse.urlparse(url)
+            raise _TLSVerifyFailed(text, getattr(v, "verify_code", None), pu.hostname or "",
+                                   pu.port or 443) from e
+        raise WebError(text)
     if status == 429 and str(hdr.get("retry-after", "")).strip().isdigit():
         web_store.retry_after(urllib.parse.urlparse(url).netloc, float(hdr["retry-after"]))
     enc = hdr.get("content-encoding", "")
@@ -1975,6 +2188,14 @@ def _vendor_figures(sub: str) -> tuple[dict | None, str]:
         return None, f"Licensed data unavailable ({str(e)[:80]}); used the web"
 
 
+DEEP_PARALLEL = 4          # sub-questions worked at the same time in one round of deep research
+DEEP_SEARCHES = 3          # searches one sub-question runs at the same time
+DEEP_READ_S = 45.0         # longest wait for one sub-question's pages in a round
+DEEP_GRACE_S = 15.0        # a search or a page already under way may finish this long after the deadline
+DEEP_AFTER_CLOSED_S = 3.0  # once two publishers answer a sub-question, its other pages get this long to come in
+_STOPPED = "Stopped at the time limit; the open sub-questions are listed as not finished."
+
+
 def deep_research(question: str, subquestions: list | None = None, max_rounds: int = 3, max_sources: int = 8,
                   recency: str = "", budget_s: float | None = None, on_step=None) -> str:
     """Research that follows the evidence and does not stop halfway. Each round searches widely (20 results a query), reads
@@ -1982,7 +2203,8 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
     of pages that refuse scripts, World Bank and IMF series), and checks each source for a passage that answers the
     sub-question. The next round's searches are built from what the last one returned (the names that recur, the dates
     found). A sub-question is closed when two independent publishers answer it (syndicated copies count once); the rest
-    go on, up to max_rounds or the time budget (MH_DEEP_S, default 240 s). The result is the search trail, then for each
+    go on, up to max_rounds or the time budget (MH_DEEP_S, default 120 s; the open sub-questions are worked at the same
+    time, and the run returns what it has at the deadline). The result is the search trail, then for each
     sub-question a dated, sourced list of facts and whether independent publishers corroborate it, or what was tried and
     which pages blocked us. on_step(text) is told each search and each reading as it happens, for the chat's trail."""
     def note(text, sources=None):
@@ -1996,7 +2218,7 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
             swallowed(_e, "web.deep.note")
     question = (question or "").strip()
     subs = [str(x).strip() for x in (subquestions or []) if str(x).strip()][:8] or [question]
-    deadline = time.time() + float(budget_s or os.environ.get("MH_DEEP_S", "240"))
+    deadline = time.time() + float(budget_s or os.environ.get("MH_DEEP_S", "120"))
     state = {i: {"q": q, "found": [], "tried": [], "blocked": [], "seen": set(), "trail": [], "texts": [], "dups": 0}
              for i, q in enumerate(subs)}
     max_rounds = max(1, min(int(max_rounds or 3), 5))
@@ -2005,71 +2227,92 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
     def closed(st) -> bool:
         return len({_pub(f["url"]) for f in st["found"]}) >= 2
 
-    for rnd in range(max_rounds):
-        open_ = [i for i, st in state.items() if not closed(st)]
-        if not open_ or time.time() > deadline:
-            break
-        for i in open_:
-            if time.time() > deadline:
-                notes.append("Stopped at the time limit; the open sub-questions are listed as not finished.")
-                break
-            st = state[i]
-            rows: list[dict] = []
-            if rnd == 0:                         # a connected data vendor answers first; the web is the check and the fallback
-                vf, vnote = _vendor_figures(st["q"])
-                if vnote:
-                    st["trail"].append(vnote)
-                if vf and vf["url"] not in st["seen"]:
-                    st["seen"].add(vf["url"])
-                    st["found"].append(vf)
-            for q in _sub_queries(st["q"], rnd, question, st["texts"], " ".join(st["tried"])):
-                st["tried"].append(q)
+    def search_all(qs: list[str]) -> list:
+        """The round's searches for one sub-question, at the same time; (query, rows or WebError) in query order."""
+        if not qs:
+            return []
+        ex = ThreadPoolExecutor(min(len(qs), DEEP_SEARCHES))
+        futs = [ex.submit(search, q, 20, recency) for q in qs]
+        out = []
+        try:
+            for q, f in zip(qs, futs):
                 try:
-                    got = search(q, 20, recency)
+                    out.append((q, f.result(timeout=max(1.0, deadline - time.time() + DEEP_GRACE_S))))
                 except WebError as e:
-                    note(f"Searched the web: {q}", [])
-                    st.setdefault("errors", []).append(str(e)[:120])
-                    st["trail"].append(f"{q} (no results: {str(e)[:60]})")
-                    continue
-                note(f"Searched the web: {q}", [{"url": r["url"], "title": r.get("title", "")} for r in got[:20]])
-                st["trail"].append(f"{q} ({len(got)} results from {len({_pub(r['url']) for r in got})} publishers)" + (" [follows the earlier results]" if rnd else ""))
-                st["texts"] += [(r.get("title", "") + ". " + r.get("snippet", "")) for r in got]
-                rows += got
-            from meshpool_harness import open_data
-            try:                                  # a macro sub-question: the World Bank and IMF series themselves, as cited sources
-                if open_data.wants_series(st["q"]) or open_data.is_macro(st["q"]):
-                    for r in open_data.macro(st["q"], 6):
-                        if r["url"] in st["seen"] or len(st["found"]) >= max_sources:
-                            continue
-                        st["seen"].add(r["url"])
-                        try:
-                            txt = open_data.render_series(r["url"])
-                        except (WebError, ValueError, KeyError, IndexError, TypeError, AttributeError) as _e2:
-                            txt = ""
-                            st["trail"].append(f"series not read ({r['url'].split('/indicator/')[-1][:40]}): {str(_e2)[:90]}")
-                        if txt:
-                            st["found"].append({"url": r["url"], "title": r["title"], "passage": txt[:900], "date": "", "via": "data",
-                                                "sha": _sha(txt), "at": _utc(), "pages": ""})
-            except (WebError, ValueError, KeyError, IndexError, TypeError, AttributeError) as _e:
-                swallowed(_e, "web.deep.macro")
-                st["trail"].append(f"World Bank/IMF series unavailable: {str(_e)[:100]}")
-            by_pub: dict[str, list[str]] = {}
-            for r in rows:                         # one link per publisher first, so the sources are independent
-                u = r["url"]
-                host = urllib.parse.urlparse(u).netloc.lower()
-                if u in st["seen"] or any(h in host for h in SKIP_HOSTS) or "wikipedia.org" in host:
-                    continue
-                st["seen"].add(u)
-                by_pub.setdefault(_pub(host), []).append(u)
-            have = {_pub(f["url"]) for f in st["found"]}
-            urls = [v[0] for p, v in by_pub.items() if p not in have] + [x for v in by_pub.values() for x in v[1:2]]
-            ex = ThreadPoolExecutor(5)
-            futs = {ex.submit(fetch, u): u for u in urls[:8]}
-            terms = _terms(st["q"])
-            if futs:
-                note(f"Reading {len(futs)} sources from {len({_pub(u) for u in futs.values()})} publishers")
-            try:
-                for f in as_completed(futs, timeout=max(5.0, min(60.0, deadline - time.time()))):
+                    out.append((q, e))
+                except (TimeoutError, _FutTimeout):
+                    out.append((q, WebError("still searching at the time limit")))
+        finally:
+            ex.shutdown(wait=False, cancel_futures=True)
+        return out
+
+    def work(i: int, rnd: int) -> dict:
+        """One round for one sub-question, on a copy of its state: the searches, then its sources read in parallel.
+        It stops waiting at the deadline (or as soon as two publishers answer) and returns what it has."""
+        st = {k: (set(v) if isinstance(v, set) else list(v) if isinstance(v, list) else v) for k, v in state[i].items()}
+        rows: list[dict] = []
+        if rnd == 0:                         # a connected data vendor answers first; the web is the check and the fallback
+            vf, vnote = _vendor_figures(st["q"])
+            if vnote:
+                st["trail"].append(vnote)
+            if vf and vf["url"] not in st["seen"]:
+                st["seen"].add(vf["url"])
+                st["found"].append(vf)
+        qs = [] if time.time() > deadline else _sub_queries(st["q"], rnd, question, st["texts"], " ".join(st["tried"]))
+        asked = {q.lower() for q in st["tried"]}
+        qs = [q for q in dict.fromkeys(qs) if q.lower() not in asked]   # an earlier round's search gives the same rows
+        for q, got in search_all(qs):
+            st["tried"].append(q)
+            if isinstance(got, WebError):
+                note(f"Searched the web: {q}", [])
+                st.setdefault("errors", []).append(str(got)[:120])
+                st["trail"].append(f"{q} (no results: {str(got)[:60]})")
+                continue
+            note(f"Searched the web: {q}", [{"url": r["url"], "title": r.get("title", "")} for r in got[:20]])
+            st["trail"].append(f"{q} ({len(got)} results from {len({_pub(r['url']) for r in got})} publishers)" + (" [follows the earlier results]" if rnd else ""))
+            st["texts"] += [(r.get("title", "") + ". " + r.get("snippet", "")) for r in got]
+            rows += got
+        from meshpool_harness import open_data
+        try:                                  # a macro sub-question: the World Bank and IMF series themselves, as cited sources
+            if open_data.wants_series(st["q"]) or open_data.is_macro(st["q"]):
+                for r in open_data.macro(st["q"], 6):
+                    if r["url"] in st["seen"] or len(st["found"]) >= max_sources:
+                        continue
+                    st["seen"].add(r["url"])
+                    try:
+                        txt = open_data.render_series(r["url"])
+                    except (WebError, ValueError, KeyError, IndexError, TypeError, AttributeError) as _e2:
+                        txt = ""
+                        st["trail"].append(f"series not read ({r['url'].split('/indicator/')[-1][:40]}): {str(_e2)[:90]}")
+                    if txt:
+                        st["found"].append({"url": r["url"], "title": r["title"], "passage": txt[:900], "date": "", "via": "data",
+                                            "sha": _sha(txt), "at": _utc(), "pages": ""})
+        except (WebError, ValueError, KeyError, IndexError, TypeError, AttributeError) as _e:
+            swallowed(_e, "web.deep.macro")
+            st["trail"].append(f"World Bank/IMF series unavailable: {str(_e)[:100]}")
+        by_pub: dict[str, list[str]] = {}
+        for r in rows:                         # one link per publisher first, so the sources are independent
+            u = r["url"]
+            host = urllib.parse.urlparse(u).netloc.lower()
+            if u in st["seen"] or any(h in host for h in SKIP_HOSTS) or "wikipedia.org" in host:
+                continue
+            st["seen"].add(u)
+            by_pub.setdefault(_pub(host), []).append(u)
+        have = {_pub(f["url"]) for f in st["found"]}
+        urls = [v[0] for p, v in by_pub.items() if p not in have] + [x for v in by_pub.values() for x in v[1:2]]
+        if closed(st) or time.time() > deadline:
+            return st
+        ex = ThreadPoolExecutor(5)
+        futs = {ex.submit(fetch, u): u for u in urls[:8]}
+        terms = _terms(st["q"])
+        if futs:
+            note(f"Reading {len(futs)} sources from {len({_pub(u) for u in futs.values()})} publishers")
+        order = {f: k for k, f in enumerate(futs)}
+        pending, end = set(futs), time.time() + max(1.0, min(DEEP_READ_S, deadline - time.time()))
+        try:
+            while pending and time.time() < end:
+                done, pending = _fwait(pending, timeout=max(0.0, end - time.time()), return_when=FIRST_COMPLETED)
+                for f in sorted(done, key=order.get):
                     try:
                         page = f.result()
                     except WebError as e:
@@ -2094,10 +2337,33 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
                                         "date": (page.get("date") or "")[:10], "via": page.get("via", ""),
                                         "sha": _sha(page.get("text") or ""), "at": _utc(), "pages": _page_refs(hit)})
                     st["texts"].append(hit)
-            except (TimeoutError, _FutTimeout):
-                pass
-            finally:
-                ex.shutdown(wait=False, cancel_futures=True)
+                if closed(st):                    # two publishers answer it: the pages still loading get a moment more
+                    end = min(end, time.time() + DEEP_AFTER_CLOSED_S)
+        finally:
+            ex.shutdown(wait=False, cancel_futures=True)
+        return st
+
+    import contextvars
+    for rnd in range(max_rounds):
+        open_ = [i for i, st in state.items() if not closed(st)]
+        if not open_ or time.time() > deadline:
+            if open_ and rnd and _STOPPED not in notes:
+                notes.append(_STOPPED)
+            break
+        # The open sub-questions are worked at the same time (EGX run, Dec 2026: one after another, five deep calls
+        # took 14 minutes of a 25-minute turn). Each returns what it has at the deadline.
+        ex = ThreadPoolExecutor(min(len(open_), DEEP_PARALLEL))
+        futs = {ex.submit(contextvars.copy_context().run, work, i, rnd): i for i in open_}
+        try:
+            for f in as_completed(futs, timeout=max(1.0, deadline - time.time() + DEEP_GRACE_S)):
+                try:
+                    state[futs[f]] = f.result()
+                except Exception as _e:                     # noqa: BLE001 - one sub-question's failure is not fatal
+                    swallowed(_e, "web.deep.work")
+        except (TimeoutError, _FutTimeout):
+            notes.append(_STOPPED)
+        finally:
+            ex.shutdown(wait=False, cancel_futures=True)
     ledger_id = _save_ledger(question, state)
     done = sum(1 for s_ in state.values() if closed(s_))
     out = [f"Deep research on: {question}",

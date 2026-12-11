@@ -404,7 +404,7 @@ T.SCHEMAS["web_research"] = T._fn(
     "parallel and returns the passages that answer it, numbered with links for citing. Give 2 to 5 varied queries for "
     "broad questions; call again with new queries to fill gaps. For a report, set deep=true with 2 to 6 "
     "subquestions: it keeps searching and reading (PDFs, scans, archived copies) until each is answered or shown "
-    "unavailable, up to four minutes.",
+    "unavailable, up to two minutes. A turn has about five minutes of research in all: plan the calls.",
     {"question": T.S, "queries": {"type": "array", "items": T.S},
      "max_sources": {"type": "integer", "description": "2 to 12, default 6"}, "recency": _REC, "site": T.S,
      "deep": {"type": "boolean"}, "subquestions": {"type": "array", "items": T.S},
@@ -1523,6 +1523,36 @@ def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images:
         if _context_size(messages) <= limit:
             return
     _shrink_args(messages)
+
+
+_RESEARCH_MIN_S = 20.0       # less research time than this left in the turn: the call is not started
+
+
+def _research_turn_s() -> float:
+    """Seconds of web research one turn may spend (MH_RESEARCH_TURN_S, default 300). EGX run, Dec 2026: five deep
+    research calls one after another took 14 of the turn's 25 minutes, and the DCF and the memo were left 8."""
+    try:
+        return max(30.0, float(os.environ.get("MH_RESEARCH_TURN_S", "300") or 300))
+    except ValueError:
+        return 300.0
+
+
+def _research_used_up(spent: float) -> str:
+    return (f"[meshpool] Not run: this turn has already spent {spent / 60:.1f} minutes on web research, its budget "
+            f"({_research_turn_s() / 60:.0f} minutes). Use what you have: build the deliverable now from the sources "
+            "and figures already found, and list anything still missing as an open point or a labelled assumption. "
+            "If one figure is indispensable and you know the page that has it, read that page with fetch_url.")
+
+
+def _research_left_note(spent: float) -> str:
+    left = _research_turn_s() - spent
+    if left >= 90:
+        return ""
+    if left < _RESEARCH_MIN_S:
+        return ("\n\n[meshpool] This turn's research time is used up: further web_research calls will not run. "
+                "Work from what is above and what you already have.")
+    return (f"\n\n[meshpool] About {int(left)} s of this turn's research time is left. Prefer to work from what "
+            "you have; research again only for a gap that decides the answer.")
 
 
 def _args_ok(call: dict) -> bool:
@@ -5486,8 +5516,13 @@ class Agent(GuardsMixin):
                 # unclosed <tool_call> or <parameter=content> up to the end): after a cut-off none of them is run
                 cut = {i for i, c in enumerate(msg.get("tool_calls") or [])
                        if cut_off and (not native or not _args_ok(c))}
-                calls = _sanitize_calls(msg.get("tool_calls") or [])
+                bad_args: list = []
+                calls = _sanitize_calls(msg.get("tool_calls") or [], bad_args)
                 cut = {calls[i]["id"] for i in cut}
+                if bad_args:                           # what the model really sent, so the next one is diagnosable
+                    from meshpool_harness.core import runtrace as _RT
+                    for b in bad_args:
+                        _RT.bad_args(self, b["name"], b["raw"], b["kind"], b["why"], self._finish)
                 if cut:
                     # Edita, 0.0.29: a one-shot apply_patch of a whole workbook hit the 8192-token limit; the "quick
                     # request" clock then refused the retry and the turn ended with no file. A cut call is real work:
@@ -7723,7 +7758,9 @@ class Agent(GuardsMixin):
         except BaseException as e:
             RT.llm(self, False, t0, None, f"{type(e).__name__}: {e}")
             raise
-        RT.llm(self, True, t0, reply)
+        # _chat_call_raw returns the message: the finish reason and usage are kept on the agent by it
+        RT.llm(self, True, t0, {"choices": [{"finish_reason": getattr(self, "_finish", None)}],
+                                "usage": getattr(self, "_last_usage", None)})
         return reply, flag
 
     def _chat_call_raw(self, turn: dict) -> tuple[dict, bool]:
@@ -8144,6 +8181,7 @@ class Agent(GuardsMixin):
             pass
         # a silent prompt cut (Ollama) is judged once, in _prompt_cut, before this reply is used
         self._absorb_usage(turn)                           # this call's record, and any helper's since the last one
+        self._last_usage = u or None                       # for the run's trace (runtrace.llm)
         choice = (resp.get("choices") or [{}])[0]
         self._finish = choice.get("finish_reason")
         try:
@@ -9989,6 +10027,15 @@ class Agent(GuardsMixin):
                 ("\n..." if len(lines) > 60 else "")
         return "\n".join(d[:200]) + ("\n..." if len(d) > 200 else "") if d else "(no change)"
 
+    def _research_spent(self, add: float = 0.0) -> float:
+        """Seconds web_research has run in this turn (the count starts again with each message), after adding `add`."""
+        tno = getattr(self, "_turn_no", 0)
+        rec = self.__dict__.get("_research_t")
+        if not rec or rec.get("turn") != tno:
+            rec = self.__dict__["_research_t"] = {"turn": tno, "s": 0.0}
+        rec["s"] += max(0.0, add)
+        return rec["s"]
+
     def _run_tool(self, c: dict, cut: bool = False) -> str:
         """One tool call, on the run's trace (core/runtrace.py): name, arguments, result, seconds, and the traceback of a crash."""
         from meshpool_harness.core import runtrace as RT
@@ -10025,6 +10072,7 @@ class Agent(GuardsMixin):
             if OFF.web_tool(name, self._online_names()):
                 return f"[meshpool] {OFF.MESSAGE}"
         is_mcp = bool(self.mcp and self.mcp.has(name))
+        sent_bad = T.bad_args_error(name, args)       # before coerce: a server's schema may drop the sentinel
         if is_mcp and hasattr(self.mcp, "coerce"):
             args = self.mcp.coerce(name, args)         # typed as the server gets them: the approval judges what runs
         T._LIVE.cid = cid                              # a command's output shows under this step as it comes
@@ -10049,6 +10097,10 @@ class Agent(GuardsMixin):
                             "incomplete and it was not run. Split the content into smaller pieces: write_file the "
                             "first part, then write_file with append=true for each further part, or make several "
                             "smaller edits.")
+        elif sent_bad:
+            # arguments the loop replaced (unreadable or cut-off JSON): said here for every tool, MCP ones included,
+            # so the sentinel never reaches a server as an "unknown argument"
+            bad = ToolError(sent_bad)
         elif name == MA.FIND and not self.plan:
             pass                                       # connected-tool lookup (mcp_assist): no schema to validate
         elif name == "run_code" and not self.plan and getattr(self, "_run_code_tools", None):
@@ -10171,13 +10223,27 @@ class Agent(GuardsMixin):
                 try:
                     if args.get("check"):
                         out = WEB.verify_numbers(args["check"], args.get("ledger", ""))
+                    elif (spent := self._research_spent()) >= _research_turn_s() - _RESEARCH_MIN_S:
+                        out = _research_used_up(spent)       # nothing is searched: the turn's research time is used
                     elif args.get("deep") or args.get("subquestions"):
-                        out = self._wait(WEB.deep_research, args.get("question", ""), args.get("subquestions"), 3,
-                                         args.get("max_sources", 8), args.get("recency", ""), None,
-                                         lambda t, src=None: self.emit({"type": "status", "text": t, **({"sources": src} if src is not None else {})}))   # the chat's search trail
+                        t_r = time.time()
+                        left = _research_turn_s() - spent
+                        try:
+                            out = self._wait(WEB.deep_research, args.get("question", ""), args.get("subquestions"), 3,
+                                             args.get("max_sources", 8), args.get("recency", ""),
+                                             min(float(os.environ.get("MH_DEEP_S", "120") or 120), left),
+                                             lambda t, src=None: self.emit({"type": "status", "text": t, **({"sources": src} if src is not None else {})}))   # the chat's search trail
+                        finally:
+                            self._research_spent(time.time() - t_r)
+                        out += _research_left_note(self._research_spent())
                     else:
-                        out = self._wait(WEB.research, args.get("question", ""), args.get("queries"), args.get("max_sources", 6),
-                                         args.get("recency", ""), args.get("site", ""))
+                        t_r = time.time()
+                        try:
+                            out = self._wait(WEB.research, args.get("question", ""), args.get("queries"), args.get("max_sources", 6),
+                                             args.get("recency", ""), args.get("site", ""))
+                        finally:
+                            self._research_spent(time.time() - t_r)
+                        out += _research_left_note(self._research_spent())
                 except WEB.WebError as e:
                     raise ToolError(str(e))
             elif name == "office_task":

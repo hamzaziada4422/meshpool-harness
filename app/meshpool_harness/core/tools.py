@@ -1060,6 +1060,25 @@ def coerce_arg(v, t: str):
     return v
 
 
+def bad_args_error(name: str, args) -> str:
+    """The tool result for a call whose arguments the loop had to replace (loop._sanitize_calls), or "" for a normal
+    call. Built-in tools get it from validate(); connected (MCP) tools must get it too, before anything is sent to the
+    server: a sentinel passed on reads as an unknown argument there, and the model is told nothing useful."""
+    if not isinstance(args, dict):
+        return ""
+    if args.get("__truncated__") is True:
+        return (f"your {name} call was cut off before its arguments were complete (the text stops part-way, as when "
+                "the reply hits the output limit), so it did not run. Send it again in full; if it is long, send "
+                "shorter arguments.")
+    why = args.get("__invalid_json__")
+    if isinstance(why, str) and len(args) == 1:
+        return (f"your {name} call's arguments were not valid JSON ({why[:300]}), so it did not run and nothing was "
+                "sent. Send the call again with every argument written out in full as one JSON object: double-quoted "
+                "keys and strings, \\n for a line break inside a string, no trailing commas, no comments, no "
+                "placeholders such as \"same as before\".")
+    return ""
+
+
 def validate(name: str, raw_args, allowed: list[str]) -> dict:
     if name not in allowed:
         raise ToolError(f"unknown tool '{name}'. Available: {', '.join(allowed)}")
@@ -1072,9 +1091,9 @@ def validate(name: str, raw_args, allowed: list[str]) -> dict:
                         f"Send a single JSON object.")
     if not isinstance(args, dict):
         raise ToolError(f"arguments for {name} must be a JSON object")
-    if args.get("__truncated__") is True:
-        raise ToolError(f"your {name} call was cut off before its arguments were complete (the reply hit the output "
-                        f"limit). Send it again with shorter arguments.")
+    why = bad_args_error(name, args)
+    if why:
+        raise ToolError(why)
     if (name == "write_file" and isinstance(args.get("content"), (dict, list))
             and str(args.get("path", "")).lower().endswith(".json")):
         args["content"] = json.dumps(args["content"], indent=2, ensure_ascii=False) + "\n"   # models often send JSON as an object

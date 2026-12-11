@@ -121,10 +121,14 @@ def _keep_reasoning(ledger, model: str) -> bool:
         return False
 
 
-def _sanitize_calls(calls: list) -> list:
+def _sanitize_calls(calls: list, bad: list | None = None) -> list:
     """A tool call with invalid JSON arguments (e.g. truncated output, or two calls merged by a stream) makes the next
-    request invalid (gateway HTTP 400). Keep the call, with arguments the API accepts; the tool result still reports
-    the problem to the model, because validation sees the replaced arguments."""
+    request invalid (gateway HTTP 400). Arguments that are complete but not strict JSON (a raw newline in a string, a
+    trailing comma) are repaired and the call runs. Otherwise the call is kept with arguments the API accepts that say
+    what went wrong: {"__truncated__": true} when the text stops part-way, {"__invalid_json__": "<why>"} when it is
+    complete but unreadable; tools.bad_args_error turns either into the tool result, for built-in and MCP tools alike.
+    `bad`, when given, gets one dict per replaced call: id, name, the raw text, kind and why (for the run's trace)."""
+    from .wire import arguments_problem, repair_arguments
     out = []
     for i, c in enumerate(calls):
         c = json.loads(json.dumps(c))
@@ -139,11 +143,22 @@ def _sanitize_calls(calls: list) -> list:
             ok = isinstance(json.loads(a or "{}"), dict)
         except (ValueError, TypeError):
             ok = False
-        if not ok:
-            # the reply was cut off or merged: validate() tells the model so, not "missing required argument"
-            f["arguments"] = '{"__truncated__": true}' if isinstance(a, str) and a.strip().startswith("{") else "{}"
+        if not ok and isinstance(a, str):
+            fixed = repair_arguments(a)
+            if fixed is not None:
+                f["arguments"], ok = json.dumps(fixed, ensure_ascii=False), True
         if not c.get("id"):
             c["id"] = f"call_{i}"
+        if not ok:
+            # validate()/bad_args_error tell the model what was wrong, not "missing required argument"
+            kind, why = arguments_problem(a) if isinstance(a, str) else ("invalid", "")
+            if kind != "cut":
+                kind, why = "invalid", why or "the arguments are not a JSON object"
+            f["arguments"] = (json.dumps({"__truncated__": True}) if kind == "cut"
+                              else json.dumps({"__invalid_json__": why}))
+            if bad is not None:
+                bad.append({"id": c["id"], "name": f.get("name", ""), "raw": a if isinstance(a, str) else repr(a),
+                            "kind": kind, "why": why})
         c["type"] = "function"
         out.append(c)
     return out
