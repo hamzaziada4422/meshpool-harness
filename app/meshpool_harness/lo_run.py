@@ -264,9 +264,23 @@ def mark_warm(exe: str) -> None:
     _WARM.add(exe)
 
 
+# Called with (pid, started) as each one-off LibreOffice starts (True) and ends (False). The soffice launcher uses it to
+# tell its guard process which process groups to stop if the launcher itself is killed (soffice_cli._guard).
+WATCHERS: list = []
+
+
+def _watch(pid: int, started: bool) -> None:
+    for w in list(WATCHERS):
+        try:
+            w(pid, started)
+        except Exception as _e:  # noqa: BLE001 - a watcher never stops a run
+            swallowed(_e, "lo_run._watch")
+
+
 def _run_once(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     pr = subprocess.Popen([str(c) for c in cmd], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, text=True, errors="replace", env=soffice_env(), **_group_kw())
+    _watch(pr.pid, True)
     trace("oneoff", [str(c) for c in cmd], pr.pid)
     _LIVE.add(pr)
     t0 = time.time()
@@ -285,6 +299,7 @@ def _run_once(cmd: list, timeout: float) -> subprocess.CompletedProcess:
         raise
     finally:
         _LIVE.discard(pr)
+        _watch(pr.pid, False)
     if peak is not None:
         trace_exit(cmd, pr.pid, pr.returncode, err, time.time() - t0, peak.stop())
     return subprocess.CompletedProcess(cmd, pr.returncode, out, err)
