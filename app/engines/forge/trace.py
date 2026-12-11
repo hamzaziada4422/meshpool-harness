@@ -892,6 +892,18 @@ def _rounds() -> int:
         return 3
 
 
+def _rows_dropped(t: dict, gone: list[int]) -> None:
+    """A table that lost rows: its highlighted and italic rows keep pointing at the same rows, and a total row that
+    went takes "total_row" with it, so the row above is never read as the total (P38)."""
+    n = len(t.get("rows") or [])
+    if t.get("total_row") and n - 1 in gone:
+        t["total_row"] = False
+    remap = {old: old - sum(1 for g in gone if g < old) for old in range(n) if old not in gone}
+    for key in ("highlight_rows", "italic_rows"):
+        if isinstance(t.get(key), list):
+            t[key] = [remap[i] for i in t[key] if isinstance(i, int) and i in remap]
+
+
 def scrub(slides: list, n: int, raws: list[str]) -> bool:
     """Last resort without a model: take out the chart, block, bullet or row that states a figure nothing traces. A
     block left empty goes too. Returns whether anything changed."""
@@ -920,6 +932,8 @@ def scrub(slides: list, n: int, raws: list[str]) -> bool:
                                                     and not i.get("chart") and not i.get("rows"))] \
                         if k == "parts" else keep
                     if len(keep) != len(v):
+                        if k == "rows" and "columns" in node:     # a table: its row marks follow the rows kept
+                            _rows_dropped(node, [j for j, i in enumerate(v) if not any(i is x for x in keep)])
                         node[k] = keep
                         changed = True
                 elif isinstance(v, dict):

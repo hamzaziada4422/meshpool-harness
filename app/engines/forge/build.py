@@ -29,6 +29,7 @@ from engines.forge.validate_pptx import validate  # noqa: E402
 from engines.forge import fit as FT  # noqa: E402
 from engines.forge import vizgraph as VG  # noqa: E402
 from engines.forge import writer_rules as WR  # noqa: E402
+from engines.forge import table_skill as TS  # noqa: E402
 from engines import max_turns as _cap  # noqa: E402
 
 from meshpool_harness.providers import configured_model  # noqa: E402
@@ -3817,7 +3818,8 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
 
         def retry(found, s_):
             tidied.append(x.get("node"))
-            return _call(client, MODEL, WR.RETRY + "\n" + WR.block(density, s_.get("archetype"), rules) + "\n" + SLIDE_SHAPE,
+            return _call(client, MODEL, WR.RETRY + "\n" + WR.block(density, s_.get("archetype"), rules)
+                         + TS.block(s_, failures=found) + "\n" + SLIDE_SHAPE,
                          "Problems to fix:\n- " + "\n- ".join(found) + f"\n\nSlide:\n{json.dumps(s_)}\n\nFacts (cite by id):\n"
                          + "\n".join(f"{f['id']}: {f['text']}" for f in rel), f"{task_id}-c{x.get('node')}-tidy", 6000)
         try:
@@ -3856,7 +3858,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
 {WRITE[density]}
 {SLIDE_SHAPE}
 {SY.WRITER_RULES if syn_txt else ""}{SY.rubric_block("deck")}
-{WR.block(density, x.get("archetype"), rules)}
+{WR.block(density, x.get("archetype"), rules)}{TS.block(x)}
 {help_}{spec_txt}{VG.spec_text(x)}""", (f"The deck's analysis (what this slide's insight serves):\n{syn_txt}\n\n"
                                          if syn_txt else "")
                 + "Storyline (whole deck, for context):\n" + "\n".join(f"{y.get('node')}: {y.get('title')}" for y in plan)
@@ -3916,7 +3918,7 @@ and quote only from that list; the same quantity has one value on one basis on e
 {WRITE[density]}
 {SLIDE_SHAPE}
 {SY.WRITER_RULES if syn_txt else ""}{SY.rubric_block("deck")}
-{WR.block(density, deck=True, rules=rules)}
+{WR.block(density, deck=True, rules=rules)}{TS.block(*body)}
 {help_}{skill_txt}
 Return ONLY JSON: {{"figures": [{{"name": str, "value": str, "basis": str, "facts": [ids]}}], "slides": [one slide JSON
 for each planned slide below, in order, with its node]}}. Planned slides that are agendas or section dividers are
@@ -4433,7 +4435,7 @@ choice or the number of items; never layout. Keep node and keep the point of the
 {CONSULTING}
 {WRITE[density]}
 {SLIDE_SHAPE}
-{WR.block(density, s.get("archetype"), rules)}
+{WR.block(density, s.get("archetype"), rules)}{TS.block(s, failures=msgs)}
 {help_}"""
             user_ = (f"{fig_sheet}Failures to fix:\n- " + "\n- ".join(msgs) + f"\n\nSlide:\n{json.dumps(s)}\n\nFacts:\n"
                      + "\n".join(f"{f['id']}: {f['text']}" for f in rel))
@@ -4497,7 +4499,7 @@ slide JSON.
 {CONSULTING}
 {WRITE[density]}
 {SLIDE_SHAPE}
-{WR.block(density, keep, rules)}
+{WR.block(density, keep, rules)}{TS.block(s)}
 {help_}""", f"The user asks:\n{ask}\n\nSlide:\n{json.dumps(s)}\n\nFacts:\n" +
                     "\n".join(f"{f['id']}: {f['text']}" for f in facts), f"{task_id}-revise{n}", 6000)
             except Exception as e:  # noqa: BLE001 - the user is told which slide was not revised, and why

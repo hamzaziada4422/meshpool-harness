@@ -4558,8 +4558,11 @@ def add_table(deck: str, slide: int, rows: list, top_in: float = 1.5, height_in:
                      for k, v in list((res.get("blank") or {}).items())[:4])
     gaps = (f" Blank cells: {gaps}. Fill each from the sources, or drop that column (and say what it held in a "
             "footnote): a table never goes out with blank cells.") if gaps else ""
+    probs = res.get("problems") or []
+    probs = (" Table problems check_deck will fail: " + "; ".join(probs[:4]) + ". Fix the rows and add the table "
+             "again (the deck-tables skill has the rules).") if probs else ""
     return (f"{head}\nA native table on slide {res['slide']}: {res['rows']} rows x {res['columns']} columns at {fit}."
-            f"{gaps} Run check_deck on the deck."), False
+            f"{gaps}{probs} Run check_deck on the deck."), False
 
 
 def write_cells(path: str, sheet: str, cells: list):
