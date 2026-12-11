@@ -344,22 +344,85 @@ _LINE_ALIASES = {"operating_profit": "operating_income", "ebit": "operating_inco
                  "profit_before_tax": "pretax_income", "pbt": "pretax_income", "tax": "income_tax",
                  "trade_receivables": "receivables", "inventories": "inventory", "trade_payables": "payables",
                  "cash_and_equivalents": "cash", "net_profit": "net_income", "profit": "net_income",
-                 "shares_outstanding": "shares", "weighted_average_shares": "shares", "cogs": "cogs"}
+                 "shares_outstanding": "shares", "weighted_average_shares": "shares", "cogs": "cogs",
+                 "d_and_a": "da", "depreciation_and_amortisation": "da",
+                 "minority_interest": "nci", "minority_interests": "nci", "non_controlling_interest": "nci",
+                 "non_controlling_interests": "nci", "equity": "total_equity", "shareholders_equity": "total_equity",
+                 "revenues": "revenue", "turnover": "revenue", "income_tax_expense": "income_tax",
+                 "pre_tax_income": "pretax_income", "profit_before_income_tax": "pretax_income",
+                 "operating_cash_flow": "cfo", "shares_m": "shares"}
 _DROPPED_LINES = {"ebitda", "ebitda_margin", "gross_margin", "net_debt", "total_debt", "tax_rate", "effective_tax_rate",
-                  "notes", "note", "comment", "comments", "ebit_margin", "net_margin", "margin", "growth"}
+                  "notes", "note", "comment", "comments", "ebit_margin", "net_margin", "margin", "growth",
+                  "change_in_nwc", "nwc_change", "working_capital_change", "fcf", "free_cash_flow", "net_cash"}
+
+
+_BLOCK_KEYS = {"income_statement", "income", "statement_of_income", "profit_and_loss", "pl", "p_l", "is",
+               "balance_sheet", "balance", "statement_of_financial_position", "financial_position", "bs",
+               "cash_flow", "cash_flows", "cash_flow_statement", "cashflow", "cf"}
+_SPEC_META = {"currency", "unit", "units", "source", "sources", "line_sources", "years", "period", "form", "filing_date",
+              "link", "url", "notes", "note", "company", "ticker", "fiscal_year_end"}
+
+
+def _num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _line_key(k) -> str:
+    import re as _re
+    kk = _re.sub(r"[^a-z&_]+", "_", str(k).lower()).strip("_")
+    return _LINE_ALIASES.get(kk, kk)
+
+
+def _by_year(spec: dict) -> dict | None:
+    """Statements the agent gave in another shape, as {year: {line: value}}: one object per statement keyed by year
+    ({"income_statement": {"2025": {...}}, "balance_sheet": {...}}), or one object per line keyed by year ({"revenue":
+    {"2024": 80, "2025": 100}, "cash": 11200}, a single figure being the last year's). Oriental Weavers, 11 Dec 2026:
+    both shapes were refused as "fewer than two fiscal years" four times, and the turn ended with no DCF."""
+    import re as _re
+    yrs: dict = {}
+    single: dict = {}
+    for k, v in spec.items():
+        if str(k).lower() in _SPEC_META:
+            continue
+        if isinstance(v, dict) and v and all(_re.search(r"(19|20)\d\d", str(y)) for y in v):
+            for y, row in v.items():
+                y4 = _re.search(r"(19|20)\d\d", str(y)).group(0)
+                if isinstance(row, dict):                      # a statement block: {year: {line: value}}
+                    for kk, x in row.items():
+                        yrs.setdefault(y4, {}).setdefault(kk, x)
+                elif _line_key(k) not in _BLOCK_KEYS:          # a line: {year: value}
+                    yrs.setdefault(y4, {}).setdefault(k, row)
+        elif _num(v):
+            single[k] = v
+    if not yrs:
+        return None
+    last = max(yrs)
+    for k, v in single.items():                                # a lone balance (cash, debt, minorities): the last year's
+        kk = _line_key(k)
+        if kk in LINE or kk in ("debt", "total_debt", "borrowings", "total_borrowings", "gross_debt"):
+            yrs[last].setdefault(k, v)
+    return yrs
 
 
 def _tidy_spec(spec: dict) -> dict:
-    """The agent's statements in the shape the engine reads. Years may be a list ([{"year": 2025, ...}]) or keyed "FY2025"
-    / "2025A"; common line names map to ours; derived or free-text lines (EBITDA, net debt, notes) are dropped, not an
-    error: EBITDA is rebuilt from operating profit and D&A."""
+    """The agent's statements in the shape the engine reads. Years may be a list ([{"year": 2025, ...}]), keyed "FY2025"
+    / "2025A", or given per statement or per line (_by_year); common line names map to ours; derived or free-text lines
+    (EBITDA, net debt, notes) are dropped, not an error: operating profit comes from EBITDA less D&A when it is not
+    given, and pre-tax profit and tax from net income at the tax rate given."""
     import re as _re
     out = dict(spec)
+    if isinstance(out.get("source"), dict):                     # {"name", "form", "filing_date", "link"}: one line
+        out["source"] = "; ".join(str(v) for v in out["source"].values() if v not in (None, ""))
     yrs = spec.get("years")
+    if yrs is None:
+        yrs = _by_year(spec)
     if isinstance(yrs, list):
         yrs = {str(r.get("year") or r.get("fy") or r.get("fiscal_year")): {k: v for k, v in r.items()
                                                                             if k not in ("year", "fy", "fiscal_year")}
                for r in yrs if isinstance(r, dict)}
+    rate = spec.get("tax_rate")
+    rate = float(rate) / (100 if float(rate) > 1 else 1) if _num(rate) and 0 < float(rate) < 100 else None
+    derived: list = []
     if isinstance(yrs, dict):
         clean: dict = {}
         for y, row in yrs.items():
@@ -368,20 +431,41 @@ def _tidy_spec(spec: dict) -> dict:
                 clean[y] = row
                 continue
             tidy: dict = {}
-            total_debt = None
+            total_debt = ebitda = row_rate = None
             for k, v in row.items():
-                kk = _re.sub(r"[^a-z&_]+", "_", str(k).lower()).strip("_")
-                kk = _LINE_ALIASES.get(kk, kk)
+                kk = _line_key(k)
                 if kk in ("debt", "total_debt", "borrowings", "total_borrowings", "gross_debt"):
                     total_debt = v if total_debt is None else total_debt      # one borrowings figure: kept as long-term debt
                     continue
+                if kk == "ebitda":
+                    ebitda = v
+                if kk in ("tax_rate", "effective_tax_rate") and _num(v):
+                    row_rate = float(v) / (100 if float(v) > 1 else 1)
                 if kk in _DROPPED_LINES:
                     continue
                 tidy.setdefault(kk, v)
             if total_debt is not None and "short_debt" not in tidy and "long_debt" not in tidy:
                 tidy["long_debt"] = total_debt
-            clean[m.group(0)] = tidy
+            y4 = m.group(0)
+            if not _num(tidy.get("operating_income")) and _num(ebitda) and _num(tidy.get("da")):
+                tidy["operating_income"] = float(ebitda) - abs(float(tidy["da"]))
+                derived.append(f"FY{y4} operating profit is EBITDA less D&A")
+            ni, tx, pt = tidy.get("net_income"), tidy.get("income_tax"), tidy.get("pretax_income")
+            r_ = row_rate if row_rate is not None else rate
+            if not _num(pt) and _num(ni) and _num(tx):
+                tidy["pretax_income"] = float(ni) + abs(float(tx))
+                derived.append(f"FY{y4} pre-tax profit is net income plus tax")
+            elif _num(pt) and not _num(tx) and _num(ni):
+                tidy["income_tax"] = float(pt) - float(ni)
+                derived.append(f"FY{y4} tax is pre-tax profit less net income")
+            elif not _num(pt) and not _num(tx) and _num(ni) and r_ is not None and r_ < 1:
+                tidy["pretax_income"] = float(ni) / (1 - r_)
+                tidy["income_tax"] = tidy["pretax_income"] - float(ni)
+                derived.append(f"FY{y4} pre-tax profit and tax are derived from net income at the {r_:.1%} tax rate given")
+            clean[y4] = tidy
         out["years"] = clean
+    if derived:
+        out["_derived"] = derived
     return out
 
 
@@ -450,6 +534,8 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
     fin = Financials(path=str(path), years=ys, cells=cells, currency=str(spec.get("currency") or ""),
                      unit_words=words, scale=mult, share_scale=mult)
     fin.notes.append(f"Statements researched from {src}; not read from a scanned page.")
+    for d_ in spec.get("_derived", [])[:4]:
+        fin.notes.append(d_ + ".")
     for y, gap in spec.get("_dropped", []):
         fin.notes.append(f"FY{y} is left out: the statements give no {', '.join(gap)} for it.")
     return fin, []
@@ -469,14 +555,19 @@ def read_financials(path: str | Path, pages: str | None = None) -> Financials:
     infos = PP.classify(path, idx)
     # statements that are text pages are read as pictures too: the numbers are checked the same way
     for i in infos:
-        if i.kind == "text" and not i.needs_reading and SR.kind_of_text(i.text) in ("pl", "bs", "cf") \
-                and len(re.findall(r"\d[\d,.]{3,}|\d{1,3}(?: \d{3})+", i.text)) >= 6:      # 1,234,567 or 1 234 567
+        nums = len([x for x in re.findall(r"\d[\d,.]{3,}|\d{1,3}(?: \d{3})+", i.text)      # 1,234,567 or 1 234 567,
+                    if not re.fullmatch(r"(19|20)\d\d", x)])                               # not a year
+        if i.kind == "text" and not i.needs_reading and SR.kind_of_text(i.text) in ("pl", "bs", "cf") and nums >= 6:
             i.kind, i.reason = "scan", "a text page whose numbers are checked by reading it as a picture"
+        elif i.kind == "text" and not i.needs_reading and i.images and nums < 6 and SR.statement_titles(i.text):
+            # the titles and labels are text but the figures are a picture (Oriental Weavers 2023: the balance sheet
+            # and the income statement were never read, and the DCF had no revenue to forecast from)
+            i.kind, i.reason = "scan", "a statement whose figures are a picture inside a text page"
+            i.hint = ",".join(SR.statement_titles(i.text))
     for i in infos:
         i.images = [] if i.kind == "scan" else i.images
     doc = SR.read_pdf(path, infos=infos, want_pictures=True, explicit_pages=bool(pages))
-    all_pages = dict(doc.pages)
-    fin = financials_from_pages(str(path), list(all_pages.values()))
+    fin = financials_from_pages(str(path), doc.all_pages())
     fin.notes += doc.notes
     return fin
 
@@ -834,6 +925,49 @@ def how_to_read(wb, fin: Financials) -> None:
         c.cell(row=r + len(lines) + 1, column=2, value=fin.reply_note()).font = Font(bold=True, color="9C5700")
 
 
+_FIN_FIRMS = (   # (words in the industry given, Damodaran's industry): the first that matches
+    (r"non.?bank|lend|leasing|microfinance|consumer financ|mortgage financ|factoring|diversified financ|"
+     r"financial serv|financial svcs|nbfi", "Financial Svcs. (Non-bank & Insurance)"),
+    (r"invest\w* bank|brokerage|securities|broker", "Brokerage & Investment Banking"),
+    (r"asset manag|investment manag|fund manag|wealth manag", "Investments & Asset Management"),
+    (r"reinsur", "Reinsurance"),
+    (r"insur|takaful", "Insurance (General)"),
+    (r"\bbank", "Banks (Regional)"),
+)
+
+
+def financial_industry(industry) -> str | None:
+    """Damodaran's financial industry for a lender, bank, broker, asset manager or insurer named in free text, or None.
+    "Diversified financial services (investment banking + non-bank lending)" (CI Capital) matched no industry, was
+    valued on the whole market and so by EBITDA and free cash flow to the firm, the wrong method for a lender."""
+    import re as _re
+    low = str(industry or "").strip().lower()
+    if not low:
+        return None
+    from engines.valuation import fetchers as _VF
+    if _VF.industry_matched(low):
+        name = _VF.industry_row(low)[0]
+        return name if any(name == lab for _, lab in _FIN_FIRMS) or name == "Bank (Money Center)" else None
+    for rx, lab in _FIN_FIRMS:
+        if _re.search(rx, low):
+            return lab
+    return None
+
+
+class NoRevenue(ValueError):
+    """The statements gave no revenue for any year: the caller answers with what to pass instead (financials)."""
+
+
+def _with_years(fin: Financials, years: list) -> Financials:
+    """A copy of the statements limited to `years` (the cells of the other years left out)."""
+    import copy as _copy
+    out = _copy.copy(fin)
+    out.years = list(years)
+    out.cells = {k: {y: c for y, c in d.items() if y in years} for k, d in fin.cells.items()}
+    out.notes = list(fin.notes)
+    return out
+
+
 def _why_no_years(fin: Financials) -> str:
     """What the reader said about the pages (no OCR and no vision model, no year in the headings): without it the user
     was only told nothing could be read (0.0.32 audit)."""
@@ -904,10 +1038,19 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     A = {**INPUT_ASSUMPTIONS, **{k: v for k, v in (assumptions or {}).items() if not str(k).startswith("_")}}
     A["_given_keys"] = sorted(k for k in (assumptions or {}) if not str(k).startswith("_") and k not in ("wacc_step", "g_step", "exit_step"))
     if not fin.years:
-        raise ValueError("no statement years were read, so there is nothing to build a DCF from" + _why_no_years(fin))
+        raise NoRevenue("no statement years were read, so there is nothing to build a DCF from" + _why_no_years(fin))
+    stmt_gaps: list = []
     if not fin.value("revenue", fin.years[-1]):
-        raise ValueError("revenue was not read for the last year, so there is nothing to forecast from: check the "
-                         "income statement page")
+        have = [y for y in fin.years if fin.value("revenue", y)]
+        if not have:
+            raise NoRevenue("revenue was not read for any year, so there is nothing to forecast from"
+                            + _why_no_years(fin))
+        late = [y for y in fin.years if y > have[-1]]
+        fin = _with_years(fin, [y for y in fin.years if y <= have[-1]])     # never a build that dies for one line
+        stmt_gaps.append({"key": "statements", "ask": f"Revenue for FY{', FY'.join(str(y) for y in late)} was not read "
+                          f"from {Path(fin.path).name}, so the build starts from FY{have[-1]}, the last year with "
+                          "revenue. Give the later year's statements with their source (financials) to bring it up to "
+                          "date.", "used": f"FY{have[-1]} as the last actual year"})
     market = dict(market or {})
     mix = market.pop("revenue_mix", None)                 # where revenue is earned: weights the country risk premium
     rb_in = market.pop("revenue_build", None)
@@ -988,10 +1131,24 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
             market["valuation_date"] = vd_ok.isoformat()
     A["_answers"] = answers
     from engines.valuation import fetchers as _VFm
+    ind_raw = str(market.get("industry") or answers.get("industry") or "").strip()
     if isinstance(answers.get("industry"), str) and _VFm.industry_matched(answers["industry"]) and \
             not _VFm.industry_matched(str(market.get("industry") or "")):
         market["industry"] = answers["industry"]          # the answer to the industry question
     ind_given = str(market.get("industry") or answers.get("industry") or "").strip()
+    fin_label = financial_industry(ind_given)          # a lender, bank, broker or insurer: valued on its equity
+    if fin_label:
+        if isinstance(fin.value("total_equity", fin.years[-1]), (int, float)):
+            market["industry"] = ind_given = fin_label  # the excess-return path (engines/sheets/financial.py)
+        else:                                          # no book equity to value it on: FCFF, said to be indicative
+            market["industry"], ind_given = None, ""
+            A["_financial_note"] = (
+                f"{company or 'The company'} is a financial firm ({ind_raw or fin_label}): "
+                "for a lender or an investment bank debt is raw material, not financing, so EBITDA and free cash flow "
+                "to the firm do not measure what it earns, and this FCFF value is indicative only. The method that "
+                "fits is excess return on book equity (book value plus the present value of the return on equity "
+                "above the cost of equity), cross-checked by price to book against return on equity: give "
+                "total_equity and nci for the last two years in financials and it is valued that way.")
     if ind_given and not _VFm.industry_matched(ind_given):
         close_ = _VFm.industry_close(ind_given)
         market["industry"] = None               # valued on the whole market, as the question says
@@ -1027,7 +1184,7 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
         market["shares_outstanding_m"] = answers["shares_outstanding_m"]
     questions: list = [{"key": b["key"], "ask": f"The answer given for {b['key']} ({b['given']}) was not used: {b['why']}. "
                          "What is it?", "used": "the estimate, as before the answer"} for b in bad_answers] + questions_pre \
-        + questions_pre_ind
+        + questions_pre_ind + stmt_gaps
     if answers.get("other_income_operating") is True and "other_income" in fin.cells:
         oi_, rv_ = fin.value("other_income", fin.years[-1]), fin.value("revenue", fin.years[-1])
         A["_oi_share"] = abs(oi_) / abs(rv_) if oi_ and rv_ else None      # what it adds to the margin, measured
@@ -2934,7 +3091,9 @@ def _cover_points(c, g: dict) -> None:
     from openpyxl.styles import Alignment, Font, PatternFill
     from engines.sheets import builder as B
     from engines.valuation import gate as GT
-    pts = list(dict.fromkeys(_plain_point(x["message"]) for x in (g["block"] + g["review"]) if x.get("message")))[:10]
+    first = [x for x in g["review"] if x.get("code") == "financial_method"]      # the method itself is in doubt: first
+    pts = list(dict.fromkeys(_plain_point(x["message"]) for x in (first + g["block"] + g["review"])
+                             if x.get("message")))[:10]
     c["B7"] = "Status"
     c["C7"] = GT.headline(g) + (f": {len(pts)} point{'s' if len(pts) != 1 else ''} to resolve before it is sent"
                                 if pts and g.get("status") != "ready" else "")
@@ -3490,6 +3649,10 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             questions.append(q)
             g["review"].append({"code": "question", "message": f"Estimated until answered: {q['ask']} (used {q['used']})."})
     del px_mkt
+    if A.get("_financial_note"):                   # a financial firm valued by FCFF: indicative, said first
+        g["review"].insert(0, {"code": "financial_method", "message": A["_financial_note"]})
+        if g.get("status") == "ready":
+            g["status"], g["passed"] = "draft", False
     g["metrics"] = {k: (None if isinstance(v, float) and not _m.isfinite(v) else v) for k, v in g["metrics"].items()}
     aset.checks["gate"] = g
     from engines.valuation.records import Flag, Severity

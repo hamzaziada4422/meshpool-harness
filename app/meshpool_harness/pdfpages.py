@@ -35,6 +35,10 @@ class PageInfo:
     reason: str = ""                      # why it is a scan or has a bad layer, in plain words
     images: list = field(default_factory=list)       # [(left, top, right, bottom) in 0..1 of the page] of big pictures
     text: str = ""                        # the text layer as pdfium reads it
+    width: float = 0.0                    # the page size in points
+    height: float = 0.0
+    spread: bool = False                  # two printed pages side by side: read as a left and a right half
+    hint: str = ""                        # a statement its text layer names although its numbers are pictures
 
     @property
     def needs_reading(self) -> bool:
@@ -93,6 +97,7 @@ def _page_info_of(page, i: int) -> PageInfo:
         pi.chars = len(re.sub(r"\s", "", pi.text))
     except Exception:  # noqa: BLE001
         w, h, pi.text, pi.chars = 612.0, 792.0, "", 0
+    pi.width, pi.height = float(w), float(h)
     best = 0.0
     for obj in page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=3):
         try:

@@ -1596,6 +1596,28 @@ _DCF_REPLY = ("\nWhat to tell the user: {note} Then the market check: {market} Y
 _GUIDANCE_DOCS: dict = {}                       # company -> [the investor presentation found with its statements]
 
 
+def _download(url: str, name: str) -> Path:
+    """A public filing saved in the project once: a later DCF call for the same company reuses the file it saved
+    (each call downloaded the statements and the presentation again, as "name (2).pdf", Oriental Weavers, 11 Dec 2026)."""
+    from engines.valuation import filings as FL
+    rec = _project() / ".meshpool" / "downloads.json"
+    try:
+        seen = json.loads(rec.read_text(encoding="utf-8")) if rec.exists() else {}
+    except (OSError, ValueError):
+        seen = {}
+    old = seen.get(url)
+    if old and (_project() / old).is_file():
+        return _project() / old
+    p = FL.download(url, _project(), name=name)
+    try:
+        seen[url] = p.name
+        rec.parent.mkdir(parents=True, exist_ok=True)
+        rec.write_text(json.dumps(seen, indent=1), encoding="utf-8")
+    except OSError as e:
+        swallowed(e, "office_mcp_server.download_record")
+    return p
+
+
 def _presentation(res, company: str) -> list:
     """The newest investor presentation the locator found on the company's own site (management guidance lives
     there), downloaded; [] when there is none or it cannot be read."""
@@ -1604,8 +1626,7 @@ def _presentation(res, company: str) -> list:
         if not f.url.lower().split("?")[0].endswith(".pdf"):
             continue
         try:
-            return [FL.download(f.url, _project(), name=_safe_name(f"{company} presentation {f.year or ''}".strip(),
-                                                                   "presentation", ".pdf"))]
+            return [_download(f.url, _safe_name(f"{company} presentation {f.year or ''}".strip(), "presentation", ".pdf"))]
         except Exception:  # noqa: BLE001 - the next one
             continue
     return []
@@ -1624,8 +1645,7 @@ def _find_filing(company: str, ticker: str | None, country: str | None, year: in
         if not f.url.lower().split("?")[0].endswith(".pdf") and "/documents/" not in f.url:
             continue
         try:
-            p = FL.download(f.url, _project(), name=_safe_name(f"{company} statements {f.year or ''}".strip(),
-                                                                "statements", ".pdf"))
+            p = _download(f.url, _safe_name(f"{company} statements {f.year or ''}".strip(), "statements", ".pdf"))
             note = ""
             if tried:
                 note = f" A better match could not be downloaded ({tried[0]}), so the next one was used."
@@ -1939,6 +1959,8 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
             pass
         where = f" ({_where(e)})"
         short = where.strip(" ()")
+        if isinstance(e, _SN.NoRevenue):          # nothing to retry: the statements gave no revenue at all
+            return _no_years_or(p.name, e, short), True
         # 0 stops a crashed DCF build being retried once with the live research steps off
         from engines.valuation import knobs as _KN
         if os.environ.get("MH_DCF_RETRY_OFFLINE", "1") == "0" or _KN.overridden() or _build is None:
@@ -2454,14 +2476,20 @@ def _looks_like(p: Path) -> str:
 
 
 def _no_years_or(name, e, short) -> str:
-    """A reader that found no statement years says what to do next, not a bare error: read the statements as text and pass them."""
-    if "no statement years were read" in str(e):
-        from engines.sheets import scanned as _SN
+    """A reader that found no statement years, or no revenue in any year, says what to do next in one instruction, not
+    a bare error the model cannot act on (Oriental Weavers, 11 Dec 2026: "revenue was not read for the last year"
+    twice, then the turn ran out with no DCF)."""
+    from engines.sheets import scanned as _SN
+    if isinstance(e, _SN.NoRevenue) or "no statement years were read" in str(e):
         found = str(e).partition("What the reader found: ")[2]
-        return (f"Not built: no statement years could be read from {name} (the pages are not a clean income statement, balance "
-                "sheet and cash flow)." + (f" What the reader found: {found}" if found else "") + " Do not build the model "
-                "another way: open the statements with read_document (the pages with the income statement, balance sheet and cash flow), then call dcf_from_scanned again with financials "
-                "in this shape: " + _SN.SPEC_FORMAT)
+        what = ("no statement years could be read" if "no statement years" in str(e)
+                else "no revenue could be read for any year")
+        return (f"Not built: {what} from {name}." + (f" What the reader found: {found}" if found else "")
+                + " Do this one thing next: call dcf_from_scanned with no path, the same company, ticker, country and "
+                "industry, revenue_build, and financials: the statements you have (the filing's statement pages read with "
+                "read_document, the exchange's results releases or the investor presentation), two or three fiscal "
+                "years, with their source. Do not build "
+                "the model another way. Shape: " + _SN.SPEC_FORMAT)
     return _err(e, "build_dcf", f"Could not build the DCF from {name}: ")     # the failing line is named (core/toolerr)
 
 
