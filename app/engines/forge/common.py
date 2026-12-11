@@ -187,17 +187,46 @@ def font_substitutes() -> dict:
 
 # Settings that keep a LibreOffice run in the background from ever putting something on the screen: no Java (the
 # bundled LibreOffice has none, and asking for it makes macOS offer to install a JDK), no auto-save or recovery data
-# (after a crash LibreOffice offers to recover it), no crash-report prompt on the next start, no update check.
+# (after a crash LibreOffice offers to recover it; their timers fire in the middle of a long conversion), no
+# crash-report prompt on the next start, no update check. And what made headless runs fail (FAILURE_MODES_0032 L1, L7):
+# - no ".~lock.<name>#" files (UseDocumentOOoLockFile): a run that died left its lock next to the file it was saving,
+#   and the next run then aborted its own save ("SfxBaseModel::impl_store failed: Io Abort") and exited 0 with no
+#   file. meshpool's conversions write to folders of their own, so the lock protects nothing there.
+# - no OpenCL (UseOpenCL): Calc hands formula groups to the graphics driver, whose bugs end the whole run; every
+#   fresh profile also runs LibreOffice's OpenCL self-test at its first start.
+# - no Skia (UseSkia): Windows draws through the graphics driver with it, another driver in the path of a conversion.
 QUIET_PROFILE = "".join(
     f'<item oor:path="{path}"><prop oor:name="{name}" oor:op="fuse"><value>{value}</value></prop></item>'
     for path, name, value in (
         ("/org.openoffice.Office.Java/VirtualMachine", "Enable", "false"),
         ("/org.openoffice.Office.Recovery/AutoSave", "Enabled", "false"),
+        ("/org.openoffice.Office.Recovery/AutoSave", "UserAutoSaveEnabled", "false"),
         ("/org.openoffice.Office.Recovery/RecoveryInfo", "Enabled", "false"),
         ("/org.openoffice.Office.Common/Misc", "CrashReport", "false"),
         ("/org.openoffice.Office.Common/Misc", "UseDocumentSystemFileLocking", "false"),
+        ("/org.openoffice.Office.Common/Misc", "UseDocumentOOoLockFile", "false"),
+        ("/org.openoffice.Office.Common/Misc", "UseOpenCL", "false"),
+        ("/org.openoffice.Office.Common/VCL", "UseSkia", "false"),
         ("/org.openoffice.Office.Jobs/Jobs/org.openoffice.Office.Jobs:Job['UpdateCheck']/Arguments",
          "AutoCheckEnabled", "false")))
+QUIET_MARK = 'oor:name="UseDocumentOOoLockFile"'      # a profile that has this has every setting above
+
+
+def quiet_profile(profile: Path) -> None:
+    """Make sure a LibreOffice profile has the QUIET_PROFILE settings: a new folder gets the whole meshpool profile
+    (_profile_fonts); one LibreOffice already set up (an agent's own --terminate_after_init profile, a kept one from an
+    older meshpool) gets the settings added to what it has. Never raises."""
+    xcu = Path(profile) / "user" / "registrymodifications.xcu"
+    try:
+        if not xcu.is_file():
+            _profile_fonts(Path(profile))
+            return
+        text = xcu.read_text(encoding="utf-8", errors="replace")
+        if QUIET_MARK in text or "</oor:items>" not in text:
+            return
+        xcu.write_text(text.replace("</oor:items>", QUIET_PROFILE + "</oor:items>", 1), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def _profile_fonts(profile: Path) -> None:

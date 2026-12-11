@@ -136,6 +136,34 @@ class ConvertError(RuntimeError):
     pass
 
 
+class NoSlot(ConvertError):
+    """Every LibreOffice slot is in use (lo_run.take_slot): not a failure, the caller runs its one-off conversion,
+    which waits its turn."""
+
+
+# A kept LibreOffice grows with every document it opens (soak, Dec 2026: 1.0-1.5 GB after a few dozen conversions,
+# against 200-650 MB for a fresh one) until the system kills it in the middle of one. Past this it is restarted between
+# two conversions, never during one (MH_LO_RECYCLE_MB; 0 turns it off).
+RECYCLE_MB = 800.0
+
+
+def recycle_mb() -> float:
+    try:
+        return float(os.environ.get("MH_LO_RECYCLE_MB", RECYCLE_MB))
+    except ValueError:
+        return RECYCLE_MB
+
+
+def tree_mb(pid) -> float:
+    """MB of memory (RSS) a process and everything it started hold now; 0 when it cannot be read."""
+    try:
+        import psutil
+        root = psutil.Process(int(pid))
+        return sum(p.memory_info().rss for p in [root, *root.children(recursive=True)]) / 2 ** 20
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
 class Session:
     def __init__(self, exe: str, py: str):
         self.exe, self.py = exe, py
@@ -148,6 +176,7 @@ class Session:
         self.starts = self.jobs = 0
         self.broken_until = 0.0
         self._idle: threading.Thread | None = None
+        self.slot = None                                 # lo_run.take_slot(): held while LibreOffice runs
 
     # ---------------------------------------------------------------- life
     def alive(self) -> bool:
@@ -162,14 +191,31 @@ class Session:
         """Start LibreOffice and the worker. The first start in this process may be slow (macOS checks a newly
         installed app): it waits COLD_START_S, and when LibreOffice did not answer in time it is tried once more."""
         from meshpool_harness import lo_run
+        if self.slot is None:
+            self.slot = lo_run.take_slot()
+            if self.slot is None:
+                raise NoSlot("every LibreOffice slot is in use")
         cold = self.starts == 0 and not lo_run.is_warm(self.exe)
         try:
             self._start_once(COLD_START_S if cold else START_S)
         except ConvertError as e:
             if not cold or "no uno" in str(e):
+                self._free_slot()
                 raise
-            self._start_once(START_S)                  # checked by now: the second start is quick
+            try:
+                self._start_once(START_S)              # checked by now: the second start is quick
+            except BaseException:
+                self._free_slot()
+                raise
         lo_run.mark_warm(self.exe)
+
+    def _free_slot(self) -> None:
+        slot, self.slot = self.slot, None
+        if slot is not None:
+            try:
+                slot.close()
+            except OSError as _e:
+                swallowed(_e, "lo_session._free_slot")
 
     def _start_once(self, wait: float) -> None:
         from engines.forge.common import _profile_fonts
@@ -197,11 +243,11 @@ class Session:
         threading.Thread(target=pump, daemon=True, name="meshpool-lo-reader").start()
         first = self._read(wait + 10)
         if not first or not first.get("ready"):
-            self._stop()
+            self._stop(free=False)                       # _start keeps the slot for its second try, or frees it
             raise ConvertError("the LibreOffice session did not start: " + str((first or {}).get("error", "no answer")))
         self.starts += 1
 
-    def _stop(self) -> None:
+    def _stop(self, free: bool = True) -> None:
         from engines.forge.common import _kill_tree
         w, o, prof = self.worker, self.office, self.profile
         self.worker = self.office = self.profile = None
@@ -219,6 +265,9 @@ class Session:
                     pass
             _kill_tree(w)
         if o is not None:
+            from meshpool_harness.lo_run import trace
+            rc = o.poll()                                # None: it was running, and is stopped here
+            trace("session-exit" if rc is not None else "session-stop", None, o.pid, rc=rc)
             _kill_tree(o)
             try:
                 o.wait(timeout=10)
@@ -226,6 +275,8 @@ class Session:
                 pass
         if prof is not None:
             shutil.rmtree(prof, ignore_errors=True)
+        if free:
+            self._free_slot()
 
     def close(self) -> None:
         with self.lock:
@@ -248,13 +299,15 @@ class Session:
             return
 
         def watch():
+            from meshpool_harness import lo_run
             while True:
-                time.sleep(min(30.0, idle_s() / 3))
+                time.sleep(2.0)
                 if self.office is None:
                     return
-                if time.time() - self.last >= idle_s() and self.lock.acquire(blocking=False):
-                    try:
-                        if time.time() - self.last >= idle_s():
+                idle = time.time() - self.last >= idle_s()
+                if (idle or self.slot is not None and lo_run.slot_wanted()) and self.lock.acquire(blocking=False):
+                    try:                                 # unused, or its slot is wanted by a waiting conversion
+                        if self.office is not None and (time.time() - self.last >= idle_s() or lo_run.slot_wanted()):
                             self._stop()
                             return
                     finally:
@@ -282,6 +335,8 @@ class Session:
             self._stop()
             try:
                 self._start()
+            except NoSlot:
+                raise
             except Exception as e:
                 self.broken_until = time.time() + LO_RETRY_S
                 IN.record("libreoffice", "session-start", "start", e, recovered=False,
@@ -300,6 +355,8 @@ class Session:
             try:
                 self._start()
                 self._send(src, out, ext, filt, options, infilter, recalc, timeout)
+            except NoSlot:
+                raise
             except Exception as e2:
                 IN.record("libreoffice", "session-broken", "convert", e2, recovered=False,
                           action="started it again and resent the job")
@@ -329,6 +386,14 @@ class Session:
                 self._stop()                             # the worker lost LibreOffice: the next call starts afresh
             raise ConvertError(err)
         self.jobs += 1
+        from meshpool_harness import lo_run
+        cap = recycle_mb()
+        if cap > 0 and self.office is not None and tree_mb(self.office.pid) > cap:
+            lo_run.trace("session-recycle", None, self.office.pid, rss_mb=round(tree_mb(self.office.pid), 1))
+            self._stop()                                 # grown too big: the next conversion starts a fresh one
+        elif self.slot is not None and self.office is not None and lo_run.slot_wanted():
+            lo_run.trace("session-yield", None, self.office.pid)
+            self._stop()                                 # another conversion waits for this slot: it goes first
 
 
 # the worker's own connection to LibreOffice is gone (LibreOffice crashed or quit under it): every
@@ -381,7 +446,13 @@ def convert(exe: str, src: str, to: str, out_dir: str, timeout: float = 240, rec
     """Convert src the way `soffice --convert-to <to> --outdir <out_dir>` would, in the kept LibreOffice. Returns the
     file it wrote, or None when the session is not available or failed; the caller then runs the one-off command.
     The shared LibreOffice (lo_shared.py: one for every meshpool process) is asked first."""
-    from meshpool_harness import lo_shared
+    from meshpool_harness import lo_run, lo_shared
+    if lo_run.bad_input(src):                         # refused: the one-off run says why without starting anything
+        return None
+    if not lo_run.fits(lo_run.module_of(src), lo_run.filter_module(to)):
+        # an export filter for another module would crash the LibreOffice every conversion shares (a CSV saved as
+        # .xlsx opens in Writer): the one-off run opens text in Calc (--calc) and refuses the rest, with the reason
+        return None
     ends = time.monotonic() + float(timeout)
     if lo_shared.enabled():
         made = lo_shared.convert(exe, src, to, out_dir, timeout, infilter)

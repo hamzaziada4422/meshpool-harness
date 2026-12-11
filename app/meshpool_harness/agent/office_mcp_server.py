@@ -4035,6 +4035,10 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         elif to not in ("png", "jpg", "jpeg", "svg"):
             return (f"A PDF can be converted to Word (docx, odt, rtf) or to a picture (png, jpg, svg), not to {to}. "
                     "Use read_document to read it, then make_spreadsheet or make_deck to build that file."), True
+    from meshpool_harness import lo_run
+    damaged = lo_run.bad_input(src)
+    if damaged:          # LibreOffice would read it as text for minutes, or fail; running it again changes nothing
+        return (f"{src.name} was not converted: {damaged}. Ask the user for an undamaged copy of the file."), True
     exe = _soffice()
     if not exe:
         from meshpool_harness import office_runtime

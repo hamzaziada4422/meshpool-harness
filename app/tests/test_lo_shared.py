@@ -79,7 +79,8 @@ def _xlsx(path: Path, a: int) -> Path:
 
 def _starts(tmp_path) -> list:
     f = tmp_path / "trace.jsonl"
-    return [r for r in map(json.loads, f.read_text().splitlines()) if r["kind"] != "x"] if f.exists() else []
+    return [r for r in map(json.loads, f.read_text().splitlines()) if r["kind"] in ("oneoff", "session", "shared")] \
+        if f.exists() else []
 
 
 _CONVERT = ("import sys; sys.path.insert(0, sys.argv[1]); from meshpool_harness import lo_shared, office_runtime; "

@@ -61,7 +61,7 @@ The fix is the busy marker in `agent/busy.py` (5e26ce57, 0.0.31): the reaper lea
 | # | Failure | Cause | Status / fix |
 |---|---|---|---|
 | S1 | `ValueError` in forge.merge on "Book (2).xlsx" | add_slides/revise_slides were given a workbook as the deck | branch 2e87f98f: refused with a pointer to make_deck with files |
-| S2 | LibreOffice crash while rendering | Bundled LibreOffice ScInputHandler timer crash | 0.0.31: run once more; lock left by the dead run cleared (1c37ff97) |
+| S2 | LibreOffice crash while rendering | Bundled LibreOffice ScInputHandler timer crash | 0.0.31: run once more; lock left by the dead run cleared (1c37ff97). See L1 and L7 |
 | S3 | One-slide request looped through 8 decks, 16 min | Review loop had no stop | 0.0.31 |
 | S4 | Gateway outage fails the storyline step | Outage not treated as transient | branch 83103b1e: the storyline call waits out an outage (10/20/40/60 s, up to 5 min) |
 | S5 | A crash mid-build delivers whatever pptx is found and drops the error | Salvage path ignores the exception | branch 83103b1e: the saved deck is delivered as a draft named so, with the error as the reason |
@@ -98,7 +98,7 @@ The fix is the busy marker in `agent/busy.py` (5e26ce57, 0.0.31): the reaper lea
 | # | Failure | Cause | Status / fix |
 |---|---|---|---|
 | D1 | Server stopped while converting | Same as R1 | 0.0.31 |
-| D2 | LibreOffice killed while converting | Crash or memory | 0.0.31 (7d44c084, 1c37ff97) |
+| D2 | LibreOffice killed while converting | Crash or memory | 0.0.31 (7d44c084, 1c37ff97). Causes found under load: L1-L5 |
 | D3 | Re-saving a .docx open in Word gives a raw PermissionError, no file | Windows refuses the replace | branch 8c341605: saved beside it as "Name (2).docx", and the user is told |
 | D4 | Arabic and other right-to-left text renders left-to-right | No bidi settings in docx or PDF | branch 43d0eb54: Word gets `w:bidi` on right-to-left paragraphs (headings, lists, cells), `w:rtl`/`w:bCs` on their runs and `w:bidiVisual` on right-to-left tables; make_pdf joins Arabic letters and orders each line for display (meshpool_harness/rtl.py; python-bidi when present), right-aligned, with a font that has the joined shapes. Still open: bold and italic inside a right-to-left PDF paragraph are dropped, and PDF bullets stay on the left |
 | D5 | No images in docx | Markdown images ignored | branch 43d0eb54: pictures in the project folder are embedded, sized to the page; missing, web or outside ones are skipped and named in the reply |
@@ -122,6 +122,28 @@ The fix is the busy marker in `agent/busy.py` (5e26ce57, 0.0.31): the reaper lea
 | A10 | Windows picks the wrong Python | PATH lookup | branch 43d0eb54: on Windows `python`, `python3` and `py -3` in the analysis's commands run `sys.executable` |
 | A11 | Chart labels in Arabic or CJK show boxes | Charts never checked; no font | branch 43d0eb54: engines/data/chartfont.setup() adds this computer's CJK fonts as glyph fallbacks (matplotlib 3.11 already draws Arabic with DejaVu Sans); the run is told to use it when the request or data has CJK text, and an answer whose last chart run warned of missing glyphs is rejected |
 | A12 | Retry reuses a failed result | Result cached across the retry | branch 43d0eb54: a data analysis that ended without its checks passing is built again when asked again, by this server or one restarted since |
+
+## LibreOffice deaths under load (soak, Dec 11)
+
+`testkit/lo_soak.py` runs 5 chats and 320 conversions (deck renders, PDFs, PNGs, recalculations, conversions, the agent's `soffice`) inside a weak-laptop cgroup (2 cores, 3 GB). It uses big decks, a 9000x7000 picture, Arabic files, 20k-formula workbooks and three damaged files, with no chaos kills. It records every LibreOffice exit (rc, signal, peak memory, stderr, slot, profile, input) in the MH_LO_TRACE ledger and reads the cgroup's OOM kills. It was run in each of the three ways LibreOffice runs: one-off (the Mac and Windows default), shared (the Linux default) and kept session (MH_LO_RESIDENT). Before: the branch code at 10b2efc3. After: this change. Reports: `lo_soak.json` in each `--out` folder.
+
+| Mode | Before: natural deaths | Before: other failures | After |
+|---|---|---|---|
+| one-off | 0 crashes. The damaged xlsx took 68-163 s and 427 MB per run, holding a slot. The agent's `soffice` exited 0 with no file | 3 runs "could not be loaded" (damaged inputs, no file) | 0 deaths, 0 incidents, 0 OOM kills, cgroup peak 2016 MB, 435 s (was 865 s) |
+| shared | 1 shared LibreOffice abort (rc 134) | 5 shared-lost incidents; each op was delivered by the one-off fallback | 0 deaths, 0 incidents; one shared LibreOffice served every op; 378 s (was 911 s) |
+| kept session | 10: 5 aborts (rc 134), 5 OOM kills (rc 137; the cgroup counted 9 kills, failcnt 243314) | 14 session-broken or session-stuck incidents, up to 7 soffice.bin at once against 2 slots | 0 deaths, 0 incidents, 0 OOM kills, failcnt 0, at most 2 soffice.bin |
+
+Every op was delivered in all six runs; before, the fallbacks did it.
+
+| # | Failure | Cause | Status / fix |
+|---|---|---|---|
+| L1 | LibreOffice exits 0 with no file: "SfxBaseModel::impl_store failed 0x11b Io Abort". This is the "impl_store exit 0" crash, and the resend after every kept-session death | A run that dies leaves `.~lock.<name>#` beside the output, and the next save of that name aborts. The 0.0.31 clean-up of the lock covered one path only | branch (this change): the profile turns the document lock off (`UseDocumentOOoLockFile` false in QUIET_PROFILE), also in a profile the caller made (`lo_run.quiet_profile`). Test: a real LibreOffice run saving beside a stale lock |
+| L2 | Damaged inputs: a cut-off docx, pptx or xlsx goes to LibreOffice, which either fails to load it ("could not be loaded", no file) or reads it as text: 68-163 s and 427 MB per run, holding a slot. Five in the soak | No check before LibreOffice | branch (this change): `lo_run.bad_input` refuses an empty file, an Office name that is not a complete zip, or a PDF with no header. CSV, HTML, cp1252, UTF-16 and old binary files still go through. One-off, shared and kept runs never start for it, and convert_document says the file is damaged and asks for an undamaged copy |
+| L3 | The agent's `soffice` exits 0 when LibreOffice made nothing, so the agent goes on to read a file that does not exist | soffice_cli passed LibreOffice's exit code through | branch (this change): exit 1 with what LibreOffice said and which file was not written |
+| L4 | LibreOffice aborts (SIGABRT, rc 134, "Unspecified Application Error", stack in libscfiltlo). This was every rc-134 death in the soak, shared and kept: 6 | An export filter of another module: qa.recalc sends "xlsx:Calc MS Excel 2007 XML", and LibreOffice opens by content, so a Writer document or text under a .xlsx name gets a Calc filter. Reproduced directly, also with --calc. The dead shared LibreOffice then left the lock behind (L1), and the one-off fallback failed too | branch (this change): `lo_run.wrong_module` refuses the pair before LibreOffice starts (Writer content with a Calc or Impress filter, and so on; text with a Calc filter only under --calc). The shared and kept paths never get such a pair. Test: a real qa.recalc of a CSV saved as .xlsx, with shared on |
+| L5 | The system kills kept LibreOffice processes mid-conversion (rc 137, the cgroup's OOM killer): 5 deaths, 9 cgroup kills | Each chat's kept LibreOffice stood outside the 2 slots: 5 ran next to the one-off runs, and each grew to 1.0-1.5 GB after a few dozen documents. A start did not look at free memory | branch (this change): a kept session holds a slot for as long as it runs (`lo_run.take_slot`; none free means a one-off run, not a failure). It restarts between conversions past 800 MB (MH_LO_RECYCLE_MB), and so does the shared one. It gives up its slot after its conversion when another run waits for one (`slot_wanted`); without this, two kept sessions held both slots and the other chats waited out their 120-300 s. A start waits while the cgroup or machine has less than 450 MB free (MH_LO_NEED_MB) |
+| L6 | Deaths that were never visible | The ledger recorded starts only, and the shared LibreOffice's stderr went nowhere | branch (this change): exit, timeout and stop lines with rc, signal, seconds, peak RSS, stderr tail, slot and inputs; the shared LibreOffice writes `office.log`, and its tail goes into shared-lost incidents |
+| L7 | Not reproduced here: the M4 Mac "libc++abi: uncaught exception com::sun::star::uno" crash in a long-lived LibreOffice, and the ScInputHandler timer crash (S2) | Probably the Mac GUI plugin (0.0.30; --headless on every run since 0.0.31). The uno exception may be L4 (Calc filter on a non-Calc file) but this is not proven. The container has LibreOffice 24.2 on Linux, not the bundled 26.2 on macOS | open: the fallbacks still deliver the file. A crash after the output is written keeps the file; otherwise there is one retry in a fresh profile (lo_run), then the one-off path. The new exit lines (L6) will name the cause on a Mac. OpenCL and Skia are turned off in the profile as a precaution, without soak evidence |
 
 ## Not engine failures, also in the logs
 
