@@ -286,7 +286,8 @@ def test_a_defect_send_back_of_an_offer_says_not_to_take_it_up(tmp_path):
     assert a.messages[-1]["content"].endswith(RL.CONSENT_NOTE)
     assert "do not start the work you offered" in a.messages[-1]["content"]
     a._keep_offer_pending()                                       # once only
-    assert a.messages[-1]["content"].count("[meshpool] Your reply above") == 1
+    assert a.messages[-1]["content"].count("Your reply above ended") == 1
+    assert a.messages[-1]["content"].count("[meshpool]") == 1     # one tag, at the start: the gateway refuses more
     a.messages += [{"role": "assistant", "content": "Done: model.xlsx is saved."},
                    {"role": "user", "content": "[meshpool] Fix X."}]
     a._keep_offer_pending()                                       # no offer: the send-back stays as it was

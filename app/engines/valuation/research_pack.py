@@ -1745,6 +1745,13 @@ def crosscheck_filing(pack: Pack, src: Sources, max_chars: int = 400_000):
                                              "neither the stake before nor after the event found; check the note")
 
 
+def _year_key(date) -> int:
+    """Newest year first; an undated finding (date "" or None) last. A bare `f.date and -int(...)` gave "" for an
+    undated one, and comparing "" with an int crashed the whole research pack (Edita real-model run, Dec 2026)."""
+    d = str(date or "")[:4]
+    return -int(d) if d.isdigit() else 0
+
+
 def corporate_answers(pack: Pack) -> dict:
     """What the research found, in the shape dcf_from_scanned's answers take:
 
@@ -1770,10 +1777,10 @@ def corporate_answers(pack: Pack) -> dict:
     events = []
     for hits in groups_:
         ent = ER.fold(hits[0][0]["entity"])[:40]
-        best = min((f for _, f in hits), key=lambda f: (f.tier, f.date))
-        first = min(f.date for _, f in hits)
+        best = min((f for _, f in hits), key=lambda f: (f.tier, str(f.date or "")))
+        first = min(str(f.date or "") for _, f in hits)
         item: dict = {}
-        for e, f in sorted(hits, key=lambda h: (h[1].url != best.url, h[1].tier, h[1].date)):
+        for e, f in sorted(hits, key=lambda h: (h[1].url != best.url, h[1].tier, str(h[1].date or ""))):
             for k, v in e.items():
                 if k not in ("source", "date") and v not in (None, "") and k not in item:
                     item[k] = v
@@ -1785,12 +1792,12 @@ def corporate_answers(pack: Pack) -> dict:
         item.update(date=first if best.tier > 1 else best.date, source=src[:300])
         events.append(item)
     if events:
-        out["corporate_events"] = sorted(events, key=lambda e: e["date"])
+        out["corporate_events"] = sorted(events, key=lambda e: str(e.get("date") or ""))
     groups: dict = {}
     seen = set()
     pool = [f for sec in ("value_drivers", "guidance", "earnings_releases", "transcripts", "news")
             for f in pack.get(sec) if f.quote and f.url]
-    for f in sorted(pool, key=lambda f: (f.tier, "" if f.section == "value_drivers" else "~", f.date and -int(f.date[:4]))):
+    for f in sorted(pool, key=lambda f: (f.tier, "" if f.section == "value_drivers" else "~", _year_key(f.date))):
         label = f"{f.publisher or _host(f.url)}, {f.date}: {f.url}"
         for x in [d_.to_dict() for d_ in VD.read_text(f.quote, label)] + ER.read_drivers(f.quote):
             key = (x["group"], x["kind"], x["name"])

@@ -2545,6 +2545,8 @@ class Session:
                     from meshpool_harness import hrouter as HRR
                     rr = HRR.route(text, kind=self.kind, workdir=self.workdir)
                     self._turn_route = rr
+                    quick = quick and rr.lane == "chat"   # the router moved it to a task (a deliverable asked for):
+                    #                                       no quick wrap either
                     if hasattr(self.agent, "lane"):
                         self.agent.lane = "chat" if quick and rr.lane == "chat" else rr.lane if rr.lane != "chat" \
                             else "task"

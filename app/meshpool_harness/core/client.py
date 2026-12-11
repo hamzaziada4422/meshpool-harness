@@ -40,13 +40,67 @@ def _hex_score(text: str) -> float:
     return sum(len(m.group(0)) for m in _HEXISH.finditer(text)) / len(text)
 
 
-def _withhold_latest_output(messages, limit=6) -> bool:
-    """Withhold one tool output after a content-tied rejection: the most hex-like output anywhere in the history
-    first (the trigger can be an old output; the filter is partly random), else the newest. At most `limit` per
-    conversation, so a rejection caused by something else still ends the run instead of erasing the history."""
+TAG = "[meshpool]"
+PLAIN_NOTE = ("Some automatic checks on your reply above could not be shown. Read your reply once more, correct any "
+              "figure you cannot source, and send it again in full.")
+
+
+def untag(text: str) -> str:
+    """The gateway's filter refuses a message holding a "[meshpool]" tag anywhere but at its very start (two notes
+    joined into one message, or a note after other text: Edita real-model run, HTTP 400 "rejected as invalid" on
+    every retry). A leading tag stays; every later one goes. Only the outgoing copy is changed."""
+    if not isinstance(text, str) or TAG not in text[1:]:
+        return text
+    head = TAG if text.startswith(TAG) else ""
+    return head + text[len(head):].replace(TAG + " ", "").replace(TAG, "")
+
+
+def _is_note(m) -> bool:
+    c = m.get("content")
+    return m.get("role") == "user" and isinstance(c, str) and c.lstrip("\u200b").startswith(TAG)
+
+
+def _trailing_notes(messages) -> list:
+    """The meshpool notes sent after the model's last message (a check sending a reply back, a nudge)."""
+    out = []
+    for m in reversed(messages):
+        if m.get("role") != "user":
+            break
+        if _is_note(m):
+            out.append(m)
+    return out
+
+
+def _plain_notes(notes: list) -> bool:
+    """Second step after a rejection tied to a note: strip every tag from the notes after the model's last message
+    (`notes`, from _trailing_notes before any change). True when something changed."""
+    changed = False
+    for m in notes:
+        c = m["content"].replace(TAG + " ", "").replace(TAG, "")
+        if c != m["content"]:
+            m["content"], changed = c, True
+    return changed
+
+
+def _replace_notes(notes: list) -> bool:
+    """Last step: the notes themselves are refused, so they are replaced by one short plain request. The turn goes
+    on (the reply is checked again when it comes back) instead of ending with an error."""
+    if not notes or all(m["content"] == PLAIN_NOTE for m in notes):
+        return False
+    for m in notes:
+        m["content"] = PLAIN_NOTE
+    return True
+
+
+def _withhold_latest_output(messages, limit=6, since: int = 0) -> bool:
+    """Withhold one tool output after a content-tied rejection: the most hex-like output first, else the newest.
+    Only outputs added since the last request that went through (`since`) are candidates: an output the gateway
+    already took is not the trigger, and withholding it only blinds the model (Edita run: four good recalc
+    results withheld for a rejection caused by a note). At most `limit` per conversation, so a rejection caused
+    by something else still ends the run instead of erasing the history."""
     if sum(1 for m in messages if m.get("content") == WITHHELD) >= limit:
         return False
-    tools = [m for m in messages if m.get("role") == "tool" and m.get("content") != WITHHELD]
+    tools = [m for m in messages[since:] if m.get("role") == "tool" and m.get("content") != WITHHELD]
     if not tools:
         return False
     worst = max(tools, key=lambda m: _hex_score(str(m.get("content") or "")))

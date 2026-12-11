@@ -40,8 +40,8 @@ from meshpool_harness.core import http as _mhttp
 from meshpool_harness.core import permrules as PR
 from meshpool_harness.core import tools as T
 from meshpool_harness.core import usage
-from meshpool_harness.core.client import (_reply_chars, _withhold_latest_output, classify_error, rate_limit_wait,
-                                          stated_wait)
+from meshpool_harness.core.client import (_plain_notes, _replace_notes, _reply_chars, _trailing_notes,
+                                          _withhold_latest_output, classify_error, rate_limit_wait, stated_wait)
 from meshpool_harness.core.loop import _compact, _sanitize_calls
 from meshpool_harness.core.tools import ToolError, Workspace, clean, validate
 from meshpool_harness.core import stream as ST
@@ -7928,6 +7928,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         ctx_shrinks, rc_tried = 0, False
         self._ctx_tighten = 1.0
         attempt, recoveries, swapped, auth_tries = -1, 0, False, 0
+        notes = None                                       # the meshpool notes a gateway 400 may be refusing
         self._down_spent = 0.0                             # time this call spent waiting out an outage (all recoveries)
         # Rate limits are waited out on their own clock, not counted as failed attempts: a long task that hits the
         # key's limit carries on when the limit resets instead of ending the turn after a few minutes.
@@ -7998,6 +7999,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     body = self._body()
                     body["model"] = PV.split(body["model"])[1]
                     continue
+                self._ok_len = len(self.messages)          # the gateway took all of this: no later 400 is its fault
                 break
             except (Interrupted, KeyboardInterrupt):
                 if sent:                                   # Stop after the request went out: it may still be billed
@@ -8198,7 +8200,19 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     self._sleep_unless_switched(wait)        # a model pick ends the wait (MP-00B)
                     continue
                 if kind == "gateway_reject" and attempt >= 2:
-                    if _withhold_latest_output(self.messages):   # content-tied gateway 400: drop the worst output
+                    # Content-tied gateway 400: what changed since the last request that went through is the
+                    # trigger. Its notes lose their tags first, then a new tool output is withheld, then the notes
+                    # are replaced by one plain request. Each step is said, never silent.
+                    since = getattr(self, "_ok_len", 0)
+                    if notes is None:                      # read once: a reworded note no longer looks like one
+                        notes = _trailing_notes(self.messages)
+                    fix = ("notes" if _plain_notes(notes) else
+                           "output" if _withhold_latest_output(self.messages, since=since) else
+                           "replaced" if _replace_notes(notes) else "")
+                    if fix:
+                        if fix != "output":
+                            self.emit({"type": "status", "text": "The gateway refused meshpool's own check note, "
+                                                                 "so it was reworded and sent again."})
                         body = self._body()
                         body["model"] = PV.split(body["model"])[1]
                         continue

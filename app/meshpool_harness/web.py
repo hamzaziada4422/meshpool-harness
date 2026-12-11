@@ -2101,6 +2101,9 @@ def verify_numbers(answer: str, ledger: str = "", _leds: list | None = None, ext
                 if not unit and abs(v) >= 1000:          # a bare table cell takes the unit of its heading (Rs crore, millions)
                     ev += [(v * h, f) for h in heading if h > 1]
     bad, ok = [], 0
+    # Link targets are not figures: "[Edita release](https://.../revenues-of-egp-20-9-billion-up-29-5-yoy/)" was
+    # read as an unsourced '20' (Edita real-model run). Blanked to equal length, so positions still match.
+    answer = re.sub(r"\]\([^)\s]*\)|https?://\S+|www\.\S+", lambda m: " " * len(m.group(0)), answer)
     for v, raw, unit in _numbers(answer):
         decimals = len(raw.split(".")[1]) if "." in raw else 0
         sig = max(abs(v), 1.0)

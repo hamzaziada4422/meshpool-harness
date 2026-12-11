@@ -206,11 +206,20 @@ def retry_after_seconds(headers) -> float | None:
 
 def prepare_messages(messages) -> list:
     """reasoning_content stays only on assistant turns after the last user message (it belongs to the tool loop in
-    progress); older turns lose it. The input is never changed."""
+    progress); older turns lose it. A "[meshpool]" tag past the start of a message is dropped (core.client.untag:
+    the gateway refuses it). The input is never changed."""
+    from meshpool_harness.core.client import untag
     last_user = max((i for i, m in enumerate(messages) if isinstance(m, dict) and m.get("role") == "user"), default=-1)
     out = []
     for i, m in enumerate(messages):
         if isinstance(m, dict) and "reasoning_content" in m and not (m.get("role") == "assistant" and i > last_user):
             m = {k: v for k, v in m.items() if k != "reasoning_content"}
+        if isinstance(m, dict) and isinstance(m.get("content"), str) and untag(m["content"]) != m["content"]:
+            m = {**m, "content": untag(m["content"])}
+        elif isinstance(m, dict) and isinstance(m.get("content"), list):
+            parts = [{**p, "text": untag(p["text"])} if isinstance(p, dict) and isinstance(p.get("text"), str)
+                     else p for p in m["content"]]
+            if parts != m["content"]:
+                m = {**m, "content": parts}
         out.append(m)
     return out

@@ -182,7 +182,7 @@ def hands_back(final: str) -> str:
         return ""
 
 
-CONSENT_NOTE = ("\n\n[meshpool] Your reply above ended by asking the user to choose or by offering a next step. Fix only "
+CONSENT_NOTE = ("\n\nYour reply above ended by asking the user to choose or by offering a next step. Fix only "
                 "what this note names. Do not pick an option for the user and do not start the work you offered: that "
                 "waits for their answer. End your reply with the same question or offer.")
 
