@@ -122,6 +122,33 @@ def _office_direct_on() -> bool:
     return os.environ.get("MH_OFFICE_DIRECT", "1") != "0"
 
 
+def _system_office_held(agent, name: str, args) -> str:
+    """A "Not run:" reply for a shell call (or run_code) that would start the LibreOffice installed on the user's
+    computer from inside a script, where the shell cannot point it at meshpool's `soffice` (core/sandbox.py,
+    system_office_refusal), else "". Said before any approval question, naming recalc_and_read when it is offered."""
+    if name not in ("bash", "bash_many", "bash_start", "shell", "exec_command", "run_code") or not isinstance(args, dict):
+        return ""
+    from meshpool_harness.core import sandbox as SBX
+    if name == "run_code":
+        texts = ["python3 - <<'MESHPOOL_RUN_CODE'\n" + str(args.get("code") or "") + "\nMESHPOOL_RUN_CODE"]
+    elif name == "bash_many":
+        texts = [str(c) for c in args.get("commands") or []]
+    else:
+        texts = [T.shell_script(args.get("cmd") if name == "exec_command" else args.get("command"))]
+    try:
+        recalc = agent._offered_tool("__recalc_and_read") if hasattr(agent, "_offered_tool") else ""
+    except Exception:  # noqa: BLE001
+        recalc = ""
+    root = getattr(agent, "root", None)
+    wd = args.get("workdir")
+    cwd = (Path(root) / str(wd)) if root and wd else root
+    for t in texts:
+        held = SBX.system_office_refusal(SBX.system_office_rewrite(t, launcher=None)[0], recalc, cwd)
+        if held:
+            return held
+    return ""
+
+
 # SpreadsheetBench, frozen round on 1c0b6df5: all three losses had a last check that showed the defect (the same
 # SUMPRODUCT total for two criteria, a totals row the delete rule matched left in, its own failed assertion), and the
 # agent explained the check away; Codex applied the rule to every matching row.
@@ -132,7 +159,9 @@ OFFICE_DIRECT_RULE = ("- For an office-file job (edit or derive from an existing
                       "the request asks for (a formula change is checked by reading the formula text, not by recalculating; "
                       "a year, date or label the request names stays a literal value in the formula, never TODAY(), "
                       "NOW() or YEAR(TODAY()); "
-                      "recalculate through LibreOffice only when the request asks for computed values). When that check disagrees with the request (a failed "
+                      "recalculate through LibreOffice only when the request asks for computed values: "
+                      "recalc_and_read when listed, else `soffice --convert-to xlsx --outdir <folder> <file>`, the "
+                      "`soffice` on PATH, never a LibreOffice by its full path). When that check disagrees with the request (a failed "
                       "assertion, the same result for different inputs, a row the rule matches still there), the file "
                       "is wrong: fix the file, not the check, and apply the user's rule to every row it matches. "
                       "office_task is listed only when a request asks for a new deck, "
@@ -9077,6 +9106,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         make_spreadsheet, office_task): they carry the house style and the checks. A command or file that builds one
         by hand is not run; the reply says which tool to use instead. "" when the call is fine."""
         held = self._check_guard(name, args)          # the check files, the rules and the engines stay out of reach
+        if held:
+            return held
+        held = _system_office_held(self, name, args)   # never the user's own LibreOffice: it opens in their Dock
         if held:
             return held
         dcf = Agent._dcf_engine_first(self, name)     # a plain object in tests: called on the class

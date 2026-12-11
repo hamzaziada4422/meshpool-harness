@@ -21,6 +21,7 @@ LibreOffice's program folder stays off PATH: it holds LibreOffice's own python (
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -92,6 +93,43 @@ def plain_conversion(args: list[str]) -> tuple[str, str, list[str]] | None:
             files.append(a)
         i += 1
     return (to, out, files) if to and files else None
+
+
+def _default_profiles() -> list[str]:
+    """Where the user's own LibreOffice keeps its profile: macOS, Linux (and its snap and flatpak), Windows."""
+    home = Path.home()
+    cfg = os.environ.get("XDG_CONFIG_HOME") or str(home / ".config")
+    out = [home / "Library" / "Application Support" / "LibreOffice", Path(cfg) / "libreoffice",
+           home / "snap" / "libreoffice", home / ".var" / "app" / "org.libreoffice.LibreOffice"]
+    if os.environ.get("APPDATA"):
+        out.append(Path(os.environ["APPDATA"]) / "LibreOffice")
+    return [os.path.normcase(os.path.realpath(str(p))).lower() for p in out]
+
+
+def users_profile(arg: str) -> bool:
+    """arg is -env:UserInstallation=... naming the user's own LibreOffice profile (or LibreOffice's default for it,
+    $SYSUSERCONFIG). meshpool never runs in it: LibreOffice rewrites its profile at every start, and a crash there
+    is the user's next start of their own LibreOffice asking to recover documents."""
+    if not arg.lstrip("-").startswith("env:UserInstallation="):
+        return False
+    val = arg.split("=", 1)[1].strip().strip("'\"")
+    if "$SYSUSERCONFIG" in val or "$ORIGIN" in val:
+        return True
+    if val.lower().startswith("file:"):
+        from urllib.parse import unquote, urlparse
+        val = unquote(urlparse(val).path)
+        if re.match(r"/[A-Za-z]:", val):                # file:///C:/Users/...
+            val = val[1:]
+    p = os.path.normcase(os.path.realpath(os.path.expanduser(val))).lower()
+    return any(p == d or p.startswith(d.rstrip(os.sep) + os.sep) for d in _default_profiles())
+
+
+def nothing_to_do(args: list[str]) -> bool:
+    """Only files and window switches: LibreOffice would open the files with no window and wait there for good
+    (`open -a LibreOffice book.xlsx`, rewritten to this launcher by core/sandbox.py, or a bare `soffice book.xlsx`)."""
+    return all((a.lstrip("-") in (p.lstrip("-") for p in PLAIN)) if a.startswith("-") else
+               not (a.lower().startswith(("macro:", "vnd.sun.star", "slot:", "service:", ".uno:")) or "://" in a)
+               for a in args)
 
 
 def shared_run(exe: str, args: list[str]) -> bool:
@@ -211,6 +249,15 @@ def _main(argv: list[str], lo_run, office_runtime) -> int:
         print(f"soffice: {office_runtime.unavailable_reason() or 'LibreOffice is not available'}", file=sys.stderr)
         return 1
     args = list(argv[1:])
+    if any(users_profile(a) for a in args):
+        args = [a for a in args if not users_profile(a)]
+        print("soffice: your own LibreOffice profile is left alone; this run uses a fresh profile of its own",
+              file=sys.stderr)
+    if nothing_to_do(args):
+        print("soffice: nothing to do: meshpool's LibreOffice runs without a window, so it cannot open a file to look "
+              "at. To recalculate or convert, use for example `soffice --convert-to xlsx --outdir out book.xlsx`.",
+              file=sys.stderr)
+        return 2
     if shared_run(exe, args):
         return 0
     # the sandbox gives each command a writable profile of its own (core/sandbox.py, UserInstallation): keep it
