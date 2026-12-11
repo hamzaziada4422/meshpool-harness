@@ -120,6 +120,8 @@ def test_the_launcher_is_not_taken_for_a_system_libreoffice(tmp_path, monkeypatc
     (d / "soffice").write_text("#!/bin/sh\n# meshpool's LibreOffice for the agents\n")
     (d / "soffice").chmod(0o755)
     monkeypatch.setenv("PATH", str(d))
+    monkeypatch.setattr(office_runtime.sys, "platform", "linux")   # no /Applications or Program Files fallback:
+    monkeypatch.setattr(office_runtime.os, "name", "posix")         # only PATH is under test (a Mac with LibreOffice failed)
     assert office_runtime._system_copy() is None
     assert office_runtime._launcher(str(d / "soffice"))
 
