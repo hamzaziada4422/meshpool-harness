@@ -154,3 +154,55 @@ def test_a_job_still_held_after_the_wait_says_how_long_it_waited(chat, monkeypat
     t0 = time.time()
     out, _ = O.office_job_status("job-yy")
     assert time.time() - t0 >= 0.25 and "still being built by another office process" in out and "waited" in out
+
+
+# ------------------------------------------------------------------- 5. one call answers within its wait, whatever
+def _cpu_build(seconds):
+    """A stub build that keeps the interpreter busy (pure Python, no sleep) the way the real build does."""
+    def build(path, **kw):
+        end, n = time.time() + seconds, 0
+        while time.time() < end:
+            n += sum(i * i for i in range(2000))
+        return "Saved the DCF workbook: stub.xlsx", False
+    return build
+
+
+def test_a_dcf_call_answers_within_its_wait_even_when_the_server_wait_is_long(chat, monkeypatch):
+    # Meshpool Work starts the server with OFFICE_WAIT_S=280: the live run's calls came back after 150-200 s.
+    monkeypatch.setattr(O, "WAIT", 280.0)
+    monkeypatch.setenv("MH_SLOW_WAIT_S", "1.5")
+    monkeypatch.setattr(O, "SLOW_SLICE", 0.5)
+    monkeypatch.setattr(O, "_SLOW", {})
+    monkeypatch.setattr(O, "_dcf_from_scanned_now", _cpu_build(6.0))
+    stages = []
+    from meshpool_harness import checks
+    monkeypatch.setattr(checks, "stage", lambda text: stages.append(text) or True)
+    t0 = time.time()
+    out = O.tools()["dcf_from_scanned"].fn(company="Autodesk", ticker="ADSK", country="United States")
+    took = time.time() - t0
+    text = out[0] if isinstance(out, tuple) else str(out)
+    assert O.STILL_READING in text and took < 1.5 + 3.0, took
+    assert stages and all(s.startswith("DCF: ") for s in stages)      # the chat's working line moved meanwhile
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        out = O.tools()["dcf_from_scanned"].fn(company="Autodesk", ticker="ADSK", country="United States")
+        text = out[0] if isinstance(out, tuple) else str(out)
+        if O.STILL_READING not in text:
+            break
+    assert "Saved the DCF workbook" in text
+
+
+def test_a_path_that_cannot_be_resolved_still_builds_in_the_background(chat, monkeypatch):
+    monkeypatch.setattr(O, "WAIT", 0.3)
+    monkeypatch.setattr(O, "_SLOW", {})
+
+    def bad(path):
+        raise ValueError("outside the project")
+    monkeypatch.setattr(O, "_resolve", bad)
+    go = threading.Event()
+    t0 = time.time()
+    try:
+        out = O._slow("read_financials", lambda path, **kw: go.wait(10) and ("read", False), "../x.pdf", pages=None)
+        assert out[0].startswith(O.STILL_READING) and time.time() - t0 < 3
+    finally:
+        go.set()

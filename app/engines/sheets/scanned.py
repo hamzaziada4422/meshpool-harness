@@ -508,6 +508,9 @@ def _clean_assumptions(assumptions) -> tuple:
                 x = float(v.strip().rstrip("%")) / (100 if v.strip().endswith("%") else 1)
             except ValueError:
                 x = None
+        if x is not None and k in RATE_ASSUMPTIONS and _m.isfinite(x) and x > 1 and not \
+                (isinstance(v, str) and v.strip().endswith("%")):
+            x = x / 100                          # a rate written as a whole-number percent: 5.5 is 5.5%, never 550%
         if x is None or not _m.isfinite(x) or not rng[0] <= x <= rng[1]:
             bad.append({"key": k, "given": v, "why": f"must be a number between {rng[0]:g} and {rng[1]:g}"})
             continue
@@ -515,6 +518,8 @@ def _clean_assumptions(assumptions) -> tuple:
     return out, bad
 
 
+RATE_ASSUMPTIONS = ("risk_free", "risk_free_terminal", "equity_risk_premium", "cost_of_debt", "debt_weight",
+                    "terminal_growth")
 INPUT_ASSUMPTIONS = {"risk_free": 0.045, "equity_risk_premium": 0.05, "beta_unlevered": 0.9, "cost_of_debt": 0.06,
                      "debt_weight": 0.3, "terminal_growth": 0.025, "exit_multiple": 8.0, "wacc_step": 0.005, "g_step": 0.005,
                      "exit_step": 1.0}
@@ -1240,6 +1245,21 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
                           + (f", at least {0.6 * fixed0:.0%}" if fixed0 else "") + ").",
                           "used": "the steady-state capex"})
         answers.pop("capex_end")
+    ceil_c = _capex_ceiling(fin, market.get("industry") or answers.get("industry"))
+    if isinstance(answers.get("capex_end"), float) and ceil_c and answers["capex_end"] > ceil_c[0]:
+        questions.append({"key": "capex_end", "ask": f"The answer given for capex_end ({answers['capex_end']:.1%} of "
+                          f"revenue) was not used: it is over three times the company's highest year "
+                          f"({ceil_c[1]:.1%}) and over the {ceil_c[2]:.0%} {ceil_c[3]} spends (a whole number is read as "
+                          "a percent: 70 is 70%, so 0.7% is written 0.007). What is it?",
+                          "used": "the researched capex"})
+        answers.pop("capex_end")
+    nw_c = _ratio_ceiling(fin, "nwc")
+    if isinstance(answers.get("nwc_long_run"), float) and nw_c and answers["nwc_long_run"] > nw_c[0]:
+        questions.append({"key": "nwc_long_run", "ask": f"The answer given for nwc_long_run ({answers['nwc_long_run']:.0%} "
+                          f"of revenue) was not used: it is over three times the company's highest year ({nw_c[1]:.0%}) "
+                          "and over half of revenue (a whole number is read as a percent: 30 is 30%). What is it?",
+                          "used": "today's level"})
+        answers.pop("nwc_long_run")
     if isinstance(answers.get("capex_end"), float) and aset.get("capex_pct_revenue") is not None:
         cx_a = aset["capex_pct_revenue"]          # the user's last-year capex: the input itself, so nothing is solved
         p0 = cx_a.path[0] if isinstance(cx_a.value, list) else cx_a.at(0)
@@ -2345,6 +2365,59 @@ def _long_inflation(country, currency) -> float | None:
 def _floor_at(da, fixed, g) -> float:
     fx = fixed * g / (1 + g) if fixed and fixed > 0 else 0.0
     return max(da * (1 + g), da + fx)
+
+
+CAPITAL_INTENSIVE = re.compile(r"(?i)util|power|electric|telecom|oil|gas|energy|mining|metal|steel|shipping|airline|air "
+                               r"transport|semiconductor|real estate|reit|construction|cement|building material|chemical|"
+                               r"paper|auto|rail|trucking|transport|infrastructure|hotel|lodging|cable|water|fertili")
+
+
+def _history_ratio(fin, key: str) -> float | None:
+    """The company's highest year of key / revenue (capex, or working capital for "nwc"), from the statements."""
+    best = None
+    for y in fin.years:
+        rev = fin.value("revenue", y)
+        if not rev:
+            continue
+        if key == "nwc":
+            parts = [fin.value(k, y) for k in ("receivables", "inventory", "payables")]
+            if all(v is None for v in parts):
+                continue
+            v = (parts[0] or 0) + (parts[1] or 0) - abs(parts[2] or 0)
+        else:
+            v = fin.value(key, y)
+            if v is None:
+                continue
+            v = abs(v)
+        r = v / abs(rev)
+        best = r if best is None else max(best, r)
+    return best
+
+
+def _capex_ceiling(fin, industry) -> tuple | None:
+    """(ceiling, the highest year, the industry limit, who) for a last-year capex answer: above three times the
+    company's highest year AND above 15% of revenue (40% for a capital-intensive industry) it is a unit slip (Autodesk,
+    11 Dec 2026: 70 for 0.7% built capex at 70% of revenue and halved the value), not a plan."""
+    try:
+        hmax = _history_ratio(fin, "capex")
+    except Exception:  # noqa: BLE001 - no history: no ceiling
+        return None
+    if not hmax:
+        return None
+    heavy = bool(CAPITAL_INTENSIVE.search(str(industry or "")))
+    lim = 0.40 if heavy else 0.15
+    return max(3 * hmax, lim), hmax, lim, "a capital-intensive business" if heavy else "a business outside the " \
+        "capital-intensive industries"
+
+
+def _ratio_ceiling(fin, key: str) -> tuple | None:
+    try:
+        hmax = _history_ratio(fin, key)
+    except Exception:  # noqa: BLE001
+        return None
+    if not hmax or hmax <= 0:
+        return None
+    return max(3 * hmax, 0.5), hmax
 
 
 def _capex_floor(aset, fixed) -> float | None:
