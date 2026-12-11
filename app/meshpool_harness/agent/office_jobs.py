@@ -1062,7 +1062,9 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
             env["MH_NO_INTERNET"] = "1"
     except Exception:  # noqa: BLE001
         env["MH_NO_INTERNET"] = "1"
-    env.update(MH_JOB_PARENT=str(_app_pid()), MH_ENGINE_JOB="1")              # its model calls wait out a 429, 5xx or dropped line (core/client.py)
+    env.update(MH_JOB_PARENT=str(_app_pid()), MH_ENGINE_JOB="1")
+    env.setdefault("MPLBACKEND", "Agg")     # charts are files: plt.show() in a model's script opened a window and blocked
+    #                                         until the command timed out (Windows; only the Mac app set it, 0.0.32 audit)              # its model calls wait out a 429, 5xx or dropped line (core/client.py)
     env.pop("MH_CHECKPOINT_ROOT", None)     # the chat's folder, which its Undo checkpoints cover: add_slides changes a
     if j.get("root") is not None:           # deck in place only inside it (engines/forge/engine.py deck_target)
         env["MH_CHECKPOINT_ROOT"] = str(Path(j["root"]).resolve())

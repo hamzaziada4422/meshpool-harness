@@ -95,3 +95,19 @@ def test_a_slow_call_with_no_file_is_not_restarted_when_the_folder_changes(tmp_p
     second = S._slow("dcf_from_scanned", build, "", company="Apple")
     gate.set()
     assert "again with exactly the same arguments" in first[0] and len(started) == 1, (first, second, started)
+
+
+def test_the_deck_engine_builds_with_the_chats_model(tmp_path):
+    """build.py reads its model at import, before engine.py applied --model: decks used the settings' model."""
+    code = ("import sys, os; sys.argv=['meshpool','run','x','--engine','nope','--out',sys.argv[1],'--model','chat-model'];"
+            "from meshpool_harness import cli; from meshpool_harness.agent import office_jobs as OJ;"
+            "cli.run_request=lambda *a, **k: (print('MODEL=' + os.environ.get('MH_MODEL', '')), {'ok': True})[1];"
+            "OJ.guard_from_env=lambda: None; cli.main()")
+    env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1]), MH_MODEL="settings-model")
+    r = subprocess.run([sys.executable, "-c", code, str(tmp_path)], env=env, capture_output=True, text=True, timeout=120)
+    assert "MODEL=chat-model" in r.stdout, (r.stdout[-500:], r.stderr[-1500:])
+
+
+def test_engines_draw_charts_without_a_window():
+    import inspect
+    assert 'env.setdefault("MPLBACKEND", "Agg")' in inspect.getsource(OJ._run)

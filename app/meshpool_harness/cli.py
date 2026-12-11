@@ -911,6 +911,8 @@ def _main(argv=None):
         return 0
     from meshpool_harness.agent.office_jobs import guard_from_env
     guard_from_env()                          # an office job: ends at its deadline or when its starter is gone
+    if getattr(a, "model", None):             # the chat's model for every engine of this process: the slides engine
+        os.environ["MH_MODEL"] = a.model      # reads its model at import, before --model reached it (0.0.32 audit)
     res = run_request(a.request, a.files, a.out, a.engine, a.workdir, output_format=a.output_format,
                       **({"model": a.model} if getattr(a, "model", None) else {}))
     print(json.dumps(res, indent=1))

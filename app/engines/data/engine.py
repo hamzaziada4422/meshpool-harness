@@ -81,7 +81,7 @@ def solve(task: str, *, workdir: str, task_id: str, files: list[str] | None = No
                 from meshpool_harness.docread import extract, is_document
                 if is_document(Path(f)):
                     text = extract(f, ocr="never")
-                    if not text.startswith(("Could not read", "Meshpool cannot read")):
+                    if not text.lower().startswith(("could not read", "meshpool cannot read")):   # docread says it in lower case
                         sources[name] = text
         except Exception as e:  # noqa: BLE001 - an unreadable attachment must not stop the run, but is not silent
             print(f"data engine: could not load {name} as a quote source ({type(e).__name__}: {e})", file=sys.stderr)
