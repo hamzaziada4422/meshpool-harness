@@ -34,6 +34,7 @@ folder's meshpool.config, in the environment (`MH_MODEL=... meshpool`), or, for 
 | `MH_FETCH_ALLOW` | Web pages: only these sites | empty | Comma-separated domains (example.com covers its subdomains). When set, agents read web pages only from these sites. Empty: any public site. |
 | `MH_FETCH_DENY` | Web pages: never these sites | empty | Comma-separated domains agents never read, even when allowed above. |
 | `MH_GATEWAY_PRICING_INFO` | Show the gateway's pricing note | 0 | 1 asks the gateway for a short pricing note to show in setup. Off by default; nothing is sent when off. |
+| `MH_GATE_DCF` | `1` | `office_finish.py` | 0: the office finish gate leaves out the DCF MD rubric's blocking substance items (sanity, market gap, WACC build ...) for a DCF workbook built by hand. |
 | `MH_HOOKS` | Run hooks | 1 | On: commands in hooks.json run at set moments (yours, and a trusted folder's). Off: no hook runs. |
 | `MH_INSTRUCTIONS_EXCLUDE` | Instruction files to skip | empty | Comma-separated patterns of instruction and rules files never loaded, for example */legacy/AGENTS.md or */.cursor/rules/*. |
 | `MH_KEEP_DAYS` | Keep chats for (days) | 0 | Chats not touched for this many days are deleted, with their private folders; pinned and open chats are kept. 0 keeps every chat. Whole days, 1 or more. Checked when meshpool starts and once a day. |
@@ -42,14 +43,18 @@ folder's meshpool.config, in the environment (`MH_MODEL=... meshpool`), or, for 
 | `MH_MAX_STEPS` | Max steps per reply | 0 | The most tool steps the agent takes for one message. 0 (the default) means no limit: a long task runs to the end. With a limit it stops there and keeps its work; send a message to continue. |
 | `MH_MESHPOOL_SIGNIN` | Sign in with meshpool | 0 | 1 offers Sign in with meshpool in setup and in meshpool login, for people your company admin has invited. Off by default. Needs the four addresses below. |
 | `MH_MODEL` | Model | deepseek-v4.1-flash | Any model id the endpoint serves. |
+| `MH_OFFER_ENDS_TURN` | `1` | `agent/review_loop.py` | A reply that asks the user to choose or offers a next step ends the turn: no go-on nudge fires on it, and a defect send-back says not to take the offer up. 0: off. |
 | `MH_ONBOARDED` | Setup finished | 0 | Set when the first-run steps are done. |
 | `MH_OTEL` | OpenTelemetry export | 0 | 1 sends spans and metrics (ids, names, counts, durations, cost; no text) to the endpoint below. Off by default; nothing is sent without an endpoint. |
 | `MH_OTEL_CONTENT` | OpenTelemetry: include text | 0 | 1 adds prompt, reply and tool-argument text (cut to 2 KB) to the exported spans. Off by default. |
 | `MH_OTEL_ENDPOINT` | OpenTelemetry endpoint | empty | An OTLP/HTTP collector, e.g. http://localhost:4318. OTEL_EXPORTER_OTLP_ENDPOINT also works. |
 | `MH_PLANS_DIR` | Plans folder | empty | Plans that plan mode writes are also saved here as Markdown files. Empty: plans/ in meshpool's data folder. off: no files. |
+| `MH_POLISH_ROUNDS` | `1` | `agent/review_loop.py` | Polish send-backs (hygiene, presentation findings) one turn makes on its own once the deliverable works; later ones go to the user with the question whether to keep polishing. |
 | `MH_PRE_CI_REVIEW` | Code review before CI/CD | 1 | On: before a push, pull request, workflow run, release, publish or deploy, Open Code Review checks the change on your model, and serious findings hold the step back until they are fixed. Off: no review. |
 | `MH_PROVIDER` | Provider | meshpool | What the models run on: meshpool (your meshpool key), custom (another OpenAI-compatible key) or chatgpt (your ChatGPT sign-in). |
 | `MH_REASONING_EFFORT` | Reasoning effort | empty | How hard models that take an effort level think: off, low, medium, high or xhigh. Empty: each model's own default. A chat can override it (/effort, --effort). |
+| `MH_REBUILD_STALL` | `5` | `agent/review_loop.py` | Loop breaker: rebuilds of a deliverable in a row that change neither its main results nor the checker pass count before building stops (tools off) and the reply says what is blocked. 0: off. |
+| `MH_REVIEW_ORDER` | `1` | `agent/review_loop.py`, `office_finish.py` | Finish-check findings go back in review order (substance, integrity, hygiene, presentation): a later stage waits while an earlier one fails. 0: off. |
 | `MH_SANDBOX` | Sandbox for commands | empty | On by default where available (Linux: bubblewrap, which the Linux app carries; macOS has it built in; not available on Windows) except in Full access. 1 = always on, 0 = off. Commands can write only in the project and temporary folders. |
 | `MH_SANDBOX_AUTO` | Ordinary work in the folder runs without asking | 1 | 0 asks before every command and file change, as before 0.0.18. |
 | `MH_SANDBOX_NETWORK` | Network for sandboxed commands | empty | Empty or 1 = commands may use the network. 0 = no network inside the sandbox. |
@@ -347,7 +352,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_OFFICE_FINISH_CHECK` | `1` | `agent/core.py` | B9's nudge is a finish check: MH_FINISH_CHECK=0 turns it off, and on the office route, whose own |
 | `MH_OFFICE_FINISH_GATE` | `1` | `agent/office_jobs.py`, `office_finish.py` | 0: no office finish gate. Default: at turn end every deck, workbook and document written in the turn is checked with meshpool's validators; failures go back... |
 | `MH_OFFICE_GATE_RENDER` | `1` | `office_finish.py` | 0: the office finish gate checks deck structure only, without rendering the deck. |
-| `MH_OFFICE_LOOK_CAP` | `2` | `agent/core.py` | Times one kind of office check may run per request before further runs are refused (default 2). 0: no cap. |
+| `MH_OFFICE_LOOK_CAP` | `2` | `agent/review_loop.py` | Times check_deck, check_workbook, check_document, view_output and measure_office_file may each run per request on the office route; the three checkers run once more after each rebuild that changed the file (the loop breaker bounds rebuilds). The budget is told at the start of a deliverable turn and after each check. 0: no cap. |
 | `MH_OFFICE_PORT` | empty | `office/__init__.py`, `ui/server.py` | Port of the local HTTPS listener for the Office panel (default 44317). |
 | `MH_OFFICE_TIMEOUT_S` | `1500` | `agent/core.py` | Seconds an office engine job may run (default 1500). |
 | `MH_OFFICE_TOOLS` | empty | `agent/office_mcp_server.py`, `harnesses/acp.py` | edit: only the office tools that read, change and check a file the user has, plus the edit helpers (fit_text, place_on_grid, add_chart, add_table,... |

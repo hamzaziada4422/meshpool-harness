@@ -4004,9 +4004,10 @@ def _write_place(head: str, tgt: str) -> tuple:
 
 
 from meshpool_harness.agent.agent_guards import GuardsMixin  # noqa: E402
+from meshpool_harness.agent.review_loop import ReviewLoopMixin  # noqa: E402
 
 
-class Agent(GuardsMixin):
+class Agent(GuardsMixin, ReviewLoopMixin):
     _model_prog = 0.0
     no_internet = False    # "No internet for this chat" (or its project): no web tools, no online apps (offline.py)
     model_req_at = None    # when the model call now running began; None while no request is made or waited on
@@ -5424,6 +5425,7 @@ class Agent(GuardsMixin):
             snap = _env_snapshot(self.root)
             if snap and isinstance(self.messages[-1].get("content"), str):
                 self.messages[-1]["content"] += "\n\n<environment_snapshot>\n" + snap + "\n</environment_snapshot>"
+        self._announce_check_budget(g)              # the check budget up front (EDITA_RUN_PLAN 2.4, agent/review_loop.py)
         try:
             cap = self._turn_cap
             for step in (range(cap) if cap else itertools.count()):
@@ -5437,6 +5439,7 @@ class Agent(GuardsMixin):
                         and str(self.messages[-2].get("content") or "").strip()):
                     g["superseded_at"] = len(self.messages)   # a reply sent back for another try (a finish check, a
                     self.emit({"type": "reply_superseded"})   # nudge): -p prints only the answer that ends the turn
+                    self._keep_offer_pending()                # it offered a next step: the send-back must not take it up
                 if time.time() - getattr(self, "_saved_at", 0) > 4:        # a crash or power loss keeps the work so far
                     self._saved_at = time.time()
                     self._running = True                  # saved as unfinished: a crash here is resumed, not lost
@@ -5609,6 +5612,10 @@ class Agent(GuardsMixin):
                     if g.get("turn_out"):
                         final = self._turn_out_final(g, final)   # past the hard limit: no finish check sends it back
                         break
+                    if g.get("build_stalled"):                   # the loop breaker stopped the build: no send-back
+                        final = self._stalled_final(g, final)
+                        break
+                    self._note_hand_back(g, final)               # a question or offer to the user ends the turn
                     if not cut_off:
                         g["finals"] = g.get("finals", 0) + 1     # each later final reply means the last was sent back
                         if g["finals"] > self._sendback_cap():
@@ -5796,7 +5803,7 @@ class Agent(GuardsMixin):
                             self.messages.append({"role": "user", "content": "[meshpool] " + miss})
                             continue
                     back = Agent._gate_send_back(self, g)    # meshpool's own final check failed: back to the model
-                    if back:
+                    if back and self._send_back_ok(g, back, "integrity"):   # in review order (agent/review_loop.py)
                         self.messages.append({"role": "user", "content": back})
                         continue
                     route = getattr(self, "route", None)
@@ -5990,6 +5997,7 @@ class Agent(GuardsMixin):
                             and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
                             and not getattr(self, "reports_to_agent", False)
                             and os.environ.get("MH_FINISH_CHECK", "1") != "0" and self._turn_ask_is_own(g)
+                            and self._nudge_ok(g, "file")
                             and ((len(final) > 1200 and not final.rstrip().endswith(("?", "؟")))
                                  or _asks_for_a_base(final, getattr(self, "_asked_text", "") or ""))):
                         office = self._office_makers()
@@ -6090,17 +6098,23 @@ class Agent(GuardsMixin):
                         continue
                     if not self._pace_wrapped:
                         from meshpool_harness.agent import look as _LOOK   # look at a page or file it made (0.0.18)
+                        n0 = len(self.messages)
                         again, final = _LOOK.gate(self, g, final, turn=turn)
+                        if again and self._office_deliverable(g) and self._held_back(g, "presentation", n0):
+                            g.setdefault("look", {})["done"] = True
+                            again, final = _LOOK.gate(self, g, final, turn=turn)
                         if again:
                             continue
+                    n0 = len(self.messages)
                     again, final = self._grade_gate(g, turn, final)   # independent check of a big task (agent/grader.py)
-                    if again:
+                    if again and not self._held_back(g, "", n0, "substance"):
                         continue
                     final = self._claims_gate(g, final)       # claim-blind figure check, claim-to-trace, user-figure conflicts
                     self._cap_signal(final, "reply")          # "I don't have a tool for that": offered next step
                     final = self._without_trailing_promise(final)
                     final = self._without_trailing_offer(final, g)
                     final = self._without_false_sourcing(final, g)
+                    final = self._review_closing(g, final)    # the last check as it is; held findings; polish question
                     break
                 if tools_off and os.environ.get("MH_REPEAT_STOP", "8") != "0":
                     g["off_calls"] = g.get("off_calls", 0) + 1     # tools were off for this reply, yet it asked for some
@@ -6173,6 +6187,7 @@ class Agent(GuardsMixin):
                     pages = sum(1 for _, im in shots if im.get("label"))
                     self._attach_images(shots, lim=max(2, min(pages, int(os.environ.get("MH_MAX_IMAGES", "4") or 4))))
                 self._track_progress(calls, step_out, g)
+                self._watch_rebuilds(calls, g)          # EDITA_RUN_PLAN 1.1: rebuilds that change nothing stop the build
                 step_note = self._step_budget(g)        # counts every step, so it runs even when another guard speaks
                 note = self._refusal_escalation(g) or self._budget_escalation(g, turn) or step_note
                 if note:
@@ -6481,7 +6496,8 @@ class Agent(GuardsMixin):
                 gate = g["office_gate"] = OF.Gate(self.root, g.get("t0", 0), getattr(self, "dir", None),
                                                   request=getattr(self, "_asked_text", "") or "",   # this turn's ask
                                                   before=getattr(self, "_tidy_before", None),
-                                                  scope=str(getattr(getattr(self, "mcp", None), "chat", "") or ""))
+                                                  scope=str(getattr(getattr(self, "mcp", None), "chat", "") or ""),
+                                                  allow=lambda st, lines, by: self._review_allows(g, st, lines, by))
             msg = gate.step()
             if msg:
                 self.emit({"type": "review_round", "office_gate": gate.rounds})
@@ -6879,19 +6895,9 @@ class Agent(GuardsMixin):
         if why:
             g["rseq"] = g.get("rseq", 0) + 1
             return why
-        if short in self._OFFICE_LOOKS and self._office_direct():
-            # Office-7 on 9cd021c0: pptx_chart ran check_deck 3-5 times a run (43 calls vs Codex's 28). Two looks at
-            # the same kind of check per request; after that the agent answers or fixes what they found.
-            seen = g.setdefault("office_looks", {})
-            seen[short] = seen.get(short, 0) + 1
-            try:
-                cap = int(os.environ.get("MH_OFFICE_LOOK_CAP", "2") or 0)
-            except ValueError:
-                cap = 2
-            if cap and seen[short] > cap:
-                g["rseq"] = g.get("rseq", 0) + 1          # a refusal like the others: the refused-streak guard counts it
-                return (f"[meshpool] Not run: {short} already ran {cap} times for this request. Fix what it reported "
-                        "and answer, or answer now if it found nothing to fix.")
+        why = self._office_look_guard(short, c, g)    # the check budget; a re-check after a rebuild (review_loop.py)
+        if why:
+            return why
         hist = ""
         try:
             fa = json.loads((c.get("function") or {}).get("arguments") or "{}")
@@ -6907,6 +6913,7 @@ class Agent(GuardsMixin):
                     "again would move it a second time. Check `git log` and `git status`, then run something "
                     "different if you still need to.")
         out = self._guarded_tool_inner(c, g, cut)
+        out = self._check_ran(short, c, g, out)        # the checker's result kept as it is, and the budget left
         if short == "dcf_from_scanned":
             if self._DCF_SAVED.search(str(out or "")):
                 g["dcf_ok"] = True

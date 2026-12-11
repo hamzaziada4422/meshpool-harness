@@ -154,6 +154,10 @@ class GuardsMixin:
         done[key] = True
         return ""
 
+    # the end-of-turn nudges whose point is to make the model go on (act, build the file, do the rest): never after a
+    # reply that hands the turn back to the user
+    _GO_ON_NUDGES = frozenset({"auto_go", "promise", "offer", "act", "file", "finish"})
+
     @staticmethod
     def _nudge_limit() -> int:
         """MH_NUDGE_BUDGET: how many soft end-of-turn nudges one turn may spend; 0 is unlimited."""
@@ -165,7 +169,11 @@ class GuardsMixin:
     def _nudge_ok(self, g, name: str = "") -> bool:
         """True while this turn has soft nudges left. Hard checks (a reply cut off, a malformed call, a steer, an
         office file that is wrong) never ask, nor do checks of the work (_NUDGE_WORK). A skip is logged at debug
-        level only."""
+        level only. A reply that asks the user to choose or offers a next step (review_loop.hands_back) ends the
+        turn: the nudges that push a reply on (_GO_ON_NUDGES) never fire on it (the Edita run took up four of its own
+        offers: "Which do you want?" then "I'll build the standard-case model now")."""
+        if name in self._GO_ON_NUDGES and g.get("handed_back"):
+            return False
         lim = self._nudge_limit()
         if name in self._NUDGE_WORK or not lim or g.get("nudges", 0) < lim:
             return True
