@@ -4,6 +4,7 @@ and no research finding behind either, and nothing on the file or in the reply s
 import copy
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -40,59 +41,73 @@ def _built(tmp_path, monkeypatch):
     return Path(res["path"])
 
 
+def _tg(p) -> str:
+    """The terminal growth input's cell, as the build recorded it (the Inputs rows move as inputs are added)."""
+    return _ref(p, "terminal_growth")
+
+
+def _ref(p, key: str) -> str:
+    """An input's cell, as the build recorded it (the Inputs rows move as inputs are added)."""
+    return json.loads(Path(str(p) + ".provenance.json").read_text())["assumptions"][key]["ref"].split("!")[1]
+
+
 def test_the_build_records_its_key_assumptions(tmp_path, monkeypatch):
     p = _built(tmp_path, monkeypatch)
     rec = json.loads(Path(str(p) + ".provenance.json").read_text())["assumptions"]
     assert {"terminal_growth", "exit_multiple", "risk_free", "equity_risk_premium", "rev_growth_base",
             "ebitda_margin_base", "capex_pct", "nwc_pct"} <= set(rec)
-    assert rec["terminal_growth"]["ref"] == "Inputs!B52" and isinstance(rec["terminal_growth"]["value"], float)
+    assert re.fullmatch(r"Inputs!B\d+", rec["terminal_growth"]["ref"]) and isinstance(rec["terminal_growth"]["value"], float)
     assert AL.unexplained(p) == []
 
 
 def test_an_unexplained_change_fails_the_check_by_cell_old_and_new(tmp_path, monkeypatch):
     p = _built(tmp_path, monkeypatch)
-    old = load_workbook(p)["Inputs"]["B52"].value
-    msg, failed = S.edit_office_file(str(p), [{"op": "set_cell", "sheet": "Inputs", "cell": "B52", "value": 0.06}])
-    assert "with no source or reason" in msg and "Inputs!B52 (terminal growth)" in msg
+    c = _tg(p)
+    old = load_workbook(p)["Inputs"][c].value
+    msg, failed = S.edit_office_file(str(p), [{"op": "set_cell", "sheet": "Inputs", "cell": c, "value": 0.06}])
+    assert "with no source or reason" in msg and f"Inputs!{c} (terminal growth)" in msg
     bad = AL.unexplained(p)
-    assert [(b["ref"], b["old"], b["new"]) for b in bad] == [("Inputs!B52", old, 0.06)]
+    assert [(b["ref"], b["old"], b["new"]) for b in bad] == [(f"Inputs!{c}", old, 0.06)]
     assert f"from {old:.4g} to 0.06" in bad[0]["message"]
     from engines.forge.tools import check_workbook
     text, _ = check_workbook(str(p))
-    assert "FAIL (content/error) assumptions changed after the build" in text and "Inputs!B52" in text
+    assert "FAIL (content/error) assumptions changed after the build" in text and f"Inputs!{c}" in text
     rep = OF.check_file(tmp_path, p.name, render=False, light=True)
     fails = [f for f in rep["fails"] if f["rule"] == OF.ASSUMPTION_RULE]
-    assert fails and "Inputs!B52" in fails[0]["message"]
+    assert fails and f"Inputs!{c}" in fails[0]["message"]
     rep["engine_built"] = True                         # built by the engine this turn, then edited by hand
     assert OF.fixable({"files": [rep]}) and OF.fixable({"files": [rep]})[0]["fails"][0]["rule"] == OF.ASSUMPTION_RULE
 
 
 def test_a_change_with_its_basis_is_recorded_and_stated(tmp_path, monkeypatch):
     p = _built(tmp_path, monkeypatch)
+    c = _tg(p)
     side = Path(str(p) + ".provenance.json")
     t0 = side.stat().st_mtime
-    msg, failed = S.edit_office_file(str(p), [{"op": "set_cell", "sheet": "Inputs", "cell": "B52", "value": 0.06,
+    msg, failed = S.edit_office_file(str(p), [{"op": "set_cell", "sheet": "Inputs", "cell": c, "value": 0.06,
                                                "source": BASIS}])
     assert not failed and "basis: Terminal growth 6%" in msg and "-> 0.06" in msg
-    assert load_workbook(p)["Inputs"]["C52"].value == BASIS          # in the Inputs source column
+    assert load_workbook(p)["Inputs"]["C" + c[1:]].value == BASIS          # in the Inputs source column
     d = json.loads(side.read_text())
-    assert d["assumption_changes"][-1]["ref"] == "Inputs!B52" and d["assumption_changes"][-1]["new"] == 0.06
+    assert d["assumption_changes"][-1]["ref"] == f"Inputs!{c}" and d["assumption_changes"][-1]["new"] == 0.06
     assert side.stat().st_mtime == t0                  # never read as a fresh engine build
     assert AL.unexplained(p) == []
 
 
 def test_a_script_edit_is_judged_by_the_source_written_beside_it(tmp_path, monkeypatch):
     p = _built(tmp_path, monkeypatch)
+    c = _ref(p, "equity_risk_premium")
+    n = "C" + c[1:]
     wb = load_workbook(p)
-    wb["Inputs"]["B48"] = 0.03                         # equity risk premium, by a script
+    wb["Inputs"][c] = 0.03                         # equity risk premium, by a script
     wb.save(p)
-    assert [b["ref"] for b in AL.unexplained(p)] == ["Inputs!B48"]
+    assert [b["ref"] for b in AL.unexplained(p)] == [f"Inputs!{c}"]
     wb = load_workbook(p)
-    wb["Inputs"]["C48"] = "updated"                    # not a basis
+    wb["Inputs"][n] = "updated"                    # not a basis
     wb.save(p)
-    assert [b["ref"] for b in AL.unexplained(p)] == ["Inputs!B48"]
+    assert [b["ref"] for b in AL.unexplained(p)] == [f"Inputs!{c}"]
     wb = load_workbook(p)
-    wb["Inputs"]["C48"] = "Damodaran mature-market ERP 4.3%, Jan 2026 update, less 1.3 pts for the IFC-backed lender base"
+    wb["Inputs"][n] = "Damodaran mature-market ERP 4.3%, Jan 2026 update, less 1.3 pts for the IFC-backed lender base"
     wb.save(p)
     assert AL.unexplained(p) == []
 

@@ -270,8 +270,9 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         if base and v is not None:
             R("plug_effect", f"{k.replace('_', ' ')} moves the value from {v:,.2f} to {base:,.2f} a share ("
                              + (f"{base / v - 1:+.0%}" if v > 0 else f"{base - v:+,.2f} a share") + ").")
-    step = p.wacc - p.wacc_t
+    step = p.dwt_rf                    # the risk-free step: the country premium's fade is its own sourced input
     m["rate_step"] = step
+    m["crp_fade"] = p.crpf
     if step > RATE_STEP_BLOCK:
         B("rate_step_far", f"The discount rate falls {step:.1%} (from {p.wacc:.1%} to {p.wacc_t:.1%}) within the forecast "
                            "years: no yield curve supports a fall that large, so the local yield or long-run inflation "

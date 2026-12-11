@@ -275,6 +275,11 @@ def recompute_dcf(wb, vals: _Values, names: dict, cmp: _Cmp):
         rft = vals.get(sh, f"B{rft_r}") if rft_r else None
         if wt_n and _num(rft):
             wt = wacc - ((1 - dw) + dw * (1 - tax)) * (need["rf"] - rft)
+            cf_r, df_r = _find_row(ws, r"^country risk premium fade by perpetuity"), _find_row(ws, r"^default spread fade")
+            cf_v = vals.get(sh, f"B{cf_r}") if cf_r else None
+            df_v = vals.get(sh, f"B{df_r}") if df_r else None
+            if _num(cf_v):                     # the country premium's fade: on equity, its default spread on debt
+                wt -= (1 - dw) * cf_v + dw * (1 - tax) * (df_v if _num(df_v) else 0.0)
             cmp.add("%s!%s" % wt_n, "terminal WACC", label, wt_v, wt, "pct")
             wt_v = wt
         dfs = [1 / (1 + wacc) ** d for d in dp]

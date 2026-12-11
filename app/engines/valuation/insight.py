@@ -93,7 +93,9 @@ def _bridge_sheet(wb, rows: list, cur: str) -> None:
         else:
             mv = f"=IF(AND(ISNUMBER(C{r}),N(C{r})>0),ABS(C{r}/B{r}-1)/D{r},\"n/a\")"
         B._f(ws, f"E{r}", mv, "num2")
-        B._f(ws, f"F{r}", f"=IF(ISNUMBER(E{r}),COUNTIF($E${first}:$E${last},\"<\"&E{r})+1,\"n/a\")", "int")
+        # RANK compares the numbers; COUNTIF("<"&E) compared them as 15-digit text, which can round a value up past
+        # itself and rank the smallest row second (Edita fixture, 11 Dec 2026)
+        B._f(ws, f"F{r}", f"=IF(ISNUMBER(E{r}),RANK(E{r},$E${first}:$E${last},1),\"n/a\")", "int")
         ws.cell(row=r, column=7, value="Standard move: convention (engines/valuation/calibration.py SWING); a "
                                        "growth, margin or rate move is in points, a multiple or share count in % of "
                                        "the model's, net debt in % of enterprise value")

@@ -96,16 +96,20 @@ def falsify(path: str | Path, tries: int = 2) -> list:
             continue
         for sh, coord in precedents(wb, f)[:tries]:
             v = vals[sh][coord].value if sh in vals.sheetnames else None
-            new = (v * 1.1 + 1.0) if isinstance(v, (int, float)) and not isinstance(v, bool) else 1.2345
-            w2 = load_workbook(path)
-            w2[sh][coord].value = new
-            with tempfile.TemporaryDirectory(prefix="falsify1_") as d:
-                p2 = str(Path(d) / "t.xlsx")
-                w2.save(p2)
-                st = _status(p2, [r])[r]
-            rec["tampered"].append({"cell": f"{sh}!{coord}", "from": v, "to": new, "status": st})
-            if st != "OK":
-                rec["fails"] = True
+            num = isinstance(v, (int, float)) and not isinstance(v, bool)
+            # a small change first; an order check (low <= high) only trips on a large one, up or down
+            for new in ((v * 1.1 + 1.0, v * 10 + 100.0, -abs(v) * 10 - 100.0) if num else (1.2345,)):
+                w2 = load_workbook(path)
+                w2[sh][coord].value = new
+                with tempfile.TemporaryDirectory(prefix="falsify1_") as d:
+                    p2 = str(Path(d) / "t.xlsx")
+                    w2.save(p2)
+                    st = _status(p2, [r])[r]
+                rec["tampered"].append({"cell": f"{sh}!{coord}", "from": v, "to": new, "status": st})
+                if st != "OK":
+                    rec["fails"] = True
+                    break
+            if rec["fails"]:
                 break
         if not rec["fails"]:
             rec["why"] = "tampering with what it reads left it OK: it ties by construction"

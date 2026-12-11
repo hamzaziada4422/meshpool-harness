@@ -74,6 +74,19 @@ def material(aset: AssumptionSet, preview: dict | None = None) -> tuple:
                      "added to the cost of equity only. Quote that rate when you judge the cost of equity. Judge the "
                      f"cost of debt against {floor} plus a company default spread: a cost of debt under {wb:.2%} but "
                      "at or above that floor is correct, not an error.")
+    rt_a, ct_a = aset.assumptions.get("terminal_risk_free"), aset.assumptions.get("terminal_country_risk_premium")
+    why_t = []
+    if rt_a is not None and rt_a.method == "long_run_inflation":
+        why_t.append("[terminal_risk_free]: the risk-free rate on long-run inflation (today's rate carries today's)")
+    if ct_a is not None and ct_a.method == "through_cycle_average" and crp_a is not None:
+        why_t.append("[terminal_country_risk_premium]: the country risk premium at the country's own average since 2012 "
+                     "rather than today's rating for ever")
+    if why_t:
+        # Edita's reviewer called the step from today's WACC to the terminal one "not justified" and made it the
+        # second Cover point (11 Dec 2026): the step is the method, each part sourced on its own line below
+        lines.append("The terminal WACC is below today's by design, and the discount rate moves to it by the last "
+                     "forecast year: " + "; ".join(why_t) + ". Do not raise the step itself as an error; judge whether "
+                     "each part's evidence supports it.")
     for k, a in aset.assumptions.items():
         if a.status == Status.MISSING:
             lines.append(f"\n[{k}] MISSING: {a.reason}")
@@ -131,7 +144,7 @@ def review(aset: AssumptionSet, preview: dict | None, client, models: list | Non
 
 
 RATE_KEYS = ("risk_free", "terminal_risk_free", "equity_risk_premium", "beta_unlevered", "beta_levered",
-             "country_risk_premium", "debt_weight", "cost_of_debt", "exit_multiple")
+             "country_risk_premium", "terminal_country_risk_premium", "debt_weight", "cost_of_debt", "exit_multiple")
 
 
 def rework(aset: AssumptionSet, rv: dict) -> list:

@@ -575,7 +575,8 @@ def read_financials(path: str | Path, pages: str | None = None) -> Financials:
 # ---------- the workbook --------------------------------------------------------------------------------------------------
 # what each cost-of-capital input can be: a value outside (or not a number) is set aside with the reason, never built
 # with (a fuzz of the build: terminal_growth=-5 raised a math domain error, a list or true crashed the market check)
-ASSUMPTION_RANGES = {"risk_free": (-0.02, 0.5), "risk_free_terminal": (-0.02, 0.5), "equity_risk_premium": (0.0, 0.3),
+ASSUMPTION_RANGES = {"risk_free": (-0.02, 0.5), "risk_free_terminal": (-0.02, 0.5), "crp_fade": (0.0, 0.3),
+                     "ds_fade": (0.0, 0.3), "equity_risk_premium": (0.0, 0.3),
                      "beta_unlevered": (0.05, 5.0), "cost_of_debt": (0.0, 0.5), "debt_weight": (0.0, 0.95),
                      "terminal_growth": (-0.10, 0.2), "exit_multiple": (0.5, 200.0), "wacc_step": (0.0005, 0.05),
                      "g_step": (0.0005, 0.05), "exit_step": (0.1, 20.0), "ronic_spread": (-0.5, 0.5)}
@@ -1631,7 +1632,7 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
         aset.checks["steady_state"] = ss0 if ss0.get("changed") else (ss or ss0)
     R = aset.values()
     for k, v in to_dcf_inputs(aset).items():
-        if k not in (assumptions or {}) and (k in A or k == "risk_free_terminal"):
+        if k not in (assumptions or {}) and (k in A or k in ("risk_free_terminal", "crp_fade", "ds_fade")):
             a = aset.get(k) or (aset.get("terminal_risk_free") if k == "risk_free_terminal" else None) or aset.get("risk_free")
             A[k], srcs[k] = round(v, 6), _research_note(a, aset, k)
     _terminal_rate(A, srcs, assumptions)
@@ -1939,6 +1940,10 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     for name, lab, fmt in (("risk_free", "Risk-free rate (country risk premium included)", "pct"),
                            ("risk_free_terminal", "Terminal risk-free rate (long-run inflation, country risk included)",
                             "pct"),
+                           ("crp_fade", "Country risk premium fade by perpetuity, on equity (today's less terminal)",
+                            "pct"),
+                           ("ds_fade", "Sovereign default spread fade by perpetuity, on debt (its share of the premium "
+                            "fade)", "pct"),
                            ("equity_risk_premium", "Equity risk premium", "pct"),
                            ("beta_unlevered", "Unlevered beta", "num"), ("cost_of_debt", "Pre-tax cost of debt", "pct"),
                            ("debt_weight", "Debt weight in the capital structure", "pct"), ("terminal_growth", "Terminal growth", "pct"),
@@ -1948,6 +1953,24 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
                            ("ronic_spread", "Return on new capital in perpetuity, less the terminal WACC", "pct")):
         if name == "ronic_spread" and name not in A:
             continue                                   # given only: the default terminal value follows the last year
+        if name in ("crp_fade", "ds_fade"):
+            if not A.get("crp_fade"):
+                continue                               # no fade: the terminal rate carries today's premium
+            t_ = aset.get("terminal_country_risk_premium")
+            c_ = aset.get("country_risk_premium")
+            if name in (assumptions or {}):
+                book.add(lab, A[name], fmt, name, _ans_label(name, answers),
+                         str(((assumptions or {}).get("_why") or {}).get(name, "")))
+            elif name == "crp_fade" and t_ is not None and c_ is not None:
+                book.add(lab, A[name], fmt, name, _research_source(t_) + f" (today's {c_.at(0):.2%} less terminal "
+                         f"{t_.at(0):.2%})", t_.reason)
+            else:
+                book.add(lab, A[name], fmt, name, "derived",
+                         f"The premium fade times the sovereign default spread's share of the premium "
+                         f"({float(getattr(t_, '_debt_share', 0) or 0):.0%}, Damodaran: the premium is the default "
+                         "spread scaled by equity to bond volatility). The cost of debt carries the default spread, "
+                         "not the equity premium, so it falls by this much only.")
+            continue
         if name in (assumptions or {}):
             why_ = str(((assumptions or {}).get("_why") or {}).get(name, ""))
             if name == "cost_of_debt" and A.get("_kd_floor_note"):     # the floor, said where the value is
@@ -2035,6 +2058,7 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
                       names={"minorities": "nci_claims", "investments": "non_op_investments",
                              **({"nci_share": "nci_share"} if A.get("_nci_share") else {}),
                              "rf_terminal": "risk_free_terminal", "stub": "stub_years", "show_ronic": True,
+                             **({"crp_fade": "crp_fade", "ds_fade": "ds_fade"} if A.get("crp_fade") else {}),
                              **({"div_stub": "dividends_since_fye"} if A["_stub"] > 0 else {}),
                              **({"ronic_spread": "ronic_spread"} if "ronic_spread" in A else {}),
                              "leases": "lease_liabilities",
@@ -3209,6 +3233,9 @@ def _terminal_rate(A: dict, srcs: dict, given) -> None:
     """The terminal risk-free rate: researched (long-run inflation), else today's rate. Never above today's rate, and
     today's rate when the user gave the rate but not the terminal one, so a typed rate is used throughout."""
     given = given or {}
+    if "risk_free" in given and "crp_fade" not in given:
+        A.pop("crp_fade", None)              # a rate the user typed is used throughout: no researched fade on top
+        A.pop("ds_fade", None)
     if "risk_free_terminal" in given:
         A["risk_free_terminal"] = min(float(given["risk_free_terminal"]), A["risk_free"])
         return
@@ -3843,7 +3870,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     mx0 = MC.implied_exit_multiple(p)
     bm_ = ans_.get("_by_model") or {}
     judged = {k for k, b in bm_.items() if isinstance(b, dict) and b.get("how") == "judgement"}
-    figures = {"rate_step": [(round((p.wacc - p.wacc_t) * 100, 2), 0.5)]} if p.wacc - p.wacc_t > 0.001 else {}
+    figures = {"rate_step": [(round(p.dwt_rf * 100, 2), 0.5)]} if p.dwt_rf > 0.001 else {}
     if ssr0.get("changed"):
         figures["capex_solve"] = [(round(ssr0["capex_end"] * 100, 2), 0.3)]
     for k_ in ("fixed_long_run", "nwc_long_run", "ebitda_margin_end", "terminal_growth"):
@@ -4124,7 +4151,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             to_confirm.append(f"override_{k_}")
     if A.get("tax_rate_start") is not None and "tax_ramp" not in confirmed:
         to_confirm.append("tax_ramp")
-    if p.wacc - p.wacc_t > GT.RATE_STEP_DRAFT and "rate_step" not in confirmed:
+    if p.dwt_rf > GT.RATE_STEP_DRAFT and "rate_step" not in confirmed:
         to_confirm.append("rate_step")
     if (mx := MC.implied_exit_multiple(p)) is not None and "exit_multiple" not in confirmed:
         bd = GT.sector_band(A.get("_ind_mult"))
@@ -4419,7 +4446,7 @@ def _preview_params(aset, fin, names, A, assumptions, forecast_years, mkt, answe
     from engines.sheets import market_check as MC
     from engines.valuation import to_dcf_inputs
     A2 = {**A, **{k: round(v, 6) for k, v in to_dcf_inputs(aset).items() if k not in (assumptions or {}) and
-                  (k in A or k == "risk_free_terminal")}}
+                  (k in A or k in ("risk_free_terminal", "crp_fade", "ds_fade"))}}
     _terminal_rate(A2, {"risk_free_terminal": ""} if "risk_free_terminal" in A2 else {}, assumptions)
     _rates_consistent(A2, {}, assumptions, fin)            # as the workbook will: one rate everywhere
     A2["_forecast"] = _forecast_of(aset.values(), assumptions)

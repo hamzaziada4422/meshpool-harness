@@ -493,6 +493,8 @@ class Params:
     dm: float = 0.0          # EBITDA margin, last year minus first
     dcx: float = 0.0         # capex / revenue, last year minus first
     rft: float | None = None  # terminal risk-free rate (long-run inflation); None: today's rate in perpetuity too
+    crpf: float = 0.0         # country risk premium fade by perpetuity, on the cost of equity (today's less terminal)
+    dsf: float = 0.0          # sovereign default spread fade by perpetuity, on the cost of debt (its share of crpf)
     rs: float | None = None   # return on new capital less terminal WACC (value-driver terminal value); None: FCF Gordon
     nci_s: float = 0.0        # minorities' share of the equity value (their book share); 0: deducted in debt at book
     nci_b: float = 0.0        # minorities at book, millions (the market's enterprise value counts them)
@@ -516,12 +518,19 @@ class Params:
         return self.rf + self.bu * (1 + (1 - ts) * self.dw / (1 - self.dw)) * self.erp
 
     @property
-    def dwt(self) -> float:
-        """WACC less the terminal WACC: the risk-free step-down on equity and on debt after tax (the sheet's formula)."""
+    def dwt_rf(self) -> float:
+        """The risk-free part of the step: long-run inflation, on equity and on debt after tax."""
         if self.rft is None:
             return 0.0
         ts = self.tax if self.tsh is None else self.tsh
         return ((1 - self.dw) + self.dw * (1 - ts)) * (self.rf - self.rft)
+
+    @property
+    def dwt(self) -> float:
+        """WACC less the terminal WACC (the sheet's formula): the risk-free step-down on equity and on debt after tax,
+        plus the country risk premium's fade on equity and the default spread's on debt after tax."""
+        ts = self.tax if self.tsh is None else self.tsh
+        return self.dwt_rf + (1 - self.dw) * self.crpf + self.dw * (1 - ts) * self.dsf
 
     @property
     def wacc_t(self) -> float:
@@ -763,7 +772,8 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
                   erp=A["equity_risk_premium"], kd=A["cost_of_debt"], dw=A["debt_weight"], mid=1.0, n=forecast_years,
                   shares_read=shares_read, ebitda_ltm=ebitda * sm if ebitda is not None else None, revenue_ltm=rev * sm,
                   net_income_ltm=ni, fade=float(fc.get("fade", 0)), gtf=A["terminal_growth"], dm=m_end - m,
-                  dcx=cap_end - cap, rft=A.get("risk_free_terminal"), rs=A.get("ronic_spread"), nwc_end=A.get("nwc_end"),
+                  dcx=cap_end - cap, rft=A.get("risk_free_terminal"), crpf=float(A.get("crp_fade") or 0.0),
+                  dsf=float(A.get("ds_fade") or 0.0), rs=A.get("ronic_spread"), nwc_end=A.get("nwc_end"),
                   stub=float(A.get("_stub") or 0.0), tax0=A.get("tax_rate_start"), div=float(A.get("_div_stub") or 0.0),
                   tsh=A.get("tax_shield_rate"), nci_s=float(A.get("_nci_share") or 0.0), nci_b=nci_b, inv=inv_m), A)
 
@@ -1051,7 +1061,7 @@ def add_market_check(wb, ctx: dict) -> dict:
              ("rd_tax0", "Tax rate, first forecast year", "tax_rate_start" if "tax_rate_start" in wb.defined_names
               else "tax_rate", "pct"), ("rd_gt", "Terminal growth", "terminal_growth", "pct"),
              ("rd_w", "WACC", "dcf_wacc", "pct"),
-             ("rd_dwt", "WACC less terminal WACC (the long-run risk-free step-down)",
+             ("rd_dwt", "WACC less terminal WACC (the long-run risk-free step-down and any country risk premium fade)",
               "dcf_wacc-dcf_wacc_t" if "dcf_wacc_t" in wb.defined_names else "0", "pct"),
              ("rd_roll", "Roll-forward of equity to the valuation date (x)", "dcf_roll" if "dcf_roll" in wb.defined_names else "1", "num"),
              ("rd_div", "Dividends paid since the year end (m)", "dividends_since_fye" if "dividends_since_fye" in wb.defined_names else "0", "usd"),

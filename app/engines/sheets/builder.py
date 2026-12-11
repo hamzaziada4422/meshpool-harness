@@ -811,8 +811,16 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     TW = P("wacc")                                # the rate the terminal value is capitalised at
     if N.get("rf_terminal"):                      # two stages: the forecast at today's rate, perpetuity at the long-run one
         rft = single("rf_t", "Terminal risk-free rate (%, long-run inflation)", f"={N['rf_terminal']}", "pct")
-        single("wacc_t", "Terminal WACC (%): WACC less the risk-free step-down on equity and on debt after tax",
-               f"={P('wacc')}-((1-{dw})+{dw}*(1-{TS}))*({rf}-{rft})", "pct", total=True, name="wacc_t")
+        if N.get("crp_fade"):                     # the country premium fades too: on equity, and its default spread on debt
+            cf = single("crp_f", "Country risk premium fade by perpetuity, on equity (%)", f"={N['crp_fade']}", "pct")
+            df = single("ds_f", "Default spread fade by perpetuity, on debt (%)", f"={N.get('ds_fade') or 0}", "pct")
+            single("wacc_t", "Terminal WACC (%): WACC less the risk-free step-down on equity and on debt after tax, "
+                   "less the country risk premium's fade on equity and the default spread's on debt",
+                   f"={P('wacc')}-((1-{dw})+{dw}*(1-{TS}))*({rf}-{rft})-(1-{dw})*{cf}-{dw}*(1-{TS})*{df}", "pct",
+                   total=True, name="wacc_t")
+        else:
+            single("wacc_t", "Terminal WACC (%): WACC less the risk-free step-down on equity and on debt after tax",
+                   f"={P('wacc')}-((1-{dw})+{dw}*(1-{TS}))*({rf}-{rft})", "pct", total=True, name="wacc_t")
         TW = P("wacc_t")
 
     r += 1

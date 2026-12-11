@@ -53,6 +53,9 @@ def built(tmp_path_factory):
         mp.setenv("MESHPOOL_HOME", str(tmp / "home"))
         for k, v in ENV.items():
             mp.setenv(k, v)
+        # the market price here is set for a gap over 25% at today's full country premium; the premium's fade
+        # narrows it, and has its own tests (test_crp_fade, a full Edita build among them)
+        mp.setenv("MH_CRP_FADE", "0")
         full = _build(tmp, "EditaFull", {"value_drivers": DRIVERS, "deal": DEAL})
         plain = _build(tmp, "EditaPlain")
         owner = _build(tmp, "EditaOwner", assumptions={"risk_free": 0.295, "risk_free_terminal": 0.295,

@@ -254,6 +254,16 @@ def region_of(name: str) -> str:
     return next((reg for pat, reg in REGIONS if re.search(pat, low)), "")
 
 
+def crp_history(country: str) -> dict:
+    """A country's rating-based premium in each January edition since 2012 (Damodaran's archive, bundled):
+    {"editions": [(year, premium, rating)], "region": str, "url": str}; empty editions when the country is not there."""
+    h = damodaran().get("crp_history") or {}
+    row = (h.get("rows") or {}).get(country_name(country)) or {}
+    eds = [(y, float(v[0]), str(v[1] or "")) for y, v in sorted(row.items())
+           if y.isdigit() and isinstance(v, list) and v and isinstance(v[0], (int, float))]
+    return {"editions": eds, "region": row.get("region", ""), "url": h.get("url", "")}
+
+
 def country_name(country: str) -> str:
     from .registry import country_code
     c = country_code(country)

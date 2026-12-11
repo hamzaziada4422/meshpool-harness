@@ -1678,7 +1678,9 @@ def test_a_raising_recognised_industry_does_not_multiply_with_the_lever_allowanc
 
 
 @pytest.mark.parametrize("price", [10.8, 11.0, 11.2])
-def test_a_walk_from_near_the_price_is_caught_with_no_dead_band(tmp_path, price):
+def test_a_walk_from_near_the_price_is_caught_with_no_dead_band(tmp_path, price, monkeypatch):
+    # the prices sit just under the no-fade value; the country premium fade (test_crp_fade) moves the value away
+    monkeypatch.setenv("MH_CRP_FADE", "0")
     r = _synth_run(tmp_path, price=price, nwc_long_run=0.10, investments_m=1500.0)
     assert r["gate"]["status"] != "ready"
 

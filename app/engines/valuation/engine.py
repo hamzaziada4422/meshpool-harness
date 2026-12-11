@@ -42,6 +42,9 @@ ASSUMPTION_KEYS = {          # in the order the derivers run: the discount rate 
                  "tax on operating profit; the statutory (marginal) rate"),
     "terminal_risk_free": ("pct", ("risk_free_usd", "inflation"),
                            "risk-free rate in perpetuity, on long-run inflation; discounts the terminal value"),
+    "terminal_country_risk_premium": ("pct", ("country_risk_premium",),
+                                      "country risk premium in perpetuity: today's moves to it by the last forecast "
+                                      "year; at most today's"),
     "terminal_growth": ("pct", ("real_gdp_growth", "inflation", "risk_free_local"),
                         "perpetual growth; at most nominal GDP growth and the risk-free rate"),
     "return_on_equity": ("pct", ("historical_financials",),
@@ -315,6 +318,11 @@ def to_dcf_inputs(aset: AssumptionSet) -> dict:
     out = {DCF_NAMES[k]: v[k] for k in DCF_NAMES if k in v and not isinstance(v[k], list)}
     if "risk_free" in v:
         out["risk_free"] = v["risk_free"] + (v.get("country_risk_premium") or 0.0)
-        if "terminal_risk_free" in v:          # the country risk stays in perpetuity; only inflation steps down
+        if "terminal_risk_free" in v:          # inflation steps down here; the premium's own fade is crp_fade below
             out["risk_free_terminal"] = min(v["terminal_risk_free"], v["risk_free"]) + (v.get("country_risk_premium") or 0.0)
+    crp, crp_t = v.get("country_risk_premium"), v.get("terminal_country_risk_premium")
+    if isinstance(crp, (int, float)) and isinstance(crp_t, (int, float)) and crp_t < crp:
+        a = aset.get("terminal_country_risk_premium")
+        out["crp_fade"] = round(crp - crp_t, 6)           # on the cost of equity
+        out["ds_fade"] = round((crp - crp_t) * float(getattr(a, "_debt_share", 0.0) or 0.0), 6)   # on the cost of debt
     return out
