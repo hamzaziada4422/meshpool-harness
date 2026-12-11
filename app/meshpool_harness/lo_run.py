@@ -228,6 +228,7 @@ def quiet_tail(text: str, n: int = 600) -> str:
 # ---------------------------------------------------------------- one-off runs
 _LIVE: set = set()          # one-off runs in flight: killed with everything they started at exit (kill_live)
 _WARM: set = set()          # programs that started and finished once in this process
+_OK: set = set()            # programs that made a file at least once in this process: macOS let them run
 
 
 def _group_kw() -> dict:
@@ -611,6 +612,7 @@ def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     from meshpool_harness import incidents as IN
     exe = str(cmd[0])
     cold = not is_warm(exe)
+    trusted = exe in _OK                           # it made a file before here: macOS lets this LibreOffice run
     t0 = time.time()
     try:
         r = _run_once(cmd, float(timeout))
@@ -628,7 +630,10 @@ def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
             raise
         IN.record("libreoffice", "hang", "cold-start", e, recovered=True, action="tried again after a cold start")
     mark_warm(exe)
-    killed = killed_midway(r, time.time() - t0)
+    # killed from outside: late in its run, or at any point once this LibreOffice has worked here (macOS refuses a
+    # program it does not trust at its first start, not after it has made files; engine stress test, Dec 2026:
+    # killed about 1 s into a DCF recalculation while other conversions ran)
+    killed = killed_midway(r, time.time() - t0) or (_sigkilled(r.returncode) and trusted)
     if (crashed_run(r) or killed) and not blocked_reason(exe) and _made_since(expected_outputs(cmd), t0):
         # it crashed on its way out, after the file was written (the Mac "libc++abi: terminating due to uncaught
         # exception" at shutdown): the file is complete, and running it again would only crash a second time
@@ -640,6 +645,7 @@ def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     if (crashed_run(r) or killed) and not blocked_reason(exe):
         if killed:                                     # memory was short: give it a moment to come back
             time.sleep(KILLED_PAUSE_S)
+            _wait_for_memory(MEM_WAIT_S)
         # LibreOffice crashed (a signal, an access violation, or an uncaught UNO exception: "libc++abi: terminating
         # due to uncaught exception" on a Mac). The conversion is safe to run again, in a profile of its own
         first = r
@@ -663,6 +669,8 @@ def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     elif r.returncode:
         IN.record("libreoffice", "blocked" if blocked_reason(exe) else "exit", "convert",
                   msg=failure_reason(r.returncode, r.stderr or r.stdout, exe), recovered=False)
+    if r.returncode == 0:
+        _OK.add(exe)
     return r
 
 
@@ -739,6 +747,23 @@ def with_profile(cmd: list, profile: str) -> list:
 # memory: LibreOffice then crashes or hangs, not slows down. Each run takes one of slots() lock files, shared by every
 # meshpool process on the computer, for as long as it runs; a run that finds none free waits for one.
 SLOT_WAIT_S = 300.0
+MEM_WAIT_S = 60.0           # how long a run killed for memory waits for memory before it is tried again
+
+
+def memory_low() -> bool:
+    """Too little memory to start another LibreOffice (has_room, MH_LO_NEED_MB)."""
+    return not has_room()
+
+
+def _wait_for_memory(limit: float) -> bool:
+    end = time.time() + limit
+    while memory_low():
+        if time.time() >= end:
+            return False
+        time.sleep(1.0)
+    return True
+
+
 _SLOT_SAID: list = []
 _SLOT = threading.local()          # .held: whether this thread's run holds a slot (for the ledger's exit line)
 
@@ -779,6 +804,7 @@ def gate(timeout: float):
     wait = min(SLOT_WAIT_S, max(1.0, float(timeout) / 2))
     end = time.time() + wait
     want = d / f"want-{os.getpid()}-{threading.get_ident()}"
+    hard_end = time.time() + max(wait, SLOT_WAIT_S)
     with contextlib.ExitStack() as stack:
         held = False
         said = 0.0
@@ -792,8 +818,14 @@ def gate(timeout: float):
                 if held and not has_room() and time.time() < end:
                     stack.close()                      # a slot, but not the memory to start in: wait (see has_room)
                     held = False
-                if held or time.time() >= end:
+                if held:
                     break
+                if time.time() >= end:
+                    # every slot is still busy. Running anyway beats failing, but not on a computer already short of
+                    # memory: there one more LibreOffice is what gets LibreOffice killed (weak-laptop test, Dec 2026:
+                    # seven ran at once on a one-slot computer). Then keep waiting, up to SLOT_WAIT_S in all.
+                    if has_room() or time.time() >= hard_end:
+                        break
                 if time.time() - said > 2:             # waiting: a kept LibreOffice gives its slot up (slot_wanted)
                     said = time.time()
                     want.touch()
@@ -966,6 +998,11 @@ def killed_midway(r, seconds: float) -> bool:
     return rc in (-getattr(signal, "SIGKILL", 9), 128 + getattr(signal, "SIGKILL", 9)) and seconds >= KILLED_AFTER_S
 
 
+def _sigkilled(returncode) -> bool:
+    """Ended by SIGKILL (POSIX)."""
+    return isinstance(returncode, int) and returncode < 0 and -returncode == getattr(signal, "SIGKILL", 9)
+
+
 def _signal_name(n: int) -> str:
     try:
         return signal.Signals(n).name
@@ -982,9 +1019,21 @@ def failure_reason(returncode, stderr: str = "", exe: str = "") -> str:
     if gate and ((isinstance(returncode, int) and returncode < 0) or not said):
         return gate
     if isinstance(returncode, int) and returncode < 0:
-        why = f"LibreOffice was stopped by the system ({_signal_name(-returncode)})"
-        if sys.platform == "darwin" and -returncode == getattr(signal, "SIGKILL", 9):
-            why += ". macOS stops a program it does not trust this way. Open meshpool from the Applications folder"
+        if not _sigkilled(returncode):
+            return f"LibreOffice was stopped by the system ({_signal_name(-returncode)})"
+        if exe in _OK:
+            # it converted before in this process, so macOS trusts it: something ended it while it worked. The old
+            # text sent the user to reinstall although the same LibreOffice had just made hundreds of files
+            if memory_low():
+                return ("LibreOffice was stopped by the system (SIGKILL) because the computer ran low on memory. Close a "
+                        "few apps or wait for other documents to finish, then try again")
+            return "LibreOffice was stopped by the system (SIGKILL) while it was working, by another program or macOS"
+        why = "LibreOffice was stopped by the system (SIGKILL) before it made the file"
+        if memory_low():
+            return why + ". The computer is low on memory: close a few apps and try again"
+        if sys.platform == "darwin":
+            why += (". If this happens every time, macOS may be stopping it: open meshpool from the Applications "
+                    "folder and try again")
         return why
     if returncode:
         return f"LibreOffice stopped with exit code {returncode}" + (f": {said}" if said else "")
