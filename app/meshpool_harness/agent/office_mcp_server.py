@@ -1304,6 +1304,7 @@ def _docx_image(doc, alt: str, src: str, max_w_mm: float, max_h_mm: float) -> st
                 im.convert("RGBA").save(buf, "PNG")
                 data = buf
     except Exception as e:  # noqa: BLE001 - an unreadable picture is skipped, not the whole document
+        swallowed(e, "office.picture.read")
         return f"{name} (could not be read: {type(e).__name__})"
     if not w_px or not h_px:
         return f"{name} (could not be read)"
@@ -1320,6 +1321,7 @@ def _docx_image(doc, alt: str, src: str, max_w_mm: float, max_h_mm: float) -> st
                 if el.tag.endswith("}docPr"):
                     el.set("descr", alt)        # what a screen reader says for it
     except Exception as e:  # noqa: BLE001
+        swallowed(e, "office.picture.add")
         return f"{name} (could not be added: {type(e).__name__})"
     return ""
 

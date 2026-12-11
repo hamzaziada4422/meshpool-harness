@@ -954,6 +954,13 @@ def start(engine: str, request: str, paths: list[str], root: Path, scope: str = 
         return new_job(engine, request, paths, root, scope, model=model, env_extra=env_extra, work=work), ""
 
 
+# Words that make a reworded request a change, not a repeat ("...in Arabic", "add a chart", "without the appendix").
+_REVISION = {"add", "remove", "change", "instead", "without", "only", "also", "but", "more", "less", "fewer",
+             "shorter", "longer", "bigger", "smaller", "replace", "drop", "update", "revise", "rename", "translate",
+             "arabic", "english", "french", "spanish", "german", "chinese", "urdu", "turkish", "darker", "lighter",
+             "colour", "color", "theme", "template", "font", "landscape", "portrait", "pdf", "excel", "word"}
+
+
 def _repeat(w: set, v: set) -> bool:
     """New words w restate an earlier request v (a retry after a client timeout), not revise it. A request that adds
     words ("...with 5 slides", "in Arabic") or changes a number is a revision and gets its own build: it was attached
@@ -963,9 +970,9 @@ def _repeat(w: set, v: set) -> bool:
     if w <= v:
         return True
     new = w - v
-    if any(any(ch.isdigit() for ch in t) for t in new | (v - w)):
+    if any(any(ch.isdigit() for ch in t) for t in new | (v - w)) or new & _REVISION:
         return False
-    return len(w & v) / len(w | v) >= 0.8 and len(new) <= 1
+    return len(w & v) / len(w | v) >= 0.8
 
 
 def _failed_analysis(j: dict) -> bool:
