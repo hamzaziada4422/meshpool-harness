@@ -2264,6 +2264,67 @@ def _dcf_asked(path: str, record: bool = False) -> str:
         return data[k]
 
 
+def _substance_repeat_after() -> int:
+    """Builds in a row failing the same substance tests before rebuilding for them stops; 0 off. Edita real-model run:
+    four builds failed "value implies 3.3x EBITDA" unchanged (a rebuild cannot move a method or a fact gap), and the
+    workbook-fingerprint stall never fired because each build changed some figure."""
+    try:
+        return max(0, int(os.environ.get("MH_SUBSTANCE_REPEAT", "2") or 2))
+    except ValueError:
+        return 2
+
+
+_DCF_SUBSTANCE: dict = {}        # workbook -> {codes, asked, run} when the job area is not writable
+
+
+def _dcf_substance(path: str, codes: list | None = None) -> dict:
+    """The substance tests the last builds of this workbook failed. codes given: book this build and return the entry,
+    whose run is how many builds in a row (this one included) failed exactly these tests on the same user message.
+    codes None: read the entry ({} when none)."""
+    k = str(path).lower()
+    f = None
+    try:
+        f = OJ.scratch_root(_scope()) / "dcf_substance.json"
+    except Exception as e:  # noqa: BLE001 - kept in memory for this process
+        swallowed(e, "office_mcp_server.dcf_substance_file")
+    with _DCF_BUILDS_LOCK:
+        data = {}
+        if f is not None:
+            try:
+                data = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+            except (OSError, ValueError):
+                data = {}
+        if not isinstance(data, dict):
+            data = {}
+        prev = data.get(k) or _DCF_SUBSTANCE.get(k) or {}
+        if codes is None:
+            return prev if isinstance(prev, dict) else {}
+        codes, asked = sorted(set(codes)), _asked_key()
+        same = bool(codes) and isinstance(prev, dict) and prev.get("codes") == codes and prev.get("asked") == asked
+        entry = {"codes": codes, "asked": asked, "run": (int(prev.get("run") or 0) + 1) if same else (1 if codes else 0)}
+        data[k] = _DCF_SUBSTANCE[k] = entry
+        if f is not None:
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                tmp = f.with_name(f".{f.name}.{os.getpid()}.tmp")
+                tmp.write_text(json.dumps(data), encoding="utf-8")
+                os.replace(tmp, f)
+            except OSError as e:
+                swallowed(e, "office_mcp_server.dcf_substance")
+        return entry
+
+
+def _substance_stuck(path: str) -> dict:
+    """The entry when the last builds of this workbook failed the same substance tests MH_SUBSTANCE_REPEAT times in a
+    row and the user has said nothing since; {} otherwise."""
+    n = _substance_repeat_after()
+    e = _dcf_substance(path) if n else {}
+    if not e or int(e.get("run") or 0) < n:
+        return {}
+    now_ = _asked_key()
+    return e if not now_ or now_ == e.get("asked") else {}
+
+
 def _dcf_refusal(dest, company: str | None = None) -> str:
     """Past MH_DCF_REBUILDS builds of one workbook in 45 minutes, another full build is refused unless the user has
     said something since the last one (a live run rebuilt the same workbook eleven times in one turn; the stop line
@@ -2271,6 +2332,15 @@ def _dcf_refusal(dest, company: str | None = None) -> str:
     try:
         if not Path(dest).exists():
             return ""
+        stuck = _substance_stuck(str(dest))
+        if stuck:
+            return (f"Not rebuilt: the last {stuck['run']} builds of {Path(dest).name} failed the same substance test "
+                    f"({', '.join(stuck['codes'])}), and nothing new has come from the user since. Changing inputs has "
+                    "not moved it, so it comes from the method or from a fact the model does not have, and another "
+                    "build would fail it again. Do this instead: tell the user plainly that the model is not ready to "
+                    "send, quote the substance test's message, say what you tried and what fact or decision would "
+                    f"clear it, and ask for it. The last build, {dest}, is the deliverable as it stands; go on to the "
+                    "rest of the request (the memo, if one was asked for) and list this point there.")
         n, cap = _dcf_count(str(dest), company=company), _dcf_cap()
         if n < cap:
             return ""
@@ -2395,7 +2465,14 @@ def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
     builds = _dcf_count(res["path"], add=True, company=res.get("_company") or None)   # per workbook and per company
     _dcf_asked(res["path"], record=True)         # the user's message this build answers: the refusal compares with it
     cap = _dcf_cap()                             # builds of one DCF before a not-ready one says stop
-    fix = ("First fix what you can by calling dcf_from_scanned again with better inputs and sourced answers. What still "
+    sub_codes = [str(t.get("code") or "") for t in (res.get("substance") or {}).get("failures") or []]
+    sub_run = int(_dcf_substance(res["path"], sub_codes).get("run") or 0)
+    sub_stuck = bool(_substance_repeat_after()) and sub_run >= _substance_repeat_after()
+    fix = (f"This is build {sub_run} in a row that fails the same substance test ({', '.join(sorted(set(sub_codes)))}): "
+           "changing inputs has not moved it, so it comes from the method or a missing fact, not from a patch. Do not "
+           f"call dcf_from_scanned again for it unless the user gives new facts. {AS_IS} Say what you tried and what "
+           "fact or decision would clear it. Tell the user plainly" if sub_stuck else
+           "First fix what you can by calling dcf_from_scanned again with better inputs and sourced answers. What still "
            "stands, tell the user plainly" if builds < cap and not _memo_asked() else
            f"{AS_IS} Do not rebuild it for these points now. Tell the user plainly" if builds < cap else
            f"This is build {builds} of this workbook in the last 45 minutes, and rebuilding has not cleared these points: "

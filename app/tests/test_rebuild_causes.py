@@ -1,7 +1,12 @@
 """Causes of the rebuilds in the Edita and Juhayna real-model runs (11 Dec 2026), each with the check that would
 have stopped it."""
+from pathlib import Path
+
+import pytest
+
 from engines.sheets import scanned as SN
 from meshpool_harness.agent import office_mcp_server as OMS
+from meshpool_harness.agent import office_mcp_server as O
 
 
 def test_agent_side_ranges_never_refuse_what_the_engine_accepts():
@@ -42,3 +47,72 @@ def test_an_object_closed_one_brace_early_keeps_its_later_keys():
     assert got["company"] == "Edita Food" and got["financials"]["years"]["2025"]["shares"] == 2450
     assert repair_arguments('{"a": 1, "b": ') is None                  # cut off: never completed by guessing
     assert arguments_problem('{"a": 1, "b": ')[0] == "cut"
+
+
+# ---- 4. the same substance failure, build after build (Edita: four builds, "value implies 3.3x EBITDA" each time) ----
+
+def _sub_res(path, msg="Implied multiple test: the value implies 3.3x EBITDA against the market's 9.8x."):
+    fail = {"code": "implied_multiple", "label": "Implied multiple", "status": "fail", "message": msg}
+    first = "The valuation fails 1 substance test: " + msg
+    return {"path": str(path), "gate": {"passed": False, "status": "blocked", "review": [],
+                                        "block": [{"code": "substance", "message": msg}]},
+            "assumptions": {}, "note": "", "market": {"text": ""},
+            "substance": {"tests": [fail], "failures": [fail], "first_line": first, "passed": False}}
+
+
+@pytest.fixture
+def chat(tmp_path, monkeypatch):
+    area = tmp_path / "jobs"
+    area.mkdir()
+    monkeypatch.setattr(O.OJ, "scratch_root", lambda *a: area)
+    for name in ("_DCF_BUILDS", "_DCF_ASKED", "_DCF_COMPANY", "_DCF_SUBSTANCE"):
+        monkeypatch.setattr(O, name, {})
+    monkeypatch.setattr(O, "_dcf_md_pass", lambda p: "")
+    monkeypatch.setattr(O._CALL, "asked", "make me an Edita DCF and investment memorandum", raising=False)
+    monkeypatch.delenv("MH_SUBSTANCE_REPEAT", raising=False)
+    return tmp_path
+
+
+def test_the_second_build_failing_the_same_substance_test_says_stop_and_the_third_is_refused(chat):
+    book = chat / "Edita_DCF.xlsx"
+    book.write_bytes(b"x")
+    first = O._dcf_summary(_sub_res(book), Path("x"), "", None)[0]
+    assert "in a row that fails the same substance test" not in first      # one honest try to fix it
+    assert O._dcf_refusal(book, "Edita Food Industries") == ""
+    second = O._dcf_summary(_sub_res(book, "Implied multiple test: the value implies 3.4x EBITDA."), Path("x"), "",
+                            None)[0]
+    assert "build 2 in a row that fails the same substance test (implied_multiple)" in second
+    assert "Do not call dcf_from_scanned again for it" in second
+    out = O._dcf_refusal(book, "Edita Food Industries")
+    assert out.startswith("Not rebuilt") and "same substance test (implied_multiple)" in out
+    assert "Implied multiple test" in O._dcf_summary(_sub_res(book), Path("x"), "", None)[0]   # still quoted as it is
+
+
+def test_new_facts_from_the_user_get_a_build_and_a_different_failure_starts_again(chat, monkeypatch):
+    book = chat / "Edita_DCF.xlsx"
+    book.write_bytes(b"x")
+    for _ in range(2):
+        O._dcf_summary(_sub_res(book), Path("x"), "", None)
+    assert O._dcf_refusal(book).startswith("Not rebuilt")
+    monkeypatch.setattr(O._CALL, "asked", "use a 9x exit multiple from Mondelez and PepsiCo", raising=False)
+    assert O._dcf_refusal(book) == ""                                       # the user spoke: their facts get a build
+    O._dcf_summary(_sub_res(book), Path("x"), "", None)
+    assert O._dcf_substance(str(book))["run"] == 1
+    other = _sub_res(book)
+    other["substance"]["failures"][0]["code"] = "terminal_growth"
+    O._dcf_summary(other, Path("x"), "", None)
+    assert O._dcf_substance(str(book))["run"] == 1 and O._substance_stuck(str(book)) == {}
+
+
+def test_a_build_that_passes_substance_clears_the_run_and_the_setting_turns_it_off(chat, monkeypatch):
+    book = chat / "Edita_DCF.xlsx"
+    book.write_bytes(b"x")
+    O._dcf_summary(_sub_res(book), Path("x"), "", None)
+    ok = _sub_res(book)
+    ok["substance"] = {"tests": [], "failures": [], "first_line": "", "passed": True}
+    O._dcf_summary(ok, Path("x"), "", None)
+    O._dcf_summary(_sub_res(book), Path("x"), "", None)
+    assert O._dcf_substance(str(book))["run"] == 1 and O._substance_stuck(str(book)) == {}
+    monkeypatch.setenv("MH_SUBSTANCE_REPEAT", "0")
+    O._dcf_summary(_sub_res(book), Path("x"), "", None)
+    assert O._substance_stuck(str(book)) == {}
