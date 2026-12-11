@@ -10,9 +10,9 @@ testkit/deck_stress.py runs decks.
 Cases: a US-listed company, an Egyptian (EGX) company with no SEC filings, a company named with no file attached, and
 the concurrent case: five chats at once using all four engines (DCF and memo, a deck, an analysis, a document).
 
-PASS for a DCF-and-memo case: the turn ends inside the hard limit; the folder has the workbook and the memo; or, when
-one part could not be finished, the other was delivered and the reply says plainly what was not finished and why.
-Never an empty result, never a turn that runs past the limit.
+PASS for a DCF-and-memo case (the release bar): the turn ends inside the hard limit, and the folder has BOTH the DCF
+workbook and the memo, every time. A workbook whose Cover says it is not ready to send still ships, and the memo names
+its open points. No unrecovered incident, no error shown. Never an empty result, never a turn past the limit.
 """
 from __future__ import annotations
 
@@ -60,6 +60,51 @@ def _deliverables(work: Path, t0: float) -> dict:
     return got
 
 
+_OPEN_WORDS = re.compile(r"open point|not ready|outstanding|unresolved|to be confirmed|still open|open question|"
+                         r"not (?:yet )?signed off|caveat", re.I)
+
+
+def _text_of(p: Path) -> str:
+    try:
+        if p.suffix.lower() == ".docx":
+            import docx
+            d = docx.Document(str(p))
+            return "\n".join([x.text for x in d.paragraphs] + [c.text for t in d.tables for r_ in t.rows for c in r_.cells])
+        if p.suffix.lower() == ".pdf":
+            from pypdf import PdfReader
+            return "\n".join((pg.extract_text() or "") for pg in PdfReader(str(p)).pages)
+    except Exception as e:  # noqa: BLE001
+        return f"(unreadable: {e})"
+    return ""
+
+
+def memo_covers_open_points(xlsx: Path, memo: Path) -> str:
+    """"" when the memo is fine; else why not. A workbook whose Cover says it is not ready must have its open points in
+    the memo: an open-points phrase, or at least a third of the points named by their distinctive words."""
+    sys.path.insert(0, str(REPO / "app"))
+    try:
+        from engines.sheets import scanned as SN
+        head, pts = SN.cover_status(str(xlsx))
+    except Exception as e:  # noqa: BLE001
+        return f"could not read the workbook's Cover ({type(e).__name__})"
+    text = _text_of(memo)
+    if len(text.strip()) < 600:
+        return f"the memo {memo.name} is nearly empty ({len(text.strip())} characters)"
+    if not head.startswith(("Not ready to send", "Draft")):
+        return ""
+    if _OPEN_WORDS.search(text):
+        return ""
+    low = text.lower()
+    hit = 0
+    for pt in pts:
+        words = {w for w in re.findall(r"[a-z]{7,}", pt.lower())}
+        if words and sum(w in low for w in words) >= max(1, len(words) // 3):
+            hit += 1
+    if pts and hit * 3 >= len(pts):
+        return ""
+    return f"the workbook is not ready to send but the memo does not name its open points ({len(pts)} on the Cover)"
+
+
 def verdict(r: dict, limit: float) -> tuple[str, list[str]]:
     why = []
     if r.get("skipped") or r.get("create_error") or r.get("harness_error"):
@@ -75,12 +120,17 @@ def verdict(r: dict, limit: float) -> tuple[str, list[str]]:
     got = r.get("got") or {}
     said = " ".join(" ".join(t.get("assistant") or []) for t in turns).lower()
     if r["name"] != "five-chats":
-        if not got.get("xlsx") and not got.get("memo"):
-            why.append("nothing delivered")
-        for kind, label in (("xlsx", "the DCF workbook"), ("memo", "the memo")):
-            if not got.get(kind) and not re.search(r"not (?:finished|built|made|ready|delivered)|could not|couldn't|"
-                                                   r"did not|didn't|was not|wasn't|unable", said):
-                why.append(f"{label} is missing and the reply does not say so")
+        # the release bar (owner, Dec 11): a DCF and a memo every time; a model that is not ready still ships, and the
+        # memo names its open points
+        work = Path(r.get("work") or "")
+        if not got.get("xlsx"):
+            why.append("no DCF workbook delivered")
+        if not got.get("memo"):
+            why.append("no memo delivered")
+        if got.get("xlsx") and got.get("memo") and work.is_dir():
+            miss = memo_covers_open_points(work / got["xlsx"][0], work / got["memo"][0])
+            if miss:
+                why.append(miss)
     else:
         if len(got.get("xlsx") or []) < 2 or len(got.get("memo") or []) < 3 or not got.get("pptx"):
             why.append(f"five chats delivered {json.dumps({k: len(v) for k, v in got.items()})}")
@@ -124,6 +174,7 @@ def main():
         case = dict(c, limit=a.limit)
         rec = DS.run_case(case, out, a, guard)
         rec["got"] = _deliverables(out / "runs" / c["name"] / "work", t0)
+        rec["work"] = str(out / "runs" / c["name"] / "work")
         rec["spend_after"] = DM.spend(a.base_url, a.model)
         (out / "raw").mkdir(exist_ok=True)
         (out / "raw" / f"{c['name']}.json").write_text(json.dumps(rec, indent=1, default=str, ensure_ascii=False))
