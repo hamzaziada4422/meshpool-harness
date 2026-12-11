@@ -88,6 +88,46 @@ def kind_of_text(text: str) -> str:
     return kind_of_rows(rows)
 
 
+_TITLE_LINE = re.compile(r"(?i)^\s*((consolidated|separate|standalone|condensed|interim|group|company)\s+){0,3}"
+                         r"(statements?\s+of\b|balance\s+sheets?\b|income\s+statements?\b)")
+
+
+def statement_titles(text: str) -> list:
+    """The statements a page's text layer names as titles (pl, bs, cf), in order. A title is a short line in capitals or
+    one that opens with "(consolidated) statement of" / "balance sheet"; a sentence in a note that mentions a statement
+    is not one."""
+    out: list = []
+    for ln in (text or "").splitlines():
+        t = ln.strip()
+        if not t or len(t) > 90:
+            continue
+        letters = [c for c in t if c.isalpha()]
+        caps = bool(letters) and sum(c.isupper() for c in letters) / len(letters) > 0.8
+        if not (caps or _TITLE_LINE.search(t)):
+            continue
+        k = kind_of_title(t)
+        if k in ("pl", "bs", "cf") and k not in out:
+            out.append(k)
+    return out
+
+
+_FOLIO = re.compile(r"(?<![\d/.,])(\d{2,3})(?![\d/.,%])")          # printed page numbers 10-999
+
+
+def is_spread(info) -> bool:
+    """Two printed pages side by side on one landscape PDF page (an annual report laid out in spreads, Oriental
+    Weavers 2023: the balance sheet on the left, the income statement on the right): the text layer names two
+    statements, or its footer carries two consecutive printed page numbers ("67 . Annual Report ... . 68")."""
+    w, h = float(getattr(info, "width", 0) or 0), float(getattr(info, "height", 0) or 0)
+    if not w or not h or w < 1.25 * h:
+        return False
+    text = str(getattr(info, "text", "") or "")
+    if len(statement_titles(text)) >= 2:
+        return True
+    nums = [int(x) for x in _FOLIO.findall(text[-240:])]
+    return any(a + 1 in nums[k + 1:] for k, a in enumerate(nums) if a > 0)
+
+
 def kind_of_rows(rows: list) -> str:
     roles = {SC.role_of(r["label"]) for r in rows}
     if {"total_assets", "total_liab_equity", "total_equity"} & roles:
@@ -164,10 +204,11 @@ class PageData:
     reasons: str = ""                       # why this page was read as a picture
     error: str = ""
     how_looks: list = field(default_factory=list)
+    part: str = ""                          # "left" / "right": one half of a two-page spread
 
     @property
     def key(self) -> str:
-        return f"p{self.index + 1}"
+        return f"p{self.index + 1}" + ("R" if self.part == "right" else "")
 
     def unsure_cells(self):
         for i, r in enumerate(self.rows):
@@ -950,18 +991,25 @@ class DocRead:
     notes: list = field(default_factory=list)        # plain-words lines about the document
     not_read: list = field(default_factory=list)
     picture_pages: dict = field(default_factory=dict)  # index -> markdown for pictures inside text pages
+    halves: dict = field(default_factory=dict)       # index -> PageData of the right half of a two-page spread
+
+    def all_pages(self) -> list:
+        return list(self.pages.values()) + list(self.halves.values())
 
     def statements(self) -> dict:
-        return {p.key: stmt_of(p) for p in self.pages.values() if p.rows}
+        return {p.key: stmt_of(p) for p in self.all_pages() if p.rows}
 
     def markdown_for(self, index: int) -> str | None:
         if index in self.pages:
-            return markdown(self.pages[index])
+            md = markdown(self.pages[index])
+            if index in self.halves:
+                md += "\n\n(right half of the spread)\n" + markdown(self.halves[index])
+            return md
         return self.picture_pages.get(index)
 
     def unsure(self) -> list:
         out = []
-        for p in self.pages.values():
+        for p in self.all_pages():
             for i, c, cell in p.unsure_cells():
                 out.append((p, i, c, cell))
         return out
@@ -984,17 +1032,30 @@ def _prepare(img, local_conf):
     return img, done
 
 
-def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, crop=None, doc=None) -> PageData:
-    """The full pipeline for one page (cached by file hash, page and settings)."""
+def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, crop=None, doc=None,
+             part: str = "") -> PageData:
+    """The full pipeline for one page (cached by file hash, page and settings). `part`: one half of a two-page spread,
+    rendered at twice the size so the half has a whole page's resolution."""
     cf = _cache_file(fhash, index, _sig(opts)) if fhash else None
     if cf and os.environ.get("MH_DOC_CACHE", "1") != "0":
         try:
             d = json.loads(cf.read_text(encoding="utf-8"))
-            return _page_from_dict(d)
+            p_ = _page_from_dict(d)
+            p_.part = part or p_.part
+            return p_
         except (OSError, ValueError, KeyError, TypeError):
             pass
-    img = image if image is not None else PP.render(path, index, crop=crop, doc=doc)
-    pg = PageData(index=index, reasons=getattr(info, "reason", "") if info else "")
+    if image is not None:
+        img = image
+    elif part:
+        img = PP.render(path, index, crop=crop, doc=doc, long_side=2 * PP.LONG_SIDE)
+        if max(img.size) > PP.LONG_SIDE:
+            from PIL import Image
+            k = PP.LONG_SIDE / max(img.size)
+            img = img.resize((max(1, int(img.width * k)), max(1, int(img.height * k))), Image.LANCZOS)
+    else:
+        img = PP.render(path, index, crop=crop, doc=doc)
+    pg = PageData(index=index, reasons=getattr(info, "reason", "") if info else "", part=part)
     img, done = _prepare(img, None)
     loc = _local(img) if opts.get("local") else None
     vis = None
@@ -1014,7 +1075,7 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
         pg.index, pg.error = index, err or "no reader was available for this page"
         return pg
     p = build_page(index, vis, loc)
-    p.reasons = pg.reasons
+    p.reasons, p.part = pg.reasons, part
     p.method = ("ocr+vision" if (vis and loc) else "vision" if vis else "ocr")
     p.how = list(done)
     if err:
@@ -1037,14 +1098,15 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
 
 def _page_to_dict(p: PageData) -> dict:
     return {"index": p.index, "kind": p.kind, "title": p.title, "units": p.units, "columns": p.columns, "text": p.text,
-            "method": p.method, "how": p.how, "findings": p.findings, "reasons": p.reasons, "error": p.error,
+            "method": p.method, "how": p.how, "findings": p.findings, "reasons": p.reasons, "error": p.error, "part": p.part,
             "rows": [{"label": r.label, "note": r.note, "doubt": r.doubt,
                       "cells": [{"reads": c.reads, "pick": c.pick, "status": c.status, "why": c.why} for c in r.cells]} for r in p.rows]}
 
 
 def _page_from_dict(d: dict) -> PageData:
     p = PageData(index=d["index"], kind=d["kind"], title=d["title"], units=d["units"], columns=d["columns"], text=d["text"],
-                 method=d["method"], how=d["how"], findings=d["findings"], reasons=d["reasons"], error=d["error"])
+                 method=d["method"], how=d["how"], findings=d["findings"], reasons=d["reasons"], error=d["error"],
+                 part=str(d.get("part") or ""))
     for r in d["rows"]:
         p.rows.append(RowData(r["label"], [Cell(c["reads"], c["pick"], c["status"], c["why"]) for c in r["cells"]], r["note"], r["doubt"]))
     return p
@@ -1277,34 +1339,47 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
         say(f"This report has {len(todo)} scanned pages. Finding the financial statements first...")
         kinds = find_statement_pages(path, todo, opts)
         notes_ok = [i for i in todo if kinds.get(i.index) == "notes"][:NOTES_LIMIT]
-        keep = [i for i in todo if kinds.get(i.index) in ("pl", "bs", "cf", "eq")] + notes_ok
+        # a page whose text layer names a statement (its numbers are pictures) is kept whatever its title strip said
+        keep = [i for i in todo if kinds.get(i.index) in ("pl", "bs", "cf", "eq") or getattr(i, "hint", "")] + notes_ok
         keep = sorted(keep, key=lambda i: i.index)
         doc.not_read = [i.index for i in todo if i not in keep]
         doc.notes.append(f"Statement pages found: {', '.join(str(i.index + 1) for i in keep) or 'none'}.")
     pic = [i for i in infos if want_pictures and i.has_pictures and opts["vision"]]
-    jobs = [(i, None) for i in keep] + [(i, i.images[0]) for i in pic[:6]]
+    jobs: list = []
+    for i in keep:                                 # a two-page spread is read as its two halves, each a whole page
+        if is_spread(i):
+            jobs += [(i, (0.0, 0.0, 0.5, 1.0), "left"), (i, (0.5, 0.0, 1.0, 1.0), "right")]
+        else:
+            jobs.append((i, None, ""))
+    jobs += [(i, i.images[0], "") for i in pic[:6]]
     workers = 4 if opts["vision"] else 1
     say(f"Reading {len(jobs)} scanned page{'s' if len(jobs) != 1 else ''}...")
 
     def run(job):
-        info, crop = job
+        info, crop, part = job
         o = dict(opts)
         if kinds.get(info.index) == "notes":
             o["second"] = False
         if crop:
             o["crop"] = list(crop)
-        return info, crop, read_one(path, info.index, info, o, fh, crop=crop, doc=pdf)
+        if part:
+            o["part"] = part
+        return info, crop, part, read_one(path, info.index, info, o, fh, crop=crop, doc=pdf, part=part)
     with PP.opened(path) as pdf, ThreadPoolExecutor(max_workers=workers) as ex:     # the file opened once
-        for n, (info, crop, p) in enumerate(ex.map(run, jobs), 1):
+        for n, (info, crop, part, p) in enumerate(ex.map(run, jobs), 1):
             say(f"Read {n} of {len(jobs)} statement pages.")
-            if crop:
+            if part == "right":
+                doc.halves[info.index] = p
+            elif part:
+                doc.pages[info.index] = p
+            elif crop:
                 p.reasons = "a table or chart that is a picture inside a text page"
                 doc.picture_pages[info.index] = markdown(p).replace(f"## Page {info.index + 1} (scanned,", f"### Picture on page {info.index + 1} (", 1) if p.rows else None
                 if not p.rows:
                     doc.picture_pages.pop(info.index, None)
             else:
                 doc.pages[info.index] = p
-    settle_document(doc.pages)
+    settle_document({**doc.pages, **{f"{k}R": v for k, v in doc.halves.items()}})
     n_unsure = sum(1 for _ in doc.unsure())
     if doc.pages:
         done = len(doc.pages)
