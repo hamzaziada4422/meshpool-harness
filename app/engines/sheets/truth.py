@@ -265,21 +265,43 @@ def recompute_dcf(wb, vals: _Values, names: dict, cmp: _Cmp):
         ke = need["rf"] + beta_l * need["erp"] + (sp or 0.0)
         wacc = (1 - dw) * ke + dw * need["kd"] * (1 - tax)
         g = need["g"]
+        label = f"the {sh} tab"
+        rs_n, wt_n, nop_r = names.get("ronic_spread"), names.get(f"{p}wacc_t"), _find_row(ws, r"^final-year nopat")
+        rs_v = vals.get(*rs_n) if rs_n else None
+        wt_v = vals.get(*wt_n) if wt_n else None
+        # two stages: the perpetuity is capitalised at the terminal WACC (today's less the risk-free step-down on
+        # equity and on debt after tax), not today's. Recomputing it at today's 23.7% put an EGP model's EV 29% low.
+        rft_r = _find_row(ws, r"^terminal risk-free rate")
+        rft = vals.get(sh, f"B{rft_r}") if rft_r else None
+        if wt_n and _num(rft):
+            wt = wacc - ((1 - dw) + dw * (1 - tax)) * (need["rf"] - rft)
+            cmp.add("%s!%s" % wt_n, "terminal WACC", label, wt_v, wt, "pct")
+            wt_v = wt
         dfs = [1 / (1 + wacc) ** d for d in dp]
+        nn, path = len(cols), None
         dfr = _find_row(ws, r"^discount factor")
         if dfr is not None:                                # each year at its own rate on a path to the terminal WACC
             got = [vals.get(sh, f"{get_column_letter(c)}{dfr}") for c in cols]   # (a risk-free step-down): one flat
             if all(_num(x) and 0 < x <= 1 for x in got):  # WACC missed an EGP model's EV by 12%
                 dfs = got
+            if wt_n and _num(wt_v) and wt_v > -1 and mid is not None:
+                # the path worked out again: ln(1 + rate) moves in equal steps from today's WACC in year 1 to the
+                # terminal WACC in the last year; mid-year cash flows take half of their own year's rate
+                a, d_ = math.log(1 + wacc), (math.log(1 + wt_v) - math.log(1 + wacc)) / max(1, nn - 1)
+                path = a, d_
+                dfs = [math.exp(-((t - 1) * a + d_ * (t - 1) * (t - 2) / 2 + (1 - mid / 2) * (a + d_ * (t - 1))))
+                       for t in range(1, nn + 1)]
         spv = sum(f * d for f, d in zip(fcf, dfs))
-        label = f"the {sh} tab"
         cmp.add(f"{names[n][0]}!{names[n][1]}", "WACC", label, vals.get(*names[n]), wacc, "pct")
         if wacc <= g:
             continue
-        tv = fcf[-1] * (1 + g) / (wacc - g)
-        rs_n, wt_n, nop_r = names.get("ronic_spread"), names.get(f"{p}wacc_t"), _find_row(ws, r"^final-year nopat")
-        rs_v = vals.get(*rs_n) if rs_n else None
-        wt_v = vals.get(*wt_n) if wt_n else None
+        tw = wt_v if _num(wt_v) and wt_n else wacc
+        if tw <= g:
+            continue
+        # the perpetuity's cash flow: the final year with working capital tied up at terminal growth, when shown
+        fn_r = _find_row(ws, r"^final-year free cash flow")
+        fn_v = vals.get(sh, f"B{fn_r}") if fn_r else None
+        tv = (fn_v if _num(fn_v) else fcf[-1]) * (1 + g) / (tw - g)
         nop_v = vals.get(sh, f"B{nop_r}") if nop_r else None
         # a spread of 0 (RONIC = terminal WACC, the default when the capital base is unread) is still the value
         # driver: the Gordon recompute on the FCF row missed the workbook by 0.14% and the agent rebuilt it 11 times
@@ -312,7 +334,9 @@ def recompute_dcf(wb, vals: _Values, names: dict, cmp: _Cmp):
         if f"{p}ev_exit" in names and em is not None and er is not None:
             eb = vals.get(sh, f"{get_column_letter(cols[-1])}{er}")
             if _num(eb):
-                evx = spv + eb * em / (1 + wacc) ** len(cols)
+                # a price at the end of the last year: on the path, the end-of-year factor of that path
+                dfx = math.exp(-(nn * path[0] + path[1] * nn * (nn - 1) / 2)) if path else 1 / (1 + wacc) ** nn
+                evx = spv + eb * em * dfx
                 cmp.add("%s!%s" % names[f"{p}ev_exit"], "enterprise value at the exit multiple", label,
                         vals.get(*names[f"{p}ev_exit"]), evx, "$")
 
@@ -506,6 +530,15 @@ def _period_cols(ws, row: int) -> list[int]:
     return [c for c in range(2, _mc(ws) + 1) if ws.cell(row, c).value is not None]
 
 
+def _reads_rows(formula, rows) -> bool:
+    """A formula that reads one of these rows of its own sheet (a reference without a sheet name)."""
+    f = str(formula or "")
+    if not f.startswith("="):
+        return False
+    f = re.sub(r"('[^']+'|[A-Za-z_][\w.]*)!\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?", "", f)
+    return any(int(m.group(1)) in rows for m in re.finditer(r"(?<![A-Za-z_$])\$?[A-Z]{1,3}\$?(\d+)(?!\d)", f))
+
+
 def recompute_statements(wb, vals: _Values, B, cmp: _Cmp):
     """Balance sheet balances and the cash flow's closing cash equals the balance sheet's cash, every period, to the
     cent (the forge rule allows half a unit; a recomputation does not)."""
@@ -531,16 +564,26 @@ def recompute_statements(wb, vals: _Values, B, cmp: _Cmp):
         cash_bs = _find_row(ws, r"^cash( and cash equivalents| & equivalents| and equivalents)?\s*(\(.*\))?\s*$")
         cf = _find_row(ws, r"^((closing|ending) cash|cash (at )?(the )?(end|close)\b|closing cash balance)")
         if cash_bs and cf and cf != cash_bs:
+            # printed reconciling items (cash equivalents the cash flow counts that the balance sheet shows on another
+            # line, e.g. treasury bills of three months or less): each a line of its own, not a plug that reads the
+            # two cash rows themselves (Oriental Weavers prints such a bridge under its closing cash)
+            recon = [r for r in range(1, _mr(ws) + 1)
+                     if re.match(r"reconciling item to the cash flow'?s closing cash", _label(ws, r), re.I)]
             for c in _period_cols(ws, cf):
                 L = get_column_letter(c)
                 x, y = vals.get(ws.title, f"{L}{cf}"), vals.get(ws.title, f"{L}{cash_bs}")
                 if _num(x) and _num(y):
                     cmp.compared += 1
-                    if abs(x - y) > max(0.01, 1e-7 * abs(x)):
+                    items = [vals.get(ws.title, f"{L}{r}") for r in recon
+                             if not _reads_rows(ws[f"{L}{r}"].value, (cf, cash_bs))]
+                    rec = sum(v for v in items if _num(v))
+                    if abs(x - y - rec) > max(0.01, 1e-7 * abs(x)):
                         cmp.out.append(_finding(
                             "cash_tie", "X7", "error", f"{ws.title}!{L}{cash_bs}",
-                            f"Cash on the balance sheet ({_money(y, '$')}) is not the closing cash on the cash "
-                            f"flow ({_money(x, '$')}) on {ws.title}."))
+                            f"Cash on the balance sheet ({y:,.0f}) is not the closing cash on the cash flow "
+                            f"({x:,.0f}) on {ws.title}" + (f", even with the {len(items)} reconciling item(s) "
+                                                           f"({rec:,.0f})" if items else "")
+                            + ": show the printed lines that reconcile them, or correct the reading."))
 
 
 # ------------------------------------------------------------------------------------------------ structure

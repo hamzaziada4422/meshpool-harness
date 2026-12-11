@@ -2347,9 +2347,27 @@ def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
     rb = res.get("revenue_build") or {}
     if rb.get("why"):
         out += f" The revenue_build was not used: {rb['why']}."
+    vals_ = None
+    try:                                         # one recalculation for the rubric and the Checks tab's master check
+        from engines.sheets.qa import recalc_values
+        vals_ = recalc_values(res["path"])
+    except Exception as e:  # noqa: BLE001 - no LibreOffice: the rubric reads the cached values
+        swallowed(e, "office_mcp_server.dcf_from_scanned.recalc")
+    try:                                         # a red master check is the Cover's first point, never shipped silently
+        from engines.sheets import scanned as _SNc
+        red_ = _SNc.failing_checks(vals_)
+        if red_ and _SNc.cover_checks_red(res["path"], vals_):
+            if isinstance(res.get("gate"), dict):
+                res["gate"]["passed"] = False
+                if not any(b.get("code") == "checks_red" for b in res["gate"].setdefault("block", [])):
+                    res["gate"]["block"].insert(0, {"code": "checks_red", "message": _SNc.checks_red_point(red_)})
+            out += (" The Checks tab's master check is ERROR after recalculation (" + "; ".join(red_[:3])
+                    + "): the Cover says so first. Tell the user, and fix the cause before it goes out.")
+    except Exception as e:  # noqa: BLE001 - the reply below still carries the gate
+        swallowed(e, "office_mcp_server.dcf_from_scanned.checks_red")
     try:                                         # the MD rubric (docs/dcf/MD_RUBRIC.md): what a reviewer would send back
         from engines.valuation import dcf_md as _MD
-        graded = _MD.grade(res["path"])
+        graded = _MD.grade(res["path"], values=vals_) if vals_ is not None else _MD.grade(res["path"])
         res["rubric_passed"] = graded.get("passed") is not False
         note = _MD.tool_note(graded, _MD.SCANNED_FIX)
         if note:

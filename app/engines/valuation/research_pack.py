@@ -806,6 +806,70 @@ def crowd_page(url: str) -> bool:
     return bool(_CROWD.search(url or ""))
 
 
+# ---------------------------------------------------------------------------------------- exchange-qualified tickers
+# exchange -> the Yahoo suffix; a country -> its main exchange. A bare ticker is a US symbol on every aggregator: CI
+# Capital's "CI" fetched Cigna's targets (325-390) from stockanalysis.com/stocks/ci for an EGP 10 stock.
+_SUFFIX = {"EGX": "CA", "TADAWUL": "SR", "ADX": "AD", "DFM": "DU", "BOURSA KUWAIT": "KW", "QSE": "QA", "LSE": "L",
+           "BSE": "BO", "NSE": "NS", "JSE": "JO", "TSX": "TO", "ASX": "AX", "HKEX": "HK"}
+_EXCHANGE_OF = {"EG": "EGX", "EGYPT": "EGX", "SA": "TADAWUL", "SAUDI ARABIA": "TADAWUL", "KSA": "TADAWUL",
+                "KW": "BOURSA KUWAIT", "KUWAIT": "BOURSA KUWAIT", "QA": "QSE", "QATAR": "QSE", "GB": "LSE", "UK": "LSE",
+                "UNITED KINGDOM": "LSE", "ZA": "JSE", "SOUTH AFRICA": "JSE", "CA": "TSX", "CANADA": "TSX",
+                "AU": "ASX", "AUSTRALIA": "ASX", "HK": "HKEX", "HONG KONG": "HKEX"}
+_US = ("", "US", "USA", "UNITED STATES", "UNITED STATES OF AMERICA")
+
+
+def listing(ticker: str, country: str = "") -> tuple[str, str, list]:
+    """(base symbol, exchange, the forms to search by) of a ticker: "EGX:CICH", "CICH.CA" or "CICH" with Egypt all give
+    ("CICH", "EGX", ["EGX:CICH", "CICH.CA"]). A US name keeps its bare ticker; a non-US one is never searched bare."""
+    t = str(ticker or "").strip().upper()
+    if not t:
+        return "", "", []
+    ex = ""
+    if ":" in t:
+        ex, t = (x.strip() for x in t.split(":", 1))
+    if "." in t:
+        t, suf = t.rsplit(".", 1)
+        ex = ex or next((e for e, s_ in _SUFFIX.items() if s_ == suf), "")
+    cu = str(country or "").strip().upper()      # a country, or the exchange itself
+    ex = ex or _EXCHANGE_OF.get(cu, cu if cu in _SUFFIX or cu in ("NYSE", "NASDAQ", "AMEX", "NYSEARCA") else "")
+    if ex in ("NYSE", "NASDAQ", "AMEX", "NYSEARCA") or (not ex and str(country or "").strip().upper() in _US):
+        return t, ex or "US", [f"{ex}:{t}" if ex else t]
+    if not ex:                                   # a non-US country with no known exchange: the name searches carry it
+        return t, "", []
+    return t, ex, [f"{ex}:{t}"] + ([f"{t}.{_SUFFIX[ex]}"] if ex in _SUFFIX else [])
+
+
+# an aggregator's page for one listing: /stocks/ci/forecast/, /quote/egx/cich/, /stocks/NYSE/CI/, /quote/CICH.CA/
+_LISTING_SEG = {"stocks", "stock", "quote", "quotes", "symbol", "symbols", "equities", "equity"}
+_EXCHANGES = {"nyse", "nasdaq", "amex", "nysearca", "otc", "egx", "tadawul", "adx", "dfm", "lse", "tsx", "asx", "hkex",
+              "jse", "nse", "bse", "qse", "kse", "bk", "xcai", "xnys", "xnas"}
+
+
+def other_listing(url: str, ticker: str, country: str = "") -> bool:
+    """A page about another listing than the company's: a ticker in the URL path that is not its own symbol, or its
+    bare symbol on a page for a US listing when the company is listed elsewhere."""
+    base, ex, forms = listing(ticker, country)
+    if not base:
+        return False
+    segs = [x for x in (urllib.parse.urlparse(url or "").path or "").split("/") if x]
+    i = next((k for k, x in enumerate(segs) if x.lower() in _LISTING_SEG), None)
+    if i is None or i + 1 >= len(segs):
+        return False
+    page_ex, t = "", segs[i + 1]
+    if i + 2 < len(segs) and (t.lower() in _EXCHANGES or (len(t) == 2 and t.upper() in _EXCHANGE_OF)):
+        page_ex, t = _EXCHANGE_OF.get(t.upper(), t.upper()), segs[i + 2]       # /equities/eg/cich: a market code
+    if not re.fullmatch(r"[A-Za-z0-9\-]{1,12}(\.[A-Za-z]{1,3})?", t):
+        return False
+    sym, _, suf = t.upper().partition(".")
+    if ":" in sym:
+        page_ex, sym = sym.split(":", 1)
+    if sym != base:
+        return True
+    if ex in ("", "US", "NYSE", "NASDAQ", "AMEX", "NYSEARCA"):
+        return bool(suf) or page_ex not in ("", "NYSE", "NASDAQ", "AMEX", "NYSEARCA", "OTC", "XNYS", "XNAS")
+    return not (suf and suf == _SUFFIX.get(ex)) and not (page_ex and page_ex == ex)
+
+
 # ------------------------------------------------------------------------------------------------- collectors
 _REFUSED: dict = {}                 # host -> (when, why): hosts that refused automated reading in this session
 REFUSAL_TTL_S = 1800.0
@@ -1218,8 +1282,8 @@ def chase_latest(pack: Pack, src: Sources, today: dt.date, seen: set):
     y = today.year
     qs = [f"{name} FY{y - 1} earnings release", f"{name} {y - 1} annual results", f"{name} 9M {y} results", f"{name} Q3 {y} results",
           f"{name} H1 {y} results", f"{name} 1H {y} earnings release", f"{name} FY{y - 1} financial statements"]
-    if pack.ticker:
-        qs.append(f"{pack.ticker.split('.')[0]} {y} results press release")
+    for f_ in listing(pack.ticker, pack.country)[2][:1]:      # exchange-qualified, never a bare (US) symbol
+        qs.append(f'"{f_}" {y} results press release')
     best = freshness(pack, today)["newest_actual"]
     floor = best["end"] if best else ""
     found = 0
@@ -1251,8 +1315,9 @@ def chase_latest(pack: Pack, src: Sources, today: dt.date, seen: set):
 def collect_news(pack: Pack, src: Sources, days: int, today: dt.date, limit: int = 40):
     name = pack.company
     qs = [f'"{name}"', f"{name} earnings guidance", f"{name} analyst price target", f"{name} lawsuit OR investigation OR downgrade"]
-    if pack.ticker:
-        qs.append(f"{pack.ticker} stock news")
+    forms = listing(pack.ticker, pack.country)[2]
+    for f_ in forms[:1]:
+        qs.append(f'"{f_}" stock news')
     seen = set()
     cutoff = (today - dt.timedelta(days=days)).isoformat()
     toks = [t for t in re.findall(r"[a-z0-9]{3,}", name.lower()) if t not in ("the", "inc", "corp", "company", "group", "plc", "ltd", "for")]
@@ -1265,7 +1330,8 @@ def collect_news(pack: Pack, src: Sources, days: int, today: dt.date, limit: int
             key = re.sub(r"\W+", "", title.lower())[:70]
             if not title or key in seen or (when and when < cutoff):
                 continue
-            if toks and not any(t in title.lower() for t in toks) and (pack.ticker.lower() not in title.lower()):
+            if toks and not any(t in title.lower() for t in toks) and \
+                    not any(re.search(rf"(?<![\w.:]){re.escape(f_)}(?![\w.])", title, re.I) for f_ in forms):
                 continue
             seen.add(key)
             pub = _norm(re.sub(r",?\s*\w{3}, \d.*$", "", r.get("snippet", ""))) or _host(url)
@@ -1285,8 +1351,9 @@ def collect_analysts(pack: Pack, src: Sources, today: dt.date, max_pages: int = 
     name = pack.company
     qs = [f"{name} price target analyst", f"{name} analysts rating upgrade downgrade",
           f"{name} consensus estimates revenue EPS"]
-    if pack.ticker:
-        qs += [f"{pack.ticker} price target consensus", f"{pack.ticker} analyst ratings"]
+    forms = listing(pack.ticker, pack.country)[2]
+    if forms:                                    # exchange-qualified (EGX:CICH, CICH.CA): a bare "CI" is Cigna
+        qs += [f'"{forms[0]}" price target consensus', f'"{forms[-1]}" analyst ratings']
     if (pack.country or "").upper() in ("EG", "EGYPT"):
         qs += [f"{name} السعر المستهدف", f"{name} target price EFG Hermes OR HC OR Naeem OR Beltone"]
     urls, snippets = [], []
@@ -1301,6 +1368,11 @@ def collect_analysts(pack: Pack, src: Sources, today: dt.date, max_pages: int = 
             if r.get("description") or r.get("snippet"):
                 snippets.append((r.get("description") or r.get("snippet") or "", u, r.get("title", "")))
     # snippets already carry many "Goldman raises PT to $X" lines: read them before spending a fetch
+    foreign = [u for u in urls if other_listing(u, pack.ticker, pack.country)]
+    for u in foreign:
+        pack.tried.append(("analyst:rejected", u, f"a page for another listing than {pack.ticker or pack.company}"))
+    urls = [u for u in urls if u not in foreign]
+    snippets = [x for x in snippets if x[1] not in foreign]
     for text, u, title in snippets:
         when = _iso_date(text) or ""
         for f in read_targets(f"{title}. {text}", u, _host(u), when, pack.currency) + read_ratings(f"{title}. {text}", u, _host(u), when):
@@ -1344,8 +1416,8 @@ def collect_transcripts(pack: Pack, src: Sources, today: dt.date, max_pages: int
     name = pack.company
     y = today.year
     qs = [f"{name} earnings call transcript {y}", f"{name} earnings call transcript {y - 1}"]
-    if pack.ticker:
-        qs.append(f"{pack.ticker} earnings call transcript Q")
+    for f_ in listing(pack.ticker, pack.country)[2][:1]:
+        qs.append(f'"{f_}" earnings call transcript Q')
     urls = []
     for q in qs:
         for r in _try(pack, f"search:{q[:30]}", src.search, q, 8) or []:
