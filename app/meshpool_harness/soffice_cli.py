@@ -173,74 +173,23 @@ def missing_outputs(args: list[str], t0: float) -> list[Path]:
     return miss
 
 
-# The guard: a small process that outlives this launcher only to stop its LibreOffice. LibreOffice runs in a process
-# group of its own (lo_run kills it whole on a timeout), so a caller that kills this launcher (a kit script's timeout,
-# subprocess.run(timeout=...): SIGKILL, which cannot be caught; a job the app stops) left it running with nothing to
-# end it, its 900 s timer gone with the launcher: a LibreOffice in the Dock that never quit (M4 Mac, Dec 2026). The
-# launcher tells the guard each group it starts and ends through a pipe; when the pipe closes before "done", the
-# launcher is gone and the guard kills the groups still listed.
-_GUARD = r"""
-import os, signal, sys
-r = int(sys.argv[1]); groups = set(); buf = b""
-while True:
-    try:
-        d = os.read(r, 4096)
-    except OSError:
-        d = b""
-    if not d:
-        break
-    buf += d
-    *lines, buf = buf.split(b"\n")
-    for line in lines:
-        if line == b"done":
-            sys.exit(0)
-        if line[:1] in (b"+", b"-") and line[1:].isdigit():
-            (groups.add if line[:1] == b"+" else groups.discard)(int(line[1:]))
-for g in groups:
-    try:
-        os.killpg(g, signal.SIGKILL)
-    except OSError:
-        pass
-"""
-
-
-def _guard():
-    """Start the guard (POSIX only) and return a function that tells it about LibreOffice runs, or None."""
-    if os.name != "posix" or os.environ.get("MH_SOFFICE_NO_GUARD"):
-        return None
-    try:
-        r, w = os.pipe()
-        subprocess.Popen([sys.executable, "-I", "-c", _GUARD, str(r), f"launcher={os.getpid()}"], pass_fds=(r,), start_new_session=True,
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        os.close(r)
-    except OSError as _e:
-        swallowed(_e, "soffice_cli._guard")
-        return None
-
-    def tell(pid: int, started: bool) -> None:
-        if pid is None:                        # the launcher is ending normally: the guard just exits
-            text = b"done\n"
-        else:
-            text = (b"+" if started else b"-") + str(int(pid)).encode() + b"\n"
-        try:
-            os.write(w, text)
-        except OSError:
-            pass
-    return tell
+# The guard (lo_run.guard): a small process that outlives this launcher only to stop its LibreOffice. LibreOffice runs
+# in a process group of its own (lo_run kills it whole on a timeout), so a caller that kills this launcher (a kit
+# script's timeout, subprocess.run(timeout=...): SIGKILL, which cannot be caught; a job the app stops) left it running
+# with nothing to end it, its 900 s timer gone with the launcher: a LibreOffice in the Dock that never quit (M4 Mac,
+# Dec 2026). The launcher starts it before anything else, and says "done" at its end so the guard exits at once.
 
 
 def main(argv: list[str]) -> int:
     if str(APP) not in sys.path:
         sys.path.insert(0, str(APP))
     from meshpool_harness import lo_run, office_runtime
-    tell = _guard()
-    if tell is not None:
-        lo_run.WATCHERS.append(tell)
+    lo_run.guard()
+    lo_run.install_signal_handlers()        # SIGTERM (a kit's `timeout`, a job stopped) ends LibreOffice first
     try:
         return _main(argv, lo_run, office_runtime)
     finally:
-        if tell is not None:
-            tell(None, False)
+        lo_run.guard_done()
 
 
 def _main(argv: list[str], lo_run, office_runtime) -> int:

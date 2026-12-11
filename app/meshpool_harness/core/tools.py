@@ -727,9 +727,15 @@ def exit_cleanly_on_sigterm() -> None:
     import threading
     if os.name == "nt" or threading.current_thread() is not threading.main_thread():
         return
+    def bye(*_):
+        _kill_all_background()
+        __import__("sys").exit(143)
     try:
         if signal.getsignal(signal.SIGTERM) in (signal.SIG_DFL, None):
-            signal.signal(signal.SIGTERM, lambda *_: (_kill_all_background(), __import__("sys").exit(143)))
+            signal.signal(signal.SIGTERM, bye)
+        else:                                   # lo_run's handler came first: this one goes beneath it
+            from meshpool_harness import lo_run
+            lo_run.add_beneath(signal.SIGTERM, bye)
     except (ValueError, OSError):
         pass
 

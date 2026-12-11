@@ -228,11 +228,13 @@ class Session:
             [self.exe, f"-env:UserInstallation={self.profile.as_uri()}", "--headless", "--invisible", "--norestore",
              "--nologo", "--nodefault", "--nolockcheck", f"--accept=pipe,name={pipe};urp;StarOffice.ComponentContext"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, **_group_kw())
-        from meshpool_harness.lo_run import trace
+        from meshpool_harness.lo_run import trace, watch
+        watch(self.office)                               # it dies with this process, however this process ends
         trace("session", None, self.office.pid)
         self.worker = subprocess.Popen([self.py, str(WORKER), pipe, str(wait)], stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
                                        bufsize=1, env=env, **_group_kw())
+        watch(self.worker)
         self.lines = q = queue.Queue()
         out = self.worker.stdout
 
@@ -249,6 +251,7 @@ class Session:
 
     def _stop(self, free: bool = True) -> None:
         from engines.forge.common import _kill_tree
+        from meshpool_harness.lo_run import unwatch
         w, o, prof = self.worker, self.office, self.profile
         self.worker = self.office = self.profile = None
         if w is not None:
@@ -264,6 +267,7 @@ class Session:
                 except subprocess.TimeoutExpired:
                     pass
             _kill_tree(w)
+            unwatch(w)
         if o is not None:
             from meshpool_harness.lo_run import trace
             rc = o.poll()                                # None: it was running, and is stopped here
@@ -273,6 +277,7 @@ class Session:
                 o.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 pass
+            unwatch(o)
         if prof is not None:
             shutil.rmtree(prof, ignore_errors=True)
         if free:

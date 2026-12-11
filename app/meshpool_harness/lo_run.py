@@ -265,12 +265,163 @@ def mark_warm(exe: str) -> None:
     _WARM.add(exe)
 
 
-# Called with (pid, started) as each one-off LibreOffice starts (True) and ends (False). The soffice launcher uses it to
-# tell its guard process which process groups to stop if the launcher itself is killed (soffice_cli._guard).
+# ---------------------------------------------------------------- dying with the process that started it
+# A LibreOffice run is in a process group of its own, so kill_tree can end it whole on a timeout. The other side of that:
+# when the process that started it dies (SIGKILL from a caller's timeout, a job the app stopped, the app quitting, a
+# crash), nothing ends the group, and on a Mac, where the bundled LibreOffice has no headless backend and shows a Dock
+# icon even with --headless, it sat in the Dock for good (owner's Mac, Dec 2026). Three things stop that:
+# - the guard: one small process per meshpool process, started on its first LibreOffice run. watch() tells it, through
+#   a pipe, each process group that starts and ends; when the pipe closes before "done" (this process is gone, however
+#   it died), the guard kills the groups still listed. It blocks on the pipe, so it costs no CPU while it waits. The
+#   soffice launcher (soffice_cli.py) uses the same guard. On Windows every meshpool process is in a kill-on-close Job
+#   Object already (winjob.adopt_app) and each run gets one of its own (winjob.confine).
+# - SIGTERM, SIGINT and SIGHUP end the runs in flight first (install_signal_handlers), then take effect as before.
+# - at app start, lo_shared.reap stops what an older meshpool, without these, left running (meshpool_profile).
+# PR_SET_PDEATHSIG is not used on Linux: it fires when the thread that started the run ends, not the process, and the
+# preexec_fn it needs is not safe in a program with threads.
+# Called with (pid, started) as each watched LibreOffice starts (True) and ends (False).
 WATCHERS: list = []
+
+_GUARD = r"""
+import os, signal, sys
+r = int(sys.argv[1]); groups = set(); buf = b""
+while True:
+    try:
+        d = os.read(r, 4096)
+    except OSError:
+        d = b""
+    if not d:
+        break
+    buf += d
+    *lines, buf = buf.split(b"\n")
+    for line in lines:
+        if line == b"done":
+            sys.exit(0)
+        if line[:1] in (b"+", b"-") and line[1:].isdigit():
+            (groups.add if line[:1] == b"+" else groups.discard)(int(line[1:]))
+for g in groups:
+    try:
+        if g > 1:
+            os.killpg(g, signal.SIGKILL)
+    except OSError:
+        pass
+"""
+
+_GUARD_STATE: dict = {"tell": None, "pid": 0, "proc": None}
+_GUARD_LOCK = threading.RLock()
+_GROUPS: set = set()         # process groups this process has told its guard about and not yet taken back
+_RESTARTED = [0.0]
+
+
+def _guard_off() -> bool:
+    return os.name != "posix" or bool(os.environ.get("MH_SOFFICE_NO_GUARD")) or not sys.executable
+
+
+def _start_guard():
+    """Start a guard for this process; returns its tell function, or None when it cannot start."""
+    try:
+        r, w = os.pipe()                       # not inherited by anything else this process starts (PEP 446)
+    except OSError as _e:
+        swallowed(_e, "lo_run._start_guard")
+        return None
+    try:
+        proc = subprocess.Popen([sys.executable, "-I", "-c", _GUARD, str(r), f"launcher={os.getpid()}"],
+                                pass_fds=(r,), start_new_session=True, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, ValueError) as _e:
+        os.close(w)
+        swallowed(_e, "lo_run._start_guard")
+        return None
+    finally:
+        os.close(r)
+
+    def tell(pid, started: bool) -> None:
+        if pid is None:                        # this process is ending normally: the guard just exits
+            text = b"done\n"
+        else:
+            text = (b"+" if started else b"-") + str(int(pid)).encode() + b"\n"
+        try:
+            os.write(w, text)
+        except OSError:
+            if pid is not None and started:    # the guard is gone (killed on its own): a new one, told everything
+                _restart_guard(tell)
+    tell.fd = w
+    _GUARD_STATE.update(tell=tell, pid=os.getpid(), proc=proc)
+    return tell
+
+
+def _drop_guard(tell) -> None:
+    with contextlib.suppress(ValueError):
+        WATCHERS.remove(tell)
+    with contextlib.suppress(OSError, AttributeError):
+        os.close(tell.fd)
+    if _GUARD_STATE["tell"] is tell:
+        _GUARD_STATE.update(tell=None, pid=0, proc=None)
+
+
+def _restart_guard(old) -> None:
+    with _GUARD_LOCK:
+        if _GUARD_STATE["tell"] is not old:
+            return
+        _drop_guard(old)
+        if time.time() - _RESTARTED[0] < 10:   # one that dies at once (it cannot start here) is not started forever
+            return
+        _RESTARTED[0] = time.time()
+        new = guard()
+        if new is not None:
+            for g in list(_GROUPS):
+                new(g, True)
+
+
+def guard():
+    """This process's guard (POSIX): started once, on first use, and put in WATCHERS. Returns its tell(pid, started)
+    function (tell(None, False) says "done": the guard exits without killing anything), or None when there is none
+    (Windows, MH_SOFFICE_NO_GUARD set, or it could not start)."""
+    if _guard_off():
+        return None
+    with _GUARD_LOCK:
+        if _GUARD_STATE["tell"] is not None and _GUARD_STATE["pid"] == os.getpid():
+            return _GUARD_STATE["tell"]
+        tell = _start_guard()
+        if tell is not None:
+            WATCHERS.append(tell)
+        return tell
+
+
+def guard_done() -> None:
+    """This process ends normally with nothing left to guard (the soffice launcher, at its end): the guard exits."""
+    with _GUARD_LOCK:
+        tell = _GUARD_STATE["tell"]
+        if tell is None or _GUARD_STATE["pid"] != os.getpid():
+            return
+        tell(None, False)
+        _drop_guard(tell)
+
+
+def _after_fork() -> None:
+    # a forked child must not hold the parent's pipe open (the parent's guard would wait for the child too) nor tell
+    # that guard about its own runs: it starts a guard of its own when it needs one
+    tell = _GUARD_STATE["tell"]
+    _GUARD_STATE.update(tell=None, pid=0, proc=None)
+    _GROUPS.clear()
+    if tell is not None:
+        with contextlib.suppress(ValueError):
+            WATCHERS.remove(tell)
+        with contextlib.suppress(OSError, AttributeError):
+            os.close(tell.fd)
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_after_fork)
 
 
 def _watch(pid: int, started: bool) -> None:
+    if started:
+        _GROUPS.add(pid)
+        guard()                                # the first run of this process starts its guard
+        install_signal_handlers()              # from the main thread only; elsewhere it does nothing
+    else:
+        _GROUPS.discard(pid)
     for w in list(WATCHERS):
         try:
             w(pid, started)
@@ -278,15 +429,199 @@ def _watch(pid: int, started: bool) -> None:
             swallowed(_e, "lo_run._watch")
 
 
+def watch(proc) -> None:
+    """A LibreOffice process (or a program that starts one, such as the soffice launcher) that this process started in
+    a process group of its own (_group_kw): it dies with this process, however this process ends. unwatch(proc) once
+    it has ended. Never raises."""
+    pid = getattr(proc, "pid", None)
+    if not isinstance(pid, int) or pid <= 1:
+        return
+    if os.name == "nt":
+        try:
+            from meshpool_harness import winjob
+            winjob.confine(proc, cap=0)        # a kill-on-close job of its own, no memory ceiling
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "lo_run.watch")
+        return
+    _watch(pid, True)
+
+
+def unwatch(proc) -> None:
+    pid = getattr(proc, "pid", None)
+    if os.name != "nt" and isinstance(pid, int) and pid > 1:
+        _watch(pid, False)
+
+
+def watched_run(cmd, timeout: float | None = None, *, input=None, capture_output: bool = False, check: bool = False,
+                **kw) -> subprocess.CompletedProcess:
+    """subprocess.run for a command that starts LibreOffice outside run_soffice (the office kits' own soffice calls):
+    in a process group of its own, watched (it dies with this process), ended whole on a timeout, on any error here
+    and by kill_live. Raises subprocess.TimeoutExpired after the kill, like subprocess.run."""
+    for k, v in _group_kw().items():
+        kw[k] = kw.get(k, 0) | v if k == "creationflags" else v
+    if input is not None:
+        kw["stdin"] = subprocess.PIPE
+    if capture_output:
+        kw["stdout"] = kw["stderr"] = subprocess.PIPE
+    guard()
+    pr = subprocess.Popen(cmd, **kw)
+    _LIVE.add(pr)
+    try:
+        try:
+            watch(pr)
+            out, err = pr.communicate(input, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            kill_tree(pr)
+            try:
+                out, err = pr.communicate(timeout=5)
+            except Exception:  # noqa: BLE001 - a stray holding the pipe open: the rest of the output is lost
+                out = err = None
+            raise subprocess.TimeoutExpired(cmd, timeout, output=out, stderr=err) from None
+        except BaseException:
+            kill_tree(pr)
+            raise
+    finally:
+        _LIVE.discard(pr)
+        unwatch(pr)
+    r = subprocess.CompletedProcess(cmd, pr.returncode, out, err)
+    if check:
+        r.check_returncode()
+    return r
+
+
+# ---------------------------------------------------------------- SIGTERM, SIGINT and SIGHUP
+_SIGNALS = ("SIGTERM", "SIGINT", "SIGHUP")
+_PREV: dict = {}
+
+
+def _kill_everything() -> None:
+    """Every LibreOffice this process runs: the one-off runs, every watched group (the kept session, the shared
+    LibreOffice of an lo_shared owner), and the kept session's own state when lo_session is loaded (never imported
+    here: this runs inside a signal handler)."""
+    kill_live()
+    for g in list(_GROUPS):
+        with contextlib.suppress(OSError):
+            if g > 1 and g != os.getpgrp():
+                os.killpg(g, signal.SIGKILL)
+    ses = sys.modules.get("meshpool_harness.lo_session")
+    if ses is not None:
+        with contextlib.suppress(Exception):
+            ses.kill_all()
+
+
+def _on_signal(signum, frame):
+    try:
+        _kill_everything()
+    except Exception:  # noqa: BLE001, S110 - the signal must take effect whatever happened here
+        pass
+    prev = _PREV.get(signum, signal.SIG_DFL)
+    if callable(prev):
+        return prev(signum, frame)             # the handler that was there before (SIGINT: KeyboardInterrupt)
+    if prev == signal.SIG_IGN:
+        return None
+    signal.signal(signum, signal.SIG_DFL)      # the default action: the process ends by this signal, as it would have
+    os.kill(os.getpid(), signum)
+    return None
+
+
+def install_signal_handlers() -> bool:
+    """On SIGTERM, SIGINT and SIGHUP, end this process's LibreOffice runs first, then let the signal do what it did
+    before: the handler that was installed is called, or the default action taken. A signal that is ignored stays
+    ignored. POSIX, from the main thread only (Python allows no other); idempotent. True when the handlers are in."""
+    if os.name != "posix" or threading.current_thread() is not threading.main_thread():
+        return False
+    for name in _SIGNALS:
+        sig = getattr(signal, name, None)
+        if sig is None:
+            continue
+        try:
+            cur = signal.getsignal(sig)
+            if cur is _on_signal or cur is None or cur == signal.SIG_IGN:
+                continue                       # ours already, set outside Python, or ignored on purpose (nohup)
+            _PREV[sig] = cur
+            signal.signal(sig, _on_signal)
+        except (ValueError, OSError):
+            return False
+    return True
+
+
+def add_beneath(sig, handler) -> bool:
+    """When this module's handler is on sig and had only the default action beneath it, put handler there instead
+    (called after the LibreOffice runs end). True when it did."""
+    try:
+        if signal.getsignal(sig) is _on_signal and _PREV.get(sig, signal.SIG_DFL) in (signal.SIG_DFL, None):
+            _PREV[sig] = handler
+            return True
+    except (ValueError, OSError):
+        pass
+    return False
+
+
+# ---------------------------------------------------------------- whose profile it is
+# Every profile meshpool makes for a LibreOffice run is a folder whose name starts with "meshpool-" directly in the
+# temporary folder (lo_shared's folder, lo_session, run_soffice, the soffice launcher, the checks and the office kits),
+# or one under the sandbox's ~/.cache/meshpool/sandbox-office-profile. The other prefixes are names older versions used.
+PROFILE_PREFIXES = ("meshpool-", "mh_lo_", "mh-goal-lo-", "mp-recalc-")
+
+
+def _temp_roots() -> set:
+    roots = {tempfile.gettempdir(), "/tmp", "/var/tmp", "/private/tmp", "/private/var/tmp", os.environ.get("TMPDIR", "")}
+    return {os.path.realpath(r).rstrip("/\\") for r in roots if r} | {r.rstrip("/\\") for r in roots if r}
+
+
+def _url_path(url: str) -> str:
+    from urllib.parse import unquote, urlparse
+    text = str(url)
+    if text.lower().startswith("file:"):
+        u = urlparse(text)
+        return unquote(u.path.lstrip("/") if u.path[2:3] == ":" else u.path)
+    return text
+
+
+def meshpool_profile(url: str, extra_roots=()) -> bool:
+    """True when a LibreOffice profile (a file URL or a path) is one meshpool made for its own runs (see above): a
+    LibreOffice running in it was started by meshpool, never by the user."""
+    path = _url_path(url)
+    if not path or "$" in path:                # $SYSUSERCONFIG and the like: LibreOffice's own default profile
+        return False
+    p = Path(path)
+    norm = str(p).replace("\\", "/")
+    if "/.cache/meshpool/sandbox-office-profile/" in norm + "/":
+        return True
+    for root in extra_roots:
+        r = str(root).rstrip("/\\")
+        if r and (norm == r or norm.startswith(r.replace("\\", "/") + "/")):
+            return True
+    roots = _temp_roots()
+    for parent in [p, *p.parents]:
+        if parent.name.startswith(PROFILE_PREFIXES):
+            up = str(parent.parent).rstrip("/\\")
+            # macOS: each user's temporary folder is /var/folders/xx/yyyy/T
+            if up in roots or os.path.realpath(up) in roots or (parent.parent.name == "T" and "/var/folders/" in up):
+                return True
+    return False
+
+
+def profile_in(cmdline) -> str:
+    """The -env:UserInstallation value of a LibreOffice command line, or ""."""
+    for a in cmdline or []:
+        a = str(a)
+        if a.startswith(("-env:UserInstallation=", "--env:UserInstallation=")):
+            return a.split("=", 1)[1]
+    return ""
+
+
 def _run_once(cmd: list, timeout: float) -> subprocess.CompletedProcess:
+    guard()                                    # up before the run starts: it hears of the run right after its start
     pr = subprocess.Popen([str(c) for c in cmd], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, text=True, errors="replace", env=soffice_env(), **_group_kw())
-    _watch(pr.pid, True)
-    trace("oneoff", [str(c) for c in cmd], pr.pid)
-    _LIVE.add(pr)
+    _LIVE.add(pr)                              # first: a signal from here on finds it (install_signal_handlers)
     t0 = time.time()
-    peak = _Peak(pr.pid) if os.environ.get("MH_LO_TRACE") else None
+    peak = None
     try:
+        watch(pr)
+        trace("oneoff", [str(c) for c in cmd], pr.pid)
+        peak = _Peak(pr.pid) if os.environ.get("MH_LO_TRACE") else None
         out, err = pr.communicate(timeout=timeout)
     except BaseException as e:
         kill_tree(pr)
@@ -300,7 +635,7 @@ def _run_once(cmd: list, timeout: float) -> subprocess.CompletedProcess:
         raise
     finally:
         _LIVE.discard(pr)
-        _watch(pr.pid, False)
+        unwatch(pr)
     if peak is not None:
         trace_exit(cmd, pr.pid, pr.returncode, err, time.time() - t0, peak.stop())
     return subprocess.CompletedProcess(cmd, pr.returncode, out, err)

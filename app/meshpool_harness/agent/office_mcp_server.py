@@ -4279,7 +4279,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
     import shutil
     import tempfile
     from meshpool_harness import lo_session
-    with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory(prefix="mh_lo_") as profile:
+    with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory(prefix="meshpool-lo-convert-") as profile:
         # the kept LibreOffice first (no new process); a one-off run with its own profile when it is not available:
         # without one, a LibreOffice the user has open took the job over and then quit
         ends = time.monotonic() + CONVERT_TIMEOUT
@@ -5114,6 +5114,11 @@ def main():
     except (ValueError, OSError, AttributeError):
         pass
     sys.path.insert(0, str(APP))
+    try:                                     # and before _why, the LibreOffice runs of this server end (lo_run)
+        from meshpool_harness import lo_run
+        lo_run.install_signal_handlers()
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_mcp_server.main")
     try:                                     # Stop in a chat ends its builds, also ones whose call returned long ago
         from meshpool_harness.agent import mcp_stdio as _MS
         _MS.NOTIFY["meshpool/stop_chat"] = lambda p: OJ.stop_scope(str(p.get("chat") or ""))

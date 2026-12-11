@@ -26,7 +26,7 @@ import zipfile
 from pathlib import Path
 from xml.parsers import expat
 
-from office.soffice import get_soffice_env, run_soffice
+from office.soffice import get_soffice_env, run_soffice, run_watched
 
 SOFFICE_MISSING = "soffice not found on PATH; LibreOffice is required to recalculate"
 
@@ -156,7 +156,7 @@ def recalc(filename, timeout=30, force=False):
     except Exception as e:  
         return {"error": f"Could not prepare the LibreOffice environment: {e}"}
 
-    with tempfile.TemporaryDirectory(prefix="recalc-lo-", ignore_cleanup_errors=True) as work:
+    with tempfile.TemporaryDirectory(prefix="meshpool-lo-recalc-kit-", ignore_cleanup_errors=True) as work:
         copy = os.path.join(work, "copy", os.path.basename(abs_path))
         profile_dir = Path(work) / "profile"
         try:
@@ -200,7 +200,7 @@ def _recalc_with_profile(filename, abs_path, copy, timeout, profile_dir: Path):
     timed_out = f"LibreOffice timed out after {timeout}s; formulas were NOT recalculated. Re-run with a longer timeout."
 
     try:
-        result = subprocess.run(
+        result = run_watched(
             cmd, capture_output=True, text=True, env=get_soffice_env(), timeout=timeout + 15
         )
     except subprocess.TimeoutExpired:

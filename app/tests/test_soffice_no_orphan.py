@@ -29,7 +29,9 @@ def _fake_soffice(tmp_path: Path, body: str) -> Path:
 
 def _env(tmp_path: Path, exe: Path) -> dict:
     env = {k: v for k, v in os.environ.items() if k not in ("MH_SOFFICE_NO_GUARD", "UserInstallation")}
-    env.update(MH_SOFFICE=str(exe), MESHPOOL_HOME=str(tmp_path / "home"), PYTHONPATH=str(APP))
+    # run slots of its own and no wait for free memory (lo_run.gate): other tests on this computer never hold it up
+    env.update(MH_SOFFICE=str(exe), MESHPOOL_HOME=str(tmp_path / "home"), PYTHONPATH=str(APP),
+               MH_LO_SHARED_DIR=str(tmp_path / "shared"), MH_LO_NEED_MB="0")
     return env
 
 

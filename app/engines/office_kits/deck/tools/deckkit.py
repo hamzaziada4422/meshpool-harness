@@ -1019,7 +1019,7 @@ def cmd_idmap(a):
     prs = Presentation(a.deck)
     W, H = prs.slide_width, prs.slide_height
     slide = prs.slides[a.slide - 1]
-    tmp = tempfile.mkdtemp()
+    tmp = tempfile.mkdtemp(prefix="meshpool-lo-idmap-")   # a meshpool profile folder (lo_run.meshpool_profile)
     soffice = kitenv.find_soffice()
     if not soffice:
         sys.exit("idmap needs LibreOffice: install it or set SOFFICE to the soffice program")

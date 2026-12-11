@@ -297,22 +297,10 @@ _atexit.register(kill_all_soffice)
 
 def _run_tree(cmd: list, timeout: int):
     """subprocess.run(capture_output, text) that runs the command in its own process group (a job on Windows) and kills
-    the whole tree when the timeout passes: soffice starts a second process that plain kill() leaves running."""
-    kw: dict = {"start_new_session": True} if os.name != "nt" else {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
-    pr = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **kw)
-    _LIVE.add(pr)
-    try:
-        out, err = pr.communicate(timeout=timeout)
-    except BaseException:
-        _kill_tree(pr)
-        try:
-            pr.communicate(timeout=5)
-        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
-            pass
-        raise
-    finally:
-        _LIVE.discard(pr)
-    return subprocess.CompletedProcess(cmd, pr.returncode, out, err)
+    the whole tree when the timeout passes: soffice starts a second process that plain kill() leaves running. Watched
+    (lo_run.watched_run): it also dies with this process, and kill_all_soffice ends it."""
+    from meshpool_harness import lo_run
+    return lo_run.watched_run(cmd, timeout=timeout, capture_output=True, text=True)
 
 
 # ------------------------------------------------------------------ conversion cache
