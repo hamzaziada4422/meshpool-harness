@@ -47,7 +47,7 @@ def outline_from(plan: dict, brief: str) -> list[dict]:
 def make_chat(client, model: str, task_id: str):
     def chat(system, user, mt):
         from engines.forge import timeline as _TLN
-        long_ = {"_call_s": _TLN.call_cap(600)} if client.__class__.__name__ == "GuardedClient" else {}
+        long_ = {"_call_s": _TLN.call_cap(600)} if isinstance(client, _TLN.GuardedClient) else {}   # (the guard reports its inner client's class)
         msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         got = ""
         for part in range(3):

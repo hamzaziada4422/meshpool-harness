@@ -255,8 +255,11 @@ def test_engine_uses_the_active_look(home, decks):
     assert prof["name"] == "Verdant Partners"
     assert look["theme"]["accent1"] == GREEN and look["theme"]["fonts"]["major"] == "Calibri"
     assert Path(look["template"]).exists() and look["brand"]["footer_right"] == pytest.approx(11.6)
-    look, _ = brand_from("A deck on the market, ocean theme")      # words in the request win over the profile
-    assert look["theme"] == {"palette": "ocean"} and "template" not in look and look["brand"]["firm"]
+    look, _ = brand_from("A deck on the market, ocean theme")      # words in the request win over the profile's colours,
+    from engines.forge.template import PALETTES                     # inside the company template, which is kept
+    assert look["theme"]["palette"] == "ocean" and look["theme"]["accent1"] == PALETTES["ocean"]["accent1"]
+    assert Path(look["template"]).exists() and look["brand"]["firm"]
+    assert look["theme"]["fonts"]["major"] == "Calibri"            # what the request did not name stays the company's
 
 
 # ------------------------------------------------------------------ settings API

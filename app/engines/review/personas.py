@@ -182,16 +182,37 @@ def rubric_text(target: str, who: tuple[str, ...] | None = None, limit: int = 35
     """The reviewers' own checklist as plain text for the BUILDER: what each reviewer looks for and dislikes. The
     builder plans against it before the first draft instead of learning it from a rejection (Hamza, Dec 2026: the
     rounds must not be what makes a deck good). Same lines the reviewer is given, so the two never drift apart."""
-    out = []
-    for persona in who or WHO_REVIEWS[target]:
-        p = PERSONAS.get(persona)
-        if not p or target not in p["looks_for"]:
-            continue
-        out.append(f"The {persona.replace('md', 'MD')} who will review this looks for:\n"
-                   + "\n".join("- " + x for x in p["looks_for"][target])
-                   + f"\nand dislikes: {', '.join(p['red_flags'])}.")
-    txt = "\n\n".join(out)
-    return txt if len(txt) <= limit else txt[:limit].rsplit("\n", 1)[0]
+    people = [(persona, PERSONAS[persona]) for persona in who or WHO_REVIEWS[target]
+              if persona in PERSONAS and target in PERSONAS[persona]["looks_for"]]
+
+    def render(items: dict) -> str:
+        return "\n\n".join(f"The {persona.replace('md', 'MD')} who will review this looks for:\n"
+                           + "\n".join("- " + x for x in items[persona])
+                           + f"\nand dislikes: {', '.join(p['red_flags'])}." for persona, p in people)
+    items = {persona: list(p["looks_for"][target]) for persona, p in people}
+    txt = render(items)
+    if len(txt) <= limit:
+        return txt
+    # Over the limit: fit it by priority, never by cutting the tail (that dropped the MD's whole "dislikes" line, the
+    # last thing in the text). Each reviewer keeps every point and its dislikes; long points are cut to their first
+    # sentence, then the last (least important) points of the longest reviewer go, until it fits.
+    def shorter(x: str) -> str:
+        first = re.split(r"(?<=\.)\s", x, maxsplit=1)[0]
+        if len(first) <= 200 and len(first) < len(x):
+            return first
+        return re.sub(r"[ ,(]+[^ ]*$", "", x[:160]) + "..."
+    while len(txt) > limit:
+        k, i = max(((k, i) for k, v in items.items() for i in range(len(v))), key=lambda t: len(items[t[0]][t[1]]))
+        if len(items[k][i]) > 170:                            # the longest point first loses its detail
+            items[k][i] = shorter(items[k][i])
+        else:                                                 # then the last point of the longest reviewer
+            cand = [kk for kk in items if len(items[kk]) > 2]
+            if not cand:
+                break
+            kk = max(cand, key=lambda c: sum(len(x) for x in items[c]))
+            items[kk] = items[kk][:-1]
+        txt = render(items)
+    return txt
 
 
 def dimensions(persona: str, target: str) -> list[tuple[str, str, float]]:

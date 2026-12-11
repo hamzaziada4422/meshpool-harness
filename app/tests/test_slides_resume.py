@@ -84,6 +84,8 @@ def deck_env(monkeypatch):
     monkeypatch.delenv("MH_RESUME", raising=False)
     monkeypatch.delenv("FORGE_START_FROM", raising=False)
     monkeypatch.setattr(B, "_wait", lambda s: None)
+    from engines.forge import timeline as TLN               # the guard waits out outages for every stage
+    monkeypatch.setattr(TLN, "_wait", lambda s: None)
     monkeypatch.setattr(B, "MODEL", "main")
     monkeypatch.setattr(B, "STORY_MODEL", "main")
     return B
@@ -419,3 +421,25 @@ def test_a_build_stopped_at_the_very_end_resumes_from_its_last_phase(tmp_path, d
     from pptx import Presentation
     titles = lambda p: [s.shapes.title.text_frame.text if s.shapes.title else "" for s in Presentation(p).slides]  # noqa: E731
     assert titles(res["pptx"]) == titles(done["pptx"]) and res["rules"] == done["rules"]
+
+
+def test_calls_inside_a_stage_that_was_stopped_are_not_paid_for_again(tmp_path, deck_env, monkeypatch):
+    """Every answered model call is kept in the journal (timeline.GuardedClient): a build stopped in the middle of a
+    repair round resumes without paying again for the slide fixes that had already answered in that round."""
+    B = deck_env
+    from engines.forge import timeline as TLN
+
+    class StopInRepair(_Client):
+        def chat(self, *, model, messages, **kw):
+            if "Fix this one consulting slide" in messages[0]["content"] and self.n("fix") == 4:
+                raise Killed("repair round")
+            return super().chat(model=model, messages=messages, **kw)
+    first = StopInRepair()
+    with pytest.raises(Killed):
+        B.build(BRIEF, str(tmp_path), 4, client=first, task_id="t")
+    assert first.n("fix") == 4                        # four fixes answered, the fifth was cut off
+    monkeypatch.setenv("MH_RESUME", "1")
+    again = _Client()
+    B.build(BRIEF, str(tmp_path), 4, client=again, task_id="t")
+    assert again.n("story") == again.n("slide") == 0
+    assert TLN.report()["spend"]["replayed"] >= 4     # the answered fixes came from the journal, not the model
