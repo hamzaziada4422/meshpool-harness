@@ -2436,7 +2436,10 @@ _BRIDGE_ANSWERS = ("debt_m", "shares_outstanding_m", "cash_m", "leases_m", "roni
 _SOURCED_INPUTS = {          # answers the agent may give with a source: key -> (low, high, what it is)
     "beta_unlevered": (0.2, 3.0, "the unlevered asset beta"),
     "exit_multiple": (2.0, 60.0, "the terminal EV/EBITDA multiple, from a named peer set"),
-    "cost_of_debt": (0.01, 0.25, "the pre-tax cost of debt as a rate, e.g. 0.055"),
+    # 0.5, as the engine's own range (scanned.ASSUMPTION_RANGES): a 0.25 cap here refused every honest cost of debt
+    # in a currency whose government already pays about 24% (Juhayna real-model run: three rebuilds against a floor
+    # of 27% and a cap of 25%). The engine floors it at the government's own rate plus the company's spread.
+    "cost_of_debt": (0.01, 0.5, "the pre-tax cost of debt as a rate, e.g. 0.055, or 0.27 where the government pays 24%"),
     "debt_weight": (0.0, 0.8, "the target debt share of capital at market values, e.g. 0.1"),
 }
 _SOURCED_RATES = ("cost_of_debt", "debt_weight")

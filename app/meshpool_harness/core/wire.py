@@ -178,6 +178,34 @@ def repair_arguments(raw: str) -> dict | None:
             for v in vals:
                 merged.update(v)
             return merged
+    return _closed_early(raw)
+
+
+def _closed_early(raw: str, depth: int = 0) -> dict | None:
+    """An object closed one brace too early, with the rest of its keys after it: '{"a": {"b": 1}}, "c": 2}'. Edita
+    real-model run: two long DCF calls were refused for "Extra data" ('..."price_growth_bear": 0.07}}, "market_file":
+    ...'), each costing a round. The keys after the early close are the same object's, so they are added to it; a
+    key already there is not overwritten."""
+    if depth > 3:
+        return None
+    for text in (raw, _lenient_text(raw)):
+        try:
+            obj, end = json.JSONDecoder(strict=False).raw_decode(text.strip())
+        except ValueError:
+            continue
+        rest = text.strip()[end:].strip()
+        if not isinstance(obj, dict) or not rest.startswith(","):
+            continue
+        more = repair_arguments("{" + rest[1:]) if depth == 0 else _closed_early("{" + rest[1:], depth + 1)
+        if more is None:
+            try:
+                more = json.loads("{" + rest[1:].rstrip().rstrip("}") + "}", strict=False)
+            except ValueError:
+                more = None
+        if isinstance(more, dict):
+            for k, v in more.items():
+                obj.setdefault(k, v)
+            return obj
     return None
 
 
