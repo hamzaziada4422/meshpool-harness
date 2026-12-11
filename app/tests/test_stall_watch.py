@@ -115,6 +115,31 @@ def test_a_job_leaves_a_record_a_restarted_server_can_read(tmp_path, monkeypatch
     assert not failed and "Deck.pptx" in text
 
 
+def test_a_finished_job_without_a_file_is_reported_as_it_ended_not_as_lost(tmp_path, monkeypatch):
+    """0.0.32 audit: a restarted server read every done job whose file was not there as "lost" and told the agent to
+    rebuild it; a failed build's reason, a question for the user and a Stop were all lost."""
+    OJ, O = _office(tmp_path, monkeypatch)
+    jid = OJ.new_job("sheets", "Three-statement model for Acme", [], tmp_path, scope="chat-x")
+    j = OJ.JOBS[jid]
+    rec_f = j["out"] / "job.json"
+    cases = [
+        ({"ok": False, "steps": [{"ok": False, "reason": "needs an answer", "answer": "Which fiscal year end?"}]}, {},
+         "Which fiscal year end?", False),
+        ({}, {"stopped": True}, "was stopped", False),
+        ({"ok": False, "steps": [{"ok": False, "reason": "the SEC did not answer", "answer": ""}]}, {},
+         "the SEC did not answer", True),
+    ]
+    for result, extra, want, failed_want in cases:
+        OJ.JOBS[jid] = dict(j, result=result, done=time.time(), **extra)
+        OJ._write_record(jid)
+        rec = json.loads(rec_f.read_text())
+        OJ.JOBS.clear()
+        st, got = OJ.disk_job("chat-x", jid=jid)
+        assert st == "ended", (st, rec)
+        text, failed = O.office_job_status(jid)
+        assert want in text and failed == failed_want and "is gone" not in text, text
+
+
 def test_continue_after_a_lost_build_says_so_and_a_finished_or_running_one_is_not_rebuilt(tmp_path, monkeypatch):
     OJ, O = _office(tmp_path, monkeypatch)
     started = []

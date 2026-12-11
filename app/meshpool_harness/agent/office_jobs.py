@@ -369,9 +369,26 @@ def _write_record(jid: str) -> None:
                "asked": str(j.get("asked") or "")[:3000], "stopped": bool(j.get("stopped")),
                "save_as": str(j.get("save_as") or ""),
                "delivered": [str(x) for x in _made(j)] if j.get("done") else []}
-        (Path(j["out"]) / "job.json").write_text(json.dumps(rec), encoding="utf-8")
+        if j.get("done"):                   # how it ended, for a server that reads it back (disk_job "ended")
+            rec["outcome"] = _outcome(j)
+        f = Path(j["out"]) / "job.json"     # whole or not at all: another server may be reading it
+        tmp = f.with_name(f".job.json.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(rec), encoding="utf-8")
+        os.replace(tmp, f)
     except Exception as _e:  # noqa: BLE001 - the record is a courtesy
         swallowed(_e, "agent.office_jobs.write_record")
+
+
+def _outcome(j: dict) -> dict:
+    """A finished job's ending in a few fields: a server restarted since reads a failed build, a question for the user
+    or a Stop from these, instead of calling the job lost and telling the agent to build it again (0.0.32 audit)."""
+    res = j.get("result") or {}
+    steps = res.get("steps") or []
+    ask = next((str(s.get("answer") or "") for s in steps if str(s.get("reason") or "") == "needs an answer"), "")
+    why = " ".join(str(s.get("reason") or "") for s in steps if not s.get("ok")).strip() or str(res.get("reason") or "")
+    said = next((str(s.get("answer") or "") for s in reversed(steps) if str(s.get("answer") or "").strip()), "")
+    return {"ok": bool(res.get("ok")), "stopped": bool(j.get("stopped")), "partial": bool(res.get("partial")),
+            "question": ask[:1500], "reason": (why or str(j.get("stderr") or "")[-300:])[:600], "answer": said[:1500]}
 
 
 def _pid_alive(pid: int) -> bool:
@@ -409,8 +426,9 @@ def _pid_alive(pid: int) -> bool:
 
 def disk_job(scope: str, jid: str = "", engine: str = "", request: str = "", paths=None) -> tuple[str, dict]:
     """(state, record) of a job this process does not hold, from job.json files: by id, or by the same request.
-    state: "finished" (its deliverable still exists), "running" (the process that started it is alive and it is
-    not done), "lost" (not done, and its server is gone), or "" (no such job)."""
+    state: "finished" (its deliverable still exists), "ended" (done with no deliverable left: it failed, asked the
+    user a question, was stopped, or its file was moved since; record["outcome"] says which), "running" (the process
+    that started it is alive and it is not done), "lost" (not done, and its server is gone), or "" (no such job)."""
     try:
         base = scratch_root(scope)
         recs = []
@@ -435,6 +453,8 @@ def disk_job(scope: str, jid: str = "", engine: str = "", request: str = "", pat
         files = [x for x in r.get("delivered") or [] if Path(x).is_file()]
         if r.get("done") and files:
             return "finished", dict(r, delivered=files)
+        if r.get("done"):                                 # it ended: never "lost", which asks for a rebuild
+            return "ended", r
         if not r.get("done") and (_pid_alive(int(r.get("server_pid") or 0)) or _pid_alive(int(r.get("job_pid") or 0))
                                   or _engine_output(r)):
             return "running", r                           # its server or its engine still runs, or it is finished

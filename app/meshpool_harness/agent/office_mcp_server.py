@@ -775,6 +775,28 @@ def analyze_data(request: str, files: list | None = None):
     return _engine("data", request, files)
 
 
+def _ended_text(job_id: str, rec: dict) -> tuple[str, bool]:
+    """What became of a finished job this server did not run, from its record (OJ._outcome)."""
+    o = rec.get("outcome") or {}
+    if o.get("stopped"):
+        return (f"Job {job_id} was stopped (Stop was pressed), so it made nothing. Do not build it again unless the "
+                "user asks."), False
+    if o.get("question"):
+        return ("Nothing was built yet: the person has to answer one question first. Ask them this with ask_user, in "
+                f"these words, and call the same tool again with their answer added to the request: {o['question']}"), False
+    gone = rec.get("delivered") or []
+    if o.get("ok") or gone:
+        return (f"Job {job_id} finished" + (f" and made {', '.join(Path(x).name for x in gone)}" if gone else "")
+                + ", but that file is no longer where it was saved (it was moved, renamed or deleted since). Ask the "
+                "user where it is before building it again."), False
+    why = str(o.get("reason") or "").strip()
+    said = str(o.get("answer") or "").strip()
+    return (f"Job {job_id} ended without making the file." + (f" Why: {why}." if why else "")
+            + (f" The engine said: {said[:800]}" if said else "")
+            + " Call the same build tool once more with the same request; if it ends the same way, tell the user in "
+            "plain words and do not loop."), True
+
+
 def office_job_status(job_id: str):
     if job_id not in JOBS:
         try:
@@ -792,6 +814,8 @@ def office_job_status(job_id: str):
         if st == "running":
             return (f"Job {job_id} is still being built by another office process. Wait; it needs no new call to "
                     "start."), False
+        if st == "ended":
+            return _ended_text(job_id, rec)
         try:
             from meshpool_harness import incidents as _IN
             _IN.record("office", "job_lost", "office_job_status", msg="the job table no longer holds the job")
