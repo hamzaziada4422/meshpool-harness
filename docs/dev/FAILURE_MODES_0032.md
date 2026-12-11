@@ -76,15 +76,15 @@ The fix is the busy marker in `agent/busy.py` (5e26ce57, 0.0.31): the reaper lea
 | X3 | PDFium error passed raw | Damaged, encrypted or non-PDF file | branch da17306f, 0.0.31 (9babb5fa) |
 | X4 | DCF sent back for review rounds after an engine build | Gate re-reviewed a fresh engine DCF | 0.0.31 (3192b297) |
 | X5 | dcf_build_crash ("list index out of range") | Live research step | 0.0.31: recorded, rebuilt once with research off |
-| X6 | Rebuild caps disagree; reset on restart | `_dcf_md_pass` and `_dcf_summary` keep separate caps in memory, keyed by company string | open: one cap stored with the job |
-| X7 | Agent loops on recalc_failed | A crashing LibreOffice blocks, a missing one passes | open: a crash after retry is a warning with the values unchecked, same as missing |
-| X8 | Values silently unchecked on big models | xl_values skips over 5000 formulas or 25 MB | open: say so in the checks |
-| X9 | Three-statement model is a dead end for 20-F, IFRS or non-US companies | The recipe ignores attached files | open: use the attached statements when given |
-| X10 | Recipe errors hidden | Exceptions fall back silently to the agent loop | open: record the incident and tell the agent why |
-| X11 | Review round switches recipe or company | Not pinned | open: pin both in the job |
-| X12 | Three-statement path refetches SEC data each round | No cache on that path | open: share the DCF path's cache |
-| X13 | Three-statement scaffold blocks the call | Runs synchronously inside the call | open: run as a background job |
-| X14 | Offline retry leaks into other chats | `_SAFE_RETRY` changes `os.environ` for the whole process | open: pass the knobs to the build, not the environment |
+| X6 | Rebuild caps disagree; reset on restart | `_dcf_md_pass` and `_dcf_summary` keep separate caps in memory, keyed by company string | branch cef3179a: one cap (MH_DCF_REBUILDS, 4) for the summary and the MD review, counted in dcf_builds.json in the chat's job folder |
+| X7 | Agent loops on recalc_failed | A crashing LibreOffice blocks, a missing one passes | branch cef3179a: a crash that persists after the retry is the warning "values not recalculated or checked", same as a missing LibreOffice |
+| X8 | Values silently unchecked on big models | xl_values skips over 5000 formulas or 25 MB | branch cef3179a: the skip and its reason are said in the checks; the workbook is marked not checked |
+| X9 | Three-statement model is a dead end for 20-F, IFRS or non-US companies | The recipe ignores attached files | branch cef3179a: attached statements (PDF, image, statements JSON) are used before the SEC; attached .xlsx is not read this way yet |
+| X10 | Recipe errors hidden | Exceptions fall back silently to the agent loop | branch cef3179a: recorded as an incident and the loop's task says which recipe failed and why |
+| X11 | Review round switches recipe or company | Not pinned | branch cef3179a: recipe, company and ticker pinned for the job |
+| X12 | Three-statement path refetches SEC data each round | No cache on that path | branch cef3179a: SEC data and ticker list cached in the job folder and read from the chat's shared cache |
+| X13 | Three-statement scaffold blocks the call | Runs synchronously inside the call | branch cef3179a: bounded wait; a later call waits on the same build instead of starting another |
+| X14 | Offline retry leaks into other chats | `_SAFE_RETRY` changes `os.environ` for the whole process | branch cef3179a: per-thread switches (engines/valuation/knobs.py); os.environ is not touched |
 
 ## Documents (make_document, make_pdf, convert_document; run inside the office server)
 
