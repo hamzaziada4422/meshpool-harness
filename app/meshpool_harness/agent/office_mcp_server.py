@@ -2189,7 +2189,10 @@ def _slow(tool: str, fn, path: str, **kw):
     are kept on disk, so even a server that was restarted does not start over."""
     try:
         p = _resolve(path)
-        stamp = p.stat().st_mtime_ns if p.exists() else 0
+        # A file's version, never a folder's: a DCF with no file (SEC data) resolves to the project folder, whose time
+        # changes as soon as the build writes its statements there, so the same call again started a second build,
+        # and a third (0.0.32 audit: the DCF rebuild loop).
+        stamp = p.stat().st_mtime_ns if p.is_file() else 0
     except (OSError, ValueError):
         return fn(path, **kw)
     key = (tool, str(p), stamp, tuple(sorted((k, str(v)) for k, v in kw.items())), str(getattr(_CALL, "project", "") or ""))

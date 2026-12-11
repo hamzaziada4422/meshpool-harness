@@ -74,3 +74,24 @@ def test_an_adopted_build_holds_its_server_until_it_is_done(tmp_path, monkeypatc
 
 def test_a_long_sleep_does_not_expire_a_running_builds_marker():
     assert busy.MAX_S >= 12 * 3600
+
+
+def test_a_slow_call_with_no_file_is_not_restarted_when_the_folder_changes(tmp_path, monkeypatch):
+    """A DCF from SEC data names no file: the key used the project folder's time, which the build itself changes."""
+    from meshpool_harness.agent import office_mcp_server as S
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    monkeypatch.setattr(S, "_resolve", lambda f, find=True: proj)
+    monkeypatch.setattr(S, "WAIT", 0.2)
+    started, gate = [], threading.Event()
+
+    def build(path, **kw):
+        started.append(1)
+        (proj / "Apple statements.json").write_text("{}")   # the build writes into the folder
+        gate.wait(10)
+        return "built", False
+    first = S._slow("dcf_from_scanned", build, "", company="Apple")
+    time.sleep(0.3)
+    second = S._slow("dcf_from_scanned", build, "", company="Apple")
+    gate.set()
+    assert "again with exactly the same arguments" in first[0] and len(started) == 1, (first, second, started)
