@@ -1337,6 +1337,7 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
         A["_ind_mult"] = raw or A["exit_multiple"]          # the band and the market check: the sector's own multiple
         A["_ind_mult_scaled"] = A["exit_multiple"]
         A["_ind_mult_basis"] = "the Emerging Markets industry average (Damodaran)"
+    _prebuild(aset, fin, names, A, assumptions, forecast_years, mkt, srcs, answers)
 
     def h(key, year=last):
         return names.get((key, year)) or ("h_" + key + f"_{year}" if (key, year) in names else None)
@@ -1787,7 +1788,7 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     _FS.save_office(wb, out_path)                     # never a half-written file under the user's name
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress,
-            "broker_targets": targets, "gate": gate, "questions": questions,
+            "broker_targets": targets, "gate": gate, "prebuild": aset.checks.get("prebuild"), "questions": questions,
             "revenue_build": {"used": bool(rbuild), "why": rbuild_why}}
 
 
@@ -2902,32 +2903,81 @@ def cover_status(path) -> tuple[str, list]:
         return "", []
 
 
+def _cover_edit(wb, pts) -> None:
+    """The reviewer's points on the Cover, ahead of the gate's own: the highlighted rows replaced, no score."""
+    c = wb["Cover"]
+    old, r = [], 8
+    while c.cell(r, 3).fill is not None and str(c.cell(r, 3).fill.fgColor.rgb or "").endswith("FCE4E4"):
+        old.append(str(c.cell(r, 3).value or ""))
+        r += 1
+    if old:
+        c.delete_rows(8, len(old))
+    msgs = list(dict.fromkeys(pts + old))           # the reviewer's points first: the cover shows ten
+    _cover_points(c, {"status": "blocked", "passed": False, "review": [],
+                      "block": [{"code": "review", "message": m} for m in msgs]})
+
+
+def _recalc_before(path, d) -> Path | None:
+    """The recalculated copy of the file as it is now (the grading's), copied into d, when one is cached."""
+    if os.environ.get("MH_RECALC_CARRY", "1") == "0":
+        return None
+    try:
+        from engines.forge.common import convert_cached
+        from engines.sheets import qa
+        from meshpool_harness.office_runtime import find_soffice
+        exe = find_soffice()
+        if not exe:
+            return None
+        got = Path(d) / "before.xlsx"
+        return got if convert_cached(qa.recalc_key(str(path), exe), got) else None
+    except Exception as e:  # noqa: BLE001 - the next check then recalculates the file itself
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "engines.sheets.scanned.recalc_before")
+        return None
+
+
+def _carry_recalc(path, before: Path, pts) -> None:
+    """The Cover edit touches no formula, so the values the grading's recalculation found still hold: the same edit is
+    made on that recalculated copy (values only, which is all its readers load) and kept under the edited file's key, so
+    the finish gate and the review digest do not start LibreOffice again for a Cover change."""
+    try:
+        from openpyxl import load_workbook
+        from engines.forge.common import convert_keep
+        from engines.sheets import qa
+        from meshpool_harness.office_runtime import find_soffice
+        wv = load_workbook(str(before), data_only=True)
+        _cover_edit(wv, pts)
+        after = before.with_name("after.xlsx")
+        wv.save(str(after))
+        convert_keep(qa.recalc_key(str(path), find_soffice()), after)
+    except Exception as e:  # noqa: BLE001 - the next check recalculates the file itself
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "engines.sheets.scanned.carry_recalc")
+
+
 def cover_not_ready(path, points) -> bool:
     """A built workbook a reviewer did not sign off (below the bar, MD review): its Cover says "Not ready to send" and
     lists each point, highlighted, after the gate's own points. No score is written. False when the file can't be
-    opened or saved (the reply still names the points)."""
+    opened or saved (the reply still names the points). The recalculated copy the grading made is carried over to
+    the edited file (_carry_recalc), so the change does not cost another LibreOffice run."""
+    import tempfile
     from openpyxl import load_workbook
     pts = [str(x).strip() for x in points or [] if str(x).strip()]
     if not pts:
         return False
-    try:
-        wb = load_workbook(path)
-        c = wb["Cover"]
-        old, r = [], 8
-        while c.cell(r, 3).fill is not None and str(c.cell(r, 3).fill.fgColor.rgb or "").endswith("FCE4E4"):
-            old.append(str(c.cell(r, 3).value or ""))
-            r += 1
-        if old:
-            c.delete_rows(8, len(old))
-        msgs = list(dict.fromkeys(pts + old))       # the reviewer's points first: the cover shows ten
-        _cover_points(c, {"status": "blocked", "passed": False, "review": [],
-                          "block": [{"code": "review", "message": m} for m in msgs]})
-        wb.save(path)
+    with tempfile.TemporaryDirectory(prefix="cover_") as d:
+        before = _recalc_before(path, d)
+        try:
+            wb = load_workbook(path)
+            _cover_edit(wb, pts)
+            wb.save(path)
+        except Exception as e:  # noqa: BLE001 - the reply still says it is not ready
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "engines.sheets.scanned.cover_not_ready")
+            return False
+        if before is not None:
+            _carry_recalc(path, before, pts)
         return True
-    except Exception as e:  # noqa: BLE001 - the reply still says it is not ready
-        from meshpool_harness.core.swallowed import swallowed
-        swallowed(e, "engines.sheets.scanned.cover_not_ready")
-        return False
 
 
 def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=()) -> dict:
@@ -3522,21 +3572,71 @@ def _developed_country(market, answers) -> bool:
     return _D.developed_market(str((market or {}).get("country") or ""))
 
 
-def _preview(aset, fin, names, A, assumptions, forecast_years, mkt) -> dict:
-    """What the model makes of the assumption set, in Python (the same mirror the market check uses), for the reviewer."""
+def _prebuild(aset, fin, names, A, assumptions, forecast_years, mkt, srcs, answers=None) -> dict | None:
+    """The pre-build check (engines/valuation/prebuild.py) on the inputs about to be written: a figure the gate's hard
+    band rules out (and the user did not give) is fixed here, the rest is flagged, before the workbook is built. The
+    result is on aset.checks["prebuild"] and in the reply. MH_DCF_PREBUILD=0 turns it off."""
+    if os.environ.get("MH_DCF_PREBUILD", "1") == "0":
+        return None
+    from engines.sheets import market_check as MC
+    from engines.valuation import budget as _BG
+    from engines.valuation import prebuild as PB
+    from engines.valuation.records import Flag, Severity
+    try:
+        p, A2 = _preview_params(aset, fin, names, A, assumptions, forecast_years, mkt, answers=answers or {})
+        read = MC.params_from_scanned(fin, names, {k: v for k, v in A2.items() if k not in ("_debt_m", "_cash_m")},
+                                      forecast_years)
+        em0 = A2.get("exit_multiple")
+        res = PB.check(p, A2, given=assumptions or {}, statements={"debt": read.debt, "cash": read.cash}, aset=aset)
+        if A2.get("exit_multiple") != em0:
+            A["exit_multiple"] = A2["exit_multiple"]
+    except Exception as e:  # noqa: BLE001 - the gate after the build still runs; the reply says this check did not
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "sheets.scanned.prebuild")
+        _BG.note(f"The pre-build check of the assumptions could not run ({type(e).__name__}); the release gate after "
+                 "the build still checks them.")
+        return None
+    if res["fixes"] and A.get("exit_multiple") != em0:
+        srcs["exit_multiple"] = (str(srcs.get("exit_multiple") or "") + " " + res["fixes"][0]).strip()
+        if "_ind_mult_scaled" in A:
+            A["_ind_mult_scaled"] = A["exit_multiple"]
+    aset.checks["prebuild"] = res
+    for x in res["fixes"]:
+        aset.flags.append(Flag("prebuild_fix", Severity.INFO, "Pre-build check: " + x))
+    return res
+
+
+def _preview_params(aset, fin, names, A, assumptions, forecast_years, mkt, answers=None):
+    """(Params, the input dict) the model will be built from, mirrored in Python before the workbook is written: the
+    researched forecast and rates over A, today's effective tax, the long-run working capital answered and the share
+    count (given, else issued capital over par)."""
     from engines.sheets import market_check as MC
     from engines.valuation import to_dcf_inputs
     A2 = {**A, **{k: round(v, 6) for k, v in to_dcf_inputs(aset).items() if k not in (assumptions or {}) and
                   (k in A or k == "risk_free_terminal")}}
     _terminal_rate(A2, {"risk_free_terminal": ""} if "risk_free_terminal" in A2 else {}, assumptions)
+    _rates_consistent(A2, {}, assumptions)                 # as the workbook will: one rate everywhere
     A2["_forecast"] = _forecast_of(aset.values(), assumptions)
     eff, tx = _effective_tax(fin), A2["_forecast"].get("tax")
     ps = getattr(aset.get("tax_rate"), "_profit_share", 0.0) or 0.0
     if eff and tx is not None and eff[0] + ps * (1 - eff[0]) < tx - 0.02:   # as the workbook will
         A2["tax_rate_start"] = round(eff[0] + ps * (1 - eff[0]), 6)
+    if isinstance((answers or {}).get("nwc_long_run"), (int, float)) and "nwc_end" not in A2:
+        A2["nwc_end"] = float(answers["nwc_long_run"])
+    if answers is not None and not mkt[0].shares_m and not A2.get("_shares_m"):
+        est = _shares_from_capital(fin)
+        if est:
+            A2["_shares_m"] = est[0]
     p = MC.params_from_scanned(fin, names, A2, forecast_years)
     if mkt[0].shares_m:
         p.shares = mkt[0].shares_m
+    return p, A2
+
+
+def _preview(aset, fin, names, A, assumptions, forecast_years, mkt) -> dict:
+    """What the model makes of the assumption set, in Python (the same mirror the market check uses), for the reviewer."""
+    from engines.sheets import market_check as MC
+    p, _ = _preview_params(aset, fin, names, A, assumptions, forecast_years, mkt)
     ev = MC.ev_of(p)
     out = {"wacc": round(p.wacc, 4), "terminal_growth": round(p.gt, 4), "enterprise_value_m": round(ev, 1),
            "terminal_fcf_m": round(MC._fcf(p, p.g, p.m, p.n), 1),
