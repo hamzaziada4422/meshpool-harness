@@ -71,7 +71,7 @@ The fix is the busy marker in `agent/busy.py` (5e26ce57, 0.0.31): the reaper lea
 | # | Failure | Cause | Status / fix |
 |---|---|---|---|
 | X1 | "no statement years" with no next step | Reader found no years | 0.0.31: guidance to read the statements and pass them |
-| X2 | Same, but the reason was lost (no OCR, no vision model, no year in the headings) | The raise dropped `fin.notes` | branch (this commit): the reader's notes are in the message |
+| X2 | Same, but the reason was lost (no OCR, no vision model, no year in the headings) | The raise dropped `fin.notes` | branch 8c341605: the reader's notes are in the message |
 | X3 | PDFium error passed raw | Damaged, encrypted or non-PDF file | branch da17306f, 0.0.31 (9babb5fa) |
 | X4 | DCF sent back for review rounds after an engine build | Gate re-reviewed a fresh engine DCF | 0.0.31 (3192b297) |
 | X5 | dcf_build_crash ("list index out of range") | Live research step | 0.0.31: recorded, rebuilt once with research off |
@@ -91,7 +91,7 @@ The fix is the busy marker in `agent/busy.py` (5e26ce57, 0.0.31): the reaper lea
 |---|---|---|---|
 | D1 | Server stopped while converting | Same as R1 | 0.0.31 |
 | D2 | LibreOffice killed while converting | Crash or memory | 0.0.31 (7d44c084, 1c37ff97) |
-| D3 | Re-saving a .docx open in Word gives a raw PermissionError, no file | Windows refuses the replace | branch (this commit): saved beside it as "Name (2).docx", and the user is told |
+| D3 | Re-saving a .docx open in Word gives a raw PermissionError, no file | Windows refuses the replace | branch 8c341605: saved beside it as "Name (2).docx", and the user is told |
 | D4 | Arabic and other right-to-left text renders left-to-right | No bidi settings in docx or PDF | open: set `w:bidi`/`rtl` on paragraphs and runs, and an Arabic font in make_pdf |
 | D5 | No images in docx | Markdown images ignored | open: embed local images |
 | D6 | make_pdf LayoutError or bad markup comes through raw | Not caught | open: plain reason, and retry without the failing element |
