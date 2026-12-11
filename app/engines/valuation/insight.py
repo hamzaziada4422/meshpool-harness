@@ -166,7 +166,8 @@ def _summary_top(wb, top: list, line: str) -> None:
 def _cover(wb, gate: dict, first: list, notes: list, cover_points) -> None:
     """The Cover's points again: the substance failures first, the gate's, then the value-driver notes."""
     c = wb["Cover"] if "Cover" in wb.sheetnames else None
-    if c is None or str(c["B7"].value or "") != "Status" or not (first or notes):
+    ck = [{"code": "growth_checklist", "message": m} for m in [str(gate.get("_checklist_point") or "")] if m]
+    if c is None or str(c["B7"].value or "") != "Status" or not (first or notes or ck):
         return
     r = 8
     while c.cell(r, 3).fill is not None and str(c.cell(r, 3).fill.fgColor.rgb or "").endswith("FCE4E4"):
@@ -177,7 +178,8 @@ def _cover(wb, gate: dict, first: list, notes: list, cover_points) -> None:
     g2 = dict(gate)
     g2["block"] = (fm + [{"code": "substance", "message": m} for m in first]
                    + [{"code": "value_drivers", "message": m} for m in notes] + list(gate.get("block") or []))
-    g2["review"] = [x for x in gate.get("review") or [] if x.get("code") != "financial_method"]
+    # the unmodelled growth drivers ahead of the estimates still to be answered (the Cover keeps ten points)
+    g2["review"] = ck + [x for x in gate.get("review") or [] if x.get("code") != "financial_method"]
     cover_points(c, g2)
 
 
@@ -200,6 +202,25 @@ def events_pre(wb, fin, A: dict, answers: dict, company: str = "") -> None:
     except Exception as e:  # noqa: BLE001 - the DCF stands on the statements without the events
         A.pop("_event_lines", None)
         swallowed(e, "engines.valuation.insight.events")
+    checklist_pre(wb, A, answers)
+
+
+def checklist_pre(wb, A: dict, answers: dict) -> None:
+    """The research's growth-driver checklist (answers.growth_checklist) beside what the build carries: the Growth
+    drivers tab, one Cover point naming every item the value does not carry, and the same in the memo."""
+    from engines.valuation import growth_checklist as GC
+    raw = (answers or {}).get("growth_checklist")
+    if not raw:
+        return
+    try:
+        ck, _why = GC.clean(raw)
+        if not ck:
+            return
+        rows = GC.in_model(ck, answers, A.get("_event_lines") or [])
+        GC.write_sheet(wb, rows)
+        A["_checklist"] = {"rows": rows, "cover": GC.cover_point(rows), "memo": GC.memo(rows)}
+    except Exception as e:  # noqa: BLE001 - the model stands without the checklist tab
+        swallowed(e, "engines.valuation.insight.checklist")
 
 
 def _events_post(wb, fin, A: dict, mc: dict) -> dict | None:
@@ -290,6 +311,12 @@ def post_build(wb, fin, A: dict, out: dict, mc: dict, gate: dict, rbuild_used: b
         res["corporate_events"] = _events_post(wb, fin, A, mc)
     except Exception as e:  # noqa: BLE001 - the bridge lines stand on the sheet; the memo explains them
         swallowed(e, "engines.valuation.insight.events_post")
+    ck = A.get("_checklist")
+    if ck:
+        if ck["memo"]:
+            mc["text"] = (mc.get("text") or "").rstrip() + " " + ck["memo"]
+        res["growth_checklist"] = {"open_points": [r["open"] for r in ck["rows"] if r["open"]], "text": ck["memo"],
+                                   "modelled": {r["key"]: r["modelled"] for r in ck["rows"] if r["modelled"]}}
     # 2. tornado and the value drivers
     rec = A.get("_vrec")
     top = []
@@ -338,7 +365,8 @@ def post_build(wb, fin, A: dict, out: dict, mc: dict, gate: dict, rbuild_used: b
     res["substance"] = s
     if cover_points is not None:
         try:
-            _cover(wb, gate, [t["message"] for t in s["failures"]], list(A.get("_value_notes") or []), cover_points)
+            _cover(wb, {**gate, "_checklist_point": (A.get("_checklist") or {}).get("cover", "")},
+                   [t["message"] for t in s["failures"]], list(A.get("_value_notes") or []), cover_points)
         except Exception as e:  # noqa: BLE001
             swallowed(e, "engines.valuation.insight.cover")
     return res

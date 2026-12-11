@@ -2016,6 +2016,13 @@ def collect_model_guidance(pack: Pack, src: Sources):
 
 
 # ------------------------------------------------------------------------------------- growth-driver checklist
+def _ck_model(pack: Pack, src: Sources):
+    """The model the checklist may ask (the local names, the English gloss): its own when the caller gave one, so that
+    asking it never also switches on the model's reading of the releases."""
+    own = getattr(pack, "_ck_model", None)
+    return own if own and own[0] else (src.client, src.models)
+
+
 def collect_checklist(pack: Pack, src: Sources, today: dt.date, max_pages: int = 8):
     """The checklist's own searches (growth_checklist.plan: every item, in English and the market's languages), run
     beside the other collectors, and the best pages they find read for their sentences. The checklist itself is built
@@ -2023,8 +2030,9 @@ def collect_checklist(pack: Pack, src: Sources, today: dt.date, max_pages: int =
     from . import growth_checklist as GC
     langs = MK.market(pack.country)["langs"]
     local = {}
-    if src.client and langs:
-        local = GC.confirm_local(pack, src, GC.local_names(pack, src.client, src.models, langs))
+    client, models = _ck_model(pack, src)
+    if client and langs:
+        local = GC.confirm_local(pack, src, GC.local_names(pack, client, models, langs))
     queries = GC.plan(pack, local)
     raw = GC.search(pack, src, queries)
     pack.tried.append(("checklist", "", f"{len(queries)} queries, {len(raw)} results"))
@@ -2063,8 +2071,9 @@ def finish_checklist(pack: Pack, src: Sources, today: dt.date, more: bool = True
         raw += GC.search(pack, src, q2)
         queries = queries + q2
     ck = GC.build(pack, raw, today, pages=pack.pages, queries=queries, entities=ents, local_names=local)
-    if src.client:
-        _try(pack, "checklist:gloss", GC.gloss, pack, ck, src.client, src.models)
+    client, models = _ck_model(pack, src)
+    if client:
+        _try(pack, "checklist:gloss", GC.gloss, pack, ck, client, models)
     pack.checklist = ck
     missing = [it["label"] for it in ck["items"] if not it["findings"]]
     if missing:
@@ -2074,13 +2083,14 @@ def finish_checklist(pack: Pack, src: Sources, today: dt.date, more: bool = True
 # ------------------------------------------------------------------------------------------------------- build
 def build(company: str, ticker: str = "", country: str = "", currency: str = "", *, industry: str = "", days: int = 270, year: int | None = None,
           sources: Sources | None = None, today: dt.date | None = None, deadline_s: float = 150.0, vendor=None,
-          client=None, models=None) -> Pack:
+          client=None, models=None, checklist_client=None, checklist_models=None) -> Pack:
     """Collect the whole pack. Every collector runs under its own guard; a source that fails becomes a gap, never an
     exception. Order: licensed vendor, SEC (US), then issuer and exchange pages, news, analysts, transcripts and market
     reports side by side, then the model's reading of the releases."""
     today = today or dt.date.today()
     src = sources or Sources(vendor=vendor, client=client, models=models)
     pack = Pack(company=company, ticker=ticker, country=country, currency=currency, built=today.isoformat(), industry=industry)
+    pack._ck_model = (checklist_client, checklist_models)
     t0 = time.time()
     try:                                       # never past the turn's research budget (MH_RESEARCH_TURN_S)
         deadline_s = min(deadline_s, max(10.0, float(os.environ.get("MH_RESEARCH_TURN_S") or 1e9) - 15.0))
@@ -2136,6 +2146,9 @@ def run(company: str, ticker: str = "", country: str = "", out_dir: str = "", **
                 "consensus_source": f"median of {t['n']} broker targets in the research pack (low {t['low']:g}, high {t['high']:g})"}
     mv = pack.market_view()
     answers = {**(mv["answers"] or {}), **corporate_answers(pack)}
+    if (pack.checklist or {}).get("items"):              # the build lays it beside the model (Growth drivers tab)
+        from . import growth_checklist as GC
+        answers["growth_checklist"] = GC.compact(pack.checklist)
     return {"paths": paths, "gate": pack.gate_message(), "coverage": pack.coverage(), "brief": pack.brief(),
             "checklist": pack.checklist,
             "dcf_args": args, "answers": answers or None, "market_views": mv["views"], "market_why": mv["why"], "football_rows": pack.football_rows(), "gaps": pack.gaps}

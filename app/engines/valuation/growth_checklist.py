@@ -467,3 +467,135 @@ def open_points(ck: dict) -> list:
                         f"({'; '.join(it['queries'][:2])}); the forecast carries no researched view of it."})
     return out
 
+
+
+# ------------------------------------------------------------------------------------------------ into the model
+def compact(ck: dict, limit: int = 3) -> dict:
+    """The checklist as the build takes it (answers.growth_checklist): per item its status, best findings and queries."""
+    items = []
+    for it in (ck or {}).get("items", []):
+        items.append({"key": it["key"], "status": it["status"], "queries": list(it.get("queries") or [])[:3],
+                      "findings": [{k: f.get(k) for k in ("date", "text", "en", "url", "publisher") if f.get(k)}
+                                   for f in it.get("findings", [])[:limit]]})
+    return {"as_of": (ck or {}).get("as_of", ""), "items": items}
+
+
+def clean(v) -> tuple[dict | None, str]:
+    """answers.growth_checklist checked: known items only, each finding with a date and its page."""
+    if not isinstance(v, dict) or not isinstance(v.get("items"), list):
+        return None, "growth_checklist must be {\"items\": [{\"key\", \"status\", \"findings\": [...]}]}"
+    out, bad = [], []
+    for it in v["items"]:
+        if not isinstance(it, dict) or it.get("key") not in ITEMS:
+            bad.append(f"unknown checklist item {it.get('key') if isinstance(it, dict) else it!r}")
+            continue
+        fs = [f for f in it.get("findings") or [] if isinstance(f, dict) and f.get("text") and f.get("url")]
+        out.append({"key": it["key"], "status": "found" if fs else "searched, not found", "findings": fs[:6],
+                    "queries": [str(q) for q in it.get("queries") or []][:6]})
+    return ({"as_of": str(v.get("as_of") or ""), "items": out} if out else None), "; ".join(bad)
+
+
+# what in the build carries each item: corporate-event lines by type, value drivers by kind, answers by key
+_MODEL_EVENTS = {"ownership": ("minority_buyout", "acquisition", "disposal", "subsidiary"),
+                 "ventures": ("associate", "joint_venture"), "capacity": ("facility",),
+                 "financing": ("financing", "buyback", "share_issue")}
+_MODEL_DRIVERS = {"ventures": ("geography", "segment"), "capacity": ("capacity", "utilisation", "capacity_add"),
+                  "capex": ("capex", "capacity_add", "intensity"), "guidance": ("total",),
+                  "segments": ("segment", "geography"), "price_volume": ("volume", "price", "arpu"),
+                  "exports": ("export",), "fx": ("fx",)}
+_MODEL_ANSWERS = {"capex": ("capex_end",), "guidance": ("year1_revenue_m",), "segments": ("revenue_mix", "segments")}
+
+
+def in_model(ck: dict, answers: dict | None, lines: list | None) -> list:
+    """Each checklist item beside what the build did with it: {key, label, status, findings, modelled, open}. An item
+    found and carried by an event line, a value driver or an answer is modelled there; one found and carried by
+    nothing, and one searched without a finding, is a named open point."""
+    answers = answers or {}
+    vd = answers.get("value_drivers") if isinstance(answers.get("value_drivers"), dict) else {}
+    kinds = {str(d.get("kind") or "").lower() for g in ("revenue", "cost", "capital")
+             for d in (vd.get(g) or []) if isinstance(d, dict)}
+    if any(isinstance(d, dict) and d.get("fx_linked") for g in ("revenue", "cost") for d in (vd.get(g) or [])):
+        kinds.add("fx")
+    rows = []
+    for it in (ck or {}).get("items", []):
+        k = it["key"]
+        evs = [ln for ln in lines or [] if ln.get("type") in _MODEL_EVENTS.get(k, ())]
+        where = []
+        if evs:
+            q = sum(1 for ln in evs if ln.get("quantified") and not ln.get("open"))
+            where.append(f"Corporate events tab: {len(evs)} line(s), {q} quantified")
+        hit = sorted(kinds & set(_MODEL_DRIVERS.get(k, ())))
+        if hit:
+            where.append("value drivers: " + ", ".join(hit))
+        given = [a for a in _MODEL_ANSWERS.get(k, ()) if answers.get(a) not in (None, "", [], {})]
+        if given:
+            where.append("answers: " + ", ".join(given))
+        f0 = (it.get("findings") or [{}])[0]
+        if not it.get("findings"):
+            op = (f"{label(k)}: searched, not found ({'; '.join((it.get('queries') or [])[:2])}); the forecast carries "
+                  "no researched view of it.")
+        elif not where or (evs and not any(ln.get("quantified") for ln in evs) and not hit and not given):
+            op = (f"{label(k)}: found but not in the value: {f0.get('date', '')} "
+                  f"{(f0.get('en') or f0.get('text') or '')[:160]} ({f0.get('publisher') or f0.get('url', '')}).")
+        else:
+            op = ""
+        rows.append({"key": k, "label": label(k), "status": it["status"], "findings": it.get("findings") or [],
+                     "queries": list(it.get("queries") or []), "modelled": "; ".join(where), "open": op})
+    return rows
+
+
+def cover_point(rows: list) -> str:
+    """One Cover line naming every checklist item the value does not carry (the Growth drivers tab has each)."""
+    found = [r["label"] for r in rows if r["open"] and r["findings"]]
+    none = [r["label"] for r in rows if r["open"] and not r["findings"]]
+    if not (found or none):
+        return ""
+    parts = []
+    if found:
+        parts.append("found but not in the value: " + "; ".join(found))
+    if none:
+        parts.append("searched, not found: " + "; ".join(none))
+    return "Growth-driver checklist (Growth drivers tab): " + ". ".join(parts) + "."
+
+
+def memo(rows: list) -> str:
+    opens = [r["open"] for r in rows if r["open"] and r["findings"]]
+    miss = [r["label"] for r in rows if r["open"] and not r["findings"]]
+    if not (opens or miss):
+        return ""
+    out = "Growth-driver checklist, named open points: " + " ".join(opens)
+    if miss:
+        out += (" " if opens else "") + "Searched and not found: " + "; ".join(miss) + "."
+    return out.strip()
+
+
+def write_sheet(wb, rows: list) -> None:
+    """The Growth drivers tab: every checklist item, its dated and sourced findings, and where the model carries it."""
+    from openpyxl.styles import Alignment
+    from engines.sheets import builder as B
+    if "Growth drivers" in wb.sheetnames or not rows:
+        return
+    idx = wb.sheetnames.index("Inputs") + 1 if "Inputs" in wb.sheetnames else len(wb.sheetnames)
+    ws = wb.create_sheet("Growth drivers", idx)
+    B.title(ws, "Growth-driver checklist: what the research found, and where the model carries it", 6)
+    ws["A2"] = ("The same items for every company. A finding is dated and sourced; an item with none was searched and "
+                "the queries are listed. An item the value does not carry is a named open point on the Cover.")
+    r = 4
+    B.header(ws, r, ["Item", "Date", "Finding", "Source", "In the model", "Open point"])
+    r += 1
+    for row in rows:
+        fs = row["findings"] or [{}]
+        for i, f in enumerate(fs):
+            ws.cell(row=r, column=1, value=row["label"] if i == 0 else "")
+            ws.cell(row=r, column=2, value=f.get("date") or "")
+            ws.cell(row=r, column=3, value=((f.get("en") or f.get("text") or "") if f else
+                                            "searched, not found: " + "; ".join(row.get("queries", []) or []))[:400])
+            ws.cell(row=r, column=4, value=f.get("url") or "")
+            if i == 0:
+                ws.cell(row=r, column=5, value=row["modelled"] or "not in the model")
+                ws.cell(row=r, column=6, value=row["open"])
+            for c in range(1, 7):
+                ws.cell(row=r, column=c).alignment = Alignment(wrap_text=True, vertical="top")
+            r += 1
+    for col, w in zip("ABCDEF", (34, 12, 70, 40, 36, 60)):
+        ws.column_dimensions[col].width = w

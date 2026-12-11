@@ -154,3 +154,40 @@ def test_the_pack_carries_the_checklist():
     assert [it["key"] for it in ck.get("items", [])] == list(GC.ORDER)
     found = {it["key"] for it in ck["items"] if it["findings"]}
     assert {"ownership", "ventures", "financing"} <= found, found
+
+
+def test_the_build_lays_the_checklist_beside_the_model(tmp_path, monkeypatch):
+    import copy
+    import json
+
+    from openpyxl import load_workbook
+
+    from engines.sheets import scanned as SN
+    sys.path.insert(0, str(APP / "tests"))
+    import test_corporate_effects as TE
+    for k, v in TE.ENV.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    pack = _pack()
+    ck = GC.compact(GC.build(pack, [], TODAY, pages=pack.pages, queries=GC.plan(pack)))
+    json.dumps(ck)                                                   # it travels in handoff.json
+    fin, probs = SN.financials_from_spec(copy.deepcopy(TE.SPEC), tmp_path / "e.json")
+    assert fin, probs
+    events = [{"type": "associate", "entity": "Tuama Jebur Abbas", "stake_after": 0.49, "date": "2026-03-15",
+               "source": PRESS + ", 15 Mar 2026"}]
+    m = {"country": "Egypt", "industry": "Food Processing", "market_price": 21.30,
+         "answers": {"shares_outstanding_m": 2094.5, "corporate_events": events, "growth_checklist": ck,
+                     "value_drivers": {"revenue": [{"name": "Packs sold", "kind": "volume", "growth": 0.185,
+                                                    "source": OWN + ", 6 Dec 2026"}]}}}
+    res = SN.build_dcf(fin, tmp_path / "Edita.xlsx", company="Edita", market=m)
+    got = res["growth_checklist"]
+    assert "ventures" in got["modelled"] and "Corporate events" in got["modelled"]["ventures"]
+    assert "volume" in got["modelled"]["price_volume"]
+    assert any(o.startswith(GC.label("exports")) and "673.6" in o for o in got["open_points"])   # found, not modelled
+    assert any(o.startswith(GC.label("regulatory")) and "searched, not found" in o for o in got["open_points"])
+    wb = load_workbook(res["path"])
+    tab = " ".join(str(c.value) for row in wb["Growth drivers"].iter_rows() for c in row if c.value is not None)
+    assert "99.02%" in tab and "searched, not found" in tab
+    cover = " ".join(str(c.value) for row in wb["Cover"].iter_rows() for c in row if c.value is not None)
+    assert "Growth-driver checklist" in cover and GC.label("exports") in cover
+    assert "Growth-driver checklist, named open points" in (res["market"].get("text") or "")

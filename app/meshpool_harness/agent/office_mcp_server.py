@@ -3063,10 +3063,20 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
     if os.environ.get("MH_NO_INTERNET") == "1":
         return "Research needs the internet and it is off; say so on the Summary and do not invent guidance, consensus or targets.", True
     out = _project() / ".meshpool" / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", ticker or company)[:40]
-    r = RPK.run(company, ticker=ticker, country=country, currency=currency, industry=industry, out_dir=str(out), deadline_s=min(WAIT - 15, 85))
+    from engines.valuation import growth_checklist as _GC
+    ck_client = ck_models = None
+    try:                                          # the checklist's local-language names and English gloss: two short calls
+        from engines.sheets import scanned as _SN
+        from meshpool_harness.core.models import reviewer_models
+        ck_client, ck_models = _SN._review_client(), reviewer_models()
+    except Exception as e:  # noqa: BLE001 - without a model the checklist searches by the Latin name, untranslated
+        swallowed(e, "office_mcp_server.research_pack.checklist_client")
+    r = RPK.run(company, ticker=ticker, country=country, currency=currency, industry=industry, out_dir=str(out),
+                deadline_s=min(WAIT - 15, 85), checklist_client=ck_client, checklist_models=ck_models)
     try:                                          # kept for dcf_from_scanned: what the research found reaches the build itself
         (out / "handoff.json").write_text(json.dumps({"dcf_args": r["dcf_args"], "answers": r.get("answers") or {},
-                                                      "football_rows": r.get("football_rows") or []}), encoding="utf-8")
+                                                      "football_rows": r.get("football_rows") or [],
+                                                      "checklist": r.get("checklist") or {}}), encoding="utf-8")
     except OSError as e:
         swallowed(e, "office_mcp_server.research_pack.handoff")
     msg = [r["gate"], r["brief"]]
@@ -3074,12 +3084,18 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
         msg.append("Pass to dcf_from_scanned: " + json.dumps(r["dcf_args"]))
     found = dict(r.get("answers") or {})
     ev_, vd_ = found.pop("corporate_events", None), found.pop("value_drivers", None)
+    if found.pop("growth_checklist", None):
+        msg.append("The checklist is passed to the build as answers.growth_checklist (the Growth drivers tab, and each "
+                   "item the value does not carry named on the Cover); model what you can and say what you did not.")
     if ev_:
         msg.append(f"Corporate events of the last 24 months found ({len(ev_)} release(s), each dated and sourced); "
                    "dcf_from_scanned models them on the Corporate events tab by itself. Add any the search missed in "
                    "answers.corporate_events: " + json.dumps(ev_))
     if vd_:
         msg.append("Value drivers quoted (passed to the build as answers.value_drivers): " + json.dumps(vd_))
+    ck = _GC.brief(r.get("checklist") or {})
+    if ck:
+        msg.append(ck)
     if found:
         msg.append("Researched answers for the market gate (M34), pass in answers= (check them, add the bottom-up view): "
                    + json.dumps(found))

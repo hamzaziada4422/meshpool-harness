@@ -17,7 +17,7 @@ DATES = ("valuation_date",)
 READ = set(RATES) | set(AMOUNTS) | set(DATES) | {"shares_outstanding_m", "other_income_operating", "listed",
                                                  "market_price", "revenue_mix", "reason_market", "reason_methods", "industry",
                                                  "confirm", "accept", "value_drivers", "deal",
-                                                 "corporate_events"}
+                                                 "corporate_events", "growth_checklist"}
 KNOWN = READ
 
 
@@ -131,11 +131,13 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
         issues.append({"key": k, "given": a.get(k), "why": why})
 
     for k, v in a.items():
-        if k in ("value_drivers", "deal", "corporate_events"):   # checked by their own modules
+        if k in ("value_drivers", "deal", "corporate_events", "growth_checklist"):   # checked by their own modules
             from engines.valuation import corporate_events as _CE
+            from engines.valuation import growth_checklist as _GC
             from engines.valuation import value_drivers as _VD
             from engines.sheets import returns as _RT
-            got, why = {"value_drivers": _VD.clean, "deal": _RT.clean, "corporate_events": _CE.clean}[k](v)
+            got, why = {"value_drivers": _VD.clean, "deal": _RT.clean, "corporate_events": _CE.clean,
+                        "growth_checklist": _GC.clean}[k](v)
             if got is None:
                 drop(k, why)
             else:
