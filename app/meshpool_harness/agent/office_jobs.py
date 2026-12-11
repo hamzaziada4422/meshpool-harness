@@ -1469,7 +1469,8 @@ def _lost_again(j: dict) -> str:
     """The stop to say when this request was already built and stopped before in this chat: a third try dies the same way."""
     same = [x for x in JOBS.values() if x is not j and x.get("started", 0) < j.get("started", 0)
             and x.get("scope") == j.get("scope") and x.get("engine") == j.get("engine")
-            and _norm(x.get("request", "")) == _norm(j.get("request", "")) and x.get("done") and not x.get("result")]
+            and _norm(x.get("request", "")) == _norm(j.get("request", "")) and x.get("done") and not x.get("result")
+            and not x.get("stopped") and x.get("returncode") not in (None, 0)]   # killed: not a Stop, not an error
     if len(same) < LOST_REBUILDS:
         return ""
     return (f"Not to be built again: this request was stopped partway through {len(same) + 1} times, so another try would "

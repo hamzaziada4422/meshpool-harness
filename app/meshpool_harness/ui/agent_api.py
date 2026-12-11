@@ -47,10 +47,24 @@ _GATE_MSG = "meshpool is restarting to install an update. Send this again in a m
 def quiesce() -> bool:
     """Close the gate if nothing is running. False (gate left open) while any live chat works or waits."""
     with GATE:
-        if any(s.state in ("working", "waiting") for s in list(LIVE.values())):
+        if any(s.state in ("working", "waiting") for s in list(LIVE.values())) or _building():
             return False
         QUIESCING[0] = True
         return True
+
+
+def _building() -> bool:
+    """A deck, workbook or analysis still builds after its chat went idle (its call answered long ago): an update now
+    would restart the app and end it (0.0.32 audit)."""
+    try:
+        from meshpool_harness.agent import mcp as M
+        from meshpool_harness.agent import office_jobs as OJ
+        if any(j.get("pid") and not j.get("done") for j in list(OJ.JOBS.values())):
+            return True                          # office_task in this process
+        return M.building()                      # the office server's builds
+    except Exception as _e:  # noqa: BLE001 - never block an update on a failed look
+        swallowed(_e, "ui.agent_api._building")
+        return False
 
 
 def resume() -> None:

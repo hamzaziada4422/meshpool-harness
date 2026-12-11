@@ -1162,6 +1162,13 @@ def _still_working(t) -> bool:
         return False
 
 
+def building() -> bool:
+    """A pooled server still works on a build whose call has answered (agent/busy.py)."""
+    with _PLOCK:
+        entries = list(_POOL.values())
+    return any(e.t is not None and _still_working(e.t) for e in entries)
+
+
 def start_reaper() -> None:
     """Start the idle reaper. The app calls this at start-up, so helper processes of chats reopened after a restart
     are stopped when idle even before anything else touches MCP."""

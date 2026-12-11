@@ -132,3 +132,36 @@ def test_an_engine_killed_after_saving_its_deck_delivers_it_as_a_draft(tmp_path,
     text, failed = OJ.report(jid, rel_to=project)
     assert "stopped partway through by the computer" in text and "draft" in text, text
     assert any(p.suffix == ".pptx" for p in project.iterdir())
+
+
+def test_a_stop_or_an_engine_error_does_not_count_as_a_kill_for_the_rebuild_limit(tmp_path):
+    """Two Stops (or two errors) of the same request blocked a third build as if the computer had killed it twice."""
+    import time as _t
+    from meshpool_harness.agent import office_jobs as OJ
+    for marks in ({"stopped": True, "returncode": -15}, {"returncode": None}, {"returncode": 0}):
+        ids = []
+        for _ in range(2):
+            jid = OJ.new_job("slides", "Quarter review deck", [], tmp_path, scope=f"t-{marks}", work=tmp_path / "w")
+            OJ.JOBS[jid].update(result={}, stderr="", done=_t.time(), delivered=[], **marks)
+            _t.sleep(0.01)
+            ids.append(jid)
+        assert OJ._lost_again(OJ.JOBS[ids[1]]) == ""
+
+
+def test_an_update_waits_while_a_build_runs_after_its_chat_went_idle(monkeypatch):
+    """An app update restarted the app while a deck still built in the background, so the deck was lost."""
+    from meshpool_harness.agent import mcp as M
+    from meshpool_harness.agent import office_jobs as OJ
+    from meshpool_harness.ui import agent_api as A
+    monkeypatch.setattr(A, "LIVE", {})
+    monkeypatch.setattr(OJ, "JOBS", {})
+    monkeypatch.setattr(M, "building", lambda: True)
+    assert A.quiesce() is False
+    monkeypatch.setattr(M, "building", lambda: False)
+    monkeypatch.setattr(OJ, "JOBS", {"j": {"pid": 123}})
+    assert A.quiesce() is False
+    monkeypatch.setattr(OJ, "JOBS", {"j": {"pid": 123, "done": 1.0}})
+    try:
+        assert A.quiesce() is True
+    finally:
+        A.resume()
