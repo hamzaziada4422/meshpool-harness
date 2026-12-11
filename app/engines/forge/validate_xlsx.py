@@ -275,7 +275,11 @@ def unchecked_list(failures: list) -> list:
 
 
 def recalc(path: str, out_dir: str, timeout: int = 240) -> str:
-    return str(soffice_convert(path, "xlsx:Calc MS Excel 2007 XML", out_dir, timeout))
+    """The recalculated copy, through qa.recalc: one cache key and one recalc-on-load profile for every caller (the
+    finish gate, the review digest and this check used to recalculate the same unchanged file under two keys), and one
+    deadline for all its attempts."""
+    from engines.sheets import qa
+    return qa.recalc(path, out_dir, timeout=timeout)
 
 
 def diff(before: str, after: str) -> list[dict]:
