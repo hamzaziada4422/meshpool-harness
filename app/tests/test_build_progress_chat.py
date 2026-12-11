@@ -100,3 +100,12 @@ def test_office_jobs_bind_the_jobs_own_chat(monkeypatch):
     import time
     OJ.JOBS["j1"]["started"] = time.time()
     assert "Deck: checking the slides" in OJ.still_running("j1")
+
+
+def test_slides_tools_refuse_a_workbook_as_the_deck():
+    """0.0.29: add_slides got "Model (2).xlsx" as the deck and the engine died merging spreadsheet parts as slides."""
+    from meshpool_harness.agent import office_mcp_server as S
+    for fn in (S.add_slides, S.revise_slides):
+        txt, err = fn("Model (2).xlsx", "add a summary slide")
+        assert err and "not a PowerPoint deck" in txt and 'files=["Model (2).xlsx"]' in txt
+    assert S._not_a_deck("Board.pptx", "add_slides") == ""

@@ -475,6 +475,16 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     return _engine("slides", BR.complete(request, files, fields), files, save_as)
 
 
+def _not_a_deck(deck: str, tool: str) -> str:
+    """A refusal when `deck` is not a PowerPoint file. The model passed a workbook ("Model (2).xlsx") as the deck to
+    add slides to, and the engine died merging spreadsheet parts as slides (0.0.29, ValueError in forge.merge)."""
+    suf = Path(str(deck or "")).suffix.lower()
+    if not deck or suf in (".pptx", ".potx", ".pptm"):
+        return ""
+    return (f"{deck} is not a PowerPoint deck, so {tool} cannot change it. To make slides from it, call make_deck with "
+            f"files=[\"{deck}\"]; to add slides to an existing deck, pass that .pptx as deck and this file in files.")
+
+
 def add_slides(deck: str, request: str, slides: int = 1, files: list | None = None):
     """New slides for a deck the user already has, built by the slides engine in that deck's look and added after
     its slides, saved into that deck in place (the chat's Undo keeps the earlier version). A copy "<name>
@@ -482,6 +492,9 @@ def add_slides(deck: str, request: str, slides: int = 1, files: list | None = No
     another app, or the request asks for one (engines/forge/engine.py deck_target). Daniel, round 2: "update the same
     deck" left a second deck beside the first."""
     n = max(1, min(int(slides or 1), 12))
+    wrong = _not_a_deck(deck, "add_slides")
+    if wrong:
+        return wrong, True
     try:                                         # the "wrong tool" of Edita, 0.0.29: add_slides on a deck that does not exist yet
         if deck and not _resolve(deck).exists():
             return (f"There is no deck named {deck} to add slides to. For a new deck use make_deck with the whole "
@@ -517,6 +530,9 @@ def revise_slides(deck: str, request: str, slides: list | None = None, files: li
     every check, then saves it in place (Undo keeps the earlier version). Phase 2: the old chat patched shapes by hand
     with python-pptx and broke the slide."""
     nums = ",".join(str(int(n)) for n in slides or [] if str(n).strip().isdigit())
+    wrong = _not_a_deck(deck, "revise_slides")
+    if wrong:
+        return wrong, True
     again = _revise_unasked(deck)
     if again:
         return again, False
