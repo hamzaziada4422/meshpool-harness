@@ -260,7 +260,7 @@ def test_the_kit_recalc_through_meshpools_launcher_leaves_nothing_when_killed(tm
                                       f'exec "{sys.executable}" "{APP / "meshpool_harness" / "soffice_cli.py"}" "$@"\n')
     (launcher / "soffice").chmod(0o755)
     p = _recalc(tmp_path, launcher, MH_SOFFICE=str(fake), MESHPOOL_HOME=str(tmp_path / "home"), PYTHONPATH=str(APP),
-                MH_LO_SHARED="0", MH_LO_RESIDENT="0")
+                MH_LO_SHARED="0", MH_LO_RESIDENT="0", MH_LO_NEED_MB="0")   # the memory gate is not under test
     runs = _wait_pids(tmp_path / "pids")
     assert runs, p.stderr.read() if p.poll() is not None else "LibreOffice never started"
     launchers = _wait_pids(tmp_path / "launchers")
