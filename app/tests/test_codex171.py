@@ -325,7 +325,7 @@ def test_scripted_turn_writes_with_a_heredoc_and_undo_restores(tmp_path):
     a = _agent(root, emit=events.append)
     cp = a.checkpoint = Checkpoints(str(root), tmp_path / "store", mode="journal", shared=tmp_path / "shared")
     heredoc = ("cat > pager.py <<'EOF'\ndef pages(n):\n    return max(1, n)\nEOF\n"
-               "cat > test_pager.py <<'EOF'\nfrom pager import pages\nassert pages(0) == 1\nEOF\npython test_pager.py")
+               "cat > test_pager.py <<'EOF'\nfrom pager import pages\nassert pages(0) == 1\nEOF\npython3 test_pager.py")
     _script(a, [_call({"cmd": heredoc}), {"role": "assistant", "content": "Fixed `pages` and checked it."}])
     cp.begin_turn("fix pager", len(a.messages), 0)
     edits0 = a.ws.edits

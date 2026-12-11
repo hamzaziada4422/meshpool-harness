@@ -367,3 +367,19 @@ def render_pages(path: str | Path, pages=None, *, scale: float | None = None, wi
 def page_count(path: str | Path) -> int:
     with document(path) as doc:
         return len(doc)
+
+
+# ---------- page objects across pypdfium2 4 and 5 -------------------------------------------------------------------------
+# pypdfium2 5 named these get_bounds() / get_px_size(); 4 (the Mac app bundles 4.30.1) calls them get_pos() / get_size().
+# Calling the 5 names on 4 raised AttributeError, which the callers swallowed: every scanned PDF page was taken for a blank
+# page and a scanned annual report built nothing (Dec 2026, M4 Mac, 0.0.31).
+def obj_bounds(obj) -> tuple:
+    """(left, bottom, right, top) of a page object, in PDF points."""
+    f = getattr(obj, "get_bounds", None) or obj.get_pos
+    return tuple(f())
+
+
+def image_px(obj) -> tuple:
+    """(width, height) in pixels of an image object."""
+    f = getattr(obj, "get_px_size", None) or obj.get_size
+    return tuple(f())
