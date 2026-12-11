@@ -1177,6 +1177,9 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
             bad_assumptions.append({"key": "answers", "given": answers, "why": "answers must be key: value pairs"})
         answers = {}
     answers = dict(answers)
+    if rbuild is None and not rbuild_why:          # no build given: the value drivers' own (insight hook)
+        from engines.valuation import insight as _IN
+        rbuild, A["_vrec"], A["_value_notes"] = _IN.pre_build(fin, market, answers, company, brief, _revenue_build_spec)
     if not isinstance(answers.get("_by_model", {}), dict):
         answers.pop("_by_model")
     if market.get("shares_outstanding_m") is not None and answers.get("shares_outstanding_m") is not None:
@@ -2011,6 +2014,16 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
                    {"key": "vol", "label": rbuild["volume_label"], "start": "vol_start", "growth": "{gv}", "fmt": "num"},
                    {"key": "price", "label": rbuild["price_label"], "start": "price_start", "growth": "price_growth",
                     "fmt": "usd2"}]
+        if rbuild.get("price_growth_end") is not None:     # both fade: the total is still the one closed form
+            vform = vform.replace("LN(1+price_growth)", "LN(1+price_growth_end)")
+            pform = ("=EXP(LN(1+price_growth)+growth_fade*(LN(1+price_growth_end)-LN(1+price_growth))*({t}-1)"
+                     "/MAX(1,forecast_years-1))-1")
+            drivers = [{"key": "gv", "label": f"{rbuild['volume_label']}: growth (%)", "formula": vform, "fmt": "pct"},
+                       {"key": "vol", "label": rbuild["volume_label"], "start": "vol_start", "growth": "{gv}",
+                        "fmt": "num"},
+                       {"key": "gp", "label": f"{rbuild['price_label']}: growth (%)", "formula": pform, "fmt": "pct"},
+                       {"key": "price", "label": rbuild["price_label"], "start": "price_start", "growth": "{gp}",
+                        "fmt": "usd2"}]
         rev_expr = "{vol}*{price}"
     else:
         drivers = [{"key": "g", "label": "Revenue growth (driver)", "formula": gform, "fmt": "pct"},
@@ -2064,6 +2077,8 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     hist["red_checks"] = _balance_checks(wb, fin, hist)
     notes = []
     u = fin.unsure_cells()
+    from engines.valuation import insight as _IN
+    _IN.events_pre(wb, fin, A, A.get("_answers") or answers)    # corporate events: bridge lines before the checks
     gate = _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions)   # before the market check's rows
     mc = _market_check(wb, fin, A, hist, out, forecast_years, mkt,
                        shares_known=bool(sh) or bool(mkt[0].shares_m) or bool(A.get("_shares_m")))
@@ -2114,13 +2129,16 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     except Exception as _e:  # noqa: BLE001 - the summary is a reading aid; the model stands without it
         from meshpool_harness.core.swallowed import swallowed
         swallowed(_e, "engines.sheets.scanned.summary")
+    from engines.valuation import insight as _IN
+    ins = _IN.post_build(wb, fin, A, out, mc, gate, bool(rbuild), A.get("_answers") or answers,
+                         cover_points=_cover_points)          # calibration, tornado, returns, ratios, substance gate
     how_to_read(wb, fin)
     from meshpool_harness import fsio as _FS
     _FS.save_office(wb, out_path)                     # never a half-written file under the user's name
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress,
             "broker_targets": targets, "gate": gate, "prebuild": aset.checks.get("prebuild"), "questions": questions,
-            "revenue_build": {"used": bool(rbuild), "why": rbuild_why}}
+            "revenue_build": {"used": bool(rbuild), "why": rbuild_why}, **ins}
 
 
 def _scenario_cases(book, aset, fc, rbuild) -> None:
@@ -2184,6 +2202,7 @@ def _revenue_build_spec(spec) -> tuple[dict | None, str]:
             "volume_label": str(spec.get("volume_label") or "Volume (units)")[:60],
             "price_label": str(spec.get("price_label") or "Revenue per unit")[:60],
             "volume_source": vs, "price_source": ps, "rationale": str(spec.get("rationale") or "")[:400],
+            **({"price_growth_end": pe} if (pe := num("price_growth_end")) is not None and -0.3 < pe < 0.5 else {}),
             **({"segments": spec["segments"]} if spec.get("segments") else {})}, ""
 
 
@@ -2200,8 +2219,15 @@ def _revenue_build_inputs(book, link, rb, last, cur, aset, fc) -> None:
          "num2", "price_base", "Computed", "Revenue / volume, so the build ties to the reported revenue.")
     book.add(f"{rb['volume_label']}: growth, first forecast year", rb["volume_growth"], "pct", "vol_growth",
              rb["volume_source"], "Fades so that volume and price growth together reach terminal growth by the last year.")
-    book.add(f"{rb['price_label']}: growth per year", rb["price_growth"], "pct", "price_growth", rb["price_source"],
-             "Held flat: pricing, mix and inflation.")
+    if rb.get("price_growth_end") is not None:   # value drivers: price fades to long-run inflation (insight hook)
+        book.add(f"{rb['price_label']}: growth, first forecast year", rb["price_growth"], "pct", "price_growth",
+                 rb["price_source"], "Pricing, mix and inflation now; fades to long-run inflation by the last year.")
+        book.add(f"{rb['price_label']}: growth, last forecast year (long-run inflation)", rb["price_growth_end"], "pct",
+                 "price_growth_end", "Long-run inflation of the currency (country reference)",
+                 "In the long run the price grows with inflation; volume carries the real growth.")
+    else:
+        book.add(f"{rb['price_label']}: growth per year", rb["price_growth"], "pct", "price_growth", rb["price_source"],
+                 "Held flat: pricing, mix and inflation.")
     link("Revenue growth, first forecast year: (1 + volume growth) x (1 + price growth) - 1",
          "=(1+vol_growth)*(1+price_growth)-1", "pct", "rev_growth", "Computed",
          "From the build." + (f" The researched total growth was {researched:.1%} (Assumption research tab): the "

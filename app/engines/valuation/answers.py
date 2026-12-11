@@ -16,7 +16,8 @@ AMOUNTS = ("debt_m", "cash_m", "nci_m", "investments_m", "leases_m", "dividends_
 DATES = ("valuation_date",)
 READ = set(RATES) | set(AMOUNTS) | set(DATES) | {"shares_outstanding_m", "other_income_operating", "listed",
                                                  "market_price", "revenue_mix", "reason_market", "reason_methods", "industry",
-                                                 "confirm", "accept"}
+                                                 "confirm", "accept", "value_drivers", "deal",
+                                                 "corporate_events"}
 KNOWN = READ
 
 
@@ -130,6 +131,18 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
         issues.append({"key": k, "given": a.get(k), "why": why})
 
     for k, v in a.items():
+        if k in ("value_drivers", "deal", "corporate_events"):   # checked by their own modules
+            from engines.valuation import corporate_events as _CE
+            from engines.valuation import value_drivers as _VD
+            from engines.sheets import returns as _RT
+            got, why = {"value_drivers": _VD.clean, "deal": _RT.clean, "corporate_events": _CE.clean}[k](v)
+            if got is None:
+                drop(k, why)
+            else:
+                out[k] = got
+                if why:
+                    issues.append({"key": k, "given": "(some items)", "why": why})
+            continue
         if k == "industry":
             if isinstance(v, str) and v.strip():
                 out[k] = v.strip()
