@@ -24,6 +24,7 @@ project folder, under its own name.
 from __future__ import annotations
 
 import contextlib
+import io
 import json
 import os
 import re
@@ -1495,7 +1496,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
 
 
 def read_document(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
-                  ocr: str | None = None):
+                  ocr: str | None = None, range: str | None = None):  # noqa: A002 - the argument the model sends
     from meshpool_harness import docread
     p = _resolve(path)
     if not p.exists():
@@ -1503,8 +1504,68 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
     if not _readable(p):
         return (f"{p} is outside the project. Ask the user to attach it (or open the folder it is in as the "
                 "project) and read it from there."), True
-    return _with_pending((docread.extract(p, sheet=sheet, pages=pages, lang=language or "auto", ocr=ocr or "auto"),
-                          False), p)
+    ref = str(range or "").strip()
+    if not ref and sheet and "!" in str(sheet):          # "'5. Sensitivities'!A17:F24" given as the sheet
+        ref, sheet = str(sheet), None
+    if ref:
+        if p.suffix.lower() not in (".xlsx", ".xlsm"):
+            return (f"A cell range reads an .xlsx or .xlsm workbook; {p.name} is not one. Read it without `range`."), True
+        try:
+            text = docread.xlsx_range(p, ref, sheet)
+        except (ValueError, KeyError) as e:
+            return f"Could not read {ref} in {p.name}: {e}", True
+        return _with_pending((_capped(text, p, ref), False), p)
+    text = docread.extract(p, sheet=sheet, pages=pages, lang=language or "auto", ocr=ocr or "auto")
+    if sheet and len(text) > READ_CHARS and p.suffix.lower() in (".xlsx", ".xlsm"):
+        try:                    # a long sheet: its file holds one formula a line, and the result names its sections
+            whole, sections = docread.xlsx_sheet_ranges(p, sheet)
+            return _with_pending((_capped(whole, p, sheet, sections), False), p)
+        except Exception as e:  # noqa: BLE001 - the plain read stands
+            swallowed(e, "agent.office_mcp_server.read_document")
+    return _with_pending((_capped(text, p, sheet or pages or ""), False), p)
+
+
+READ_CHARS = int(os.environ.get("MH_READ_CHARS", "7000") or 7000)   # under the agent's own cut (8000 a tool result)
+
+
+def _overflow_file(src: Path, what: str) -> Path:
+    """Where the whole text of a long read goes: .meshpool/reads/ inside this chat's folder, which the agent reads
+    with read_file. The app's own tool-output folder is outside the agent's folder: in the Edita run the agent was
+    pointed there and could not open it."""
+    tag = re.sub(r"[^A-Za-z0-9._-]+", "_", f"{src.stem} {what}".strip())[:80].strip("_") or "read"
+    d = _project() / ".meshpool" / "reads"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / f"{tag}.md"
+
+
+def _capped(text: str, src: Path, what: str = "", guide: str = "") -> str:
+    """text when it fits in one tool result; else its start and end, and the whole text written to a file in this
+    chat's folder, named in the result. `guide` (the sections of a sheet, with their ranges) is shown whole. A file
+    that cannot be written leaves the text as it was (the agent's own cut then applies)."""
+    if len(text) <= READ_CHARS:
+        return text
+    try:
+        f = _overflow_file(src, what)
+        f.write_text(text, encoding="utf-8")
+    except (OSError, ValueError) as e:
+        swallowed(e, "agent.office_mcp_server._capped")
+        return text
+    try:
+        shown = f.relative_to(_project())
+    except ValueError:
+        shown = f
+    guide = guide[:2500]
+    tail_n = 500
+    room = max(1500, READ_CHARS - tail_n - 700 - len(guide))
+    cut = text.rfind("\n", 0, room)
+    head = text[:cut if cut > room // 2 else room]
+    tail = text[-tail_n:]
+    tail = tail[tail.find("\n") + 1:] if "\n" in tail[:-1] else tail
+    hint = (" For a workbook, read_document with range=\"'Sheet name'!A17:F24\" returns just those cells, values and "
+            "formulas; recalc_and_read returns them recalculated." if src.suffix.lower() in (".xlsx", ".xlsm") else "")
+    return (f"{head}\n\n[... {len(text) - len(head) - len(tail):,} of {len(text):,} characters not shown here. The "
+            f"whole text is in {shown} in this chat's folder ({f}): read it with read_file, in parts by line "
+            f"number.{hint}]" + (f"\n{guide}" if guide else "") + f"\n...\n{tail}")
 
 
 def _not_a_report(p: Path) -> str:
@@ -3302,6 +3363,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         except OSError:
             pass
         return _err(e, "edit_office_file", f"Could not edit {p.name}: "), True
+    scan = ""
     if ext in (".xlsx", ".xlsm") and done:
         # openpyxl saves formulas without their results: read back mid-turn, every formula looked blank (live Apple
         # DCF run, Dec 2026: the model read "Value per share [=dcf_per_share]" with no value and kept editing)
@@ -3310,6 +3372,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
             xl_values.fill(out)
         except Exception as _e:  # noqa: BLE001 - the turn's end fills them again; the edit itself stands
             swallowed(_e, "edit_office_file.fill")
+        scan = _workbook_scan(out)                  # that was a recalculation: every error cell and broken formula
     what = ", ".join(lost)
     if busy:
         msg = (f"Did not change {busy_name}: it is open in {busy} (its lock file {lock} is next to it). Saved a copy "
@@ -3338,7 +3401,55 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     if lost:
         msg += (f"\nThe copy lacks the original's {what} (openpyxl cannot keep them). Tell the user before the copy "
                 "replaces the original.")
+    if scan:
+        msg += "\n" + scan
     return msg + (("\nNot done: " + "; ".join(errors)) if errors else ""), bool(errors) and not done
+
+
+def _workbook_scan(path) -> str:
+    """After a workbook was recalculated (its values stored in it): every cell holding an error, grouped by sheet,
+    and every formula the lint finds wrong, with its cell and text; "" when there is neither. Never raises."""
+    try:
+        from openpyxl import load_workbook
+        from meshpool_harness import xl_cells as XC
+        forms = load_workbook(str(path), data_only=False)
+        out = [XC.lint_report(XC.lint_workbook(forms, cap=2000))]
+        vals = load_workbook(str(path), data_only=True)
+        errs = XC.error_cells(vals)
+        if errs:
+            out.insert(0, XC.error_report(errs))
+        return "\n".join(x for x in out if x)
+    except Exception as e:  # noqa: BLE001 - a note, never a failed edit
+        swallowed(e, "agent.office_mcp_server._workbook_scan")
+        return ""
+
+
+def _csv_scan(src: Path, dst: Path) -> str:
+    """A workbook converted to CSV: its error cells (LibreOffice writes Err:5xx codes there) and the lint of the
+    source's formulas, and that a CSV holds one sheet (Edita run: the agent exported sheet after sheet to see table B)."""
+    import csv
+    from openpyxl import load_workbook
+    from meshpool_harness import docread
+    from meshpool_harness import xl_cells as XC
+    notes = []
+    try:
+        errs = []
+        with open(dst, encoding="utf-8", errors="replace", newline="") as fh:
+            text = fh.read()
+        for i, row in enumerate(csv.reader(io.StringIO(text), delimiter=docread.sniff_delimiter(text)), start=1):
+            for j, v in enumerate(row, start=1):
+                if XC.is_error(v.strip()):
+                    errs.append((f"{XC.col_letter(j)}{i}", v.strip()))
+        if errs:
+            notes.append(XC.error_report({f"{dst.name} (the sheet exported)": errs}))
+        forms = load_workbook(str(src), data_only=False)
+        notes.append(XC.lint_report(XC.lint_workbook(forms, cap=2000)))
+        if len(forms.sheetnames) > 1:
+            notes.append(f"A CSV holds one sheet of {len(forms.sheetnames)}. recalc_and_read returns the computed "
+                         "values of any sheet or range (and lists every error cell) without a conversion.")
+    except Exception as e:  # noqa: BLE001 - the conversion itself stands
+        swallowed(e, "agent.office_mcp_server._csv_scan")
+    return "\n".join(x for x in notes if x)
 
 
 def _sens_row(wb, pattern, sheet=None):
@@ -4163,6 +4274,10 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
             dst = _own_conversion(key, output) or _dest(output, made.name, "." + to, bool(output))
             shutil.move(str(made), str(dst))
             _remember_conversion(key, dst)
+    if src.suffix.lower() in (".xlsx", ".xlsm") and to == "csv":
+        scan = _csv_scan(src, Path(dst))
+        if scan:
+            return _capped(f"Saved: {dst}\n{scan}", src, "convert"), False
     return f"Saved: {dst}", False
 
 
@@ -4387,19 +4502,180 @@ def write_cells(path: str, sheet: str, cells: list):
 
 
 def recalc_values(path: str, refs: list):
+    return recalc_and_read(path, cells=list(refs or []))
+
+
+# Labels of the rows a valuation, budget or model is read for, when recalc_and_read is given no cells
+_KEY_ROW = re.compile(r"(?i)value per share|per share|share price|target price|equity value|enterprise value|"
+                      r"\bimplied\b|upside|\birr\b|\bmoic\b|money multiple|multiple of money|\bnpv\b|\bwacc\b|"
+                      r"discount rate|cost of (?:equity|capital)|terminal (?:value|growth)|net debt|\btotal\b|"
+                      r"all checks|master (?:check|flag)|^checks?\b")
+
+
+def _recalculated(p: Path, tmp: str) -> tuple[str | None, str]:
+    """(path of the recalculated copy in tmp, "") or (None, why it could not be made). One recalculation path for
+    every office tool: engines.sheets.qa.recalc (the kept LibreOffice, its content cache, one deadline)."""
+    from engines.sheets.qa import recalc
+    from meshpool_harness import office_runtime
+    from meshpool_harness.lo_run import RunFailed
+    try:
+        return recalc(str(p), tmp), ""
+    except (RunFailed, subprocess.TimeoutExpired) as e:
+        return None, f"LibreOffice could not recalculate the workbook: {e}"
+    except RuntimeError as e:
+        if not office_runtime.is_unavailable(e):
+            raise
+        return None, str(e) or office_runtime.unavailable_reason()
+
+
+def _names(wb) -> dict:
+    """{defined name: destination text}, workbook names first, then each sheet's own."""
+    out: dict = {}
+    try:
+        items = list(wb.defined_names.items())
+    except AttributeError:
+        items = [(d.name, d) for d in wb.defined_names.definedName]
+    for ws in wb.worksheets:
+        try:
+            items += list(ws.defined_names.items())
+        except AttributeError:
+            pass
+    for n, d in items:
+        out.setdefault(n, str(d.attr_text or ""))
+    return out
+
+
+def _cell_line(fws, vws, sheet: str, coord: str, label: str = "") -> str:
+    from meshpool_harness import xl_cells as XC
+    f = fws[coord].value
+    v = vws[coord].value
+    head = f"{XC.quote_sheet(sheet)}!{coord}" + (f" ({label})" if label else "")
+    if isinstance(f, str) and f.startswith("="):
+        ft = f if len(f) <= 160 else f[:157] + "..."
+        return f"{head} = {XC.show(v) if v is not None else '(empty)'}   [{ft}]"
+    return f"{head} = {XC.show(v if v is not None else f) or '(empty)'}"
+
+
+def _key_rows(fws, vws, cap: int = 15) -> list[str]:
+    """Rows whose label (column A to C) names a key output, with their values (at most 8 a row)."""
+    from meshpool_harness import xl_cells as XC
+    out = []
+    for r in range(1, min(fws.max_row or 0, 3000) + 1):
+        label, lc = None, 0
+        for c in range(1, 4):
+            v = fws.cell(r, c).value
+            if isinstance(v, str) and v.strip() and not v.startswith("="):
+                label, lc = v.strip(), c
+                break
+        if not label or len(label) > 80 or not _KEY_ROW.search(label):
+            continue
+        vals = []
+        for c in range(lc + 1, (fws.max_column or lc) + 1):
+            f, v = fws.cell(r, c).value, vws.cell(r, c).value
+            if (f is None and v is None) or (isinstance(v, str) and not XC.is_error(v)) or \
+                    (v is None and not (isinstance(f, str) and f.startswith("="))):
+                continue                                    # notes and labels beside the figures are not outputs
+            vals.append(f"{XC.col_letter(c)}{r}={XC.show(v) if v is not None else '(no value)'}")
+            if len(vals) >= 8:
+                break
+        if vals:
+            out.append(f"{XC.quote_sheet(fws.title)} row {r} {label}: " + ", ".join(vals))
+            if len(out) >= cap:
+                break
+    return out
+
+
+def recalc_and_read(path: str, cells: list | str | None = None, sheet: str | None = None, save: bool = False):
+    """Recalculate a workbook in LibreOffice (a copy in a temporary folder: the user's file is not changed) and
+    read back computed values: `cells` ("'Sheet'!B4", ranges, defined names), or a whole `sheet`, or with neither
+    the defined names and the labelled key outputs. Every recalculation also lists every error cell and every
+    formula the lint finds wrong (Edita run: about 40 steps went to soffice --convert-to csv because no tool did
+    this). save=True stores the results in the file's formula cells that have none (xl_values.fill: formulas and
+    styles unchanged, as meshpool does at the end of a turn)."""
+    import tempfile
+    from openpyxl import load_workbook
+    from meshpool_harness import docread
+    from meshpool_harness import xl_cells as XC
     p = _resolve(path)
     if not _readable(p) or not p.is_file():
         return f"{path}: not a workbook in the project folder.", True
-    try:
-        r = _edits().recalc_and_read(str(p), [str(x) for x in (refs or [])])
-    except (ValueError, KeyError) as e:
-        return _err(e, "office"), True
-    if not r["checked"]:
-        return f"Values not checked: {r['why']}.", False
-    lines = [f"{k} = {v!r}" for k, v in r["values"].items()]
-    if r["errors"]:
-        lines.append(f"Excel errors in {', '.join(r['errors'])}: fix those formulas.")
-    return ("Recalculated by LibreOffice (the file itself is unchanged):\n" + "\n".join(lines)), False
+    if p.suffix.lower() not in (".xlsx", ".xlsm"):
+        return f"{p.name} is not an .xlsx or .xlsm workbook.", True
+    refs = [str(x) for x in cells] if isinstance(cells, list) else docread.split_refs(cells or "")
+    forms = load_workbook(str(p), data_only=False)
+    lint = XC.lint_workbook(forms, cap=2000)
+    with tempfile.TemporaryDirectory(prefix="mh-recalc-") as tmp:
+        made, why = _recalculated(p, tmp)
+        if made is None:
+            note = XC.lint_report(lint)
+            return (f"Values not checked: {why.rstrip('.')}; the formulas were not recalculated, so their values were "
+                    "not checked." + (f"\n{note}" if note else "")), False
+        vals = load_workbook(made, data_only=True)
+    lines = [f"Recalculated by LibreOffice (the file itself is unchanged): {p.name}",
+             XC.error_report(XC.error_cells(vals))]        # first: an error cell makes every value it feeds wrong
+    note = XC.lint_report(lint)
+    if note:
+        lines.append(note)
+    names = _names(forms)
+    upper = {n.upper(): n for n in names}
+    want_sheet = XC.match_sheet(forms.sheetnames, sheet) if sheet else None
+    if sheet and want_sheet is None:
+        lines.append(f"No sheet named {sheet!r}. Sheets: {', '.join(forms.sheetnames)}")
+    for ref in refs:
+        if "!" not in ref and ref.upper() in upper and not XC.is_range(ref):      # a defined name
+            dest = names[upper[ref.upper()]]
+            if "!" not in dest or "#REF!" in dest:
+                lines.append(f"{ref}: defined name pointing at {dest or 'nothing'}, not a cell")
+                continue
+            lines.append(f"{ref} -> {dest}")
+            ref = dest.split(",")[0]
+        sh, rng = XC.parse_ref(ref, want_sheet)
+        name = XC.match_sheet(forms.sheetnames, sh) if sh else forms.sheetnames[0]
+        if name is None:
+            lines.append(f"{ref}: no sheet named {sh!r}. Sheets: {', '.join(forms.sheetnames)}")
+            continue
+        if not XC.is_range(rng):
+            lines.append(f"{ref}: not a cell, range or defined name of this workbook")
+            continue
+        fws, vws = forms[name], vals[name]
+        if ":" in rng:
+            try:
+                lines.append(f"\n## {XC.quote_sheet(name)}!{rng}\n" + XC.range_text(fws, vws, rng, formula_cap=240))
+            except ValueError as e:
+                lines.append(f"{ref}: {e}")
+        else:
+            lines.append(_cell_line(fws, vws, name, rng))
+    if not refs and want_sheet:
+        fws, vws = forms[want_sheet], vals[want_sheet]
+        dim = f"A1:{XC.col_letter(fws.max_column or 1)}{fws.max_row or 1}"
+        lines.append(f"\n## {XC.quote_sheet(want_sheet)}!{dim}\n" + XC.range_text(fws, vws, dim, formula_cap=240))
+    elif not refs:
+        shown = 0
+        for n, dest in names.items():
+            sh, rng = XC.parse_ref(dest.split(",")[0]) if "!" in dest else (None, "")
+            nm = XC.match_sheet(forms.sheetnames, sh) if sh else None
+            if nm and XC.is_range(rng) and ":" not in rng and shown < 30:
+                lines.append(f"{n}: " + _cell_line(forms[nm], vals[nm], nm, rng))
+                shown += 1
+        key = []
+        for ws in forms.worksheets:
+            if hasattr(ws, "iter_rows") and len(key) < 60:
+                key += _key_rows(ws, vals[ws.title])
+        if key:
+            lines.append("Key outputs (rows labelled as results):\n" + "\n".join(key[:60]))
+        if not shown and not key:
+            lines.append("No defined names or labelled key outputs: ask for cells, e.g. cells=[\"'Sheet'!B4:F12\"].")
+    vals.close()
+    if save:
+        try:
+            from meshpool_harness import xl_values
+            n = xl_values.fill(p, timeout=180)
+            lines.append(f"Saved: stored {n} computed value(s) in {p.name} (its formulas and styles are unchanged)."
+                         if n else f"Saved: nothing to store in {p.name} (its formulas already carry their values, "
+                         "or it is open in another app).")
+        except Exception as e:  # noqa: BLE001 - the values were read; only storing them failed
+            lines.append(_err(e, "recalc_and_read", f"The values were not stored in {p.name}: "))
+    return _capped("\n".join(lines), p, "recalc"), False
 
 
 S = {"type": "string"}
@@ -4435,8 +4711,12 @@ TOOLS = {
                      {"request": S, "files": FILES}, ["request", "files"]),
     "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer.",
                       {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
-    "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, email, HTML or image file as text (OCR for scans). Optional: `sheet`, `pages` (\"1-3,7\"), `language`, `ocr`.",
-                      {"path": S, "sheet": S, "pages": S, "language": S, "ocr": S}, ["path"]),
+    "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, email, HTML or image file as text (OCR for scans). Optional: `sheet`, `pages` (\"1-3,7\"), `range` (\"'Sheet'!A17:F24\": values and formulas), `language`, `ocr`.",
+                      {"path": S, "sheet": S, "pages": S, "range": S, "language": S, "ocr": S}, ["path"]),
+    "recalc_and_read": (recalc_and_read, "Recalculate an .xlsx in LibreOffice (file unchanged) and return computed "
+                        "values of `cells` (\"'Sheet'!B4\", ranges, names), a `sheet`, or the key outputs; lists every "
+                        "error cell and broken formula. save=true stores the values.",
+                        {"path": S, "cells": {"type": "array", "items": S}, "sheet": S, "save": BOOL}, ["path"]),
     "read_financials": (read_financials, "Read the statements in a scanned or picture PDF (English or Arabic) as numbers by year with checks. `pages` optional. To build: spread_from_scanned (Excel), dcf_from_scanned (DCF).",
                         {"path": S, "pages": S}, ["path"]),
     "spread_from_scanned": (spread_from_scanned, "Spread a scanned financial report (English or Arabic) into an .xlsx: numbers read are blue inputs with their page, totals are formulas, unclear numbers flagged, never guessed.",
@@ -4710,7 +4990,8 @@ def _as_mcp(fn, props: dict):
 
 
 EDIT_TOOLS = ("edit_office_file", "read_document", "read_financials", "convert_document", "check_deck", "check_workbook", "check_document",
-              "revise_slides", "fit_text", "place_on_grid", "add_chart", "add_table", "write_cells", "recalc_values")
+              "revise_slides", "fit_text", "place_on_grid", "add_chart", "add_table", "write_cells", "recalc_values",
+              "recalc_and_read")
 
 
 def tools() -> dict:

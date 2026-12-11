@@ -24,9 +24,10 @@ from openpyxl import load_workbook
 from openpyxl.formula.tokenizer import Token, Tokenizer
 from openpyxl.utils.cell import column_index_from_string, get_column_letter, range_boundaries
 
-from .common import evidence_id, load_rules, sha256, soffice_convert, summarize
+from .common import evidence_id, load_rules, sha256, summarize
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
+from meshpool_harness import xl_cells as XC
 from meshpool_harness.core.swallowed import swallowed
 
 RULES = [f"X{i}" for i in range(0, 15)]
@@ -388,7 +389,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
         role = roles[ws.title]
         hdr_row, pcols, plabels = _period_header(ws)
         st = Counter()
-        const_cells, literal_cells, inconsistent, style_issues = [], [], [], []
+        const_cells, literal_cells, inconsistent, style_issues, ext_cells = [], [], [], [], []
+        unsourced_rest: list = []
         row_patterns: dict[int, dict[int, str]] = defaultdict(dict)
         row_formats: dict[int, Counter] = defaultdict(Counter)
         hist_cols = [c for c, lab in plabels.items() if re.search(R["historicals"]["header_regex"], lab)]
@@ -410,6 +412,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                         st["cross_sheet_formulas"] += 1
                     if "[" in val and re.search(r"\[[^\]]+\.(xls|xlsx|xlsm)\]|\[\d+\]", val):
                         st["external_refs"] += 1
+                        ext_cells.append(c.coordinate)
                     bad = [x for x in _literals(val) if x not in allowed_lit]
                     if bad:
                         literal_cells.append((c.coordinate, val, bad))
@@ -441,11 +444,19 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                             failures.append(F("X4", "historical_unsourced", f"{ws.title}!{c.coordinate}: historical "
                                               "figure has no source reference. Add a cell comment or a Source column.",
                                               sheet=ws.title, cell=c.coordinate))
+                        else:
+                            unsourced_rest.append(c.coordinate)
                 rv = v(ws.title, c.coordinate)
                 if isinstance(rv, str) and any(rv.startswith(e) for e in R["errors"]["error_values"]):
                     errors_found.append((ws.title, c.coordinate, rv))
                 if (_is_num(val) or is_formula) and any(c.coordinate in mr for mr in merged):
                     style_issues.append((c.coordinate, "merged_data_cell"))
+
+        if unsourced_rest:
+            failures.append(F("X4", "historical_unsourced", f"{ws.title}: {len(unsourced_rest)} more historical "
+                              f"figures have no source reference: {XC.cell_list(unsourced_rest, 12)}.", sheet=ws.title,
+                              cell=unsourced_rest[0], measured=st["hist_unsourced"]))
+            failures[-1]["cells"] = unsourced_rest
 
         # X1 / X9 constants
         numeric = st["formulas"] + st["constants"]
@@ -457,15 +468,19 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
         if const_cells:
             rule = "X9" if role == "output" else "X1"
             failures.append(F(rule, "hardcoded_value", f"{ws.title}: {len(const_cells)} typed-in numbers on a {role} "
-                              f"sheet ({', '.join(const_cells[:8])}). Replace each with a formula that links to an "
+                              f"sheet ({XC.cell_list(const_cells, 16)}). Replace each with a formula that links to an "
                               "input cell.", sheet=ws.title, cell=const_cells[0], measured=len(const_cells), limit=0))
+            failures[-1]["cells"] = list(const_cells)
         for coord, f_, bad in literal_cells[:15]:
             failures.append(F("X2", "formula_literal", f"{ws.title}!{coord}: formula {f_[:60]} contains the number(s) "
                               f"{', '.join(f'{b:g}' for b in bad)}. Move each to a labelled input cell and reference it.",
                               sheet=ws.title, cell=coord))
         if len(literal_cells) > 15:
-            failures.append(F("X2", "formula_literal", f"{ws.title}: {len(literal_cells) - 15} more formulas contain "
-                              "hardcoded numbers.", sheet=ws.title, measured=len(literal_cells)))
+            rest = [c for c, _f, _b in literal_cells[15:]]
+            failures.append(F("X2", "formula_literal", f"{ws.title}: {len(rest)} more formulas contain hardcoded "
+                              f"numbers: {XC.cell_list(rest, 16)}.", sheet=ws.title, cell=rest[0],
+                              measured=len(literal_cells)))
+            failures[-1]["cells"] = rest
 
         # X8 consistency across periods
         C = R["consistency"]
@@ -481,11 +496,13 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 continue
             odd = [c for c in fc if pats[c] != common[0][0]]
             if odd:
-                cells = ", ".join(f"{get_column_letter(c)}{r}" for c in odd[:6])
+                odd_cells = [f"{get_column_letter(c)}{r}" for c in odd]
+                cells = ", ".join(odd_cells)
                 inconsistent.append(cells)
                 failures.append(F("X8", "inconsistent_formula", f"{ws.title} row {r} ({_label(ws, r) or 'unlabelled'}): "
                                   f"{cells} break the row's formula pattern. Use one formula across all forecast periods.",
-                                  sheet=ws.title, cell=f"{get_column_letter(odd[0])}{r}", measured=len(odd)))
+                                  sheet=ws.title, cell=odd_cells[0], measured=len(odd)))
+                failures[-1]["cells"] = odd_cells
 
         # X10 formatting
         Fm = R["formatting"]
@@ -514,9 +531,11 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                    "formula_styled_as_input": "formulas are styled as inputs",
                    "input_not_styled": "input constants are not styled as inputs",
                    "merged_data_cell": "merged cells sit in the data area"}[k]
-            failures.append(F("X10", k, f"{ws.title}: {cnt} cells where {msg} (first {first}).", sheet=ws.title,
-                              cell=first, measured=cnt, fix_scope="renderer",
+            these = [c for c, kk in style_issues if kk == k]
+            failures.append(F("X10", k, f"{ws.title}: {cnt} cells where {msg}: {XC.cell_list(these, 12)}.",
+                              sheet=ws.title, cell=first, measured=cnt, fix_scope="renderer",
                               severity="error" if k in ("merged_data_cell", "input_not_styled") else "warning"))
+            failures[-1]["cells"] = these
 
         # X3 plugs, X4 tie-outs
         for r in range(1, ws.max_row + 1):
@@ -537,8 +556,9 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                                    for r in range(1, ws.max_row + 1)):
             no_values("X4", f"{ws.title}: tie-outs")
         if st["external_refs"]:
-            failures.append(F("X13", "external_ref", f"{ws.title}: {st['external_refs']} formulas point at other workbooks.",
-                              sheet=ws.title))
+            failures.append(F("X13", "external_ref", f"{ws.title}: {st['external_refs']} formulas point at other "
+                              f"workbooks: {XC.cell_list(ext_cells, 12)}.", sheet=ws.title, cell=ext_cells[0]))
+            failures[-1]["cells"] = ext_cells
 
     # X3 balance sheet balances
     B = R["balance"]
@@ -567,12 +587,29 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                                       f"{a - le:,.4g}, not 0.", sheet=ws.title, cell=f"{L}{rows['assets']}",
                                       measured=a - le, limit=0))
 
-    # X5 errors and names
-    for sh, coord, e in errors_found[:25]:
-        failures.append(F("X5", "error_value", f"{sh}!{coord}: evaluates to {e}. Fix the formula's references or "
-                          "argument order.", sheet=sh, cell=coord))
-    if len(errors_found) > 25:
-        failures.append(F("X5", "error_value", f"{len(errors_found) - 25} more error cells.", measured=len(errors_found)))
+    # X5 errors and names: every error cell, grouped by sheet and error (Edita run: the agent found them one table at
+    # a time, because the report listed 25 cells and "N more")
+    by_err: dict = {}
+    for sh, coord, e in errors_found:
+        by_err.setdefault((sh, e), []).append(coord)
+    for (sh, e), cs in by_err.items():
+        failures.append(F("X5", "error_value", f"{XC.quote_sheet(sh)}!{XC.cell_list(cs, 16)}: {len(cs)} cell(s) "
+                          f"evaluate to {e}. Fix the formula's references or argument order; a cell that reads an "
+                          "error shows it too, so fix the first cause.", sheet=sh, cell=cs[0], measured=len(cs)))
+        failures[-1]["cells"] = cs
+    # X5 formulas that cannot be right whatever the inputs: an "=" pasted inside another formula, brackets or quotes
+    # that do not close, a sheet that does not exist (Edita run: one stray "=" broke four tables, found one by one)
+    try:
+        for g in XC.lint_groups(XC.lint_workbook(wb, cap=5000)):
+            sh = XC.quote_sheet(g["sheet"])
+            ex = "; ".join(f"{sh}!{c}: {d}: {x}" for c, d, x in g["examples"])
+            failures.append(F("X5", f"formula_{g['kind']}", f"{sh}!{XC.cell_list(g['cells'], 16)} ({len(g['cells'])} "
+                              f"formula(s)): {XC.KIND_WORDS.get(g['kind'], g['kind'])}. {ex}. Fix it where the formula "
+                              "is written; the cells listed together share the cause.", sheet=g["sheet"],
+                              cell=g["cells"][0], measured=len(g["cells"])))
+            failures[-1]["cells"] = g["cells"]
+    except Exception as _swx:  # noqa: BLE001 - the lint never stops the other workbook rules
+        swallowed(_swx, "forge.validate_xlsx.lint")
     for n, dest in names_raw:
         # every sheet the destination names ('Q''s'!A1, Model!A1:B2, OFFSET(Model!A1,...), multi-area lists)
         refd = {(q.replace("''", "'") if q else p_) for q, p_ in
@@ -595,19 +632,36 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
     for sh, coord, nm in sorted(referenced)[:20]:
         failures.append(F("X5", "undefined_name", f"{sh}!{coord}: formula uses name '{nm}', which is not defined.",
                           sheet=sh, cell=coord))
+    rest_by: dict = {}
+    for sh, coord, nm in sorted(referenced)[20:]:
+        rest_by.setdefault(sh, []).append(coord)
+    for sh, cs in rest_by.items():
+        failures.append(F("X5", "undefined_name", f"{XC.quote_sheet(sh)}!{XC.cell_list(cs, 12)}: {len(cs)} more "
+                          "formulas use names that are not defined.", sheet=sh, cell=cs[0], measured=len(cs)))
+        failures[-1]["cells"] = cs
 
     # X6 circularity
     sccs = _tarjan(graph)
     iterate = bool(getattr(wb.calculation, "iterate", False))
     breaker = any(re.search(R["circularity"]["breaker_name_regex"], n) for n, _ in names_raw)
-    for comp in sccs[:10]:
-        cells = ", ".join(f"{s}!{c}" for s, c in sorted(comp)[:6])
+    for k, comp in enumerate(sccs):
+        if k >= 10:                                   # every cycle counted and named, the rest on one line
+            rest = [f"{s}!{c}" for cm in sccs[10:] for s, c in sorted(cm)]
+            failures.append(F("X6", "circular_reference" if not (iterate and breaker) else "justified_cycle",
+                              f"{len(sccs) - 10} more circular references, through {len(rest)} cells: "
+                              f"{', '.join(rest[:12])}{' ...' if len(rest) > 12 else ''}.", cell=rest[0],
+                              severity="warning" if iterate and breaker else "error"))
+            failures[-1]["cells"] = rest
+            break
+        allc = [f"{s}!{c}" for s, c in sorted(comp)]
+        cells = ", ".join(allc[:6]) + (f" and {len(allc) - 6} more cells" if len(allc) > 6 else "")
         if iterate and breaker:
             failures.append(F("X6", "justified_cycle", f"Circular reference through {cells}; iterative calculation and a "
                               "circuit breaker are present. State why it is needed.", severity="warning"))
         else:
             failures.append(F("X6", "circular_reference", f"Circular reference through {cells}. Break it, e.g. compute "
-                              "interest on the prior-period balance.", cell=cells.split(",")[0]))
+                              "interest on the prior-period balance.", cell=allc[0]))
+        failures[-1]["cells"] = allc
 
     # workbook truth (engines/sheets/truth.py): the headline figures recomputed from the inputs, balance-sheet plugs,
     # check formulas that cannot fail and typed numbers in calculated figures. Nothing here reads a sidecar file.
@@ -728,10 +782,18 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                     continue                                    # a sum of costs is fine
                 for sign, ref, lab, val, cost in kinds:
                     if cost and sign == "+" and _is_num(val) and val > 0:
-                        sign_hits.append(f"{ws.title}!{c.coordinate} adds '{lab}' ({val:,.4g}, positive) in {fx}")
-    for h in sign_hits[:8]:
+                        sign_hits.append((ws.title, c.coordinate,
+                                          f"{ws.title}!{c.coordinate} adds '{lab}' ({val:,.4g}, positive) in {fx}"))
+    for sh, coord, h in sign_hits[:8]:
         failures.append(F("X14", "sign_convention", f"{h}. A loss or cost must reduce the total: store it as a negative "
-                          "number (and say so in its label) or subtract it.", sheet=h.split("!")[0]))
+                          "number (and say so in its label) or subtract it.", sheet=sh, cell=coord))
+    if len(sign_hits) > 8:
+        rest = sign_hits[8:]
+        failures.append(F("X14", "sign_convention", f"{len(rest)} more formulas add a positive cost: "
+                          + "; ".join(f"{XC.quote_sheet(sh)}!{XC.cell_list([c for s_, c, _ in rest if s_ == sh], 8)}"
+                                      for sh in dict.fromkeys(s_ for s_, _, _ in rest)) + ".",
+                          sheet=rest[0][0], cell=rest[0][1], measured=len(rest)))
+        failures[-1]["cells"] = [f"{sh}!{c}" for sh, c, _ in rest]
 
     # X12 checks sheet and master flag
     chk_sheets = [s for s, r in roles.items() if r == "checks"]
@@ -777,8 +839,12 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 failures.append(F("X12", "master_flag_wrong", f"Master flag {master[0][0]}!{master[0][1]} is {mv} but the "
                                   f"AND of {len(others)} checks is {expect}.", cell=master[0][1]))
             elif not expect:
-                failures.append(F("X12", "checks_failing", f"{sum(1 for o in others if not o)} integrity checks are FALSE.",
-                                  measured=sum(1 for o in others if not o), limit=0))
+                bad = [loc for loc, val in flags if loc != master[0] and not val]
+                where = "; ".join(f"{XC.quote_sheet(sh)}!{XC.cell_list([c for s_, c in bad if s_ == sh], 12)}"
+                                  for sh in dict.fromkeys(s_ for s_, _ in bad))
+                failures.append(F("X12", "checks_failing", f"{len(bad)} integrity checks are FALSE: {where}.",
+                                  sheet=bad[0][0], cell=bad[0][1], measured=len(bad), limit=0))
+                failures[-1]["cells"] = [f"{sh}!{c}" for sh, c in bad]
 
     stats = {"sheets": sheet_stats, "defined_names": len(names_raw), "cycles": len(sccs), "iterative_calc": iterate,
              "balance_sheet_found": bs_found, "errors_after_recalc": len(errors_found),
@@ -796,10 +862,12 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
         failures += [F(r, "not_applicable", "Not run: the workbook is a list or table, not a model.",
                        status="not_run", severity="info", fix_scope="renderer") for r in TABLE_SKIPS]
     rules_status = summarize(failures, RULES)
+    digest = rule_digest(failures, rules_status)
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks
         checks.rules_ran("workbook_rules", "workbook rules", rules_status, subject=os.path.basename(str(path)),
-                         names={f["rule"]: f.get("message", "") for f in failures if f.get("status") == "fail"},
+                         names={**{f["rule"]: f.get("message", "") for f in failures if f.get("status") == "fail"},
+                                **{d.split(" ", 1)[0]: d.split(": ", 1)[-1] for d in digest}},
                          unchecked=unchecked_list(failures))
         has_total = has_formula = False                  # what the closing line may say it checked ("totals" needs one)
         for ws in wb.worksheets:
@@ -815,8 +883,65 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
         checks.fact("workbook_formulas", has_formula, os.path.basename(str(path)))
     except Exception:  # noqa: BLE001, S110 - the recorder never changes a validation
         pass
-    return {"file": str(path), "sha256": file_sha, "rules": rules_status, "failures": failures,
+    return {"file": str(path), "sha256": file_sha, "rules": rules_status, "failures": failures, "digest": digest,
             "stats": stats, "evidence": {k: evidence_id(file_sha, k) for k in stats}}
+
+
+# What each rule checks, in the words the digest line uses ("X2 fail: a number typed inside a formula: ...")
+RULE_TITLES = {"X0": "the file opens in Excel without a repair prompt",
+               "X1": "a number typed on a calculation sheet instead of a formula",
+               "X2": "a number typed inside a formula",
+               "X3": "the balance sheet balances, with no plug line",
+               "X4": "historical figures are sourced and tie-outs are zero",
+               "X5": "no error values, broken formulas or undefined names",
+               "X6": "no circular references",
+               "X7": "key outputs match an independent recompute",
+               "X8": "one formula pattern across each row's periods",
+               "X9": "outputs and charts are formulas, not pasted values",
+               "X10": "formatting: inputs styled, units, frozen panes",
+               "X11": "before/after report of changed cells",
+               "X12": "a checks sheet whose checks pass, with a master flag",
+               "X13": "no links to other workbooks, no macros",
+               "X14": "costs carry the sign that reduces the total"}
+
+
+def _where(f: dict) -> list[tuple[str, str]]:
+    """(sheet, A1) cells a failure names: its `cells` list, else its `cell`."""
+    out = []
+    for c in (f.get("cells") or ([f["cell"]] if f.get("cell") else [])):
+        sh, bang, co = str(c).rpartition("!")
+        sh = sh.strip("'").replace("''", "'") if bang else (f.get("sheet") or "")
+        co = co.split(",")[0].strip().replace("$", "")
+        if XC.is_range(co) and sh:
+            out.append((sh, co))
+    return out
+
+
+def rule_digest(failures: list, statuses: dict) -> list[str]:
+    """One line per rule that did not pass, most serious first: the rule, what it checks, and every cell it failed on
+    as ranges grouped by sheet ("X2 fail: a number typed inside a formula: '3. DCF'!E23; '5. Sensitivities'!E7,
+    B8:F13 (71 cells)"). A failure that has no cell (no checks sheet, a chart, a package part) says what it is."""
+    out = []
+    for rule in sorted((r for r, st in statuses.items() if st in ("fail", "warn")), key=_rule_rank):
+        fs = [f for f in failures if f.get("rule") == rule and f.get("status") == "fail"
+              and (statuses[rule] == "warn" or f.get("severity") == "error")]
+        cells: dict = {}
+        for f in fs:
+            for sh, co in _where(f):
+                lst = cells.setdefault(sh, [])
+                if ":" in co:
+                    c0, r0, c1, r1 = XC.bounds(co)
+                    lst += [f"{XC.col_letter(c)}{r}" for r in range(r0, r1 + 1) for c in range(c0, c1 + 1)]
+                else:
+                    lst.append(co)
+        n = len({(sh, c) for sh, cs in cells.items() for c in cs})
+        where = "; ".join(f"{XC.quote_sheet(sh)}!{XC.cell_list(cs, 10)}" for sh, cs in cells.items())
+        cellless = [f for f in fs if not _where(f)]
+        what = "; ".join(dict.fromkeys(str(f.get("message", "")).split(". ")[0][:120] for f in cellless[:2]))
+        line = f"{rule} {statuses[rule]}: {RULE_TITLES.get(rule, rule)}: "
+        line += (f"{where} ({n} cell(s))" if where else "") + ("; " if where and what else "") + (what if what else "")
+        out.append(line)
+    return out
 
 
 # What breaks the model first: error values and failing checks, then cycles and wrong headline figures. In the
@@ -860,7 +985,10 @@ def report_text(res: dict, limit: int = 40) -> str:
     """The failures, then each check that was meant to run and could not ("Not checked: ..."), so a recalculation
     that failed is never only "X5=not_run" in the head line."""
     fs = ranked([f for f in res["failures"] if f["status"] == "fail"])
-    lines = [f"[{f['rule']}/{f['fix_scope']}/{f['severity']}] {f['message']}" for f in fs[:limit]]
+    digest = res.get("digest") or []
+    lines = (["Checks that did not pass, with every cell each failed on:"] + [f"  {d}" for d in digest]
+             + ["Details, in the order to fix them:"] if digest else [])
+    lines += [f"[{f['rule']}/{f['fix_scope']}/{f['severity']}] {f['message']}" for f in fs[:limit]]
     if len(fs) > limit:
         lines.append(f"... and {len(fs) - limit} more: fix those above and check again to see them.")
     lines += [f"[{f['rule']}/not checked] {f['message']}" for f in res["failures"]
