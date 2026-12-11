@@ -153,9 +153,10 @@ def plan(pack, local_names: dict | None = None, entities: list | None = None) ->
     return out
 
 
-def search(pack, src, queries: list, workers: int = 6) -> list:
+def search(pack, src, queries: list, workers: int = 3) -> list:
     """Run the queries (web search, and the news feed for the English ones) side by side; each result tagged with the
-    item and the query that found it."""
+    item and the query that found it. Three at a time: six at once beside the other collectors tripped the search
+    providers' rate limits in the live bench (Almarai, Dec 2026), and every later company then searched nothing."""
     from concurrent.futures import ThreadPoolExecutor
 
     from . import research_pack as RP
