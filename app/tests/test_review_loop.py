@@ -250,7 +250,7 @@ _CHOICE = ("There are two readings of 'stake': your shares, or the company's sta
 @pytest.mark.parametrize("reply", [_OFFER, _CHOICE])
 def test_an_offer_ends_the_turn_and_is_never_sent_back_to_be_taken_up(tmp_path, monkeypatch, reply):
     a = Agent(str(tmp_path), mode="auto")
-    _workbook(tmp_path / "edita.xlsx")
+    _workbook(tmp_path / "edita.xlsx", wacc=0.241)   # the workbook says what the reply says: the figure check passes
     _script(a, [_call(1), {"role": "assistant", "content": reply}],
             default={"role": "assistant", "content": "I added the second case."})
     final = a.send("Value Edita for me")
