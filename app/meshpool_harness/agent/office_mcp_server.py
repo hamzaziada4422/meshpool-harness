@@ -3265,6 +3265,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     # edit leaves no half-made copy behind, and a failed in-place save never truncates the user's file.
     part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{ext}")
     done, errors, broken = [], [], []
+    changes_ = []                                            # key assumptions set with their basis (assumption_log)
     words0 = _docx_words(p) if ext == ".docx" else None
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -3304,6 +3305,8 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         elif ext == ".xlsx":
             import openpyxl
             from openpyxl.comments import Comment
+
+            from engines.sheets import assumption_log as _AL
             wb = openpyxl.load_workbook(str(p))
             for o in operations:
                 op, ws = o.get("op"), None
@@ -3324,7 +3327,23 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                                       "replace_formula=true if the user wants the formula gone")
                         continue
                     ws[o["cell"]] = v
-                    done.append(f"{ws.title}!{o['cell']} set")
+                    key_ = _AL.key_at(p, ws.title, str(o["cell"])) if old != v else None
+                    if key_:                                 # a key assumption of a built DCF: its basis goes with it
+                        basis = str(o.get("source") or o.get("reason") or o.get("basis") or "").strip()
+                        ch = f"{key_['ref']} ({key_['label']}) {_AL._show(old)} -> {_AL._show(v)}"
+                        if _AL.substantive(basis):
+                            sc, _ec = _AL._source_cells(ws.title, str(o["cell"]).replace("$", "").upper())
+                            if sc:
+                                ws[sc] = basis[:500]
+                            changes_.append((key_["ref"], old, v, basis))
+                            done.append(f"{ch}, basis: {basis[:200]}")
+                        else:
+                            done.append(f"{ch} with no basis")
+                            errors.append(f"{ch} was set with no source or reason: the workbook check fails it until "
+                                          "its basis is given (set_cell again with source= a dated source or the research "
+                                          "finding it rests on), and the reply must state the change and its basis")
+                    else:
+                        done.append(f"{ws.title}!{o['cell']} set")
                 elif op == "clear_cell":
                     refs = [r for r in (o.get("cells") or [o.get("cell") or o.get("range")]) if r]
                     if not refs:
@@ -3440,6 +3459,10 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         if out == p:
             shutil.copymode(p, part)                         # in place: the file keeps its permissions
         os.replace(part, out)
+        if changes_ and out == p:
+            from engines.sheets import assumption_log as _AL2
+            for ref_, old_, new_, basis_ in changes_:
+                _AL2.log_change(out, ref_, old_, new_, basis_)
     except Exception as e:  # noqa: BLE001
         try:
             part.unlink()

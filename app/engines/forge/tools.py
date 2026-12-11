@@ -114,7 +114,22 @@ def check_workbook(path: str) -> tuple[str, bool]:
     must = ("\nEvery /content/error above is a defect a reviewer sends back, not a style preference: fix each, then "
             "check again before you deliver." if errs else "")
     return (report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_workbook") + must
-            + _dcf_note(str(p))), False
+            + _dcf_note(str(p)) + _assumption_note(str(p))), False
+
+
+def _assumption_note(path: str) -> str:
+    """A key assumption of a built DCF changed after the build with no source or reason: a failure, by cell."""
+    try:
+        from engines.sheets import assumption_log as AL
+        bad = AL.unexplained(path)
+    except Exception as e:  # noqa: BLE001 - the record check never stops the workbook check
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "forge.tools.assumption_note")
+        return ""
+    if not bad:
+        return ""
+    return ("\nFAIL (content/error) assumptions changed after the build with no basis:\n"
+            + "\n".join(f"- {b['message']}" for b in bad))
 
 
 def _dcf_note(path: str) -> str:
