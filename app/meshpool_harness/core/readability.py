@@ -49,7 +49,8 @@ def _prose(s: str) -> bool:
 
 
 def sentences(text: str) -> list[str]:
-    parts = re.split(r"(?<=[.!?])\s+|\n+", _clean(text))
+    # Arabic question mark and the Urdu full stop end sentences too: an Arabic answer read as one long sentence
+    parts = re.split(r"(?<=[.!?\u061f\u06d4])\s+|\n+", _clean(text))
     return [p.strip() for p in parts if len(p.split()) >= 3 and _prose(p)]
 
 
