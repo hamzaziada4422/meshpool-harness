@@ -92,6 +92,11 @@ def namesake(text: str, company: str) -> str:
         w = m.group(1)
         if fold(w) in own or fold(w) in FIRM_WORDS or w.isupper() and len(w) <= 3:
             continue
+        # a headline in title case ("Juhayna Inaugurates New Plant") capitalises the verb: no second name there
+        a, b = raw.rfind(".", 0, m.start()) + 1, raw.find(".", m.end())
+        words = re.findall(r"[A-Za-z][\w'-]*", raw[a:b if b >= 0 else len(raw)])
+        if len(words) >= 4 and sum(x[0].isupper() for x in words) >= 0.7 * len(words):
+            continue
         others[w] = others.get(w, 0) + 1
     if not others:
         return ""

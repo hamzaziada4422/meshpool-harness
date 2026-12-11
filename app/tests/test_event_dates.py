@@ -87,3 +87,11 @@ def test_a_dated_launch_on_a_current_page_keeps_its_date():
     RP.collect_corporate(pack, _sources({url: text}, "2026-10-08"), TODAY)
     events = [f for f in pack.sections.get("corporate_events", []) if f.kind == "facility"]
     assert events and events[0].date.startswith("2026-09"), [(f.date, f.text[:60]) for f in events]
+
+
+def test_a_title_case_headline_is_not_another_company():
+    # live Juhayna run: "Juhayna Inaugurates ..." was set aside as about a firm called "Juhayna Inaugurates"
+    head = "Juhayna Inaugurates New Production Line At Sadat City Plant"
+    assert ER.namesake(head, "Juhayna Food Industries") == ""
+    other = "Vodafone Idea raised funds in March. Vodafone Idea issued new shares. Vodafone Group was not involved."
+    assert ER.namesake(other, "Vodafone Group") == "Vodafone Idea"
