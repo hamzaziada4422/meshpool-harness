@@ -169,7 +169,10 @@ def read_text(text: str, source: str, date: str = "") -> list:
                         "currency": "USD", "note": s[:300]})
         if re.search(r"production (?:started|began|commenced)|inaugurat\w+|new (?:plant|factory|production line|facility)"
                      r"|doubl\w+ (?:its |the )?(?:output|capacity)", low):
-            out.append({"type": "facility", "entity": s[:80], "note": s[:300]})
+            from . import event_reader as ER
+            name = ER.facility_name(s)
+            if name:                                  # a heading or a fragment with no subject is not an event
+                out.append({"type": "facility", "entity": name, "note": s[:300]})
     from . import markets as MK
     for e in out:
         c = MK.country_in(e.get("note", ""))           # by its name or adjective, any country ("Iraqi", "Moroccan")

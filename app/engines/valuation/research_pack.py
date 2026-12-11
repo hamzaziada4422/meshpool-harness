@@ -133,6 +133,11 @@ class Pack:
     gaps: list = field(default_factory=list)            # [{"section", "reason"}]: what could not be found and why
     tried: list = field(default_factory=list)           # [(collector, detail, outcome)]
     corp_docs: list = field(default_factory=list)       # annual reports the corporate search found (not saved)
+    checklist: dict = field(default_factory=dict)       # the growth-driver checklist (growth_checklist.build)
+    pages: dict = field(default_factory=dict)           # url -> {text, date, tier, via}: pages read (not saved)
+    website: str = ""                                   # the company's own site, when the investor pages found it
+    issuer_hosts: set = field(default_factory=set)      # hosts that are the company's own (not saved)
+    short_names: tuple = ()                             # the name its own site goes by ("aramco"), learnt per run
     schema: int = SCHEMA
 
     @property
@@ -149,6 +154,14 @@ class Pack:
                 return False
             rows.append(f)
             return True
+
+    def keep_page(self, url: str, text: str, date: str = "", tier: int = 3, via: str = "", publisher: str = "",
+                  period: str = ""):
+        """A page read, kept for the growth-driver checklist to read every sentence of (never saved)."""
+        if url and text:
+            with _ADD_LOCK:
+                self.pages.setdefault(url, {"text": text[:300_000], "date": date, "tier": tier, "via": via,
+                                            "publisher": publisher or _host(url), "period": period})
 
     def gap(self, section: str, reason: str):
         if not any(g["section"] == section and g["reason"] == reason for g in self.gaps):
@@ -341,7 +354,8 @@ class Pack:
              "tried": [list(t) for t in self.tried],
              "sections": {s: [asdict(f) for f in rows] for s, rows in self.sections.items()},
              "coverage": self.coverage(), "freshness": self.freshness(), "guidance_anchors": self.guidance_anchors(),
-             "analyst_targets": self.analyst_targets(), "ratings": self.ratings(), "consensus": self.consensus()}
+             "analyst_targets": self.analyst_targets(), "ratings": self.ratings(), "consensus": self.consensus(),
+             "checklist": self.checklist}
         return d
 
     @classmethod
@@ -352,6 +366,7 @@ class Pack:
             p.sections[s] = [Fact(**{k: v for k, v in r.items() if k in Fact.__dataclass_fields__}) for r in rows]
         p.gaps = list(d.get("gaps") or [])
         p.tried = [tuple(t) for t in d.get("tried") or []]
+        p.checklist = dict(d.get("checklist") or {})
         return p
 
     def to_markdown(self, limit: int = 12) -> str:
@@ -382,6 +397,8 @@ class Pack:
             rows = sorted(self.get(sec), key=lambda f: f.date, reverse=True)
             L += ["", f"## {title}"] + ([f"- {f.date or 'undated'} {f.text} ({f.publisher}) {f.url}" for f in rows[:limit]]
                                         or ["- none found"])
+        from . import growth_checklist as GC
+        L += GC.markdown(self.checklist)
         if self.gaps:
             L += ["", "## Gaps (not found)"] + [f"- {g['section']}: {g['reason']}" for g in self.gaps]
         return "\n".join(L) + "\n"
@@ -1198,6 +1215,7 @@ def collect_issuer(pack: Pack, src: Sources, year: int | None, today: dt.date | 
                 read[0] += 1
                 d = _try(pack, "issuer:read", src.fetch, url)
                 text = d.get("text", "") if isinstance(d, dict) else str(d or "")
+                pack.keep_page(url, text, when or pe or "", 1, "the company's results release", _host(url), pe or "")
                 for fact in read_guidance(text, url, _host(url), when, pack.currency) + read_consensus(text, url, _host(url), when, pack.currency) + read_kpis(text, url, _host(url), when):
                     pack.add(fact)
         return bool(items)
@@ -1284,6 +1302,7 @@ def read_ir_pages(pack: Pack, src: Sources, today: dt.date, take, website: str =
         web = ir_pages.website_from_search(_try(pack, f"ir:search:{q[:30]}", src.search, q, 8) or [], pack.search_name)
         if web:
             pack.tried.append(("ir:website", "search: " + q, web))
+    pack.website = web
     if not web:
         pack.gap("filings", "company website unknown (no profile page for the ticker and no search result on its own "
                             "site); results-page discovery skipped")
@@ -1479,6 +1498,7 @@ def collect_transcripts(pack: Pack, src: Sources, today: dt.date, max_pages: int
         got += 1
         pub = _host(u)
         per = _period_of(t + " " + text[:400])
+        pack.keep_page(u, text, when, 2, "call transcript", pub, per)
         pack.add(Fact("transcripts", t or "Earnings call transcript", date=when, url=u, publisher=pub, kind="transcript",
                       period=per, tier=2, via="transcript"))
         for f in read_guidance(text, u, pub + " (call)", when, pack.currency) + read_kpis(text, u, pub + " (call)", when):
@@ -1541,7 +1561,8 @@ def _date_in(text: str) -> str:
 def _url_date(url: str) -> str:
     """A date in a page's address, when unambiguous: /2024/06-18-2024-..., /2025-05-31-..., /2024/05/31/."""
     p = urllib.parse.unquote(urllib.parse.urlparse(url or "").path)
-    for rx, order in ((r"(20\d\d)[-/](\d\d)[-/](\d\d)", "ymd"), (r"(\d\d)-(\d\d)-(20\d\d)", "mdy?")):
+    # the digits end where the date ends: "/uploads/2025/11/1637757709_..." is an upload month, not 16 Nov 2025
+    for rx, order in ((r"(20\d\d)[-/](\d\d)[-/](\d\d)(?!\d)", "ymd"), (r"(?<!\d)(\d\d)-(\d\d)-(20\d\d)", "mdy?")):
         for m in re.finditer(rx, p):
             a, b, c = (int(x) for x in m.groups())
             try:
@@ -1665,10 +1686,16 @@ def collect_corporate(pack: Pack, src: Sources, today: dt.date, max_pages: int =
     filing_c = [u for u, r in cands.items() if _FILING_DOC.search(f"{r.get('title', '')} {u}")]
     urls = sorted((u for u in cands if u not in filing_c), key=lambda u: (_corp_tier(u, name, known), u))[:max_pages]
     pages = dict(zip(urls, _fetch_all(pack, src, urls, "corporate:read")))
+    pack.issuer_hosts |= known
+    pack.short_names = tuple(sorted(short))
+    # the company's newsroom: its own site's news, media or press pages, read directly (the search engines rank a
+    # company's old releases first; Edita's 2026 buyout was on its newsroom's first page, its 2017 plant on the search's)
+    lists = newsroom(pack, src, known, skip=set(pages))
+    known |= {_host(u) for u in lists}
     # the company's newsroom or investor pages: follow the releases they list (dated in the window by their address
-    # or title when they carry one)
+    # or title when they carry one); a listing page is read for its links only, never dated as one release
     follow = []
-    for u, d in pages.items():
+    for u, d in list(pages.items()) + list(lists.items()):
         if not d or not _issuer_host(u, name, known):
             continue
         for title, lu in _page_links(d):
@@ -1703,12 +1730,14 @@ def collect_corporate(pack: Pack, src: Sources, today: dt.date, max_pages: int =
             pack.tried.append(("corporate:rejected", u, "undated: an event with no date cannot be placed before or "
                                                        "after the balance sheet"))
             continue
+        when = ER.page_date(text, when)                   # an old annual report or history page: the year it reports
         if not cutoff <= when <= until:
             pack.tried.append(("corporate:rejected", u, f"dated {when}, outside the last {window_days // 365} years"))
             continue
         heard = len(hosts_of.get(re.sub(r"\W+", " ", fold_title(str(r.get("title") or "")))[:60], ()))
         tier, pub = _corp_tier(u, name, known, heard), _host(u)
         label = f"{pub}, {when}: {u}"
+        pack.keep_page(u, text, when, tier, "company release" if tier == 1 else "press", pub)
         if tier == 1:
             for g in read_guidance(text, u, pub, when, pack.currency):
                 g.tier, g.via = 1, "corporate"
@@ -1720,13 +1749,19 @@ def collect_corporate(pack: Pack, src: Sources, today: dt.date, max_pages: int =
                 near = i
             if (tier > 1 and i - near > 2) or (ns and fold_title(sent).startswith(fold_title(ns))):
                 continue                                  # about someone else on that page
+            sd = ER.event_date(sent, when)                # "inaugurated in 2009" on a 2026 page happened in 2009
+            if not cutoff <= sd <= until:
+                if _CORP_WORDS.search(sent):
+                    pack.tried.append(("corporate:background", u, f"dated {sd} by its own words, before the window: "
+                                                                 f"{sent[:120]}"))
+                continue
             if _CORP_WORDS.search(sent):
-                for e in ER.read_events(sent, name, label, when):
+                for e in ER.read_events(sent, name, label, sd):
                     # a sentence that names no country ("a 49% stake in X, based in <city>"): the country the page's
                     # title or the next sentences name, other than the company's home country
                     ctry = "" if e.get("country") else MK.country_in(
                         f"{r.get('title', '')}. " + " ".join(sents[i:i + 3]), pack.country)
-                    pack.add(Fact("corporate_events", sent[:400], date=when, url=u, publisher=pub, kind=e["type"],
+                    pack.add(Fact("corporate_events", sent[:400], date=sd, url=u, publisher=pub, kind=e["type"],
                                   value=e.get("stake_after") or e.get("nci_bought") or e.get("amount_m")
                                   or e.get("consideration_m"), quote=sent[:400], tier=tier, via="corporate",
                                   country=ctry))
@@ -1734,13 +1769,46 @@ def collect_corporate(pack: Pack, src: Sources, today: dt.date, max_pages: int =
             for x in drv:
                 if all(x.get(k) is None for k in ("value", "share", "growth")):
                     continue
-                pack.add(Fact("value_drivers", sent[:400], date=when, url=u, publisher=pub,
+                pack.add(Fact("value_drivers", sent[:400], date=sd, url=u, publisher=pub,
                               kind=f"{x['group']}:{x['kind']}:{x['name']}", value=x.get("value", x.get("growth")),
                               unit=x.get("unit") or "", quote=sent[:400], tier=tier, via="corporate"))
     if not pack.get("corporate_events"):
         pack.gap("corporate_events", "no dated acquisition, stake change, disposal, joint venture, new plant, new debt, "
                                      "equity raise or buyback of the last 24 months found on the company's releases or "
                                      "the press")
+
+
+_NEWS_LINK = re.compile(r"(?i)\b(news|newsroom|press|media|announcements?|releases?|disclosures?|stories)\b|"
+                        r"/(?:news|newsroom|press|media|announcements?|press-releases?|media-cent(?:er|re))(?:[/-]|$)")
+
+
+def newsroom(pack: Pack, src: Sources, known: set, skip: set = frozenset(), max_lists: int = 2) -> dict:
+    """The company's own news, press or media pages: from its website's home page, the links whose words or address
+    say news (same site), read directly; the listing pages are returned for their release links to be followed."""
+    from . import ir_pages
+    web = pack.website or (f"https://{sorted(known, key=len)[0]}/" if known else "")
+    if not web:
+        return {}
+    home = f"https://{urllib.parse.urlparse(web if '://' in web else 'https://' + web).netloc}/"
+    d = _try(pack, "corporate:newsroom", src.fetch, home)
+    if not d:
+        return {}
+    dom = ir_pages.registrable(_host(home))
+    cands = []
+    for title, u in [(t, urllib.parse.urljoin(home, x)) for t, x in _link_pairs(d)]:
+        pu = urllib.parse.urlparse(u)
+        if not pu.scheme.startswith("http") or ir_pages.registrable(pu.netloc) != dom or u in skip or u in cands:
+            continue
+        if re.search(r"(?i)/ar/|arabic|\.pdf$", u):
+            continue
+        if _NEWS_LINK.search(f"{title} {urllib.parse.unquote(pu.path)}") and len(pu.path.strip("/").split("/")) <= 3:
+            cands.append(u)
+    out = {home: d}
+    lists = cands[:max_lists]
+    for u, dd in zip(lists, _fetch_all(pack, src, lists, "corporate:newsroom")):
+        if dd:
+            out[u] = dd
+    return out
 
 
 def fold_title(s: str) -> str:
@@ -1947,6 +2015,62 @@ def collect_model_guidance(pack: Pack, src: Sources):
                           value=float(v), unit=fig.unit, quote=fig.note[:300], tier=1, via="model"))
 
 
+# ------------------------------------------------------------------------------------- growth-driver checklist
+def collect_checklist(pack: Pack, src: Sources, today: dt.date, max_pages: int = 8):
+    """The checklist's own searches (growth_checklist.plan: every item, in English and the market's languages), run
+    beside the other collectors, and the best pages they find read for their sentences. The checklist itself is built
+    by finish_checklist once every collector has kept what it found."""
+    from . import growth_checklist as GC
+    langs = MK.market(pack.country)["langs"]
+    local = {}
+    if src.client and langs:
+        local = GC.confirm_local(pack, src, GC.local_names(pack, src.client, src.models, langs))
+    queries = GC.plan(pack, local)
+    raw = GC.search(pack, src, queries)
+    pack.tried.append(("checklist", "", f"{len(queries)} queries, {len(raw)} results"))
+    # the pages worth reading: on the company's own site first, then a page several items' results point to
+    score: dict = {}
+    for r in raw:
+        u = str(r.get("url") or "")
+        if not u or u in pack.pages or crowd_page(u) or other_listing(u, pack.ticker, pack.country) or \
+                re.search(r"(?i)news\.google\.com|\.pdf$|facebook\.com|linkedin\.com|x\.com/|twitter\.com", u):
+            continue
+        blob = f"{r.get('title', '')} {r.get('description', '')}"
+        if not GC.items_of(blob, r.get("_lang") or "en"):
+            continue
+        score[u] = score.get(u, 0) + 1 + 2 * _issuer_host(u, pack.search_name, pack.issuer_hosts | _known_issuer_hosts(pack))
+    urls = sorted(score, key=lambda u: -score[u])[:max_pages]
+    for u, d in zip(urls, _fetch_all(pack, src, urls, "checklist:read")):
+        if d:
+            text = _page_text(d)
+            pack.keep_page(u, text, _date_in(d.get("date", "") if isinstance(d, dict) else "") or _date_in(text[:300])
+                           or _url_date(u), 1 if _issuer_host(u, pack.search_name, pack.issuer_hosts) else 3,
+                           "checklist search", _host(u))
+    pack._ck = {"queries": queries, "raw": raw, "local": local}
+
+
+def finish_checklist(pack: Pack, src: Sources, today: dt.date, more: bool = True):
+    """The checklist from everything kept, then a second wave by the names of the subsidiaries and partners it found
+    (when time is left), then English for the local-language findings when a model is given."""
+    from . import growth_checklist as GC
+    ck0 = getattr(pack, "_ck", None) or {"queries": GC.plan(pack), "raw": [], "local": {}}
+    queries, raw, local = ck0["queries"], list(ck0["raw"]), ck0["local"]
+    ck = GC.build(pack, raw, today, pages=pack.pages, queries=queries, local_names=local)
+    ents = GC.entities(pack, [f for it in ck["items"] if it["key"] in ("ownership", "ventures", "financing")
+                              for f in it["findings"]])
+    if ents and more:
+        q2 = [q for q in GC.plan(pack, local, ents) if q not in queries]
+        raw += GC.search(pack, src, q2)
+        queries = queries + q2
+    ck = GC.build(pack, raw, today, pages=pack.pages, queries=queries, entities=ents, local_names=local)
+    if src.client:
+        _try(pack, "checklist:gloss", GC.gloss, pack, ck, src.client, src.models)
+    pack.checklist = ck
+    missing = [it["label"] for it in ck["items"] if not it["findings"]]
+    if missing:
+        pack.gap("checklist", "searched, not found: " + "; ".join(missing))
+
+
 # ------------------------------------------------------------------------------------------------------- build
 def build(company: str, ticker: str = "", country: str = "", currency: str = "", *, industry: str = "", days: int = 270, year: int | None = None,
           sources: Sources | None = None, today: dt.date | None = None, deadline_s: float = 150.0, vendor=None,
@@ -1977,7 +2101,7 @@ def build(company: str, ticker: str = "", country: str = "", currency: str = "",
         jobs.append(("issuer", collect_issuer, (pack, src, year, today)))
     jobs += [("news", collect_news, (pack, src, days, today)), ("analysts", collect_analysts, (pack, src, today)),
              ("transcripts", collect_transcripts, (pack, src, today)), ("market", collect_market, (pack, src, today)),
-             ("corporate", collect_corporate, (pack, src, today))]
+             ("corporate", collect_corporate, (pack, src, today)), ("checklist", collect_checklist, (pack, src, today))]
     if left():
         from concurrent.futures import ThreadPoolExecutor, wait
         ex = ThreadPoolExecutor(max_workers=len(jobs))
@@ -1990,6 +2114,8 @@ def build(company: str, ticker: str = "", country: str = "", currency: str = "",
         _try(pack, "corporate_filing", crosscheck_filing, pack, src)
     if left():
         _try(pack, "model_guidance", collect_model_guidance, pack, src)
+    # always built (its reading is fast); the second search wave by the names found only when time is left
+    _try(pack, "checklist:build", finish_checklist, pack, src, today, deadline_s - (time.time() - t0) > 12)
     if not pack.get("guidance"):
         pack.gap("guidance", "no management guidance read from the latest releases, presentations or calls; "
                              "the year-1 anchor is then history plus the stated drivers, and the Summary must say so")
@@ -2011,4 +2137,5 @@ def run(company: str, ticker: str = "", country: str = "", out_dir: str = "", **
     mv = pack.market_view()
     answers = {**(mv["answers"] or {}), **corporate_answers(pack)}
     return {"paths": paths, "gate": pack.gate_message(), "coverage": pack.coverage(), "brief": pack.brief(),
+            "checklist": pack.checklist,
             "dcf_args": args, "answers": answers or None, "market_views": mv["views"], "market_why": mv["why"], "football_rows": pack.football_rows(), "gaps": pack.gaps}
