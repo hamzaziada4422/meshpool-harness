@@ -118,6 +118,23 @@ def shared_run(exe: str, args: list[str]) -> bool:
     return True
 
 
+def missing_outputs(args: list[str], t0: float) -> list[Path]:
+    """For a plain conversion: the files it should have written that are not there (or are older than the run)."""
+    plan = plain_conversion(args)
+    if plan is None:
+        return []
+    to, out, files = plan
+    made = [Path(out) / (Path(f).stem + "." + to.split(":", 1)[0]) for f in files]
+    miss = []
+    for m in made:
+        try:
+            if not (m.is_file() and m.stat().st_mtime >= t0 - 2):
+                miss.append(m)
+        except OSError:
+            miss.append(m)
+    return miss
+
+
 def main(argv: list[str]) -> int:
     if str(APP) not in sys.path:
         sys.path.insert(0, str(APP))
@@ -138,6 +155,8 @@ def main(argv: list[str]) -> int:
                 _profile_fonts(Path(own))
             except Exception as _e:  # noqa: BLE001 - fonts are a nicety; the conversion runs without them
                 swallowed(_e, "soffice_cli.main")
+        import time
+        t0 = time.time()
         try:
             r = lo_run.run_soffice(build(exe, args, own), timeout_s())
         except subprocess.TimeoutExpired:
@@ -153,7 +172,15 @@ def main(argv: list[str]) -> int:
             sys.stderr.write(quiet(r.stderr))
         if r.returncode:
             print(f"soffice: {lo_run.failure_reason(r.returncode, r.stderr or r.stdout, exe)}", file=sys.stderr)
-        return r.returncode
+            return r.returncode
+        missing = missing_outputs(args, t0)
+        if missing:
+            # LibreOffice exits 0 when it cannot open a file ("source file could not be loaded"): the agent's shell
+            # took that as done (soak, Dec 2026: a cut-off .docx). A conversion that wrote nothing is an error here.
+            print(f"soffice: {lo_run.failure_reason(0, r.stderr or r.stdout, exe)} (not written: "
+                  f"{', '.join(m.name for m in missing)})", file=sys.stderr)
+            return 1
+        return 0
     finally:
         if own:
             shutil.rmtree(own, ignore_errors=True)

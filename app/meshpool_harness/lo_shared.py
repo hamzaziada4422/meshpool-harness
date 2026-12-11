@@ -351,11 +351,13 @@ def _own(exe: str, d: str) -> None:
     whose conversion ran out of time), and stops LibreOffice once nobody has used it for MH_LO_IDLE_S seconds."""
     from meshpool_harness import lo_run
     d = Path(d)
+    said = open(d / "office.log", "wb")                # what LibreOffice says, for the incident when it dies
     office = subprocess.Popen(
         [exe, f"-env:UserInstallation={profile_url(d)}", "--headless", "--invisible", "--norestore", "--nologo",
          "--nodefault", "--nolockcheck", f"--accept=pipe,name={ready_name(d)};urp;", KEEP_OPEN],
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=lo_run.soffice_env(),
+        stdin=subprocess.DEVNULL, stdout=said, stderr=said, env=lo_run.soffice_env(),
         cwd=str(d), **_group_kw())
+    said.close()
     pids = {office.pid}
     st = {"owner": os.getpid(), "office": office.pid, "pids": sorted(pids), "started": time.time(), "exe": exe,
           "ct": {str(pid): ct for pid in (os.getpid(), office.pid) if (ct := _ctime(pid)) is not None}}
@@ -378,6 +380,8 @@ def _own(exe: str, d: str) -> None:
                 pass
             # Windows: soffice.exe may leave soffice.bin running on its own, so any of them alive counts
             if office.poll() is not None and not any(_alive(p) for p in pids - {office.pid}):
+                lo_run.trace("shared-exit", None, office.pid, rc=office.returncode,
+                             seconds=round(time.time() - st["started"], 1), stderr=said_tail(d))
                 return
             if _state(d).get("owner") != os.getpid():
                 return                                 # a caller stopped it and a new one may be starting
@@ -385,9 +389,15 @@ def _own(exe: str, d: str) -> None:
                 used = (d / "used").stat().st_mtime
             except OSError:
                 used = st["started"]
-            if time.time() - used >= idle_s():
+            from meshpool_harness.lo_session import recycle_mb, tree_mb
+            big = recycle_mb() > 0 and tree_mb(office.pid) > recycle_mb()
+            if big or time.time() - used >= idle_s():
+                # unused for a while, or grown past MH_LO_RECYCLE_MB (a long-lived LibreOffice grew to 1 GB in the
+                # soak): stopped between two conversions; the next one starts a fresh LibreOffice
                 with _lock(d / "lock", 0) as held:     # never in the middle of someone's conversion, and stopped
                     if held:                           # before the lock is let go, so no one hands it a job meanwhile
+                        if big:
+                            lo_run.trace("shared-recycle", None, office.pid, rss_mb=round(tree_mb(office.pid), 1))
                         _kill_pids(pids, st)
                         lo_run.kill_tree(office)
                         return
@@ -396,6 +406,15 @@ def _own(exe: str, d: str) -> None:
         lo_run.kill_tree(office)
         if _state(d).get("owner") == os.getpid():
             (d / "state.json").unlink(missing_ok=True)
+
+
+def said_tail(d: Path, n: int = 400) -> str:
+    """The end of what the shared LibreOffice printed (office.log), without its javaldx lines."""
+    from meshpool_harness import lo_run
+    try:
+        return lo_run.quiet_tail((Path(d) / "office.log").read_text(encoding="utf-8", errors="replace"), n)
+    except OSError:
+        return ""
 
 
 def _owner_cmd(exe: str, d: Path) -> list[str]:
@@ -505,7 +524,7 @@ def _send(exe: str, d: Path, cwd: str, args: list[str], timeout: float) -> bool:
         except (OSError, ConnectionError) as e:
             lost = lost or e
             if attempt == 2:
-                IN.record("libreoffice", "shared-lost", "convert", e, recovered=False,
+                IN.record("libreoffice", "shared-lost", "convert", e, msg=said_tail(d), recovered=False,
                           action="this file converts one-off")
                 return False
         finally:
@@ -513,7 +532,7 @@ def _send(exe: str, d: Path, cwd: str, args: list[str], timeout: float) -> bool:
         # a new profile: LibreOffice sets it up and restarts itself once, closing the pipe meanwhile
         conn = _wait_connect(d, START_S)
         if conn is None:
-            IN.record("libreoffice", "shared-lost", "convert", lost, recovered=False,
+            IN.record("libreoffice", "shared-lost", "convert", lost, msg=said_tail(d), recovered=False,
                       action="this file converts one-off")
             return False
     return False
@@ -543,9 +562,14 @@ def tripped() -> bool:
 def run(exe: str, args: list[str], cwd: str, timeout: float = 240) -> bool | None:
     """Run one soffice command line (without the program) in the shared LibreOffice. None when it is not used
     (turned off, not a real LibreOffice, failed recently, or busy past WAIT_S); else whether LibreOffice finished."""
+    from meshpool_harness import lo_run
     from meshpool_harness.lo_session import real_office
     if not enabled() or not exe or not real_office(exe):
         return None
+    want = lo_run.filter_module(lo_run.convert_to(["soffice", *args]))
+    for f in lo_run.conversion_inputs(["soffice", *args]):
+        if lo_run.bad_input(Path(cwd) / f) or not lo_run.fits(lo_run.module_of(Path(cwd) / f), want):
+            return None       # refused by the one-off run, with the reason; or a filter that would crash this one
     d = _dir(exe)
     if _broken(d) or tripped():
         return None

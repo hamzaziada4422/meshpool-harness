@@ -151,7 +151,7 @@ def _role() -> str:
     return " ".join(argv)[:60]
 
 
-def trace(kind: str, cmd=None, pid: int | None = None) -> None:
+def trace(kind: str, cmd=None, pid: int | None = None, **extra) -> None:
     path = os.environ.get("MH_LO_TRACE", "")
     if not path:
         return
@@ -159,11 +159,70 @@ def trace(kind: str, cmd=None, pid: int | None = None) -> None:
         rec = {"t": round(__import__("time").time(), 3), "kind": kind, "pid": os.getpid(), "child": pid,
                "role": _role(), "caller": _caller(),
                "to": next((str(cmd[i + 1]) for i, a in enumerate(cmd or []) if a == "--convert-to"
-                           and i + 1 < len(cmd)), "")}
+                           and i + 1 < len(cmd)), ""), **extra}
         with open(path, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec) + "\n")
     except Exception:  # noqa: BLE001, S110 - the ledger is for measurement only
         pass
+
+
+class _Peak:
+    """With MH_LO_TRACE set: the largest memory (RSS, MB) a LibreOffice run and every process it started held at once,
+    sampled every PEAK_EVERY_S, for the exit line of the ledger (testkit/lo_soak.py reads it)."""
+    PEAK_EVERY_S = 0.25
+
+    def __init__(self, pid: int):
+        self.pid, self.mb, self._stop = pid, 0.0, threading.Event()
+        self._t = threading.Thread(target=self._run, daemon=True, name="meshpool-lo-peak")
+        self._t.start()
+
+    def _run(self) -> None:
+        try:
+            import psutil
+            root = psutil.Process(self.pid)
+        except Exception:  # noqa: BLE001 - gone already, or no psutil
+            return
+        while not self._stop.is_set():
+            try:
+                total = sum(p.memory_info().rss for p in [root, *root.children(recursive=True)])
+                self.mb = max(self.mb, total / 2 ** 20)
+            except Exception:  # noqa: BLE001, S110 - a process ended between the two reads
+                pass
+            self._stop.wait(self.PEAK_EVERY_S)
+
+    def stop(self) -> float:
+        self._stop.set()
+        return round(self.mb, 1)
+
+
+def _profile_of(cmd) -> str:
+    for a in cmd or []:
+        if str(a).startswith(("-env:UserInstallation=", "--env:UserInstallation=")):
+            return str(a).split("=", 1)[1]
+    return os.environ.get("UserInstallation", "")
+
+
+def trace_exit(cmd, pid: int, rc, err: str, seconds: float, peak_mb: float, how: str = "exit") -> None:
+    """One ledger line for a LibreOffice run that ended: exit code, the signal that stopped it, the end of what it said,
+    wall time, peak memory, its profile, whether it held a slot (gate) and whether it wrote what it was asked to."""
+    if not os.environ.get("MH_LO_TRACE"):
+        return
+    sig = _signal_name(-rc) if isinstance(rc, int) and rc < 0 else ""
+    try:
+        outs = expected_outputs(cmd)
+        wrote = bool(outs) and all(p.is_file() and p.stat().st_mtime >= time.time() - seconds - 2 for p in outs)
+    except Exception:  # noqa: BLE001
+        wrote = None
+    trace(how, [str(c) for c in cmd], pid, rc=rc, signal=sig, seconds=round(seconds, 2), rss_peak_mb=peak_mb,
+          stderr=quiet_tail(err), profile=_profile_of(cmd), slot=getattr(_SLOT, "held", None), wrote=wrote,
+          inputs=[str(a) for a in cmd[1:] if not str(a).startswith("-")][-2:])
+
+
+def quiet_tail(text: str, n: int = 600) -> str:
+    """The end of what LibreOffice said, without the javaldx lines it prints on every run."""
+    lines = [ln for ln in str(text or "").splitlines() if ln.strip() and "javaldx" not in ln
+             and "java may not function" not in ln]
+    return "\n".join(lines)[-n:]
 
 
 # ---------------------------------------------------------------- one-off runs
@@ -210,17 +269,24 @@ def _run_once(cmd: list, timeout: float) -> subprocess.CompletedProcess:
                           stderr=subprocess.PIPE, text=True, errors="replace", env=soffice_env(), **_group_kw())
     trace("oneoff", [str(c) for c in cmd], pr.pid)
     _LIVE.add(pr)
+    t0 = time.time()
+    peak = _Peak(pr.pid) if os.environ.get("MH_LO_TRACE") else None
     try:
         out, err = pr.communicate(timeout=timeout)
-    except BaseException:
+    except BaseException as e:
         kill_tree(pr)
         try:
             pr.communicate(timeout=5)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "lo_run._run_once")
+        if peak is not None:
+            trace_exit(cmd, pr.pid, pr.returncode, "", time.time() - t0, peak.stop(),
+                       "timeout" if isinstance(e, subprocess.TimeoutExpired) else "stopped")
         raise
     finally:
         _LIVE.discard(pr)
+    if peak is not None:
+        trace_exit(cmd, pr.pid, pr.returncode, err, time.time() - t0, peak.stop())
     return subprocess.CompletedProcess(cmd, pr.returncode, out, err)
 
 
@@ -232,6 +298,9 @@ def run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     (the check is done by then). A run that crashed (crashed_run) is run once more with a brand-new profile, since a
     profile the crash left half written fails the same way again; the result then has crashed_once=True so a caller
     that keeps its profile for the next run throws it away. Raises subprocess.TimeoutExpired once the time is up."""
+    no = refused(cmd)
+    if no is not None:
+        return no
     cmd, own = harden(cmd)
     try:
         with gate(timeout):
@@ -269,6 +338,9 @@ def harden(cmd: list) -> tuple[list, str | None]:
     if not _has(args, "--headless"):              # every run, not only conversions (see above)
         add.append("--headless")
     own = None
+    given = _profile_of(args)
+    if given:                                     # a profile the caller made: with the settings every run needs
+        quiet_profile(given)
     if not any(a.startswith(("-env:UserInstallation=", "--env:UserInstallation=")) for a in args) \
             and not os.environ.get("UserInstallation"):    # (the sandbox gives each command its own, by environment)
         try:
@@ -308,6 +380,174 @@ def expected_outputs(cmd: list) -> list[Path]:
 
 
 _ZIPPED = {".docx", ".xlsx", ".pptx", ".xlsm", ".docm", ".pptm", ".odt", ".ods", ".odp", ".odg"}
+
+# ---------------------------------------------------------------- what is handed to LibreOffice
+# LibreOffice opens anything: random bytes named .xlsx are read as text and drawn as thousands of pages (soak, Dec
+# 2026: 70-160 s and 430 MB each, holding one of the two LibreOffice slots the whole time, so every other chat's
+# conversion waited behind it). A file whose name says Office or OpenDocument but whose bytes are neither (no zip with
+# the right parts, no old binary Office file, not text) is refused before LibreOffice starts, with the reason.
+_OOXML = {".docx", ".xlsx", ".pptx", ".xlsm", ".docm", ".pptm", ".dotx", ".dotm", ".xltx", ".xltm", ".potx",
+          ".potm", ".ppsx", ".ppsm"}
+_ODF = {".odt", ".ods", ".odp", ".odg", ".ott", ".ots", ".otp"}
+_OLE2 = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"          # .doc, .xls, .ppt (and one of them renamed .docx)
+
+
+def _texty(head: bytes) -> bool:
+    """CSV, HTML or XML saved under an Office name (web exports do this): LibreOffice reads those fine."""
+    if head.startswith((b"\xff\xfe", b"\xfe\xff")):    # UTF-16 text with its byte-order mark
+        return True
+    if not head or b"\0" in head:
+        return False
+    try:
+        head.decode("utf-8")
+        return True
+    except UnicodeDecodeError as e:
+        if e.start >= len(head) - 4:               # cut in the middle of a character at the end of the sample
+            return True
+    printable = sum(1 for b in head if b >= 32 or b in (9, 10, 13))
+    return printable / len(head) > 0.97          # Windows-1252 text
+
+
+def bad_input(path) -> str:
+    """Why this file must not be handed to LibreOffice, in plain words; "" when it can be."""
+    p = Path(path)
+    try:
+        size = p.stat().st_size
+    except OSError:
+        return ""                                  # not a file meshpool can see: LibreOffice says what it says
+    if not p.is_file():
+        return ""
+    if size == 0:
+        return f"{p.name} is empty (0 bytes)"
+    ext = p.suffix.lower()
+    if ext not in _OOXML and ext not in _ODF and ext != ".pdf":
+        return ""
+    try:
+        with open(p, "rb") as fh:
+            head = fh.read(4096)
+    except OSError:
+        return ""
+    if ext == ".pdf":
+        return "" if b"%PDF-" in head[:1024] else f"{p.name} is not a PDF (it has no PDF header), or it is damaged"
+    if head.startswith(_OLE2) or _texty(head):
+        return ""
+    import zipfile
+    try:
+        with zipfile.ZipFile(p) as z:
+            names = set(z.namelist())
+    except (zipfile.BadZipFile, OSError, EOFError, ValueError):
+        return (f"{p.name} is damaged or is not a real {ext} file (its contents are not a complete Office file; "
+                "a download or copy may have been cut off)")
+    need = ("[Content_Types].xml",) if ext in _OOXML else ("mimetype", "content.xml")
+    if not any(n in names for n in need):
+        return f"{p.name} is not a real {ext} file (it is a zip archive without the parts of an Office file)"
+    return ""
+
+
+# An export filter named in --convert-to ("xlsx:Calc MS Excel 2007 XML", as qa.recalc asks) is used on whatever
+# LibreOffice opened, and LibreOffice opens by contents: a CSV or HTML page saved as .xlsx (web exports), or a Word file
+# handed to a recalculation, opens in Writer, and Calc's export filter on a Writer document ends LibreOffice with
+# "Unspecified Application Error / Fatal exception: Signal 6" (soak, Dec 2026: 6 of 6 such recalculations; in the shared
+# LibreOffice it took down every conversion in flight). --calc makes text open in Calc; nothing makes a Word file one.
+_FILTER_MODULE = (("calc", ("calc", "starcalc", "excel")), ("impress", ("impress", "powerpoint")),
+                  ("draw", ("draw_",)), ("writer", ("writer", "word", "rich text")))
+
+
+def filter_module(to: str) -> str:
+    """The module of the export filter named in a --convert-to value ("xlsx:Calc MS Excel 2007 XML" -> calc), or ""
+    when none is named (LibreOffice then picks one that fits the document)."""
+    parts = str(to).split(":", 2)
+    if len(parts) < 2 or not parts[1].strip():
+        return ""
+    name = parts[1].lower()
+    return next((m for m, keys in _FILTER_MODULE if any(k in name for k in keys)), "")
+
+
+def module_of(path) -> str:
+    """The module LibreOffice opens this file in, read from its contents: calc, writer, impress, draw, "text" (Writer,
+    or Calc with --calc), or "" when it cannot be told here (an old binary Office file, a picture, a PDF)."""
+    p = Path(path)
+    try:
+        with open(p, "rb") as fh:
+            head = fh.read(4096)
+    except OSError:
+        return ""
+    if head.startswith(b"PK"):
+        import zipfile
+        try:
+            with zipfile.ZipFile(p) as z:
+                names = z.namelist()
+                mime = z.read("mimetype").decode("ascii", "replace") if "mimetype" in names else ""
+        except (zipfile.BadZipFile, OSError, EOFError, ValueError, KeyError):
+            return ""
+        for prefix, mod in (("xl/", "calc"), ("word/", "writer"), ("ppt/", "impress")):
+            if any(n.startswith(prefix) for n in names):
+                return mod
+        for key, mod in (("spreadsheet", "calc"), ("text", "writer"), ("presentation", "impress"),
+                         ("graphics", "draw")):
+            if key in mime:
+                return mod
+        return ""
+    if head.startswith(_OLE2) or head.startswith(b"%PDF"):
+        return ""
+    return "text" if _texty(head) else ""
+
+
+def fits(have: str, want: str, calc_flag: bool = False) -> bool:
+    """A document opened in module `have` can take an export filter of module `want` (Impress and Draw are one
+    program inside LibreOffice; text opens in Calc with --calc)."""
+    return (not want or have == want or {have, want} <= {"impress", "draw"}
+            or (have == "text" and want == "calc" and calc_flag))
+
+
+def wrong_module(path, to: str, args=()) -> str:
+    """Why converting this file with the export filter named in `to` would crash LibreOffice (see above), or ""."""
+    want = filter_module(to)
+    if not want:
+        return ""
+    have = module_of(path)
+    if not have or fits(have, want, _has(list(args), "--calc")):
+        return ""
+    kind = {"calc": "a spreadsheet", "writer": "a text document", "impress": "a presentation", "draw": "a drawing",
+            "text": "plain text, which LibreOffice opens as a text document"}
+    return f"{Path(path).name} is {kind.get(have, have)}, not {kind.get(want, want)}"
+
+
+def convert_to(cmd: list) -> str:
+    """The --convert-to value of a command line ("pdf", "xlsx:Calc MS Excel 2007 XML"), or ""."""
+    args = [str(a) for a in cmd[1:]]
+    return next((args[i + 1] for i, a in enumerate(args[:-1]) if a in ("--convert-to", "-convert-to")),
+                next((a.split("=", 1)[1] for a in args if a.startswith(("--convert-to=", "-convert-to="))), ""))
+
+
+def conversion_inputs(cmd: list) -> list[Path]:
+    """The files a plain `--convert-to` run opens, or [] when it is not one."""
+    args = [str(a) for a in cmd[1:]]
+    if not any(a.split("=", 1)[0] in ("--convert-to", "-convert-to") for a in args):
+        return []
+    files, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if a.split("=", 1)[0] in ("--convert-to", "-convert-to", "--outdir", "-outdir") and "=" not in a:
+            i += 2
+            continue
+        if not a.startswith("-"):
+            files.append(Path(a))
+        i += 1
+    return files
+
+
+def refused(cmd: list) -> subprocess.CompletedProcess | None:
+    """For a plain conversion of a file bad_input refuses: the result LibreOffice itself gives a file it cannot open
+    (exit 0, nothing written, "source file could not be loaded"), with the reason, and LibreOffice never started.
+    Callers already turn that into "LibreOffice made no file and said: ...". None when every input can be opened."""
+    args, to = [str(a) for a in cmd[1:]], convert_to(cmd)
+    for f in conversion_inputs(cmd):
+        why = bad_input(f) or wrong_module(f, to, args)
+        if why:
+            trace("refused", [str(c) for c in cmd], None, reason=why, inputs=[str(f)])
+            return subprocess.CompletedProcess(cmd, 0, "", f"Error: source file could not be loaded: {why}")
+    return None
 
 
 def _whole(p: Path) -> bool:
@@ -445,6 +685,28 @@ def seed_profile(profile: Path) -> None:
         swallowed(_e, "lo_run.seed_profile")
 
 
+def quiet_profile(url: str) -> None:
+    """A profile named by a file URL (or a path), set up with meshpool's settings when it lacks them
+    (engines.forge.common.quiet_profile): convert_document, the office kits and an agent's own profile used to run
+    with LibreOffice's defaults, lock files and auto-save timers on."""
+    try:
+        from urllib.parse import unquote, urlparse
+        text = str(url)
+        if text.lower().startswith("file:"):
+            u = urlparse(text)
+            path = Path(unquote(u.path.lstrip("/") if u.path[2:3] == ":" else u.path))
+        elif "$" in text or not os.path.isabs(text):
+            return                                 # $SYSUSERCONFIG and the like: LibreOffice's own, left alone
+        else:
+            path = Path(text)
+        if not path.is_dir():
+            return                                 # not made yet: never a folder made here on a guess
+        from engines.forge.common import quiet_profile as _quiet
+        _quiet(path)
+    except Exception as _e:  # noqa: BLE001 - the run goes ahead with the profile as it is
+        swallowed(_e, "lo_run.quiet_profile")
+
+
 def with_profile(cmd: list, profile: str) -> list:
     """cmd with its profile (-env:UserInstallation) set to profile, added after the program when it had none."""
     url = f"-env:UserInstallation={Path(profile).as_uri()}"
@@ -463,6 +725,7 @@ def with_profile(cmd: list, profile: str) -> list:
 # meshpool process on the computer, for as long as it runs; a run that finds none free waits for one.
 SLOT_WAIT_S = 300.0
 _SLOT_SAID: list = []
+_SLOT = threading.local()          # .held: whether this thread's run holds a slot (for the ledger's exit line)
 
 
 def slots() -> int:
@@ -500,8 +763,10 @@ def gate(timeout: float):
         return
     wait = min(SLOT_WAIT_S, max(1.0, float(timeout) / 2))
     end = time.time() + wait
+    want = d / f"want-{os.getpid()}-{threading.get_ident()}"
     with contextlib.ExitStack() as stack:
         held = False
+        said = 0.0
         try:
             while not held:
                 for n in names:
@@ -509,17 +774,150 @@ def gate(timeout: float):
                         held = True
                         break
                     stack.close()                      # this slot is busy: let its file go and try the next
+                if held and not has_room() and time.time() < end:
+                    stack.close()                      # a slot, but not the memory to start in: wait (see has_room)
+                    held = False
                 if held or time.time() >= end:
                     break
+                if time.time() - said > 2:             # waiting: a kept LibreOffice gives its slot up (slot_wanted)
+                    said = time.time()
+                    want.touch()
                 time.sleep(0.2)
         except OSError as _e:
             swallowed(_e, "lo_run.gate")
+        finally:
+            with contextlib.suppress(OSError):
+                want.unlink(missing_ok=True)
         if not held and not _SLOT_SAID:
             _SLOT_SAID.append(True)
             from meshpool_harness import incidents as IN
             IN.record("libreoffice", "busy", "slot", msg=f"no free slot of {len(names)} in {int(wait)} s",
                       recovered=True, action="ran LibreOffice without waiting longer")
-        yield held
+        _SLOT.held = held
+        try:
+            yield held
+        finally:
+            _SLOT.held = None
+
+
+def take_slot():
+    """A slot for a LibreOffice that stays running (the kept session, lo_session.py), taken now or not at all: an
+    ExitStack to close() when that LibreOffice stops, or None when every slot is in use or memory is short (has_room).
+    Kept sessions used to stand outside the slots: five chats kept five LibreOffice processes of 0.6-1.5 GB each, and
+    on a 3 GB laptop the system killed them in the middle of conversions (soak, Dec 2026: 9 kills in 320
+    conversions). Where no slot file can be made at all, an empty ExitStack: the session goes ahead."""
+    from meshpool_harness import lo_shared
+    try:
+        d = _slot_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        names = [d / f"slot-{i}" for i in range(slots())]
+    except Exception:  # noqa: BLE001
+        return contextlib.ExitStack()
+    if not has_room() or slot_wanted():
+        return None                                    # a one-off conversion waiting goes first
+    for n in names:
+        stack = contextlib.ExitStack()
+        try:
+            if stack.enter_context(lo_shared._lock(n, 0)):
+                return stack
+        except OSError as _e:
+            swallowed(_e, "lo_run.take_slot")
+            return contextlib.ExitStack()
+        stack.close()
+    return None
+
+
+WANT_S = 10.0           # a want- file this fresh means its run is still waiting (gate touches it every 2 s)
+
+
+def slot_wanted() -> bool:
+    """A conversion is waiting for a slot now (gate leaves a want- file while it waits). A kept session that holds a
+    slot then stops after its conversion: a kept LibreOffice per chat held both slots for good, and the other chats'
+    one-off conversions waited out their whole wait (soak, Dec 2026)."""
+    try:
+        now = time.time()
+        for p in _slot_dir().glob("want-*"):
+            try:
+                age = now - p.stat().st_mtime
+            except OSError:
+                continue
+            if age < WANT_S:
+                return True
+            if age > 600:
+                with contextlib.suppress(OSError):
+                    p.unlink()                         # left by a process that was killed while it waited
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "lo_run.slot_wanted")
+    return False
+
+
+# ---------------------------------------------------------------- memory before a start
+NEED_MB = 450.0         # what a LibreOffice start and an ordinary conversion take (soak: median 200 MB, decks 550-650)
+MB = 1024 * 1024
+
+
+def _cgroup_room() -> float | None:
+    """Linux: MB left under the memory limit of the cgroup this process runs in (v2, then v1), page cache it can drop
+    counted as free; None when there is no limit. psutil's figure is the whole machine's, which a container or a
+    systemd slice does not get."""
+    if not sys.platform.startswith("linux"):
+        return None
+    try:
+        lines = Path("/proc/self/cgroup").read_text().splitlines()
+    except OSError:
+        return None
+    for ln in lines:
+        parts = ln.split(":", 2)
+        if len(parts) != 3:
+            continue
+        ctl, rel = parts[1], parts[2].lstrip("/")
+        if ctl == "":
+            base, lim_f, use_f, stat_key = Path("/sys/fs/cgroup") / rel, "memory.max", "memory.current", "inactive_file"
+        elif "memory" in ctl.split(","):
+            base, lim_f, use_f, stat_key = (Path("/sys/fs/cgroup/memory") / rel, "memory.limit_in_bytes",
+                                            "memory.usage_in_bytes", "total_inactive_file")
+        else:
+            continue
+        try:
+            lim = (base / lim_f).read_text().strip()
+            if lim == "max" or int(lim) >= 1 << 60:
+                continue
+            use = int((base / use_f).read_text())
+            cache = 0
+            for row in (base / "memory.stat").read_text().splitlines():
+                k, _, v = row.partition(" ")
+                if k == stat_key:
+                    cache = int(v)
+            return (int(lim) - use + cache) / MB
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def room_mb() -> float | None:
+    """MB of memory a new LibreOffice could use now: the machine's available memory, or the cgroup's room when that is
+    smaller. None when it cannot be told."""
+    try:
+        import psutil
+        room = psutil.virtual_memory().available / MB
+    except Exception:  # noqa: BLE001
+        room = None
+    cg = _cgroup_room()
+    if cg is not None:
+        room = cg if room is None else min(room, cg)
+    return room
+
+
+def has_room() -> bool:
+    """Enough memory to start LibreOffice now (MH_LO_NEED_MB, default NEED_MB). On a small laptop a start without it
+    ends with the system killing LibreOffice, or another program, partway through: waiting for a conversion to end
+    and give its memory back is the better choice."""
+    try:
+        need = float(os.environ.get("MH_LO_NEED_MB", NEED_MB))
+    except ValueError:
+        need = NEED_MB
+    room = room_mb()
+    return room is None or need <= 0 or room >= need
 
 
 def crashed(returncode) -> bool:
