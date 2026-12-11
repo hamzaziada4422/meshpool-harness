@@ -194,7 +194,7 @@ def _recalculated(path, timeout: float):
         exe = office_runtime.find_soffice()
         if not exe:
             return None
-        tmp = tempfile.mkdtemp(prefix="mp-recalc-")
+        tmp = tempfile.mkdtemp(prefix="meshpool-lo-recalc-")
         made = lo_session.convert(exe, str(path), "xlsx", tmp, max(1, timeout), recalc=True)
         if made is None:
             prof = Path(tmp) / "lo-profile"

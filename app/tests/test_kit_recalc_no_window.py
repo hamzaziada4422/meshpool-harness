@@ -49,7 +49,7 @@ def test_the_run_is_a_headless_convert_and_reads_the_written_copy(tmp_path, monk
         (out / "model.xlsx").write_bytes(b"recalculated")
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
-    monkeypatch.setattr(R.subprocess, "run", fake_run)
+    monkeypatch.setattr(R, "run_watched", fake_run)      # LibreOffice is started through run_watched
     monkeypatch.setattr(R, "has_gtimeout", lambda: False)
     monkeypatch.setattr(R, "_write_values", lambda dest, made: seen.setdefault("made", made) and {})
     monkeypatch.setattr(R, "_report", lambda name, found: {"status": "success"})
@@ -67,7 +67,7 @@ def test_no_written_copy_is_an_error_not_a_success(tmp_path, monkeypatch):
     (tmp_path / "copy").mkdir()
     copy = tmp_path / "copy" / "m.xlsx"
     copy.write_bytes(b"x")
-    monkeypatch.setattr(R.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "", ""))
+    monkeypatch.setattr(R, "run_watched", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "", ""))
     monkeypatch.setattr(R, "has_gtimeout", lambda: False)
     got = R._recalc_with_profile("m.xlsx", str(tmp_path / "m.xlsx"), str(copy), 30, tmp_path / "profile")
     assert "wrote no recalculated copy" in got["error"]

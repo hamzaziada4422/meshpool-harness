@@ -614,7 +614,7 @@ def _renders(p: Path, seconds: int) -> tuple[bool | None, str]:
     import tempfile
     from meshpool_harness import lo_run, lo_session
     with tempfile.TemporaryDirectory(prefix="mh-goal-render-") as td, \
-            tempfile.TemporaryDirectory(prefix="mh-goal-lo-") as prof:
+            tempfile.TemporaryDirectory(prefix="meshpool-lo-goal-") as prof:
         # the kept LibreOffice first, else a one-off run with a profile of its own: without one, a LibreOffice the
         # user had open took the job over and made nothing, and the file was reported as not rendering
         try:

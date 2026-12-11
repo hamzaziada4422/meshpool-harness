@@ -23,6 +23,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import zipfile
 from collections.abc import Iterable
@@ -40,12 +41,41 @@ def get_soffice_env() -> dict:
     return env
 
 
+def _meshpool_lo_run():
+    """meshpool's lo_run when this kit runs inside meshpool (on the path already, or the app folder above this file),
+    else None: the kit on its own."""
+    try:
+        from meshpool_harness import lo_run
+        return lo_run
+    except ImportError:
+        pass
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "meshpool_harness" / "lo_run.py").is_file():
+            sys.path.append(str(parent))
+            try:
+                from meshpool_harness import lo_run
+                return lo_run
+            except ImportError:
+                return None
+    return None
+
+
+def run_watched(cmd: list, **kwargs) -> subprocess.CompletedProcess:
+    """subprocess.run for a command that starts LibreOffice. Inside meshpool it runs in a process group of its own that
+    dies with this script (lo_run.watched_run): a script killed by its caller's timeout left that LibreOffice running,
+    in the Dock on a Mac. On its own, plain subprocess.run."""
+    lo_run = _meshpool_lo_run()
+    if lo_run is None:
+        return subprocess.run(cmd, **kwargs)
+    return lo_run.watched_run(cmd, **kwargs)
+
+
 def run_soffice(args: Iterable[str], **kwargs) -> subprocess.CompletedProcess:
     args = list(args)
     with contextlib.ExitStack() as stack:
         if not any(str(a).startswith("-env:UserInstallation") for a in args):
             profile = stack.enter_context(
-                tempfile.TemporaryDirectory(prefix="lo_profile_", ignore_cleanup_errors=True)
+                tempfile.TemporaryDirectory(prefix="meshpool-lo-kit-", ignore_cleanup_errors=True)
             )
             args = [f"-env:UserInstallation={Path(profile).as_uri()}"] + args
         if _draws_the_document(args):
@@ -53,7 +83,7 @@ def run_soffice(args: Iterable[str], **kwargs) -> subprocess.CompletedProcess:
                 tempfile.TemporaryDirectory(prefix="lo_input_", ignore_cleanup_errors=True)
             ))
             args = [_without_outside_links(str(a), copies / str(i)) for i, a in enumerate(args)]
-        return subprocess.run(["soffice"] + args, env=get_soffice_env(), **kwargs)
+        return run_watched(["soffice"] + args, env=get_soffice_env(), **kwargs)
 
 
 

@@ -510,6 +510,8 @@ def main(argv=None):
         winproxy.apply()                        # the company proxy Windows finds by script or discovery (Windows only)
     from meshpool_harness.core.tools import exit_cleanly_on_sigterm
     exit_cleanly_on_sigterm()                   # the console script enters here, not through __main__
+    from meshpool_harness import lo_run
+    lo_run.install_signal_handlers()            # SIGTERM, SIGINT, SIGHUP end this process's LibreOffice first
     try:
         return _main(argv)
     except (KeyboardInterrupt, SystemExit):

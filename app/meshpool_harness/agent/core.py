@@ -3466,7 +3466,7 @@ def _formula_result_miss(asked: str, root, since: float) -> str:
         if not changed:
             return ""
         deadline = time.time() + 60                       # the whole check, however many workbooks: one minute
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(prefix="meshpool-lo-check-") as tmp:   # meshpool's: lo_run.meshpool_profile
             base = {}
             if says_wrong:                                # the originals' results matter only for "same as wrong"
                 for i, f in enumerate(inputs[:2]):

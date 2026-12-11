@@ -54,7 +54,7 @@ def recalc(xlsx_path: str, out_dir: str, timeout: float | None = None) -> str:
         if left < 5:
             raise subprocess.TimeoutExpired([soffice, "--convert-to", "xlsx"], total)
         t0 = time.time()
-        with tempfile.TemporaryDirectory() as profile:           # a fresh profile each attempt
+        with tempfile.TemporaryDirectory(prefix="meshpool-lo-qa-") as profile:           # a fresh profile each attempt
             _recalc_profile(Path(profile))   # recalculate on load: else LibreOffice keeps the workbook's cached values
             # its own process group, killed whole on a timeout (soffice.bin outlives a plain kill of soffice), in the
             # clean environment, a slow first start tried once more

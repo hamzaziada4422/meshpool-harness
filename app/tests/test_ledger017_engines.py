@@ -720,7 +720,7 @@ def test_kb_thumbnails_profile_uri_is_escaped_for_spaces_and_non_ascii(tmp_path,
         prof = next(a for a in cmd if a.startswith("-env:UserInstallation="))[len("-env:UserInstallation="):]
         assert prof.startswith("file:///") and prof.endswith("/profile")
         assert " " not in prof and "é" not in prof                           # escaped, not raw
-        assert "Jos%C3%A9%20Smith%20tmp/kbthumb_" in prof
+        assert "Jos%C3%A9%20Smith%20tmp/meshpool-kbthumb-" in prof
         local = Path(unquote(prof[len("file://"):]))
         assert local.parent.parent == odd and prof == local.as_uri()
 
