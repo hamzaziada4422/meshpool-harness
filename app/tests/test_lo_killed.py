@@ -25,6 +25,7 @@ def _clean(monkeypatch, tmp_path):
     monkeypatch.setattr(L, "_WARM", set())
     monkeypatch.setattr(L, "_GATE", {})
     monkeypatch.setattr(L.sys, "platform", "darwin")
+    monkeypatch.setattr(L, "KILLED_AFTER_S", 0.5)   # the Mac's floor, set at import: on Linux it is 0 (every kill retried)
 
 
 def test_a_kill_after_libreoffice_worked_does_not_blame_macos(monkeypatch):
