@@ -838,6 +838,8 @@ def _main(argv=None):
         p.add_argument("--engine")
         p.add_argument("--workdir")
         p.add_argument("--format", dest="output_format")
+        p.add_argument("--request-file", help="read the request from this UTF-8 file (a long request on Windows, where "
+                                              "a command line is limited to 32,767 characters)")
         if c == "run":
             p.add_argument("--out", default="./mh_out")
             p.add_argument("--model", help="model id for every engine (e.g. chatgpt:gpt-6.1-sol); default: MH_MODEL / settings")
@@ -856,6 +858,8 @@ def _main(argv=None):
     sub.add_parser("install-browser", help="install Playwright and Chromium for the browser engine")
     a = ap.parse_args(argv)
     if a.cmd in ("route", "run"):
+        if a.request_file:
+            a.request = Path(a.request_file).read_text(encoding="utf-8")
         if not a.request and a.files:                 # `--files a.csv "request"`: --files took the request too
             a.request = a.files.pop()
         if not a.request:

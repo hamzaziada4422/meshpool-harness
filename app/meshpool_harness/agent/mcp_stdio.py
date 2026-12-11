@@ -102,7 +102,17 @@ def stop_check():
     """Like cancel_check, but true only for a Stop: a client that cancels because it waited too long ("no reply
     within N s") has not asked for the work to end, so a background job it started keeps building."""
     ev = getattr(_CALL, "cancel", None)
-    return (lambda: bool(ev and ev.is_set() and not str(getattr(ev, "reason", "")).startswith("no reply within")))
+    return (lambda: bool(ev and ev.is_set() and not _timed_out(str(getattr(ev, "reason", "")))))
+
+
+_TIMEOUT = __import__("re").compile(r"(?i)\bno reply within|\btime[sd]?\s?-?out\b|\btimeout|\bdeadline|\btook too long")
+
+
+def _timed_out(reason: str) -> bool:
+    """A cancel that says the client gave up waiting, not that the user stopped the work: other clients word it
+    "Request timed out" or "timeout" (CLI and ACP harnesses), and their builds were killed as if Stop were pressed
+    (0.0.32 audit)."""
+    return bool(_TIMEOUT.search(reason or ""))
 
 
 def _protocol_streams():

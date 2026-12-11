@@ -632,6 +632,10 @@ class _Stdio:
                 env.pop(k)
             env["npm_config_prefer_online"] = "true"
         env.setdefault("PYTHONUTF8", "1")
+        import uuid as _uuid                              # how the server tells the reaper it still builds (busy.py):
+        from meshpool_harness.agent import busy as _busy   # by this key and folder, not by a pid or a home that can
+        self.busy_key, self.busy_dir = _uuid.uuid4().hex, str(_busy._dir())   # differ between the two processes
+        env.update(MH_BUSY_KEY=self.busy_key, MH_BUSY_DIR=self.busy_dir)
         if exe == sys.executable:
             env["PYTHONPATH"] = str(C.APP) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         log_dir.mkdir(parents=True, exist_ok=True)
@@ -1157,7 +1161,8 @@ def _still_working(t) -> bool:
     try:
         from meshpool_harness.agent import busy
         p = getattr(t, "p", None)
-        return p is not None and p.poll() is None and busy.held(p.pid)
+        return p is not None and p.poll() is None and busy.held(p.pid, getattr(t, "busy_key", ""),
+                                                                 getattr(t, "busy_dir", ""))
     except Exception:  # noqa: BLE001 - when in doubt the reaper does what it did before
         return False
 

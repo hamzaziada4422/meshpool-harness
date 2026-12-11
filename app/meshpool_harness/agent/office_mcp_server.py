@@ -281,7 +281,7 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
     if st == "finished":
         return (f"Already built, not built again: {', '.join(rec['delivered'])}. Tell the user where it is; build "
                 "again only for a materially different request."), False
-    if st == "running" and not OJ._pid_alive(int(rec.get("server_pid") or 0)):
+    if st == "running" and not OJ._rec_alive(rec, "server"):
         jid = _adopt(rec)                        # its server is gone but its engine runs or finished: take it over
         if jid:
             _wait_job(OJ.JOBS[jid])
@@ -810,7 +810,7 @@ def office_job_status(job_id: str):
             swallowed(e, "office_mcp_server.job_status.disk_job")
         if st == "finished":
             return (f"The job finished and made: {', '.join(rec['delivered'])}. Tell the user where the file is."), False
-        if st == "running" and not OJ._pid_alive(int(rec.get("server_pid") or 0)) and _adopt(rec):
+        if st == "running" and not OJ._rec_alive(rec, "server") and _adopt(rec):
             j = JOBS[job_id]                     # its server is gone, its engine is not: this server takes it over
             if not j.get("done"):
                 _wait_job(j, WAIT)

@@ -109,6 +109,45 @@ _SLOTS = {"busy": 0}
 _SLOT_CV = threading.Condition()
 
 
+def _slot_dir() -> Path:
+    from meshpool_harness import config as C
+    return C.home() / "office-slots"
+
+
+def _publish_slots() -> None:
+    """This process's running builds, for the other office processes on this computer (the app's server and a CLI or
+    a second window each counted only their own, so three builds each ran at once on a 4 GB laptop: 0.0.32 audit)."""
+    try:
+        d = _slot_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        f = d / str(os.getpid())
+        if _SLOTS["busy"]:
+            f.write_text(str(_SLOTS["busy"]), encoding="utf-8")
+        else:
+            f.unlink(missing_ok=True)
+    except OSError as e:
+        swallowed(e, "agent.office_jobs.publish_slots")
+
+
+def _others_busy() -> int:
+    """Builds other live office processes on this computer run now."""
+    n = 0
+    try:
+        for f in _slot_dir().glob("*"):
+            if not f.name.isdigit() or int(f.name) == os.getpid():
+                continue
+            if not _pid_alive(int(f.name)):
+                f.unlink(missing_ok=True)
+                continue
+            try:
+                n += max(0, int(f.read_text(encoding="utf-8").strip() or 0))
+            except (OSError, ValueError):
+                continue
+    except OSError:
+        return 0
+    return n
+
+
 def _admit(j: dict, should_stop=None, wait_s: float | None = None) -> bool:
     """Wait for a build slot and for enough free memory before an engine starts (never an error: after `wait_s` the
     job starts anyway, one at a time). j["waiting"] says why while it waits, for office_job_status. False when the
@@ -121,14 +160,17 @@ def _admit(j: dict, should_stop=None, wait_s: float | None = None) -> bool:
             if should_stop and should_stop():
                 j.pop("waiting", None)
                 return False
-            full = _SLOTS["busy"] >= max_jobs()
-            low = _SLOTS["busy"] > 0 and need and _free_mb() < need
-            if not (full or low) or (clock.elapsed() > wait_s and not full):
+            here = _SLOTS["busy"] >= max_jobs()
+            busy = _SLOTS["busy"] + _others_busy()
+            full = busy >= max_jobs()
+            low = busy > 0 and need and _free_mb() < need
+            if not (full or low) or (clock.elapsed() > wait_s and not here):
                 break                               # a slot is free, and memory too or we waited long enough for it
             j["waiting"] = ("waiting for another build to finish" if full else
                             "waiting for memory to free up (other programs and builds are using it)")
             _SLOT_CV.wait(timeout=1.0)
         _SLOTS["busy"] += 1
+        _publish_slots()
     j.pop("waiting", None)
     return True
 
@@ -154,6 +196,7 @@ def scope_stopped(j: dict) -> bool:
 def _release_slot() -> None:
     with _SLOT_CV:
         _SLOTS["busy"] = max(0, _SLOTS["busy"] - 1)
+        _publish_slots()
         _SLOT_CV.notify_all()
 
 
@@ -307,7 +350,12 @@ def new_job(engine: str, request: str, paths: list[str], root: Path, scope: str 
         base = Path(work) if work else scratch_root(scope)
         out = base / f"{time.strftime('%Y%m%d-%H%M%S')}-{engine}-{jid}"   # one folder per job
         out.mkdir(parents=True, exist_ok=True)
-        cmd = _python_m() + ["run", request, "--engine", engine, "--out", str(out)]
+        if len(request) > 2000 or len(str(out)) + sum(len(str(x)) for x in paths or []) > 6000:
+            rf = out / "request.txt"            # Windows: a command line over 32,767 characters does not start at all
+            rf.write_text(request, encoding="utf-8")   # (a long request with the chat's rules and the user's words)
+            cmd = _python_m() + ["run", "--request-file", str(rf), "--engine", engine, "--out", str(out)]
+        else:
+            cmd = _python_m() + ["run", request, "--engine", engine, "--out", str(out)]
         if model:
             cmd += ["--model", model]
         if paths:
@@ -358,6 +406,21 @@ def _prune(now: float) -> None:
 # server restarted after 11 minutes, the deck job vanished ("No job with id"), and the user's "continue" built the
 # whole deck again with nothing to say the first one was lost. The record lets a new server say what happened to a
 # job (finished, still building under another process, or lost) and not start the same build twice.
+_SELF_CTIME = [0.0]
+
+
+def _self_ctime() -> float:
+    _SELF_CTIME[0] = _ctime(os.getpid())
+    return _SELF_CTIME[0]
+
+
+def _job_ctime(j: dict) -> float:
+    pid = int(j.get("pid") or 0)
+    if pid and j.get("_ctime_pid") != pid:
+        j["_ctime_pid"], j["_ctime"] = pid, _ctime(pid)
+    return float(j.get("_ctime") or 0) if pid else 0.0
+
+
 def _write_record(jid: str) -> None:
     j = JOBS.get(jid)
     if not j:
@@ -367,6 +430,7 @@ def _write_record(jid: str) -> None:
                "paths": [str(x[0]) if isinstance(x, (list, tuple)) else str(x) for x in j.get("paths") or []],
                "started": j["started"], "done": j.get("done") or 0, "server_pid": os.getpid(),
                "job_pid": int(j.get("pid") or 0), "out": str(j["out"]),
+               "server_ctime": _SELF_CTIME[0] or _self_ctime(), "job_ctime": _job_ctime(j),
                "root": str(j["root"]) if j.get("root") is not None else "", "build_no": j.get("build_no", 1),
                "asked": str(j.get("asked") or "")[:3000], "stopped": bool(j.get("stopped")),
                "save_as": str(j.get("save_as") or ""), "cmd": list(j.get("cmd") or []),
@@ -427,6 +491,27 @@ def _pid_alive(pid: int) -> bool:
     return True
 
 
+def _ctime(pid) -> float:
+    """When process pid started (0 when it cannot be read): with the pid it names one process, not a later one that was
+    given the same number."""
+    try:
+        import psutil
+        return round(psutil.Process(int(pid)).create_time(), 1) if int(pid or 0) > 0 else 0.0
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def _rec_alive(r: dict, who: str) -> bool:
+    """The record's server ("server") or engine ("job") still runs, and is the same process: a pid the system gave to
+    another program since made a dead job look alive, so it was never adopted or resumed (0.0.32 audit)."""
+    pid = int(r.get(f"{who}_pid") or 0)
+    if not _pid_alive(pid):
+        return False
+    want = float(r.get(f"{who}_ctime") or 0)
+    now = _ctime(pid) if want else 0.0
+    return not (want and now and abs(now - want) > 2.0)
+
+
 def disk_job(scope: str, jid: str = "", engine: str = "", request: str = "", paths=None) -> tuple[str, dict]:
     """(state, record) of a job this process does not hold, from job.json files: by id, or by the same request.
     state: "finished" (its deliverable still exists), "ended" (done with no deliverable left: it failed, asked the
@@ -458,7 +543,7 @@ def disk_job(scope: str, jid: str = "", engine: str = "", request: str = "", pat
             return "finished", dict(r, delivered=files)
         if r.get("done"):                                 # it ended: never "lost", which asks for a rebuild
             return "ended", r
-        if not r.get("done") and (_pid_alive(int(r.get("server_pid") or 0)) or _pid_alive(int(r.get("job_pid") or 0))
+        if not r.get("done") and (_rec_alive(r, "server") or _rec_alive(r, "job")
                                   or _engine_output(r)):
             return "running", r                           # its server or its engine still runs, or it is finished
         return "lost", r                                  # and not yet delivered (adopt delivers it)
@@ -493,8 +578,8 @@ def lost_count(scope: str, engine: str, request: str, paths=None) -> int:
         v = _words(r.get("request", ""))         # a reworded retry is the same request (the agent rewords after a loss)
         if _norm(r.get("request", "")) != _norm(request) and not (w and v and len(w & v) / min(len(w), len(v)) >= 0.8):
             continue
-        if (not r.get("done") and not _pid_alive(int(r.get("server_pid") or 0))
-                and not _pid_alive(int(r.get("job_pid") or 0)) and not _engine_output(r)):
+        if (not r.get("done") and not _rec_alive(r, "server")
+                and not _rec_alive(r, "job") and not _engine_output(r)):
             n += 1
     return n
 
@@ -820,6 +905,9 @@ def start(engine: str, request: str, paths: list[str], root: Path, scope: str = 
                 continue
             if not j.get("done"):
                 return i, "running"
+            if j.get("result") and not j.get("stopped") and not _made(j) and j.get("not_delivered"):
+                j["delivered"], j["not_delivered"] = None, []    # built, but the copy into the user's folder failed
+                deliver(i)                                      # (a full disk): copy it again, never rebuild it
             if j.get("result") and not j.get("stopped") and _made(j):
                 return i, "done"
         w = _words(request)
@@ -959,8 +1047,10 @@ def adopt(rec: dict) -> str:
     with _LOCK:
         if jid in JOBS:
             return jid
+        if not _claim(rec["out"]):
+            return ""                           # another live server took it over first
         pid = int(rec.get("job_pid") or 0)
-        if not _pid_alive(pid) and not _engine_output(rec):
+        if not _rec_alive(rec, "job") and not _engine_output(rec):
             return _resume_dead(rec)
         j = {"engine": rec.get("engine", ""), "cmd": [], "out": Path(rec["out"]),
              "root": Path(rec["root"]) if rec.get("root") else None, "started": float(rec.get("started") or time.time()),
@@ -1020,6 +1110,34 @@ def adopt(rec: dict) -> str:
     return jid
 
 
+def _claim(out) -> bool:
+    """Take over a job folder for this server: two servers starting together both adopted the same job, ran its engine
+    twice and delivered two files (0.0.32 audit). A claim by a server that is gone is taken over."""
+    f = Path(out) / ".adopted"
+    for _ in range(2):
+        try:
+            fd = os.open(str(f), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            with os.fdopen(fd, "w") as fh:
+                fh.write(f"{os.getpid()} {_SELF_CTIME[0] or _self_ctime()}")
+            return True
+        except FileExistsError:
+            try:
+                pid, ct = (f.read_text(encoding="utf-8").split() + ["0", "0"])[:2]
+            except OSError:
+                pid, ct = "0", "0"
+            if int(pid or 0) == os.getpid():
+                return True
+            if _rec_alive({"x_pid": pid, "x_ctime": ct}, "x"):
+                return False
+            try:
+                f.unlink()
+            except OSError:
+                return False
+        except OSError:
+            return True                         # a folder that cannot take the file: adopt as before
+    return False
+
+
 def _resume_dead(rec: dict) -> str:
     """A job whose server and engine are both gone, with no result but with finished steps: run its engine again in
     this server with MH_RESUME=1, so the build goes on from its last finished step instead of being lost. Called
@@ -1069,9 +1187,11 @@ def adopt_orphans(max_age_s: float = REBUILD_WINDOW_S) -> list[str]:
             r = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if (r.get("done") or now - float(r.get("started") or 0) > max_age_s
-                or _pid_alive(int(r.get("server_pid") or 0))):
+        age = now - float(r.get("started") or 0)
+        if r.get("done") or _rec_alive(r, "server"):
             continue
+        if age > max_age_s and not (age < 6 * 3600 and _rec_alive(r, "job")):
+            continue                            # an engine still running is taken over however long it has built
         r.setdefault("out", str(f.parent))
         jid = adopt(r)
         if jid:
@@ -1101,6 +1221,7 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
     timeout = float(timeout if timeout is not None else os.environ.get("OFFICE_JOB_TIMEOUT_S", "1800"))
     env = dict(os.environ, PYTHONPATH=str(APP), PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     env.pop("MH_EVENT_LOG", None)
+    env.pop("MH_BUSY_KEY", None)            # the server's own marker: an engine never clears it (busy.py)
     extra = env_extra or j.get("env_extra")
     if not extra:                           # a usage task is current (the Office MCP server of a chat): bill under it
         from meshpool_harness.core import usage
@@ -1502,8 +1623,8 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
     lines = [f"The {j['engine']} engine finished; its quality checks {checks}.", "Files:"] + [f"- {show(m)}" for m in made]
     for name, why in j.get("not_delivered") or []:
         lines.append(f"NOT SAVED to the user's folder: {name}, because {why}. Tell the user this plainly and what to "
-                     "do (free some space, or pick another folder), then call the same tool once more; do not say the "
-                     "file is ready.")
+                     "do (free some space, or pick another folder), then call the same tool once more with the same "
+                     "request: the file is kept and only copied again, not rebuilt. Do not say the file is ready.")
     if j.get("resumes"):
         lines.append(f"The computer stopped the engine partway through {j['resumes']} time"
                      f"{'s' if j['resumes'] != 1 else ''}; meshpool resumed it from its last finished step each time, "

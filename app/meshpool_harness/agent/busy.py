@@ -24,9 +24,28 @@ _LOCK = threading.Lock()
 _COUNT = [0]
 
 
-def _path(pid: int) -> Path:
+def _dir() -> Path:
+    """The folder the pool named when it started this server (MH_BUSY_DIR), so both sides agree even when MESHPOOL_HOME
+    differs between them; else meshpool's home."""
+    d = os.environ.get("MH_BUSY_DIR")
+    if d:
+        return Path(d)
     from meshpool_harness import config as C
-    return C.home() / "mcp-busy" / str(int(pid))
+    return C.home() / "mcp-busy"
+
+
+def _name() -> str:
+    """This server's marker name: the key the pool gave it (MH_BUSY_KEY), else its pid. On Windows a venv's python.exe is
+    a launcher that starts the real interpreter as a child, so the pid the pool watched was never the pid that wrote
+    the marker, and the reaper stopped a server mid-build (0.0.32 audit)."""
+    return os.environ.get("MH_BUSY_KEY") or str(os.getpid())
+
+
+def _path(name) -> Path:
+    return _dir() / str(name)
+
+
+_WARNED = [False]
 
 
 def enter() -> None:
@@ -34,11 +53,17 @@ def enter() -> None:
     with _LOCK:
         _COUNT[0] += 1
         try:
-            p = _path(os.getpid())
+            p = _path(_name())
             p.parent.mkdir(parents=True, exist_ok=True)
             p.touch()
-        except OSError:
-            pass
+        except OSError as e:                     # the reaper cannot see this build: said once, in the incident log
+            if not _WARNED[0]:
+                _WARNED[0] = True
+                try:
+                    from meshpool_harness import incidents as _IN
+                    _IN.record("office", "busy_marker_failed", "busy", e, recovered=False)
+                except Exception:  # noqa: BLE001, S110
+                    pass
 
 
 def leave() -> None:
@@ -48,16 +73,20 @@ def leave() -> None:
         if _COUNT[0]:
             return
         try:
-            _path(os.getpid()).unlink(missing_ok=True)
+            _path(_name()).unlink(missing_ok=True)
         except OSError:
             pass
 
 
-def held(pid) -> bool:
-    """True while process pid says it is still working."""
-    try:
-        if not pid:
-            return False
-        return time.time() - _path(int(pid)).stat().st_mtime < MAX_S
-    except (OSError, ValueError, TypeError):
-        return False
+def held(pid, key: str = "", folder: str = "") -> bool:
+    """True while the server started with MH_BUSY_KEY=key (or process pid) says it is still working."""
+    base = Path(folder) if folder else _dir()
+    for name in (key, str(int(pid)) if str(pid or "").isdigit() and int(pid) else ""):
+        if not name:
+            continue
+        try:
+            if time.time() - (base / name).stat().st_mtime < MAX_S:
+                return True
+        except OSError:
+            continue
+    return False
