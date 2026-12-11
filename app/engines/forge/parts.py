@@ -286,7 +286,7 @@ def p_table(ctx, sl, n, part, box, look, i, s, card):
     if part.get("_bump"):                                   # the composition's type step (measure() uses the same)
         t["size"] = R.T["cell"] + int(part["_bump"])
     t["columns"] = [R._txt(c) for c in t.get("columns") or []]
-    rows = [[R._cell(c) for c in (r if isinstance(r, list) else [r])] for r in t.get("rows") or []]
+    rows = [[R._cell(c) for c in R._row_list(r, t["columns"])] for r in t.get("rows") or []]
     dropped = []
     while True:
         ctx.carry_rows = None
@@ -1344,7 +1344,7 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
     if t == "table":
         tb = dict(part.get("table") if isinstance(part.get("table"), dict) else part)
         tb["columns"] = [R._txt(c) for c in tb.get("columns") or []]
-        tb["rows"] = [[R._cell(c) for c in (r if isinstance(r, list) else [r])] for r in tb.get("rows") or []]
+        tb["rows"] = [[R._cell(c) for c in R._row_list(r, tb["columns"])] for r in tb.get("rows") or []]
         if bump:
             tb["size"] = R.T["cell"] + bump
         from types import SimpleNamespace

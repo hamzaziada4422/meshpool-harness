@@ -1206,7 +1206,7 @@ def _reflow_tables(ctx, sl, n, shapes, texts, emap) -> None:
         part = emap[e["ref"]]["part"]
         t = dict(part.get("table") if isinstance(part.get("table"), dict) else part)
         t["columns"] = [R._txt(c) for c in t.get("columns") or []]
-        t["rows"] = [[R._cell(c) for c in (r if isinstance(r, list) else [r])] for r in t.get("rows") or []]
+        t["rows"] = [[R._cell(c) for c in R._row_list(r, t["columns"])] for r in t.get("rows") or []]
         t["_pad"] = TABLE_PAD
         x, y, w, h = e["box"]
         head = 0.5 if part.get("heading") else 0.0

@@ -946,6 +946,7 @@ class Ctx:
         self.drawn = {}              # slide number -> the chart kinds really drawn (the visualization graph learns from it)
         self.pages = []               # (page, section) of every page drawn: the agenda's page ranges (chrome.py)
         self.agenda_slots = []        # agenda rows waiting for their page range
+        self.plan = {}                # slide number -> the cells its plan fills (plan_cells), for the check after
 
     def miss(self, n, where, words):
         self.overflow.append(f"slide {n}: {where} does not fit at the minimum size; cut about {words} words")
@@ -3221,9 +3222,75 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
 
 # ------------------------------------------------------------------ schema gate (model output -> renderable)
 def _txt(v):
-    if isinstance(v, dict):
-        return str(v.get("text") or v.get("lead") or v.get("value") or "")
+    if isinstance(v, dict):                   # a value of 0 is a value: "or" read it as nothing and left the cell blank
+        return next((str(v[k]) for k in ("text", "lead", "value") if v.get(k) is not None and str(v[k]).strip()), "")
     return "" if v is None else str(v)
+
+
+def _row_list(r, cols: list) -> list:
+    """A table row as its cells in column order. A row written as a dict keyed by the column headings ({"Next step":
+    ..., "Owner": ...}) was read as one cell: _txt found no "text" in it and the whole row drew blank, every cell the
+    plan filled. Its values go under the headings they name, the rest in the order written; {"cells": [...]} and
+    {"label", "values": [...]} are read the same way."""
+    if isinstance(r, list):
+        return r
+    if not isinstance(r, dict) or "text" in r or "lead" in r or ("value" in r and len(r) <= 2):
+        return [r]                                   # one cell that is a dict ({"text", "prov"}), as before
+    for k in ("cells", "values"):
+        if isinstance(r.get(k), list):
+            lab = next((r[x] for x in ("label", "name", "row") if r.get(x) is not None), None)
+            return ([lab] if lab is not None else []) + list(r[k])
+    key = lambda x: re.sub(r"[^a-z0-9]+", "", _plain(_txt(x)).lower())   # noqa: E731
+    by = {key(k): v for k, v in r.items() if k != "prov"}
+    heads = [key(c) for c in cols]
+    gone = object()
+    out = [by.pop(h) if h in by else gone for h in heads]
+    rest = list(by.values())                         # keys that name no heading fill the headings no key named
+    out = [(rest.pop(0) if rest else "") if v is gone else ("" if v is None else v) for v in out]
+    return out + rest
+
+
+def _plan_value(v) -> str:
+    """A cell of the plan as plain text, read without the renderer's normalising (so the check after the draw sees
+    what the writer gave even when a reader here drops it): every text or number in it, prov ids left out."""
+    if v is None or isinstance(v, bool):
+        return ""
+    if isinstance(v, (int, float)):
+        return f"{v:g}"
+    if isinstance(v, dict):
+        return " ".join(x for k, y in v.items() if k not in ("prov", "id", "style", "color", "bold", "highlight")
+                        for x in [_plan_value(y)] if x)
+    if isinstance(v, list):
+        return "; ".join(x for x in (_plan_value(y) for y in v) if x)
+    return re.sub(r"\*\*", "", str(v)).strip()
+
+
+def plan_cells(s: dict) -> list[dict]:
+    """What the slide's plan puts in each cell of its tables and next steps, as written: [{"kind": "table" | "steps",
+    "columns", "rows"}]. Saved with the provenance map, so the check after rendering (validate_pptx.plan_cell_gaps)
+    fails a cell the page leaves blank where the plan has data, whatever path drew it."""
+    if not isinstance(s, dict):
+        return []
+    out = []
+    tabs = [s.get("table")] + [p.get("table") if isinstance(p.get("table"), dict) else p for p in s.get("parts") or []
+                               if isinstance(p, dict) and (p.get("type") == "table" or isinstance(p.get("table"), dict))]
+    for t in tabs:
+        if not isinstance(t, dict) or not isinstance(t.get("rows"), list):
+            continue
+        cols = [_plan_value(c) for c in t.get("columns") or []]
+        rows = [[_plan_value(c) for c in _row_list(r, t.get("columns") or [])] for r in t["rows"]]
+        if cols and rows:
+            out.append({"kind": "table", "columns": cols, "rows": rows})
+    steps = [st for st in s.get("steps") or [] if isinstance(st, dict)]
+    if steps and s.get("archetype") == "closing":
+        def who(st):
+            w_ = " · ".join(_plan_value(st.get(k)) for k in ("owner", "timing") if _plan_value(st.get(k)))
+            return "" if w_.lower() in ("owner to confirm", "to confirm", "tbc", "tbd") else w_
+        out.append({"kind": "steps", "columns": ["Next step", "What it involves", "Owner and timing"],
+                    "rows": [[_plan_value(st.get("action")),
+                              "; ".join(x for x in [_plan_value(st.get("detail")), _plan_value(st.get("milestones"))]
+                                        if x), who(st)] for st in steps]})
+    return out
 
 
 _META_CELL = re.compile(r"(?i)^\s*(?:(?:n/?a|nm)\s*[:\-–,(]\s*.*|.*\b(?:not stated|not (?:available|given|provided|"
@@ -3310,13 +3377,48 @@ def _is_na(c) -> bool:
     return bool(_NA.match(c)) or bool(_GAPCELL.search(c) and not _GAPCELL.sub("", c).strip())
 
 
+_ROLE_HEAD = re.compile(r"(?i)^\s*(?:owners?|owner and timing|responsib\w*|accountab\w*|who|lead|timing|when|by when|"
+                        r"due(?: date)?|deadline|target date|date)\s*$")
+
+
+def _role_columns(t: dict, s: dict) -> dict:
+    """An owner or timing column (an action table's "Owner", "Timing", "Due") is drawn only when every row fills it,
+    as on the next-steps page: grounding takes out the owners and dates the sources do not give, and a column blank in
+    rows 3 to 5 shipped (live run, Dec 2026, P24). A column with a hole goes; the values it had are footnoted, so
+    nothing sourced is lost and nothing is made up."""
+    cols, rows = list(t.get("columns") or []), [list(r) for r in t.get("rows") or [] if isinstance(r, list)]
+    if len(cols) < 3 or len(rows) < 2 or t.get("groups") or t.get("heat_grid"):
+        return t
+    empty = lambda c: not re.sub(r"\*\*", "", str(c or "")).strip() or _is_na(c) or bool(_NA_CELL.match(str(c)))  # noqa: E731
+    drop, feet = [], []
+    for ci in range(1, len(cols)):
+        col = [r[ci] if ci < len(r) else "" for r in rows]
+        if not _ROLE_HEAD.match(_plain(cols[ci])) or not any(empty(c) for c in col) or len(cols) - len(drop) <= 2:
+            continue
+        drop.append(ci)
+        have = [(re.sub(r"\*\*", "", str(r[0])), r[ci]) for r in rows if ci < len(r) and not empty(r[ci])]
+        if have:
+            feet.append(f"{_plain(cols[ci])}: " + "; ".join(f"{b} for {a}" for a, b in have[:3]))   # printed: a
+            # note that says what the sources lack is for the presenter only (_META_NOTE)
+    if not drop:
+        return t
+    NT.qa(s, "table columns left out, not filled in every row: " + ", ".join(_plain(cols[ci]) for ci in drop))
+    keepc = [ci for ci in range(len(cols)) if ci not in drop]
+    t = dict(t, columns=[cols[ci] for ci in keepc], rows=[[r[ci] for ci in keepc if ci < len(r)] for r in rows])
+    if t.get("col_widths") and len(t["col_widths"]) == len(cols):
+        t["col_widths"] = [t["col_widths"][ci] for ci in keepc]
+    if feet:
+        s["footnotes"] = list(s.get("footnotes") or []) + feet
+    return t
+
+
 def _table_gaps(t: dict, s: dict) -> dict:
     """A table's gaps, honestly: [GAP] cells are missing values; a row with no value at all goes (in a key-value table such as
     deal terms, a row whose Value is N/A goes: "Equity value: N/A" is not a term); a column that is mostly N/A goes,
     with a footnote that names the few values it had; so does a row most of whose values are missing; whatever is
     left missing reads as a dash, footnoted once (never "N/A" on a slide). What was dropped is
     recorded in the notes. Never invents a value."""
-    t = dict(t)
+    t = _role_columns(dict(t), s)
     cols, rows = list(t.get("columns") or []), [list(r) for r in t.get("rows") or []]
     gapped = any(_GAPCELL.search(c) for r in rows for c in r)
     if not rows or len(cols) < 2 or not any(_GAPCELL.search(c) or _is_na(c) for r in rows for c in r[1:]):
@@ -3421,7 +3523,7 @@ def normalize(s: dict) -> dict:
         if cell_prov:                                     # sources the model put on cells stay the table's sources
             t["prov"] = list(dict.fromkeys(list(t.get("prov") or []) + cell_prov))
         t["columns"] = [_txt(c) for c in t.get("columns") or []]
-        t["rows"] = [[_cell(c) for c in (r if isinstance(r, list) else [r])] for r in t.get("rows") or []]
+        t["rows"] = [[_cell(c) for c in _row_list(r, t["columns"])] for r in t.get("rows") or []]
         s["table"] = _table_gaps(t, s)
     if isinstance(s.get("parts"), list):                  # a grid's table parts get the same treatment
         ps = []
@@ -3430,7 +3532,7 @@ def normalize(s: dict) -> dict:
                 inner = isinstance(prt.get("table"), dict)
                 tb = dict(prt["table"] if inner else prt)
                 tb["columns"] = [_txt(c) for c in tb.get("columns") or []]
-                tb["rows"] = [[_cell(c) for c in (r if isinstance(r, list) else [r])] for r in tb.get("rows") or []]
+                tb["rows"] = [[_cell(c) for c in _row_list(r, tb["columns"])] for r in tb.get("rows") or []]
                 tb = _table_gaps(tb, s)
                 prt = dict(prt, table=tb) if inner else dict(prt, **tb)
             ps.append(prt)
@@ -3870,8 +3972,10 @@ def fallback(s: dict) -> dict:
         t = s["table"]
         keep = [r for r in t.get("rows") or [] if isinstance(r, (list, tuple)) and r
                 and not any("[GAP" in str(c) for c in r[1:])]
+        said = [[f"{h} {v}" for h, v in zip(t["columns"][1:], r[1:]) if str(v).strip() and not _is_na(v)]
+                for r in keep[:6]]                     # a blank cell is left out, never "Owner ;" with nothing
         s["blocks"] = [{"text": (s.get("takeaway") or {}).get("text", ""), "bullets": [
-            {"text": f"**{r[0]}**: " + "; ".join(f"{h} {v}" for h, v in zip(t["columns"][1:], r[1:]))} for r in keep[:6]]}]
+            {"text": f"**{r[0]}**" + (": " + "; ".join(v_) if v_ else "")} for r, v_ in zip(keep[:6], said)]}]
         s["archetype"] = "argument_only"
         return s
     if s.get("archetype") == "challenge_matrix" and s.get("rows"):
@@ -4058,7 +4162,18 @@ def a_closing(ctx, s, sl, n):
                           "prov": st.get("prov"), "foot": who})
         _as_columns(ctx, s, sl, n, items, "process")
         return
-    has_when = any(st.get("owner") or st.get("timing") for st in steps)
+    # a step the sources give no owner or timing for has none: never a name made up, and never a placeholder like
+    # "Owner to confirm" printed in front of a client
+    def ww_of(st) -> str:
+        w_ = " · ".join(str(v) for v in (st.get("owner"), st.get("timing")) if v)
+        return "" if w_.strip().lower() in ("owner to confirm", "to confirm", "tbc", "tbd") else w_
+    whos = [ww_of(st) for st in steps]
+    # the owner and timing column too is drawn only when every step fills it: grounding takes out the owners and
+    # dates the sources do not give, so most plans have them for some steps only, and a column with rows 3 to 5
+    # blank under "Owner and timing" shipped (live run, Dec 2026, P24). The steps that have one carry it under their
+    # action instead.
+    has_when = bool(whos) and all(whos)
+    when_under = any(whos) and not has_when
     # a column is drawn only when every step fills it: an empty "What it involves" column under its heading read as
     # unfinished (Daniel, 0.0.19: the density pass had moved every detail to the notes), and so did rows 3 and 4 left
     # blank under it while rows 1 and 2 had text (Daniel, round 2). Details some steps lack go under their action.
@@ -4099,11 +4214,10 @@ def a_closing(ctx, s, sl, n):
             a += [dict(b_, space_before=b_.get("space_before", 3), size=b_["size"] - (0 if b_.get("bullet") else 1))
                   for b_ in d]                                # under its action
             d = []
-        # a step the sources give no owner or timing for leaves the cell blank: never a name made up, and never a
-        # placeholder like "Owner to confirm" printed in front of a client
-        who_when = " · ".join(v for v in (st.get("owner"), st.get("timing")) if v)
-        who_when = "" if who_when.strip().lower() in ("owner to confirm", "to confirm", "tbc", "tbd") else who_when
+        who_when = ww_of(st)
         wh = [{"text": who_when, "size": size, "numbers": False, "color": TC.TEXT_2}] if has_when and who_when else []
+        if when_under and who_when:                           # no owner column: the step's own owner and timing
+            a.append({"text": who_when, "size": size - 1, "numbers": False, "color": TC.TEXT_2, "space_before": 3})
         return a, d, wh
     size = T["body"] + (2 if len(steps) <= 3 else 0)          # few steps: larger type before larger gaps
     keep_ms = 3
@@ -6202,6 +6316,11 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
             swallowed(_cx, "forge.render.claims")
         spec = s.pop("_design", None)                      # a design-first layout spec (design.py), if any
         n += 1
+        try:                                               # the cells as the writer filled them, before any reflow
+            if plan_cells(raw):
+                ctx.plan[str(n)] = plan_cells(raw)
+        except Exception as _px:                           # noqa: BLE001 - a record never costs the slide
+            swallowed(_px, "forge.render.plan_cells")
         ctx.carry = None
         try:
             serr = ([f"missing or malformed field: {bad}"] if bad else []) or (
@@ -6314,7 +6433,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     except Exception as e:  # noqa: BLE001 - a QA pass never fails the render
         errors.append(f"type-scale pass skipped: {type(e).__name__}: {e}")
     prov_path = str(Path(out_path).with_suffix("")) + ".provenance.json"
-    Path(prov_path).write_text(json.dumps({"slides": ctx.prov}, indent=1))
+    Path(prov_path).write_text(json.dumps({"slides": ctx.prov, **({"plan": ctx.plan} if ctx.plan else {})}, indent=1))
     from .integrity import sign as _sign
     _sign(prov_path, out_path)                              # the checker only believes a provenance map we signed
     return {"slides": n, "errors": errors, "provenance": prov_path, "design": ctx.design, "remarks": remarks,

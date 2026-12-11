@@ -344,7 +344,7 @@ def test_the_invented_material_check_flags_daniels_deck(r2_deck):
     assert 2 not in got and 5 not in got, got        # figures straight from the report pass
 
 
-def test_a_next_step_the_sources_name_no_owner_for_leaves_the_cell_blank(tmp_path):
+def test_a_next_step_the_sources_name_no_owner_for_gets_none_and_no_blank_owner_column(tmp_path):
     from engines.forge.render import render
     from engines.forge.grounded import ground
     s = {"archetype": "closing", "title": "Approve one pilot line today",
@@ -360,10 +360,15 @@ def test_a_next_step_the_sources_name_no_owner_for_leaves_the_cell_blank(tmp_pat
     out = tmp_path / "c.pptx"
     render(slides, str(out), fix_labels=False)
     sl = Presentation(str(out)).slides[0]
+    # an owner column blank in rows 2 and 3 failed P24 (live run, Dec 2026): the column is drawn only when every step
+    # fills it, and the one owner the sources give stays under its own action
     when = {sh.name: sh.text_frame.text for sh in sl.shapes if sh.name.startswith("When")}
-    assert when.get("When1") == "COO" and not when.get("When2") and not when.get("When3"), when     # blank, no placeholder
+    assert not when, when
+    act = {sh.name: sh.text_frame.text for sh in sl.shapes if sh.name.startswith("Action")}
+    assert act["Action1"].endswith("\nCOO") and "\n" not in act["Action2"] + act["Action3"], act   # no placeholder
     assert "to confirm" not in " ".join(sh.text_frame.text.lower() for sh in sl.shapes if sh.has_text_frame)
-    assert "Owner" in [sh.text_frame.text for sh in sl.shapes if sh.name.startswith("role_subtitle_Head")]
+    assert "Owner" not in [sh.text_frame.text for sh in sl.shapes if sh.name.startswith("role_subtitle_Head")]
+    assert not [k for k in _fails(out) if k[0] == "P24"]
 
 
 def test_speaker_notes_keep_to_about_120_words(grounded_deck):

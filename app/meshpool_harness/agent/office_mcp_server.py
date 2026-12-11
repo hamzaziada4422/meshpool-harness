@@ -4554,8 +4554,12 @@ def add_table(deck: str, slide: int, rows: list, top_in: float = 1.5, height_in:
            "in all)" if res["fits"] else
            f"{res['size_pt']:g} pt, the floor, and it is still {res['height_in']:g} in tall, more than the "
            f"{float(height_in):g} in given: cut rows or words, or split the table")
-    return (f"{head}\nA native table on slide {res['slide']}: {res['rows']} rows x {res['columns']} columns at {fit}. "
-            "Run check_deck on the deck."), False
+    gaps = "; ".join(f"row{'s' if len(v) > 1 else ''} {', '.join(map(str, v))} of '{k}'"
+                     for k, v in list((res.get("blank") or {}).items())[:4])
+    gaps = (f" Blank cells: {gaps}. Fill each from the sources, or drop that column (and say what it held in a "
+            "footnote): a table never goes out with blank cells.") if gaps else ""
+    return (f"{head}\nA native table on slide {res['slide']}: {res['rows']} rows x {res['columns']} columns at {fit}."
+            f"{gaps} Run check_deck on the deck."), False
 
 
 def write_cells(path: str, sheet: str, cells: list):
