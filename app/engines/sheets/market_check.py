@@ -222,6 +222,66 @@ def lookup_price(ticker: str, fetch=None) -> dict:
     raise ValueError("; ".join(dict.fromkeys(errs)))
 
 
+YAHOO_BOOK = ("https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{ticker}"
+              "?type=annualStockholdersEquity,annualMinorityInterest&period1=1483228800&period2={now}")
+
+
+def lookup_book_equity(ticker: str, fetch=None) -> dict:
+    """A listed company's book equity by year end from Yahoo Finance's annual balance sheet: {year: {"equity": parent's
+    equity, "nci": minorities, "currency", "date"}} in units, with "url" and "source". A lender or an investment bank is
+    valued on its book equity (excess return), and a statements read that carried no equity line left it on an
+    indicative FCFF (CI Capital, 11 Dec 2026). Only the ticker is sent; raises when nothing can be read."""
+    t = ticker.strip()
+    if not re.fullmatch(r"[A-Za-z0-9.^=\-]{1,20}", t):
+        raise ValueError(f"'{ticker}' does not look like a ticker")
+    url = YAHOO_BOOK.format(ticker=urllib.parse.quote(t), now=int(time.time()) + 86400)
+    raw = (fetch or _get)(url)
+    try:
+        res = json.loads(raw)["timeseries"]["result"] or []
+    except (KeyError, TypeError, ValueError) as e:
+        raise ValueError(f"no balance sheet for {t} in the response") from e
+    out: dict = {}
+    for series in res:
+        for typ, key in (("annualStockholdersEquity", "equity"), ("annualMinorityInterest", "nci")):
+            for pt in series.get(typ) or []:
+                v = ((pt or {}).get("reportedValue") or {}).get("raw")
+                day = str((pt or {}).get("asOfDate") or "")
+                if isinstance(v, (int, float)) and re.match(r"\d{4}-\d\d-\d\d", day):
+                    row = out.setdefault(int(day[:4]), {"date": day, "currency": str(pt.get("currencyCode") or "")})
+                    row[key] = float(v)
+    out = {y: r for y, r in out.items() if "equity" in r}
+    if not out:
+        raise ValueError(f"no book equity for {t}")
+    return {"years": out, "url": url, "source": f"Yahoo Finance annual balance sheet for {t} (query2.finance.yahoo.com, "
+                                                "stockholders' equity and minority interest); unofficial"}
+
+
+YAHOO_SEARCH = "https://query2.finance.yahoo.com/v1/finance/search?q={ticker}&quotesCount=5&newsCount=0"
+
+
+def lookup_industry(ticker: str, fetch=None) -> dict:
+    """A listed company's sector and industry from Yahoo Finance's search (Morningstar's classification):
+    {"industry", "sector", "symbol", "url", "source"}. Only the ticker is sent; raises when the listing has none (the
+    Etsy build of 11 Dec 2026 was valued on the whole market because its industry was not given)."""
+    t = ticker.strip()
+    if not re.fullmatch(r"[A-Za-z0-9.^=\-]{1,20}", t):
+        raise ValueError(f"'{ticker}' does not look like a ticker")
+    url = YAHOO_SEARCH.format(ticker=urllib.parse.quote(t))
+    raw = (fetch or _get)(url)
+    try:
+        quotes = json.loads(raw).get("quotes") or []
+    except (AttributeError, TypeError, ValueError) as e:
+        raise ValueError(f"no listing for {t} in the response") from e
+    q = next((x for x in quotes if str(x.get("symbol", "")).upper() == t.upper() and (x.get("industry") or x.get("sector"))),
+             None) or next((x for x in quotes if x.get("quoteType") == "EQUITY" and (x.get("industry") or x.get("sector"))
+                            and str(x.get("symbol", "")).upper().split(".")[0] == t.upper().split(".")[0]), None)
+    if q is None:
+        raise ValueError(f"no sector or industry for {t}")
+    return {"industry": str(q.get("industryDisp") or q.get("industry") or ""),
+            "sector": str(q.get("sectorDisp") or q.get("sector") or ""), "symbol": q.get("symbol"), "url": url,
+            "source": f"Yahoo Finance listing of {q.get('symbol')} (query2.finance.yahoo.com search); unofficial"}
+
+
 def resolve(args: dict | None = None, file: str | Path | None = None, currency: str = "", lookup: bool = True,
             fetch=None, rf_fetch=None) -> MarketInputs:
     """Market inputs from the tool arguments first, then a file the user gave, then (for the price only, when a ticker
@@ -318,6 +378,19 @@ def wacc_band(rf_local: float, erp: float, crp: float, dw: float, kd: float, tax
     return f(b_lo), f(b_hi)
 
 
+def _sovereign_spread(ct: dict) -> float:
+    """The country's sovereign default spread (Damodaran): what its government pays over a default-free rate in its
+    own currency. Read from the country table; else the premium over Damodaran's equity-to-bond volatility ratio."""
+    try:
+        from engines.valuation import fetchers as _VF
+        row = _VF.damodaran()["countries"]["rows"].get(_VF.country_name(ct.get("name", ""))) or {}
+        if row.get("default_spread") is not None:
+            return float(row["default_spread"])
+    except Exception:  # noqa: BLE001, S110 - the table is optional here: the ratio stands in
+        pass
+    return float(ct.get("crp") or 0.0) / 1.52
+
+
 def country_defaults(ct: dict, rf_usd: float) -> dict:
     """Cost of capital defaults for the country of the statements, built the same way as the WACC band the check uses,
     so a model of an Egyptian company does not start from dollar placeholders (a 9% WACC against an EGP band near 19%
@@ -330,7 +403,10 @@ def country_defaults(ct: dict, rf_usd: float) -> dict:
     return {"risk_free": (rfl + ct["crp"], f"{src}; {_pc(rfl)} {ct['currency']} risk-free plus {_pc(ct['crp'])} "
                                           "country risk"),
             "equity_risk_premium": (mature_erp(), f"{src}; mature market premium"),
-            "cost_of_debt": (rfl + ct["crp"] + 0.015, f"{src}; local rate plus country risk plus 1.5% credit spread"),
+            "cost_of_debt": (rfl + _sovereign_spread(ct) + 0.015,
+                             f"{src}; local rate plus the {_pc(_sovereign_spread(ct))} sovereign default spread (the "
+                             "government's own rate) plus a 1.5% credit spread; the country risk premium is the "
+                             "equity's, not the lender's"),
             "terminal_growth": (min(ct["nominal_growth"], rfl), f"{src}; at most nominal GDP growth "
                                                                 f"({_pc(ct['nominal_growth'])}) and the local rate")}
 

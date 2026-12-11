@@ -294,6 +294,15 @@ def assumptions_section(wf, wv, names) -> list[str]:
                 hi = _fv(ws.cell(r, hdr["high"]), wsv.cell(r, hdr["high"]).value) if "high" in hdr else "?"
                 parts.append(f"range {lo} to {hi}")
             src = ws.cell(r, hdr["source"]).value if "source" in hdr else None
+            if not _fmt(src) and "source" in hdr:          # a research tab: the sources sit in the evidence rows below
+                ev = []
+                for r2 in range(r + 1, min(ws.max_row, r + 12) + 1):
+                    if ws.cell(r2, 1).value not in (None, ""):
+                        break
+                    s2 = _fmt(ws.cell(r2, hdr["source"] + 1).value) or _fmt(ws.cell(r2, hdr["source"]).value)
+                    if s2 and s2 not in ev:
+                        ev.append(s2)
+                src = "; ".join(ev) if ev else None
             parts.append(f"source: {_fmt(src) or 'MISSING'}")
             out.append("; ".join(parts))
         if hdr is None:                                  # an Inputs tab without an assumption book: label | value

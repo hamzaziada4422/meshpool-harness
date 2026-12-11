@@ -204,7 +204,7 @@ ROLES: list[tuple[str, str]] = [
     ("fin_investments", r"(^(financial )?investments at fair value|financial assets at (fair value|amortized cost|amortised cost)|"
                         r"^treasury bills|استثمارات (ماليه )?بالقيمه العادله|اصول ماليه بالقيمه العادله|اصول ماليه بالتكلفه المستهلكه|"
                         r"^اذون الخزانه|^اذون خزانه)"),
-    ("cash", r"(^cash( and (cash )?(equivalents|bank balances|balances with banks))|^cash and bank|^cash (at|in|with) banks?|"
+    ("cash", r"(^cash( and (cash )?(equivalents?|bank balances|balances with banks))|^cash and bank|^cash (at|in|with) banks?|"
              r"^cash on hand|^cash and balances|^النقد|^نقد وما|^النقدييه|^نقد و|^الصندوق)"),
     ("receivables", r"(trade (and other )?receivables|accounts receivable|^receivables|trades? and notes receivable|"
                     r"^notes receivable|trade debtors|ذمم مدينه|الذمم المدينه|مدينون تجاريون|مدينون|عملاء|حسابات مدينه|"
@@ -524,9 +524,15 @@ def check_ties(stmts: dict, stats: dict | None = None) -> list[Finding]:
         # same company: net income and closing cash tie across statements, matched by the year in the header
         for pl in _stmt_of(stmts, "pl"):
             ni_p, ni_c = _find(pl, "net_income"), _find(cf, "net_income")
+            if ni_c is None and _find(cf, "pretax_income") is not None and _find(pl, "pretax_income") is not None:
+                ni_p, ni_c = _find(pl, "pretax_income"), _find(cf, "pretax_income")   # a cash flow that starts pre-tax
             if ni_p is None or ni_c is None:
+                # the cash flow's own profit line, unlabelled: a line that starts with profit, income or loss, never a
+                # cost such as "expected credit loss" (Oriental Weavers 2023: it was taken as the profit and failed)
                 ni_c = next((i for i, r in enumerate(cf.rows) if row_kind(r) != "head" and role_of(r.label) == ""
-                             and re.search(r"(profit|income|loss|ربح|خساره|دخل)", fold(r.label))), None) if ni_c is None else ni_c
+                             and re.search(r"^(net )?(profit|income|loss|earnings)\b|ربح|خساره|دخل", fold(r.label).strip())
+                             and not re.search(r"credit|impair|provision|expected|interest|tax\b|خسائر ائتمان",
+                                               fold(r.label))), None) if ni_c is None else ni_c
             if ni_p is None or ni_c is None:
                 continue
             for cp, hp in enumerate(pl.columns):

@@ -30,13 +30,36 @@ def _fmt(v, unit: str) -> str:
     return ", ".join(s)
 
 
+def _source_of(a) -> str:
+    """The assumption row's own Source cell: the publishers of the evidence under it, or who gave the value. It was
+    left blank, so a reader of the row alone (the MD review of CIB Egypt, 11 Dec 2026) saw every line as unsourced
+    while the sources sat in the evidence rows below."""
+    if a.status == Status.MISSING:
+        return ""
+    pubs = []
+    for e in a.evidence:
+        s = e.source
+        name = s.publisher or s.title or s.source_id
+        if s.source_id == "derived" and len(a.evidence) > 1:
+            continue                                   # a step of the arithmetic, its inputs are listed beside it
+        if name and name not in pubs:
+            pubs.append("derived from the rows below" if s.source_id == "derived" else name)
+    if pubs:
+        return "; ".join(pubs)
+    why = str(a.reason or "")
+    if why.startswith(("Given by the user", "Researched by the agent")):
+        return why.split(":", 1)[0] + " (the source is quoted under Why)"
+    return "given by the user (see Why)" if a.status == Status.USER else ("convention (see Why)" if a.method == "convention" else "")
+
+
 def research_rows(aset: AssumptionSet) -> list:
-    """Rows under HEAD: an assumption row, then its evidence rows (first columns blank)."""
+    """Rows under HEAD: an assumption row (its Source the publishers of the evidence under it), then its evidence rows
+    (first columns blank)."""
     rows = []
     for k, a in aset.assumptions.items():
         flags = "; ".join(f"{f.severity.value.upper()}: {f.message}" for f in a.flags)
         rows.append([k.replace("_", " "), _fmt(a.value, a.unit) if a.status != Status.MISSING else "not found",
-                     a.method, a.reason, a.confidence.value, a.status.value, flags, "", "", "", "", "", ""])
+                     a.method, a.reason, a.confidence.value, a.status.value, flags, _source_of(a), "", "", "", "", ""])
         for e in a.evidence:
             s = e.source
             rows.append(["", _fmt(e.value, e.unit) if isinstance(e.value, (int, float)) else str(e.value or ""),

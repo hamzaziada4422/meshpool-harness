@@ -228,6 +228,18 @@ def stmt_of(page: PageData):
 
 # ---------- reading to rows -----------------------------------------------------------------------------------------------
 
+_NOTE_REF = re.compile(r"^\s*\((\d{1,2})\)\s+(\(?\s*[\d٠-٩][\d٠-٩ ,.،٬]*\)?)\s*$")
+
+
+def _strip_note(v):
+    """(the figure, the note number) from a reading that carried the note column into it ("(16) 252 358 760" is note
+    16 and 252,358,760); (v, "") when it did not."""
+    m = _NOTE_REF.match(v or "") if isinstance(v, str) else None
+    if m and N.parse(m.group(2)) is not None:
+        return m.group(2), m.group(1)
+    return v, ""
+
+
 def rows_of_vision(d: dict) -> tuple[list, list]:
     cols = [str(c) if c is not None else "" for c in (d.get("columns") or [])]
     rows = []
@@ -240,7 +252,12 @@ def rows_of_vision(d: dict) -> tuple[list, list]:
         if not isinstance(vals, list):
             vals = [vals]
         vals = [None if v in (None, "", "null") else str(v) for v in vals]
-        rows.append({"label": str(r.get("label") or "").strip(), "raw": vals, "note": str(r.get("note") or ""),
+        note = str(r.get("note") or "")
+        for k, v in enumerate(vals):            # "(16) 252 358 760": the note column read into the figure (a half page)
+            v2, ref = _strip_note(v)
+            if ref:
+                vals[k], note = v2, note or ref
+        rows.append({"label": str(r.get("label") or "").strip(), "raw": vals, "note": note,
                      "doubt": bool(r.get("doubt"))})
     ncol = max([len(cols)] + [len(r["raw"]) for r in rows]) if rows else len(cols)
     for r in rows:
@@ -602,13 +619,67 @@ def _verified(pages: list) -> set:
     return out
 
 
+def _well_read(cell: Cell) -> bool:
+    """Read three times or more and at least three quarters of the readings the same number as the one kept: a figure
+    whose reading is not in question (one look of six that slipped a column does not put it in question)."""
+    vals = [_norm(v) for k, v in cell.reads.items() if v and k != "arith"]
+    if not vals or not cell.pick:
+        return False
+    same = sum(1 for v in vals if v == _norm(cell.pick))
+    return same >= 3 and same >= 0.75 * len(vals)
+
+
+def _tie_gap(check: str, vals: list):
+    """The amount a failing tie is out by, from its cells' values in the order the check lists them."""
+    if None in vals:
+        return None
+    if check in ("net_income", "cash_tie") and len(vals) == 2:
+        return vals[0] - vals[1]
+    if check == "cash_roll" and len(vals) == 3:
+        return vals[0] + vals[1] - vals[2]
+    if check == "balance":
+        return vals[0] - sum(vals[1:])
+    return None
+
+
+def _as_printed(f, pages: list) -> bool:
+    """A failing tie (balance, cash roll, profit or cash across statements) whose every figure is well read and that no
+    single digit slip closes: the statements differ there (cash equivalents beyond the balance sheet's cash, a line
+    between them), not the reading. Said on the pages; the figures are not doubted."""
+    cells = [(next((x for x in pages if x.key == key), None), i, c) for key, i, c in f.cells]
+    if not cells or any(p is None for p, _i, _c in cells):
+        return False
+    vals = [stmt_of(p).rows[i].vals[c] if c < len(stmt_of(p).rows[i].vals) else None for p, i, c in cells]
+    gap = _tie_gap(f.check, vals)
+    if gap is None or not all(_well_read(p.rows[i].cells[c]) for p, i, c in cells) or not _no_slip_explains(vals, gap):
+        return False
+    for p, _i, _c in cells:
+        m_ = (f"{f.message}: every figure in it was read the same way at least three times, so the statements themselves "
+              f"differ there by {abs(gap):,.0f} (not the reading)")
+        if m_ not in p.findings:
+            p.findings.append(m_)
+    return True
+
+
+def _no_slip_explains(vals: list, gap: float, east: bool = False) -> bool:
+    """No one digit slip in any of vals closes gap (the difference a check found): the figures are as printed and the
+    difference is in the document (a line it does not print, a definition that differs), not in the reading."""
+    for v in vals:
+        if v is None:
+            continue
+        for nv in SC.slips(v, east):
+            if abs((nv - v) - gap) <= SC._tol(gap) or abs((v - nv) - gap) <= SC._tol(gap):
+                return False
+    return True
+
+
 def _doubt(cell: Cell, why: str) -> None:
     """A cell every reading agreed on, now in doubt because a check around it fails: kept as read, flagged."""
     if cell.status in ("agree", "check", "single") and cell.reads:
         cell.status, cell.why = "unsure", why
 
 
-def _arithmetic_candidates(pages: list) -> None:
+def _arithmetic_candidates(pages: list) -> set:
     """Totals that still do not add up after every look. Where one cell, changed by a single digit slip, would make the
     total foot, that value is added as the cell's "arith" reading and the cell is marked unsure (never settled silently).
     Whatever the arithmetic says, every other line in that total that no other total confirms is marked unsure too: the
@@ -617,6 +688,7 @@ def _arithmetic_candidates(pages: list) -> None:
     by_key = {p.key: p for p in pages}
     fs, _ = _failing(pages)
     ver = _verified(pages)
+    printed = set()
     for f in fs:
         if f.check != "foot" or f.level != "fail":
             continue
@@ -626,6 +698,25 @@ def _arithmetic_candidates(pages: list) -> None:
             continue
         east = any("٠" <= ch <= "٩" for x in p.rows[i].cells[c].reads.values() if x for ch in x)
         sols = SC.implied_fixes(stmt_of(p).rows, i, c, east)
+        if not sols and all(_well_read(p.rows[j].cells[c2]) for k2, j, c2 in f.cells if k2 == key):
+            # every figure read alike three times or more and no digit slip closes the gap: the statement as printed
+            # does not add up (Oriental Weavers 2023: the income statement prints no G&A line, about EGP 513m), so
+            # the figures stay as read and the page says so, instead of thirty yellow cells "hard to read"
+            rows_ = stmt_of(p).rows
+            _ok, block = SC.foots(rows_, i, c)
+            tot_ = rows_[i].vals[c] or 0
+            gap = tot_ - sum(rows_[j].vals[c] or 0 for j in block)
+            if abs(gap) <= max(abs(tot_), 1.0):
+                msg = (f"{f.message}: every figure was read the same way at least three times and no misread digit "
+                       f"explains the difference of {gap:,.0f}, so a line is missing from the printed statement (the "
+                       "figures are kept as printed)")
+            else:                    # a line named like a total that is not the sum of the lines above it
+                msg = (f"\"{rows_[i].label}\" is not the sum of the lines above it (its figures were read the same way "
+                       "at least three times and are kept as printed)")
+            if msg not in p.findings:
+                p.findings.append(msg)
+            printed.update(f.cells)
+            continue
         one = len(sols) == 1
         seen = set()
         for sol in sols:
@@ -645,6 +736,7 @@ def _arithmetic_candidates(pages: list) -> None:
         for key2, j, c2 in f.cells:
             if key2 == key and (key2, j, c2) not in ver:
                 _doubt(p.rows[j].cells[c2], "a total it belongs to does not add up and the numbers cannot say which line is off")
+    return printed
 
 
 def _unanimous(cell: Cell) -> bool:
@@ -707,7 +799,7 @@ def resolve(pages: list, looks=()) -> None:
                 p.how.append({"vision2": "looked at again", "vision3": "looked at a third time"}.get(name, "looked at closely"))
         if todo:
             _refresh(pages)
-    _arithmetic_candidates(pages)
+    printed = _arithmetic_candidates(pages)      # totals that fail as printed, every figure read alike: not doubted
     fs, bad = _failing(pages)
     for p in pages:
         for i, r in enumerate(p.rows):
@@ -720,12 +812,15 @@ def resolve(pages: list, looks=()) -> None:
     ver = _verified(pages)
     for f in fs:
         if f.level == "fail" and f.check in ("balance", "cash_roll", "net_income", "cash_tie"):
+            if _as_printed(f, pages):            # every figure well read and no digit slip closes it: as printed
+                printed.update(f.cells)
+                continue
             for key, i, c in f.cells:                    # every number in a tie that fails, unless a total confirms it
                 p = next((x for x in pages if x.key == key), None)
                 if p is not None and (key, i, c) not in ver:
                     _doubt(p.rows[i].cells[c], f.message)
     for f in fs:
-        if f.level != "fail":
+        if f.level != "fail" or set(f.cells) <= printed:
             continue
         for key, i, c in f.cells[:1]:                    # the total that fails, when nothing under it is already doubtful
             p = next((x for x in pages if x.key == key), None)
@@ -1108,7 +1203,9 @@ def _page_from_dict(d: dict) -> PageData:
                  method=d["method"], how=d["how"], findings=d["findings"], reasons=d["reasons"], error=d["error"],
                  part=str(d.get("part") or ""))
     for r in d["rows"]:
-        p.rows.append(RowData(r["label"], [Cell(c["reads"], c["pick"], c["status"], c["why"]) for c in r["cells"]], r["note"], r["doubt"]))
+        cells = [Cell({k: _strip_note(v)[0] for k, v in c["reads"].items()}, _strip_note(c["pick"])[0], c["status"], c["why"])
+                 for c in r["cells"]]               # a reading saved before the note column was taken out of figures
+        p.rows.append(RowData(r["label"], cells, r["note"], r["doubt"]))
     return p
 
 
@@ -1235,6 +1332,14 @@ def settle_document(pages: dict) -> None:
     _years_by_ties(ps)
     if len(ps) >= 2:
         fs, bad = _failing(ps)
+        for f in fs:                              # a tie across pages that fails as printed: its figures stand
+            if f.level == "fail" and f.check in ("net_income", "cash_tie", "cash_roll", "balance") and _as_printed(f, ps):
+                bad -= set(f.cells)
+                for key, i, c in f.cells:
+                    p = next(x for x in ps if x.key == key)
+                    cell = p.rows[i].cells[c]
+                    if cell.status == "unsure" and cell.why == f.message:
+                        cell.status, cell.why = "agree", ""
         for p in ps:
             for i, r in enumerate(p.rows):
                 for c, cell in enumerate(r.cells):

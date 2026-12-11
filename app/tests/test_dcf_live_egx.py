@@ -162,7 +162,8 @@ def test_a_lender_with_book_equity_is_valued_on_its_equity(tmp_path, offline):
 def test_a_lender_without_book_equity_gets_an_fcff_said_to_be_indicative(tmp_path, offline):
     from openpyxl import load_workbook
     fin = _fin(tmp_path)
-    fin.cells.pop("total_equity", None)
+    for k in ("total_equity", "total_assets", "total_liabilities"):     # no equity line and none to derive it from
+        fin.cells.pop(k, None)
     res = SN.build_dcf(fin, tmp_path / "ci.xlsx", company="CI Capital", market={"country": "Egypt", "industry": CI})
     assert res.get("model") != "excess_return" and res["gate"]["status"] != "ready"
     note = res["gate"]["review"][0]
