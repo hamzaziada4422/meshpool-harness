@@ -781,11 +781,67 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
             "unmapped_lines": unmapped_lines, "next_row": r}
 
 
+RECON_LABEL = "Reconciling item to the cash flow's closing cash"
+
+
+def _cash_items(fin: Financials, spread: dict | None, wb) -> list | None:
+    """The printed lines that take balance-sheet cash to the cash flow's closing cash, when the two differ: the lines
+    printed under the closing cash (Oriental Weavers: cash, plus treasury bills, less those due after three months, =
+    closing cash). [(label, {year: spread formula})]; [] when the two agree in every year; None when they differ and
+    the statements do not print a breakdown that explains it to the unit (the Checks tab then shows the gap)."""
+    years = [y for y in fin.years if fin.value("cash", y) is not None and fin.value("cash_end", y) is not None]
+    tol = lambda v: max(1.0, 1e-7 * abs(v))  # noqa: E731 - half a unit as printed, rounded up
+    if not any(abs(fin.value("cash_end", y) - fin.value("cash", y)) > tol(fin.value("cash", y)) for y in years):
+        return []
+    if not spread or spread.get("sheet") not in wb.sheetnames:
+        return None
+    sp, ycol, loc = wb[spread["sheet"]], spread["ycol"], spread["loc"]
+    fc = next((fin.cell("cash_end", y) for y in years), None)
+    at = loc.get((fc.page, fc.label)) if fc else None
+    bs_at = {y: loc.get((fin.cell("cash", y).page, fin.cell("cash", y).label)) for y in years}
+    if not at or not all(bs_at.values()) or not all(y in ycol for y in years):
+        return None
+    rows = []
+    for r in range(at + 1, at + 10):          # the lines printed under the closing cash, not standard lines
+        if sp.cell(r, 2).value != "(not mapped)":
+            break
+        rows.append(r)
+
+    def num(r, y):
+        v = sp[f"{ycol[y]}{r}"].value
+        return v if isinstance(v, (int, float)) else 0.0
+    for k in range(len(rows), 1, -1):         # rows[:k] add up to the closing cash (a repeated total line dropped)
+        comp = rows[:k]
+        if all(abs(sum(num(r, y) for r in comp) - fin.value("cash_end", y)) <= tol(fin.value("cash_end", y))
+               for y in years):
+            break
+        if all(abs(num(comp[-1], y) - fin.value("cash_end", y)) <= tol(fin.value("cash_end", y)) for y in years) \
+                and all(abs(sum(num(r, y) for r in comp[:-1]) - fin.value("cash_end", y)) <= tol(fin.value("cash_end", y))
+                        for y in years):
+            comp = comp[:-1]
+            break
+    else:
+        return None
+    lab = lambda r: str(sp.cell(r, 1).value or "").strip()  # noqa: E731
+    cash_r = next((r for r in comp if re.search(r"\bcash\b", lab(r), re.I)
+                   and not re.search(r"treasury|bill|deposit|overdraft|restricted", lab(r), re.I)), None)
+    if cash_r is None or len(comp) < 2:
+        return None
+    q = f"'{spread['sheet']}'"
+    items = [(f"{RECON_LABEL}: {lab(r)} (page {fc.page}, as printed)", {y: f"={q}!{ycol[y]}{r}" for y in years})
+             for r in comp if r != cash_r]
+    if any(abs(num(cash_r, y) - fin.value("cash", y)) > tol(fin.value("cash", y)) for y in years):
+        items.append((f"{RECON_LABEL}: cash in the cash-flow note less balance-sheet cash (both printed; the "
+                      "statements do not explain the difference, often an allowance for credit losses on bank balances)",
+                      {y: f"={q}!{ycol[y]}{cash_r}-{q}!{ycol[y]}{bs_at[y]}" for y in years}))
+    return items
+
+
 def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = None) -> dict:
     """Historicals tab: one row per standard line, years across, every number a blue input with a comment (source and
     flags); unsure cells are yellow and say so; derived lines are formulas."""
     from openpyxl.comments import Comment
-    from openpyxl.styles import PatternFill
+    from openpyxl.styles import Font, PatternFill
     from openpyxl.utils import get_column_letter
     from engines.sheets import builder as B
     wb = ws.parent
@@ -800,6 +856,8 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
     r = row + 1
     where: dict = {}
     names: dict = {}
+    recon_rows: list = []
+    cash_tie = None                                    # True: ties (with the printed items), False: a gap stands
     for st in ("pl", "bs", "cf"):
         B.section(ws, r, {"pl": "Income statement", "bs": "Balance sheet", "cf": "Cash flow statement"}[st], len(cols) + 2)
         r += 1
@@ -834,6 +892,18 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
             ws[f"{src}{r}"] = f"scanned page{'s' if len(pages) != 1 else ''} {', '.join(map(str, pages))}" + (
                 "; UNSURE " + "; ".join(flags) if flags else "")
             r += 1
+        if st == "cf" and "cash" in where and "cash_end" in where:
+            recon = _cash_items(fin, spread, wb)
+            if recon:                          # the printed bridge from balance-sheet cash to the closing cash
+                for lab_, fs_ in recon:
+                    ws.cell(row=r, column=1, value=lab_)
+                    for c, y in zip(cols, fin.years):
+                        if y in fs_:
+                            B._f(ws, f"{c}{r}", fs_[y], "int")
+                    ws[f"{src}{r}"] = "Printed under the closing cash on the cash flow (Spread tab)"
+                    recon_rows.append(r)
+                    r += 1
+            cash_tie = recon is not None
         r += 1
     # derived lines
     B.section(ws, r, "Derived", len(cols) + 2)
@@ -879,15 +949,24 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
         ws[f"{src}{r}"] = f"Year-on-year change in {FRIENDLY.get(base_key, base_key)}, by formula"
         r += 1
     u = fin.unsure_cells()
+    confirm = None
     if u:
         r += 1
         B.section(ws, r, "Check before sending: numbers that were hard to read", len(cols) + 2)
         r += 1
+        # one blue input per number: 1 once it is checked against the page. The Checks tab counts those still at 0
+        # (a count typed into the check, "=48", could never clear and kept the master check red)
+        for i_, t_ in enumerate(("Number to confirm (page)", "Readings", "Confirmed (1 = checked against the page)")):
+            ws.cell(row=r, column=1 + i_, value=t_).font = Font(name=B.FONT, bold=True)
+        r += 1
+        first = r
         for c in u:
             ws.cell(row=r, column=1, value=f"{FRIENDLY.get(c.key) or c.label} FY{c.year} (page {c.page})")
             ws.cell(row=r, column=2, value=" or ".join(c.alts) if c.alts else "")
+            B.input_cell(ws, f"C{r}", 0, "int")
             ws.cell(row=r, column=3 + len(fin.years), value=c.label)
             r += 1
+        confirm = f"{B._q(ws.title)}!C{first}:C{r - 1}"
     if fin.unmapped:
         r += 1
         B.section(ws, r, "Lines that were not matched to a standard line (as printed, not used in the DCF)", len(cols) + 2)
@@ -904,7 +983,8 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
         ws.column_dimensions[c].width = 14
     ws.column_dimensions[src].width = 60
     ws.column_dimensions[printed].width = 44
-    return {"rows": where, "cols": dict(zip(fin.years, cols)), "names": names, "next_row": r + 2}
+    return {"rows": where, "cols": dict(zip(fin.years, cols)), "names": names, "next_row": r + 2,
+            "recon_rows": recon_rows, "cash_tie": cash_tie, "confirm": confirm}
 
 
 def how_to_read(wb, fin: Financials) -> None:
@@ -995,18 +1075,44 @@ def build_spread(fin: Financials, out_path: str | Path, company: str = "") -> di
             "historicals": hist, "spread": spread}
 
 
-def _balance_checks(wb, fin: Financials, hist: dict) -> None:
+CHECKS_RED = "The Checks tab shows ERROR (its master check is red)"
+
+
+def _balance_checks(wb, fin: Financials, hist: dict) -> list:
+    """The checks on the statements as read: the balance sheet balances, the cash flow's closing cash is the balance
+    sheet's (with the printed reconciling items), and the hard-to-read numbers are confirmed (a REVIEW until each is
+    set to 1, not an arithmetic ERROR). Returns the labels of the checks the numbers as read already fail, so the
+    Cover can say so first: a workbook must not go out with its master check red and nothing in front saying why."""
     from engines.sheets import builder as B
     rows, cols = hist["rows"], hist["cols"]
+    red = []
+    tol = (wb["Checks"]["I3"].value if "check_tolerance" in wb.defined_names else None) or 0.01
     for y in fin.years:
         c = cols[y]
         if "total_assets" in rows and "total_liab_equity" in rows and fin.value("total_assets", y) is not None \
                 and fin.value("total_liab_equity", y) is not None:
-            B.add_check(wb, f"Historicals FY{y}: total assets equal total liabilities and equity",
-                        f"=Historicals!{c}{rows['total_assets']}-Historicals!{c}{rows['total_liab_equity']}")
-    if fin.unsure_cells():
-        B.add_check(wb, f"Historicals: {len(fin.unsure_cells())} number(s) were hard to read (yellow cells); confirm them against the document",
-                    f"={len(fin.unsure_cells())}", tol=0.01)
+            lab = f"Historicals FY{y}: total assets equal total liabilities and equity"
+            B.add_check(wb, lab, f"=Historicals!{c}{rows['total_assets']}-Historicals!{c}{rows['total_liab_equity']}")
+            if abs(fin.value("total_assets", y) - fin.value("total_liab_equity", y)) > tol:
+                red.append(lab)
+        if "cash" in rows and "cash_end" in rows and fin.value("cash", y) is not None \
+                and fin.value("cash_end", y) is not None:
+            rec = hist.get("recon_rows") or []
+            lab = (f"Historicals FY{y}: closing cash on the cash flow equals balance-sheet cash"
+                   + (" plus the printed reconciling items" if rec else ""))
+            B.add_check(wb, lab, f"=Historicals!{c}{rows['cash_end']}-Historicals!{c}{rows['cash']}"
+                        + "".join(f"-Historicals!{c}{r}" for r in rec))
+            if hist.get("cash_tie") is False:
+                red.append(lab)
+    if fin.unsure_cells() and hist.get("confirm"):
+        n = len(fin.unsure_cells())
+        at = B.add_check(wb, f"Historicals: {n} number(s) were hard to read (yellow cells); set each to 1 under "
+                         "'Check before sending' on the Historicals tab once confirmed against the document",
+                         f"=ROWS({hist['confirm']})-SUM({hist['confirm']})")
+        r = at.rpartition("C")[2]
+        ck = wb["Checks"]                      # to confirm, not an arithmetic error: REVIEW, like the market checks
+        ck[f"C{r}"] = ck[f"C{r}"].value.replace('"ERROR"', '"REVIEW"')
+    return red
 
 
 def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = None, forecast_years: int = 5,
@@ -1563,8 +1669,14 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     book.add(f"Statement amounts to millions of {cur}", scale_m, "0.000000", "h_to_m", "Statement header",
              f"The statements are in {fin.unit_words or 'units'}; the DCF is in millions.")
 
-    def link(label, expr, fmt, name, src, why=""):
-        book.link(label, expr, fmt, name, src, why)
+    def link(label, expr, fmt, name, src, why="", fallback=None):
+        # no line to link to: the placeholder is a blue labelled input, never a number typed into a formula ("=0.05"
+        # on Inputs was flagged as a hardcode by the workbook check)
+        if expr is None:
+            book.add(label, fallback, fmt, name, "assumption", why or "Placeholder: the statements do not show this "
+                     "line, so it is an assumption to replace.")
+        else:
+            book.link(label, expr, fmt, name, src, why)
 
     def researched(key, label, name, fmt="pct", value=None, low=None, high=None):
         a = aset.get(key)
@@ -1576,8 +1688,8 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     if not rev:
         raise ValueError("revenue was not found on the income statement pages, so there is no base for a forecast")
     link(f"Revenue, FY{last} (millions)", f"={rev}*h_to_m", "usd", "revenue_base", f"Historicals, scanned page {fin.cell('revenue', last).page}")
-    g = f"=({h('revenue')}/{h('revenue', prev)}-1)" if prev and h("revenue", prev) else "=0.05"
-    link("Revenue growth, last historical year", g, "pct", "growth_hist", "Historicals")
+    g = f"=({h('revenue')}/{h('revenue', prev)}-1)" if prev and h("revenue", prev) else None
+    link("Revenue growth, last historical year", g, "pct", "growth_hist", "Historicals", fallback=0.05)
     fc: dict = {}
     has_m = "ebitda_margin" in R
     if ebitda_ok:
@@ -1590,14 +1702,14 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     rou = h("rou_da")                  # IFRS 16: right-of-use depreciation is D&A, and new leases capex at that rate
     link("Depreciation and amortisation / revenue" + (", last historical year" if has_da else "")
          + (" (right-of-use included)" if rou else ""),
-         (f"=(ABS({da})" + (f"+ABS({rou})" if rou else "") + f")/{rev}") if da else "=0.04", "pct",
-         "da_pct_hist" if has_da else "da_pct", "Historicals" if da else "assumption")
+         (f"=(ABS({da})" + (f"+ABS({rou})" if rou else "") + f")/{rev}") if da else None, "pct",
+         "da_pct_hist" if has_da else "da_pct", "Historicals", fallback=0.04)
     cap = h("capex")
     has_cx = "capex_pct_revenue" in R
     link("Capital expenditure / revenue" + (", last historical year" if has_cx else "")
          + (" (new leases at right-of-use depreciation included)" if rou else ""),
-         (f"=(ABS({cap})" + (f"+ABS({rou})" if rou else "") + f")/{rev}") if cap else "=0.05", "pct",
-         "capex_pct_hist" if has_cx else "capex_pct", "Historicals" if cap else "assumption")
+         (f"=(ABS({cap})" + (f"+ABS({rou})" if rou else "") + f")/{rev}") if cap else None, "pct",
+         "capex_pct_hist" if has_cx else "capex_pct", "Historicals", fallback=0.05)
     has_nw = "nwc_pct_revenue" in R
     if not has_nw:
         nwc = [h(k) for k in ("receivables", "inventory", "payables")]
@@ -1610,8 +1722,8 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     pt, tx = h("pretax_income"), h("income_tax")
     has_tx = "tax_rate" in R and "tax_rate" not in (assumptions or {})
     link("Tax rate" + (", effective, last historical year" if has_tx else ""),
-         f"=MAX(0,MIN({B.model_constant(book.ws.parent, 'tax_rate_cap', 'Highest effective tax rate read from the statements (%)', 0.4, 'pct')},ABS({tx})/{pt}))" if pt and tx else "=0.2", "pct", "tax_rate_hist" if has_tx else "tax_rate",
-         "Historicals" if pt and tx else "assumption")
+         f"=MAX(0,MIN({B.model_constant(book.ws.parent, 'tax_rate_cap', 'Highest effective tax rate read from the statements (%)', 0.4, 'pct')},ABS({tx})/{pt}))" if pt and tx else None, "pct", "tax_rate_hist" if has_tx else "tax_rate",
+         "Historicals", fallback=0.2)
     book.section("Forecast drivers (researched: source and reasoning in each comment and on the Assumption research tab)")
     if rbuild:                     # rev_growth comes from the volume x price build below
         book.add("Growth fades to terminal growth by the last year (1 = yes)", 1, "int", "growth_fade", "method",
@@ -1949,7 +2061,7 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
             dcf.cell(row=r0 + i, column=1, value=lab)
             B.formula(dcf, f"B{r0 + i}", expr, fmt)
             B.define_name(wb, nm, f"'DCF'!$B${r0 + i}")
-    _balance_checks(wb, fin, hist)
+    hist["red_checks"] = _balance_checks(wb, fin, hist)
     notes = []
     u = fin.unsure_cells()
     gate = _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions)   # before the market check's rows
@@ -3479,7 +3591,8 @@ def _cover_points(c, g: dict) -> None:
     from engines.sheets import builder as B
     from engines.valuation import gate as GT
     first = [x for x in g["review"] if x.get("code") == "financial_method"]      # the method itself is in doubt: first
-    pts = list(dict.fromkeys(_plain_point(x["message"]) for x in (first + g["block"] + g["review"])
+    red = [x for x in g["block"] if x.get("code") == "checks_red" or str(x.get("message", "")).startswith(CHECKS_RED)]
+    pts = list(dict.fromkeys(_plain_point(x["message"]) for x in (red + first + g["block"] + g["review"])
                              if x.get("message")))[:10]
     c["B7"] = "Status"
     c["C7"] = GT.headline(g) + (f": {len(pts)} point{'s' if len(pts) != 1 else ''} to resolve before it is sent"
@@ -3532,8 +3645,41 @@ def _cover_edit(wb, pts) -> None:
     if old:
         c.delete_rows(8, len(old))
     msgs = list(dict.fromkeys(pts + old))           # the reviewer's points first: the cover shows ten
+    msgs = [m for m in msgs if m.startswith(CHECKS_RED)] + [m for m in msgs if not m.startswith(CHECKS_RED)]
     _cover_points(c, {"status": "blocked", "passed": False, "review": [],
                       "block": [{"code": "review", "message": m} for m in msgs]})
+
+
+def checks_red_point(labels) -> str:
+    """The Cover's first point when the Checks tab's master check is red: which checks fail, in their own words."""
+    labels = [str(x) for x in labels if str(x).strip()]
+    return (f"{CHECKS_RED}: {len(labels)} check{'s' if len(labels) != 1 else ''} fail"
+            + (" (" + "; ".join(labels[:3]) + ("; ..." if len(labels) > 3 else "") + ")" if labels else "")
+            + ". Fix the inputs or the numbers read before the file goes out, or say why each stands.")
+
+
+def failing_checks(values) -> list:
+    """The labels of the Checks tab rows that read ERROR (or an error value) in a recalculated, data-only workbook."""
+    if values is None or "Checks" not in values.sheetnames:
+        return []
+    ws, out = values["Checks"], []
+    for r in range(4, ws.max_row + 1):
+        st = ws.cell(r, 3).value
+        if isinstance(st, str) and (st.strip().upper() == "ERROR" or st.startswith("#")):
+            out.append(str(ws.cell(r, 1).value or f"Checks row {r}"))
+    return out
+
+
+def cover_checks_red(path, values) -> bool:
+    """A built workbook whose master check reads ERROR after recalculation: its Cover's first point says so (added
+    when it is not there yet). True when the Cover now leads with it."""
+    red = failing_checks(values)
+    if not red:
+        return False
+    _, pts = cover_status(path)
+    if pts and pts[0].startswith(CHECKS_RED):
+        return True
+    return cover_not_ready(path, [checks_red_point(red)])
 
 
 def _recalc_before(path, d) -> Path | None:
@@ -4065,6 +4211,10 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         if gaps_:
             ck["C2"] = "Open items (inputs left out of the build, built with the model's own estimate): " + " | ".join(gaps_)[:600]
             ck["C2"].font = _Font(name=B.FONT, bold=True, color="B54708")
+    red = hist.get("red_checks") or []
+    if red:                                        # the master check will read ERROR: the Cover says so first
+        g["block"].insert(0, {"code": "checks_red", "message": checks_red_point(red)})
+        g["status"], g["passed"] = "blocked", False
     if "Cover" in wb.sheetnames:
         _cover_points(wb["Cover"], g)
     return g
@@ -4128,7 +4278,8 @@ def _guidance_and_targets(aset, fin, client, statements_url, docs, company, mkt)
             and knobs.on("MH_VALUATION_LIVE"):
         try:
             targets = budget.memo(("broker_targets", company, getattr(mkt[0], "ticker", "") or ""),
-                                  lambda: GD.broker_targets(company, client, ticker=getattr(mkt[0], "ticker", "") or ""))
+                                  lambda: GD.broker_targets(company, client, ticker=getattr(mkt[0], "ticker", "") or "",
+                                                            country=str(getattr(getattr(aset, "company", None), "exchange", "") or getattr(getattr(aset, "company", None), "country", "") or "")))
         except Exception as e:  # noqa: BLE001
             budget.note(f"Broker targets for {company} could not be searched ({type(e).__name__}).")
             targets = []

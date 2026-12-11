@@ -11,7 +11,9 @@
 Stubs and fixtures only: no model, no network."""
 from __future__ import annotations
 
+import datetime as dt
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -552,3 +554,228 @@ def test_inputs_show_the_rate_build_and_the_inflation_it_carries(tmp_path, offli
     assert kd >= 0.247 + SN.KD_MIN_SPREAD - 1e-6
     codes = [x["code"] for x in res["gate"]["review"]]
     assert "inflation_basis_open" in codes   # 5% growth against ~15% priced-in inflation is said, not shipped silently
+
+
+# ------------------------------------------------- integrity of the engine's own workbook (Oriental Weavers, 11 Dec)
+import shutil as _sh  # noqa: E402
+
+_LO = pytest.mark.skipif(not (_sh.which("soffice") or _sh.which("libreoffice")), reason="LibreOffice recalculates")
+
+
+def _two_stage_dcf(path, flat_tv=False):
+    """A builder DCF on a WACC path: today's rate fading to a terminal WACC 3 points of risk-free lower."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).parent))
+    import test_sheets_finance as F
+    from openpyxl import load_workbook
+    from engines.sheets import builder as B
+    wb = B.banker_workbook("T", "t", "Test", "2026-11-13", middle=("Inputs", "DCF"))
+    book = B.assumption_book(wb["Inputs"], 3)
+    for k, v in F.INP.items():
+        book.add(k, v, "num", name={"shares": "diluted_shares", "debt": "total_debt"}.get(k, k), source="s", rationale="r")
+    book.add("Terminal risk-free rate", F.INP["risk_free"] - 0.03, "pct", name="risk_free_terminal", source="s",
+             rationale="r")
+    B.dcf_block(wb["DCF"], 3, [2027, 2028, 2029, 2030, 2031],
+                [{"key": "units", "label": "Units sold (m)", "start": "units_start", "growth": "units_growth"},
+                 {"key": "price", "label": "Price per unit ($)", "start": "price_start", "growth": "price_growth",
+                  "fmt": "usd2"}],
+                margin=("margin_start", "margin_end"), names={"rf_terminal": "risk_free_terminal", "show_ronic": True})
+    wb.save(path)
+    if flat_tv:                                  # the error the checker made: the perpetuity at today's WACC
+        wb = load_workbook(path)
+        ws = wb["DCF"]
+        for row in ws.iter_rows():
+            for c in row:
+                if isinstance(c.value, str) and c.value.startswith("=IF(dcf_wacc_t<="):
+                    c.value = c.value.replace("dcf_wacc_t", "dcf_wacc")
+        wb.save(path)
+    return path
+
+
+@_LO
+def test_the_recompute_capitalises_the_perpetuity_at_the_terminal_wacc(tmp_path, monkeypatch):
+    """X7 put Oriental Weavers' EV at 6,945 against 9,832 (12.06 a share against 6.53): it capitalised the terminal
+    value at today's 23.7% WACC while the workbook, rightly, used the 15.3% terminal WACC. The checker now works the
+    terminal WACC and the year-by-year path out again, and still catches a perpetuity at the wrong rate."""
+    from openpyxl import load_workbook
+    from engines.sheets import truth
+    from engines.sheets.qa import recalc_values
+    monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
+    p = str(_two_stage_dcf(tmp_path / "ok.xlsx"))
+    r = truth.findings(load_workbook(p), recalc_values(p), p)
+    assert r["findings"] == [] and r["compared"] >= 6          # WACC, terminal WACC, EV, equity, per share, exit EV
+    q = str(_two_stage_dcf(tmp_path / "flat.xlsx", flat_tv=True))
+    bad = truth.findings(load_workbook(q), recalc_values(q), q)["findings"]
+    assert any("enterprise value on the DCF tab" in f["detail"] for f in bad)
+
+
+def _ow_pages():
+    from meshpool_harness import scanread as SR
+    pl = _page(34, "pl", [("Revenue", ("17,658", "13,255")), ("Profit before tax", ("2,000", "1,100"))])
+    bs = _page(35, "bs", [("Property, plant and equipment", ("5,000", "4,000")), ("Treasury bills", ("2,127", "1,813")),
+                          ("Cash at banks and on hand", ("1,800", "1,420")), ("Total assets", ("8,927", "7,233")),
+                          ("Total equity", ("6,000", "5,000")), ("Total liabilities", ("2,927", "2,233")),
+                          ("Total liabilities and equity", ("8,927", "7,233"))])
+    cf = _page(37, "cf", [("Net cash flows provided by operating activities", ("900", "800")),
+                          ("Net change in cash and cash equivalents during the period", ("78", "826")),
+                          ("Cash and cash equivalents at the beginning of the period", ("2,195", "1,369")),
+                          ("Cash and cash equivalents at end of the period represents in:", ("2,273", "2,195")),
+                          ("Cash and cash equivalents", ("1,802", "1,423")), ("Treasury bills", ("2,127", "1,813")),
+                          ("Treasury bills due more than three months", ("(1,656)", "(1,041)")),
+                          ("Cash and cash equivalents", ("2,273", "2,195"))])
+    SR.resolve([pl, bs, cf])
+    return SN.financials_from_pages("Oriental Weavers statements 2023.pdf", [pl, bs, cf])
+
+
+def test_closing_cash_that_counts_treasury_bills_is_bridged_by_the_printed_lines(tmp_path):
+    """Oriental Weavers' cash flow closes at 2,195m against 1,420m of balance-sheet cash: it counts treasury bills of
+    three months or less, and prints the bridge under the closing cash. The Historicals tab carries that bridge line
+    by line (and the small gap between the note's cash and the balance sheet's), and the Checks tab ties it."""
+    from openpyxl import load_workbook
+    fin = _ow_pages()
+    res = SN.build_spread(fin, tmp_path / "s.xlsx")
+    wb = load_workbook(res["path"])
+    h = wb["Historicals"]
+    rec = [(r, h.cell(r, 1).value) for r in range(1, h.max_row + 1)
+           if str(h.cell(r, 1).value or "").startswith(SN.RECON_LABEL)]
+    assert [lab.split(": ", 1)[1][:30] for _, lab in rec] == [
+        "Treasury bills (page 38, as pr", "Treasury bills due more than t", "cash in the cash-flow note les"]
+    assert all(str(h.cell(r, 2).value).startswith("='Spread'!") for r, _ in rec)      # printed lines, not a plug
+    ck = wb["Checks"]
+    labels = [ck.cell(r, 1).value for r in range(4, ck.max_row + 1)]
+    assert sum("closing cash on the cash flow equals balance-sheet cash plus the printed reconciling items" in str(x)
+               for x in labels) == 2
+
+
+@_LO
+def test_the_bridged_cash_passes_the_workbook_check_and_a_plug_does_not(tmp_path, monkeypatch):
+    from openpyxl import load_workbook
+    from engines.sheets import truth
+    from engines.sheets.qa import recalc_values
+    monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
+    p = str(SN.build_spread(_ow_pages(), tmp_path / "s.xlsx")["path"])
+    v = recalc_values(p)
+    assert not [f for f in truth.findings(load_workbook(p), v, p)["findings"] if f["check"] == "cash_tie"]
+    assert v["Checks"]["F3"].value == "OK"
+    wb = load_workbook(p)                       # a "reconciling item" that reads the two cash rows proves nothing
+    h = wb["Historicals"]
+    rows: dict = {}
+    for r in range(1, h.max_row + 1):
+        rows.setdefault(str(h.cell(r, 1).value), r)
+    cf_, bs_ = rows["Cash at end of year"], rows["Cash and cash equivalents"]
+    first = min(r for k, r in rows.items() if k.startswith(SN.RECON_LABEL))
+    for r in [r for k, r in rows.items() if k.startswith(SN.RECON_LABEL)]:
+        for c in "BC":
+            h[f"{c}{r}"] = f"={c}{cf_}-{c}{bs_}" if r == first else 0
+    q = str(tmp_path / "plug.xlsx")
+    wb.save(q)
+    got = truth.findings(load_workbook(q), recalc_values(q), q)["findings"]
+    assert any(f["check"] == "cash_tie" for f in got)
+
+
+def test_hard_to_read_numbers_are_confirmed_one_by_one_and_are_a_review_not_an_error(tmp_path):
+    """Checks!B30 was "=48" (a typed count, flagged as a hardcode) and could never clear, so the master check stayed
+    red. Each number now has a blue Confirmed cell; the check counts those still at 0 and reads REVIEW."""
+    from openpyxl import load_workbook
+    fin = _ow_pages()
+    assert fin.unsure_cells()
+    wb = load_workbook(SN.build_spread(fin, tmp_path / "s.xlsx")["path"])
+    ck = wb["Checks"]
+    r = next(r for r in range(4, ck.max_row + 1) if "hard to read" in str(ck.cell(r, 1).value))
+    assert str(ck.cell(r, 2).value).startswith("=ROWS('Historicals'!C") and "-SUM(" in ck.cell(r, 2).value
+    assert '"REVIEW"' in ck.cell(r, 3).value and '"ERROR"' not in ck.cell(r, 3).value
+    h = wb["Historicals"]
+    first = int(ck.cell(r, 2).value.split("!C")[1].split(":")[0])
+    assert h.cell(first - 1, 3).value.startswith("Confirmed") and h.cell(first, 3).value == 0
+
+
+def test_an_unbridged_cash_gap_makes_the_checks_red_and_that_is_the_covers_first_point(tmp_path, offline):
+    from openpyxl import load_workbook
+    fin = _fin(tmp_path)
+    for y, v in ((2024, 7_000), (2025, 9_000)):                 # 8,224 on the balance sheet; nothing printed bridges it
+        fin.cells.setdefault("cash_end", {})[y] = SN.FCell("cash_end", y, float(v), "agree", "cf", page=3,
+                                                           label="Cash at end of year")
+    res = SN.build_dcf(fin, tmp_path / "dcf.xlsx", company="Example Industrial Co",
+                       market={"country": "United States", "industry": "Machinery"})
+    status, pts = SN.cover_status(res["path"])
+    assert pts and pts[0].startswith(SN.CHECKS_RED) and "closing cash on the cash flow" in pts[0]
+    assert res["gate"]["passed"] is False
+    SN.cover_not_ready(res["path"], ["The reviewer's own point."])     # the MD's points go in after it, never ahead
+    assert SN.cover_status(res["path"])[1][:2] == [pts[0], "The reviewer's own point."]
+
+
+def test_a_red_master_check_found_after_recalculation_leads_the_cover(tmp_path, offline):
+    from openpyxl import Workbook
+    res = SN.build_dcf(_fin(tmp_path), tmp_path / "dcf.xlsx", company="Example Industrial Co",
+                       market={"country": "United States", "industry": "Machinery"})
+    assert not SN.cover_status(res["path"])[1][:1] or not SN.cover_status(res["path"])[1][0].startswith(SN.CHECKS_RED)
+    v = Workbook()
+    ws = v.active
+    ws.title = "Checks"
+    ws["A4"], ws["C4"] = "DCF: sensitivity centre equals base value per share", "ERROR"
+    ws["A5"], ws["C5"] = "Historicals FY2025: total assets equal total liabilities and equity", "OK"
+    assert SN.failing_checks(v) == ["DCF: sensitivity centre equals base value per share"]
+    assert SN.cover_checks_red(res["path"], v)
+    pts = SN.cover_status(res["path"])[1]
+    assert pts[0].startswith(SN.CHECKS_RED) and "sensitivity centre" in pts[0]
+    assert SN.cover_checks_red(res["path"], v) and SN.cover_status(res["path"])[1] == pts      # added once
+
+
+def test_a_capex_placeholder_is_a_labelled_input_not_a_number_in_a_formula(tmp_path, offline):
+    from openpyxl import load_workbook
+    res = SN.build_dcf(_fin(tmp_path, drop=("capex",)), tmp_path / "dcf.xlsx", company="Example Industrial Co",
+                       market={"country": "United States", "industry": "Machinery"})
+    ws = load_workbook(res["path"])["Inputs"]
+    lit = [(c.coordinate, c.value) for row in ws.iter_rows() for c in row
+           if isinstance(c.value, str) and re.fullmatch(r"=-?[\d.]+", c.value)]
+    assert lit == []
+    row = next(r for r in ws.iter_rows() if str(r[0].value or "").startswith("Capital expenditure / revenue"))
+    assert row[1].value == 0.05 and row[2].value == "assumption"
+
+
+# ------------------------------------------------- exchange-qualified tickers: a bare "CI" is Cigna, not CI Capital
+def test_tickers_are_searched_exchange_qualified():
+    RP = _rp()
+    assert RP.listing("CICH.CA", "Egypt") == ("CICH", "EGX", ["EGX:CICH", "CICH.CA"])
+    assert RP.listing("EGX:CICH") == RP.listing("CICH", "EG") == RP.listing("CICH", "EGX")
+    assert RP.listing("CI", "United States") == ("CI", "US", ["CI"])
+    for u in ("https://stockanalysis.com/stocks/ci/forecast/", "https://www.marketbeat.com/stocks/NYSE/CI/forecast/",
+              "https://finance.yahoo.com/quote/CI/"):
+        assert RP.other_listing(u, "CICH.CA", "Egypt") and not RP.other_listing(u, "CI", "US")
+    for u in ("https://stockanalysis.com/quote/egx/cich/forecast/", "https://finance.yahoo.com/quote/CICH.CA/analysis",
+              "https://www.zawya.com/en/markets/equities/eg/cich", "https://www.mubasher.info/news/123"):
+        assert not RP.other_listing(u, "CICH.CA", "Egypt")
+
+
+def test_cignas_targets_never_reach_ci_capitals_pack():
+    RP = _rp()
+    asked = []
+
+    def search(q, n=8):
+        asked.append(q)
+        return [{"url": "https://stockanalysis.com/stocks/ci/forecast/", "title": "Cigna (CI) Stock Forecast",
+                 "description": "Morgan Stanley price target $361, Buy, Dec 1, 2026"}]
+    src = RP.Sources(search=search, fetch=lambda u: {"text": "| Morgan Stanley | Buy Maintains $361 | Dec 1, 2026 |"},
+                     news=lambda q, n=12: [], sec_json=lambda u: {})
+    p = RP.Pack("CI Capital", ticker="CICH.CA", country="Egypt", currency="EGP", built="2026-12-11")
+    RP.collect_analysts(p, src, dt.date(2026, 12, 11))
+    assert not p.get("price_targets")
+    assert any(x[0] == "analyst:rejected" and "another listing" in x[2] for x in p.tried)
+    assert not any(re.search(r"(^|\s)CICH\.CA price|(^|\s)CI price", q) for q in asked)
+    assert any('"EGX:CICH"' in q for q in asked) and any('"CICH.CA"' in q for q in asked)
+
+
+def test_broker_targets_search_the_qualified_ticker_and_skip_other_listings():
+    from engines.valuation import guidance as GD
+    asked, read = [], []
+
+    def search(q, n=8):
+        asked.append(q)
+        return [{"url": "https://stockanalysis.com/stocks/ci/forecast/"}, {"url": "https://ir.example.com/cich"}]
+
+    def fetch(u):
+        read.append(u)
+        return {"text": ""}
+    GD.broker_targets("CI Capital", None, ticker="CICH", country="EGX", search=search, fetch=fetch)
+    assert '"EGX:CICH" target price' in asked and '"CICH.CA" target price' in asked
+    assert "https://stockanalysis.com/stocks/ci/forecast/" not in read and "https://ir.example.com/cich" in read
