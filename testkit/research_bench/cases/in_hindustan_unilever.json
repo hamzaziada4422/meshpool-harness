@@ -1,0 +1,200 @@
+{
+ "market": "India (emerging)",
+ "company": "Hindustan Unilever",
+ "ticker": "NSE:HINDUNILVR",
+ "country": "IN",
+ "currency": "INR",
+ "today": "2025-10-31",
+ "about": "Recorded-style fixture for the offline research benchmark. Event texts paraphrase the companies' public releases and press reports as we know them; dates and figures are as reported to our knowledge, and figures marked (illustrative) in 'caveats' are test data in the right shape. Noise pages (another listing, a namesake, a community post, a stale or undated page) are synthetic. The bench tests the research mechanism, not the facts.",
+ "caveats": [
+  "The 4% volume and 1% price growth are illustrative."
+ ],
+ "search": [
+  {
+   "when": [
+    "press release",
+    "investor relations",
+    "news release"
+   ],
+   "results": [
+    {
+     "url": "https://www.hul.co.in/investors/announcements/",
+     "title": "Announcements | HUL",
+     "description": ""
+    }
+   ]
+  },
+  {
+   "when": [
+    "acquisition",
+    "acquire",
+    "stake"
+   ],
+   "results": [
+    {
+     "url": "https://www.livemint.com/companies/hul-to-acquire-90-5-stake-in-minimalist-for-rs-2955-crore",
+     "title": "HUL to acquire 90.5% stake in Minimalist for Rs 2,955 crore",
+     "description": "23 January 2025"
+    },
+    {
+     "url": "https://www.reuters.com/business/unilever-completes-sale-vegetarian-butcher-2025-08-01",
+     "title": "Unilever completes sale of The Vegetarian Butcher",
+     "description": "1 August 2025"
+    },
+    {
+     "url": "https://www.business-standard.com/hul-gsk-consumer-merger-completed-2020-04-01",
+     "title": "HUL completes merger with GSK Consumer Healthcare",
+     "description": "1 April 2020"
+    },
+    {
+     "url": "https://stockanalysis.com/stocks/ul/",
+     "title": "UL ADR stock: Unilever stake news",
+     "description": "UL"
+    }
+   ]
+  },
+  {
+   "when": [
+    "disposal",
+    "demerger",
+    "spin",
+    "sale of"
+   ],
+   "results": [
+    {
+     "url": "https://www.hul.co.in/investors/announcements/2025/demerger-of-ice-cream-business",
+     "title": "Board approves demerger of ice cream business",
+     "description": "23 January 2025"
+    }
+   ]
+  },
+  {
+   "when": [
+    "regulat",
+    "price",
+    "tax",
+    "gst"
+   ],
+   "results": [
+    {
+     "url": "https://www.hul.co.in/investors/announcements/2025/gst-rate-reduction-price-revision",
+     "title": "GST rate reduction: price revision",
+     "description": "22 September 2025"
+    }
+   ]
+  },
+  {
+   "when": [
+    "guidance",
+    "outlook",
+    "results"
+   ],
+   "results": [
+    {
+     "url": "https://www.hul.co.in/investors/announcements/2025/q1-fy26-results",
+     "title": "HUL Q1 FY26 results",
+     "description": "31 July 2025"
+    }
+   ]
+  }
+ ],
+ "news": [],
+ "pages": {
+  "https://www.hul.co.in/investors/announcements/": {
+   "text": "Announcements",
+   "links": [
+    [
+     "HUL to acquire Minimalist",
+     "https://www.hul.co.in/investors/announcements/2025/hul-to-acquire-minimalist"
+    ],
+    [
+     "Board approves demerger of ice cream business",
+     "https://www.hul.co.in/investors/announcements/2025/demerger-of-ice-cream-business"
+    ],
+    [
+     "GST rate reduction: price revision",
+     "https://www.hul.co.in/investors/announcements/2025/gst-rate-reduction-price-revision"
+    ],
+    [
+     "HUL Q1 FY26 results",
+     "https://www.hul.co.in/investors/announcements/2025/q1-fy26-results"
+    ]
+   ]
+  },
+  "https://www.hul.co.in/investors/announcements/2025/hul-to-acquire-minimalist": {
+   "text": "Mumbai, 23 January 2025. Hindustan Unilever Limited has agreed to acquire a 90.5% stake in Uprising Science Private Limited (Minimalist) for Rs 2,955 crore. The remaining 9.5% will be acquired within two years."
+  },
+  "https://www.hul.co.in/investors/announcements/2025/demerger-of-ice-cream-business": {
+   "text": "Mumbai, 23 January 2025. The Board of Hindustan Unilever Limited approved the demerger of its ice cream business into a separate listed company, Kwality Wall's (India) Limited."
+  },
+  "https://www.hul.co.in/investors/announcements/2025/gst-rate-reduction-price-revision": {
+   "text": "Mumbai, 22 September 2025. Following the reduction in GST rates from 18% to 5% on several personal care and food products, HUL has reduced the prices of the affected products to pass on the full benefit to consumers."
+  },
+  "https://www.hul.co.in/investors/announcements/2025/q1-fy26-results": {
+   "text": "Mumbai, 31 July 2025. Hindustan Unilever reported underlying volume growth of 4% in the quarter. Underlying price growth was 1%."
+  },
+  "https://www.livemint.com/companies/hul-to-acquire-90-5-stake-in-minimalist-for-rs-2955-crore": {
+   "text": "23 January 2025. Hindustan Unilever will acquire a 90.5% stake in Minimalist for Rs 2,955 crore."
+  },
+  "https://www.reuters.com/business/unilever-completes-sale-vegetarian-butcher-2025-08-01": {
+   "text": "1 August 2025. Unilever completed the sale of The Vegetarian Butcher to Vivera."
+  },
+  "https://www.business-standard.com/hul-gsk-consumer-merger-completed-2020-04-01": {
+   "text": "1 April 2020. Hindustan Unilever completed its merger with GSK Consumer Healthcare India, acquiring the Horlicks brand."
+  },
+  "https://stockanalysis.com/stocks/ul/": {
+   "text": "1 October 2025. UL ADR: Unilever acquired a 75% stake in Wild."
+  }
+ },
+ "expected": [
+  {
+   "id": "minimalist_90_5",
+   "cat": "acquisition / stake",
+   "channel": "events",
+   "types": [
+    "acquisition",
+    "subsidiary"
+   ],
+   "entity_re": "Minimalist|Uprising",
+   "date": "2025-01-23",
+   "issuer": true
+  },
+  {
+   "id": "ice_cream_demerger",
+   "cat": "disposal / demerger",
+   "channel": "events",
+   "types": [
+    "disposal"
+   ],
+   "entity_re": "ice cream|Kwality",
+   "date": "2025-01-23",
+   "issuer": true
+  },
+  {
+   "id": "gst_price_cut",
+   "cat": "regulatory / price",
+   "channel": "drivers",
+   "quote_re": "GST",
+   "date": "2025-09-22",
+   "issuer": true
+  },
+  {
+   "id": "volume_growth",
+   "cat": "value driver: volume",
+   "channel": "drivers",
+   "quote_re": "volume growth",
+   "date": "2025-07-31",
+   "issuer": true
+  }
+ ],
+ "negatives": [
+  {
+   "what": "parent company, another listing",
+   "re": "Vegetarian Butcher|Vivera|Wild"
+  },
+  {
+   "what": "stale: GSK merger 2020",
+   "re": "GSK|Horlicks"
+  }
+ ]
+}

@@ -1928,9 +1928,7 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
             return f"Not built: the financials could not be read ({_err(e, 'financials_from_spec')}). Format: " + _SN.SPEC_FORMAT, True
         if fin_spec is None:
             a_ = dict(answers or {})
-            for k_, v_ in (_pack_handoff(company, ticker).get("answers") or {}).items():
-                if a_.get(k_) in (None, ""):
-                    a_[k_] = v_
+            _fill_from_pack(a_, _pack_handoff(company, ticker).get("answers"))
             a_["_user_given"] = _user_given(a_, str(getattr(_CALL, "asked", "") or "") + " " + str(brief or ""))
             _strike(company, ticker)
             return ("Not built: the financials need fixing first: " + "; ".join(probs)
@@ -2013,9 +2011,7 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
         ans0 = dict(answers or {})
         ans0["_user_given"] = _user_given(ans0, str(getattr(_CALL, "asked", "") or "") + " " + str(brief or ""))
         ho_ = _pack_handoff(company, ticker)
-        for k_, v_ in (ho_.get("answers") or {}).items():           # the research feeds the build itself (M32, M34, M38)
-            if ans0.get(k_) in (None, ""):
-                ans0[k_] = v_
+        _fill_from_pack(ans0, ho_.get("answers"))                    # the research feeds the build itself (M32, M34, M38)
         for k_, v_ in (ho_.get("args") or {}).items():
             if given.get(k_) in (None, ""):
                 given[k_] = v_
@@ -2644,6 +2640,35 @@ def _no_years_or(name, e, short) -> str:
     return _err(e, "build_dcf", f"Could not build the DCF from {name}: ")     # the failing line is named (core/toolerr)
 
 
+def _fill_from_pack(ans: dict, pack_answers) -> dict:
+    """The research pack's answers added to the model's: a key the model left out is taken whole; the corporate events
+    and value drivers the research found are added beside the model's own (corporate_events keeps one per event, the
+    newest; a driver the model already gives is not repeated), so a release the model never read still reaches the
+    bridge."""
+    for k_, v_ in (pack_answers or {}).items():
+        mine = ans.get(k_)
+        if mine in (None, "", [], {}):
+            ans[k_] = v_
+        elif k_ == "corporate_events" and isinstance(v_, list):
+            have = mine if isinstance(mine, list) else [mine]
+
+            def key_(x):                                  # a release text, or a structured event's type and name
+                return str(x.get("text") or "") or (str(x.get("type") or "").lower(), str(x.get("entity") or "").lower())
+            keys = {key_(x) for x in have if isinstance(x, dict)}
+            ans[k_] = list(have) + [x for x in v_ if isinstance(x, dict) and key_(x) not in keys]
+        elif k_ == "value_drivers" and isinstance(v_, dict) and isinstance(mine, dict):
+            merged = {g: list(mine.get(g) or []) if isinstance(mine.get(g), list) else mine.get(g) for g in mine}
+            for g, items in v_.items():
+                cur = merged.get(g)
+                if not isinstance(items, list) or (cur is not None and not isinstance(cur, list)):
+                    continue
+                cur = merged.setdefault(g, [])
+                names = {(str(x.get("kind") or ""), str(x.get("name") or "")) for x in cur if isinstance(x, dict)}
+                cur += [x for x in items if isinstance(x, dict) and (str(x.get("kind") or ""), str(x.get("name") or "")) not in names]
+            ans[k_] = merged
+    return ans
+
+
 def _pack_handoff(company, ticker) -> dict:
     """What research_pack found for this company, in the shape dcf_from_scanned takes: the broker target (consensus_*), the
     market growth view and the broker range. The model's own figures always win; this fills what it left out."""
@@ -3047,9 +3072,17 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
     msg = [r["gate"], r["brief"]]
     if r["dcf_args"]:
         msg.append("Pass to dcf_from_scanned: " + json.dumps(r["dcf_args"]))
-    if r.get("answers"):
+    found = dict(r.get("answers") or {})
+    ev_, vd_ = found.pop("corporate_events", None), found.pop("value_drivers", None)
+    if ev_:
+        msg.append(f"Corporate events of the last 24 months found ({len(ev_)} release(s), each dated and sourced); "
+                   "dcf_from_scanned models them on the Corporate events tab by itself. Add any the search missed in "
+                   "answers.corporate_events: " + json.dumps(ev_))
+    if vd_:
+        msg.append("Value drivers quoted (passed to the build as answers.value_drivers): " + json.dumps(vd_))
+    if found:
         msg.append("Researched answers for the market gate (M34), pass in answers= (check them, add the bottom-up view): "
-                   + json.dumps(r["answers"]))
+                   + json.dumps(found))
     elif r.get("market_why"):
         msg.append("Market view not built: " + "; ".join(r["market_why"]) + ". Research it yourself and cite, or say it is missing.")
     msg.append(f"Saved: {r['paths'].get('markdown', '')} and {r['paths'].get('json', '')}. Cite these facts by their url and date; "

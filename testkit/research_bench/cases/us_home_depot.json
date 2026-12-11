@@ -1,0 +1,198 @@
+{
+ "market": "US",
+ "company": "The Home Depot",
+ "ticker": "HD",
+ "country": "US",
+ "currency": "USD",
+ "today": "2025-03-31",
+ "about": "Recorded-style fixture for the offline research benchmark. Event texts paraphrase the companies' public releases and press reports as we know them; dates and figures are as reported to our knowledge, and figures marked (illustrative) in 'caveats' are test data in the right shape. Noise pages (another listing, a namesake, a community post, a stale or undated page) are synthetic. The bench tests the research mechanism, not the facts.",
+ "caveats": [],
+ "search": [
+  {
+   "when": [
+    "press release",
+    "investor relations",
+    "news release"
+   ],
+   "results": [
+    {
+     "url": "https://ir.homedepot.com/news-releases",
+     "title": "News Releases | The Home Depot",
+     "description": "The Home Depot investor relations news releases"
+    }
+   ]
+  },
+  {
+   "when": [
+    "acquisition",
+    "acquire",
+    "stake",
+    "buyout"
+   ],
+   "results": [
+    {
+     "url": "https://www.reuters.com/markets/deals/home-depot-buy-srs-distribution-1825-bln-2024-03-28/",
+     "title": "Home Depot to buy SRS Distribution for $18.25 bln",
+     "description": "Reuters, March 28, 2024"
+    },
+    {
+     "url": "https://www.reuters.com/business/retail-consumer/home-depot-buy-hd-supply-8-bln-2020-11-16/",
+     "title": "Home Depot to buy HD Supply for $8 bln",
+     "description": "Reuters, November 16, 2020"
+    },
+    {
+     "url": "https://stockanalysis.com/stocks/hdb/",
+     "title": "HDB stock: HDFC Bank acquisition news",
+     "description": "HDB"
+    },
+    {
+     "url": "https://simplywall.st/community/narratives/us/retail/hd/home-depot-srs-thesis",
+     "title": "Home Depot acquisition thesis",
+     "description": "Community narrative"
+    }
+   ]
+  },
+  {
+   "when": [
+    "bond",
+    "notes",
+    "debt",
+    "financing",
+    "loan"
+   ],
+   "results": [
+    {
+     "url": "https://ir.homedepot.com/news-releases/2024/06-18-2024-srs-complete",
+     "title": "The Home Depot Completes Acquisition of SRS Distribution",
+     "description": "June 18, 2024"
+    }
+   ]
+  },
+  {
+   "when": [
+    "guidance",
+    "outlook",
+    "results"
+   ],
+   "results": [
+    {
+     "url": "https://ir.homedepot.com/news-releases/2025/02-25-2025-q4",
+     "title": "The Home Depot Reports Fourth Quarter and Fiscal 2024 Results; Provides Fiscal 2025 Guidance",
+     "description": "February 25, 2025"
+    }
+   ]
+  }
+ ],
+ "news": [
+  {
+   "when": [
+    "*"
+   ],
+   "title": "Home Depot to buy SRS Distribution for $18.25 bln - Reuters",
+   "url": "https://www.reuters.com/markets/deals/home-depot-buy-srs-distribution-1825-bln-2024-03-28/",
+   "snippet": "Reuters, Thu, 28 Mar 2024",
+   "date": "Thu, 28 Mar 2024 12:00:00 GMT"
+  }
+ ],
+ "pages": {
+  "https://ir.homedepot.com/news-releases": {
+   "text": "News Releases",
+   "links": [
+    [
+     "The Home Depot to Acquire SRS Distribution",
+     "https://ir.homedepot.com/news-releases/2024/03-28-2024-srs"
+    ],
+    [
+     "The Home Depot Completes Acquisition of SRS Distribution",
+     "https://ir.homedepot.com/news-releases/2024/06-18-2024-srs-complete"
+    ],
+    [
+     "The Home Depot Reports Fourth Quarter and Fiscal 2024 Results; Provides Fiscal 2025 Guidance",
+     "https://ir.homedepot.com/news-releases/2025/02-25-2025-q4"
+    ],
+    [
+     "The Home Depot Completes Acquisition of HD Supply",
+     "https://ir.homedepot.com/news-releases/2020/12-24-2020-hd-supply"
+    ]
+   ]
+  },
+  "https://ir.homedepot.com/news-releases/2024/03-28-2024-srs": {
+   "text": "ATLANTA, March 28, 2024. The Home Depot, Inc. today announced that it has entered into a definitive agreement to acquire SRS Distribution Inc., a leading residential specialty trade distribution company, for a total enterprise value of approximately $18.25 billion. The transaction is expected to close by the end of fiscal 2024 and will be funded with cash on hand and debt."
+  },
+  "https://ir.homedepot.com/news-releases/2024/06-18-2024-srs-complete": {
+   "text": "ATLANTA, June 18, 2024. The Home Depot, Inc. today announced that it has completed its acquisition of SRS Distribution Inc. The Home Depot funded the transaction with cash on hand and $10 billion of senior notes issued in June 2024."
+  },
+  "https://ir.homedepot.com/news-releases/2025/02-25-2025-q4": {
+   "text": "ATLANTA, February 25, 2025. The Home Depot reported fiscal 2024 sales of $159.5 billion. Comparable sales for fiscal 2024 decreased 1.8%. For fiscal 2025, the Company expects total sales growth of approximately 2.8% and comparable sales growth of approximately 1.0%."
+  },
+  "https://ir.homedepot.com/news-releases/2020/12-24-2020-hd-supply": {
+   "text": "ATLANTA, December 24, 2020. The Home Depot completed its acquisition of HD Supply Holdings for approximately $8 billion."
+  },
+  "https://www.reuters.com/markets/deals/home-depot-buy-srs-distribution-1825-bln-2024-03-28/": {
+   "text": "March 28, 2024. Home Depot agreed to acquire SRS Distribution for $18.25 billion including debt, its biggest acquisition ever."
+  },
+  "https://www.reuters.com/business/retail-consumer/home-depot-buy-hd-supply-8-bln-2020-11-16/": {
+   "text": "November 16, 2020. Home Depot agreed to acquire HD Supply Holdings for about $8 billion."
+  },
+  "https://stockanalysis.com/stocks/hdb/": {
+   "text": "December 5, 2024. HDFC Bank completed its merger with HDFC Ltd. HDB acquired a 100% stake in HDFC Ltd."
+  },
+  "https://simplywall.st/community/narratives/us/retail/hd/home-depot-srs-thesis": {
+   "text": "January 3, 2025. Home Depot acquired SRS Distribution for $18 billion; I think fair value is $450."
+  }
+ },
+ "expected": [
+  {
+   "id": "srs_acquisition",
+   "cat": "acquisition",
+   "channel": "events",
+   "types": [
+    "acquisition"
+   ],
+   "entity_re": "SRS",
+   "date": "2024-03-28",
+   "issuer": true
+  },
+  {
+   "id": "senior_notes",
+   "cat": "new debt",
+   "channel": "events",
+   "types": [
+    "financing"
+   ],
+   "entity_re": "note|bond|loan|debt",
+   "date": "2024-06-18",
+   "issuer": true
+  },
+  {
+   "id": "fy25_sales_guidance",
+   "cat": "guidance",
+   "channel": "guidance",
+   "quote_re": "2\\.8%",
+   "date": "2025-02-25",
+   "issuer": true
+  },
+  {
+   "id": "comparable_sales",
+   "cat": "value driver: volume/price",
+   "channel": "drivers",
+   "quote_re": "[Cc]omparable sales",
+   "date": "2025-02-25",
+   "issuer": true
+  }
+ ],
+ "negatives": [
+  {
+   "what": "stale: HD Supply 2020",
+   "re": "HD Supply"
+  },
+  {
+   "what": "another listing: HDFC Bank",
+   "re": "HDFC"
+  },
+  {
+   "what": "community post",
+   "re": "fair value is"
+  }
+ ]
+}
