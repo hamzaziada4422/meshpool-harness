@@ -1,0 +1,372 @@
+"""The writing rules every deck prompt and the checker share, generated from rules.yaml, and a cheap deterministic
+pre-check of each written slide (Dec 2026 audit: rules the checker enforced after the fact were missing from the
+prompts or contradicted them, so the repair rounds spent model calls teaching the writer what it could have been told).
+
+- block(density, archetype): one compact WRITING RULES block (the P21 banned phrases, the P10 word and bullet caps for
+  the slide's archetype in the deck's density mode, the P11 title rule, the clarity rubric and chart honesty) for the
+  storyline planner, every slide writer and the repair and re-plan prompts. Its numbers come from rules.yaml, the
+  file validate_pptx reads, so a prompt and the checker can never disagree.
+- autofix(slide): what can be fixed in code without a model (an exclamation mark, an em dash, a filler opener such as
+  "Moreover,", a run of capitals, a full stop at the end of a title).
+- precheck(slide): what is left that the checker will flag (banned phrases, the title rule, the caps) plus the clarity
+  rules a model must fix (a dangling "this", an abbreviation nobody spelled out, hedging, a chart without its unit).
+  build.py runs both on every written slide and asks the writer once more, in one targeted call, before the draw.
+- figure_sheet(plan): the figures the storyline already fixed, given to every slide writer so the slides agree.
+"""
+from __future__ import annotations
+
+import copy
+import re
+import threading
+
+_LOCK = threading.RLock()        # note() may start the counts (reset) while it holds it
+_STATS: dict = {}
+_RULES: dict = {}
+
+# archetypes whose title is not an action title (rules.yaml titles.exempt_archetypes, plus the engine's own pages)
+_NO_TITLE_RULE = {"cover", "section_divider", "agenda", "appendix_divider", "end", "closing"}
+
+# Abbreviations a board reader knows; anything else in capitals must be spelled out once or appear in the user's words
+# or the facts.
+COMMON_ABBR = set("""AI API AR ARPU ARR B2B B2C BPS CAGR CAPEX CEO CFO CHRO CIO CMO CO2 COO CPI CRM CTO DCF EBIT EBITDA EBITDAR
+EM EPS ERP ESG EU EV EVS FCF FDI FTE FX FY GBP GCC GDP GHG GM GW GWH HQ HR ID IPO IRR IT KPI KPIS KWH LBO LTM LTV M&A MENA
+MW MWH NATO NPS NPV NTM OECD OEM OPEX P&L PE PPP Q1 Q2 Q3 Q4 R&D RFP ROA ROCE ROE ROI ROIC SAM SEC SKU SKUS SME SMES SOM
+TAM TV TWH UAE UK UN US USA USD EUR EGP SAR AED JPY CNY CHF INR VAT VC WACC YTD OK PDF CSV IOT SAAS AUM NAV LP GP""".split())
+_ROMAN = re.compile(r"^(?:I{1,3}|IV|V|VI{0,3}|IX|X{1,3})$")
+
+_SKIP = {"notes", "prov", "title_prov", "id", "node", "archetype", "icon", "layout", "_viz", "alternatives", "chart",
+         "calcs", "options", "evidence", "section_icon", "_design", "form", "kind", "unit", "highlight", "density",
+         "look", "dashes", "needs", "intent", "visual", "exhibit", "_qa", "qa", "fixed", "logo", "image", "url"}
+_NOT_BODY = {"title", "source", "footnotes", "subtitle", "tags", "date", "firm", "section", "section_no", "tracker",
+             "table", "title_right"}
+
+_FILLER_OPENERS = re.compile(r"(?i)(^|(?<=[.;:!?]\s))(?:moreover|furthermore|in conclusion|additionally|"
+                             r"it is important to note that|it's important to note that|importantly)\s*,?\s+")
+_CAPS_RUN = re.compile(r"(?:\b[A-Z]{6,}\b[\s,]+){2,}\b[A-Z]{6,}\b")
+_DANGLING = re.compile(r"(?:^|[.;:!?]\s+)(This|That|These|Those|It)\s+(?:is|are|was|were|means|shows|suggests|implies|"
+                       r"matters|reflects|drives|leads|makes|creates|will|would|could|can|helps|explains)\b")
+_HEDGE = re.compile(r"(?i)\b(perhaps|arguably|somewhat|potentially|possibly|it seems|seems to|appears to|"
+                    r"could potentially|may potentially|to some extent)\b")
+_ABBR = re.compile(r"(?<![\w&$])([A-Z][A-Z0-9&]{1,5})(?:s)?(?![\w&])")
+_HARD = ("[P21]", "[P11]", "[P10]")
+
+
+def reset() -> None:
+    """A new build: the pre-check's counts start again."""
+    with _LOCK:
+        _STATS.clear()
+        _STATS.update(slides=0, found=0, autofixed=0, retried=0, retry_fixed=0, left=0)
+
+
+def stats() -> dict:
+    with _LOCK:
+        return dict(_STATS)
+
+
+def _rules(rules: dict | None = None) -> dict:
+    if rules and isinstance(rules.get("pptx"), dict):
+        return rules
+    if not _RULES:
+        from engines.forge.common import load_rules
+        _RULES.update(load_rules())
+    return _RULES
+
+
+def _mode(density: str | None) -> str:
+    return {"present": "present", "balanced": "balanced"}.get(str(density or "read"), "read")
+
+
+def banned(rules: dict | None = None) -> list[str]:
+    return [b for b in (_rules(rules)["pptx"].get("language") or {}).get("banned_phrases") or [] if b]
+
+
+def _banned_words(rules: dict | None = None) -> list[str]:
+    """The banned list as the prompt shows it: a regular-expression entry in plain words."""
+    out = []
+    for b in banned(rules):
+        if b.startswith("re:"):
+            if "leverag" in b:
+                out.append("leverage as a verb (net leverage 3.0x is fine)")
+            continue
+        out.append(b)
+    return out
+
+
+def _ban_re(rules: dict | None = None):
+    ban = banned(rules)
+    if not ban:
+        return None
+    return re.compile(r"(?i)(?<![\w-])(" + "|".join(b[3:] if b.startswith("re:") else re.escape(b) for b in ban)
+                      + r")(?![\w-])")
+
+
+def title_rule(rules: dict | None = None) -> str:
+    """The one title rule every prompt states, with the checker's numbers (rules.yaml titles, P11)."""
+    t = _rules(rules)["pptx"]["titles"]
+    return (f"Titles: one full sentence with a verb that states the slide's takeaway (an action title, never a topic "
+            f"label), at most {t['max_words']} words and at most {t['max_lines']} lines on the page, no full stop; the "
+            "number in the title when the point is a number.")
+
+
+def caps(density: str | None, archetype: str | None, rules: dict | None = None) -> tuple[int, int]:
+    """(body words, bullets) the checker allows on a slide of this archetype in this density mode (P10)."""
+    from engines.forge.validate_pptx import density_caps
+    D = density_caps(_rules(rules)["pptx"], _mode(density))
+    return (int((D.get("by_archetype") or {}).get(archetype or "", D["max_body_words"])),
+            int((D.get("bullets_by_archetype") or {}).get(archetype or "", D["max_bullets"])))
+
+
+CLARITY = ("Clarity (the editor's rubric): plain English, a concrete subject and verb, say who does what; no dangling "
+           "\"this\" or \"it\" (name the thing); no abbreviation a board reader may not know unless spelled out once "
+           "(EPS, EV, EBITDA, $bn and % are fine); no hedging (perhaps, arguably, somewhat, potentially, it seems); no "
+           "hype, no filler openers, no stacked dashes.")
+CHARTS = ("Charts are honest: bars start at zero, one measure in one unit per chart, the unit and the axes labelled, the "
+          "same period type throughout.")
+
+
+def block(density: str | None = "read", archetype: str | None = None, rules: dict | None = None,
+          deck: bool = False) -> str:
+    """The WRITING RULES block. archetype: the slide's own caps only (a slide writer or a repair); deck=True: the caps
+    of the archetypes a deck uses most (the planner and the whole-deck writer); neither: no caps."""
+    R = _rules(rules)
+    L = R["pptx"].get("language") or {}
+    lines = ["WRITING RULES (the checker applies exactly these; a slide that breaks one is sent back):",
+             "- Never use: " + ", ".join(f'"{w}"' for w in _banned_words(R)) + "."]
+    no = []
+    if L.get("forbid_exclamation", True):
+        no.append("no exclamation marks")
+    if L.get("forbid_em_dash", True):
+        no.append("no em dashes")
+    no.append(f"no runs of capitals for emphasis (at most {int(L.get('max_caps_words', 2))} long words in capitals)")
+    lines.append("- " + "; ".join(no) + "; sentence case.")
+    lines.append("- " + title_rule(R))
+    if archetype:
+        w, b = caps(density, archetype, R)
+        lines.append(f"- This slide ({archetype}, {_mode(density)} density): at most {w} words of body text and at most "
+                     f"{b} bullets, outside the title, source and notes; detail goes in the notes.")
+    elif deck:
+        from engines.forge.validate_pptx import density_caps
+        D = density_caps(R["pptx"], _mode(density))
+        ba = D.get("by_archetype") or {}
+        common = [a for a in ("executive_summary", "exhibit_argument", "grid", "table_focus", "closing") if a in ba]
+        lines.append(f"- Body text per slide ({_mode(density)} density): at most {D['max_body_words']} words and "
+                     f"{D['max_bullets']} bullets by default; " + ", ".join(f"{a} {ba[a]}" for a in common) + " words.")
+    lines.append("- " + CLARITY)
+    lines.append("- " + CHARTS)
+    return "\n".join(lines)
+
+
+# ---- the deterministic pre-check ------------------------------------------------------------------------------------
+def _walk(node, key: str = "", path: tuple = ()):
+    """(path, key, text) for every reader-facing string of a slide."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k in _SKIP or str(k).startswith("_"):
+                continue
+            yield from _walk(v, k, path + (k,))
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from _walk(v, key, path + (i,))
+    elif isinstance(node, str) and node.strip():
+        yield path, key, node
+
+
+def _set(node, path: tuple, value: str) -> None:
+    for p in path[:-1]:
+        node = node[p]
+    node[path[-1]] = value
+
+
+def _body_words(slide: dict) -> int:
+    n = 0
+    for path, _, t in _walk(slide):
+        if path and path[0] in _NOT_BODY:
+            continue
+        n += len(t.split())
+    return n
+
+
+def _bullets(slide) -> int:
+    n = 0
+    if isinstance(slide, dict):
+        for k, v in slide.items():
+            if k in _SKIP or k == "table":
+                continue
+            if k == "bullets" and isinstance(v, list):
+                n += len(v)
+            elif isinstance(v, (dict, list)):
+                n += _bullets(v)
+    elif isinstance(slide, list):
+        n += sum(_bullets(x) for x in slide)
+    return n
+
+
+def autofix(slide: dict, rules: dict | None = None) -> list[str]:
+    """Fix in place what needs no model; returns what was changed."""
+    done: list[str] = []
+    if not isinstance(slide, dict):
+        return done
+    for path, key, t in list(_walk(slide)):
+        new = t
+        new = re.sub(r"!(?=\s|$)", ".", new)
+        new = re.sub(r"\s*—\s*", ", ", new)
+        new = _FILLER_OPENERS.sub("\x00", new)            # the opener goes; the word after it starts the sentence
+        new = re.sub(r"\x00(\w)", lambda m: m.group(1).upper(), new).replace("\x00", "")
+        new = _CAPS_RUN.sub(lambda m: m.group(0).lower() if m.start() else m.group(0).capitalize(), new)
+        if key == "title" and len(path) == 1:
+            new = re.sub(r"(?<![.])(?<!\b[A-Z])\.\s*$", "", new)     # not "U.S." or an ellipsis
+        new = re.sub(r",\s*,", ",", new).strip() if new != t else new
+        if new != t:
+            _set(slide, path, new)
+            done.append(f"{'.'.join(map(str, path))}: {t[:40]!r} -> {new[:40]!r}")
+    return done
+
+
+def precheck(slide: dict, density: str | None = "read", rules: dict | None = None, known: str = "") -> list[str]:
+    """What the checker (and the editor) would flag on this slide, as instructions for the writer. Tags: [P21]
+    language, [P11] title, [P10] caps (the checker's own rules: these trigger the targeted retry), [clarity] and
+    [chart] (ride along with a retry)."""
+    if not isinstance(slide, dict):
+        return []
+    R = _rules(rules)
+    arch = str(slide.get("archetype") or "")
+    out: list[str] = []
+    ban = _ban_re(R)
+    hits, abbr, dangling, hedges = set(), set(), [], set()
+    known_up = known or ""
+    defined = set(re.findall(r"\(([A-Z][A-Z0-9&]{1,5})s?\)", " ".join(t for _, _, t in _walk(slide))))
+    for path, key, t in _walk(slide):
+        if ban:
+            hits |= {m.group(1).lower() for m in ban.finditer(t)}
+        if "!" in t and re.search(r"!(\s|$)", t):
+            out.append(f"[P21] {'.'.join(map(str, path))}: an exclamation mark; state it plainly")
+        if _CAPS_RUN.search(t):
+            out.append(f"[P21] {'.'.join(map(str, path))}: words in capitals for emphasis; use sentence case")
+        if key in ("source", "footnotes") or (path and path[0] in ("source", "footnotes")):
+            continue
+        for m in _ABBR.finditer(t):
+            a = m.group(1)
+            if a in COMMON_ABBR or a.upper() in COMMON_ABBR or _ROMAN.match(a) or a in defined or len(a) >= 6 \
+                    or re.fullmatch(r"[A-Z]\d+|\d+[A-Z]|Q[1-4]|H[12]|FY\d*", a):
+                continue
+            if known_up and re.search(r"(?<![A-Za-z])" + re.escape(a) + r"(?![A-Za-z])", known_up):
+                continue
+            abbr.add(a)
+        if _DANGLING.search(t) and (key == "title" or key in ("text", "lead", "takeaway", "bullets", "detail")):
+            dangling.append(t[:60])
+        hedges |= {m.group(1).lower() for m in _HEDGE.finditer(t)}
+    if hits:
+        out.append("[P21] reads as machine-written, say it plainly without: " + ", ".join(f'"{h}"' for h in sorted(hits)))
+    if arch not in _NO_TITLE_RULE:
+        T = R["pptx"]["titles"]
+        title = str(slide.get("title") or "")
+        n_w = len(title.split())
+        if not title:
+            out.append("[P11] the slide has no title; write its takeaway as one sentence with a verb")
+        else:
+            if n_w > int(T["max_words"]):
+                out.append(f"[P11] the title has {n_w} words; cut it to at most {T['max_words']}, keeping its number")
+            if T.get("require_verb", True):
+                from engines.forge.validate_pptx import _has_verb
+                if not _has_verb(title):
+                    out.append(f"[P11] the title \"{title[:70]}\" is a topic label; state the takeaway as a sentence "
+                               "with a verb")
+        w_cap, b_cap = caps(density, arch, R)
+        bw, nb = _body_words(slide), _bullets(slide)
+        if bw > w_cap:
+            out.append(f"[P10] {bw} words of body text; cut to at most {w_cap} (about 15% under), detail to the notes")
+        if nb > b_cap:
+            out.append(f"[P10] {nb} bullets; keep at most {b_cap}")
+    for a in sorted(abbr)[:4]:
+        out.append(f"[clarity] spell out \"{a}\" once (or drop it): the reader may not know it")
+    for d in dangling[:2]:
+        out.append(f"[clarity] \"{d}\": name what \"this\"/\"it\" refers to")
+    if hedges:
+        out.append("[clarity] no hedging: drop " + ", ".join(f'"{h}"' for h in sorted(hedges)))
+    ch = slide.get("chart") if isinstance(slide.get("chart"), dict) else None
+    if ch and str(ch.get("kind") or "bar") in ("bar", "column", "stacked", "line", "bar_h", "clustered"):
+        if not ch.get("unit") and not ch.get("y_label") and not ch.get("axis_title"):
+            out.append("[chart] give the chart its unit (\"unit\": e.g. \"$m\", \"%\") so the axis is labelled")
+        mn = ch.get("y_min", ch.get("axis_min"))
+        if str(ch.get("kind") or "bar") != "line" and isinstance(mn, (int, float)) and mn > 0:
+            out.append("[chart] bars start at zero: drop the axis minimum")
+    return out
+
+
+def hard(findings: list[str]) -> list[str]:
+    """The findings the checker itself will flag (they trigger the targeted retry)."""
+    return [f for f in findings if f.startswith(_HARD)]
+
+
+def note(found: int, fixed_in_code: int, retried: bool, fixed_by_retry: int, left: int) -> None:
+    with _LOCK:
+        if not _STATS:
+            reset()
+        _STATS["slides"] += 1
+        _STATS["found"] += found
+        _STATS["autofixed"] += fixed_in_code
+        _STATS["retried"] += 1 if retried else 0
+        _STATS["retry_fixed"] += fixed_by_retry
+        _STATS["left"] += left
+
+
+RETRY = """Fix only the problems listed for this one consulting slide JSON. Change nothing else: keep its node, archetype,
+exhibit, figures and prov ids, and the point of its title. Return the full slide JSON."""
+
+
+def check_slide(slide: dict, density: str | None, rules: dict | None, known: str, retry=None) -> tuple[dict, dict]:
+    """autofix, precheck, and when the checker's own rules are still broken one targeted retry (retry(findings, slide)
+    -> slide dict or None, the writer's model). Returns (the slide to keep, a report)."""
+    if not isinstance(slide, dict) or slide.get("archetype") in ("agenda", "section_divider"):
+        return slide, {}
+    before = precheck(slide, density, rules, known)
+    fixed = autofix(slide, rules)
+    after = precheck(slide, density, rules, known)
+    rep = {"found": len(before), "autofixed": fixed, "after_code": after, "retried": False}
+    left = after
+    if hard(after) and retry is not None:
+        rep["retried"] = True
+        try:
+            got = retry(after, copy.deepcopy(slide))
+        except Exception as e:  # noqa: BLE001 - the slide as written goes on to the draw and the repair loop
+            got, rep["retry_error"] = None, f"{type(e).__name__}: {str(e)[:120]}"
+        if isinstance(got, dict) and got.get("archetype") == slide.get("archetype"):
+            for k in ("node", "section", "section_icon", "section_no"):
+                if slide.get(k) is not None and got.get(k) is None:
+                    got[k] = slide[k]
+            autofix(got, rules)
+            again = precheck(got, density, rules, known)
+            if len(hard(again)) < len(hard(after)) and len(again) <= len(after):
+                slide, left = got, again
+    rep["left"] = left
+    note(len(before), max(0, len(before) - len(after)), rep["retried"], max(0, len(after) - len(left)), len(left))
+    return slide, rep
+
+
+def figure_sheet(plan: list, syn: dict | None = None, limit: int = 1800) -> str:
+    """The figures the storyline already fixed (each slide's dashes and numbered titles, with their fact ids), as one
+    list every slide writer sees: six writers in parallel, none seeing the others' pages, put one event at 2% on the
+    cover and 0.35% on page 9 (8 Dec 2026)."""
+    seen, rows = set(), []
+    gt = str((syn or {}).get("governing_thought") or "")
+    if re.search(r"\d", gt):
+        rows.append(f"- (the answer) {gt[:200]}")
+    for x in plan or []:
+        if not isinstance(x, dict) or x.get("archetype") in ("agenda", "section_divider", "cover"):
+            continue
+        for d in [x.get("title")] + list(x.get("dashes") or []):
+            d = re.sub(r"\s+", " ", str(d or "")).strip()
+            if not d or not re.search(r"\d", d) or d.lower() in seen:
+                continue
+            seen.add(d.lower())
+            rows.append(f"- [{x.get('node')}] {d[:180]}")
+    if not rows:
+        return ""
+    txt = ("FIGURE SHEET (the figures the whole deck uses, fixed by the storyline: quote each one exactly, with the same "
+           "value, unit, year and basis, wherever it appears; never a second value for the same quantity):\n")
+    out = []
+    for r in rows:
+        if len(txt) + sum(len(o) + 1 for o in out) + len(r) > limit:
+            break
+        out.append(r)
+    return txt + "\n".join(out) + "\n\n"

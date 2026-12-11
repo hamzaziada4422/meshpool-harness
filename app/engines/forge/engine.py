@@ -99,7 +99,8 @@ def asks_for_look(task: str, decks: list | None) -> bool:
     return bool(decks) and bool(LIKE_THESE.search(task or "") or LOOK_WORDS.search(task or ""))
 
 
-LOOK_PROBLEM: dict = {"why": None}      # why a requested company look could not be applied (said plainly in the reply)
+LOOK_PROBLEM: dict = {"why": None, "note": None}   # why a requested company look could not be applied, and what of the
+#                                                   request was not applied within it (each said plainly in the reply)
 
 
 def verify_deck(pptx: str, template: str | None) -> dict:
@@ -202,6 +203,7 @@ def look_notice(look: dict | None, pptx: str | None, asked_look: bool) -> str:
     """The shared layer every document maker goes through: a requested template or company look is never dropped silently.
     '' when it was applied (the output's slide layouts come from the template's master), else one plain sentence."""
     why = LOOK_PROBLEM.get("why")
+    note = LOOK_PROBLEM.get("note")
     tpl = (look or {}).get("template")
     if tpl and pptx and not why:
         try:
@@ -213,7 +215,7 @@ def look_notice(look: dict | None, pptx: str | None, asked_look: bool) -> str:
         except Exception as e:  # noqa: BLE001 - a check that cannot run says nothing
             swallowed(e, "forge.engine.look_notice")
     if not why:
-        return ""
+        return f" Note: {note}." if note else ""
     return f" Note: the requested company template/look was NOT used ({why}); this file uses the default design instead."
 
 
@@ -223,7 +225,7 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
     the request ('ocean theme', 'accent #7C3AED') override its colours. ({...}, profile or None)."""
     asked = theme_from(task)
     prof = None
-    LOOK_PROBLEM["why"] = None
+    LOOK_PROBLEM["why"] = LOOK_PROBLEM["note"] = None
     try:
         from engines.forge import brand as B
         decks = [f for f in files or [] if str(f).lower().endswith((".pptx", ".potx"))]
@@ -234,6 +236,8 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
                 prof["source_deck"] = str(decks[0])                  # the attached file itself: its own first and last slides are the cover and closing
         else:
             prof = B.for_request(task)
+            if not prof and B.index_problem() and not asked:       # a damaged settings file is not "no company"
+                LOOK_PROBLEM["why"] = B.index_problem()
     except Exception as e:                                       # noqa: BLE001 - a broken profile never blocks a deck
         print(f"company look skipped: {type(e).__name__}: {e}", file=sys.stderr)
         LOOK_PROBLEM["why"] = f"it could not be read ({type(e).__name__})"
@@ -248,11 +252,48 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
             except Exception as _swx:                                    # noqa: BLE001 - a broken index never blocks a deck
                 swallowed(_swx, "forge.engine.brand_from")
         return {"theme": asked}, None
-    look = B.render_kwargs(prof)
+    gone = B.master_missing(prof)
+    if gone:                                                     # the profile's master is gone: said, never silent
+        LOOK_PROBLEM["why"] = gone
     if asked:
-        look["theme"] = asked
-        look.pop("template", None)
+        look = with_asked_colours(B, prof, asked)
+    else:
+        look = B.render_kwargs(prof)
     return look, prof
+
+
+def with_asked_colours(B, prof: dict, asked: dict) -> dict:
+    """The company template stays when the request also names colours ('ocean theme', 'accent #7C3AED', 'sans fonts'):
+    the colours and fonts asked for go into the template's own theme, the rest of the profile is kept. A profile set to
+    be followed exactly keeps its colours, and the reply says the asked colours were not applied and why. The old path
+    dropped the template whenever a colour word was in the request, so a user's own template went unused silently."""
+    from engines.forge.template import FONT_PAIRS, PALETTES, SLOTS
+    base = B.render_kwargs(prof)
+    words = ", ".join(x for x in (asked.get("palette") and f"the {asked['palette']} colours",
+                                  asked.get("fonts") and f"{asked['fonts']} fonts",
+                                  asked.get("accent1") and f"accent #{asked['accent1']}") if x) or "the colours asked for"
+    if base.get("strict"):
+        LOOK_PROBLEM["note"] = (f"{words} were not applied, because the company template is set to be followed exactly "
+                                "(Settings > Company); the deck keeps the template's own colours")
+        return base
+    p2 = B.clean(prof)
+    cols = dict(p2["colors"])
+    if asked.get("palette") in PALETTES:
+        cols.update({k: v for k, v in PALETTES[asked["palette"]].items() if k in SLOTS})
+    for k in SLOTS:
+        v = str(asked.get(k) or "").lstrip("#")
+        if re.fullmatch(r"[0-9A-Fa-f]{6}", v):
+            cols[k] = v.upper()
+    fonts = p2["fonts"]
+    if asked.get("fonts"):
+        f_ = FONT_PAIRS.get(asked["fonts"], asked["fonts"])
+        fonts = f_ if isinstance(f_, dict) else fonts
+    look = B.render_kwargs({**prof, "colors": cols, "fonts": fonts})
+    if asked.get("palette") in PALETTES and isinstance(look.get("theme"), dict):
+        look["theme"]["palette"] = asked["palette"]
+    if base.get("template") and not look.get("template") and not LOOK_PROBLEM["why"]:
+        LOOK_PROBLEM["note"] = f"{words} were applied as colours only: the company template could not be used with them"
+    return look
 
 
 def icon_set_from(task: str, options: dict | None = None) -> str | None:
@@ -878,7 +919,7 @@ def _computed_slides(prs, fixed) -> set[int]:
 
 
 def repair_claims(pptx: str, workdir: str, wbk: str, words: str, client=None, model: str | None = None,
-                  fixed: list | None = None) -> int:
+                  fixed: list | None = None, lost: list | None = None) -> int:
     """One model call reads the model's facts and the deck's text and proposes corrections for what contradicts the
     model; a correction is applied only when the text is found on that slide, every number in it is in the facts or
     the request, and it is no more than a fifth longer (it must still fit). Returns the number applied.
@@ -903,7 +944,8 @@ def repair_claims(pptx: str, workdir: str, wbk: str, words: str, client=None, mo
         body = "\n\n".join(f"Slide {n}:\n" + "\n".join(f"- {t}" for t in ts) for n, ts in slides_txt.items())
         from meshpool_harness.core.client import LiveClient
         from meshpool_harness.providers import configured_model
-        c = client or LiveClient("forge_claims")
+        from engines.forge import timeline as _TLN    # the build's call policy and journal: a resumed job pays for it once
+        c = _TLN.GuardedClient(client or LiveClient("forge_claims"))
         r = c.chat(model=configured_model(model), messages=[
             {"role": "system", "content": CLAIMS_PROMPT},
             {"role": "user", "content": f"Request:\n{str(words)[:3000]}\n\nModel facts:\n{ftxt}\n\nDeck:\n{body[:20000]}"}],
@@ -912,6 +954,9 @@ def repair_claims(pptx: str, workdir: str, wbk: str, words: str, client=None, mo
         fixes = json.loads(txt[txt.find("{"): txt.rfind("}") + 1]).get("fixes") or []
     except Exception as e:  # noqa: BLE001 - the deterministic checks still run
         print(f"claim repair skipped: {type(e).__name__}: {e}", file=sys.stderr)
+        if lost is not None:
+            lost.append({"what": "The check of the slides' sentences against the model",
+                         "why": f"{type(e).__name__}: {str(e)[:80]}".rstrip(": ")})
         return 0
     allowed = set()
     for t in [ftxt, str(words)]:
@@ -1514,6 +1559,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                  "the details are in qa.json next to the deck)." if left or failing else
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
     answer += look_notice(look, pptx, bool(prof))
+    from engines.forge import timeline as TLN               # the finishing calls run under the build's call policy and
+    gclient = TLN.GuardedClient(client) if client is not None else None   # journal (a resumed job pays for them once)
+    post_lost: list = []
     # The finishing steps each run on their own: one that fails is noted and the rest still run (0.0.32 audit, S8: a
     # failed cover-word call skipped the closing page, the count, the template check and the deck gates).
     _tpl = ((look or {}).get("brand") or {}).get("template_file") or (look or {}).get("template")
@@ -1530,7 +1578,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                     _titles.append("")
             def _cw(sy, us, mt):
                 from meshpool_harness.providers import configured_model as _cm
-                _r = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or _cm(model),
+                _r = gclient.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or _cm(model),
                                  messages=[{"role": "system", "content": sy}, {"role": "user", "content": us}], max_tokens=mt,
                                  temperature=0.2, task_id=f"{task_id}-coverwords", role="worker")
                 return _r["choices"][0]["message"].get("content") or ""
@@ -1545,6 +1593,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
             _TE.apply(pptx, _src_t, _ttl, _sub)
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "forge.engine.template_ends")
+        post_lost.append({"what": "Putting the template's own cover and closing slides on the deck",
+                          "why": type(_e).__name__})
     try:
         ensure_closing(pptx, _tpl)
     except Exception as _e:  # noqa: BLE001
@@ -1617,7 +1667,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     if miss:
         answer += " Not in the deck although asked for: " + ", ".join(miss) + "."
     if wbk and os.environ.get("MH_CLAIM_REPAIR", "1") != "0":   # titles and sentences checked against the model
-        fixed_n = repair_claims(pptx, workdir, wbk, words or task, client, model, fixed=fixed)
+        fixed_n = repair_claims(pptx, workdir, wbk, words or task, client, model, fixed=fixed, lost=post_lost)
         if fixed_n:
             answer += (f" I corrected {fixed_n} sentence{'s' if fixed_n != 1 else ''} on the slides that did not match "
                        "the model.")
@@ -1648,6 +1698,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     qual = res.get("quality")                                  # the quality gate (critics.gate_report), said plainly
     if qual and not qual.get("ready"):
         answer += " Not ready to send: " + qual.get("summary", "some slides are below the quality bar.")
+    _tl = dict(res.get("timeline") or {})                      # rounds cut, fallbacks and lost steps: one plain line
+    _tl["lost"] = list(_tl.get("lost") or []) + post_lost
+    answer += TLN.reply_line(_tl)
     pptx, answer, hard = mark_draft(pptx, failing, made, wanted if not one else 1, answer, task)    # M61: a deck that fails
     return {"ok": Path(pptx).exists() and not hard and bool((res.get("trace") or {}).get("done", True)), "answer": answer,   # its own hard checks is a draft
             "artifacts": [pptx] + ([built_model["path"]] if built_model and give_model else []), "evidence": [],

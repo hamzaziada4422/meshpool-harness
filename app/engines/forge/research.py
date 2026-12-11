@@ -91,6 +91,12 @@ def allowed(client, rules: dict | None, brief: str = "", option: bool | None = N
     return True, ""
 
 
+def user_choice(why: str) -> bool:
+    """The reason research is off is the user's own (a setting, the request, the rules) or a test stub: the reply does
+    not repeat it. Anything else (no network, the internet off, no live client) is said in the reply."""
+    return bool(re.search(r"(?i)MH_RESEARCH=0|for this request|asks for no outside research|rules\.yaml|stub", why or ""))
+
+
 def next_fact_no(facts: list[dict]) -> int:
     nums = [int(m.group(1)) for f in facts for m in [re.match(r"^F(\d+)$", str(f.get("id") or ""))] if m]
     return max(nums, default=0) + 1

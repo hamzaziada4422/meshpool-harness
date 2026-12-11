@@ -57,10 +57,12 @@ CHECKLIST = [
 ]
 
 
-def _chat_json(client, models, system, user, task_id, max_tokens=2500) -> dict | None:
+def _chat_json(client, models, system, user, task_id, max_tokens=2500, errors: list | None = None) -> dict | None:
     """The first JSON object a model returns. Each model is asked in JSON mode, then once more as plain text with a
     larger budget: a model that answers JSON mode with an empty or cut-off reply left a live Autodesk deck with no
-    company identified, so no filings, no share price and no researched fact at all (deck bench, Dec 2026)."""
+    company identified, so no filings, no share price and no researched fact at all (deck bench, Dec 2026).
+    errors: what went wrong with each try is appended here (the caller reports it; a deck build's guard has already
+    waited out an outage), so a failure is never only in the debug log."""
     for m in models or []:
         for extra, budget in (({"response_format": {"type": "json_object"}}, max_tokens), (None, max_tokens * 2)):
             try:
@@ -74,6 +76,10 @@ def _chat_json(client, models, system, user, task_id, max_tokens=2500) -> dict |
                         return got
             except Exception as e:  # noqa: BLE001 - plain text next, then the next model, then nothing
                 swallowed(e, f"engines.research.dossier._chat_json[{m}]")
+                if errors is not None:
+                    errors.append(f"{type(e).__name__}: {str(e)[:120]}")
+    if errors is not None and not errors:
+        errors.append("no model returned JSON")
     return None
 
 
@@ -148,7 +154,8 @@ def _live(client) -> bool:
 
 
 def identify(brief: str, client, models, task_id: str = "dossier") -> dict:
-    got = _chat_json(client, models, IDENTIFY, brief[:12000], f"{task_id}-identify") or {}
+    errs: list = []
+    got = _chat_json(client, models, IDENTIFY, brief[:12000], f"{task_id}-identify", errors=errs) or {}
     cos = [c for c in got.get("companies") or [] if isinstance(c, dict) and (c.get("name") or c.get("short"))]
     mk = got.get("market") if isinstance(got.get("market"), dict) else {}
     # a brief about a market (TAM/SAM/SOM for EV charging in Europe) is about no company: no guess. The guess is for
@@ -156,9 +163,12 @@ def identify(brief: str, client, models, task_id: str = "dossier") -> dict:
     if not cos and not str(mk.get("name") or "").strip() and os.environ.get("MH_SEC_GUESS", "1") != "0" \
             and _live(client):
         cos = sec_guess(brief)
-    return {"companies": cos[:3], "decision": str(got.get("decision") or ""),
-            "market": {"name": str(mk.get("name") or ""), "geography": str(mk.get("geography") or "")},
-            "questions": [str(q) for q in got.get("questions") or [] if str(q).strip()][:6]}
+    out = {"companies": cos[:3], "decision": str(got.get("decision") or ""),
+           "market": {"name": str(mk.get("name") or ""), "geography": str(mk.get("geography") or "")},
+           "questions": [str(q) for q in got.get("questions") or [] if str(q).strip()][:6]}
+    if not got and errs:                       # the model could not be asked: said, not mistaken for "no company"
+        out["error"] = errs[-1]
+    return out
 
 
 def questions_for(ident: dict, now: str | None = None, limit: int = 14) -> list[dict]:
@@ -352,7 +362,8 @@ def build_dossier(brief: str, facts: list[dict], *, client, models: list[str], o
                              names=names)
     except Exception as e:  # noqa: BLE001
         res = {"facts": [], "questions": [{"question": q["question"], "status": f"failed: {str(e)[:120]}",
-                                           "facts": []} for q in qs]}
+                                           "facts": []} for q in qs],
+               "failures": [f"the web research failed ({type(e).__name__}: {str(e)[:120]})"]}
     new = [f for f in res.get("facts") or [] if not listed_namesake(_fact_where(f), ident)]
     have = " ".join(f.get("text", "") for f in facts + new)
     tics = [(c.get("name") or c.get("short"), c["market_symbol"]) for c in ident.get("companies") or []
@@ -365,8 +376,11 @@ def build_dossier(brief: str, facts: list[dict], *, client, models: list[str], o
     found = [f for f in new if f.get("research")]
     changes = []
     if found:
+        ch_err: list = []
         got = _chat_json(client, models, CHANGES, "\n".join(f"{f['id']}: {f['text']}" for f in found)[:24000],
-                         f"{task_id}-changes", 2500) or {}
+                         f"{task_id}-changes", 2500, errors=ch_err) or {}
+        if not got and ch_err:
+            res.setdefault("failures", []).append(f"the summary of what changed could not be written ({ch_err[-1]})")
         ids = {f["id"] for f in found}
         for c in got.get("changes") or []:
             ev = [e for e in c.get("evidence") or [] if e in ids] if isinstance(c, dict) else []
@@ -376,8 +390,11 @@ def build_dossier(brief: str, facts: list[dict], *, client, models: list[str], o
                                 "so_what": str(c.get("so_what") or "")})
     log = res.get("questions") or []
     open_ = [q["question"] for q in log if not q.get("facts")]
+    fails = list(res.get("failures") or [])
+    if ident.get("error"):
+        fails.insert(0, f"the company could not be identified ({ident['error']})")
     d = {"identity": ident, "questions": log, "facts": new, "changes": changes, "open": open_,
-         "seconds": round(time.time() - t0, 1), "failures": res.get("failures") or []}
+         "seconds": round(time.time() - t0, 1), "failures": fails}
     (out / "dossier.json").write_text(json.dumps(d, indent=1, default=str), encoding="utf-8")
     (out / "dossier.md").write_text(to_markdown(d), encoding="utf-8")
     return d
