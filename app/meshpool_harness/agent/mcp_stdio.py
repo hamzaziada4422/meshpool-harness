@@ -265,7 +265,9 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
                     else:
                         content, err = [text(f"Bad arguments: {e}")], True
                 except ToolFailed as e:
-                    cause = e.__cause__ or e.__context__      # raised inside an `except`: the original is logged
+                    # raised inside an `except`: the original is logged, unless the tool said `from None` (the model's
+                    # mistake, such as a call with no path, already worded for it: not a fault to report)
+                    cause = e.__cause__ or (None if e.__suppress_context__ else e.__context__)
                     if cause is not None:
                         from meshpool_harness.core.toolerr import log
                         log(cause, p.get("name") or "")

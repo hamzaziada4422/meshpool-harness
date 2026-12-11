@@ -5166,7 +5166,7 @@ def _as_mcp(fn, props: dict):
             inspect.signature(fn).bind(**kw)
         except TypeError as e:                     # a call that does not fit the tool (seen: no path): the model's
             _CALL.project = _CALL.model = _CALL.chat = _CALL.asked = None    # mistake to fix, not a crash to report
-            raise ToolFailed(f"Bad arguments: {e}." + (f" This tool takes: {', '.join(props)}." if props else ""))
+            raise ToolFailed(f"Bad arguments: {e}." + (f" This tool takes: {', '.join(props)}." if props else "")) from None
         except ValueError:
             pass
         try:

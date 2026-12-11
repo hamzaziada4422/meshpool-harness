@@ -135,3 +135,31 @@ def test_research_stops_at_its_time_budget_instead_of_waiting_for_slow_pages(tmp
     assert any("time budget" in f["why"] for f in c.failures), c.failures   # it did reach the slow pages
     t1 = time.time()
     assert c.search_and_read(["e f"]) == [] and time.time() - t1 < 0.5      # past the deadline: nothing is waited for
+
+
+def test_bad_tool_arguments_reach_the_model_and_leave_no_incident(monkeypatch, tmp_path):
+    """Autodesk real-model run (0.0.32): edit_office_file() with no path was answered "Bad arguments", but the TypeError
+    behind it was logged as an unrecovered tool incident, which failed the run. The model's mistake is not a fault."""
+    import io
+    import json
+    import sys
+    from meshpool_harness.agent import office_mcp_server as S
+    from meshpool_harness.agent.mcp_stdio import Tool, serve
+
+    log = tmp_path / "incidents.jsonl"
+    monkeypatch.setenv("MH_INCIDENTS", str(log))
+
+    def tool(path, ops=None):
+        return "ok", False
+    call = S._as_mcp(tool, {"path": {}, "ops": {}})
+    req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "edit_office_file", "arguments": {"ops": []}}}
+    out = io.StringIO()
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(req) + "\n"))
+    monkeypatch.setattr(sys, "stdout", out)
+    try:
+        serve("bad-args-test", {"edit_office_file": Tool(call, "x", {"path": {}, "ops": {}})})
+    except SystemExit:
+        pass
+    reply = next(json.loads(x) for x in out.getvalue().splitlines() if x.strip().startswith("{") and '"id": 1' in x)
+    assert reply["result"]["isError"] and "Bad arguments" in reply["result"]["content"][0]["text"]
+    assert not log.exists() or not log.read_text().strip()
