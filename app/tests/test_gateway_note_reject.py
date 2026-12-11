@@ -138,3 +138,15 @@ def test_undated_findings_do_not_crash_the_research_pack():
     from engines.valuation.research_pack import _year_key
     keys = sorted(["2025-03-01", "", None, "2024"], key=_year_key)
     assert keys[:2] == ["2025-03-01", "2024"]
+
+
+def test_failed_checks_are_never_all_good():
+    """Edita run: three workbook checks failed (formatting, one formula pattern per row, a typed number), none a
+    named problem, and the footer read "Checked · all good" under a reply saying the file was not ready."""
+    from meshpool_harness import checks as CK
+    sm = {"line": "Checked the totals and formulas, and that the file opens cleanly.", "failed": 3, "not_checked": []}
+    short, full = CK.footer("", sm, reply="Edita_DCF_PE_style.xlsx is not ready to send.")
+    assert "all good" not in short and "3 to look at" in short
+    assert "did not pass" in full
+    ok = {"line": "Checked the totals and formulas, and that the file opens cleanly.", "failed": 0, "not_checked": []}
+    assert CK.footer("", ok, reply="Done.")[0] == "Checked · all good"

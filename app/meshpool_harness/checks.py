@@ -691,6 +691,13 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
     if m:
         still += len([x for x in m.group(1).split("; ") if x.strip()]) if m.group(0).startswith("Things") else 1
         named.append(m.group(1))
+    if not still and int(sm.get("failed") or 0) > 0:
+        # Checks that did not pass, none of them a named problem (formatting, one formula pattern per row): still
+        # never "all good". The Edita run showed "Checked · all good" under a reply saying the workbook was not
+        # ready, with 3 workbook checks failed.
+        still = int(sm["failed"])
+        full = (full.rstrip(". ") + ". " if full else "") + (
+            f"{_plural(still, 'check')} on the file did not pass; the details say which.")
     skipped += len(sm.get("not_checked") or []) if isinstance(sm.get("not_checked"), list) else \
         (1 if re.search(r"\bNot checked:", cline) else 0)
     bits = []
