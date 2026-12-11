@@ -441,13 +441,19 @@ YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range={rng}&int
 
 
 def _yahoo(sym: str, rng: str = "2y", iv: str = "1wk") -> dict:
+    """Yahoo's chart data for a symbol, cached for 15 minutes in this process (the comps and the deck ask for the same
+    peer more than once) and held to the build's fetch deadline; never kept on disk (prices move)."""
     from meshpool_harness import offline as _OFF
     _OFF.require()                                   # the internet is off: nothing is sent
     import urllib.request
-    req = urllib.request.Request(YAHOO.format(sym=urllib.parse.quote(sym), rng=rng, iv=iv),
-                                 headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.loads(r.read())["chart"]["result"][0]
+    from engines.valuation import netcache
+    url = YAHOO.format(sym=urllib.parse.quote(sym), rng=rng, iv=iv)
+
+    def read(t: float) -> str:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=t) as r:
+            return r.read().decode("utf-8", "replace")
+    return json.loads(netcache.fetch(url, read, ttl=900, disk=False, label="The quote feed", timeout=20))["chart"]["result"][0]
 
 
 def _beta(stock: list, index: list) -> float | None:

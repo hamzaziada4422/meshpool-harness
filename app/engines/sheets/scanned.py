@@ -872,6 +872,20 @@ def _balance_checks(wb, fin: Financials, hist: dict) -> None:
 
 def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = None, forecast_years: int = 5,
               company: str = "", market: dict | None = None, statements_url: str = "", brief: str = "") -> dict:
+    """build_dcf in its own build scope (engines/valuation/budget.py): one fetch deadline for every source this build
+    reads, the job's model calls and cache when a job is running, and the notes of what failed or fell back on the way
+    (res["build_notes"], said in the reply)."""
+    from engines.valuation import budget
+    with budget.build_scope() as J:
+        res = _build_dcf(fin, out_path, assumptions=assumptions, forecast_years=forecast_years, company=company,
+                         market=market, statements_url=statements_url, brief=brief)
+        if isinstance(res, dict):
+            res["build_notes"] = list(J.notes)
+        return res
+
+
+def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = None, forecast_years: int = 5,
+               company: str = "", market: dict | None = None, statements_url: str = "", brief: str = "") -> dict:
     """A DCF workbook from scanned historicals: Cover, Inputs, Spread, Historicals, DCF, Checks. Forecast drivers are taken
     from the history (last growth, margin, D&A, capex, tax) as live links, so they are visible and changeable; the cost of
     capital inputs are placeholders (source: assumption) to be replaced. No model call.
@@ -1124,7 +1138,15 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         from engines.valuation import rules as RU
         import copy as _copy
         before = (_copy.deepcopy(aset.assumptions), forecast_years)
-        dec = AN.apply(aset, AN.decide(aset, brief, _company_context(fin, company, mkt, aset), client), forecast_years)
+        from engines.valuation import budget as _BG
+        from engines.valuation.review import material as _MAT
+        _ev_ids = tuple(sorted((e, k) for e, (k, _f) in _MAT(aset)[1].items()))   # citations stay valid only on these
+        _dec = _BG.memo(("analyst", company, str(fin.path), brief[:500], forecast_years, _ev_ids),
+                        lambda: AN.decide(aset, brief, _company_context(fin, company, mkt, aset), client))
+        if (_dec or {}).get("status") not in (None, "ok"):
+            _BG.note("The analyst's read of the business did not run (" + str((_dec or {}).get("why") or "no answer")[:100]
+                     + "): the forecast is the researched baseline.")
+        dec = AN.apply(aset, _dec, forecast_years)
         forecast_years = dec["years"]
         pv = _preview(aset, fin, names, A, assumptions, forecast_years, mkt)
         if dec["applied"]:                  # the forecast before the analyst: its choices are measured against it
@@ -3385,12 +3407,18 @@ def _segment_mix(fin, client, statements_url, company, docs=()) -> dict | None:
     src = SourceRef("issuer_ir", title=Path(str(fin.path)).name, url=url, as_of=f"{fin.years[-1]}-12-31", tier=1,
                     publisher=company or "the company")
     rev = fin.value("revenue", fin.years[-1])
+    from engines.valuation import budget
+
+    def read(i, d):
+        return SG.from_file(str(d), client, src if not i else SourceRef("issuer_ir", title=Path(str(d)).name,
+                                                                      as_of=src.as_of, tier=1, publisher=src.publisher),
+                            revenue=abs(rev) if rev and not i else None, pages=fin.pages if not i else None)
     for i, d in enumerate([fin.path] + list(docs or [])):
-        try:
-            got = SG.from_file(str(d), client, src if not i else SourceRef("issuer_ir", title=Path(str(d)).name,
-                                                                         as_of=src.as_of, tier=1, publisher=src.publisher),
-                               revenue=abs(rev) if rev and not i else None, pages=fin.pages if not i else None)
-        except Exception:  # noqa: BLE001 - without a split the home premium stands, flagged as before
+        try:                             # read once per job: a partner round's rebuild reuses the first read
+            got = budget.memo(("segments", str(d), i, company), lambda i=i, d=d: read(i, d))
+        except Exception as e:  # noqa: BLE001 - without a split the home premium stands, flagged as before
+            budget.note(f"The segment note of {Path(str(d)).name} could not be read ({type(e).__name__}): the whole "
+                        "home-country risk premium is used.")
             got = None
         if got:
             return got
@@ -3401,7 +3429,7 @@ def _guidance_and_targets(aset, fin, client, statements_url, docs, company, mkt)
     """Management guidance from the statements and any presentation (evidence on the assumptions it concerns), and,
     when no target was given, broker targets from the press (a cross-check only). Each is verified word for word
     against its document (engines/valuation/guidance.py)."""
-    import os
+    from engines.valuation import budget
     from engines.valuation import guidance as GD
     from engines.valuation.records import SourceRef
     from engines.valuation import knobs        # a safe retry turns these off for its own build only
@@ -3411,9 +3439,10 @@ def _guidance_and_targets(aset, fin, client, statements_url, docs, company, mkt)
             url = statements_url.split(" ")[0] if d == fin.path and statements_url else ""
             src = SourceRef("issuer_ir", title=Path(str(d)).name, url=url, as_of=f"{fin.years[-1]}-12-31", tier=1,
                             publisher=company or "the company")
-            try:
-                figs += GD.guidance_from_file(str(d), client, src)
-            except Exception:  # noqa: BLE001 - guidance is extra evidence; the model stands without it
+            try:                         # read once per job: a partner round's rebuild reuses it
+                figs += budget.memo(("guidance", str(d), url, company), lambda d=d, src=src: GD.guidance_from_file(str(d), client, src))
+            except Exception as e:  # noqa: BLE001 - guidance is extra evidence; the model stands without it
+                budget.note(f"Management guidance in {Path(str(d)).name} could not be read ({type(e).__name__}).")
                 continue
         rev = fin.value("revenue", fin.years[-1])
         GD.attach(aset, figs, base_revenue=abs(rev) * fin.scale if rev else None)
@@ -3421,8 +3450,10 @@ def _guidance_and_targets(aset, fin, client, statements_url, docs, company, mkt)
     if knobs.on("MH_VALUATION_TARGETS") and not getattr(mkt[0], "target", None) and company \
             and knobs.on("MH_VALUATION_LIVE"):
         try:
-            targets = GD.broker_targets(company, client, ticker=getattr(mkt[0], "ticker", "") or "")
-        except Exception:  # noqa: BLE001
+            targets = budget.memo(("broker_targets", company, getattr(mkt[0], "ticker", "") or ""),
+                                  lambda: GD.broker_targets(company, client, ticker=getattr(mkt[0], "ticker", "") or ""))
+        except Exception as e:  # noqa: BLE001
+            budget.note(f"Broker targets for {company} could not be searched ({type(e).__name__}).")
             targets = []
         if targets:
             aset.checks["broker_targets"] = targets
@@ -3458,9 +3489,12 @@ def _review_on() -> bool:
 
 
 def _review_client():
+    """The model client for the build's model steps, charged to the running DCF job's budget (budget.wrap) so the
+    partner, the reviewer and the research share one count of calls and one clock."""
     try:
         from meshpool_harness.core.client import LiveClient
-        return LiveClient()
+        from engines.valuation import budget
+        return budget.wrap(LiveClient())
     except Exception:  # noqa: BLE001 - no model configured: the review is recorded as not run
         return None
 
@@ -3587,7 +3621,10 @@ def _market_inputs(fin: Financials, A: dict, market: dict) -> tuple:
             from engines.sheets import market as MK
             ty = MK.treasury_yield(text=market.get("rf_fetch")) if market.get("rf_fetch") else MK.treasury_yield()
             rf, rf_src = ty["value"], ty["source"]
-        except Exception:  # noqa: BLE001 - the yield is a yardstick only; the model's own rate stands in
+        except Exception as e:  # noqa: BLE001 - the yield is a yardstick only; the model's own rate stands in
+            from engines.valuation import budget
+            budget.note(f"The US Treasury yield for the market check could not be read ({type(e).__name__}): the "
+                        "model's own risk-free rate is the yardstick.")
             rf = None
     if rf is None:
         rf, rf_src = A["risk_free"], "The model's own risk-free input (a placeholder), because no Treasury yield could be read"

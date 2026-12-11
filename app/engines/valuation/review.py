@@ -161,8 +161,18 @@ def rework(aset: AssumptionSet, rv: dict) -> list:
 def review_loop(aset: AssumptionSet, preview_fn, client, yardsticks=None, models: list | None = None) -> list:
     """Review, rework, re-check the rules; again while the score is under PASS and the last round changed something.
     preview_fn(aset) -> dict of model outputs (or None). Returns the rounds for the audit trail."""
+    from . import budget
     rounds = []
-    for _ in range(MAX_ROUNDS):
+    j = budget.current()
+    # a rebuild inside one job (a partner round) moved only the inputs it answered: one review round is enough there
+    limit = 1 if j is not None and j.builds > 1 else MAX_ROUNDS
+    for _ in range(limit):
+        why = budget.spent()
+        if why:                                  # the job's budget is used: the model stands as reviewed so far
+            rounds.append({"status": "not_run", "overall": None, "headline": "", "issues": 0, "changed": [],
+                           "why": why})
+            budget.note(f"The reference review was cut short: {why}.")
+            break
         rv = review(aset, preview_fn(aset) if preview_fn else None, client, models)
         changed = rework(aset, rv)
         rounds.append({"status": rv.get("status"), "overall": rv.get("overall"), "headline": rv.get("headline", ""),

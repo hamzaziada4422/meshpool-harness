@@ -41,42 +41,86 @@ class Unavailable(RuntimeError):
     """The source could not be read (blocked, offline, moved, or the page did not hold the figure)."""
 
 
-def get(url: str, timeout: float = 30, tries: int = 3) -> str:
-    """One page through the offline guard, with exponential back-off on 429 and 5xx (brief, appendix B, fallback 6)."""
+def get(url: str, timeout: float = 30, tries: int = 3, label: str = "") -> str:
+    """One page through the offline guard, with exponential back-off on 429 and 5xx (brief, appendix B, fallback 6).
+    Cached (netcache: in this process, and on disk for the day; these sources change at most daily) and held to the
+    build's fetch deadline: every try's timeout and every back-off fits in what is left of it, and a source that does
+    not answer in time falls back to the last copy saved, which the reply names with its date."""
     from meshpool_harness import offline as _OFF
     try:
         _OFF.require()
     except Exception as e:  # noqa: BLE001 - the offline guard has its own exception type
         raise Unavailable(f"the internet is off ({e})") from e
-    last = None
-    for i in range(tries):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en"})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                text = r.read().decode("utf-8", "replace")
-            if re.search(r"(?i)request rejected|access denied|are you a robot", text[:2000]):
-                raise Unavailable(f"{url} refused the automated request")
-            return text
-        except Unavailable:
-            raise
-        except urllib.error.HTTPError as e:
-            last = e
-            if e.code not in (429, 500, 502, 503, 504):
+    from . import budget, netcache
+
+    def read(first_timeout: float) -> str:
+        last = None
+        for i in range(tries):
+            try:
+                t = first_timeout if i == 0 else budget.fetch_timeout(timeout)
+            except budget.Spent as e:
+                last = e
                 break
-        except Exception as e:  # noqa: BLE001 - network errors of every kind end in Unavailable
-            last = e
-        time.sleep(2 ** i)
-    raise Unavailable(f"{url}: {last}")
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en"})
+                with urllib.request.urlopen(req, timeout=t) as r:
+                    text = r.read().decode("utf-8", "replace")
+                if re.search(r"(?i)request rejected|access denied|are you a robot", text[:2000]):
+                    raise Unavailable(f"{url} refused the automated request")
+                return text
+            except Unavailable:
+                raise
+            except urllib.error.HTTPError as e:
+                last = e
+                if e.code not in (429, 500, 502, 503, 504):
+                    break
+            except Exception as e:  # noqa: BLE001 - network errors of every kind end in Unavailable
+                last = e
+            j = budget.current()
+            if i + 1 < tries and (j is None or j.fetch_left() > 2 ** i + 1):
+                time.sleep(2 ** i)
+            else:
+                break
+        raise Unavailable(f"{url}: {last}")
+    try:
+        return netcache.fetch(url, read, ttl=6 * 3600, disk=True, label=label or _label(url), timeout=timeout)
+    except Unavailable:
+        raise
+    except budget.Spent as e:
+        raise Unavailable(f"{url}: {e}") from e
+
+
+def _label(url: str) -> str:
+    u = url.lower()
+    if "treasury.gov" in u:
+        return "The US Treasury yield feed"
+    if "stern.nyu.edu" in u:
+        return "Damodaran's page"
+    if "cbe.org.eg" in u:
+        return "The Central Bank of Egypt auction page"
+    return url.split("/")[2] if "//" in url else url
 
 
 def rendered(url: str, timeout_ms: int = 60000) -> str:
     """A page's text after its scripts run, with the bundled headless browser (meshpool ships Playwright for its
-    browser engine). Through the offline guard; Unavailable when there is no browser or the site refuses."""
+    browser engine). Through the offline guard; Unavailable when there is no browser or the site refuses. Cached like
+    get(), and its 60 s wait cut to what is left of the build's fetch deadline."""
     from meshpool_harness import offline as _OFF
     try:
         _OFF.require()
     except Exception as e:  # noqa: BLE001
         raise Unavailable(f"the internet is off ({e})") from e
+    from . import budget, netcache
+    try:
+        return netcache.fetch("rendered:" + url, lambda t: _rendered(url, int(t * 1000)), ttl=6 * 3600, disk=True,
+                              label=_label(url) + " (rendered)", timeout=timeout_ms / 1000)
+    except Unavailable:
+        raise
+    except budget.Spent as e:
+        raise Unavailable(f"{url}: {e}") from e
+
+
+def _rendered(url: str, timeout_ms: int) -> str:
     try:
         from playwright.sync_api import sync_playwright
     except Exception as e:  # noqa: BLE001
@@ -96,6 +140,79 @@ def rendered(url: str, timeout_ms: int = 60000) -> str:
     if re.search(r"(?i)request (was )?rejected|access denied", text[:2000]):
         raise Unavailable(f"{url} refused the automated request")
     return text
+
+
+# ---- live fetchers: one read per source per input and country, shared by every build in the process --------------
+LIVE_TTL = 6 * 3600.0              # a good read stands this long
+FAIL_TTL = 120.0                   # a failed read is not retried for this long (one build asks the same source often)
+_LIVE: dict = {}
+_LIVE_GUARD = __import__("threading").Lock()
+
+
+def _live_memo(fn):
+    """Wrap a live fetcher's fetch: the same (source, input, country) asked again is answered from the first read; a
+    caller that finds a read in flight waits for it only within the build's fetch deadline, then the engine moves on
+    to the next source (the saved snapshot)."""
+    import functools
+    import threading
+
+    @functools.wraps(fn)
+    def wrapper(self, req):
+        if getattr(self, "text", None) is not None or getattr(self, "pages", None) is not None:
+            return fn(self, req)                       # a test's page: no cache
+        from . import budget, netcache
+        if not netcache.enabled():
+            return fn(self, req)
+        from .registry import country_code
+        key = (type(self).__name__, req.input_key, country_code(getattr(req.company, "country", "") or ""))
+        now = time.monotonic()
+        with _LIVE_GUARD:
+            ent = _LIVE.get(key)
+            if ent and ent["done"].is_set() and now - ent["t"] > (LIVE_TTL if ent["ok"] else FAIL_TTL):
+                ent = None
+            mine = ent is None
+            if mine:
+                ent = _LIVE[key] = {"done": threading.Event(), "t": now, "ok": False, "val": None}
+        if mine:
+            try:
+                ent["val"], ent["ok"] = fn(self, req), True
+            except Exception as e:  # noqa: BLE001 - kept briefly, raised to every caller as the source's reason
+                ent["val"] = e
+            finally:
+                ent["t"] = time.monotonic()
+                ent["done"].set()
+        else:
+            j = budget.current()
+            wait = j.fetch_left() if j is not None else 60.0
+            if not ent["done"].wait(max(0.0, wait)):
+                raise Unavailable(f"{type(self).__name__.replace('Live', '')} did not answer within the build's time "
+                                  "for reading sources")
+        if not ent["ok"]:
+            raise ent["val"] if isinstance(ent["val"], Exception) else Unavailable("no answer")
+        return list(ent["val"] or [])
+    return wrapper
+
+
+def warm(fetchers: list, company, keys=("risk_free_usd", "risk_free_local", "equity_risk_premium")) -> None:
+    """Start every live fetcher's read for this company at once, before the research asks for them one by one, and
+    wait at most the build's fetch time: the slow ones finish in the background (or are given up) while the research
+    goes on with the saved snapshots. The research then reads each from the shared cache."""
+    from . import budget
+    from .engine import FetchRequest
+    jobs = []
+    for f in fetchers:
+        if not getattr(f, "_live", False) or getattr(f, "text", None) is not None or getattr(f, "pages", None) is not None:
+            continue
+        for k in keys:
+            for sid in tuple(f.source_ids)[:1]:
+                jobs.append(lambda f=f, k=k, sid=sid: f.fetch(FetchRequest(k, sid, company, {})))
+    if jobs:
+        budget.parallel(jobs)
+
+
+def clear_live() -> None:
+    with _LIVE_GUARD:
+        _LIVE.clear()
 
 
 @lru_cache(maxsize=None)
@@ -372,6 +489,9 @@ class TreasuryLive:
     def __init__(self, text: str | None = None):
         self.text = text
 
+    _live = True
+
+    @_live_memo
     def fetch(self, req) -> list:
         if req.input_key not in ("risk_free_usd", "risk_free_local"):
             return []
@@ -427,6 +547,9 @@ class DamodaranERPLive:
     def __init__(self, text: str | None = None):
         self.text = text
 
+    _live = True
+
+    @_live_memo
     def fetch(self, req) -> list:
         if req.input_key != "equity_risk_premium":
             return []
@@ -480,6 +603,9 @@ class CBELive:
     def __init__(self, text: str | None = None):
         self.text = text
 
+    _live = True
+
+    @_live_memo
     def fetch(self, req) -> list:
         if req.input_key != "risk_free_local":
             return []
@@ -611,6 +737,9 @@ class UAETBondsLive:
     def __init__(self, pages: list | None = None):
         self.pages = pages                         # [(url, text, date)] for tests
 
+    _live = True
+
+    @_live_memo
     def fetch(self, req) -> list:
         if req.input_key != "risk_free_local":
             return []

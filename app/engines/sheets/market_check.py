@@ -130,12 +130,36 @@ def read_file(path: str | Path) -> dict:
 
 
 def _get(url: str, timeout: float = 20) -> str:
+    """A quote page through the offline guard and the app's proxy handling. Cached for QUOTE_TTL_S in this process
+    (a quote asked for by every build of a partner loop is read once) and retried once on 429 or 5xx, within the
+    build's fetch deadline; never kept on disk (a price must be today's)."""
     from meshpool_harness import offline as _OFF
     _OFF.require()                                   # the internet is off: nothing is sent
+    from engines.valuation import budget, netcache
     from meshpool_harness.core import http as _mhttp   # the app's proxy and certificate handling (Windows store)
-    req = urllib.request.Request(url, headers={"User-Agent": "meshpool"})
-    with _mhttp.open(req, timeout, refuse_redirects=False) as r:
-        return r.read().decode("utf-8", "replace")
+
+    def read(t: float) -> str:
+        last = None
+        for i in range(2):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "meshpool"})
+                with _mhttp.open(req, t if i == 0 else budget.fetch_timeout(timeout), refuse_redirects=False) as r:
+                    return r.read().decode("utf-8", "replace")
+            except budget.Spent:
+                raise
+            except Exception as e:  # noqa: BLE001 - one more try on a refusal that passes; then the caller's next source
+                last = e
+                code = getattr(e, "code", None)
+                if type(e).__name__ == "NoInternet" or (isinstance(code, int) and code not in (429, 500, 502, 503, 504)):
+                    break
+                j = budget.current()
+                if i == 0 and (j is None or j.fetch_left() > 3):
+                    time.sleep(1.5)
+        raise last if last else ValueError(f"no answer from {url}")
+    return netcache.fetch(url, read, ttl=QUOTE_TTL_S, disk=False, label="The quote feed", timeout=timeout)
+
+
+QUOTE_TTL_S = 900.0
 
 
 STOOQ = "https://stooq.com/q/l/?s={sym}&f=sd2t2c&h&e=csv"

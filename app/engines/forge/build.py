@@ -3252,14 +3252,19 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                            or [] if isinstance(c, dict) and sec_filer(c)]
         # peers and their multiples, computed in code: without a comparison the synthesis can only say "own it, the
         # cash is fine" (engines/forge/peers.py; MH_PEERS=0 off). One model call names the peers, the SEC file checks them.
-        if len(subjects) == 1 and os.environ.get("MH_PEERS", "1") != "0":
+        from engines.forge import peers as _PEL        # a subject listed outside the US: its regional peers too
+        _ids = [c for c in ((dossier.get("identity") or {}).get("companies") or []) if isinstance(c, dict)] \
+            if ok_ and isinstance(dossier, dict) else []
+        _mkt = str(((dossier.get("identity") or {}).get("market") or {}).get("name") or "") if _ids else ""
+        _local = not subjects and len(_ids) == 1 and _PEL.local_subject(_mkt, str(_ids[0].get("ticker") or ""))
+        if (len(subjects) == 1 or _local) and os.environ.get("MH_PEERS", "1") != "0":
             from engines.forge import peers as _PE
             from engines.forge.research import next_fact_no as _nf
             try:
                 pf, pused = _PE.peer_facts(
-                    subjects[0], facts,
+                    subjects[0] if subjects else str(_ids[0].get("short") or _ids[0].get("name") or ""), facts,
                     lambda sy, us: _call(client, MODEL, sy, us, f"{task_id}-peers", 1500), _nf(facts),
-                    market=str(((dossier.get("identity") or {}).get("market") or {}).get("name") or ""))
+                    market=_mkt, local=bool(_local))      # an SEC filer keeps US peers
                 if pf:
                     facts.extend(pf)
                     dossier["facts"] = list(dossier.get("facts") or []) + pf
