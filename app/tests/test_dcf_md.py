@@ -895,7 +895,7 @@ def test_a_us_filer_is_built_from_sec_company_facts_with_no_model_call(tmp_path,
     monkeypatch.setenv("MH_NO_INTERNET", "0")
     monkeypatch.setenv("MH_DCF_MD_CONSULT", "0")
     fx = Path(__file__).parent / "fixtures" / "edgar" / "CIK0000320193_trimmed.json"
-    monkeypatch.setattr(S, "cik_for_ticker", lambda t, user_agent=None: "0000320193")
+    monkeypatch.setattr(S, "cik_for_ticker", lambda t, user_agent=None, cache_dir=None: "0000320193")
     monkeypatch.setattr(S, "fetch_companyfacts", lambda cik, user_agent=None, cache_dir=None: S.load_companyfacts(fx))
     text, failed = O._dcf_from_scanned_now(company="Apple Inc.", ticker="AAPL", country="United States",
                                            industry="Computers/Peripherals")

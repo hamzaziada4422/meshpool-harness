@@ -258,7 +258,8 @@ def research_assumptions(fin=None, company: str = "", country: str = "", currenc
     why = given.pop("_why", None) or {}                  # the source or reason that came with a given value
     known = {k: v for k, v in given.items() if k in ASSUMPTION_KEYS and v is not None}
     if live is None:
-        live = os.environ.get("MH_VALUATION_LIVE", "1") != "0"
+        from engines.valuation import knobs
+        live = knobs.on("MH_VALUATION_LIVE")
     fx = fetchers if fetchers is not None else _F.default_fetchers(live=live)
     return ResearchEngine(fetchers=fx, today=today, years=years).research(profile, st, overrides=known, why=why)
 
@@ -269,7 +270,8 @@ def reference_us_rate(live: bool | None = None) -> Figure | None:
     import os
     from . import fetchers as _F
     if live is None:
-        live = os.environ.get("MH_VALUATION_LIVE", "1") != "0"
+        from engines.valuation import knobs
+        live = knobs.on("MH_VALUATION_LIVE")
     for f in ([_F.TreasuryLive()] if live else []) + [_F.TreasurySnapshot()]:
         try:
             figs = f.fetch(FetchRequest("risk_free_usd", "us_treasury_par_curve", CompanyProfile("reference")))

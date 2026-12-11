@@ -164,24 +164,64 @@ def default_user_agent() -> str:
     return os.environ.get("SEC_USER_AGENT") or "Meshpool research hello@meshpool.ai"
 
 
-def fetch_companyfacts(cik, user_agent: str | None = None, cache_dir: str | None = None) -> dict:
-    """Download https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json (cached in cache_dir if given)."""
+def _cache_dirs(cache_dir) -> list[Path]:
+    """cache_dir as a list of folders: a resumed or revised build reads what an earlier one saved in any of them, and a
+    download is saved in the first."""
+    if not cache_dir:
+        return []
+    return [Path(d) for d in ([cache_dir] if isinstance(cache_dir, (str, Path)) else list(cache_dir)) if d]
+
+
+def _cached(name: str, cache_dir):
+    for d in _cache_dirs(cache_dir):
+        p = d / name
+        if p.is_file():
+            try:
+                return json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue                             # a half-written copy: download again
+    return None
+
+
+def _keep(name: str, data, cache_dir) -> None:
+    dirs = _cache_dirs(cache_dir)
+    if not dirs:
+        return
+    try:
+        dirs[0].mkdir(parents=True, exist_ok=True)
+        tmp = dirs[0] / f".{name}.tmp"
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        tmp.replace(dirs[0] / name)
+    except OSError:
+        pass                                         # no cache: the next build downloads again
+
+
+def fetch_companyfacts(cik, user_agent: str | None = None, cache_dir=None) -> dict:
+    """Download https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json. cache_dir: a folder, or several (read
+    from any, saved in the first)."""
     user_agent = user_agent or default_user_agent()
     c = _cik10(cik)
-    if cache_dir:
-        p = Path(cache_dir) / f"CIK{c}.json"
-        if p.exists():
-            return json.loads(p.read_text(encoding="utf-8"))
+    got = _cached(f"CIK{c}.json", cache_dir)
+    if got is not None:
+        return got
     data = json.loads(_get(API.format(cik=c), user_agent))
-    if cache_dir:
-        Path(cache_dir).mkdir(parents=True, exist_ok=True)
-        (Path(cache_dir) / f"CIK{c}.json").write_text(json.dumps(data), encoding="utf-8")
+    _keep(f"CIK{c}.json", data, cache_dir)
     return data
 
 
-def cik_for_ticker(ticker: str, user_agent: str | None = None) -> str:
+def company_tickers(user_agent: str | None = None, cache_dir=None) -> dict:
+    """SEC's company_tickers.json, cached like the company facts."""
+    got = _cached("company_tickers.json", cache_dir)
+    if got is not None:
+        return got
+    data = json.loads(_get(TICKERS, user_agent or default_user_agent()))
+    _keep("company_tickers.json", data, cache_dir)
+    return data
+
+
+def cik_for_ticker(ticker: str, user_agent: str | None = None, cache_dir=None) -> str:
     """Ticker -> 10-digit CIK via SEC's company_tickers.json."""
-    rows = json.loads(_get(TICKERS, user_agent or default_user_agent())).values()
+    rows = company_tickers(user_agent, cache_dir).values()
     for r in rows:
         if str(r.get("ticker", "")).upper() == ticker.upper():
             return _cik10(r["cik_str"])
@@ -204,12 +244,15 @@ class Cell:
     url: str | None = None
     derived: str | None = None                       # formula description for derived lines
     restated: bool = False                           # a later filing changed the originally reported value
+    src: str | None = None                           # where a figure read from an attached file comes from
 
     def source(self) -> str:
         if self.value is None:
             return ""
         if self.derived:
             return f"Derived: {self.derived}"
+        if self.src:
+            return self.src
         s = f"SEC {self.form} filed {self.filed}, accession {self.accn}, us-gaap:{self.tag}"
         return s + (" (restated in a later filing; latest value used)" if self.restated else "")
 
@@ -223,6 +266,8 @@ class Spread:
     cells: dict[str, dict[str, Cell]]                # line key -> label -> Cell
     gaps: list[dict] = field(default_factory=list)
     checks: list[dict] = field(default_factory=list)
+    origin: str = ""                                 # "" for SEC XBRL, else the attached file the figures were read from
+    currency: str = "USD"
 
     def value(self, key: str, year: str) -> float | None:
         return self.cells.get(key, {}).get(year, Cell(None)).value
@@ -373,6 +418,102 @@ def spread(facts: dict, years: int | list[str] = 3) -> Spread:
             else:
                 cells[key][lab] = Cell(sum(vals), end=end_of[lab], derived=desc)
     sp = Spread(entity, cik, labels, end_of, cells, gaps)
+    sp.checks = run_checks(sp)
+    return sp
+
+
+# spread line <- the statement reader's line (engines/sheets/scanned.py LINES); a spread line not listed stays a gap
+FROM_STATEMENTS = {"revenue": "revenue", "cogs": "cogs", "gross_profit": "gross_profit", "sga": "sga",
+                   "operating_income": "operating_income", "interest_expense": "interest_expense",
+                   "pretax_income": "pretax_income", "income_tax": "income_tax", "net_income": "net_income",
+                   "diluted_shares": "shares", "diluted_eps": "eps", "cash": "cash", "receivables": "receivables",
+                   "inventory": "inventory", "current_assets": "total_current_assets", "ppe": "ppe",
+                   "intangibles": "intangibles", "total_assets": "total_assets", "payables": "payables",
+                   "short_debt": "short_debt", "current_liabilities": "total_current_liabilities",
+                   "long_debt": "long_debt", "total_liabilities": "total_liabilities", "nci": "nci",
+                   "total_equity": "total_equity", "total_liab_equity": "total_liab_equity",
+                   "cf_net_income": "net_income", "da": "da", "cfo": "cfo", "capex": "capex", "cfi": "cfi",
+                   "dividends": "dividends", "cff": "cff", "net_change_cash": "net_change_cash",
+                   "cf_cash_end": "cash_end"}
+
+
+def spread_from_financials(fin, entity: str = "", years: int = 3) -> Spread:
+    """A Spread from statements the reader took from an attached file (engines/sheets/scanned.py Financials: a scanned
+    or text PDF, a picture, or a researched spec), so the three-statement recipe builds a 20-F, IFRS or non-US company
+    from the user's own document instead of only from the SEC (FAILURE_MODES_0032 X9). Amounts go to millions of the
+    statements' currency; costs and outflows are shown negative as in the SEC spread; every figure keeps its source
+    (file and page). Lines the statements do not give stay gaps, never estimates."""
+    ys = list(fin.years)[-years:]
+    if not ys:
+        raise ValueError("no statement years were read from the attached file")
+    labels = [f"FY{y}" for y in ys]
+    end_of = {lab: f"{y}-12-31" for lab, y in zip(labels, ys)}
+    origin = Path(str(fin.path)).name
+    cells: dict[str, dict[str, Cell]] = {}
+    gaps: list[dict] = []
+    scale = float(getattr(fin, "scale", 1.0) or 1.0) / SCALE
+    share_scale = float(getattr(fin, "share_scale", 1.0) or 1.0) / SCALE
+
+    def read(key: str, y: int):
+        c = fin.cell(key, y)
+        return (c.value, c) if c is not None and c.value is not None else (None, None)
+    for key, line in LINE.items():
+        cells[key] = {}
+        src_key = FROM_STATEMENTS.get(key)
+        for lab, y in zip(labels, ys):
+            v, c = read(src_key, y) if src_key else (None, None)
+            if v is None and key == "total_liabilities":       # IFRS balance sheets often print no such total
+                tle, te = read("total_liab_equity", y)[0], read("total_equity", y)[0]
+                tle = read("total_assets", y)[0] if tle is None else tle
+                if tle is not None and te is not None:
+                    cells[key][lab] = Cell((tle - te) * scale, end=end_of[lab],
+                                           derived="total liabilities and equity minus total equity")
+                    continue
+            if v is None and key == "total_liab_equity":
+                v, c = read("total_assets", y)
+            if v is None and key == "equity_parent":
+                te, nci = read("total_equity", y)[0], read("nci", y)[0]
+                if te is not None:
+                    cells[key][lab] = Cell((te - (nci or 0.0)) * scale, end=end_of[lab],
+                                           derived="total equity minus non-controlling interests")
+                    continue
+            if v is None:
+                cells[key][lab] = Cell(None, end=end_of[lab])
+                gaps.append({"line": key, "label": line["label"], "year": lab, "tags_tried": [],
+                             "kind": "not reported" if key in OPTIONAL_ZERO else "missing"})
+                continue
+            if line["unit"] == "shares":
+                val = abs(v) * share_scale
+            elif line["unit"] == "USD/shares":
+                val = v
+            else:
+                val = (-abs(v) if line["sign"] < 0 else v) * scale
+            where = f"{origin}, page {c.page}" if getattr(c, "page", 0) else origin
+            how = str(getattr(c, "source", "") or "").strip()
+            cells[key][lab] = Cell(val, end=end_of[lab], src=f"{where}: {c.label or line['label']}"
+                                   + (f" ({how})" if how and how not in where else ""))
+    cells["cf_cash_begin"] = {}
+    for lab, y in zip(labels, ys):
+        v = read("cash_begin", y)[0]
+        cells["cf_cash_begin"][lab] = Cell(v * scale if v is not None else None, end=end_of[lab],
+                                           src=f"{origin}: cash at the beginning of the year" if v is not None else None)
+    for key, (label, st, parts, desc) in DERIVED.items():
+        cells[key] = {}
+        for lab in labels:
+            vals, missing = [], []
+            for sg, k in parts:
+                v = cells[k][lab].value
+                if v is None and k not in OPTIONAL_ZERO:
+                    missing.append(k)
+                vals.append(sg * (v or 0.0))
+            if missing:
+                cells[key][lab] = Cell(None, end=end_of[lab])
+                gaps.append({"line": key, "label": label, "year": lab, "tags_tried": [], "kind": "missing input",
+                             "missing": missing})
+            else:
+                cells[key][lab] = Cell(sum(vals), end=end_of[lab], derived=desc)
+    sp = Spread(entity or Path(str(fin.path)).stem, "", labels, end_of, cells, gaps, origin=origin,
+                currency=str(getattr(fin, "currency", "") or "") or "USD")
     sp.checks = run_checks(sp)
     return sp
 
@@ -561,7 +702,9 @@ def write_spread(ws, row: int, sp: Spread, order=("IS", "BS", "CF"), name_prefix
     wb = ws.parent
     cols = [get_column_letter(2 + i) for i in range(len(sp.years))]
     src_col = get_column_letter(2 + len(sp.years))
-    B.title(ws, f"{sp.entity}: historical financial statements (SEC XBRL, $m)", row - 2 if row > 2 else 1)
+    cur = "$" if (sp.currency or "USD").upper() == "USD" else f"{sp.currency} "
+    B.title(ws, f"{sp.entity}: historical financial statements ("
+            + (f"read from {sp.origin}, {cur}m" if sp.origin else "SEC XBRL, $m") + ")", row - 2 if row > 2 else 1)
     B.header(ws, row, ["Line item"] + [f"{y}A" for y in sp.years] + ["Source"])
     B.freeze(ws, f"B{row + 1}")
     r = row + 1
@@ -596,13 +739,19 @@ def write_spread(ws, row: int, sp: Spread, order=("IS", "BS", "CF"), name_prefix
                         B._f(ws, f"{c}{r}", expr, fmt)
                 elif cell.value is not None:
                     B.input_cell(ws, f"{c}{r}", cell.value, fmt)
-                    ws[f"{c}{r}"].comment = Comment(cell.source() + f"\n{cell.url}", "SEC EDGAR")
-                    tags.add(cell.tag)
+                    ws[f"{c}{r}"].comment = Comment(cell.source() + (f"\n{cell.url}" if cell.url else ""),
+                                                    "meshpool" if sp.origin else "SEC EDGAR")
+                    if cell.tag:
+                        tags.add(cell.tag)
+                    elif cell.src:
+                        tags.add("src:" + cell.src)
                 else:
                     continue
                 B.define_name(wb, nm(key, y), f"{B._q(ws.title)}!${c}${r}")
             if key in DERIVED:
                 src = "Derived: " + DERIVED[key][3]
+            elif tags and sp.origin:
+                src = "; ".join(sorted(t[4:] for t in tags if t.startswith("src:")))[:300]
             elif tags:
                 accns = sorted({sp.cells[key][y].accn for y in sp.years if sp.cells[key][y].value is not None})
                 src = f"SEC 10-K XBRL us-gaap:{', '.join(sorted(tags))}; accession {', '.join(accns)}"
@@ -610,8 +759,9 @@ def write_spread(ws, row: int, sp: Spread, order=("IS", "BS", "CF"), name_prefix
                 src = None
             missing = [y for y in sp.years if sp.cells[key][y].value is None]
             if missing:
-                src = ((src + "; ") if src else "") + f"GAP {', '.join(missing)}: not reported under " + (
-                    ", ".join(LINE[key]["tags"]) if key in LINE else "its inputs")
+                src = ((src + "; ") if src else "") + f"GAP {', '.join(missing)}: not " + (
+                    f"in {sp.origin}" if sp.origin and key in LINE else "reported under " + (
+                        ", ".join(LINE[key]["tags"]) if key in LINE else "its inputs"))
             ws[f"{src_col}{r}"] = src
             r += 1
         r += 1
@@ -658,8 +808,11 @@ def write_spread(ws, row: int, sp: Spread, order=("IS", "BS", "CF"), name_prefix
     for c in cols:
         ws.column_dimensions[c].width = 14
     ws.column_dimensions[src_col].width = 70
-    ws.cell(row=r + 1, column=1, value=f"Entity: {sp.entity}, CIK {sp.cik}. Source: SEC EDGAR XBRL company facts "
-            f"API ({API.format(cik=sp.cik)}).").font = Font(name=B.FONT, italic=True, color="5B6577")
+    ws.cell(row=r + 1, column=1, value=(f"Entity: {sp.entity}. Source: the statements in {sp.origin}, as read by "
+                                        "meshpool (each figure's page in its comment)." if sp.origin else
+                                        f"Entity: {sp.entity}, CIK {sp.cik}. Source: SEC EDGAR XBRL company facts "
+                                        f"API ({API.format(cik=sp.cik)}).")).font = Font(name=B.FONT, italic=True,
+                                                                                         color="5B6577")
     return {"rows": where, "cols": dict(zip(sp.years, cols)), "check_rows": check_rows, "next_row": r + 3,
             "name": nm}
 

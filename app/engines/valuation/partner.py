@@ -59,7 +59,8 @@ guess; if no page states it, value null."""
 
 
 def enabled() -> bool:
-    return os.environ.get("MH_VALUATION_AUTOPILOT", "1") != "0"
+    from engines.valuation import knobs     # a safe retry turns it off for its own build only
+    return knobs.on("MH_VALUATION_AUTOPILOT")
 
 
 def _ask(client, system: str, user: str, task: str) -> dict | None:

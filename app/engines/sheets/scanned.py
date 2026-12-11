@@ -3404,7 +3404,8 @@ def _guidance_and_targets(aset, fin, client, statements_url, docs, company, mkt)
     import os
     from engines.valuation import guidance as GD
     from engines.valuation.records import SourceRef
-    if os.environ.get("MH_VALUATION_GUIDANCE", "1") != "0":
+    from engines.valuation import knobs        # a safe retry turns these off for its own build only
+    if knobs.on("MH_VALUATION_GUIDANCE"):
         figs = []
         for d in [fin.path] + list(docs):
             url = statements_url.split(" ")[0] if d == fin.path and statements_url else ""
@@ -3417,8 +3418,8 @@ def _guidance_and_targets(aset, fin, client, statements_url, docs, company, mkt)
         rev = fin.value("revenue", fin.years[-1])
         GD.attach(aset, figs, base_revenue=abs(rev) * fin.scale if rev else None)
     targets = []
-    if os.environ.get("MH_VALUATION_TARGETS", "1") != "0" and not getattr(mkt[0], "target", None) and company \
-            and os.environ.get("MH_VALUATION_LIVE", "1") != "0":
+    if knobs.on("MH_VALUATION_TARGETS") and not getattr(mkt[0], "target", None) and company \
+            and knobs.on("MH_VALUATION_LIVE"):
         try:
             targets = GD.broker_targets(company, client, ticker=getattr(mkt[0], "ticker", "") or "")
         except Exception:  # noqa: BLE001

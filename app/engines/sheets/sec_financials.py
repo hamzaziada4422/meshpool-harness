@@ -29,28 +29,29 @@ def _norm(name: str) -> str:
         " ".join(re.sub(r"\b(inc|corp|corporation|co|company|ltd|plc|holdings|the|group)\b|[^a-z0-9 ]", " ", name.lower()).split())
 
 
-def ticker_for_name(company: str, user_agent: str | None = None) -> str:
+def ticker_for_name(company: str, user_agent: str | None = None, cache_dir=None) -> str:
     """The SEC ticker of a company named in words ("Autodesk" -> ADSK); "" when no SEC filer matches exactly."""
-    import json
     from . import spreading as S
-    rows = json.loads(S._get(S.TICKERS, user_agent or S.default_user_agent())).values()
+    rows = S.company_tickers(user_agent, cache_dir).values()
     want = _norm(company)
     hits = [r for r in rows if _norm(str(r.get("title", ""))) == want]
     return str(hits[0]["ticker"]) if hits else ""
 
 
-def sec_spread(company: str, ticker: str = "", cache_dir: str | None = None, years: int = 3):
-    """(Spread, "") for a US filer read from SEC company facts, or (None, one short question)."""
+def sec_spread(company: str, ticker: str = "", cache_dir=None, years: int = 3):
+    """(Spread, "") for a US filer read from SEC company facts, or (None, one short question). cache_dir: a folder or
+    several (read from any, a download saved in the first), so a revision round or a resumed build does not download
+    the same filings again."""
     from . import spreading as S
     name = company or ticker
     if os.environ.get("MH_NO_INTERNET") == "1":
         return None, (f"I cannot reach the SEC filings from here, so I cannot read {name}'s statements. Attach its latest "
                       "annual report (10-K) or the statements as a PDF or Excel file, or ask me again when the internet is on.")
     try:
-        tk = ticker or ticker_for_name(company)
+        tk = ticker or ticker_for_name(company, cache_dir=cache_dir)
         if not tk:
             return None, f"I could not find {name} among SEC filers. What is its ticker, or which country and exchange is it listed on?"
-        facts = S.fetch_companyfacts(S.cik_for_ticker(tk), cache_dir=cache_dir)
+        facts = S.fetch_companyfacts(S.cik_for_ticker(tk, cache_dir=cache_dir), cache_dir=cache_dir)
         return S.spread(facts, years=years), ""
     except KeyError:
         return None, f"{tk} is not a US-listed ticker I can find at the SEC. Which exchange and country is {name} listed on?"
@@ -59,7 +60,7 @@ def sec_spread(company: str, ticker: str = "", cache_dir: str | None = None, yea
                       "(10-K) and I will build from that.")
 
 
-def statements_spec(company: str, ticker: str = "", cache_dir: str | None = None, years: int = 3):
+def statements_spec(company: str, ticker: str = "", cache_dir=None, years: int = 3):
     """(financials spec, "") or (None, one short question for the user)."""
     sp, question = sec_spread(company, ticker, cache_dir, years)
     if sp is None:
