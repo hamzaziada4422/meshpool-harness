@@ -3034,14 +3034,15 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
             size_ += 1                                                     # page has no empty band
     t["size"] = size_
     hs = row_heights(size_, row_min(size_))
-    if sum(hs) + head_h(size_) > h + 0.01 and len(rows) > 3:     # still too tall: carry rows to a continuation
-        acc, fit = head_h(size_), 0
+    cap = t.get("_max_rows")                                      # P40: a slide holds so many rows, however small
+    if (sum(hs) + head_h(size_) > h + 0.01 and len(rows) > 3) or (cap and len(rows) > cap):
+        acc, fit = head_h(size_), 0                               # too tall or too long: carry rows to a continuation
         for hv in hs:
             if acc + hv > h - (0.25 if t.get("total_row") else 0):
                 break
             acc += hv
             fit += 1
-        fit = max(3, fit)
+        fit = min(max(3, fit), cap or len(rows))
         parts = -(-len(rows) // fit)                              # split evenly: never a stub continuation
         keep = max(3, -(-len(rows) // parts))
         ctx.carry_rows = rows[keep:] if not dry else ["dry"]
@@ -3279,8 +3280,8 @@ def plan_cells(s: dict) -> list[dict]:
             continue
         cols = [_plan_value(c) for c in t.get("columns") or []]
         rows = [[_plan_value(c) for c in _row_list(r, t.get("columns") or [])] for r in t["rows"]]
-        if cols and rows:
-            out.append({"kind": "table", "columns": cols, "rows": rows})
+        if cols and rows:                                 # total_row: the check after the draw adds its last row up
+            out.append({"kind": "table", "columns": cols, "rows": rows, "total_row": bool(t.get("total_row"))})
     steps = [st for st in s.get("steps") or [] if isinstance(st, dict)]
     if steps and s.get("archetype") == "closing":
         def who(st):
@@ -4888,7 +4889,8 @@ def a_table_focus(ctx, s, sl, n):
     tk_h = 0.34 if tk.get("text") else 0
     bottom = FOOT_RULE_Y - 0.04 - notes_h - tk_h
     ctx.carry_rows = None
-    t = dict(t)
+    from .table_check import limits as _table_limits
+    t = dict(t, _max_rows=_table_limits()["rows"])         # past the P40 row limit the table continues overleaf
     bullets = [b if isinstance(b, dict) else {"text": b} for b in s.get("bullets") or []]
     natural = _table(ctx, sl, n, dict(t), LEFT, y, RIGHT - LEFT, bottom - y, dry=True)
     ctx.carry_rows = None

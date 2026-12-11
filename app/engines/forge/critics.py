@@ -610,6 +610,7 @@ def gate_report(records: list[dict], slides: list[dict] | None = None) -> dict:
 CONTENT_BLOCKERS = {"[P13]": "a figure on the page has no source", "[P14]": "the text and the chart give different figures",
                     "[tie]": "a figure is given differently on another slide", "[calc]": "a calculation on the page does not hold",
                     "[P29]": "the page states a target the sources do not set",
+                    "[P38]": "a table total does not add up to its rows",
                     "[restated]": "a figure is stated more than twice on the slide",
                     "[read]": "a client reading it cold would not follow the slide",
                     "[consistency]": "a claim contradicts the figures or another page",

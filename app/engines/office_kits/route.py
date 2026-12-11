@@ -50,6 +50,16 @@ RECIPES = [
      "route": ["deck_check (what is wrong now)", "deck_idmap", "deck_fill on a copy", "deck_check again"],
      "checks": "fitcheck, overlaps, numbers, integrity against the original",
      "avoid": "changing the master or theme; editing the user's original"},
+    {"id": "deck-table", "title": "Put a table on a slide (totals, units, alignment, size)",
+     "words": "table tables slide deck pptx rows columns total subtotal totals add up units decimals format align aligned "
+              "right numbers benchmark peer comparison financials years forecast heat grid",
+     "skill": "deck-tables",
+     "route": ["choose table or chart (skill deck-tables)", "make_deck with a table_focus slide, or add_table on a copy",
+               "check_deck"],
+     "checks": "P38 totals add up, P39 one unit and format per line, P40 rows and columns fit, P41 numbers right-aligned, "
+               "P13 source line, P24 no blank cells",
+     "avoid": "a total that is not the sum of its rows; $m beside $bn or 12% beside 8.5% in one column; "
+              "left-aligned figures; N/A or blank cells; owner columns with holes"},
     {"id": "deck-library-piece", "title": "Find a slide part (chart, org chart, funnel, KPI row, timeline)",
      "words": "library piece component chart org chart funnel pyramid kpi metrics timeline icon diagram search find slide part layout",
      "skill": "deck-template-fill",

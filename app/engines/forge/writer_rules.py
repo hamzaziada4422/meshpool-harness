@@ -16,12 +16,15 @@ prompts or contradicted them, so the repair rounds spent model calls teaching th
   plot (the checker's own P14 rule, read on the slide JSON), and the bullets that quote them moved to the footnotes
   in code. Live run, Dec 2026: a funding slide quoted $6.8M, $71.4M and $16M beside a chart of company counts; the
   pre-check did not know P14, so nothing asked before the draw, and six rewrites kept the bullets.
+- tables: autofix pads a table line shown to mixed decimals; precheck states the table checks (P38 totals, P39 units
+  and formats, P40 size, table_check.py) on the slide JSON, so a wrong total is fixed before the draw.
 """
 from __future__ import annotations
 
 import copy
 import re
 import threading
+from meshpool_harness.core.swallowed import swallowed
 
 _LOCK = threading.RLock()        # note() may start the counts (reset) while it holds it
 _STATS: dict = {}
@@ -52,7 +55,7 @@ _DANGLING = re.compile(r"(?:^|[.;:!?]\s+)(This|That|These|Those|It)\s+(?:is|are|
 _HEDGE = re.compile(r"(?i)\b(perhaps|arguably|somewhat|potentially|possibly|it seems|seems to|appears to|"
                     r"could potentially|may potentially|to some extent)\b")
 _ABBR = re.compile(r"(?<![\w&$])([A-Z][A-Z0-9&]{1,5})(?:s)?(?![\w&])")
-_HARD = ("[P21]", "[P11]", "[P10]", "[P14]")
+_HARD = ("[P21]", "[P11]", "[P10]", "[P14]", "[P38]", "[P39]", "[P40]")
 
 
 def reset() -> None:
@@ -225,6 +228,12 @@ def autofix(slide: dict, rules: dict | None = None) -> list[str]:
         if new != t:
             _set(slide, path, new)
             done.append(f"{'.'.join(map(str, path))}: {t[:40]!r} -> {new[:40]!r}")
+    from engines.forge import table_check as TC        # "12%" beside "8.5%" in a table line becomes "12.0%" (P39)
+    for tb in TC.raw_tables(slide):
+        try:
+            done += [f"table decimals: {x}" for x in TC.pad_decimals(tb)]
+        except Exception as e:  # noqa: BLE001 - a table code cannot pad is left for the pre-check to name
+            swallowed(e, "engines.forge.writer_rules.autofix")
     return done
 
 
@@ -293,6 +302,8 @@ def precheck(slide: dict, density: str | None = "read", rules: dict | None = Non
                    f"{', '.join(vals[:8])}): the title and body quote only what the chart shows (its values, or a "
                    "change, share or total read off them); move a sentence with another figure to \"footnotes\", or "
                    "drop the figure")
+    from engines.forge.table_check import slide_problems as _table_problems
+    out += _table_problems(slide)                       # [P38]-[P40] totals, units and size, as the checker reads them
     for a in sorted(abbr)[:4]:
         out.append(f"[clarity] spell out \"{a}\" once (or drop it): the reader may not know it")
     for d in dangling[:2]:

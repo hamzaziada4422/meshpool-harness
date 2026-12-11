@@ -309,6 +309,13 @@ def table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl=None,fmt=None,header=True,align
     if sid is not None: sid.text='{2D5ABB26-0587-4C30-8999-92F81FD0307C}'
     tot=sum(colw)
     for i,cw in enumerate(colw): t.columns[i].width=Inches(w*cw/tot)
+    figs=set()                         # no align_right_from: a column of figures is right-aligned (P41), words left
+    if align_right_from is None:
+        try:
+            from engines.forge.table_check import Grid
+            body=[[str(v) for v in r] for r in rows[1 if header else 0:]]
+            figs=set(Grid([f"c{j}" for j in range(nc)],body).numeric_cols()) if body else set()
+        except Exception as _e: SKIPPED.append(repr(_e)[:200])
     for r in range(nr):
         t.rows[r].height=Inches(rowh)
         for c in range(nc):
@@ -323,7 +330,7 @@ def table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl=None,fmt=None,header=True,align
             cell.fill.solid(); cell.fill.fore_color.rgb=fill
             tf=cell.text_frame; tf.word_wrap=True
             par=tf.paragraphs[0]
-            if align_right_from is not None and c>=align_right_from: par.alignment=PP_ALIGN.RIGHT
+            if (align_right_from is not None and c>=align_right_from) or c in figs: par.alignment=PP_ALIGN.RIGHT
             _runs(par,val,size,col,b)
     return gs
 

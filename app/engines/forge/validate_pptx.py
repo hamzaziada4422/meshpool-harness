@@ -1427,6 +1427,14 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                                      fix_scope="renderer"),
                                    "that no table cell is blank where the plan fills it",
                                    f"the check could not run: {type(e).__name__}"))
+    from .table_check import RULES as _TRULES, deck_failures as _table_failures
+    try:                                    # P38-P41 the figures in each table: totals, units, size, alignment
+        failures += _table_failures(str(path), (provenance or {}).get("plan") or {})
+    except Exception as e:  # noqa: BLE001 - reported, never a pass
+        failures += [_unchecked(F(r, "table", f"Not checked: the table check could not run ({type(e).__name__}).",
+                                  status="not_run", severity="info", fix_scope="renderer"),
+                                "the figures in each table", f"the check could not run: {type(e).__name__}")
+                     for r in _TRULES]
     if (brief or {}).get("brand"):
         from .requested import check as _brand_check
         failures += _brand_check(str(path), brief["brand"])
@@ -1473,7 +1481,7 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                     (f["rule"] == "P19" and re.search(r"left edge|left margin|Titles use \d+ sizes|Source line sits", msg)) or
                     (f["rule"] == "P5" and re.search(r"text is (?:9|10)pt, below", msg)))
         failures = [f for f in failures if not _template_owned(f)]
-    rules_status = summarize(failures, RULES + _VRULES + (["P30"] if follows else []))
+    rules_status = summarize(failures, RULES + _VRULES + _TRULES + (["P30"] if follows else []))
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks
         checks.rules_ran("deck_rules", "design rules", rules_status, subject=os.path.basename(str(path)),
@@ -1491,7 +1499,8 @@ def failing_names(failures: list[dict], statuses: dict, limit: int = 8) -> list[
     """One plain line per failing check: its name, then what is wrong where ("Chart labels clear of the bars: Slide 3:
     a label sits on a bar of the chart: 'Target 47%' on the Germany bar.")."""
     from .visual_check import NAMES as _VNAMES
-    names = {**RULE_NAMES, **_VNAMES}
+    from .table_check import NAMES as _TNAMES
+    names = {**RULE_NAMES, **_VNAMES, **_TNAMES}
     out = []
     for rule, st in statuses.items():
         if st != "fail":

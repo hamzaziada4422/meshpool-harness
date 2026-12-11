@@ -266,6 +266,9 @@ def _table(t: dict, k: int, notes: _Notes) -> dict:
     rows = list(t.get("rows") or [])
     if len(rows) <= k or t.get("keep_table"):          # a computed table (sensitivity grid, statements) stays whole
         return t
+    from .table_check import has_total
+    if has_total(t):                                   # a total needs every row it adds up (P38): the renderer
+        return t                                       # continues a long table on the next slide instead
     hl = [i for i in t.get("highlight_rows") or [] if isinstance(i, int) and i < len(rows)]
     it = [i for i in t.get("italic_rows") or [] if isinstance(i, int) and i < len(rows)]
     last = [len(rows) - 1] if t.get("total_row") else []

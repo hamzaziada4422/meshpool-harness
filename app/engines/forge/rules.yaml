@@ -45,6 +45,11 @@ pptx:
   tables:                       # P3
     picture_name_hints: "(?i)table|grid|matrix"
     ocr_text_chars_max: 25      # an image with more OCR'd characters than this counts as text-in-image (when OCR is available)
+    max_rows: 15                # P40: body rows (header out, a total row in) on a 7.5in-tall slide, scaled by height;
+                                # the renderer continues a longer table_focus table on the next slide at this count
+    max_columns_wide: 8         # P40: columns, the label column in, on a 16:9 slide
+    max_columns_standard: 6     # P40: on a 4:3 slide
+    min_column_in: 0.7          # P40: a table's width over its columns: narrower reads as a spreadsheet
   fonts:                        # P4
     allowlist: []               # extra families beyond the theme major/minor fonts
     max_families: 2
