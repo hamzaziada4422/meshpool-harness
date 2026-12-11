@@ -143,6 +143,7 @@ def test_a_job_ends_itself_when_the_app_is_killed(tmp_path):
         open({str(server_pid)!r}, "w").write(str(os.getpid()))
         from pathlib import Path
         from meshpool_harness.agent import office_jobs as OJ
+        OJ.note_parent()                # as office_mcp_server.main does: its parent is the app
         jid = OJ.new_job("sheets", "Build a budget", [], Path({str(tmp_path)!r}))
         OJ.JOBS[jid]["cmd"] = {_stub_job(pidfile, guard=True)!r}
         OJ.run(jid, timeout=600)
