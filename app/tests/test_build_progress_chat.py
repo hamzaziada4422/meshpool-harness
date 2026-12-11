@@ -109,3 +109,15 @@ def test_slides_tools_refuse_a_workbook_as_the_deck():
         txt, err = fn("Model (2).xlsx", "add a summary slide")
         assert err and "not a PowerPoint deck" in txt and 'files=["Model (2).xlsx"]' in txt
     assert S._not_a_deck("Board.pptx", "add_slides") == ""
+
+
+def test_a_pdf_that_is_not_a_pdf_is_explained_not_retried(tmp_path):
+    """0.0.30 Mac: read_financials met "PDFium: Data format error" and could only pass the library's words on."""
+    pdfium = pytest.importorskip("pypdfium2")
+    from meshpool_harness.core.toolerr import describe
+    f = tmp_path / "statements.pdf"
+    f.write_text("<html>a saved web page</html>")
+    with pytest.raises(Exception) as e:
+        pdfium.PdfDocument(str(f))
+    txt = describe(e.value, "read_financials", "Could not read the statements in statements.pdf: ")
+    assert "damaged or is not really a PDF" in txt and "do not try the same file again" in txt
