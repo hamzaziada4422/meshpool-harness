@@ -203,6 +203,8 @@ _TICK = r"(?:\s*\(\s*([A-Za-z0-9]{1,8}(?:[.:-][A-Za-z]{1,4})?)\s*\))?"
 _TARGET_LATER = re.compile(r"\b(?i:dcf|valuation)\b[^.?!\n]{0,90}?\b(?i:of|for|on)\s+" + _NAME + _TICK)
 # "make me an Autodesk DCF", "an Oriental Weavers (ORWE.CA) company DCF": the company before the word DCF
 _TARGET_BEFORE = re.compile(_NAME + _TICK + r"(?:'s)?\s+(?i:company\s+|full\s+)?(?i:dcf|valuation)\b")
+# "should my fund invest in Edita, the Egyptian F&B company": on a valuation request, the company being invested in
+_TARGET_INVEST = re.compile(r"\b(?i:invest(?:ing|ment)?|stake|buy(?:ing)?|position)\s+(?i:in|into)\s+" + _NAME + _TICK)
 _NOT_NAME = {"make", "build", "create", "prepare", "please", "do", "run", "need", "want", "give", "a", "an", "the", "full",
              "quick", "new", "simple", "detailed", "proper", "excel", "dcf", "i", "we", "can", "could", "hi", "hey", "my",
              "our", "company", "investment", "memo", "memorandum", "and"}
@@ -214,7 +216,7 @@ def valuation_target(text: str) -> tuple[str, str, str]:
     or ("", "", "") when no company is named. The ticker is the one in brackets; the country is read from its exchange
     suffix. Used to start the DCF engine with no model call; a miss only means the model builds it."""
     t = str(text or "").split(SEP)[0]
-    for rx in (_TARGET, _TARGET_LATER, _TARGET_BEFORE):
+    for rx in (_TARGET, _TARGET_LATER, _TARGET_BEFORE, _TARGET_INVEST):
         m = rx.search(t)
         if not m:
             continue

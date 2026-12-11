@@ -264,6 +264,12 @@ def _balanced(name: str) -> bool:
     return name.count("(") == name.count(")") and name.count("[") == name.count("]")
 
 
+# The app's own working files, never a deliverable: a long tool result is kept in <session>/tool-output/out_NNN_<tool>.txt
+# (core/tools.py _cap). A reply that mentions them ("the outputs in out_001_mcp.txt") is not claiming a file was made:
+# the owner's Edita log turn was told "I could not find a usable file for: out_001_mcp.txt ..." for ten of them.
+_INTERNAL_RX = re.compile(r"(?:^|[\\/])out_\d{3}_[a-z0-9_]+\.txt$|(?:^|[\\/])tool-output[\\/]", re.I)
+
+
 def _claims(reply: str):
     """(name, longer names that end in it) for each file name a reply says it made. The longer ones take up to eight
     words before a bare name, nearest first: a file name with spaces that was not quoted."""
@@ -275,7 +281,7 @@ def _claims(reply: str):
             continue
         for m in _NAME_RX.finditer(sent):
             nm = (m.group(1) or m.group(2) or "").strip(" .,;")
-            if not nm or nm.lower() in seen:
+            if not nm or nm.lower() in seen or _INTERNAL_RX.search(nm):
                 continue
             seen.add(nm.lower())
             longer = []

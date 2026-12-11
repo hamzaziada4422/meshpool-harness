@@ -6696,6 +6696,47 @@ class Agent(GuardsMixin):
             miss = []
         return (" Not finished: " + "; ".join(str(m) for m in miss[:4]) + ".") if miss else ""
 
+    _DCF_SAVED = re.compile(r"Saved the DCF workbook|Saved the workbook|DCF workbook (?:is )?(?:saved|ready)", re.I)
+    _HAND_XLSX = re.compile(r"\b(?:openpyxl|xlsxwriter)\b")
+    _HAND_TOOLS = frozenset({"shell", "bash", "bash_many", "apply_patch", "write_file", "edit_file", "python"})
+
+    def _valuation_chat(self) -> bool:
+        """The last few user messages ask for a valuation: "make a DCF of Edita", then "5 years back, 5 forward"."""
+        from meshpool_harness.office_intent import valuation_job
+        asks = [m.get("content") for m in reversed(self.messages or []) if m.get("role") == "user"][:3]
+        return any(valuation_job(a if isinstance(a, str) else str(a or "")) for a in asks)
+
+    def _dcf_hand_guard(self, short: str, c: dict, g: dict) -> str:
+        """A DCF asked for in this chat is built by dcf_from_scanned, not by a workbook script. The owner's Edita test
+        (Dec 11): one dcf_from_scanned call that named only the output file failed, and the model then wrote a
+        1000-line openpyxl script and patched it ~150 times for 23 minutes ($8.81); the values made no sense (a 32%
+        cost of equity, EGP 5.39 against a 21.30 price). The engine researches the drivers, spreads the statements and
+        checks the model, so a failed call is answered by calling it again as its message asks. A script is allowed
+        once the engine has saved a workbook (to add to it) or after it has failed three times."""
+        if short not in self._HAND_TOOLS or g.get("dcf_ok") or g.get("dcf_fail", 0) >= 3 or g.get("turn_late"):
+            return ""
+        if "dcf_from_scanned" not in self._tool_names_now():
+            return ""
+        raw = str((c.get("function") or {}).get("arguments") or "")
+        if not self._HAND_XLSX.search(raw):
+            return ""
+        if "dcf_hand" not in g:
+            g["dcf_hand"] = self._valuation_chat()
+        if not g["dcf_hand"]:
+            return ""
+        return ("Not run: this chat asked for a DCF, and a DCF is built with dcf_from_scanned, not written in a script. "
+                "It finds the filings, spreads up to five years, researches the assumptions and checks the model. Call "
+                "it with the company's name (and ticker if known) and the file name; if it returned an error, do what "
+                "that error asks. You can add sheets to its workbook with a script once it has saved one.")
+
+    def _tool_names_now(self) -> set:
+        """The office tools this chat has now (the bench's raw arm and a chat without the office server have none)."""
+        try:
+            mcp = getattr(self, "mcp", None)
+            return {str(x["function"]["name"]).rsplit("__", 1)[-1] for x in mcp.schemas()} if mcp else set()
+        except Exception:  # noqa: BLE001 - no tool list: the guard stays off
+            return set()
+
     def _late_guard(self, short: str, g: dict) -> str:
         """Near the hard limit, a call that would start a build or more research is not run."""
         if not g.get("turn_late") or short not in self._LATE_REFUSED:
@@ -6834,7 +6875,7 @@ class Agent(GuardsMixin):
         why = self._office_wait_guard(short, c, g) or self._late_guard(short, g)
         if why:
             return why
-        why = self._helper_write_guard(short, c) or self._scope_guard(short, c)
+        why = self._helper_write_guard(short, c) or self._scope_guard(short, c) or self._dcf_hand_guard(short, c, g)
         if why:
             g["rseq"] = g.get("rseq", 0) + 1
             return why
@@ -6866,6 +6907,11 @@ class Agent(GuardsMixin):
                     "again would move it a second time. Check `git log` and `git status`, then run something "
                     "different if you still need to.")
         out = self._guarded_tool_inner(c, g, cut)
+        if short == "dcf_from_scanned":
+            if self._DCF_SAVED.search(str(out or "")):
+                g["dcf_ok"] = True
+            elif str(out or "").lstrip().startswith(("ERROR", "Error")):
+                g["dcf_fail"] = g.get("dcf_fail", 0) + 1
         if short in ("make_deck", "make_spreadsheet", "make_document", "analyze_data", "office_task", "office_job_status",
                      "revise_slides", "add_slides"):
             text = str(out or "")
