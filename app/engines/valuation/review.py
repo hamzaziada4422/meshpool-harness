@@ -57,6 +57,14 @@ def material(aset: AssumptionSet, preview: dict | None = None) -> tuple:
     lines.append("House policy (decided by the owner, not an error to raise): the risk-free rate is today's local "
                  "government bond yield less the sovereign default spread, in every country. Judge whether the rest of "
                  "the model is consistent with it (near-term growth carrying today's inflation).")
+    rf_a, crp_a = aset.assumptions.get("risk_free"), aset.assumptions.get("country_risk_premium")
+    if rf_a is not None and isinstance(rf_a.value, (int, float)) and crp_a is not None \
+            and isinstance(crp_a.value, (int, float)) and crp_a.value:
+        # one risk-free rate: the reviewer quoted the 16.1% component while the Cover showed 25.8% (CI Capital, 11 Dec 2026)
+        wb = rf_a.value + crp_a.value
+        lines.append(f"The risk-free rate the workbook uses (on its Inputs and Cover) is {wb:.2%}: [risk_free] "
+                     f"{rf_a.value:.2%} plus [country_risk_premium] {crp_a.value:.2%}. Quote that rate when you judge the "
+                     "cost of debt or the cost of equity; the cost of debt is never under it plus a company spread.")
     for k, a in aset.assumptions.items():
         if a.status == Status.MISSING:
             lines.append(f"\n[{k}] MISSING: {a.reason}")

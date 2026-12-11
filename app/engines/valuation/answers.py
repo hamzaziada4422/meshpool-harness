@@ -95,8 +95,35 @@ def implied_shares_m(fin):
     return None
 
 
+# near-names a model writes for a key the build reads (Oriental Weavers, 11 Dec 2026: capex_pct_revenue 0.035 was
+# dropped as "not read" and a 5% placeholder shipped); each is read as its key, with its source, when the key is absent
+ALIASES = {"capex_pct_revenue": "capex_end", "capex_pct": "capex_end", "capex_to_revenue": "capex_end",
+           "capex_revenue": "capex_end", "capex_pct_of_revenue": "capex_end", "capex_percent_revenue": "capex_end",
+           "capex_to_sales": "capex_end", "capex_pct_sales": "capex_end", "capex_intensity": "capex_end",
+           "capex_pct_end": "capex_end", "capex_end_pct": "capex_end",
+           "nwc_pct_revenue": "nwc_long_run", "nwc_to_revenue": "nwc_long_run", "working_capital_pct_revenue": "nwc_long_run",
+           "ebitda_margin_long_run": "ebitda_margin_end",
+           "terminal_ebitda_margin": "ebitda_margin_end", "long_run_ebitda_margin": "ebitda_margin_end",
+           "fixed_assets_pct_revenue": "fixed_long_run", "fixed_to_revenue": "fixed_long_run",
+           "industry_detail": "industry", "industry_name": "industry", "damodaran_industry": "industry"}
+
+
+def _aliased(a: dict) -> dict:
+    out = dict(a)
+    for k, v in a.items():
+        base, src = (k[:-7], True) if k.endswith("_source") else (k, False)
+        to = ALIASES.get(base)
+        if not to:
+            continue
+        key = to + ("_source" if src else "")
+        if key not in out and (src or to not in a):
+            out[key] = v
+        out.pop(k, None)
+    return out
+
+
 def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = None) -> tuple:
-    a = dict(answers or {})
+    a = _aliased(dict(answers or {}))
     out, issues = {}, []
 
     def drop(k, why):

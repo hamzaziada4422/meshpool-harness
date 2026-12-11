@@ -1594,6 +1594,7 @@ _DCF_REPLY = ("\nWhat to tell the user: {note} Then the market check: {market} Y
 
 
 _GUIDANCE_DOCS: dict = {}                       # company -> [the investor presentation found with its statements]
+_ROLL_DOCS: dict = {}                           # company -> (results release, its URL) newer than the statements found
 
 
 def _download(url: str, name: str) -> Path:
@@ -1632,6 +1633,38 @@ def _presentation(res, company: str) -> list:
     return []
 
 
+_FULL_YEAR = re.compile(r"(?i)\b(4Q|Q4|FY|full[\s_-]*year|12M|annual)|4[\s_-]*Q[\s_-]*20\d\d|Q[\s_-]*4[\s_-]*20\d\d")
+
+
+def _latest_full_year(today=None) -> int:
+    """The newest fiscal year whose full-year results should be out: last year's from April on."""
+    import datetime as _dt
+    t = today or _dt.date.today()
+    return t.year - 1 if t.month > 3 else t.year - 2
+
+
+def _roll_doc(res, company: str, have: int | None):
+    """(path, url) of the newest full-year results release or presentation on the company's own site that covers a
+    year after `have` (the statements found), or None. Oriental Weavers lists its annual reports to 2023 only; FY2024
+    and FY2025 are in its 4Q earnings releases, which the finder ranks after the annual reports (11 Dec 2026)."""
+    import urllib.parse
+    from engines.sheets import scanned as _SN
+    if not have or have >= _latest_full_year():
+        return None
+    cands = sorted((x for x in getattr(res, "filings", []) if x.kind in ("presentation", "interim", "other")
+                    and (x.year or 0) > have and x.url.lower().split("?")[0].endswith(".pdf")
+                    and _FULL_YEAR.search(urllib.parse.unquote(x.url) + " " + (x.title or ""))),
+                   key=lambda x: (-(x.year or 0), 0 if x.source_id == "issuer_ir" else 1, x.tier))
+    for f in cands[:3]:
+        try:
+            p = _download(f.url, _safe_name(f"{company} results {f.year}", "results", ".pdf"))
+            if any(y > have for y in _SN.release_years(p)["years"]):
+                return p, f.url
+        except Exception as e:  # noqa: BLE001 - the next one
+            swallowed(e, "office_mcp_server.roll_doc")
+    return None
+
+
 def _find_filing(company: str, ticker: str | None, country: str | None, year: int | None):
     """(path of the downloaded statements, their URL, None) or (None, None, message) when nothing could be found or
     read. Looks on the company's investor relations site first, then the exchange (engines/valuation/filings.py)."""
@@ -1652,6 +1685,11 @@ def _find_filing(company: str, ticker: str | None, country: str | None, year: in
             if year and f.year and f.year < year:
                 note += f" The newest statements found cover {f.year}, not {year}."
             _GUIDANCE_DOCS[company] = _presentation(res, company)
+            roll = _roll_doc(res, company, f.year) if f.kind == "annual" else None
+            if roll:                   # newer full years are only in a results release: the build rolls forward with it
+                _ROLL_DOCS[company] = roll
+            else:
+                _ROLL_DOCS.pop(company, None)
             return p, f.url + note, None
         except Exception as e:  # noqa: BLE001 - try the next candidate
             tried.append(f"{f.url} ({str(e)[:80]})")
@@ -1778,7 +1816,7 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
                           consensus_ev_ebitda: float | None = None, consensus_pe: float | None = None,
                           market_file: str | None = None, revenue_mix: dict | None = None,
                           revenue_build: dict | None = None, answers: dict | None = None,
-                          financials: dict | None = None):
+                          financials: dict | None = None, currency: str | None = None):
     """A DCF workbook whose historicals come from a scanned annual report, with a market check against the market price
     and the analyst consensus when they are given (or the price looked up for a public ticker). With no report and a
     company name, the statements are found and downloaded first (the company's own site, then the exchange)."""
@@ -1801,6 +1839,10 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
         country = country or "United States"
         statements_url = "https://www.sec.gov/edgar/search/ (company facts)"
         src_url = ""
+    cur_note_ = ""
+    cur_arg = re.sub(r"[^A-Za-z]", "", str(currency or "")).upper()[:3]    # the reporting currency the caller named
+    if isinstance(financials, dict) and cur_arg and not str(financials.get("currency") or "").strip():
+        financials = {**financials, "currency": cur_arg}
     if financials is not None:                   # statements the agent researched: the same engine, no scan to read
         if (company or "").strip() and not sec_auto and len(answers or {}) < 3:   # a US filer builds at once: a file always comes out
             hold_ = _pack_hold(company, ticker, country)
@@ -1869,6 +1911,19 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
     try:
         from engines.sheets import scanned
         fin = fin_spec if financials is not None else scanned.read_financials(p, pages=pages)
+        if cur_arg and len(cur_arg) == 3:
+            if not fin.currency:
+                fin.currency = cur_arg             # the statements did not say; the caller's currency labels the build
+            elif fin.currency.upper() != cur_arg:  # the statements govern; the caller hears about the difference
+                cur_note_ = (f" CURRENCY: the currency given ({cur_arg}) differs from the statements' ({fin.currency}); the "
+                             f"build uses {fin.currency}, so a price or target given must be in {fin.currency} too.")
+        roll_ = _ROLL_DOCS.pop(company or "", None) if financials is None and not path_given else None
+        if roll_ and fin.years:            # the statements found are older than the latest full year: roll forward
+            try:
+                if scanned.roll_forward(fin, roll_[0], roll_[1]):
+                    statements_url = (statements_url or src_url) + " " + fin.rolled_note
+            except Exception as e:  # noqa: BLE001 - the build goes on from the statements alone
+                swallowed(e, "office_mcp_server.roll_forward")
         okey = (str(_project()), str(company or "").strip().lower())
         prev = _ENGINE_OUT.get(okey) if okey[1] else None
         # the engine's own earlier build of this company is replaced by the rebuild (not "name (2).xlsx" beside it)
@@ -1984,6 +2039,7 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
     try:
         res["_company"] = company or ""
         out_, err_ = _dcf_summary(res, p, statements_url, filename)
+        out_ += cur_note_ if not err_ else ""
         if open_gaps_ and not err_:
             out_ += (" OPEN ITEMS, left out of this build and flagged on its Checks tab: " + "; ".join(open_gaps_)
                      + ". Research them and call dcf_from_scanned again with them (the rebuild replaces this file).")
@@ -2925,7 +2981,7 @@ def _json_arg(v):
 def dcf_from_scanned(path: str | None = None, filename: str | None = None, pages: str | None = None,
                      company: str | None = None, year: int | None = None, brief: str | None = None, **market):
     extra = {k: _json_arg(v) if k in _OBJ_ARGS else v for k, v in market.items()
-             if k in _MARKET_ARGS + ("market_file", "answers", "financials") and v not in (None, "")}
+             if k in _MARKET_ARGS + ("market_file", "answers", "financials", "currency") and v not in (None, "")}
     if year:
         extra["year"] = int(year)
     if brief:
@@ -4398,7 +4454,7 @@ TOOLS = {
                          {"path": S, "filename": S, "pages": S, "company": S, "year": {"type": "integer"}, "brief": S,
                           "market_price": {"type": "number"},
                           "price_date": S, "consensus_target": {"type": "number"}, "consensus_date": S,
-                          "consensus_source": S, "ticker": S, "country": S, "industry": S,
+                          "consensus_source": S, "ticker": S, "country": S, "industry": S, "currency": S,
                           "shares_outstanding_m": {"type": "number"}, "consensus_ev_ebitda": {"type": "number"},
                           "consensus_pe": {"type": "number"}, "market_file": S,
                           "revenue_build": {"type": "object"}, "financials": {"type": "object"},

@@ -31,6 +31,7 @@ import datetime as dt
 import json
 import re
 import statistics
+import threading
 import time
 import urllib.parse
 from dataclasses import asdict, dataclass, field
@@ -111,6 +112,9 @@ class Fact:
     via: str = ""                   # which collector found it
 
 
+_ADD_LOCK = threading.RLock()
+
+
 @dataclass
 class Pack:
     company: str
@@ -126,12 +130,13 @@ class Pack:
 
     # ---- building
     def add(self, f: Fact) -> bool:
-        rows = self.sections.setdefault(f.section, [])
-        key = (f.section, f.kind, f.url, f.text[:80], f.value, f.period)
-        if any((r.section, r.kind, r.url, r.text[:80], r.value, r.period) == key for r in rows):
-            return False
-        rows.append(f)
-        return True
+        with _ADD_LOCK:                                # the collectors run side by side
+            rows = self.sections.setdefault(f.section, [])
+            key = (f.section, f.kind, f.url, f.text[:80], f.value, f.period)
+            if any((r.section, r.kind, r.url, r.text[:80], r.value, r.period) == key for r in rows):
+                return False
+            rows.append(f)
+            return True
 
     def gap(self, section: str, reason: str):
         if not any(g["section"] == section and g["reason"] == reason for g in self.gaps):
@@ -160,7 +165,7 @@ class Pack:
 
     def analyst_targets(self) -> dict:
         """{n, low, median, high, currency, rows, newest}: the football-field row, from dated, quoted broker targets."""
-        rows = [f for f in self.get("price_targets") if f.value]
+        rows = [f for f in self.get("price_targets") if f.value and f.date and f.broker and not crowd_page(f.url)]
         if not rows:
             return {"n": 0, "low": None, "median": None, "high": None, "currency": self.currency, "rows": [], "newest": ""}
         xs = [f.value for f in rows]
@@ -426,7 +431,7 @@ def _norm(s: str) -> str:
 
 
 def _sentences(text: str):
-    for s in re.split(r"(?<=[.!?])\s+(?=[A-Z\"“(])|\n{2,}", text or ""):
+    for s in re.split(r"(?<=[.!?])\s+(?=[A-Z\"“(])|\n{2,}|\s*[•▪●]\s*", text or ""):     # bullets end a point too
         s = _norm(s)
         if 25 <= len(s) <= 600:
             yield s
@@ -524,8 +529,12 @@ _RANGE = (r"(?:between|of|in the range of|in a range of|to be|at|from|~|approxim
 _POINT = r"(?:of|at|to be|around|approximately|about|~|:)\s*" + MONEY + NUM + r"\s*(billion|million|bn|mn|b|m|%|percent)?"
 _OTHER = re.compile(r"(?i)\b(growth|billings|bookings|cash flow|margin|capex|capital expenditures?|earnings per share|eps|ebitda|"
                     r"backlog|arr|rpo|retention)\b")
-_FWD = re.compile(r"(?i)\b(expects?|expected|guid\w+|outlook|forecasts?|targets?|anticipates?|projects?|plans?|"
+_FWD = re.compile(r"(?i)\b(expects?|expected|guid\w+|outlook|forecasts?|targets?|anticipates?|projects?|plans?|planned|budgeted|"
                   r"on track|full[- ]year|fiscal[- ]year|fy\s?\d{2,4}|next year|for 20\d\d)\b")
+
+
+_PLANNED = re.compile(r"(?i)" + MONEY + NUM + r"\s*(billion|million|bn|mn|b|m)\b\s+(?:is\s+|are\s+|of\s+\w+\s+)?"
+                      r"(?:planned|budgeted|earmarked|allocated|guided)\s+(?:for\s+)?(FY\s?'?\d{2,4}|20\d\d)")
 
 
 def _crosses(key: str, gap: str) -> bool:
@@ -590,6 +599,17 @@ def read_guidance(text: str, url: str = "", publisher: str = "", date: str = "",
                             date=date, url=url,
                             publisher=publisher, kind=(k2 if not scope else k2 + ":" + scope.lower().replace(" ", "_")[:30]), low=lo, high=hi, unit=unit,
                             currency="" if unit == "pct" else currency, period=per, quote=s[:400], tier=1, via="guidance"))
+    for s in _sentences(text):                   # "EGP 1.2B planned for FY 2026" (the amount before the verb)
+        for m in _PLANNED.finditer(s):
+            head = s[:m.start()]
+            key = next((k for k in ("capex", "free_cash_flow") if re.search(r"(?i)" + METRIC_WORDS[k], head[-160:])), None)
+            if key is None or any(f.kind == key and f.quote == s[:400] for f in out):
+                continue
+            v = _amount(m.group(1), m.group(2))
+            per = _period_of(m.group(3)) or _period_of(s)
+            out.append(Fact("guidance", f"Management guides {key.replace('_', ' ')} {per}".strip(), date=date, url=url,
+                            publisher=publisher, kind=key, low=v, high=v, unit="m", currency=currency, period=per,
+                            quote=s[:400], tier=1, via="guidance"))
     pers = [f.period for f in out if f.period]
     if pers:                                     # the page's own fiscal year, for sentences that do not repeat it
         modal = max(set(pers), key=pers.count)
@@ -741,6 +761,9 @@ def period_end(text: str) -> str:
     """The period a statement covers, as an ISO end date, read from a title or file name: '31-12-2025', '30 Sep 2026',
     '9M 2026', 'Q3 2026', '3Q-2026', 'H1 2026', 'FY2025', 'Annual Report 2025'. Quarters are calendar quarters; '' if none."""
     t = urllib.parse.unquote(text or "")
+    # a publication date is not the period ("2Q 2026 Earnings Release Published 11 Aug 2026" covers June, not August)
+    t = re.sub(r"(?i)(?:published|posted|uploaded|issued|released|dated)\b[:\s]*(?:on\s+)?(?:\d{1,2}[\s/.-]*[a-z]{3,9}"
+               r"[\s,/.-]*20\d\d|[a-z]{3,9}\s+\d{1,2},?\s+20\d\d|\d{1,2}[/.-]\d{1,2}[/.-]20\d\d)", " ", t)
     best = ""
     for m in re.finditer(r"(?<!\d)(\d{1,2})[-_/. ](\d{1,2})[-_/. ](20[12]\d)(?!\d)", t):
         d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
@@ -750,7 +773,7 @@ def period_end(text: str) -> str:
             best = max(best, _eom(y, mo).isoformat())
     for m in re.finditer(r"(?i)(?<!\d)(\d{1,2})[-_ ]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-_,. ]*(20[12]\d)", t):
         best = max(best, _eom(int(m.group(3)), MONTHS[m.group(2).lower()]).isoformat())
-    for m in re.finditer(r"(?i)(?:(?<![A-Za-z0-9])([1-4])[-_ ]?Q[-_ ]?(20[12]\d)|(?<![A-Za-z0-9])Q([1-4])[-_ ]?(?:FY)?[-_ ]?(20[12]\d)|(?<![A-Za-z0-9])([369]|12)M[-_ ]?(?:FY)?(20[12]\d)|(?<![A-Za-z0-9])H([12])[-_ ]?(20[12]\d))", t):
+    for m in re.finditer(r"(?i)(?:(?<![0-9])([1-4])[-_ ]?Q[-_ ]?(20[12]\d)|(?<![A-Za-z0-9])Q([1-4])[-_ ]?(?:FY)?[-_ ]?(20[12]\d)|(?<![A-Za-z0-9])([369]|12)M[-_ ]?(?:FY)?(20[12]\d)|(?<![A-Za-z0-9])H([12])[-_ ]?(20[12]\d))", t):
         g = m.groups()
         if g[0]:
             q, y = int(g[0]), int(g[1])
@@ -772,19 +795,53 @@ def _host(u: str) -> str:
     return urllib.parse.urlparse(u).netloc.lower().removeprefix("www.")
 
 
+_CROWD = re.compile(r"(?i)simplywall\.st/(?:community|narratives?)|/community/|/narratives?/|stocktwits\.com|reddit\.com|"
+                    r"tradingview\.com/(?:ideas|chart)|investing\.com/.*(?:comments|/analysis/)|seekingalpha\.com/(?:article|instablog)|"
+                    r"twitter\.com|x\.com/|facebook\.com|youtube\.com|quora\.com|medium\.com|substack\.com|/forum|/blog/")
+
+
+def crowd_page(url: str) -> bool:
+    """A page written by users or a community (Simply Wall St narratives, forums, social posts): a 'target' there is a
+    reader's own estimate, never a broker's, even when it names a bank."""
+    return bool(_CROWD.search(url or ""))
+
+
 # ------------------------------------------------------------------------------------------------- collectors
+_REFUSED: dict = {}                 # host -> (when, why): hosts that refused automated reading in this session
+REFUSAL_TTL_S = 1800.0
+_REFUSAL = re.compile(r"(?i)\bHTTP (?:401|403|429)\b|blocks automated reading")
+
+
+class RefusedHost(RuntimeError):
+    """A page skipped because its host refused automated reading earlier in this session."""
+
+
 class Sources:
     """Everything the collectors reach out to, injectable so tests and offline runs need no network."""
 
     def __init__(self, search=None, fetch=None, news=None, sec_json=None, locate=None, vendor=None, client=None, models=None):
         from meshpool_harness import web
         self.search = search or (lambda q, n=8: web.search(q, n=n))
-        self.fetch = fetch or web.fetch
+        self._fetch = fetch or web.fetch
         self.sec_json = sec_json or web._sec_json
         self._news = news
         self._locate = locate
         self.vendor = vendor            # callable(kind, ticker) -> marketdata.Result-like or None
         self.client, self.models = client, models
+
+    def fetch(self, url: str, *a, **k):
+        """Read one page. A host that refused automated reading (401/403/429, after the browser and the archive were tried)
+        is remembered for this session, and later pages on it are skipped at once instead of paying those fallbacks again."""
+        host = _host(url)
+        hit = _REFUSED.get(host)
+        if hit and time.time() - hit[0] < REFUSAL_TTL_S:
+            raise RefusedHost(f"skipped: {host} refused automated reading earlier this session ({hit[1][:80]})")
+        try:
+            return self._fetch(url, *a, **k)
+        except Exception as e:
+            if host and _REFUSAL.search(str(e)):
+                _REFUSED[host] = (time.time(), str(e)[:160])
+            raise
 
     def news(self, q: str, n: int = 12) -> list:
         if self._news:
@@ -800,10 +857,17 @@ class Sources:
                               search=self.search, fetch=self.fetch)
 
 
+_FULL_YEAR_DOC = re.compile(r"(?i)(?<![a-z0-9])(?:4Q|Q4|FY|12M)(?![a-z])|full[- ]year|4[\s_-]*Q[\s_-]*20\d\d")
+_PART_YEAR_DOC = re.compile(r"(?i)(?<![a-z0-9])(?:[1-3]Q|Q[1-3]|9M|6M|3M|H1|1H|H2|2H)(?![a-z])")
+
+
 def _kind_class(f: Fact) -> str:
     k = (f.kind or "").lower()
     if k in ("10-k", "20-f", "40-f", "annual") or re.search(r"(?i)annual report|audited", f.text or ""):
         return "annual"
+    blob = f"{f.text or ''} {urllib.parse.unquote(f.url or '')}"
+    if _FULL_YEAR_DOC.search(blob) and not _PART_YEAR_DOC.search(f.text or ""):
+        return "annual"            # a 4Q / full-year results release reports the year's actuals (Oriental Weavers FY2025)
     if k in ("10-q", "interim", "presentation", "6-k", "8-k") or f.section == "earnings_releases":
         return "interim"
     return "other"
@@ -843,9 +907,11 @@ def freshness(pack: "Pack", today: dt.date | None = None, max_months: int = 15) 
         out["annual_behind"] = ann["end"] < cut
         if inter:
             ie = dt.date.fromisoformat(inter["end"])
-            n = max(1, round(((ie.year - ae.year) * 12 + ie.month - ae.month) / 3) * 3)
-            n = min(n, 12)
-            lab = f"{n}M FY{ae.year + 1}" if n < 12 else f"FY{ie.year}"
+            # months into the interim's own fiscal year (3Q 2026 after a FY2024 annual is 9 months, not 12)
+            n = ((ie.month - ae.month) % 12) or 12
+            n = max(3, round(n / 3) * 3)
+            fy = ie.year if ie.month <= ae.month else ie.year + 1
+            lab = f"{n}M FY{fy}" if n < 12 else f"FY{fy}"
             out["latest_interim"] = {**inter, "label": lab, "months": n}
             out["labels"]["interim"] = f"{lab} (period ended {inter['end']}, {n} months)"
     if newest:
@@ -855,7 +921,12 @@ def freshness(pack: "Pack", today: dt.date | None = None, max_months: int = 15) 
     if not newest:
         out["message"] = ("No reported period could be dated from the filings found: treat every actual as unknown and do not "
                           "label any year an estimate until the latest annual and interim results are found.")
-    elif out["stale"] or out["annual_behind"]:
+    elif out["annual_behind"] and not out["stale"]:
+        out["message"] = (f"ANNUAL BEHIND: the newest actual found ends {newest['end']} ({out['months_old']} months before "
+                          f"{today}), but the latest full year found is {ann['end'] if ann else 'not found'}. Find the "
+                          "newer full-year results (annual report, 4Q or full-year release) before forecasting; never call "
+                          "a past year an estimate.")
+    elif out["stale"]:
         out["message"] = (f"STALE: the newest actual found ends {newest['end']} ({out['months_old']} months before {today}); "
                           f"latest annual {ann['end'] if ann else 'not found'}. More recent results almost certainly exist: "
                           "find them (company IR page, exchange disclosures) before forecasting; never call a past year an estimate.")
@@ -867,13 +938,15 @@ def freshness(pack: "Pack", today: dt.date | None = None, max_months: int = 15) 
 
 
 def _try(pack: Pack, name: str, fn, *a, **k):
+    """Run one step under a guard, recording it in pack.tried with its time (and the page, for a read)."""
     t0 = time.time()
+    what = a[0] if a and isinstance(a[0], str) and a[0].startswith(("http://", "https://")) else ""
     try:
         r = fn(*a, **k)
-        pack.tried.append((name, "", f"ok {time.time() - t0:.1f}s"))
+        pack.tried.append((name, what, f"ok {time.time() - t0:.1f}s"))
         return r
     except Exception as e:  # noqa: BLE001 - one source failing never stops the pack; the gap is recorded
-        pack.tried.append((name, "", f"failed: {type(e).__name__}: {str(e)[:140]}"))
+        pack.tried.append((name, what, f"failed after {time.time() - t0:.1f}s: {type(e).__name__}: {str(e)[:140]}"))
         return None
 
 
@@ -1217,8 +1290,11 @@ def collect_analysts(pack: Pack, src: Sources, today: dt.date, max_pages: int = 
     if (pack.country or "").upper() in ("EG", "EGYPT"):
         qs += [f"{name} السعر المستهدف", f"{name} target price EFG Hermes OR HC OR Naeem OR Beltone"]
     urls, snippets = [], []
-    for q in qs:
-        for r in _try(pack, f"search:{q[:30]}", src.search, q, 8) or []:
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=min(4, len(qs))) as ex:       # the searches are independent: run them together
+        found = list(ex.map(lambda q: _try(pack, f"search:{q[:30]}", src.search, q, 8) or [], qs))
+    for got in found:
+        for r in got:
             u = r.get("url", "")
             if u and u not in urls:
                 urls.append(u)
@@ -1228,7 +1304,7 @@ def collect_analysts(pack: Pack, src: Sources, today: dt.date, max_pages: int = 
     for text, u, title in snippets:
         when = _iso_date(text) or ""
         for f in read_targets(f"{title}. {text}", u, _host(u), when, pack.currency) + read_ratings(f"{title}. {text}", u, _host(u), when):
-            if f.broker or f.section == "analyst_ratings":
+            if (f.broker or f.section == "analyst_ratings") and not crowd_page(u):
                 pack.add(f)
     urls = urls[:max_pages]
     for u, d in zip(urls, _fetch_all(pack, src, urls, "analyst:read")):
@@ -1241,9 +1317,16 @@ def collect_analysts(pack: Pack, src: Sources, today: dt.date, max_pages: int = 
                 read_ratings(text, u, pub, when) + read_consensus(text, u, pub, when, pack.currency):
             if f.section == "price_targets" and not f.broker:
                 continue                              # a target with no broker named is not evidence
+            if f.section in ("price_targets", "analyst_ratings") and crowd_page(u):
+                pack.tried.append(("analyst:rejected", u, "a community or user-written page, not a broker's note"))
+                continue
             pack.add(f)
     cutoff = (today - dt.timedelta(days=max_age_days)).isoformat()
-    pack.sections["price_targets"] = [f for f in pack.sections["price_targets"] if not f.date or f.date >= cutoff]
+    for f in pack.sections["price_targets"]:
+        if not f.date:
+            pack.tried.append(("analyst:rejected", f.url, f"undated target {f.value:g} ({f.broker or 'no broker'}): "
+                                                         "a target with no date cannot be placed against today's price"))
+    pack.sections["price_targets"] = [f for f in pack.sections["price_targets"] if f.date and f.date >= cutoff]
     # one target per broker: the newest
     best: dict = {}
     for f in pack.sections["price_targets"]:
@@ -1388,7 +1471,8 @@ def build(company: str, ticker: str = "", country: str = "", currency: str = "",
           sources: Sources | None = None, today: dt.date | None = None, deadline_s: float = 150.0, vendor=None,
           client=None, models=None) -> Pack:
     """Collect the whole pack. Every collector runs under its own guard; a source that fails becomes a gap, never an
-    exception. Order: licensed vendor, SEC (US), issuer and exchange pages (all), news, analysts, transcripts."""
+    exception. Order: licensed vendor, SEC (US), then issuer and exchange pages, news, analysts, transcripts and market
+    reports side by side, then the model's reading of the releases."""
     today = today or dt.date.today()
     src = sources or Sources(vendor=vendor, client=client, models=models)
     pack = Pack(company=company, ticker=ticker, country=country, currency=currency, built=today.isoformat(), industry=industry)
@@ -1401,16 +1485,21 @@ def build(company: str, ticker: str = "", country: str = "", currency: str = "",
     _try(pack, "vendor", collect_vendor, pack, src)
     if us and ticker:
         _try(pack, "sec", collect_sec, pack, src, days, today)
-    if left() and (not us or not pack.get("filings")):
-        _try(pack, "issuer", collect_issuer, pack, src, year, today)
+    # the issuer's pages, news, brokers, calls and market reports do not depend on each other: read them side by side
+    # (Oriental Weavers, Dec 2026: 42.6 s + 47.5 s + ... one after another came to ~92 s)
+    jobs = []
+    if not us or not pack.get("filings"):
+        jobs.append(("issuer", collect_issuer, (pack, src, year, today)))
+    jobs += [("news", collect_news, (pack, src, days, today)), ("analysts", collect_analysts, (pack, src, today)),
+             ("transcripts", collect_transcripts, (pack, src, today)), ("market", collect_market, (pack, src, today))]
     if left():
-        _try(pack, "news", collect_news, pack, src, days, today)
-    if left():
-        _try(pack, "analysts", collect_analysts, pack, src, today)
-    if left():
-        _try(pack, "transcripts", collect_transcripts, pack, src, today)
-    if left():
-        _try(pack, "market", collect_market, pack, src, today)
+        from concurrent.futures import ThreadPoolExecutor, wait
+        ex = ThreadPoolExecutor(max_workers=len(jobs))
+        futs = {ex.submit(_try, pack, n, fn, *a): n for n, fn, a in jobs}
+        _done, late = wait(futs, timeout=max(1.0, deadline_s - (time.time() - t0)))
+        for f in late:
+            pack.tried.append((futs[f], "", f"still running at the {deadline_s:g} s deadline; its findings so far are kept"))
+        ex.shutdown(wait=False, cancel_futures=True)
     if left():
         _try(pack, "model_guidance", collect_model_guidance, pack, src)
     if not pack.get("guidance"):

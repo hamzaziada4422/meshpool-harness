@@ -290,6 +290,82 @@ INDUSTRY_PHRASES = {
 }
 
 
+# phrases inside a free-text industry that name one industry, wherever they sit in it ("E-commerce marketplace", the
+# Etsy build of 11 Dec 2026, matched nothing and was valued on the whole market). The snapshot has no online retail
+# row: Damodaran files online retailers and marketplaces under Retail (General)
+INDUSTRY_PATTERNS = [
+    (r"e-?commerce|online (retail|market ?place|shopping|store)|internet (retail|market ?place)|"
+     r"internet (&|and) direct marketing retail|broadline retail", "Retail (General)"),
+    (r"\b(carpets?|rugs?)\b|home furnishings?", "Furn/Home Furnishings"),
+]
+
+# Yahoo Finance's industry names (Morningstar's classification) that map onto one Damodaran industry. Looked up for a
+# listed company whose industry was not given or matched nothing, so a ticker never leaves it on the whole market
+YAHOO_INDUSTRY = {
+    "internet retail": "Retail (General)", "specialty retail": "Retail (Special Lines)", "department stores":
+    "Retail (General)", "discount stores": "Retail (General)", "grocery stores": "Retail (Grocery and Food)",
+    "home improvement retail": "Retail (Building Supply)", "auto & truck dealerships": "Retail (Automotive)",
+    "apparel retail": "Retail (Special Lines)", "luxury goods": "Apparel", "apparel manufacturing": "Apparel",
+    "footwear & accessories": "Shoe", "textile manufacturing": "Apparel", "furnishings, fixtures & appliances":
+    "Furn/Home Furnishings", "internet content & information": "Software (Internet)", "software—application":
+    "Software (System & Application)", "software - application": "Software (System & Application)",
+    "software—infrastructure": "Software (System & Application)", "software - infrastructure":
+    "Software (System & Application)", "information technology services": "Computer Services",
+    "consumer electronics": "Electronics (Consumer & Office)", "computer hardware": "Computers/Peripherals",
+    "semiconductors": "Semiconductor", "semiconductor equipment & materials": "Semiconductor Equip",
+    "communication equipment": "Telecom. Equipment", "telecom services": "Telecom. Services",
+    "electronic gaming & multimedia": "Software (Entertainment)", "entertainment": "Entertainment",
+    "banks—regional": "Banks (Regional)", "banks - regional": "Banks (Regional)", "banks—diversified":
+    "Bank (Money Center)", "banks - diversified": "Bank (Money Center)", "capital markets":
+    "Brokerage & Investment Banking", "asset management": "Investments & Asset Management", "credit services":
+    "Financial Svcs. (Non-bank & Insurance)", "financial conglomerates": "Financial Svcs. (Non-bank & Insurance)",
+    "insurance—diversified": "Insurance (General)", "insurance - diversified": "Insurance (General)",
+    "insurance—life": "Insurance (Life)", "insurance - life": "Insurance (Life)", "insurance—property & casualty":
+    "Insurance (Prop/Cas.)", "insurance - property & casualty": "Insurance (Prop/Cas.)", "drug manufacturers—general":
+    "Drugs (Pharmaceutical)", "drug manufacturers - general": "Drugs (Pharmaceutical)", "biotechnology":
+    "Drugs (Biotechnology)", "medical devices": "Healthcare Products", "building materials": "Building Materials",
+    "steel": "Steel", "chemicals": "Chemical (Basic)", "specialty chemicals": "Chemical (Specialty)",
+    "agricultural inputs": "Chemical (Basic)", "packaged foods": "Food Processing", "beverages—non-alcoholic":
+    "Beverage (Soft)", "beverages - non-alcoholic": "Beverage (Soft)", "tobacco": "Tobacco",
+    "real estate—development": "Real Estate (Development)", "real estate - development": "Real Estate (Development)",
+    "real estate services": "Real Estate (Operations & Services)", "restaurants": "Restaurant/Dining",
+    "lodging": "Hotel/Gaming", "resorts & casinos": "Hotel/Gaming", "airlines": "Air Transport",
+    "auto manufacturers": "Auto & Truck", "auto parts": "Auto Parts", "oil & gas integrated": "Oil/Gas (Integrated)",
+    "oil & gas e&p": "Oil/Gas (Production and Exploration)", "utilities—regulated electric": "Utility (General)",
+    "utilities - regulated electric": "Utility (General)", "specialty industrial machinery": "Machinery",
+    "farm & heavy construction machinery": "Machinery", "aerospace & defense": "Aerospace/Defense",
+    "education & training services": "Education", "advertising agencies": "Advertising",
+}
+# the sector when its industry is not in the map above: the nearest broad row
+YAHOO_SECTOR = {"consumer cyclical": "Retail (General)", "consumer defensive": "Food Processing",
+                "technology": "Software (System & Application)", "communication services": "Telecom. Services",
+                "healthcare": "Healthcare Products", "financial services": "Financial Svcs. (Non-bank & Insurance)",
+                "industrials": "Machinery", "basic materials": "Chemical (Basic)", "energy": "Oil/Gas (Integrated)",
+                "utilities": "Utility (General)", "real estate": "Real Estate (General/Diversified)"}
+
+
+def industry_of_listing(industry: str, sector: str = "") -> tuple:
+    """(Damodaran's industry, how) for a listing's industry and sector as Yahoo Finance gives them; (None, "") for none."""
+    ind, sec = re.sub(r"\s+", " ", str(industry or "").strip().lower()), str(sector or "").strip().lower()
+    if not ind and not sec:
+        return None, ""
+    rows = damodaran()["em_industries"]["rows"]
+    name = YAHOO_INDUSTRY.get(ind) or YAHOO_INDUSTRY.get(ind.replace("—", " - "))
+    if name in rows:
+        return name, f"the listing's industry ({industry})"
+    if ind and industry_matched(ind):
+        return industry_row(ind)[0], f"the listing's industry ({industry})"
+    name = YAHOO_SECTOR.get(sec)
+    if name in rows:
+        return name, f"the listing's sector ({sector}; its industry {industry or 'not given'} has no row of its own)"
+    return None, ""
+
+
+def _pattern_industry(industry: str):
+    low = (industry or "").strip().lower()
+    return next((name for rx, name in INDUSTRY_PATTERNS if re.search(rx, low)), None) if low else None
+
+
 def _industry_hits(industry: str) -> list:
     rows = damodaran()["em_industries"]["rows"]
     names = [n for n in rows if not n.startswith("Total Market")]
@@ -327,6 +403,8 @@ def industry_matched(industry: str) -> bool:
     # and so is one whose synonym points elsewhere ("Banking" is not "Brokerage & Investment Banking")
     if INDUSTRY_PHRASES.get(re.sub(r"\s+", " ", (industry or "").strip().lower())) == name:
         return True                              # a whole sector name that means this one industry
+    if _pattern_industry(industry) == name:
+        return True                              # a phrase in it names one industry ("E-commerce marketplace")
     hits = _industry_hits(industry)
     syn = INDUSTRY_SYNONYMS.get((industry or "").strip().lower())
     return len(hits) == 1 and (syn is None or syn == hits[0])
@@ -359,6 +437,10 @@ def industry_row(industry: str) -> tuple:
     low = (industry or "").strip().lower()
     if low:
         phrase = INDUSTRY_PHRASES.get(re.sub(r"\s+", " ", low))
+        if phrase in rows:
+            return phrase, rows[phrase]
+        hit = next((n for n in names if n.lower() == low), None)
+        phrase = None if hit else _pattern_industry(low)
         if phrase in rows:
             return phrase, rows[phrase]
         hit = next((n for n in names if n.lower() == low), None) or next(
