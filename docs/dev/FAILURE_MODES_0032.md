@@ -92,11 +92,11 @@ The fix is the busy marker in `agent/busy.py` (5e26ce57, 0.0.31): the reaper lea
 | D1 | Server stopped while converting | Same as R1 | 0.0.31 |
 | D2 | LibreOffice killed while converting | Crash or memory | 0.0.31 (7d44c084, 1c37ff97) |
 | D3 | Re-saving a .docx open in Word gives a raw PermissionError, no file | Windows refuses the replace | branch 8c341605: saved beside it as "Name (2).docx", and the user is told |
-| D4 | Arabic and other right-to-left text renders left-to-right | No bidi settings in docx or PDF | branch: Word gets `w:bidi` on right-to-left paragraphs (headings, lists, cells), `w:rtl`/`w:bCs` on their runs and `w:bidiVisual` on right-to-left tables; make_pdf joins Arabic letters and orders each line for display (meshpool_harness/rtl.py; python-bidi when present), right-aligned, with a font that has the joined shapes. Still open: bold and italic inside a right-to-left PDF paragraph are dropped, and PDF bullets stay on the left |
-| D5 | No images in docx | Markdown images ignored | branch: pictures in the project folder are embedded, sized to the page; missing, web or outside ones are skipped and named in the reply |
-| D6 | make_pdf LayoutError or bad markup comes through raw | Not caught | branch: unreadable formatting becomes plain text for that paragraph; a part too large for any page is left out on one retry; the reply says why in plain words, and a second failure saves nothing |
-| D7 | Markdown gate loops | No cap | branch: the MD's check sends a document back at most 2 rounds per ask, then says it is done and lists what remains |
-| D8 | convert_document can take about 600 s | Long LibreOffice timeout | branch: one 240 s deadline for every attempt together (shared, kept and one-off LibreOffice), under the client's wait; a plain message when it runs out. Not a background job: a conversion is one call and the agent needs its file in the same turn |
+| D4 | Arabic and other right-to-left text renders left-to-right | No bidi settings in docx or PDF | branch 43d0eb54: Word gets `w:bidi` on right-to-left paragraphs (headings, lists, cells), `w:rtl`/`w:bCs` on their runs and `w:bidiVisual` on right-to-left tables; make_pdf joins Arabic letters and orders each line for display (meshpool_harness/rtl.py; python-bidi when present), right-aligned, with a font that has the joined shapes. Still open: bold and italic inside a right-to-left PDF paragraph are dropped, and PDF bullets stay on the left |
+| D5 | No images in docx | Markdown images ignored | branch 43d0eb54: pictures in the project folder are embedded, sized to the page; missing, web or outside ones are skipped and named in the reply |
+| D6 | make_pdf LayoutError or bad markup comes through raw | Not caught | branch 43d0eb54: unreadable formatting becomes plain text for that paragraph; a part too large for any page is left out on one retry; the reply says why in plain words, and a second failure saves nothing |
+| D7 | Markdown gate loops | No cap | branch 43d0eb54: the MD's check sends a document back at most 2 rounds per ask, then says it is done and lists what remains |
+| D8 | convert_document can take about 600 s | Long LibreOffice timeout | branch 43d0eb54: one 240 s deadline for every attempt together (shared, kept and one-off LibreOffice), under the client's wait; a plain message when it runs out. Not a background job: a conversion is one call and the agent needs its file in the same turn |
 
 ## Data analysis
 
@@ -104,16 +104,16 @@ The fix is the busy marker in `agent/busy.py` (5e26ce57, 0.0.31): the reaper lea
 |---|---|---|---|
 | A1 | Stopped analysis delivers nothing | Partial results not kept | branch 10b1acdf: charts, tables and findings kept, marked not verified |
 | A2 | "Meshpool cannot read" not caught | Case-sensitive check | branch 10b1acdf |
-| A3 | Verbatim quotes rejected | The readability rule applied to quotes | branch: quoted passages are taken out before the readability rule |
-| A4 | Long sources cut at 200k chars | Hard cap | branch: documents read in parts (40 pages of a PDF at a time) and joined, never cut (engines/data/sources.py) |
-| A5 | Scanned quote sources unread | OCR never used for them | branch: docread with OCR on; pictures are sources too |
-| A6 | UTF-16 and cp1252 files unreadable | Only UTF-8 tried | branch: docread.decode_text (byte-order mark, UTF-8, UTF-16, Windows-1252) |
-| A7 | Arabic questions not split | "؟" not a sentence end | branch: "؟" and the Urdu "۔" end sentences |
+| A3 | Verbatim quotes rejected | The readability rule applied to quotes | branch 43d0eb54: quoted passages are taken out before the readability rule |
+| A4 | Long sources cut at 200k chars | Hard cap | branch 43d0eb54: documents read in parts (40 pages of a PDF at a time) and joined, never cut (engines/data/sources.py) |
+| A5 | Scanned quote sources unread | OCR never used for them | branch 43d0eb54: docread with OCR on; pictures are sources too |
+| A6 | UTF-16 and cp1252 files unreadable | Only UTF-8 tried | branch 43d0eb54: docread.decode_text (byte-order mark, UTF-8, UTF-16, Windows-1252) |
+| A7 | Arabic questions not split | "؟" not a sentence end | branch 43d0eb54: "؟" and the Urdu "۔" end sentences |
 | A8 | Loop runs without a time limit | No wall-clock cap | branch a327bb96: the loop stops cleanly before MH_BUILD_ENDS_MONO |
 | A9 | Transcript invalid after a crash | Written only in `finally`, truncated mid-line | branch a327bb96: whole JSON lines, and the conversation checkpointed after every turn |
-| A10 | Windows picks the wrong Python | PATH lookup | branch: on Windows `python`, `python3` and `py -3` in the analysis's commands run `sys.executable` |
-| A11 | Chart labels in Arabic or CJK show boxes | Charts never checked; no font | branch: engines/data/chartfont.setup() adds this computer's CJK fonts as glyph fallbacks (matplotlib 3.11 already draws Arabic with DejaVu Sans); the run is told to use it when the request or data has CJK text, and an answer whose last chart run warned of missing glyphs is rejected |
-| A12 | Retry reuses a failed result | Result cached across the retry | branch: a data analysis that ended without its checks passing is built again when asked again, by this server or one restarted since |
+| A10 | Windows picks the wrong Python | PATH lookup | branch 43d0eb54: on Windows `python`, `python3` and `py -3` in the analysis's commands run `sys.executable` |
+| A11 | Chart labels in Arabic or CJK show boxes | Charts never checked; no font | branch 43d0eb54: engines/data/chartfont.setup() adds this computer's CJK fonts as glyph fallbacks (matplotlib 3.11 already draws Arabic with DejaVu Sans); the run is told to use it when the request or data has CJK text, and an answer whose last chart run warned of missing glyphs is rejected |
+| A12 | Retry reuses a failed result | Result cached across the retry | branch 43d0eb54: a data analysis that ended without its checks passing is built again when asked again, by this server or one restarted since |
 
 ## Not engine failures, also in the logs
 
