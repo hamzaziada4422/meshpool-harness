@@ -26,11 +26,17 @@ TENORS = {"1M": "BC_1MONTH", "3M": "BC_3MONTH", "1Y": "BC_1YEAR", "2Y": "BC_2YEA
 
 
 def _get(url: str, timeout: float = 30) -> str:
+    """The page, through the offline guard and the shared source cache (engines/valuation/netcache.py: the Treasury
+    feed read for the market check is the one the research already read), held to the build's fetch deadline."""
     from meshpool_harness import offline as _OFF
     _OFF.require()                                   # the internet is off: nothing is sent
-    req = urllib.request.Request(url, headers={"User-Agent": "Meshpool research hello@meshpool.ai"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read().decode("utf-8", "replace")
+    from engines.valuation import fetchers as _VF, netcache
+
+    def read(t: float) -> str:
+        req = urllib.request.Request(url, headers={"User-Agent": "Meshpool research hello@meshpool.ai"})
+        with urllib.request.urlopen(req, timeout=t) as r:
+            return r.read().decode("utf-8", "replace")
+    return netcache.fetch(url, read, ttl=6 * 3600, disk=True, label=_VF._label(url), timeout=timeout)
 
 
 def treasury_yield(tenor: str = "10Y", year: int | None = None, text: str | None = None) -> dict:

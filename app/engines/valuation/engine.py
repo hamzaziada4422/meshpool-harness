@@ -261,7 +261,31 @@ def research_assumptions(fin=None, company: str = "", country: str = "", currenc
         from engines.valuation import knobs
         live = knobs.on("MH_VALUATION_LIVE")
     fx = fetchers if fetchers is not None else _F.default_fetchers(live=live)
-    return ResearchEngine(fetchers=fx, today=today, years=years).research(profile, st, overrides=known, why=why)
+    if live:                       # every live source read at once, within the build's fetch deadline (budget.py)
+        _F.warm(fx, profile)
+    aset = ResearchEngine(fetchers=fx, today=today, years=years).research(profile, st, overrides=known, why=why)
+    _note_fallbacks(aset)
+    return aset
+
+
+def _note_fallbacks(aset: AssumptionSet) -> None:
+    """Each source that could not be read, and what stood in for it (a saved snapshot and its date), into the job's
+    notes, so the reply says it in plain words; the Assumption research tab lists them too."""
+    from . import budget
+    seen = set()
+    for key, sid, why in aset.unavailable:
+        if (key, sid) in seen:
+            continue
+        seen.add((key, sid))
+        a = aset.get({"risk_free_local": "risk_free", "risk_free_usd": "risk_free"}.get(key, key))
+        ev = [e for e in (a.evidence if a is not None else []) if e.source.source_id != sid]
+        used = ""
+        if ev:
+            e = ev[0]
+            saved = " (a saved copy)" if "saved copy" in (e.note or "") or "snapshot" in (e.note or "").lower() else ""
+            used = (f" Used instead: {e.source.publisher or e.source.source_id}{saved}, dated "
+                    f"{e.source.as_of or 'undated'}.")
+        budget.note(f"{sid.replace('_', ' ')} could not be read for {key.replace('_', ' ')} ({str(why)[:120]})." + used)
 
 
 def reference_us_rate(live: bool | None = None) -> Figure | None:

@@ -17,6 +17,7 @@ os.environ.setdefault("MH_VALUATION_ANALYST", "0")     # the analyst calls a mod
 os.environ.setdefault("MH_VALUATION_GUIDANCE", "0")    # guidance extraction calls a model: its own tests use a mock
 os.environ.setdefault("MH_VALUATION_TARGETS", "0")     # broker targets search the press: never in tests
 os.environ.setdefault("MH_VALUATION_AUTOPILOT", "0")   # the partner loop calls a model and the web: its own tests mock both
+os.environ.setdefault("MH_NETCACHE", "0")             # no page read in one test is served to the next: netcache tests opt in
 os.environ.setdefault("MH_VALUATION_SEGMENTS", "0")    # the segment note is read by a model: its own tests use a mock
 os.environ.setdefault("MESHPOOL_SYSTEM_TRUST", "0")   # truststore replaces ssl.SSLContext process-wide: test_system_trust.py
 os.environ.setdefault("MH_LOOK_REVIEW", "0")      # looking at pages it made has its own tests (test_look_review.py)

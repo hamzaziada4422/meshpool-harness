@@ -855,7 +855,11 @@ def plain_notes(s: dict, path, tr_names, labels) -> list[str]:
         out.append("Left out as far larger than the target (revenue over nine times its): "
                    + ", ".join(s["peers_too_big"]) + ".")
     if s.get("peer_names") and not s.get("peers") and s.get("peers_dropped") is not None:
-        out.append("No comps: fewer than three of the peers could be built with a price, and I did not make figures up.")
+        out.append("No comps: none of the peers could be sourced (filings or a quote), and I did not make figures up.")
+    elif s.get("peers_short"):
+        out.append(f"Only {s.get('peers_full', 0)} of the peers have full data (price, shares, debt, cash, revenue and "
+                   "EBITDA), so the comps show what is sourced and their median rests on few names; the blank cells "
+                   "are what each peer lacks, said above. Attach their annual reports to complete them.")
     return out
 
 
@@ -917,11 +921,14 @@ def source_peers(spec: dict, want: int | None = None, task: str | None = None, *
     if want and len(rows) > want:                   # the stand-ins are not needed: the request's count, best first
         rows = rows[:want]
     priced = [r for r in rows if r.get("price", True)]    # a peer with no price in its own currency has no multiple yet
-    if len(priced) >= 3:
+    full = [r for r in priced if not r.get("lacks")]
+    if len(full) >= 3:
         spec = anchor_entry(dict(spec, peers=rows))
-    spec = dict(spec, peers=rows if len(priced) >= 3 else [], peers_failed=failed,
+    # fewer than three with full data: the comps are still built with what is sourced (never invented), and the reply
+    # says which peers lack what; the entry price is not anchored on so thin a set
+    spec = dict(spec, peers=rows, peers_failed=failed,
                 peers_reasons=PEERS.user_sentences(rows, failed) if (failed or rows) else [],
-                peers_dropped=[r["name"] for r in rows] if len(priced) < 3 else [])
+                peers_dropped=[], peers_short=len(full) < 3 and bool(rows), peers_full=len(full))
     return spec
 
 
@@ -1083,15 +1090,22 @@ def ask_peers(task: str, client, model: str, task_id: str) -> dict:
 
 def build_comps(spec: dict, root, name: str | None = None, **kw) -> dict:
     """A comps workbook from filed and market figures: Comps (inputs per peer, multiples as formulas, mean, median and
-    quartiles) and Outputs. Raises when fewer than three peers can be sourced."""
+    quartiles) and Outputs. Peers listed outside the US come from their regional quote and their own filings (or the
+    figures a peer carries from a file the user attached). Fewer than three with full data still builds, with what
+    is sourced and the gaps said; raises only when no peer at all can be sourced."""
     from engines.sheets import builder as B
     names = [str(p.get("ticker") or p.get("name") or "").strip() for p in spec.get("peers") or [] if isinstance(p, dict)]
     labels = {str(p.get("ticker")).strip(): str(p.get("name")).strip()[:40] for p in spec.get("peers") or []
               if isinstance(p, dict) and p.get("ticker") and p.get("name")}
+    given = {str(p.get("ticker") or p.get("name") or "").strip(): p["figures"] for p in spec.get("peers") or []
+             if isinstance(p, dict) and isinstance(p.get("figures"), dict)}      # figures from a file the user attached
+    if given and "figures_given" not in kw:
+        kw["figures_given"] = given
     rows, failed = peer_data([n for n in names if n], labels=labels, **kw)
-    if len(rows) < 3:
-        raise RuntimeError("fewer than three peers could be built from filings: "
+    if not rows:
+        raise RuntimeError("no peer could be sourced from filings or a quote: "
                            + (" ".join(PEERS.user_sentences(rows, failed)) or ", ".join(failed or names)))
+    short = sum(1 for r in rows if not r.get("lacks") and r.get("price")) < 3
     title = str(spec.get("title") or "Trading comparables")[:90]
     wb = B.banker_workbook(title, "Peers' trading multiples from their latest 10-K and the last market close",
                            author=prepared_by(), date=time.strftime("%Y-%m-%d"), middle=("Comps", "Outputs"))
@@ -1124,6 +1138,10 @@ def build_comps(spec: dict, root, name: str | None = None, **kw) -> dict:
              PEER_NOTE + " The price column is yours to overwrite: every multiple updates."]
     if unpriced:
         notes.append("Enter a price for " + ", ".join(unpriced) + " (the multiples show NM until you do).")
+    if short:
+        notes.append(f"Fewer than three peers have full data ({sum(1 for r in rows if not r.get('lacks') and r.get('price'))}"
+                     f" of {len(rows)}): the comps are built with what is sourced, so the median and quartiles rest on "
+                     "few names. Each peer's gaps are said below; attach its annual report to fill them.")
     notes += [x for x in PEERS.user_sentences(rows, failed) if not x.startswith("No price for")] \
         if (failed or any(r.get("notes") for r in rows)) else []
     if failed and not hasattr(failed, "sentences"):

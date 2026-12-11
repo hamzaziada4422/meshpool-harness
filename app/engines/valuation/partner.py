@@ -213,19 +213,36 @@ def _judged(key: str, item, res: dict):
 def run(build, client, company: str = "", answers: dict | None = None, max_rounds: int = MAX_ROUNDS,
         search=None, fetch=None) -> tuple:
     """Build, read the gate, act, build again. Returns (the last build's result, the log of rounds). Stops when the
-    gate is ready, when a round adds nothing, or when two rounds in a row do not raise the gate's score."""
+    gate is ready, when a round adds nothing, when two rounds in a row do not raise the gate's score, or when the job's
+    budget (engines/valuation/budget.py: awake seconds and model calls shared with the reviewer and the research) has
+    no room for another round. res["partner"]["stopped"] says why in plain words and ["open"] what is still open."""
+    from . import budget
     ans = dict(answers or {})
     by_model = dict(ans.get("_by_model") or {})
     res = build(ans)
     log, best, flat = [], (res.get("gate") or {}).get("score") or 0, 0
+    stopped = ""
     for rnd in range(1, max_rounds + 1):
         g = res.get("gate") or {}
-        if g.get("status") == "ready" or client is None:
+        if g.get("status") == "ready":
+            stopped = "the release gate is clear"
+            break
+        if client is None:
+            stopped = "no model is configured to work the open points"
+            break
+        j = budget.current()
+        why = budget.spent()
+        if not why and j is not None and not j.room_for_build():
+            why = f"the job's time ({j.seconds:.0f} s) has no room for another full build"
+        if why:
+            stopped = why
             break
         open_keys = {q["key"] for q in res.get("questions") or []}
         p = plan(client, res, company, {k for k in ans if not k.startswith("_")})
         added = {}
         for it in (p.get("research") or [])[:4]:
+            if budget.spent():
+                break
             k, q = (it or {}).get("key"), (it or {}).get("query")
             if k in FACTS and k not in ans and isinstance(q, str) and q.strip():
                 got = research(k, q, client, company, search, fetch, place=_place(res))
@@ -233,6 +250,8 @@ def run(build, client, company: str = "", answers: dict | None = None, max_round
                     added[k] = got["value"]
                     by_model[k] = signed(k, got["value"], {"how": "found", "source": got["source"],
                                                            "quote": got["quote"], "date": got["date"]})
+                else:
+                    budget.note(f"The model looked for {FACTS[k][1]} and found no page that states it: it stays open.")
         for k, item in (p.get("judgements") or {}).items():
             if k in JUDGEMENTS and k not in ans and k in open_keys:      # only what the build asked: never "accept" unasked
                 got = _judged(k, item, res)
@@ -242,6 +261,10 @@ def run(build, client, company: str = "", answers: dict | None = None, max_round
         log.append({"round": rnd, "status": g.get("status"), "score": g.get("score"), "note": p.get("note", ""),
                     "added": {k: by_model[k] for k in added}})
         if not added:
+            stopped = budget.spent() or "the model found nothing more it could research or judge"
+            break
+        if j is not None and not j.room_for_build():
+            stopped = f"the job's time ({j.seconds:.0f} s) has no room for another full build"
             break
         ans.update(added)
         ans["_by_model"] = by_model
@@ -250,10 +273,18 @@ def run(build, client, company: str = "", answers: dict | None = None, max_round
         flat = flat + 1 if sc <= best else 0
         best = max(best, sc)
         if flat >= 2:
+            stopped = "two rounds in a row did not improve the gate"
             break
+    else:
+        stopped = f"the partner's {max_rounds} rounds were used"
+    g = res.get("gate") or {}
+    if g.get("status") == "ready":
+        stopped = "the release gate is clear"
     res["partner"] = {"rounds": log, "answers": {**{k: v for k, v in ans.items() if not k.startswith("_")},
                                                  "_by_model": by_model},     # resend as is: provenance travels with it
-                      "by_model": by_model}
+                      "by_model": by_model, "stopped": stopped,
+                      "open": list(dict.fromkeys([b.get("message", "") for b in g.get("block") or []]
+                                                 + [q.get("ask", "") for q in res.get("questions") or []]))[:8]}
     return res, log
 
 

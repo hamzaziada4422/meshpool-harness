@@ -174,6 +174,10 @@ PERSONAS: dict[str, dict] = {
 }
 
 BAR = {"overall": 8.0, "floor": 7, "blocking": 0}      # sign-off: overall >= 8.0, no dimension below 7, no blocker
+# The MD's sign-off of a DCF workbook inside the app (office dcf_from_scanned): below 7 it does not go out (the owner,
+# 10 Dec 2026). One bar for what the reviewer is told, the verdict parse_review computes and the app's ready test: the
+# reviewer used to be told 8.0 while the app passed at 7, so a 7.5 read "revise" in the review and "signed off" in the reply.
+DCF_BAR = {"overall": 7.0, "floor": 5, "blocking": 0}
 
 WHO_REVIEWS = {"storyboard": ("partner", "md"), "deck": ("partner", "md"), "workbook": ("md", "partner")}
 

@@ -873,3 +873,47 @@ def brief() -> str:
     except Exception:  # noqa: BLE001
         les = ""
     return BRIEF + " " + HOUSE_RULES + (" Lessons from earlier reviews: " + " ".join(x.lstrip("- ") for x in les.splitlines()[-8:]) if les else "")
+
+
+BUILDER_ITEMS = ("M23", "M35", "M36", "M40")     # rubric items first builds miss most (units, stale data, structure, depth)
+PLAYBOOK_TOP = 5                                 # the MD playbook's most frequent demands
+
+
+def _playbook_top(n: int = PLAYBOOK_TOP) -> list[str]:
+    """The first n numbered rules of docs/dcf/MD_PLAYBOOK.md (ranked by how often reviews raised them), first sentence."""
+    import re
+    from pathlib import Path
+    book = Path(__file__).parents[2] / "docs" / "dcf" / "MD_PLAYBOOK.md"
+    try:
+        text = book.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    out = []
+    for m in re.finditer(r"(?m)^\d+\.\s+(.+?)(?:\s+\(raised in [^)]*\))?$", text):
+        first = re.split(r"(?<=[.;])\s", m.group(1).strip(), maxsplit=1)[0].rstrip(";")
+        out.append(first if first.endswith(".") else first + ".")
+        if len(out) >= n:
+            break
+    return out
+
+
+def builder_brief() -> str:
+    """The short brief every DCF builder gets on its first dcf_from_scanned call, whatever that call returns: the MD
+    playbook's top rules, the release gate's bands (read from gate.py, so the brief and the gate never disagree) and the
+    rubric items first builds miss most. The engine also checks the assumptions against the same bands before it writes
+    the workbook (engines/valuation/prebuild.py)."""
+    from engines.valuation import gate as GT
+    rules = _playbook_top()
+    items = {k: what for k, _, what, _ in ITEMS if k in BUILDER_ITEMS}
+    bands = (f"exit multiple and the multiple the Gordon value implies within {GT.EXIT_MULTIPLE[0]:g}x to "
+             f"{GT.EXIT_MULTIPLE[1]:g}x EBITDA (outside {GT.EXIT_REVIEW[0]:g}x to {GT.EXIT_REVIEW[1]:g}x, or half to one "
+             f"and a half times the sector's, needs a written reason); Gordon and exit-multiple values per share within "
+             f"{GT.METHODS_REVIEW:.0%} (over {GT.METHODS_BLOCK:.0%} blocks); return on new capital in perpetuity "
+             f"{GT.RONIC[0]:g}x to {GT.RONIC[1]:g}x the terminal WACC; terminal value {GT.TV_SHARE[0]:.0%} to "
+             f"{GT.TV_SHARE[1]:.0%} of EV; terminal growth below the terminal risk-free rate and the cost of debt above "
+             "the risk-free rate, one value of each rate on every tab; debt and cash in the bridge tie to the latest "
+             "balance sheet")
+    return ("BUILDER BRIEF (read before the first build). The MD's top demands: "
+            + " ".join(f"({i}) {r}" for i, r in enumerate(rules, 1))
+            + f" The release gate's bands: {bands}."
+            + " Rubric points first builds miss: " + " ".join(f"{k}: {v}." for k, v in items.items()))

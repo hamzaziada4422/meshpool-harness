@@ -137,11 +137,26 @@ def _cik10(cik) -> str:
     return s.zfill(10)
 
 
+SEC_JSON = re.compile(r"^https://(?:www\.sec\.gov/files/company_tickers\.json|data\.sec\.gov/(?:submissions|api/xbrl/"
+                      r"companyfacts)/)")
+
+
 def _get(url: str, user_agent: str, timeout: float = 30.0) -> bytes:
+    """An SEC file. The ticker list, submissions and company facts change at most daily: they go through the shared
+    source cache (engines/valuation/netcache.py: this process, and on disk for the day), so the comps of a
+    partner loop's every build read them once."""
     from meshpool_harness import offline as _OFF
     _OFF.require()                                   # the internet is off: nothing is sent
     if not user_agent or "@" not in user_agent:
         raise ValueError("SEC requires a User-Agent naming the requester, e.g. 'Firm Name analyst@firm.com'")
+    if SEC_JSON.match(url):
+        from engines.valuation import netcache
+        return netcache.fetch(url, lambda t: _get_live(url, user_agent, t).decode("utf-8", "replace"),
+                              ttl=24 * 3600, disk=True, label="The SEC's filing data", timeout=timeout).encode("utf-8")
+    return _get_live(url, user_agent, timeout)
+
+
+def _get_live(url: str, user_agent: str, timeout: float = 30.0) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": user_agent, "Accept-Encoding": "identity",
                                                "Accept": "application/json"})
     last = None
