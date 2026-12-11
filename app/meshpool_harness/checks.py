@@ -56,6 +56,7 @@ _SAID = {"office_structure": ("the file opens and reads correctly", "the file ma
 
 
 _RUN: contextvars.ContextVar = contextvars.ContextVar("meshpool_check_run", default="")
+_BOUND: contextvars.ContextVar = contextvars.ContextVar("meshpool_check_bound", default=False)   # set by bind()
 _ACTIVE: dict = {}                            # run id -> start time: runs begun in this process and not ended
 _ACTIVE_LOCK = threading.Lock()
 
@@ -112,6 +113,7 @@ def current() -> str:
     if own:
         with _ACTIVE_LOCK:
             live = own in _ACTIVE             # bound here and not ended (a thread reused after end() falls through)
+        live = live or _BOUND.get()           # or bound for this block by bind() (a run begun in another process)
         if live and (C.home() / "checks" / f"{_safe(own)}.jsonl").is_file():   # and its record is in this data folder
             return own
     rid = os.environ.get("MH_CHECK_RUN", "")
@@ -130,9 +132,11 @@ def current() -> str:
 def bind(run_id: str):
     """Record the checks made inside this block (in a worker thread, say) into `run_id`."""
     tok = _RUN.set(str(run_id or ""))
+    btok = _BOUND.set(bool(run_id))
     try:
         yield
     finally:
+        _BOUND.reset(btok)
         _RUN.reset(tok)
 
 
@@ -143,7 +147,33 @@ def run_for(chat_id: str) -> str:
     pre = f"{chat_id}:"
     with _ACTIVE_LOCK:
         mine = [(t, r) for r, t in _ACTIVE.items() if r.startswith(pre)]
-    return max(mine)[1] if mine else ""
+    if mine:
+        return max(mine)[1]
+    return _run_on_disk(chat_id)
+
+
+def _run_on_disk(chat_id: str) -> str:
+    """The newest recent run of chat `chat_id` begun in another process, from its record file, else "".
+
+    The office tool server is one process for every chat, and the app begins each chat's run in its own process. With
+    nothing begun here, every engine line went to the process-wide pointer: the chat that began a turn last (Dec 2026
+    engine stress test: two decks building at once, one chat showed both builds' progress, its timer jumping back as if
+    the build had restarted, and the other chat showed none)."""
+    try:
+        pre = _safe(f"{chat_id}:")
+        rest = re.compile(r"^\d+(?:\.\d+)?$")
+        best = None
+        for f in _dir().glob(f"{pre}*.jsonl"):
+            if not rest.match(f.stem[len(pre):]):            # another chat whose id only starts like this one
+                continue
+            m = f.stat().st_mtime
+            if time.time() - m < STALE_S and (best is None or m > best[0]):
+                best = (m, f.stem)
+        if not best:
+            return ""
+        return f"{chat_id}:{best[1][len(pre):]}"
+    except OSError:
+        return ""
 
 
 def env_for(chat_id: str) -> dict:

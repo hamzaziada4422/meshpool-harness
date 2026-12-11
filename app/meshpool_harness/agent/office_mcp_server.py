@@ -3886,7 +3886,9 @@ def _as_mcp(fn, props: dict):
         except ValueError:
             pass
         try:
-            with _U.bind_chat(_CALL.chat):
+            from meshpool_harness import checks as CK
+            # this call's checks and progress lines go to its own chat's run, not to the chat that began a turn last
+            with _U.bind_chat(_CALL.chat), CK.bind(CK.run_for(str(_CALL.chat)) if _CALL.chat else CK.current()):
                 text, err = fn(**kw)
         finally:
             _CALL.project = _CALL.model = _CALL.chat = _CALL.asked = None
