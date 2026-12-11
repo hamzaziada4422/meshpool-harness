@@ -92,6 +92,11 @@ def namesake(text: str, company: str) -> str:
         w = m.group(1)
         if fold(w) in own or fold(w) in FIRM_WORDS or w.isupper() and len(w) <= 3:
             continue
+        # a headline in title case ("Juhayna Inaugurates New Plant") capitalises the verb: no second name there
+        a, b = raw.rfind(".", 0, m.start()) + 1, raw.find(".", m.end())
+        words = re.findall(r"[A-Za-z][\w'-]*", raw[a:b if b >= 0 else len(raw)])
+        if len(words) >= 4 and sum(x[0].isupper() for x in words) >= 0.7 * len(words):
+            continue
         others[w] = others.get(w, 0) + 1
     if not others:
         return ""
@@ -157,10 +162,103 @@ _PLANT = re.compile(r"(?i)\b(?:production (?:started|began|commenced)|inaugurat\
                     r"production line|facility|warehouse|distribution cent(?:er|re))|enter\w* (?:the )?[A-Z]\w+ market)")
 
 
+# ------------------------------------------------------------------------------------------------ dates and names
+# Juhayna real-model run (Dec 2026): a company-history page ("The company inaugurates EgyFood Assiut 2005", "During
+# 2020, the company worked on ...") read from annual reports uploaded in Nov 2025 gave five "New capacity" events dated
+# 2025-11-16, named by sentence fragments with the PDF's broken hyphenation ("Oc - tober"). An event is dated by its own
+# sentence when it writes one, a page that reports an older year is dated by that year, and a fragment with no subject
+# or no object is not an event.
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_YEAR = re.compile(r"(?<![\d/.-])((?:19|20)\d\d)(?![\d/%])")
+_MONTH_YEAR = re.compile(r"(?i)\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+((?:19|20)\d\d)\b")
+_STOP_AFTER = {"the", "a", "an", "and", "or", "of", "to", "in", "for", "with", "which", "who", "its", "their", "our", "is",
+               "was", "are", "were", "as", "at", "by", "on", "from", "that", "this", "it"}
+
+
+def dehyphenate(s: str) -> str:
+    """A word a PDF split over two lines ("Oc - tober", "restor - ing", "Janu - ary"), joined again; a dash between
+    two words ("plant - the largest") is left."""
+    return re.sub(r"\b([A-Za-z]{1,7}) - ([a-z]{1,9})\b",
+                  lambda m: m.group(0) if m.group(2) in _STOP_AFTER else m.group(1) + m.group(2), s or "")
+
+
+def document_year(text: str, page_date: str = "") -> int | None:
+    """The year a document reports: the year it writes most often, of those not after the page's own date (an annual
+    report for 2020 uploaded in 2025 writes 2020 and 2019 throughout). None with fewer than three years written."""
+    cap = int(page_date[:4]) if re.match(r"\d{4}", page_date or "") else 2100
+    ys = [int(y) for y in _YEAR.findall((text or "")[:80_000]) if int(y) <= cap]
+    if len(ys) < 3:
+        return None
+    count: dict = {}
+    for y in ys:
+        count[y] = count.get(y, 0) + 1
+    return max(count, key=lambda y: (count[y], y))
+
+
+def page_date(text: str, date: str) -> str:
+    """The page's date, or the end of the year it reports when that is two years or more before it (a history or an
+    old annual report carries its upload date in its address)."""
+    y = document_year(text, date)
+    if date and y and y <= int(date[:4]) - 2:
+        return f"{y}-12-31"
+    return date
+
+
+def event_date(sentence: str, date: str = "") -> str:
+    """The date of what a sentence states: a full date it writes, else a month and year, else a year two or more years
+    before the page's (a milestone: "inaugurated in 2009", "During 2020", a timeline's "... Assiut 2005"); otherwise the
+    page's date. Dates after the page's own are targets, not when it happened."""
+    from . import research_pack as RP
+    s = dehyphenate(sentence or "")
+    cap = date or "2100-12-31"
+    d = RP._date_in(s)
+    if d and d <= cap:
+        return d
+    m = [x for x in _MONTH_YEAR.finditer(s) if f"{x.group(2)}-{_MONTHS.index(x.group(1).lower()[:3]) + 1:02d}" <= cap[:7]]
+    if m:
+        x = max(m, key=lambda x: (x.group(2), _MONTHS.index(x.group(1).lower()[:3])))
+        mo = _MONTHS.index(x.group(1).lower()[:3]) + 1
+        if not date or f"{x.group(2)}-{mo:02d}" < date[:7]:
+            return f"{x.group(2)}-{mo:02d}-{28 if mo == 2 else 30 if mo in (4, 6, 9, 11) else 31}"
+    ys = [int(y) for y in _YEAR.findall(s) if int(y) <= int(cap[:4])]
+    if ys and (not date or max(ys) <= int(date[:4]) - 2):
+        return f"{max(ys)}-12-31"
+    return date
+
+
+_NO_SUBJECT = re.compile(r"(?i)^\s*(?:inaugurat|commission|open|launch|start|install|add|expand|upgrad|acquir|build|construct|"
+                         r"begin|began|establish|complet|sign|enter)\w*?(?:s|es|ed|d)\b")
+_FACILITY = re.compile(r"(?i)\b((?:(?:a|an|the|its|their|our|new|second|third|fourth|additional|first|\d+(?:st|nd|rd|th))\s+)*"
+                       r"(?:(?:[A-Za-z][\w&'-]*|\d[\d,.]*)\s+){0,3}?(?:plant|factory|production lines?|lines?|facility|warehouse|"
+                       r"distribution cent(?:er|re)|mill|refinery|site|store)s?"
+                       r"(?:\s+(?:for|at|in|of|dedicated to)\s+[^,.;()]{3,60}?)?)(?=[,.;()]|\s+(?:to|which|that|and|with|"
+                       r"in \d|by|on|from|as|was|were|is|has)\b|\s+(?:19|20)\d\d\b|\s+(?:in|since|during)\s+(?:[A-Za-z]+\s+)?(?:19|20)\d\d\b|$)")
+
+_PRODUCTION = re.compile(r"((?:[A-Za-z][\w&'-]*\s+){0,3}production)\s+(?:started|began|commenced|starts|begins)"
+                         r"(?:\s+in\s+((?-i:[A-Z][\w'-]+)(?:\s+(?-i:[A-Z][\w'-]+))?))?")
+
+
+def facility_name(sentence: str) -> str:
+    """What a new-capacity sentence opens: the plant or line it names ("new line for fruit concentrates at Al Marwa
+    plant"), or "" when the sentence has no subject ("Commissions new line ...", a heading) or names no plant or line."""
+    s = " ".join(dehyphenate(sentence or "").split())
+    if len(s.split()) < 5 or _NO_SUBJECT.match(s):
+        return ""
+    m = _FACILITY.search(s)
+    if not m:
+        # "Local cake production started in Iraq": no plant is named, but the product and the place say what opened
+        p = _PRODUCTION.search(s)
+        return " ".join(x for x in (p.group(1), p.group(2) and "in " + p.group(2)) if x) if p else ""
+    n = re.sub(r"^(?:(?:a|an|the|its|their|our|of|for|at|in|on|with|to|currently|inaugurat\w*|commission\w*|open\w*|launch\w*|operat\w*|add\w*|install\w*|build\w*|built|"
+               r"start\w*|acquir\w*|expand\w*)\s+)+", "",
+               m.group(1).strip(" ,.;"), flags=re.I)
+    return n[:80].rsplit(" ", 1)[0] if len(n) > 80 else n
+
+
 def read_events(sentence: str, company: str = "", source: str = "", date: str = "") -> list:
     """The corporate events one sentence states, each with the sentence as its note."""
     from . import corporate_events as CE
-    s = " ".join((sentence or "").split())
+    s = " ".join(dehyphenate(sentence or "").split())
     if not s:
         return []
     out = [dict(e) for e in CE.read_text(s, source, date)]
@@ -203,8 +301,8 @@ def read_events(sentence: str, company: str = "", source: str = "", date: str = 
     elif "financing" not in have and _DEBT.search(s) and _DEBT_VERB.search(s) and amt:
         lender = _LENDER.search(s[_DEBT.search(s).start():])
         add("financing", lender.group(1) if lender else _DEBT.search(s).group(1), amount_m=amt, currency=cur)
-    if "facility" not in have and _PLANT.search(s):
-        add("facility", s[:80])
+    if "facility" not in have and _PLANT.search(s) and facility_name(s):
+        add("facility", facility_name(s))
     for e in out:                                        # entities cut at the first clause
         e["entity"] = _clean_entity(e["entity"])
         if e.get("stake_after") is not None and e["type"] == "acquisition" and e["stake_after"] < 0.5:

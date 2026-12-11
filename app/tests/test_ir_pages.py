@@ -47,14 +47,38 @@ def test_juhayna_periods_come_from_file_names_and_upload_months():
     assert not any(d["lang"] == "ar" for d in docs if (d["period"], d["kind"], d["scope"]) in {(x["period"], x["kind"], x["scope"]) for x in docs if x["lang"] == "en"})
 
 
-def test_seeds_and_guessed_paths():
-    assert IR.seed_urls("EFID.CA") == ["https://ir.edita.com.eg/en/results-center"]
+def test_no_company_address_is_written_in_the_code_and_a_found_page_is_remembered(tmp_path, monkeypatch):
+    """The Egypt-only SEEDS table is gone: a results page found by discovery is remembered per listing instead."""
+    assert not hasattr(IR, "SEEDS")
+    monkeypatch.setenv("MH_NETCACHE", "1")
+    monkeypatch.setenv("MH_NETCACHE_DIR", str(tmp_path / "net"))
+    assert IR.seed_urls("EFID.CA") == []
     g = IR.seed_urls("XYZ.CA", "www.example.com.eg")
     assert g[0] == "https://www.example.com.eg/en/results-center" and len(g) == len(IR.GUESS_PATHS)
+    IR.remember("EFID.CA", "https://ir.edita.com.eg/en/results-center")
+    assert IR.seed_urls("EGX:EFID") == ["https://ir.edita.com.eg/en/results-center"]
+
+
+def test_profile_pages_for_any_market():
+    assert IR.profile_url("EFID.CA", "Egypt") == "https://stockanalysis.com/quote/egx/EFID/company/"
+    assert IR.profile_url("2280", "Saudi Arabia") == "https://stockanalysis.com/quote/tadawul/2280/company/"
+    assert IR.profile_url("BN", "France") == "https://stockanalysis.com/quote/epa/BN/company/"
+    assert IR.profile_url("KHC", "US") == "https://stockanalysis.com/stocks/khc/company/"
+    assert IR.profile_url("BIMBOA", "Mexico") == ""              # no profile pages there: the website is searched
+    res = [{"url": "https://www.marketscreener.com/quote/stock/GRUPO-BIMBO/"}, {"url": "https://www.grupobimbo.com/en/investors"}]
+    assert IR.website_from_search(res, "Grupo Bimbo") == "https://www.grupobimbo.com"
+
+
+def _profile(ticker, website):
+    return f"https://stockanalysis.com/quote/egx/{ticker}/company/", {"text": f"Website | [{website}](https://{website}/)"}
 
 
 def test_pack_resolves_the_latest_actuals_from_the_results_page_without_any_search():
+    prof, page = _profile("EFID", "edita.com.eg")
+
     def fetch(url):
+        if url == prof:
+            return page
         if url == "https://ir.edita.com.eg/en/results-center":
             return {"text": "Results Center", "links": load("edita_results_center.json")}
         return {"text": ""}
@@ -66,8 +90,12 @@ def test_pack_resolves_the_latest_actuals_from_the_results_page_without_any_sear
     assert p.get("earnings_releases") and p.get("filings")
 
 
-def _build(ticker, name, page, fixture):
+def _build(ticker, name, page, fixture, website):
+    prof, pp = _profile(ticker.split(".")[0], website)
+
     def fetch(url):
+        if url == prof:
+            return pp
         return {"text": "x", "links": load(fixture)} if url == page else {"text": ""}
     boom = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("search is down"))  # noqa: E731
     src = RP.Sources(search=boom, fetch=fetch, news=boom, sec_json=boom, locate=boom)
@@ -75,16 +103,18 @@ def _build(ticker, name, page, fixture):
 
 
 def test_orwe_and_juhayna_resolve_without_search():
-    o = _build("ORWE.CA", "Oriental Weavers", "https://orientalweavers.com/en/investors/results", "orwe_results.json")
+    o = _build("ORWE.CA", "Oriental Weavers", "https://orientalweavers.com/en/investors/results", "orwe_results.json",
+               "orientalweavers.com")
     assert o.freshness()["newest_actual"]["end"] == "2026-09-30" and o.get("earnings_releases")
-    j = _build("JUFO.CA", "Juhayna Food Industries", "https://www.juhayna.com/financial-statements/", "juhayna_financial_statements.json")
+    j = _build("JUFO.CA", "Juhayna Food Industries", "https://www.juhayna.com/financial-statements/",
+               "juhayna_financial_statements.json", "www.juhayna.com")
     fr = j.freshness()
     assert fr["labels"]["annual"].startswith("FY2025") and fr["labels"]["interim"].startswith("9M FY2026") and not fr["stale"]
     assert any("upload month" in f.text for f in j.get("filings")) or any(f.period == "2026-09-30" for f in j.get("filings"))
 
 
 def _unseen(ticker, name):
-    """No SEEDS entry, no search, no locator: only the ticker's profile page and the company's own site."""
+    """No remembered page, no search, no locator: only the ticker's profile page and the company's own site."""
     pages = json.loads((FX / "unseen_names.json").read_text())["pages"]
     asked = []
 
@@ -94,7 +124,7 @@ def _unseen(ticker, name):
         return {"text": pg["text"], "links": pg["links"]} if pg else {"text": ""}
     boom = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("search is down"))  # noqa: E731
     src = RP.Sources(search=boom, fetch=fetch, news=boom, sec_json=boom, locate=boom)
-    assert IR.seed_urls(ticker) == [] or ticker.split(".")[0] not in IR.SEEDS
+    assert IR.seed_urls(ticker) == []
     return RP.build(name, ticker=ticker, country="EG", currency="EGP", sources=src, today=TODAY), asked
 
 

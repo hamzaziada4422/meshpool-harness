@@ -3143,10 +3143,20 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
     if os.environ.get("MH_NO_INTERNET") == "1":
         return "Research needs the internet and it is off; say so on the Summary and do not invent guidance, consensus or targets.", True
     out = _project() / ".meshpool" / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", ticker or company)[:40]
-    r = RPK.run(company, ticker=ticker, country=country, currency=currency, industry=industry, out_dir=str(out), deadline_s=min(WAIT - 15, 85))
+    from engines.valuation import growth_checklist as _GC
+    ck_client = ck_models = None
+    try:                                          # the checklist's local-language names and English gloss: two short calls
+        from engines.sheets import scanned as _SN
+        from meshpool_harness.core.models import reviewer_models
+        ck_client, ck_models = _SN._review_client(), reviewer_models()
+    except Exception as e:  # noqa: BLE001 - without a model the checklist searches by the Latin name, untranslated
+        swallowed(e, "office_mcp_server.research_pack.checklist_client")
+    r = RPK.run(company, ticker=ticker, country=country, currency=currency, industry=industry, out_dir=str(out),
+                deadline_s=min(WAIT - 15, 85), checklist_client=ck_client, checklist_models=ck_models)
     try:                                          # kept for dcf_from_scanned: what the research found reaches the build itself
         (out / "handoff.json").write_text(json.dumps({"dcf_args": r["dcf_args"], "answers": r.get("answers") or {},
-                                                      "football_rows": r.get("football_rows") or []}), encoding="utf-8")
+                                                      "football_rows": r.get("football_rows") or [],
+                                                      "checklist": r.get("checklist") or {}}), encoding="utf-8")
     except OSError as e:
         swallowed(e, "office_mcp_server.research_pack.handoff")
     msg = [r["gate"], r["brief"]]
@@ -3154,12 +3164,18 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
         msg.append("Pass to dcf_from_scanned: " + json.dumps(r["dcf_args"]))
     found = dict(r.get("answers") or {})
     ev_, vd_ = found.pop("corporate_events", None), found.pop("value_drivers", None)
+    if found.pop("growth_checklist", None):
+        msg.append("The checklist is passed to the build as answers.growth_checklist (the Growth drivers tab, and each "
+                   "item the value does not carry named on the Cover); model what you can and say what you did not.")
     if ev_:
         msg.append(f"Corporate events of the last 24 months found ({len(ev_)} release(s), each dated and sourced); "
                    "dcf_from_scanned models them on the Corporate events tab by itself. Add any the search missed in "
                    "answers.corporate_events: " + json.dumps(ev_))
     if vd_:
         msg.append("Value drivers quoted (passed to the build as answers.value_drivers): " + json.dumps(vd_))
+    ck = _GC.brief(r.get("checklist") or {})
+    if ck:
+        msg.append(ck)
     if found:
         msg.append("Researched answers for the market gate (M34), pass in answers= (check them, add the bottom-up view): "
                    + json.dumps(found))
@@ -3329,6 +3345,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     # edit leaves no half-made copy behind, and a failed in-place save never truncates the user's file.
     part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{ext}")
     done, errors, broken = [], [], []
+    changes_ = []                                            # key assumptions set with their basis (assumption_log)
     words0 = _docx_words(p) if ext == ".docx" else None
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -3368,6 +3385,8 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         elif ext == ".xlsx":
             import openpyxl
             from openpyxl.comments import Comment
+
+            from engines.sheets import assumption_log as _AL
             wb = openpyxl.load_workbook(str(p))
             for o in operations:
                 op, ws = o.get("op"), None
@@ -3388,7 +3407,23 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                                       "replace_formula=true if the user wants the formula gone")
                         continue
                     ws[o["cell"]] = v
-                    done.append(f"{ws.title}!{o['cell']} set")
+                    key_ = _AL.key_at(p, ws.title, str(o["cell"])) if old != v else None
+                    if key_:                                 # a key assumption of a built DCF: its basis goes with it
+                        basis = str(o.get("source") or o.get("reason") or o.get("basis") or "").strip()
+                        ch = f"{key_['ref']} ({key_['label']}) {_AL._show(old)} -> {_AL._show(v)}"
+                        if _AL.substantive(basis):
+                            sc, _ec = _AL._source_cells(ws.title, str(o["cell"]).replace("$", "").upper())
+                            if sc:
+                                ws[sc] = basis[:500]
+                            changes_.append((key_["ref"], old, v, basis))
+                            done.append(f"{ch}, basis: {basis[:200]}")
+                        else:
+                            done.append(f"{ch} with no basis")
+                            errors.append(f"{ch} was set with no source or reason: the workbook check fails it until "
+                                          "its basis is given (set_cell again with source= a dated source or the research "
+                                          "finding it rests on), and the reply must state the change and its basis")
+                    else:
+                        done.append(f"{ws.title}!{o['cell']} set")
                 elif op == "clear_cell":
                     refs = [r for r in (o.get("cells") or [o.get("cell") or o.get("range")]) if r]
                     if not refs:
@@ -3504,6 +3539,10 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         if out == p:
             shutil.copymode(p, part)                         # in place: the file keeps its permissions
         os.replace(part, out)
+        if changes_ and out == p:
+            from engines.sheets import assumption_log as _AL2
+            for ref_, old_, new_, basis_ in changes_:
+                _AL2.log_change(out, ref_, old_, new_, basis_)
     except Exception as e:  # noqa: BLE001
         try:
             part.unlink()

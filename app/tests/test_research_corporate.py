@@ -40,6 +40,8 @@ def _sources(asked=None):
         return []
 
     def fetch(url, *a, **k):
+        if url == "https://stockanalysis.com/quote/egx/EFID/company/":     # the profile page names the website
+            return {"text": "Website | [edita.com.eg](https://ir.edita.com.eg/)"}
         if url == "https://ir.edita.com.eg/en/results-center":
             return {"text": "Results Center", "links": RESULTS}
         if url in REC["pages"]:

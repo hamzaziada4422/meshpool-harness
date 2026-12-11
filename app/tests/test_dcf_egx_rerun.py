@@ -465,19 +465,20 @@ def test_analyst_searches_and_collectors_run_side_by_side(monkeypatch):
     src = RP.Sources(search=slow_search, fetch=lambda u: {"text": ""}, news=lambda q, n=12: [], sec_json=lambda u: {})
     p = RP.Pack("Oriental Weavers", ticker="ORWE.CA", country="EG", currency="EGP", built="2026-12-11")
     t0 = _t.time()
-    RP.collect_analysts(p, src, dt.date(2026, 12, 11))                # 7 searches of 0.3 s each: ~2.1 s one by one
-    assert _t.time() - t0 < 1.5 and sum(1 for x in p.tried if x[0].startswith("search:")) == 7
+    RP.collect_analysts(p, src, dt.date(2026, 12, 11))                # 6 searches of 0.3 s each: ~1.8 s one by one
+    assert _t.time() - t0 < 1.5 and sum(1 for x in p.tried if x[0].startswith("search:")) == 6
 
     def nap(name):
         return lambda pack, *a, **k: _t.sleep(0.4)
-    for n in ("collect_issuer", "collect_news", "collect_analysts", "collect_transcripts", "collect_market"):
+    for n in ("collect_issuer", "collect_news", "collect_analysts", "collect_transcripts", "collect_market",
+              "collect_checklist"):
         monkeypatch.setattr(RP, n, nap(n))
     monkeypatch.setattr(RP, "collect_vendor", lambda pack, src: None)
     monkeypatch.setattr(RP, "collect_model_guidance", lambda pack, src: None)
     t0 = _t.time()
     pk = RP.build("Oriental Weavers", ticker="ORWE.CA", country="EG", currency="EGP", sources=src, today=dt.date(2026, 12, 11))
-    assert _t.time() - t0 < 1.5                                     # five collectors of 0.4 s: ~2 s one after another
-    assert {x[0] for x in pk.tried} >= {"issuer", "news", "analysts", "transcripts", "market"}
+    assert _t.time() - t0 < 1.5                                     # six collectors of 0.4 s: ~2.4 s one after another
+    assert {x[0] for x in pk.tried} >= {"issuer", "news", "analysts", "transcripts", "market", "checklist"}
 
 
 def test_a_host_that_refused_is_skipped_for_the_rest_of_the_session(monkeypatch):

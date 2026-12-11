@@ -222,6 +222,55 @@ def lookup_price(ticker: str, fetch=None) -> dict:
     raise ValueError("; ".join(dict.fromkeys(errs)))
 
 
+FX_DAILY = "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@{day}/v1/currencies/{base}.min.json"
+YAHOO_FX = "https://{host}.finance.yahoo.com/v8/finance/chart/{sym}?period1={p1}&period2={p2}&interval=1d"
+
+
+def lookup_fx_on(base: str, quote: str, day: str, fetch=None) -> dict:
+    """How many `quote` one `base` bought at the close on or before `day` (a loan in USD of an EGP reporter, at its
+    signing date): Yahoo Finance's daily chart of the pair. Returns {rate, date, source, url}; raises when none can be
+    read. Only the currency pair and the dates are sent."""
+    import datetime as _d
+    base, quote = (base or "").upper(), (quote or "").upper()
+    if not (re.fullmatch(r"[A-Z]{3}", base) and re.fullmatch(r"[A-Z]{3}", quote)):
+        raise ValueError(f"not a currency pair: {base}/{quote}")
+    d = _d.date.fromisoformat(str(day)[:10]) if day else _d.date.today()
+    d = min(d, _d.date.today())
+    p1 = int(time.mktime((d - _d.timedelta(days=10)).timetuple()))
+    p2 = int(time.mktime((d + _d.timedelta(days=1)).timetuple()))
+    sym = f"{base}{quote}=X"
+    errs = []
+    for host in ("query1", "query2"):
+        url = YAHOO_FX.format(host=host, sym=urllib.parse.quote(sym), p1=p1, p2=p2)
+        try:
+            res = json.loads((fetch or _get)(url))["chart"]["result"][0]
+            pts = [(time.strftime("%Y-%m-%d", time.gmtime(int(t))), c) for t, c in
+                   zip(res.get("timestamp") or [], res["indicators"]["quote"][0].get("close") or []) if c]
+            pts = [x for x in pts if x[0] <= d.isoformat()]
+            if not pts:
+                raise ValueError(f"no close for {sym} on or before {d}")
+            when, rate = pts[-1]
+            return {"rate": float(rate), "date": when, "url": url,
+                    "source": f"Yahoo Finance daily close of {sym} on {when} (the rate of the event's date, {d}); "
+                              "unofficial"}
+        except Exception as e:  # noqa: BLE001 - the second host, then the daily reference set, then the error
+            errs.append(str(e)[:80])
+            if type(e).__name__ == "NoInternet":
+                raise ValueError("; ".join(dict.fromkeys(errs))) from e
+    # Yahoo refuses this machine at times (429): the free daily reference rates, one file per day, every currency
+    url = FX_DAILY.format(day=d.isoformat(), base=base.lower())
+    try:
+        got = json.loads((fetch or _get)(url))
+        rate = float(got[base.lower()][quote.lower()])
+        when = str(got.get("date") or d.isoformat())
+        return {"rate": rate, "date": when, "url": url,
+                "source": f"daily reference rate {base}/{quote} on {when} (fawazahmed0 currency-api, jsDelivr), the rate "
+                          f"of the event's date; unofficial"}
+    except Exception as e:  # noqa: BLE001 - every source tried: the error names them
+        errs.append(str(e)[:80])
+    raise ValueError("; ".join(dict.fromkeys(errs)))
+
+
 YAHOO_BOOK = ("https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{ticker}"
               "?type=annualStockholdersEquity,annualMinorityInterest&period1=1483228800&period2={now}")
 

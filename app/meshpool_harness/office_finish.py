@@ -50,6 +50,9 @@ def changed(root, since: float, limit: int = 12) -> list[str]:
     return [r for r in office_files(root, since, limit) if r.lower().endswith(OFFICE)]
 
 
+ASSUMPTION_RULE = "dcf:assumption_unexplained"
+
+
 def _fail(rule: str, message: str, scope: str = "content") -> dict:
     return {"rule": str(rule), "message": " ".join(str(message or "").split())[:300], "scope": scope}
 
@@ -160,6 +163,14 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False) 
                     out["unchecked"].append("the MD's document checks could not read the file")
     except Exception as e:  # noqa: BLE001 - a gate never breaks the turn; a check that could not run is said
         out["error"] = f"the check could not run ({type(e).__name__}: {str(e)[:120]})"
+    if ext in (".xlsx", ".xlsm"):                     # an edit too: a key assumption moved with no basis
+        try:
+            from engines.sheets import assumption_log as _AL
+            for b in _AL.unexplained(str(p)):
+                out["fails"].append(_fail(ASSUMPTION_RULE, b["message"]))
+        except Exception as e:  # noqa: BLE001 - the other checks stand
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "office_finish.assumptions")
     if not out["unchecked"] and ext in (".xlsx", ".xlsm") and not out["error"]:
         from meshpool_harness import office_runtime
         why = office_runtime.unavailable_reason()
@@ -228,9 +239,9 @@ def fixable(report: dict, all_files: bool = False) -> list[dict]:
     all_files (the answer's note still reports it)."""
     out = []
     for f in report.get("files") or []:
-        if f.get("engine_built") and not all_files:
-            continue
         bad = [x for x in f["fails"] if x["scope"] == "content"]
+        if f.get("engine_built") and not all_files:      # a hand edit after the engine's build is still the author's
+            bad = [x for x in bad if x["rule"] == ASSUMPTION_RULE]
         if bad:
             out.append({"file": f["file"], "tool": f["tool"], "fails": bad})
     return out

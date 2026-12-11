@@ -25,7 +25,7 @@ import datetime as dt
 import re
 
 TYPES = ("minority_buyout", "acquisition", "disposal", "associate", "joint_venture", "subsidiary", "financing",
-         "facility", "other")
+         "facility", "buyback", "share_issue", "other")
 MIN_SOURCE = 12
 INHERIT = ("fx_rate", "fx_source", "nci_part", "value_m", "value_basis", "in_statements", "consideration_m")
 WINDOW_DAYS = 730
@@ -108,7 +108,7 @@ def clean(v) -> tuple[list | None, str]:
                     bad.append(f"{ent}: {k} {it[k]!r} is not a share")
                 else:
                     e[k] = x
-        for k in ("consideration_m", "amount_m", "value_m", "fx_rate"):
+        for k in ("consideration_m", "amount_m", "value_m", "fx_rate", "shares_m"):
             if it.get(k) is not None:
                 x = _f(it[k])
                 if x is None or x < 0:
@@ -131,11 +131,12 @@ _AMT = r"(?:us\$|\$|usd\s?)\s?(\d+(?:\.\d+)?)\s?(m|mn|million|bn|billion)\b"
 def read_text(text: str, source: str, date: str = "") -> list:
     """Events read from a press release or news text, word for word (the quote kept in note)."""
     out = []
-    for s in re.split(r"(?<=[.!?])\s+|\n+", text or ""):
-        s = " ".join(s.split())
+    sents = [" ".join(x.split()) for x in re.split(r"(?<=[.!?])\s+|\n+", text or "")]
+    for i, s in enumerate(sents):
         low = s.lower()
         if not s:
             continue
+        start = len(out)
         m = re.search(r"(?:increas\w*|rais\w*|tak\w*)\s+(?:its\s+)?(?:ownership|stake|shareholding|holding)\s+in\s+(.+?)"
                       r"\s+to\s+(\d+(?:\.\d+)?)\s?%", s, re.I)
         if m:
@@ -167,32 +168,36 @@ def read_text(text: str, source: str, date: str = "") -> list:
             lender = re.search(r"\b(IFC|EBRD|EIB|AfDB|World Bank|[A-Z][A-Za-z]+ Bank)\b", s)
             out.append({"type": "financing", "entity": (lender.group(1) if lender else "loan"), "amount_m": amt,
                         "currency": "USD", "note": s[:300]})
+        sh = re.search(r"(?:buy\s?back|repurchas\w*|cancel\w*)\s+(?:of\s+)?(?:up to\s+)?(\d+(?:\.\d+)?)\s?(million|m|mn)\s+"
+                       r"(?:of\s+(?:its|the company's)\s+)?(treasury\s+)?shares|(?:issu\w*|offer\w*|allot\w*)\s+(\d+(?:\.\d+)?)\s?"
+                       r"(million|m|mn)\s+new\s+shares", s, re.I)
+        if sh:
+            if sh.group(1):
+                out.append({"type": "buyback", "entity": "treasury shares cancelled" if sh.group(3) else "share buyback",
+                            "shares_m": float(sh.group(1)), "note": s[:300]})
+            else:
+                out.append({"type": "share_issue", "entity": "new shares", "shares_m": float(sh.group(4)), "note": s[:300]})
         if re.search(r"production (?:started|began|commenced)|inaugurat\w+|new (?:plant|factory|production line|facility)"
                      r"|doubl\w+ (?:its |the )?(?:output|capacity)", low):
-            out.append({"type": "facility", "entity": s[:80], "note": s[:300]})
-    countries = _countries()
+            from . import event_reader as ER
+            name = ER.facility_name(s)
+            if name:                                  # a heading or a fragment with no subject is not an event
+                out.append({"type": "facility", "entity": name, "note": s[:300]})
+        # the country by its name or adjective ("Iraqi", "Moroccan"), in the event's sentence or the two after it
+        # ("... Tuama Jebur Abbas, based in Baghdad. Local cake production started in Iraq ...")
+        from . import markets as MK
+        c = MK.country_in(s) or MK.country_in(" ".join(sents[i + 1:i + 3]))
+        for e in out[start:]:
+            if c and "country" not in e:
+                e["country"] = c
+    from . import markets as MK
     for e in out:
-        c = next((n for n in countries if re.search(rf"\b{re.escape(n)}\b", e.get("note", ""), re.I)), None)
+        c = MK.country_in(e.get("note", ""))          # an event read before the context step: its own sentence
         if c and "country" not in e:
-            e["country"] = CITIES.get(c, c)
+            e["country"] = c
         e.setdefault("date", date)
         e.setdefault("source", source)
     return out
-
-
-def _countries() -> list:
-    try:
-        from engines.sheets import market_check as MC
-        names = [k.title() for k in MC.REF.COUNTRIES]
-    except Exception:  # noqa: BLE001 - the country is a nicety on the event
-        names = []
-    return names + list(CITIES)
-
-
-CITIES = {"Baghdad": "Iraq", "Erbil": "Iraq", "Basra": "Iraq", "Casablanca": "Morocco", "Riyadh": "Saudi Arabia",
-          "Jeddah": "Saudi Arabia", "Dubai": "United Arab Emirates", "Lagos": "Nigeria", "Nairobi": "Kenya",
-          "Cairo": "Egypt", "Amman": "Jordan", "Algiers": "Algeria", "Tunis": "Tunisia", "Iraq": "Iraq",
-          "Libya": "Libya", "Sudan": "Sudan", "Syria": "Syria", "Yemen": "Yemen"}
 
 
 def merge(events: list) -> list:
@@ -221,7 +226,8 @@ def effects(events: list, fin, A: dict, cur: str = "") -> list:
         if d and fye and (fye - d).days > WINDOW_DAYS:
             continue
         ln = {"type": e["type"], "entity": e["entity"], "date": e.get("date"), "source": e.get("source", ""),
-              "after_fye": after, "d_debt": 0.0, "d_cash": 0.0, "d_inv": 0.0, "nci_frac": 0.0, "consideration": 0.0,
+              "after_fye": after, "d_debt": 0.0, "d_cash": 0.0, "d_inv": 0.0, "nci_frac": 0.0, "d_shares": 0.0,
+              "consideration": 0.0,
               "quantified": True, "open": "", "note": e.get("note", "")}
         fx = e.get("fx_rate") if (e.get("currency") and e.get("currency") != (fin.currency or cur)) else 1.0
         when = f" ({e.get('date')})"
@@ -281,6 +287,31 @@ def effects(events: list, fin, A: dict, cur: str = "") -> list:
                 ln["d_debt"] = amt * fx
                 ln["note"] = ("Added to net debt: the proceeds fund growth the forecast does not carry unless the value "
                               "drivers include it. ") + ln["note"]
+        elif e["type"] in ("buyback", "share_issue"):
+            n_, amt = e.get("shares_m"), e.get("amount_m")
+            buy = e["type"] == "buyback"
+            treasury = bool(re.search(r"(?i)treasury", f"{e['entity']} {e.get('note', '')}"))
+            ln["label"] = (f"{'Share buyback' if buy else 'Share issue'}: {e['entity']} "
+                           f"{'' if n_ is None else f'{n_:,.2f} m shares'}{when}").replace("  ", " ")
+            if not after:
+                ln["label"] += ": in the statements"
+            elif buy and treasury and amt is None:
+                ln["label"] += ": treasury shares, already outside the shares outstanding"
+            elif n_ is None:
+                ln["quantified"] = False
+                ln["open"] = f"{ln['label']}: the number of shares is needed to change the share count."
+            else:
+                ln["d_shares"] = -n_ if buy else n_
+                if amt is not None and fx:
+                    ln["d_debt"] = (amt if buy else -amt) * fx      # cash paid out, or raised
+                elif amt is not None:
+                    ln["quantified"] = False
+                    ln["open"] = (f"{ln['label']}: the share count is changed; the {e.get('currency')}/"
+                                  f"{fin.currency or cur} rate is needed to put its cash in net debt.")
+                else:
+                    ln["quantified"] = False
+                    ln["open"] = (f"{ln['label']}: the share count is changed; the cash "
+                                  f"{'paid' if buy else 'raised'} is needed for net debt.")
         elif e["type"] == "facility":
             ln["label"] = f"New capacity: {e['entity'][:80]}{when}"
             ln["quantified"] = False
@@ -296,7 +327,7 @@ def effects(events: list, fin, A: dict, cur: str = "") -> list:
             elif after:
                 ln["quantified"] = False
                 ln["open"] = f"{ln['label']}: effect on value not quantified."
-        for k in ("d_debt", "d_cash", "d_inv", "nci_frac"):      # as typed on the sheet: Python and sheet agree
+        for k in ("d_debt", "d_cash", "d_inv", "nci_frac", "d_shares"):   # as typed on the sheet: Python and sheet agree
             ln[k] = round(float(ln[k]), 6)
         if ln["consideration"] is not None:
             ln["consideration"] = round(float(ln["consideration"]), 6)
@@ -328,7 +359,7 @@ def write_sheet(wb, lines: list, cur: str = "") -> dict:
                 "for the record only.")
     r = 4
     B.header(ws, r, ["Event", "Date", "Net debt change (m)", "Investments added (m)", "Share of the minorities bought",
-                     "Price paid (m)", "Source", "Note"])
+                     "Price paid (m)", "Source", "Note", "Shares change (m)"])
     r += 1
     ws.freeze_panes = f"B{r}"
     first = r
@@ -350,6 +381,7 @@ def write_sheet(wb, lines: list, cur: str = "") -> dict:
             B.input_cell(ws, f"F{r}", round(float(ln["consideration"]), 6), "usd")
         ws.cell(row=r, column=7, value=ln.get("source"))
         ws.cell(row=r, column=8, value=(ln.get("open") or ln.get("note") or "")[:400])
+        B.input_cell(ws, f"I{r}", round(float(ln.get("d_shares") or 0.0), 6), "num")
         r += 1
     last = r - 1
     r += 1
@@ -370,7 +402,7 @@ def write_sheet(wb, lines: list, cur: str = "") -> dict:
         r += 1
 
     rng = lambda c: f"${c}${first}:${c}${last}"  # noqa: E731
-    for nm in ("total_debt", "cash", "non_op_investments", "nci_share", "nci_claims"):
+    for nm in ("total_debt", "cash", "non_op_investments", "nci_share", "nci_claims", "diluted_shares"):
         if nm in names:
             dest = next(iter(wb.defined_names[nm].destinations))
             B.define_name(wb, nm + "_fs", f"'{dest[0]}'!{dest[1]}")
@@ -383,6 +415,8 @@ def write_sheet(wb, lines: list, cur: str = "") -> dict:
     else:
         redirect("nci_claims", f"Minorities at book after the buyouts ({cur} m)",
                  f"={{n}}*(1-MIN(1,SUM({rng('E')})))", "usd")
+    if any(ln.get("d_shares") for ln in lines):          # a buyback or an issue after the balance sheet
+        redirect("diluted_shares", "Shares after the buybacks and issues (m)", f"={{n}}+SUM({rng('I')})", "num")
     ws.column_dimensions["A"].width = 70
     ws.column_dimensions["G"].width = 50
     ws.column_dimensions["H"].width = 70
@@ -391,6 +425,7 @@ def write_sheet(wb, lines: list, cur: str = "") -> dict:
 
 def totals(lines: list) -> dict:
     return {"d_debt": sum(x["d_debt"] for x in lines if x["consideration"] is not None),
+            "d_shares": sum(x.get("d_shares") or 0.0 for x in lines),
             "d_inv": sum(x["d_inv"] for x in lines), "nci_frac": min(1.0, sum(x["nci_frac"] for x in lines)),
             "est": [x for x in lines if x["consideration"] is None and x["nci_frac"]]}
 
@@ -414,6 +449,8 @@ def apply_params(p, A: dict):
     p.debt += t["d_debt"] + est
     p.cash += t["d_inv"]                            # investments sit with cash in the shadow DCF (rd_cash)
     p.inv += t["d_inv"]
+    if t["d_shares"] and p.shares:
+        p.shares = max(p.shares + t["d_shares"], 1e-9)
     return p
 
 
@@ -433,12 +470,37 @@ def value_effects(p0, lines: list, A: dict) -> list:
 
 
 # ------------------------------------------------------------------------------------------------ the memo
+def fill_fx(events: list, cur: str, lookup=None) -> None:
+    """An amount in another currency (a USD loan of an EGP reporter) is converted at the rate of its own date, with
+    that rate's source, when the research gave none; the rate a release states always wins. Without the internet the
+    rate stays missing and the event an open point that names it."""
+    if not cur:
+        return
+    if lookup is None:
+        from engines.sheets import market_check as MC
+        lookup = MC.lookup_fx_on
+    for e in events:
+        ccy = str(e.get("currency") or "").upper()
+        if not ccy or ccy == cur.upper() or e.get("fx_rate") is not None or not any(
+                e.get(k) is not None for k in ("amount_m", "consideration_m", "value_m")):
+            continue
+        try:
+            got = lookup(ccy, cur.upper(), e.get("date") or "")
+        except Exception as x:  # noqa: BLE001 - no rate: the event stays an open point naming it
+            e.setdefault("note", "")
+            e["note"] = (e["note"] + f" No {ccy}/{cur} rate for {e.get('date')} could be read ({str(x)[:60]}).").strip()
+            continue
+        if got and got.get("rate"):
+            e["fx_rate"], e["fx_source"] = float(got["rate"]), got.get("source") or ""
+
+
 def prepare(answers: dict, fin, A: dict, cur: str = "") -> dict:
     """The researched events (answers["corporate_events"]: items, or press-release texts with date and source),
     merged, and their bridge lines."""
     raw = (answers or {}).get("corporate_events")
     ev, why = clean(raw) if raw else (None, "")
     events = merge(ev or [])
+    fill_fx(events, fin.currency or cur, A.get("_fx_lookup"))
     lines = effects(events, fin, A, cur) if events else []
     return {"events": events, "lines": lines, "set_aside": why, "researched": bool(ev)}
 

@@ -2135,6 +2135,8 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     how_to_read(wb, fin)
     from meshpool_harness import fsio as _FS
     _FS.save_office(wb, out_path)                     # never a half-written file under the user's name
+    from engines.sheets import assumption_log as _AL
+    _AL.record(out_path)                              # the key assumptions as built: a later hand edit gives its basis
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress,
             "broker_targets": targets, "gate": gate, "prebuild": aset.checks.get("prebuild"), "questions": questions,
