@@ -2651,8 +2651,11 @@ def _fill_from_pack(ans: dict, pack_answers) -> dict:
             ans[k_] = v_
         elif k_ == "corporate_events" and isinstance(v_, list):
             have = mine if isinstance(mine, list) else [mine]
-            texts = {str(x.get("text") or "") for x in have if isinstance(x, dict)}
-            ans[k_] = list(have) + [x for x in v_ if isinstance(x, dict) and str(x.get("text") or "") not in texts]
+
+            def key_(x):                                  # a release text, or a structured event's type and name
+                return str(x.get("text") or "") or (str(x.get("type") or "").lower(), str(x.get("entity") or "").lower())
+            keys = {key_(x) for x in have if isinstance(x, dict)}
+            ans[k_] = list(have) + [x for x in v_ if isinstance(x, dict) and key_(x) not in keys]
         elif k_ == "value_drivers" and isinstance(v_, dict) and isinstance(mine, dict):
             merged = {g: list(mine.get(g) or []) if isinstance(mine.get(g), list) else mine.get(g) for g in mine}
             for g, items in v_.items():

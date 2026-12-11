@@ -1,0 +1,216 @@
+{
+ "market": "GCC (Saudi Arabia), held out",
+ "company": "Saudi Aramco",
+ "ticker": "2222.SR",
+ "country": "SA",
+ "currency": "SAR",
+ "today": "2025-03-31",
+ "about": "Held-out fixture: written after the research fixes, scored before any tuning. Event texts paraphrase public reporting as we know it; figures in 'caveats' are illustrative. Noise pages are synthetic.",
+ "caveats": [
+  "The bond and sukuk amounts, the realised price and the production figure are illustrative.",
+  "The Esmax and Horse Powertrain wording is paraphrased; dates are approximate."
+ ],
+ "search": [
+  {
+   "when": [
+    "press release",
+    "investor relations",
+    "news release"
+   ],
+   "results": [
+    {
+     "url": "https://www.aramco.com/en/news-media/news",
+     "title": "News | Aramco",
+     "description": ""
+    }
+   ]
+  },
+  {
+   "when": [
+    "acquisition",
+    "acquire",
+    "stake",
+    "joint venture"
+   ],
+   "results": [
+    {
+     "url": "https://www.reuters.com/business/energy/aramco-takes-10-stake-horse-powertrain-2024-11-11/",
+     "title": "Aramco takes 10% stake in Renault-Geely engine venture Horse",
+     "description": "Reuters, 11 November 2024"
+    },
+    {
+     "url": "https://www.reuters.com/business/energy/aramco-buys-stake-sabic-2020-06-16/",
+     "title": "Aramco completes $69 billion SABIC stake purchase",
+     "description": "Reuters, 16 June 2020"
+    },
+    {
+     "url": "https://www.example-energy.com/saudi-arabian-mining-buys-stake",
+     "title": "Saudi Arabian Mining Company buys stake in Vale Base Metals",
+     "description": "1 August 2024"
+    },
+    {
+     "url": "https://stockanalysis.com/stocks/ar/",
+     "title": "AR stock: Antero Resources acquisition",
+     "description": "AR"
+    }
+   ]
+  },
+  {
+   "when": [
+    "bond",
+    "notes",
+    "sukuk",
+    "financing",
+    "loan"
+   ],
+   "results": [
+    {
+     "url": "https://www.aramco.com/en/news-media/news/2024/aramco-completes-sukuk-issuance",
+     "title": "Aramco completes $3 billion sukuk issuance",
+     "description": "18 September 2024"
+    },
+    {
+     "url": "https://www.reuters.com/markets/aramco-raises-5-bln-bond-sale-2024-07-10/",
+     "title": "Aramco raises $5 billion from bond sale",
+     "description": "Reuters, 10 July 2024"
+    }
+   ]
+  },
+  {
+   "when": [
+    "guidance",
+    "outlook",
+    "results"
+   ],
+   "results": [
+    {
+     "url": "https://www.aramco.com/en/news-media/news/2025/aramco-full-year-2024-results",
+     "title": "Aramco announces full-year 2024 results",
+     "description": "4 March 2025"
+    }
+   ]
+  }
+ ],
+ "news": [],
+ "pages": {
+  "https://www.aramco.com/en/news-media/news": {
+   "text": "News",
+   "links": [
+    [
+     "Aramco completes acquisition of Esmax",
+     "https://www.aramco.com/en/news-media/news/2024/aramco-completes-acquisition-of-esmax"
+    ],
+    [
+     "Aramco completes $3 billion sukuk issuance",
+     "https://www.aramco.com/en/news-media/news/2024/aramco-completes-sukuk-issuance"
+    ],
+    [
+     "Aramco announces full-year 2024 results",
+     "https://www.aramco.com/en/news-media/news/2025/aramco-full-year-2024-results"
+    ]
+   ]
+  },
+  "https://www.aramco.com/en/news-media/news/2024/aramco-completes-acquisition-of-esmax": {
+   "text": "Dhahran, 2 December 2024. Aramco has completed its acquisition of a 100% equity stake in Esmax Distribución SpA, a diversified fuels and lubricants retailer in Chile."
+  },
+  "https://www.aramco.com/en/news-media/news/2024/aramco-completes-sukuk-issuance": {
+   "text": "Dhahran, 18 September 2024. Aramco has completed a $3 billion sukuk issuance, its third international sukuk."
+  },
+  "https://www.aramco.com/en/news-media/news/2025/aramco-full-year-2024-results": {
+   "text": "Dhahran, 4 March 2025. Aramco's average realized crude oil price was $80.2 per barrel in 2024, compared with $83.6 per barrel in 2023. Total hydrocarbon production was 12.7 million barrels of oil equivalent per day. Lower crude oil prices and volumes sold reduced net income by 12%."
+  },
+  "https://www.reuters.com/business/energy/aramco-takes-10-stake-horse-powertrain-2024-11-11/": {
+   "text": "11 November 2024. Saudi Aramco has taken a 10% stake in Horse Powertrain, the combustion engine venture of Renault and Geely."
+  },
+  "https://www.reuters.com/business/energy/aramco-buys-stake-sabic-2020-06-16/": {
+   "text": "16 June 2020. Saudi Aramco completed its purchase of a 70% stake in SABIC for $69.1 billion."
+  },
+  "https://www.example-energy.com/saudi-arabian-mining-buys-stake": {
+   "text": "1 August 2024. Saudi Arabian Mining Company agreed to acquire a 10% stake in Vale Base Metals. Saudi Arabian Mining Company will pay $2.6 billion."
+  },
+  "https://stockanalysis.com/stocks/ar/": {
+   "text": "1 February 2025. Antero Resources agreed to acquire gas assets for $1 billion."
+  },
+  "https://www.reuters.com/markets/aramco-raises-5-bln-bond-sale-2024-07-10/": {
+   "text": "10 July 2024. Saudi Aramco raised $5 billion from a sale of bonds in three tranches."
+  }
+ },
+ "expected": [
+  {
+   "id": "esmax_100",
+   "cat": "acquisition",
+   "channel": "events",
+   "types": [
+    "acquisition",
+    "subsidiary"
+   ],
+   "entity_re": "Esmax",
+   "date": "2024-12-02",
+   "issuer": true
+  },
+  {
+   "id": "horse_10",
+   "cat": "associate / stake",
+   "channel": "events",
+   "types": [
+    "associate",
+    "joint_venture"
+   ],
+   "entity_re": "Horse",
+   "date": "2024-11-11",
+   "issuer": false
+  },
+  {
+   "id": "sukuk_3bn",
+   "cat": "new debt",
+   "channel": "events",
+   "types": [
+    "financing"
+   ],
+   "entity_re": "sukuk",
+   "date": "2024-09-18",
+   "issuer": true
+  },
+  {
+   "id": "bond_5bn",
+   "cat": "new debt",
+   "channel": "events",
+   "types": [
+    "financing"
+   ],
+   "entity_re": "bond",
+   "date": "2024-07-10",
+   "issuer": false
+  },
+  {
+   "id": "oil_price",
+   "cat": "value driver: price",
+   "channel": "drivers",
+   "quote_re": "realized crude oil price|crude oil prices",
+   "date": "2025-03-04",
+   "issuer": true
+  },
+  {
+   "id": "production",
+   "cat": "value driver: volume",
+   "channel": "drivers",
+   "quote_re": "production|volumes sold",
+   "date": "2025-03-04",
+   "issuer": true
+  }
+ ],
+ "negatives": [
+  {
+   "what": "stale: SABIC 2020",
+   "re": "SABIC"
+  },
+  {
+   "what": "namesake: Saudi Arabian Mining",
+   "re": "\\bVale\\b|Mining"
+  },
+  {
+   "what": "another listing: Antero",
+   "re": "Antero|gas assets"
+  }
+ ]
+}

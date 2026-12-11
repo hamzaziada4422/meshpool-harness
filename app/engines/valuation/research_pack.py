@@ -69,6 +69,8 @@ METRIC_WORDS = {
     "eps": r"(?:non-gaap |gaap |diluted )*(?:eps|earnings per share)",
     "capex": r"(?:capital expenditures?|capex)",
     "revenue_growth": r"(?:revenue|sales) growth",
+    "ebitda": r"(?:adjusted |underlying )?ebitda(?:al)?(?! margin)(?! growth)",
+    "operating_profit_growth": r"(?:organic |adjusted |underlying )?(?:operating profit|operating income|ebit|ebitda(?:al)?) growth",
 }
 EVENT_WORDS = {
     "m&a": r"acqui(?:re|res|red|sition)|merger|takeover|divest|spin[- ]?off|buyout|stake in",
@@ -127,6 +129,7 @@ class Pack:
     sections: dict = field(default_factory=lambda: {s: [] for s in SECTIONS})
     gaps: list = field(default_factory=list)            # [{"section", "reason"}]: what could not be found and why
     tried: list = field(default_factory=list)           # [(collector, detail, outcome)]
+    corp_docs: list = field(default_factory=list)       # annual reports the corporate search found (not saved)
     schema: int = SCHEMA
 
     # ---- building
@@ -596,6 +599,8 @@ def read_guidance(text: str, url: str = "", publisher: str = "", date: str = "",
                 continue
             if unit == "pct":
                 lo, hi = lo / 100, hi / 100
+            if key == "ebitda" and unit == "pct":
+                continue                          # a growth rate or margin, read under its own key
             k2 = "revenue_growth" if (key == "revenue" and unit == "pct") else key      # "net sales to increase 5%-15%"
             scope = _scope(s, (m or p).start() if (m or p) else 0)
             out.append(Fact("guidance", f"Management guides {k2.replace('_', ' ')} {per or ''}".strip() + (f" ({scope} only)" if scope else ""),
@@ -1456,28 +1461,35 @@ def collect_transcripts(pack: Pack, src: Sources, today: dt.date, max_pages: int
 
 
 # ------------------------------------------------------------------------- corporate structure and events
-# Edita, Dec 2026: the research never found the Moroccan minority buyout (to 99.02%, 3 Dec 2026), the 49% Iraqi
-# associate or the USD 25 m IFC loan, so the DCF's bridge ignored all three. corporate_events.py models them once
-# they are passed in answers.corporate_events; this collector finds them, dated and sourced.
-CORP_QUERIES = ('"{c}" acquisition stake', '"{c}" increases ownership subsidiary', '"{c}" joint venture OR associate stake',
-                '"{c}" loan IFC OR EBRD OR bond financing', '"{c}" new plant OR factory OR production line',
-                '"{c}" disposal OR sale of stake', '"{c}" press release investor relations')
+# A company's recent corporate actions change the equity bridge (a minority buyout, a new associate, new debt), and the
+# research used not to look for them. This collector searches for them for any company and market, dates and sources
+# each, and passes them to the DCF (answers.corporate_events, read by corporate_events.py) with the value drivers
+# quoted on the same pages (answers.value_drivers). No company, country or source is named in the rules; coverage is
+# measured on recorded cases across markets by testkit/research_bench (python3 testkit/research_bench/run.py).
+CORP_QUERIES = ('"{c}" acquisition OR acquire OR stake', '"{c}" increases ownership OR minority stake OR buyout',
+                '"{c}" joint venture OR associate OR merger', '"{c}" sale of OR disposal OR divest OR demerger',
+                '"{c}" bond OR notes OR loan OR sukuk financing', '"{c}" share buyback OR repurchase OR rights issue',
+                '"{c}" new plant OR factory OR production line OR new market',
+                '"{c}" price increase OR regulator OR tax OR price control',
+                '"{c}" currency OR devaluation OR exchange rate impact',
+                '"{c}" results outlook guidance', '"{c}" press release OR investor relations OR news release')
 CORP_FILING_QUERY = '"{c}" annual report subsidiaries ownership non-controlling interests'
 CORP_WINDOW_DAYS = 730
-# the company's own release first, then the wires and the trade press, then anything else
-CORP_PRESS = ("reuters.com", "zawya.com", "marketscreener.com", "bloomberg.com", "ft.com", "wsj.com", "just-food.com",
-              "foodnavigator.com", "enterprise.press", "dailynewsegypt.com", "ahram.org.eg", "argaam.com", "mubasher.info",
-              "businesswire.com", "prnewswire.com", "globenewswire.com", "ifc.org", "ebrd.com", "egx.com.eg",
-              "tadawul.com.sa", "dfm.ae", "adx.ae", "londonstockexchange.com", "sec.gov")
+# wire services and data desks that republish company releases worldwide; anything else ranks by corroboration
+GLOBAL_WIRES = ("reuters.com", "bloomberg.com", "ft.com", "wsj.com", "apnews.com", "businesswire.com", "prnewswire.com",
+                "globenewswire.com", "marketscreener.com")
 _CORP_WORDS = re.compile(r"(?i)\b(acqui\w+|buy-?outs?|bought|stake|ownership|shareholding|subsidiar\w+|joint venture|"
-                         r"associate|divest\w*|dispos\w+|sale of|merger|plant|factory|production|facility|loan|bond|"
-                         r"sukuk|IFC|EBRD|financing|holds?|owns?)\b")
+                         r"associate|divest\w*|dispos\w+|sale of|sold|demerger|spin-?off|merger|plant|factory|production|"
+                         r"facility|loan|bonds?|notes|sukuk|financing|holds?|owns?|buy-?backs?|repurchas\w+|rights issue|"
+                         r"offering|placement|capital increase|opened|inaugurat\w+)\b")
+_FILING_DOC = re.compile(r"(?i)annual report|integrated report|financial statements|10-K|20-F|form 20|consolidated accounts")
+_LISTING_PAGE = re.compile(r"(?i)/(?:news|press|media|newsroom|announcements?|releases?|investors?|ir)(?:[/-]|$)")
 _MONTH_DATE = re.compile(r"(?i)\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+(20\d\d)\b"
                          r"|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+(20\d\d)\b")
 
 
 def _date_in(text: str) -> str:
-    """The first date written on a page: ISO, "3 December 2026" or "Dec 7, 2026"."""
+    """The first date written in a text: ISO, "3 December 2026" or "Dec 7, 2026"."""
     d = _iso_date(text or "")
     if d:
         return d
@@ -1491,195 +1503,308 @@ def _date_in(text: str) -> str:
         return ""
 
 
-def _name_tokens(company: str) -> list:
-    stop = {"the", "inc", "corp", "company", "group", "plc", "ltd", "for", "and", "co", "sae", "s.a.e", "holding",
-            "holdings", "industries", "food", "international"}
-    toks = [t for t in re.findall(r"[a-z0-9]{3,}", (company or "").lower()) if t not in stop]
-    return toks[:2] or re.findall(r"[a-z0-9]{3,}", (company or "").lower())[:1]
+def _url_date(url: str) -> str:
+    """A date in a page's address, when unambiguous: /2024/06-18-2024-..., /2025-05-31-..., /2024/05/31/."""
+    p = urllib.parse.unquote(urllib.parse.urlparse(url or "").path)
+    for rx, order in ((r"(20\d\d)[-/](\d\d)[-/](\d\d)", "ymd"), (r"(\d\d)-(\d\d)-(20\d\d)", "mdy?")):
+        for m in re.finditer(rx, p):
+            a, b, c = (int(x) for x in m.groups())
+            try:
+                if order == "ymd":
+                    return dt.date(a, b, c).isoformat()
+                if a > 12 >= b:
+                    return dt.date(c, b, a).isoformat()
+                if b > 12 >= a or a == b:
+                    return dt.date(c, a, b).isoformat()
+            except ValueError:
+                continue
+    return ""
 
 
-def _corp_tier(url: str, toks: list) -> int:
+def _issuer_host(url: str, company: str, known: set) -> bool:
+    """The company's own site: a host label that starts with its distinctive name, spells its name or short form, or
+    a host its investor pages were already read from."""
+    from . import event_reader as ER
     h = _host(url)
-    if toks and any(lab.startswith(toks[0]) for lab in h.split(".")[:-1]):
-        return 1                                       # the company's own site
-    return 2 if any(h == p or h.endswith("." + p) for p in CORP_PRESS) else 3
+    if not h:
+        return False
+    if any(h == k or h.endswith("." + k) for k in known):
+        return True
+    labels = h.split(".")[:-1]
+    toks = ER.name_tokens(company)
+    squash = "".join(toks)
+    return any((toks and lab.startswith(toks[0]) and len(toks[0]) >= 4) or (squash and lab.startswith(squash))
+               or lab in ER.acronyms(company) for lab in labels)
 
 
-def _is_self(entity: str, company: str, toks: list) -> bool:
-    """An 'event' whose entity is the company itself (a fund holding 5% of it), not one of its holdings."""
-    e = re.sub(r"[^a-z0-9 ]", " ", (entity or "").lower()).split()
-    c = re.sub(r"[^a-z0-9 ]", " ", (company or "").lower()).split()
-    return bool(e) and (e == c[:len(e)] or (len(e) <= 2 and set(e) <= set(toks)))
+def _corp_tier(url: str, company: str, known: set, corroborated: int = 0) -> int:
+    """1 the company's own release or filing, 2 a global wire or a report two independent sites agree on, 3 other."""
+    if _issuer_host(url, company, known):
+        return 1
+    h = _host(url)
+    return 2 if any(h == w or h.endswith("." + w) for w in GLOBAL_WIRES) or corroborated >= 2 else 3
 
 
-def collect_corporate(pack: Pack, src: Sources, today: dt.date, max_pages: int = 8, window_days: int = CORP_WINDOW_DAYS):
-    """Acquisitions, stake increases and minority buyouts, disposals, joint ventures and associates, new plants or
-    countries and material financing (IFC/EBRD loans, bonds) of the last 24 months: searched by the company's name and
-    its exchange-qualified ticker on its own releases, the wires and the trade press. Each item keeps its sentence,
-    date and page; undated, older, community and other-listing pages are set aside and named in pack.tried. The value
-    drivers (volumes, prices, input costs) quoted on the same pages are kept too."""
-    from . import corporate_events as CE
-    from . import value_drivers as VD
-    name, toks = pack.company, _name_tokens(pack.company)
-    forms = listing(pack.ticker, pack.country)[2]
-    qs = [q.format(c=name) for q in CORP_QUERIES] + [f'"{f_}" acquisition OR stake OR loan' for f_ in forms[:1]] \
-        + [CORP_FILING_QUERY.format(c=name)]
+def _known_issuer_hosts(pack: Pack) -> set:
+    return {_host(f.url) for sec in ("filings", "earnings_releases") for f in pack.get(sec)
+            if f.url.startswith("http") and f.tier == 1}
+
+
+def _page_text(d) -> str:
+    return (d.get("text", "") if isinstance(d, dict) else str(d or "")) or ""
+
+
+def _page_links(d) -> list:
+    out = []
+    for x in (d.get("links") if isinstance(d, dict) else None) or []:
+        if isinstance(x, dict):
+            out.append((str(x.get("text") or x.get("title") or ""), str(x.get("url") or x.get("href") or "")))
+        elif isinstance(x, (list, tuple)) and len(x) >= 2:
+            out.append((str(x[0] or ""), str(x[1] or "")))
+    return [(t, u) for t, u in out if u.startswith("http")]
+
+
+def collect_corporate(pack: Pack, src: Sources, today: dt.date, max_pages: int = 10, max_follow: int = 10,
+                      window_days: int = CORP_WINDOW_DAYS):
+    """Acquisitions, stake changes and minority buyouts, disposals and demergers, joint ventures and associates, new
+    plants and markets, new debt, equity raises and buybacks of the last 24 months, with the value drivers (volume,
+    price, input costs, regulation, currency) quoted on the same pages and management's guidance on its own releases.
+
+    Searched by the company's name and its exchange-qualified ticker; the company's investor or newsroom pages found are
+    followed to the releases they list. A page counts only when it names the company (every distinctive word of its
+    name, its short form or its ticker) and is not about a namesake; community pages, another listing's pages and
+    undated or out-of-window pages are set aside and named in pack.tried. The latest annual report found is kept for the
+    ownership cross-check."""
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=min(4, len(qs))) as ex:
-        found = list(ex.map(lambda q: _try(pack, f"corporate:search:{q[:30]}", src.search, q, 8) or [], qs))
-    news = _try(pack, "corporate:news", src.news, f'"{name}" acquisition OR stake OR loan OR plant', 12) or []
+
+    from . import event_reader as ER
+    from . import value_drivers as VD
+    name = pack.company
+    forms = listing(pack.ticker, pack.country)[2]
+    known = _known_issuer_hosts(pack)
+    qs = [q.format(c=name) for q in CORP_QUERIES] + [f'"{f_}" acquisition OR stake OR bond OR buyback' for f_ in forms[:1]] \
+        + [CORP_FILING_QUERY.format(c=name)]
+    with ThreadPoolExecutor(max_workers=min(6, len(qs))) as ex:
+        found = list(ex.map(lambda q: _try(pack, f"corporate:search:{q[:34]}", src.search, q, 8) or [], qs))
+    # the name the company's own site goes by: a host label equal to a word of its name, on a result of the
+    # investor-relations search that is an investor, news or media page ("aramco.com" for "Saudi Aramco")
+    toks = ER.name_tokens(name)
+    short: set = set()
+    ir_i = next(i for i, q in enumerate(CORP_QUERIES) if "investor relations" in q)
+    for r in found[ir_i]:
+        u = str(r.get("url") or "") if isinstance(r, dict) else ""
+        labels = _host(u).split(".")[:-1]
+        hit = next((t for t in toks if t in labels and len(t) >= 4), None)
+        if hit and _LISTING_PAGE.search(urllib.parse.urlparse(u).path + "/"):
+            short.add(hit)
+            known.add(_host(u))
+    news = _try(pack, "corporate:news", src.news, f'"{name}" acquisition OR stake OR bond OR buyback OR plant', 12) or []
+    cutoff, until = (today - dt.timedelta(days=window_days)).isoformat(), (today + dt.timedelta(days=1)).isoformat()
     cands: dict = {}
-    for r in [x for got in found for x in got] + list(news):
-        u = r.get("url", "") if isinstance(r, dict) else ""
-        if not u or u in cands:
-            continue
+    hosts_of: dict = {}                                   # a headline's words -> the sites that carry it (corroboration)
+
+    def admit(u: str, r: dict, why_prefix: str = "corporate:rejected") -> bool:
         blob = " ".join(str(r.get(k) or "") for k in ("title", "description", "snippet")) + " " + u
         if crowd_page(u):
-            pack.tried.append(("corporate:rejected", u, "a community or user-written page"))
-            continue
+            pack.tried.append((why_prefix, u, "a community or user-written page"))
+            return False
         if other_listing(u, pack.ticker, pack.country):
-            pack.tried.append(("corporate:rejected", u, f"a page for another listing than {pack.ticker or name}"))
+            pack.tried.append((why_prefix, u, f"a page for another listing than {pack.ticker or name}"))
+            return False
+        if not (ER.mentions(blob, name, forms, tuple(short)) or _issuer_host(u, name, known)):
+            return False
+        d_ = _url_date(u)
+        if d_ and not cutoff <= d_ <= until:
+            pack.tried.append((why_prefix, u, f"dated {d_} by its address, outside the last {window_days // 365} years"))
+            return False
+        return True
+    looked: set = set()
+    for r in [x for got in found for x in got] + list(news):
+        u = r.get("url", "") if isinstance(r, dict) else ""
+        if not u or u in looked:
             continue
-        if toks and not any(t in blob.lower() for t in toks):
+        looked.add(u)
+        if admit(u, r):
+            cands[u] = r
+            hosts_of.setdefault(re.sub(r"\W+", " ", fold_title(str(r.get("title") or "")))[:60], set()).add(_host(u))
+    filing_c = [u for u, r in cands.items() if _FILING_DOC.search(f"{r.get('title', '')} {u}")]
+    urls = sorted((u for u in cands if u not in filing_c), key=lambda u: (_corp_tier(u, name, known), u))[:max_pages]
+    pages = dict(zip(urls, _fetch_all(pack, src, urls, "corporate:read")))
+    # the company's newsroom or investor pages: follow the releases they list (dated in the window by their address
+    # or title when they carry one)
+    follow = []
+    for u, d in pages.items():
+        if not d or not _issuer_host(u, name, known):
             continue
-        cands[u] = r
-    cutoff = (today - dt.timedelta(days=window_days)).isoformat()
-    urls = sorted(cands, key=lambda u: _corp_tier(u, toks))[:max_pages]
-    for u, d in zip(urls, _fetch_all(pack, src, urls, "corporate:read")):
+        for title, lu in _page_links(d):
+            if lu in pages or lu in follow or not _issuer_host(lu, name, known):
+                continue
+            ld = _url_date(lu) or _date_in(title)
+            if ld and not cutoff <= ld <= until:
+                pack.tried.append(("corporate:rejected", lu, f"listed release dated {ld}, outside the window"))
+                continue
+            if _CORP_WORDS.search(title) or re.search(r"(?i)results|outlook|guidance|trading update|announce", title):
+                follow.append(lu)
+                cands.setdefault(lu, {"url": lu, "title": title})
+    follow = follow[:max_follow]
+    pages.update(zip(follow, _fetch_all(pack, src, follow, "corporate:follow")))
+    pack.corp_docs = []
+    for u in filing_c[:2]:                                # kept for the ownership cross-check
         r = cands[u]
-        text = (d.get("text", "") if isinstance(d, dict) else str(d or "")) or str(r.get("description") or "")
-        when = (_date_in(d.get("date", "") if isinstance(d, dict) else "") or _date_in(text[:800])
+        pack.corp_docs.append({"url": u, "title": str(r.get("title") or ""),
+                               "date": _date_in(str(r.get("description") or "")) or _url_date(u)})
+    for u, d in pages.items():
+        r = cands.get(u) or {}
+        text = _page_text(d) or str(r.get("description") or "")
+        if _page_links(d) and len(text) < 200:
+            continue                                      # a listing page: its releases were followed
+        ns = ER.namesake(f"{r.get('title', '')}. {text}", name)
+        if ns and not _issuer_host(u, name, known):
+            pack.tried.append(("corporate:rejected", u, f"about {ns}, not {name}"))
+            continue
+        when = (_date_in(d.get("date", "") if isinstance(d, dict) else "") or _date_in(text[:300]) or _url_date(u)
                 or _date_in(str(r.get("date") or "")) or _date_in(str(r.get("description") or r.get("snippet") or "")))
         if not when:
             pack.tried.append(("corporate:rejected", u, "undated: an event with no date cannot be placed before or "
                                                        "after the balance sheet"))
             continue
-        if when < cutoff or when > (today + dt.timedelta(days=1)).isoformat():
+        if not cutoff <= when <= until:
             pack.tried.append(("corporate:rejected", u, f"dated {when}, outside the last {window_days // 365} years"))
             continue
-        tier, pub = _corp_tier(u, toks), _host(u)
+        heard = len(hosts_of.get(re.sub(r"\W+", " ", fold_title(str(r.get("title") or "")))[:60], ()))
+        tier, pub = _corp_tier(u, name, known, heard), _host(u)
         label = f"{pub}, {when}: {u}"
+        if tier == 1:
+            for g in read_guidance(text, u, pub, when, pack.currency):
+                g.tier, g.via = 1, "corporate"
+                pack.add(g)
         near = -9
         for i, sent in enumerate(_sentences(text)):
-            low = sent.lower()
-            if not toks or any(t in low for t in toks):
+            if ER.mentions(sent, name, forms, tuple(short)) or re.search(r"(?i)\b(the company|the group|the bank)\b", sent):
                 near = i
-            if tier > 1 and i - near > 2:
-                continue                               # a sentence about someone else on a press page
+            if (tier > 1 and i - near > 2) or (ns and fold_title(sent).startswith(fold_title(ns))):
+                continue                                  # about someone else on that page
             if _CORP_WORDS.search(sent):
-                for e in CE.read_text(sent, label, when):
-                    if _is_self(e.get("entity", ""), name, toks):
-                        continue
+                for e in ER.read_events(sent, name, label, when):
                     pack.add(Fact("corporate_events", sent[:400], date=when, url=u, publisher=pub, kind=e["type"],
-                                  value=e.get("stake_after") or e.get("nci_bought") or e.get("amount_m"),
-                                  quote=sent[:400], tier=tier, via="corporate"))
-            for drv in VD.read_text(sent, label):
-                if drv.value is None and drv.share is None and drv.growth is None:
+                                  value=e.get("stake_after") or e.get("nci_bought") or e.get("amount_m")
+                                  or e.get("consideration_m"), quote=sent[:400], tier=tier, via="corporate"))
+            drv = [d_.to_dict() for d_ in VD.read_text(sent, label)] + ER.read_drivers(sent)
+            for x in drv:
+                if all(x.get(k) is None for k in ("value", "share", "growth")):
                     continue
                 pack.add(Fact("value_drivers", sent[:400], date=when, url=u, publisher=pub,
-                              kind=f"{drv.group}:{drv.kind}:{drv.name}", value=drv.value, unit=drv.unit or "",
-                              quote=sent[:400], tier=tier, via="corporate"))
+                              kind=f"{x['group']}:{x['kind']}:{x['name']}", value=x.get("value", x.get("growth")),
+                              unit=x.get("unit") or "", quote=sent[:400], tier=tier, via="corporate"))
     if not pack.get("corporate_events"):
-        pack.gap("corporate_events", "no dated acquisition, stake change, joint venture, new plant or material financing "
-                                     "of the last 24 months found on the company's releases or the press")
+        pack.gap("corporate_events", "no dated acquisition, stake change, disposal, joint venture, new plant, new debt, "
+                                     "equity raise or buyback of the last 24 months found on the company's releases or "
+                                     "the press")
+
+
+def fold_title(s: str) -> str:
+    from . import event_reader as ER
+    return ER.fold(s).strip()
 
 
 def crosscheck_filing(pack: Pack, src: Sources, max_chars: int = 400_000):
-    """The latest filing's notes on subsidiaries and non-controlling interests set against the events found: each
-    entity the filing names with an ownership percentage is recorded beside the event (and a stake that disagrees is a
-    gap the analyst checks)."""
-    from . import corporate_events as CE
-    evs = pack.get("corporate_events")
-    docs = [f for f in pack.get("filings") + pack.get("earnings_releases") if f.url.startswith(("http://", "https://"))]
+    """The latest annual filing's notes on subsidiaries, associates and non-controlling interests set against the events
+    found: each entity it names with an ownership percentage is recorded beside the event, and a stake that matches
+    neither the stake before nor after is a gap the analyst checks. The filing is the pack's latest annual report, or
+    the one the corporate search found."""
+    from . import event_reader as ER
+    evs = [f for f in pack.get("corporate_events") if f.kind != "filing_note"]
+    docs = [{"url": f.url, "date": f.date or f.period, "annual": bool(re.search(r"(?i)10-K|20-F|annual|FY|full[- ]year",
+                                                                               f"{f.kind} {f.period} {f.text}"))}
+            for f in pack.get("filings") + pack.get("earnings_releases") if f.url.startswith(("http://", "https://"))]
+    docs += [{"url": d["url"], "date": d["date"], "annual": True} for d in getattr(pack, "corp_docs", []) or []]
     if not evs or not docs:
         return
-    annual = re.compile(r"(?i)10-K|20-F|annual|FY|full[- ]year")       # the year's notes list the subsidiaries
-    doc = max(docs, key=lambda f: (bool(annual.search(f"{f.kind} {f.period} {f.text}")), f.date or ""))
-    d = _try(pack, "corporate:filing", src.fetch, doc.url)
-    text = (d.get("text", "") if isinstance(d, dict) else str(d or ""))[:max_chars]
+    doc = max(docs, key=lambda d: (d["annual"], d["date"] or ""))
+    d = _try(pack, "corporate:filing", src.fetch, doc["url"])
+    text = _page_text(d)[:max_chars]
     if not text:
         return
     seen = set()
-    for f in sorted((f for f in evs if f.kind != "filing_note"), key=lambda f: -len(f.quote)):
-        for e in CE.read_text(f.quote, f.url, f.date):
+    for f in sorted(evs, key=lambda f: -len(f.quote)):
+        for e in ER.read_events(f.quote, pack.company, f.url, f.date):
             ent = str(e.get("entity") or "")
-            if not ent or e["type"] in ("facility", "financing") or ent.lower() in seen:
+            if not ent or e["type"] in ("facility", "financing", "other") or ent.lower() in seen:
                 continue
             seen.add(ent.lower())
             m = re.search(re.escape(ent[:40]) + r"[^%\n]{0,160}?(\d{1,3}(?:\.\d+)?)\s?%", text, re.I)
             if not m:
                 continue
             pct = float(m.group(1)) / 100
-            pack.add(Fact("corporate_events", f"The latest filing lists {ent} at {pct:.2%} ownership", date=doc.date or doc.period,
-                          url=doc.url, publisher=_host(doc.url), kind="filing_note", value=pct,
+            pack.add(Fact("corporate_events", f"The latest filing lists {ent} at {pct:.2%} ownership", date=doc["date"],
+                          url=doc["url"], publisher=_host(doc["url"]), kind="filing_note", value=pct,
                           quote=text[max(0, m.start() - 40):m.end() + 40], tier=1, via="filing"))
             stakes = [e[k] for k in ("stake_before", "stake_after") if e.get(k) is not None]
             if stakes and all(abs(x - pct) > 0.005 for x in stakes):
-                pack.gap("corporate_events", f"{ent}: the latest filing ({doc.date}) shows {pct:.2%}, which matches "
+                pack.gap("corporate_events", f"{ent}: the latest filing ({doc['date']}) shows {pct:.2%}, which matches "
                                              "neither the stake before nor after the event found; check the note")
 
 
 def corporate_answers(pack: Pack) -> dict:
-    """What the research found, in the shape dcf_from_scanned's answers take: corporate_events as press-release texts
-    with their date and source (corporate_events.read_text reads them, so the DCF models them with no model help),
-    one source per event (the company's own release first, the wires after, the others named as also reporting it),
-    and value_drivers by group, each with its figure, quote and source."""
-    from . import corporate_events as CE
+    """What the research found, in the shape dcf_from_scanned's answers take:
+
+    - corporate_events: one item per event (type and entity) as corporate_events.clean reads it, figures merged from
+      every sentence that states it, dated by the first report, sourced to the best page (the company's own release,
+      then a wire or a corroborated report) with the others named and the filing's ownership figure when found;
+    - value_drivers: one item per driver, the company's own words first, each checked by value_drivers.clean."""
+    from . import event_reader as ER
+    from . import value_drivers as VD
     out: dict = {}
-    seen_by: dict = {}                                 # (type, entity) -> the facts that report it
-    for f in pack.get("corporate_events"):
+    groups_: list = []                                  # [[(event, fact)]]: one list per event, every report of it
+    for f in sorted(pack.get("corporate_events"), key=lambda f: (f.tier, f.date)):
         if f.kind == "filing_note" or not f.date or not f.url:
             continue
-        for e in CE.read_text(f.quote, f.url, f.date):
-            k = (e["type"], re.sub(r"\W+", " ", str(e.get("entity", "")).lower()).strip()[:40])
-            if f not in seen_by.setdefault(k, []):
-                seen_by[k].append(f)
-    notes = {f.text.removeprefix("The latest filing lists ").rsplit(" at ", 1)[0].lower(): f
+        for e in ER.read_events(f.quote, pack.company, f.url, f.date):
+            g = next((g for g in groups_ if any(ER.same_entity(e, x) for x, _ in g)), None)
+            if g is None:
+                groups_.append([(e, f)])
+            else:
+                g.append((e, f))
+    notes = {ER.fold(f.text.removeprefix("The latest filing lists ").rsplit(" at ", 1)[0]): f
              for f in pack.get("corporate_events") if f.kind == "filing_note"}
-    pages: dict = {}                                   # one item per page: the sentences chosen from it
-    for k, facts in seen_by.items():
-        best = min(facts, key=lambda f: (f.tier, f.date))            # the company's own release, then the first report
-        others = []
-        for x in sorted(facts, key=lambda f: (f.tier, f.date)):
-            lab = f"{x.publisher} {x.date}"
-            if x.url != best.url and lab not in others:
-                others.append(lab)
-        pg = pages.setdefault(best.url, {"text": [], "date": best.date, "head": f"{best.publisher} ({best.url}), {best.date}",
-                                         "more": []})
-        for x in facts:
-            if x.url == best.url and x.quote not in pg["text"]:
-                pg["text"].append(x.quote)
-        if others:
-            pg["more"].append("also reported by " + ", ".join(others[:3]))
-        filed = next((n for ent, n in notes.items() if k[1] and k[1] in ent), None)
-        if filed:
-            pg["more"].append(f"the latest filing{f' ({filed.date})' if filed.date else ''} lists "
-                              f"{k[1].title()} at {filed.value:.2%}")
-    if pages:
-        out["corporate_events"] = [
-            {"text": " ".join(v["text"]), "date": v["date"],
-             "source": "; ".join([v["head"]] + list(dict.fromkeys(v["more"])))[:300]}
-            for v in sorted(pages.values(), key=lambda v: v["date"])]
-    # value drivers: the corporate pages' sentences and the quotes the other collectors kept (guidance, results,
-    # transcripts, news), the company's own words first, one per driver, each checked by value_drivers.clean
-    from . import value_drivers as VD
+    events = []
+    for hits in groups_:
+        ent = ER.fold(hits[0][0]["entity"])[:40]
+        best = min((f for _, f in hits), key=lambda f: (f.tier, f.date))
+        first = min(f.date for _, f in hits)
+        item: dict = {}
+        for e, f in sorted(hits, key=lambda h: (h[1].url != best.url, h[1].tier, h[1].date)):
+            for k, v in e.items():
+                if k not in ("source", "date") and v not in (None, "") and k not in item:
+                    item[k] = v
+        others = list(dict.fromkeys(f"{f.publisher} {f.date}" for _, f in hits if f.url != best.url))[:3]
+        filed = next((n for k, n in notes.items() if ent and ent in k), None)
+        src = (f"{best.publisher} ({best.url}), {best.date}" + (f"; also reported by {', '.join(others)}" if others else "")
+               + (f"; the latest filing{f' ({filed.date})' if filed.date else ''} lists {item['entity']} at "
+                  f"{filed.value:.2%}" if filed else ""))
+        item.update(date=first if best.tier > 1 else best.date, source=src[:300])
+        events.append(item)
+    if events:
+        out["corporate_events"] = sorted(events, key=lambda e: e["date"])
     groups: dict = {}
     seen = set()
     pool = [f for sec in ("value_drivers", "guidance", "earnings_releases", "transcripts", "news")
             for f in pack.get(sec) if f.quote and f.url]
     for f in sorted(pool, key=lambda f: (f.tier, "" if f.section == "value_drivers" else "~", f.date and -int(f.date[:4]))):
-        for drv in VD.read_text(f.quote, f"{f.publisher or _host(f.url)}, {f.date}: {f.url}"):
-            key = (drv.group, drv.kind, drv.name)
-            if key in seen or (drv.value is None and drv.share is None and drv.growth is None):
+        label = f"{f.publisher or _host(f.url)}, {f.date}: {f.url}"
+        for x in [d_.to_dict() for d_ in VD.read_text(f.quote, label)] + ER.read_drivers(f.quote):
+            key = (x["group"], x["kind"], x["name"])
+            if key in seen or all(x.get(k) is None for k in ("value", "share", "growth")):
                 continue
-            item = {"name": drv.name, "kind": drv.kind, "unit": drv.unit, "source": drv.source[:300], "quote": f.quote[:400]}
-            for k_ in ("value", "share", "growth"):
-                if getattr(drv, k_) is not None:
-                    item[k_] = getattr(drv, k_)
-            ok, _why = VD.clean({drv.group: [item]})
+            item = {"name": x["name"], "kind": x["kind"], "unit": x.get("unit") or "", "source": label[:300],
+                    "quote": f.quote[:400]}
+            for k_ in ("value", "share", "growth", "fx_linked"):
+                if x.get(k_) is not None:
+                    item[k_] = x[k_]
+            ok, _why = VD.clean({x["group"]: [item]})
             if ok:
                 seen.add(key)
-                groups.setdefault(drv.group, []).append(item)
+                groups.setdefault(x["group"], []).append(item)
     if groups:
         out["value_drivers"] = groups
     return out
