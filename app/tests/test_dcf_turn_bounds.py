@@ -206,3 +206,17 @@ def test_a_path_that_cannot_be_resolved_still_builds_in_the_background(chat, mon
         assert out[0].startswith(O.STILL_READING) and time.time() - t0 < 3
     finally:
         go.set()
+
+
+def test_object_arguments_sent_as_json_text_are_read_as_objects(monkeypatch):
+    """0.0.32 live run (CI Capital, DeepSeek): answers and financials came as JSON strings and dict() on them raised."""
+    from meshpool_harness.agent import office_mcp_server as O
+    seen = {}
+    monkeypatch.setattr(O, "_slow", lambda tool, fn, path, **kw: seen.update(kw) or ("ok", False))
+    O.dcf_from_scanned(company="CI Capital", answers='{"local_yield": 0.225, "local_yield_source": "CBE"}',
+                       financials='{"currency": "EGP", "years": {"2025": {"revenue": 10200}}}',
+                       revenue_build="Segment build off the lending book")
+    assert seen["answers"] == {"local_yield": 0.225, "local_yield_source": "CBE"}
+    assert seen["financials"]["years"]["2025"]["revenue"] == 10200
+    assert seen["revenue_build"] == "Segment build off the lending book"       # prose stays prose
+    assert O._json_arg("{not json") == "{not json"

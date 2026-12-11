@@ -2878,9 +2878,26 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
     return "\n".join(msg), False
 
 
+_OBJ_ARGS = ("answers", "financials", "revenue_build", "revenue_mix", "segments")
+
+
+def _json_arg(v):
+    """An object argument a model sent as JSON text ("answers": "{\\"wacc\\": 0.1}") is read as the object. 0.0.32 live
+    run (CI Capital, DeepSeek): answers and financials came as strings; these arguments arrive through **market, so the
+    pool's schema coercion never saw them, and dict() on the text raised "dictionary update sequence element #0 has
+    length 1". Text that is not JSON stays text (a revenue_build may be prose)."""
+    if isinstance(v, str) and v.strip()[:1] in ("{", "["):
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v
+    return v
+
+
 def dcf_from_scanned(path: str | None = None, filename: str | None = None, pages: str | None = None,
                      company: str | None = None, year: int | None = None, brief: str | None = None, **market):
-    extra = {k: v for k, v in market.items() if k in _MARKET_ARGS + ("market_file", "answers", "financials") and v not in (None, "")}
+    extra = {k: _json_arg(v) if k in _OBJ_ARGS else v for k, v in market.items()
+             if k in _MARKET_ARGS + ("market_file", "answers", "financials") and v not in (None, "")}
     if year:
         extra["year"] = int(year)
     if brief:
