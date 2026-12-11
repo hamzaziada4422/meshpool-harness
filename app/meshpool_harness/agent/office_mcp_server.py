@@ -1882,6 +1882,12 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
     and the analyst consensus when they are given (or the price looked up for a public ticker). With no report and a
     company name, the statements are found and downloaded first (the company's own site, then the exchange)."""
     statements_url = src_url = ""
+    from meshpool_harness.agent import dcf_call as _DC     # the call as the user meant it: output name, company, deal
+    _kw, _CALL.dc_notes = _DC.normalize(
+        {"path": path, "filename": filename, "company": company, "country": country, "brief": brief,
+         "answers": answers, "financials": financials}, asked=str(getattr(_CALL, "asked", "") or ""),
+        exists=lambda q: _resolve(q).exists(), own_book=_own_dcf_book)
+    path, filename, company, country, answers = (_kw[k] for k in ("path", "filename", "company", "country", "answers"))
     from engines.sheets import scanned as _SN
     sec_auto = False
     open_gaps_: list = []
@@ -1936,7 +1942,9 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
             return hold, True
     elif not (path or "").strip():
         if not (company or "").strip():
-            return "Give the report's path, or the company's name so its financial statements can be found.", True
+            return ("Not built yet, and nothing was written: the tool needs the company's name (company=...) or the "
+                    "report's path to find the statements. Call dcf_from_scanned again with company= (and country, "
+                    "ticker); do not write the workbook yourself."), True
         if not _local_filings(country, ticker):
             from engines.valuation import dcf_md as _MDB
             return SPEC_ASK.format(company=company, fmt=_SN.SPEC_FORMAT) + " " + _masterclass_once(_MDB, f"{brief or ''} {company or ''}"), True
@@ -1988,6 +1996,8 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
         okey = (str(_project()), str(company or "").strip().lower())
         prev = _ENGINE_OUT.get(okey) if okey[1] else None
         # the engine's own earlier build of this company is replaced by the rebuild (not "name (2).xlsx" beside it)
+        if prev and filename and Path(prev).name != _safe_name(filename, "dcf.xlsx", ".xlsx"):
+            prev = None                           # the user named the file: their name, not the earlier build's
         dest = Path(prev) if prev and Path(prev).exists() else _dest(filename, "dcf.xlsx", ".xlsx", subject=company or "", hint="DCF valuation")
         refuse_ = _dcf_refusal(dest, company)   # past the rebuild cap with nothing new from the user: not built
         if refuse_:
@@ -2317,7 +2327,10 @@ def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
     except Exception as e:  # noqa: BLE001 - the gate below says the same after the build
         swallowed(e, "office_mcp_server.dcf_summary.prebuild")
     notes_ = list(dict.fromkeys([str(x) for x in ((res.get("budget") or {}).get("notes") or [])]
-                                + [str(x) for x in res.get("build_notes") or []]))
+                                + [str(x) for x in res.get("build_notes") or []]
+                                + [str(x) for x in getattr(_CALL, "dc_notes", None) or []]
+                                + [str((res.get("corporate_events") or {}).get(k) or "") for k in ("ask", "set_aside")
+                                   if (res.get("corporate_events") or {}).get(k)]))
     if notes_:                                   # sources that stood in, steps that failed or were cut: in plain words
         out += " Tell the user, in plain words: " + " ".join(notes_[:10])
     qs = res.get("questions") or []
@@ -2405,6 +2418,9 @@ def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
     dq = next((q for q in qs if q.get("key") == "dividends_since_m"), None)
     if dq:                                      # it moves the value, and it is zero until the user says: lead with it
         out = f"Ask the user first: {dq['ask']} It is counted as zero until they answer. " + out
+    sub_ = (res.get("substance") or {}).get("first_line")
+    if sub_:                                    # the substance gate failed: the first line of the reply says so
+        out = f"The first line of your reply must say this, plainly: {sub_} " + out
     return out, False
 
 
@@ -4982,6 +4998,7 @@ def _as_mcp(fn, props: dict):
         _CALL.model = args.pop("_model", None) or priv.get("_model")    # and its model (else the engine uses MH_MODEL)
         _CALL.chat = args.pop("_chat", None) or priv.get("_chat")       # and the chat: builds and usage are per chat
         _CALL.asked = args.pop("_asked", None) or priv.get("_asked") or _asked_file()   # and the user's own words
+        _CALL.dc_notes = None                            # what dcf_call read from those words, per call
         extra = sorted(k for k in args if k not in props) if props else []
         from meshpool_harness.core import usage as _U
         kw = {k: v for k, v in args.items() if k not in extra}

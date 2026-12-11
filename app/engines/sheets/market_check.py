@@ -708,7 +708,7 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
     m_end = fc.get("m_end", fc.get("m", m))
     cap_end = fc.get("capex_end", fc.get("capex", cap))
     m, cap = fc.get("m", m), fc.get("capex", cap)
-    return Params(rb=rev * sm, g=fc.get("g", rev_growth), m=m, da=fc.get("da", da), capex=cap,
+    return _events(Params(rb=rev * sm, g=fc.get("g", rev_growth), m=m, da=fc.get("da", da), capex=cap,
                   nwc=fc.get("nwc", nwc), tax=fc.get("tax", tax), gt=A["terminal_growth"],
                   debt=debt, cash=cash, shares=sh, rf=A["risk_free"], bu=A["beta_unlevered"],
                   erp=A["equity_risk_premium"], kd=A["cost_of_debt"], dw=A["debt_weight"], mid=1.0, n=forecast_years,
@@ -716,7 +716,15 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
                   net_income_ltm=ni, fade=float(fc.get("fade", 0)), gtf=A["terminal_growth"], dm=m_end - m,
                   dcx=cap_end - cap, rft=A.get("risk_free_terminal"), rs=A.get("ronic_spread"), nwc_end=A.get("nwc_end"),
                   stub=float(A.get("_stub") or 0.0), tax0=A.get("tax_rate_start"), div=float(A.get("_div_stub") or 0.0),
-                  tsh=A.get("tax_shield_rate"), nci_s=float(A.get("_nci_share") or 0.0), nci_b=nci_b, inv=inv_m)
+                  tsh=A.get("tax_shield_rate"), nci_s=float(A.get("_nci_share") or 0.0), nci_b=nci_b, inv=inv_m), A)
+
+
+def _events(p: Params, A: dict) -> Params:
+    """Corporate events after the balance sheet (Corporate events tab): the same bridge lines as the sheet."""
+    if A.get("_event_lines"):
+        from engines.valuation import corporate_events as _CE
+        _CE.apply_params(p, A)
+    return p
 
 
 def history_series(fin) -> dict:
@@ -1465,7 +1473,8 @@ def add_market_check(wb, ctx: dict) -> dict:
     return {"market_sheet": "Market check", "reverse_sheet": "Reverse DCF", "advisory": adv, "critique_rows": crit_rows,
             "gap_flag": "mc_gap_flag", "names": {"price": "mc_price", "gap_price": "mc_gap_price", "gap_target": "mc_gap_target",
                                                   "ev": "mc_ev", "driver": "mc_driver",
-                                                  "implied": {v: f"mc_need_{v}" for v, _ in VARS}}}
+                                                  "implied": {v: f"mc_need_{v}" for v, _ in VARS}},
+            "price_expr": price_expr}     # the shadow DCF as a formula builder: the tornado moves one input in it
 
 
 def _sub_price(price_expr, var: str, x: str) -> str:
