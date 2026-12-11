@@ -109,13 +109,15 @@ def _run_request(request: str, files: list[str], out: str, engine: str | None = 
     researched = False
     for i, name in enumerate(r.engines):
         wd = workdir if (name == "code" and workdir) else str(outdir)
-        for f in inputs:                         # engines see inputs inside their workdir
-            dst = Path(wd) / Path(f).name
+        from meshpool_harness.fsio import staged_names
+        names = staged_names(inputs, wd)         # two inputs with one name both arrive: the second as "<name> (2)"
+        for f, nm in zip(inputs, names):         # engines see inputs inside their workdir
+            dst = Path(wd) / nm
             if not dst.exists() and Path(f).parent != Path(wd):
                 shutil.copy(f, dst)
         task = request
         if inputs:
-            task += "\n\nInput files (in the working directory): " + ", ".join(Path(f).name for f in inputs)
+            task += "\n\nInput files (in the working directory): " + ", ".join(names)
         if results:
             prev = results[-1]
             task += (f"\n\nOutput of the previous step ({r.engines[i - 1]}), use it as your source:\n"

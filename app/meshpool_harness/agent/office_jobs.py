@@ -366,7 +366,7 @@ def new_job(engine: str, request: str, paths: list[str], root: Path, scope: str 
                   and now - x["started"] < REBUILD_WINDOW_S]
         JOBS[jid] = {"engine": engine, "cmd": cmd, "out": out, "root": Path(root), "started": now,
                      "build_no": len(recent) + 1, "scope": scope, "request": request, "paths": _inputs(paths),
-                     "event": threading.Event(), "inputs": {Path(x).name for x in paths or []},
+                     "event": threading.Event(), "inputs": _input_names(paths),
                      "env_extra": dict(env_extra or {})}
         _write_record(jid)
         return jid
@@ -582,6 +582,14 @@ def lost_count(scope: str, engine: str, request: str, paths=None) -> int:
                 and not _rec_alive(r, "job") and not _engine_output(r)):
             n += 1
     return n
+
+
+def _input_names(paths) -> set[str]:
+    """The names the user's inputs have in the job folder, never delivered back as results: each file's own name and,
+    for a second input with the same name, the "<name> (2)" it is staged under (fsio.staged_names, S10)."""
+    from meshpool_harness.fsio import staged_names
+    paths = [str(p) for p in paths or []]
+    return {Path(x).name for x in paths} | set(staged_names(paths))
 
 
 def _inputs(paths) -> list:
@@ -1064,7 +1072,7 @@ def adopt(rec: dict) -> str:
              "root": Path(rec["root"]) if rec.get("root") else None, "started": float(rec.get("started") or time.time()),
              "build_no": int(rec.get("build_no") or 1), "scope": rec.get("scope", ""), "request": rec.get("request", ""),
              "paths": [(p, None, None) for p in rec.get("paths") or []], "event": threading.Event(),
-             "inputs": {Path(p).name for p in rec.get("paths") or []}, "env_extra": {}, "pid": pid, "adopted": True,
+             "inputs": _input_names(rec.get("paths")), "env_extra": {}, "pid": pid, "adopted": True,
              "resumes": int(rec.get("resumes") or 0)}
         for k in ("asked", "save_as"):
             if rec.get(k):
@@ -1167,7 +1175,7 @@ def _resume_dead(rec: dict) -> str:
          "root": Path(rec["root"]) if rec.get("root") else None, "started": float(rec.get("started") or time.time()),
          "build_no": int(rec.get("build_no") or 1), "scope": rec.get("scope", ""), "request": rec.get("request", ""),
          "paths": [(p, None, None) for p in rec.get("paths") or []], "event": threading.Event(),
-         "inputs": {Path(p).name for p in rec.get("paths") or []}, "env_extra": {}, "adopted": True,
+         "inputs": _input_names(rec.get("paths")), "env_extra": {}, "adopted": True,
          "resumes": int(rec.get("resumes") or 0)}
     for k in ("asked", "save_as"):
         if rec.get(k):
@@ -1637,6 +1645,20 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
         except ValueError:
             return str(p)
     lines = [f"The {j['engine']} engine finished; its quality checks {checks}.", "Files:"] + [f"- {show(m)}" for m in made]
+    steps = res.get("steps") or []
+    why = (" ".join(str(s.get("reason") or "") for s in steps if not s.get("ok")).strip()
+           or str(res.get("reason") or ""))
+    if (not res.get("ok") and made and why and why != "needs an answer" and j.get("engine") != "data"
+            and not any(s.get("artifacts") for s in steps)):    # (an analysis's findings have their own wording above)
+        # The engine stopped on an error and listed no file: what is above was found in its folder. Before, it went
+        # out as the result with no word of the error (0.0.32 audit, S5); it is a draft, and the reason is said.
+        from meshpool_harness.core import errtext as ET
+        plain, detail = ET.outside(why)
+        plain = " ".join(str(detail or plain).split())[:300]      # the error itself (keys taken out), not "try again"
+        lines[0] = f"The {j['engine']} engine stopped on an error before it finished."
+        lines.append("DRAFT, NOT FINISHED: the file above is what the engine had saved when it stopped"
+                     + (f" ({plain.rstrip('.')})" if plain else "") + ", and its later checks did not run. Give it to "
+                     "the user as a draft and say in plain words why it is not finished; do not call it done.")
     for name, why in j.get("not_delivered") or []:
         lines.append(f"NOT SAVED to the user's folder: {name}, because {why}. Tell the user this plainly and what to "
                      "do (free some space, or pick another folder), then call the same tool once more with the same "

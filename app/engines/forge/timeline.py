@@ -16,10 +16,34 @@ DEFAULT_BUDGET_S = 900
 _T: dict = {}
 
 
-def begin(budget_s: float | None = None) -> None:
+def _awake_clock():
+    """A clock that stops while the computer sleeps. time.monotonic already does on a Mac and on Linux, but not on
+    Windows, where a laptop closed for an hour came back with the 420 s budget spent and no review round run (0.0.32
+    audit, S7). Windows' unbiased interrupt time leaves the sleep out; time.monotonic is the fallback."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            k32 = ctypes.windll.kernel32                      # type: ignore[attr-defined]
+            box = ctypes.c_ulonglong()
+            if k32.QueryUnbiasedInterruptTime(ctypes.byref(box)):
+                def now() -> float:
+                    k32.QueryUnbiasedInterruptTime(ctypes.byref(box))
+                    return box.value / 1e7                    # 100 ns units
+                return now
+        except Exception:  # noqa: BLE001, S110 - an old Windows: the plain clock
+            pass
+    return time.monotonic
+
+
+_now = _awake_clock()
+
+
+def begin(budget_s: float | None = None, spent: float = 0.0) -> None:
+    """spent: seconds an earlier run of this build already used (a resumed build goes on with the time it has left,
+    it does not get a second full budget)."""
     b = budget_s if budget_s is not None else float(os.environ.get("MH_DECK_BUDGET_S") or DEFAULT_BUDGET_S)
     _T.clear()
-    _T.update(t0=time.monotonic(), budget=b, steps=[], cut=[])
+    _T.update(t0=_now() - max(0.0, float(spent or 0.0)), budget=b, steps=[], cut=[])
 
 
 def _kind(text: str) -> str:
@@ -30,7 +54,7 @@ def mark(text: str) -> None:
     """A new stage starts; the previous one ends."""
     if not _T:
         return
-    now = time.monotonic()
+    now = _now()
     if _T["steps"]:
         _T["steps"][-1]["secs"] = round(now - _T["steps"][-1]["_t"], 2)
     _T["steps"].append({"stage": text, "kind": _kind(text), "at": round(now - _T["t0"], 2), "_t": now})
@@ -61,7 +85,7 @@ def call_cap(default: float = 600.0) -> float:
 
 
 def elapsed() -> float:
-    return time.monotonic() - _T["t0"] if _T else 0.0
+    return _now() - _T["t0"] if _T else 0.0
 
 
 def over_budget(what: str = "") -> bool:

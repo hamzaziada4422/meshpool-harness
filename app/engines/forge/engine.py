@@ -372,6 +372,34 @@ def insert_position(task: str) -> int | None:
     return n + 1 if m.group(1) == "after" else max(1, n)
 
 
+class _Built:
+    """A finished file on disk in the shape fsio.save_office takes (an object that saves itself into a buffer)."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+
+    def save(self, buf) -> None:
+        buf.write(self.path.read_bytes())
+
+
+def put_deck(part, out) -> Path:
+    """Move the finished deck (part) to out. A deck open in PowerPoint on Windows refuses the replace with a
+    PermissionError even when no lock file showed beforehand (deck_target only sees the lock file), and that came at
+    the very end of a whole build: the new deck is saved beside it as "<name> (2).pptx" instead and that path is
+    returned, so the user gets the work and is told where it went (0.0.32 audit, S9)."""
+    from meshpool_harness import fsio
+    part, out = Path(part), Path(out)
+    got = fsio.save_office(_Built(part), out, beside_if_locked=True)
+    part.unlink(missing_ok=True)
+    return Path(got)
+
+
+def beside_note(out: Path, got: Path) -> str:
+    """The sentence for a deck saved beside the one asked for, because that one was open in another app."""
+    return (f" {out.name} is open in another app, so the new version was saved beside it as {got.name}; close "
+            f"{out.name} and the new one can take its place." if Path(got) != Path(out) else "")
+
+
 def add_to_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None, files: list[str] | None = None,
                 model: str | None = None, density: str | None = None, root: str | None = None) -> dict:
     """Slides added to a deck the user already has: forge builds them in that deck's look (its master and theme
@@ -406,16 +434,18 @@ def add_to_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
             added = insert(str(src), res["pptx"], str(part), at)
         else:
             added = append(str(src), res["pptx"], str(part))
-        os.replace(part, out)
+        asked, out = out, put_deck(part, out)
     finally:
         if part.exists():
             part.unlink()
     left = sum(len(v) for v in (res.get("unresolved") or {}).values())
     where = " in this chat's folder" if root and out.parent != (home / src.name).parent else ""
+    if out != asked:                                      # open in another app after all: saved beside it
+        why = "locked"
     saved = (f" and saved it as {out.name} (the same deck, changed in place; Undo puts the earlier version back)"
              if why == "in_place" else
-             f" and saved it as {out.name}{where}: {src.name} is open in another app (its lock file is next to it), so "
-             "it was not changed" if why == "locked" else
+             f" and saved it as {out.name}{where}: {src.name} is open in another app"
+             + (" (its lock file is next to it)" if out == asked else "") + ", so it was not changed" if why == "locked" else
              f" and saved it as {out.name}{where}, as asked; {src.name} is unchanged" if why == "save_as" else
              f" and saved them in a copy, {out.name}{where}: {src.name} is outside this chat's folder, where Undo "
              "could not put it back, so it was not changed")
@@ -540,15 +570,16 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
         from engines.forge import deckedit as _DE  # an exact swap is done in place with python-pptx, no model call
         sim = _DE.simple_edit(task, run, part)
         if sim:
-            os.replace(part, out)
-            return {"ok": True, "answer": f"Changed {out.name}: {sim['changed']} place(s) edited in place, every other page untouched.",
-                    "artifacts": [str(out)], "evidence": [], "turns": 0, "reason": "done"}
+            got = put_deck(part, out)
+            return {"ok": True, "answer": f"Changed {got.name}: {sim['changed']} place(s) edited in place, every other page untouched."
+                    + beside_note(out, got),
+                    "artifacts": [str(got)], "evidence": [], "turns": 0, "reason": "done"}
         got = CDK.revise(_chat, run, task, part)
         if got:
-            os.replace(part, out)
-            return {"ok": True, "answer": f"Changed {out.name}: only what you asked, the other pages are untouched."
-                    + (f" {len(got['issues'])} layout notes remain." if got["issues"] else ""),
-                    "artifacts": [str(out)], "evidence": [], "turns": got["calls"], "reason": "done"}
+            saved = put_deck(part, out)
+            return {"ok": True, "answer": f"Changed {saved.name}: only what you asked, the other pages are untouched."
+                    + (f" {len(got['issues'])} layout notes remain." if got["issues"] else "") + beside_note(out, saved),
+                    "artifacts": [str(saved)], "evidence": [], "turns": got["calls"], "reason": "done"}
     slides = _json.loads((run / "slides.json").read_text())
     slides = slides.get("slides", slides) if isinstance(slides, dict) else slides
     from engines.forge.notes import QA_KEY
@@ -581,12 +612,13 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     out, why = deck_target(user_deck, task, root)
     part = out.with_name(f".{out.stem}.{os.getpid()}.part{out.suffix}")
     shutil.copy2(res["pptx"], part)
-    os.replace(part, out)
+    asked, out = out, put_deck(part, out)
     left = sum(len(v) for v in (res.get("unresolved") or {}).values())
     fam = sorted({str(slides[n - 1].get("archetype") or "") for n in which if 0 < n <= len(slides)} - {""})
     nums = ", ".join(map(str, which))
-    saved = (f"saved in place as {out.name} (Undo puts the earlier version back)" if why == "in_place" else
-             f"saved as {out.name}; {user_deck.name} is unchanged")
+    saved = (f"saved in place as {out.name} (Undo puts the earlier version back)" if why == "in_place" and out == asked
+             else f"saved as {out.name}; {user_deck.name} is unchanged"
+             + (" because it is open in another app" if out != asked else ""))
     return {"ok": out.exists(), "artifacts": [str(out)], "evidence": [], "turns": res.get("calls"), "reason": None,
             "answer": (f"Rebuilt slide{'s' if len(which) != 1 else ''} {nums} of {user_deck.name} with the slides "
                        f"engine, as asked, in the same layout family ({', '.join(fam) or 'as before'}), and "
@@ -1279,6 +1311,51 @@ def mark_draft(pptx: str, failing: list, made: int, wanted: int, answer: str, ta
                   f"you to look at, not as the finished deck; the details are in qa.json. " + answer), hard
 
 
+def _dropped(e: BaseException) -> bool:
+    """A dropped connection or a wait that timed out: left to the caller, which runs the engine once more (cli) or
+    resumes it from its last finished step (the office job), instead of being turned into a draft here."""
+    import subprocess as _sp
+    return isinstance(e, (ConnectionError, TimeoutError, _sp.TimeoutExpired)) and not isinstance(e, PermissionError)
+
+
+def facts_question(e: BaseException) -> dict:
+    """Strict mode (MH_DECK_STRICT_FACTS=1) stops a deck that has too few sourced figures to stand on (NeedFacts).
+    That is not a crash: the user is asked for the sources, through the job's "needs an answer" step (0.0.32 audit,
+    S11: the build died with a traceback and the agent rebuilt the same thing)."""
+    m = re.search(r"Only (\d+) sourced figures found, (\d+) needed", str(e))
+    have = f"only {m.group(1)} sourced figures, and it needs about {m.group(2)}" if m else "too few sourced figures"
+    return {"ok": False, "reason": "needs an answer", "artifacts": [], "evidence": [], "turns": 0,
+            "answer": (f"I found {have} to build this deck on. Which reports, filings or data should the figures come "
+                       "from? Attach them or say where to find them, and I will build the deck from those.")}
+
+
+def crash_draft(e: BaseException, workdir: str) -> dict:
+    """The build stopped on an error after it had drawn the deck (a later check or step failed). The deck so far is
+    handed over as a draft, renamed so it is never taken for the finished one, with the reason in the answer; before,
+    the job found whatever .pptx was in the folder and delivered it with no word of the error (0.0.32 audit, S5).
+    Nothing drawn yet: the error goes up as before."""
+    deck = Path(workdir) / "deck.pptx"
+    try:
+        from pptx import Presentation
+        n = len(Presentation(str(deck)).slides) if deck.is_file() else 0
+    except Exception:  # noqa: BLE001 - a deck python-pptx cannot open is not handed over
+        n = 0
+    if not n:
+        raise e
+    why = f"{type(e).__name__}: {e}"[:300]
+    dst = deck.with_name(f"{deck.stem} (DRAFT, build stopped){deck.suffix}")
+    try:
+        os.replace(deck, dst)
+        deck = dst
+    except OSError:
+        pass
+    return {"ok": False, "reason": f"The slides engine stopped on an error: {why}", "artifacts": [str(deck)],
+            "evidence": [], "turns": None, "partial": True,
+            "answer": (f"NOT FINISHED: the build stopped on an error ({why}) after it had drawn {n} slide"
+                       f"{'s' if n != 1 else ''}. The deck so far is saved as {deck.name} for you to look at, as a "
+                       "draft: the checks after that point did not run on it.")}
+
+
 def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str] | None = None,
           model: str | None = None, density: str | None = None, options: dict | None = None, **_) -> dict:
     from engines.forge import units as _UN
@@ -1396,10 +1473,18 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     brief_text = _brief(task, workdir, files)
     if one:
         brief_text += "\n\nOne slide only: no cover slide and no closing slide."
-    if SEL.wanted() > 1:                                       # best of N builds, graded (MH_BEST_OF; off by default)
-        res = SEL.best_of(brief_text, workdir, SEL.wanted(), build, client=client, slides_wanted=wanted, **kw_)
-    else:
-        res = build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_)
+    from engines.forge.research import NeedFacts
+    try:
+        if SEL.wanted() > 1:                                   # best of N builds, graded (MH_BEST_OF; off by default)
+            res = SEL.best_of(brief_text, workdir, SEL.wanted(), build, client=client, slides_wanted=wanted, **kw_)
+        else:
+            res = build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_)
+    except NeedFacts as e:
+        return facts_question(e)
+    except Exception as e:  # noqa: BLE001 - a drawn deck is a draft with the reason; anything else goes up
+        if _dropped(e):
+            raise
+        return crash_draft(e, workdir)
     pptx = res["pptx"]
     kept = None
     if slides == 1 and fixed:                    # "one slide: trading comps": the computed page alone (a live run of
@@ -1429,6 +1514,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                  "the details are in qa.json next to the deck)." if left or failing else
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
     answer += look_notice(look, pptx, bool(prof))
+    # The finishing steps each run on their own: one that fails is noted and the rest still run (0.0.32 audit, S8: a
+    # failed cover-word call skipped the closing page, the count, the template check and the deck gates).
+    _tpl = ((look or {}).get("brand") or {}).get("template_file") or (look or {}).get("template")
     try:
         _src_t = ((look or {}).get("brand") or {}).get("template_file")
         if _src_t and Path(str(_src_t)).is_file() and bool(prof):         # the attached template's own first and last slides, whatever path built the deck
@@ -1455,32 +1543,40 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                 swallowed(_e8, "forge.engine.cover_own")
             _ttl, _sub = _TE.cover_words(_cw, [t for t in _titles if t], brief_text, _own)
             _TE.apply(pptx, _src_t, _ttl, _sub)
-        ensure_closing(pptx, ((look or {}).get("brand") or {}).get("template_file") or (look or {}).get("template"))
-        try:                                                   # the count in the reply is the file's count after every final step
-            from pptx import Presentation as _P2
-            _n2 = len(_P2(str(pptx)).slides)
-            answer = re.sub(r"(Built [^:]+: )\d+ slides?", lambda m_: f"{m_.group(1)}{_n2} slide{'s' if _n2 != 1 else ''}", answer, count=1)
-        except Exception as _e2:  # noqa: BLE001
-            swallowed(_e2, "forge.engine.count")
-        _tpl = ((look or {}).get("brand") or {}).get("template_file") or (look or {}).get("template")
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "forge.engine.template_ends")
+    try:
+        ensure_closing(pptx, _tpl)
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "forge.engine.ensure_closing")
+    try:                                                       # the count in the reply is the file's count after every final step
+        from pptx import Presentation as _P2
+        _n2 = len(_P2(str(pptx)).slides)
+        answer = re.sub(r"(Built [^:]+: )\d+ slides?", lambda m_: f"{m_.group(1)}{_n2} slide{'s' if _n2 != 1 else ''}", answer, count=1)
+    except Exception as _e2:  # noqa: BLE001
+        swallowed(_e2, "forge.engine.count")
+    try:
         answer += verified_sentence(verify_deck(pptx, _tpl), _tpl)
-        try:                                                   # a page that is still only a title after the repair passes is cut, and the reply says so
-            from engines.forge import codedeck as _CDK
-            from pptx import Presentation as _P4
-            _bad = [n for n in _CDK.empty_pages(Path(str(pptx))) if n < len(_P4(str(pptx)).slides)]
-            if _bad:
-                _pr = _P4(str(pptx))
-                _lst = _pr.slides._sldIdLst
-                for _n in sorted(_bad, reverse=True):
-                    _sid = list(_lst)[_n - 1]
-                    _pr.part.drop_rel(_sid.rId)
-                    _lst.remove(_sid)
-                _pr.save(str(pptx))
-                _k = len(_pr.slides)
-                answer = re.sub(r"(Built [^:]+: )\d+ slides?", lambda m_: f"{m_.group(1)}{_k} slide{'s' if _k != 1 else ''}", answer, count=1)
-                answer += f" I removed slide{'s' if len(_bad) > 1 else ''} {', '.join(map(str, _bad))} because {'they' if len(_bad) > 1 else 'it'} had a title and no content."
-        except Exception as _e5:  # noqa: BLE001
-            swallowed(_e5, "forge.engine.cut_empty")
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "forge.engine.verified")
+    try:                                                       # a page that is still only a title after the repair passes is cut, and the reply says so
+        from engines.forge import codedeck as _CDK
+        from pptx import Presentation as _P4
+        _bad = [n for n in _CDK.empty_pages(Path(str(pptx))) if n < len(_P4(str(pptx)).slides)]
+        if _bad:
+            _pr = _P4(str(pptx))
+            _lst = _pr.slides._sldIdLst
+            for _n in sorted(_bad, reverse=True):
+                _sid = list(_lst)[_n - 1]
+                _pr.part.drop_rel(_sid.rId)
+                _lst.remove(_sid)
+            _pr.save(str(pptx))
+            _k = len(_pr.slides)
+            answer = re.sub(r"(Built [^:]+: )\d+ slides?", lambda m_: f"{m_.group(1)}{_k} slide{'s' if _k != 1 else ''}", answer, count=1)
+            answer += f" I removed slide{'s' if len(_bad) > 1 else ''} {', '.join(map(str, _bad))} because {'they' if len(_bad) > 1 else 'it'} had a title and no content."
+    except Exception as _e5:  # noqa: BLE001
+        swallowed(_e5, "forge.engine.cut_empty")
+    try:
         from engines.forge import deck_gates as _DG
         _facts = []
         try:
@@ -1501,7 +1597,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
             answer = re.sub(r" (All checks that ran passed\.|All checks passed\.|Checks that did not fully pass: none[^.]*\.)", "", answer)
             answer += " " + _DG.reply_lines(_lf)
     except Exception as _e:  # noqa: BLE001
-        swallowed(_e, "forge.engine.verified")
+        swallowed(_e, "forge.engine.deck_gates")
     answer += figures_sentence(res)
     from engines.forge import trace as TR
     answer += TR.reply_sentence(res.get("trace"))              # figures nothing traces: said plainly, with a question

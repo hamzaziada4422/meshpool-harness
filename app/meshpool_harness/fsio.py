@@ -160,6 +160,33 @@ def atomic_write_bytes(path, data: bytes, *, fsync: bool = True, mode: int | Non
         raise
 
 
+def staged_names(paths, into=None) -> list[str]:
+    """The name each input gets when it is copied into one folder (into): its own name, or "<name> (2).ext" for a
+    different file that has the same name (a/report.xlsx and b/report.xlsx). Inputs were keyed by name alone, so the
+    second one was never copied and the engine worked from the first twice (0.0.32 audit, S10). A file already in
+    into keeps its name. Names are compared without case, as Windows and macOS do."""
+    def real(x) -> str:
+        try:
+            return os.path.normcase(str(Path(x).resolve()))
+        except OSError:
+            return os.path.normcase(str(Path(x).absolute()))
+    paths = [str(x) for x in paths or []]
+    home = real(into) if into is not None else None
+    taken: dict[str, str] = {}
+    for x in paths:                                   # files already in the folder keep their own names
+        if home is not None and real(Path(x).parent) == home:
+            taken.setdefault(Path(x).name.lower(), real(x))
+    out = []
+    for x in paths:
+        p, me = Path(x), real(x)
+        name, n = p.name, 2
+        while taken.get(name.lower(), me) != me:
+            name, n = f"{p.stem} ({n}){p.suffix}", n + 1
+        taken[name.lower()] = me
+        out.append(name)
+    return out
+
+
 def save_office(doc, path, *, beside_if_locked: bool = False) -> Path:
     """Save a python-docx Document, openpyxl Workbook or python-pptx Presentation so the user's file is the old one or
     the whole new one, never half of one (a crash, a full disk or a laptop that sleeps mid-save left a corrupt file).

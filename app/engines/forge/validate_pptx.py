@@ -339,6 +339,11 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                                          "drawn slides were not measured.", fix_scope="renderer", status="not_run"),
                                        "how the slides look when drawn", "pypdfium2 is not installed"))
             return
+        except Exception as e:  # noqa: BLE001 - a PDF the reader chokes on is a check not run, never a failed build
+            failures.append(_unchecked(F("P1", "render_geometry", "Not checked: the drawn slides could not be read "
+                                         f"back to measure them ({_why(e)}).", fix_scope="renderer", status="not_run"),
+                                       "how the slides look when drawn", _why(e)))
+            return
         stats["rendered_pages"] = len(pages)
         if len(pages) != len(m["slides"]):
             failures.append(F("P1", "render_pages", f"LibreOffice rendered {len(pages)} pages for "
@@ -695,7 +700,16 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
     for s in slides:
         s["density"] = slide_density(s, R, density)
     if render:
-        _render_check(path, m, R, failures, stats)
+        try:
+            _render_check(path, m, R, failures, stats)
+        except Exception as e:  # noqa: BLE001
+            # Any other fault in the render step (a broken PDF, a page the measuring code did not expect) stopped the
+            # whole build after the deck was drawn (0.0.32 audit, S6). The deck ships without this check, and the
+            # reply's "Not checked" line says so.
+            failures.append(_unchecked(F("P1", "render", "Not checked: the render check stopped on an error, so how "
+                                         f"the slides look when drawn was not checked ({_why(e)}).",
+                                         fix_scope="renderer", status="not_run"),
+                                       "how the slides look when drawn", _why(e)))
     else:
         failures.append(F("P1", "render", "Render check skipped (--no-render).", fix_scope="renderer", status="not_run"))
     try:
