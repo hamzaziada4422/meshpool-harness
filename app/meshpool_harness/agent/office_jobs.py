@@ -174,7 +174,7 @@ def _sound_file(p: Path) -> bool:
         return False
 
 
-def _partial(j: dict, minutes: int) -> dict:
+def _partial(j: dict, minutes: int, why: str = "") -> dict:
     """What a build that ran out of time had already saved: a result that delivers it as a draft, or {} when it had
     saved nothing that opens. (A timeout used to drop a deck the engine had finished writing.)"""
     out = Path(j["out"])
@@ -189,8 +189,9 @@ def _partial(j: dict, minutes: int) -> dict:
     if j.get("engine") == "data":                # an analysis is its charts and tables together
         keep = [str(p) for p in found][:20]
     return {"ok": False, "partial": True, "steps": [{"ok": False, "artifacts": keep, "reason": "timeout",
-            "answer": f"The build ran past {minutes} minutes and was stopped before its last checks; this is the file "
-                      "it had saved by then. Tell the user it is a draft to review, not a finished file."}]}
+            "answer": (why or f"The build ran past {minutes} minutes and was stopped before its last checks")
+                      + "; this is the file it had saved by then. Tell the user it is a draft to review, not a finished "
+                      "file."}]}
 
 
 def guard_from_env() -> None:
@@ -979,6 +980,8 @@ def adopt(rec: dict) -> str:
                 time.sleep(1.0)
             else:
                 _read_output(j)
+                if not j.get("result"):            # it died with no result: what it had saved, as a draft
+                    j["result"] = _partial(j, 0, "The engine was stopped partway through by the computer")
         except Exception as e:  # noqa: BLE001
             j["result"], j["stderr"] = {}, f"{type(e).__name__}: {e}"
         from meshpool_harness import checks as CK
@@ -1117,6 +1120,10 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
                     return
         j["returncode"] = proc.returncode
         _read_output(j)
+        if not j.get("result") and proc.returncode:     # killed with no result (memory, the system, a crash): what it
+            got = _partial(j, 0, "The engine was stopped partway through by the computer")   # had saved is delivered
+            if got:                                      # as a draft, as after a timeout (0.0.32 audit)
+                j["result"] = got
     except Exception as e:  # noqa: BLE001  report, never crash the caller
         j["result"], j["stderr"] = {}, f"{type(e).__name__}: {e}"
     finally:

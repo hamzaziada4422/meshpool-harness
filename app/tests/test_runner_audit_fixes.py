@@ -111,3 +111,24 @@ def test_the_deck_engine_builds_with_the_chats_model(tmp_path):
 def test_engines_draw_charts_without_a_window():
     import inspect
     assert 'env.setdefault("MPLBACKEND", "Agg")' in inspect.getsource(OJ._run)
+
+
+def test_an_engine_killed_after_saving_its_deck_delivers_it_as_a_draft(tmp_path, monkeypatch):
+    """The system ended the engine (memory) after deck.pptx was saved: the deck was dropped and the report said
+    nothing was saved. It is delivered as a draft, as after a timeout."""
+    script = tmp_path / "killed.py"
+    script.write_text(
+        "import os, sys\n"
+        "out = sys.argv[sys.argv.index('--out') + 1]\n"
+        "from pptx import Presentation\n"
+        "Presentation().save(os.path.join(out, 'deck.pptx'))\n"
+        "os._exit(137)\n")                              # ended from outside, no result printed
+    monkeypatch.setattr(OJ, "_python_m", lambda: [sys.executable, str(script)])
+    monkeypatch.setattr("engines.forge.tools.qa_summary", lambda files: "")
+    project = tmp_path / "P"
+    project.mkdir()
+    jid, _ = OJ.start("slides", "board update deck for the quarter", [], project, scope="chat-k")
+    OJ.run(jid, timeout=60)
+    text, failed = OJ.report(jid, rel_to=project)
+    assert "stopped partway through by the computer" in text and "draft" in text, text
+    assert any(p.suffix == ".pptx" for p in project.iterdir())
