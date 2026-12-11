@@ -1902,7 +1902,7 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
                 ans0.pop(key_ + "_source", None)
                 continue
             try:
-                val_ = float(ans0.pop(key_))
+                val_ = _sourced_value(key_, ans0.pop(key_))
             except (TypeError, ValueError):      # a value the gap check let through on the last strike: left out
                 ans0.pop(key_ + "_source", None)
                 continue
@@ -2270,6 +2270,17 @@ _SOURCED_INPUTS = {          # answers the agent may give with a source: key -> 
     "cost_of_debt": (0.01, 0.25, "the pre-tax cost of debt as a rate, e.g. 0.055"),
     "debt_weight": (0.0, 0.8, "the target debt share of capital at market values, e.g. 0.1"),
 }
+_SOURCED_RATES = ("cost_of_debt", "debt_weight")
+
+
+def _sourced_value(key: str, v) -> float:
+    """A sourced input as a number; a rate written as a whole-number percent (5.5 for 5.5%) is read as a percent."""
+    x = float(str(v).strip().rstrip("%")) if isinstance(v, str) else float(v)
+    if key in _SOURCED_RATES and (x > 1 or (isinstance(v, str) and v.strip().endswith("%"))):
+        x = x / 100
+    return x
+
+
 _STRIKE_LIMIT = 1                                # fixable gaps never refuse a build: it is made with them flagged, and the reply lists them
 _STRIKES: dict = {}
 
@@ -2282,7 +2293,7 @@ def _answer_gaps(ans0: dict) -> list:
         if ans0.get(key_) in (None, ""):
             continue
         try:
-            val_ = None if isinstance(ans0.get(key_), bool) else float(ans0.get(key_))
+            val_ = None if isinstance(ans0.get(key_), bool) else _sourced_value(key_, ans0.get(key_))
         except (TypeError, ValueError):
             val_ = None
         if val_ is None or val_ != val_ or not lo_ <= val_ <= hi_:
@@ -2656,6 +2667,7 @@ def _dcf_md_pass(path: str) -> str:
 _SLOW: dict = {}                                 # a scanned-report job that is still running, by what it was asked
 _SLOW_LOCK = threading.Lock()
 STILL_READING = "Still reading the pages"
+SLOW_SLICE = 10.0                                # seconds between progress lines while a call waits on one
 SLOW_POLLS = 12                                  # "still reading" replies for one job before the model is told to stop
 
 
@@ -2667,11 +2679,35 @@ def _slow_max() -> float:
         return 900.0
 
 
+def _slow_wait() -> float:
+    """How long one call of a background job waits before it answers "still building" (MH_SLOW_WAIT_S, 100 s), never
+    more than OFFICE_WAIT_S. Meshpool Work starts this server with OFFICE_WAIT_S=280 (acp.office_extra, for the deck
+    and document engines, whose wait writes a progress line); a DCF call that waited that long passed the app's 3 min
+    stall watch and came back after 150-200 s (live Autodesk run)."""
+    try:
+        own = float(os.environ.get("MH_SLOW_WAIT_S", "100") or 100)
+    except ValueError:
+        own = 100.0
+    return max(0.5, min(WAIT, own))
+
+
+def _slow_progress(tool: str, j: dict) -> None:
+    """A progress line while a call waits on a background job, so the chat's working line moves (as _wait_job)."""
+    try:
+        from meshpool_harness import checks as CK
+        sec = int(time.time() - j["started"])
+        label = "DCF" if tool == "dcf_from_scanned" else "Reading"
+        CK.stage(f"{label}: " + (str(j.get("progress") or "") or "still building")[:80] + f" ({sec // 60}:{sec % 60:02d})")
+    except Exception:  # noqa: BLE001, S110 - a progress line never breaks a call
+        pass
+
+
 def _slow(tool: str, fn, path: str, **kw):
     """A scanned report of dozens of pages takes minutes, longer than a client waits (meshpool's own: 330 s). The work runs
     on in this server; a call waits up to OFFICE_WAIT_S for it and otherwise says it is still reading. The same call
     again waits on the same work (never a second read), and returns the result once it is done. The pages already read
     are kept on disk, so even a server that was restarted does not start over."""
+    called = time.time()
     try:
         p = _resolve(path)
         # A file's version, never a folder's: a DCF with no file (SEC data) resolves to the project folder, whose time
@@ -2679,7 +2715,8 @@ def _slow(tool: str, fn, path: str, **kw):
         # and a third (0.0.32 audit: the DCF rebuild loop).
         stamp = p.stat().st_mtime_ns if p.is_file() else 0
     except (OSError, ValueError):
-        return fn(path, **kw)
+        # Still in the background: running fn here made the call last as long as the whole build.
+        p, stamp = Path(str(path or ".")), 0
     co = _co_key(kw.get("company")) if tool == "dcf_from_scanned" else ""
     if co:          # one build per company at a time: a re-call with changed arguments waits on the one running
         key = (tool, "company:" + co, str(getattr(_CALL, "project", "") or ""))
@@ -2712,7 +2749,13 @@ def _slow(tool: str, fn, path: str, **kw):
                     j["event"].set()
             threading.Thread(target=work, daemon=True).start()
     max_s = _slow_max()
-    if j["event"].wait(max(0.0, min(WAIT, j["started"] + max_s - time.time()))):
+    end = min(called + _slow_wait(), j["started"] + max_s)
+    done = j["event"].is_set()
+    while not done and time.time() < end:
+        done = j["event"].wait(max(0.0, min(SLOW_SLICE, end - time.time())))
+        if not done:
+            _slow_progress(tool, j)
+    if done:
         with _SLOW_LOCK:
             if _SLOW.get(key) is j:
                 _SLOW.pop(key, None)
