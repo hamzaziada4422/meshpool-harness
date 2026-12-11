@@ -62,9 +62,18 @@ def material(aset: AssumptionSet, preview: dict | None = None) -> tuple:
             and isinstance(crp_a.value, (int, float)) and crp_a.value:
         # one risk-free rate: the reviewer quoted the 16.1% component while the Cover showed 25.8% (CI Capital, 11 Dec 2026)
         wb = rf_a.value + crp_a.value
-        lines.append(f"The risk-free rate the workbook uses (on its Inputs and Cover) is {wb:.2%}: [risk_free] "
-                     f"{rf_a.value:.2%} plus [country_risk_premium] {crp_a.value:.2%}. Quote that rate when you judge the "
-                     "cost of debt or the cost of equity; the cost of debt is never under it plus a company spread.")
+        # The cost of debt is judged against the government's own borrowing rate, not this cell: the country risk
+        # premium is the equity's. Telling the reviewer otherwise made it call a correctly built cost of debt
+        # "impossible", the first Cover point of both real-model runs (Edita, Juhayna, 11 Dec 2026).
+        gov = next((e.value for e in rf_a.evidence[1:2] if isinstance(e.value, (int, float))
+                    and rf_a.method == "local_bond_less_default_spread"), None)
+        floor = (f"the government's own borrowing rate ({gov:.2%}, the local bond yield)" if gov else
+                 "the government's own borrowing rate ([risk_free] plus the sovereign default spread)")
+        lines.append(f"The risk-free rate cell on the workbook's Inputs and Cover is {wb:.2%}: [risk_free] "
+                     f"{rf_a.value:.2%} plus [country_risk_premium] {crp_a.value:.2%}. The country risk premium is "
+                     "added to the cost of equity only. Quote that rate when you judge the cost of equity. Judge the "
+                     f"cost of debt against {floor} plus a company default spread: a cost of debt under {wb:.2%} but "
+                     "at or above that floor is correct, not an error.")
     for k, a in aset.assumptions.items():
         if a.status == Status.MISSING:
             lines.append(f"\n[{k}] MISSING: {a.reason}")

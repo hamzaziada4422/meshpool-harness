@@ -89,8 +89,31 @@ def test_the_reviewer_is_given_the_workbooks_one_risk_free_rate():
         aset.assumptions[k] = Assumption(key=k, value=v, unit="pct", method="convention", reason="r",
                                          confidence=Confidence.HIGH, status=Status.PROPOSED)
     text, _ = RV.material(aset)
-    assert "The risk-free rate the workbook uses (on its Inputs and Cover) is 25.84%" in text
+    assert "The risk-free rate cell on the workbook's Inputs and Cover is 25.84%" in text
     assert "[risk_free] 16.13% plus [country_risk_premium] 9.71%" in text
+
+
+def test_the_reviewer_judges_the_cost_of_debt_against_the_governments_own_rate():
+    """Edita and Juhayna real-model runs: the reviewer was told the cost of debt is never under the risk-free cell
+    (which carries the equity's country risk premium) plus a spread, so a cost of debt built as the government's
+    own rate plus the company spread became the first Cover point, "impossible", on both workbooks."""
+    from engines.valuation import review as RV
+    from engines.valuation.records import (Assumption, AssumptionSet, CompanyProfile, Confidence, Figure, SourceRef,
+                                           Status)
+    aset = AssumptionSet(company=CompanyProfile(name="Juhayna", country="Egypt", currency="EGP"))
+    src = SourceRef(source_id="x", publisher="x", as_of="2026-12-01")
+    rf = Assumption(key="risk_free", value=0.1763, unit="pct", method="local_bond_less_default_spread", reason="r",
+                    confidence=Confidence.HIGH, status=Status.PROPOSED,
+                    evidence=[Figure(value=0.1763, unit="pct", source=src, note="derived"),
+                              Figure(value=0.24, unit="pct", source=src, note="10-year, EGP")])
+    aset.assumptions["risk_free"] = rf
+    aset.assumptions["country_risk_premium"] = Assumption(key="country_risk_premium", value=0.0971, unit="pct",
+                                                          method="convention", reason="r", confidence=Confidence.HIGH,
+                                                          status=Status.PROPOSED)
+    text, _ = RV.material(aset)
+    assert "never under it plus a company spread" not in text
+    assert "the government's own borrowing rate (24.00%" in text
+    assert "cost of equity only" in text and "is correct, not an error" in text
 
 
 # ------------------------------------------------------------------------------- 2. rolled forward to the latest year
