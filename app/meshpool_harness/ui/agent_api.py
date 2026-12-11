@@ -1782,6 +1782,12 @@ class Session:
             return {"queued": False, "answered": q["id"]}
         if not interrupt and not images and self._auto_goal(typed, text):
             return {"queued": False, "goal": True}
+        try:                                         # a background build ended since the last turn (job_notices)
+            from meshpool_harness import job_notices as JN
+            if getattr(self, "state", "idle") not in _BUSY:
+                text = text + JN.take(self.id)
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session.send.notices")
         token, queued_as, n = None, "", 0
         with self.lock:
             if getattr(self, "state", "idle") not in _BUSY:
@@ -5228,6 +5234,43 @@ def close_all():
                 s.close()
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.close_all")
+
+
+_NOTICED: set = set()
+
+
+def _notice_watch() -> None:
+    """Every 10 s: a background build that ended in a chat with no turn running gets a desktop notification, once."""
+    from meshpool_harness import job_notices as JN
+    while True:
+        time.sleep(10)
+        try:
+            for sc in JN.recent_scopes():
+                s = LIVE.get(sc)
+                if s is not None and getattr(s, "state", "idle") in _BUSY:
+                    continue                         # its turn is running: the agent reports it itself
+                for r in JN.pending(sc):
+                    if r["jid"] in _NOTICED or time.time() - float(r.get("ts") or 0) < 15:
+                        continue
+                    _NOTICED.add(r["jid"])
+                    what = {"slides": "deck", "sheets": "workbook", "data": "analysis"}.get(r.get("engine"), "file")
+                    names = ", ".join(Path(x).name for x in r.get("files") or [])
+                    if r.get("ok"):
+                        _notify(f"Your {what} is ready", names or "It is in your folder.")
+                    else:
+                        _notify(f"Your {what} was not finished", (r.get("text") or "Open the chat to see why.")[:200])
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.notice_watch")
+
+
+_NOTICE_THREAD: list = []
+
+
+def start_notice_watch() -> None:
+    if not _NOTICE_THREAD:
+        t = threading.Thread(target=_notice_watch, daemon=True, name="meshpool-job-notices")
+        _NOTICE_THREAD.append(t)
+        t.start()
 
 
 def _notify(title: str, body: str):

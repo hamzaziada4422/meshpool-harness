@@ -237,7 +237,21 @@ class LiveClient:
             _PROVEN.add(key)
             return r
 
-    def _chat_send(self, *, model, messages, tools=None, task_id="", job_id="", role="worker", profile="deepseek",
+    def _chat_send(self, *, model, messages, role="worker", **kw):
+        """_send, with the call in the engine job's pulse and trace (heartbeat.py; nothing outside a job)."""
+        from meshpool_harness import heartbeat as HB
+        cid = HB.call_start(role, model)
+        if not cid:
+            return self._send(model=model, messages=messages, role=role, **kw)
+        try:
+            r = self._send(model=model, messages=messages, role=role, **kw)
+        except BaseException as e:
+            HB.call_end(cid, error=e)
+            raise
+        HB.call_end(cid, usage=(r or {}).get("usage") if isinstance(r, dict) else None)
+        return r
+
+    def _send(self, *, model, messages, tools=None, task_id="", job_id="", role="worker", profile="deepseek",
               max_tokens=8192, temperature=None, extra=None, attempts: int | None = None):
         allow = [m.strip() for m in os.environ.get("MH_MODEL_ALLOW", "").split(",") if m.strip()]
         if allow and model not in allow:                 # a cost cap: only these models may be called; a fallback

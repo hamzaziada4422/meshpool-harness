@@ -148,6 +148,11 @@ def _run_request(request: str, files: list[str], out: str, engine: str | None = 
                              give_up=lambda e: not _transient(e), action="ran the engine once more")
         except Exception as e:   # one clean message instead of a traceback (kept, short, for whoever debugs it)
             import traceback
+            try:
+                from meshpool_harness import heartbeat as HB
+                HB.error(e, f"engine:{name}")
+            except Exception:  # noqa: BLE001, S110
+                pass
             res = {"ok": False, "answer": "", "reason": _engine_reason(name, e, model), "artifacts": [],
                    "trace": traceback.format_exc()[-3000:]}
         finally:

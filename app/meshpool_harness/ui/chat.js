@@ -596,7 +596,7 @@ function deckEv010(ev) {
       card.classList.add("bad"); $(".dk-title", card).textContent = card._edit ? "The deck could not be updated" : "The deck could not be finished";
       (card._hid || []).forEach(x => x.classList.remove("deckhid"));    // what went wrong is in the steps: shown
       setTxt($(".dk-time", card), "");
-      setTxt($(".dk-note", card), "Nothing was lost. The steps below show what went wrong.");
+      setTxt($(".dk-note", card), /DRAFT, NOT FINISHED|saved when it stopped/.test(out) ? "A draft was saved. The steps below show what went wrong." : "The steps below show what went wrong.");
       card.querySelector(".dk-note").insertAdjacentHTML("afterend", `<div class="dk-act"><button class="btn" type="button" data-dk="retry">Try again</button></div>`);
     }
   }

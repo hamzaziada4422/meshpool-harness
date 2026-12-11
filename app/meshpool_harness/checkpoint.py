@@ -142,6 +142,11 @@ class Checkpoint:
             self._journal()[step] = rec
         except (OSError, TypeError, ValueError) as e:
             _note(e, "checkpoint.put")
+        try:
+            from meshpool_harness import heartbeat as HB
+            HB.step(step)
+        except Exception:  # noqa: BLE001, S110
+            pass
 
     def step(self, step: str, fn: Callable[[], Any], files: tuple | list = ()) -> Any:
         """fn's result, from the journal when resuming and it finished, else run and recorded."""

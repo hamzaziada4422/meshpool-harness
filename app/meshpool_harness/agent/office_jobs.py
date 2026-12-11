@@ -242,6 +242,11 @@ def guard_from_env() -> None:
     (a killed app cannot end it any more). run() passes both in the environment. The app, not the office server: a
     server that crashed or was stopped mid-build no longer takes the build with it; the next server adopts the job
     (adopt) and delivers its file."""
+    try:                                      # the job's pulse and trace in its folder (heartbeat.py)
+        from meshpool_harness import heartbeat as HB
+        HB.start()
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_jobs.heartbeat")
     try:                                      # taken out of the environment: not for processes the job starts
         deadline = float(os.environ.pop("MH_JOB_DEADLINE", "") or 0)
         parent = int(os.environ.pop("MH_JOB_PARENT", "") or 0)
@@ -259,6 +264,11 @@ def guard_from_env() -> None:
         while True:
             time.sleep(1)
             if (deadline and clock.elapsed() > budget) or (parent and not _pid_alive(parent)):
+                try:                          # the runner reports this cause, not "ran short of memory"
+                    from meshpool_harness import heartbeat as HB
+                    HB.exit_reason("deadline" if deadline and clock.elapsed() > budget else "app_gone")
+                except Exception:  # noqa: BLE001, S110
+                    pass
                 if os.name != "nt" and os.getpgrp() == os.getpid():
                     import signal
                     os.killpg(os.getpid(), signal.SIGKILL)
@@ -428,6 +438,7 @@ def _write_record(jid: str) -> None:
     try:
         rec = {"id": jid, "engine": j["engine"], "scope": j.get("scope", ""), "request": j.get("request", ""),
                "paths": [str(x[0]) if isinstance(x, (list, tuple)) else str(x) for x in j.get("paths") or []],
+               "inputs_fp": [list(x) for x in j.get("paths") or [] if isinstance(x, (list, tuple))],
                "started": j["started"], "done": j.get("done") or 0, "server_pid": os.getpid(),
                "job_pid": int(j.get("pid") or 0), "out": str(j["out"]),
                "server_ctime": _SELF_CTIME[0] or _self_ctime(), "job_ctime": _job_ctime(j),
@@ -534,8 +545,9 @@ def disk_job(scope: str, jid: str = "", engine: str = "", request: str = "", pat
         if jid and r.get("id") != jid:
             continue
         if not jid and (r.get("engine") != engine or _norm(r.get("request", "")) != _norm(request)
-                        or r.get("paths") != want or now - float(r.get("started") or 0) > REBUILD_WINDOW_S):
-            continue
+                        or r.get("paths") != want or now - float(r.get("started") or 0) > REBUILD_WINDOW_S
+                        or (r.get("inputs_fp") is not None and _rec_inputs(r) != _inputs(want))):
+            continue                                      # (an input changed since: a new request)
         if r.get("id") in JOBS:
             continue                                      # this process holds it: its own table answers
         files = [x for x in r.get("delivered") or [] if Path(x).is_file()]
@@ -602,6 +614,16 @@ def _inputs(paths) -> list:
         except OSError:
             out.append((str(p), None, None))
     return sorted(out, key=lambda x: x[0])
+
+
+def _rec_inputs(rec: dict) -> list:
+    """A job record's inputs as (path, mtime, size): as they were when it started, when the record has them. An
+    adopted job's inputs were (path, None, None), and with no input files at all [] matched any new request of the
+    chat, so a later, different request was answered with an orphan's deck (B8)."""
+    fp = [tuple(x) for x in rec.get("inputs_fp") or [] if isinstance(x, (list, tuple)) and len(x) == 3]
+    if fp:
+        return sorted(fp, key=lambda x: x[0])
+    return [(p, None, None) for p in rec.get("paths") or []]
 
 
 def _norm(request: str) -> str:
@@ -921,8 +943,7 @@ def start(engine: str, request: str, paths: list[str], root: Path, scope: str = 
         w = _words(request)
         for i, j in reversed(mine):          # a reworded retry while the build still runs: wait on that build
             v = _words(j["request"])          # (Lina: three "timed out" calls, three builds of one workbook)
-            if not j.get("done") and j["paths"] == inputs and w and v and (w <= v or v <= w
-                                                                            or len(w & v) / len(w | v) >= 0.8):
+            if not j.get("done") and not j.get("adopted") and j["paths"] == inputs and _repeat(w, v):
                 return i, "running"
         if len(mine) >= REBUILD_LIMIT:
             for i, j in reversed(mine):
@@ -931,6 +952,20 @@ def start(engine: str, request: str, paths: list[str], root: Path, scope: str = 
                         and len(w & v) / len(w | v) >= SIMILAR and _made(j)):
                     return i, "refused"
         return new_job(engine, request, paths, root, scope, model=model, env_extra=env_extra, work=work), ""
+
+
+def _repeat(w: set, v: set) -> bool:
+    """New words w restate an earlier request v (a retry after a client timeout), not revise it. A request that adds
+    words ("...with 5 slides", "in Arabic") or changes a number is a revision and gets its own build: it was attached
+    to the earlier build and handed its deck back (0.0.32 review)."""
+    if not w or not v:
+        return False
+    if w <= v:
+        return True
+    new = w - v
+    if any(any(ch.isdigit() for ch in t) for t in new | (v - w)):
+        return False
+    return len(w & v) / len(w | v) >= 0.8 and len(new) <= 1
 
 
 def _failed_analysis(j: dict) -> bool:
@@ -1071,8 +1106,8 @@ def adopt(rec: dict) -> str:
         j = {"engine": rec.get("engine", ""), "cmd": [str(x) for x in rec.get("cmd") or []], "out": Path(rec["out"]),
              "root": Path(rec["root"]) if rec.get("root") else None, "started": float(rec.get("started") or time.time()),
              "build_no": int(rec.get("build_no") or 1), "scope": rec.get("scope", ""), "request": rec.get("request", ""),
-             "paths": [(p, None, None) for p in rec.get("paths") or []], "event": threading.Event(),
-             "inputs": _input_names(rec.get("paths")), "env_extra": {}, "pid": pid, "adopted": True,
+             "paths": _rec_inputs(rec), "event": threading.Event(),
+             "inputs": _input_names(rec.get("paths")), "env_extra": {}, "pid": pid, "adopted": True, "bg": True,
              "resumes": int(rec.get("resumes") or 0)}
         for k in ("asked", "save_as"):
             if rec.get(k):
@@ -1101,24 +1136,35 @@ def adopt(rec: dict) -> str:
             busy.leave()
 
     def _adopted_wait():
+        from meshpool_harness import heartbeat as HB
+        watch, n = HB.Watch(j["out"], AwakeClock()), 0
         try:
-            while _pid_alive(pid):
+            while _pid_alive(pid) and _rec_alive(rec, "job"):   # (a reused pid is not the job: it ended)
                 if scope_stopped(j):            # Stop pressed in the chat: an adopted build ends too
                     _kill_pid_tree(pid)
                     j["result"], j["stopped"], j["stderr"] = {}, True, "Stopped."
                     break
+                n += 1
+                if n % 5 == 0 and (why := watch.look()):   # stuck: ended and resumed, as run() does
+                    j["hung"] = why
+                    _kill_pid_tree(pid)
+                    HB.trace_to(j["out"], "hung", why=why)
+                    time.sleep(1.0)
+                    continue
                 time.sleep(1.0)
             else:
                 _read_output(j)
+                j["exit_why"] = HB.read_exit(j["out"]).get("why", "")
                 if not j.get("result"):
-                    j["returncode"] = -9 if "Traceback (most recent call last)" not in str(j.get("stderr")) else 1
+                    j["returncode"] = -9 if ("Traceback (most recent call last)" not in str(j.get("stderr"))
+                                             or j.get("hung")) else 1
                     if j.get("cmd") and _resumable(j):   # it died with no result (the app quit, memory): go on from
                         _note_resume(j)                  # its last finished step in this server, as run() does
                         from meshpool_harness import checks as CK
                         with CK.bind_chat(check_chat(j)):
                             _run(jid)                    # delivers and marks it done itself
                         return
-                    j["result"] = _partial(j, 0, "The engine was stopped partway through by the computer")
+                    j["result"] = _partial(j, 0, _stop_cause(j))
         except Exception as e:  # noqa: BLE001
             j["result"], j["stderr"] = {}, f"{type(e).__name__}: {e}"
         from meshpool_harness import checks as CK
@@ -1174,7 +1220,7 @@ def _resume_dead(rec: dict) -> str:
     j = {"engine": rec.get("engine", ""), "cmd": cmd, "out": Path(rec["out"]),
          "root": Path(rec["root"]) if rec.get("root") else None, "started": float(rec.get("started") or time.time()),
          "build_no": int(rec.get("build_no") or 1), "scope": rec.get("scope", ""), "request": rec.get("request", ""),
-         "paths": [(p, None, None) for p in rec.get("paths") or []], "event": threading.Event(),
+         "paths": _rec_inputs(rec), "event": threading.Event(),
          "inputs": _input_names(rec.get("paths")), "env_extra": {}, "adopted": True,
          "resumes": int(rec.get("resumes") or 0)}
     for k in ("asked", "save_as"):
@@ -1268,7 +1314,7 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
             env["MH_NO_INTERNET"] = "1"
     except Exception:  # noqa: BLE001
         env["MH_NO_INTERNET"] = "1"
-    env.update(MH_JOB_PARENT=str(_app_pid()), MH_ENGINE_JOB="1")
+    env.update(MH_JOB_PARENT=str(_app_pid()), MH_ENGINE_JOB="1", MH_JOB_OUT=str(j["out"]))
     env.setdefault("MPLBACKEND", "Agg")     # charts are files: plt.show() in a model's script opened a window and blocked
     #                                         until the command timed out (Windows; only the Mac app set it, 0.0.32 audit)              # its model calls wait out a 429, 5xx or dropped line (core/client.py)
     env.pop("MH_CHECKPOINT_ROOT", None)     # the chat's folder, which its Undo checkpoints cover: add_slides changes a
@@ -1303,6 +1349,9 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
             env["MH_JOB_DEADLINE"] = str(time.time() + max(60.0, timeout - clock.elapsed()) + 60)
             if j.get("resumes"):
                 env["MH_RESUME"] = "1"      # the engine reads its finished steps back (meshpool_harness/checkpoint.py)
+            from meshpool_harness import heartbeat as HB
+            HB.clear(j["out"])              # this run's pulse and exit cause, not an earlier run's
+            j.pop("hung", None)
             with open(out_f, "ab" if j.get("resumes") else "wb") as fo, \
                     open(err_f, "ab" if j.get("resumes") else "wb") as fe:
                 proc = subprocess.Popen(j["cmd"], cwd=str(j["out"]), env=env, stdin=subprocess.DEVNULL,
@@ -1310,11 +1359,18 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
             _PROCS.add(proc)
             j["pid"] = proc.pid
             _write_record(jid)
+            watch, looked = HB.Watch(j["out"], clock), clock.elapsed()
             while True:
                 try:
                     proc.wait(timeout=0.5)
                     break
                 except subprocess.TimeoutExpired:
+                    if clock.elapsed() - looked >= 5:   # a frozen engine, a model call that never answers or a
+                        looked = clock.elapsed()       # step that stopped moving is ended and resumed, not shown
+                        why = watch.look()             # as "Still working" until the 30-minute limit (0.0.32)
+                        if why:
+                            _hung(j, proc, why)
+                            break
                     stop = bool(should_stop and should_stop())
                     if stop or clock.elapsed() > timeout:
                         from meshpool_harness.agent.mcp import kill_tree
@@ -1324,17 +1380,19 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
                         j["result"], j["stopped"] = ({}, True) if stop else (_partial(j, round(timeout / 60)), False)
                         j["stderr"] = ("Stopped." if stop else
                                        f"The engine took longer than {round(timeout / 60)} minutes and was stopped.")
+                        j["exit_why"] = "stopped" if stop else "timeout"
                         return
             _PROCS.discard(proc)
-            j["returncode"] = proc.returncode
+            j["returncode"] = proc.returncode if not j.get("hung") else -9
+            j["exit_why"] = HB.read_exit(j["out"]).get("why", "")
             _read_output(j)
-            if j.get("result") or not proc.returncode:
+            if j.get("result") or not j["returncode"]:
                 break
             if _resumable(j):               # stopped by the computer after finishing some steps: go on from there
                 _note_resume(j)
                 continue
-            got = _partial(j, 0, "The engine was stopped partway through by the computer")   # what it had saved is
-            if got:                                      # delivered as a draft, as after a timeout (0.0.32 audit)
+            got = _partial(j, 0, _stop_cause(j))     # what it had saved is delivered as a draft, as after a
+            if got:                                  # timeout (0.0.32 audit), with the real cause
                 j["result"] = got
             break
     except Exception as e:  # noqa: BLE001  report, never crash the caller
@@ -1356,12 +1414,51 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
 RESUMES = int(os.environ.get("OFFICE_RESUMES", "2"))   # restarts of an engine the computer stopped, per job
 
 
+def _hung(j: dict, proc, why: str) -> None:
+    """End an engine that stopped moving (heartbeat.Watch said why). It counts as stopped by the computer, so a build
+    with finished steps resumes from them; the reason is recorded and said."""
+    from meshpool_harness.agent.mcp import kill_tree
+    j["hung"] = why
+    try:
+        kill_tree(proc)
+        proc.kill()
+        proc.wait(timeout=30)
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_jobs.hung")
+    try:
+        from meshpool_harness import heartbeat as HB
+        from meshpool_harness import incidents as _IN
+        HB.trace_to(j["out"], "hung", why=why)
+        _IN.record("office", "job_hung", j.get("engine", ""), msg=why[:300], recovered=True)
+    except Exception:  # noqa: BLE001, S110
+        pass
+
+
+def _stop_cause(j: dict) -> str:
+    """Why an engine ended without its result, in words for the user: what the report and a draft say."""
+    if j.get("hung"):
+        return f"The engine was ended because {j['hung']}"
+    why = j.get("exit_why") or ""
+    if why == "deadline":
+        return "The build ran past its time limit and was stopped"
+    if why == "app_gone":
+        return "The build stopped because meshpool was closed"
+    if _killed(j):
+        return "The engine was stopped partway through by the computer"
+    err = [ln.strip() for ln in str(j.get("stderr") or "").splitlines() if ln.strip()]
+    return "The engine stopped on an error partway through" + (f" ({err[-1][:200]})" if err else "")
+
+
 def _killed(j: dict) -> bool:
     """The engine was ended by the computer (a signal, an out-of-memory kill, the interpreter crashing), not by an
     error of its own: Python prints a traceback for those, and a rerun would fail the same way."""
     rc = j.get("returncode")
     if not rc:
         return False
+    if j.get("hung"):
+        return True
+    if j.get("exit_why") in ("deadline", "app_gone"):
+        return False                    # its own guard ended it: out of time, or no app to deliver to
     err = str(j.get("stderr") or "")
     if "MemoryError" in err or rc < 0 or rc in (134, 137, 139, 143) or (os.name == "nt" and rc >= 0xC0000000):
         return True
@@ -1411,6 +1508,16 @@ def _finish(jid: str) -> None:
         swallowed(_e, "agent.office_jobs.run")
     j["done"] = time.time()
     _write_record(jid)
+    if j.get("bg"):                     # the call that started it is gone: say it ended (job_notices)
+        try:
+            from meshpool_harness import job_notices as JN
+            res = j.get("result") or {}
+            made = [str(m) for m in _made(j)]
+            why = "" if res.get("ok") else (_outcome(j).get("reason") or "")
+            JN.post(check_chat(j), jid, j.get("engine", ""), bool(res.get("ok")) and bool(made) and not j.get("stopped"),
+                    ("stopped" if j.get("stopped") else why), made)
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.office_jobs.notice")
     if j.get("event"):
         j["event"].set()
 
@@ -1538,6 +1645,7 @@ def still_running(jid: str) -> str:
     Never a timeout while the job is still writing, and no reason to start the build again (Lina: three "timed out"
     calls, three builds, the same build approved twice, 45 minutes)."""
     j = JOBS[jid]
+    j["bg"] = True                                # its end is posted as a notice if no call is waiting (job_notices)
     mins = int((time.time() - j["started"]) // 60)
     try:                                          # the stage the engine is on, so the model and the chat can say it
         from meshpool_harness import checks as CK
@@ -1546,6 +1654,16 @@ def still_running(jid: str) -> str:
     except Exception:  # noqa: BLE001
         stage = ""
     sec = int(time.time() - j["started"])
+    try:
+        from meshpool_harness import heartbeat as HB
+        pulse = HB.progress(j["out"], j["started"]) if not j.get("waiting") else ""
+    except Exception:  # noqa: BLE001
+        pulse = ""
+    if pulse.startswith("no word"):              # the runner ends it soon (heartbeat.Watch); never "nothing failed"
+        return (f"The {j['engine']} job may be stuck: {pulse}. meshpool ends and resumes a stuck engine by itself. "
+                f"Job id: {jid}. Call office_job_status with this id to wait for it; do not call the build tool again.")
+    if stage.split(":", 1)[-1].strip().startswith("still building"):
+        stage = ""                               # the server's own wait line, not the engine's step
     prog = f"Progress: {j.get('waiting') or stage or 'starting'} ({sec // 60}:{sec % 60:02d} elapsed). "
     return (f"Still working: the {j['engine']} job is building ({mins} min so far); nothing failed. {prog}Job id: {jid}. "
             f"Call office_job_status with this id to wait for it; it needs no approval. Do not call the build "
@@ -1583,6 +1701,12 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
     j = JOBS[jid]
     if not j.get("done"):
         return still_running(jid), False
+    if j.get("bg"):
+        try:
+            from meshpool_harness import job_notices as JN
+            JN.ack(check_chat(j), jid)
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.office_jobs.notice")
     res = j.get("result") or {}
     deliver(jid)
     made = _made(j)
@@ -1593,7 +1717,11 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
                     "Settings, Keys, then ask again. A DCF on a named company can still be built from its filings "
                     "without a model: call dcf_from_scanned with the company.", True)
         rc = j.get("returncode")
-        if isinstance(rc, int) and (rc < 0 or rc in (137, 124)) and not err.strip():
+        if j.get("hung") or j.get("exit_why") in ("deadline", "app_gone"):
+            return (f"The {j['engine']} engine did not finish: {_stop_cause(j)[0].lower() + _stop_cause(j)[1:]}, and "
+                    "nothing was saved. Call the same tool again once with the same request; if it stops the same "
+                    "way again, tell the user in plain words what happened."), True
+        if isinstance(rc, int) and (rc < 0 or rc in (137, 124)) and (not err.strip() or _killed(j)):
             # killed from outside with nothing said (chaos run, Dec 2026: the report read only "The slides engine
             # failed."): on a small laptop that is the system ending it for memory
             if (lost := _lost_again(j)):
@@ -1602,7 +1730,12 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
                     "of memory), so nothing was saved. Call the same tool again once with the same request; if it stops "
                     "again, tell the user in plain words that the build kept being stopped and that closing other "
                     "programs, or building one file at a time, should help."), True
-        return f"The {j['engine']} engine failed. {err}", True
+        if j.get("exit_why") == "timeout":
+            return f"The {j['engine']} engine failed. {err}", True
+        tail = [ln for ln in err.splitlines() if ln.strip()]
+        return (f"The {j['engine']} engine stopped on an error and saved nothing"
+                + (f": {tail[-1].strip()[:400]}" if tail else ".")
+                + " Call the same tool again once; if the same error comes back, tell the user plainly."), True
     notes = "\n".join((s.get("answer") or "") for s in res.get("steps") or []).strip()
     if not made and not res.get("ok"):
         asked = [str(s.get("answer") or "").strip() for s in res.get("steps") or []

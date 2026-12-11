@@ -2053,6 +2053,7 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         LAST_PING[0] = time.time()
         threading.Thread(target=_watchdog, args=(float(os.environ.get("MH_IDLE_EXIT_S", "1200")),), daemon=True).start()
     threading.Thread(target=A.purge_due, daemon=True).start()          # chats deleted before the last close
+    A.start_notice_watch()                         # builds that end after their turn: a desktop notification
     if desktop or os.environ.get("MH_LO_REAP") == "1":   # LibreOffice a crashed or killed meshpool left running
         from meshpool_harness import lo_shared as _LS
         threading.Thread(target=lambda: (_LS.reap(), _LS.reap_forever()), daemon=True, name="meshpool-lo-reap").start()

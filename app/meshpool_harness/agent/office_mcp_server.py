@@ -78,8 +78,8 @@ def _wait_job(j: dict, seconds: float | None = None) -> bool:
         if not j.get("done"):
             try:
                 from meshpool_harness import checks as CK
-                sec = int(time.time() - j.get("started", time.time()))
-                CK.stage(f"{label}: still building ({sec // 60}:{sec % 60:02d})")
+                from meshpool_harness import heartbeat as HB
+                CK.stage(f"{label}: " + HB.progress(j.get("out") or ".", j.get("started", time.time())))
             except Exception:  # noqa: BLE001, S110 - a progress line never breaks a call
                 pass
     return True

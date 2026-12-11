@@ -215,6 +215,11 @@ def stage(text: str) -> bool:
     """What a long engine job (deck, report, workbook) is doing now, e.g. "Deck: writing the slides". It goes into the
     same record as the checks, so the turn's watcher (agent_api._turn_begin, every 1.5 s) brings it to the chat's
     working line as a "job_stage" event: no extra polling. Not a check: never counted in the summary."""
+    try:
+        from meshpool_harness import heartbeat as HB
+        HB.stage(str(text or ""))
+    except Exception:  # noqa: BLE001, S110 - a progress line never breaks an engine
+        pass
     return record("stage", str(text or "")[:120])
 
 
