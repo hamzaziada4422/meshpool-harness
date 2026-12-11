@@ -162,6 +162,8 @@ _ZIPPED = (".pptx", ".xlsx", ".xlsm", ".docx")
 
 def _sound_file(p: Path) -> bool:
     """A file an engine stopped mid-build can be half written: a deck, workbook or document must open as a zip."""
+    if p.suffix.lower() in DATA_SUFFIXES:                  # an analysis's chart or table: whole once it has bytes
+        return p.stat().st_size > 0
     if p.suffix.lower() not in _ZIPPED:
         return p.suffix.lower() == ".pdf" and p.stat().st_size > 0 and p.read_bytes()[:5] == b"%PDF-"
     import zipfile
@@ -177,13 +179,15 @@ def _partial(j: dict, minutes: int) -> dict:
     saved nothing that opens. (A timeout used to drop a deck the engine had finished writing.)"""
     out = Path(j["out"])
     found = [p for p in sorted(out.rglob("*"), key=lambda x: x.stat().st_mtime if x.exists() else 0, reverse=True)
-             if p.is_file() and p.suffix.lower() in OFFICE_SUFFIXES
+             if p.is_file() and p.suffix.lower() in _kept_suffixes(j)
              and not any(x.startswith(".") for x in p.relative_to(out).parts)
              and not (p.parent == out and p.name in j.get("inputs", set())) and _sound_file(p)]
     if not found:
         return {}
     kind = found[0].suffix.lower()
     keep = [str(p) for p in found if p.suffix.lower() == kind][:1]
+    if j.get("engine") == "data":                # an analysis is its charts and tables together
+        keep = [str(p) for p in found][:20]
     return {"ok": False, "partial": True, "steps": [{"ok": False, "artifacts": keep, "reason": "timeout",
             "answer": f"The build ran past {minutes} minutes and was stopped before its last checks; this is the file "
                       "it had saved by then. Tell the user it is a draft to review, not a finished file."}]}
@@ -495,6 +499,7 @@ def _words(request: str) -> set[str]:
 # notes). A job that lists no artifacts delivers only Office files and PDFs.
 BUILD_SUFFIXES = (".py", ".pyc", ".run", ".log", ".json", ".jsonl")
 OFFICE_SUFFIXES = (".xlsx", ".xlsm", ".pptx", ".docx", ".pdf")
+DATA_SUFFIXES = (".png", ".svg", ".csv", ".md", ".html")   # an analysis's charts, evidence table and write-up
 _NOT_DELIVERED = re.compile(r"^(?:dossier|sources|report_sources|commands|transcript)\b|\.provenance\.", re.I)
 
 
@@ -518,7 +523,14 @@ def _job_files(j: dict) -> list[Path]:
     return [p for p in sorted(out.rglob("*"))
             if p.is_file() and not any(x.startswith(".") for x in p.relative_to(out).parts)
             and not (p.parent == out and p.name in j.get("inputs", set())) and ok(p)
-            and (j.get("root") is None or p.suffix.lower() in OFFICE_SUFFIXES)]
+            and (j.get("root") is None or p.suffix.lower() in _kept_suffixes(j))]
+
+
+def _kept_suffixes(j: dict) -> tuple:
+    """What a job's folder may deliver when the engine listed nothing (it stopped early, or ran out of time): Office
+    files, and for an analysis also its charts and tables (they were left in the job folder and the user was told
+    nothing was saved)."""
+    return OFFICE_SUFFIXES + (DATA_SUFFIXES if j.get("engine") == "data" else ())
 
 
 def _made(j: dict) -> list[Path]:
@@ -1305,6 +1317,11 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
         why = " ".join(str(s.get("reason") or "") for s in res.get("steps") or [] if not s.get("ok")).strip() \
             or str(res.get("reason") or "")
         plain = ET.outside(why)[0] if why else ""
+        if j.get("engine") == "data" and len(notes) > 200:   # its findings are the deliverable: never thrown away
+            return (f"The data analysis stopped before its own checks passed" + (f" ({plain})" if plain else "")
+                    + ". What it found so far is below, unchecked: give it to the user and say plainly that the "
+                    "numbers and quotes were not verified. Do not run the analysis again unless they ask.\n\n"
+                    + notes[:6000]), False
         return (f"The {j['engine']} engine stopped before it made the file, so nothing was saved and there is nothing "
                 f"to check." + (f" Why: {plain}" if plain else "") + " Call the same tool again once with the same "
                 "request; a stop like this usually does not happen twice. If it stops again, make the file another "
