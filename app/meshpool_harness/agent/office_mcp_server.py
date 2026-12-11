@@ -995,7 +995,8 @@ def _pdf_font(text: str) -> tuple[str, str]:
     if not re.search(r"[^\x00-\xff\u2013\u2014\u2018-\u201d\u2022\u2026\u20ac]", text):
         return "Helvetica", "Helvetica-Bold"
     cjk = bool(re.search(r"[\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff]", text))
-    key = "cjk" if cjk else ("arabic" if _ARABIC.search(text) else "other")
+    key = "cjk" if cjk else ("arabic" if _ARABIC.search(text) else
+                             "hebrew" if re.search(r"[\u0590-\u05ff\ufb1d-\ufb4f]", text) else "other")
     with _PDF_FONTS_LOCK:
         hit = _PDF_FONTS.get(key)
         if hit is None:
@@ -1022,11 +1023,17 @@ def _register_pdf_font(key: str) -> tuple[str, str]:
     if not cjk:
         cands.append((str(own / "Selawik-Regular.ttf"), str(own / "Selawik-Bold.ttf")))
     name = "MPText" if key == "other" else f"MPText-{key}"
+    # make_pdf draws Arabic in its joined shapes (meshpool_harness/rtl.py), so the font must hold those shapes, not
+    # only the plain letters; a Hebrew PDF needs Hebrew letters (Selawik, the last fallback, has none)
+    need = {"arabic": (0x0627, 0xFE8E, 0xFEDF, 0xFEFB), "hebrew": (0x05D0, 0x05E9)}.get(key, ())
     for reg, bold in cands:
         if not Path(reg).is_file():
             continue
         try:
-            pdfmetrics.registerFont(TTFont(name, reg, subfontIndex=0))
+            font = TTFont(name, reg, subfontIndex=0)
+            if need and not all(c in font.face.charToGlyph for c in need):
+                continue
+            pdfmetrics.registerFont(font)
             b = name
             if bold and Path(bold).is_file():
                 pdfmetrics.registerFont(TTFont(name + "-Bold", bold, subfontIndex=0))
@@ -1183,8 +1190,14 @@ def _chat_brief() -> str:
         return ""
 
 
+MD_ROUNDS = 2                     # times the MD's check sends one document back to be fixed before it lets it go
+_MD_ROUNDS: dict = {}             # (chat, the turn's ask, file) -> rounds sent back so far
+
+
 def _md_note(path, request: str = "") -> str:
-    """The MD's gate on the Word file just written: what to fix before telling the user it is done ("" when it passes)."""
+    """The MD's gate on the Word file just written: what to fix before telling the user it is done ("" when it passes).
+    At most MD_ROUNDS rounds per document and ask: a point the agent cannot clear (a figure with no source to give)
+    sent it back to make_document again and again, with no end."""
     # 0 turns off the MD's checks on Word documents and workbook sources at the end of a turn
     if os.environ.get("MH_DOC_MD", "1") == "0":
         return ""
@@ -1194,11 +1207,97 @@ def _md_note(path, request: str = "") -> str:
         from engines.review import doc_md
         res = doc_md.grade(str(path))
         fix = doc_md.fix_text(res)
+        key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip(), str(Path(path).resolve()))
+        if not fix:
+            _MD_ROUNDS.pop(key, None)
+            return ""
+        n = _MD_ROUNDS[key] = _MD_ROUNDS.get(key, 0) + 1
+        while len(_MD_ROUNDS) > 500:
+            _MD_ROUNDS.pop(next(iter(_MD_ROUNDS)))
+        if n > MD_ROUNDS:
+            return ("\nThe MD's check still lists these points after " + str(MD_ROUNDS) + " rounds of fixes. Do not save "
+                    "the document again for them: it is done. Tell the user in one plain sentence which points remain:\n"
+                    + fix)
         return ("\nThe MD's check of this document fails; fix each point in the text and save again with make_document before "
-                "you tell the user it is done (the user's own instructions override a point; say so if one does):\n" + fix) if fix else ""
+                "you tell the user it is done (the user's own instructions override a point; say so if one does):\n" + fix)
     except Exception as _e:  # noqa: BLE001 - advice only
         swallowed(_e, "agent.office_mcp_server._md_note")
         return ""
+
+
+def _clarity_cached(markdown: str):
+    """make_document's proofreading call, kept by a fingerprint of the text in the chat's job area: the agent calls
+    make_document again with the same text when the office server stopped mid-call, and the proofreading (a model call)
+    is then read back instead of paid for again (docs/dev/RESUME_DESIGN.md). Only a reply from a model is kept."""
+    from engines.forge.clarity import review_markdown
+    from meshpool_harness import checkpoint as CP
+    from meshpool_harness.core.client import LiveClient
+    model = os.environ.get("MH_MODEL") or ""
+    step = "clarity-" + CP.fingerprint("clarity-doc", model, markdown)
+    cp = None
+    try:
+        cp = CP.Checkpoint(OJ.scratch_root(_scope()) / "document-cache", read=True)
+        got = cp.get(step)
+        if isinstance(got, dict) and isinstance(got.get("markdown"), str):
+            return got["markdown"], dict(got.get("rep") or {})
+    except Exception as _e:  # noqa: BLE001 - no cache: the call is made as before
+        swallowed(_e, "agent.office_mcp_server._clarity_cached")
+    out, rep = review_markdown(markdown, LiveClient("clarity_doc"), main_model=model or None, task_id="clarity-doc",
+                               typos=True)
+    if cp is not None and rep.get("model"):
+        cp.put(step, {"markdown": out, "rep": rep})
+    return out, rep
+
+
+_MD_IMAGE = re.compile(r'^!\[([^\]]*)\]\(\s*<?([^)>]+?)>?(?:\s+"[^"]*")?\s*\)\s*$')
+
+
+def _docx_image(doc, alt: str, src: str, max_w_mm: float, max_h_mm: float) -> str:
+    """A Markdown image line as a picture in the Word file, sized to the page; "" when added, else why it was left
+    out (a missing picture is skipped and said, the rest of the document is still made)."""
+    import io
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.shared import Mm
+    name = Path(src).name or src
+    if re.match(r"^(?:https?|data):", src, re.I):
+        return f"{name} (a web address; only pictures in the project folder are added)"
+    p = _resolve(src.replace("%20", " "))
+    if not p.is_file():
+        return f"{name} (not found)"
+    if not _readable(p):
+        return f"{name} (outside the project folder)"
+    data, w_px, h_px, dpi = None, 0, 0, 96.0
+    try:
+        if p.suffix.lower() == ".svg":
+            import cairosvg
+            data = io.BytesIO(cairosvg.svg2png(url=str(p), output_width=1600))
+        from PIL import Image
+        with Image.open(data or p) as im:
+            w_px, h_px = im.size
+            dpi = float((im.info.get("dpi") or (96, 96))[0] or 96)
+            if data is None and (im.format or "").upper() not in ("PNG", "JPEG", "GIF", "BMP", "TIFF"):
+                buf = io.BytesIO()                 # Word takes PNG, JPEG, GIF, BMP and TIFF: others are saved as PNG
+                im.convert("RGBA").save(buf, "PNG")
+                data = buf
+    except Exception as e:  # noqa: BLE001 - an unreadable picture is skipped, not the whole document
+        return f"{name} (could not be read: {type(e).__name__})"
+    if not w_px or not h_px:
+        return f"{name} (could not be read)"
+    w_mm = w_px / max(dpi, 1.0) * 25.4
+    w_mm = min(w_mm, max_w_mm, max_h_mm * w_px / h_px)
+    try:
+        if data is not None:
+            data.seek(0)
+        doc.add_picture(data if data is not None else str(p), width=Mm(w_mm))
+        par = doc.paragraphs[-1]
+        par.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        if alt:
+            for el in par._p.iter():
+                if el.tag.endswith("}docPr"):
+                    el.set("descr", alt)        # what a screen reader says for it
+    except Exception as e:  # noqa: BLE001
+        return f"{name} (could not be added: {type(e).__name__})"
+    return ""
 
 
 def make_document(markdown: str, filename: str = "document.docx", title: str | None = None, _clarity: bool = True,
@@ -1240,16 +1339,14 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
         try:                                               # spelling and obvious typos only, never a rewording
             if str(APP) not in sys.path:
                 sys.path.insert(0, str(APP))
-            from engines.forge.clarity import review_markdown
-            from meshpool_harness.core.client import LiveClient
-            markdown, rep = review_markdown(markdown, LiveClient("clarity_doc"),
-                                            main_model=os.environ.get("MH_MODEL"), task_id="clarity-doc", typos=True)
+            markdown, rep = _clarity_cached(markdown)
             if rep.get("model") and rep.get("changed"):
                 clarity_note = typo_note(rep)
         except Exception as _e:
             swallowed(_e, "agent.office_mcp_server.make_document")
     lines = markdown.replace("\r\n", "\n").split("\n")
     i = 0
+    left_out: list[str] = []                               # pictures that could not be added, said in the reply
     num_id = None                                          # numbering instance of the numbered list being written
     while i < len(lines):
         ln = lines[i]
@@ -1296,6 +1393,11 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
                             r.bold = True
             if DS:
                 DS.table(t)
+        elif m := _MD_IMAGE.match(s):
+            why = _docx_image(doc, m.group(1).strip(), m.group(2).strip(), (210 if size == "A4" else 215.9) - 50.8,
+                              (297 if size == "A4" else 279.4) - 80)
+            if why:
+                left_out.append(why)
         elif m := re.match(r"^(#{1,6})\s+(.*)", s):
             doc.add_heading(m.group(2).strip(), level=min(len(m.group(1)), 4))
         elif DS and (h := DS.bold_heading(s)):          # a line that is only a bold label: a Heading 2, not Normal
@@ -1317,6 +1419,10 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
             _runs(doc.add_paragraph(), s)
         i += 1
     if DS:
+        try:                                               # Arabic and Hebrew read from the right (w:bidi, w:rtl)
+            DS.rtl_document(doc)
+        except Exception as _e:  # noqa: BLE001 - the text is all there either way
+            swallowed(_e, "agent.office_mcp_server.make_document.rtl")
         DS.finish(doc, title=title or DS.first_heading(markdown), footer=footer)
     path = _dest(filename, "document.docx", ".docx", _named, subject=title or (DS.first_heading(markdown) if DS else "") or markdown[:160])
     from meshpool_harness import fsio as _FS
@@ -1324,7 +1430,9 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     path = _FS.save_office(doc, path, beside_if_locked=True)   # never a half-written file under the user's name
     moved = (f" {Path(wanted).name} is open in another program, so this version was saved beside it as {path.name}: "
              "tell the user to close the old one.") if Path(path) != Path(wanted) else ""
-    return f"Saved the Word document: {path}.{moved}{clarity_note}{_md_note(path, markdown)}", False
+    pics = (f" Pictures left out: {'; '.join(left_out)}. Tell the user which, and why, in one sentence."
+            if left_out else "")
+    return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}", False
 
 
 def read_document(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
@@ -3219,7 +3327,7 @@ def _pdf_chart(spec_text: str, font: str):
     return d
 
 
-def _pdf_image(src: str, max_w: float):
+def _pdf_image(src: str, max_w: float, max_h: float | None = None):
     from reportlab.lib.utils import ImageReader
     from reportlab.platypus import Image
     path = _resolve(src)
@@ -3228,17 +3336,86 @@ def _pdf_image(src: str, max_w: float):
     if not _readable(path):
         raise ValueError(f"{src} is outside the project folder")
     iw, ih = ImageReader(str(path)).getSize()
-    scale = min(1.0, max_w / iw)
+    scale = min(1.0, max_w / iw, (max_h / ih) if max_h else 1.0)   # a tall picture fits the page's height too
     return Image(str(path), width=iw * scale, height=ih * scale)
+
+
+def _pdf_plain(s: str) -> str:
+    """Markdown inline text with its markers taken out: what a paragraph shows when its formatting cannot be read."""
+    s = re.sub(r"\[([^\]]+)\]\((?:https?://[^)]+)\)", r"\1", s)
+    return re.sub(r"\*\*|(?<![*\w])\*|\*(?![*\w])|`", "", s)
+
+
+def _pdf_reason(e: BaseException) -> str:
+    """A PDF build failure in plain words, for the agent and the user (ReportLab's own words name its internals)."""
+    name, msg = type(e).__name__, str(e)
+    if name == "LayoutError" or "too large" in msg:
+        return "a table or picture is too large to fit on one page"
+    if "paraparser" in msg or "parse" in msg.lower():
+        return "some text formatting could not be read"
+    return f"{name}: {msg.splitlines()[0][:200]}" if msg else name
+
+
+def _pdf_fit(flow: list, aw: float, ah: float, style) -> tuple[list, int]:
+    """The flow with each part that can fit on no page (wider or taller than the page, and not one that splits
+    across pages) replaced by a short note; and how many parts were left out."""
+    from reportlab.platypus import Paragraph
+    out, n = [], 0
+    for f in flow:
+        try:
+            w, h = f.wrap(aw, ah)
+            fits = w <= aw + 1 and (h <= ah or bool(f.split(aw, ah)))
+        except Exception:  # noqa: BLE001 - a part that cannot even be measured is left out too
+            fits = False
+        if fits:
+            out.append(f)
+        else:
+            n += 1
+            out.append(Paragraph("<i>[A part too large for the page was left out here.]</i>", style))
+    return out, n
+
+
+def _rtl_para_class():
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    from reportlab.platypus import Paragraph
+    from xml.sax.saxutils import escape
+    from meshpool_harness import rtl as RTL
+
+    class RTLParagraph(Paragraph):
+        """A paragraph with Arabic or Hebrew in it, broken into lines at the width it is given and each line drawn in
+        its visual order (meshpool_harness/rtl.py): ReportLab has no right-to-left layout of its own without rlbidi
+        and uharfbuzz. Bold and italic inside such a paragraph are not kept."""
+
+        def __init__(self, text, style, bulletText=None, frags=None, **kw):
+            if frags is not None or text is None:     # a part made by split(): its lines are already laid out
+                self._logical = None
+                Paragraph.__init__(self, text, style, bulletText=bulletText, frags=frags, **kw)
+                return
+            self._logical = re.sub(r"\s+", " ", text).strip()
+            Paragraph.__init__(self, escape(RTL.visual(self._logical)), style)
+
+        def wrap(self, availWidth, availHeight):
+            if self._logical is None:
+                return Paragraph.wrap(self, availWidth, availHeight)
+            st = self.style
+            room = max(20.0, availWidth - st.leftIndent - st.rightIndent)
+            lines = RTL.wrap(self._logical, lambda t: stringWidth(t, st.fontName, st.fontSize), room)
+            Paragraph.__init__(self, "<br/>".join(escape(x) for x in lines), st)
+            return Paragraph.wrap(self, availWidth, availHeight)
+
+    return RTLParagraph
 
 
 def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = None, _named: bool | None = None,
              paper: str | None = None):
     from reportlab.lib import colors
+    from reportlab.lib.enums import TA_RIGHT
     from reportlab.lib.pagesizes import A4, LETTER
     from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.lib.units import cm
     from reportlab.platypus import ListFlowable, ListItem, Paragraph, Preformatted, SimpleDocTemplate, Spacer, Table, TableStyle
+    from xml.sax.saxutils import escape
+    from meshpool_harness import rtl as RTL
     name = _safe_name(filename, "document.pdf", ".pdf")
     markdown, title = _clean_md(markdown), _clean(title) or None
     if not markdown.strip():
@@ -3250,86 +3427,145 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
     reg, bold = _pdf_font(markdown + (title or ""))
     for k in ("Title", "BodyText", "Heading1", "Heading2", "Heading3", "Heading4", "Code"):
         st[k].fontName = bold if k.startswith(("Title", "Heading")) else reg
-    flow = [Paragraph(_md_inline(title), st["Title"])] if title else []
-    lines = markdown.replace("\r\n", "\n").split("\n")
-    i, bullets, numbered = 0, [], [False]
+    RTLParagraph = _rtl_para_class() if RTL.has_rtl(markdown + (title or "")) else None
+    lost = {"markup": 0}
 
-    def flush():
-        if bullets:
-            flow.append(ListFlowable([ListItem(Paragraph(_md_inline(b), st["BodyText"])) for b in bullets],
-                                     bulletType="1" if numbered[0] else "bullet", leftIndent=14,
-                                     bulletFontName=reg))
-            bullets.clear()
-    while i < len(lines):
-        s = lines[i].strip()
-        if s.startswith("```"):
-            flush()
-            block = []
-            i += 1
-            while i < len(lines) and not lines[i].strip().startswith("```"):
-                block.append(lines[i])
+    def para(text: str, style, wrap_tag: str = ""):
+        """One paragraph of Markdown inline text. Right-to-left text is laid out by RTLParagraph; formatting that
+        ReportLab cannot read (unbalanced ** and *) is dropped from that paragraph instead of failing the PDF."""
+        if RTLParagraph is not None and RTL.has_rtl(text):
+            if RTL.is_rtl(text):
+                style = style.clone(style.name + "-rtl", alignment=TA_RIGHT)
+            return RTLParagraph(_pdf_plain(text), style)
+        try:
+            inner = _md_inline(text)
+            return Paragraph(f"<{wrap_tag}>{inner}</{wrap_tag}>" if wrap_tag else inner, style)
+        except ValueError:
+            lost["markup"] += 1
+            return Paragraph(escape(_pdf_plain(text)), style)
+
+    def compose():
+        """The PDF's parts, or (message, True) when a chart or picture block cannot be made at all."""
+        flow = [para(title, st["Title"])] if title else []
+        lines = markdown.replace("\r\n", "\n").split("\n")
+        i, bullets, numbered = 0, [], [False]
+
+        def flush():
+            if bullets:
+                flow.append(ListFlowable([ListItem(para(b, st["BodyText"])) for b in bullets],
+                                         bulletType="1" if numbered[0] else "bullet", leftIndent=14,
+                                         bulletFontName=reg))
+                bullets.clear()
+        while i < len(lines):
+            s = lines[i].strip()
+            if s.startswith("```"):
+                flush()
+                block = []
                 i += 1
-            lang = s[3:].strip().lower()
-            if lang == "chart":
+                while i < len(lines) and not lines[i].strip().startswith("```"):
+                    block.append(lines[i])
+                    i += 1
+                lang = s[3:].strip().lower()
+                if lang == "chart":
+                    try:
+                        flow += [_pdf_chart("\n".join(block), reg), Spacer(1, 8)]
+                    except (ValueError, KeyError, TypeError) as e:
+                        return _err(e, "add_chart", "Could not draw the chart: ") + ". Nothing was saved.", True
+                else:
+                    flow.append(Preformatted("\n".join(block), st["Code"]))
+            elif s.startswith("|") and i + 1 < len(lines) and re.match(r"^\s*\|?\s*:?-{3,}", lines[i + 1]):
+                flush()
+                raw = []
+                while i < len(lines) and lines[i].strip().startswith("|"):
+                    if not re.match(r"^\s*\|?\s*:?-{3,}", lines[i]):
+                        raw.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
+                    i += 1
+                w = max(len(r) for r in raw)
+                raw = [r + [""] * (w - len(r)) for r in raw]
+                if RTLParagraph is not None and RTL.is_rtl(" ".join(c for r in raw for c in r)):
+                    raw = [r[::-1] for r in raw]             # a right-to-left table starts on the right
+                rows = [[para(c, st["BodyText"]) if c else "" for c in r] for r in raw]
+                t = Table(rows, repeatRows=1, hAlign="LEFT")
+                t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#C9D3E0")),
+                                       ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EEF3FA")),
+                                       ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+                flow += [t, Spacer(1, 8)]
+                continue
+            elif re.match(r"^!\[[^\]]*\]\([^)]+\)\s*$", s):
+                flush()
+                src = re.match(r"^!\[[^\]]*\]\(([^)]+)\)", s).group(1).strip()
                 try:
-                    flow += [_pdf_chart("\n".join(block), reg), Spacer(1, 8)]
-                except (ValueError, KeyError, TypeError) as e:
-                    return _err(e, "add_chart", "Could not draw the chart: ") + ". Nothing was saved.", True
+                    flow += [_pdf_image(src, page[0] - 4 * cm, page[1] - 5 * cm), Spacer(1, 8)]
+                except ValueError as e:
+                    return _err(e, "add_image", "Could not add the image: ") + ". Nothing was saved.", True
+            elif re.match(r"^#{1,6}\s", s):
+                flush()
+                lvl = len(s) - len(s.lstrip("#"))
+                flow.append(para(s[lvl:].strip(), st["Heading%d" % min(lvl, 4)]))
+            elif re.match(r"^([-*+]|\d+[.)])\s", s):
+                num = bool(re.match(r"^\d+[.)]\s", s))
+                if bullets and num != numbered[0]:
+                    flush()                                  # a numbered list after a bulleted one starts a new list
+                numbered[0] = num
+                bullets.append(re.sub(r"^([-*+]|\d+[.)])\s+", "", s))
+            elif s.startswith(">"):
+                flush()
+                flow.append(para(s.lstrip("> "), st["BodyText"], wrap_tag="i"))
+            elif s:
+                flush()
+                lines_ = [s]
+                while i + 1 < len(lines) and lines[i + 1].strip() and not re.match(r"^(#|[-*+]\s|\d+[.)]\s|\||```|>)", lines[i + 1].strip()):
+                    i += 1
+                    lines_.append(lines[i].strip())
+                flow.append(para(" ".join(lines_), st["BodyText"]))
             else:
-                flow.append(Preformatted("\n".join(block), st["Code"]))
-        elif s.startswith("|") and i + 1 < len(lines) and re.match(r"^\s*\|?\s*:?-{3,}", lines[i + 1]):
-            flush()
-            rows = []
-            while i < len(lines) and lines[i].strip().startswith("|"):
-                if not re.match(r"^\s*\|?\s*:?-{3,}", lines[i]):
-                    rows.append([Paragraph(_md_inline(c.strip()), st["BodyText"]) for c in lines[i].strip().strip("|").split("|")])
-                i += 1
-            w = max(len(r) for r in rows)
-            rows = [r + [""] * (w - len(r)) for r in rows]
-            t = Table(rows, repeatRows=1, hAlign="LEFT")
-            t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#C9D3E0")),
-                                   ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EEF3FA")),
-                                   ("VALIGN", (0, 0), (-1, -1), "TOP")]))
-            flow += [t, Spacer(1, 8)]
-            continue
-        elif re.match(r"^!\[[^\]]*\]\([^)]+\)\s*$", s):
-            flush()
-            src = re.match(r"^!\[[^\]]*\]\(([^)]+)\)", s).group(1).strip()
-            try:
-                flow += [_pdf_image(src, page[0] - 4 * cm), Spacer(1, 8)]
-            except ValueError as e:
-                return _err(e, "add_image", "Could not add the image: ") + ". Nothing was saved.", True
-        elif re.match(r"^#{1,6}\s", s):
-            flush()
-            lvl = len(s) - len(s.lstrip("#"))
-            flow.append(Paragraph(_md_inline(s[lvl:].strip()), st["Heading%d" % min(lvl, 4)]))
-        elif re.match(r"^([-*+]|\d+[.)])\s", s):
-            num = bool(re.match(r"^\d+[.)]\s", s))
-            if bullets and num != numbered[0]:
-                flush()                                  # a numbered list after a bulleted one starts a new list
-            numbered[0] = num
-            bullets.append(re.sub(r"^([-*+]|\d+[.)])\s+", "", s))
-        elif s.startswith(">"):
-            flush()
-            flow.append(Paragraph("<i>" + _md_inline(s.lstrip("> ")) + "</i>", st["BodyText"]))
-        elif s:
-            flush()
-            para = [s]
-            while i + 1 < len(lines) and lines[i + 1].strip() and not re.match(r"^(#|[-*+]\s|\d+[.)]\s|\||```|>)", lines[i + 1].strip()):
-                i += 1
-                para.append(lines[i].strip())
-            flow.append(Paragraph(_md_inline(" ".join(para)), st["BodyText"]))
-        else:
-            flush()
-        i += 1
-    flush()
+                flush()
+            i += 1
+        flush()
+        return flow
+
+    flow = compose()
+    if isinstance(flow, tuple):
+        return flow
     path = _dest(filename, "document.pdf", ".pdf", _named, subject=title or markdown[:160])
-    SimpleDocTemplate(str(path), pagesize=page, leftMargin=2 * cm, rightMargin=2 * cm, topMargin=2 * cm,
-                      bottomMargin=2 * cm, title=title or name).build(flow)
-    return f"Saved the PDF: {path}", False
+
+    def build(parts):
+        SimpleDocTemplate(str(path), pagesize=page, leftMargin=2 * cm, rightMargin=2 * cm, topMargin=2 * cm,
+                          bottomMargin=2 * cm, title=title or name).build(parts)
+
+    note = ""
+    try:
+        build(flow)
+    except Exception as e:  # noqa: BLE001 - ReportLab's LayoutError and markup errors: said plainly, then one retry
+        why = _pdf_reason(e)
+        swallowed(e, "agent.office_mcp_server.make_pdf")
+        # once more, without the parts that fit on no page (a fresh flow: the failed build used the first one up)
+        fitted, n = _pdf_fit(compose(), page[0] - 4 * cm - 12, page[1] - 4 * cm - 12, st["BodyText"])
+        try:
+            build(fitted)
+        except Exception as e2:  # noqa: BLE001
+            swallowed(e2, "agent.office_mcp_server.make_pdf.retry")
+            try:
+                Path(path).unlink(missing_ok=True)       # a free name from _dest: only ours to remove
+            except OSError:
+                pass
+            return (f"The PDF could not be made: {_pdf_reason(e2)}. Nothing was saved. Make that part smaller (fewer "
+                    "columns, shorter cells, a smaller picture) and call make_pdf again.", True)
+        note = (f" The first try failed because {why}, so it was made again with {n} part{'s' if n != 1 else ''} "
+                "left out; tell the user which part is missing and offer to add it in a smaller form.") if n else \
+            f" The first try failed because {why}; the second try worked."
+    if lost["markup"]:
+        k = lost["markup"]
+        note += (f" {k} paragraph{'s' if k != 1 else ''} had formatting the PDF maker could not read (unbalanced ** or "
+                 f"*, or a link with a quote mark in it), so {'they show' if k != 1 else 'it shows'} as plain text.")
+    return f"Saved the PDF: {path}{note}", False
 
 
-CONVERT_TIMEOUT = 300                         # seconds for one convert_document run
+# Seconds for a whole convert_document call, every LibreOffice attempt together. The kept LibreOffice and then a
+# one-off run each had 300 s, so a call that hung took 600 s or more, past the time a client waits for an answer, and
+# the agent heard nothing. One shared deadline under that wait keeps the call answering with a plain message.
+CONVERT_TIMEOUT = 240
+CONVERT_MIN_TRY = 20                          # a one-off run needs at least this long to be worth starting
 
 
 def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
@@ -3385,12 +3621,17 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
     with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory(prefix="mh_lo_") as profile:
         # the kept LibreOffice first (no new process); a one-off run with its own profile when it is not available:
         # without one, a LibreOffice the user has open took the job over and then quit
+        ends = time.monotonic() + CONVERT_TIMEOUT
         made = lo_session.convert(exe, str(src), to, tmp, CONVERT_TIMEOUT,
                                   infilter=infilter[0].split("=", 1)[1] if infilter else "")
         if made is None:
+            left = ends - time.monotonic()
+            if left < min(CONVERT_MIN_TRY, CONVERT_TIMEOUT / 2):
+                return (f"Converting {src.name} took longer than {CONVERT_TIMEOUT} seconds and was stopped, so it was "
+                        f"not converted. {_CONVERT_NEXT}"), True
             try:
                 r = _run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", *infilter,
-                                  "--convert-to", to, "--outdir", tmp, str(src)], CONVERT_TIMEOUT)
+                                  "--convert-to", to, "--outdir", tmp, str(src)], left)
             except subprocess.TimeoutExpired:
                 # LibreOffice that hangs (a slow first start, a Mac) is as likely as a damaged file: neither is
                 # guessed, and the agent is told what to do next, never that it can be ignored (0.0.23)

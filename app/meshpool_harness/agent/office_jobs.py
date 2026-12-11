@@ -539,7 +539,7 @@ def disk_job(scope: str, jid: str = "", engine: str = "", request: str = "", pat
         if r.get("id") in JOBS:
             continue                                      # this process holds it: its own table answers
         files = [x for x in r.get("delivered") or [] if Path(x).is_file()]
-        if r.get("done") and files:
+        if r.get("done") and files and not (r.get("engine") == "data" and not (r.get("outcome") or {}).get("ok", True)):
             return "finished", dict(r, delivered=files)
         if r.get("done"):                                 # it ended: never "lost", which asks for a rebuild
             return "ended", r
@@ -908,7 +908,7 @@ def start(engine: str, request: str, paths: list[str], root: Path, scope: str = 
             if j.get("result") and not j.get("stopped") and not _made(j) and j.get("not_delivered"):
                 j["delivered"], j["not_delivered"] = None, []    # built, but the copy into the user's folder failed
                 deliver(i)                                      # (a full disk): copy it again, never rebuild it
-            if j.get("result") and not j.get("stopped") and _made(j):
+            if j.get("result") and not j.get("stopped") and _made(j) and not _failed_analysis(j):
                 return i, "done"
         w = _words(request)
         for i, j in reversed(mine):          # a reworded retry while the build still runs: wait on that build
@@ -923,6 +923,14 @@ def start(engine: str, request: str, paths: list[str], root: Path, scope: str = 
                         and len(w & v) / len(w | v) >= SIMILAR and _made(j)):
                     return i, "refused"
         return new_job(engine, request, paths, root, scope, model=model, env_extra=env_extra, work=work), ""
+
+
+def _failed_analysis(j: dict) -> bool:
+    """A data analysis that ended without its checks passing (a stop, a timeout, rejected numbers) but with some charts
+    saved. Asked again, it is run again: handing back the same failed result as "already built" made the retry the
+    report asks for impossible (0.0.32 audit). A deck or workbook that failed its checks is still reused, because
+    rebuilding it rarely clears them."""
+    return j.get("engine") == "data" and not (j.get("result") or {}).get("ok")
 
 
 def refusal_text(jid: str, rel_to: Path | None = None) -> str:

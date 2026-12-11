@@ -382,10 +382,14 @@ def convert(exe: str, src: str, to: str, out_dir: str, timeout: float = 240, rec
     file it wrote, or None when the session is not available or failed; the caller then runs the one-off command.
     The shared LibreOffice (lo_shared.py: one for every meshpool process) is asked first."""
     from meshpool_harness import lo_shared
+    ends = time.monotonic() + float(timeout)
     if lo_shared.enabled():
         made = lo_shared.convert(exe, src, to, out_dir, timeout, infilter)
         if made is not None or not enabled():
             return made
+        timeout = ends - time.monotonic()           # the shared and the kept LibreOffice share one deadline: each
+        if timeout < 5:                              # with its own, a hung conversion took twice as long
+            return None
     s = session(exe)
     if s is None:
         return None

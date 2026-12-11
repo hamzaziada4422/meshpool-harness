@@ -149,6 +149,76 @@ def table(t, top_bottom_twips: int = 60, sides_twips: int = 110) -> None:
         swallowed(_swx, "forge.docstyle.table")
 
 
+_PPR_AFTER_BIDI = ("w:adjustRightInd", "w:snapToGrid", "w:spacing", "w:ind", "w:contextualSpacing", "w:mirrorIndents",
+                   "w:suppressOverlap", "w:jc", "w:textDirection", "w:textAlignment", "w:textboxTightWrap",
+                   "w:outlineLvl", "w:divId", "w:cnfStyle", "w:rPr", "w:sectPr", "w:pPrChange")
+
+
+def rtl_paragraph(p) -> None:
+    """A right-to-left paragraph (Arabic, Hebrew): Word lays it out from the right, with its runs in right-to-left
+    order, only when the paragraph says so (w:bidi) and its Arabic or Hebrew runs do too (w:rtl, which also makes Word
+    use the bold and italic of the complex-script font). Without these an Arabic memo read left to right."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from meshpool_harness import rtl as RTL
+    pPr = p._p.get_or_add_pPr()
+    if pPr.find(qn("w:bidi")) is None:
+        pPr.insert_element_before(OxmlElement("w:bidi"), *_PPR_AFTER_BIDI)
+    jc = pPr.find(qn("w:jc"))
+    if jc is not None and jc.get(qn("w:val")) in ("left", "start", "both", "right", "end"):
+        pPr.remove(jc)          # a bidi paragraph starts on the right by itself; "left" there means the far side
+    for r in p.runs:
+        if RTL.has_rtl(r.text):
+            rtl_run(r)
+
+
+def rtl_run(r) -> None:
+    rPr = r._r.get_or_add_rPr()
+    rPr.get_or_add_rtl()
+    if r.bold:
+        rPr.get_or_add_bCs()
+    if r.italic:
+        rPr.get_or_add_iCs()
+
+
+def rtl_table(t) -> None:
+    """A table whose text is right to left: its first column on the right (w:bidiVisual), and each cell's
+    right-to-left paragraphs marked as such."""
+    from meshpool_harness import rtl as RTL
+    t._tbl.tblPr.get_or_add_bidiVisual()
+    for row in t.rows:
+        for cell in row.cells:
+            for p in cell.paragraphs:
+                if RTL.has_rtl(p.text):
+                    rtl_paragraph(p)
+
+
+def rtl_document(doc) -> int:
+    """Mark every right-to-left paragraph and table of a finished document; the number of paragraphs marked."""
+    from meshpool_harness import rtl as RTL
+    n = 0
+    for p in doc.paragraphs:
+        if RTL.is_rtl(p.text):
+            rtl_paragraph(p)
+            n += 1
+        elif RTL.has_rtl(p.text):       # an Arabic phrase inside an English sentence: its runs only
+            for r in p.runs:
+                if RTL.has_rtl(r.text):
+                    rtl_run(r)
+    for t in doc.tables:
+        text = " ".join(c.text for row in t.rows for c in row.cells)
+        if RTL.is_rtl(text):
+            rtl_table(t)
+            n += 1
+        else:
+            for row in t.rows:
+                for cell in row.cells:
+                    for p in cell.paragraphs:
+                        if RTL.is_rtl(p.text):
+                            rtl_paragraph(p)
+    return n
+
+
 def finish(doc, title: str | None = None, footer: str | None = None, author: str | None = None) -> None:
     from .docmeta import set_core
     set_core(doc.core_properties, title=title, who=author)
