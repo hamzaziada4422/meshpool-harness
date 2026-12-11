@@ -4586,6 +4586,10 @@ def session_action(sid: str, act: str, b: dict) -> dict:
             z = RT.bundle(SESSIONS / s.id, Path(td) / "run.zip")
             data = Path(z).read_bytes()
         return dict(s.view(since), report={"name": f"meshpool-run-{s.id}.zip", "data": base64.b64encode(data).decode()})
+    elif act == "run_log":                          # /log: the chat's full log as one readable Markdown file
+        from meshpool_harness.core import runtrace as RT
+        sd = Path(getattr(s.agent, "dir", None) or SESSIONS / s.id)      # where this chat's trace is written
+        return dict(s.view(since), log={"name": f"Chat log {s.id}.md", "text": RT.absolute_links(RT.render_log(sd), sd)})
     elif act == "compact":
         if s.state in ("working", "waiting"):
             raise ValueError("Wait for the task to finish or stop it, then compact.")

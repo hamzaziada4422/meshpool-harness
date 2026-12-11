@@ -49,6 +49,7 @@ from meshpool_harness.core.wire import sse_to_chat
 from meshpool_harness.harnesses.safe_tools import SAFE_MCP
 from meshpool_harness.agent import mcp_assist as MA
 from meshpool_harness.core.swallowed import swallowed
+from meshpool_harness.core.runtrace import observe as _RT_OBSERVE
 
 SESSIONS = C.runs_dir() / "sessions"
 from meshpool_harness.providers import DEFAULT_MODEL  # noqa: E402  (the one place the default is named)
@@ -5037,13 +5038,41 @@ class Agent(GuardsMixin):
     def send(self, text: str, images: list | None = None) -> str:
         """Run one user request to the end of the agent's turn, with a trace of the run (core/runtrace.py)."""
         from meshpool_harness.core import runtrace as RT
+        if RT.is_log_command(text):
+            return self._log_command(text)
         RT.run_start(self, text, images, self.__dict__.pop("_trace_files", None))
-        reply = ""
+        text = RT.log_note(self, text)          # "all the logs of this chat": the app's own log, not a rebuild by hand
+        reply, exc = "", None
         try:
             reply = self._send(text, images)
             return reply
+        except BaseException as e:
+            exc = e
+            raise
         finally:
+            RT.run_end(self, reply, exc)        # the turn's stop reason and totals, and log.md brought up to date
+
+    def _log_command(self, text: str) -> str:
+        """/log: the full readable log of this chat (core/runtrace.render_log), saved in the project folder. No model
+        call: the turn that builds the log is in the log, with its own (zero) totals."""
+        from meshpool_harness.core import runtrace as RT
+        name = f"Chat log {self.id}.md"
+        reply = (f"The full log of this chat is saved as {name} in your folder: every message, every step with what "
+                 "started it, the tool and its result, tokens, cost and time, and how each turn ended. The full input "
+                 "and output of each step are in the chat's blobs folder.")
+        RT.run_start(self, text, initiated_by="user")
+        try:
             RT.run_end(self, reply)
+            RT.export_log(self.dir, Path(self.root) / name)
+        except OSError as e:
+            reply = f"The log could not be saved: {e.strerror or e}."
+        self.messages += [{"role": "user", "content": text}, {"role": "assistant", "content": reply}]
+        self.emit({"type": "assistant", "text": reply, "streamed": False, "has_tools": False})
+        try:
+            self.save()
+        except Exception as _e:  # noqa: BLE001 - the log is saved; the chat file is written again next turn
+            swallowed(_e, "agent.core._log_command")
+        return reply
 
     def _send(self, text: str, images: list | None = None) -> str:
         """Run one user request to the end of the agent's turn. Returns the final reply text.
@@ -5270,6 +5299,7 @@ class Agent(GuardsMixin):
 
         def tracked(ev, _raw=raw):
             self._last_ev_at = time.time()           # the stall watchdog's clock: any event is activity
+            _RT_OBSERVE(self, ev)                    # the run trace: message -> step ids, checks, stop reasons
             return _raw(ev)
         self._emit_fn = tracked
 
@@ -6097,6 +6127,9 @@ class Agent(GuardsMixin):
                     if again:
                         continue
                     final = self._claims_gate(g, final)       # claim-blind figure check, claim-to-trace, user-figure conflicts
+                    again, final = self._figures_gate(g, final)   # key figures said against the workbook's cells
+                    if again:
+                        continue
                     self._cap_signal(final, "reply")          # "I don't have a tool for that": offered next step
                     final = self._without_trailing_promise(final)
                     final = self._without_trailing_offer(final, g)
@@ -6426,8 +6459,13 @@ class Agent(GuardsMixin):
     def _look_only(self, g) -> bool:
         """This turn's request only asks to look, check, explain or report (pace.report_only), and no steer arrived
         since. Then an offer of more work closing the reply ends the turn: the go-ahead nudges must not turn a
-        report into changes nobody asked for."""
-        return self._turn_ask_is_own(g) and PACE.report_only(getattr(self, "_asked_text", ""))
+        report into changes nobody asked for. A quick request (pace.py: its note asks for a short answer, no file changes,
+        and an offer to dig deeper) is one too: in the owner's Edita chat (0.0.31, message 6, "How is it realistic that
+        it's so significantly undervalued...") the offer nudge made the model start the second valuation case it had
+        just offered, the quick budget's wrap then said "Time is up" and refused the calls, and the reply blamed a timer
+        13 seconds into the turn."""
+        return self._turn_ask_is_own(g) and (PACE.report_only(getattr(self, "_asked_text", ""))
+                                             or bool(getattr(self, "pace_deadline", 0)))
 
     def _turn_ask_is_own(self, g) -> bool:
         """True while this turn still answers the request it began with: no steer arrived ("[Added by the user ...]",
@@ -6686,6 +6724,28 @@ class Agent(GuardsMixin):
         except ValueError:
             n = 8
         return n if n > 0 else 10 ** 9
+
+    def _figures_gate(self, g: dict, final: str) -> tuple[bool, str]:
+        """Key figures in the final reply against the recalculated workbook (agent/keyfigures.py): a value per share,
+        WACC, cost of equity, IRR, multiple, growth or margin that matches no cell of its kind gets one targeted
+        send-back naming the cell, within the shared cap (MH_SENDBACKS); past it, a correction line. A figure the chat
+        gave differently before, with the workbook unchanged, is flagged. Returns (send back, reply)."""
+        if (os.environ.get("MH_FIGURE_CHECK", "1") == "0" or getattr(self, "_is_grader", False)
+                or getattr(self, "_delegate_depth", 0) or not str(final or "").strip()):
+            return False, final
+        try:
+            from meshpool_harness.agent import keyfigures as KF
+            note, out = KF.gate(self, g, final, g.get("finals", 0) < self._sendback_cap())
+        except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
+            raise
+        except Exception as e:  # noqa: BLE001 - a finish check never breaks a turn
+            swallowed(e, "agent.core._figures_gate")
+            return False, final
+        if note:
+            self.messages.append({"role": "user", "content": note})
+            self.emit({"type": "review_round", "figures": True})
+            return True, final
+        return False, out
 
     def _unfinished_note(self, g: dict) -> str:
         """" Not finished: ..." for the parts of the request with no trace in the turn's work (finish.unaddressed)."""
@@ -7808,7 +7868,7 @@ class Agent(GuardsMixin):
             RT.llm(self, False, t0, None, f"{type(e).__name__}: {e}")
             raise
         # _chat_call_raw returns the message: the finish reason and usage are kept on the agent by it
-        RT.llm(self, True, t0, {"choices": [{"finish_reason": getattr(self, "_finish", None)}],
+        RT.llm(self, True, t0, {"choices": [{"finish_reason": getattr(self, "_finish", None), "message": reply}],
                                 "usage": getattr(self, "_last_usage", None)})
         return reply, flag
 

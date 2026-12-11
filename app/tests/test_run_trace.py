@@ -39,7 +39,7 @@ def test_trace_records_input_tools_failures_files_and_verdicts(tmp_path):
     RT.run_end(a, "done")
     rows = RT.rows(a.dir)
     kinds = [r["ev"] for r in rows]
-    assert kinds == ["run", "tool", "tool", "verdict", "files"]
+    assert kinds == ["run", "tool", "tool", "verdict", "turn", "files"]
     assert "jane@acme.com" not in json.dumps(rows) and rows[0]["attachments"][0]["sha256"]
     assert rows[1]["ok"] is False and rows[1]["error"].startswith("ValueError: boom") and isinstance(rows[1]["trace"], list)
     assert [f["path"] for f in rows[-1]["files"]] == ["m.xlsx"] and rows[-1]["files"][0]["sha256"]
@@ -55,7 +55,7 @@ def test_bundle_is_a_zip_with_a_manifest_that_hashes_each_part(tmp_path):
         man = json.loads(z.read("manifest.json"))
         assert {"manifest.json", "trace.jsonl", "session.json", "incidents.jsonl"} <= names
         assert "bob@x.org" not in z.read("session.json").decode()
-    assert set(man["parts"]) == {"trace.jsonl", "session.json", "incidents.jsonl"}
+    assert set(man["parts"]) == {"trace.jsonl", "session.json", "incidents.jsonl", "log.md"}   # the readable log
 
 
 def test_report_this_run_returns_a_zip_of_the_chat(tmp_path, monkeypatch):
