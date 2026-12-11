@@ -829,13 +829,20 @@ def how_to_read(wb, fin: Financials) -> None:
         c.cell(row=r + len(lines) + 1, column=2, value=fin.reply_note()).font = Font(bold=True, color="9C5700")
 
 
+def _why_no_years(fin: Financials) -> str:
+    """What the reader said about the pages (no OCR and no vision model, no year in the headings): without it the user
+    was only told nothing could be read (0.0.32 audit)."""
+    notes = [n for n in dict.fromkeys(fin.notes or []) if n][:4]
+    return (". What the reader found: " + " ".join(n.rstrip(".") + "." for n in notes)) if notes else ""
+
+
 def build_spread(fin: Financials, out_path: str | Path, company: str = "") -> dict:
     """A workbook with the spread only: Spread (line items as blue inputs with their source page, totals as formulas),
     Historicals (standard lines linked to the spread, margins and growth by formula) and Checks (each total against the
     printed total, the balance sheet balance, and a count of the numbers that were hard to read)."""
     from engines.sheets import builder as B
     if not fin.years:
-        raise ValueError("no statement years were read, so there is nothing to spread")
+        raise ValueError("no statement years were read, so there is nothing to spread" + _why_no_years(fin))
     wb = B.banker_workbook(f"{company or Path(fin.path).stem}: spread of the financial statements",
                            f"Read from {Path(fin.path).name}. Blue cells were read from the page; black cells are formulas.",
                            middle=("Spread", "Historicals"))
@@ -878,7 +885,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     A = {**INPUT_ASSUMPTIONS, **{k: v for k, v in (assumptions or {}).items() if not str(k).startswith("_")}}
     A["_given_keys"] = sorted(k for k in (assumptions or {}) if not str(k).startswith("_") and k not in ("wacc_step", "g_step", "exit_step"))
     if not fin.years:
-        raise ValueError("no statement years were read, so there is nothing to build a DCF from")
+        raise ValueError("no statement years were read, so there is nothing to build a DCF from" + _why_no_years(fin))
     if not fin.value("revenue", fin.years[-1]):
         raise ValueError("revenue was not read for the last year, so there is nothing to forecast from: check the "
                          "income statement page")

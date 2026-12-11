@@ -165,3 +165,36 @@ def test_an_update_waits_while_a_build_runs_after_its_chat_went_idle(monkeypatch
         assert A.quiesce() is True
     finally:
         A.resume()
+
+
+def test_a_document_open_in_word_is_saved_beside_it_not_lost(tmp_path, monkeypatch):
+    """Windows: re-saving a .docx open in Word raised a raw PermissionError and no file was written."""
+    from docx import Document
+    from meshpool_harness import fsio as F
+    target = tmp_path / "Memo.docx"
+    target.write_bytes(b"old")
+    real = F._replace
+
+    def locked(src, dst):
+        if dst == str(target):
+            raise PermissionError(13, "in use")
+        real(src, dst)
+    monkeypatch.setattr(F, "_replace", locked)
+    out = F.save_office(Document(), target, beside_if_locked=True)
+    assert out.name == "Memo (2).docx" and out.stat().st_size > 0 and target.read_bytes() == b"old"
+    import pytest
+    with pytest.raises(PermissionError):
+        F.save_office(Document(), target)
+
+
+def test_no_statement_years_says_what_the_reader_found():
+    """With no OCR and no vision model, zero pages were read and the message dropped the reader's own notes."""
+    from engines.sheets import scanned as S
+    from meshpool_harness.agent import office_mcp_server as O
+    fin = S.Financials(path="x.pdf", years=[], cells={})
+    fin.notes += ["Page 3 could not be read: no local OCR and no vision model.", ""]
+    import pytest
+    with pytest.raises(ValueError) as e:
+        S.build_spread(fin, "/nonexistent/out.xlsx")
+    msg = O._no_years_or("x.pdf", e.value, "")
+    assert "no local OCR and no vision model" in msg and "read_document" in msg

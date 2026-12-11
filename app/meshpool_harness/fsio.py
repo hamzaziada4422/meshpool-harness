@@ -160,13 +160,28 @@ def atomic_write_bytes(path, data: bytes, *, fsync: bool = True, mode: int | Non
         raise
 
 
-def save_office(doc, path) -> None:
+def save_office(doc, path, *, beside_if_locked: bool = False) -> Path:
     """Save a python-docx Document, openpyxl Workbook or python-pptx Presentation so the user's file is the old one or
-    the whole new one, never half of one (a crash, a full disk or a laptop that sleeps mid-save left a corrupt file)."""
+    the whole new one, never half of one (a crash, a full disk or a laptop that sleeps mid-save left a corrupt file).
+
+    beside_if_locked: the file is open in Word or Excel on Windows, which refuses the replace with a PermissionError; the
+    new file is saved beside it as "<name> (2).docx" and that path is returned (0.0.32 audit: a raw error and no file)."""
     import io
     buf = io.BytesIO()
     doc.save(buf)
-    atomic_write_bytes(path, buf.getvalue(), fsync=False)
+    path = Path(path)
+    try:
+        atomic_write_bytes(path, buf.getvalue(), fsync=False)
+        return path
+    except PermissionError:
+        if not beside_if_locked or not path.exists():
+            raise
+        for n in range(2, 50):
+            alt = path.with_name(f"{path.stem} ({n}){path.suffix}")
+            if not alt.exists():
+                atomic_write_bytes(alt, buf.getvalue(), fsync=False)
+                return alt
+        raise
 
 
 def atomic_write_text(path, text: str, *, encoding: str = "utf-8", fsync: bool = True, mode: int | None = None,

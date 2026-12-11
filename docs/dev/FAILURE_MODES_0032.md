@@ -1,0 +1,122 @@
+# Engine failure modes for 0.0.32
+
+This lists every way the four engines (slides, sheets/DCF, documents, data) and the job runner they share were found to fail. The sources are the Mac logs from Dec 8 to 10, the reaper repro, the chaos and load runs, and four code audits. Each entry gives the cause, its status and the fix.
+
+Status values:
+- **0.0.31**: shipped in 0.0.31.
+- **branch**: fixed on `claude/pensive-tesla-ba6o6n`, with the commit.
+- **open**: not fixed yet; the proposed fix is given.
+
+## Root cause of "the engine stops on its own"
+
+Commit 0afb4723 (0.0.30) made office calls answer after about 30 s while the build runs on in the background. The MCP idle reaper (`mcp._reap_loop`, 60 s idle) then saw a server with no open call and stopped it mid-build, and the build was lost.
+
+On Dec 10 (0.0.30), 32 of 33 builds were not delivered. The logs show 32 server_exit incidents and 31 job_lost incidents ("job table no longer holds the job").
+
+The fix is the busy marker in `agent/busy.py` (5e26ce57, 0.0.31): the reaper leaves alone a server that still has a build running.
+
+`testkit/reaper_repro.py` reproduces it under the weak-laptop cgroup (2 cores, 3 GB):
+- On 0.0.30, the deck was lost at 55–58 s in both runs.
+- On the branch, the deck was delivered in both runs, and the server was stopped only after delivery.
+
+## Shared job runner (affects slides, sheets and data background builds)
+
+| # | Failure | Cause | Status / fix |
+|---|---|---|---|
+| R1 | Build lost about 60 s after its call answered | Idle reaper stopped the server mid-build | 0.0.31 (busy.py) |
+| R2 | Build lost when the app updates itself | `quiesce()` saw no live chat working and let the update restart the app while a background build ran | branch 31c989ce: the update waits while any build runs |
+| R3 | Long build (over 2 h with sleep) dropped by the reaper | busy marker expired after 2 h | branch 08c245a6: MAX_S 24 h |
+| R4 | Build deadline used up while waiting for a slot | MH_JOB_DEADLINE was set before the memory slot wait | branch 08c245a6: set just before the engine starts |
+| R5 | Engine killed as an orphan | Guard compared against the server pid, not the app pid | branch 08c245a6: `note_parent()` records the app pid |
+| R6 | Adopted build (after a server restart) dropped by the reaper | Adopted wait did not hold busy or keep-awake | branch 08c245a6 |
+| R7 | DCF restarted by its own writes | `_slow` stamped a folder's mtime, which changes as the build writes | branch be4bf866 |
+| R8 | Engine built with the wrong model | CLI `run` did not pass the chat's model to MH_MODEL | branch 9866e0ce |
+| R9 | Engine hangs or crashes opening a chart window on a headless run | matplotlib default backend | branch 9866e0ce: MPLBACKEND=Agg |
+| R10 | Engine killed after it saved its file: nothing delivered | Non-zero exit with no result JSON was treated as total failure | branch 49d64929: the saved file is delivered as a draft, with the reason |
+| R11 | Server restarted after a job ended: status says "lost" | `disk_job` had no state for a done job without files | branch 39cb09c2: "ended" state with how it ended |
+| R12 | Killed build rebuilt endlessly | No limit on rebuilds of the same request | 0.0.31 (96f3b619): rebuilt once, then a plain stop |
+| R13 | A Stop or an engine error blocked the next build as "stopped twice" | The rebuild limit counted any job with no result | branch 31c989ce: only killed builds count |
+| R14 | Progress and checks shown in the wrong chat (Costco) | `checks.current()` fell back to the global pointer of the newest run | branch 5aa7a773: a chat-bound ContextVar and MH_CHECK_CHAT; never the pointer when the chat is known |
+| R15 | Model call drops (429/5xx/reset) end the build | No retry in engine model calls | 0.0.31 |
+| R16 | Laptop sleep ends the build by deadline | Deadline counted sleep | 0.0.31 (AwakeClock, keep-awake while a job runs) |
+| R17 | Stop does not reach a background build | Stop went only to the chat loop | 0.0.31 |
+| R18 | Windows: busy and guard pid mismatch | The venv `python.exe` redirector starts a child with a different pid | open: record the real interpreter pid via the child writing its pid to the busy file |
+| R19 | Windows: Stop kills unrelated engines | `taskkill /T` on a shared parent | open: kill by the job's own pid tree only |
+| R20 | Dead job looks alive | pid reuse fools `_pid_alive` | open: compare the process start time stored in job.json |
+| R21 | Two adoptions of the same job; adoption window 45 min | No adoption lock | open: lock file per job, window from the deadline |
+| R22 | Memory slots oversubscribed with two chats | Slots are counted per process, not per machine | open: slot files under the home folder |
+| R23 | Windows long paths and long command lines fail | MAX_PATH and the 32k command line limit | open: pass the request through a file, use `\\?\` paths |
+| R24 | A "NOT SAVED" delivery triggers a full rebuild | Delivery failure is reported as failure | open: retry only the copy step |
+| R25 | CLI and ACP clients: their timeout counts as a Stop | Non-MCP clients close the call | open: treat a closed call as detach, not Stop |
+| R26 | The busy marker silently fails | MESHPOOL_HOME differs between app and server, or the folder is not writable | open: log once, and fall back to an in-memory call count |
+
+## Slides
+
+| # | Failure | Cause | Status / fix |
+|---|---|---|---|
+| S1 | `ValueError` in forge.merge on "Book (2).xlsx" | add_slides/revise_slides were given a workbook as the deck | branch 2e87f98f: refused with a pointer to make_deck with files |
+| S2 | LibreOffice crash while rendering | Bundled LibreOffice ScInputHandler timer crash | 0.0.31: run once more; lock left by the dead run cleared (1c37ff97) |
+| S3 | One-slide request looped through 8 decks, 16 min | Review loop had no stop | 0.0.31 |
+| S4 | Gateway outage fails the storyline step | Outage not treated as transient | open: retry the storyline call as the engine calls already do |
+| S5 | A crash mid-build delivers whatever pptx is found and drops the error | Salvage path ignores the exception | open: deliver as a draft with the reason (as R10) |
+| S6 | Render step crashes the build | Only some exception types caught | open: catch all, ship without the render check, say so |
+| S7 | 420 s budget used up by sleep on Windows | `time.monotonic` counts sleep there | open: use AwakeClock |
+| S8 | One failed post-step skips the rest | Post-steps share one try block | open: one try per step |
+| S9 | Deck open in PowerPoint fails after the whole build | Locked target found only at save | open: save beside it as "(2)" (as D3) |
+| S10 | Two inputs with the same name: one dropped | Inputs keyed by file name | open: key by full path |
+| S11 | Strict mode crashes on missing facts | NeedFacts not caught | open: turn it into the question to the user |
+
+## Sheets and DCF
+
+| # | Failure | Cause | Status / fix |
+|---|---|---|---|
+| X1 | "no statement years" with no next step | Reader found no years | 0.0.31: guidance to read the statements and pass them |
+| X2 | Same, but the reason was lost (no OCR, no vision model, no year in the headings) | The raise dropped `fin.notes` | branch (this commit): the reader's notes are in the message |
+| X3 | PDFium error passed raw | Damaged, encrypted or non-PDF file | branch da17306f, 0.0.31 (9babb5fa) |
+| X4 | DCF sent back for review rounds after an engine build | Gate re-reviewed a fresh engine DCF | 0.0.31 (3192b297) |
+| X5 | dcf_build_crash ("list index out of range") | Live research step | 0.0.31: recorded, rebuilt once with research off |
+| X6 | Rebuild caps disagree; reset on restart | `_dcf_md_pass` and `_dcf_summary` keep separate caps in memory, keyed by company string | open: one cap stored with the job |
+| X7 | Agent loops on recalc_failed | A crashing LibreOffice blocks, a missing one passes | open: a crash after retry is a warning with the values unchecked, same as missing |
+| X8 | Values silently unchecked on big models | xl_values skips over 5000 formulas or 25 MB | open: say so in the checks |
+| X9 | Three-statement model is a dead end for 20-F, IFRS or non-US companies | The recipe ignores attached files | open: use the attached statements when given |
+| X10 | Recipe errors hidden | Exceptions fall back silently to the agent loop | open: record the incident and tell the agent why |
+| X11 | Review round switches recipe or company | Not pinned | open: pin both in the job |
+| X12 | Three-statement path refetches SEC data each round | No cache on that path | open: share the DCF path's cache |
+| X13 | Three-statement scaffold blocks the call | Runs synchronously inside the call | open: run as a background job |
+| X14 | Offline retry leaks into other chats | `_SAFE_RETRY` changes `os.environ` for the whole process | open: pass the knobs to the build, not the environment |
+
+## Documents (make_document, make_pdf, convert_document; run inside the office server)
+
+| # | Failure | Cause | Status / fix |
+|---|---|---|---|
+| D1 | Server stopped while converting | Same as R1 | 0.0.31 |
+| D2 | LibreOffice killed while converting | Crash or memory | 0.0.31 (7d44c084, 1c37ff97) |
+| D3 | Re-saving a .docx open in Word gives a raw PermissionError, no file | Windows refuses the replace | branch (this commit): saved beside it as "Name (2).docx", and the user is told |
+| D4 | Arabic and other right-to-left text renders left-to-right | No bidi settings in docx or PDF | open: set `w:bidi`/`rtl` on paragraphs and runs, and an Arabic font in make_pdf |
+| D5 | No images in docx | Markdown images ignored | open: embed local images |
+| D6 | make_pdf LayoutError or bad markup comes through raw | Not caught | open: plain reason, and retry without the failing element |
+| D7 | Markdown gate loops | No cap | open: cap at 2 rounds |
+| D8 | convert_document can take about 600 s | Long LibreOffice timeout | open: run as a background job past 30 s |
+
+## Data analysis
+
+| # | Failure | Cause | Status / fix |
+|---|---|---|---|
+| A1 | Stopped analysis delivers nothing | Partial results not kept | branch 10b1acdf: charts, tables and findings kept, marked not verified |
+| A2 | "Meshpool cannot read" not caught | Case-sensitive check | branch 10b1acdf |
+| A3 | Verbatim quotes rejected | The readability rule applied to quotes | open: skip the rule for quoted text |
+| A4 | Long sources cut at 200k chars | Hard cap | open: chunk instead of cut |
+| A5 | Scanned quote sources unread | OCR never used for them | open: use docread with OCR |
+| A6 | UTF-16 and cp1252 files unreadable | Only UTF-8 tried | open: detect the encoding |
+| A7 | Arabic questions not split | "؟" not a sentence end | open: add it |
+| A8 | Loop runs without a time limit | No wall-clock cap | open: cap from the job deadline |
+| A9 | Transcript invalid after a crash | Written only in `finally`, truncated mid-line | open: append line by line |
+| A10 | Windows picks the wrong Python | PATH lookup | open: use `sys.executable` |
+| A11 | Chart labels in Arabic or CJK show boxes | Charts never checked; no font | open: set a font with those glyphs and check the rendered chart |
+| A12 | Retry reuses a failed result | Result cached across the retry | open: clear it on retry |
+
+## Not engine failures, also in the logs
+
+- uvx missing for the fetch MCP server.
+- 14 agent stalls in the shell.
+- 6 orphaned LibreOffice processes (0.0.31 kills its own on exit).

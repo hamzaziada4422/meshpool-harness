@@ -1316,8 +1316,11 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
         DS.finish(doc, title=title or DS.first_heading(markdown), footer=footer)
     path = _dest(filename, "document.docx", ".docx", _named, subject=title or (DS.first_heading(markdown) if DS else "") or markdown[:160])
     from meshpool_harness import fsio as _FS
-    _FS.save_office(doc, path)                  # never a half-written file under the user's name
-    return f"Saved the Word document: {path}.{clarity_note}{_md_note(path, markdown)}", False
+    wanted = path
+    path = _FS.save_office(doc, path, beside_if_locked=True)   # never a half-written file under the user's name
+    moved = (f" {Path(wanted).name} is open in another program, so this version was saved beside it as {path.name}: "
+             "tell the user to close the old one.") if Path(path) != Path(wanted) else ""
+    return f"Saved the Word document: {path}.{moved}{clarity_note}{_md_note(path, markdown)}", False
 
 
 def read_document(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
@@ -2014,9 +2017,10 @@ def _no_years_or(name, e, short) -> str:
     """A reader that found no statement years says what to do next, not a bare error: read the statements as text and pass them."""
     if "no statement years were read" in str(e):
         from engines.sheets import scanned as _SN
+        found = str(e).partition("What the reader found: ")[2]
         return (f"Not built: no statement years could be read from {name} (the pages are not a clean income statement, balance "
-                "sheet and cash flow). Do not build the model another way: open the statements with read_document (the pages "
-                "with the income statement, balance sheet and cash flow), then call dcf_from_scanned again with financials "
+                "sheet and cash flow)." + (f" What the reader found: {found}" if found else "") + " Do not build the model "
+                "another way: open the statements with read_document (the pages with the income statement, balance sheet and cash flow), then call dcf_from_scanned again with financials "
                 "in this shape: " + _SN.SPEC_FORMAT)
     return _err(e, "build_dcf", f"Could not build the DCF from {name}: ")     # the failing line is named (core/toolerr)
 
