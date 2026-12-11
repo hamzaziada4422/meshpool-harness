@@ -29,7 +29,12 @@ def lo(monkeypatch, tmp_path):
     monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("MH_CONVERT_CACHE", "0")            # every call converts: the session does the work
-    monkeypatch.setenv("MH_LO_RESIDENT", "1")              # on by default on Linux only; the tests opt in everywhere
+    monkeypatch.setenv("MH_LO_RESIDENT", "1")              # on by default on Linux only; the tests opt in elsewhere
+    if sys.platform == "darwin" and os.environ.get("MH_TEST_LO_PYTHON_MAC") != "1":
+        # The probe below starts LibreOffice's own Python, which macOS kills at launch on a Mac ("Launch Constraint
+        # Violation"), and every kill puts up a "quit unexpectedly" window on the screen of whoever runs the suite.
+        # The app never starts it on a Mac (lo_session.enabled() is off there), so there is nothing here to test.
+        pytest.skip("macOS: the kept session is off and LibreOffice's Python is never started (MH_TEST_LO_PYTHON_MAC=1 to try)")
     exe = office_runtime.find_soffice()
     if not exe or not LS.real_office(exe) or not LS.lo_python(exe):
         pytest.skip("LibreOffice with its Python (uno) is not installed here (CI installs python3-uno)")
