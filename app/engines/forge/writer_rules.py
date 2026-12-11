@@ -12,6 +12,10 @@ prompts or contradicted them, so the repair rounds spent model calls teaching th
   rules a model must fix (a dangling "this", an abbreviation nobody spelled out, hedging, a chart without its unit).
   build.py runs both on every written slide and asks the writer once more, in one targeted call, before the draw.
 - figure_sheet(plan): the figures the storyline already fixed, given to every slide writer so the slides agree.
+- unplotted(slide) / move_unplotted(slide): the figures a chart slide's title and body quote that its chart does not
+  plot (the checker's own P14 rule, read on the slide JSON), and the bullets that quote them moved to the footnotes
+  in code. Live run, Dec 2026: a funding slide quoted $6.8M, $71.4M and $16M beside a chart of company counts; the
+  pre-check did not know P14, so nothing asked before the draw, and six rewrites kept the bullets.
 """
 from __future__ import annotations
 
@@ -48,7 +52,7 @@ _DANGLING = re.compile(r"(?:^|[.;:!?]\s+)(This|That|These|Those|It)\s+(?:is|are|
 _HEDGE = re.compile(r"(?i)\b(perhaps|arguably|somewhat|potentially|possibly|it seems|seems to|appears to|"
                     r"could potentially|may potentially|to some extent)\b")
 _ABBR = re.compile(r"(?<![\w&$])([A-Z][A-Z0-9&]{1,5})(?:s)?(?![\w&])")
-_HARD = ("[P21]", "[P11]", "[P10]")
+_HARD = ("[P21]", "[P11]", "[P10]", "[P14]")
 
 
 def reset() -> None:
@@ -121,7 +125,9 @@ CLARITY = ("Clarity (the editor's rubric): plain English, a concrete subject and
            "(EPS, EV, EBITDA, $bn and % are fine); no hedging (perhaps, arguably, somewhat, potentially, it seems); no "
            "hype, no filler openers, no stacked dashes.")
 CHARTS = ("Charts are honest: bars start at zero, one measure in one unit per chart, the unit and the axes labelled, the "
-          "same period type throughout.")
+          "same period type throughout. On a slide with a chart, the title and body quote only figures the chart plots "
+          "(or reads off it: a change, a share, a total); a sourced figure it does not plot goes in \"footnotes\" or "
+          "on another slide.")
 
 
 def block(density: str | None = "read", archetype: str | None = None, rules: dict | None = None,
@@ -277,6 +283,16 @@ def precheck(slide: dict, density: str | None = "read", rules: dict | None = Non
             out.append(f"[P10] {bw} words of body text; cut to at most {w_cap} (about 15% under), detail to the notes")
         if nb > b_cap:
             out.append(f"[P10] {nb} bullets; keep at most {b_cap}")
+    found = unplotted(slide, R)
+    if found:
+        where = "; ".join(f"{'the title' if p == ('title',) else '.'.join(map(str, p))}: {', '.join(r)}"
+                          for p, r in found[:4])
+        from engines.forge.validate_pptx import plotted_values
+        vals = plotted_values(exhibit_charts(slide))
+        out.append(f"[P14] the text quotes figures the slide's chart does not plot ({where}; the chart plots "
+                   f"{', '.join(vals[:8])}): the title and body quote only what the chart shows (its values, or a "
+                   "change, share or total read off them); move a sentence with another figure to \"footnotes\", or "
+                   "drop the figure")
     for a in sorted(abbr)[:4]:
         out.append(f"[clarity] spell out \"{a}\" once (or drop it): the reader may not know it")
     for d in dangling[:2]:
@@ -311,16 +327,20 @@ def note(found: int, fixed_in_code: int, retried: bool, fixed_by_retry: int, lef
 
 
 RETRY = """Fix only the problems listed for this one consulting slide JSON. Change nothing else: keep its node, archetype,
-exhibit, figures and prov ids, and the point of its title. Return the full slide JSON."""
+exhibit, figures and prov ids (except a figure a problem says to move or drop), and the point of its title. Return the
+full slide JSON."""
 
 
 def check_slide(slide: dict, density: str | None, rules: dict | None, known: str, retry=None) -> tuple[dict, dict]:
     """autofix, precheck, and when the checker's own rules are still broken one targeted retry (retry(findings, slide)
-    -> slide dict or None, the writer's model). Returns (the slide to keep, a report)."""
+    -> slide dict or None, the writer's model). Code fixes first (autofix; a bullet quoting a figure its chart does
+    not plot goes to the footnotes), so the one call asks only for what code cannot do (a title, a lead). Returns
+    (the slide to keep, a report)."""
     if not isinstance(slide, dict) or slide.get("archetype") in ("agenda", "section_divider"):
         return slide, {}
     before = precheck(slide, density, rules, known)
     fixed = autofix(slide, rules)
+    moved = move_unplotted(slide, rules)
     after = precheck(slide, density, rules, known)
     rep = {"found": len(before), "autofixed": fixed, "after_code": after, "retried": False}
     left = after
@@ -335,12 +355,134 @@ def check_slide(slide: dict, density: str | None, rules: dict | None, known: str
                 if slide.get(k) is not None and got.get(k) is None:
                     got[k] = slide[k]
             autofix(got, rules)
+            moved_again = move_unplotted(got, rules)       # a bullet the retry brought back goes the same way
             again = precheck(got, density, rules, known)
             if len(hard(again)) < len(hard(after)) and len(again) <= len(after):
-                slide, left = got, again
+                slide, left, moved = got, again, moved + moved_again
+    if moved:
+        rep["moved"] = moved
     rep["left"] = left
     note(len(before), max(0, len(before) - len(after)), rep["retried"], max(0, len(after) - len(left)), len(left))
     return slide, rep
+
+
+# ---- text against the chart (P14) on the slide JSON ---------------------------------------------------------------
+_NOT_QUOTED = {"source", "footnotes", "section", "section_no", "tracker", "date", "firm", "tags"}
+_CUR = re.compile(r"[$€£]|\b(?:USD|EUR|GBP|EGP|SAR|AED|INR|CNY|JPY|CHF)\b", re.I)
+
+
+def _fmt_of(unit) -> str:
+    """The number format a chart in this unit is drawn with, as far as the P14 rule reads it (pct, amount, multiple,
+    plain)."""
+    u = str(unit or "").strip()
+    if "%" in u or u.lower() in ("pp", "percent", "percentage points"):
+        return "0%"
+    if _CUR.search(u):
+        return '"$"#,##0'
+    if u.lower() in ("x", "times") or u.lower().endswith(" x"):
+        return '0.0"x"'
+    return "#,##0"
+
+
+def exhibit_charts(slide: dict) -> list[dict]:
+    """The slide's charts as the checker reads them after the draw ({"series": [{"values"}], "categories",
+    "formats"}): its chart, charts, the charts of its parts and a benchmark's panels."""
+    if not isinstance(slide, dict):
+        return []
+    found = [slide.get("chart")] + list(slide.get("charts") or [])
+    for p in slide.get("parts") or []:
+        if isinstance(p, dict):
+            found.append(p.get("chart") if isinstance(p.get("chart"), dict) else p if p.get("type") == "chart" else None)
+    out = []
+    for c in found:
+        if not isinstance(c, dict) or not isinstance(c.get("series"), list):
+            continue
+        series = [{"values": [v for v in (se.get("values") or []) if isinstance(v, (int, float))]}
+                  for se in c["series"] if isinstance(se, dict)]
+        if any(se["values"] for se in series):
+            out.append({"series": series, "categories": [str(x) for x in c.get("categories") or []],
+                        "formats": [_fmt_of(c.get("unit"))]})
+    b = slide.get("benchmark")
+    if isinstance(b, dict):
+        names = [str(x) for x in b.get("companies") or []]
+        for pn in b.get("panels") or []:
+            if not isinstance(pn, dict):
+                continue
+            vals = [v for v in pn.get("values") or [] if isinstance(v, (int, float))]
+            vals += [pn[k] for k in ("median", "p25", "p75") if isinstance(pn.get(k), (int, float))]
+            if vals:
+                out.append({"series": [{"values": vals}], "categories": names, "formats": [_fmt_of(pn.get("unit"))]})
+    return out
+
+
+def unplotted(slide: dict, rules: dict | None = None) -> list[tuple[tuple, list[str]]]:
+    """[(path, figures)]: each title or body text of a chart slide and the figures it quotes that the chart does not
+    plot, by the checker's own P14 rule (validate_pptx.unplotted). A page computed from a model is traced cell by
+    cell instead, so it is not read here."""
+    if not isinstance(slide, dict) or slide.get("fixed"):
+        return []
+    charts = exhibit_charts(slide)
+    if not charts:
+        return []
+    from engines.forge.validate_pptx import unplotted as _unplotted
+    R = _rules(rules)["pptx"]
+    ignore = re.compile(R["provenance"]["ignore_numbers"])
+    out = []
+    for path, _key, t in _walk(slide):
+        if path and path[0] in _NOT_QUOTED:
+            continue
+        bad = _unplotted(charts, [re.sub(r"\*\*", "", t)], ignore, R["agreement"])
+        if bad:
+            out.append((path, bad))
+    return out
+
+
+NOTE_MAX = 3            # the footnotes a slide prints (render.NOTE_MAX): the rest go to the speaker notes
+
+
+def move_unplotted(slide: dict, rules: dict | None = None) -> list[str]:
+    """Every bullet of a chart slide that quotes a figure the chart does not plot leaves the body, in code: to the
+    footnotes while the slide prints them, else to the speaker notes (the P14 rule's own fix: "a figure the chart
+    does not plot moves to a footnote ... or is dropped"). The title and single-line fields (a takeaway) stay for the
+    writer: a slide without its title or lead is no fix. Only a sourced bullet (one with prov) moves; one with no
+    source is left for the grounding checks. Returns what was moved."""
+    moved: list[str] = []
+    hits = [p for p, _ in unplotted(slide, rules)]
+    items = []                                           # (list, index) of each bullet to move, once
+    for path in hits:
+        for k in range(len(path) - 1, 0, -1):
+            if isinstance(path[k], int) and path[k - 1] == "bullets":
+                node = slide
+                for p in path[:k]:
+                    node = node[p]
+                it = node[path[k]] if isinstance(node, list) and path[k] < len(node) else None
+                # only a sourced bullet moves: a figure with no source is the grounding checks' to drop or undo,
+                # and a footnote would hide it from them (a rework's invented "$999m" stayed, in a footnote)
+                if (isinstance(it, dict) and it.get("prov") and (id(node), path[k]) not in
+                        {(id(a), b) for a, b in items}):
+                    items.append((node, path[k]))
+                break
+    if not items:
+        return moved
+    from engines.forge import notes as NT
+    texts = [str(lst[i].get("text") if isinstance(lst[i], dict) else lst[i] or "") for lst, i in items]
+    for lst, i in sorted(items, key=lambda x: (id(x[0]), -x[1])):   # from the end, so the indexes hold
+        lst.pop(i)
+    for t in texts:                                      # in the order the slide had them
+        txt = re.sub(r"\*\*", "", t).strip()
+        if not txt:
+            continue
+        notes = slide.get("footnotes")
+        notes = notes if isinstance(notes, list) else ([notes] if notes else [])
+        if txt in [re.sub(r"\*\*", "", str(x)).strip() for x in notes]:
+            moved.append(f"already a footnote: {txt[:60]}")
+        elif len(notes) < NOTE_MAX:
+            slide["footnotes"] = notes + [txt]
+            moved.append(f"to a footnote: {txt[:60]}")
+        else:
+            NT.moved(slide, txt)
+            moved.append(f"to the notes: {txt[:60]}")
+    return moved
 
 
 def figure_sheet(plan: list, syn: dict | None = None, limit: int = 1800) -> str:
@@ -363,7 +505,9 @@ def figure_sheet(plan: list, syn: dict | None = None, limit: int = 1800) -> str:
     if not rows:
         return ""
     txt = ("FIGURE SHEET (the figures the whole deck uses, fixed by the storyline: quote each one exactly, with the same "
-           "value, unit, year and basis, wherever it appears; never a second value for the same quantity):\n")
+           "value, unit, year and basis, wherever it appears; never a second value for the same quantity. The sheet "
+           "fixes values, not where they go: a chart slide's title and body quote only what its chart plots, and a "
+           "sheet figure that chart does not plot goes in its footnotes):\n")
     out = []
     for r in rows:
         if len(txt) + sum(len(o) + 1 for o in out) + len(r) > limit:

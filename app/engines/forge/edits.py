@@ -197,8 +197,15 @@ def add_table(pptx: str, slide: int, rows: list, left: float, top: float, width:
                     run.font.bold = bool(header and i == 0)
     frame.height = sum((row.height for row in tbl.rows), 0)
     prs.save(pptx)
+    # a body cell left blank (a short row is padded with blanks) is said, column by column: an "Owner" column blank
+    # in rows 3 to 5 shipped from the deck engine (live run, Dec 2026); the caller fills it or drops the column
+    blank = {}
+    for j in range(1 if header else 0, ncol):
+        gone = [i for i, r in enumerate(grid_rows) if (i or not header) and not r[j].strip() and any(c.strip() for c in r)]
+        if gone:
+            blank[(grid_rows[0][j].strip() if header else "") or f"column {j + 1}"] = gone
     return {"slide": int(slide), "shape": frame.name, "rows": len(grid_rows), "columns": ncol, "size_pt": size,
-            "height_in": round(sum(hs), 3), "fits": sum(hs) <= float(height) + 1e-6}
+            "height_in": round(sum(hs), 3), "fits": sum(hs) <= float(height) + 1e-6, "blank": blank}
 
 
 # ------------------------------------------------------------------------------------------------ workbook cells (X10)
