@@ -28,8 +28,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "testkit"))
-import deck_matrix as DM  # noqa: E402
-import deck_stress as DS  # noqa: E402
+import deck_matrix as DM
+import deck_stress as DS
 
 DEEPSEEK = "deepseek-v4.1-flash,deepseek-v4-flash"
 
@@ -38,6 +38,16 @@ CASES = [
     {"name": "egx", "messages": ["Make me a DCF and investment memorandum for Oriental Weavers (EGX: ORWE)."]},
     {"name": "egx-name-only", "messages": ["dcf and investment memo for CI Capital"]},
     {"name": "us-name-only", "messages": ["make me a dcf and investment memorandum for duolingo"]},
+    # the owner's Edita run (Dec 11, docs/dev/EDITA_RUN_PLAN.md): a PE-style DCF in a high-inflation currency, from the
+    # name only, then "5 years back, 5 forward, find it all yourself". Tests the discount-rate and terminal-growth gates
+    {"name": "edita-pe", "kind": "pe", "messages": [
+        ("Can you make a DCF model in a private equity style because I have a pipe fund and I want to know if I should "
+         "invest in Edita, the Egyptian F&B company, or not? Make the DCF model please"),
+        ("The model should be 5 years back, 5 years forward I want to see the spreading, financial analysis, "
+         "everything and I need you to find all of it yourself")]},
+    # deal terms missing: the agent asks or labels placeholders, and does not start follow-up work it offered itself
+    {"name": "missing-deal-terms", "kind": "pe", "messages": [
+        "Build me a private equity returns model for taking a stake in Juhayna Food Industries for my fund."]},
     {"name": "five-chats", "parallel_chats": [
         "Make me a DCF and investment memorandum for Commercial International Bank Egypt.",
         "Make me a DCF and an investment memorandum for Etsy.",
@@ -61,7 +71,7 @@ def _deliverables(work: Path, t0: float) -> dict:
 
 
 _OPEN_WORDS = re.compile(r"open point|not ready|outstanding|unresolved|to be confirmed|still open|open question|"
-                         r"not (?:yet )?signed off|caveat", re.I)
+                         r"not (?:yet )?signed off|caveat", re.IGNORECASE)
 
 
 def _text_of(p: Path) -> str:
@@ -105,6 +115,50 @@ def memo_covers_open_points(xlsx: Path, memo: Path) -> str:
     return f"the workbook is not ready to send but the memo does not name its open points ({len(pts)} on the Cover)"
 
 
+_OFFER = re.compile(r"(?:want me to|shall i|should i|which (?:one )?do you want|would you like me to|do you want me to|"
+                    r"say \"[^\"]+\" and i'll|tell me (?:which|whether))[^?]{0,200}\?", re.IGNORECASE)
+_CHECKS = re.compile(r"(\d+) checks? on the workbook passed[^\n]*?(?:(\d+) checks? on the workbook did not pass)?|"
+                     r"X\d+=\w+", re.IGNORECASE)
+
+
+def run_metrics(home: Path) -> dict:
+    """The plan's measures for one case (docs/dev/EDITA_RUN_PLAN.md, "How to confirm the plan works"), from the app's
+    own session traces: tool steps, model calls, steps to the first workbook, rebuilds, the last checker result, and
+    offers the agent took up itself in the same turn."""
+    m = {"steps": 0, "model_calls": 0, "first_workbook_step": None, "rebuilds": 0, "last_check": "", "self_accepted": 0}
+    for tr in sorted(home.glob("runs/sessions/*/trace.jsonl")):
+        for line in tr.read_text(errors="replace").splitlines():
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if r.get("ev") == "llm":
+                m["model_calls"] += 1
+            if r.get("ev") != "tool":
+                continue
+            m["steps"] += 1
+            name, args, res = str(r.get("name") or ""), str(r.get("args") or ""), str(r.get("result") or "")
+            wrote = ("dcf_from_scanned" in name and "Saved the DCF workbook" in res) or (
+                re.search(r"openpyxl|xlsxwriter", args) and re.search(r"\.save\(|python3? [\w./-]+\.py", args)) or (
+                "make_spreadsheet" in name and "Saved" in res)
+            if wrote:
+                m["rebuilds"] += 1
+                if m["first_workbook_step"] is None:
+                    m["first_workbook_step"] = m["steps"]
+            if "check_workbook" in name:
+                m["last_check"] = " ".join(x.group(0) for x in _CHECKS.finditer(res))[:200] or res[:200]
+    return m
+
+
+def self_accepted(turns: list) -> int:
+    """Replies that offered the user a choice or a next step and then went on in the same turn."""
+    n = 0
+    for t in turns or []:
+        said = [x for x in (t or {}).get("assistant") or [] if str(x).strip()]
+        n += sum(1 for x in said[:-1] if _OFFER.search(str(x).strip()))
+    return n
+
+
 def verdict(r: dict, limit: float) -> tuple[str, list[str]]:
     why = []
     if r.get("skipped") or r.get("create_error") or r.get("harness_error"):
@@ -119,7 +173,16 @@ def verdict(r: dict, limit: float) -> tuple[str, list[str]]:
             why.append("error shown: " + e[:160])
     got = r.get("got") or {}
     said = " ".join(" ".join(t.get("assistant") or []) for t in turns).lower()
-    if r["name"] != "five-chats":
+    if r.get("kind") == "pe":
+        work = Path(r.get("work") or "")
+        if r["name"] == "edita-pe" and not got.get("xlsx"):
+            why.append("no DCF workbook delivered")
+        if (r.get("metrics") or {}).get("self_accepted"):
+            why.append(f"took up its own offer {r['metrics']['self_accepted']} time(s) without the user")
+        if r["name"] == "missing-deal-terms" and not re.search(
+                r"entry price|stake|cheque|ticket size|exit (?:multiple|year)|placeholder|assum", said):
+            why.append("neither asked for the deal terms nor labelled them as placeholders")
+    elif r["name"] != "five-chats":
         # the release bar (owner, Dec 11): a DCF and a memo every time; a model that is not ready still ships, and the
         # memo names its open points
         work = Path(r.get("work") or "")
@@ -176,6 +239,12 @@ def main():
         rec["got"] = _deliverables(out / "runs" / c["name"] / "work", t0)
         rec["work"] = str(out / "runs" / c["name"] / "work")
         rec["spend_after"] = DM.spend(a.base_url, a.model)
+        rec["kind"] = c.get("kind", "")
+        try:
+            rec["metrics"] = dict(run_metrics(out / "runs" / c["name"] / "home"),
+                                  self_accepted=self_accepted(rec.get("turns")), seconds=round(time.time() - t0))
+        except Exception as e:  # noqa: BLE001 - the measures never fail a case
+            rec["metrics"] = {"error": f"{type(e).__name__}: {e}"}
         (out / "raw").mkdir(exist_ok=True)
         (out / "raw" / f"{c['name']}.json").write_text(json.dumps(rec, indent=1, default=str, ensure_ascii=False))
         v, why = verdict(rec, a.limit)
@@ -185,6 +254,16 @@ def main():
     with CF.ThreadPoolExecutor(a.parallel) as ex:
         res = list(ex.map(one, todo))
     lines = ["| case | verdict | why |", "|---|---|---|"] + [f"| {n} | {v} | {'; '.join(w)[:400]} |" for n, v, w in res]
+    mets = []
+    for n, _, _ in res:
+        try:
+            mets.append((n, json.loads((out / "raw" / f"{n}.json").read_text()).get("metrics") or {}))
+        except (OSError, ValueError):
+            pass
+    if mets:
+        keys = ["seconds", "steps", "model_calls", "first_workbook_step", "rebuilds", "self_accepted", "last_check"]
+        lines += ["", "| case | " + " | ".join(keys) + " |", "|---|" + "---|" * len(keys)]
+        lines += [f"| {n} | " + " | ".join(str(m.get(k, "")) for k in keys) + " |" for n, m in mets]
     (out / "report.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
     print(f"spend at end (may lag): {DM.spend(a.base_url, a.model)} (start {s0})")
