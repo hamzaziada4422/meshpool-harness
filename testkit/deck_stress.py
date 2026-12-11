@@ -160,6 +160,12 @@ def make_files(work: Path, kinds: list[str]) -> None:
                 ws.append([m, 410 + i * 22 + random.randint(-30, 30), 420 + i * 25, 30 + random.randint(-8, 12),
                            6 + random.randint(-3, 4)])
             wb.save(work / "sales.xlsx")
+        elif k == "sales_csv":
+            import random
+            random.seed(11)
+            rows = ["month,region,sales"] + [f"2025-{m:02d},{r},{900 + m * 15 * (i + 1) + random.randint(-40, 40)}"
+                                             for m in range(1, 13) for i, r in enumerate(("North", "South", "East"))]
+            (work / "sales.csv").write_text("\n".join(rows) + "\n")
         elif k == "broken_docx":
             (work / "notes.docx").write_bytes(b"PK\x03\x04 this is not really a word file" * 20)
 
