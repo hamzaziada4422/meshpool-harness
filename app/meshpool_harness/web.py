@@ -1917,6 +1917,14 @@ def _pub(url_or_host: str) -> str:
     return ".".join(parts[-3:] if len(parts) >= 3 and parts[-2] in _SECOND and len(parts[-1]) == 2 else parts[-2:])
 
 
+# the boilerplate of filed statements and audit reports: it recurs on every annual report in the results, so it ranks as
+# a "recurring name", but it narrows nothing (EGX run, Dec 2026: "An Egyptian Joint Stock", "Review Engagements")
+_BOILER = re.compile(r"(?i)\b(?:joint\s+stock|limited\s+liability|public\s+limited|engagements?|auditor'?s?|audit(?:ed|ing)?|"
+                     r"standards?\s+on|accounting\s+standards?|notes?\s+to\s+the|financial\s+statements?|"
+                     r"interim\s+(?:condensed|separate|consolidated)|separate\s+financial|consolidated\s+financial|"
+                     r"all\s+rights\s+reserved|terms\s+of\s+use|privacy\s+policy)\b")
+
+
 def _entities(texts: list[str], used: str, top: int = 3) -> list[str]:
     """Names (people, firms, places, programmes) that recur across what the last searches returned and that the searches so
     far did not contain: the next searches are narrowed by them. Counted once per text, so one page repeating a name
@@ -1927,7 +1935,8 @@ def _entities(texts: list[str], used: str, top: int = 3) -> list[str]:
         seen = set()
         for m in _CAPS.finditer(t or ""):
             e = m.group(0).strip(" '\u2019-")
-            if len(e) < 4 or e.lower() in _STOP or e.lower() in _FILLER or e.lower() in low or e in seen:
+            if len(e) < 4 or e.lower() in _STOP or e.lower() in _FILLER or e.lower() in low or e in seen \
+                    or _BOILER.search(e):
                 continue
             if re.fullmatch(rf"(?:{_MONTHS})|Skip|Main|Content|Home|News|Search|Menu|Loading|Page|Read|More|Share|Click|Subscribe|Cookie\w*|The|This|That", e):
                 continue
@@ -2196,8 +2205,21 @@ DEEP_AFTER_CLOSED_S = 3.0  # once two publishers answer a sub-question, its othe
 _STOPPED = "Stopped at the time limit; the open sub-questions are listed as not finished."
 
 
+def _given_queries(subs: list[str], queries: list[str]) -> dict[int, list[str]]:
+    """The caller's own searches, each given to the sub-question it shares the most words with (the first on a tie),
+    at most four a sub-question, searched in round 0 beside the ones built from the sub-question."""
+    out: dict[int, list[str]] = {}
+    sets = [set(_terms(s)) for s in subs]
+    for q in queries:
+        t = set(_terms(q))
+        i = max(range(len(subs)), key=lambda k: (len(t & sets[k]), -k))
+        if len(out.setdefault(i, [])) < 4:
+            out[i].append(q)
+    return out
+
+
 def deep_research(question: str, subquestions: list | None = None, max_rounds: int = 3, max_sources: int = 8,
-                  recency: str = "", budget_s: float | None = None, on_step=None) -> str:
+                  recency: str = "", budget_s: float | None = None, on_step=None, queries: list | None = None) -> str:
     """Research that follows the evidence and does not stop halfway. Each round searches widely (20 results a query), reads
     sources from as many independent publishers as it can (web pages, PDFs with the scanned pages read by OCR, archived copies
     of pages that refuse scripts, World Bank and IMF series), and checks each source for a passage that answers the
@@ -2206,7 +2228,10 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
     go on, up to max_rounds or the time budget (MH_DEEP_S, default 120 s; the open sub-questions are worked at the same
     time, and the run returns what it has at the deadline). The result is the search trail, then for each
     sub-question a dated, sourced list of facts and whether independent publishers corroborate it, or what was tried and
-    which pages blocked us. on_step(text) is told each search and each reading as it happens, for the chat's trail."""
+    which pages blocked us. on_step(text) is told each search and each reading as it happens, for the chat's trail.
+    queries: the caller's own searches. They are searched in round 0 for the sub-question they fit; with no
+    sub-questions they are the sub-questions (EGX run, Dec 2026: "beta and peer multiples" with four focused queries
+    ran as one sub-question built from the whole question's keywords, the queries unused, and no page answered it)."""
     def note(text, sources=None):
         if on_step is None:
             return
@@ -2217,10 +2242,12 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
         except Exception as _e:                   # noqa: BLE001 - a progress note never breaks the research
             swallowed(_e, "web.deep.note")
     question = (question or "").strip()
-    subs = [str(x).strip() for x in (subquestions or []) if str(x).strip()][:8] or [question]
+    given = list(dict.fromkeys(str(x).strip() for x in (queries or []) if str(x).strip()))[:8]
+    subs = [str(x).strip() for x in (subquestions or []) if str(x).strip()][:8] or given[:6] or [question]
     deadline = time.time() + float(budget_s or os.environ.get("MH_DEEP_S", "120"))
-    state = {i: {"q": q, "found": [], "tried": [], "blocked": [], "seen": set(), "trail": [], "texts": [], "dups": 0}
-             for i, q in enumerate(subs)}
+    mine = ({i: [q] for i, q in enumerate(subs)} if subs == given[:6] else _given_queries(subs, given)) if given else {}
+    state = {i: {"q": q, "found": [], "tried": [], "blocked": [], "seen": set(), "trail": [], "texts": [], "dups": 0,
+                 "given": mine.get(i, [])} for i, q in enumerate(subs)}
     max_rounds = max(1, min(int(max_rounds or 3), 5))
     notes: list[str] = []
 
@@ -2258,7 +2285,8 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
             if vf and vf["url"] not in st["seen"]:
                 st["seen"].add(vf["url"])
                 st["found"].append(vf)
-        qs = [] if time.time() > deadline else _sub_queries(st["q"], rnd, question, st["texts"], " ".join(st["tried"]))
+        qs = [] if time.time() > deadline else (st["given"] if rnd == 0 else []) + _sub_queries(
+            st["q"], rnd, question, st["texts"], " ".join(st["tried"]))
         asked = {q.lower() for q in st["tried"]}
         qs = [q for q in dict.fromkeys(qs) if q.lower() not in asked]   # an earlier round's search gives the same rows
         for q, got in search_all(qs):

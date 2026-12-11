@@ -42,7 +42,8 @@ def web_research(question: str, queries: list | None = None, max_sources: int = 
         if check:
             return W.verify_numbers(check, ledger)
         if deep or subquestions:
-            return W.deep_research(question, subquestions, 3, max_sources if max_sources > 6 else 8, recency)
+            return W.deep_research(question, subquestions, 3, max_sources if max_sources > 6 else 8, recency,
+                                   queries=queries)
         return W.research(question, queries, max_sources, recency, site)
     except W.WebError as e:
         raise ToolFailed(str(e))

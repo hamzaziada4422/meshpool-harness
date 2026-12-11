@@ -404,7 +404,7 @@ T.SCHEMAS["web_research"] = T._fn(
     "parallel and returns the passages that answer it, numbered with links for citing. Give 2 to 5 varied queries for "
     "broad questions; call again with new queries to fill gaps. For a report, set deep=true with 2 to 6 "
     "subquestions: it keeps searching and reading (PDFs, scans, archived copies) until each is answered or shown "
-    "unavailable, up to two minutes. A turn has about five minutes of research in all: plan the calls.",
+    "unavailable, up to two minutes; a turn has about five minutes of research in all.",
     {"question": T.S, "queries": {"type": "array", "items": T.S},
      "max_sources": {"type": "integer", "description": "2 to 12, default 6"}, "recency": _REC, "site": T.S,
      "deep": {"type": "boolean"}, "subquestions": {"type": "array", "items": T.S},
@@ -1484,12 +1484,15 @@ def _context_size(messages: list) -> int:
 
 def _shrink_args(messages: list, keep: int = 200) -> None:
     """Shorten long string values in the arguments of past tool calls (file contents written, long edits); the
-    arguments stay valid JSON."""
-    for m in messages:
-        for tc in m.get("tool_calls") or []:
+    arguments stay valid JSON. The latest call to each tool keeps its arguments whole (context.latest_calls), so a
+    tool's "call again with exactly the same arguments" can still be followed after compaction."""
+    from meshpool_harness.core.context import latest_calls
+    last = latest_calls(messages)
+    for i, m in enumerate(messages):
+        for j, tc in enumerate(m.get("tool_calls") or []):
             f = tc.get("function") or {}
             raw = f.get("arguments") or ""
-            if len(raw) <= 3 * keep:
+            if len(raw) <= 3 * keep or (i, j) in last:
                 continue
             try:
                 a = json.loads(raw)
@@ -10232,7 +10235,8 @@ class Agent(GuardsMixin):
                             out = self._wait(WEB.deep_research, args.get("question", ""), args.get("subquestions"), 3,
                                              args.get("max_sources", 8), args.get("recency", ""),
                                              min(float(os.environ.get("MH_DEEP_S", "120") or 120), left),
-                                             lambda t, src=None: self.emit({"type": "status", "text": t, **({"sources": src} if src is not None else {})}))   # the chat's search trail
+                                             lambda t, src=None: self.emit({"type": "status", "text": t, **({"sources": src} if src is not None else {})}),   # the chat's search trail
+                                             args.get("queries"))
                         finally:
                             self._research_spent(time.time() - t_r)
                         out += _research_left_note(self._research_spent())

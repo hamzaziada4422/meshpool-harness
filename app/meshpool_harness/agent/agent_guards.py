@@ -33,6 +33,10 @@ def _waiting(c: dict, out=None) -> bool:
         return True
     return out is not None and bool(_STILL.match(str(out or "")))
 
+_DELIVERABLE_ANSWER = ("which files are made and where, what they show, what is assumed or still missing (the "
+                       "open points), and what the user should check or decide.")
+
+
 class GuardsMixin:
     """Mixed into agent.core.Agent: the methods read and write the agent's own state."""
 
@@ -719,6 +723,24 @@ class GuardsMixin:
                         "run the same script again after the edit.")
         return note
 
+    _OFFICE_CALL = re.compile(r"meshpool[-_]office__|^office_task$|^(?:mcp__[\w-]+__)?(?:make_(?:document|spreadsheet|"
+                              r"deck|presentation)|edit_office_file|dcf_from_scanned|research_pack|check_(?:workbook|"
+                              r"document|deck))$")
+
+    def _deliverable_task(self, g: dict | None = None) -> bool:
+        """This turn makes an office deliverable (a workbook, memo or deck), not a code change: a Work chat, or a turn
+        whose calls went to the office tools. The escalation notes then speak of the file and the open points, not of
+        patches and probe scripts (EGX run, Dec 2026: a DCF turn was told to "fix what it shows with a small patch" and
+        "not write new probe scripts")."""
+        if getattr(self, "profile", "") == "work":
+            return True
+        start = (g or {}).get("msg0", 0) if isinstance(g, dict) else 0
+        for m in self.messages[start:]:
+            for c in m.get("tool_calls") or () if isinstance(m, dict) else ():
+                if self._OFFICE_CALL.search(str((c.get("function") or {}).get("name") or "")):
+                    return True
+        return False
+
     def _refusal_escalation(self, g: dict) -> str:
         """A model that keeps re-sending a call the guards refuse burns a request per refusal (eval traces: 18 and 26
         refusals in a row, up to the timeout). After MH_REFUSED_NUDGE refusals in a row it is told plainly to change
@@ -733,13 +755,16 @@ class GuardsMixin:
             g["rwrap_done"] = g["hard_wrap"] = True        # once per turn: the next call has no tools
             g["rseq"] = 0
             return ("Your last calls were refused because they repeat a call whose result you already have. Tools "
-                    "are off now. Give your final answer: what you changed, what works, and what is left.")
+                    "are off now. Give your final answer: " + (_DELIVERABLE_ANSWER if self._deliverable_task(g) else
+                                                               "what you changed, what works, and what is left."))
         level = (2 * nudge if k >= 2 * nudge else nudge) if nudge > 0 else 0
         if nudge > 0 and k >= nudge and g.get("rnote_at", 0) < level:   # crossing, not equality: a step can refuse several
             g["rnote_at"] = level
             return ("Stop sending that call: it was refused " + str(k) + " times in a row and will be refused again. "
-                    "You already have its result above. Your next call must be different: change a file with "
-                    "apply_patch, run a different check, or give your final answer."
+                    "You already have its result above. Your next call must be different: " + (
+                        "build or change the file with the arguments it needs, written out in full, or give your "
+                        "final answer." if self._deliverable_task(g) else
+                        "change a file with apply_patch, run a different check, or give your final answer.")
                     + (" If you send it again, tools turn off." if level >= 2 * nudge and wrap > 0 else ""))
         if k == 0:
             g.pop("rnote_at", None)
@@ -774,9 +799,16 @@ class GuardsMixin:
                 over(secs, "MH_TURN_HARD_S", 360) or over(out, "MH_TURN_OUT_HARD", 30000)):
             g["bwrap_done"] = g["hard_wrap"] = True
             return (f"This task has run {int(secs)} s and the last {np_} steps changed nothing. Tools are off now. "
-                    "Give your final answer: what you changed, what works, what does not and why.")
+                    "Give your final answer: " + (_DELIVERABLE_ANSWER if self._deliverable_task(g) else
+                                                  "what you changed, what works, what does not and why."))
         if not g.get("bnote_done") and (over(secs, "MH_TURN_SOFT_S", 180) or over(out, "MH_TURN_OUT_SOFT", 15000)):
             g["bnote_done"] = True
+            if self._deliverable_task(g):
+                return (f"This task has run {int(secs)} s and the last {np_} steps changed nothing. Stop gathering and "
+                        "retrying: build the deliverable now from what you already have (the sources, figures and "
+                        "files above), with each missing input as a clearly labelled assumption. Check the file once, "
+                        "then answer and list the open points: what is assumed, what could not be found, and what "
+                        "the user should confirm.")
             return (f"This task has run {int(secs)} s and the last {np_} steps changed nothing. Converge now: pick the "
                     "one check that decides whether the task is done, fix what it shows with a small patch, run it "
                     "once more, and answer. Do not write new probe scripts.")
@@ -827,14 +859,18 @@ class GuardsMixin:
             g["fwrap_done"] = g["hard_wrap"] = True        # once per turn: the next call has no tools
             g["fseq"] = 0
             return ("Your last " + str(k) + " calls all failed and no file changed. Tools are off now. Give your "
-                    "final answer: what you changed, what works, what fails and the exact error.")
+                    "final answer: " + (_DELIVERABLE_ANSWER + " Quote the last error." if self._deliverable_task(g)
+                                        else "what you changed, what works, what fails and the exact error."))
         level = (2 * nudge if k >= 2 * nudge else nudge) if nudge > 0 else 0
         if nudge > 0 and k >= nudge and g.get("fnote_at", 0) < level:
             g["fnote_at"] = level
             return ("Your last " + str(k) + " calls all failed and no file changed since. Stop varying the same "
-                    "attempt: read the last error message word for word and fix its cause. If a one-line python -c "
-                    "keeps failing, write the script to a file first. If an edit is rejected, read the file and patch "
-                    "a smaller, exact hunk."
+                    "attempt: read the last error message word for word and fix its cause. " + (
+                        "If a tool says an argument is missing or wrong, send that argument; if an input cannot be "
+                        "found, build the file with a labelled assumption for it and list it as an open point."
+                        if self._deliverable_task(g) else
+                        "If a one-line python -c keeps failing, write the script to a file first. If an edit is "
+                        "rejected, read the file and patch a smaller, exact hunk.")
                     + (" If the failures go on, tools turn off." if level >= 2 * nudge and wrap > 0 else ""))
         return ""
 

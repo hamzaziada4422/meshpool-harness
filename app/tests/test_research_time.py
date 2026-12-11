@@ -98,7 +98,8 @@ def test_a_turn_has_one_research_budget_and_later_calls_are_told_to_use_what_the
     a = Agent(str(tmp_path), mode="auto")
     budgets = []
 
-    def deep(question, subquestions=None, max_rounds=3, max_sources=8, recency="", budget_s=None, on_step=None):
+    def deep(question, subquestions=None, max_rounds=3, max_sources=8, recency="", budget_s=None, on_step=None,
+             queries=None):
         budgets.append(budget_s)
         a._research_spent(budget_s)          # as if it ran to its deadline
         return f"Deep research on: {question}"
