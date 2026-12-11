@@ -58,7 +58,7 @@ def test_a_rebuild_naming_its_own_workbook_is_not_read_as_statements(tmp_path, m
     book = tmp_path / "Apple_DCF.xlsx"
     openpyxl.Workbook().save(book)
     (tmp_path / "Apple_DCF.xlsx.provenance.json").write_text(json.dumps({"tool": "dcf_from_scanned"}))
-    monkeypatch.setattr(S, "_resolve", lambda p: Path(p) if Path(p).is_absolute() else tmp_path / p)
+    monkeypatch.setattr(S, "_resolve", lambda p, find=True: Path(p) if Path(p).is_absolute() else tmp_path / p)
     assert S._own_dcf_book(str(book), None)
     assert S._own_dcf_book("Apple_DCF.xlsx", "Apple_DCF.xlsx")
     other = tmp_path / "statements.xlsx"

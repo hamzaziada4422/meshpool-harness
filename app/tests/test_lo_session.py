@@ -194,7 +194,7 @@ def test_convert_document_never_borrows_the_users_libreoffice(tmp_path, monkeypa
     from meshpool_harness.agent import office_mcp_server as OM
     src = _docx(tmp_path / "a.docx", "a")
     monkeypatch.setattr(OM, "_soffice", lambda: "/opt/lo/program/soffice")
-    monkeypatch.setattr(OM, "_resolve", lambda p: Path(p))
+    monkeypatch.setattr(OM, "_resolve", lambda p, find=True: Path(p))
     monkeypatch.setattr(LS, "convert", lambda *a, **k: None)
     seen = []
 

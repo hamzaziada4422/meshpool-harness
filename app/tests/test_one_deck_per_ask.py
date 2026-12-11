@@ -59,7 +59,7 @@ def test_a_fix_to_a_deck_this_chat_made_stays_in_the_same_file(tmp_path, monkeyp
     deck = _deck(tmp_path / "europe_ev.pptx")
     monkeypatch.setattr(S, "_project", lambda: tmp_path)
     monkeypatch.setattr(S, "_readable", lambda p: True)
-    monkeypatch.setattr(S, "_resolve", lambda v: Path(v) if Path(v).is_absolute() else tmp_path / v)
+    monkeypatch.setattr(S, "_resolve", lambda v, find=True: Path(v) if Path(v).is_absolute() else tmp_path / v)
     monkeypatch.setattr(S._CALL, "chat", "chat1", raising=False)
     monkeypatch.setattr(OJ, "engine_made", lambda f, scope, limit=200: str(f) == str(deck.resolve()))
     from engines.office_kits import tools as KT
