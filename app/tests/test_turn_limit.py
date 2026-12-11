@@ -125,3 +125,38 @@ def test_finish_checks_share_one_send_back_cap(tmp_path, monkeypatch):
 ])
 def test_the_company_is_found_in_a_dcf_and_memo_request(text, name):
     assert valuation_target(text)[0] == name
+
+
+def test_a_filtered_reply_mid_task_is_retried_and_the_turn_goes_on(tmp_path):
+    a = Agent(str(tmp_path), mode="auto")
+    seq = [_call(1), {"role": "assistant", "content": "The engine refuses my margin figure and"}]
+    a.bodies = []
+
+    def fake(base, key, body, stream):
+        a.bodies.append(json.loads(json.dumps(body)))
+        if seq:
+            m = seq.pop(0)
+            return {"choices": [{"message": m, "finish_reason": "content_filter" if not m.get("tool_calls") else "stop"}],
+                    "usage": {}}, False
+        return {"choices": [{"message": {"role": "assistant", "content": "Wrote the memo too."}, "finish_reason": "stop"}],
+                "usage": {}}, False
+    a._post = fake
+    final = a.send("Summarise the sales figures")
+    assert final == "Wrote the memo too."
+    assert any("content filter" in u for u in _users(a))
+
+
+def test_a_reply_filtered_again_and_again_ends_on_what_exists(tmp_path):
+    a = Agent(str(tmp_path), mode="auto")
+    a.bodies = []
+
+    def fake(base, key, body, stream):
+        a.bodies.append(1)
+        if len(a.bodies) == 1:
+            return {"choices": [{"message": _call(1), "finish_reason": "stop"}], "usage": {}}, False
+        return {"choices": [{"message": {"role": "assistant", "content": "partial"}, "finish_reason": "content_filter"}],
+                "usage": {}}, False
+    a._post = fake
+    final = a.send("Summarise the sales figures")
+    assert "stopped this reply part-way" in final
+    assert len(a.bodies) == 4                        # the call, then the filtered reply three times

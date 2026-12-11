@@ -5455,6 +5455,27 @@ class Agent(GuardsMixin):
                             streamed = False
                 cut_off = self._finish == "length"     # the reply hit the output limit (max_tokens)
                 refused = msg.get("refusal") or (self._finish in ("content_filter", "refusal") and not msg.get("tool_calls"))
+                if (refused and not tools_off and g.get("refusal_retry", 0) < 2
+                        and any(m_.get("role") == "tool" for m_ in self.messages[self._last_user_index():])):
+                    # 0.0.32 live run: DeepSeek's filter stopped one reply mid-way through "a DCF and an investment
+                    # memorandum for Autodesk", and the turn ended there with the workbook and no memo. Mid-task a
+                    # filtered reply is a hiccup: the partial reply is dropped and the model asked to carry on, twice
+                    # at most.
+                    g["refusal_retry"] = g.get("refusal_retry", 0) + 1
+                    if streamed:
+                        self.emit({"type": "stream_reset"})
+                    self.emit({"type": "status", "text": "The model's provider stopped a reply part-way; continuing."})
+                    self.messages.append({"role": "user", "content": (
+                        "[meshpool] Your last reply was stopped part-way by the provider's content filter and was "
+                        "dropped. Do not repeat it. Carry on with the task in plain, neutral wording: call the next "
+                        "tool for the part of the request not done yet, or say briefly what is done and what is not.")})
+                    continue
+                if refused and g.get("refusal_retry", 0) >= 2:
+                    # still filtered after two tries: the turn ends on what exists, never on an empty reply
+                    g["turn_out"] = True
+                    final = self._turn_out_final(g, "The model's provider stopped this reply part-way, more than "
+                                                     "once, so it ends here." + self._unfinished_note(g))
+                    break
                 if refused:                            # the provider's safety system, not the agent, ended the reply
                     why = msg.get("refusal") if isinstance(msg.get("refusal"), str) else ""
                     msg = {"role": "assistant", "content": (msg.get("content") or "").strip() + (
@@ -6627,6 +6648,15 @@ class Agent(GuardsMixin):
         except ValueError:
             n = 8
         return n if n > 0 else 10 ** 9
+
+    def _unfinished_note(self, g: dict) -> str:
+        """" Not finished: ..." for the parts of the request with no trace in the turn's work (finish.unaddressed)."""
+        try:
+            miss = _FIN.unaddressed(getattr(self, "_asked_text", "") or "", self._turn_said(g), self.root)
+        except Exception as _e:  # noqa: BLE001 - the reply stands without the note
+            swallowed(_e, "agent.core._unfinished_note")
+            miss = []
+        return (" Not finished: " + "; ".join(str(m) for m in miss[:4]) + ".") if miss else ""
 
     def _late_guard(self, short: str, g: dict) -> str:
         """Near the hard limit, a call that would start a build or more research is not run."""
