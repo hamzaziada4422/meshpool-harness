@@ -1,7 +1,9 @@
 # 0.0.32: why engines stopped on their own, and resumable builds
 
-Status: root cause found and reproduced; wrong-chat progress fixed on the branch; resume is a design awaiting review,
-not implemented.
+Status: root cause found and reproduced; wrong-chat progress fixed; resume implemented on the branch for all four
+engines (checkpoint.py journal, runner auto-resume up to 2 times, dead-server adopt and resume, agent-loop turn
+checkpoints). Checked with unit tests and the chaos testkit (`resume`, `dead`) under a 2-CPU, 3 GB cgroup. Not yet
+checked with real model calls on a weak laptop.
 
 ## Root cause of the engine stopping on its own (Dec 10, MacBook Air M4, app 0.0.30)
 

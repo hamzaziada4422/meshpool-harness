@@ -58,14 +58,14 @@ The fix is the busy marker in `agent/busy.py` (5e26ce57, 0.0.31): the reaper lea
 | S1 | `ValueError` in forge.merge on "Book (2).xlsx" | add_slides/revise_slides were given a workbook as the deck | branch 2e87f98f: refused with a pointer to make_deck with files |
 | S2 | LibreOffice crash while rendering | Bundled LibreOffice ScInputHandler timer crash | 0.0.31: run once more; lock left by the dead run cleared (1c37ff97) |
 | S3 | One-slide request looped through 8 decks, 16 min | Review loop had no stop | 0.0.31 |
-| S4 | Gateway outage fails the storyline step | Outage not treated as transient | open: retry the storyline call as the engine calls already do |
-| S5 | A crash mid-build delivers whatever pptx is found and drops the error | Salvage path ignores the exception | open: deliver as a draft with the reason (as R10) |
-| S6 | Render step crashes the build | Only some exception types caught | open: catch all, ship without the render check, say so |
-| S7 | 420 s budget used up by sleep on Windows | `time.monotonic` counts sleep there | open: use AwakeClock |
-| S8 | One failed post-step skips the rest | Post-steps share one try block | open: one try per step |
-| S9 | Deck open in PowerPoint fails after the whole build | Locked target found only at save | open: save beside it as "(2)" (as D3) |
-| S10 | Two inputs with the same name: one dropped | Inputs keyed by file name | open: key by full path |
-| S11 | Strict mode crashes on missing facts | NeedFacts not caught | open: turn it into the question to the user |
+| S4 | Gateway outage fails the storyline step | Outage not treated as transient | branch 83103b1e: the storyline call waits out an outage (10/20/40/60 s, up to 5 min) |
+| S5 | A crash mid-build delivers whatever pptx is found and drops the error | Salvage path ignores the exception | branch 83103b1e: the saved deck is delivered as a draft named so, with the error as the reason |
+| S6 | Render step crashes the build | Only some exception types caught | branch 83103b1e: any render or measuring error is a "not checked" note; the deck ships |
+| S7 | 420 s budget used up by sleep on Windows | `time.monotonic` counts sleep there | branch 83103b1e: the budget uses an awake clock (Windows unbiased interrupt time) |
+| S8 | One failed post-step skips the rest | Post-steps share one try block | branch 83103b1e: one try per finishing step |
+| S9 | Deck open in PowerPoint fails after the whole build | Locked target found only at save | branch 83103b1e: a locked deck is saved beside it as "Name (2).pptx" and the reply names it |
+| S10 | Two inputs with the same name: one dropped | Inputs keyed by file name | branch 83103b1e: inputs with the same name are staged under distinct names |
+| S11 | Strict mode crashes on missing facts | NeedFacts not caught | branch 83103b1e: turned into the question to the user |
 
 ## Sheets and DCF
 
