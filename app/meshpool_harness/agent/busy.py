@@ -17,7 +17,9 @@ import threading
 import time
 from pathlib import Path
 
-MAX_S = 2 * 3600.0             # longer than any job may run (OFFICE_JOB_TIMEOUT_S, 1800 s): a stuck marker expires
+MAX_S = 24 * 3600.0            # a stuck marker expires. Not 2 h: the marker's age is wall-clock time, and a laptop
+                               # asleep for longer woke up to a server stopped mid-build (0.0.32 audit); the build's own
+                               # deadline counts awake time only (office_jobs.AwakeClock) and still ends a stuck job
 _LOCK = threading.Lock()
 _COUNT = [0]
 

@@ -4016,6 +4016,7 @@ def main():
         C.load_into_env()                    # the Meshpool key and model, for the engines
     except Exception as _e:
         swallowed(_e, "agent.office_mcp_server.main")
+    OJ.note_parent()                         # its engines end with the app, not with whatever started the app
     from meshpool_harness.agent import mcp_stdio
     threading.Thread(target=_adopt_at_start, daemon=True, name="office-adopt").start()
     try:

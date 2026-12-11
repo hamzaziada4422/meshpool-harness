@@ -857,13 +857,25 @@ def _with_md_brief(j: dict) -> None:
             pass
 
 
+_PARENT = [0]   # the app, as the office server saw its parent at start (office_mcp_server.main sets it)
+
+
 def _app_pid() -> int:
-    """The app this office server serves (its parent), which a job outlives only as long as it runs."""
+    """The app a job outlives only as long as it runs: the office server's parent, recorded when the server started;
+    in the app's own process (office_task), the app itself. It used to be this process's parent in every case, and in
+    the Windows app that is the launcher, which exits once the app is up: the guard saw it gone and killed each
+    engine office_task started within a second (0.0.32 audit)."""
+    return _PARENT[0] or os.getpid()
+
+
+def note_parent() -> None:
+    """Called once by the office server at start: its parent is the app."""
     try:
         ppid = os.getppid()
     except OSError:
         ppid = 0
-    return ppid if ppid > 1 else os.getpid()
+    if ppid > 1:
+        _PARENT[0] = ppid
 
 
 def _out_files(out) -> tuple[Path, Path]:
@@ -937,6 +949,27 @@ def adopt(rec: dict) -> str:
         JOBS[jid] = j
 
     def wait():
+        from meshpool_harness.agent import busy
+        busy.enter()                            # an adopted build holds its server too: the idle reaper stopped the
+        held = False                            # adopting server a minute later and the build was lost again
+        try:                                    # (0.0.32 audit); and the computer stays awake while it runs
+            from meshpool_harness import awake
+            awake.hold()
+            held = True
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.office_jobs.adopt.awake")
+        try:
+            _adopted_wait()
+        finally:
+            if held:
+                try:
+                    from meshpool_harness import awake
+                    awake.release()
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "agent.office_jobs.adopt.awake")
+            busy.leave()
+
+    def _adopted_wait():
         try:
             while _pid_alive(pid):
                 if scope_stopped(j):            # Stop pressed in the chat: an adopted build ends too
@@ -1029,8 +1062,7 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
             env["MH_NO_INTERNET"] = "1"
     except Exception:  # noqa: BLE001
         env["MH_NO_INTERNET"] = "1"
-    env.update(MH_JOB_DEADLINE=str(time.time() + timeout + 60), MH_JOB_PARENT=str(_app_pid()),
-               MH_ENGINE_JOB="1")              # its model calls wait out a 429, 5xx or dropped line (core/client.py)
+    env.update(MH_JOB_PARENT=str(_app_pid()), MH_ENGINE_JOB="1")              # its model calls wait out a 429, 5xx or dropped line (core/client.py)
     env.pop("MH_CHECKPOINT_ROOT", None)     # the chat's folder, which its Undo checkpoints cover: add_slides changes a
     if j.get("root") is not None:           # deck in place only inside it (engines/forge/engine.py deck_target)
         env["MH_CHECKPOINT_ROOT"] = str(Path(j["root"]).resolve())
@@ -1056,6 +1088,9 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
             swallowed(_e, "agent.office_jobs.awake")
         # The engine writes to files in its job folder, not to pipes of this server: a server that dies mid-build
         # no longer breaks the engine's output (a closed pipe), and the next server reads what it wrote (adopt).
+        # The deadline starts now, not before the wait for a slot: a job that waited 15 minutes for another build got
+        # an engine that killed itself a second after it started, reported as "stopped by the computer" (0.0.32 audit).
+        env["MH_JOB_DEADLINE"] = str(time.time() + timeout + 60)
         with open(out_f, "wb") as fo, open(err_f, "wb") as fe:
             proc = subprocess.Popen(j["cmd"], cwd=str(j["out"]), env=env, stdin=subprocess.DEVNULL,
                                     stdout=fo, stderr=fe, **kw)
