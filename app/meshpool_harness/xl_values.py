@@ -42,8 +42,12 @@ def _done(key) -> None:
         _DONE[key] = True
 
 
+_TOO_MANY: dict = {}                   # (path, mtime_ns, size) of versions with more than MAX_FORMULAS to calculate
+
+
 def _uncached(path) -> dict | None:
-    """{(sheet, cell): formula} of the formula cells with no cached value; {} when none; None when unreadable."""
+    """{(sheet, cell): formula} of the formula cells with no cached value; {} when none; None when unreadable or when
+    there are more than MAX_FORMULAS of them (skipped_reason says which)."""
     try:
         import openpyxl
         wf = openpyxl.load_workbook(path)
@@ -60,11 +64,48 @@ def _uncached(path) -> dict | None:
                     if isinstance(t, str) and t.startswith("=") and vs[c.coordinate].value is None:
                         out[(ws.title, c.coordinate)] = t
                         if len(out) > MAX_FORMULAS:
+                            k = _key(path)
+                            if k is not None:
+                                with _LOCK:
+                                    if len(_TOO_MANY) > 64:
+                                        _TOO_MANY.pop(next(iter(_TOO_MANY)))
+                                    _TOO_MANY[k] = True
                             return None
     finally:
         wf.close()
         wv.close()
     return out
+
+
+def _size_reason(path) -> str:
+    try:
+        size = Path(path).stat().st_size
+    except OSError:
+        return ""
+    if size > MAX_BYTES:
+        return (f"the workbook is {size / 1024 / 1024:.0f} MB, over the {MAX_BYTES // 1024 // 1024} MB meshpool "
+                "calculates")
+    return ""
+
+
+def _count_reason(path) -> str:
+    """The formula cap's reason when the last scan of this version of the file found too many (no new scan)."""
+    k = _key(path)
+    if k is not None and k in _TOO_MANY:
+        return f"it has more than {MAX_FORMULAS:,} formulas without stored results, more than meshpool calculates"
+    return ""
+
+
+def skipped_reason(path) -> str:
+    """Why meshpool does not calculate this workbook's formula results at all, or "" when it does. Big models were
+    skipped silently: no values stored, no note, and the checks said nothing (FAILURE_MODES_0032 X8)."""
+    why = _size_reason(path)
+    if why:
+        return why
+    k = _key(path)
+    if k is not None and k not in _TOO_MANY and k not in _DONE:
+        _uncached(path)                                  # marks this version when it is over the formula cap
+    return _count_reason(path)
 
 
 PENDING_NOTE = ("Some formulas in this workbook have no stored results yet (openpyxl writes none). meshpool "
@@ -78,6 +119,10 @@ NO_VALUES_NOTE = ("Some formulas in this workbook have no stored results yet (op
                   "that in your answer, in one plain sentence: the values show when the file is opened in Excel.")
 
 
+BIG_NOTE = ("meshpool did not calculate or check this workbook's formula results: {why}. Any formula without a stored "
+            "result shows its value when the file is opened in Excel. Say that in your answer, in one plain sentence.")
+
+
 def pending_note(path, recalc_failed: str = "") -> str:
     """PENDING_NOTE for an .xlsx whose formulas have no cached results (fill() stores them after the turn), else "".
     Priya: a workbook made with openpyxl, and the reply said "I did not recalculate it to confirm the total".
@@ -85,10 +130,14 @@ def pending_note(path, recalc_failed: str = "") -> str:
     note says the values were not calculated, never that they are not missing."""
     try:
         p = Path(path)
-        if p.suffix.lower() not in (".xlsx", ".xlsm") or not p.is_file() or p.stat().st_size > MAX_BYTES:
+        if p.suffix.lower() not in (".xlsx", ".xlsm") or not p.is_file():
             return ""
+        big = _size_reason(p)
+        if big:                                          # too big to calculate here: said, never a silent skip
+            return BIG_NOTE.format(why=big)
         if not _uncached(p):
-            return ""
+            big = _count_reason(p)
+            return BIG_NOTE.format(why=big) if big else ""
         why = str(recalc_failed or "").strip()
         if not why:
             from meshpool_harness import office_runtime
@@ -108,14 +157,18 @@ def blank_reason(path) -> str:
     """Why fill() left a workbook's formula results blank, in plain words."""
     if _open_elsewhere(Path(path)):
         return "the file is open in another app, so meshpool did not change it"
+    big = skipped_reason(path)
+    if big:
+        return big
     from meshpool_harness import office_runtime
     return office_runtime.unavailable_reason() or "LibreOffice could not calculate them"
 
 
 def missing_after_fill(path) -> bool:
-    """True when the workbook still has formulas with no stored result (fill() could not calculate them)."""
+    """True when the workbook still has formulas with no stored result (fill() could not calculate them), or when it
+    was too big for meshpool to calculate at all (skipped_reason): its results were not checked either way."""
     try:
-        return bool(_uncached(path))
+        return bool(_size_reason(path)) or bool(_uncached(path)) or bool(_count_reason(path))
     except Exception:  # noqa: BLE001
         return False
 

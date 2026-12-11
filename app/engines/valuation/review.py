@@ -183,4 +183,5 @@ def benchmarks_on() -> bool:
 
 
 def enabled() -> bool:
-    return os.environ.get("MH_VALUATION_REVIEW", "1") != "0"
+    from engines.valuation import knobs     # a safe retry turns it off for its own build only
+    return knobs.on("MH_VALUATION_REVIEW")

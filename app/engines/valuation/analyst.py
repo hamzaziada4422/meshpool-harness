@@ -49,7 +49,8 @@ the baseline and why. Do not set the discount rate. Return ONLY JSON:
 
 
 def enabled() -> bool:
-    return os.environ.get("MH_VALUATION_ANALYST", "1") != "0"
+    from engines.valuation import knobs     # a safe retry turns it off for its own build only
+    return knobs.on("MH_VALUATION_ANALYST")
 
 
 def decide(aset: AssumptionSet, brief: str, context: str, client, models: list | None = None) -> dict:

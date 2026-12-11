@@ -581,7 +581,12 @@ def _sensitivity_scaffold(request: str, files: list | None):
 def _three_statement_scaffold(request: str, files: list | None):
     """"A three-statement model for <US company>" is built in code from the SEC's company facts: statements linked, balance
     sheet and cash checks live, drivers from the company's own ratios (audit M48). Anything else, or a company the SEC does
-    not list, goes on to the free build. MH_DCF_SCAFFOLD=0 turns it off."""
+    not list, goes on to the free build. MH_DCF_SCAFFOLD=0 turns it off.
+
+    The build (the SEC download, a model call for the DCF drivers, a LibreOffice recalculation) used to run inside the
+    call with no time limit, so a slow SEC or LibreOffice held the call past the client's timeout (FAILURE_MODES_0032
+    X13). It now runs like the other slow office work (_slow): the call waits up to OFFICE_WAIT_S, then answers that it
+    is still building; the same request again waits on the same build, never a second one."""
     if os.environ.get("MH_DCF_SCAFFOLD", "1") == "0" or files:
         return None
     from engines.sheets import recipe_threestatement as R
@@ -594,8 +599,27 @@ def _three_statement_scaffold(request: str, files: list | None):
         company, ticker = three_statement_target(request)
     if not company:
         return None
-    dcf = None
-    if R.wants_dcf(asked) or R.wants_dcf(request):    # "three-statement model and DCF": the model names the industry and two drivers
+    want_dcf = bool(R.wants_dcf(asked) or R.wants_dcf(request))
+    if want_dcf:
+        from engines.sheets import scanned as _SN
+        if not _SN._review_client():
+            return None                               # no model to pick the drivers: the valuation path takes the request
+    got = _slow("make_spreadsheet", _three_statement_now, "", company=company, ticker=ticker or "", dcf=want_dcf,
+                asked=(asked or request)[:3000])
+    if isinstance(got, tuple) and str(got[0]).startswith(STILL_READING):
+        mins = re.search(r"\((\d+) min so far", str(got[0]))
+        return (f"Still building the three-statement model for {company} ({mins.group(1) if mins else 0} min so far): "
+                "it reads the SEC filings and recalculates the workbook. Call make_spreadsheet again with exactly the "
+                "same request to wait for it: nothing is lost and it does not start over. Do not build it another way "
+                "meanwhile."), False
+    return got
+
+
+def _three_statement_now(_path: str, company: str, ticker: str, dcf: bool, asked: str):
+    """The scaffold's build itself (run through _slow): the reply tuple, or None when the free build should take it."""
+    from engines.sheets import recipe_threestatement as R
+    drivers = None
+    if dcf:                                           # "three-statement model and DCF": the model names the industry and two drivers
         try:
             from engines.sheets import pipeline as PL
             from engines.sheets import scanned as _SN
@@ -603,14 +627,14 @@ def _three_statement_scaffold(request: str, files: list | None):
             client = _SN._review_client()
             if not client:
                 return None                           # no model to pick them: the valuation path takes the request
-            got = PL.ask_target(asked or request, client, reviewer_models()[0], "ts-dcf")
-            dcf = {k: got.get(k) for k in ("industry", "terminal_growth", "exit_multiple")}
+            got = PL.ask_target(asked, client, reviewer_models()[0], "ts-dcf")
+            drivers = {k: got.get(k) for k in ("industry", "terminal_growth", "exit_multiple")}
         except Exception as e:  # noqa: BLE001 - the valuation path takes the request
             swallowed(e, "office_mcp_server.three_statement_dcf")
             return None
     try:
         out = _free(_project() / _safe_name(f"{company} three-statement model", "model", ".xlsx"))
-        res = R.build(company, ticker, str(out), cache_dir=str(_project() / "sec"), dcf=dcf)
+        res = R.build(company, ticker, str(out), cache_dir=str(_project() / "sec"), dcf=drivers)
     except Exception as e:  # noqa: BLE001 - the free build still goes ahead
         swallowed(e, "office_mcp_server.three_statement")
         return None
@@ -1619,7 +1643,9 @@ def _local_filings(country, ticker) -> bool:
                  "qa", "qatar")        # a blank country is not Egypt (audit M45)
 
 
-_SAFE_RETRY: dict = {}
+# The research switches a crashed DCF build is retried without (engines/valuation/knobs.py). They are turned off for
+# the retry's own build only: this server serves every chat, and setting them in os.environ turned research off for
+# every other chat's build running at the same time (FAILURE_MODES_0032 X14).
 _SAFE_KNOBS = tuple("MH_VALUATION_" + k for k in ("LIVE", "ANALYST", "AUTOPILOT", "REVIEW", "GUIDANCE", "TARGETS"))
 
 
@@ -1821,27 +1847,18 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         where = f" ({_where(e)})"
         short = where.strip(" ()")
         # 0 stops a crashed DCF build being retried once with the live research steps off
-        if os.environ.get("MH_DCF_RETRY_OFFLINE", "1") == "0" or _SAFE_RETRY.get("on") or _build is None:
+        from engines.valuation import knobs as _KN
+        if os.environ.get("MH_DCF_RETRY_OFFLINE", "1") == "0" or _KN.overridden() or _build is None:
             return _no_years_or(p.name, e, short), True
-        _SAFE_RETRY["on"] = True
-        saved = {k: os.environ.get(k) for k in _SAFE_KNOBS}
         try:
-            for k in _SAFE_KNOBS:
-                os.environ[k] = "0"
-            res = _build(answers or {})
+            with _KN.off(*_SAFE_KNOBS):          # this build only: other chats' builds keep their research on
+                res = _build(answers or {})
             note = (f"The live research step failed ({short}), so this workbook was built "
                     "from the statements and the engine's defaults with the research steps off: say so to the user "
                     "and treat every assumption flagged on the Assumption research tab as unresearched.")
             res["_retry_note"] = note
         except Exception as e2:  # noqa: BLE001
             return _err(e2, "build_dcf", f"Could not build the DCF from {p.name} (first error {type(e).__name__}: {e}{where}): "), True
-        finally:
-            _SAFE_RETRY["on"] = False
-            for k, v in saved.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
     if okey[1]:
         _ENGINE_OUT[okey] = res["path"]
         try:
@@ -1875,16 +1892,65 @@ def _where(e: BaseException) -> str:
     return f"{type(e).__name__}: {e}" + (f" at {Path(tb[0].filename).name}:{tb[0].lineno} in {tb[0].name}" if tb else "")
 
 
-_DCF_BUILDS: dict = {}
+_DCF_BUILDS: dict = {}           # used only when the chat's job area cannot be written
+_DCF_BUILDS_LOCK = threading.Lock()
+DCF_WINDOW_S = 2700.0
 
 
-def _dcf_build_count(path: str, window_s: float = 2700.0) -> int:
-    """How many times this workbook was built in the last 45 minutes, this one included."""
+def _dcf_cap() -> int:
+    """Builds of one DCF workbook before a not-ready one says stop. One number for the summary and the MD review: they
+    used to disagree (4 builds in the summary, "at most twice" in the MD's request), FAILURE_MODES_0032 X6."""
+    try:
+        return max(1, int(os.environ.get("MH_DCF_REBUILDS", "4") or 4))
+    except ValueError:
+        return 4
+
+
+def _dcf_builds_file() -> Path | None:
+    """The count lives in the chat's job area (office_jobs.scratch_root), so a restarted office server keeps it: a
+    count held in memory started again at 1 after every restart and the rebuilding went on."""
+    try:
+        return OJ.scratch_root(_scope()) / "dcf_builds.json"
+    except Exception as e:  # noqa: BLE001 - the count then lives in memory for this process
+        swallowed(e, "office_mcp_server.dcf_builds_file")
+        return None
+
+
+def _dcf_builds(path: str, add: bool = True, window_s: float = DCF_WINDOW_S) -> int:
+    """How many times this workbook was built in the last 45 minutes (this build included when add)."""
     now = time.time()
     k = str(path).lower()
-    seen = [x for x in _DCF_BUILDS.get(k, []) if now - x < window_s] + [now]
-    _DCF_BUILDS[k] = seen
-    return len(seen)
+    f = _dcf_builds_file()
+    with _DCF_BUILDS_LOCK:
+        data = None
+        if f is not None:
+            try:
+                data = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+            except (OSError, ValueError):
+                data = {}
+        store = data if isinstance(data, dict) else _DCF_BUILDS
+        seen = [x for x in store.get(k, []) if isinstance(x, (int, float)) and now - x < window_s]
+        if not add:
+            return len(seen)
+        store[k] = seen + [now]
+        if store is data:
+            for key in [x for x, v in data.items() if not any(isinstance(t, (int, float)) and now - t < window_s
+                                                             for t in (v or []))]:
+                data.pop(key, None)              # workbooks not built for 45 minutes: nothing to keep
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                tmp = f.with_name(f".{f.name}.{os.getpid()}.tmp")
+                tmp.write_text(json.dumps(data), encoding="utf-8")
+                os.replace(tmp, f)
+            except OSError as e:
+                swallowed(e, "office_mcp_server.dcf_builds")
+                _DCF_BUILDS[k] = store[k]
+        return len(store[k])
+
+
+def _dcf_build_count(path: str, window_s: float = DCF_WINDOW_S) -> int:
+    """How many times this workbook was built in the last 45 minutes, this one included."""
+    return _dcf_builds(path, add=True, window_s=window_s)
 
 
 def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
@@ -1951,10 +2017,7 @@ def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
     # a live Apple run rebuilt the same workbook eleven times in one turn (15 minutes) chasing review points the inputs
     # could not clear: from the cap on (4 by default), a not-ready build ends the rebuilding
     builds = _dcf_build_count(res["path"])
-    try:
-        cap = max(1, int(os.environ.get("MH_DCF_REBUILDS", "4") or 4))   # builds of one DCF before a not-ready one says stop
-    except ValueError:
-        cap = 4
+    cap = _dcf_cap()                             # builds of one DCF before a not-ready one says stop
     fix = ("First fix what you can by calling dcf_from_scanned again with better inputs and sourced answers. What still "
            "stands, tell the user plainly" if builds < cap else
            f"This is build {builds} of this workbook in the last 45 minutes, and rebuilding has not cleared these points: "
@@ -2310,11 +2373,18 @@ def _dcf_md_pass(path: str) -> str:
     from engines.sheets import scanned as _SN
     _SN.cover_not_ready(path, pts)
     fixes = "; ".join(f"{i.get('issue', '')} -> {i.get('fix', '')}".strip(" ->") for i in block[:5]) or pts[0]
+    left = _dcf_cap() - _dcf_builds(path, add=False)     # the same count and cap as the summary's stop line
+    if left <= 0:
+        return (" NOT READY TO SEND: the MD review did not sign the model off, and its Cover now says so and lists each "
+                f"point ({fixes}). Rebuilding has not cleared them: do not call dcf_from_scanned again unless the user "
+                "gives new facts. Tell the user plainly that the model is not ready to send and list each open point "
+                "(no score).")
     return (" NOT READY TO SEND: the MD review did not sign the model off, and its Cover now says so and lists each "
             f"point. Fix these now, before you reply: {fixes}. Rework through dcf_from_scanned with the same arguments "
             "plus what fixes each (answers={key: value} with a source, a revenue_build, market data, financials), at "
-            "most twice; never by editing the engine's cells. If it still is not signed off, tell the user plainly that "
-            "the model is not ready to send and list each open point (no score), then what you changed.")
+            f"most {left} more time{'s' if left != 1 else ''}; never by editing the engine's cells. If it still is not "
+            "signed off, tell the user plainly that the model is not ready to send and list each open point (no score), "
+            "then what you changed.")
 
 
 _SLOW: dict = {}                                 # a scanned-report job that is still running, by what it was asked

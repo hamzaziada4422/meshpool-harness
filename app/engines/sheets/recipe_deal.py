@@ -537,7 +537,7 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
     ill = [p["name"] for p in s["peers"] if p["illustrative"]]
     notes = plain_notes(s, path, tr_names, labels)
     return {"path": str(path), "inputs": s["inputs"], "missing": [], "notes": notes, "years": years,
-            "illustrative_peers": ill}
+            "illustrative_peers": ill, "company": company}
 
 
 def _scenario_block(sc, r, label, model, tr_names, lr_main, rows_main, g_ref=None, m_ref=None, scale_ref=None):
@@ -925,8 +925,12 @@ def source_peers(spec: dict, want: int | None = None, task: str | None = None, *
     return spec
 
 
-def build(task: str, ws, client, model: str, task_id: str = "sheets") -> dict:
-    spec = source_peers(clean(ask_inputs(task, client, model, task_id)), want=peers_wanted(task), task=task)
+def build(task: str, ws, client, model: str, task_id: str = "sheets", company: str | None = None) -> dict:
+    """company: the job's own target after its first build, so a revision round never moves it to another company."""
+    raw = ask_inputs(task, client, model, task_id)
+    if company:
+        raw["company"] = company
+    spec = source_peers(clean(raw), want=peers_wanted(task), task=task)
     return build_from(spec, ws.root)
 
 
