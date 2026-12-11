@@ -13,6 +13,7 @@ import json
 import os
 import re
 import sys
+import time
 import uuid
 from pathlib import Path
 from meshpool_harness.core.swallowed import swallowed
@@ -564,6 +565,63 @@ def _call(client, model, system, user, task_id, max_tokens=12000) -> dict:
         raise RuntimeError(f"{model} returned no JSON (finish_reason {ch.get('finish_reason')!r}, "
                            f"{len(txt)} chars of content)")
     return _flat_ids(loads_lenient(txt[txt.find("{"): txt.rfind("}") + 1]))
+
+
+_wait = time.sleep                     # tests make the outage waits instant
+
+
+def _model_down(e: BaseException) -> bool:
+    """A failed call worth waiting out: the model service is down, overloaded or unreachable (5xx, a dropped line, a
+    429), not an answer it gave that could not be used. A call the build's own deadline already cut twice is not one:
+    that model is slow, not down."""
+    from engines.forge import timeline as _TL
+    if isinstance(e, _TL.TimedOut):
+        return False
+    if isinstance(e, (ConnectionError, TimeoutError)):
+        return True
+    from meshpool_harness.core.client import classify_error
+    return classify_error(str(e)) in ("transient", "rate_limit")
+
+
+def _through_outage(fn, what: str, until: float | None = None):
+    """fn() again while the model service is down, until `until` (time.time()). The client already retries a few
+    times; a gateway outage that outlasts those retries failed the whole deck at the storyline, the one step a deck
+    cannot be built without (0.0.32 audit, S4). Waits 10, 20, 40, then 60 s; MH_STORY_OUTAGE_S sets the default
+    wait (300 s)."""
+    if until is None:
+        until = time.time() + float(os.environ.get("MH_STORY_OUTAGE_S") or 300)
+    n = 0
+    while True:
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001 - only an outage is waited out; anything else is raised as it was
+            if not _model_down(e):
+                raise
+            n += 1
+            pause = min(60.0, 10.0 * 2 ** (n - 1))
+            if time.time() + pause > until:
+                raise
+            _stage(f"{what}: the model service is not answering, trying again in {int(pause)} s")
+            _wait(pause)
+
+
+# The rounds after the first draw, in the order the build runs them. Each kept round holds the whole deck state, so a
+# resumed build loads the newest one and skips every step up to it (build(), save_state / load_state).
+_STATE_PHASES = {"drawn": 0, "repair": 0, "layout": 1, "review": 2, "quality": 3, "trace": 4, "closeout": 5,
+                 "blockers": 6}
+_END = 10 ** 6                                           # "review:end": after the last review round
+
+
+def _state_rank(step: str) -> tuple[int, int] | None:
+    """Where a kept round sits in the build: (phase, round), or None for a step that is not a round."""
+    head, _, k = str(step).partition(":")
+    if head not in _STATE_PHASES:
+        return None
+    return _STATE_PHASES[head], (0 if not k else _END if k == "end" else int(k) if k.isdigit() else -1)
+
+
+def _state_file(step: str) -> str:
+    return re.sub(r"[^\w.-]+", "_", f"state-{step}")
 
 
 def _close_open(t: str) -> str:
@@ -1875,8 +1933,15 @@ def unify_figures(slides, client, models: list[str], task_id: str = "consistency
     return done
 
 
+def _stable_key(text: str) -> str:
+    """A cache key that is the same in every process: a resumed build reads the checks its first run already paid for
+    (str hash() changes from one Python process to the next)."""
+    import hashlib
+    return hashlib.sha1(text.encode("utf-8", "surrogatepass")).hexdigest()
+
+
 def _consistency_key(slides) -> str:
-    return str(hash(_consistency_text(slides)))
+    return _stable_key(_consistency_text(slides))
 _CONSISTENCY_CACHE: dict[str, dict] = {}
 
 
@@ -1896,7 +1961,7 @@ def consistency_checks(slides, client, models: list[str], task_id: str = "consis
     text = _consistency_text(slides)
     if not text:
         return {}
-    key = str(hash(text))
+    key = _stable_key(text)
     if key not in _CONSISTENCY_CACHE:
         got = None
         for m in models:
@@ -2984,6 +3049,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     rewritten as asked, in the same layout family unless the user names another form, and every check runs again
     (the sizing arithmetic included). engine.revise_deck uses it for "fix the funnel", "no gray text", "the numbers
     don't add up"."""
+    global MODEL, STORY_MODEL                          # a resumed build is pinned to the model its first run used
     try:                                               # the built-in library as a download (off unless set);
         from meshpool_harness import library_asset as _LA   # once per process, never stops the build
         _LA.ensure_once()
@@ -3024,6 +3090,24 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     from engines.forge import timeline as TLN
+    # THE JOURNAL (meshpool_harness/checkpoint.py, docs/dev/RESUME_DESIGN.md): every finished step is written to
+    # out/.checkpoint. A build the computer stopped is run again with MH_RESUME=1 in the same folder and goes on from
+    # its last finished step: no model call is made again for a kept step. A fresh build starts a fresh journal.
+    from meshpool_harness import checkpoint as CP
+    cp = CP.Checkpoint(out)
+    if not CP.resuming():
+        cp.clear()
+    cp.bind(CP.fingerprint("slides", re.sub(r"\(Today is [^)]*\)", "", brief), slides_wanted, density, insert, revise,
+                           strict, house_rules, theme, brand, template, fixed_pages, extra_facts, required_topics,
+                           data_expectations, design, research, os.environ.get("FORGE_START_FROM") or "",
+                           os.environ.get("MH_DECK_PROFILE", "fast"), os.environ.get("MH_DECK_MODE", "slide")))
+    _meta = cp.meta()
+    if cp.read and _meta.get("model"):                 # FORGE_MODEL is read when this module is imported, which can be
+        MODEL = _meta["model"]                         # before the engine sets it: the resumed run writes with the
+        STORY_MODEL = _meta.get("story_model") or MODEL   # model the first run wrote with, never a mix of two
+    else:
+        cp.set_meta(engine="slides", model=MODEL, story_model=STORY_MODEL)
+    resumed_from = cp.steps()[-1] if cp.read and cp.steps() else ""
     # THE FAST PROFILE (default; MH_DECK_PROFILE=full is the old loop). The build that took over an hour in the Dec 2026
     # logs spent it in review loops: up to 3 storyboard rounds with re-research, an MD consult on the storyline, up to 10
     # deck review rounds with two reviewers, quality rounds and a layout look. The strong part stays: research, the
@@ -3031,7 +3115,18 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     # the finished deck by the senior partner, ONE pass that applies it, and the deck ships. The budget is 7 minutes,
     # after which no new review or quality round starts.
     fast = os.environ.get("MH_DECK_PROFILE", "fast") != "full"
-    TLN.begin(None if os.environ.get("MH_DECK_BUDGET_S") or not fast else FAST_BUDGET_S)
+    TLN.begin(None if os.environ.get("MH_DECK_BUDGET_S") or not fast else FAST_BUDGET_S, spent=cp.spent())
+    import threading as _threading
+    _ck_lock, _ck_t = _threading.Lock(), [TLN.elapsed()]
+
+    def ck(step: str, payload, files=()):
+        """Record a finished step, and the time it took, so a resumed build continues the same budget. The slide
+        writers call it from their threads."""
+        with _ck_lock:
+            cp.put(step, payload, files)
+            now_ = TLN.elapsed()
+            cp.add_spent(now_ - _ck_t[0])
+            _ck_t[0] = now_
     client = TLN.GuardedClient(client)              # every model call has a deadline: one retry, then a clear failure
     facts = facts_from_brief(brief) + [dict(f) for f in extra_facts or []]
     start = Path(os.environ["FORGE_START_FROM"]) if os.environ.get("FORGE_START_FROM") else None
@@ -3131,7 +3226,11 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     # changes and unanswered questions goes to the planner.
     dossier = None
     subjects: list[str] = []                           # the companies the brief is about: research stays on them
-    if not insert and not start and os.environ.get("MH_DOSSIER", "1") != "0":
+    kept = cp.get("research")
+    if isinstance(kept, dict):                         # resumed: the dossier and the peers as the first run found them
+        dossier, subjects[:] = kept.get("dossier"), list(kept.get("subjects") or [])
+        facts[:] = list(kept.get("facts") or facts)
+    elif not insert and not start and os.environ.get("MH_DOSSIER", "1") != "0":
         from engines.forge import critics as _CR, research as _RS
         ok_, why_ = _RS.allowed(client, rules, brief, research)
         if not ok_:                                   # never silent: a deck with no researched numbers says why
@@ -3167,6 +3266,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                     dossier["peers"] = pused
             except Exception as _pe:  # noqa: BLE001 - no comparison is a thinner deck, never a failed build
                 swallowed(_pe, "forge.build.peers")
+        ck("research", {"dossier": dossier, "subjects": subjects, "facts": facts})
     from engines.forge import thin as _THIN
     _thin_tpl = kit_template(template, brand)
     if _THIN.on(client, insert, start, fixed_pages, revise, _thin_tpl, house_rules, strict):
@@ -3184,7 +3284,10 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             swallowed(_te, "forge.build.thin")
             TLN.fallback("thin deck path", f"{type(_te).__name__}: the full pipeline took over")
     from engines.forge import synthesis as SY
-    if not insert and not start and not fixed_pages and dossier and len(subjects) == 1 and SY.on(client):
+    kept_f = cp.get("facts")                     # resumed after the facts were gathered: none of it is fetched again
+    if not isinstance(kept_f, dict):
+        kept_f = None
+    if not insert and not start and not fixed_pages and dossier and len(subjects) == 1 and SY.on(client) and kept_f is None:
         try:                                     # filings, guidance, street targets, news with source and date (packfacts.py)
             from engines.forge import packfacts as _PK
             from engines.forge.research import next_fact_no as _nf3
@@ -3198,7 +3301,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             swallowed(_ke, "forge.build.packfacts")
     # the DCF this engagement built: its headline figures enter as facts read from the workbook's named cells, so the deck
     # quotes the model and never a number a writer typed (engines/review/engagement.py, forge/peers.workbook_facts)
-    if not insert and not start:
+    if not insert and not start and kept_f is None:
         try:
             from engines.review import engagement as _EG
             from engines.forge import peers as _PE2
@@ -3234,7 +3337,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         words = re.findall(r"[A-Za-z]{3,}", f"{mk} {geo}")
         if SZ.sized_by(facts, words):
             sizing_method = "sourced"
-        elif not start:
+        elif not start and kept_f is None:
             from engines.forge import critics as _CR
             from engines.forge.research import next_fact_no as _nfn
             what = (f"{mk} in {geo}" if mk and geo else mk) or request_txt[:300]
@@ -3262,7 +3365,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     # facts, ours on 9 to 18. The model lists what a 10 needs (from the request and the MD playbook), and every question is
     # researched from primary sources in parallel, widened caps, before any plan is made.
     answer_hyp = ""
-    if os.environ.get("MH_DECK_AUTHOR", "") in ("md", "vp") and not start and not insert:
+    if os.environ.get("MH_DECK_AUTHOR", "") in ("md", "vp") and not start and not insert and kept_f is None:
         try:
             from engines.forge import research as _RSD, critics as _CRD
             _okd, _whyd = _RSD.allowed(client, rules, brief, research)
@@ -3287,13 +3390,25 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                                                                       indent=1, default=str))
         except Exception as _de:  # noqa: BLE001 - thinner facts, never a failed build
             swallowed(_de, "forge.build.deep_research")
+    if kept_f is not None:
+        facts[:] = list(kept_f.get("facts") or facts)
+        findings, sizing_method = str(kept_f.get("findings") or ""), kept_f.get("sizing_method")
+        fact_notes, answer_hyp = list(kept_f.get("fact_notes") or []), str(kept_f.get("answer_hyp") or "")
+        dossier, calls = kept_f.get("dossier", dossier), int(kept_f.get("calls") or 0)
+    else:                                         # the facts as the slides will use them, on disk from here on
+        (out / "facts.json").write_text(json.dumps(facts, indent=1))
+        ck("facts", {"facts": facts, "findings": findings, "sizing_method": sizing_method, "fact_notes": fact_notes,
+                     "answer_hyp": answer_hyp, "dossier": dossier, "calls": calls}, files=[out / "facts.json"])
     # ---- stage 1c: synthesis. The analysis the deck argues, before any slide is planned (engines/forge/synthesis.py):
     # the question, the governing thought, 3-5 arguments with evidence, reasoning and implication, the drivers,
     # causes, risks, scenarios and surprises, the counter-argument and the recommendation
     from engines.forge import synthesis as SY
     synthesis_on = SY.on(client) and not insert
     syn: dict = {}
-    if synthesis_on and not start:
+    kept = cp.get("synthesis") if synthesis_on and not start else None
+    if isinstance(kept, dict):                   # resumed: the analysis the first run worked out
+        syn, calls = dict(kept.get("analysis") or {}), max(calls, int(kept.get("calls") or 0))
+    elif synthesis_on and not start:
         _stage("working out what the facts mean")
         syn, syn_log = SY.synthesize(lambda sys_, user_, tid_, budget_: _call(client, STORY_MODEL, sys_, user_, tid_,
                                                                               budget_),
@@ -3309,6 +3424,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         except Exception as _swx:  # noqa: BLE001 - lessons are best effort
             swallowed(_swx, "forge.build.consult_lessons")
         (out / "synthesis.json").write_text(json.dumps({"analysis": syn, "log": syn_log}, indent=1))
+        ck("synthesis", {"analysis": syn, "calls": calls}, files=[out / "synthesis.json"])
     elif start and (out / "synthesis.json").exists():
         try:
             syn = json.loads((out / "synthesis.json").read_text()).get("analysis") or {}
@@ -3340,7 +3456,10 @@ make the same point. Titles are ACTION TITLES: one full sentence with a verb, <=
 supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Slides are READ, not presented: dense, with the full text, data and charts that prove the title. Choose varied archetypes that prove each title.{SY.STORY_RULES if syn_txt else ""}
 {help_}"""
     from engines.forge.frame import frame_block, frame_brief   # the deck's shape, fixed before any model plans it
-    frame = frame_brief(brief, slides_wanted)
+    frame = cp.get("frame")
+    if not isinstance(frame, dict):
+        frame = frame_brief(brief, slides_wanted)
+        ck("frame", frame)
     frame_txt = frame_block(frame)
     (out / "frame.json").write_text(json.dumps(frame, indent=1))
     # MD AS AUTHOR (MH_DECK_AUTHOR=md; owner Dec 2026: the builder and the grader disagreed, so the grader writes the plan):
@@ -3373,22 +3492,28 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
                        'a plain table on every page where the evidence allows; vary the exhibits so no two pages repeat a layout. '
                        'Every number in a title or dash must carry a fact id from the facts; use primary sources over wiki pages; '
                        'one quantity has one value on every page.')
-    story, why = (start_story if start else {}), ""
-    if not start:
+    kept_st = cp.get("storyline") if not start else None
+    if not (isinstance(kept_st, dict) and isinstance(kept_st.get("story"), dict) and kept_st["story"].get("slides")):
+        kept_st = None
+    story, why = (start_story if start else kept_st["story"] if kept_st else {}), ""
+    if not start and not kept_st:
         _stage("planning the storyline")
-    for budget in (() if start else (min(32000, 10000 + 2000 * narrative_n),) * 2 if author_md else (8000, 16000)):   # once more with room when a reasoning model ran out of tokens (the author gets one call with room: thinking counts against the cap)
+    story_until = time.time() + float(os.environ.get("MH_STORY_OUTAGE_S") or 300)   # one outage wait for both tries
+    for budget in (() if start or kept_st else (min(32000, 10000 + 2000 * narrative_n),) * 2 if author_md else (8000, 16000)):   # once more with room when a reasoning model ran out of tokens (the author gets one call with room: thinking counts against the cap)
         try:
             fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)       # the facts as they are NOW: the deep research came after the first list
-            story = _call(client, STORY_MODEL, story_sys, f"{frame_txt}\n\nBrief:\n{brief[:14000]}\n\nFacts (cite by id):\n{fact_txt}\n\n{answer_hyp}"
-                          + (f"\n\n{findings}" if findings else "")
-                          + (f"\n\nTHE ANALYSIS:\n{syn_txt}" if syn_txt else ""), task_id + "-story", budget)
-        except (RuntimeError, ValueError) as e:
+            story = _through_outage(lambda: _call(
+                client, STORY_MODEL, story_sys, f"{frame_txt}\n\nBrief:\n{brief[:14000]}\n\nFacts (cite by id):\n{fact_txt}\n\n{answer_hyp}"
+                + (f"\n\n{findings}" if findings else "")
+                + (f"\n\nTHE ANALYSIS:\n{syn_txt}" if syn_txt else ""), task_id + "-story", budget),   # noqa: B023 - called at once
+                "planning the storyline", story_until)
+        except (RuntimeError, ValueError, OSError) as e:
             why = str(e)
         calls += 1
         if [x for x in (story.get("slides") or []) if isinstance(x, dict)] if isinstance(story, dict) else []:
             break
     else:
-        if not (start and isinstance(story, dict) and story.get("slides")):   # a resumed run brings its storyline
+        if not ((start or kept_st) and isinstance(story, dict) and story.get("slides")):   # a resumed run brings its storyline
             raise RuntimeError(f"storyline came back empty from {STORY_MODEL}: {why or 'no slides'}")
     if syn.get("governing_thought") and isinstance(story, dict) and not story.get("governing_thought"):
         story["governing_thought"] = syn["governing_thought"]
@@ -3398,7 +3523,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
     if short_by > 0:                              # the brief's count is the count (P16): a short storyboard grows
         notes.append(f"plan exactly {narrative_n} slides; you planned {len(planned)}: add {short_by} slide(s) "
                      "from evidence the deck has not used yet, each with its own exhibit")
-    if notes and not author_md and (len(story.get("slides") or []) >= 4 or short_by > 0):
+    if notes and not author_md and not kept_st and (len(story.get("slides") or []) >= 4 or short_by > 0):
         try:                                     # the partner's read of the storyboard, sent back once
             again = _call(client, STORY_MODEL, "You revise a consulting storyboard's visual plan. Keep the governing "
                           "thought, the number of slides, the order of the argument and the evidence; change archetypes, "
@@ -3428,7 +3553,9 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
     research_steps = 0
     research_log: list[dict] = []
     sb: dict = {"rounds": [], "research_allowed": rs_ok, "why_no_research": rs_why or None}
-    if panel_on and not start and not author_md and not fast:   # a resumed run keeps its storyline; the deck panel still runs
+    if kept_st:                                        # resumed: the storyboard as the first run left it
+        sb = dict(kept_st.get("sb") or sb)
+    elif panel_on and not start and not author_md and not fast:   # a resumed run keeps its storyline; the deck panel still runs
         max_sb = _cap(max(1, int(os.environ.get("MH_STORYBOARD_ROUNDS") or cfg["max_storyboard_rounds"])))
         for rnd in range(1, max_sb + 1):
             if rnd > 1 and TLN.over_budget("storyboard review"):
@@ -3475,7 +3602,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
         sb["off"] = ("slides added to an existing deck" if insert else
                      "fast profile: the storyline is reviewed on the finished deck" if fast and panel_on else
                      "reviewers off (offline client, MH_REVIEW=0, MH_PERSONAS=0 or rules)")
-    if story.get("slides") and not insert and not author_md and not fast:   # the MD sees the finished storyline with the whole engagement in view
+    if story.get("slides") and not insert and not author_md and not fast and not kept_st:   # the MD sees the finished storyline with the whole engagement in view
         try:
             from engines.review import deck_md as _DM
             from engines.review import engagement as _EG
@@ -3497,7 +3624,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
                 _MEM3.record("analyst", _lines, "md one-on-one")
         except Exception as _mdx:  # noqa: BLE001 - supervision is advice; the build goes on
             swallowed(_mdx, "forge.build.md_story")
-    if author_md and rs_ok and story.get("slides"):
+    if author_md and rs_ok and story.get("slides") and not kept_st:
         # PLAN-DRIVEN RESEARCH: the author named what each page must prove; every page whose dashes carry fewer than two figures
         # with a fact id gets a targeted primary-source question now, before the writer starts (the storyboard loop that did
         # this is skipped in author mode). water11: the plan asked for fluxes the facts never held.
@@ -3553,7 +3680,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
                                   "that ARE in the facts; never print that a figure is missing and never invent one."})
         except Exception as _pe2:  # noqa: BLE001 - thinner facts, never a failed build
             swallowed(_pe2, "forge.build.plan_research")
-    if author_md and story.get("slides"):                         # the answer first, the conclusion last: a rule, not a hope
+    if author_md and story.get("slides") and not kept_st:         # the answer first, the conclusion last: a rule, not a hope
         try:
             from engines.forge import storycheck as _SC
             _added = _SC.bookends(story, int(slides_wanted or 0))
@@ -3565,6 +3692,13 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
         (out / "page_coverage.json").write_text(json.dumps({"covered": {}, "uncovered": [], "skipped": {
             "author_md": bool(author_md), "research_ok": bool(rs_ok), "slides": len(story.get("slides") or [])}}))
     (out / "storyline.json").write_text(json.dumps(story, indent=1))
+    if kept_st:                                        # the facts the storyboard's research added, and its log
+        facts[:] = list(kept_st.get("facts") or facts)
+        research_log[:] = list(kept_st.get("research_log") or [])
+        research_steps, calls = int(kept_st.get("research_steps") or 0), max(calls, int(kept_st.get("calls") or 0))
+    elif not start:
+        ck("storyline", {"story": story, "facts": facts, "sb": sb, "research_log": research_log,
+                         "research_steps": research_steps, "calls": calls}, files=[out / "storyline.json"])
     nodes = [{"id": s.get("node"), "title": s.get("title")} for s in story.get("slides", [])]
 
     # ---- stage 3: content, one call per slide (in parallel), each with only its own facts
@@ -3875,13 +4009,33 @@ built by the engine: do not write them.""",
         _stage(f"writing {len(plan)} slides")
         free = None
         if os.environ.get("MH_DECK_MODE", "slide") == "free":
-            free = write_whole_deck()
+            free = cp.get("slide:all")                # resumed: the whole deck as its one author wrote it
+            if not (isinstance(free, list) and len(free) == len(plan)):
+                free = write_whole_deck()
+                if free is not None:
+                    ck("slide:all", free)
         if free is not None:
             content = {"slides": free}
         else:
+            kept_n: list[int] = []
+
+            def write_slide(ix):
+                """One slide, kept the moment its call returns: six are written at a time, so a build stopped mid-way
+                keeps the slides already written and writes only the rest when it is resumed."""
+                i, x = ix
+                key, which = f"slide:{i + 1:02d}", [x.get("node"), x.get("title")]
+                got = cp.get(key)
+                if isinstance(got, dict) and got.get("plan") == which and isinstance(got.get("slide"), dict):
+                    kept_n.append(i)
+                    return got["slide"]
+                r = one_as_planned(x)
+                if x.get("archetype") not in ("agenda", "section_divider") and isinstance(r, dict) \
+                        and not any(c.get("node") == x.get("node") for c in content_failed):
+                    ck(key, {"plan": which, "slide": r})      # a slide whose call failed is written again on resume
+                return r
             with ThreadPoolExecutor(6) as ex:
-                content = {"slides": list(ex.map(one_as_planned, plan))}
-            calls += len(plan) + len(retried)
+                content = {"slides": list(ex.map(write_slide, enumerate(plan)))}
+            calls += len(plan) - len(kept_n) + len(retried)
     slides = [s for s in content.get("slides", []) if isinstance(s, dict)]
     for _s in slides:                    # a grid whose parts sit inside a "grid" object came out blank on the page
         _g = _s.get("grid")
@@ -3914,10 +4068,22 @@ built by the engine: do not write them.""",
     if not insert:
         carry_answer(slides, (story or {}).get("governing_thought"))
     is_fixed = lambda i: bool(slides[i].get("fixed")) or slides[i].get("archetype") in ("agenda", "section_divider")  # noqa: E731
+    # Resumed after the first draw: the newest kept round (drawn, repair:k, layout, review:k, quality, trace,
+    # closeout, blockers) holds the deck as drawn and everything the later steps read. It is loaded just before the
+    # repair rounds, and every step up to it is skipped (load_state, save_state below).
+    at_state, at_rank = None, (-1, 0)
+    for s_ in reversed(cp.kept("")):
+        rk_ = _state_rank(s_)
+        p_ = cp.get(s_) if rk_ is not None else None
+        if isinstance(p_, dict) and isinstance(p_.get("slides"), list) and (cp.dir / f"{_state_file(s_)}.pptx").is_file():
+            at_state, at_rank = (s_, p_), rk_
+            break
     from engines.forge import clarity                          # a second, smaller model reads every line once
-    _stage("checking that every line reads clearly")
-    clear = [clarity.review(slides, client, main_model=MODEL, task_id=task_id + "-clarity")]
-    calls += 1
+    clear = []
+    if at_state is None:
+        _stage("checking that every line reads clearly")
+        clear.append(clarity.review(slides, client, main_model=MODEL, task_id=task_id + "-clarity"))
+        calls += 1
     gate_tries: dict[int, int] = {}                        # slide -> rework attempts by the quality gate (Q1)
 
     _gate_deep = [False]                                   # the rendered-text check runs in the close-out rounds only (one more render each)
@@ -4265,19 +4431,97 @@ slide JSON.
         # the slides the user did not ask about stay as they are: a repair round rewrote slide 3 of the timeline deck
         # when only slide 2 was to become a Gantt (p3 battery)
         is_fixed = lambda i: fixed_(i) or i not in asked_  # noqa: E731
-        user_revise({int(k): str(v) for k, v in revise.items()})
+        if at_state is None:
+            user_revise({int(k): str(v) for k, v in revise.items()})
     pre = {n: [f"[sizing] {m}" for m in v] for n, v in
-           (SZ.slide_checks(slides, sizing_on, bands_on) if not start or revise else {}).items()}
+           (SZ.slide_checks(slides, sizing_on, bands_on) if (not start or revise) and at_state is None else {}).items()}
     from engines.forge import quantifiers as QT              # a title's "most" or "half" against its own chart
-    for n, v in (QT.slide_checks(slides) if not start or revise else {}).items():
+    for n, v in (QT.slide_checks(slides) if (not start or revise) and at_state is None else {}).items():
         if not is_fixed(n - 1):
             pre.setdefault(n, []).extend(f"[claim] {m}" for m in v)
-    for n, v in (QT.arith_slide_checks(slides) if not start or revise else {}).items():   # "added 20m of the 30m rise"
+    for n, v in (QT.arith_slide_checks(slides) if (not start or revise) and at_state is None else {}).items():   # "added 20m of the 30m rise"
         if not is_fixed(n - 1):
             pre.setdefault(n, []).extend(f"[calc] {m}" for m in v)
     if pre:                                                  # checked on the spec before anything is drawn: the
         repair(pre, "sizing")                                # writer gets the exact error
     import copy as _copy
+    import shutil as _shutil
+    # what the rounds below leave for the ones after them (set here, so a resumed build can load them all at once)
+    r, res, fails = {}, {}, {}
+    layout_left: dict[int, list[str]] = {}
+    layout_report = None
+    reviews: list = []
+    deck_hist: list[dict] = []
+    panel_final = None
+    quality = None
+    trace_rep = None
+    bl_hist: list = []
+    co_ran = False
+
+    def save_state(step: str, **extra) -> None:
+        """Keep a finished round: the deck as drawn (a copy in .checkpoint) and everything the later steps read. A
+        resumed build loads the newest one and makes no model call again for the rounds before it."""
+        name, files = _state_file(step), []
+        try:
+            cp.dir.mkdir(parents=True, exist_ok=True)
+            if not pptx.is_file():
+                return
+            _shutil.copy2(pptx, cp.dir / f"{name}.pptx")
+            files.append(cp.dir / f"{name}.pptx")
+            prov_ = (r or {}).get("provenance")
+            if prov_ and Path(prov_).is_file():
+                _shutil.copy2(prov_, cp.dir / f"{name}.prov.json")
+        except OSError as e_:                                # no copy of the deck, no kept round: it is redone
+            swallowed(e_, "forge.build.save_state")
+            return
+        from engines.forge import reader as _RDc
+        ck(step, {"slides": slides, "nodes": nodes, "r": r, "res": res, "fails": fails, "rounds": rounds,
+                  "clear": clear, "calls": calls, "last_v": _last_v, "gate_tries": gate_tries,
+                  "grounded_log": grounded_log, "unified": unified, "illustrative": illustrative,
+                  "illus_some": illus_some, "facts": facts, "research_log": research_log,
+                  "research_steps": research_steps, "layout_left": layout_left, "layout_report": layout_report,
+                  "reviews": reviews, "deck_hist": deck_hist, "panel_final": panel_final, "quality": quality,
+                  "trace_rep": trace_rep, "bl_hist": bl_hist, "co_ran": co_ran, "gate_deep": _gate_deep[0],
+                  "caches": {"consistency": _CONSISTENCY_CACHE, "reader": _RDc._CACHE}, **extra}, files=files)
+        for old_ in cp.dir.glob("state-*"):                 # only the newest round is ever loaded: the older copies
+            if old_.name.split(".", 1)[0] != name:           # of the deck would only fill the disk
+                old_.unlink(missing_ok=True)
+
+    def load_state(step: str, p: dict) -> None:
+        """The kept round back in place: the deck file, the slides and every result the later steps read."""
+        nonlocal r, res, fails, calls, research_steps, layout_report, panel_final, quality, trace_rep, co_ran
+        name = _state_file(step)
+        _shutil.copy2(cp.dir / f"{name}.pptx", pptx)
+        r, res = dict(p.get("r") or {}), dict(p.get("res") or {})
+        if r.get("provenance") and (cp.dir / f"{name}.prov.json").is_file():
+            _shutil.copy2(cp.dir / f"{name}.prov.json", r["provenance"])
+        ints = lambda d: {int(k): v for k, v in (d or {}).items() if str(k).lstrip("-").isdigit()}   # noqa: E731
+        slides[:] = list(p.get("slides") or [])
+        nodes[:] = list(p.get("nodes") or [])
+        fails = {k: list(v) for k, v in ints(p.get("fails")).items()}
+        rounds[:] = list(p.get("rounds") or [])
+        clear[:] = list(p.get("clear") or [])
+        calls = max(calls, int(p.get("calls") or 0))
+        _last_v.clear()
+        _last_v.update(p.get("last_v") or {})
+        gate_tries.clear()
+        gate_tries.update(ints(p.get("gate_tries")))
+        for into, k in ((grounded_log, "grounded_log"), (unified, "unified"), (illustrative, "illustrative"),
+                        (illus_some, "illus_some"), (facts, "facts"), (research_log, "research_log"),
+                        (reviews, "reviews"), (deck_hist, "deck_hist"), (bl_hist, "bl_hist")):
+            into[:] = list(p.get(k) or ([] if k != "facts" else facts))
+        research_steps = int(p.get("research_steps") or 0)
+        layout_left.clear()
+        layout_left.update(ints(p.get("layout_left")))
+        layout_report, panel_final, quality = p.get("layout_report"), p.get("panel_final"), p.get("quality")
+        trace_rep, co_ran, _gate_deep[0] = p.get("trace_rep"), bool(p.get("co_ran")), bool(p.get("gate_deep"))
+        from engines.forge import reader as _RDc
+        _CONSISTENCY_CACHE.update((p.get("caches") or {}).get("consistency") or {})
+        _RDc._CACHE.update((p.get("caches") or {}).get("reader") or {})
+
+    if at_state is not None:
+        load_state(*at_state)
+        _stage(f"resumed after {at_state[0].replace(':', ' ')}: the rounds before it are kept")
     max_repair = _cap(rules["repair"]["max_rounds"])     # MH_ENGINE_MAX_TURNS caps it (engines.max_turns)
     # One deck, improved in place. The storyline and the visual plan fix what each slide says and shows before
     # anything is written; each round then fixes what the checks flag on that same deck. A rewrite that leaves a slide
@@ -4285,28 +4529,33 @@ slide JSON.
     # deck only ever moves forward: no pile of versions to choose from at the end.
     undone: dict[int, list[str]] = {}                        # slide -> what its undone rewrite had broken
     prev_slides, prev_score, prev_msgs, edited = None, {}, {}, []
-    for rnd in range(max_repair + 1):
-        r, res = draw()
-        fails = collect(r, res)
-        if edited and prev_slides is not None and len(prev_slides) == len(slides):
-            back = [i_ for i_ in edited if _slide_score(fails.get(i_ + 1, []))[0] > prev_score.get(i_, (0, 0))[0]]
-            for i_ in back:
-                old_ = set(prev_msgs.get(i_ + 1, []))
-                undone[i_ + 1] = [m for m in fails.get(i_ + 1, []) if m not in old_][:4]
-                slides[i_] = prev_slides[i_]
-            if back:
-                r, res = draw()
-                fails = collect(r, res)
-        cf_ = sum(len(v) for v in fails.values())
-        for n_, why in undone.items():                       # the writer sees what its last attempt broke
-            if n_ in fails and why:
-                fails[n_].append("[undone] your last rewrite of this slide was undone because it introduced: "
-                                 + " | ".join(w[:160] for w in why)
-                                 + ". Fix the issues above on this version and keep its exhibit and argument")
-        undone = {}
-        rounds.append({"round": rnd, "rules": res["rules"], "content_failures": cf_,
-                       "undone": [i_ + 1 for i_ in (back if edited and prev_slides is not None
-                                                     and len(prev_slides) == len(slides) else [])]})
+    rnd0, kept_round = (at_rank[1], True) if at_state is not None and at_rank[0] == 0 else (0, False)
+    for rnd in range(rnd0, max_repair + 1) if at_rank < (1, 0) else ():
+        if kept_round:                                       # resumed: this round's deck and findings are the kept ones
+            kept_round = False
+        else:
+            r, res = draw()
+            fails = collect(r, res)
+            back = []
+            if edited and prev_slides is not None and len(prev_slides) == len(slides):
+                back = [i_ for i_ in edited if _slide_score(fails.get(i_ + 1, []))[0] > prev_score.get(i_, (0, 0))[0]]
+                for i_ in back:
+                    old_ = set(prev_msgs.get(i_ + 1, []))
+                    undone[i_ + 1] = [m for m in fails.get(i_ + 1, []) if m not in old_][:4]
+                    slides[i_] = prev_slides[i_]
+                if back:
+                    r, res = draw()
+                    fails = collect(r, res)
+            cf_ = sum(len(v) for v in fails.values())
+            for n_, why in undone.items():                       # the writer sees what its last attempt broke
+                if n_ in fails and why:
+                    fails[n_].append("[undone] your last rewrite of this slide was undone because it introduced: "
+                                     + " | ".join(w[:160] for w in why)
+                                     + ". Fix the issues above on this version and keep its exhibit and argument")
+            undone = {}
+            rounds.append({"round": rnd, "rules": res["rules"], "content_failures": cf_,
+                           "undone": [i_ + 1 for i_ in back]})
+            save_state("drawn" if rnd == 0 else f"repair:{rnd}")
         if not fails or rnd == max_repair or (rnd >= 1 and TLN.over_budget("repair rounds")):
             break
         if len(rounds) >= 3 and rounds[-1]["content_failures"] >= rounds[-3]["content_failures"]:
@@ -4318,7 +4567,7 @@ slide JSON.
         edited = [i_ for i_ in range(min(len(slides), len(prev_slides)))
                   if json.dumps(slides[i_], sort_keys=True, default=str)
                   != json.dumps(prev_slides[i_], sort_keys=True, default=str)]
-    if any("[repeat]" in m for v in fails.values() for m in v):
+    if at_rank < (1, 0) and any("[repeat]" in m for v in fails.values() for m in v):
         keep_d = (_copy.deepcopy(slides), r, res, fails)
         cut = drop_repeats(slides)                           # what the writer left repeated is cut, not shipped
         if cut:
@@ -4339,9 +4588,7 @@ slide JSON.
     # shows wrong (a line through a label, text that hardly stands out, a label cut off) is the renderer's to fix:
     # engines/forge/relayout.py moves labels, flips a label colour, tries the other composition or the slide's next
     # alternative, keeps a step only when the slide has fewer findings, and names any slide it could not lay out
-    layout_left: dict[int, list[str]] = {}
-    layout_report = None
-    if os.environ.get("MH_RELAYOUT", "1") != "0" and (rules.get("relayout") or {}).get("enabled", True):
+    if at_rank < (1, 0) and os.environ.get("MH_RELAYOUT", "1") != "0" and (rules.get("relayout") or {}).get("enabled", True):
         try:
             from engines.forge import relayout as RL
             _stage("moving labels and lines that overlap")
@@ -4356,15 +4603,16 @@ slide JSON.
                 layout_left.setdefault(n_, []).append(msg_)
         except Exception as _swx:  # noqa: BLE001 - a re-layout that cannot run changes nothing
             swallowed(_swx, "forge.build.layout_repair")
+    if at_rank < (1, 0):
+        save_state("layout")
 
     # the review panel: the senior partner and the MD read the rendered pages; every issue goes to the step that can
     # fix it (content and data -> the writer, layout -> a re-layout or an archetype instruction, storyline -> a re-plan
     # of the affected slides, research -> a research step and a rewrite); re-render, re-validate, review again until
     # both sign off, the round cap, or two rounds without a better score. The best-scoring version is kept.
-    reviews = []
-    deck_hist: list[dict] = []
-    panel_final = None
-    if panel_on:
+    if at_rank >= (2, _END):
+        pass                                                 # resumed after the review: its verdict is in the kept round
+    elif panel_on:
         import copy
 
         def ids_for(text):                                   # a slide for a question that names none: the title
@@ -4514,7 +4762,11 @@ slide JSON.
         if fast:                                          # one review by the senior partner, then one pass that applies it
             max_rv = 1
             cfg["who"] = list(os.environ.get("MH_FAST_REVIEWER", "partner").split(","))
-        for rnd in range(1, max_rv + 1):
+        rv0 = 1
+        if at_rank[0] == 2:                               # resumed inside the review: the rounds so far are kept
+            best, stall = at_state[1].get("best"), int(at_state[1].get("stall") or 0)
+            rv0 = max_rv + 1 if at_state[1].get("review_done") else at_rank[1] + 1
+        for rnd in range(rv0, max_rv + 1):
             if rnd > 1 and TLN.over_budget("deck review"):
                 break
             _stage(f"reviewers read the deck (round {rnd})")
@@ -4535,6 +4787,7 @@ slide JSON.
             deck_hist.append(entry)
             if sc is None:                                    # nobody could review: say so, never score
                 entry["note"] = "reviewers did not run: " + critics.why_not_run(pn)
+                save_state(f"review:{rnd}", best=best, stall=stall, review_done=True)
                 break
             if best is None or sc >= best["score"]:
                 improved = best is None or sc > best["score"]
@@ -4549,6 +4802,7 @@ slide JSON.
                 r, res = draw()
                 fails = collect(r, res)
             if pn["signed_off"] or (rnd == max_rv and not fast) or stall >= int(cfg.get("max_stall") or 3):
+                save_state(f"review:{rnd}", best=best, stall=stall, review_done=True)
                 break
             open_before = sum(len(v) for v in fails.values())
             entry["actions"] = apply_panel(best["panel"] if entry.get("reverted_to") else pn, f"panel{rnd}")
@@ -4559,10 +4813,11 @@ slide JSON.
                 fails = collect(r, res)
             rounds.append({"round": f"panel{rnd}", "rules": res["rules"],
                            "content_failures": sum(len(v) for v in fails.values())})
-            if fast:                                      # the review was applied once: keep the revision unless it broke
-                if sum(len(v) for v in fails.values()) <= open_before:   # more rules than the version reviewed
-                    best = dict(best, slides=copy.deepcopy(slides), nodes=copy.deepcopy(nodes))
-                    entry["kept_revision"] = True
+            if fast and sum(len(v) for v in fails.values()) <= open_before:   # the review was applied once: keep the
+                best = dict(best, slides=copy.deepcopy(slides), nodes=copy.deepcopy(nodes))   # revision unless it broke
+                entry["kept_revision"] = True                                  # more rules than the version reviewed
+            save_state(f"review:{rnd}", best=best, stall=stall, review_done=fast)
+            if fast:
                 break
         if best is not None and slides != best["slides"]:   # keep the best-scoring version
             slides[:] = copy.deepcopy(best["slides"])
@@ -4582,6 +4837,7 @@ slide JSON.
                 (out / "learned.json").write_text(json.dumps(learned, indent=1))
         except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
+        save_state("review:end")
     elif _review_on(client, rules):
         # the single generic partner review (review.personas.enabled false): content complaints go back to the
         # writer once, then the deck is reviewed again for the verdict (engines/forge/review.py)
@@ -4610,12 +4866,12 @@ slide JSON.
         for n, msgs in RV.as_failures(rv, severities=("high", "medium"), scopes=("layout",)).items():
             layout_left.setdefault(n, []).extend(m for m in msgs if m not in layout_left.get(n, []))   # kept, not dropped
         (out / "review.json").write_text(json.dumps(reviews, indent=1, default=str))
+        save_state("review:end")
     # Q1, the quality gate: a slide that is mostly blank, carries one or two figures, is only text or has loose text
     # blocks goes back for rework with a specific instruction (merge it into a neighbour, rebuild it as a richer
     # exhibit, move it into framed panels), a bounded number of times; what still fails is reported per slide in
     # result["quality"] and the deck is not marked ready (critics.gate_report)
-    quality = None
-    if gate_on(rules) and not insert:
+    if gate_on(rules) and not insert and at_rank < (3, 0):
         import copy as _cp
         g_max = (min if fast else max)(1 if fast else 0, _cap(int(os.environ.get("MH_QUALITY_ROUNDS") or (((rules.get("quality") or {}).get("gate") or {})
                                                                          .get("max_rounds", 0)))))
@@ -4657,6 +4913,7 @@ slide JSON.
         except Exception as e:  # noqa: BLE001 - the gate could not read the file: never mark it ready
             quality = {"ready": False, "slides": [], "summary": f"The quality check could not run ({type(e).__name__}).",
                        "rework_rounds": {}}
+        save_state("quality")
     from engines.forge import trace as TR                    # every figure traces to a source, or the deck is not done
 
     def trace_research(qs_):
@@ -4665,13 +4922,14 @@ slide JSON.
                              names=subjects if dossier is not None else None)
         research_log.append(dict(got, step="figure tracing"))
         return got["facts"]
-    r, res, trace_rep = TR.finish_build(pptx, r, res, slides=slides, brief=brief, facts=facts, rules=rules, draw=draw,
-                                        revise=user_revise, research_fn=trace_research, rs_ok=rs_ok)
-    if trace_rep and not trace_rep.get("done", True):
-        fails = {n: list(v) for n, v in fails.items()}
-        for x in trace_rep["missing"]:
-            fails.setdefault(x["slide"], []).append(f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
-    if _review_on(client, rules) and not fast:             # the layout-only look at the final pages (contact sheets)
+    if at_rank < (4, 0):
+        r, res, trace_rep = TR.finish_build(pptx, r, res, slides=slides, brief=brief, facts=facts, rules=rules,
+                                            draw=draw, revise=user_revise, research_fn=trace_research, rs_ok=rs_ok)
+        if trace_rep and not trace_rep.get("done", True):
+            fails = {n: list(v) for n, v in fails.items()}
+            for x in trace_rep["missing"]:
+                fails.setdefault(x["slide"], []).append(f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
+    if _review_on(client, rules) and not fast and at_rank < (4, 0):   # the layout-only look at the final pages (contact sheets)
         try:
             from engines.forge import review as RV
             _stage("looking at how the slides are laid out")
@@ -4682,6 +4940,8 @@ slide JSON.
                 layout_left.setdefault(n, []).extend(m for m in msgs if m not in layout_left.get(n, []))
         except Exception as _swx:  # noqa: BLE001 - the look is a hint; its failure never stops a deck
             swallowed(_swx, "forge.build.layout_look")
+    if at_rank < (4, 0):
+        save_state("trace")
     # what is left goes to qa.json, slides.json and the engine's answer: nothing passes silently, and nothing of it
     # goes into the speaker notes, which are for the presenter only (engines/forge/notes.py)
     # close-out: the panel rewrites, the quality gate and figure tracing all run after the last full repair round, and
@@ -4697,8 +4957,8 @@ slide JSON.
                     and not is_fixed(int(f["slide"]) - 1):
                 out_.setdefault(int(f["slide"]), []).append(f"[{f['rule']}] {f['message']}")
         return out_
-    co_max = 0 if insert else _cap(max(0, int(os.environ.get("MH_CLOSEOUT_ROUNDS") or 2)))
-    ge, co_ran = gate_errors(res), False
+    co_max = 0 if insert or at_rank >= (5, 0) else _cap(max(0, int(os.environ.get("MH_CLOSEOUT_ROUNDS") or 2)))
+    ge = gate_errors(res)
     for k in range(co_max):
         if not ge:
             break
@@ -4734,13 +4994,14 @@ slide JSON.
             for x in trace_rep["missing"]:
                 fails.setdefault(x["slide"], []).append(
                     f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
+    if co_max:
+        save_state("closeout")
     # blocker close-out. The checks already flag what the MD flags (78% of the 106 slides the MD marked blocking or major
     # in 18 saved decks were open failures of these checks), but the build handed the deck over anyway with "not ready"
     # in the reply. A figure with no source, a number that differs between slides, a calculation that does not hold
     # and a page that only restates data go back to the writer, slide by slide, until none is left or a round stops
     # helping; a rewrite that leaves a slide with more blockers is undone. MH_BLOCKER_ROUNDS=0 turns it off.
-    bl_max = 0 if insert else _cap(max(0, int(os.environ.get("MH_BLOCKER_ROUNDS") or 3)))
-    bl_hist = []
+    bl_max = 0 if insert or at_rank >= (6, 0) else _cap(max(0, int(os.environ.get("MH_BLOCKER_ROUNDS") or 3)))
     _gate_deep[0] = True
     for k in range(bl_max):
         fails = collect(r, res)
@@ -4769,6 +5030,8 @@ slide JSON.
             break
     if bl_hist:
         (out / "blockers.json").write_text(json.dumps(bl_hist, indent=1))
+    if bl_max:
+        save_state("blockers")
     # fit: what the writer still could not bring inside a limit (a title, words, bullets, text that overflows or was
     # shrunk below the floor, boxes that overlap or text that collides on the page) is cut in the drawn file itself,
     # the cut text kept in the speaker notes (engines/forge/fit.py). Nothing redraws the deck after this point.
@@ -4861,7 +5124,8 @@ slide JSON.
             "source_files": GR.has_sources(brief), "web_sources": any("http" in str(f.get("text") or "") for f in facts
                                                                  if isinstance(f, dict)),
             "content_failed": [f"slide {c['node']} ({c['title']}): the model's answer could not be used, so it is a "
-                               "title-only slide" for c in content_failed]}
+                               "title-only slide" for c in content_failed],
+            "resumed": resumed_from or None}      # the last step kept from a run that was stopped, when this one resumed
 
 
 if __name__ == "__main__":

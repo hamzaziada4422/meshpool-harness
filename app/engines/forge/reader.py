@@ -117,7 +117,8 @@ def read(pptx: str | Path, slides: list[dict], client, models: list[str], *, int
     kind = {n: " (executive summary)" for n, s in enumerate(slides, 1)
             if isinstance(s, dict) and s.get("archetype") == "executive_summary"}
     text = "\n\n".join(f"SLIDE {n}{kind.get(n, '')}\n{t}" for n, t in sorted(pages.items()))
-    key = str(hash(text))
+    import hashlib                       # the same key in every process: a resumed build reuses the first run's read
+    key = hashlib.sha1(text.encode("utf-8", "surrogatepass")).hexdigest()
     if key not in _CACHE:
         got = None
         for m in models:
