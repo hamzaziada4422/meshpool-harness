@@ -197,6 +197,15 @@ _TARGET = re.compile(
     r"\b(?i:dcf(?:\s+valuation)?|valuation|value|valuing|worth)\s+(?i:model\s+)?(?i:of|for|on)?\s*"
     r"((?:[A-Z][\w&'.-]*)(?:\s+(?:[A-Z][\w&'.-]*|of|and|&|for|de|al|el|co\.?|plc|inc\.?|ltd\.?|sa|ag|nv)){0,5})"
     r"(?:\s*\(\s*([A-Za-z0-9]{1,8}(?:[.:-][A-Za-z]{1,4})?)\s*\))?")
+_NAME = r"((?:[A-Z][\w&'.-]*)(?:\s+(?:[A-Z][\w&'.-]*|of|and|&|de|al|el|co\.?|plc|inc\.?|ltd\.?|sa|ag|nv)){0,5})"
+_TICK = r"(?:\s*\(\s*([A-Za-z0-9]{1,8}(?:[.:-][A-Za-z]{1,4})?)\s*\))?"
+# "a DCF and an investment memorandum for Oriental Weavers": the company comes after the other things asked for
+_TARGET_LATER = re.compile(r"\b(?i:dcf|valuation)\b[^.?!\n]{0,90}?\b(?i:of|for|on)\s+" + _NAME + _TICK)
+# "make me an Autodesk DCF", "an Oriental Weavers (ORWE.CA) company DCF": the company before the word DCF
+_TARGET_BEFORE = re.compile(_NAME + _TICK + r"(?:'s)?\s+(?i:company\s+|full\s+)?(?i:dcf|valuation)\b")
+_NOT_NAME = {"make", "build", "create", "prepare", "please", "do", "run", "need", "want", "give", "a", "an", "the", "full",
+             "quick", "new", "simple", "detailed", "proper", "excel", "dcf", "i", "we", "can", "could", "hi", "hey", "my",
+             "our", "company", "investment", "memo", "memorandum", "and"}
 _TICKER_COUNTRY = {".CA": "Egypt", ".SR": "Saudi Arabia", ".AD": "UAE", ".DU": "UAE", ".KW": "Kuwait", ".QA": "Qatar"}
 
 
@@ -205,11 +214,17 @@ def valuation_target(text: str) -> tuple[str, str, str]:
     or ("", "", "") when no company is named. The ticker is the one in brackets; the country is read from its exchange
     suffix. Used to start the DCF engine with no model call; a miss only means the model builds it."""
     t = str(text or "").split(SEP)[0]
-    m = _TARGET.search(t)
-    if not m:
-        return "", "", ""
-    name = re.sub(r"\s+(?:in|the|a|an|for|using|with|and)$", "", m.group(1).strip(), flags=re.I).strip(" .,-")
-    if len(name) < 3 or name.lower() in {"excel", "a dcf", "the", "dcf"}:
+    for rx in (_TARGET, _TARGET_LATER, _TARGET_BEFORE):
+        m = rx.search(t)
+        if not m:
+            continue
+        words = re.sub(r"\s+(?:in|the|a|an|for|using|with|and)$", "", m.group(1).strip(), flags=re.I).split()
+        while words and words[0].lower().strip(".,") in _NOT_NAME:      # "Make", "Build" at the start of a sentence
+            words.pop(0)
+        name = " ".join(words).strip(" .,-")
+        if len(name) >= 3 and name.lower() not in {"excel", "a dcf", "the", "dcf"} and name.lower() not in _NOT_NAME:
+            break
+    else:
         return "", "", ""
     tick = (m.group(2) or "").upper()
     country = next((c for suf, c in _TICKER_COUNTRY.items() if tick.endswith(suf)), "")

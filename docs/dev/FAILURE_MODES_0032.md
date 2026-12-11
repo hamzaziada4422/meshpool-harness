@@ -90,6 +90,8 @@ The fix is the busy marker in `agent/busy.py` (5e26ce57, 0.0.31): the reaper lea
 | X12 | Three-statement path refetches SEC data each round | No cache on that path | branch cef3179a: SEC data and ticker list cached in the job folder and read from the chat's shared cache |
 | X13 | Three-statement scaffold blocks the call | Runs synchronously inside the call | branch cef3179a: bounded wait; a later call waits on the same build instead of starting another |
 | X14 | Offline retry leaks into other chats | `_SAFE_RETRY` changes `os.environ` for the whole process | branch cef3179a: per-thread switches (engines/valuation/knobs.py); os.environ is not touched |
+| X15 | "Make me an X DCF and investment memorandum" runs forever and delivers nothing | A chat reply had no time or step limit; the rebuild cap was text only and "fix before you reply" kept the model rebuilding, so the memo never started; polling and calls with new arguments counted as progress | branch (this change): hard reply limit MH_TURN_MAX_S (25 min, awake time): at 80% no new builds or research and the missing part is written from what exists; at the limit tools are off and the reply names what was made and what is not, never empty. One send-back cap for all finish checks (MH_SENDBACKS, 8). The office server refuses a build past the cap with nothing new from the user, and the NOT READY reply sends the model on to the memo (sheets branch) |
+| X16 | The DCF engine is not started for "a DCF and memo for X" or "an X DCF" | valuation_target wanted the company right after "DCF of/for" | branch (this change): the company is also found after the other items asked for, and before the word DCF |
 
 ## Documents (make_document, make_pdf, convert_document; run inside the office server)
 

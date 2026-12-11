@@ -171,6 +171,32 @@ def _job_file(out: str, root) -> str:
     return ""
 
 
+class _AwakeClock:
+    """Seconds awake since start: a gap between two reads longer than `gap` (a laptop asleep) counts as `gap`, as
+    office_jobs.AwakeClock. A thread reads it every second while the turn runs."""
+
+    def __init__(self, gap: float = 5.0, tick: float = 1.0):
+        self.gap, self.last, self.total = gap, time.time(), 0.0
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        if tick > 0:                    # read every second in the background, so only a sleep makes a long gap
+            threading.Thread(target=self._run, args=(tick,), daemon=True, name="turn-clock").start()
+
+    def _run(self, tick: float) -> None:
+        while not self._stop.wait(tick):
+            self.elapsed()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def elapsed(self) -> float:
+        with self._lock:
+            now = time.time()
+            self.total += min(max(0.0, now - self.last), self.gap)
+            self.last = now
+            return self.total
+
+
 def _made_summary(path: str) -> str:
     """A plain line for a job that finished when the model's last reply came back empty: "Made X.pptx, 7 slides." """
     p = Path(path or "")
@@ -5281,6 +5307,7 @@ class Agent(GuardsMixin):
                   "after_plan": bool(getattr(self, "_prev_plan", False)), "grade_rounds": 0,
                   "trace0": len(getattr(self, "trace", []))})
         g["msg0_obj"] = self.messages[g["msg0"]] if self.messages else None
+        g["turn_clock"] = _AwakeClock()           # the reply's hard time limit counts awake seconds (_turn_limit)
         try:      # the decks as the turn starts: the reply's claims about them are checked at its end (agent/claims.py)
             from meshpool_harness.agent import claims as _CLM, look as _LKC
             if _LKC.enabled() and os.environ.get("MH_FINISH_CHECK", "1") != "0":
@@ -5395,6 +5422,10 @@ class Agent(GuardsMixin):
                         "done and what is not, then end with GOAL: READY or GOAL: CONTINUE.")})
                 if g.get("goal_wrapped"):
                     self._no_tools = True
+                if step:
+                    self._turn_limit_step(g)
+                if g.get("turn_out"):
+                    self._no_tools = True               # past the reply's hard time limit: the answer now, no more tools
                 self._finish = None
                 if g.pop("hard_wrap", False):
                     self._no_tools = True                 # stuck for good: best-effort answer instead of more calls
@@ -5516,6 +5547,16 @@ class Agent(GuardsMixin):
                     continue
                 if not calls:
                     final = said + content
+                    if g.get("turn_out"):
+                        final = self._turn_out_final(g, final)   # past the hard limit: no finish check sends it back
+                        break
+                    if not cut_off:
+                        g["finals"] = g.get("finals", 0) + 1     # each later final reply means the last was sent back
+                        if g["finals"] > self._sendback_cap():
+                            self.emit({"type": "status", "text": "Finish checks sent this reply back enough times: "
+                                                                 "delivering what exists."})
+                            final = self._turn_out_final(g, final)
+                            break
                     if cut_off and content and g.get("cont", 0) < 3:
                         g["cont"] = g.get("cont", 0) + 1   # a long reply cut off mid-way: let it continue
                         said = final
@@ -6206,6 +6247,10 @@ class Agent(GuardsMixin):
             except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                 pass
         finally:
+            try:
+                g["turn_clock"].stop()
+            except Exception:  # noqa: BLE001, S110 - the clock thread is a daemon either way
+                pass
             self._last_final = final
             self._prev_plan = bool(self.plan)
             if self.plan and isinstance(final, str) and len(final.strip()) > 80:
@@ -6527,6 +6572,100 @@ class Agent(GuardsMixin):
         except Exception as _e:  # noqa: BLE001 - tidying never breaks a turn
             swallowed(_e, "agent.core._tidy_outputs")
 
+    # tools that start a build or open-ended research: refused once the reply is near its hard time limit
+    _LATE_REFUSED = frozenset({"dcf_from_scanned", "research_pack", "web_search", "web_research", "deep_research",
+                               "fetch_url", "browse", "dcf_engine", "valuation_job"})
+
+    def _turn_limit(self) -> float:
+        """The reply's hard time limit in awake seconds: MH_TURN_MAX_S (default 1500, 25 min; 0 off). A goal has its own
+        budget (wrap_deadline) and a helper agent answers to its caller, so neither gets one. The owner, 0.0.32: "make me
+        an X DCF and investment memorandum" ran on forever and gave nothing; a reply now always ends, with what exists."""
+        if getattr(self, "goal_active", False) or getattr(self, "_delegate_depth", 0) or getattr(self, "_is_grader", False):
+            return 0.0
+        try:
+            return max(0.0, float(os.environ.get("MH_TURN_MAX_S", "1500") or 0))
+        except ValueError:
+            return 1500.0
+
+    def _turn_limit_step(self, g: dict) -> None:
+        """At 80% of the limit: no new builds or research, write what is still missing from what exists. At the limit:
+        tools off, the answer now with what was made and what was not."""
+        lim = self._turn_limit()
+        clock = g.get("turn_clock")
+        if not lim or clock is None or g.get("turn_out"):
+            return
+        el = clock.elapsed()
+        if el >= lim:
+            g["turn_out"] = True
+            mins = int(el // 60)
+            self.emit({"type": "status", "text": f"This reply reached its {mins}-minute limit: delivering what exists."})
+            try:
+                from meshpool_harness import incidents as _IN
+                _IN.record("agent", "turn_limit", "out", msg=f"{int(el)} s")
+            except Exception:  # noqa: BLE001, S110 - a record never breaks a turn
+                pass
+            self.messages.append({"role": "user", "content": (
+                f"[meshpool] This reply has run for {mins} minutes, its hard limit. Tools are off. Answer now: name each "
+                "file made in this reply and what it holds, say plainly which parts of the request are not finished "
+                "and why, and what the user can send to finish them. Do not promise more work in this reply.")})
+        elif el >= 0.8 * lim and not g.get("turn_late"):
+            g["turn_late"] = True
+            left = max(1, int((lim - el) // 60))
+            self.messages.append({"role": "user", "content": (
+                f"[meshpool] About {left} min are left before this reply's hard limit. Do not start new builds, "
+                "rebuilds or research. If a part of the request has no file yet (for example the memo), make it now "
+                "from what already exists, with open points flagged in it; then reply with what was made and what is "
+                "open.")})
+
+    @staticmethod
+    def _sendback_cap() -> int:
+        """Send-backs of a final reply per turn, all finish checks together: MH_SENDBACKS (default 8; 0 = no cap). Each
+        check has its own small cap, but they run one after another and each can start another rebuild (the DCF-and-memo
+        turn that never ended)."""
+        try:
+            n = int(os.environ.get("MH_SENDBACKS", "8") or 0)
+        except ValueError:
+            n = 8
+        return n if n > 0 else 10 ** 9
+
+    def _late_guard(self, short: str, g: dict) -> str:
+        """Near the hard limit, a call that would start a build or more research is not run."""
+        if not g.get("turn_late") or short not in self._LATE_REFUSED:
+            return ""
+        return ("Not run: this reply is near its hard time limit, so no new build or research starts now. Use what "
+                "exists: make any missing file from it, then reply with what was made and what is open.")
+
+    def _turn_out_final(self, g: dict, final: str) -> str:
+        """The reply past the hard limit: never empty. Files the turn made are named when the model's words do not."""
+        text = str(final or "").strip()
+        made = []
+        try:
+            from meshpool_harness.agent import grader as GR
+            t0 = float(getattr(self, "_tidy_t0", 0.0) or g.get("t0", 0.0) or 0.0)
+            for f in GR.files_changed(self.root, t0, getattr(self.ws, "turn_files", ()) or ()):
+                if ".meshpool" in Path(str(f)).parts:
+                    continue
+                p = Path(f) if os.path.isabs(str(f)) else Path(self.root) / f
+                if p.suffix.lower() in (".xlsx", ".xlsm", ".docx", ".pptx", ".pdf", ".csv", ".png", ".md") and p.is_file():
+                    made.append(p)
+        except Exception as _e:  # noqa: BLE001 - the reply stands without the list
+            swallowed(_e, "agent.core._turn_out_final")
+        missing = [p for p in made if p.name not in text]
+        add = ""
+        if missing:
+            add = "\n\n" + "\n".join(_made_summary(str(p)) or f"Made {p.name}." for p in missing)
+        if not text:
+            text = ("This reply reached its time limit before it finished." + (
+                " What was made is listed below." if made else " Nothing was saved yet; send the request again, or "
+                "ask for one part at a time."))
+        out = text + add
+        if out != str(final or ""):
+            extra = out[len(str(final or "")):] if out.startswith(str(final or "")) else out
+            self.messages.append({"role": "assistant", "content": out})
+            self.emit({"type": "assistant", "text": extra, "streamed": False, "has_tools": False,
+                       **({"append": True} if str(final or "").strip() else {})})
+        return out
+
     def _not_ready_notice(self) -> None:
         """A workbook this turn made whose Cover says it is not ready to send: the reply says so and lists each open
         point, whatever the model wrote (the owner, 10 Dec 2026: a DCF below the bar does not go out, and the chat says
@@ -6624,7 +6763,7 @@ class Agent(GuardsMixin):
     def _guarded_tool(self, c: dict, g: dict, cut: bool = False) -> str:
         name = (c.get("function") or {}).get("name") or ""
         short = name.rsplit("__", 1)[-1]
-        why = self._office_wait_guard(short, c, g)
+        why = self._office_wait_guard(short, c, g) or self._late_guard(short, g)
         if why:
             return why
         why = self._helper_write_guard(short, c) or self._scope_guard(short, c)
