@@ -307,6 +307,16 @@ def _base_tls_context() -> ssl.SSLContext:
     return ctx
 
 
+def _probe_context() -> ssl.SSLContext:
+    """ssl's own client context with no verification, for reading a server's certificate. Its setters are called on the
+    C base class: once truststore has replaced ssl.SSLContext (use_system_trust), ssl's own property setters look up
+    the module's SSLContext name, get truststore's class, and recurse until RecursionError (EGX name-only real-model
+    run: every site missing an intermediate certificate failed that way)."""
+    from meshpool_harness.core import http as _mh
+    return _mh.plain_set(_mh._PLAIN_SSLCONTEXT(ssl.PROTOCOL_TLS_CLIENT), check_hostname=False,
+                         verify_mode=ssl.CERT_NONE)
+
+
 def _peer_cert_der(host: str, port: int, timeout: float) -> bytes:
     """The server's own certificate, read without trusting it, only to learn where its issuer is published. Nothing
     is sent over this connection and it is closed at once; through the HTTPS proxy when one is set."""
@@ -332,9 +342,7 @@ def _peer_cert_der(host: str, port: int, timeout: float) -> bytes:
             raise OSError("the proxy did not open a tunnel")
     else:
         sock = socket.create_connection((host, port), timeout)
-    probe = _mh._PLAIN_SSLCONTEXT(ssl.PROTOCOL_TLS_CLIENT)
-    probe.check_hostname = False
-    probe.verify_mode = ssl.CERT_NONE                  # read-only look at the certificate; nothing is trusted from it
+    probe = _probe_context()                           # read-only look at the certificate; nothing is trusted from it
     with probe.wrap_socket(sock, server_hostname=host) as ss:
         return ss.getpeercert(binary_form=True) or b""
 

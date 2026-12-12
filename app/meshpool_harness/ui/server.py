@@ -2245,8 +2245,8 @@ def _start_office() -> str:
         return ""
     try:
         from meshpool_harness.core import http as _mhttp
-        ctx = _mhttp.server_context()            # ssl's own class: truststore's would check the browser's certificate
-        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        # ssl's own class (truststore's would check the browser's certificate), its version set without recursing
+        ctx = _mhttp.server_context(minimum_version=ssl.TLSVersion.TLSv1_2)
         ctx.load_cert_chain(str(cp[0]), str(cp[1]))
     except (OSError, ssl.SSLError) as e:
         print(f"  The Office panel is off: its certificate did not load ({e}). Run: meshpool office install")
