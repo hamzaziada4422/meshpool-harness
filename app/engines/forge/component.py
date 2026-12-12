@@ -1150,7 +1150,14 @@ def _fit_shape(el, k, s, ctx, n, mult=(1.0, 1.0)):
     iw, ih = room
     if iw <= 0.05 or ih <= 0.05:
         return
+    shrunk = False                                         # 0.0.33: a word wider than the shape is set smaller
+    for b in blocks:                                       # (down to the floor) rather than broken mid-word
+        while b["size"] > MIN_PT and any(1.08 * R._need_w(wd, b["size"], b["bold"]) > iw for wd in b["text"].split()):
+            b["size"] = max(MIN_PT, b["size"] - 0.5)
+            shrunk = True
     if R._need(blocks, iw) <= ih + 0.04:
+        if shrunk:
+            _apply_blocks(el, [dict(b) for b in blocks], list(range(len(blocks))))
         return
     for i, b in enumerate(blocks):
         b["_i"] = i
@@ -1400,6 +1407,18 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
     except Exception as e:  # noqa: BLE001
         return False, f"the item could not be read ({type(e).__name__})"
     W, H = _dims(prs)
+    reg = s.get("region") if isinstance(s, dict) else None
+    if reg and len(reg) == 4:                              # one diagram of a slide that holds several (the same wheel
+        rx, ry, rw, rh = (float(v) for v in reg)           # at 2 to 8 segments): only its own shapes are drawn
+        pad = 0.02 * max(rw, rh)
+
+        def _in(el):
+            r_ = _rect(el)
+            return r_ is not None and rx - pad <= r_[0] + r_[2] / 2 <= rx + rw + pad and \
+                ry - pad <= r_[1] + r_[3] / 2 <= ry + rh + pad
+        kept = [(k, el) for k, el in kept if _in(el)]
+        if not kept:
+            return False, "nothing of the item lies inside the chosen diagram"
     smap = _slot_map(slots)
     theme = target_theme(sl)
     # 1. texts: slot text in, every other text cleared (group children included)
@@ -1446,6 +1465,9 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
         placed.append((k, el))
     if s.get("even"):
         _even(placed, s.get("even"))
+    if reg:
+        _even_segments(placed, len(s.get("steps") or []) or len([v for v in (slots or {}).values()]) // 2)
+        _ungray(placed)                                     # a wheel's tan rim; other layouts keep their gray (it loses)
     _contrast([el for _, el in placed], theme)
     for k, el in placed:
         mult = (1.0, 1.0)
@@ -1460,6 +1482,7 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
                 _fit_shape(node, k, s, ctx, n, mult)
             elif _is_table(node):
                 _fit_table(node, k, s, ctx, n)
+    _same_size(placed, s.get("even"))
     for k, el in placed:                                    # the preparation mark never reaches the deck
         for bp in el.iter(a("bodyPr")):
             bp.attrib.pop(GROW, None)
@@ -1487,7 +1510,109 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
                 else:
                     g.getparent().remove(g)
         tree.insert_element_before(el, "p:extLst")
+    if reg:                                                 # on the slide now: one group, words drawn last
+        _text_to_front(placed)
     return True, ""
+
+
+def _same_size(placed, groups):
+    """The members of one series (a wheel's labels, a row of step names) are set in one type size, the smallest any
+    of them needed to fit: a word that had to shrink left one label smaller than its neighbours (0.0.33)."""
+    by_k = dict(placed)
+    for g in groups if isinstance(groups, list) else []:
+        runs = []
+        for k in g:
+            el = by_k.get(int(k)) if str(k).lstrip("-").isdigit() else None
+            if el is not None:
+                runs += [r_ for r_ in el.iter(a("rPr")) if r_.get("sz")] + [r_ for r_ in el.iter(a("endParaRPr"))
+                                                                              if r_.get("sz")]
+        sizes = [int(r_.get("sz")) for r_ in runs]
+        if len(set(sizes)) > 1:
+            m = min(sizes)
+            for r_ in runs:
+                r_.set("sz", str(m))
+
+
+def _ungray(placed):
+    """A template's neutral decoration (a tan or gray rim, a frame ring: the deck's gray slots accent5 and accent6)
+    takes a tint of the deck's accent: the checks reject leftover gray decoration, and the shapes library's muted tan
+    mapped to gray (0.0.33). Text shapes and the deck's own panels (bg2) keep their colour."""
+    for _, el in placed:
+        for node in el.iter(pn("sp")) if local(el) == "grpSp" else [el]:
+            if local(node) != "sp" or _has_text(node):
+                continue
+            sp = _spPr(node)
+            f = _fill_el(sp) if sp is not None else None
+            c = _first_color(f) if f is not None and local(f) == "solidFill" else None
+            if c is not None and local(c) == "schemeClr" and c.get("val") in ("accent5", "accent6"):
+                c.set("val", "accent1")
+                for m in list(c):
+                    c.remove(m)
+                etree.SubElement(c, a("lumMod"), val="40000")
+                etree.SubElement(c, a("lumOff"), val="60000")
+            ln = sp.find(a("ln")) if sp is not None else None
+            lc = _first_color(ln.find(a("solidFill"))) if ln is not None and ln.find(a("solidFill")) is not None \
+                else None
+            if lc is not None and local(lc) == "schemeClr" and lc.get("val") in ("accent5", "accent6"):
+                lc.set("val", "accent1")
+
+
+def _text_to_front(placed):
+    """A round diagram's shapes become one group, the shapes that carry words drawn last in it: a rim arc drawn after
+    a wedge laid its box over the wedge's label, and the deck's reading-order pass (a sort of the slide's shapes by
+    top edge) put the rim back over it. The sort leaves a group's own order alone. The parts do not overlap where
+    they are filled, so the look does not change (0.0.33)."""
+    els = [el for _, el in placed if el.getparent() is not None]
+    if len(els) < 2 or len({id(el.getparent()) for el in els}) != 1:
+        return
+    par = els[0].getparent()
+    rs = [r for r in (_rect(el) for el in els) if r]
+    if not rs:
+        return
+    x0, y0 = min(r[0] for r in rs), min(r[1] for r in rs)
+    x1, y1 = max(r[0] + r[2] for r in rs), max(r[1] + r[3] for r in rs)
+    grp = etree.Element(pn("grpSp"))
+    nv = etree.SubElement(grp, pn("nvGrpSpPr"))
+    ids = [int(c.get("id")) for c in par.getroottree().iter(pn("cNvPr")) if (c.get("id") or "").isdigit()]
+    etree.SubElement(nv, pn("cNvPr"), id=str(max(ids or [1]) + 1), name="ov_LibRing")
+    etree.SubElement(nv, pn("cNvGrpSpPr"))
+    etree.SubElement(nv, pn("nvPr"))
+    gp = etree.SubElement(grp, pn("grpSpPr"))
+    xf = etree.SubElement(gp, a("xfrm"))
+    for tag, (u, v) in (("off", (x0, y0)), ("ext", (x1 - x0, y1 - y0)), ("chOff", (x0, y0)), ("chExt", (x1 - x0, y1 - y0))):
+        etree.SubElement(xf, a(tag), **({"x": str(int(u)), "y": str(int(v))} if "Off" in tag or tag == "off"
+                                         else {"cx": str(int(u)), "cy": str(int(v))}))
+    par.insert(par.index(els[0]), grp)
+    for el in sorted(els, key=lambda e: _has_text(e)):      # stable: plain shapes first, worded ones after
+        par.remove(el)
+        grp.append(el)
+
+
+def _even_segments(placed, n: int):
+    """The segments of an n-step diagram take one fill: when one fill covers n - 1 of them, the odd segment (a
+    template's highlight nobody asked for: shapes library s022, one navy segment in a blue wheel) takes it. A diagram
+    drawn in layers (a rim of n arcs over n wedges) keeps each complete layer as it is (0.0.33)."""
+    if n < 3:
+        return
+    segs = []
+    for _, el in placed:
+        for node in el.iter(pn("sp")) if local(el) == "grpSp" else [el]:
+            sp = _spPr(node) if local(node) == "sp" else None
+            if sp is None or sp.find(a("custGeom")) is None:  # a segment may carry its label (merged into it)
+                continue
+            f = _fill_el(sp)
+            c = _first_color(f) if f is not None and local(f) == "solidFill" else None
+            if c is not None and local(c) == "schemeClr" and c.get("val") not in ("bg1", "bg2"):
+                segs.append(c)
+    roles = [c.get("val") for c in segs]
+    major = [r_ for r_ in set(roles) if roles.count(r_) == n - 1]
+    odd = [r_ for r_ in set(roles) if roles.count(r_) == 1]
+    if len(major) == 1 and len(odd) == 1:
+        for c in segs:
+            if c.get("val") == odd[0]:
+                c.set("val", major[0])
+                for m in list(c):
+                    c.remove(m)
 
 
 def _set_fill_role(el, role):
@@ -1669,7 +1794,13 @@ def a_library(ctx, s, sl, n):
     if notes:
         ctx.notes_top = R.FOOT_RULE_Y - 0.03 - notes_h
     side = bool(tk.get("text") or bullets)
-    if side and s.get("text_place") == "below":         # a wide layout: full width, the takeaway and bullets under it
+    steps = s.get("steps") if s.get("text_place") == "steps" and isinstance(s.get("steps"), list) else None
+    if steps:                                           # a round diagram on the left, its numbered steps beside it
+        x0, y0, w0, h0 = P.regions("full", R.BODY_Y + 0.05, bottom)[0]
+        wl = min(0.5 * w0, 1.2 * h0)
+        boxes = [(x0, y0, wl, h0), (x0 + wl + 0.4, y0, w0 - wl - 0.4, h0)]
+        side = False
+    elif side and s.get("text_place") == "below":         # a wide layout: full width, the takeaway and bullets under it
         x0, y0, w0, h0 = P.regions("full", R.BODY_Y + 0.05, bottom)[0]
         band = below_band(tk.get("text", ""), bullets, w0, h0)
         boxes = [(x0, y0, w0, h0 - band - P.GAP), (x0, y0 + h0 - band, w0, band)]
@@ -1681,6 +1812,12 @@ def a_library(ctx, s, sl, n):
         _clear_body(sl)
         return _draw_fallback(ctx, s, sl, n, why)
     s.pop("_library_why", None)
+    if steps:
+        from .diagrams.radial import _slots
+        texts = [(f"{j + 1}  {st.get('title') or ''}".strip(), st.get("text") or "", st.get("prov"))
+                 for j, st in enumerate(steps)]
+        bx, by, bw, bh = boxes[1]
+        _slots(ctx, sl, n, s, bx, by, bw, bh, texts, None, "ov_LibSteps_", "step text")
     if side:
         part = {"type": "text", "lead": tk.get("text", ""), "prov": tk.get("prov"), "bullets": bullets}
         P.p_text(ctx, sl, n, part, boxes[1], "editorial", 2, s, None)

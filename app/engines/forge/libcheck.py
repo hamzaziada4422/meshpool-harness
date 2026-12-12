@@ -101,7 +101,7 @@ def measure(path: str, order_texts: list[str] | None = None) -> dict:
     prs = Presentation(path)
     W = prs.slide_width
     sl = prs.slides[0]
-    cols, _ = _theme(path)
+    cols, faces = _theme(path)
     top, bottom = R.BODY_Y * EMU, R.BODY_B * EMU
     shapes = []                                          # in drawing order: a later shape lies over an earlier one
     for sh, _d, box in _walk(sl.shapes):
@@ -110,7 +110,7 @@ def measure(path: str, order_texts: list[str] | None = None) -> dict:
         el = sh._element
         text = sh.text_frame.text.strip() if getattr(sh, "has_text_frame", False) and sh.has_text_frame else ""
         sp = el.tag.endswith("}sp") or el.tag.endswith("}cxnSp")
-        shapes.append({"el": el, "box": box, "text": text, "fill": _fill_hex(el, cols) if sp else None,
+        shapes.append({"sh": sh, "depth": _d, "el": el, "box": box, "text": text, "fill": _fill_hex(el, cols) if sp else None,
                        "line": _fill_hex(el, cols, line=True) if sp else None,
                        "frame": el.tag.endswith("}graphicFrame") or el.tag.endswith("}pic"),
                        "body": top - 0.05 * EMU <= box[1] + box[3] / 2 <= bottom + 0.05 * EMU})
@@ -127,8 +127,17 @@ def measure(path: str, order_texts: list[str] | None = None) -> dict:
                     sizes.append((int(rp.get("sz")) / 100, bool(_NUMLIKE.match(t_))))
             texts.append((text, (x + w / 2, y + h / 2)))
             rects.append(s_["box"])
-            area = max(1, w * h)                         # covered by an opaque shape drawn after it: not seen
-            if any(o["fill"] and not o["text"] and _inter(s_["box"], o["box"]) >= 0.5 * area
+            ink_box = s_["box"]                          # 0.0.33: where the words really are (a label in a
+            try:                                         # wheel's wedge is a short line, not the wedge's box)
+                from .visual_check import _ink
+                k_ = _ink(s_["sh"], faces) if s_["depth"] == 0 else None
+                if k_ is not None:
+                    ink_box = (int(k_[0] * EMU), int(k_[1] * EMU), int((k_[2] - k_[0]) * EMU),
+                               int((k_[3] - k_[1]) * EMU))
+            except Exception:                            # noqa: BLE001
+                pass
+            area = max(1, ink_box[2] * ink_box[3])       # covered by an opaque shape drawn after it: not seen
+            if any(o["fill"] and not o["text"] and _inter(ink_box, o["box"]) >= 0.5 * area
                    for o in shapes[i + 1:]):
                 hidden += 1
             continue

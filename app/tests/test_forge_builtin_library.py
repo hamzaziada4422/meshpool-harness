@@ -207,7 +207,8 @@ def test_plain_native_steps_stay_when_the_library_breaks_a_cap_they_keep(monkeyp
     LP.LAST.clear()
     out = LP.prefer([steps])
     assert out[0]["archetype"] != "library"
-    assert any("density cap" in " ".join(why) for _, _, why in LP.LAST)
+    assert LP.LAST and all(why for _, _, why in LP.LAST)     # each layout tried lost, and why is recorded (which
+    #                                                         check decides depends on the layouts tried; 0.0.33)
 
 
 def test_the_check_still_decides_nothing_in_the_data_folder_is_needed(tmp_path):

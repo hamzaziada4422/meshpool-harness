@@ -58,6 +58,7 @@ DENY: set = {
     "ing_shapes_diagrams_s061", "ing_shapes_diagrams_s052",                                    # a radial ring: step 1 landed on the ring, not on a label
     "ing_01_thinkcell_template_diagrams_funnels_funnels_s003",     # 11 tries: gray template rims, ghost tints, 21 pt
     "ing_01_thinkcell_template_matrices_swot_analyses_mat_s002",   # 20 tries: gray template decoration
+    "ing_shapes_diagrams_s053",        # 0.0.33: a 3-step cycle's middle label drawn white on the wheel's white hub
 }
 # how many sets, sections or points a kind takes: the library holds layouts of those sizes only
 SIZES = {"timeline": (3, 6), "matrix": (4, 4), "venn": (2, 4), "agenda": (3, 7), "text": (2, 4)}
@@ -245,7 +246,7 @@ def structure(item_id: str) -> dict | None:
                     titles.add(k)
             except Exception as _swx:                              # noqa: BLE001
                 swallowed(_swx, "forge.library_pick.structure")
-        slots, others, inked = [], [], []
+        slots, others, inked, allk = [], [], [], []
         for k, el in kept:
             r = CP._rect(el)
             if r is None:
@@ -267,6 +268,8 @@ def structure(item_id: str) -> dict | None:
                               "grow": bp is not None and bp.get(CP.GROW) == "1" and CP._own_fill_role(el) is None})
             elif not CP._chrome(el, W, H) and CP.local(el) != "graphicFrame":
                 others.append(r)
+                ok_ = (k, r)
+                allk.append(ok_)
                 if _inked(el):
                     inked.append(r)
         rects = [(x["x"], x["y"], x["w"], x["h"]) for x in slots] + others
@@ -276,8 +279,9 @@ def structure(item_id: str) -> dict | None:
             x0, y0 = min(r[0] for r in rects), min(r[1] for r in rects)
             x1, y1 = max(r[0] + r[2] for r in rects), max(r[1] + r[3] for r in rects)
             ser = _series(slots)
-            res = {"W": W, "H": H, "slots": slots, "series": ser + _grids(ser), "bbox": (x0, y0, x1 - x0, y1 - y0),
-                   "inked": inked, "pictures": pics}
+            allk += [(x["k"], (x["x"], x["y"], x["w"], x["h"])) for x in slots]
+            res = {"W": W, "H": H, "slots": slots, "series": ser + _grids(ser) + _rings(slots, allk),
+                   "bbox": (x0, y0, x1 - x0, y1 - y0), "inked": inked, "pictures": pics}
     except Exception:                                      # noqa: BLE001 - a layout that cannot be read is not used
         res = None
     if len(_STRUCT) > 256:
@@ -341,6 +345,68 @@ def _series(slots: list[dict]) -> list[dict]:
     return out
 
 
+def _region_of(g: int, allk: list) -> tuple | None:
+    """The bounding box (EMU) of every shape of drawing group g (ungrouped shapes carry k = g * 1000 + i)."""
+    rs = [r for k, r in allk if k >= 1000 and k // 1000 == g]
+    if not rs:
+        return None
+    x0, y0 = min(r[0] for r in rs), min(r[1] for r in rs)
+    return (x0, y0, max(r[0] + r[2] for r in rs) - x0, max(r[1] + r[3] for r in rs) - y0)
+
+
+def _rings(slots: list[dict], allk: list) -> list[dict]:
+    """Text shapes of one type size set around a common centre (a cycle, a wheel, petals): [{"orient": "ring",
+    "members" (clockwise from the top), "region"}]. A slide of circular diagrams often holds one diagram per group
+    (the same wheel at 2 to 8 segments, shapes library s022): each group is read on its own and carries its region, so
+    only that diagram is drawn. 0.0.33: the picker read rows and columns only, and no ring ever matched a cycle."""
+    import math
+    out = []
+    groups: dict = {}
+    for x in slots:
+        groups.setdefault(x["k"] // 1000 if x["k"] >= 1000 else -1, []).append(x)
+    for g, mem in groups.items():
+        region = _region_of(g, allk) if g >= 0 else None
+        buckets: list = []
+        for x in sorted(mem, key=lambda m: m["size"]):
+            for b in buckets:
+                if abs(b[0]["size"] - x["size"]) <= 1.5 and b[0]["num"] == x["num"]:
+                    b.append(x)
+                    break
+            else:
+                buckets.append([x])
+        for b in buckets:
+            n = len(b)
+            if not 3 <= n <= 12:
+                continue
+            pts = [(m["x"] + m["w"] / 2, m["y"] + m["h"] / 2) for m in b]
+            if region and (region[0] < 0 or region[1] < 0 or not 0.7 <= region[2] / max(1, region[3]) <= 1.45):
+                continue                                    # 0.0.33: a round diagram is about as tall as wide and
+            if region:                                      # on the page (ribbons that bleed off it are not one)
+                cx, cy = region[0] + region[2] / 2, region[1] + region[3] / 2
+            else:
+                cx, cy = sum(p[0] for p in pts) / n, sum(p[1] for p in pts) / n
+            d = [math.hypot(p[0] - cx, p[1] - cy) for p in pts]
+            if min(d) < 0.15 * EMU or min(d) < 0.6 * max(d):
+                continue                                    # 0.0.33: round means near one radius
+            if any(m["x"] <= cx <= m["x"] + m["w"] and m["y"] <= cy <= m["y"] + m["h"] for m in b) or \
+                    any(math.hypot(m["w"], m["h"]) > 1.6 * max(d) for m in b):
+                continue                                    # a box over the centre, or as big as the ring: a panel
+            xs = [p[0] for p in pts]
+            ys = [p[1] for p in pts]
+            spread_w, spread_h = max(xs) - min(xs), max(ys) - min(ys)
+            if n >= 4 and not 0.5 <= (spread_w + 1) / (spread_h + 1) <= 2.0:
+                continue                                    # a flat band of labels, not a circle
+            ang = [(math.degrees(math.atan2(p[1] - cy, p[0] - cx)) + 90) % 360 for p in pts]   # 0 = top, clockwise
+            srt = sorted(ang)
+            gaps = [(srt[(i + 1) % n] - srt[i]) % 360 for i in range(n)]
+            if max(gaps) > 1.5 * 360 / n or min(gaps) < 0.4 * 360 / n:
+                continue                                    # not spread around the centre: a row, a column, a cluster
+            order = sorted(range(n), key=lambda i: ang[i])
+            out.append({"orient": "ring", "members": [b[i] for i in order], "region": region,
+                        "angles": [ang[i] for i in order]})
+    return out
+
+
 def _grids(series: list[dict]) -> list[dict]:
     """Rows of the same size and length stacked in a block (a 2x2 or 2x3 matrix: two rows of two) read as one series
     in reading order, so a matrix's four quadrants take four items: [{"orient": "grid", "members"}]."""
@@ -364,6 +430,11 @@ def _aligned(a: dict, b: dict) -> bool:
         return False
     if {x["k"] for x in a["members"]} & {x["k"] for x in b["members"]}:
         return False
+    if a["orient"] == "ring":                               # each member sits at its partner's angle
+        if a.get("region") != b.get("region"):
+            return False
+        half = 180.0 / len(a["members"])
+        return all(min(abs(p - q), 360 - abs(p - q)) <= half for p, q in zip(a["angles"], b["angles"]))
     if a["orient"] == "grid":                               # each member sits in the same cell as its partner
         return all(abs((p["x"] + p["w"] / 2) - (q["x"] + q["w"] / 2)) <= 0.5 * max(p["w"], q["w"]) and
                    abs((p["y"] + p["h"] / 2) - (q["y"] + q["h"] / 2)) <= 0.5 * max(p["h"], q["h"])
@@ -387,12 +458,20 @@ def _numbered(template: str, i: int) -> str:
     return template[:m.start()] + str(i).zfill(len(d)) + template[m.end():]
 
 
+WHY: dict = {}                         # item -> why fit() last turned it down (the trace and the picker's report)
+
+
+def _no(item_id: str, why: str):
+    WHY[item_id] = why
+    return None
+
+
 def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False) -> dict | None:
     """How these units fill the layout inside box (x, y, w, h inches): {"slots": {k: {"text", "prov"}}, "unused":
     n, "aspect"}, or None when it does not take them (no series of the right length, or a text that would not fit)."""
     st = structure(item_id)
     if not st or not units or st.get("pictures"):      # drawing drops a layout's pictures, which would leave a gap: not picked until they are carried across
-        return None
+        return _no(item_id, "no structure or pictures")
     n = len(units)
     fams = []
     cand = [s_ for s_ in st["series"] if len(s_["members"]) == n and (s_["orient"] == "grid") == grid]   # a matrix reads in blocks
@@ -400,7 +479,7 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False) -> dict
         fam = [s_] + [t for t in cand if t is not s_ and _aligned(s_, t)]
         fams.append(fam)
     if not fams:
-        return None
+        return _no(item_id, "no series of the right length")
     fam = max(fams, key=lambda f: (len([x for x in f if not all(m["num"] for m in x["members"])]),
                                    sum(_room(m) for x in f for m in x["members"])))
     nums = [x for x in fam if all(m["num"] for m in x["members"])]
@@ -426,12 +505,13 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False) -> dict
         roles = {"all": words[-1]}
     used = {id(x) for x in roles.values()}
     bx, by, bw, bh = box
-    x0, y0, w0, h0 = st["bbox"]
+    region = fam[0].get("region") if fam and fam[0]["orient"] == "ring" else None
+    x0, y0, w0, h0 = region or st["bbox"]
     scale = min(bw * EMU / max(1, w0), bh * EMU / max(1, h0), 1.6)
     if scale < 0.45:
-        return None
+        return _no(item_id, "scaled below 0.45")
     if w0 * scale / EMU < 0.65 * bw or h0 * scale / EMU < 0.65 * bh:
-        return None                                        # a third of the body left empty: the checks fail it (P20)
+        return _no(item_id, "fills under two thirds of the space")                                        # a third of the body left empty: the checks fail it (P20)
     out = None
     for joined in (False, True):                           # a name and its value on two lines, else on one
         out = _texts(units, roles, nums, joined)
@@ -439,19 +519,24 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False) -> dict
             break
         out = None
     if out is None:
-        return None
+        return _no(item_id, "a text does not fit its shape")
     keys = set(out)
-    ink = [(m["x"], m["y"], m["w"], m["h"]) for m in (v["_m"] for v in out.values())] + list(st.get("inked") or [])
+    inside = (lambda r_: region is None or (region[0] <= r_[0] + r_[2] / 2 <= region[0] + region[2] and
+                                           region[1] <= r_[1] + r_[3] / 2 <= region[1] + region[3]))
+    ink = [(m["x"], m["y"], m["w"], m["h"]) for m in (v["_m"] for v in out.values())] + \
+        [r_ for r_ in (st.get("inked") or []) if inside(r_)]
     iy0, iy1 = min(r_[1] for r_ in ink), max(r_[1] + r_[3] for r_ in ink)
     ix0, ix1 = min(r_[0] for r_ in ink), max(r_[0] + r_[2] for r_ in ink)
     if (iy1 - iy0) * scale / EMU < 0.75 * bh or (ix1 - ix0) * scale / EMU < 0.6 * bw:
-        return None                                        # what shows (text, visible shapes) leaves a big empty block
+        return _no(item_id, "what shows leaves a big empty block")                                        # what shows (text, visible shapes) leaves a big empty block
     unused = sum(1 for x in st["series"] if id(x) not in used and x not in nums
-                 and not ({m["k"] for m in x["members"]} & keys))
-    loose = sum(1 for s_ in st["slots"] if s_["k"] not in out)
+                 and not ({m["k"] for m in x["members"]} & keys) and all(inside((m["x"], m["y"], m["w"], m["h"]))
+                                                                         for m in x["members"]))
+    loose = sum(1 for s_ in st["slots"] if s_["k"] not in out and inside((s_["x"], s_["y"], s_["w"], s_["h"])))
     slots = {str(k): {"text": v["text"], **({"prov": v["prov"]} if v.get("prov") else {})} for k, v in out.items()}
     even = [[m["k"] for m in x["members"]] for x in list(roles.values()) + nums]
-    return {"slots": slots, "unused": unused, "loose": loose, "aspect": w0 / max(1, h0), "scale": scale, "even": even}
+    return {"slots": slots, "unused": unused, "loose": loose, "aspect": w0 / max(1, h0), "scale": scale, "even": even,
+            "region": list(region) if region else None}
 
 
 def _texts(units, roles, nums, joined: bool) -> dict:
@@ -497,6 +582,8 @@ def _fits(out: dict, scale: float) -> bool:
         room = ih + 0.04 if not m.get("grow") else max(ih + 0.04, 2.2 * ih, 0.45)   # a box that grows with its text
         if iw <= 0.1 or R._need([{"text": ln, "size": size, "bold": False} for ln in lines], iw) > room:
             return False
+        if any(1.08 * R._need_w(wd, size, False) > iw for ln in lines for wd in ln.split()):
+            return False                                   # a word broken mid-way ("Condensati / on"), 0.0.33
     return True
 
 
@@ -511,6 +598,14 @@ def _boxes(side: bool, below: bool, tk=None, bullets=None):
         x, y, w, h = P.regions("full", R.BODY_Y + 0.05, R.BODY_B)[0]
         return (x, y, w, h - below_band(_t(tk), list(bullets or []), w, h) - P.GAP)
     return P.regions("main_side", R.BODY_Y + 0.05, R.BODY_B)[0]
+
+
+def _steps_box():
+    """The left part of the body for a round diagram whose steps are listed beside it (text_place "steps")."""
+    from . import parts as P
+    from . import render as R
+    x, y, w, h = P.regions("full", R.BODY_Y + 0.05, R.BODY_B)[0]
+    return (x, y, min(0.5 * w, 1.2 * h), h)
 
 
 def _words(t: str) -> set:
@@ -532,42 +627,67 @@ def choose(s: dict, used: set | None = None) -> dict | None:
     title_w = _words(" ".join(str(s.get(k) or "") for k in ("title", "subtitle")))
     best, best_key = None, None
     seen = set()
+    pool = []                                              # (item, proven): proven = the shape index found the
+    try:                                                   # structure in it, so its title words do not matter
+        from . import library_index as LX
+        for iid in (LX.candidates(kind, len(units)) if LX.on() else []):
+            it = kb.item(iid)
+            if it:
+                pool.append((it, True))
+    except Exception as _swx:                              # noqa: BLE001 - no index: search by category only
+        swallowed(_swx, "forge.library_pick.choose")
     for cat in cats:
         if kind == "agenda" and cat == "text_layout" and not kind_on("agenda_list"):
             continue
-        for it in kb.search(category=cat, scope="full_slide", limit=400):
-            iid = it["id"]
-            if iid in seen or iid in DENY or (used and iid in used):
-                continue
-            seen.add(iid)
-            if it.get("usable") == 0 or (it.get("quality") is not None and it["quality"] <= 2):
-                continue
-            blob = " ".join(str(it.get(k) or "") for k in ("title", "subcategory", "source", "descr")).lower()
-            if not re.search(pat, blob.replace("_", " ")):
-                continue
-            for below in ((False, True) if has_side else (False,)):
+        pool += [(it, False) for it in kb.search(category=cat, scope="full_slide", limit=400)]
+    for it, proven in pool:
+        iid = it["id"]
+        if iid in seen or iid in DENY or (used and iid in used):
+            continue
+        seen.add(iid)
+        if it.get("usable") == 0 or (it.get("quality") is not None and it["quality"] <= 2):
+            continue
+        blob = " ".join(str(it.get(k) or "") for k in ("title", "subcategory", "source", "descr")).lower()
+        if not proven and not re.search(pat, blob.replace("_", " ")):
+            continue
+        modes = [(b_, False) for b_ in ((False, True) if has_side else (False,))]
+        if kind == "cycle" and not has_side:            # 0.0.33: a round diagram beside its numbered steps
+            modes.append((False, True))
+        for below, steps in modes:
+            if steps:
+                heads = [dict(u, body="") for u in units]
+                f = fit(iid, heads, _steps_box(), False)
+                if f and f["slots"] and any("\n" in str(v.get("text")) for v in f["slots"].values()):
+                    f = None
+            else:
                 f = fit(iid, units, _boxes(has_side, below, tk, side.get("bullets")), kind == "matrix")
-                if not f:
-                    continue
-                if has_side and not below and f["aspect"] > 2.1:
-                    continue                               # a wide layout squeezed beside the text: below instead
-                match = len(title_w & _words(blob))
-                key = (-match, f["unused"], f["loose"], -(it.get("golden") is not None), -(it.get("quality") or 0),
-                       -(it.get("score") or 0), below, iid)
-                if best_key is None or key < best_key:
-                    best_key, best = key, (iid, f, below)
-                break
+            if not f:
+                continue
+            if has_side and not below and f["aspect"] > 2.1:
+                continue                               # a wide layout squeezed beside the text: below instead
+            match = len(title_w & _words(blob))
+            ring = kind == "cycle" and bool(f.get("region"))   # a round slide drawn round, first
+            key = (-ring, -match, f["unused"], f["loose"], -(it.get("golden") is not None), -(it.get("quality") or 0),
+                   -(it.get("score") or 0), below, steps, iid)
+            if best_key is None or key < best_key:
+                best_key, best = key, (iid, f, below, steps)
+            break
     if not best:
         return None
-    iid, f, below = best
+    iid, f, below, steps = best
     lib = {k: v for k, v in s.items() if k not in CONTENT_KEYS and k != "archetype"}
     lib.update({"archetype": "library", "item": iid, "slots": f["slots"], "even": f["even"], "fallback": dict(s)})
+    if f.get("region"):
+        lib["region"] = f["region"]
     if _t(tk):
         lib["takeaway"] = tk if isinstance(tk, dict) else {"text": _t(tk)}
     if side.get("bullets"):
         lib["bullets"] = side["bullets"]
     if below and has_side:
         lib["text_place"] = "below"
+    if steps:                                              # the list beside the diagram: number, name, text
+        lib["text_place"] = "steps"
+        lib["steps"] = [{"title": u["head"] or u["value"], "text": u["body"], "prov": u.get("prov")} for u in units]
     return lib
 
 

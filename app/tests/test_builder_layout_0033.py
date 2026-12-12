@@ -423,3 +423,28 @@ def test_dcf_from_scanned_downloads_a_statements_link(tmp_path, monkeypatch):
     out, err = O._dcf_from_scanned_core("https://ir.example.com/f/Example-FY-2025.pdf", company="Example Co",
                                         country="Egypt", filename="ex.xlsx")
     assert err and out == "stop here" and seen["path"].startswith("https://")
+
+
+def test_the_ring_reader_finds_one_wheel_of_a_slide_of_wheels():
+    """shapes library s022 holds the same wheel at 2 to 8 segments: the 5-step one reads as a ring with its own region."""
+    from engines.forge import kb, library_pick as LP
+    if not kb.available() or kb.item("ing_shapes_diagrams_s022") is None:
+        pytest.skip("the built-in library is not here")
+    rings = [x for x in LP.structure("ing_shapes_diagrams_s022")["series"] if x["orient"] == "ring"]
+    assert rings and all(len(x["members"]) == 5 and x["region"] for x in rings)
+
+
+def test_the_shape_index_offers_round_templates_for_a_cycle():
+    from engines.forge import kb, library_index as LX
+    if not kb.available() or kb.item("ing_shapes_diagrams_s022") is None:
+        pytest.skip("the built-in library is not here")
+    assert "ing_shapes_diagrams_s022" in LX.candidates("cycle", 5)
+    assert LX.candidates("text", 3) == []                  # only round slides use it in 0.0.33
+
+
+def test_three_scattered_labels_are_not_a_ring():
+    from engines.forge import library_pick as LP
+    E = 914400
+    slots = [{"k": 1000 + i, "x": x * E, "y": y * E, "w": 2 * E, "h": 0.5 * E, "size": 14, "num": False}
+             for i, (x, y) in enumerate(((3.07, 4.69), (0.84, 4.7), (-0.31, 2.71)))]
+    assert LP._rings(slots, [(s_["k"], (s_["x"], s_["y"], s_["w"], s_["h"])) for s_ in slots]) == []
