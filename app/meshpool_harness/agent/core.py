@@ -1511,6 +1511,10 @@ def _context_size(messages: list) -> int:
     return n
 
 
+# the placeholders compaction leaves in past tool calls and outputs (_shrink_args, core.loop): never real content
+_ELIDED = re.compile(r"\.\.\.\[\d+ chars elided at compaction\]|\[elided at compaction\] ")
+
+
 def _shrink_args(messages: list, keep: int = 200) -> None:
     """Shorten long string values in the arguments of past tool calls (file contents written, long edits); the
     arguments stay valid JSON. The latest call to each tool keeps its arguments whole (context.latest_calls), so a
@@ -7057,6 +7061,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         try:
             f = c.get("function", {})
             name, args = f.get("name", ""), str(f.get("arguments", ""))
+            if _ELIDED.search(args):
+                # the model copied a past call whose long text compaction shortened (_shrink_args): run, it writes the
+                # placeholder into the file (Autodesk real-model run: a 248-character memo shipped)
+                g["refused"] = g.get("refused", 0) + 1
+                return ("[meshpool] Not run: this call's arguments hold a placeholder such as \"...[N chars elided at "
+                        "compaction]\", copied from an earlier call that was shortened to save space. That text is not "
+                        "the content. Write the full content again (or edit only the part to change) and call again.")
             if name == "write_stdin":                  # a poll of a running command: its output changes with no edit,
                 return self._run_tool(c, cut=cut)      # so the same call again is not a repeat
             bg = self.ws.__dict__.get("_bg") or {}
