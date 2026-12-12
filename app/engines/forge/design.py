@@ -62,7 +62,7 @@ DEFAULTS = {
     "size": "1536x864",                 # 16:9; the nearest size the API allows is tried next and cropped to 16:9
     "fallback_sizes": ["1536x1024", "1792x1024", "auto"],
     "max_images": 12,                   # image generations per deck (repairs that change a slide count again)
-    "time_budget_s": 900,               # wall clock for all design calls of one deck
+    "time_budget_s": 0,                 # 0 = no wall clock: max_images caps the design calls of one deck
     "image_timeout_s": 180,
     "vision_timeout_s": 240,
     "workers": 3,
@@ -1426,7 +1426,7 @@ class Designer:
     def budget_left(self) -> str | None:
         if self.used >= int(self.cfg["max_images"]):
             return f"image cap reached ({self.cfg['max_images']} per deck)"
-        if time.time() - self.t0 > float(self.cfg["time_budget_s"]):
+        if float(self.cfg["time_budget_s"] or 0) and time.time() - self.t0 > float(self.cfg["time_budget_s"]):
             return f"time budget spent ({self.cfg['time_budget_s']}s)"
         return None
 

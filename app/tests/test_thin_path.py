@@ -121,9 +121,13 @@ def test_the_plan_falls_back_to_plain_lines_not_the_slow_pipeline():
     assert thin.plain_plan(lambda *a: "nothing useful", "b") == {}
 
 
-def test_the_fallback_pipeline_gets_a_hard_three_minutes():
+def test_the_fallback_pipeline_is_capped_by_rounds_not_a_clock_unless_one_is_set(monkeypatch):
     from engines.forge import timeline as TLN
+    monkeypatch.delenv("MH_DECK_FALLBACK_S", raising=False)
     TLN.begin(900)
+    TLN.cap_fallback()
+    assert TLN._T["budget"] == 900                      # no clock added by default
+    monkeypatch.setenv("MH_DECK_FALLBACK_S", "180")
     TLN.cap_fallback()
     assert TLN._T["budget"] <= TLN.elapsed() + 181
     TLN.begin(60)

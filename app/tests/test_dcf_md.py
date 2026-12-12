@@ -325,9 +325,10 @@ def test_a_company_outside_the_filings_finder_gets_the_spec_format_not_a_search(
     from meshpool_harness.agent import office_mcp_server as O
     monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
     monkeypatch.setattr(FL, "locate", lambda *a, **k: (_ for _ in ()).throw(AssertionError("searched")))
-    # audit M44: a US filer is built from the SEC's facts; outside the US and the Gulf the user is asked for the report
+    # a US filer is built from the SEC's facts; outside the US and the Gulf the model researches the annual report and
+    # calls the tool again (0.0.33: nothing is asked of the user, any country works); the filings finder is not searched
     text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", ticker="EXI.DE", country="Germany")
-    assert failed and len(text) < 400 and "Attach" in text and "call dcf_from_scanned" not in text
+    assert failed and "research" in text and "dcf_from_scanned again" in text and "Attach" not in text
 
 
 def test_a_valuation_turn_sends_make_spreadsheet_to_the_dcf_engine_once(monkeypatch):
@@ -357,6 +358,7 @@ def test_a_dcf_with_no_dcf_tab_is_still_graded(tmp_path):
 
 @lo
 def test_the_md_inside_the_app_sends_its_blocking_issues_back_as_work(scanned, monkeypatch):
+    monkeypatch.setenv("MH_DCF_MD_REVIEW", "1")   # off by default since 0.0.33; this test drives it
     import json
     from engines.sheets import scanned as SN
     from meshpool_harness.agent import office_mcp_server as O
@@ -903,11 +905,11 @@ def test_a_us_filer_is_built_from_sec_company_facts_with_no_model_call(tmp_path,
     assert "call dcf_from_scanned" not in text.split("MD rubric")[0][:600]
 
 
-def test_no_country_and_no_ticker_is_a_short_question_not_a_search(tmp_path, monkeypatch):
+def test_no_country_and_no_ticker_is_researched_not_asked(tmp_path, monkeypatch):
     from meshpool_harness.agent import office_mcp_server as O
     monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
     text, failed = O._dcf_from_scanned_now(company="Acme Holdings")
-    assert failed and len(text) < 200 and "country" in text.lower() and not list(tmp_path.glob("*.xlsx"))
+    assert failed and "research" in text and "country" in text and not list(tmp_path.glob("*.xlsx"))
 
 
 def test_a_value_that_could_not_be_recalculated_is_a_review_not_a_fail(full_model, monkeypatch):

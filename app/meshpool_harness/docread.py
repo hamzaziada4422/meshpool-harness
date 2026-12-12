@@ -201,6 +201,9 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
             kw.update(pages=pages, lang=lang, ocr_mode=ocr)
         if fn in (_docx, _pptx):
             kw["ocr_mode"] = ocr
+        if fn is _pptx and pages:
+            kw["pages"] = pages          # slides asked for: those slides (0.0.33: "6-10" returned slide 1 again, twice,
+                                         # and the agent went on reading the deck with commands instead of answering)
         out = fn(p, **kw)
     except ImportError as e:
         return f"meshpool cannot read {ext} files in this install ({e})."
@@ -560,12 +563,16 @@ def _md_table(rows: list[list[str]]) -> str:
 
 # ---------- PowerPoint ----------------------------------------------------------------------------------------------
 
-def _pptx(p: Path, ocr_mode: str = "auto") -> str:
+def _pptx(p: Path, ocr_mode: str = "auto", pages: str | None = None) -> str:
     from pptx import Presentation
     prs = Presentation(str(p))
-    out = [f"# {p.name}\n{len(prs.slides)} slides"]
+    n_sl = len(prs.slides)
+    want = set(_page_set(pages, n_sl)) if pages else None
+    out = [f"# {p.name}\n{n_sl} slides" + (f" (showing slides {pages})" if want is not None else "")]
     blobs = []
     for i, s in enumerate(prs.slides, 1):
+        if want is not None and i - 1 not in want:
+            continue
         lines = []
         try:
             title = s.shapes.title.text.strip() if s.shapes.title is not None and s.shapes.title.has_text_frame else ""

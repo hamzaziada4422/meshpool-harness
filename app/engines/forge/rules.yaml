@@ -7,7 +7,9 @@
 version: 1
 
 repair:
-  max_rounds: 4                 # content repair rounds before failures are frozen into the QA report
+  max_rounds: 1                 # content repair rounds before failures are frozen into the QA report (0.0.33: was 4;
+                                # the builder does the work: the water cycle deck spent 5 rounds rewriting the same 8
+                                # slides for layout flags no rewrite can fix; settle.py lays them out instead)
   flag_in_file: true            # unresolved failures go to qa.json and the answer; the speaker notes stay presenter prose
 
 pptx:
@@ -396,8 +398,10 @@ review:
           calibration: {}}      # graded raw (the strict bar). {partner: 3.2, md: 2.3} would shift each reviewer so a
                                 # Goldman Sachs board book filed with the SEC scores 8 (it got partner ~4.8, MD ~5.7
                                 # raw; docs/stack/reviewer-calibration.md)
-    max_storyboard_rounds: 2    # storyboard reviews before any slide is written (review, research, re-plan, review)
-    max_review_rounds: 3        # deck reviews (review, fix, review, ...); stops early on sign-off, or after max_stall
+    max_storyboard_rounds: 1    # (0.0.33: was 2) storyboard reviews before any slide is written (review, research, re-plan, review)
+    max_review_rounds: 0        # deck reviews (review, fix, review, ...); stops early on sign-off, or after max_stall
+                                # 0.0.33: off by default (was 3; one round was 179 of 453 s on the water cycle deck and
+                                # its notes ended up printed on a slide). MH_REVIEW_ROUNDS=N turns it back on
     max_stall: 1                # rounds in a row without a better score (MH_REVIEW_ROUNDS overrides the cap)
     batch: 6                    # pages per reviewer message (vision models limit images per call)
     image_width: 1100           # page image width in pixels

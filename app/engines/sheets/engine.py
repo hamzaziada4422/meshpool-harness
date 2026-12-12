@@ -1356,6 +1356,12 @@ def _pipeline(task: str, ws, client, model: str, task_id: str, rv, files=None, c
                 else:
                     res = PL.build(_revision(task, last), ws, client, model, task_id, recipe=recipe, pin=pin,
                                    files=files)
+            except PL.Reroute as a:                     # another tool builds this company: never a question
+                if k == 1:
+                    return {"ok": False, "answer": str(a), "artifacts": [], "evidence": [], "turns": 1,
+                            "reason": "rerouted", "usage": {}, "recipe": recipe}
+                answer.append(f"Revision round {k} could not rebuild ({a}).")
+                break
             except PL.Ask as a:                         # one question for the person; a model-written script would not answer it
                 if k == 1:
                     return {"ok": False, "answer": str(a), "artifacts": [], "evidence": [], "turns": 1,

@@ -53,9 +53,10 @@ def test_past_the_budget_no_new_review_round_starts_and_the_cut_is_recorded(live
     assert (tmp_path / "slides.json").exists() and Path(res["pptx"]).exists()   # a file always comes out
 
 
-def test_the_estimate_matches_the_budget():
+def test_the_deck_card_promises_no_time_frame():
     js = (Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui" / "chat.js").read_text()
-    assert "usually 2 to 5 minutes, " not in js and f"{TLN.DEFAULT_BUDGET_S // 60} minutes at most" in js
+    assert "minutes at most" not in js and "usually" not in js.split("function deckDraw010")[1][:900]
+    assert TLN.DEFAULT_BUDGET_S == 0                  # rounds are capped by count, not by the clock
 
 
 def test_a_model_call_that_hangs_is_sent_once_then_fails_clearly():

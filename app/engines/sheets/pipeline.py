@@ -61,6 +61,12 @@ class Ask(Exception):
     """The recipe needs one thing from the person: the text is the question, in one plain sentence."""
 
 
+class Reroute(Exception):
+    """Not this recipe's company (no SEC filings, nothing attached): the text tells the agent which tool builds it.
+    Never a question for the person: the Edita DCF stopped four times on "which exchange is it listed on?", each
+    answer sent back to the same SEC lookup (12 Dec 2026)."""
+
+
 def applies(task: str) -> str | None:
     """The recipe for this request, or None (the agent builds it)."""
     if os.environ.get("MH_SHEETS_PIPELINE", "1") == "0":
@@ -217,6 +223,11 @@ def _build_three_statement(task: str, ws, client, model: str, task_id: str, pin:
     if fin is not None:
         kw["financials"] = fin
     res = TS.build(company, ticker, str(out), **kw)
+    if res.get("question") and res.get("not_sec") and fin is None and not unread:
+        raise Reroute(f"{company or ticker} is not a US SEC filer, so this spreadsheet recipe cannot read its statements. "
+                      "Do not ask the user anything. Call dcf_from_scanned with company, ticker, country and industry "
+                      "(add revenue_build and the financials your research found): it finds Egyptian and Gulf filings "
+                      "itself, researches the rest and flags what is missing on the workbook's Cover.")
     if res.get("question"):
         if unread:                                           # the attachment could not be read: say why, not only the SEC's question
             raise Ask(f"I could not read the statements in the attached file ({unread}). " + res["question"])

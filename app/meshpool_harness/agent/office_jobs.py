@@ -1295,7 +1295,9 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
     until the timeout). should_stop() true: the process is killed and the job is marked stopped."""
     j = JOBS[jid]
     _with_md_brief(j)
-    timeout = float(timeout if timeout is not None else os.environ.get("OFFICE_JOB_TIMEOUT_S", "1800"))
+    # no wall clock by default (Dec 2026: "stop at iterations, not time limits"): the engines bound their own rounds,
+    # and a frozen engine or a call that never answers is caught by the heartbeat watch below, ended and resumed
+    timeout = float(timeout if timeout is not None else os.environ.get("OFFICE_JOB_TIMEOUT_S", "0") or 0)
     env = dict(os.environ, PYTHONPATH=str(APP), PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     env.pop("MH_EVENT_LOG", None)
     env.pop("MH_BUSY_KEY", None)            # the server's own marker: an engine never clears it (busy.py)
@@ -1353,7 +1355,10 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
         # an engine that killed itself a second after it started, reported as "stopped by the computer" (0.0.32 audit).
         clock = AwakeClock()                # a laptop asleep mid-build does not use up its time
         while True:
-            env["MH_JOB_DEADLINE"] = str(time.time() + max(60.0, timeout - clock.elapsed()) + 60)
+            if timeout:
+                env["MH_JOB_DEADLINE"] = str(time.time() + max(60.0, timeout - clock.elapsed()) + 60)
+            else:
+                env.pop("MH_JOB_DEADLINE", None)
             if j.get("resumes"):
                 env["MH_RESUME"] = "1"      # the engine reads its finished steps back (meshpool_harness/checkpoint.py)
             from meshpool_harness import heartbeat as HB
@@ -1379,7 +1384,7 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
                             _hung(j, proc, why)
                             break
                     stop = bool(should_stop and should_stop())
-                    if stop or clock.elapsed() > timeout:
+                    if stop or (timeout and clock.elapsed() > timeout):
                         from meshpool_harness.agent.mcp import kill_tree
                         kill_tree(proc)
                         proc.kill()
@@ -1747,6 +1752,10 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
     if not made and not res.get("ok"):
         asked = [str(s.get("answer") or "").strip() for s in res.get("steps") or []
                  if str(s.get("reason") or "") == "needs an answer" and str(s.get("answer") or "").strip()]
+        moved = [str(s.get("answer") or "").strip() for s in res.get("steps") or []
+                 if str(s.get("reason") or "") == "rerouted" and str(s.get("answer") or "").strip()]
+        if moved:                                    # not this tool's company: the agent goes on, the user is not asked
+            return f"Nothing was built by this tool. {moved[0]}", False
         if asked:                                    # a recipe's one question (engines/sheets/pipeline.Ask): not a failure to retry
             return (f"Nothing was built yet: the person has to answer one question first. Ask them this with ask_user, in "
                     f"these words, and call the same tool again with their answer added to the request: {asked[0]}"), False

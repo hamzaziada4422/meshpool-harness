@@ -20,6 +20,10 @@ _PATTERNS = [
     re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),                                             # Google API key
     re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"),                                            # GitLab
     re.compile(r"\bey[A-Za-z0-9_-]{15,}\.ey[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}"),     # a JWT
+    # a LiteLLM-style gateway names the key in its errors ("Budget has been exceeded! Key=<alias> (sk-...AB1x)"):
+    # the alias and the masked tail point at one account's key, so neither goes into a log (0.0.33)
+    re.compile(r"(?<=Key=)[A-Za-z0-9_.:-]{6,}"),
+    re.compile(r"\b(?:sk|rk|pk)-(?:ant-|proj-|live-|test-)?\.{2,}[A-Za-z0-9]{2,8}\b"),
 ]
 # key = value where the key names a secret: the key stays, the value goes
 _ASSIGN = re.compile(r"(?i)\b([A-Z0-9_.-]*(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|private[_-]?key|"

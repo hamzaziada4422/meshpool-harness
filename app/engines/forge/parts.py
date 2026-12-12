@@ -1181,7 +1181,7 @@ def _strings(v, out):
             out.append(v.strip())
     elif isinstance(v, dict):
         for k, x in v.items():
-            if k not in _NOT_WORDS:
+            if k not in _NOT_WORDS and k != "alternatives" and not str(k).startswith("_"):   # never the build's notes
                 _strings(x, out)
     elif isinstance(v, list):
         for x in v:

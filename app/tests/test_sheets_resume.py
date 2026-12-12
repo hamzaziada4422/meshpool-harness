@@ -391,6 +391,7 @@ def test_the_rebuild_cap_is_one_number_kept_on_disk_across_a_restart(tmp_path, m
 
 
 def test_the_md_review_counts_against_the_same_cap(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_DCF_MD_REVIEW", "1")   # off by default since 0.0.33; this test drives it
     from engines.review import engagement, memory, personas
     from engines.sheets import review_digest, scanned
     from meshpool_harness.agent import office_mcp_server as O

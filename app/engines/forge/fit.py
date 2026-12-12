@@ -12,6 +12,11 @@ A writer model does not cut to a number reliably. This does, mechanically, on th
 - text the rendered page shows colliding: the longer of the two is cut by a third.
 
 Numbers are never split, a cut never ends on "and", "of" or "the", and a box always keeps at least one paragraph.
+
+Since 0.0.33 a body text is never cut inside a sentence and never taken off the slide (the water cycle deck shipped
+"The same water has cycled for billions", an agenda with two blank rows and an issue tree with no labels: unfinished
+thoughts, not slides). Only whole sentences and whole points go to the notes; overflow and overlap are settled by
+layout (settle.py: moved, sized, scaled), not by cutting. MH_FIT_CUT=1 brings the old cutting back.
 """
 from __future__ import annotations
 
@@ -21,6 +26,13 @@ from pptx import Presentation
 from pptx.util import Emu, Pt
 
 from .measure_pptx import _walk, measure
+
+import os as _os
+
+
+def _cuts() -> bool:
+    """The old behaviour (cut inside a sentence, take a box off the slide): only with MH_FIT_CUT=1."""
+    return _os.environ.get("MH_FIT_CUT", "0") == "1"
 
 EMU_IN = 914400
 FIXABLE = {("P11", "title_words"), ("P11", "title_lines"), ("P10", "body_words"), ("P10", "bullets"),
@@ -145,7 +157,7 @@ def _cut_text(sh, keep: int, cut: list) -> bool:
     if total <= keep or not ps:
         return False
     if keep < MIN_WORDS:
-        return _remove(sh, cut)
+        return _remove(sh, cut) if _cuts() else False
     for p in sorted(ps, key=lambda p: -len(p.text.split())):        # first sentence of each, longest first
         if total <= keep:
             break
@@ -160,7 +172,7 @@ def _cut_text(sh, keep: int, cut: list) -> bool:
             break
         t = p.text.strip()
         w = len(t.split())
-        if w < 10:
+        if w < 10 or not _cuts():
             continue
         s_ = _clause_cut(t, max(6, int(w * 0.6)), max(6, w - (total - keep)))
         if s_ and s_ != t:
@@ -176,13 +188,13 @@ def _cut_text(sh, keep: int, cut: list) -> bool:
         cut.append(p.text)
         total -= len(p.text.split())
         _drop(p)
-    if total > keep and ps:                                        # what is left is one paragraph
+    if total > keep and ps and _cuts():                            # what is left is one paragraph
         t = ps[0].text
         s_ = shorten(t, keep)
         if s_ and s_ != t:
             cut.append(t)
             _set(ps[0], s_)
-    if _words(sh) < MIN_WORDS:                                     # a stub is worse than no box
+    if _words(sh) < MIN_WORDS and _cuts():                         # a stub is worse than no box
         return _remove(sh, cut)
     return True
 
@@ -325,6 +337,8 @@ def apply(path: str, todo: list[dict], rules: dict | None = None) -> list[str]:
             for name, k in keep.items():
                 sh = _by_name(slide, name)
                 w = _words(sh) if sh is not None else 0
+                if sh is not None and k == 0 and w and not _cuts():
+                    continue                                    # never a box taken off: the layout pass makes room
                 if sh is not None and k == 0 and w:
                     _remove(sh, cut)
                     done.append(f"slide {n}, {name}: small print taken off the slide ({w} words)")
@@ -335,6 +349,8 @@ def apply(path: str, todo: list[dict], rules: dict | None = None) -> list[str]:
                     elif got:
                         done.append(f"slide {n}, {name}: text cut from {w} to {_words(sh)} words to fit")
             for f in fs:
+                if not _cuts() and f["check"] in ("overlap", "render_collision"):
+                    continue                                    # settled by layout (settle.py), never by cutting
                 if f["check"] == "overlap":
                     names = (f.get("shape") or "").split(" x ", 1)
                     a_, b_ = (_by_name(slide, x) for x in names) if len(names) == 2 else (None, None)

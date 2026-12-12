@@ -236,7 +236,7 @@ def test_deck_review_is_on_by_default_and_off_when_asked(monkeypatch):
     rules = load_rules()
     monkeypatch.delenv("MH_REVIEW", raising=False)
     assert _review_on(live, rules) and not _review_on(MockClient([]), rules)   # live builds only, never stubs
-    assert rules["review"]["personas"]["max_review_rounds"] == 3
+    assert rules["review"]["personas"]["max_review_rounds"] == 0   # 0.0.33: the panel loop is off; the builder does the work
     assert not _review_on(live, dict(rules, review={"enabled": False}))
     monkeypatch.setenv("MH_REVIEW", "1")
     assert _review_on(live, dict(rules, review={"enabled": False})) and not _review_on(MockClient([]), rules)

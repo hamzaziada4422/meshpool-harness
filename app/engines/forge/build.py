@@ -277,6 +277,21 @@ CONSULTING = """House style (always, whatever the brief says about look):
 # writers 15 while the checker allowed 24, so the writers rewrote what the planner had written.
 SLIDE_SHAPE = SLIDE_SHAPE.replace("__TITLE_RULE__", WR.title_rule())
 CONSULTING = CONSULTING.replace("__TITLE_RULE__", WR.title_rule())
+
+
+def deck_guide() -> str:
+    """The deck guide (DECK_GUIDE.md): which visual fits which message, and shaping slides so the template library
+    can draw them. Loaded into every deck prompt (0.0.33; the owner: "write up something that autoloads when making
+    these that actually gives good advice"). MH_DECK_GUIDE=0 leaves it out."""
+    if os.environ.get("MH_DECK_GUIDE", "1") == "0":
+        return ""
+    try:
+        return (Path(__file__).with_name("DECK_GUIDE.md")).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+CONSULTING = CONSULTING + ("\n\n" + deck_guide() if deck_guide() else "")
 CONSULTING_BASE = CONSULTING
 
 OPENERS = ("cover", "section_divider", "end")            # title pages: only where the storyline plans them
@@ -1535,6 +1550,179 @@ def _figs(text: str) -> list[tuple[str, float, int, str]]:
         kind = ("$" if cur else "") + {"bn": "b", "m": "m"}.get(unit, unit)
         v = float(num.replace(",", ""))
         out.append((kind, v, len(num.split(".")[1]) if "." in num else 0, m.group(0).strip()))
+    return out
+
+
+CYCLIC = re.compile(r"(?i)\b(?:cycl\w*|loop\w*|circular|flywheel|round[- ]trip|recurr\w*|repeat\w* process)\b")
+
+
+def cyclify(slides, brief: str = "") -> list[str]:
+    """A deck about a cycle shows it as a circle: when the request or the deck says cycle or loop and no slide is drawn
+    as one, the slide whose steps tell the stages in order (a process of 3 to 6 steps) becomes a cycle diagram, with
+    the same steps, sources and icons; what else it held becomes its takeaway and lines. Nothing is rewritten. (The
+    water cycle deck, Dec 2026, drew evaporation to collection as five columns in a row: no circle anywhere.)"""
+    if not isinstance(slides, list) or any(isinstance(s, dict) and s.get("archetype") == "cycle" for s in slides):
+        return []
+    head = " ".join([str(brief or "").split("\n--- ", 1)[0][:600]] +
+                    [str(s.get("title") or "") for s in slides[:2] if isinstance(s, dict)])
+    best, score = None, 0
+    for n, s in enumerate(slides):
+        if not isinstance(s, dict) or s.get("fixed") or s.get("archetype") != "grid":
+            continue
+        proc = [p_ for p_ in s.get("parts") or [] if isinstance(p_, dict) and p_.get("type") == "process"]
+        if len(proc) != 1 or not 3 <= len(proc[0].get("steps") or []) <= 6:
+            continue
+        own = " ".join(str(s.get(k) or "") for k in ("title", "section", "section_icon", "subtitle"))
+        sc = 2 * len(CYCLIC.findall(own)) + (1 if CYCLIC.search(head) else 0) + (1 if re.search(r"(?i)stage|step", own) else 0)
+        if sc > score and (CYCLIC.search(own) or CYCLIC.search(head)):
+            best, score = n, sc
+    if best is None:
+        return []
+    s = slides[best]
+    parts = [p_ for p_ in s.get("parts") or [] if isinstance(p_, dict)]
+    proc = next(p_ for p_ in parts if p_.get("type") == "process")
+    steps = []
+    for st in proc.get("steps") or []:
+        st = st if isinstance(st, dict) else {"title": str(st)}
+        steps.append({k: v for k, v in {"title": st.get("title") or st.get("label") or "", "text": st.get("text") or "",
+                                         "prov": st.get("prov"), "icon": st.get("icon")}.items() if v})
+    take = s.get("takeaway")
+    lines = [b for b in s.get("bullets") or []]
+    for p_ in parts:
+        if p_ is proc:
+            continue
+        if p_.get("type") == "callout" and not take:
+            take = {"text": p_.get("text") or p_.get("lead") or "", "prov": p_.get("prov")}
+        elif p_.get("type") == "text":
+            if p_.get("lead") and not take:
+                take = {"text": p_["lead"], "prov": p_.get("prov")}
+            lines += [b for b in p_.get("bullets") or []]
+        elif p_.get("type") == "stats":
+            lines += [{"text": f"{it.get('value')} {it.get('label')}".strip(), "prov": it.get("prov")}
+                      for it in p_.get("items") or [] if isinstance(it, dict) and it.get("value")]
+    s["archetype"] = "cycle"
+    s["steps"] = steps
+    for k in ("parts", "layout"):
+        s.pop(k, None)
+    if take:
+        s["takeaway"] = take
+    if lines:
+        s["bullets"] = lines[:3]
+    return [f"slide {best + 1}: drawn as a cycle of {len(steps)} stages (the deck is about a cycle)"]
+
+
+def trim_restated(slides) -> list[str]:
+    """Said in code, not asked of the writer: a figure the chart's callout or its CAGR arrow repeats from the title,
+    the takeaway or the bullets goes from the exhibit (the investor update said 9% four times on one page after three
+    rewrites). The commentary keeps it; the exhibit keeps its data."""
+    done = []
+    for n, s in enumerate(slides, 1):
+        ch = s.get("chart") if isinstance(s, dict) else None
+        if not isinstance(ch, dict) or s.get("fixed"):
+            continue
+        for _ in range(2):
+            msgs = restated_figures([s]).get(1) or []
+            hit = [m for m in msgs if " is stated " in m]
+            if not hit:
+                break
+            if any("the chart callout" in m for m in hit) and ch.get("callout"):
+                co = ch.pop("callout")
+                done.append(f"slide {n}: the chart callout '{(co.get('text') if isinstance(co, dict) else co)!s:.60}' "
+                            "repeated a figure the slide already states")
+                continue
+            if any("the CAGR arrow" in m for m in hit) and ch.get("cagr") is not False:
+                ch["cagr"] = False
+                done.append(f"slide {n}: the CAGR arrow repeated a growth rate the slide already states")
+                continue
+            break
+    return done
+
+
+def _evidence(t: dict, most: int = 2) -> list[dict]:
+    """A slide's own sourced lines, whatever its layout: bullets, points, text parts, stat tiles, a chart's callout."""
+    out: list[dict] = []
+
+    def add(text, prov):
+        text = str(text or "").strip()
+        if text and all(text != o["text"] for o in out):
+            out.append({"text": text, "prov": list(prov or [])})
+    for b in t.get("bullets") or []:
+        if isinstance(b, dict):
+            add(b.get("text"), b.get("prov"))
+    for pt in t.get("points") or []:
+        for b in (pt.get("bullets") or []) if isinstance(pt, dict) else []:
+            if isinstance(b, dict):
+                add(b.get("text"), b.get("prov"))
+    for part in t.get("parts") or []:
+        if not isinstance(part, dict):
+            continue
+        for b in part.get("bullets") or []:
+            if isinstance(b, dict):
+                add(b.get("text"), b.get("prov"))
+        for it in part.get("items") or []:
+            if isinstance(it, dict) and it.get("value") and it.get("label"):
+                add(f"{it['value']}: {it['label']}", it.get("prov"))
+        co = (part.get("chart") or {}).get("callout") if isinstance(part.get("chart"), dict) else None
+        if isinstance(co, dict):
+            add(co.get("text"), part.get("prov"))
+    co = (t.get("chart") or {}).get("callout") if isinstance(t.get("chart"), dict) else None
+    if isinstance(co, dict):
+        add(co.get("text"), t.get("title_prov"))
+    return out[:most]
+
+
+_SW = set("the and but for with from that this into over than are was were has have its their our your a an of to in on at by is as".split())
+
+
+def _terms(text: str) -> set[str]:
+    words = re.findall(r"[a-z0-9$%.]+", str(text).lower().replace("**", ""))
+    return {w.strip(".") for w in words if w.strip(".") and w.strip(".") not in _SW and (len(w) > 3 or re.search(r"\d", w))}
+
+
+def fill_summary(slides) -> list[str]:
+    """An executive summary with fewer points than the deck has sections gets one point per section it does not yet
+    cover, built from that section's own first slide: its title as the claim, its first two sourced lines (whatever the
+    page's layout) as the evidence. Nothing new is written, so nothing can be invented (the investor update shipped
+    one point for three sections: 80% of the page blank). A point the writer already made counts for the section
+    whose title it shares most of its words and figures with."""
+    out = []
+    for i, s in enumerate(slides):
+        if not isinstance(s, dict) or s.get("archetype") != "executive_summary" or s.get("fixed"):
+            continue
+        order, first = [], {}
+        for t in slides[i + 1:]:
+            sec = str((t or {}).get("section") or "").strip()
+            if not sec or t.get("archetype") in ("agenda", "section_divider", "end", "executive_summary", "closing"):
+                continue
+            if sec not in first:
+                order.append(sec)
+                first[sec] = t
+        pts = [p if isinstance(p, dict) else {"lead": str(p)} for p in (s.get("points") or [])]
+        if len(order) < 2 or len(pts) >= len(order):
+            continue
+        covered = set()
+        for p_ in pts:
+            lead = _terms(p_.get("lead", ""))
+            if not lead:
+                continue
+            best, score = None, 0.0
+            for sec in order:
+                sc = len(lead & (_terms(first[sec].get("title")) | _terms(sec))) / len(lead)
+                if sc > score and sec not in covered:
+                    best, score = sec, sc
+            if best is not None and score >= 0.5:
+                covered.add(best)
+        new = []
+        for sec in order:
+            if sec in covered:
+                continue
+            t = first[sec]
+            new.append({"lead": str(t.get("title") or sec).strip(), "bullets": _evidence(t),
+                        "prov": list(t.get("title_prov") or []), "_from": t.get("id")})
+        if new:
+            s["points"] = (pts + new)[:5]           # after the writer's own points, in the deck's section order
+            out.append(f"slide {i + 1}: {len(new)} summary point{'s' if len(new) > 1 else ''} added from the sections' "
+                       "own slides")
     return out
 
 
@@ -3119,7 +3307,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     # the finished deck by the senior partner, ONE pass that applies it, and the deck ships. The budget is 7 minutes,
     # after which no new review or quality round starts.
     fast = os.environ.get("MH_DECK_PROFILE", "fast") != "full"
-    TLN.begin(None if os.environ.get("MH_DECK_BUDGET_S") or not fast else FAST_BUDGET_S, spent=cp.spent())
+    TLN.begin(None, spent=cp.spent())   # rounds are capped by count, never by the clock (a budget only via MH_DECK_BUDGET_S)
     import threading as _threading
     _ck_lock, _ck_t = _threading.Lock(), [TLN.elapsed()]
 
@@ -4386,6 +4574,10 @@ built by the engine: do not write them.""",
         except Exception as _swx:  # noqa: BLE001 - a checker that cannot run changes nothing
             swallowed(_swx, "forge.build.draw")
         tidy()
+        try:                                  # repeats and a thin summary, fixed in code (never left to a rewrite)
+            grounded_log.extend(f"Fixed: {m_}" for m_ in cyclify(slides, brief) + trim_restated(slides) + fill_summary(slides))
+        except Exception as _swx:  # noqa: BLE001 - a repair that cannot run changes nothing
+            swallowed(_swx, "forge.build.trim")
         try:                                  # a figure held by exactly one fact is cited to it in code
             for m_ in auto_prov(slides, facts, rules):
                 grounded_log.append(f"Source added: {m_}")
@@ -4881,8 +5073,8 @@ slide JSON.
 
         best = None
         stall = 0
-        max_rv = _cap(max(1, int(os.environ.get("MH_REVIEW_ROUNDS") or cfg["max_review_rounds"])))
-        if fast:                                          # one review by the senior partner, then one pass that applies it
+        max_rv = _cap(max(0, int(os.environ.get("MH_REVIEW_ROUNDS") or cfg["max_review_rounds"] or 0)))
+        if fast and max_rv:                               # one review by the senior partner, then one pass that applies it
             max_rv = 1
             cfg["who"] = list(os.environ.get("MH_FAST_REVIEWER", "partner").split(","))
         rv0 = 1
@@ -5053,7 +5245,9 @@ slide JSON.
             fails = {n: list(v) for n, v in fails.items()}
             for x in trace_rep["missing"]:
                 fails.setdefault(x["slide"], []).append(f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
-    if _review_on(client, rules) and not fast and at_rank < (4, 0):   # the layout-only look at the final pages (contact sheets)
+    if _review_on(client, rules) and not fast and at_rank < (4, 0) and \
+            os.environ.get("MH_LAYOUT_LOOK", "0") == "1":   # the layout-only look at the final pages (contact sheets); 0.0.33: off,
+                                                            # the layout pass (settle.py) fixes what it would flag
         try:
             from engines.forge import review as RV
             _stage("looking at how the slides are laid out")
@@ -5082,7 +5276,7 @@ slide JSON.
                     and not is_fixed(int(f["slide"]) - 1):
                 out_.setdefault(int(f["slide"]), []).append(f"[{f['rule']}] {f['message']}")
         return out_
-    co_max = 0 if insert or at_rank >= (5, 0) else _cap(max(0, int(os.environ.get("MH_CLOSEOUT_ROUNDS") or 2)))
+    co_max = 0 if insert or at_rank >= (5, 0) else _cap(max(0, int(os.environ.get("MH_CLOSEOUT_ROUNDS") or 0)))
     ge = gate_errors(res)
     for k in range(co_max):
         if not ge or TLN.over_budget("the final rewrite of slides over a limit"):
@@ -5126,7 +5320,7 @@ slide JSON.
     # in the reply. A figure with no source, a number that differs between slides, a calculation that does not hold
     # and a page that only restates data go back to the writer, slide by slide, until none is left or a round stops
     # helping; a rewrite that leaves a slide with more blockers is undone. MH_BLOCKER_ROUNDS=0 turns it off.
-    bl_max = 0 if insert or at_rank >= (6, 0) else _cap(max(0, int(os.environ.get("MH_BLOCKER_ROUNDS") or 3)))
+    bl_max = 0 if insert or at_rank >= (6, 0) else _cap(max(0, int(os.environ.get("MH_BLOCKER_ROUNDS") or 1)))
     _gate_deep[0] = True
     for k in range(bl_max):
         fails = collect(r, res)
@@ -5181,6 +5375,25 @@ slide JSON.
         rounds.append({"round": f"fit{k}", "rules": res["rules"], "fixed": done_,
                        "left": len(FT.fixable(res))})
         r.setdefault("remarks", []).extend(f"fitted: {d}" for d in done_)
+    if _last_v and os.environ.get("MH_SETTLE", "1") != "0":   # no text overlaps other text, a table or a chart
+        try:
+            from engines.forge import settle as ST
+
+            def _recheck():
+                res_ = validate(str(pptx), rules, brief=_last_v["qbrief"], provenance=_last_v["prov"],
+                                storyline={"nodes": nodes}, render=True, density=density, follow=_last_v["follow"])
+                content_check(res_, pptx)
+                return res_
+            st_done, res = ST.settle_checked(str(pptx), _recheck, res,
+                                             skip=lambda i: i < len(slides) and bool(slides[i].get("fixed")))
+            if st_done:
+                fit_ran = True
+                _stage("laying the slides out so nothing overlaps")
+                rounds.append({"round": "settle", "rules": res["rules"], "fixed": st_done})
+                r.setdefault("remarks", []).extend(f"laid out: {d}" for d in st_done)
+        except Exception as _sx:  # noqa: BLE001 - a deck that cannot be settled stays as checked, and says so
+            swallowed(_sx, "forge.build.settle")
+            TLN.lost("The final layout pass that keeps text from overlapping", f"{type(_sx).__name__}: {_sx}")
     try:                                                     # nothing ships past the slide's edge
         moved = keep_inside(str(pptx))
         if moved:

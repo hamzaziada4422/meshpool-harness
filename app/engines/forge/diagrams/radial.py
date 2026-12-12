@@ -168,16 +168,18 @@ def _glue(sl, a, ka, b, kb, name, color=TC.TEXT_2, weight=1.0, arrow=False):
 # ------------------------------------------------------------------ ring planning
 
 def _plan(titles, bodies, area, hub=None, inside=False):
-    """The plan at the comfortable arrow length, else (a short box) at shorter arrows down to 0.24 in."""
+    """The plan at the comfortable arrow length, else (a short box) at shorter arrows down to 0.24 in. Node widths
+    first with room for a wider face than the one measured (1.3x), then as measured when that does not fit."""
     plan = None
-    for gap, clear in ((ARROW_GAP, HUB_CLEAR), (0.32, 0.24), (0.24, 0.16)):
-        plan = _plan_at(titles, bodies, area, hub, inside, gap, clear)
-        if plan["ok"]:
-            break
+    for slack in (1.3, 1.0):
+        for gap, clear in ((ARROW_GAP, HUB_CLEAR), (0.32, 0.24), (0.24, 0.16)):
+            plan = _plan_at(titles, bodies, area, hub, inside, gap, clear, slack)
+            if plan["ok"]:
+                return plan
     return plan
 
 
-def _plan_at(titles, bodies, area, hub, inside, gap, clear=HUB_CLEAR):
+def _plan_at(titles, bodies, area, hub, inside, gap, clear=HUB_CLEAR, slack=1.0):
     """Node size and centres for k nodes on an ellipse that fits `area`: circles when every title fits inside one,
     else rounded rectangles (which also carry the step text when `inside`). The largest nodes at which neighbours
     keep `gap` between them, other nodes 0.1 in, and (with a hub) HUB_CLEAR to the hub. Returns a dict."""
@@ -253,9 +255,10 @@ def _plan_at(titles, bodies, area, hub, inside, gap, clear=HUB_CLEAR):
     last = None
     for step in range(0, 4):
         ts, bs = max(10, t_sz - step), max(10, b_sz - step)
-        one_line = max((R._need_w(tt, ts, True) for tt in titles), default=1.0) + 0.5   # titles alone: no wider than
+        # 1.3x: a computer without Segoe UI draws a wider bold face than the one measured (0.0.33: "Evaporatio n")
+        one_line = slack * max((R._need_w(tt, ts, True) for tt in titles), default=1.0) + 0.5   # titles alone: no wider than
         pw = min(cap_w, 0.42 * dw, one_line) if not inside else min(cap_w, 0.42 * dw)    # the longest title needs
-        while pw >= max(1.0, longest * 1.2 + 0.28):
+        while pw >= max(1.0, longest * 1.2 * slack + 0.28):
             iw = pw - 0.24
             blks = [[{"text": t, "size": ts, "bold": True}] + ([{"text": b, "size": bs, "space_before": 3}]
                                                              if (inside and b) else [])
@@ -397,7 +400,13 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
         if mode == "beside":
             x0 = x + (w - (dw + 0.4 + lw)) / 2
             area, lst = (x0, y, dw, h), (x0 + dw + 0.4, lw)
-    plan = _plan(titles, bodies, area, inside=(mode == "inside"))
+    # beside: the list carries each step's name, icon and text, so the ring's nodes carry the step numbers (round
+    # nodes, a clean circle); a long name in a narrow node broke mid-word ("Evaporatio n", 0.0.33)
+    ring_t = [str(j + 1) for j in range(k)] if mode == "beside" else titles
+    plan = _plan(ring_t, bodies, area, inside=(mode == "inside"))
+    if not plan["ok"] and ring_t is not titles:
+        ring_t = titles
+        plan = _plan(ring_t, bodies, area, inside=False)
     if not plan["ok"]:
         raise ValueError(f"the box ({w:.1f} x {h:.1f} in) is too small for a cycle of {k} steps")
     pts = plan["pts"]
@@ -408,7 +417,7 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
         fill = TC.ACCENT_1 if on else (surf if carries else TC.TEXT_2)
         fg = TC.BACKGROUND_1 if (on or not carries) else TC.TEXT_2
         shapes.append(_node(ctx, sl, n, s, plan, j, pts[j][0], pts[j][1], f"ov_CycleNode{i}_{j + 1}", fill, fg,
-                            titles[j], bodies[j] if carries else "", f"step {j + 1} of part {i}",
+                            ring_t[j], bodies[j] if carries else "", f"step {j + 1} of part {i}",
                             sub_fg=TC.BACKGROUND_1 if on else TC.TEXT_1, prov=steps[j].get("prov")))
     for j in range(k):
         _glue(sl, shapes[j], plan["kind"], shapes[(j + 1) % k], plan["kind"], f"ov_CycleArrow{i}_{j + 1}",
@@ -425,7 +434,17 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
         else:
             P._note(s, f"part {i}: the centre label '{center}' did not fit inside the ring and was left out")
     if mode == "beside":
-        _slots(ctx, sl, n, s, lst[0], y, lst[1], h, [(t, b, st.get("prov")) for t, b, st in zip(titles, bodies, steps)],
+        lx, lw_ = lst
+        icons = [str(st.get("icon") or "").strip() for st in steps]
+        if any(icons) and lw_ >= 2.6:                       # 0.0.33: the planned icons are drawn (the water cycle
+            d = min(0.36, 0.5 * h / k)                       # deck planned sun, cloud, rain and drew none)
+            for j, key in enumerate(icons):
+                if key:
+                    R.draw_icon(sl, key, lx, y + j * h / k + (h / k - d) / 2, d, TC.ACCENT_1,
+                                meaning=titles[j], shape_name=f"ov_CycleIcon{i}_{j + 1}")
+            lx, lw_ = lx + d + 0.14, lw_ - d - 0.14
+        names = [f"{j + 1}  {t}" for j, t in enumerate(titles)] if ring_t is not titles else titles
+        _slots(ctx, sl, n, s, lx, y, lw_, h, [(t, b, st.get("prov")) for t, b, st in zip(names, bodies, steps)],
                hl, f"ov_CycleText{i}_", f"step text of part {i}")
 
 

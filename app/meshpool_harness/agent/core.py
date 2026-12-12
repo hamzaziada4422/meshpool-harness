@@ -6722,15 +6722,17 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                "fetch_url", "browse", "dcf_engine", "valuation_job"})
 
     def _turn_limit(self) -> float:
-        """The reply's hard time limit in awake seconds: MH_TURN_MAX_S (default 1500, 25 min; 0 off). A goal has its own
+        """The reply's hard time limit in awake seconds: MH_TURN_MAX_S (default 0 = none since 0.0.33: the owner, "let go of
+        the 25 min time limits ... give it the freedom to make the DCF a 10/10"; a reply ends by the step cap and the loop
+        breakers instead). Set a number of seconds to bring a limit back. A goal has its own
         budget (wrap_deadline) and a helper agent answers to its caller, so neither gets one. The owner, 0.0.32: "make me
         an X DCF and investment memorandum" ran on forever and gave nothing; a reply now always ends, with what exists."""
         if getattr(self, "goal_active", False) or getattr(self, "_delegate_depth", 0) or getattr(self, "_is_grader", False):
             return 0.0
         try:
-            return max(0.0, float(os.environ.get("MH_TURN_MAX_S", "1500") or 0))
+            return max(0.0, float(os.environ.get("MH_TURN_MAX_S", "0") or 0))
         except ValueError:
-            return 1500.0
+            return 0.0
 
     def _turn_limit_step(self, g: dict) -> None:
         """At 80% of the limit: no new builds or research, write what is still missing from what exists. At the limit:
@@ -7004,6 +7006,17 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return ("Skipped: this is the same command you just ran. It already moved git history, and running it "
                     "again would move it a second time. Check `git log` and `git status`, then run something "
                     "different if you still need to.")
+        done_n = g.get("office_done")
+        if done_n is not None and os.environ.get("MH_DELIVER_AFTER", "2") != "0":
+            # 0.0.33 (the water cycle chat): the deck was built and saved at 14:39, then the agent checked it, asked
+            # for a revision that was refused, read it three times and ran a command that waited on a question, and
+            # never told the user the file was there (the user stopped it after 17 minutes). After the finished job,
+            # MH_DELIVER_AFTER (2) more calls run; the next one is refused and the model is told to answer now.
+            if done_n >= int(os.environ.get("MH_DELIVER_AFTER", "2") or 2):
+                return ("[meshpool] Not run: the file is built, checked and saved. Stop here and answer the user now: "
+                        "where the file is, what it contains, and what the checks flagged. Do not read, check or "
+                        "revise it again unless the user asks.")
+            g["office_done"] = done_n + 1
         out = self._guarded_tool_inner(c, g, cut)
         out = self._check_ran(short, c, g, out)        # the checker's result kept as it is, and the budget left
         if short == "dcf_from_scanned":
@@ -7019,6 +7032,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 g.pop("office_job", None)
             elif m:
                 g["office_job"] = m.group(1) or m.group(2)
+            if not text.startswith("Still working") and short != "revise_slides" and \
+                    re.search(r"(?m)^Files:|\bFiles: -|\bthe file is built\b|\bSaved as:", text):
+                g["office_done"] = 0               # the file is done: a few more calls, then the answer
         if hist and not str(out).lstrip().startswith(("ERROR", "Denied", "Not allowed", "Blocked")):
             g["hist_last"] = (hist, getattr(self.ws, "edits", 0))
         # consecutive refused calls (a model re-sending a call the guards just refused); any call that runs resets it
@@ -10097,6 +10113,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                              else args.get("command")) + list(args.get("commands") or [])
                             + [args.get("cmd") or ""])
             low = text.casefold().replace("\\", "/")
+            # 0.0.33: the chat's own read cache (.meshpool/reads/<file>.md, written by read_document) holds no
+            # rules; a `sed` reading it asked "Change .meshpool? It decides what runs without asking." with no
+            # change to show, and the chat waited 9 minutes on it. Only that folder is left out, and not when the
+            # path climbs out of it (..) or names a rule file.
+            if ".." not in low:
+                low = re.sub(r"\.meshpool/reads/[^\s'\"]*", " ", low)
             return next((f for f in (".meshpool", ".mcp", "hooks.json", "permissions.json", "mcp.json",
                                      "trusted-folders.json") if f in low), "")   # globs and writers included
         if name not in ("edit", "write_file", "apply_patch", "notebook_edit"):
@@ -10727,7 +10749,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if reused == "refused":
             return OJ.refusal_text(jid, rel_to=self.root), True
         if reused != "done":
-            self.emit({"type": "status", "text": f"The {engine} engine is working. Decks and models take a few minutes."})
+            self.emit({"type": "status", "text": f"The {engine} engine is working."})
         seen = {"at": 0.0, "over": None}
         turn = getattr(self, "_turn_usage", None)
 
@@ -10743,7 +10765,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 if self._stop:
                     raise Interrupted()
         elif not reused:
-            OJ.run(jid, timeout=float(os.environ.get("MH_OFFICE_TIMEOUT_S", "1500")), should_stop=should_stop)
+            OJ.run(jid, timeout=float(os.environ.get("MH_OFFICE_TIMEOUT_S", "0") or 0), should_stop=should_stop)   # 0.0.33: no wall clock
         if isinstance(turn, dict):
             self._absorb_usage(turn)
         if seen["over"] is not None and not self._stop:

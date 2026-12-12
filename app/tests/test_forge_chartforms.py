@@ -202,7 +202,8 @@ def test_stacked_grammar_cagr_arrow_deltas_and_derived_check(tmp_path):
     txt = {sh.name: sh.text_frame.text for sh in sl.shapes if sh.has_text_frame}
     tots = [a + b for a, b in zip(EMEA, AMER)]
     g = (tots[-1] / tots[0]) ** (1 / 5) - 1
-    assert txt["ov_CagrLabel"] == f"+{g * 100:.0f}% p.a."                       # 8% p.a., 0 decimals
+    # one bracket per chart (0.0.33): the difference arrows already span the same ends, so the CAGR is left out
+    assert "ov_CagrLabel" not in txt and g > 0
     deltas = [t for k, t in txt.items() if k.startswith("ov_DeltaLabel")]
     assert f"+{(tots[5] / tots[4] - 1) * 100:.0f}%" in deltas                  # +18%
     assert f"+{(tots[5] / tots[0] - 1) * 100:.0f}%" in deltas                  # +51%

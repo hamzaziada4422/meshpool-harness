@@ -1794,19 +1794,19 @@ SPEC_ASK = ("{company}'s statements are not filed as a scanned report this tool 
 
 
 def _sec_statements(company, ticker, country) -> tuple:
-    """(financials spec, "") for a US filer from the SEC's company facts, or (None, one short question). A company with
-    no country and no ticker is asked for them: nothing is searched on a guess (audit M44, M45)."""
+    """(financials spec, "") for a US filer from the SEC's company facts, or (None, the research instruction SPEC_ASK):
+    any other company, in any country, is researched by the model and passed back as financials; the user is never
+    asked (0.0.33, the Edita run). Nothing is searched on a guess here (audit M44, M45)."""
     c = str(country or "").strip().lower()
     t = str(ticker or "").strip()
     foreign = c and c not in ("us", "usa", "united states", "united states of america", "u.s.", "america")
-    if foreign or (t and "." in t):
-        return None, (f"I cannot find {company}'s statements by myself outside the US and the Gulf yet. Attach its latest "
-                      "annual report as a PDF or Excel file and I will build the valuation from it.")
-    if not (c or t):
-        return None, f"Which country or exchange is {company} listed on, and what is its ticker?"
+    from engines.sheets import scanned as _SN
+    research = SPEC_ASK.format(company=company, fmt=_SN.SPEC_FORMAT)   # any market: the agent researches the
+    if foreign or (t and "." in t):                                       # statements, the user is never asked
+        return None, research                                             # where a company is listed (Edita, Dec 2026)
     from engines.sheets import sec_financials as _SF
     spec, ask = _SF.statements_spec(company, t, cache_dir=str(_project() / "sec"))
-    return (spec, "") if spec else (None, ask)
+    return (spec, "") if spec else (None, research)
 
 
 def _local_filings(country, ticker) -> bool:
@@ -2889,9 +2889,9 @@ def _dcf_md_pass(path: str) -> str:
     """The MD who signs the model off, inside the app: a fresh reviewer (engines/review/personas.py, the MD persona)
     reads the workbook digest with the DCF rubric (review_digest) and scores it. Below the bar, its blocking issues go
     back to the model as the next build's work, so the user gets the reworked model, not the reviewer's list.
-    MH_DCF_MD_REVIEW=0 off; no model configured: nothing added."""
-    # 0 turns off the MD reviewer pass that reads each DCF workbook the engine builds
-    if os.environ.get("MH_DCF_MD_REVIEW", "1") == "0" or os.environ.get("MH_NO_INTERNET") == "1":
+    0.0.33: off by default (the builder does the work, the owner: "forget the reviewer for now"); MH_DCF_MD_REVIEW=1 on."""
+    # 1 turns on the MD reviewer pass that reads each DCF workbook the engine builds
+    if os.environ.get("MH_DCF_MD_REVIEW", "0") != "1" or os.environ.get("MH_NO_INTERNET") == "1":
         return ""
     try:
         from engines.review import personas as P
@@ -2954,15 +2954,17 @@ _SLOW: dict = {}                                 # a scanned-report job that is 
 _SLOW_LOCK = threading.Lock()
 STILL_READING = "Still reading the pages"
 SLOW_SLICE = 10.0                                # seconds between progress lines while a call waits on one
-SLOW_POLLS = 12                                  # "still reading" replies for one job before the model is told to stop
+SLOW_POLLS = 60                                  # 0.0.33: was 12 (a 20 min cap in effect); "still reading" replies for one job before the model is told to stop
 
 
 def _slow_max() -> float:
-    """The hard limit of a background scanned-report job (MH_SLOW_MAX_S, 15 min): past it, the last saved workbook."""
+    """The hard limit of a background scanned-report or DCF job (MH_SLOW_MAX_S seconds): past it, the last saved
+    workbook. 0.0.33: none by default (was 15 min; the owner: "if it needs more time, as long as it works")."""
     try:
-        return max(1.0, float(os.environ.get("MH_SLOW_MAX_S", "900") or 900))
+        v = float(os.environ.get("MH_SLOW_MAX_S", "0") or 0)
     except ValueError:
-        return 900.0
+        v = 0.0
+    return v if v > 0 else float("inf")
 
 
 def _slow_wait() -> float:
@@ -3053,7 +3055,7 @@ def _slow(tool: str, fn, path: str, **kw):
                                                    "finishes.")
     if time.time() - j["started"] >= max_s or j["polls"] > SLOW_POLLS:
         last = _ENGINE_OUT.get((str(_project()), str(j.get("company") or "").strip().lower())) if j.get("company") else None
-        why = (f"it has run {mins} min, past its {int(max_s // 60)} min limit" if time.time() - j["started"] >= max_s
+        why = (f"it has run {mins} min, past its {int(max_s // 60) if max_s != float('inf') else 0} min limit" if time.time() - j["started"] >= max_s
                else f"it was asked about {j['polls']} times")
         if last and Path(last).exists():
             return (f"Stop polling {tool}: {why}. The last saved workbook is {last}. It is the deliverable as it stands: "

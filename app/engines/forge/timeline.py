@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 # MH_DECK_BUDGET_S: seconds after which no new review round starts (default 900 = 15 minutes; 0 = no budget)
-DEFAULT_BUDGET_S = 900
+DEFAULT_BUDGET_S = 0          # no wall clock: rounds are capped by count, a stuck call by call_cap's hang guard
 
 _T: dict = {}
 _LOCK = threading.RLock()
@@ -102,7 +102,7 @@ def cap_fallback(seconds: float | None = None) -> None:
     it ships what it has (B8.2: both old builders stalled for 25-28 minutes)."""
     if not _T:
         return
-    sec = seconds if seconds is not None else float(os.environ.get("MH_DECK_FALLBACK_S") or 180)
+    sec = seconds if seconds is not None else float(os.environ.get("MH_DECK_FALLBACK_S") or 0)
     if sec > 0:
         _T["budget"] = min(_T.get("budget") or 1e12, elapsed() + sec)
 

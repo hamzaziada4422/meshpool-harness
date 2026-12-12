@@ -76,8 +76,8 @@ def build(company: str, ticker: str, out_path: str, years: int = 5, cache_dir=No
                                 "Attach the annual report's financial statements as a PDF or Excel file."}
     else:
         sp, question = SF.sec_spread(company, ticker, cache_dir)
-        if sp is None:
-            return {"question": question}
+        if sp is None:                                  # not an SEC filer: another builder reads it
+            return {"question": question, "not_sec": True}
     last = sp.years[-1]
     try:
         S.opening_balances(sp, last)

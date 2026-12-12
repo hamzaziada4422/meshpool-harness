@@ -25,9 +25,9 @@ import os
 import threading
 import time
 
-DEFAULT_S = 420.0
-DEFAULT_CALLS = 40
-DEFAULT_FETCH_S = 90.0
+DEFAULT_S = float("inf")   # 0.0.33: no wall clock (was 420 s); the model-call count is the cap
+DEFAULT_CALLS = 80         # 0.0.33: was 40
+DEFAULT_FETCH_S = 300.0    # 0.0.33: was 90; each fetch still has its own 30 s timeout
 RESERVE_S = 45.0           # a full build (workbook, gate, rubric) takes about this: no new round starts with less left
 
 _JOB: contextvars.ContextVar = contextvars.ContextVar("dcf_budget_job", default=None)

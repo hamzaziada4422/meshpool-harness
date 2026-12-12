@@ -54,7 +54,8 @@ def _fit(path, rules, rounds=3):
     return done
 
 
-def test_a_slide_over_every_limit_is_cut_to_fit_and_the_cut_text_is_kept(tmp_path):
+def test_a_slide_over_every_limit_is_cut_to_fit_and_the_cut_text_is_kept(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_FIT_CUT", "1")   # the old cutting, kept behind a flag (0.0.33 default: never cut)
     rules = load_rules()
     deck = _deck(tmp_path / "d.pptx")
     before = FT.fixable(validate(str(deck), rules, render=False))
@@ -74,7 +75,8 @@ def test_a_slide_over_every_limit_is_cut_to_fit_and_the_cut_text_is_kept(tmp_pat
     assert min(sizes) >= 12
 
 
-def test_overlapping_boxes_are_pulled_apart(tmp_path):
+def test_overlapping_boxes_are_pulled_apart(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_FIT_CUT", "1")   # the old cutting, kept behind a flag (0.0.33 default: never cut)
     rules = load_rules()
     p = Presentation()
     p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
@@ -94,7 +96,8 @@ def test_overlapping_boxes_are_pulled_apart(tmp_path):
     assert a.top + a.height < b.top
 
 
-def test_many_small_boxes_lose_their_small_print_not_their_names(tmp_path):
+def test_many_small_boxes_lose_their_small_print_not_their_names(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_FIT_CUT", "1")   # the old cutting, kept behind a flag (0.0.33 default: never cut)
     """An agenda of five sections, each with a name, a number and a line of detail, over its word limit: the details
     go whole instead of every box being cut to three words."""
     rules = load_rules()
@@ -165,7 +168,8 @@ def test_the_build_fits_what_the_writer_left_over_the_limit(tmp_path, monkeypatc
             assert long_title, g
 
 
-def test_a_box_is_never_left_as_a_stub(tmp_path):
+def test_a_box_is_never_left_as_a_stub(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_FIT_CUT", "1")   # the old cutting, kept behind a flag (0.0.33 default: never cut)
     """Live Edita deck: a card cut three rounds running ended as the single word "The". A box that cannot keep at
     least three words goes, its text to the notes; a title is never cut below six words."""
     rules = load_rules()
@@ -222,7 +226,8 @@ def test_text_that_grows_off_the_slide_is_cut_and_kept_in_the_notes(tmp_path):
     assert FT.NOTE_HEAD in _notes(deck)
 
 
-def test_text_that_runs_into_other_text_on_the_page_is_cut_by_a_third(tmp_path):
+def test_text_that_runs_into_other_text_on_the_page_is_cut_by_a_third(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_FIT_CUT", "1")   # the old cutting, kept behind a flag (0.0.33 default: never cut)
     deck = tmp_path / "c.pptx"
     long_text = ("North revenue reached $120m in 2025, the largest region of the group. Store openings added 14 sites. "
                  "Rents rose sharply in the south, which held flat. Online orders doubled in the second half.")

@@ -739,6 +739,9 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
     if cg is None and G.stacked and G.totals_on and vert and G.ns >= 2 and G.kind not in AREAS + PCT and periods:
         cg = True                                          # stacked periods: the CAGR of the totals, the consulting grammar
     specs = [] if cg is False else ([{}] if cg is True else _as_list(cg))
+    if specs and ds and vert:                              # one bracket per chart: a difference arrow and a CAGR
+        P.notes.append("the CAGR bracket was left out: the chart already shows the change between the same ends")
+        specs = []                                         # elbow over the same bars said the growth twice
     shown_rates: list[float] = []                          # growth rates an arrow already shows
     for sp in specs if vert else []:
         if not isinstance(sp, dict):

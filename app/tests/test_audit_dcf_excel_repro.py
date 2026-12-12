@@ -52,8 +52,9 @@ def test_us_public_company_dcf_either_builds_or_asks_the_user_a_short_question(t
     if built:
         assert failed is False
         return
-    # No file: the only acceptable reply is a short question a person can answer.
-    assert len(text) < 800 and "call dcf_from_scanned" not in text, (
+    # No file (offline): the model is told to research the statements and call the tool again, never to ask the user
+    # (0.0.33: "this should be agnostic", the Edita run stopped on a question), and never to build it by hand.
+    assert failed and "research" in text and "dcf_from_scanned again" in text and "Do not build" in text, (
         f"no workbook (failed={failed}); the reply is {len(text)} characters of instructions to the "
         f"model, starting: {text[:240]!r}")
 

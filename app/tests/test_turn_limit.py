@@ -96,7 +96,8 @@ def test_the_final_reply_past_the_limit_is_never_empty_and_names_the_files(tmp_p
 
 def test_no_limit_for_a_goal_and_off_with_zero(tmp_path, monkeypatch):
     a = Agent(str(tmp_path), mode="auto")
-    assert a._turn_limit() == 1500.0
+    monkeypatch.delenv("MH_TURN_MAX_S", raising=False)
+    assert a._turn_limit() == 0.0                    # 0.0.33: no wall clock by default
     monkeypatch.setenv("MH_TURN_MAX_S", "0")
     assert a._turn_limit() == 0.0
     monkeypatch.setenv("MH_TURN_MAX_S", "60")

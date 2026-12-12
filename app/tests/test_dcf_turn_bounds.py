@@ -51,6 +51,7 @@ def test_the_build_count_is_kept_per_company_whatever_the_filename(chat, monkeyp
 
 
 def test_the_md_pass_with_a_memo_asked_goes_on_to_the_memo(chat, monkeypatch):
+    monkeypatch.setenv("MH_DCF_MD_REVIEW", "1")   # off by default since 0.0.33; this test drives it
     from engines.review import engagement, memory, personas
     from engines.sheets import review_digest, scanned
     monkeypatch.delenv("MH_NO_INTERNET", raising=False)

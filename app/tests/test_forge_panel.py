@@ -107,6 +107,9 @@ def live(monkeypatch, tmp_path):
     monkeypatch.setenv("MH_DECK_PROFILE", "full")        # these tests drive the multi-round loop; the fast one has its own
     rules = load_rules()
     rules["repair"]["max_rounds"] = 0
+    # 0.0.33: the review panel is off by default (the builder does the work); these tests drive the loop itself
+    per = rules.setdefault("review", {}).setdefault("personas", {})
+    per["max_review_rounds"], per["max_storyboard_rounds"] = 3, 2
     return rules
 
 

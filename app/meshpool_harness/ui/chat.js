@@ -467,7 +467,7 @@ mdRender = function (node, text) { const r = _mdRender010.apply(this, arguments)
    The engine's own steps and checks stay in the "N steps" fold. The card speaks up again only when something went wrong. */
 const DECK_NEW010 = ["Reading your request", "Planning the story", "Drawing the slides", "Checking every slide"];
 const DECK_EDIT010 = ["Reading your deck", "Updating the slides", "Checking every slide"];
-const DECK_ETA010 = {new: "usually 5 to 10 minutes, 15 minutes at most", edit: "usually 2 to 5 minutes"};
+// no time promise (Dec 2026): a build runs its rounds to the end, so the card says how long it has run, not how long it will
 // Each stage's share of the bar, by how long it usually takes: checking every slide is about half of a new deck, so the
 // bar no longer reaches 90% at 45 s and then waits four minutes (polish audit F14). Within a stage the bar keeps moving,
 // slower and slower, and never reaches the next stage on its own.
@@ -518,7 +518,7 @@ function deckDraw010(card) {
   $$("li", card).forEach((li, k) => { li.className = end === "ok" || k < i ? "done" : k === i && !end ? "now" : "todo"; $(".dk-lab", li).textContent = labels[k]; });
   $(".dk-bar i", card).style.width = (end === "ok" ? 100 : deckPct010(card)) + "%";
   const secs = Math.round((Date.now() - card._t0) / 1000), el = secs < 45 ? "just started" : fmtDur(secs - secs % 15) + " so far";
-  if (!end && !card.dataset.wait) setTxt($(".dk-time", card), `${el}, ${DECK_ETA010[edit ? "edit" : "new"]}`);
+  if (!end && !card.dataset.wait) setTxt($(".dk-time", card), el);
 }
 function deckEv010(ev) {
   const cur = S.cur; if (!cur) return;

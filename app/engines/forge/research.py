@@ -30,7 +30,7 @@ NO_RESEARCH_RE = re.compile(r"(?i)\b(no|without|skip|don'?t|do not)\s+(?:any\s+|
                             r"documents?|files?)(?: (?:provided|given|attached))?\b(?![^.]*\b(?:and|or|plus)\b[^.]*"
                             r"\b(?:research|sourced|sources?)\b)")       # "only the facts given and any sourced research" allows it
 
-DEFAULTS = {"enabled": True, "max_questions": 6, "max_sources_per_question": 3, "time_budget_s": 240,
+DEFAULTS = {"enabled": True, "max_questions": 6, "max_sources_per_question": 3, "time_budget_s": 0,
             "facts_per_question": 3, "max_research_steps": 3}
 
 _NET: dict = {}
@@ -696,8 +696,8 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
     folder = Path(out_dir or ".") / ".research"
     corpus = Corpus(str(folder), search_fn=search_fn, fetch_fn=fetch_fn)
     corpus.qbudget = int(os.environ.get("MH_DECK_SEARCH_BUDGET") or corpus.qbudget or 0)   # free engines block a computer after ~50
-    budget = float(cp["time_budget_s"])
-    corpus.deadline = t0 + budget          # searches and reads stop at the budget; what was read by then is used
+    budget = float(cp["time_budget_s"] or 0) or float("inf")   # 0: no clock; max_questions and the search budget cap it
+    corpus.deadline = (t0 + budget) if budget != float("inf") else None   # None: every search and read is waited for
     k = int(cp["facts_per_question"])
     n_src = int(cp["max_sources_per_question"])
 
@@ -844,7 +844,7 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
     except Exception as _swx:  # noqa: BLE001
         swallowed(_swx, "forge.research.investigate")
     return {"facts": new_facts, "questions": log, "seconds": round(time.time() - t0, 1),
-            "budget": {"max_questions": cp["max_questions"], "time_budget_s": budget,
+            "budget": {"max_questions": cp["max_questions"], "time_budget_s": cp["time_budget_s"],
                        "dropped_questions": max(0, len(questions) - len(qs))},
             "failures": corpus.failures[-10:], "searches": corpus.qcount, "search_budget": corpus.qbudget}
 

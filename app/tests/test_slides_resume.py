@@ -428,6 +428,10 @@ def test_calls_inside_a_stage_that_was_stopped_are_not_paid_for_again(tmp_path, 
     repair round resumes without paying again for the slide fixes that had already answered in that round."""
     B = deck_env
     from engines.forge import timeline as TLN
+    from engines.forge.common import load_rules as _lr
+    _rules = _lr()
+    _rules["repair"]["max_rounds"] = 4                # 0.0.33 default is 1; this test needs a long repair stage
+    monkeypatch.setattr(B, "load_rules", lambda *a, **k: _rules)
 
     class StopInRepair(_Client):
         def chat(self, *, model, messages, **kw):

@@ -145,13 +145,20 @@ def units_of(s: dict):
         parts = [p for p in s.get("parts") or [] if isinstance(p, dict)]
         proc = [p for p in parts if p.get("type") == "process"]
         rest = [p for p in parts if p.get("type") != "process"]
-        if len(proc) == 1 and len(rest) <= 1 and all(p.get("type") in ("text", "callout") for p in rest):
-            if rest:
-                side = {"takeaway": {"text": _t(rest[0].get("lead") or rest[0].get("text") or ""),
-                                     "prov": rest[0].get("prov")},
-                        "bullets": rest[0].get("bullets") or []}
-            else:
-                side = {"takeaway": None, "bullets": []}
+        # 0.0.33: a process beside a callout and a few figures (the usual mixed slide) also takes a library layout;
+        # the figures become side bullets ("97%: of Earth's water ..."), so templates are used, not only for pure slides
+        if len(proc) == 1 and len(rest) <= 2 and all(p.get("type") in ("text", "callout", "stats") for p in rest) \
+                and sum(p.get("type") == "stats" for p in rest) <= 1:
+            tk_, bl_ = None, []
+            for r_ in rest:
+                if r_.get("type") == "stats":
+                    bl_ += [f"{_t(i.get('value'))}: {_t(i.get('label'))}" for i in r_.get("items") or []
+                            if isinstance(i, dict) and (_t(i.get("value")) or _t(i.get("label")))][:3]
+                else:
+                    if tk_ is None and _t(r_.get("lead") or r_.get("text")):
+                        tk_ = {"text": _t(r_.get("lead") or r_.get("text") or ""), "prov": r_.get("prov")}
+                    bl_ += [b_ for b_ in r_.get("bullets") or []]
+            side = {"takeaway": tk_, "bullets": bl_[:4]}
             steps = items(proc[0].get("steps"), "title", "text")
             dated = bool(steps) and all(DATEY.match(u["head"] or "") for u in steps)
             return ("timeline" if dated else "process"), steps, side
