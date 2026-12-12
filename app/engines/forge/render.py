@@ -816,7 +816,15 @@ def _library_icon(key) -> str | None:
         lucide = icon_name(key)
         from engines import icons as IC
         tags = next((r["tags"] for r in IC.index("lucide") if r["name"] == lucide), [])
-        return LIB.icon_svg(str(key or ""), [lucide.replace("-", " ")] + list(tags[:4]))
+        extra = [lucide.replace("-", " ")] + list(tags[:4])
+        row = LIB.icon_search(str(key or ""), extra)
+        if not row:
+            return None
+        said = {LIB._stem(w) for w in LIB._words(f"{key or ''} {lucide.replace('-', ' ')}")}
+        name_w = {LIB._stem(w) for w in str(row.get("words") or "").split()}
+        if name_w and not (name_w & said) and not re.fullmatch(r"(icon|shape|image)?\s*\d*", str(row.get("words") or "")):
+            return None                                   # 0.0.33: in a deck, a library icon named for something else
+        return LIB.icon_svg(str(key or ""), extra)        # ("globe" a building, "tree" a person) loses to the built-in
     except Exception:                                     # noqa: BLE001 - the built-in icons always work
         return None
 

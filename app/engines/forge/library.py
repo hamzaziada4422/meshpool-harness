@@ -582,9 +582,6 @@ def icon_search(key: str, extra: list[str] | None = None) -> dict | None:
     top, top_k = None, 0
     for row, tw in zip(rows, tagw):
         name_w = {_stem(w) for w in row["words"].split()}
-        if name_w and not own & name_w:                # 0.0.33: a tag alone matched "globe" to a building and
-            continue                                   # "tree" to a person; a name that says something else loses
-                                                       # (a generic name, "Icon 12", still goes by its tags)
         have = name_w | {w for w in tw if freq[w] <= 5}
         k = len(own & have)
         if k > top_k:
