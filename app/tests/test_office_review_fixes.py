@@ -246,7 +246,8 @@ def test_recalc_timeout_ends_soffice_bin_too(tmp_path, monkeypatch):
     pidfile = tmp_path / "bin.pid"
     exe = _fake_soffice(tmp_path, f"sleep 300 &\necho $! > {pidfile}\nsleep 300\n")   # soffice starts soffice.bin
     monkeypatch.setattr(office_runtime, "find_soffice", lambda: exe)
-    monkeypatch.setattr(qa, "RECALC_TIMEOUT_S", 1)
+    # above recalc's 5 s floor (an attempt with less left is not started at all), so the stand-in really runs
+    monkeypatch.setattr(qa, "RECALC_TIMEOUT_S", 7)
     with pytest.raises(subprocess.TimeoutExpired):
         qa.recalc(str(tmp_path / "in.xlsx"), str(tmp_path / "out"))
     bin_pid = int(pidfile.read_text())
