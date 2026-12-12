@@ -51,7 +51,15 @@ def _not_share(basis: str, j: int) -> str:
     """A tier's basis line that only restates its share of the tier above ("46% of TAM") is said once, by the share
     line computed from the values: the slide printed "46% of TAM" twice and "13% of SAM" over "12-13% of SAM" (p3
     battery)."""
-    return "" if j and _SHARE_ONLY.match(basis or "") else basis
+    if j and _SHARE_ONLY.match(basis or ""):
+        return ""
+    if j:   # "20% of TAM; public and destination charging" printed under the computed "20% of TAM" (10 Dec 2026)
+        m = re.match(r"\s*~?\d[\d.,]*\s*(?:-\s*\d[\d.,]*\s*)?%\s+of\s+(?:the\s+)?[A-Za-z]{2,4}\b\s*[;:,.\u2013\u2014-]\s*(.+)",
+                     basis or "", re.S)
+        if m and m.group(1).strip():
+            rest = m.group(1).strip()
+            return rest[0].upper() + rest[1:]
+    return basis
 
 
 
@@ -78,6 +86,37 @@ def money(v: float, unit: str, dec: int) -> str:
         sep = " " if len(cur) == 3 and cur.isalpha() else ""
         return f"{cur}{sep}{body}{mag}"
     return f"{body} {unit}".strip()
+
+
+def _compact(v: float, dec: int) -> tuple[str, str]:
+    """40000000000 -> ("40", "bn"); 80000000 -> ("80", "m"); 950 -> ("950", "")."""
+    for div, mag in ((1e12, "tn"), (1e9, "bn"), (1e6, "m")):
+        if abs(v) >= div:
+            x = v / div
+            body = f"{x:,.1f}" if abs(x) < 100 and abs(x * 10 - round(x * 10)) < 1e-6 and x != int(x) else f"{x:,.0f}"
+            return body, mag
+    return f"{v:,.{dec}f}", ""
+
+
+def _shown(v, t: dict, unit: str, dec: int) -> str:
+    """A tier's figure as a reader takes it in: "€40bn", never "40,000,000,000 EUR annual revenue / spend by 2030"
+    (a live run, 10 Dec 2026: the long form crowded the row and the fit pass cut the figure off the slide). A value
+    the writer gave as "€40bn" or "US$13.7bn" is shown as written; a plain number takes a unit that reads as money
+    ("$bn", "EUR m"), else it is shortened and keeps the unit's currency or its first word."""
+    raw = t.get("value")
+    if isinstance(raw, str) and raw.strip() and re.search(r"[^\d.,\s+-]", raw.strip()):
+        return P._plain(raw)
+    if v is None:
+        return P._plain(raw)
+    if not unit or _UNIT.match(unit):
+        return money(v, unit, dec)
+    body, mag = _compact(v, dec)
+    cur = re.match(r"\s*([A-Z]{1,2}[$€£¥]|[$€£¥]|[A-Z]{3})\b", unit) or re.match(r"\s*([$€£¥])", unit)
+    word = re.search(r"\b(euros?|dollars?|pounds?|sterling)\b", unit, re.I)
+    c = cur.group(1) if cur else {"e": "€", "d": "$", "p": "£", "s": "£"}[word.group(1)[0].lower()] if word else ""
+    if c:
+        return f"{c}{' ' if len(c) == 3 and c.isalpha() else ''}{body}{mag}"
+    return f"{body}{mag} {unit}".strip() if len(unit) <= 14 else f"{body}{mag}"
 
 
 def _tiers(p) -> list[dict]:
@@ -242,7 +281,7 @@ def p_market_sizing(ctx, sl, n, part, box, look, i, s, card):
     nums = [v for v in vals if v is not None]
     dec = 0 if nums and all(abs(v - round(v)) < 1e-9 for v in nums) else (
         1 if nums and all(abs(v * 10 - round(v * 10)) < 1e-6 for v in nums) else 2)
-    shown = [money(v, unit, dec) if v is not None else P._plain(t.get("value")) for v, t in zip(vals, ts)]
+    shown = [_shown(v, t, unit, dec) for v, t in zip(vals, ts)]
     fills = _fills(k, focus)
     if str(part.get("form") or "circles").lower() == "bars":
         return _bars(ctx, sl, n, part, box, i, s, ts, vals, shown, fills, focus)

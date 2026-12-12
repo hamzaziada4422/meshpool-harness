@@ -41,42 +41,86 @@ class Unavailable(RuntimeError):
     """The source could not be read (blocked, offline, moved, or the page did not hold the figure)."""
 
 
-def get(url: str, timeout: float = 30, tries: int = 3) -> str:
-    """One page through the offline guard, with exponential back-off on 429 and 5xx (brief, appendix B, fallback 6)."""
+def get(url: str, timeout: float = 30, tries: int = 3, label: str = "") -> str:
+    """One page through the offline guard, with exponential back-off on 429 and 5xx (brief, appendix B, fallback 6).
+    Cached (netcache: in this process, and on disk for the day; these sources change at most daily) and held to the
+    build's fetch deadline: every try's timeout and every back-off fits in what is left of it, and a source that does
+    not answer in time falls back to the last copy saved, which the reply names with its date."""
     from meshpool_harness import offline as _OFF
     try:
         _OFF.require()
     except Exception as e:  # noqa: BLE001 - the offline guard has its own exception type
         raise Unavailable(f"the internet is off ({e})") from e
-    last = None
-    for i in range(tries):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en"})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                text = r.read().decode("utf-8", "replace")
-            if re.search(r"(?i)request rejected|access denied|are you a robot", text[:2000]):
-                raise Unavailable(f"{url} refused the automated request")
-            return text
-        except Unavailable:
-            raise
-        except urllib.error.HTTPError as e:
-            last = e
-            if e.code not in (429, 500, 502, 503, 504):
+    from . import budget, netcache
+
+    def read(first_timeout: float) -> str:
+        last = None
+        for i in range(tries):
+            try:
+                t = first_timeout if i == 0 else budget.fetch_timeout(timeout)
+            except budget.Spent as e:
+                last = e
                 break
-        except Exception as e:  # noqa: BLE001 - network errors of every kind end in Unavailable
-            last = e
-        time.sleep(2 ** i)
-    raise Unavailable(f"{url}: {last}")
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en"})
+                with urllib.request.urlopen(req, timeout=t) as r:
+                    text = r.read().decode("utf-8", "replace")
+                if re.search(r"(?i)request rejected|access denied|are you a robot", text[:2000]):
+                    raise Unavailable(f"{url} refused the automated request")
+                return text
+            except Unavailable:
+                raise
+            except urllib.error.HTTPError as e:
+                last = e
+                if e.code not in (429, 500, 502, 503, 504):
+                    break
+            except Exception as e:  # noqa: BLE001 - network errors of every kind end in Unavailable
+                last = e
+            j = budget.current()
+            if i + 1 < tries and (j is None or j.fetch_left() > 2 ** i + 1):
+                time.sleep(2 ** i)
+            else:
+                break
+        raise Unavailable(f"{url}: {last}")
+    try:
+        return netcache.fetch(url, read, ttl=6 * 3600, disk=True, label=label or _label(url), timeout=timeout)
+    except Unavailable:
+        raise
+    except budget.Spent as e:
+        raise Unavailable(f"{url}: {e}") from e
+
+
+def _label(url: str) -> str:
+    u = url.lower()
+    if "treasury.gov" in u:
+        return "The US Treasury yield feed"
+    if "stern.nyu.edu" in u:
+        return "Damodaran's page"
+    if "cbe.org.eg" in u:
+        return "The Central Bank of Egypt auction page"
+    return url.split("/")[2] if "//" in url else url
 
 
 def rendered(url: str, timeout_ms: int = 60000) -> str:
     """A page's text after its scripts run, with the bundled headless browser (meshpool ships Playwright for its
-    browser engine). Through the offline guard; Unavailable when there is no browser or the site refuses."""
+    browser engine). Through the offline guard; Unavailable when there is no browser or the site refuses. Cached like
+    get(), and its 60 s wait cut to what is left of the build's fetch deadline."""
     from meshpool_harness import offline as _OFF
     try:
         _OFF.require()
     except Exception as e:  # noqa: BLE001
         raise Unavailable(f"the internet is off ({e})") from e
+    from . import budget, netcache
+    try:
+        return netcache.fetch("rendered:" + url, lambda t: _rendered(url, int(t * 1000)), ttl=6 * 3600, disk=True,
+                              label=_label(url) + " (rendered)", timeout=timeout_ms / 1000)
+    except Unavailable:
+        raise
+    except budget.Spent as e:
+        raise Unavailable(f"{url}: {e}") from e
+
+
+def _rendered(url: str, timeout_ms: int) -> str:
     try:
         from playwright.sync_api import sync_playwright
     except Exception as e:  # noqa: BLE001
@@ -96,6 +140,79 @@ def rendered(url: str, timeout_ms: int = 60000) -> str:
     if re.search(r"(?i)request (was )?rejected|access denied", text[:2000]):
         raise Unavailable(f"{url} refused the automated request")
     return text
+
+
+# ---- live fetchers: one read per source per input and country, shared by every build in the process --------------
+LIVE_TTL = 6 * 3600.0              # a good read stands this long
+FAIL_TTL = 120.0                   # a failed read is not retried for this long (one build asks the same source often)
+_LIVE: dict = {}
+_LIVE_GUARD = __import__("threading").Lock()
+
+
+def _live_memo(fn):
+    """Wrap a live fetcher's fetch: the same (source, input, country) asked again is answered from the first read; a
+    caller that finds a read in flight waits for it only within the build's fetch deadline, then the engine moves on
+    to the next source (the saved snapshot)."""
+    import functools
+    import threading
+
+    @functools.wraps(fn)
+    def wrapper(self, req):
+        if getattr(self, "text", None) is not None or getattr(self, "pages", None) is not None:
+            return fn(self, req)                       # a test's page: no cache
+        from . import budget, netcache
+        if not netcache.enabled():
+            return fn(self, req)
+        from .registry import country_code
+        key = (type(self).__name__, req.input_key, country_code(getattr(req.company, "country", "") or ""))
+        now = time.monotonic()
+        with _LIVE_GUARD:
+            ent = _LIVE.get(key)
+            if ent and ent["done"].is_set() and now - ent["t"] > (LIVE_TTL if ent["ok"] else FAIL_TTL):
+                ent = None
+            mine = ent is None
+            if mine:
+                ent = _LIVE[key] = {"done": threading.Event(), "t": now, "ok": False, "val": None}
+        if mine:
+            try:
+                ent["val"], ent["ok"] = fn(self, req), True
+            except Exception as e:  # noqa: BLE001 - kept briefly, raised to every caller as the source's reason
+                ent["val"] = e
+            finally:
+                ent["t"] = time.monotonic()
+                ent["done"].set()
+        else:
+            j = budget.current()
+            wait = j.fetch_left() if j is not None else 60.0
+            if not ent["done"].wait(max(0.0, wait)):
+                raise Unavailable(f"{type(self).__name__.replace('Live', '')} did not answer within the build's time "
+                                  "for reading sources")
+        if not ent["ok"]:
+            raise ent["val"] if isinstance(ent["val"], Exception) else Unavailable("no answer")
+        return list(ent["val"] or [])
+    return wrapper
+
+
+def warm(fetchers: list, company, keys=("risk_free_usd", "risk_free_local", "equity_risk_premium")) -> None:
+    """Start every live fetcher's read for this company at once, before the research asks for them one by one, and
+    wait at most the build's fetch time: the slow ones finish in the background (or are given up) while the research
+    goes on with the saved snapshots. The research then reads each from the shared cache."""
+    from . import budget
+    from .engine import FetchRequest
+    jobs = []
+    for f in fetchers:
+        if not getattr(f, "_live", False) or getattr(f, "text", None) is not None or getattr(f, "pages", None) is not None:
+            continue
+        for k in keys:
+            for sid in tuple(f.source_ids)[:1]:
+                jobs.append(lambda f=f, k=k, sid=sid: f.fetch(FetchRequest(k, sid, company, {})))
+    if jobs:
+        budget.parallel(jobs)
+
+
+def clear_live() -> None:
+    with _LIVE_GUARD:
+        _LIVE.clear()
 
 
 @lru_cache(maxsize=None)
@@ -137,6 +254,16 @@ def region_of(name: str) -> str:
     return next((reg for pat, reg in REGIONS if re.search(pat, low)), "")
 
 
+def crp_history(country: str) -> dict:
+    """A country's rating-based premium in each January edition since 2012 (Damodaran's archive, bundled):
+    {"editions": [(year, premium, rating)], "region": str, "url": str}; empty editions when the country is not there."""
+    h = damodaran().get("crp_history") or {}
+    row = (h.get("rows") or {}).get(country_name(country)) or {}
+    eds = [(y, float(v[0]), str(v[1] or "")) for y, v in sorted(row.items())
+           if y.isdigit() and isinstance(v, list) and v and isinstance(v[0], (int, float))]
+    return {"editions": eds, "region": row.get("region", ""), "url": h.get("url", "")}
+
+
 def country_name(country: str) -> str:
     from .registry import country_code
     c = country_code(country)
@@ -147,6 +274,106 @@ INDUSTRY_SYNONYMS = {"furniture": "Furn/Home Furnishings", "carpet": "Furn/Home 
                      "carpets": "Furn/Home Furnishings", "rugs": "Furn/Home Furnishings",
                      "textile": "Apparel", "textiles": "Apparel", "garments": "Apparel", "cement": "Building Materials",
                      "steel": "Steel", "telecom": "Telecom. Services", "banking": "Bank (Money Center)"}
+
+
+# whole sector names (GICS and plain words) that mean one of Damodaran's industries and only that one. A live run
+# (10 Dec 2026) valued Apple's "Technology Hardware" on the whole market and offered "Heathcare Information and
+# Technology" as the closest. Words that span several industries ("retail", "banks", "real estate", "oil and gas",
+# "insurance") stay out: those are asked
+INDUSTRY_PHRASES = {
+    "technology hardware": "Computers/Peripherals", "technology hardware, storage & peripherals": "Computers/Peripherals",
+    "technology hardware, storage and peripherals": "Computers/Peripherals", "computer hardware": "Computers/Peripherals",
+    "smartphones": "Computers/Peripherals", "consumer electronics": "Electronics (Consumer & Office)",
+    "semiconductors": "Semiconductor", "semiconductor equipment": "Semiconductor Equip",
+    "saas": "Software (System & Application)",
+    "enterprise software": "Software (System & Application)", "video games": "Software (Entertainment)",
+    "it services": "Computer Services", "communications equipment": "Telecom. Equipment",
+    "pharmaceuticals": "Drugs (Pharmaceutical)", "pharma": "Drugs (Pharmaceutical)",
+    "biotechnology": "Drugs (Biotechnology)", "biotech": "Drugs (Biotechnology)",
+    "medical devices": "Healthcare Products", "hospitals": "Hospitals/Healthcare Facilities",
+    "renewable energy": "Green & Renewable Energy", "renewables": "Green & Renewable Energy",
+    "mining": "Metals & Mining", "gold mining": "Precious Metals", "fertilizers": "Chemical (Basic)",
+    "fertilisers": "Chemical (Basic)", "petrochemicals": "Chemical (Basic)", "supermarkets": "Retail (Grocery and Food)",
+    "automobiles": "Auto & Truck", "automotive": "Auto & Truck", "airlines": "Air Transport", "hotels": "Hotel/Gaming",
+    "tobacco": "Tobacco", "aerospace": "Aerospace/Defense", "defense": "Aerospace/Defense",
+    "asset management": "Investments & Asset Management", "investment banking": "Brokerage & Investment Banking",
+}
+
+
+# phrases inside a free-text industry that name one industry, wherever they sit in it ("E-commerce marketplace", the
+# Etsy build of 11 Dec 2026, matched nothing and was valued on the whole market). The snapshot has no online retail
+# row: Damodaran files online retailers and marketplaces under Retail (General)
+INDUSTRY_PATTERNS = [
+    (r"e-?commerce|online (retail|market ?place|shopping|store)|internet (retail|market ?place)|"
+     r"internet (&|and) direct marketing retail|broadline retail", "Retail (General)"),
+    (r"\b(carpets?|rugs?)\b|home furnishings?", "Furn/Home Furnishings"),
+]
+
+# Yahoo Finance's industry names (Morningstar's classification) that map onto one Damodaran industry. Looked up for a
+# listed company whose industry was not given or matched nothing, so a ticker never leaves it on the whole market
+YAHOO_INDUSTRY = {
+    "internet retail": "Retail (General)", "specialty retail": "Retail (Special Lines)", "department stores":
+    "Retail (General)", "discount stores": "Retail (General)", "grocery stores": "Retail (Grocery and Food)",
+    "home improvement retail": "Retail (Building Supply)", "auto & truck dealerships": "Retail (Automotive)",
+    "apparel retail": "Retail (Special Lines)", "luxury goods": "Apparel", "apparel manufacturing": "Apparel",
+    "footwear & accessories": "Shoe", "textile manufacturing": "Apparel", "furnishings, fixtures & appliances":
+    "Furn/Home Furnishings", "internet content & information": "Software (Internet)", "software—application":
+    "Software (System & Application)", "software - application": "Software (System & Application)",
+    "software—infrastructure": "Software (System & Application)", "software - infrastructure":
+    "Software (System & Application)", "information technology services": "Computer Services",
+    "consumer electronics": "Electronics (Consumer & Office)", "computer hardware": "Computers/Peripherals",
+    "semiconductors": "Semiconductor", "semiconductor equipment & materials": "Semiconductor Equip",
+    "communication equipment": "Telecom. Equipment", "telecom services": "Telecom. Services",
+    "electronic gaming & multimedia": "Software (Entertainment)", "entertainment": "Entertainment",
+    "banks—regional": "Banks (Regional)", "banks - regional": "Banks (Regional)", "banks—diversified":
+    "Bank (Money Center)", "banks - diversified": "Bank (Money Center)", "capital markets":
+    "Brokerage & Investment Banking", "asset management": "Investments & Asset Management", "credit services":
+    "Financial Svcs. (Non-bank & Insurance)", "financial conglomerates": "Financial Svcs. (Non-bank & Insurance)",
+    "insurance—diversified": "Insurance (General)", "insurance - diversified": "Insurance (General)",
+    "insurance—life": "Insurance (Life)", "insurance - life": "Insurance (Life)", "insurance—property & casualty":
+    "Insurance (Prop/Cas.)", "insurance - property & casualty": "Insurance (Prop/Cas.)", "drug manufacturers—general":
+    "Drugs (Pharmaceutical)", "drug manufacturers - general": "Drugs (Pharmaceutical)", "biotechnology":
+    "Drugs (Biotechnology)", "medical devices": "Healthcare Products", "building materials": "Building Materials",
+    "steel": "Steel", "chemicals": "Chemical (Basic)", "specialty chemicals": "Chemical (Specialty)",
+    "agricultural inputs": "Chemical (Basic)", "packaged foods": "Food Processing", "beverages—non-alcoholic":
+    "Beverage (Soft)", "beverages - non-alcoholic": "Beverage (Soft)", "tobacco": "Tobacco",
+    "real estate—development": "Real Estate (Development)", "real estate - development": "Real Estate (Development)",
+    "real estate services": "Real Estate (Operations & Services)", "restaurants": "Restaurant/Dining",
+    "lodging": "Hotel/Gaming", "resorts & casinos": "Hotel/Gaming", "airlines": "Air Transport",
+    "auto manufacturers": "Auto & Truck", "auto parts": "Auto Parts", "oil & gas integrated": "Oil/Gas (Integrated)",
+    "oil & gas e&p": "Oil/Gas (Production and Exploration)", "utilities—regulated electric": "Utility (General)",
+    "utilities - regulated electric": "Utility (General)", "specialty industrial machinery": "Machinery",
+    "farm & heavy construction machinery": "Machinery", "aerospace & defense": "Aerospace/Defense",
+    "education & training services": "Education", "advertising agencies": "Advertising",
+}
+# the sector when its industry is not in the map above: the nearest broad row
+YAHOO_SECTOR = {"consumer cyclical": "Retail (General)", "consumer defensive": "Food Processing",
+                "technology": "Software (System & Application)", "communication services": "Telecom. Services",
+                "healthcare": "Healthcare Products", "financial services": "Financial Svcs. (Non-bank & Insurance)",
+                "industrials": "Machinery", "basic materials": "Chemical (Basic)", "energy": "Oil/Gas (Integrated)",
+                "utilities": "Utility (General)", "real estate": "Real Estate (General/Diversified)"}
+
+
+def industry_of_listing(industry: str, sector: str = "") -> tuple:
+    """(Damodaran's industry, how) for a listing's industry and sector as Yahoo Finance gives them; (None, "") for none."""
+    ind, sec = re.sub(r"\s+", " ", str(industry or "").strip().lower()), str(sector or "").strip().lower()
+    if not ind and not sec:
+        return None, ""
+    rows = damodaran()["em_industries"]["rows"]
+    name = YAHOO_INDUSTRY.get(ind) or YAHOO_INDUSTRY.get(ind.replace("—", " - "))
+    if name in rows:
+        return name, f"the listing's industry ({industry})"
+    if ind and industry_matched(ind):
+        return industry_row(ind)[0], f"the listing's industry ({industry})"
+    name = YAHOO_SECTOR.get(sec)
+    if name in rows:
+        return name, f"the listing's sector ({sector}; its industry {industry or 'not given'} has no row of its own)"
+    return None, ""
+
+
+def _pattern_industry(industry: str):
+    low = (industry or "").strip().lower()
+    return next((name for rx, name in INDUSTRY_PATTERNS if re.search(rx, low)), None) if low else None
 
 
 def _industry_hits(industry: str) -> list:
@@ -184,6 +411,10 @@ def industry_matched(industry: str) -> bool:
         return False
     # a name matched only by spelling (no row shares its words) is asked: "Retailing" is not "Restaurant/Dining";
     # and so is one whose synonym points elsewhere ("Banking" is not "Brokerage & Investment Banking")
+    if INDUSTRY_PHRASES.get(re.sub(r"\s+", " ", (industry or "").strip().lower())) == name:
+        return True                              # a whole sector name that means this one industry
+    if _pattern_industry(industry) == name:
+        return True                              # a phrase in it names one industry ("E-commerce marketplace")
     hits = _industry_hits(industry)
     syn = INDUSTRY_SYNONYMS.get((industry or "").strip().lower())
     return len(hits) == 1 and (syn is None or syn == hits[0])
@@ -195,6 +426,9 @@ def industry_close(industry: str, n: int = 3) -> list:
     rows = damodaran()["em_industries"]["rows"]
     names = [x for x in rows if not x.startswith("Total Market")]
     out = list(_industry_hits(industry))
+    ph = INDUSTRY_PHRASES.get(re.sub(r"\s+", " ", (industry or "").strip().lower()))
+    if ph and ph not in out:
+        out.insert(0, ph)
     toks = [t for t in re.findall(r"[a-z]+", (industry or "").lower()) if len(t) >= 3]
     for t in toks:
         syn = INDUSTRY_SYNONYMS.get(t)
@@ -212,6 +446,13 @@ def industry_row(industry: str) -> tuple:
     names = [n for n in rows if not n.startswith("Total Market")]
     low = (industry or "").strip().lower()
     if low:
+        phrase = INDUSTRY_PHRASES.get(re.sub(r"\s+", " ", low))
+        if phrase in rows:
+            return phrase, rows[phrase]
+        hit = next((n for n in names if n.lower() == low), None)
+        phrase = None if hit else _pattern_industry(low)
+        if phrase in rows:
+            return phrase, rows[phrase]
         hit = next((n for n in names if n.lower() == low), None) or next(
             (n for n in names if re.search(r"(?<![a-z])" + re.escape(low) + r"(?![a-z])", n.lower())), None)
         if hit is None:
@@ -221,6 +462,21 @@ def industry_row(industry: str) -> tuple:
             return hit, rows[hit]
     tot = next((n for n in rows if n.startswith("Total Market (without financials)")), None) or "Total Market"
     return tot, rows[tot]
+
+
+def dm_row(industry: str, us: bool) -> tuple:
+    """(industry name, row, table) from Damodaran's US table (a US company) or his Global one (any other developed
+    market): the developed-market beta and debt weight, matched by the same industry names as the Emerging Markets
+    table. (None, None, None) when the snapshot has no developed-market table."""
+    d = damodaran()
+    t = d.get("us_industries" if us else "global_industries")
+    if not t:
+        return None, None, None
+    name, _ = industry_row(industry)
+    for n in (name, "Total Market (without financials)", "Total Market"):
+        if n and t["rows"].get(n):
+            return n, t["rows"][n], t                  # the name of the row actually used
+    return None, None, t
 
 
 def _fig(value, unit, sid, url, as_of, note, conf=Confidence.HIGH, page="") -> Figure:
@@ -325,6 +581,9 @@ class TreasuryLive:
     def __init__(self, text: str | None = None):
         self.text = text
 
+    _live = True
+
+    @_live_memo
     def fetch(self, req) -> list:
         if req.input_key not in ("risk_free_usd", "risk_free_local"):
             return []
@@ -380,6 +639,9 @@ class DamodaranERPLive:
     def __init__(self, text: str | None = None):
         self.text = text
 
+    _live = True
+
+    @_live_memo
     def fetch(self, req) -> list:
         if req.input_key != "equity_risk_premium":
             return []
@@ -433,6 +695,9 @@ class CBELive:
     def __init__(self, text: str | None = None):
         self.text = text
 
+    _live = True
+
+    @_live_memo
     def fetch(self, req) -> list:
         if req.input_key != "risk_free_local":
             return []
@@ -564,6 +829,9 @@ class UAETBondsLive:
     def __init__(self, pages: list | None = None):
         self.pages = pages                         # [(url, text, date)] for tests
 
+    _live = True
+
+    @_live_memo
     def fetch(self, req) -> list:
         if req.input_key != "risk_free_local":
             return []

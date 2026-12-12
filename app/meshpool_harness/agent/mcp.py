@@ -473,6 +473,7 @@ def child_env() -> dict:
     # PA-toplevel-23: a server outlives the turn it was started in; with the turn's MH_CHECK_RUN it would record every
     # later turn's checks into that first one. Without it, it follows checks.current() (the pointer file).
     env.pop("MH_CHECK_RUN", None)
+    env.pop("MH_CHECK_CHAT", None)
     return env
 
 
@@ -631,6 +632,10 @@ class _Stdio:
                 env.pop(k)
             env["npm_config_prefer_online"] = "true"
         env.setdefault("PYTHONUTF8", "1")
+        import uuid as _uuid                              # how the server tells the reaper it still builds (busy.py):
+        from meshpool_harness.agent import busy as _busy   # by this key and folder, not by a pid or a home that can
+        self.busy_key, self.busy_dir = _uuid.uuid4().hex, str(_busy._dir())   # differ between the two processes
+        env.update(MH_BUSY_KEY=self.busy_key, MH_BUSY_DIR=self.busy_dir)
         if exe == sys.executable:
             env["PYTHONPATH"] = str(C.APP) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         log_dir.mkdir(parents=True, exist_ok=True)
@@ -714,9 +719,11 @@ class _Stdio:
         self._write({"jsonrpc": "2.0", "id": msg["id"], **res})
 
     def _write(self, obj):
-        try:
-            self.p.stdin.write((json.dumps(obj) + "\n").encode("utf-8"))
-            self.p.stdin.flush()
+        lock = self.__dict__.setdefault("_wlock", threading.Lock())   # one line at a time: calls from several
+        try:                                                           # threads and a Stop notice share the pipe
+            with lock:
+                self.p.stdin.write((json.dumps(obj) + "\n").encode("utf-8"))
+                self.p.stdin.flush()
         except (BrokenPipeError, OSError, ValueError):
             raise _NotSent(self._exit_reason())
 
@@ -1140,10 +1147,31 @@ def _reap_loop():
         for e in entries:
             with e.lock:
                 if limit > 0 and e.t is not None and not e.inflight and not e.keep and time.time() - e.last > limit:
+                    if _still_working(e.t):
+                        continue                      # a job it started still runs after its call returned (busy.py)
                     e.stop()                          # idle: no process, no CPU; the next call starts it again
 
 
 _REAPER_STOP = threading.Event()
+
+
+def _still_working(t) -> bool:
+    """The server process behind t said it still works on something (agent/busy.py): an office build runs on in the
+    server after its call answered, and stopping the server lost the build."""
+    try:
+        from meshpool_harness.agent import busy
+        p = getattr(t, "p", None)
+        return p is not None and p.poll() is None and busy.held(p.pid, getattr(t, "busy_key", ""),
+                                                                 getattr(t, "busy_dir", ""))
+    except Exception:  # noqa: BLE001 - when in doubt the reaper does what it did before
+        return False
+
+
+def building() -> bool:
+    """A pooled server still works on a build whose call has answered (agent/busy.py)."""
+    with _PLOCK:
+        entries = list(_POOL.values())
+    return any(e.t is not None and _still_working(e.t) for e in entries)
 
 
 def start_reaper() -> None:
@@ -1166,11 +1194,19 @@ def _ensure_reaper():
 
 
 def stop_all() -> None:
-    """Stop every shared server process (the app is closing)."""
+    """Stop every shared server process (the app is closing). A server that was still building is recorded, so the
+    chat can say on reopen that its build was cut short by the app closing."""
     with _PLOCK:
         entries = list(_POOL.values())
         _POOL.clear()
     for e in entries:
+        try:
+            if _still_working(e.t):
+                from meshpool_harness import incidents as IN
+                IN.record("mcp", "stopped_busy", "app closing", msg="the app closed while a build was still running",
+                          recovered=False)
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.mcp.stop_all")
         e.stop()
 
 
@@ -1508,6 +1544,20 @@ class Server:
                       action="restarted the server and sent the request again")
             self._gen += 1
 
+    def stop_chat(self) -> bool:
+        """Stop pressed: a meshpool server that serves this chat (spec chat_id) ends the chat's background work too,
+        such as a build whose call returned long ago (meshpool/stop_chat; other servers never get it)."""
+        chat = self.spec.get("chat_id")
+        fn = getattr(self.t, "notify", None)
+        if not chat or not fn or self.status != "connected":
+            return False
+        try:
+            fn("meshpool/stop_chat", {"chat": str(chat)})
+            return True
+        except Exception as e:  # noqa: BLE001 - Stop never fails on a server that is gone
+            swallowed(e, "agent.mcp.Server.stop_chat")
+            return False
+
     def abort_calls(self, reason: str = "cancelled by the user") -> int:
         """Stop pressed: tell the server to drop every call in flight (notifications/cancelled with its request id)
         and stop waiting for it. Returns how many calls were cancelled."""
@@ -1760,6 +1810,11 @@ class Server:
                 e.refs.discard(id(self))
                 last = not e.refs
             if last:
+                with e.lock:
+                    busy = _still_working(e.t)
+                if busy:                           # a build it started still runs (agent/busy.py): the server stays in
+                    self.t = None                  # the pool until the build is done; the idle reaper stops it then and
+                    return                         # a chat that reopens meanwhile joins it and finds its job
                 with _PLOCK:
                     if _POOL.get(self._key) is e:
                         del _POOL[self._key]
@@ -2159,6 +2214,10 @@ class Manager:
     def abort_calls(self, reason: str = "cancelled by the user") -> int:
         """Stop: tell every server to drop the calls in flight."""
         return sum(s.abort_calls(reason) for s in list(self.servers.values()))
+
+    def stop_chat(self) -> int:
+        """Stop: meshpool's own servers end this chat's background work (see Server.stop_chat)."""
+        return sum(bool(s.stop_chat()) for s in list(self.servers.values()))
 
     def close(self):
         """Close every server, including ones whose start has not returned yet: they stop what they started."""

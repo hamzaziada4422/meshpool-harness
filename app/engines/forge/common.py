@@ -185,6 +185,50 @@ def font_substitutes() -> dict:
     return {a: b for a, b in FONT_SUBSTITUTES.items() if not windows_font_file(a)}
 
 
+# Settings that keep a LibreOffice run in the background from ever putting something on the screen: no Java (the
+# bundled LibreOffice has none, and asking for it makes macOS offer to install a JDK), no auto-save or recovery data
+# (after a crash LibreOffice offers to recover it; their timers fire in the middle of a long conversion), no
+# crash-report prompt on the next start, no update check. And what made headless runs fail (FAILURE_MODES_0032 L1, L7):
+# - no ".~lock.<name>#" files (UseDocumentOOoLockFile): a run that died left its lock next to the file it was saving,
+#   and the next run then aborted its own save ("SfxBaseModel::impl_store failed: Io Abort") and exited 0 with no
+#   file. meshpool's conversions write to folders of their own, so the lock protects nothing there.
+# - no OpenCL (UseOpenCL): Calc hands formula groups to the graphics driver, whose bugs end the whole run; every
+#   fresh profile also runs LibreOffice's OpenCL self-test at its first start.
+# - no Skia (UseSkia): Windows draws through the graphics driver with it, another driver in the path of a conversion.
+QUIET_PROFILE = "".join(
+    f'<item oor:path="{path}"><prop oor:name="{name}" oor:op="fuse"><value>{value}</value></prop></item>'
+    for path, name, value in (
+        ("/org.openoffice.Office.Java/VirtualMachine", "Enable", "false"),
+        ("/org.openoffice.Office.Recovery/AutoSave", "Enabled", "false"),
+        ("/org.openoffice.Office.Recovery/AutoSave", "UserAutoSaveEnabled", "false"),
+        ("/org.openoffice.Office.Recovery/RecoveryInfo", "Enabled", "false"),
+        ("/org.openoffice.Office.Common/Misc", "CrashReport", "false"),
+        ("/org.openoffice.Office.Common/Misc", "UseDocumentSystemFileLocking", "false"),
+        ("/org.openoffice.Office.Common/Misc", "UseDocumentOOoLockFile", "false"),
+        ("/org.openoffice.Office.Common/Misc", "UseOpenCL", "false"),
+        ("/org.openoffice.Office.Common/VCL", "UseSkia", "false"),
+        ("/org.openoffice.Office.Jobs/Jobs/org.openoffice.Office.Jobs:Job['UpdateCheck']/Arguments",
+         "AutoCheckEnabled", "false")))
+QUIET_MARK = 'oor:name="UseDocumentOOoLockFile"'      # a profile that has this has every setting above
+
+
+def quiet_profile(profile: Path) -> None:
+    """Make sure a LibreOffice profile has the QUIET_PROFILE settings: a new folder gets the whole meshpool profile
+    (_profile_fonts); one LibreOffice already set up (an agent's own --terminate_after_init profile, a kept one from an
+    older meshpool) gets the settings added to what it has. Never raises."""
+    xcu = Path(profile) / "user" / "registrymodifications.xcu"
+    try:
+        if not xcu.is_file():
+            _profile_fonts(Path(profile))
+            return
+        text = xcu.read_text(encoding="utf-8", errors="replace")
+        if QUIET_MARK in text or "</oor:items>" not in text:
+            return
+        xcu.write_text(text.replace("</oor:items>", QUIET_PROFILE + "</oor:items>", 1), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _profile_fonts(profile: Path) -> None:
     """The throwaway profile carries the bundled fonts and a substitution table, so LibreOffice draws Segoe UI with
     Selawik (same metrics) on every computer. Without it a machine lacking Segoe UI falls back to a wider face and
@@ -212,7 +256,7 @@ def _profile_fonts(profile: Path) -> None:
             '<item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="OOXMLRecalcMode" '
             'oor:op="fuse"><value>0</value></prop></item>'
             '<item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="ODFRecalcMode" '
-            'oor:op="fuse"><value>0</value></prop></item></oor:items>', encoding="utf-8")
+            'oor:op="fuse"><value>0</value></prop></item>' + QUIET_PROFILE + '</oor:items>', encoding="utf-8")
     except OSError:                                        # the conversion still runs, with the system's fonts
         pass
 
@@ -253,22 +297,10 @@ _atexit.register(kill_all_soffice)
 
 def _run_tree(cmd: list, timeout: int):
     """subprocess.run(capture_output, text) that runs the command in its own process group (a job on Windows) and kills
-    the whole tree when the timeout passes: soffice starts a second process that plain kill() leaves running."""
-    kw: dict = {"start_new_session": True} if os.name != "nt" else {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
-    pr = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **kw)
-    _LIVE.add(pr)
-    try:
-        out, err = pr.communicate(timeout=timeout)
-    except BaseException:
-        _kill_tree(pr)
-        try:
-            pr.communicate(timeout=5)
-        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
-            pass
-        raise
-    finally:
-        _LIVE.discard(pr)
-    return subprocess.CompletedProcess(cmd, pr.returncode, out, err)
+    the whole tree when the timeout passes: soffice starts a second process that plain kill() leaves running. Watched
+    (lo_run.watched_run): it also dies with this process, and kill_all_soffice ends it."""
+    from meshpool_harness import lo_run
+    return lo_run.watched_run(cmd, timeout=timeout, capture_output=True, text=True)
 
 
 # ------------------------------------------------------------------ conversion cache
@@ -439,8 +471,8 @@ def soffice_convert(src: str, to: str, out_dir: str, timeout: int = 240) -> Path
         r = lo_run.run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--norestore",
                                 "--nologo", "--nodefault", "--convert-to", to, "--outdir", str(out_dir), str(src)],
                                max(min(60, int(timeout)), int(timeout - (time.time() - t_all))))   # the caller's deadline; 60 s at least only where it allows that much
-        if r.returncode != 0 and not out.exists():
-            profile_slot.discard(profile)                  # a run that failed may have left its profile half written
+        if (r.returncode != 0 and not out.exists()) or getattr(r, "crashed_once", False):
+            profile_slot.discard(profile)                  # a run that failed or crashed may have left it half written
     if not out.exists():
         raise RuntimeError(f"LibreOffice could not convert {Path(src).name}: "
                            f"{lo_run.failure_reason(r.returncode, r.stderr or r.stdout, exe)}")

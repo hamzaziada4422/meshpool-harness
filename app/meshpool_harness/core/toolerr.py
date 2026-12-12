@@ -63,8 +63,28 @@ def describe(exc: BaseException, tool: str = "", prefix: str = "") -> str:
     msg = str(exc).strip()
     name = type(exc).__name__
     body = msg if (isinstance(exc, _PLAIN) and msg) else (f"{name}: {msg}" if msg else name)
+    pdf = _pdf_reason(name, msg)
+    if pdf:                                  # a file problem the user can fix, not a fault to retry (0.0.30 Mac)
+        return f"{prefix}{pdf}"
     if not isinstance(exc, _PLAIN + _EXPECTED):
         loc = location(exc)
         if loc:
             body += f" (at {loc})"
     return f"{prefix}{body}"
+
+
+def _pdf_reason(name: str, msg: str) -> str:
+    """PDFium's errors in plain words. read_financials met "Failed to load document (PDFium: Data format error)" on a
+    user's file and the agent could only report the library's words."""
+    if name != "PdfiumError":
+        return ""
+    m = msg.lower()
+    if "password" in m:
+        return ("the PDF is password-protected, so it cannot be read. Ask the user for an unlocked copy (or the "
+                "password, to open and re-save it without one).")
+    if "data format" in m or "file not in pdf format" in m or "format error" in m:
+        return ("the file is damaged or is not really a PDF (for example a web page saved with a .pdf name), so it "
+                "cannot be read. Ask the user for the original PDF; do not try the same file again.")
+    if "file" in m and ("access" in m or "not found" in m):
+        return "the PDF could not be opened (missing, moved or in use by another app). Ask the user to check it."
+    return ""

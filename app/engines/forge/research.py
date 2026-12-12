@@ -91,6 +91,12 @@ def allowed(client, rules: dict | None, brief: str = "", option: bool | None = N
     return True, ""
 
 
+def user_choice(why: str) -> bool:
+    """The reason research is off is the user's own (a setting, the request, the rules) or a test stub: the reply does
+    not repeat it. Anything else (no network, the internet off, no live client) is said in the reply."""
+    return bool(re.search(r"(?i)MH_RESEARCH=0|for this request|asks for no outside research|rules\.yaml|stub", why or ""))
+
+
 def next_fact_no(facts: list[dict]) -> int:
     nums = [int(m.group(1)) for f in facts for m in [re.match(r"^F(\d+)$", str(f.get("id") or ""))] if m]
     return max(nums, default=0) + 1
@@ -441,13 +447,19 @@ YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range={rng}&int
 
 
 def _yahoo(sym: str, rng: str = "2y", iv: str = "1wk") -> dict:
+    """Yahoo's chart data for a symbol, cached for 15 minutes in this process (the comps and the deck ask for the same
+    peer more than once) and held to the build's fetch deadline; never kept on disk (prices move)."""
     from meshpool_harness import offline as _OFF
     _OFF.require()                                   # the internet is off: nothing is sent
     import urllib.request
-    req = urllib.request.Request(YAHOO.format(sym=urllib.parse.quote(sym), rng=rng, iv=iv),
-                                 headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.loads(r.read())["chart"]["result"][0]
+    from engines.valuation import netcache
+    url = YAHOO.format(sym=urllib.parse.quote(sym), rng=rng, iv=iv)
+
+    def read(t: float) -> str:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=t) as r:
+            return r.read().decode("utf-8", "replace")
+    return json.loads(netcache.fetch(url, read, ttl=900, disk=False, label="The quote feed", timeout=20))["chart"]["result"][0]
 
 
 def _beta(stock: list, index: list) -> float | None:
@@ -685,6 +697,7 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
     corpus = Corpus(str(folder), search_fn=search_fn, fetch_fn=fetch_fn)
     corpus.qbudget = int(os.environ.get("MH_DECK_SEARCH_BUDGET") or corpus.qbudget or 0)   # free engines block a computer after ~50
     budget = float(cp["time_budget_s"])
+    corpus.deadline = t0 + budget          # searches and reads stop at the budget; what was read by then is used
     k = int(cp["facts_per_question"])
     n_src = int(cp["max_sources_per_question"])
 

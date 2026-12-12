@@ -35,6 +35,8 @@ def _per_process_session(monkeypatch):
     """These tests are about the per-process kept session: the shared LibreOffice (lo_shared.py, on by default) is
     turned off so they reach it."""
     monkeypatch.setenv("MH_LO_SHARED", "0")
+    monkeypatch.setenv("MH_LO_RESIDENT", "1")      # the kept session is Linux-only by default: on a Mac host these
+                                                   # tests reached nothing (convert returned None before the code)
 
 
 
@@ -274,7 +276,7 @@ def test_convert_document_says_what_happened_when_libreoffice_is_killed(one_off,
     from meshpool_harness.agent import office_mcp_server as OM
     exe = one_off('kill -9 $$\n')
     monkeypatch.setattr(OM, "_soffice", lambda: exe)
-    monkeypatch.setattr(OM, "_resolve", lambda p: Path(p))
+    monkeypatch.setattr(OM, "_resolve", lambda p, find=True: Path(p))
     src = tmp_path / "a.docx"
     src.write_bytes(b"doc")
     msg, err = OM.convert_document(str(src), "pdf")

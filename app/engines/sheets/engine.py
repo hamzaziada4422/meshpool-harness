@@ -290,9 +290,36 @@ def table_issues(path: str, request: str = "") -> list[dict]:
     return issues
 
 
-def _passed_sentence() -> str:
+UNRECALC = "Values not recalculated or checked"
+
+
+def _unrecalculated(issues: list, ws=None, report: dict | None = None) -> list:
+    """The issues without recalc_failed. LibreOffice crashing on the workbook (after lo_run's retry with a new profile)
+    is the same for the values as no LibreOffice at all: they could not be calculated here. A missing LibreOffice
+    passed the gate while a crashing one blocked it, so the agent rebuilt and finished again until its turns ran out
+    (FAILURE_MODES_0032 X7). Now it passes with a warning, and the answer says the values were not checked."""
+    rc = [i for i in issues if i.get("check") == "recalc_failed"]
+    if not rc:
+        return issues
+    note = f"{UNRECALC}: {rc[0].get('detail') or 'LibreOffice could not recalculate the workbook'}"
+    if report is not None:
+        report.setdefault("warnings", []).append(note)
+    if ws is not None:
+        try:
+            ws.recalc_note = note
+        except Exception as _e:  # noqa: BLE001 - a namespace that takes no attribute: the warning still went out
+            swallowed(_e, "engines.sheets.engine._unrecalculated")
+    return [i for i in issues if i.get("check") != "recalc_failed"]
+
+
+def _passed_sentence(ws=None) -> str:
     """The line for a workbook that passed the finish gate. "recalculated" only when meshpool has a LibreOffice to
-    recalculate it: without one the values were not checked, and the answer says so (0.0.23)."""
+    recalculate it: without one, or when it crashed on this workbook, the values were not checked, and the answer
+    says so (0.0.23, X7)."""
+    crashed = getattr(ws, "recalc_note", None) if ws is not None else None
+    if crashed:
+        return (f"It passes the file checks that could run. {crashed.rstrip('.')}: the formulas' results were not "
+                "checked; they show when the file is opened in Excel.")
     try:
         from meshpool_harness.office_runtime import unavailable_reason
         why = unavailable_reason()
@@ -316,8 +343,8 @@ def _table_check(artifacts, ws):
         if not os.path.exists(p):
             return f"ENGINE CHECK: artifact not found: {a}"
         try:
-            issues = [i for i in check(p, allow_hardcoded=True, truth=False)["issues"]
-                      if i["check"] not in ("no_formulas", "structure")]
+            issues = _unrecalculated([i for i in check(p, allow_hardcoded=True, truth=False)["issues"]
+                                      if i["check"] not in ("no_formulas", "structure")], ws)
             issues += table_issues(p, os.environ.get("MH_SHEETS_REQUEST", ""))
         except Exception as e:  # noqa: BLE001
             return (f"ENGINE CHECK: {a} is not a valid .xlsx workbook ({type(e).__name__}: {e}). Save it with "
@@ -458,7 +485,8 @@ def _derive_check(artifacts, ws, sources: list[str], asks: set[str]):
         if not os.path.exists(p):
             return f"ENGINE CHECK: artifact not found: {a}"
         try:
-            issues = [i for i in check(p, allow_hardcoded=True)["issues"] if i["check"] != "no_formulas"]
+            issues = _unrecalculated([i for i in check(p, allow_hardcoded=True)["issues"] if i["check"] != "no_formulas"],
+                                     ws)
             issues = _new_issues(issues, _source_issues(sources)) if issues else issues
             issues += derive_issues(p, sources, asks)
         except Exception as e:  # noqa: BLE001
@@ -492,6 +520,7 @@ def finish_check(answer, artifacts, ws, report=None):
         except Exception as e:  # noqa: BLE001 - BadZipFile (a csv or half-saved file named .xlsx), KeyError, ...
             return (f"ENGINE CHECK: {a} is not a valid .xlsx workbook ({type(e).__name__}: {e}). Save it with "
                     "openpyxl (wb.save) as a real workbook, then finish again.")
+        r["issues"] = _unrecalculated(r["issues"], ws, report)
         if "Checks" in r["stats"]["sheets"]:
             status = r["stats"].get("checks_status")    # read from check()'s recalculation: no second run
             if status not in (None, "OK") and not any(i["cell"] == "Checks!F3" for i in r["issues"]):
@@ -950,6 +979,16 @@ class WorkbookReview:
         self.save()
         return rnd
 
+    def restore(self, rnd: dict) -> dict:
+        """A round reviewed before the engine was stopped (the checkpoint's review:k): kept, not run again."""
+        rnd = dict(rnd)
+        # JSON brings the score back as a list; scored again from its reviews so it compares with new rounds' tuples.
+        rnd["score"] = _rscore(rnd) if rnd.get("reviews") else (tuple(rnd["score"]) if rnd.get("score") else None)
+        self.rounds.append(rnd)
+        if rnd.get("score") is None and not any(r.get("status") == "unparsed" for r in rnd.get("reviews") or []):
+            self.stopped = "; ".join(rnd.get("errors") or [])[:400] or "no reply"
+        return rnd
+
     def _median_panel(self, first: dict, model: str, material: str, k: int, panel) -> dict:
         """A single reviewer reply moves by up to 1.5 points on the same workbook. With MH_REVIEW_SAMPLES=n (default
         3) the panel is asked n times and the panel whose mean score is the median is kept, so one generous or harsh
@@ -1171,33 +1210,179 @@ def dossier_brief(task: str, workdir: str, client, model: str, task_id: str, fil
             + (brief_block(d) + "\n" if brief_block(d) else "") + "Findings:\n" + found)
 
 
-def _pipeline(task: str, ws, client, model: str, task_id: str, rv) -> dict | None:
+def _checkpoint(workdir: str, task: str, files=None):
+    """The job's journal (meshpool_harness/checkpoint.py), tied to this request and its inputs. None when it cannot be
+    made: a checkpoint never stops a build. Like the loop's own checkpoint (core/loop.py _Resume), kept only in an
+    engine job (MH_ENGINE_JOB, the run office_jobs restarts with MH_RESUME=1) unless MH_LOOP_CHECKPOINT=1 asks: a
+    direct run has nothing to resume it and its folder is delivered as it is."""
+    if os.environ.get("MH_ENGINE_JOB") != "1" and os.environ.get("MH_LOOP_CHECKPOINT") != "1":
+        return None
+    try:
+        from meshpool_harness import checkpoint as CP
+        ins = []
+        for f in files or []:
+            try:
+                st = os.stat(f)
+                ins.append([Path(str(f)).name, st.st_size])
+            except OSError:
+                ins.append([Path(str(f)).name, None])
+        return CP.Checkpoint(workdir, fp=CP.fingerprint("sheets", task, ins))
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "engines.sheets.engine._checkpoint")
+        return None
+
+
+def _keep_xlsx(cp, ws, k: int, path: str) -> None:
+    """xlsx:k, the workbook PL.build saved in round k, copied into the journal: the next round saves over the same
+    name, and a resume restarts from this copy, not from a file a killed round left half written."""
+    import shutil
+    if cp is None:
+        return
+    try:
+        src = Path(path)
+        dst = cp.dir / "xlsx" / str(k) / src.name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+        cp.put(f"xlsx:{k}", {"path": str(src), "copy": str(dst), "sha256": _sha(dst)}, files=[dst])
+    except OSError as _e:
+        swallowed(_e, "engines.sheets.engine._keep_xlsx")
+
+
+def _kept_rounds(cp, rv, rounds: int) -> tuple:
+    """What a resumed job already has: (next round, its build result or None, the last reviewed round or None, the
+    engine-check message of that round, round-1 build result). Rounds are restored in order; the first one that is not
+    complete is where the build goes on. A round whose build and workbook are kept but whose review is not is reviewed
+    again from the kept copy (the killed recalculation or review costs that round only)."""
+    import shutil
+    k, res, last, msg, first = 1, None, None, None, None
+    if cp is None or not cp.read:
+        return k, res, last, msg, first
+    while k <= rounds:
+        spec, xl = cp.get(f"spec:{k}"), cp.get(f"xlsx:{k}")
+        if not (isinstance(spec, dict) and isinstance(xl, dict) and spec.get("path")):
+            break
+        first = first or spec
+        res = spec
+        rec = cp.get(f"review:{k}")
+        if not isinstance(rec, dict):
+            try:                                        # the round's workbook as it was saved, before the kill
+                if _sha(spec["path"]) != xl.get("sha256"):
+                    Path(spec["path"]).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(xl["copy"], spec["path"])
+            except OSError as _e:
+                swallowed(_e, "engines.sheets.engine._kept_rounds")
+                res = None
+            return k, res, last, msg, first
+        msg = rec.get("msg")
+        if rv is not None and isinstance(rec.get("round"), dict):
+            last = rv.restore(rec["round"]) or rec["round"]
+        if rv is None or last is None or last["signed_off"] or last["score"] is None or k == rounds:
+            return rounds + 1, res, last, msg, first        # nothing left to build: deliver
+        k += 1
+    return k, None, last, msg, first
+
+
+def _revision(task: str, last: dict) -> str:
+    """The request again, with the reviewers' blocking and major issues (the next round's inputs fix what they can)."""
+    issues = [i for i in last["issues"] if i["severity"] in ("blocking", "major")][:12]
+    notes = "\n".join(f"- [{i['severity']}, {i.get('persona')}] {i.get('where')}: {i['issue']} Fix: {i.get('fix', '')}"
+                      for i in issues)
+    from engines.review.personas import coaching
+    coach = coaching(last.get("reviews") or [], NAMES)
+    if coach:
+        notes += "\n\nTheir coaching (keep what works; these changes would reach an 8):\n" + coach
+    return (task + "\n\nThe partner and MD reviewed the model built from your last inputs. Revise the inputs where "
+            "their issues are about a value, its source or its anchor (cite the fact; never invent a figure). Issues "
+            "the inputs cannot fix are recorded in the review.\n" + notes)
+
+
+def _recipe_failed(ws, cp, recipe: str, e: BaseException) -> None:
+    """The recipe could not build it: the agent loop builds it instead. Recorded as an incident and handed to the loop
+    with the reason, so the agent does not walk into the same wall unaware (FAILURE_MODES_0032 X10: the fallback was
+    silent, the reason only reached the final answer)."""
+    why = f"{type(e).__name__}: {e}"[:600]
+    try:
+        from meshpool_harness import incidents as _IN
+        _IN.record("sheets", "recipe_failed", recipe, e, msg=f"the {recipe} recipe failed: {why}", recovered=True,
+                   action="the agent loop builds the workbook")
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "engines.sheets.engine._recipe_failed")
+    ws.pipeline_note = f"The {recipe} recipe could not build it ({why}); the agent built it."
+    ws.pipeline_why = {"recipe": recipe, "why": why}
+    if cp is not None:
+        cp.put("recipe_failed", ws.pipeline_why)
+
+
+def _pipeline(task: str, ws, client, model: str, task_id: str, rv, files=None, cp=None) -> dict | None:
     """A request a recipe covers (engines/sheets/pipeline.py) is built in code: one model call for the sourced inputs,
     then the engine checks and the partner and MD review. Not signed off: their issues go back to the input call
     (re-source, re-anchor, never invent), the workbook is rebuilt and reviewed again, up to the review rounds; the
     best-scoring version that passes the checks is delivered. None when no recipe applies or the first build fails
-    (the agent then builds it as before)."""
+    (the agent then builds it, told why).
+
+    Resumable (docs/dev/RESUME_DESIGN.md, Sheets): each round journals spec:k (PL.build's result), xlsx:k (a copy of
+    its workbook) and review:k (the engine check and the review round). The recipe and the company are pinned in the
+    journal after the first build ("pin"), for every later round and for a resume. With MH_RESUME=1 the job goes on
+    at the first round that is not complete, so a killed recalculation or review costs one round, not the build."""
     import shutil
     from engines.sheets import pipeline as PL
-    recipe = PL.applies(task)
+    pin = (cp.get("pin") if cp is not None else None) or {}
+    recipe = pin.get("recipe") or PL.applies(task)
     if not recipe:
         return None
-    try:
-        res = PL.build(task, ws, client, model, task_id)
-    except PL.Ask as a:                               # one question for the person; a model-written script would not answer it
-        return {"ok": False, "answer": str(a), "artifacts": [], "evidence": [], "turns": 1,
-                "reason": "needs an answer", "usage": {}, "recipe": recipe}
-    except Exception as e:  # noqa: BLE001 - the agent is the fallback
-        ws.pipeline_note = f"The {recipe} recipe could not build it ({type(e).__name__}: {e}); the agent built it."
+    if cp is not None and cp.get("recipe_failed") is not None:
+        ws.pipeline_why = cp.get("recipe_failed")       # it failed before the engine was stopped: straight to the agent
+        ws.pipeline_note = (f"The {recipe} recipe could not build it ({ws.pipeline_why.get('why', '')}); the agent "
+                            "built it.")
         return None
-    path = res["path"]
-    answer = [f"Built {Path(path).name}: " + " ".join(res["notes"])]
+    pin = dict(pin, recipe=recipe)
+    if cp is not None and cp.get("pin") is None:
+        cp.put("pin", pin)
     rounds = max(1, int(os.environ.get("MH_REVIEW_ROUNDS") or 3)) if rv else 1
-    msg, last = None, None
-    for k in range(1, rounds + 1):
+    k, res, last, msg, first = _kept_rounds(cp, rv, rounds)
+    built = res                                         # the latest round's build that succeeded
+    answer: list = []
+    if k > 1 or res is not None:
+        try:
+            from meshpool_harness import checks as CK
+            CK.stage(f"Workbook: resumed at review round {min(k, rounds)} of {rounds} (earlier rounds kept)")
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "engines.sheets.engine._pipeline.stage")
+    while k <= rounds:
+        if res is None:                                 # build round k (round 1 from the request, later ones revised)
+            try:
+                if k == 1:
+                    res = PL.build(task, ws, client, model, task_id, recipe=recipe, pin=pin, files=files)
+                else:
+                    res = PL.build(_revision(task, last), ws, client, model, task_id, recipe=recipe, pin=pin,
+                                   files=files)
+            except PL.Ask as a:                         # one question for the person; a model-written script would not answer it
+                if k == 1:
+                    return {"ok": False, "answer": str(a), "artifacts": [], "evidence": [], "turns": 1,
+                            "reason": "needs an answer", "usage": {}, "recipe": recipe}
+                answer.append(f"Revision round {k} could not rebuild (it asked: {a}).")
+                break
+            except Exception as e:  # noqa: BLE001 - round 1: the agent is the fallback; later: the best round stands
+                if k == 1:
+                    _recipe_failed(ws, cp, recipe, e)
+                    return None
+                answer.append(f"Revision round {k} could not rebuild ({type(e).__name__}: {e}).")
+                break
+            if not pin.get("company") and res.get("company"):
+                pin.update(company=res.get("company"), ticker=res.get("ticker") or "")
+                if cp is not None:
+                    cp.put("pin", pin)                  # every later round, and a resume, builds this company
+            if cp is not None:
+                cp.put(f"spec:{k}", res)
+                _keep_xlsx(cp, ws, k, res["path"])
+            first = first or res
+        built = res
+        path = res["path"]
         rep: dict = {}
         msg = finish_check("", [path], ws, report=rep)
         if not rv:
+            if cp is not None:
+                cp.put(f"review:{k}", {"msg": msg, "round": None})
             break
         try:
             last = rv.run_round(path, rep, final=True)
@@ -1206,24 +1391,16 @@ def _pipeline(task: str, ws, client, model: str, task_id: str, rv) -> dict | Non
             break
         if msg:
             last["passed_checks"] = False
+        if cp is not None:
+            cp.put(f"review:{k}", {"msg": msg, "round": last})
         if last["signed_off"] or last["score"] is None or k == rounds:
             break
-        issues = [i for i in last["issues"] if i["severity"] in ("blocking", "major")][:12]
-        notes = "\n".join(f"- [{i['severity']}, {i.get('persona')}] {i.get('where')}: {i['issue']} Fix: {i.get('fix', '')}"
-                          for i in issues)
-        from engines.review.personas import coaching
-        coach = coaching(last.get("reviews") or [], NAMES)
-        if coach:
-            notes += "\n\nTheir coaching (keep what works; these changes would reach an 8):\n" + coach
-        try:                                            # the inputs again, with the reviewers' issues
-            res = PL.build(task + "\n\nThe partner and MD reviewed the model built from your last inputs. Revise the "
-                           "inputs where their issues are about a value, its source or its anchor (cite the fact; "
-                           "never invent a figure). Issues the inputs cannot fix are recorded in the review.\n" + notes,
-                           ws, client, model, task_id)
-            path = res["path"]
-        except Exception as e:  # noqa: BLE001
-            answer.append(f"Revision round {k + 1} could not rebuild ({type(e).__name__}: {e}).")
-            break
+        k += 1
+        res = None
+    path = (built or first or {}).get("path")
+    if not path:
+        return None
+    answer.insert(0, f"Built {Path(path).name}: " + " ".join((first or built).get("notes") or []))
     if rv and last:                                  # commit what this review taught to the team's memory
         from engines.review import memory as _MEM
         _MEM.learn("excel", last.get("reviews") or [], client, (getattr(rv, "models", None) or [model])[0],
@@ -1233,7 +1410,7 @@ def _pipeline(task: str, ws, client, model: str, task_id: str, rv) -> dict | Non
         if Path(best["copy"]).resolve() != Path(path).resolve():
             shutil.copy2(best["copy"], path)           # deliver the best-scoring version that passed the checks
         msg = None
-    answer.append(_passed_sentence() if not msg else "Engine checks: " + msg)
+    answer.append(_passed_sentence(ws) if not msg else "Engine checks: " + msg)
     out = {"ok": not msg, "answer": "", "artifacts": [path], "evidence": [f"engine finish check on {Path(path).name}: "
                                                                           + ("PASS" if not msg else "FAIL")],
            "turns": 1, "reason": None if not msg else "engine checks failed", "usage": {}, "recipe": recipe}
@@ -1284,20 +1461,28 @@ def _solve(task, workdir, ws, client, model, task_id, ctx, n, derive, files, rev
            review_rounds, kind: str = "") -> dict:
     kind = kind or ("derive" if derive else "build")
     simple = kind in ("derive", "table")      # no research, recipes or partner review: those are for models
+    cp = _checkpoint(workdir, task, files)    # the job's journal: read back only when the runner resumes it
     task = (f"{task}\n\nTurn budget: {n} turns (one turn = one reply with its tool calls). Save a first complete "
             f"workbook by about turn {max(2, int(0.4 * n))}, stop adding features by turn {max(2, int(0.8 * n))}, "
             f"and call finish before turn {n}; if the budget runs out first, the last saved workbook is checked and "
             "delivered as it is.")
     if not simple:                            # research, recipes and the partner review are for models
-        task += dossier_brief(task, workdir, client, model, task_id, files)
+        brief = (lambda t=task: dossier_brief(t, workdir, client, model, task_id, files))
+        task += (cp.step("dossier", brief) if cp is not None else brief()) or ""   # a resume does not research again
     rv = WorkbookReview(client, ws, n, model=review_model, max_rounds=review_rounds, task_id=task_id) \
         if review_enabled(client, review) and not simple else None
     if rv:
         task += ("\n\nA bank MD and a strategy-firm senior partner review the workbook each time it passes the engine "
                  "checks; if they do not sign off, their issues come back to you to fix before you finish again.")
-    done = None if simple else _pipeline(task, ws, client, model, task_id, rv)
+    done = None if simple else _pipeline(task, ws, client, model, task_id, rv, files=files, cp=cp)
     if done is not None:                      # a known model shape: built in code from one call's sourced inputs
         return done
+    failed = getattr(ws, "pipeline_why", None)
+    if failed:                                # the recipe tried first and failed: the agent knows why before it starts
+        task += (f"\n\nThe {failed.get('recipe', '')} recipe (the workbook built in code from sourced inputs) was tried "
+                 f"first and failed: {failed.get('why', '')}. Build the workbook yourself. If that failure comes from "
+                 "the request or the data (a company the filings do not cover, a figure that is missing), work around "
+                 "it with what the inputs give, label what is an assumption, and say so in your answer.")
     try:
         r = run(task, client=client, model=model, profile=None, ws=ws, ctx=ctx,
                 system_text={"derive": DERIVE_SYSTEM, "table": TABLE_SYSTEM}.get(kind, SYSTEM),
@@ -1326,6 +1511,10 @@ def _solve(task, workdir, ws, client, model, task_id, ctx, n, derive, files, rev
     note = getattr(ws, "pipeline_note", None)
     if note:
         out["answer"] = ((out.get("answer") or "") + "\n\n" + note).strip()
+    unrecalc = getattr(ws, "recalc_note", None)
+    if unrecalc and unrecalc not in (out.get("answer") or ""):
+        out["answer"] = ((out.get("answer") or "") + "\n\n" + unrecalc.rstrip(".")
+                         + ": the formulas' results were not checked; they show when the file is opened in Excel.").strip()
     return out
 
 

@@ -161,6 +161,198 @@ def _chart_derived(c: dict) -> set:
     return out
 
 
+def _chart_holds(charts: list, allow_derived: bool, ignore=None) -> tuple[set, set]:
+    """(values, kinds): every figure a chart holds or a reader can read off it (its values; with derived, the
+    differences, changes, multiples, shares, totals, CAGRs and run sums of its values; the numbers its categories
+    name) and what it measures, read from its number formats (pct, amount, multiple, plain)."""
+    vals = [v for c in charts for se in c.get("series") or [] for v in se.get("values") or []
+            if isinstance(v, (int, float))]
+    derived = set(vals)
+    if allow_derived:
+        for a, b in itertools.permutations(vals, 2):
+            derived.add(a - b)
+            if b:
+                derived.update({(a - b) / b, (a - b) / b * 100, a / b, a / b * 100})
+        for c in charts:
+            for se in c.get("series") or []:
+                sv = [v for v in se.get("values") or [] if isinstance(v, (int, float))]
+                tot = sum(sv)
+                if len(sv) >= 3:      # totals and shares only for compositions, not 2-bar pairs
+                    derived.add(tot)
+                if tot and len(sv) >= 3:
+                    derived.update({v / tot * 100 for v in sv} | {v / tot for v in sv})
+                if len(sv) >= 2 and sv[0] > 0 and sv[-1] > 0:
+                    k = _periods(c.get("categories") or [], len(sv))   # years when the columns are
+                    cagr = (sv[-1] / sv[0]) ** (1 / k) - 1
+                    derived.update({cagr, cagr * 100})
+            derived |= _chart_derived(c)       # stack totals, shares, CAGRs and sums over any run
+    for c in charts:                           # a figure that names a category ("7.5x" exit multiple) is on
+        for cat in c.get("categories") or []:  # the chart: its axis says it
+            derived.update(v for _, v, _u in _numbers(str(cat), ignore))
+    kinds = set()                              # what the chart measures, read from its number formats
+    for c in charts:
+        for f in c.get("formats") or []:
+            kinds.add("pct" if "%" in f else "amount" if re.search(r"[$€£]|\[\$", f) else
+                      "multiple" if re.search(r'"x"|x$', f) else "plain")
+    return derived, kinds
+
+
+def unplotted(charts: list, texts: list, ignore=None, agreement: dict | None = None) -> list[str]:
+    """The figures quoted in texts (a slide's title and body) that its charts do not hold (P14): not a value, not a
+    figure read off the chart (_chart_holds), and not a quote of another measure (a "+$3.4B" beside a chart of shares is not a
+    quote of that chart). charts: [{"series": [{"values"}], "categories", "formats"}] as measure() reads them."""
+    return [raw for raw, _v, _u in unplotted_figures(charts, texts, ignore, agreement)]
+
+
+def unplotted_figures(charts: list, texts: list, ignore=None, agreement: dict | None = None) -> list[tuple]:
+    """unplotted() as (figure as written, value, unit), so a message can set each beside the chart's own values."""
+    A = agreement or {}
+    derived, kinds = _chart_holds(charts, A.get("allow_derived", True), ignore)
+    tol = A.get("rel_tolerance", 0.006)
+
+    def other_measure(raw, u):                 # "+$3.4B" beside a chart of revenue shares is not a quote
+        k = "pct" if u in ("%", "pp") else "multiple" if u == "x" else \
+            "amount" if re.search(r"[$€£]", raw) or u in ("bn", "b", "mm", "m", "k", "million", "billion") \
+            else None
+        return bool(kinds) and k is not None and k not in kinds and not (k == "amount" and "plain" in kinds)
+    def agree(raw, v, u, c, d):                # the small-number leeway (3.45 shown as 3.4) is for the figure as
+        if u not in ("%", "pp") and c != v:    # written: "$282.3M" read as 0.2823bn is not "close" to a 0.26
+            return c == d or abs(c - d) <= tol * max(abs(c), abs(d))   # ratio of two bars (live run, Dec 2026)
+        return _close(c, d, tol) or _rounded(raw, u, c, d)
+    quoted = [q for t in texts for q in _numbers(str(t or ""), ignore)]
+    held = {abs(x) for x in derived}
+    return [(raw, v, u) for raw, v, u in quoted if not other_measure(raw, u)
+            and not any(agree(raw, abs(v), u, c, d) for c in _candidates(abs(v), u) for d in held)]
+
+
+def _shown(v: float, fmt: str) -> str:
+    """A chart value as a reader sees it on the chart: a share as a percent, a multiple with its x, else the number."""
+    pct = "%" in fmt and abs(v) <= 1.5
+    x = v * 100 if pct else v
+    txt = f"{x:,.2f}".rstrip("0").rstrip(".")
+    return txt + ("%" if "%" in fmt else "x" if re.search(r'"x"|x$', fmt) else "")
+
+
+def plotted_values(charts: list) -> list[str]:
+    """Every value the charts plot, as shown, in the order drawn (each once)."""
+    out = []
+    for c in charts:
+        fmt = (c.get("formats") or [""])[0] or ""
+        for se in c.get("series") or []:
+            for v in se.get("values") or []:
+                if isinstance(v, (int, float)) and _shown(v, fmt) not in out:
+                    out.append(_shown(v, fmt))
+    return out
+
+
+def nearest_plotted(charts: list, v: float, u: str) -> str | None:
+    """The plotted value closest to a quoted figure, read at every scale the figure may be written in ($6.8M against a
+    chart in $M or in $bn), as the chart shows it: the value the text should have quoted, if it meant this chart."""
+    best = None
+    for c in charts:
+        fmt = (c.get("formats") or [""])[0] or ""
+        for se in c.get("series") or []:
+            for d in se.get("values") or []:
+                if not isinstance(d, (int, float)):
+                    continue
+                for cand in _candidates(abs(v), u):
+                    gap = abs(abs(d) - cand) / max(abs(d), cand, 1e-9)
+                    if best is None or gap < best[0]:
+                        best = (gap, _shown(d, fmt))
+    return best[1] if best else None
+
+
+_CELL_BOX = re.compile(r"(?:Column|Action|Detail|When)(\d+)$")   # text boxes the grids draw one per row or column
+_WHEN_HEAD = re.compile(r"(?i)^(?:owner|timing|owner and timing)$")
+
+
+def _key(t) -> str:
+    return re.sub(r"[^a-z0-9]+", "", re.sub(r"\*\*", "", str(t or "")).lower())
+
+
+def _plan_row(label: str, rows: list) -> list | None:
+    """The plan's row a drawn row shows, by its first cell (a shortener may have cut the drawn label)."""
+    k = _key(label)
+    if not k:
+        return None
+    for r in rows:
+        rk = _key(r[0]) if r else ""
+        if rk and (rk == k or (len(k) >= 12 and rk.startswith(k[:24])) or (len(rk) >= 12 and k.startswith(rk[:24]))):
+            return r
+    return None
+
+
+def plan_cell_gaps(path: str, plan: dict) -> list[dict]:
+    """P24 against the plan: a table cell the page leaves blank where the slide's plan (the cells the writer filled,
+    recorded by render.plan_cells) has data. The page-only check cannot tell a hole the plan has from a value the
+    drawing lost: rows of an "Owner" column went blank while the plan's rows had their text, and a row the
+    writer gave as a dict drew empty (Dec 2026). Native tables are read cell by cell (row by its label, column by its
+    heading); the next-steps grid by its Detail and When boxes; any grid box drawn empty on a slide whose plan
+    fills its row fails too."""
+    from pptx import Presentation
+    out = []
+    if not plan:
+        return out
+    prs = Presentation(path)
+    for n, sl in enumerate(prs.slides, 1):
+        tabs = plan.get(str(n)) or []
+        if not tabs:
+            continue
+        gaps = []
+        tables = [t for t in tabs if t.get("kind") == "table"]
+        boxes = {}
+        heads = set()
+        for sh in sl.shapes:
+            if getattr(sh, "has_table", False) and sh.has_table and tables:
+                tb = sh.table
+                cells = [[tb.cell(r, c).text.strip() for c in range(len(tb.columns))] for r in range(len(tb.rows))]
+                best = None                                # the plan table and the header row this table shows
+                for t in tables:
+                    cols = [_key(c) for c in t["columns"]]
+                    for h in range(min(2, len(cells))):
+                        m = sum(1 for c in cells[h] if _key(c) and _key(c) in cols)
+                        if m >= min(2, len(cells[h])) and (best is None or m > best[0]):
+                            best = (m, t, h, cols)
+                if best is None:
+                    continue
+                _m, t, h, cols = best
+                for r in range(h + 1, len(cells)):
+                    prow = _plan_row(cells[r][0], t["rows"])
+                    if prow is None:
+                        continue
+                    for c in range(1, len(cells[r])):
+                        hk = _key(cells[h][c])
+                        j = cols.index(hk) if hk in cols else -1
+                        if j >= 0 and j < len(prow) and prow[j] and not cells[r][c]:
+                            gaps.append(f"the cell under '{cells[h][c][:30]}' in the row '{cells[r][0][:40]}' is blank "
+                                        f"and the plan gives '{prow[j][:40]}'")
+            elif sh.has_text_frame:
+                boxes[sh.name] = sh.text_frame.text.strip()
+                if sh.name.startswith("role_subtitle_Head"):
+                    heads.add(sh.text_frame.text.strip())
+        for t in (t for t in tabs if t.get("kind") == "steps"):
+            for i, row in enumerate(t["rows"][:6]):       # the page draws six steps at most
+                if len(row) > 2 and row[2] and any(_WHEN_HEAD.match(x) for x in heads) and not boxes.get(f"When{i + 1}"):
+                    gaps.append(f"step {i + 1} ('{row[0][:40]}') has no owner or timing under that column and the "
+                                f"plan gives '{row[2][:40]}'")
+                if len(row) > 1 and row[1] and "What it involves" in heads and not boxes.get(f"Detail{i + 1}"):
+                    gaps.append(f"step {i + 1} ('{row[0][:40]}') has nothing under 'What it involves' and the plan "
+                                f"gives '{row[1][:40]}'")
+        rows = [r for t in tabs for r in t.get("rows") or []]
+        for name, txt in sorted(boxes.items()):
+            m = _CELL_BOX.match(name)
+            if m and not txt and int(m.group(1)) <= len(rows) and any(rows[int(m.group(1)) - 1]):
+                r_ = rows[int(m.group(1)) - 1]
+                gaps.append(f"the box {name} is blank and the plan's row {m.group(1)} gives "
+                            f"'{next(x for x in r_ if x)[:40]}'")
+        if gaps:
+            out.append(F("P24", "plan_cell_blank", f"Slide {n}: {'; '.join(gaps[:3])}"
+                         f"{f' (and {len(gaps) - 3} more)' if len(gaps) > 3 else ''}. A table never ships a blank cell "
+                         "the plan fills: draw the value, or drop the column and footnote what it held.", slide=n,
+                         measured=len(gaps), limit=0, fix_scope="renderer"))
+    return out
+
+
 def _close(a: float, b: float, tol: float) -> bool:
     if a == b:
         return True
@@ -338,6 +530,11 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
             failures.append(_unchecked(F("P1", "render_geometry", "Not checked: pypdfium2 is not installed, so the "
                                          "drawn slides were not measured.", fix_scope="renderer", status="not_run"),
                                        "how the slides look when drawn", "pypdfium2 is not installed"))
+            return
+        except Exception as e:  # noqa: BLE001 - a PDF the reader chokes on is a check not run, never a failed build
+            failures.append(_unchecked(F("P1", "render_geometry", "Not checked: the drawn slides could not be read "
+                                         f"back to measure them ({_why(e)}).", fix_scope="renderer", status="not_run"),
+                                       "how the slides look when drawn", _why(e)))
             return
         stats["rendered_pages"] = len(pages)
         if len(pages) != len(m["slides"]):
@@ -695,7 +892,16 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
     for s in slides:
         s["density"] = slide_density(s, R, density)
     if render:
-        _render_check(path, m, R, failures, stats)
+        try:
+            _render_check(path, m, R, failures, stats)
+        except Exception as e:  # noqa: BLE001
+            # Any other fault in the render step (a broken PDF, a page the measuring code did not expect) stopped the
+            # whole build after the deck was drawn (0.0.32 audit, S6). The deck ships without this check, and the
+            # reply's "Not checked" line says so.
+            failures.append(_unchecked(F("P1", "render", "Not checked: the render check stopped on an error, so how "
+                                         f"the slides look when drawn was not checked ({_why(e)}).",
+                                         fix_scope="renderer", status="not_run"),
+                                       "how the slides look when drawn", _why(e)))
     else:
         failures.append(F("P1", "render", "Render check skipped (--no-render).", fix_scope="renderer", status="not_run"))
     try:
@@ -974,52 +1180,20 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
 
         # ---------------- P14 text agrees with chart (pages computed from a model are traced cell by cell instead)
         if s["charts"] and "computed:1" not in (s.get("name") or ""):
-            vals = [v for c in s["charts"] for se in c["series"] for v in se["values"]]
-            derived = set(vals)
-            if R["agreement"]["allow_derived"]:
-                for a, b in itertools.permutations(vals, 2):
-                    derived.add(a - b)
-                    if b:
-                        derived.update({(a - b) / b, (a - b) / b * 100, a / b, a / b * 100})
-                for c in s["charts"]:
-                    for se in c["series"]:
-                        tot = sum(se["values"])
-                        if len(se["values"]) >= 3:      # totals and shares only for compositions, not 2-bar pairs
-                            derived.add(tot)
-                        if tot and len(se["values"]) >= 3:
-                            derived.update({v / tot * 100 for v in se["values"]} | {v / tot for v in se["values"]})
-                        if len(se["values"]) >= 2 and se["values"][0] > 0 and se["values"][-1] > 0:
-                            k = _periods(c.get("categories") or [], len(se["values"]))   # years when the columns are
-                            cagr = (se["values"][-1] / se["values"][0]) ** (1 / k) - 1
-                            derived.update({cagr, cagr * 100})
-                    derived |= _chart_derived(c)       # stack totals, shares, CAGRs and sums over any run
-            for c in s["charts"]:                      # a figure that names a category ("7.5x" exit multiple) is on
-                for cat in c.get("categories") or []:  # the chart: its axis says it
-                    derived.update(v for _, v, _u in _numbers(str(cat), ignore))
-            tol = R["agreement"]["rel_tolerance"]
-            kinds = set()                              # what the chart measures, read from its number formats
-            for c in s["charts"]:
-                for f in c.get("formats") or []:
-                    kinds.add("pct" if "%" in f else "amount" if re.search(r"[$€£]|\[\$", f) else
-                              "multiple" if re.search(r'"x"|x$', f) else "plain")
-
-            def other_measure(raw, u):                 # "+$3.4B" beside a chart of revenue shares is not a quote
-                k = "pct" if u in ("%", "pp") else "multiple" if u == "x" else \
-                    "amount" if re.search(r"[$€£]", raw) or u in ("bn", "b", "mm", "m", "k", "million", "billion") \
-                    else None
-                return bool(kinds) and k is not None and k not in kinds and not (k == "amount" and "plain" in kinds)
-            quoted = []
-            for sh in s["shapes"]:
-                if sh["role"] in ("title", "title_inferred", "body", "subtitle") and sh["text"]:
-                    quoted += _numbers(sh["text"], ignore)
-            mismatch = [raw for raw, v, u in quoted if not other_measure(raw, u)
-                        and not any(_close(c, d, tol) or _rounded(raw, u, c, d)
-                                   for c in _candidates(abs(v), u) for d in {abs(x) for x in derived})]
+            quoted = [sh["text"] for sh in s["shapes"]
+                      if sh["role"] in ("title", "title_inferred", "body", "subtitle") and sh["text"]]
+            mismatch = unplotted_figures(s["charts"], quoted, ignore, R["agreement"])
             if mismatch:
-                failures.append(F("P14", "text_chart_mismatch", f"Slide {n}: {', '.join(mismatch[:5])} in the text "
-                                  "do not match the chart data. Quote the chart's values, rounded as shown; a figure "
-                                  "the chart does not plot moves to a footnote or to a slide without a chart, or is "
-                                  "dropped.", slide=n, measured=len(mismatch), limit=0))
+                # each figure beside the chart value nearest to it, and what the chart plots: "Slide 5: 25M" alone did
+                # not say the chart counted companies (15, 13, 10) while the text quoted funding (live run, Dec 2026)
+                said = "; ".join(f"{raw} (nearest chart value {nearest_plotted(s['charts'], v, u)})"
+                                 for raw, v, u in mismatch[:5])
+                vals = plotted_values(s["charts"])
+                failures.append(F("P14", "text_chart_mismatch", f"Slide {n}: the text quotes figures the chart does "
+                                  f"not plot: {said}. The chart plots {', '.join(vals[:8])}"
+                                  f"{' and more' if len(vals) > 8 else ''}. Quote the chart's values, rounded as shown; "
+                                  "a figure the chart does not plot moves to a footnote or to a slide without a chart, "
+                                  "or is dropped.", slide=n, measured=len(mismatch), limit=0))
 
         # ---------------- P20 aligned feet: blocks side by side share their top and bottom edges (house style).
         # A panel that stops short of the table or chart beside it leaves a block of white under it.
@@ -1245,6 +1419,22 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                                   status="not_run", severity="info", fix_scope="renderer"),
                                 "what a reader sees at a glance", f"the check could not run: {type(e).__name__}")
                      for r in ("P23", "P24", "P25", "P26")]
+    try:                                    # P24 against the plan: a blank cell where the writer gave a value
+        failures += plan_cell_gaps(str(path), (provenance or {}).get("plan") or {})
+    except Exception as e:  # noqa: BLE001 - reported, never a pass
+        failures.append(_unchecked(F("P24", "plan_cell_blank", f"Not checked against the plan: the check could not "
+                                     f"run ({type(e).__name__}).", status="not_run", severity="info",
+                                     fix_scope="renderer"),
+                                   "that no table cell is blank where the plan fills it",
+                                   f"the check could not run: {type(e).__name__}"))
+    from .table_check import RULES as _TRULES, deck_failures as _table_failures
+    try:                                    # P38-P41 the figures in each table: totals, units, size, alignment
+        failures += _table_failures(str(path), (provenance or {}).get("plan") or {})
+    except Exception as e:  # noqa: BLE001 - reported, never a pass
+        failures += [_unchecked(F(r, "table", f"Not checked: the table check could not run ({type(e).__name__}).",
+                                  status="not_run", severity="info", fix_scope="renderer"),
+                                "the figures in each table", f"the check could not run: {type(e).__name__}")
+                     for r in _TRULES]
     if (brief or {}).get("brand"):
         from .requested import check as _brand_check
         failures += _brand_check(str(path), brief["brand"])
@@ -1291,7 +1481,7 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                     (f["rule"] == "P19" and re.search(r"left edge|left margin|Titles use \d+ sizes|Source line sits", msg)) or
                     (f["rule"] == "P5" and re.search(r"text is (?:9|10)pt, below", msg)))
         failures = [f for f in failures if not _template_owned(f)]
-    rules_status = summarize(failures, RULES + _VRULES + (["P30"] if follows else []))
+    rules_status = summarize(failures, RULES + _VRULES + _TRULES + (["P30"] if follows else []))
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks
         checks.rules_ran("deck_rules", "design rules", rules_status, subject=os.path.basename(str(path)),
@@ -1309,7 +1499,8 @@ def failing_names(failures: list[dict], statuses: dict, limit: int = 8) -> list[
     """One plain line per failing check: its name, then what is wrong where ("Chart labels clear of the bars: Slide 3:
     a label sits on a bar of the chart: 'Target 47%' on the Germany bar.")."""
     from .visual_check import NAMES as _VNAMES
-    names = {**RULE_NAMES, **_VNAMES}
+    from .table_check import NAMES as _TNAMES
+    names = {**RULE_NAMES, **_VNAMES, **_TNAMES}
     out = []
     for rule, st in statuses.items():
         if st != "fail":

@@ -1,0 +1,101 @@
+{
+ "about": "Held-out ground truth for the live (real-web) research bench. Written from public knowledge on 2026-12-11, before any change to the research code, and never edited afterwards. Each fact is a corporate event or growth driver of the last 3 years that a sell-side analyst would expect a DCF of the company to reflect, filed under one item of the growth-driver checklist. A fact counts as found when one research finding passed to the DCF (its text, quote, entity, note and source together) matches every pattern in `match` (case-insensitive regular expressions). `date` is the event date where it is known (YYYY-MM or YYYY-MM-DD), empty for a recurring driver.",
+ "written": "2026-12-11",
+ "window_years": 3,
+ "checklist": {
+  "ownership": "acquisitions, disposals, minority buyouts and ownership changes in subsidiaries",
+  "ventures": "joint ventures, associates and entry into new countries",
+  "capacity": "new plants, lines and capacity",
+  "capex": "the capex programme",
+  "guidance": "management guidance and targets",
+  "segments": "revenue by segment and geography, with growth",
+  "price_volume": "price versus volume",
+  "exports": "exports",
+  "financing": "debt and equity raises, buybacks",
+  "fx": "FX exposure",
+  "regulatory": "material regulatory events"
+ },
+ "companies": [
+  {"id": "edita", "company": "Edita Food Industries", "ticker": "EFID", "country": "Egypt", "currency": "EGP", "facts": [
+   {"id": "edita-dislog-buyout", "item": "ownership", "date": "2026-12-03", "what": "Edita bought Dislog Group's 20.35% stake in Edita Food Industries Morocco, taking its ownership to 99.02%", "match": ["Dislog|Morocc|Maroc|المغرب", "99[.,]02|20[.,]35"]},
+   {"id": "edita-iraq-tja", "item": "ventures", "date": "2026-03", "what": "49% stake in Iraq's Tuama Jebur Abbas; cake production in Iraq since March 2026", "match": ["Iraq|Tuama|العراق", "49|stake|cake|production|partner|venture"]},
+   {"id": "edita-ifc-loan", "item": "financing", "date": "", "what": "USD 25 million loan from the IFC", "match": ["IFC|International Finance Corporation", "25|loan|financ"]},
+   {"id": "edita-morocco-revenue", "item": "segments", "date": "", "what": "Morocco subsidiary revenue and growth as its own line", "match": ["Morocc|Maroc", "revenue|sales|growth|%"]},
+   {"id": "edita-category-revenue", "item": "segments", "date": "", "what": "revenue by category (cakes, croissants, rusks, wafers, bakery, candy) with growth", "match": ["cake|croissant|rusk|wafer|bakery|candy", "revenue|sales|growth|%"]},
+   {"id": "edita-price-volume", "item": "price_volume", "date": "", "what": "volumes (packs sold) against average price per pack", "match": ["volume|packs|units", "price"]},
+   {"id": "edita-exports", "item": "exports", "date": "", "what": "export revenue and its growth", "match": ["export"]},
+   {"id": "edita-fx", "item": "fx", "date": "2024-03", "what": "the Egyptian pound's float and devaluation (March 2024) and its effect on input costs and export revenue", "match": ["devaluat|float|pound|EGP|exchange rate|FX|currency"]},
+   {"id": "edita-capex", "item": "capex", "date": "", "what": "the capex programme", "match": ["capex|capital expenditure|investments? of"]},
+   {"id": "edita-lines", "item": "capacity", "date": "", "what": "new production lines and capacity", "match": ["production line|new lines?|capacity|plant|factory"]},
+   {"id": "edita-guidance", "item": "guidance", "date": "", "what": "management's targets (growth, margins, export share)", "match": ["expect|target|guid|outlook|aim"]}
+  ]},
+  {"id": "juhayna", "company": "Juhayna Food Industries", "ticker": "JUFO", "country": "Egypt", "currency": "EGP", "facts": [
+   {"id": "juhayna-segments", "item": "segments", "date": "", "what": "revenue by segment (dairy, yoghurt, juice, concentrates and agriculture) with growth", "match": ["dairy|yogh?urt|juice|concentrate", "revenue|sales|growth|%"]},
+   {"id": "juhayna-price-volume", "item": "price_volume", "date": "", "what": "price increases against volume (tonnage) declines after the 2024 devaluation", "match": ["volume|tons|tonnage", "price"]},
+   {"id": "juhayna-exports", "item": "exports", "date": "", "what": "export sales and their growth", "match": ["export"]},
+   {"id": "juhayna-fx", "item": "fx", "date": "2024-03", "what": "the Egyptian pound's devaluation and imported input costs (milk powder, packaging)", "match": ["devaluat|float|pound|EGP|exchange rate|FX|currency"]},
+   {"id": "juhayna-capex", "item": "capex", "date": "", "what": "the capex programme", "match": ["capex|capital expenditure|invest"]},
+   {"id": "juhayna-capacity", "item": "capacity", "date": "", "what": "new lines, capacity and farm expansion", "match": ["production line|new lines?|capacity|plant|factory|farm"]},
+   {"id": "juhayna-guidance", "item": "guidance", "date": "", "what": "management's outlook and targets", "match": ["expect|target|guid|outlook|aim"]}
+  ]},
+  {"id": "almarai", "company": "Almarai", "ticker": "2280", "country": "Saudi Arabia", "currency": "SAR", "facts": [
+   {"id": "almarai-18bn-plan", "item": "capex", "date": "2024-02", "what": "SAR 18 billion five-year investment plan (2024-2028) across poultry, dairy, bakery and new categories", "match": ["18\\s?(bn|billion)|18,000", "SAR|riyal|invest|capex|plan|expan"]},
+   {"id": "almarai-segments", "item": "segments", "date": "", "what": "revenue by segment (dairy and juice, bakery, poultry, other) with growth", "match": ["poultry|bakery|dairy", "revenue|sales|growth|%"]},
+   {"id": "almarai-geography", "item": "segments", "date": "", "what": "revenue by geography (Saudi Arabia, other GCC, Egypt, Jordan)", "match": ["Saudi|KSA|GCC|Egypt|Jordan", "revenue|sales"]},
+   {"id": "almarai-poultry-capacity", "item": "capacity", "date": "", "what": "poultry and other capacity expansion, new plants", "match": ["capacity|plant|factory|production line|expan"]},
+   {"id": "almarai-egypt-fx", "item": "fx", "date": "2024-03", "what": "the Egyptian pound devaluation's effect on the Egypt business (IDJ)", "match": ["Egypt|IDJ|pound|currency|FX|exchange rate|devaluat"]},
+   {"id": "almarai-financing", "item": "financing", "date": "", "what": "sukuk and bank financing for the investment plan", "match": ["sukuk|bond|loan|financing|facility|murabaha"]},
+   {"id": "almarai-price-volume", "item": "price_volume", "date": "", "what": "volume growth against pricing", "match": ["volume", "price"]},
+   {"id": "almarai-guidance", "item": "guidance", "date": "", "what": "management's targets and capex guidance", "match": ["expect|target|guid|outlook|aim"]}
+  ]},
+  {"id": "danone", "company": "Danone", "ticker": "BN", "country": "France", "currency": "EUR", "facts": [
+   {"id": "danone-horizon", "item": "ownership", "date": "2024-04", "what": "sale of Horizon Organic and Wallaby to Platinum Equity", "match": ["Horizon|Wallaby", "sale|sold|dispos|divest|Platinum"]},
+   {"id": "danone-russia", "item": "ownership", "date": "2024", "what": "disposal and deconsolidation of the Russian dairy and plant-based business", "match": ["Russia", "sale|sold|dispos|deconsolid|exit|divest"]},
+   {"id": "danone-functional-formularies", "item": "ownership", "date": "2024", "what": "acquisition of Functional Formularies (US medical nutrition)", "match": ["Functional Formularies"]},
+   {"id": "danone-kate-farms", "item": "ownership", "date": "2025", "what": "acquisition of Kate Farms (US plant-based nutrition)", "match": ["Kate Farms"]},
+   {"id": "danone-akkermansia", "item": "ownership", "date": "2025", "what": "acquisition of The Akkermansia Company", "match": ["Akkermansia"]},
+   {"id": "danone-lifeway", "item": "ventures", "date": "2024", "what": "the offer for Lifeway Foods, in which Danone holds about a quarter", "match": ["Lifeway"]},
+   {"id": "danone-guidance", "item": "guidance", "date": "", "what": "mid-term like-for-like sales growth of 3-5% with recurring operating margin improving", "match": ["3\\s?(%|percent)?\\s?(to|-|–|and)\\s?5", "like-for-like|LFL|sales growth|growth"]},
+   {"id": "danone-price-volume", "item": "price_volume", "date": "", "what": "like-for-like growth split into volume/mix and price", "match": ["volume", "price"]},
+   {"id": "danone-categories", "item": "segments", "date": "", "what": "sales growth by category (EDP, Specialized Nutrition, Waters)", "match": ["Specialized Nutrition|Waters|EDP|Essential Dairy", "growth|%|sales"]},
+   {"id": "danone-regions", "item": "segments", "date": "", "what": "sales growth by region (Europe, North America, China North Asia and Oceania, Latin America, Rest of the World)", "match": ["North America|Europe|China|Latin America|Rest of the World", "growth|%|sales"]},
+   {"id": "danone-bonds", "item": "financing", "date": "", "what": "bond issues", "match": ["bond|notes|hybrid|issuance"]},
+   {"id": "danone-fx", "item": "fx", "date": "", "what": "currency and hyperinflation (Argentina) effects", "match": ["currenc|FX|exchange rate|hyperinflation|Argentin"]},
+   {"id": "danone-capex", "item": "capex", "date": "", "what": "capex as a share of sales", "match": ["capex|capital expenditure"]}
+  ]},
+  {"id": "kraft_heinz", "company": "Kraft Heinz", "ticker": "KHC", "country": "US", "currency": "USD", "facts": [
+   {"id": "khc-separation", "item": "ownership", "date": "2025-09-02", "what": "plan to separate into two companies (Global Taste Elevation and North American Grocery)", "match": ["separat|split|spin-?off|two (independent |separate )?companies"]},
+   {"id": "khc-guidance", "item": "guidance", "date": "", "what": "the outlook for organic net sales, EPS and free cash flow", "match": ["outlook|guidance|expect", "organic|EPS|earnings per share|free cash flow"]},
+   {"id": "khc-price-volume", "item": "price_volume", "date": "", "what": "volume/mix declines against price", "match": ["volume", "price|pricing"]},
+   {"id": "khc-segments", "item": "segments", "date": "", "what": "net sales by segment (North America, International Developed Markets, Emerging Markets)", "match": ["North America|International|Emerging Markets", "net sales|organic|%"]},
+   {"id": "khc-buyback", "item": "financing", "date": "", "what": "share repurchases", "match": ["repurchas|buy-?back"]},
+   {"id": "khc-debt", "item": "financing", "date": "", "what": "senior notes and debt", "match": ["senior notes|notes due|bond|debt|borrow"]},
+   {"id": "khc-fx", "item": "fx", "date": "", "what": "foreign exchange effects", "match": ["currenc|FX|foreign exchange"]},
+   {"id": "khc-capex", "item": "capex", "date": "", "what": "capex", "match": ["capex|capital expenditure"]},
+   {"id": "khc-dyes", "item": "regulatory", "date": "2025-06", "what": "commitment to remove FD&C artificial colours from US products", "match": ["colou?r|dye"]}
+  ]},
+  {"id": "mtn_nigeria", "company": "MTN Nigeria Communications", "ticker": "MTNN", "country": "Nigeria", "currency": "NGN", "facts": [
+   {"id": "mtnn-tariff", "item": "regulatory", "date": "2025-01-20", "what": "the NCC approved tariff increases of up to 50%", "match": ["tariff", "50|increase|adjust|NCC|review"]},
+   {"id": "mtnn-nin-sim", "item": "regulatory", "date": "2024", "what": "barring of lines not linked to NIN", "match": ["NIN|SIM", "bar|disconnect|link|restrict"]},
+   {"id": "mtnn-fx", "item": "fx", "date": "2024", "what": "naira devaluation and the foreign-exchange losses it caused", "match": ["naira|devaluat|foreign exchange|FX", "loss|devalu|impact|depreciat"]},
+   {"id": "mtnn-equity", "item": "financing", "date": "2024", "what": "negative shareholders' equity and the plan to restore it", "match": ["negative (shareholders'? )?equity|rights issue|restor\\w* (shareholders'? )?equity|capital (raise|restoration)"]},
+   {"id": "mtnn-debt", "item": "financing", "date": "", "what": "commercial paper, bonds and bank loans", "match": ["commercial paper|bond|loan|facility|borrowing"]},
+   {"id": "mtnn-services", "item": "segments", "date": "", "what": "revenue by service (voice, data, fintech) with growth", "match": ["data|voice|fintech", "revenue|growth|%"]},
+   {"id": "mtnn-price-volume", "item": "price_volume", "date": "", "what": "subscriber and traffic growth against tariff and ARPU", "match": ["subscriber|volume|traffic|usage", "tariff|price|ARPU"]},
+   {"id": "mtnn-capex", "item": "capex", "date": "", "what": "the capex programme", "match": ["capex|capital expenditure"]},
+   {"id": "mtnn-network", "item": "capacity", "date": "", "what": "network rollout: sites, 5G, fibre", "match": ["5G|sites|towers|fib(re|er)"]},
+   {"id": "mtnn-guidance", "item": "guidance", "date": "", "what": "management's outlook and targets", "match": ["expect|target|guid|outlook|aim"]}
+  ]},
+  {"id": "grupo_bimbo", "company": "Grupo Bimbo", "ticker": "BIMBOA", "country": "Mexico", "currency": "MXN", "facts": [
+   {"id": "bimbo-capex", "item": "capex", "date": "", "what": "the capex programme (record capex in 2023-2024)", "match": ["capex|capital expenditure|invest"]},
+   {"id": "bimbo-regions", "item": "segments", "date": "", "what": "net sales by region (North America, Mexico, Latin America, EAA) with growth", "match": ["North America|Mexico|Latin America|EAA|Europe", "sales|growth|%"]},
+   {"id": "bimbo-price-volume", "item": "price_volume", "date": "", "what": "volume declines against pricing", "match": ["volume", "price|pricing"]},
+   {"id": "bimbo-fx", "item": "fx", "date": "", "what": "the peso and currency translation", "match": ["peso|currenc|FX|exchange rate"]},
+   {"id": "bimbo-debt", "item": "financing", "date": "", "what": "bond issues and debt", "match": ["bond|notes|debt|cebures|loan|financing"]},
+   {"id": "bimbo-buyback", "item": "financing", "date": "", "what": "share repurchases", "match": ["repurchas|buy-?back"]},
+   {"id": "bimbo-plants", "item": "capacity", "date": "", "what": "new plants and lines", "match": ["plant|bakery|production line|capacity", "new|open|inaugur|build|construct"]},
+   {"id": "bimbo-mexico-rules", "item": "regulatory", "date": "2025-03", "what": "Mexico's ban on junk food in schools and front-of-pack labelling", "match": ["label|school|IEPS|tax|regulat"]},
+   {"id": "bimbo-guidance", "item": "guidance", "date": "", "what": "management's outlook and targets", "match": ["expect|target|guid|outlook|aim"]}
+  ]}
+ ]
+}

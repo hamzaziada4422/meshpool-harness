@@ -512,6 +512,7 @@ def instructions(name: str, arguments: str = "", by_user: bool = False) -> str:
             raise ValueError(f"The skill {s['name']} runs only when the user asks for it (${s['id']}). "
                              f"Other skills: {names}")
         raise ValueError(f"No skill named {name}. Available: {names}")
+    note_use(s["id"])
     text = _with_arguments(Path(s["path"]).read_text(encoding="utf-8", errors="replace"), arguments)
     extra = ""
     if s["files"]:
@@ -601,6 +602,35 @@ def _catalog(rows: list, task: str, searchable: bool) -> str:
     if hits:
         text += "\nLikely relevant to this chat:\n" + "\n".join(f"- {s['name']}: {_desc(s, 240)}" for s in hits)
     return text
+
+
+# ---------- when each skill was last used (skill_learn.curate archives learned skills nobody uses) -----------------
+def _usage_path() -> Path:
+    return folder() / ".usage.json"
+
+
+def usage() -> dict:
+    """{skill id: {"at": last time its instructions were loaded, "n": how many times}}."""
+    import json
+    try:
+        d = json.loads(_usage_path().read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def note_use(sid: str) -> None:
+    """Count one use of a skill. Never raises: a use that is not counted only makes the skill look idle sooner."""
+    import time
+    try:
+        from meshpool_harness import fsio
+        d = usage()
+        row = d.get(sid) if isinstance(d.get(sid), dict) else {}
+        d[sid] = {"at": time.time(), "n": int(row.get("n", 0) or 0) + 1}
+        fsio.atomic_write_json(_usage_path(), d, fsync=False)
+    except Exception as _e:  # noqa: BLE001
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(_e, "skills.note_use")
 
 
 # ---------- changes from the app ---------------------------------------------------------------------------------

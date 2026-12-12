@@ -58,11 +58,27 @@ def deliverables(files) -> list[Path]:
             and not re.search(r"\.(recompute|provenance|brief)\.json$", str(f))]
 
 
+# a workbook input row that carries its own source (a link, a filing, a publisher with a date) or says what it is (the
+# user's figure, a judgement, a placeholder): the engine requires one on every input, and the verifier never sees the
+# filings the engine read, so it called each of them untraced (28 on a live DCF built from SEC data)
+_ROW_SOURCED = re.compile(r"(?i)https?://|\b(?:statements?|10-?[KQ]|20-?F|annual report|filing)\b|"
+                          r"\b(?:19|20)\d\d-\d\d(?:-\d\d)?\b|given by the user|\bjudg(?:e)?ment\b|placeholder|"
+                          r"\bassum(?:ption|ed)\b|\bconvention\b|research range")
+
+
+def _typed_cells(line: str) -> str:
+    """A table row of a workbook without its formula cells (read as "value [=formula]"): what is left was typed."""
+    if "[=" not in line:
+        return line
+    return " | ".join(c for c in line.split("|") if "[=" not in c)
+
+
 def figures(paths: list[Path], limit: int = MAX_FIGURES) -> list[dict]:
     """Lines of the deliverables that hold a material figure: {id, file, where, line, nums}."""
     out: list[dict] = []
     for p in paths:
         where = ""
+        is_book = p.suffix.lower() in (".xlsx", ".xlsm")
         for raw in read_text(p).splitlines():
             line = raw.strip()
             if not line:
@@ -70,7 +86,13 @@ def figures(paths: list[Path], limit: int = MAX_FIGURES) -> list[dict]:
             if line.startswith("#"):
                 where = line.lstrip("# ").strip()[:60]
                 continue
-            nums = [n for n in _numbers(line) if _material(n)]
+            # a workbook cell read as "196.1 [=dcf_per_share]" is the model's own arithmetic on its inputs: the inputs
+            # are what need a source (a live DCF had 58 of its 60 "untraced figures" be formula results)
+            if line.startswith("[") and line.endswith("]") and "|" not in line:
+                continue                 # the reader's own note ("[238 formulas shown ...]", "[... cut at 60000 ...]")
+            if is_book and "|" in line and _ROW_SOURCED.search(line):
+                continue                 # an input row that names its source or says it is a judgement: sourced in the file
+            nums = [n for n in _numbers(_typed_cells(line)) if _material(n)]
             if nums:
                 out.append({"id": len(out) + 1, "file": p.name, "where": where, "line": line[:220], "nums": nums})
             if len(out) >= limit:

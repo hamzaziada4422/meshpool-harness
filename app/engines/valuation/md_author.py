@@ -42,7 +42,7 @@ def _rubric() -> str:
 
 
 def _file(project: Path, ticker, company) -> Path:
-    return project / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40] / "md_brief.json"
+    return project / ".meshpool" / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40] / "md_brief.json"
 
 
 def author(client, model: str, company: str, ticker: str = "", country: str = "", industry: str = "", ask: str = "") -> dict:

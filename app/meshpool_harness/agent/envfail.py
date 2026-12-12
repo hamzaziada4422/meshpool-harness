@@ -33,6 +33,7 @@ _SKIP_DIRS = {"node_modules", ".git", ".venv", "venv", "env", "__pycache__", "si
 _PY_MISSING = re.compile(r"(?:ModuleNotFoundError|ImportError): No module named ['\"]?([A-Za-z_][\w.]*)['\"]?")
 _PY_CANNOT = re.compile(r"ImportError: cannot import name ['\"]?\w+['\"]? from ['\"]([A-Za-z_][\w.]*)['\"]")
 _NODE_MISSING = re.compile(r"Cannot find (?:module|package) ['\"]([^'\"]+)['\"]|ERR_MODULE_NOT_FOUND[^\n]*?['\"]([^'\"]+)['\"]")
+_CMD_NOT_FOUND = re.compile(r"(?:^|[\s:])([\w./+-]+): (?:command not found|not found)\s*$", re.M)
 _NOT_FOUND = re.compile(r"(?:^|[\s:])([\w./+-]+): (?:command not found|not found|No such file or directory)\s*$", re.M)
 _SYNTAX = re.compile(r"SyntaxError")
 # Syntax newer than the interpreter: (pattern for the offending source line, first Python version that has it)
@@ -263,6 +264,12 @@ def classify(cmd: str, output: str, root, code: int | None = None) -> dict | Non
             return None
         word = _first_word(cmd)
         nf = [x for x in _NOT_FOUND.findall(out) if os.path.basename(x) == word]
+        # the program the shell said it could not find. A script's first word is not always it: "cat > f <<EOF ...
+        # python test.py" on a Mac with only python3 was reported as "cat is not installed" and the model was told
+        # not to touch the code for a missing cat
+        cnf = [os.path.basename(x) for x in _CMD_NOT_FOUND.findall(out)]
+        if cnf and code == 127 and word not in cnf:
+            return {"kind": "missing_program", "name": cnf[-1], "declared_in": None, "install": ""}
         if word and (code == 127 or nf):
             return {"kind": "missing_program", "name": word, "declared_in": None, "install": ""}
         if _SYNTAX.search(out):

@@ -24,16 +24,19 @@ import os
 import re
 from pathlib import Path
 
+from meshpool_harness.core.loop import fact_lines
+
 KEEP_RECENT = 10                 # messages kept word for word at the end
 MAX_LOG = 60_000                 # characters of older steps shown to the summariser
 MAX_NOTE = 12_000                # characters of summary kept
+FIGURES_MAX = 3_000             # characters of figures and sources the rule-based facts carry forward
 # The note prompt of 0.0.23 writes the first note of a task: measured on a long task (3 compactions, $0.029). From the
 # second compaction on, the rolling prompt below is used: the previous note in full and more headings, so a task that
 # needs many compactions does not forget its early steps. MH_ROLLING_SUMMARY=0 keeps the short prompt every time and
 # =1 uses the rolling one from the first note. The rule-based facts roll forward either way.
 SYSTEM_SHORT = ("You write a handoff note for an AI agent that will continue a long task after its earlier messages are "
                 "removed to save space. Use only facts in the log. Plain sentences, no flattery, no em dashes. Keep exact "
-                "file paths, names, numbers, error messages and decisions. Use these headings: Done, Learned (facts, "
+                "file paths, names, numbers, error messages and decisions. Use these headings: Done, Figures and sources (every number found, with its source), Learned (facts, "
                 "constraints, user preferences), Problems still open, Next steps. Under 700 words.")
 SYSTEM = ("You write a handoff note for an AI agent that will continue a long task after its earlier messages are "
           "removed to save space. Use only facts in the log and in the previous note. Plain sentences, no flattery, "
@@ -42,7 +45,7 @@ SYSTEM = ("You write a handoff note for an AI agent that will continue a long ta
           "do not repeat it. Use these headings, leaving out any that do not apply, and keep each to what the next "
           "steps need: Requirements added later (clarifications the user gave after the task), Plan (each item with "
           "its id and status, exactly as written), Done, Pending, Code state (files, functions, data structures), "
-          "Tests (failing cases, exact errors), Learned (facts, constraints, user preferences), Problems still open, "
+          "Tests (failing cases, exact errors), Figures and sources (every number the task found, with its source, word for word), Learned (facts, constraints, user preferences), Problems still open, "
           "Next steps. Under 700 words.")
 MARK = "[Earlier steps of this task were summarized"
 
@@ -88,7 +91,7 @@ def user_words(middle: list, previous: str = "", budget: int = 8000) -> str:
     return USER_MARK + "\n" + "\n".join("- " + t for t in reversed(items)) + "\n" + USER_END
 
 
-_FACT_HEADS = ("Files changed: ", "Commands run: ", "Commands that failed: ", "Plan at that point: ")
+_FACT_HEADS = ("Files changed: ", "Commands run: ", "Commands that failed: ", "Plan at that point: ", "Figures and sources: ")
 
 
 def split(messages: list, keep_recent: int = KEEP_RECENT, min_middle: int = 5):
@@ -132,7 +135,11 @@ def render(middle: list, max_log: int = MAX_LOG) -> str:
     for m in middle:
         role = m.get("role")
         if role == "tool":
-            lines.append("  result: " + _text(m.get("content")).replace("\n", " ")[:300])
+            body = _text(m.get("content"))
+            lines.append("  result: " + body.replace("\n", " ")[:300])
+            facts = fact_lines(body[300:], budget=700)       # the figures and sources past the start, for the note
+            if facts:
+                lines.append("    figures/sources: " + facts.replace("\n", " | "))
             continue
         t = _text(m.get("content")).replace("\n", " ").strip()
         if t:
@@ -239,6 +246,20 @@ def rule_notes(middle: list, previous: str = "") -> str:
             parts.append("Commands that failed: " + old["Commands that failed: "])
     if todo or old.get("Plan at that point: "):
         parts.append("Plan at that point: " + (todo or old["Plan at that point: "]))
+    figs = [f for f in (old.get("Figures and sources: ") or "").split(" | ") if f.strip()]
+    for m in middle:                              # the numbers and sources results held, from the start of the task
+        if m.get("role") == "tool":
+            for f in fact_lines(_text(m.get("content")), budget=900).splitlines():
+                if f not in figs and not f.startswith("[elided"):
+                    figs.append(f)
+    kept, used = [], 0
+    for f in figs:                                # the earliest first: the research a task starts with stays
+        if used + len(f) + 3 > FIGURES_MAX:
+            break
+        kept.append(f)
+        used += len(f) + 3
+    if kept:
+        parts.append("Figures and sources: " + " | ".join(kept))
     return "\n".join(parts)
 
 

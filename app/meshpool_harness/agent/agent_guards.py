@@ -19,6 +19,24 @@ from meshpool_harness.core.loop import _sanitize_calls
 from meshpool_harness.core.swallowed import swallowed
 
 
+
+_STILL = re.compile(r"\s*(?:Still working|Still reading the pages|The same request is already being built)")
+
+
+def _waiting(c: dict, out=None) -> bool:
+    """A call that waits on long work: polling a running command (write_stdin), asking for an office build's status, or
+    a build or scanned-report call that answered it is still going. Twelve such calls over a 30-minute build are
+    waiting, not circling: the no-progress guards counted them and turned tools off mid-build ("the last 6 steps
+    changed nothing") while the build was fine."""
+    name = str((c.get("function") or {}).get("name", "")).rsplit("__", 1)[-1]
+    if name in ("write_stdin", "office_job_status"):
+        return True
+    return out is not None and bool(_STILL.match(str(out or "")))
+
+_DELIVERABLE_ANSWER = ("which files are made and where, what they show, what is assumed or still missing (the "
+                       "open points), and what the user should check or decide.")
+
+
 class GuardsMixin:
     """Mixed into agent.core.Agent: the methods read and write the agent's own state."""
 
@@ -60,7 +78,7 @@ class GuardsMixin:
                 for c in calls]
         made = g.setdefault("call_keys", set())
         fresh = any(k not in made for k in keys) or any(
-            c.get("function", {}).get("name") == "write_stdin" for c in calls)   # polling a long build is not circling
+            _waiting(c, o) for c, o in zip(calls, outs))   # polling a long build is not circling
         made.update(keys)
         g["np_x"] = 0 if fresh else g.get("np_x", 0) + 1
         seen = g.setdefault("b_seen", set())
@@ -136,6 +154,10 @@ class GuardsMixin:
         done[key] = True
         return ""
 
+    # the end-of-turn nudges whose point is to make the model go on (act, build the file, do the rest): never after a
+    # reply that hands the turn back to the user
+    _GO_ON_NUDGES = frozenset({"auto_go", "promise", "offer", "act", "file", "finish"})
+
     @staticmethod
     def _nudge_limit() -> int:
         """MH_NUDGE_BUDGET: how many soft end-of-turn nudges one turn may spend; 0 is unlimited."""
@@ -147,7 +169,11 @@ class GuardsMixin:
     def _nudge_ok(self, g, name: str = "") -> bool:
         """True while this turn has soft nudges left. Hard checks (a reply cut off, a malformed call, a steer, an
         office file that is wrong) never ask, nor do checks of the work (_NUDGE_WORK). A skip is logged at debug
-        level only."""
+        level only. A reply that asks the user to choose or offers a next step (review_loop.hands_back) ends the
+        turn: the nudges that push a reply on (_GO_ON_NUDGES) never fire on it (the Edita run took up four of its own
+        offers: "Which do you want?" then "I'll build the standard-case model now")."""
+        if name in self._GO_ON_NUDGES and g.get("handed_back"):
+            return False
         lim = self._nudge_limit()
         if name in self._NUDGE_WORK or not lim or g.get("nudges", 0) < lim:
             return True
@@ -162,12 +188,38 @@ class GuardsMixin:
         if name not in self._NUDGE_WORK:
             g["nudges"] = g.get("nudges", 0) + 1
 
-    def _turn_document_text(self) -> list[str]:
-        """Text of the decks, reports and notes written this turn (pptx, docx, md, txt), for the sourced-figures check.
-        Workbooks are checked against their own sources elsewhere (figures_match, the MD rubric)."""
+    def _engine_built(self, p, since: float) -> bool:
+        """A file an engine job of this chat delivered this turn: it ran its own sourcing and checks."""
+        try:
+            from meshpool_harness.agent import office_jobs as OJ
+            scope = str(getattr(getattr(self, "mcp", None), "chat", "") or "") or str(getattr(self, "id", "") or "")
+            return OJ.engine_built_since(p, scope, since, engine="slides") or \
+                OJ.engine_built_since(p, scope, since, engine="sheets")
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _turn_engine_text(self, since: float) -> str:
+        """Text of the decks an engine built this turn: the figures in them are the engine's, traced to its sources."""
         out = []
         for f in sorted(getattr(self.ws, "turn_files", ()) or ())[:6]:
             p = Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f)
+            if p.suffix.lower() == ".pptx" and p.is_file() and self._engine_built(p, since):
+                try:
+                    from meshpool_harness import docread
+                    out.append(docread.extract(p, max_chars=60_000))
+                except Exception:  # noqa: BLE001, S110 - an unreadable file adds no text to check
+                    pass
+        return "\n".join(out)
+
+    def _turn_document_text(self, since: float | None = None) -> list[str]:
+        """Text of the decks, reports and notes written this turn (pptx, docx, md, txt), for the sourced-figures check.
+        Workbooks are checked against their own sources elsewhere (figures_match, the MD rubric); a deck an engine
+        built this turn has its own sourcing (since given: those are left out)."""
+        out = []
+        for f in sorted(getattr(self.ws, "turn_files", ()) or ())[:6]:
+            p = Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f)
+            if since is not None and p.is_file() and self._engine_built(p, since):
+                continue
             if p.suffix.lower() in (".pptx", ".docx", ".md", ".txt") and p.is_file():
                 try:
                     from meshpool_harness import docread
@@ -679,6 +731,24 @@ class GuardsMixin:
                         "run the same script again after the edit.")
         return note
 
+    _OFFICE_CALL = re.compile(r"meshpool[-_]office__|^office_task$|^(?:mcp__[\w-]+__)?(?:make_(?:document|spreadsheet|"
+                              r"deck|presentation)|edit_office_file|dcf_from_scanned|research_pack|check_(?:workbook|"
+                              r"document|deck))$")
+
+    def _deliverable_task(self, g: dict | None = None) -> bool:
+        """This turn makes an office deliverable (a workbook, memo or deck), not a code change: a Work chat, or a turn
+        whose calls went to the office tools. The escalation notes then speak of the file and the open points, not of
+        patches and probe scripts (EGX run, Dec 2026: a DCF turn was told to "fix what it shows with a small patch" and
+        "not write new probe scripts")."""
+        if getattr(self, "profile", "") == "work":
+            return True
+        start = (g or {}).get("msg0", 0) if isinstance(g, dict) else 0
+        for m in self.messages[start:]:
+            for c in m.get("tool_calls") or () if isinstance(m, dict) else ():
+                if self._OFFICE_CALL.search(str((c.get("function") or {}).get("name") or "")):
+                    return True
+        return False
+
     def _refusal_escalation(self, g: dict) -> str:
         """A model that keeps re-sending a call the guards refuse burns a request per refusal (eval traces: 18 and 26
         refusals in a row, up to the timeout). After MH_REFUSED_NUDGE refusals in a row it is told plainly to change
@@ -693,13 +763,16 @@ class GuardsMixin:
             g["rwrap_done"] = g["hard_wrap"] = True        # once per turn: the next call has no tools
             g["rseq"] = 0
             return ("Your last calls were refused because they repeat a call whose result you already have. Tools "
-                    "are off now. Give your final answer: what you changed, what works, and what is left.")
+                    "are off now. Give your final answer: " + (_DELIVERABLE_ANSWER if self._deliverable_task(g) else
+                                                               "what you changed, what works, and what is left."))
         level = (2 * nudge if k >= 2 * nudge else nudge) if nudge > 0 else 0
         if nudge > 0 and k >= nudge and g.get("rnote_at", 0) < level:   # crossing, not equality: a step can refuse several
             g["rnote_at"] = level
             return ("Stop sending that call: it was refused " + str(k) + " times in a row and will be refused again. "
-                    "You already have its result above. Your next call must be different: change a file with "
-                    "apply_patch, run a different check, or give your final answer."
+                    "You already have its result above. Your next call must be different: " + (
+                        "build or change the file with the arguments it needs, written out in full, or give your "
+                        "final answer." if self._deliverable_task(g) else
+                        "change a file with apply_patch, run a different check, or give your final answer.")
                     + (" If you send it again, tools turn off." if level >= 2 * nudge and wrap > 0 else ""))
         if k == 0:
             g.pop("rnote_at", None)
@@ -734,9 +807,16 @@ class GuardsMixin:
                 over(secs, "MH_TURN_HARD_S", 360) or over(out, "MH_TURN_OUT_HARD", 30000)):
             g["bwrap_done"] = g["hard_wrap"] = True
             return (f"This task has run {int(secs)} s and the last {np_} steps changed nothing. Tools are off now. "
-                    "Give your final answer: what you changed, what works, what does not and why.")
+                    "Give your final answer: " + (_DELIVERABLE_ANSWER if self._deliverable_task(g) else
+                                                  "what you changed, what works, what does not and why."))
         if not g.get("bnote_done") and (over(secs, "MH_TURN_SOFT_S", 180) or over(out, "MH_TURN_OUT_SOFT", 15000)):
             g["bnote_done"] = True
+            if self._deliverable_task(g):
+                return (f"This task has run {int(secs)} s and the last {np_} steps changed nothing. Stop gathering and "
+                        "retrying: build the deliverable now from what you already have (the sources, figures and "
+                        "files above), with each missing input as a clearly labelled assumption. Check the file once, "
+                        "then answer and list the open points: what is assumed, what could not be found, and what "
+                        "the user should confirm.")
             return (f"This task has run {int(secs)} s and the last {np_} steps changed nothing. Converge now: pick the "
                     "one check that decides whether the task is done, fix what it shows with a small patch, run it "
                     "once more, and answer. Do not write new probe scripts.")
@@ -787,14 +867,18 @@ class GuardsMixin:
             g["fwrap_done"] = g["hard_wrap"] = True        # once per turn: the next call has no tools
             g["fseq"] = 0
             return ("Your last " + str(k) + " calls all failed and no file changed. Tools are off now. Give your "
-                    "final answer: what you changed, what works, what fails and the exact error.")
+                    "final answer: " + (_DELIVERABLE_ANSWER + " Quote the last error." if self._deliverable_task(g)
+                                        else "what you changed, what works, what fails and the exact error."))
         level = (2 * nudge if k >= 2 * nudge else nudge) if nudge > 0 else 0
         if nudge > 0 and k >= nudge and g.get("fnote_at", 0) < level:
             g["fnote_at"] = level
             return ("Your last " + str(k) + " calls all failed and no file changed since. Stop varying the same "
-                    "attempt: read the last error message word for word and fix its cause. If a one-line python -c "
-                    "keeps failing, write the script to a file first. If an edit is rejected, read the file and patch "
-                    "a smaller, exact hunk."
+                    "attempt: read the last error message word for word and fix its cause. " + (
+                        "If a tool says an argument is missing or wrong, send that argument; if an input cannot be "
+                        "found, build the file with a labelled assumption for it and list it as an open point."
+                        if self._deliverable_task(g) else
+                        "If a one-line python -c keeps failing, write the script to a file first. If an edit is "
+                        "rejected, read the file and patch a smaller, exact hunk.")
                     + (" If the failures go on, tools turn off." if level >= 2 * nudge and wrap > 0 else ""))
         return ""
 
@@ -804,13 +888,13 @@ class GuardsMixin:
         notes = []
         for c in calls:
             f = c.get("function", {})
-            if f.get("name") != "write_stdin":           # polling a long command is waiting, not repeating
+            if not _waiting(c):                          # polling a long command or build is waiting, not repeating
                 g["hist"].append(f.get("name", "") + ":" + str(f.get("arguments", ""))[:500])
         if _c.E2E:                                          # the same lookup over and over, spread among other calls
             seen = g.setdefault("dups", {})
             for c in calls:
                 f = c.get("function", {})
-                if f.get("name") in ("bash", "bash_many", "bash_start", "bash_output", "bash_stop", "todo_write",
+                if _waiting(c) or f.get("name") in ("bash", "bash_many", "bash_start", "bash_output", "bash_stop", "todo_write",
                                      "update_plan", "edit", "write_file", "apply_patch", "shell", "exec_command",
                                      "write_stdin", "probe", "trace"):
                     continue
@@ -902,7 +986,12 @@ class GuardsMixin:
                 out = out.rstrip() + "\n\n" + CL.conflict_line(cs)
             from meshpool_harness.agent import grader as GR
             files = GR.files_changed(self.root, g.get("t0", self.created), getattr(self.ws, "turn_files", ()))
-            res = CL.verify_turn(self.root, files, msgs, out)
+            # a deck an engine built this turn is checked by the engine's own trace below (every figure to the fact it
+            # came from): the blind check, which never sees the engine's research, called its derived SOM untraced
+            t0_ = g.get("t0", self.created)
+            blind = [f for f in files if not (str(f).lower().endswith(".pptx") and self._engine_built(
+                Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f), t0_))]
+            res = CL.verify_turn(self.root, blind, msgs, out)
             try:                                  # a deck with a figure nothing traces is not done, whatever the reply says
                 from engines.forge import trace as TR
                 nf = [TR.not_finished(TR.read_report(f if os.path.isabs(str(f)) else os.path.join(self.root, str(f))))

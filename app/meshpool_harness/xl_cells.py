@@ -1,0 +1,477 @@
+"""Cells of a workbook by range, the formulas that cannot be right, and the cells that hold errors.
+
+From the owner's Edita DCF run (Dec 2026, docs/dev/EDITA_RUN_PLAN.md, Phase 2): a formula string carried its own
+leading "=" into another formula (``(1+='2. Assumptions'!$B$41...)``) and broke four sensitivity tables, which the
+agent found and fixed one table at a time; the reader cut the sheet before table B; and no tool listed every error
+cell after a recalculation, so about 40 steps went to CSV exports through LibreOffice.
+
+- ``parse_ref("'5. Sensitivities'!A17:F24")`` -> ("5. Sensitivities", "A17:F24")
+- ``range_text(forms_ws, vals_ws, "A17:F24")``: the values and the formulas of a range, each distinct formula once.
+- ``lint_formula(f, sheets)`` / ``lint_workbook(wb)``: "=" where a value is expected, brackets and quotes that do not
+  close, references to sheets that do not exist, #REF! written into a formula.
+- ``error_cells(values_wb)`` / ``error_report(...)``: every cell holding #VALUE!, #REF!, #DIV/0!, #NAME?, #N/A,
+  #NUM!, #NULL!, or a LibreOffice Err:5xx code, grouped by sheet; the list is capped, the count never is.
+- ``compress(["B8", "C8", "B9", "C9"])`` -> ["B8:C9"]
+
+Nothing here runs LibreOffice: the callers recalculate (engines.sheets.qa.recalc) and pass the workbooks in.
+"""
+from __future__ import annotations
+
+import re
+
+ERRORS = ("#VALUE!", "#REF!", "#DIV/0!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "#SPILL!", "#CALC!", "#GETTING_DATA",
+          "Err:")
+_CELL = re.compile(r"^\$?([A-Za-z]{1,3})\$?(\d+)$")
+_RANGE_OK = re.compile(r"^\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?$|^\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}$|"
+                       r"^\$?\d+:\$?\d+$")
+MAX_RANGE_CELLS = 5000
+
+
+# ------------------------------------------------------------------------------------------------ addresses
+def col_index(letters: str) -> int:
+    n = 0
+    for ch in letters.upper():
+        n = n * 26 + ord(ch) - 64
+    return n
+
+
+def col_letter(n: int) -> str:
+    s = ""
+    while n:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def quote_sheet(name: str) -> str:
+    """A sheet name as a formula writes it: 'Q''s data' when it needs quotes."""
+    return name if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", name) else "'" + name.replace("'", "''") + "'"
+
+
+def is_range(text: str) -> bool:
+    return bool(_RANGE_OK.match(str(text or "").strip()))
+
+
+def parse_ref(ref: str, sheet: str | None = None) -> tuple[str | None, str]:
+    """(sheet or None, "A17:F24") from "'5. Sensitivities'!A17:F24", "Model!B4", "B4" (+ `sheet`). The sheet name
+    keeps its own case; the caller matches it to the workbook's sheets."""
+    ref = str(ref or "").strip()
+    sh, bang, rng = ref.rpartition("!")
+    if bang:
+        sh = sh.strip()
+        if len(sh) >= 2 and sh[0] == sh[-1] == "'":
+            sh = sh[1:-1].replace("''", "'")
+        return sh or sheet, rng.strip().replace("$", "").upper()
+    return sheet, ref.replace("$", "").upper()
+
+
+def match_sheet(names, want: str | None) -> str | None:
+    """The workbook's own name for `want` (sheet names are not case-sensitive in Excel), else None."""
+    if want is None:
+        return None
+    if want in names:
+        return want
+    low = str(want).strip().lower()
+    return next((n for n in names if n.strip().lower() == low), None)
+
+
+def bounds(rng: str, max_row: int | None = None, max_col: int | None = None) -> tuple[int, int, int, int]:
+    """(min_col, min_row, max_col, max_row) of "A17:F24", "B4", "A:C" or "3:5" (whole columns and rows end at the
+    sheet's used area)."""
+    a, _, b = rng.partition(":")
+    b = b or a
+
+    def one(x, end):
+        m = re.match(r"^([A-Z]{1,3})?(\d+)?$", x)
+        if not m or not (m.group(1) or m.group(2)):
+            raise ValueError(f"not a cell range: {rng!r}")
+        c = col_index(m.group(1)) if m.group(1) else ((max_col or 1) if end else 1)
+        r = int(m.group(2)) if m.group(2) else ((max_row or 1) if end else 1)
+        return c, r
+    c0, r0 = one(a, False)
+    c1, r1 = one(b, True)
+    return min(c0, c1), min(r0, r1), max(c0, c1), max(r0, r1)
+
+
+def compress(coords) -> list[str]:
+    """A1 cells as the fewest rectangles, top to bottom: ["B8", "C8", "B9", "C9", "E2"] -> ["E2", "B8:C9"]."""
+    cells = set()
+    for c in coords:
+        m = _CELL.match(str(c).replace("$", ""))
+        if m:
+            cells.add((int(m.group(2)), col_index(m.group(1))))
+    runs: dict = {}                                   # row -> [(c0, c1)]
+    for r in sorted({r for r, _ in cells}):
+        cols = sorted(c for rr, c in cells if rr == r)
+        start = prev = cols[0]
+        for c in cols[1:] + [None]:
+            if c is not None and c == prev + 1:
+                prev = c
+                continue
+            runs.setdefault(r, []).append((start, prev))
+            if c is not None:
+                start = prev = c
+    rects = []                                        # (r0, r1, c0, c1): a run carried down while the next row repeats it
+    open_: dict = {}
+    for r in sorted(runs):
+        nxt = {}
+        for run in runs[r]:
+            if run in open_ and open_[run][1] == r - 1:
+                nxt[run] = (open_[run][0], r)
+            else:
+                nxt[run] = (r, r)
+        for run, (a, b) in open_.items():
+            if run not in nxt or nxt[run][0] != a:
+                rects.append((a, b, run[0], run[1]))
+        open_ = nxt
+    rects += [(a, b, run[0], run[1]) for run, (a, b) in open_.items()]
+    rects.sort()
+    out = []
+    for r0, r1, c0, c1 in rects:
+        tl = f"{col_letter(c0)}{r0}"
+        out.append(tl if (r0, c0) == (r1, c1) else f"{tl}:{col_letter(c1)}{r1}")
+    return out
+
+
+def cell_list(coords, cap: int = 12) -> str:
+    """"B8:F13, B29, B41" for a set of cells: rectangles, at most `cap` of them, then how many cells are left."""
+    parts = compress(coords)
+    n = len({str(c).replace("$", "").upper() for c in coords})
+    if len(parts) <= cap:
+        return ", ".join(parts)
+    shown = parts[:cap]
+    in_shown = 0
+    for p in shown:
+        if ":" in p:
+            c0, r0, c1, r1 = bounds(p)
+            in_shown += (c1 - c0 + 1) * (r1 - r0 + 1)
+        else:
+            in_shown += 1
+    return ", ".join(shown) + f" and {max(0, n - in_shown)} more cell(s)"
+
+
+# ------------------------------------------------------------------------------------------------ values
+def is_error(v) -> bool:
+    return isinstance(v, str) and v.startswith(ERRORS)
+
+
+def show(v) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "TRUE" if v else "FALSE"
+    if isinstance(v, float):
+        return f"{v:.10g}"
+    s = str(v).replace("\n", " ").replace("|", "\\|")
+    return s if len(s) <= 80 else s[:77] + "..."
+
+
+def _r1c1(formula: str, row: int, col: int) -> str:
+    """The formula with each relative A1 reference written relative to its cell: a formula copied across or down
+    gives the same string in every cell it was copied to. Text in quotes is left alone."""
+    def sub(m):
+        if m.group(1) or m.group(2) is None:          # a sheet-name prefix or a function name: as it is
+            return m.group(0)
+        cabs, cl, rabs, rw = m.group(2), m.group(3), m.group(4), m.group(5)
+        cc = f"C{col_index(cl)}" if cabs else f"C[{col_index(cl) - col}]"
+        rr = f"R{rw}" if rabs else f"R[{int(rw) - row}]"
+        return rr + cc
+    parts = re.split(r'("(?:[^"]|"")*"|\'(?:[^\']|\'\')*\')', formula)
+    rx = re.compile(r"([A-Za-z_][A-Za-z0-9_.]*\()|(?<![A-Za-z0-9_.])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![A-Za-z0-9_(])")
+    return "".join(x if i % 2 else rx.sub(sub, x) for i, x in enumerate(parts))
+
+
+def range_text(fws, vws, rng: str, *, values_note: str = "", formula_cap: int = 0) -> str:
+    """The values of a range as a table (row numbers and column letters as in Excel), then its formulas: each
+    distinct formula in full once, with the cells it was copied to. `fws` holds the formulas (openpyxl, not
+    data_only), `vws` the values (data_only, or None when there are none). formula_cap > 0 shortens each formula
+    to that many characters (the full text is then in an overflow file the caller writes)."""
+    c0, r0, c1, r1 = bounds(rng, getattr(fws, "max_row", None), getattr(fws, "max_column", None))
+    if (c1 - c0 + 1) * (r1 - r0 + 1) > MAX_RANGE_CELLS:
+        raise ValueError(f"{rng} has {(c1 - c0 + 1) * (r1 - r0 + 1):,} cells; ask for at most {MAX_RANGE_CELLS:,} "
+                         "at a time")
+    head = ["row"] + [col_letter(c) for c in range(c0, c1 + 1)]
+    rows, groups, order = [head], {}, []
+    for r in range(r0, r1 + 1):
+        line = [str(r)]
+        for c in range(c0, c1 + 1):
+            f = fws.cell(r, c).value
+            v = vws.cell(r, c).value if vws is not None else None
+            is_f = isinstance(f, str) and f.startswith("=") and len(f) > 1
+            if is_f:
+                key = _r1c1(f, r, c)
+                if key not in groups:
+                    groups[key] = (f"{col_letter(c)}{r}", f, [])
+                    order.append(key)
+                else:
+                    groups[key][2].append(f"{col_letter(c)}{r}")
+                line.append(show(v) if v is not None else "(no value)")
+            else:
+                line.append(show(v if v is not None else f))
+        rows.append(line)
+    out = []
+    if values_note:
+        out.append(values_note)
+    out.append("| " + " | ".join(rows[0]) + " |\n|" + "---|" * len(rows[0]))
+    out += ["| " + " | ".join(x) + " |" for x in rows[1:]]
+    if order:
+        out.append(f"\nFormulas ({sum(1 + len(groups[k][2]) for k in order)} cells, {len(order)} distinct; a cell "
+                   "listed under another holds the same formula copied there, its references shifted):")
+        for k in order:
+            first, f, more = groups[k]
+            text = f if not formula_cap or len(f) <= formula_cap else f[:formula_cap] + f" ... ({len(f):,} characters)"
+            out.append(f"{first}: {text}")
+            if more:
+                out.append(f"  also {cell_list(more, 20)}")
+    else:
+        out.append("\nNo formulas in this range.")
+    return "\n".join(out)
+
+
+# ------------------------------------------------------------------------------------------------ formula lint
+_AFTER_VALUE_EXPECTED = {"start", "op", "open", "sep"}
+
+
+def lint_formula(formula: str, sheets=None) -> list[dict]:
+    """What cannot be right in one formula: [{"kind", "pos", "detail"}]. kind is stray_equals (an "=" where a value
+    is expected: after the leading "=", an operator, "(" or ","; "A1=B1", "<=" and ">=" are comparisons and pass),
+    unbalanced_brackets, unclosed_quote, missing_sheet (needs `sheets`) or ref_error (#REF! written in the formula).
+    Text in double quotes is never read as formula."""
+    f = str(formula or "")
+    if not f.startswith("=") or len(f) < 2:
+        return []
+    known = {str(s).strip().lower() for s in sheets} if sheets is not None else None
+    out: list[dict] = []
+    stack: list[tuple[str, int]] = []
+    prev, i, n = "start", 1, len(f)
+
+    def add(kind, pos, detail):
+        out.append({"kind": kind, "pos": pos, "detail": detail})
+
+    def sheet_ref(name, pos):
+        if known is None or not name or "[" in name or "\\" in name or "/" in name:
+            return
+        if name.strip().lower() not in known:
+            add("missing_sheet", pos, f"refers to sheet {quote_sheet(name)}, which this workbook does not have")
+    while i < n:
+        ch = f[i]
+        if ch == '"':
+            j = i + 1
+            while j < n:
+                if f[j] == '"':
+                    if j + 1 < n and f[j + 1] == '"':
+                        j += 2
+                        continue
+                    break
+                j += 1
+            if j >= n:
+                add("unclosed_quote", i, 'a text in double quotes is not closed (a " is missing)')
+                break
+            i, prev = j + 1, "operand"
+            continue
+        if ch == "'":
+            j = i + 1
+            while j < n:
+                if f[j] == "'":
+                    if j + 1 < n and f[j + 1] == "'":
+                        j += 2
+                        continue
+                    break
+                j += 1
+            if j >= n:
+                add("unclosed_quote", i, "a quoted sheet name is not closed (a ' is missing)")
+                break
+            name = f[i + 1:j].replace("''", "'")
+            if j + 1 < n and f[j + 1] == "!" and not (i > 1 and f[i - 1] == "]"):
+                sheet_ref(name, i)
+            i, prev = j + 1, "operand"
+            continue
+        if ch == "[":
+            depth, j = 1, i + 1
+            while j < n and depth:
+                depth += {"[": 1, "]": -1}.get(f[j], 0)
+                j += 1
+            if depth:
+                add("unbalanced_brackets", i, "a [ is not closed")
+                break
+            i, prev = j, "operand"
+            continue
+        if ch in "({":
+            stack.append((ch, i))
+            i, prev = i + 1, "open"
+            continue
+        if ch in ")}":
+            want = "(" if ch == ")" else "{"
+            if not stack or stack[-1][0] != want:
+                add("unbalanced_brackets", i, f"a {ch} closes nothing (one {ch} too many, or a {want} missing before it)")
+            else:
+                stack.pop()
+            i, prev = i + 1, "close"
+            continue
+        if ch in ",;":
+            i, prev = i + 1, "sep"
+            continue
+        if ch in "<>":
+            j = i + 1
+            if j < n and (f[j] == "=" or (ch == "<" and f[j] == ">")):
+                j += 1
+            if prev in _AFTER_VALUE_EXPECTED:
+                add("stray_equals" if "=" in f[i:j] else "operator", i,
+                    f"comparison {f[i:j]!r} where a value is expected")
+            i, prev = j, "op"
+            continue
+        if ch == "=":
+            if prev in _AFTER_VALUE_EXPECTED:
+                before = f[max(1, i - 12):i]
+                add("stray_equals", i, "'=' where a value is expected" + (f", after {before!r}" if before else
+                    " right after the leading '='") + "; a formula has one '=' at its start (one pasted into "
+                    "another formula brings its own '=' with it)")
+            i, prev = i + 1, "op"
+            continue
+        if ch in "+-*/^&@":
+            i, prev = i + 1, "op"
+            continue
+        if ch == "%":
+            i += 1
+            continue
+        if ch == "#":
+            m = re.match(r"#(?:REF!|N/A|NAME\?|VALUE!|DIV/0!|NUM!|NULL!)", f[i:], re.I)
+            if m and m.group(0).upper() == "#REF!":
+                add("ref_error", i, "#REF! is written into the formula: a reference it used was deleted")
+            i, prev = i + (len(m.group(0)) if m else 1), "operand"
+            continue
+        if ch.isspace():
+            i += 1
+            continue
+        j = i                                          # a name, a number or a reference
+        while j < n and (f[j].isalnum() or f[j] in "_.$\\:" or ord(f[j]) > 127):
+            j += 1
+        if j == i:
+            i += 1
+            continue
+        word = f[i:j]
+        if j < n and f[j] == "!" and not (i > 1 and f[i - 1] == "]"):
+            sheet_ref(word.split(":")[-1], i)
+            j += 1
+        i, prev = j, "operand"
+    for ch, pos in stack:
+        add("unbalanced_brackets", pos, f"a {ch} is never closed")
+    return out
+
+
+def excerpt(formula: str, pos: int, width: int = 36) -> str:
+    """The formula around `pos`, with the spot marked: ...$F$20*(1+ >>=('2. Assumptions'!$B$41...  Short formulas
+    are shown whole."""
+    f = str(formula)
+    if len(f) <= 2 * width + 20:
+        return f[:pos] + " >>" + f[pos:]
+    a, b = max(0, pos - width), min(len(f), pos + width)
+    return ("..." if a else "") + f[a:pos] + " >>" + f[pos:b] + ("..." if b < len(f) else "")
+
+
+def lint_workbook(wb, cap: int = 0) -> list[dict]:
+    """Every formula of an openpyxl workbook (loaded with formulas) that lint_formula finds wrong:
+    [{"sheet", "cell", "kind", "pos", "detail", "formula"}], one per problem, top to bottom. cap > 0 stops early."""
+    names = list(wb.sheetnames)
+    out = []
+    for ws in wb.worksheets:
+        if not hasattr(ws, "iter_rows"):
+            continue
+        for row in ws.iter_rows():
+            for c in row:
+                v = c.value
+                if not (isinstance(v, str) and v.startswith("=")):
+                    continue
+                for p in lint_formula(v, names):
+                    out.append({"sheet": ws.title, "cell": c.coordinate, "formula": v, **p})
+                    if cap and len(out) >= cap:
+                        return out
+    return out
+
+
+KIND_WORDS = {"stray_equals": "'=' inside a formula where a value is expected",
+              "unbalanced_brackets": "brackets that do not pair up",
+              "unclosed_quote": "a quote that is not closed",
+              "missing_sheet": "a reference to a sheet that does not exist",
+              "ref_error": "#REF! written into the formula",
+              "operator": "an operator where a value is expected"}
+
+
+def lint_groups(findings: list[dict]) -> list[dict]:
+    """Findings grouped by (sheet, kind): [{"sheet", "kind", "cells", "examples": [(cell, detail, excerpt)]}], at most
+    three examples each, with different details first."""
+    groups: dict = {}
+    for x in findings:
+        g = groups.setdefault((x["sheet"], x["kind"]), {"sheet": x["sheet"], "kind": x["kind"], "cells": [],
+                                                         "examples": [], "_seen": set()})
+        if x["cell"] not in g["cells"]:
+            g["cells"].append(x["cell"])
+        key = x["detail"]
+        if key not in g["_seen"] and len(g["examples"]) < 3:
+            g["_seen"].add(key)
+            g["examples"].append((x["cell"], x["detail"], excerpt(x["formula"], x["pos"])))
+    for g in groups.values():
+        g.pop("_seen")
+    return list(groups.values())
+
+
+def lint_lines(findings: list[dict], cap: int = 12) -> list[str]:
+    """One line per (sheet, kind) group with every cell (as ranges) and the formula text around the problem."""
+    lines = []
+    for g in lint_groups(findings)[:cap]:
+        sh = quote_sheet(g["sheet"])
+        ex = "; ".join(f"{sh}!{c}: {d}: {e}" for c, d, e in g["examples"])
+        lines.append(f"{sh}!{cell_list(g['cells'], 12)} ({len(g['cells'])} cell(s)): {KIND_WORDS.get(g['kind'], g['kind'])}. {ex}")
+    return lines
+
+
+def lint_report(findings: list[dict], cap: int = 12) -> str:
+    if not findings:
+        return ""
+    cells = {(x["sheet"], x["cell"]) for x in findings}
+    lines = lint_lines(findings, cap)
+    groups = len(lint_groups(findings))
+    more = f"\n... and {groups - cap} more group(s)" if groups > cap else ""
+    return (f"Formula problems in {len(cells)} cell(s) (fix the cause once: cells listed together share it):\n- "
+            + "\n- ".join(lines) + more)
+
+
+# ------------------------------------------------------------------------------------------------ error scan
+def error_cells(values_wb) -> dict:
+    """{sheet: [(cell, error text)]} of every cell whose value is an error, in sheet order, top to bottom."""
+    out: dict = {}
+    for ws in values_wb.worksheets:
+        if not hasattr(ws, "iter_rows"):
+            continue
+        for row in ws.iter_rows():
+            for c in row:
+                if is_error(c.value):
+                    out.setdefault(ws.title, []).append((c.coordinate, str(c.value)))
+    return out
+
+
+def error_report(errs: dict, cap: int = 40) -> str:
+    """"Error cells after recalculation: 37 in 2 sheets" and, per sheet, each error with its cells as ranges. The
+    count is always the full count; at most `cap` ranges are listed in all."""
+    total = sum(len(v) for v in errs.values())
+    if not total:
+        return "Error cells after recalculation: none."
+    lines = [f"Error cells after recalculation: {total} in {len(errs)} sheet(s). Each one breaks every formula that "
+             "reads it; fix the first cause and recalculate:"]
+    left = cap
+    for sh, cells in errs.items():
+        by: dict = {}
+        for c, e in cells:
+            by.setdefault(e, []).append(c)
+        parts = []
+        for e, cs in by.items():
+            if left <= 0:
+                parts.append(f"{e} x{len(cs)}")
+                continue
+            rr = compress(cs)
+            shown = rr[:left]
+            left -= len(shown)
+            parts.append(f"{e} in {', '.join(shown)}" + (f" and {len(rr) - len(shown)} more range(s)"
+                                                          if len(rr) > len(shown) else "") + f" ({len(cs)} cell(s))")
+        lines.append(f"- {quote_sheet(sh)} ({len(cells)}): " + "; ".join(parts))
+    return "\n".join(lines)

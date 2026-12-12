@@ -1,0 +1,247 @@
+{
+ "market": "UK",
+ "company": "Vodafone Group",
+ "ticker": "VOD.L",
+ "country": "GB",
+ "currency": "EUR",
+ "today": "2025-07-31",
+ "about": "Recorded-style fixture for the offline research benchmark. Event texts paraphrase the companies' public releases and press reports as we know them; dates and figures are as reported to our knowledge, and figures marked (illustrative) in 'caveats' are test data in the right shape. Noise pages (another listing, a namesake, a community post, a stale or undated page) are synthetic. The bench tests the research mechanism, not the facts.",
+ "caveats": [
+  "The 9% Türkiye translation effect is illustrative."
+ ],
+ "search": [
+  {
+   "when": [
+    "press release",
+    "investor relations",
+    "news release"
+   ],
+   "results": [
+    {
+     "url": "https://investors.vodafone.com/news",
+     "title": "News | Vodafone Investors",
+     "description": ""
+    }
+   ]
+  },
+  {
+   "when": [
+    "disposal",
+    "sale of",
+    "divest",
+    "sells"
+   ],
+   "results": [
+    {
+     "url": "https://www.reuters.com/business/media-telecom/vodafone-completes-sale-spanish-unit-zegona-2024-05-31/",
+     "title": "Vodafone completes sale of Spanish unit to Zegona",
+     "description": "Reuters, 31 May 2024"
+    },
+    {
+     "url": "https://www.reuters.com/business/vodafone-sells-stake-verizon-wireless-2014-02-21/",
+     "title": "Vodafone completes $130 billion Verizon Wireless sale",
+     "description": "Reuters, 21 February 2014"
+    }
+   ]
+  },
+  {
+   "when": [
+    "acquisition",
+    "stake",
+    "joint venture",
+    "merger"
+   ],
+   "results": [
+    {
+     "url": "https://investors.vodafone.com/news/2025/2025-05-31-vodafonethree",
+     "title": "Vodafone and Three complete merger",
+     "description": "31 May 2025"
+    },
+    {
+     "url": "https://economictimes.indiatimes.com/markets/vodafone-idea-fpo-raises-18000-crore",
+     "title": "Vodafone Idea FPO raises Rs 18,000 crore",
+     "description": "18 April 2024"
+    },
+    {
+     "url": "https://stockanalysis.com/stocks/vod/",
+     "title": "VOD ADR stock news: stake sale",
+     "description": "VOD"
+    }
+   ]
+  },
+  {
+   "when": [
+    "buyback",
+    "repurchase",
+    "return to shareholders"
+   ],
+   "results": [
+    {
+     "url": "https://investors.vodafone.com/news/2024/2024-12-31-italy",
+     "title": "Vodafone completes sale of Vodafone Italia to Swisscom",
+     "description": "31 December 2024"
+    },
+    {
+     "url": "https://www.reddit.com/r/UKInvesting/comments/vodafone_buyback",
+     "title": "Vodafone buyback discussion",
+     "description": ""
+    }
+   ]
+  },
+  {
+   "when": [
+    "guidance",
+    "outlook",
+    "results"
+   ],
+   "results": [
+    {
+     "url": "https://investors.vodafone.com/news/2025/2025-05-13-fy25",
+     "title": "Vodafone FY25 preliminary results",
+     "description": "13 May 2025"
+    }
+   ]
+  }
+ ],
+ "news": [],
+ "pages": {
+  "https://investors.vodafone.com/news": {
+   "text": "News",
+   "links": [
+    [
+     "Vodafone completes sale of Vodafone Spain to Zegona",
+     "https://investors.vodafone.com/news/2024/2024-05-31-spain"
+    ],
+    [
+     "Vodafone completes sale of Vodafone Italia to Swisscom",
+     "https://investors.vodafone.com/news/2024/2024-12-31-italy"
+    ],
+    [
+     "Vodafone and Three complete merger",
+     "https://investors.vodafone.com/news/2025/2025-05-31-vodafonethree"
+    ],
+    [
+     "Vodafone FY25 preliminary results",
+     "https://investors.vodafone.com/news/2025/2025-05-13-fy25"
+    ]
+   ]
+  },
+  "https://investors.vodafone.com/news/2024/2024-05-31-spain": {
+   "text": "31 May 2024. Vodafone Group Plc has completed the sale of Vodafone Spain to Zegona Communications plc for an enterprise value of €5.0 billion."
+  },
+  "https://investors.vodafone.com/news/2024/2024-12-31-italy": {
+   "text": "31 December 2024. Vodafone has completed the sale of 100% of Vodafone Italia to Swisscom for €8.0 billion in cash. Vodafone will return up to €4.0 billion to shareholders through share buybacks following the Spain and Italy transactions."
+  },
+  "https://investors.vodafone.com/news/2025/2025-05-31-vodafonethree": {
+   "text": "31 May 2025. Vodafone and CK Hutchison have completed the merger of Vodafone UK and Three UK. Vodafone owns 51% of VodafoneThree and CK Hutchison owns 49%."
+  },
+  "https://investors.vodafone.com/news/2025/2025-05-13-fy25": {
+   "text": "13 May 2025. Group service revenue grew 5.1% on an organic basis. In Türkiye, hyperinflation and the lira's depreciation reduced reported euro revenue by 9%. For FY26 Vodafone expects adjusted EBITDAaL of €11.0 billion to €11.3 billion and adjusted free cash flow of €2.4 billion to €2.6 billion."
+  },
+  "https://www.reuters.com/business/media-telecom/vodafone-completes-sale-spanish-unit-zegona-2024-05-31/": {
+   "text": "31 May 2024. Vodafone completed the sale of Vodafone Spain to Zegona for €5 billion."
+  },
+  "https://www.reuters.com/business/vodafone-sells-stake-verizon-wireless-2014-02-21/": {
+   "text": "21 February 2014. Vodafone completed the sale of its 45% stake in Verizon Wireless for $130 billion."
+  },
+  "https://economictimes.indiatimes.com/markets/vodafone-idea-fpo-raises-18000-crore": {
+   "text": "18 April 2024. Vodafone Idea raised Rs 18,000 crore in its follow-on public offer, India's largest. Vodafone Idea issued new shares at Rs 11 each."
+  },
+  "https://stockanalysis.com/stocks/vod/": {
+   "text": "1 July 2025. VOD ADR holders: Vodafone sold a 10% stake in Indus Towers."
+  },
+  "https://www.reddit.com/r/UKInvesting/comments/vodafone_buyback": {
+   "text": "2 January 2025. Vodafone's buyback is huge, they bought back 20% of shares."
+  }
+ },
+ "expected": [
+  {
+   "id": "spain_sale",
+   "cat": "disposal",
+   "channel": "events",
+   "types": [
+    "disposal"
+   ],
+   "entity_re": "Spain",
+   "date": "2024-05-31",
+   "issuer": true
+  },
+  {
+   "id": "italy_sale",
+   "cat": "disposal",
+   "channel": "events",
+   "types": [
+    "disposal"
+   ],
+   "entity_re": "Ital",
+   "date": "2024-12-31",
+   "issuer": true
+  },
+  {
+   "id": "vodafonethree_51",
+   "cat": "JV / stake",
+   "channel": "events",
+   "types": [
+    "subsidiary",
+    "joint_venture",
+    "acquisition"
+   ],
+   "entity_re": "VodafoneThree|Three UK",
+   "date": "2025-05-31",
+   "issuer": true
+  },
+  {
+   "id": "buyback_4bn",
+   "cat": "buyback",
+   "channel": "events",
+   "types": [
+    "other"
+   ],
+   "entity_re": "buyback",
+   "date": "2024-12-31",
+   "issuer": true
+  },
+  {
+   "id": "fy26_guidance",
+   "cat": "guidance",
+   "channel": "guidance",
+   "quote_re": "EBITDAaL|free cash flow",
+   "date": "2025-05-13",
+   "issuer": true
+  },
+  {
+   "id": "service_revenue",
+   "cat": "value driver: volume/price",
+   "channel": "drivers",
+   "quote_re": "service revenue",
+   "date": "2025-05-13",
+   "issuer": true
+  },
+  {
+   "id": "turkiye_fx",
+   "cat": "FX / devaluation",
+   "channel": "drivers",
+   "quote_re": "lira|depreciation",
+   "date": "2025-05-13",
+   "issuer": true
+  }
+ ],
+ "negatives": [
+  {
+   "what": "stale: Verizon Wireless 2014",
+   "re": "Verizon"
+  },
+  {
+   "what": "namesake: Vodafone Idea",
+   "re": "Vodafone Idea|Rs 18,000"
+  },
+  {
+   "what": "another listing: VOD ADR page",
+   "re": "Indus Towers"
+  },
+  {
+   "what": "community post",
+   "re": "buyback is huge|20% of shares"
+  }
+ ]
+}

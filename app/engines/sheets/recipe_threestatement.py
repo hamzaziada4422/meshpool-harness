@@ -56,18 +56,28 @@ def check_picks(picks: dict, rf: float) -> dict:
     return out
 
 
-def build(company: str, ticker: str, out_path: str, years: int = 5, cache_dir: str | None = None,
-          dcf: dict | None = None) -> dict:
+def build(company: str, ticker: str, out_path: str, years: int = 5, cache_dir=None,
+          dcf: dict | None = None, financials=None) -> dict:
     """dcf: None for the statements alone; {"industry": <Damodaran industry name>, "terminal_growth": {...},
     "exit_multiple": {...}} adds a DCF tab that reads its free cash flow from the statements (builder.dcf_from_statements).
-    The risk-free rate, equity risk premium, beta and debt weight come from dated market sources, never from the model."""
+    The risk-free rate, equity risk premium, beta and debt weight come from dated market sources, never from the model.
+    financials: statements read from a file the user attached (engines/sheets/scanned.py Financials): built from them,
+    not from the SEC, so a 20-F, IFRS or non-US company is not a dead end. cache_dir: where the SEC filings are kept
+    (a folder or several), so a revision or a resumed build does not download them again."""
     from . import builder as B
     from . import qa
     from . import sec_financials as SF
     from . import spreading as S
-    sp, question = SF.sec_spread(company, ticker, cache_dir)
-    if sp is None:
-        return {"question": question}
+    if financials is not None:
+        try:
+            sp = S.spread_from_financials(financials, company or ticker)
+        except ValueError as e:
+            return {"question": f"I could not read statements with years from {Path(str(financials.path)).name} ({e}). "
+                                "Attach the annual report's financial statements as a PDF or Excel file."}
+    else:
+        sp, question = SF.sec_spread(company, ticker, cache_dir)
+        if sp is None:
+            return {"question": question}
     last = sp.years[-1]
     try:
         S.opening_balances(sp, last)
@@ -198,6 +208,13 @@ def build(company: str, ticker: str, out_path: str, years: int = 5, cache_dir: s
     notes = [f"Opening balance sheet is the filed {last} one; revenue growth, margins, working-capital days, capex and tax "
              "start from the company's own ratios. Financing terms (cash rate, minimum cash, revolver, repayment) are "
              "labelled assumptions on the Inputs tab to replace."]
+    if sp.origin:
+        notes.insert(0, f"Built from the statements in {sp.origin} (the attached file), not from SEC filings; each "
+                        "historical figure names its page.")
+        if (sp.currency or "USD").upper() != "USD":
+            notes.append(f"Amounts are in {sp.currency} millions as in the statements; the labels' \"$m\" means "
+                         f"{sp.currency} m." + (" The cost of capital uses US market inputs (Treasury yield, Damodaran "
+                                               "US industry beta): replace them with the home market's." if dcf else ""))
     checks_ok = None
     try:
         import tempfile

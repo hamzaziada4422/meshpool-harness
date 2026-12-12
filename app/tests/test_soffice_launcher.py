@@ -24,8 +24,9 @@ def test_each_command_gets_its_own_profile_and_no_window():
     own = S.build("/x/soffice", ["-env:UserInstallation=file:///mine", "--headless", "--norestore", "--cat", "a.docx"],
                   prof)
     assert own == ["/x/soffice", "-env:UserInstallation=file:///mine", "--headless", "--norestore", "--cat", "a.docx"]
-    # opening a file for the user is not made headless; with the sandbox's profile no other is added
-    assert "--headless" not in S.build("/x/soffice", ["a.docx"], prof)
+    # a file opened with no conversion is headless too: on a Mac that opened LibreOffice on screen, where it crashed
+    # (0.0.30 crash reports: Calc input timers on the GUI plugin) and sat in the Dock
+    assert "--headless" in S.build("/x/soffice", ["a.docx"], prof)
     assert not any(a.startswith("-env:") for a in S.build("/x/soffice", ["--convert-to", "pdf", "a.docx"], None))
 
 
@@ -119,6 +120,8 @@ def test_the_launcher_is_not_taken_for_a_system_libreoffice(tmp_path, monkeypatc
     (d / "soffice").write_text("#!/bin/sh\n# meshpool's LibreOffice for the agents\n")
     (d / "soffice").chmod(0o755)
     monkeypatch.setenv("PATH", str(d))
+    monkeypatch.setattr(office_runtime.sys, "platform", "linux")   # no /Applications or Program Files fallback:
+    monkeypatch.setattr(office_runtime.os, "name", "posix")         # only PATH is under test (a Mac with LibreOffice failed)
     assert office_runtime._system_copy() is None
     assert office_runtime._launcher(str(d / "soffice"))
 

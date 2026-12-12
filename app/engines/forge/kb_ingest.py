@@ -456,7 +456,7 @@ def thumbnails(files: list[Path], out_dir: Path, width: int = 320, chunk: int = 
         if cancel is not None and cancel():
             break
         part = files[i:i + chunk]
-        tmp = tempfile.mkdtemp(prefix="kbthumb_")
+        tmp = tempfile.mkdtemp(prefix="meshpool-kbthumb-")
         try:
             convert(part, tmp, timeout)
             for f in part:

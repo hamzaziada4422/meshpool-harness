@@ -1,6 +1,6 @@
 """qa1-009, -010, -015: the settings pages and the sample prompts speak to bankers and analysts first. Engineering wording
 (agent engines, benchmark claims, model addresses, tool commands, software skills) sits behind "Show developer details".
-Ports 9022 and 9023."""
+Ports 9036 and 9037 (9022 is test_f1_flow_audit's)."""
 from __future__ import annotations
 
 import re
@@ -9,7 +9,7 @@ import pytest
 
 from f1_support import App, new_page, shot, sync_api
 
-PORT_UI, PORT_MOCK = 9022, 9023
+PORT_UI, PORT_MOCK = 9036, 9037
 ENGINEERING = ("SWE-bench", "Codex", "Pi ", "Hermes", "127.0.0.1", "OpenAI-compatible", "npx", "uvx", "Base URL")
 
 
@@ -102,16 +102,16 @@ def test_skills_page_hides_software_skills_by_default(page):
         assert page.locator("#skl li b").count() >= len(kinds)
 
 
-def test_starter_prompts_are_for_finance_work(page):
-    # A first launch shows three starters on bundled samples (polish 2026-12, test_firstrun*); after it, these.
+def test_after_the_first_run_home_is_only_the_prompt_bar(page):
+    # A first launch shows the sample cards (polish 2026-12, test_firstrun*); after it, only the prompt bar (Hamza,
+    # 10 Dec: no company-name box, no preset buttons).
     page.evaluate("() => store('firstrun_done', true)")
     page.click("#newThread")
-    page.wait_for_selector(".starters button", timeout=10000)
-    labels = page.eval_on_selector_all(".starters button", "els => els.map(e => e.textContent + ' | ' + (e.dataset.s || ''))")
+    page.wait_for_selector("#input", timeout=10000)
+    page.wait_for_timeout(500)
     shot(page, "qa1-015_home_after")
-    joined = " ".join(labels).lower()
-    assert "engineering" not in joined and "write or fix code" not in joined and "ai spend" not in joined, labels
-    assert "investment committee" in joined
+    assert page.locator(".starters button").count() == 0
+    assert page.locator("#homeDrop").count() == 0 and page.locator("#dzName").count() == 0
 
 
 def test_empty_project_name_keeps_the_dialog_and_says_what_is_missing(page):

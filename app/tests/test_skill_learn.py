@@ -127,3 +127,70 @@ def test_learned_tab_api_lists_and_undoes():
     st, r = MA.handle("POST", urlparse("/api/memory/learned/undo"), b'{"skill": "build-dcf-workbook"}')[:2]
     assert st == 200 and r["result"] == "removed" and SK.get("build-dcf-workbook") is None
     assert MA.handle("POST", urlparse("/api/memory/learned/undo"), b'{"skill": "nope"}')[0] == 400
+
+
+# ---------- the curator (Hermes agent/curator.py): idle learned skills are archived, never deleted ----------------
+def _learn(name="build-dcf-workbook"):
+    SL.review("cur", MSGS, client=_c(facts=[], skills=[_skill(name=name)]), model="m")
+    assert SK.get(name)
+
+
+def test_a_learned_skill_nobody_uses_is_archived_and_undo_brings_it_back():
+    import time
+    _learn()
+    now = time.time() + (SL.ARCHIVE_AFTER_DAYS + 1) * 86400
+    assert SL.curate(now) == ["build-dcf-workbook"]
+    assert SK.get("build-dcf-workbook") is None and list((SK.folder() / ".archive").iterdir())
+    assert SL.learned_view()["archived"][0]["id"] == "build-dcf-workbook"
+    assert SL.undo("build-dcf-workbook") == "restored"
+    assert SK.get("build-dcf-workbook") and "learned: " in open(SK.get("build-dcf-workbook")["path"]).read()
+
+
+def test_using_a_skill_keeps_it(monkeypatch):
+    import time
+    _learn()
+    later = time.time() + (SL.ARCHIVE_AFTER_DAYS + 1) * 86400
+    SK.instructions("build-dcf-workbook")                      # used now: counted
+    with monkeypatch.context() as m:                           # and used again a day before "later"
+        m.setattr(time, "time", lambda: later - 86400)
+        SK.instructions("build-dcf-workbook")
+    assert SK.usage()["build-dcf-workbook"]["n"] == 2
+    assert SL.curate(later) == []
+    assert SL.curate(later + (SL.ARCHIVE_AFTER_DAYS + 1) * 86400) == ["build-dcf-workbook"]
+
+
+def test_the_inactivity_check_runs_at_most_once_a_day():
+    import os
+    import time
+    _learn()
+    t = time.time() + 400 * 86400
+    mark = SK.folder() / ".curated"
+    mark.touch()
+    os.utime(mark, (t, t))                                     # checked at t
+    assert SL.curate(t + 0.5 * 86400) == []
+    assert SL.curate(t + 1.5 * 86400) == ["build-dcf-workbook"]
+
+
+def test_a_users_own_skill_is_never_archived():
+    import time
+    SK.create("my-own-way", "Use when doing it my way.", BODY)
+    SK.note_use("my-own-way")
+    assert SL.curate(time.time() + 400 * 86400) == []
+    assert SK.get("my-own-way")
+
+
+def test_at_the_limit_the_skill_used_longest_ago_makes_room(monkeypatch):
+    monkeypatch.setattr(SL, "MAX_LEARNED_SKILLS", 2)
+    _learn("first-learned-way")
+    _learn("second-learned-way")
+    SK.instructions("first-learned-way")                       # used after the second was written
+    got = SL.review("cur", MSGS, client=_c(facts=[], skills=[_skill(name="third-learned-way")]), model="m")
+    assert got == ["Learned a skill: third-learned-way"]
+    assert {k["id"] for k in SL._learned_skills()} == {"first-learned-way", "third-learned-way"}
+
+
+def test_archiving_can_be_turned_off(monkeypatch):
+    import time
+    _learn()
+    monkeypatch.setenv("MH_SKILL_ARCHIVE_DAYS", "0")
+    assert SL.curate(time.time() + 400 * 86400) == []

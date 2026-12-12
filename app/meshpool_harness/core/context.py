@@ -680,6 +680,28 @@ def user_text_cut(before: list, after: list) -> int:
     return max(1, sum(map(len, a)) - sum(map(len, b)))
 
 
+LATEST_ARGS_KEEP = 8000     # a latest call's arguments up to this size stay whole; a long file write is still cut
+
+
+def latest_calls(messages: list, max_chars: int = LATEST_ARGS_KEEP) -> set:
+    """Positions (message index, call index) of the most recent call to each tool whose arguments are at most
+    max_chars. Compaction keeps their arguments whole: a tool may answer "call again with exactly the same arguments"
+    (a long build still running), and a model that sees only "...[406 chars elided]" in its own last call cannot
+    repeat it (EGX run, Dec 2026: the DCF calls' arguments were 0.6 to 4.1 thousand characters). A longer one (a
+    whole file written) is not a call to repeat word for word and is still shortened."""
+    seen, keep = set(), set()
+    for i in range(len(messages) - 1, -1, -1):
+        calls = messages[i].get("tool_calls") or [] if isinstance(messages[i], dict) else []
+        for j in range(len(calls) - 1, -1, -1):
+            f = (calls[j] or {}).get("function") or {}
+            name = str(f.get("name") or "")
+            if name not in seen:
+                seen.add(name)
+                if len(str(f.get("arguments") or "")) <= max_chars:
+                    keep.add((i, j))
+    return keep
+
+
 def fit(messages: list, tools: list | None, win: int, max_tokens: int | None = None, tighten: float = 1.0):
     """(messages, tools, max_tokens) that fit `win`. Copies what it changes; the caller's list is left as it was.
     tighten < 1 trims harder (a retry after the server said the request was too long)."""
@@ -708,13 +730,18 @@ def fit(messages: list, tools: list | None, win: int, max_tokens: int | None = N
             c = msgs[i].get("content")
             if isinstance(c, str) and len(c) > 300 and not c.startswith("[elided"):
                 msgs[i]["content"] = "[elided to fit the context window] " + c[:200]
-    # 3. long arguments of past calls
+    # 3. long arguments of past calls, but not the latest call to each tool (latest_calls); the calls are copied, so
+    # the caller's own history keeps its arguments whole
     if over():
-        for m in msgs:
-            for tc in m.get("tool_calls") or []:
+        last = latest_calls(msgs)
+        for i, m in enumerate(msgs):
+            if not m.get("tool_calls"):
+                continue
+            m["tool_calls"] = calls = [dict(tc) for tc in m["tool_calls"]]
+            for j, tc in enumerate(calls):
                 f = tc.get("function") or {}
                 raw = f.get("arguments") or ""
-                if len(raw) > 600:
+                if len(raw) > 600 and (i, j) not in last:
                     try:
                         a = json.loads(raw)
                     except (ValueError, TypeError):

@@ -47,10 +47,24 @@ _GATE_MSG = "meshpool is restarting to install an update. Send this again in a m
 def quiesce() -> bool:
     """Close the gate if nothing is running. False (gate left open) while any live chat works or waits."""
     with GATE:
-        if any(s.state in ("working", "waiting") for s in list(LIVE.values())):
+        if any(s.state in ("working", "waiting") for s in list(LIVE.values())) or _building():
             return False
         QUIESCING[0] = True
         return True
+
+
+def _building() -> bool:
+    """A deck, workbook or analysis still builds after its chat went idle (its call answered long ago): an update now
+    would restart the app and end it (0.0.32 audit)."""
+    try:
+        from meshpool_harness.agent import mcp as M
+        from meshpool_harness.agent import office_jobs as OJ
+        if any(j.get("pid") and not j.get("done") for j in list(OJ.JOBS.values())):
+            return True                          # office_task in this process
+        return M.building()                      # the office server's builds
+    except Exception as _e:  # noqa: BLE001 - never block an update on a failed look
+        swallowed(_e, "ui.agent_api._building")
+        return False
 
 
 def resume() -> None:
@@ -1768,6 +1782,12 @@ class Session:
             return {"queued": False, "answered": q["id"]}
         if not interrupt and not images and self._auto_goal(typed, text):
             return {"queued": False, "goal": True}
+        try:                                         # a background build ended since the last turn (job_notices)
+            from meshpool_harness import job_notices as JN
+            if getattr(self, "state", "idle") not in _BUSY:
+                text = text + JN.take(self.id)
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session.send.notices")
         token, queued_as, n = None, "", 0
         with self.lock:
             if getattr(self, "state", "idle") not in _BUSY:
@@ -2525,6 +2545,8 @@ class Session:
                     from meshpool_harness import hrouter as HRR
                     rr = HRR.route(text, kind=self.kind, workdir=self.workdir)
                     self._turn_route = rr
+                    quick = quick and rr.lane == "chat"   # the router moved it to a task (a deliverable asked for):
+                    #                                       no quick wrap either
                     if hasattr(self.agent, "lane"):
                         self.agent.lane = "chat" if quick and rr.lane == "chat" else rr.lane if rr.lane != "chat" \
                             else "task"
@@ -4566,6 +4588,10 @@ def session_action(sid: str, act: str, b: dict) -> dict:
             z = RT.bundle(SESSIONS / s.id, Path(td) / "run.zip")
             data = Path(z).read_bytes()
         return dict(s.view(since), report={"name": f"meshpool-run-{s.id}.zip", "data": base64.b64encode(data).decode()})
+    elif act == "run_log":                          # /log: the chat's full log as one readable Markdown file
+        from meshpool_harness.core import runtrace as RT
+        sd = Path(getattr(s.agent, "dir", None) or SESSIONS / s.id)      # where this chat's trace is written
+        return dict(s.view(since), log={"name": f"Chat log {s.id}.md", "text": RT.absolute_links(RT.render_log(sd), sd)})
     elif act == "compact":
         if s.state in ("working", "waiting"):
             raise ValueError("Wait for the task to finish or stop it, then compact.")
@@ -5214,6 +5240,43 @@ def close_all():
                 s.close()
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.close_all")
+
+
+_NOTICED: set = set()
+
+
+def _notice_watch() -> None:
+    """Every 10 s: a background build that ended in a chat with no turn running gets a desktop notification, once."""
+    from meshpool_harness import job_notices as JN
+    while True:
+        time.sleep(10)
+        try:
+            for sc in JN.recent_scopes():
+                s = LIVE.get(sc)
+                if s is not None and getattr(s, "state", "idle") in _BUSY:
+                    continue                         # its turn is running: the agent reports it itself
+                for r in JN.pending(sc):
+                    if r["jid"] in _NOTICED or time.time() - float(r.get("ts") or 0) < 15:
+                        continue
+                    _NOTICED.add(r["jid"])
+                    what = {"slides": "deck", "sheets": "workbook", "data": "analysis"}.get(r.get("engine"), "file")
+                    names = ", ".join(Path(x).name for x in r.get("files") or [])
+                    if r.get("ok"):
+                        _notify(f"Your {what} is ready", names or "It is in your folder.")
+                    else:
+                        _notify(f"Your {what} was not finished", (r.get("text") or "Open the chat to see why.")[:200])
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.notice_watch")
+
+
+_NOTICE_THREAD: list = []
+
+
+def start_notice_watch() -> None:
+    if not _NOTICE_THREAD:
+        t = threading.Thread(target=_notice_watch, daemon=True, name="meshpool-job-notices")
+        _NOTICE_THREAD.append(t)
+        t.start()
 
 
 def _notify(title: str, body: str):

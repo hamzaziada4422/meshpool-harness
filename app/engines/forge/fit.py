@@ -169,7 +169,10 @@ def _cut_text(sh, keep: int, cut: list) -> bool:
             _set(p, s_)
     ps = _paras(sh)
     while total > keep and len(ps) > 1:                            # the last points go whole
-        p = ps.pop()
+        # a line without a figure goes before one with a figure (a live run cut "€40bn" off a sizing row and kept
+        # its label: the slide sized nothing)
+        plain = [k for k in range(len(ps) - 1, 0, -1) if not re.search(r"\d", ps[k].text)]
+        p = ps.pop(plain[0] if plain else len(ps) - 1)
         cut.append(p.text)
         total -= len(p.text.split())
         _drop(p)

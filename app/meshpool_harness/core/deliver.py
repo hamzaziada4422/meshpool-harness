@@ -89,6 +89,13 @@ def _best(raw: str, root: Path) -> str:
     return cands[-1]
 
 
+def _prose(cand: str) -> bool:
+    """A sentence that happens to end in a file name ("file, in their words, with no qa.json"), not a path: a comma
+    and more than three words, with no folder in it."""
+    c = cand.strip()
+    return "," in c and "/" not in c and "\\" not in c and len(c.split()) > 3
+
+
 def paths_in_events(evs, root) -> list[str]:
     """Paths a turn's tool events say they wrote (write_file/edit starts, "Saved X" outputs), as given. Order kept."""
     out: list[str] = []
@@ -99,7 +106,8 @@ def paths_in_events(evs, root) -> list[str]:
             if s:
                 out.append(s)
         elif t == "tool_end" and e.get("ok") and e.get("output"):
-            out += [_best(m.group(1).strip(), Path(root)) for m in OUT_RX.finditer(str(e["output"]))]
+            out += [_best(m.group(1).strip(), Path(root)) for m in OUT_RX.finditer(str(e["output"]))
+                    if not _prose(m.group(1))]
     return list(dict.fromkeys(out))
 
 
@@ -217,26 +225,73 @@ def _exists_somewhere(name: str, root: Path, known: set) -> bool:
 
 def claimed_files(reply: str) -> list[str]:
     """File names a reply says it made: names with a deliverable extension in a sentence with a creation word."""
+    return [nm for nm, _ in _claims(reply)]
+
+
+def claims_missing(reply: str, root, made: list[dict]) -> list[str]:
+    """Names the reply presents as made that are nowhere on disk. `made`: this turn's verified files. A bare name
+    with spaces ("Q3 Priorities - Team Meeting (2).pptx" in bold) is matched by its tail ("2).pptx"), so the words
+    before it are tried too: the stress run "vague" was sent back twice for a deck that was on disk."""
+    root = Path(root)
+    known = {str(m.get("name", "")).lower() for m in made}
+    try:
+        out = []
+        for nm, longer in _claims(reply):
+            if _exists_somewhere(nm, root, known) or any(_exists_somewhere(c, root, known) for c in longer):
+                continue
+            shown = nm if _balanced(nm) else _named(nm, longer)
+            if shown.lower() not in {x.lower() for x in out}:
+                out.append(shown)
+        return out
+    except Exception:  # noqa: BLE001 - a check must never break a turn
+        return []
+
+
+def _named(nm: str, longer: list[str]) -> str:
+    """The name to report for a fragment such as "3).pptx": the longest balanced candidate whose added words look like
+    part of a name (capitalised, a number, a dash or a bracket), not the sentence's own words ("saved")."""
+    best = nm
+    for c in longer:
+        added = c[: len(c) - len(nm)].split()
+        if added and not re.match(r"^[A-Z0-9(\[&+\-\u2013]", added[0]):
+            break
+        if _balanced(c):
+            best = c
+    return best
+
+
+def _balanced(name: str) -> bool:
+    return name.count("(") == name.count(")") and name.count("[") == name.count("]")
+
+
+# The app's own working files, never a deliverable: a long tool result is kept in <session>/tool-output/out_NNN_<tool>.txt
+# (core/tools.py _cap). A reply that mentions them ("the outputs in out_001_mcp.txt") is not claiming a file was made:
+# the owner's Edita log turn was told "I could not find a usable file for: out_001_mcp.txt ..." for ten of them.
+_INTERNAL_RX = re.compile(r"(?:^|[\\/])out_\d{3}_[a-z0-9_]+\.txt$|(?:^|[\\/])tool-output[\\/]", re.I)
+
+
+def _claims(reply: str):
+    """(name, longer names that end in it) for each file name a reply says it made. The longer ones take up to eight
+    words before a bare name, nearest first: a file name with spaces that was not quoted."""
     text = _URL_RX.sub(" ", re.sub(r"```.*?```", " ", str(reply or ""), flags=re.S))
-    out = []
+    text = re.sub(r"\*\*|[\u201c\u201d]", '"', text).replace("\u2018", "'").replace("\u2019", "'")   # **bold**: a quote
+    seen = set()
     for sent in re.split(r"(?<=[.!?:])\s+(?=[A-Z*\-\d])|\n+", text):
         if not _CLAIM_WORD.search(sent) or _NOT_A_CLAIM.search(sent):
             continue
         for m in _NAME_RX.finditer(sent):
             nm = (m.group(1) or m.group(2) or "").strip(" .,;")
-            if nm and nm.lower() not in {x.lower() for x in out}:
-                out.append(nm)
-    return out
-
-
-def claims_missing(reply: str, root, made: list[dict]) -> list[str]:
-    """Names the reply presents as made that are nowhere on disk. `made`: this turn's verified files."""
-    root = Path(root)
-    known = {str(m.get("name", "")).lower() for m in made}
-    try:
-        return [n for n in claimed_files(reply) if not _exists_somewhere(n, root, known)]
-    except Exception:  # noqa: BLE001 - a check must never break a turn
-        return []
+            if not nm or nm.lower() in seen or _INTERNAL_RX.search(nm):
+                continue
+            seen.add(nm.lower())
+            longer = []
+            if m.group(2):
+                words = sent[:m.start(2)].rstrip().split(" ")
+                for k in range(1, min(8, len(words)) + 1):
+                    pre = " ".join(words[-k:]).strip()
+                    if pre:
+                        longer.append((pre + " " + nm) if sent[m.start(2) - 1:m.start(2)] == " " else (pre + nm))
+            yield nm, longer
 
 
 # ------------------------------------------------------------------------------------------------ the allow-list

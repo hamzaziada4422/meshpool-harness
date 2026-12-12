@@ -362,10 +362,13 @@ def add_check(wb, label: str, diff_formula: str, tol: float = 0.01, sheet: str |
         formula(ch, f"C{r}", f'=IF(ABS(B{r})<=D{r},"OK","ERROR")')
     else:
         formula(ch, f"C{r}", f'=IF(ABS(B{r})<=check_tolerance,"OK","ERROR")')
-    ch["E3"] = "All checks"
+    ch["E3"] = "All checks (arithmetic)"
     ch["E3"].font = Font(name=FONT, bold=True)
     # ISERROR too: COUNTIF does not count error values, so a #DIV/0! check read "All checks OK"
     formula(ch, "F3", f'=IF(SUMPRODUCT(--ISERROR(C4:C{r}))+COUNTIF(C4:C{r},"ERROR")=0,"OK","ERROR")')
+    # judgement checks (REVIEW) are not arithmetic errors, but an "OK" beside them read as a contradiction: count them here
+    # (never "": an empty result reads back as an uncalculated formula, and the app then says LibreOffice failed)
+    formula(ch, "G3", f'=IF(COUNTIF(C4:C{r},"REVIEW")>0,COUNTIF(C4:C{r},"REVIEW")&" to review (judgement, not arithmetic)","none to review")')
     if "MasterCheck" not in wb.defined_names:
         define_name(wb, "MasterCheck", "'Checks'!$F$3")
     return f"Checks!C{r}"
@@ -808,8 +811,16 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     TW = P("wacc")                                # the rate the terminal value is capitalised at
     if N.get("rf_terminal"):                      # two stages: the forecast at today's rate, perpetuity at the long-run one
         rft = single("rf_t", "Terminal risk-free rate (%, long-run inflation)", f"={N['rf_terminal']}", "pct")
-        single("wacc_t", "Terminal WACC (%): WACC less the risk-free step-down on equity and on debt after tax",
-               f"={P('wacc')}-((1-{dw})+{dw}*(1-{TS}))*({rf}-{rft})", "pct", total=True, name="wacc_t")
+        if N.get("crp_fade"):                     # the country premium fades too: on equity, and its default spread on debt
+            cf = single("crp_f", "Country risk premium fade by perpetuity, on equity (%)", f"={N['crp_fade']}", "pct")
+            df = single("ds_f", "Default spread fade by perpetuity, on debt (%)", f"={N.get('ds_fade') or 0}", "pct")
+            single("wacc_t", "Terminal WACC (%): WACC less the risk-free step-down on equity and on debt after tax, "
+                   "less the country risk premium's fade on equity and the default spread's on debt",
+                   f"={P('wacc')}-((1-{dw})+{dw}*(1-{TS}))*({rf}-{rft})-(1-{dw})*{cf}-{dw}*(1-{TS})*{df}", "pct",
+                   total=True, name="wacc_t")
+        else:
+            single("wacc_t", "Terminal WACC (%): WACC less the risk-free step-down on equity and on debt after tax",
+                   f"={P('wacc')}-((1-{dw})+{dw}*(1-{TS}))*({rf}-{rft})", "pct", total=True, name="wacc_t")
         TW = P("wacc_t")
 
     r += 1
@@ -866,7 +877,10 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
                  f"={spv}+{tvx}*EXP(-{disc_exp(t_cell, P('wacc'), TW, N['mid_year'], nn, True)})" if PATH
                  else f"={spv}+{tvx}/(1+{P('wacc')})^{tn}",
                  name="ev_exit")
-    single("impl_mult", "Implied exit multiple from Gordon value (x)", f'=IF({ebn}<=0,"NM",{tv}/{ebn})', "x")
+    # named: with no peer multiple for a developed-market company, the exit multiple input is this cell (scanned.py);
+    # unnamed, that input read an undefined name and the engine's own check failed its first build (live run, Dec 2026)
+    single("impl_mult", "Implied exit multiple from Gordon value (x)", f'=IF({ebn}<=0,"NM",{tv}/{ebn})', "x",
+           name="impl_mult")
     if VD:   # TVx (W - g) = N (1 + g)(1 - g / R): the smaller root of (N/R) g^2 - (TVx + N (1 - 1/R)) g + TVx W - N = 0
         qa_, qb_, qc_ = f"({nopn}/{ron})", f"(-({tvx}+{nopn}*(1-1/{ron})))", f"({tvx}*{TW}-{nopn})"
         single("impl_g", "Implied growth from exit-multiple value (%, at the same return on new capital)",

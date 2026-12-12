@@ -338,7 +338,10 @@ def test_route_method_rides_on_the_first_message_not_the_system_prompt(tmp_path)
     a.send("and again")
     second = a.bodies[1]["messages"]
     assert second[0] == first[0] and second[1] == first[1] and "<environment_context>" not in second[3]["content"]
-    assert [e for e in [m.get("content") for m in a.messages if m["role"] == "user"]].count(user) == 1
+    # the history keeps the hidden notes' "[meshpool]" tag; the outgoing copy drops it past the message's start
+    # (core.client.untag: the gateway refuses a mid-message tag), so the stored first message is compared untagged
+    from meshpool_harness.core.client import untag
+    assert [untag(m.get("content")) for m in a.messages if m["role"] == "user"].count(user) == 1
 
 
 def test_ask_mode_is_on_request_and_asks_before_shell_and_patch(tmp_path):

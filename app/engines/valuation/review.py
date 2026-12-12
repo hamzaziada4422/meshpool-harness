@@ -57,6 +57,36 @@ def material(aset: AssumptionSet, preview: dict | None = None) -> tuple:
     lines.append("House policy (decided by the owner, not an error to raise): the risk-free rate is today's local "
                  "government bond yield less the sovereign default spread, in every country. Judge whether the rest of "
                  "the model is consistent with it (near-term growth carrying today's inflation).")
+    rf_a, crp_a = aset.assumptions.get("risk_free"), aset.assumptions.get("country_risk_premium")
+    if rf_a is not None and isinstance(rf_a.value, (int, float)) and crp_a is not None \
+            and isinstance(crp_a.value, (int, float)) and crp_a.value:
+        # one risk-free rate: the reviewer quoted the 16.1% component while the Cover showed 25.8% (CI Capital, 11 Dec 2026)
+        wb = rf_a.value + crp_a.value
+        # The cost of debt is judged against the government's own borrowing rate, not this cell: the country risk
+        # premium is the equity's. Telling the reviewer otherwise made it call a correctly built cost of debt
+        # "impossible", the first Cover point of both real-model runs (Edita, Juhayna, 11 Dec 2026).
+        gov = next((e.value for e in rf_a.evidence[1:2] if isinstance(e.value, (int, float))
+                    and rf_a.method == "local_bond_less_default_spread"), None)
+        floor = (f"the government's own borrowing rate ({gov:.2%}, the local bond yield)" if gov else
+                 "the government's own borrowing rate ([risk_free] plus the sovereign default spread)")
+        lines.append(f"The risk-free rate cell on the workbook's Inputs and Cover is {wb:.2%}: [risk_free] "
+                     f"{rf_a.value:.2%} plus [country_risk_premium] {crp_a.value:.2%}. The country risk premium is "
+                     "added to the cost of equity only. Quote that rate when you judge the cost of equity. Judge the "
+                     f"cost of debt against {floor} plus a company default spread: a cost of debt under {wb:.2%} but "
+                     "at or above that floor is correct, not an error.")
+    rt_a, ct_a = aset.assumptions.get("terminal_risk_free"), aset.assumptions.get("terminal_country_risk_premium")
+    why_t = []
+    if rt_a is not None and rt_a.method == "long_run_inflation":
+        why_t.append("[terminal_risk_free]: the risk-free rate on long-run inflation (today's rate carries today's)")
+    if ct_a is not None and ct_a.method == "through_cycle_average" and crp_a is not None:
+        why_t.append("[terminal_country_risk_premium]: the country risk premium at the country's own average since 2012 "
+                     "rather than today's rating for ever")
+    if why_t:
+        # Edita's reviewer called the step from today's WACC to the terminal one "not justified" and made it the
+        # second Cover point (11 Dec 2026): the step is the method, each part sourced on its own line below
+        lines.append("The terminal WACC is below today's by design, and the discount rate moves to it by the last "
+                     "forecast year: " + "; ".join(why_t) + ". Do not raise the step itself as an error; judge whether "
+                     "each part's evidence supports it.")
     for k, a in aset.assumptions.items():
         if a.status == Status.MISSING:
             lines.append(f"\n[{k}] MISSING: {a.reason}")
@@ -114,7 +144,7 @@ def review(aset: AssumptionSet, preview: dict | None, client, models: list | Non
 
 
 RATE_KEYS = ("risk_free", "terminal_risk_free", "equity_risk_premium", "beta_unlevered", "beta_levered",
-             "country_risk_premium", "debt_weight", "cost_of_debt", "exit_multiple")
+             "country_risk_premium", "terminal_country_risk_premium", "debt_weight", "cost_of_debt", "exit_multiple")
 
 
 def rework(aset: AssumptionSet, rv: dict) -> list:
@@ -161,8 +191,18 @@ def rework(aset: AssumptionSet, rv: dict) -> list:
 def review_loop(aset: AssumptionSet, preview_fn, client, yardsticks=None, models: list | None = None) -> list:
     """Review, rework, re-check the rules; again while the score is under PASS and the last round changed something.
     preview_fn(aset) -> dict of model outputs (or None). Returns the rounds for the audit trail."""
+    from . import budget
     rounds = []
-    for _ in range(MAX_ROUNDS):
+    j = budget.current()
+    # a rebuild inside one job (a partner round) moved only the inputs it answered: one review round is enough there
+    limit = 1 if j is not None and j.builds > 1 else MAX_ROUNDS
+    for _ in range(limit):
+        why = budget.spent()
+        if why:                                  # the job's budget is used: the model stands as reviewed so far
+            rounds.append({"status": "not_run", "overall": None, "headline": "", "issues": 0, "changed": [],
+                           "why": why})
+            budget.note(f"The reference review was cut short: {why}.")
+            break
         rv = review(aset, preview_fn(aset) if preview_fn else None, client, models)
         changed = rework(aset, rv)
         rounds.append({"status": rv.get("status"), "overall": rv.get("overall"), "headline": rv.get("headline", ""),
@@ -183,4 +223,5 @@ def benchmarks_on() -> bool:
 
 
 def enabled() -> bool:
-    return os.environ.get("MH_VALUATION_REVIEW", "1") != "0"
+    from engines.valuation import knobs     # a safe retry turns it off for its own build only
+    return knobs.on("MH_VALUATION_REVIEW")

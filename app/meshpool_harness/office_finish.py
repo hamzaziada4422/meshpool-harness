@@ -9,7 +9,10 @@ harnesses and Pi in harnesses/).
   (engines/review/doc_md.py: answer first, sourced figures, totals, no placeholders; MH_DOC_MD=0 off)
 
 A failure the author can fix (fix_scope "content", severity "error": the same failures check_deck and check_workbook
-put first, and that goal.chat_gates checks) goes back to the agent as a fix instruction, for up to ROUNDS rounds. What
+put first, and that goal.chat_gates checks) goes back to the agent as a fix instruction, for up to ROUNDS rounds, one
+review stage at a time: substance, integrity, hygiene, presentation (agent/review_loop.stage_of). A later stage waits
+while an earlier one fails: hardcode cleanup on a wrong valuation is wasted work (docs/dev/EDITA_RUN_PLAN.md). A
+hand-built DCF also gets the MD rubric's blocking substance items (engines/valuation/dcf_md). What
 still fails after that, and every check that could not run (no LibreOffice: structure checks ran, values were not
 checked, with how to install it), is added to the final answer and recorded in the session's qa.json.
 No threshold here: the validators decide, unchanged.
@@ -47,6 +50,9 @@ def changed(root, since: float, limit: int = 12) -> list[str]:
     return [r for r in office_files(root, since, limit) if r.lower().endswith(OFFICE)]
 
 
+ASSUMPTION_RULE = "dcf:assumption_unexplained"
+
+
 def _fail(rule: str, message: str, scope: str = "content") -> dict:
     return {"rule": str(rule), "message": " ".join(str(message or "").split())[:300], "scope": scope}
 
@@ -60,16 +66,56 @@ def _forge(res: dict, out: dict) -> None:
         out["unchecked"].append(f"{what}: {why}" if why else str(what))
 
 
-def check_file(root, rel: str, render: bool | None = None) -> dict:
-    """{"file", "tool", "fails": [{"rule", "message", "scope"}], "unchecked": [str], "error": str} for one file."""
+# What a light check reports on a workbook: breakage only (a formula that errors or has no value).
+_LIGHT_XLSX = ("error_literal", "formula_no_value")
+
+
+def full_check(request: str, rel: str, before: set | None = None) -> bool:
+    """The deliverable standards (deck rules, model rules, sourced inputs, the MD's read) are for a new styled
+    deliverable the user asked for: a deck, a report or memo, a model. An edit or derivation of a file (sort, filter,
+    add a column, fix typos, change a title, convert) is checked for breakage only. Stress run, Dec 2026: "Sort
+    scores.xlsx by Score" came back with a title row, a Source column, an Assumptions tab and a Checks tab, because the
+    model rules and the MD's read sent the agent back twice, and the copy it kept was corrupt.
+    An unknown request ("") keeps the full check for files new in the turn."""
+    if before is not None and rel in before:
+        return False                                  # the user's own file, changed in this turn: an edit
+    if not request:
+        return True
+    from meshpool_harness.office_intent import styled_deliverable
+    return styled_deliverable(request)
+
+
+def _light(p: Path, ext: str, out: dict) -> None:
+    """Breakage only: the file opens without a repair prompt; a workbook recalculates without error values."""
+    from engines.forge.ooxml_check import check
+    from engines.forge.tools import _problem_words
+    r = check(str(p))
+    for x in r.get("problems") or []:
+        out["fails"].append(_fail(x.get("check") or "opens", _problem_words(x)))
+    if ext in (".xlsx", ".xlsm") and not out["fails"]:
+        from engines.sheets import qa
+        res = qa.check(str(p), allow_hardcoded=True, truth=False)
+        for i in res.get("issues") or []:
+            if i.get("check") == "recalc_failed":
+                out["unchecked"].append(str(i.get("detail")))
+            elif i.get("check") in _LIGHT_XLSX:
+                where = f" ({i['cell']})" if i.get("cell") else ""
+                out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
+
+
+def check_file(root, rel: str, render: bool | None = None, light: bool = False) -> dict:
+    """{"file", "tool", "fails": [{"rule", "message", "scope"}], "unchecked": [str], "error": str, "light": bool} for one
+    file. light: an edit or derivation, checked for breakage only (full_check)."""
     _engines()
     p = Path(root) / rel
     ext = p.suffix.lower()
-    out = {"file": rel, "tool": TOOL.get(ext, ""), "fails": [], "unchecked": [], "error": ""}
+    out = {"file": rel, "tool": TOOL.get(ext, ""), "fails": [], "unchecked": [], "error": "", "light": light}
     if render is None:
         render = os.environ.get("MH_OFFICE_GATE_RENDER", "1") != "0"
     try:
-        if ext == ".pptx":
+        if light:
+            _light(p, ext, out)
+        elif ext == ".pptx":
             from engines.forge.tools import _sidecar
             from engines.forge.validate_pptx import validate
             _forge(validate(str(p), brief=_sidecar(p, "brief"), provenance=_sidecar(p, "provenance"),
@@ -100,6 +146,7 @@ def check_file(root, rel: str, render: bool | None = None) -> dict:
                         continue
                     where = f" ({i['cell']})" if i.get("cell") else ""
                     out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
+                _dcf_substance(p, out)
         elif ext == ".docx":
             from engines.forge.ooxml_check import check
             from engines.forge.tools import _problem_words
@@ -116,6 +163,14 @@ def check_file(root, rel: str, render: bool | None = None) -> dict:
                     out["unchecked"].append("the MD's document checks could not read the file")
     except Exception as e:  # noqa: BLE001 - a gate never breaks the turn; a check that could not run is said
         out["error"] = f"the check could not run ({type(e).__name__}: {str(e)[:120]})"
+    if ext in (".xlsx", ".xlsm"):                     # an edit too: a key assumption moved with no basis
+        try:
+            from engines.sheets import assumption_log as _AL
+            for b in _AL.unexplained(str(p)):
+                out["fails"].append(_fail(ASSUMPTION_RULE, b["message"]))
+        except Exception as e:  # noqa: BLE001 - the other checks stand
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "office_finish.assumptions")
     if not out["unchecked"] and ext in (".xlsx", ".xlsm") and not out["error"]:
         from meshpool_harness import office_runtime
         why = office_runtime.unavailable_reason()
@@ -125,25 +180,97 @@ def check_file(root, rel: str, render: bool | None = None) -> dict:
     return out
 
 
-def review(root, since: float, render: bool | None = None) -> dict:
-    """{"at", "files": [check_file...]} for the office files changed since `since`."""
-    files = [check_file(root, rel, render) for rel in changed(root, since)]
+def _dcf_substance(p: Path, out: dict) -> None:
+    """A DCF built by hand (no valuation-engine sidecar): the MD rubric's blocking items that say whether the valuation
+    makes sense (sanity, the market gap, the WACC build, terminal values, the bridge, ...), as substance-stage fails.
+    The Edita run's six review rounds asked for hardcodes, print layout and a cover; none for these. MH_GATE_DCF=0 off."""
+    if os.environ.get("MH_GATE_DCF", "1") == "0" or Path(str(p) + ".provenance.json").is_file():
+        return
+    try:
+        from engines.valuation import dcf_md
+        from meshpool_harness.agent.review_loop import stage_of
+        if not dcf_md.is_dcf(str(p)):
+            return
+        for it in dcf_md.grade(str(p)).get("items") or []:
+            rule = f"dcf:{it.get('key')}"
+            if it.get("status") == "fail" and it.get("severity") == "blocking" \
+                    and stage_of(rule) in ("substance", "integrity"):
+                where = f" ({it['where']})" if it.get("where") else ""
+                out["fails"].append(_fail(rule, f"{it.get('id')} {it.get('key')}: {it.get('detail')}{where}"))
+    except Exception as e:  # noqa: BLE001 - the rubric is extra; the other checks stand
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "office_finish.dcf_substance")
+
+
+def review(root, since: float, render: bool | None = None, request: str = "", before: set | None = None,
+           scope: str = "") -> dict:
+    """{"at", "files": [check_file...]} for the office files changed since `since`. A deck the slides engine built in
+    this turn is checked and reported, never sent back (engine_built: its own review rounds just ran on it)."""
+    files = [check_file(root, rel, render, light=not full_check(request, rel, before)) for rel in changed(root, since)]
+    for f in files:
+        if str(f["file"]).lower().endswith(".pptx") and _engine_built(root, f["file"], scope, since):
+            f["engine_built"] = True
+        elif str(f["file"]).lower().endswith((".xlsx", ".xlsm")) and _dcf_built(root, f["file"], since):
+            f["engine_built"] = True
     return {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "files": files}
 
 
-def fixable(report: dict) -> list[dict]:
-    """[(file, failures the author can fix)] that still fail."""
+def _dcf_built(root, rel: str, since: float) -> bool:
+    """A DCF workbook the valuation engine (dcf_from_scanned) built this turn: its release gate and MD rubric already
+    ran on it and its not-ready points are on its Cover and in the reply. Sent back again, the agent rebuilt it round
+    after round chasing points the inputs could not clear (live Apple run: 7 builds, 11 minutes)."""
+    try:
+        side = Path(root) / (str(rel) + ".provenance.json")
+        return side.is_file() and side.stat().st_mtime >= float(since or 0) - 1.0
+    except OSError:
+        return False
+
+
+def _engine_built(root, rel: str, scope: str, since: float) -> bool:
+    try:
+        from meshpool_harness.agent.office_jobs import engine_built_since
+        return engine_built_since(Path(root) / rel, scope or os.environ.get("MH_CHAT_ID", ""), since)
+    except Exception:  # noqa: BLE001 - unknown: the file is the author's to fix, as before
+        return False
+
+
+def fixable(report: dict, all_files: bool = False) -> list[dict]:
+    """[(file, failures the author can fix)] that still fail. A deck the engine built this turn is left out unless
+    all_files (the answer's note still reports it)."""
     out = []
     for f in report.get("files") or []:
         bad = [x for x in f["fails"] if x["scope"] == "content"]
+        if f.get("engine_built") and not all_files:      # a hand edit after the engine's build is still the author's
+            bad = [x for x in bad if x["rule"] == ASSUMPTION_RULE]
         if bad:
             out.append({"file": f["file"], "tool": f["tool"], "fails": bad})
     return out
 
 
-def fix_message(report: dict, round_no: int) -> str:
-    """The fix instructions for the agent ("" when nothing it can fix fails)."""
+def stage_of(fail: dict) -> str:
+    from meshpool_harness.agent.review_loop import stage_of as _stage
+    return _stage(fail.get("rule", ""), fail.get("message", ""),
+                  "substance" if str(fail.get("rule", "")) == "md:review" else "hygiene")
+
+
+def by_stage(report: dict) -> dict:
+    """{stage: ["file: [rule] message", ...]} of the fixable fails, in review order (agent/review_loop.STAGES)."""
+    from meshpool_harness.agent.review_loop import STAGES
+    out: dict = {s: [] for s in STAGES}
+    for f in fixable(report):
+        for x in f["fails"]:
+            out[stage_of(x)].append(f"{f['file']}: [{x['rule']}] {x['message']}")
+    return {s: v for s, v in out.items() if v}
+
+
+def fix_message(report: dict, round_no: int, stage: str = "") -> str:
+    """The fix instructions for the agent ("" when nothing it can fix fails). stage: only that review stage's fails,
+    with a word on how many later-stage findings wait."""
     todo = fixable(report)
+    if stage:
+        later = sum(len(v) for s, v in by_stage(report).items() if s != stage)
+        todo = [dict(f, fails=[x for x in f["fails"] if stage_of(x) == stage]) for f in todo]
+        todo = [f for f in todo if f["fails"]]
     if not todo:
         return ""
     lines = [f"[meshpool] Before you finish (round {round_no} of {ROUNDS}): meshpool checked the office files you "
@@ -151,6 +278,10 @@ def fix_message(report: dict, round_no: int) -> str:
              "check named for that file again. For a deck the slides engine built in this chat, use revise_slides; "
              "for a workbook or deck it built, call the engine again with the fix in the request. If one cannot be "
              "fixed, say which and why in your answer."]
+    if stage:
+        lines.append(f"These are {stage} findings. Reviews go in order (substance, integrity, hygiene, presentation): "
+                     "fix these first." + (f" {later} finding(s) of later stages wait until these pass."
+                                           if later else ""))
     for f in todo:
         lines.append(f"{f['file']} ({f['tool']}):")
         lines += [f"- [{x['rule']}] {x['message']}" for x in f["fails"][:PER_FILE]]
@@ -164,7 +295,7 @@ def answer_note(report: dict) -> str:
     ("" when everything checked passed)."""
     from meshpool_harness import office_runtime
     parts = []
-    for f in fixable(report):
+    for f in fixable(report, all_files=True):
         n = len(f["fails"])
         first = f["fails"][0]["message"].split(". ")[0].rstrip(".")
         first = first if len(first) <= 140 else first[:137].rstrip() + "..."
@@ -184,7 +315,7 @@ def record(session_dir, report: dict, rounds: int) -> dict:
     gate = {"at": report.get("at"), "rounds": rounds,
             "files": [{"file": f["file"], "tool": f["tool"], "fails": f["fails"], "unchecked": f["unchecked"],
                        **({"error": f["error"]} if f["error"] else {})} for f in report.get("files") or []],
-            "still_failing": sum(len(f["fails"]) for f in fixable(report)),
+            "still_failing": sum(len(f["fails"]) for f in fixable(report, all_files=True)),
             "passed": not fixable(report) and not any(f["unchecked"] or f["error"] for f in report.get("files") or [])}
     try:
         d = Path(session_dir)
@@ -206,8 +337,11 @@ class Gate:
     """One turn's gate. step() after each finished reply: a fix message to send back (then the agent works and
     replies again), or "" when the turn may end; note is then what to add to the answer."""
 
-    def __init__(self, root, since: float, session_dir=None, render: bool | None = None):
+    def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
+                 before: set | None = None, scope: str = "", allow=None):
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
+        self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
+        self.allow = allow       # allow(stage, lines, by_stage) -> bool: the agent's review order and polish budget
         self.rounds = 0
         self.report: dict | None = None
         self.done = False
@@ -231,8 +365,8 @@ class Gate:
 
             def work():
                 for f in self.report["files"]:
-                    if f["fails"] or f["error"] or not f["tool"]:
-                        continue
+                    if f["fails"] or f["error"] or not f["tool"] or f.get("light") or f.get("engine_built"):
+                        continue          # an edit is the user's file; an engine's deck had its own review this turn
                     rv = maker_md.review(client, reviewer_models()[0], str(self.root / f["file"]), project=self.root)
                     for o in rv["objections"]:
                         if o["blocking"]:
@@ -246,16 +380,22 @@ class Gate:
     def step(self) -> str:
         if self.done:
             return ""
-        self.report = review(self.root, self.since, self.render)
+        self.report = review(self.root, self.since, self.render, self.request, self.before, self.scope)
         self._md()
         if not self.report["files"]:
             self.done = True
             return ""
         if self.rounds < ROUNDS:
-            msg = fix_message(self.report, self.rounds + 1)
-            if msg:
-                self.rounds += 1
-                return msg
+            stages = by_stage(self.report)
+            first = next(iter(stages), "")              # by_stage keeps review order: the earliest failing stage
+            if first and (self.allow is None or self.allow(first, stages[first], stages)):
+                from meshpool_harness.agent.review_loop import order_on
+                msg = fix_message(self.report, self.rounds + 1, stage=first if order_on() else "")
+                if msg:
+                    self.rounds += 1
+                    return msg
+            elif self.allow is not None:
+                self.allow("substance", [], stages)     # nothing to send: what fails is still known to the agent
         self.done = True
         self.note = answer_note(self.report)
         if self.session_dir:
@@ -263,12 +403,13 @@ class Gate:
         return ""
 
 
-def run(root, since: float, ask, session_dir=None, render: bool | None = None, stopped=lambda: False) -> str:
+def run(root, since: float, ask, session_dir=None, render: bool | None = None, stopped=lambda: False,
+        request: str = "", before: set | None = None) -> str:
     """The whole gate for a harness that sends a message and waits for the agent's reply: ask(message) sends the fix
     instructions and returns when the agent's turn on them is over. Returns the note for the answer."""
     if not enabled():
         return ""
-    g = Gate(root, since, session_dir, render)
+    g = Gate(root, since, session_dir, render, request, before)
     while True:
         msg = g.step()
         if not msg or stopped():

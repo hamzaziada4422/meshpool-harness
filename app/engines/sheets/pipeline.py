@@ -150,13 +150,61 @@ def ask_target(task: str, client, model: str, task_id: str) -> dict:
     raise RuntimeError(f"the model did not name the company: {last}")
 
 
-def _build_three_statement(task: str, ws, client, model: str, task_id: str) -> dict:
+STATEMENT_FILES = (".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".json")
+
+
+def attached_statements(files):
+    """(Financials, "") read from the first attached file that holds statements with years (a PDF or a picture through
+    the statement reader, or a researched statements .json), or (None, why) when files were attached but none could be
+    read, or (None, "") when nothing that could hold statements was attached."""
+    cands = [Path(str(f)) for f in files or [] if str(f).lower().endswith(STATEMENT_FILES) and Path(str(f)).is_file()]
+    if not cands:
+        return None, ""
+    from engines.sheets import scanned as SN
+    why = []
+    for f in cands:
+        try:
+            if f.suffix.lower() == ".json":
+                fin, probs = SN.financials_from_spec(json.loads(f.read_text(encoding="utf-8")), f)
+                if fin is None:
+                    why.append(f"{f.name}: {'; '.join(probs)[:200]}")
+                    continue
+            else:
+                fin = SN.read_financials(f)
+        except Exception as e:  # noqa: BLE001 - the next file, then the SEC
+            why.append(f"{f.name}: {type(e).__name__}: {str(e)[:160]}")
+            continue
+        if fin is not None and fin.years and fin.value("revenue", fin.years[-1]) is not None:
+            return fin, ""
+        notes = "; ".join(str(n) for n in (getattr(fin, "notes", None) or [])[:2])
+        why.append(f"{f.name}: no statement years with revenue were read" + (f" ({notes})" if notes else ""))
+    return None, "; ".join(why)
+
+
+def _sec_cache(ws) -> list[str]:
+    """Where the SEC filings are kept: the job folder first (a revision round or a resumed build reads them there instead
+    of downloading again, FAILURE_MODES_0032 X12), then the chat folder's sec/ that dcf_from_scanned fills."""
+    dirs = [str(Path(ws.root) / ".sec")]
+    shared = os.environ.get("MH_CHECKPOINT_ROOT")              # the chat's folder (office_jobs sets it)
+    if shared:
+        dirs.append(str(Path(shared) / "sec"))
+    return dirs
+
+
+def _build_three_statement(task: str, ws, client, model: str, task_id: str, pin: dict | None = None,
+                           files=None) -> dict:
     from engines.sheets import recipe_threestatement as TS
     from meshpool_harness.office_intent import three_statement_target
+    pin = pin or {}
     got = ask_target(task, client, model, task_id)
     company, ticker = three_statement_target(task)          # the person's own words win over the model's pick
+    if pin.get("company"):                                  # a revision round keeps the job's company (X11)
+        company, ticker = pin["company"], pin.get("ticker") or ""
+    fin, unread = attached_statements(files)
     company = company or str(got.get("company") or "").strip()
     ticker = ticker or str(got.get("ticker") or "").strip().upper()
+    if fin is not None and not three_statement_target(task)[0] and not pin.get("company"):
+        company, ticker = Path(str(fin.path)).stem.replace("_", " ")[:60], ""      # the attached file is the subject
     if not company and not ticker:
         raise Ask("Which company should the three-statement model be built for?")
     dcf = None
@@ -165,15 +213,24 @@ def _build_three_statement(task: str, ws, client, model: str, task_id: str) -> d
                "exit_multiple": got.get("exit_multiple")}
     safe = re.sub(r"[^\w]+", "_", company or ticker).strip("_")[:60] or "Company"
     out = Path(ws.root) / f"{safe}_three_statement_model.xlsx"
-    res = TS.build(company, ticker, str(out), dcf=dcf)
+    kw = {"cache_dir": _sec_cache(ws), "dcf": dcf}
+    if fin is not None:
+        kw["financials"] = fin
+    res = TS.build(company, ticker, str(out), **kw)
     if res.get("question"):
+        if unread:                                           # the attachment could not be read: say why, not only the SEC's question
+            raise Ask(f"I could not read the statements in the attached file ({unread}). " + res["question"])
         raise Ask(res["question"])
     notes = list(res.get("notes") or [])
-    if not three_statement_target(task)[0]:
+    if unread:
+        notes.insert(0, f"The attached file could not be read as statements ({unread}), so the model is built from the "
+                        "SEC filings instead.")
+    if not three_statement_target(task)[0] and fin is None and not pin.get("company"):
         notes.insert(0, f"The request named no company, so it is built on {company} ({ticker}) as a worked example.")
     if res.get("checks_ok") is False:
         raise RuntimeError("the balance sheet or cash checks failed after recalculation")
-    return {"path": res["path"], "inputs": {}, "missing": [], "notes": notes}
+    return {"path": res["path"], "inputs": {}, "missing": [], "notes": notes, "company": company, "ticker": ticker,
+            "recipe": "three_statement"}
 
 
 def _col(n_years: int) -> str:
@@ -188,19 +245,40 @@ def _num(v):
     return float(m.group(0).replace(",", "")) if m else None
 
 
-def build(task: str, ws, client, model: str, task_id: str = "sheets") -> dict:
-    """Write the workbook into ws.root. Returns {"path", "inputs", "missing", "notes"}; raises when inputs are missing."""
+def _keep_company(task: str, pin: dict) -> str:
+    """A revision round's request keeps the company the job was built for: the reviewers' notes must not move it."""
+    if not pin.get("company"):
+        return task
+    return task + (f"\n\nThe company is {pin['company']}" + (f" ({pin['ticker']})" if pin.get("ticker") else "")
+                   + ": it is fixed for this job; do not change it.")
+
+
+def build(task: str, ws, client, model: str, task_id: str = "sheets", recipe: str | None = None,
+          pin: dict | None = None, files=None) -> dict:
+    """Write the workbook into ws.root. Returns {"path", "inputs", "missing", "notes", "company", "recipe"}; raises when
+    inputs are missing. recipe and pin ({"company", "ticker"}) are the job's own after its first build: a revision round
+    sends the reviewers' notes with the request, and words in them ("uses of cash", "LBO", another company) used to
+    pick another recipe or company for the rebuild (FAILURE_MODES_0032 X11). files: the user's attachments, read for
+    statements by the three-statement recipe."""
     from engines.sheets import builder as B
-    if applies(task) == "three_statement":
-        return _build_three_statement(task, ws, client, model, task_id)
-    if applies(task) == "lbo":
+    recipe = recipe or applies(task)
+    pin = dict(pin or {})
+    if recipe == "three_statement":
+        return _build_three_statement(task, ws, client, model, task_id, pin=pin, files=files)
+    task = _keep_company(task, pin)
+    if recipe == "lbo":
         from engines.sheets import recipe_deal
-        return recipe_deal.build(task, ws, client, model, task_id)
-    if applies(task) == "comps":
+        return dict(recipe_deal.build(task, ws, client, model, task_id, company=pin.get("company")), recipe="lbo")
+    if recipe == "comps":
         from engines.sheets import recipe_deal
-        res = recipe_deal.build_comps(recipe_deal.ask_peers(task, client, model, task_id), ws.root)
-        return dict(res, inputs={}, missing=[])
+        spec = recipe_deal.ask_peers(task, client, model, task_id)
+        if pin.get("company"):
+            spec["target"] = pin["company"]
+        res = recipe_deal.build_comps(spec, ws.root)
+        return dict(res, inputs={}, missing=[], company=str(spec.get("target") or ""), recipe="comps")
     got = ask_inputs(task, client, model, task_id)
+    if pin.get("company"):
+        got["company"] = pin["company"]
     raw = got.get("inputs") or {}
     inputs, missing = {}, []
     for name, label, fmt, _ in CA_INPUTS:
@@ -314,4 +392,5 @@ def build(task: str, ws, client, model: str, task_id: str = "sheets") -> dict:
     assumed = [n for n, it in inputs.items() if it["source"].lower().startswith("assum")]
     if assumed:
         notes.append("Inputs that are assumptions (not reported figures): " + ", ".join(assumed) + ".")
-    return {"path": str(path), "inputs": inputs, "missing": missing, "notes": notes, "years": years}
+    return {"path": str(path), "inputs": inputs, "missing": missing, "notes": notes, "years": years, "company": company,
+            "recipe": "capital_allocation"}

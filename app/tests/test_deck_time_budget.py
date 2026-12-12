@@ -58,7 +58,9 @@ def test_the_estimate_matches_the_budget():
     assert "usually 2 to 5 minutes, " not in js and f"{TLN.DEFAULT_BUDGET_S // 60} minutes at most" in js
 
 
-def test_a_model_call_that_hangs_is_retried_once_then_fails_clearly():
+def test_a_model_call_that_hangs_is_sent_once_then_fails_clearly():
+    """No second call while the first can still answer: a hung call is abandoned once and the step fails clearly
+    (the old guard sent the same request again, so a slow answer was billed twice)."""
     import threading
     calls = []
 
@@ -67,21 +69,14 @@ def test_a_model_call_that_hangs_is_retried_once_then_fails_clearly():
             calls.append(1)
             threading.Event().wait(5)                                 # never answers within the limit
             return {}
+    TLN.begin(None)
     g = TLN.GuardedClient(Hang(), call_s=0.1)
     with pytest.raises(TLN.TimedOut, match="did not answer within"):
         g.chat(model="m", messages=[])
-    assert len(calls) == 2                                            # one retry, then the clear failure
-
-    class Ok:
-        n = 0
-
-        def chat(self, **kw):
-            Ok.n += 1
-            if Ok.n == 1:
-                threading.Event().wait(5)
-            return {"ok": 1}
-    assert TLN.GuardedClient(Ok(), call_s=0.1).chat(model="m") == {"ok": 1}     # the retry answers: no failure
-    with pytest.raises(ValueError):                                              # a real error passes through untouched
+    assert len(calls) == 1                                            # sent once, never again
+    rep = TLN.report()
+    assert len(rep["timeouts"]) == 1 and rep["orphans"] >= 1
+    with pytest.raises(ValueError):                                   # a real error passes through untouched
         class Bad:
             def chat(self, **kw):
                 raise ValueError("x")

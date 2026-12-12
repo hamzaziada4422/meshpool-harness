@@ -271,6 +271,41 @@ def deck_material(pngs: list[tuple[int, Path]], slides: list[dict], batch: int, 
     return out
 
 
+def deck_text(slides: list[dict], analysis: str = "") -> str:
+    """The finished deck as text for a reviewer with no vision: each page's number, archetype, title and every line of
+    text and figure it carries, then the deck's fact sheet and the analysis it argues."""
+    lines = []
+    for i, s in enumerate(slides, 1):
+        body = []
+        for k, v in (s or {}).items():
+            if k in ("title", "archetype", "node", "section_icon", "visual", "prov", "evidence", "notes", "speaker_notes"):
+                continue
+            for t in _strs(v):
+                if t.strip() and t.strip() not in body:
+                    body.append(t.strip())
+        lines.append(f"Slide {i} [{s.get('archetype', '?')}]: {s.get('title', '')}\n" + "\n".join(f"  - {b[:300]}" for b in body[:30]))
+    try:
+        from engines.forge import consistency as K
+        sheet = K.fact_sheet(slides)
+    except Exception:  # noqa: BLE001
+        sheet = ""
+    return ("You read this deck as text (the pages could not be shown as images): judge the storyline, the argument on "
+            "each page, the evidence and the figures; say nothing about the look.\n\n" + "\n\n".join(lines)
+            + (f"\n\nDECK FACT SHEET:\n{sheet}" if sheet else "") + (f"\n\nTHE ANALYSIS this deck argues:\n{analysis}" if analysis else ""))
+
+
+def _strs(v) -> list[str]:
+    if isinstance(v, str):
+        return [v]
+    if isinstance(v, dict):
+        return [t for x in v.values() for t in _strs(x)]
+    if isinstance(v, (list, tuple)):
+        return [t for x in v for t in _strs(x)]
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return [str(v)]
+    return []
+
+
 STANDARD_ASK = ("THE STANDARD: the pages below are from the user's own reference decks, the quality every slide must "
                 "reach (study material: never copy their words or numbers). Hold each slide above to them, the way the "
                 "user would: where a slide is visibly weaker (an exhibit with no argument beside it, a thin or empty "
@@ -352,8 +387,16 @@ def deck_panel(client, pptx: str, slides: list[dict], out_dir: str, cfg: dict, t
         return _assemble("deck", [{"persona": p, "target": "deck", "status": "not_run", "verdict": None,
                                    "overall": None, "scores": {}, "issues": [], "research_requests": [],
                                    "headline": "", "error": f"render: {str(e)[:200]}"} for p in who])
-    mats = deck_material(pngs, slides, int(cfg.get("batch") or 6), analysis=str(cfg.get("analysis") or ""))
     models = deck_models(cfg)
+    if not models:                                # no model here reads images (a text-only model): the reviewers read
+        tm = text_models(cfg)                     # every page's words and figures instead, so the review still runs
+        if tm:
+            out = merge_batches("deck", [run_panel(client, "deck", deck_text(slides, str(cfg.get("analysis") or "")), tm,
+                                                   bar=cfg["bar"], timeout=float(cfg.get("timeout_s") or 300),
+                                                   task_id=task_id, who=cfg.get("who"))], cfg["bar"])
+            out.update(pages=len(pngs), batches=1, read_as="text")
+            return out
+    mats = deck_material(pngs, slides, int(cfg.get("batch") or 6), analysis=str(cfg.get("analysis") or ""))
     with ThreadPoolExecutor(max(1, min(4, len(mats)))) as ex:
         per = list(ex.map(lambda m: run_panel(client, "deck", m, models, bar=cfg["bar"],
                                               timeout=float(cfg.get("timeout_s") or 300), task_id=task_id,
@@ -567,6 +610,7 @@ def gate_report(records: list[dict], slides: list[dict] | None = None) -> dict:
 CONTENT_BLOCKERS = {"[P13]": "a figure on the page has no source", "[P14]": "the text and the chart give different figures",
                     "[tie]": "a figure is given differently on another slide", "[calc]": "a calculation on the page does not hold",
                     "[P29]": "the page states a target the sources do not set",
+                    "[P38]": "a table total does not add up to its rows",
                     "[restated]": "a figure is stated more than twice on the slide",
                     "[read]": "a client reading it cold would not follow the slide",
                     "[consistency]": "a claim contradicts the figures or another page",

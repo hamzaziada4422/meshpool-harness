@@ -62,6 +62,18 @@ def _email(m: "re.Match") -> str:
     return "[email]"
 
 
+def _intl_phone(m: "re.Match") -> str:
+    """An international number has at least 8 digits; a signed figure is not one. "+12.3%" and "+31.6% y-o-y" were
+    masked as [phone], so every growth rate the model sent read "[phone]%" and the DCF plan was refused for
+    placeholders (Edita real-model run, Dec 2026)."""
+    t = m.group(0)
+    end = m.string[m.end():m.end() + 2]
+    # a figure goes on past the match ("+12" of "+12.3%", "+12%"); a full stop that ends the sentence does not
+    if sum(c.isdigit() for c in t) < 8 or end[:1] == "%" or re.match(r"\.\d", end) or re.fullmatch(r"\+\d+(?:[.,]\d+)*", t):
+        return t
+    return "[phone]"
+
+
 def scrub_personal(text: str) -> str:
     """text with email addresses, phone numbers, US social security numbers, card numbers (13 to 19 digits that pass
     the Luhn check) and the user name in a home folder path (/home/jane, /Users/jane, C:\\Users\\jane becomes ~)
@@ -73,7 +85,7 @@ def scrub_personal(text: str) -> str:
     s = _SSN.sub("[SSN]", s)
     s = _CARD.sub(_card, s)
     s = _PHONE_US.sub("[phone]", s)
-    s = _PHONE_INTL.sub("[phone]", s)
+    s = _PHONE_INTL.sub(_intl_phone, s)
     s = _HOME_POSIX.sub("~", s)
     s = _HOME_WIN.sub("~", s)
     return s

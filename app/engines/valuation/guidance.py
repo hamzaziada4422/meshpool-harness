@@ -209,24 +209,28 @@ def attach(aset, figs: list, base_revenue: float | None = None) -> list:
 
 # ---------------------------------------------------------------------------------------------- broker targets
 def broker_targets(company: str, client, ticker: str = "", search=None, fetch=None, today: dt.date | None = None,
-                   max_pages: int = 6, max_age_days: int = 180, models=None) -> list:
-    """Target prices for the company from the press, each verified against the article and rated (rating.py)."""
+                   max_pages: int = 6, max_age_days: int = 180, models=None, country: str = "") -> list:
+    """Target prices for the company from the press, each verified against the article and rated (rating.py). The
+    ticker is searched exchange-qualified (EGX:CICH, CICH.CA), and a page for another listing is never read: CI
+    Capital's bare "CI" brought Cigna's 325-390 targets for an EGP 10 stock."""
     from . import registry as _reg
     from .fetchers import page_date
+    from .research_pack import listing, other_listing
     reg = _reg.load()
     today = today or dt.date.today()
     if search is None or fetch is None:
         from meshpool_harness import web
         search = search or (lambda q, n=8: web.search(q, n=n))
         fetch = fetch or web.fetch
-    qs = [f"{company} target price", f"{company} fair value per share broker"] + ([f"{ticker} target price"] if ticker
-                                                                                  else []) + [f"{company} السعر المستهدف"]
+    forms = listing(ticker, country)[2]
+    qs = [f"{company} target price", f"{company} fair value per share broker"] + \
+        [f'"{f_}" target price' for f_ in forms[:2]] + [f"{company} السعر المستهدف"]
     urls = []
     for q in qs:
         try:
             for r in search(q, n=8):
                 u = r.get("url") if isinstance(r, dict) else str(r)
-                if u and u not in urls and not reg.is_blocked(u):
+                if u and u not in urls and not reg.is_blocked(u) and not other_listing(u, ticker, country):
                     urls.append(u)
         except Exception:  # noqa: BLE001
             continue
@@ -244,7 +248,8 @@ def broker_targets(company: str, client, ticker: str = "", search=None, fetch=No
         if rating.max_confidence == Confidence.NONE:
             continue
         when = page_date(text or "", d.get("date", "") if isinstance(d, dict) else "")
-        for it in _ask_split(client, TARGET_SYSTEM, cand, "valuation-targets", models, prefix=f"Company: {company}\n\n"):
+        who = company + (f" ({', '.join(forms)})" if forms else "")
+        for it in _ask_split(client, TARGET_SYSTEM, cand, "valuation-targets", models, prefix=f"Company: {who}\n\n"):
             if not verified(it, cand, pct=False):
                 continue
             date = it.get("date") or when

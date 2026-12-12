@@ -204,16 +204,21 @@ ROLES: list[tuple[str, str]] = [
     ("fin_investments", r"(^(financial )?investments at fair value|financial assets at (fair value|amortized cost|amortised cost)|"
                         r"^treasury bills|استثمارات (ماليه )?بالقيمه العادله|اصول ماليه بالقيمه العادله|اصول ماليه بالتكلفه المستهلكه|"
                         r"^اذون الخزانه|^اذون خزانه)"),
-    ("cash", r"(^cash( and (cash )?(equivalents|bank balances|balances with banks))|^cash and bank|^النقد|^نقد وما|^النقدييه|^نقد و|^الصندوق)"),
-    ("receivables", r"(trade (and other )?receivables|accounts receivable|^receivables|ذمم مدينه|الذمم المدينه|مدينون تجاريون|مدينون|عملاء|حسابات مدينه|"
+    ("cash", r"(^cash( and (cash )?(equivalents?|bank balances|balances with banks))|^cash and bank|^cash (at|in|with) banks?|"
+             r"^cash on hand|^cash and balances|^النقد|^نقد وما|^النقدييه|^نقد و|^الصندوق)"),
+    ("receivables", r"(trade (and other )?receivables|accounts receivable|^receivables|trades? and notes receivable|"
+                    r"^notes receivable|trade debtors|ذمم مدينه|الذمم المدينه|مدينون تجاريون|مدينون|عملاء|حسابات مدينه|"
                     r"ذمم العملاء|اوراق قبض)"),
     ("inventory", r"(^inventor(y|ies)|^المخزون|^مخزون|^بضاعه|^بضاعه ومخزون)"),
     ("intangibles", r"(intangible|goodwill|موجودات غير ملموسه|الاصول غير الملموسه|اصول غير ملموسه|شهره|الشهره)"),
     ("ppe", r"(property,? plant (and|&) equipment|^fixed assets|^ppe|الممتلكات والاله والمعدات|ممتلكات وآلات|ممتلكات والات|الممتلكات والالات والمعدات|ممتلكات واله|ممتلكات ومصانع|"
             r"الممتلكات والمصانع والمعدات|ممتلكات ومعدات|الممتلكات والمعدات|الاصول الثابته|الموجودات الثابته|عقارات والات)"),
-    ("payables", r"(trade (and other )?payables|accounts payable|^payables|ذمم دائنه|الذمم الدائنه|دائنون تجاريون|دائنون|حسابات دائنه|"
+    ("payables", r"(trade (and other )?payables|accounts payable|^payables|trades? and notes payable|^notes payable|"
+                 r"trade creditors|ذمم دائنه|الذمم الدائنه|دائنون تجاريون|دائنون|حسابات دائنه|"
                  r"ذمم الموردين|الموردون|اوراق دفع)"),
     ("short_debt", r"(short.?term (borrowings?|loans?|debt)|current portion of (long.?term )?(borrowings?|loans?|debt)|bank overdraft|"
+                   r"^banks?\W*(credit|overdraft)|^credit facilities|^bank facilities|"
+                   r"long.?term (liabilities|loans?|borrowings?|debt)\W+current portion|"
                    r"قروض قصيره الاجل|الجزء المتداول من (القروض|التمويل|قروض)|تمويل قصير الاجل|قروض متداوله|السحب على المكشوف|تسهيلات بنكيه قصيره)"),
     ("long_debt", r"(long.?term (borrowings?|loans?|debt)|non.?current (borrowings?|loans?)|قروض طويله الاجل|تمويل طويل الاجل|قروض غير متداوله|"
                   r"الجزء غير المتداول من (القروض|التمويل))"),
@@ -519,9 +524,15 @@ def check_ties(stmts: dict, stats: dict | None = None) -> list[Finding]:
         # same company: net income and closing cash tie across statements, matched by the year in the header
         for pl in _stmt_of(stmts, "pl"):
             ni_p, ni_c = _find(pl, "net_income"), _find(cf, "net_income")
+            if ni_c is None and _find(cf, "pretax_income") is not None and _find(pl, "pretax_income") is not None:
+                ni_p, ni_c = _find(pl, "pretax_income"), _find(cf, "pretax_income")   # a cash flow that starts pre-tax
             if ni_p is None or ni_c is None:
+                # the cash flow's own profit line, unlabelled: a line that starts with profit, income or loss, never a
+                # cost such as "expected credit loss" (Oriental Weavers 2023: it was taken as the profit and failed)
                 ni_c = next((i for i, r in enumerate(cf.rows) if row_kind(r) != "head" and role_of(r.label) == ""
-                             and re.search(r"(profit|income|loss|ربح|خساره|دخل)", fold(r.label))), None) if ni_c is None else ni_c
+                             and re.search(r"^(net )?(profit|income|loss|earnings)\b|ربح|خساره|دخل", fold(r.label).strip())
+                             and not re.search(r"credit|impair|provision|expected|interest|tax\b|خسائر ائتمان",
+                                               fold(r.label))), None) if ni_c is None else ni_c
             if ni_p is None or ni_c is None:
                 continue
             for cp, hp in enumerate(pl.columns):

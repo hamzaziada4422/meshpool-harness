@@ -413,6 +413,35 @@ class Grid:
         self.tot = [sum(v for v in col if v is not None and v > 0) for col in cols]
         self.base = (self.px - self.pw * self.mn / (self.M - self.mn)) if self.horizontal else \
             (self.py + self.ph * self.M / (self.M - self.mn))
+        self.vlab = self._side_labels()
+
+    def _lab_w(self, val) -> float:
+        return _txt_w(fmt_num(val, self.dec, self.usfx), self.lsize) + 0.06
+
+    def _side_labels(self) -> dict:
+        """(j, i) -> "in" or "out": the value labels of a clustered column chart turned on their side, when two
+        neighbours in a category would print over each other ("1,319" on "1,335" in a narrow card, live run 10 Dec
+        2026). On its side a label is one line tall, so it fits its own bar's width: inside the bar's top when the bar
+        is tall enough, else just above it. {} when the labels sit flat without touching."""
+        if self.kind != "column" or self.ns < 2 or self.bw < self.lh + 0.02:
+            return {}
+        clash = False
+        for col in self.cols:
+            for a, b in zip(col, col[1:]):
+                if a is None or b is None:
+                    continue
+                if (self._lab_w(a) + self._lab_w(b)) / 2 > self.bw + 0.02 and \
+                        abs(self.v(max(a, 0.0)) - self.v(max(b, 0.0))) < self.lh + 0.03:
+                    clash = True
+        if not clash:
+            return {}
+        out = {}
+        for j, col in enumerate(self.cols):
+            for i, val in enumerate(col):
+                if val is None or val < 0:
+                    continue
+                out[(j, i)] = "in" if self.v(val) >= self._lab_w(val) + 0.1 else "out"
+        return out
 
     # value -> inches from the baseline
     def v(self, val: float) -> float:
@@ -485,6 +514,12 @@ class Grid:
                 c_ = self.ubar(j, i)
                 vv = self.v(max(val, 0.0))
                 out.append((c_ - self.bw / 2, c_ + self.bw / 2, 0.0, vv, "bar"))
+                side = self.vlab.get((j, i))
+                if side == "in":                           # on its side inside the bar: nothing above it
+                    continue
+                if side == "out":                          # on its side above the bar: one line wide, its text tall
+                    out.append((c_ - self.lh / 2, c_ + self.lh / 2, vv + 0.03, vv + 0.03 + self._lab_w(val), "label"))
+                    continue
                 tw = _txt_w(fmt_num(val, self.dec, self.usfx), self.lsize) + 0.06
                 du, dv = self.text_du_dv(tw, self.lh)
                 out.append((c_ - du / 2, c_ + du / 2, vv + 0.03, vv + 0.03 + dv, "label"))
@@ -525,6 +560,11 @@ class Grid:
         vv = self.v(max(val, 0.0))
         if self.kind == "line":
             return vv + 0.04 + self.lh
+        side = self.vlab.get((j, i)) if i is not None else None
+        if side == "in":
+            return vv
+        if side == "out":
+            return vv + 0.03 + self._lab_w(val)
         return vv + 0.03 + self.lh if i is not None else vv
 
     def _series_index(self, which):
@@ -831,6 +871,8 @@ def _plan_cagr(P, G, obs, j0, j1, which, lab, st, size, prov):
     pw = _txt_w(lab, size, True) + PILL_PAD
     if st == "elbow":
         u0, u1 = _nudge(P, j0, u0), _nudge(P, j1, u1)
+        e0 = max(e0, G.span_top(u0 - 0.03, u0 + 0.03, obs))   # above the neighbour series' label too
+        e1 = max(e1, G.span_top(u1 - 0.03, u1 + 0.03, obs))
         span_top = max(G.span_top(u0 - 0.05, u1 + 0.05, obs), max([p[3] for p in P.placed + P.runs
                                                                     if p[0] < u1 and p[1] > u0] + [0.0]))
         run = span_top + max(0.5, 0.2 + PILL_H / 2 + LABEL_CLEAR)
@@ -895,6 +937,9 @@ def _plan_elbow(P, G, obs, j0, j1, which, lab, size, prov, dashed, arrow):
         ua, ub = lo_u, hi_u
     ea, eb = (G.end_v(j0, which), G.end_v(j1, which)) if arrow else (
         max(G.label_top(j, G._obs) for j in range(min(j0, j1), max(j0, j1) + 1)),) * 2
+    if arrow:   # a leg stops above anything under it: the neighbour series' label too (the head sat on "2,010")
+        ea = max(ea, G.span_top(ua - 0.03, ua + 0.03, obs))
+        eb = max(eb, G.span_top(ub - 0.03, ub + 0.03, obs))
     pw = _txt_w(lab, size, True) + PILL_PAD
     du, dv = G.text_du_dv(pw, PILL_H)
     mid = (lo_u + hi_u) / 2
@@ -1439,6 +1484,20 @@ def _point_label_pos(pt, fmt, lsize, pos):
     dl.font.color.theme_color = TC.TEXT_1
 
 
+def _side_label(pt, fmt, lsize, side, color):
+    """A column's value label turned on its side (reading upward): inside the bar's top, or just above it."""
+    _point_label_pos(pt, fmt, lsize, XL_LABEL_POSITION.INSIDE_END if side == "in" else XL_LABEL_POSITION.OUTSIDE_END)
+    pt.data_label.font.color.theme_color = color
+    try:
+        bp = pt.data_label._get_or_add_dLbl().get_or_add_txPr().find(qn("a:bodyPr"))   # the point's own label
+        if bp is not None:
+            bp.set("rot", "-5400000")
+            bp.set("vert", "horz")
+            bp.set("wrap", "none")
+    except Exception:  # noqa: BLE001, S110 - styling only
+        pass
+
+
 def _preset_fill(s):
     """The theme slot a library preset filled this series with, or None when it set no plain solid fill."""
     try:
@@ -1461,6 +1520,10 @@ def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl):
         dls.font.color.theme_color = TC.TEXT_1
         dls.position = XL_LABEL_POSITION.OUTSIDE_END
         R._no_wrap(dls)
+        for j in range(len(vals)):
+            side = G.vlab.get((j, i))
+            if side:
+                _side_label(s.points[j], fmt, lsize, side, ink(col) if side == "in" else TC.TEXT_1)
         return
     if kind == "line":
         dls.show_value = True

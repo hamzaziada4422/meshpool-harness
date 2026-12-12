@@ -109,13 +109,15 @@ def _run_request(request: str, files: list[str], out: str, engine: str | None = 
     researched = False
     for i, name in enumerate(r.engines):
         wd = workdir if (name == "code" and workdir) else str(outdir)
-        for f in inputs:                         # engines see inputs inside their workdir
-            dst = Path(wd) / Path(f).name
+        from meshpool_harness.fsio import staged_names
+        names = staged_names(inputs, wd)         # two inputs with one name both arrive: the second as "<name> (2)"
+        for f, nm in zip(inputs, names):         # engines see inputs inside their workdir
+            dst = Path(wd) / nm
             if not dst.exists() and Path(f).parent != Path(wd):
                 shutil.copy(f, dst)
         task = request
         if inputs:
-            task += "\n\nInput files (in the working directory): " + ", ".join(Path(f).name for f in inputs)
+            task += "\n\nInput files (in the working directory): " + ", ".join(names)
         if results:
             prev = results[-1]
             task += (f"\n\nOutput of the previous step ({r.engines[i - 1]}), use it as your source:\n"
@@ -146,6 +148,11 @@ def _run_request(request: str, files: list[str], out: str, engine: str | None = 
                              give_up=lambda e: not _transient(e), action="ran the engine once more")
         except Exception as e:   # one clean message instead of a traceback (kept, short, for whoever debugs it)
             import traceback
+            try:
+                from meshpool_harness import heartbeat as HB
+                HB.error(e, f"engine:{name}")
+            except Exception:  # noqa: BLE001, S110
+                pass
             res = {"ok": False, "answer": "", "reason": _engine_reason(name, e, model), "artifacts": [],
                    "trace": traceback.format_exc()[-3000:]}
         finally:
@@ -503,6 +510,8 @@ def main(argv=None):
         winproxy.apply()                        # the company proxy Windows finds by script or discovery (Windows only)
     from meshpool_harness.core.tools import exit_cleanly_on_sigterm
     exit_cleanly_on_sigterm()                   # the console script enters here, not through __main__
+    from meshpool_harness import lo_run
+    lo_run.install_signal_handlers()            # SIGTERM, SIGINT, SIGHUP end this process's LibreOffice first
     try:
         return _main(argv)
     except (KeyboardInterrupt, SystemExit):
@@ -838,6 +847,8 @@ def _main(argv=None):
         p.add_argument("--engine")
         p.add_argument("--workdir")
         p.add_argument("--format", dest="output_format")
+        p.add_argument("--request-file", help="read the request from this UTF-8 file (a long request on Windows, where "
+                                              "a command line is limited to 32,767 characters)")
         if c == "run":
             p.add_argument("--out", default="./mh_out")
             p.add_argument("--model", help="model id for every engine (e.g. chatgpt:gpt-6.1-sol); default: MH_MODEL / settings")
@@ -856,6 +867,8 @@ def _main(argv=None):
     sub.add_parser("install-browser", help="install Playwright and Chromium for the browser engine")
     a = ap.parse_args(argv)
     if a.cmd in ("route", "run"):
+        if a.request_file:
+            a.request = Path(a.request_file).read_text(encoding="utf-8")
         if not a.request and a.files:                 # `--files a.csv "request"`: --files took the request too
             a.request = a.files.pop()
         if not a.request:
@@ -911,6 +924,8 @@ def _main(argv=None):
         return 0
     from meshpool_harness.agent.office_jobs import guard_from_env
     guard_from_env()                          # an office job: ends at its deadline or when its starter is gone
+    if getattr(a, "model", None):             # the chat's model for every engine of this process: the slides engine
+        os.environ["MH_MODEL"] = a.model      # reads its model at import, before --model reached it (0.0.32 audit)
     res = run_request(a.request, a.files, a.out, a.engine, a.workdir, output_format=a.output_format,
                       **({"model": a.model} if getattr(a, "model", None) else {}))
     print(json.dumps(res, indent=1))

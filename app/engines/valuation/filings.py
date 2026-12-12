@@ -264,7 +264,16 @@ def download(url: str, dest_dir: str | Path, name: str | None = None) -> Path:
     p = d / (fn if fn.lower().endswith(".pdf") else fn + ".pdf")
     i = 2
     while p.exists():                                  # never replace a file that is already there
+        if _same_bytes(p, body):                       # the same filing again: the copy already there, not "name (2)"
+            return p
         p = d / f"{Path(fn).stem} ({i}).pdf"
         i += 1
     p.write_bytes(body)
     return p
+
+
+def _same_bytes(p: Path, body: bytes) -> bool:
+    try:
+        return p.stat().st_size == len(body) and p.read_bytes() == body
+    except OSError:
+        return False

@@ -29,6 +29,7 @@ DOC_EXT = {".msg", ".zip",".pdf", ".docx", ".docm", ".pptx", ".pptm", ".xlsx", "
            ".odt", ".ods", ".odp", ".rtf", ".ipynb", ".eml", ".html", ".htm", ".epub", ".doc", ".ppt"}
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic"}
 MAX = 200_000
+SHEET_ROWS = 5000                        # rows of one named sheet (a whole workbook: 200 per sheet)
 
 
 def is_document(p: Path) -> bool:
@@ -194,7 +195,8 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
     try:
         kw = {}
         if fn in (_xlsx, _xls) and sheet:
-            kw["sheet"] = sheet
+            kw["sheet"] = sheet          # one sheet asked for: all of it (a long one goes to a file the caller names,
+            kw["rows"] = SHEET_ROWS      # never a fixed cut before the table the agent came for: Edita, table B)
         if fn is _pdf:
             kw.update(pages=pages, lang=lang, ocr_mode=ocr)
         if fn in (_docx, _pptx):
@@ -708,6 +710,93 @@ def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
         if nform:
             out.append(f"[{nform} formulas shown in brackets after their values]")
     return "\n".join(out)
+
+
+def split_refs(text: str) -> list[str]:
+    """"'A, B'!A1:B2, C3; Model!D4" -> ["'A, B'!A1:B2", "C3", "Model!D4"]: commas and semicolons inside a quoted
+    sheet name do not split."""
+    return [x.strip() for x in re.findall(r"(?:'(?:[^']|'')*'|[^,;'])+", str(text or "")) if x.strip()]
+
+
+def xlsx_range(p: Path, ref: str, sheet: str | None = None) -> str:
+    """The values and formulas of one or more cell ranges of a workbook: "'5. Sensitivities'!A17:F24", "B4:D9" with
+    `sheet`, several separated by commas. Values are the ones saved in the file (no recalculation here); a formula
+    with no saved value says so. From the Edita run: the whole-sheet read was cut before table B, and the agent
+    exported CSV files through LibreOffice to see it."""
+    import openpyxl
+    from meshpool_harness import xl_cells as XC
+    forms = openpyxl.load_workbook(str(p), data_only=False)
+    vals = openpyxl.load_workbook(str(p), data_only=True)
+    try:
+        out = [f"# {p.name}"]
+        uncached = 0
+        for one in split_refs(ref):
+            want, rng = XC.parse_ref(one, sheet)
+            name = XC.match_sheet(forms.sheetnames, want) if want else forms.sheetnames[0]
+            if name is None:
+                out.append(f"\n{p.name} has no sheet named {want!r}. Sheets: {', '.join(forms.sheetnames)}")
+                continue
+            if not XC.is_range(rng):
+                out.append(f"\n{one!r} is not a cell range: write it like 'Sheet name'!A17:F24 or B4.")
+                continue
+            fws, vws = forms[name], vals[name]
+            if not hasattr(fws, "cell"):
+                out.append(f"\n{name} is a chart sheet: it has no cells.")
+                continue
+            c0, r0, c1, r1 = XC.bounds(rng, fws.max_row, fws.max_column)
+            for r in range(r0, r1 + 1):
+                for c in range(c0, c1 + 1):
+                    f = fws.cell(r, c).value
+                    if isinstance(f, str) and f.startswith("=") and vws.cell(r, c).value is None:
+                        uncached += 1
+            label = f"{XC.quote_sheet(name)}!{XC.col_letter(c0)}{r0}:{XC.col_letter(c1)}{r1}"
+            out.append(f"\n## {label} ({r1 - r0 + 1} rows x {c1 - c0 + 1} columns), values as saved in the file")
+            out.append(XC.range_text(fws, vws, rng))
+        if uncached:
+            out.append(f"\n[{uncached} formula cell(s) have no value saved in the file (written by code, not yet "
+                       "calculated): recalc_and_read calculates them without changing the file]")
+        return "\n".join(out)
+    finally:
+        for wb in (forms, vals):
+            try:
+                wb.close()
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "docread.xlsx_range")
+
+
+def xlsx_sheet_ranges(p: Path, sheet: str) -> tuple[str, str]:
+    """(the whole sheet as xlsx_range gives it, the sheet's sections): for a sheet too long for one tool result.
+    A section starts at a row whose only text is a title in the first columns (e.g. "B. GROSS IRR: EXIT MULTIPLE vs
+    ENTRY PRICE"); each is named with the range that holds it, to ask read_document or recalc_and_read for."""
+    import openpyxl
+    from meshpool_harness import xl_cells as XC
+    wb = openpyxl.load_workbook(str(p), data_only=False, read_only=True)
+    try:
+        name = XC.match_sheet(wb.sheetnames, sheet)
+        if name is None:
+            raise KeyError(sheet)
+        ws = wb[name]
+        last_c = 1
+        rows = []
+        for r_i, row in enumerate(ws.iter_rows(values_only=True), start=1):
+            filled = [i for i, v in enumerate(row, start=1) if v not in (None, "")]
+            if filled:
+                last_c = max(last_c, filled[-1])
+            rows.append((r_i, row, filled))
+        last_r = max((r for r, _, f in rows if f), default=1)
+    finally:
+        wb.close()
+    titles = [(r, str(row[f[0] - 1]).strip()) for r, row, f in rows
+              if len(f) == 1 and f[0] <= 2 and isinstance(row[f[0] - 1], str) and not str(row[f[0] - 1]).startswith("=")
+              and len(str(row[f[0] - 1]).strip()) <= 120]
+    sec = []
+    q = XC.quote_sheet(name)
+    for k, (r, t) in enumerate(titles[:25]):
+        end = (titles[k + 1][0] - 1) if k + 1 < len(titles) else last_r
+        sec.append(f"- {q}!A{r}:{XC.col_letter(last_c)}{end}  {t[:90]}")
+    guide = (f"Sections of {q} (rows 1-{last_r}, columns A-{XC.col_letter(last_c)}); read one with range=:\n"
+             + "\n".join(sec)) if sec else ""
+    return xlsx_range(p, f"{q}!A1:{XC.col_letter(last_c)}{last_r}"), guide
 
 
 def _xls(p: Path, sheet: str | None = None, rows: int = 200) -> str:

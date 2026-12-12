@@ -88,6 +88,46 @@ def kind_of_text(text: str) -> str:
     return kind_of_rows(rows)
 
 
+_TITLE_LINE = re.compile(r"(?i)^\s*((consolidated|separate|standalone|condensed|interim|group|company)\s+){0,3}"
+                         r"(statements?\s+of\b|balance\s+sheets?\b|income\s+statements?\b)")
+
+
+def statement_titles(text: str) -> list:
+    """The statements a page's text layer names as titles (pl, bs, cf), in order. A title is a short line in capitals or
+    one that opens with "(consolidated) statement of" / "balance sheet"; a sentence in a note that mentions a statement
+    is not one."""
+    out: list = []
+    for ln in (text or "").splitlines():
+        t = ln.strip()
+        if not t or len(t) > 90:
+            continue
+        letters = [c for c in t if c.isalpha()]
+        caps = bool(letters) and sum(c.isupper() for c in letters) / len(letters) > 0.8
+        if not (caps or _TITLE_LINE.search(t)):
+            continue
+        k = kind_of_title(t)
+        if k in ("pl", "bs", "cf") and k not in out:
+            out.append(k)
+    return out
+
+
+_FOLIO = re.compile(r"(?<![\d/.,])(\d{2,3})(?![\d/.,%])")          # printed page numbers 10-999
+
+
+def is_spread(info) -> bool:
+    """Two printed pages side by side on one landscape PDF page (an annual report laid out in spreads, Oriental
+    Weavers 2023: the balance sheet on the left, the income statement on the right): the text layer names two
+    statements, or its footer carries two consecutive printed page numbers ("67 . Annual Report ... . 68")."""
+    w, h = float(getattr(info, "width", 0) or 0), float(getattr(info, "height", 0) or 0)
+    if not w or not h or w < 1.25 * h:
+        return False
+    text = str(getattr(info, "text", "") or "")
+    if len(statement_titles(text)) >= 2:
+        return True
+    nums = [int(x) for x in _FOLIO.findall(text[-240:])]
+    return any(a + 1 in nums[k + 1:] for k, a in enumerate(nums) if a > 0)
+
+
 def kind_of_rows(rows: list) -> str:
     roles = {SC.role_of(r["label"]) for r in rows}
     if {"total_assets", "total_liab_equity", "total_equity"} & roles:
@@ -164,10 +204,11 @@ class PageData:
     reasons: str = ""                       # why this page was read as a picture
     error: str = ""
     how_looks: list = field(default_factory=list)
+    part: str = ""                          # "left" / "right": one half of a two-page spread
 
     @property
     def key(self) -> str:
-        return f"p{self.index + 1}"
+        return f"p{self.index + 1}" + ("R" if self.part == "right" else "")
 
     def unsure_cells(self):
         for i, r in enumerate(self.rows):
@@ -187,6 +228,18 @@ def stmt_of(page: PageData):
 
 # ---------- reading to rows -----------------------------------------------------------------------------------------------
 
+_NOTE_REF = re.compile(r"^\s*\((\d{1,2})\)\s+(\(?\s*[\d٠-٩][\d٠-٩ ,.،٬]*\)?)\s*$")
+
+
+def _strip_note(v):
+    """(the figure, the note number) from a reading that carried the note column into it ("(16) 252 358 760" is note
+    16 and 252,358,760); (v, "") when it did not."""
+    m = _NOTE_REF.match(v or "") if isinstance(v, str) else None
+    if m and N.parse(m.group(2)) is not None:
+        return m.group(2), m.group(1)
+    return v, ""
+
+
 def rows_of_vision(d: dict) -> tuple[list, list]:
     cols = [str(c) if c is not None else "" for c in (d.get("columns") or [])]
     rows = []
@@ -199,7 +252,12 @@ def rows_of_vision(d: dict) -> tuple[list, list]:
         if not isinstance(vals, list):
             vals = [vals]
         vals = [None if v in (None, "", "null") else str(v) for v in vals]
-        rows.append({"label": str(r.get("label") or "").strip(), "raw": vals, "note": str(r.get("note") or ""),
+        note = str(r.get("note") or "")
+        for k, v in enumerate(vals):            # "(16) 252 358 760": the note column read into the figure (a half page)
+            v2, ref = _strip_note(v)
+            if ref:
+                vals[k], note = v2, note or ref
+        rows.append({"label": str(r.get("label") or "").strip(), "raw": vals, "note": note,
                      "doubt": bool(r.get("doubt"))})
     ncol = max([len(cols)] + [len(r["raw"]) for r in rows]) if rows else len(cols)
     for r in rows:
@@ -561,13 +619,67 @@ def _verified(pages: list) -> set:
     return out
 
 
+def _well_read(cell: Cell) -> bool:
+    """Read three times or more and at least three quarters of the readings the same number as the one kept: a figure
+    whose reading is not in question (one look of six that slipped a column does not put it in question)."""
+    vals = [_norm(v) for k, v in cell.reads.items() if v and k != "arith"]
+    if not vals or not cell.pick:
+        return False
+    same = sum(1 for v in vals if v == _norm(cell.pick))
+    return same >= 3 and same >= 0.75 * len(vals)
+
+
+def _tie_gap(check: str, vals: list):
+    """The amount a failing tie is out by, from its cells' values in the order the check lists them."""
+    if None in vals:
+        return None
+    if check in ("net_income", "cash_tie") and len(vals) == 2:
+        return vals[0] - vals[1]
+    if check == "cash_roll" and len(vals) == 3:
+        return vals[0] + vals[1] - vals[2]
+    if check == "balance":
+        return vals[0] - sum(vals[1:])
+    return None
+
+
+def _as_printed(f, pages: list) -> bool:
+    """A failing tie (balance, cash roll, profit or cash across statements) whose every figure is well read and that no
+    single digit slip closes: the statements differ there (cash equivalents beyond the balance sheet's cash, a line
+    between them), not the reading. Said on the pages; the figures are not doubted."""
+    cells = [(next((x for x in pages if x.key == key), None), i, c) for key, i, c in f.cells]
+    if not cells or any(p is None for p, _i, _c in cells):
+        return False
+    vals = [stmt_of(p).rows[i].vals[c] if c < len(stmt_of(p).rows[i].vals) else None for p, i, c in cells]
+    gap = _tie_gap(f.check, vals)
+    if gap is None or not all(_well_read(p.rows[i].cells[c]) for p, i, c in cells) or not _no_slip_explains(vals, gap):
+        return False
+    for p, _i, _c in cells:
+        m_ = (f"{f.message}: every figure in it was read the same way at least three times, so the statements themselves "
+              f"differ there by {abs(gap):,.0f} (not the reading)")
+        if m_ not in p.findings:
+            p.findings.append(m_)
+    return True
+
+
+def _no_slip_explains(vals: list, gap: float, east: bool = False) -> bool:
+    """No one digit slip in any of vals closes gap (the difference a check found): the figures are as printed and the
+    difference is in the document (a line it does not print, a definition that differs), not in the reading."""
+    for v in vals:
+        if v is None:
+            continue
+        for nv in SC.slips(v, east):
+            if abs((nv - v) - gap) <= SC._tol(gap) or abs((v - nv) - gap) <= SC._tol(gap):
+                return False
+    return True
+
+
 def _doubt(cell: Cell, why: str) -> None:
     """A cell every reading agreed on, now in doubt because a check around it fails: kept as read, flagged."""
     if cell.status in ("agree", "check", "single") and cell.reads:
         cell.status, cell.why = "unsure", why
 
 
-def _arithmetic_candidates(pages: list) -> None:
+def _arithmetic_candidates(pages: list) -> set:
     """Totals that still do not add up after every look. Where one cell, changed by a single digit slip, would make the
     total foot, that value is added as the cell's "arith" reading and the cell is marked unsure (never settled silently).
     Whatever the arithmetic says, every other line in that total that no other total confirms is marked unsure too: the
@@ -576,6 +688,7 @@ def _arithmetic_candidates(pages: list) -> None:
     by_key = {p.key: p for p in pages}
     fs, _ = _failing(pages)
     ver = _verified(pages)
+    printed = set()
     for f in fs:
         if f.check != "foot" or f.level != "fail":
             continue
@@ -585,6 +698,25 @@ def _arithmetic_candidates(pages: list) -> None:
             continue
         east = any("٠" <= ch <= "٩" for x in p.rows[i].cells[c].reads.values() if x for ch in x)
         sols = SC.implied_fixes(stmt_of(p).rows, i, c, east)
+        if not sols and all(_well_read(p.rows[j].cells[c2]) for k2, j, c2 in f.cells if k2 == key):
+            # every figure read alike three times or more and no digit slip closes the gap: the statement as printed
+            # does not add up (Oriental Weavers 2023: the income statement prints no G&A line, about EGP 513m), so
+            # the figures stay as read and the page says so, instead of thirty yellow cells "hard to read"
+            rows_ = stmt_of(p).rows
+            _ok, block = SC.foots(rows_, i, c)
+            tot_ = rows_[i].vals[c] or 0
+            gap = tot_ - sum(rows_[j].vals[c] or 0 for j in block)
+            if abs(gap) <= max(abs(tot_), 1.0):
+                msg = (f"{f.message}: every figure was read the same way at least three times and no misread digit "
+                       f"explains the difference of {gap:,.0f}, so a line is missing from the printed statement (the "
+                       "figures are kept as printed)")
+            else:                    # a line named like a total that is not the sum of the lines above it
+                msg = (f"\"{rows_[i].label}\" is not the sum of the lines above it (its figures were read the same way "
+                       "at least three times and are kept as printed)")
+            if msg not in p.findings:
+                p.findings.append(msg)
+            printed.update(f.cells)
+            continue
         one = len(sols) == 1
         seen = set()
         for sol in sols:
@@ -604,6 +736,7 @@ def _arithmetic_candidates(pages: list) -> None:
         for key2, j, c2 in f.cells:
             if key2 == key and (key2, j, c2) not in ver:
                 _doubt(p.rows[j].cells[c2], "a total it belongs to does not add up and the numbers cannot say which line is off")
+    return printed
 
 
 def _unanimous(cell: Cell) -> bool:
@@ -666,7 +799,7 @@ def resolve(pages: list, looks=()) -> None:
                 p.how.append({"vision2": "looked at again", "vision3": "looked at a third time"}.get(name, "looked at closely"))
         if todo:
             _refresh(pages)
-    _arithmetic_candidates(pages)
+    printed = _arithmetic_candidates(pages)      # totals that fail as printed, every figure read alike: not doubted
     fs, bad = _failing(pages)
     for p in pages:
         for i, r in enumerate(p.rows):
@@ -679,12 +812,15 @@ def resolve(pages: list, looks=()) -> None:
     ver = _verified(pages)
     for f in fs:
         if f.level == "fail" and f.check in ("balance", "cash_roll", "net_income", "cash_tie"):
+            if _as_printed(f, pages):            # every figure well read and no digit slip closes it: as printed
+                printed.update(f.cells)
+                continue
             for key, i, c in f.cells:                    # every number in a tie that fails, unless a total confirms it
                 p = next((x for x in pages if x.key == key), None)
                 if p is not None and (key, i, c) not in ver:
                     _doubt(p.rows[i].cells[c], f.message)
     for f in fs:
-        if f.level != "fail":
+        if f.level != "fail" or set(f.cells) <= printed:
             continue
         for key, i, c in f.cells[:1]:                    # the total that fails, when nothing under it is already doubtful
             p = next((x for x in pages if x.key == key), None)
@@ -950,18 +1086,25 @@ class DocRead:
     notes: list = field(default_factory=list)        # plain-words lines about the document
     not_read: list = field(default_factory=list)
     picture_pages: dict = field(default_factory=dict)  # index -> markdown for pictures inside text pages
+    halves: dict = field(default_factory=dict)       # index -> PageData of the right half of a two-page spread
+
+    def all_pages(self) -> list:
+        return list(self.pages.values()) + list(self.halves.values())
 
     def statements(self) -> dict:
-        return {p.key: stmt_of(p) for p in self.pages.values() if p.rows}
+        return {p.key: stmt_of(p) for p in self.all_pages() if p.rows}
 
     def markdown_for(self, index: int) -> str | None:
         if index in self.pages:
-            return markdown(self.pages[index])
+            md = markdown(self.pages[index])
+            if index in self.halves:
+                md += "\n\n(right half of the spread)\n" + markdown(self.halves[index])
+            return md
         return self.picture_pages.get(index)
 
     def unsure(self) -> list:
         out = []
-        for p in self.pages.values():
+        for p in self.all_pages():
             for i, c, cell in p.unsure_cells():
                 out.append((p, i, c, cell))
         return out
@@ -984,17 +1127,30 @@ def _prepare(img, local_conf):
     return img, done
 
 
-def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, crop=None, doc=None) -> PageData:
-    """The full pipeline for one page (cached by file hash, page and settings)."""
+def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, crop=None, doc=None,
+             part: str = "") -> PageData:
+    """The full pipeline for one page (cached by file hash, page and settings). `part`: one half of a two-page spread,
+    rendered at twice the size so the half has a whole page's resolution."""
     cf = _cache_file(fhash, index, _sig(opts)) if fhash else None
     if cf and os.environ.get("MH_DOC_CACHE", "1") != "0":
         try:
             d = json.loads(cf.read_text(encoding="utf-8"))
-            return _page_from_dict(d)
+            p_ = _page_from_dict(d)
+            p_.part = part or p_.part
+            return p_
         except (OSError, ValueError, KeyError, TypeError):
             pass
-    img = image if image is not None else PP.render(path, index, crop=crop, doc=doc)
-    pg = PageData(index=index, reasons=getattr(info, "reason", "") if info else "")
+    if image is not None:
+        img = image
+    elif part:
+        img = PP.render(path, index, crop=crop, doc=doc, long_side=2 * PP.LONG_SIDE)
+        if max(img.size) > PP.LONG_SIDE:
+            from PIL import Image
+            k = PP.LONG_SIDE / max(img.size)
+            img = img.resize((max(1, int(img.width * k)), max(1, int(img.height * k))), Image.LANCZOS)
+    else:
+        img = PP.render(path, index, crop=crop, doc=doc)
+    pg = PageData(index=index, reasons=getattr(info, "reason", "") if info else "", part=part)
     img, done = _prepare(img, None)
     loc = _local(img) if opts.get("local") else None
     vis = None
@@ -1014,7 +1170,7 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
         pg.index, pg.error = index, err or "no reader was available for this page"
         return pg
     p = build_page(index, vis, loc)
-    p.reasons = pg.reasons
+    p.reasons, p.part = pg.reasons, part
     p.method = ("ocr+vision" if (vis and loc) else "vision" if vis else "ocr")
     p.how = list(done)
     if err:
@@ -1037,16 +1193,19 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
 
 def _page_to_dict(p: PageData) -> dict:
     return {"index": p.index, "kind": p.kind, "title": p.title, "units": p.units, "columns": p.columns, "text": p.text,
-            "method": p.method, "how": p.how, "findings": p.findings, "reasons": p.reasons, "error": p.error,
+            "method": p.method, "how": p.how, "findings": p.findings, "reasons": p.reasons, "error": p.error, "part": p.part,
             "rows": [{"label": r.label, "note": r.note, "doubt": r.doubt,
                       "cells": [{"reads": c.reads, "pick": c.pick, "status": c.status, "why": c.why} for c in r.cells]} for r in p.rows]}
 
 
 def _page_from_dict(d: dict) -> PageData:
     p = PageData(index=d["index"], kind=d["kind"], title=d["title"], units=d["units"], columns=d["columns"], text=d["text"],
-                 method=d["method"], how=d["how"], findings=d["findings"], reasons=d["reasons"], error=d["error"])
+                 method=d["method"], how=d["how"], findings=d["findings"], reasons=d["reasons"], error=d["error"],
+                 part=str(d.get("part") or ""))
     for r in d["rows"]:
-        p.rows.append(RowData(r["label"], [Cell(c["reads"], c["pick"], c["status"], c["why"]) for c in r["cells"]], r["note"], r["doubt"]))
+        cells = [Cell({k: _strip_note(v)[0] for k, v in c["reads"].items()}, _strip_note(c["pick"])[0], c["status"], c["why"])
+                 for c in r["cells"]]               # a reading saved before the note column was taken out of figures
+        p.rows.append(RowData(r["label"], cells, r["note"], r["doubt"]))
     return p
 
 
@@ -1173,6 +1332,14 @@ def settle_document(pages: dict) -> None:
     _years_by_ties(ps)
     if len(ps) >= 2:
         fs, bad = _failing(ps)
+        for f in fs:                              # a tie across pages that fails as printed: its figures stand
+            if f.level == "fail" and f.check in ("net_income", "cash_tie", "cash_roll", "balance") and _as_printed(f, ps):
+                bad -= set(f.cells)
+                for key, i, c in f.cells:
+                    p = next(x for x in ps if x.key == key)
+                    cell = p.rows[i].cells[c]
+                    if cell.status == "unsure" and cell.why == f.message:
+                        cell.status, cell.why = "agree", ""
         for p in ps:
             for i, r in enumerate(p.rows):
                 for c, cell in enumerate(r.cells):
@@ -1277,34 +1444,47 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
         say(f"This report has {len(todo)} scanned pages. Finding the financial statements first...")
         kinds = find_statement_pages(path, todo, opts)
         notes_ok = [i for i in todo if kinds.get(i.index) == "notes"][:NOTES_LIMIT]
-        keep = [i for i in todo if kinds.get(i.index) in ("pl", "bs", "cf", "eq")] + notes_ok
+        # a page whose text layer names a statement (its numbers are pictures) is kept whatever its title strip said
+        keep = [i for i in todo if kinds.get(i.index) in ("pl", "bs", "cf", "eq") or getattr(i, "hint", "")] + notes_ok
         keep = sorted(keep, key=lambda i: i.index)
         doc.not_read = [i.index for i in todo if i not in keep]
         doc.notes.append(f"Statement pages found: {', '.join(str(i.index + 1) for i in keep) or 'none'}.")
     pic = [i for i in infos if want_pictures and i.has_pictures and opts["vision"]]
-    jobs = [(i, None) for i in keep] + [(i, i.images[0]) for i in pic[:6]]
+    jobs: list = []
+    for i in keep:                                 # a two-page spread is read as its two halves, each a whole page
+        if is_spread(i):
+            jobs += [(i, (0.0, 0.0, 0.5, 1.0), "left"), (i, (0.5, 0.0, 1.0, 1.0), "right")]
+        else:
+            jobs.append((i, None, ""))
+    jobs += [(i, i.images[0], "") for i in pic[:6]]
     workers = 4 if opts["vision"] else 1
     say(f"Reading {len(jobs)} scanned page{'s' if len(jobs) != 1 else ''}...")
 
     def run(job):
-        info, crop = job
+        info, crop, part = job
         o = dict(opts)
         if kinds.get(info.index) == "notes":
             o["second"] = False
         if crop:
             o["crop"] = list(crop)
-        return info, crop, read_one(path, info.index, info, o, fh, crop=crop, doc=pdf)
+        if part:
+            o["part"] = part
+        return info, crop, part, read_one(path, info.index, info, o, fh, crop=crop, doc=pdf, part=part)
     with PP.opened(path) as pdf, ThreadPoolExecutor(max_workers=workers) as ex:     # the file opened once
-        for n, (info, crop, p) in enumerate(ex.map(run, jobs), 1):
+        for n, (info, crop, part, p) in enumerate(ex.map(run, jobs), 1):
             say(f"Read {n} of {len(jobs)} statement pages.")
-            if crop:
+            if part == "right":
+                doc.halves[info.index] = p
+            elif part:
+                doc.pages[info.index] = p
+            elif crop:
                 p.reasons = "a table or chart that is a picture inside a text page"
                 doc.picture_pages[info.index] = markdown(p).replace(f"## Page {info.index + 1} (scanned,", f"### Picture on page {info.index + 1} (", 1) if p.rows else None
                 if not p.rows:
                     doc.picture_pages.pop(info.index, None)
             else:
                 doc.pages[info.index] = p
-    settle_document(doc.pages)
+    settle_document({**doc.pages, **{f"{k}R": v for k, v in doc.halves.items()}})
     n_unsure = sum(1 for _ in doc.unsure())
     if doc.pages:
         done = len(doc.pages)

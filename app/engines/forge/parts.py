@@ -286,16 +286,27 @@ def p_table(ctx, sl, n, part, box, look, i, s, card):
     if part.get("_bump"):                                   # the composition's type step (measure() uses the same)
         t["size"] = R.T["cell"] + int(part["_bump"])
     t["columns"] = [R._txt(c) for c in t.get("columns") or []]
-    rows = [[R._cell(c) for c in (r if isinstance(r, list) else [r])] for r in t.get("rows") or []]
+    rows = [[R._cell(c) for c in R._row_list(r, t["columns"])] for r in t.get("rows") or []]
+    from .table_check import is_total_label, limits
+    t["_max_rows"] = limits()["rows"]                       # P40: a region holds no more rows than a slide
     dropped = []
+
+    def drop_one():
+        """The last row goes; in a table with a total the total goes first (a total over rows that are not all
+        shown does not add up: P38), and is named in the notes with the rows."""
+        if len(rows) > 2 and (t.get("total_row") or is_total_label(rows[-1][0] if rows[-1] else "")):
+            t["total_row"] = False
+            _note(s, f"part {i}: the total row was left out with the rows that did not fit (it would not add up to "
+                     f"the rows shown): {' | '.join(map(str, rows[-1]))}")
+            return " | ".join(map(str, rows.pop()))
+        return " | ".join(map(str, rows.pop()))
     while True:
         ctx.carry_rows = None
         need = R._table(ctx, sl, n, dict(t, rows=rows), x, y, w, h, dry=True)
         ctx.carry_rows = None
         if (need != float("inf") and need <= h + 0.01) or len(rows) <= 1:
             break
-        k = len(rows) - (2 if t.get("total_row") and len(rows) > 2 else 1)   # a total row stays the last row
-        dropped.insert(0, " | ".join(map(str, rows.pop(k))))
+        dropped.insert(0, drop_one())
     if dropped:
         _note(s, f"part {i}: table rows that did not fit and were left out: " + "; ".join(dropped))
         t["highlight_rows"] = [r for r in t.get("highlight_rows") or [] if r < len(rows)]
@@ -303,8 +314,7 @@ def p_table(ctx, sl, n, part, box, look, i, s, card):
     ctx.carry_rows = None
     while gf.height / 914400 > h + 0.02 and len(rows) > 1:   # drawn taller than measured (a wrapped header): never
         gf._element.getparent().remove(gf._element)        # let it run into the next part (P8); drop rows instead
-        k = len(rows) - (2 if t.get("total_row") and len(rows) > 2 else 1)
-        dropped.insert(0, " | ".join(map(str, rows.pop(k))))
+        dropped.insert(0, drop_one())
         _note(s, f"part {i}: table rows that did not fit and were left out: {dropped[0]}")
         gf = R._table(ctx, sl, n, dict(t, rows=rows), x, y, w, h)
         ctx.carry_rows = None
@@ -1160,13 +1170,18 @@ DRAW = {"chart": p_chart, "table": p_table, "stats": p_stats, "text": p_text, "c
         "shift": p_shift, "evidence": p_evidence}
 
 
+_NOT_WORDS = ("type", "heading", "prov", "kind", "highlight", "values", "scores", "unit", "decimals",
+              "style", "icon", "section_icon", "look", "layout", "color", "colour", "tone", "shape", "id", "node",
+              "align", "mark")    # settings, never words: a badge list left without items showed "icon" as its text
+
+
 def _strings(v, out):
     if isinstance(v, str):
         if v.strip():
             out.append(v.strip())
     elif isinstance(v, dict):
         for k, x in v.items():
-            if k not in ("type", "heading", "prov", "kind", "highlight", "values", "scores", "unit", "decimals"):
+            if k not in _NOT_WORDS:
                 _strings(x, out)
     elif isinstance(v, list):
         for x in v:
@@ -1339,9 +1354,11 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
     if t == "table":
         tb = dict(part.get("table") if isinstance(part.get("table"), dict) else part)
         tb["columns"] = [R._txt(c) for c in tb.get("columns") or []]
-        tb["rows"] = [[R._cell(c) for c in (r if isinstance(r, list) else [r])] for r in tb.get("rows") or []]
+        tb["rows"] = [[R._cell(c) for c in R._row_list(r, tb["columns"])] for r in tb.get("rows") or []]
         if bump:
             tb["size"] = R.T["cell"] + bump
+        from .table_check import limits
+        tb["rows"] = tb["rows"][:limits()["rows"]]          # p_table draws no more (P40): measured as drawn
         from types import SimpleNamespace
         ctx = SimpleNamespace(carry_rows=None)
         # measured as it sets in a box its own size: in the 20 in box the "short table in a tall box" step-up and

@@ -18,7 +18,10 @@ PY
 )
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 fetch() {   # url sha dest: a tarball that does not match its pin is never built
-  curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 600 "$1" -o "$3"
+  # mirrors.edge.kernel.org timed out the 0.0.32 release build: kernel.org's CDN serves the same pinned file
+  curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 600 "$1" -o "$3" ||
+    { alt="${1/mirrors.edge.kernel.org/cdn.kernel.org}"; [ "$alt" != "$1" ] && echo "build_bwrap.sh: retrying from $alt" &&
+      curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 600 "$alt" -o "$3"; }
   echo "$2  $3" | sha256sum -c - >/dev/null || { echo "build_bwrap.sh: $1 does not match SHA-256 $2"; exit 1; }
 }
 fetch "$BURL" "$BSHA" "$W/bwrap.tar.xz"

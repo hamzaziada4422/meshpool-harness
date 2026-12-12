@@ -130,23 +130,44 @@ def read_file(path: str | Path) -> dict:
 
 
 def _get(url: str, timeout: float = 20) -> str:
+    """A quote page through the offline guard and the app's proxy handling. Cached for QUOTE_TTL_S in this process
+    (a quote asked for by every build of a partner loop is read once) and retried once on 429 or 5xx, within the
+    build's fetch deadline; never kept on disk (a price must be today's)."""
     from meshpool_harness import offline as _OFF
     _OFF.require()                                   # the internet is off: nothing is sent
+    from engines.valuation import budget, netcache
     from meshpool_harness.core import http as _mhttp   # the app's proxy and certificate handling (Windows store)
-    req = urllib.request.Request(url, headers={"User-Agent": "meshpool"})
-    with _mhttp.open(req, timeout, refuse_redirects=False) as r:
-        return r.read().decode("utf-8", "replace")
+
+    def read(t: float) -> str:
+        last = None
+        for i in range(2):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "meshpool"})
+                with _mhttp.open(req, t if i == 0 else budget.fetch_timeout(timeout), refuse_redirects=False) as r:
+                    return r.read().decode("utf-8", "replace")
+            except budget.Spent:
+                raise
+            except Exception as e:  # noqa: BLE001 - one more try on a refusal that passes; then the caller's next source
+                last = e
+                code = getattr(e, "code", None)
+                if type(e).__name__ == "NoInternet" or (isinstance(code, int) and code not in (429, 500, 502, 503, 504)):
+                    break
+                j = budget.current()
+                if i == 0 and (j is None or j.fetch_left() > 3):
+                    time.sleep(1.5)
+        raise last if last else ValueError(f"no answer from {url}")
+    return netcache.fetch(url, read, ttl=QUOTE_TTL_S, disk=False, label="The quote feed", timeout=timeout)
 
 
-def lookup_price(ticker: str, fetch=None) -> dict:
-    """The latest price of a public ticker (EGX such as ORWE.CA, or a US ticker such as AAPL) from Yahoo Finance's chart
-    endpoint: unofficial, delayed, free. Returns {price, currency, date, source}; raises when it cannot be read (no
-    network, the internet switched off, an unknown ticker, a rate limit). Only the ticker is sent."""
-    t = ticker.strip()
-    if not re.fullmatch(r"[A-Za-z0-9.^=\-]{1,20}", t):
-        raise ValueError(f"'{ticker}' does not look like a ticker")
-    url = YAHOO.format(ticker=urllib.parse.quote(t))
-    raw = (fetch or _get)(url)
+QUOTE_TTL_S = 900.0
+
+
+STOOQ = "https://stooq.com/q/l/?s={sym}&f=sd2t2c&h&e=csv"
+
+
+def _yahoo_price(t: str, fetch, host: str) -> dict:
+    url = YAHOO.format(ticker=urllib.parse.quote(t)).replace("query1.", host + ".")
+    raw = fetch(url)
     try:
         meta = json.loads(raw)["chart"]["result"][0]["meta"]
         price = float(meta["regularMarketPrice"])
@@ -156,8 +177,158 @@ def lookup_price(ticker: str, fetch=None) -> dict:
     if not (price > 0):
         raise ValueError(f"no usable price for {t}")
     return {"price": price, "currency": str(meta.get("currency") or ""), "date": when, "url": url,
-            "source": f"Yahoo Finance chart data for {t} (query1.finance.yahoo.com), last price on {when}; "
+            "source": f"Yahoo Finance chart data for {t} ({host}.finance.yahoo.com), last price on {when}; "
                       "unofficial and delayed"}
+
+
+def _stooq_price(t: str, fetch) -> dict:
+    """A US ticker's last close from Stooq's quote CSV (Symbol,Date,Time,Close): the fallback when Yahoo refuses."""
+    if "." in t or "^" in t or "=" in t:
+        raise ValueError(f"no Stooq symbol for {t}")
+    url = STOOQ.format(sym=urllib.parse.quote(t.lower() + ".us"))
+    rows = [r.split(",") for r in fetch(url).strip().splitlines()]
+    try:
+        head, row = rows[0], rows[1]
+        rec = dict(zip([h.strip().lower() for h in head], [c.strip() for c in row]))
+        price = float(rec["close"])
+        when = rec["date"]
+    except (IndexError, KeyError, ValueError) as e:
+        raise ValueError(f"no price for {t} from Stooq") from e
+    if not (price > 0):
+        raise ValueError(f"no usable price for {t}")
+    return {"price": price, "currency": "USD", "date": when, "url": url,
+            "source": f"Stooq quote for {t} (stooq.com), last close on {when}; unofficial and delayed"}
+
+
+def lookup_price(ticker: str, fetch=None) -> dict:
+    """The latest price of a public ticker (EGX such as ORWE.CA, or a US ticker such as AAPL): Yahoo Finance's chart
+    endpoint, then its second host, then (a US ticker) Stooq's quote. Unofficial, delayed, free. Returns {price,
+    currency, date, source}; raises when none can be read (no network, the internet switched off, an unknown ticker).
+    Only the ticker is sent. Yahoo alone answered "HTTP Error 429: Too Many Requests" for AAPL in a live run (Dec 2026)
+    and the market check ran with no price."""
+    t = ticker.strip()
+    if not re.fullmatch(r"[A-Za-z0-9.^=\-]{1,20}", t):
+        raise ValueError(f"'{ticker}' does not look like a ticker")
+    fetch = fetch or _get
+    errs = []
+    for how in (lambda: _yahoo_price(t, fetch, "query1"), lambda: _yahoo_price(t, fetch, "query2"),
+                lambda: _stooq_price(t, fetch)):
+        try:
+            return how()
+        except Exception as e:  # noqa: BLE001 - the next source is tried; all failing raises below
+            errs.append(str(e)[:80])
+            if type(e).__name__ == "NoInternet":        # the internet is switched off: no other source is tried
+                break
+    raise ValueError("; ".join(dict.fromkeys(errs)))
+
+
+FX_DAILY = "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@{day}/v1/currencies/{base}.min.json"
+YAHOO_FX = "https://{host}.finance.yahoo.com/v8/finance/chart/{sym}?period1={p1}&period2={p2}&interval=1d"
+
+
+def lookup_fx_on(base: str, quote: str, day: str, fetch=None) -> dict:
+    """How many `quote` one `base` bought at the close on or before `day` (a loan in USD of an EGP reporter, at its
+    signing date): Yahoo Finance's daily chart of the pair. Returns {rate, date, source, url}; raises when none can be
+    read. Only the currency pair and the dates are sent."""
+    import datetime as _d
+    base, quote = (base or "").upper(), (quote or "").upper()
+    if not (re.fullmatch(r"[A-Z]{3}", base) and re.fullmatch(r"[A-Z]{3}", quote)):
+        raise ValueError(f"not a currency pair: {base}/{quote}")
+    d = _d.date.fromisoformat(str(day)[:10]) if day else _d.date.today()
+    d = min(d, _d.date.today())
+    p1 = int(time.mktime((d - _d.timedelta(days=10)).timetuple()))
+    p2 = int(time.mktime((d + _d.timedelta(days=1)).timetuple()))
+    sym = f"{base}{quote}=X"
+    errs = []
+    for host in ("query1", "query2"):
+        url = YAHOO_FX.format(host=host, sym=urllib.parse.quote(sym), p1=p1, p2=p2)
+        try:
+            res = json.loads((fetch or _get)(url))["chart"]["result"][0]
+            pts = [(time.strftime("%Y-%m-%d", time.gmtime(int(t))), c) for t, c in
+                   zip(res.get("timestamp") or [], res["indicators"]["quote"][0].get("close") or []) if c]
+            pts = [x for x in pts if x[0] <= d.isoformat()]
+            if not pts:
+                raise ValueError(f"no close for {sym} on or before {d}")
+            when, rate = pts[-1]
+            return {"rate": float(rate), "date": when, "url": url,
+                    "source": f"Yahoo Finance daily close of {sym} on {when} (the rate of the event's date, {d}); "
+                              "unofficial"}
+        except Exception as e:  # noqa: BLE001 - the second host, then the daily reference set, then the error
+            errs.append(str(e)[:80])
+            if type(e).__name__ == "NoInternet":
+                raise ValueError("; ".join(dict.fromkeys(errs))) from e
+    # Yahoo refuses this machine at times (429): the free daily reference rates, one file per day, every currency
+    url = FX_DAILY.format(day=d.isoformat(), base=base.lower())
+    try:
+        got = json.loads((fetch or _get)(url))
+        rate = float(got[base.lower()][quote.lower()])
+        when = str(got.get("date") or d.isoformat())
+        return {"rate": rate, "date": when, "url": url,
+                "source": f"daily reference rate {base}/{quote} on {when} (fawazahmed0 currency-api, jsDelivr), the rate "
+                          f"of the event's date; unofficial"}
+    except Exception as e:  # noqa: BLE001 - every source tried: the error names them
+        errs.append(str(e)[:80])
+    raise ValueError("; ".join(dict.fromkeys(errs)))
+
+
+YAHOO_BOOK = ("https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{ticker}"
+              "?type=annualStockholdersEquity,annualMinorityInterest&period1=1483228800&period2={now}")
+
+
+def lookup_book_equity(ticker: str, fetch=None) -> dict:
+    """A listed company's book equity by year end from Yahoo Finance's annual balance sheet: {year: {"equity": parent's
+    equity, "nci": minorities, "currency", "date"}} in units, with "url" and "source". A lender or an investment bank is
+    valued on its book equity (excess return), and a statements read that carried no equity line left it on an
+    indicative FCFF (CI Capital, 11 Dec 2026). Only the ticker is sent; raises when nothing can be read."""
+    t = ticker.strip()
+    if not re.fullmatch(r"[A-Za-z0-9.^=\-]{1,20}", t):
+        raise ValueError(f"'{ticker}' does not look like a ticker")
+    url = YAHOO_BOOK.format(ticker=urllib.parse.quote(t), now=int(time.time()) + 86400)
+    raw = (fetch or _get)(url)
+    try:
+        res = json.loads(raw)["timeseries"]["result"] or []
+    except (KeyError, TypeError, ValueError) as e:
+        raise ValueError(f"no balance sheet for {t} in the response") from e
+    out: dict = {}
+    for series in res:
+        for typ, key in (("annualStockholdersEquity", "equity"), ("annualMinorityInterest", "nci")):
+            for pt in series.get(typ) or []:
+                v = ((pt or {}).get("reportedValue") or {}).get("raw")
+                day = str((pt or {}).get("asOfDate") or "")
+                if isinstance(v, (int, float)) and re.match(r"\d{4}-\d\d-\d\d", day):
+                    row = out.setdefault(int(day[:4]), {"date": day, "currency": str(pt.get("currencyCode") or "")})
+                    row[key] = float(v)
+    out = {y: r for y, r in out.items() if "equity" in r}
+    if not out:
+        raise ValueError(f"no book equity for {t}")
+    return {"years": out, "url": url, "source": f"Yahoo Finance annual balance sheet for {t} (query2.finance.yahoo.com, "
+                                                "stockholders' equity and minority interest); unofficial"}
+
+
+YAHOO_SEARCH = "https://query2.finance.yahoo.com/v1/finance/search?q={ticker}&quotesCount=5&newsCount=0"
+
+
+def lookup_industry(ticker: str, fetch=None) -> dict:
+    """A listed company's sector and industry from Yahoo Finance's search (Morningstar's classification):
+    {"industry", "sector", "symbol", "url", "source"}. Only the ticker is sent; raises when the listing has none (the
+    Etsy build of 11 Dec 2026 was valued on the whole market because its industry was not given)."""
+    t = ticker.strip()
+    if not re.fullmatch(r"[A-Za-z0-9.^=\-]{1,20}", t):
+        raise ValueError(f"'{ticker}' does not look like a ticker")
+    url = YAHOO_SEARCH.format(ticker=urllib.parse.quote(t))
+    raw = (fetch or _get)(url)
+    try:
+        quotes = json.loads(raw).get("quotes") or []
+    except (AttributeError, TypeError, ValueError) as e:
+        raise ValueError(f"no listing for {t} in the response") from e
+    q = next((x for x in quotes if str(x.get("symbol", "")).upper() == t.upper() and (x.get("industry") or x.get("sector"))),
+             None) or next((x for x in quotes if x.get("quoteType") == "EQUITY" and (x.get("industry") or x.get("sector"))
+                            and str(x.get("symbol", "")).upper().split(".")[0] == t.upper().split(".")[0]), None)
+    if q is None:
+        raise ValueError(f"no sector or industry for {t}")
+    return {"industry": str(q.get("industryDisp") or q.get("industry") or ""),
+            "sector": str(q.get("sectorDisp") or q.get("sector") or ""), "symbol": q.get("symbol"), "url": url,
+            "source": f"Yahoo Finance listing of {q.get('symbol')} (query2.finance.yahoo.com search); unofficial"}
 
 
 def resolve(args: dict | None = None, file: str | Path | None = None, currency: str = "", lookup: bool = True,
@@ -256,6 +427,19 @@ def wacc_band(rf_local: float, erp: float, crp: float, dw: float, kd: float, tax
     return f(b_lo), f(b_hi)
 
 
+def _sovereign_spread(ct: dict) -> float:
+    """The country's sovereign default spread (Damodaran): what its government pays over a default-free rate in its
+    own currency. Read from the country table; else the premium over Damodaran's equity-to-bond volatility ratio."""
+    try:
+        from engines.valuation import fetchers as _VF
+        row = _VF.damodaran()["countries"]["rows"].get(_VF.country_name(ct.get("name", ""))) or {}
+        if row.get("default_spread") is not None:
+            return float(row["default_spread"])
+    except Exception:  # noqa: BLE001, S110 - the table is optional here: the ratio stands in
+        pass
+    return float(ct.get("crp") or 0.0) / 1.52
+
+
 def country_defaults(ct: dict, rf_usd: float) -> dict:
     """Cost of capital defaults for the country of the statements, built the same way as the WACC band the check uses,
     so a model of an Egyptian company does not start from dollar placeholders (a 9% WACC against an EGP band near 19%
@@ -268,7 +452,10 @@ def country_defaults(ct: dict, rf_usd: float) -> dict:
     return {"risk_free": (rfl + ct["crp"], f"{src}; {_pc(rfl)} {ct['currency']} risk-free plus {_pc(ct['crp'])} "
                                           "country risk"),
             "equity_risk_premium": (mature_erp(), f"{src}; mature market premium"),
-            "cost_of_debt": (rfl + ct["crp"] + 0.015, f"{src}; local rate plus country risk plus 1.5% credit spread"),
+            "cost_of_debt": (rfl + _sovereign_spread(ct) + 0.015,
+                             f"{src}; local rate plus the {_pc(_sovereign_spread(ct))} sovereign default spread (the "
+                             "government's own rate) plus a 1.5% credit spread; the country risk premium is the "
+                             "equity's, not the lender's"),
             "terminal_growth": (min(ct["nominal_growth"], rfl), f"{src}; at most nominal GDP growth "
                                                                 f"({_pc(ct['nominal_growth'])}) and the local rate")}
 
@@ -306,6 +493,8 @@ class Params:
     dm: float = 0.0          # EBITDA margin, last year minus first
     dcx: float = 0.0         # capex / revenue, last year minus first
     rft: float | None = None  # terminal risk-free rate (long-run inflation); None: today's rate in perpetuity too
+    crpf: float = 0.0         # country risk premium fade by perpetuity, on the cost of equity (today's less terminal)
+    dsf: float = 0.0          # sovereign default spread fade by perpetuity, on the cost of debt (its share of crpf)
     rs: float | None = None   # return on new capital less terminal WACC (value-driver terminal value); None: FCF Gordon
     nci_s: float = 0.0        # minorities' share of the equity value (their book share); 0: deducted in debt at book
     nci_b: float = 0.0        # minorities at book, millions (the market's enterprise value counts them)
@@ -329,12 +518,19 @@ class Params:
         return self.rf + self.bu * (1 + (1 - ts) * self.dw / (1 - self.dw)) * self.erp
 
     @property
-    def dwt(self) -> float:
-        """WACC less the terminal WACC: the risk-free step-down on equity and on debt after tax (the sheet's formula)."""
+    def dwt_rf(self) -> float:
+        """The risk-free part of the step: long-run inflation, on equity and on debt after tax."""
         if self.rft is None:
             return 0.0
         ts = self.tax if self.tsh is None else self.tsh
         return ((1 - self.dw) + self.dw * (1 - ts)) * (self.rf - self.rft)
+
+    @property
+    def dwt(self) -> float:
+        """WACC less the terminal WACC (the sheet's formula): the risk-free step-down on equity and on debt after tax,
+        plus the country risk premium's fade on equity and the default spread's on debt after tax."""
+        ts = self.tax if self.tsh is None else self.tsh
+        return self.dwt_rf + (1 - self.dw) * self.crpf + self.dw * (1 - ts) * self.dsf
 
     @property
     def wacc_t(self) -> float:
@@ -570,15 +766,24 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
     m_end = fc.get("m_end", fc.get("m", m))
     cap_end = fc.get("capex_end", fc.get("capex", cap))
     m, cap = fc.get("m", m), fc.get("capex", cap)
-    return Params(rb=rev * sm, g=fc.get("g", rev_growth), m=m, da=fc.get("da", da), capex=cap,
+    return _events(Params(rb=rev * sm, g=fc.get("g", rev_growth), m=m, da=fc.get("da", da), capex=cap,
                   nwc=fc.get("nwc", nwc), tax=fc.get("tax", tax), gt=A["terminal_growth"],
                   debt=debt, cash=cash, shares=sh, rf=A["risk_free"], bu=A["beta_unlevered"],
                   erp=A["equity_risk_premium"], kd=A["cost_of_debt"], dw=A["debt_weight"], mid=1.0, n=forecast_years,
                   shares_read=shares_read, ebitda_ltm=ebitda * sm if ebitda is not None else None, revenue_ltm=rev * sm,
                   net_income_ltm=ni, fade=float(fc.get("fade", 0)), gtf=A["terminal_growth"], dm=m_end - m,
-                  dcx=cap_end - cap, rft=A.get("risk_free_terminal"), rs=A.get("ronic_spread"), nwc_end=A.get("nwc_end"),
+                  dcx=cap_end - cap, rft=A.get("risk_free_terminal"), crpf=float(A.get("crp_fade") or 0.0),
+                  dsf=float(A.get("ds_fade") or 0.0), rs=A.get("ronic_spread"), nwc_end=A.get("nwc_end"),
                   stub=float(A.get("_stub") or 0.0), tax0=A.get("tax_rate_start"), div=float(A.get("_div_stub") or 0.0),
-                  tsh=A.get("tax_shield_rate"), nci_s=float(A.get("_nci_share") or 0.0), nci_b=nci_b, inv=inv_m)
+                  tsh=A.get("tax_shield_rate"), nci_s=float(A.get("_nci_share") or 0.0), nci_b=nci_b, inv=inv_m), A)
+
+
+def _events(p: Params, A: dict) -> Params:
+    """Corporate events after the balance sheet (Corporate events tab): the same bridge lines as the sheet."""
+    if A.get("_event_lines"):
+        from engines.valuation import corporate_events as _CE
+        _CE.apply_params(p, A)
+    return p
 
 
 def history_series(fin) -> dict:
@@ -856,7 +1061,7 @@ def add_market_check(wb, ctx: dict) -> dict:
              ("rd_tax0", "Tax rate, first forecast year", "tax_rate_start" if "tax_rate_start" in wb.defined_names
               else "tax_rate", "pct"), ("rd_gt", "Terminal growth", "terminal_growth", "pct"),
              ("rd_w", "WACC", "dcf_wacc", "pct"),
-             ("rd_dwt", "WACC less terminal WACC (the long-run risk-free step-down)",
+             ("rd_dwt", "WACC less terminal WACC (the long-run risk-free step-down and any country risk premium fade)",
               "dcf_wacc-dcf_wacc_t" if "dcf_wacc_t" in wb.defined_names else "0", "pct"),
              ("rd_roll", "Roll-forward of equity to the valuation date (x)", "dcf_roll" if "dcf_roll" in wb.defined_names else "1", "num"),
              ("rd_div", "Dividends paid since the year end (m)", "dividends_since_fye" if "dividends_since_fye" in wb.defined_names else "0", "usd"),
@@ -1327,7 +1532,8 @@ def add_market_check(wb, ctx: dict) -> dict:
     return {"market_sheet": "Market check", "reverse_sheet": "Reverse DCF", "advisory": adv, "critique_rows": crit_rows,
             "gap_flag": "mc_gap_flag", "names": {"price": "mc_price", "gap_price": "mc_gap_price", "gap_target": "mc_gap_target",
                                                   "ev": "mc_ev", "driver": "mc_driver",
-                                                  "implied": {v: f"mc_need_{v}" for v, _ in VARS}}}
+                                                  "implied": {v: f"mc_need_{v}" for v, _ in VARS}},
+            "price_expr": price_expr}     # the shadow DCF as a formula builder: the tornado moves one input in it
 
 
 def _sub_price(price_expr, var: str, x: str) -> str:

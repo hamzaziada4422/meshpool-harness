@@ -4,11 +4,16 @@ volume x price revenue build that still ties to its reverse DCF, gets base / bul
 deck pages show the UFCF build, the WACC build and both terminal values, in the model's own currency; a deck figure that
 is not the workbook's fails M22."""
 import copy
+import os
 import shutil
 import sys
 from pathlib import Path
 
 import pytest
+
+# a source checkout uses the system LibreOffice only on opt-in; CI sets it for the whole suite, so a plain local run
+# matches CI (as test_visual_qa does): without it every formula reads as None and ten tests fail for no product reason
+os.environ.setdefault("MH_ALLOW_SYSTEM_SOFFICE", "1")
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -373,12 +378,22 @@ def test_the_md_inside_the_app_sends_its_blocking_issues_back_as_work(scanned, m
                        "issue": "Revenue grows at one rate", "fix": "build it from volume and price"}]}
     monkeypatch.setattr(SN, "_review_client", lambda: Fake(bad))
     out = O._dcf_from_scanned_now.__globals__["_dcf_md_pass"](str(scanned["one"]["path"]))
-    assert "6/10, not yet signed off" in out and "Revenue grows at one rate -> build it from volume and price" in out
+    assert "NOT READY TO SEND" in out and "/10" not in out
+    assert "Revenue grows at one rate -> build it from volume and price" in out
+    from openpyxl import load_workbook
+    cv = load_workbook(str(scanned["one"]["path"]))["Cover"]
+    assert cv["C7"].value.startswith("Not ready to send") and "/10" not in str(cv["C7"].value)
+    texts = [cv.cell(r, 3).value for r in range(8, 30)]
+    assert "Revenue grows at one rate" in texts
+    assert cv.cell(texts.index("Revenue grows at one rate") + 8, 3).fill.fgColor.rgb.endswith("FCE4E4")
+    links = [x.hyperlink for row in cv.iter_rows() for x in row if x.hyperlink is not None]
+    assert links and all(h.ref == h.ref.upper() for h in links)
+    assert all(cv[h.ref].hyperlink is h for h in links)
     assert "dcf_from_scanned" in out and "never by editing" in out
     assert "MD rubric" in seen["user"] or "rubric" in seen["user"].lower()
     good = dict(bad, overall=9, verdict="sign_off", issues=[], scores={d: 9 for d in dims})
     monkeypatch.setattr(SN, "_review_client", lambda: Fake(good))
-    assert "signed off." in O._dcf_md_pass(str(scanned["vp"]["path"]))
+    assert "signed off on the model." in O._dcf_md_pass(str(scanned["vp"]["path"]))
     monkeypatch.setenv("MH_DCF_MD_REVIEW", "0")
     assert O._dcf_md_pass(str(scanned["vp"]["path"])) == ""
 
@@ -880,7 +895,7 @@ def test_a_us_filer_is_built_from_sec_company_facts_with_no_model_call(tmp_path,
     monkeypatch.setenv("MH_NO_INTERNET", "0")
     monkeypatch.setenv("MH_DCF_MD_CONSULT", "0")
     fx = Path(__file__).parent / "fixtures" / "edgar" / "CIK0000320193_trimmed.json"
-    monkeypatch.setattr(S, "cik_for_ticker", lambda t, user_agent=None: "0000320193")
+    monkeypatch.setattr(S, "cik_for_ticker", lambda t, user_agent=None, cache_dir=None: "0000320193")
     monkeypatch.setattr(S, "fetch_companyfacts", lambda cik, user_agent=None, cache_dir=None: S.load_companyfacts(fx))
     text, failed = O._dcf_from_scanned_now(company="Apple Inc.", ticker="AAPL", country="United States",
                                            industry="Computers/Peripherals")
@@ -893,3 +908,17 @@ def test_no_country_and_no_ticker_is_a_short_question_not_a_search(tmp_path, mon
     monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
     text, failed = O._dcf_from_scanned_now(company="Acme Holdings")
     assert failed and len(text) < 200 and "country" in text.lower() and not list(tmp_path.glob("*.xlsx"))
+
+
+def test_a_value_that_could_not_be_recalculated_is_a_review_not_a_fail(full_model, monkeypatch):
+    # without LibreOffice the formula rows are there but read as None: a check that could not run, never a defect
+    # the finish gate would send back (the stress runs' rebuild loops came from send-backs like that)
+    from engines.valuation import dcf_md
+    from meshpool_harness import office_runtime
+    monkeypatch.setattr(office_runtime, "find_soffice", lambda *a, **k: None)
+    res = dcf_md.grade(str(full_model))
+    st = _status(res)
+    if any(i["key"] == "errors" and i["status"] == "pass" for i in res["items"]):
+        pytest.skip("recalculated anyway")
+    for k in ("shares_sourced", "terminal_reconcile", "rf_consistent"):
+        assert st.get(k) in ("review", "pass", "n/a"), (k, dcf_md.report(res))

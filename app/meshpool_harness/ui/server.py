@@ -2053,6 +2053,7 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         LAST_PING[0] = time.time()
         threading.Thread(target=_watchdog, args=(float(os.environ.get("MH_IDLE_EXIT_S", "1200")),), daemon=True).start()
     threading.Thread(target=A.purge_due, daemon=True).start()          # chats deleted before the last close
+    A.start_notice_watch()                         # builds that end after their turn: a desktop notification
     if desktop or os.environ.get("MH_LO_REAP") == "1":   # LibreOffice a crashed or killed meshpool left running
         from meshpool_harness import lo_shared as _LS
         threading.Thread(target=lambda: (_LS.reap(), _LS.reap_forever()), daemon=True, name="meshpool-lo-reap").start()
@@ -2244,8 +2245,8 @@ def _start_office() -> str:
         return ""
     try:
         from meshpool_harness.core import http as _mhttp
-        ctx = _mhttp.server_context()            # ssl's own class: truststore's would check the browser's certificate
-        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        # ssl's own class (truststore's would check the browser's certificate), its version set without recursing
+        ctx = _mhttp.server_context(minimum_version=ssl.TLSVersion.TLSv1_2)
         ctx.load_cert_chain(str(cp[0]), str(cp[1]))
     except (OSError, ssl.SSLError) as e:
         print(f"  The Office panel is off: its certificate did not load ({e}). Run: meshpool office install")

@@ -344,22 +344,85 @@ _LINE_ALIASES = {"operating_profit": "operating_income", "ebit": "operating_inco
                  "profit_before_tax": "pretax_income", "pbt": "pretax_income", "tax": "income_tax",
                  "trade_receivables": "receivables", "inventories": "inventory", "trade_payables": "payables",
                  "cash_and_equivalents": "cash", "net_profit": "net_income", "profit": "net_income",
-                 "shares_outstanding": "shares", "weighted_average_shares": "shares", "cogs": "cogs"}
+                 "shares_outstanding": "shares", "weighted_average_shares": "shares", "cogs": "cogs",
+                 "d_and_a": "da", "depreciation_and_amortisation": "da",
+                 "minority_interest": "nci", "minority_interests": "nci", "non_controlling_interest": "nci",
+                 "non_controlling_interests": "nci", "equity": "total_equity", "shareholders_equity": "total_equity",
+                 "revenues": "revenue", "turnover": "revenue", "income_tax_expense": "income_tax",
+                 "pre_tax_income": "pretax_income", "profit_before_income_tax": "pretax_income",
+                 "operating_cash_flow": "cfo", "shares_m": "shares"}
 _DROPPED_LINES = {"ebitda", "ebitda_margin", "gross_margin", "net_debt", "total_debt", "tax_rate", "effective_tax_rate",
-                  "notes", "note", "comment", "comments", "ebit_margin", "net_margin", "margin", "growth"}
+                  "notes", "note", "comment", "comments", "ebit_margin", "net_margin", "margin", "growth",
+                  "change_in_nwc", "nwc_change", "working_capital_change", "fcf", "free_cash_flow", "net_cash"}
+
+
+_BLOCK_KEYS = {"income_statement", "income", "statement_of_income", "profit_and_loss", "pl", "p_l", "is",
+               "balance_sheet", "balance", "statement_of_financial_position", "financial_position", "bs",
+               "cash_flow", "cash_flows", "cash_flow_statement", "cashflow", "cf"}
+_SPEC_META = {"currency", "unit", "units", "source", "sources", "line_sources", "years", "period", "form", "filing_date",
+              "link", "url", "notes", "note", "company", "ticker", "fiscal_year_end"}
+
+
+def _num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _line_key(k) -> str:
+    import re as _re
+    kk = _re.sub(r"[^a-z&_]+", "_", str(k).lower()).strip("_")
+    return _LINE_ALIASES.get(kk, kk)
+
+
+def _by_year(spec: dict) -> dict | None:
+    """Statements the agent gave in another shape, as {year: {line: value}}: one object per statement keyed by year
+    ({"income_statement": {"2025": {...}}, "balance_sheet": {...}}), or one object per line keyed by year ({"revenue":
+    {"2024": 80, "2025": 100}, "cash": 11200}, a single figure being the last year's). Oriental Weavers, 11 Dec 2026:
+    both shapes were refused as "fewer than two fiscal years" four times, and the turn ended with no DCF."""
+    import re as _re
+    yrs: dict = {}
+    single: dict = {}
+    for k, v in spec.items():
+        if str(k).lower() in _SPEC_META:
+            continue
+        if isinstance(v, dict) and v and all(_re.search(r"(19|20)\d\d", str(y)) for y in v):
+            for y, row in v.items():
+                y4 = _re.search(r"(19|20)\d\d", str(y)).group(0)
+                if isinstance(row, dict):                      # a statement block: {year: {line: value}}
+                    for kk, x in row.items():
+                        yrs.setdefault(y4, {}).setdefault(kk, x)
+                elif _line_key(k) not in _BLOCK_KEYS:          # a line: {year: value}
+                    yrs.setdefault(y4, {}).setdefault(k, row)
+        elif _num(v):
+            single[k] = v
+    if not yrs:
+        return None
+    last = max(yrs)
+    for k, v in single.items():                                # a lone balance (cash, debt, minorities): the last year's
+        kk = _line_key(k)
+        if kk in LINE or kk in ("debt", "total_debt", "borrowings", "total_borrowings", "gross_debt"):
+            yrs[last].setdefault(k, v)
+    return yrs
 
 
 def _tidy_spec(spec: dict) -> dict:
-    """The agent's statements in the shape the engine reads. Years may be a list ([{"year": 2025, ...}]) or keyed "FY2025"
-    / "2025A"; common line names map to ours; derived or free-text lines (EBITDA, net debt, notes) are dropped, not an
-    error: EBITDA is rebuilt from operating profit and D&A."""
+    """The agent's statements in the shape the engine reads. Years may be a list ([{"year": 2025, ...}]), keyed "FY2025"
+    / "2025A", or given per statement or per line (_by_year); common line names map to ours; derived or free-text lines
+    (EBITDA, net debt, notes) are dropped, not an error: operating profit comes from EBITDA less D&A when it is not
+    given, and pre-tax profit and tax from net income at the tax rate given."""
     import re as _re
     out = dict(spec)
+    if isinstance(out.get("source"), dict):                     # {"name", "form", "filing_date", "link"}: one line
+        out["source"] = "; ".join(str(v) for v in out["source"].values() if v not in (None, ""))
     yrs = spec.get("years")
+    if yrs is None:
+        yrs = _by_year(spec)
     if isinstance(yrs, list):
         yrs = {str(r.get("year") or r.get("fy") or r.get("fiscal_year")): {k: v for k, v in r.items()
                                                                             if k not in ("year", "fy", "fiscal_year")}
                for r in yrs if isinstance(r, dict)}
+    rate = spec.get("tax_rate")
+    rate = float(rate) / (100 if float(rate) > 1 else 1) if _num(rate) and 0 < float(rate) < 100 else None
+    derived: list = []
     if isinstance(yrs, dict):
         clean: dict = {}
         for y, row in yrs.items():
@@ -368,20 +431,41 @@ def _tidy_spec(spec: dict) -> dict:
                 clean[y] = row
                 continue
             tidy: dict = {}
-            total_debt = None
+            total_debt = ebitda = row_rate = None
             for k, v in row.items():
-                kk = _re.sub(r"[^a-z&_]+", "_", str(k).lower()).strip("_")
-                kk = _LINE_ALIASES.get(kk, kk)
+                kk = _line_key(k)
                 if kk in ("debt", "total_debt", "borrowings", "total_borrowings", "gross_debt"):
                     total_debt = v if total_debt is None else total_debt      # one borrowings figure: kept as long-term debt
                     continue
+                if kk == "ebitda":
+                    ebitda = v
+                if kk in ("tax_rate", "effective_tax_rate") and _num(v):
+                    row_rate = float(v) / (100 if float(v) > 1 else 1)
                 if kk in _DROPPED_LINES:
                     continue
                 tidy.setdefault(kk, v)
             if total_debt is not None and "short_debt" not in tidy and "long_debt" not in tidy:
                 tidy["long_debt"] = total_debt
-            clean[m.group(0)] = tidy
+            y4 = m.group(0)
+            if not _num(tidy.get("operating_income")) and _num(ebitda) and _num(tidy.get("da")):
+                tidy["operating_income"] = float(ebitda) - abs(float(tidy["da"]))
+                derived.append(f"FY{y4} operating profit is EBITDA less D&A")
+            ni, tx, pt = tidy.get("net_income"), tidy.get("income_tax"), tidy.get("pretax_income")
+            r_ = row_rate if row_rate is not None else rate
+            if not _num(pt) and _num(ni) and _num(tx):
+                tidy["pretax_income"] = float(ni) + abs(float(tx))
+                derived.append(f"FY{y4} pre-tax profit is net income plus tax")
+            elif _num(pt) and not _num(tx) and _num(ni):
+                tidy["income_tax"] = float(pt) - float(ni)
+                derived.append(f"FY{y4} tax is pre-tax profit less net income")
+            elif not _num(pt) and not _num(tx) and _num(ni) and r_ is not None and r_ < 1:
+                tidy["pretax_income"] = float(ni) / (1 - r_)
+                tidy["income_tax"] = tidy["pretax_income"] - float(ni)
+                derived.append(f"FY{y4} pre-tax profit and tax are derived from net income at the {r_:.1%} tax rate given")
+            clean[y4] = tidy
         out["years"] = clean
+    if derived:
+        out["_derived"] = derived
     return out
 
 
@@ -450,6 +534,8 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
     fin = Financials(path=str(path), years=ys, cells=cells, currency=str(spec.get("currency") or ""),
                      unit_words=words, scale=mult, share_scale=mult)
     fin.notes.append(f"Statements researched from {src}; not read from a scanned page.")
+    for d_ in spec.get("_derived", [])[:4]:
+        fin.notes.append(d_ + ".")
     for y, gap in spec.get("_dropped", []):
         fin.notes.append(f"FY{y} is left out: the statements give no {', '.join(gap)} for it.")
     return fin, []
@@ -469,19 +555,63 @@ def read_financials(path: str | Path, pages: str | None = None) -> Financials:
     infos = PP.classify(path, idx)
     # statements that are text pages are read as pictures too: the numbers are checked the same way
     for i in infos:
-        if i.kind == "text" and not i.needs_reading and SR.kind_of_text(i.text) in ("pl", "bs", "cf") \
-                and len(re.findall(r"\d[\d,.]{3,}|\d{1,3}(?: \d{3})+", i.text)) >= 6:      # 1,234,567 or 1 234 567
+        nums = len([x for x in re.findall(r"\d[\d,.]{3,}|\d{1,3}(?: \d{3})+", i.text)      # 1,234,567 or 1 234 567,
+                    if not re.fullmatch(r"(19|20)\d\d", x)])                               # not a year
+        if i.kind == "text" and not i.needs_reading and SR.kind_of_text(i.text) in ("pl", "bs", "cf") and nums >= 6:
             i.kind, i.reason = "scan", "a text page whose numbers are checked by reading it as a picture"
+        elif i.kind == "text" and not i.needs_reading and i.images and nums < 6 and SR.statement_titles(i.text):
+            # the titles and labels are text but the figures are a picture (Oriental Weavers 2023: the balance sheet
+            # and the income statement were never read, and the DCF had no revenue to forecast from)
+            i.kind, i.reason = "scan", "a statement whose figures are a picture inside a text page"
+            i.hint = ",".join(SR.statement_titles(i.text))
     for i in infos:
         i.images = [] if i.kind == "scan" else i.images
     doc = SR.read_pdf(path, infos=infos, want_pictures=True, explicit_pages=bool(pages))
-    all_pages = dict(doc.pages)
-    fin = financials_from_pages(str(path), list(all_pages.values()))
+    fin = financials_from_pages(str(path), doc.all_pages())
     fin.notes += doc.notes
     return fin
 
 
 # ---------- the workbook --------------------------------------------------------------------------------------------------
+# what each cost-of-capital input can be: a value outside (or not a number) is set aside with the reason, never built
+# with (a fuzz of the build: terminal_growth=-5 raised a math domain error, a list or true crashed the market check)
+ASSUMPTION_RANGES = {"risk_free": (-0.02, 0.5), "risk_free_terminal": (-0.02, 0.5), "crp_fade": (0.0, 0.3),
+                     "ds_fade": (0.0, 0.3), "equity_risk_premium": (0.0, 0.3),
+                     "beta_unlevered": (0.05, 5.0), "cost_of_debt": (0.0, 0.5), "debt_weight": (0.0, 0.95),
+                     "terminal_growth": (-0.10, 0.2), "exit_multiple": (0.5, 200.0), "wacc_step": (0.0005, 0.05),
+                     "g_step": (0.0005, 0.05), "exit_step": (0.1, 20.0), "ronic_spread": (-0.5, 0.5)}
+
+
+def _clean_assumptions(assumptions) -> tuple:
+    """(the assumptions with every range-checked input a real number in its range, [{key, given, why}] set aside)."""
+    import math as _m
+    if not isinstance(assumptions, dict):
+        return {}, ([{"key": "assumptions", "given": assumptions, "why": "assumptions must be key: value pairs"}]
+                    if assumptions not in (None, "", [], {}) else [])
+    out, bad = {}, []
+    for k, v in assumptions.items():
+        rng = ASSUMPTION_RANGES.get(k)
+        if rng is None:
+            out[k] = v
+            continue
+        x = None if isinstance(v, bool) else v if isinstance(v, (int, float)) else None
+        if x is None and isinstance(v, str):
+            try:
+                x = float(v.strip().rstrip("%")) / (100 if v.strip().endswith("%") else 1)
+            except ValueError:
+                x = None
+        if x is not None and k in RATE_ASSUMPTIONS and _m.isfinite(x) and x > 1 and not \
+                (isinstance(v, str) and v.strip().endswith("%")):
+            x = x / 100                          # a rate written as a whole-number percent: 5.5 is 5.5%, never 550%
+        if x is None or not _m.isfinite(x) or not rng[0] <= x <= rng[1]:
+            bad.append({"key": k, "given": v, "why": f"must be a number between {rng[0]:g} and {rng[1]:g}"})
+            continue
+        out[k] = float(x)
+    return out, bad
+
+
+RATE_ASSUMPTIONS = ("risk_free", "risk_free_terminal", "equity_risk_premium", "cost_of_debt", "debt_weight",
+                    "terminal_growth")
 INPUT_ASSUMPTIONS = {"risk_free": 0.045, "equity_risk_premium": 0.05, "beta_unlevered": 0.9, "cost_of_debt": 0.06,
                      "debt_weight": 0.3, "terminal_growth": 0.025, "exit_multiple": 8.0, "wacc_step": 0.005, "g_step": 0.005,
                      "exit_step": 1.0}
@@ -652,11 +782,67 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
             "unmapped_lines": unmapped_lines, "next_row": r}
 
 
+RECON_LABEL = "Reconciling item to the cash flow's closing cash"
+
+
+def _cash_items(fin: Financials, spread: dict | None, wb) -> list | None:
+    """The printed lines that take balance-sheet cash to the cash flow's closing cash, when the two differ: the lines
+    printed under the closing cash (Oriental Weavers: cash, plus treasury bills, less those due after three months, =
+    closing cash). [(label, {year: spread formula})]; [] when the two agree in every year; None when they differ and
+    the statements do not print a breakdown that explains it to the unit (the Checks tab then shows the gap)."""
+    years = [y for y in fin.years if fin.value("cash", y) is not None and fin.value("cash_end", y) is not None]
+    tol = lambda v: max(1.0, 1e-7 * abs(v))  # noqa: E731 - half a unit as printed, rounded up
+    if not any(abs(fin.value("cash_end", y) - fin.value("cash", y)) > tol(fin.value("cash", y)) for y in years):
+        return []
+    if not spread or spread.get("sheet") not in wb.sheetnames:
+        return None
+    sp, ycol, loc = wb[spread["sheet"]], spread["ycol"], spread["loc"]
+    fc = next((fin.cell("cash_end", y) for y in years), None)
+    at = loc.get((fc.page, fc.label)) if fc else None
+    bs_at = {y: loc.get((fin.cell("cash", y).page, fin.cell("cash", y).label)) for y in years}
+    if not at or not all(bs_at.values()) or not all(y in ycol for y in years):
+        return None
+    rows = []
+    for r in range(at + 1, at + 10):          # the lines printed under the closing cash, not standard lines
+        if sp.cell(r, 2).value != "(not mapped)":
+            break
+        rows.append(r)
+
+    def num(r, y):
+        v = sp[f"{ycol[y]}{r}"].value
+        return v if isinstance(v, (int, float)) else 0.0
+    for k in range(len(rows), 1, -1):         # rows[:k] add up to the closing cash (a repeated total line dropped)
+        comp = rows[:k]
+        if all(abs(sum(num(r, y) for r in comp) - fin.value("cash_end", y)) <= tol(fin.value("cash_end", y))
+               for y in years):
+            break
+        if all(abs(num(comp[-1], y) - fin.value("cash_end", y)) <= tol(fin.value("cash_end", y)) for y in years) \
+                and all(abs(sum(num(r, y) for r in comp[:-1]) - fin.value("cash_end", y)) <= tol(fin.value("cash_end", y))
+                        for y in years):
+            comp = comp[:-1]
+            break
+    else:
+        return None
+    lab = lambda r: str(sp.cell(r, 1).value or "").strip()  # noqa: E731
+    cash_r = next((r for r in comp if re.search(r"\bcash\b", lab(r), re.I)
+                   and not re.search(r"treasury|bill|deposit|overdraft|restricted", lab(r), re.I)), None)
+    if cash_r is None or len(comp) < 2:
+        return None
+    q = f"'{spread['sheet']}'"
+    items = [(f"{RECON_LABEL}: {lab(r)} (page {fc.page}, as printed)", {y: f"={q}!{ycol[y]}{r}" for y in years})
+             for r in comp if r != cash_r]
+    if any(abs(num(cash_r, y) - fin.value("cash", y)) > tol(fin.value("cash", y)) for y in years):
+        items.append((f"{RECON_LABEL}: cash in the cash-flow note less balance-sheet cash (both printed; the "
+                      "statements do not explain the difference, often an allowance for credit losses on bank balances)",
+                      {y: f"={q}!{ycol[y]}{cash_r}-{q}!{ycol[y]}{bs_at[y]}" for y in years}))
+    return items
+
+
 def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = None) -> dict:
     """Historicals tab: one row per standard line, years across, every number a blue input with a comment (source and
     flags); unsure cells are yellow and say so; derived lines are formulas."""
     from openpyxl.comments import Comment
-    from openpyxl.styles import PatternFill
+    from openpyxl.styles import Font, PatternFill
     from openpyxl.utils import get_column_letter
     from engines.sheets import builder as B
     wb = ws.parent
@@ -671,6 +857,8 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
     r = row + 1
     where: dict = {}
     names: dict = {}
+    recon_rows: list = []
+    cash_tie = None                                    # True: ties (with the printed items), False: a gap stands
     for st in ("pl", "bs", "cf"):
         B.section(ws, r, {"pl": "Income statement", "bs": "Balance sheet", "cf": "Cash flow statement"}[st], len(cols) + 2)
         r += 1
@@ -705,6 +893,18 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
             ws[f"{src}{r}"] = f"scanned page{'s' if len(pages) != 1 else ''} {', '.join(map(str, pages))}" + (
                 "; UNSURE " + "; ".join(flags) if flags else "")
             r += 1
+        if st == "cf" and "cash" in where and "cash_end" in where:
+            recon = _cash_items(fin, spread, wb)
+            if recon:                          # the printed bridge from balance-sheet cash to the closing cash
+                for lab_, fs_ in recon:
+                    ws.cell(row=r, column=1, value=lab_)
+                    for c, y in zip(cols, fin.years):
+                        if y in fs_:
+                            B._f(ws, f"{c}{r}", fs_[y], "int")
+                    ws[f"{src}{r}"] = "Printed under the closing cash on the cash flow (Spread tab)"
+                    recon_rows.append(r)
+                    r += 1
+            cash_tie = recon is not None
         r += 1
     # derived lines
     B.section(ws, r, "Derived", len(cols) + 2)
@@ -750,15 +950,24 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
         ws[f"{src}{r}"] = f"Year-on-year change in {FRIENDLY.get(base_key, base_key)}, by formula"
         r += 1
     u = fin.unsure_cells()
+    confirm = None
     if u:
         r += 1
         B.section(ws, r, "Check before sending: numbers that were hard to read", len(cols) + 2)
         r += 1
+        # one blue input per number: 1 once it is checked against the page. The Checks tab counts those still at 0
+        # (a count typed into the check, "=48", could never clear and kept the master check red)
+        for i_, t_ in enumerate(("Number to confirm (page)", "Readings", "Confirmed (1 = checked against the page)")):
+            ws.cell(row=r, column=1 + i_, value=t_).font = Font(name=B.FONT, bold=True)
+        r += 1
+        first = r
         for c in u:
             ws.cell(row=r, column=1, value=f"{FRIENDLY.get(c.key) or c.label} FY{c.year} (page {c.page})")
             ws.cell(row=r, column=2, value=" or ".join(c.alts) if c.alts else "")
+            B.input_cell(ws, f"C{r}", 0, "int")
             ws.cell(row=r, column=3 + len(fin.years), value=c.label)
             r += 1
+        confirm = f"{B._q(ws.title)}!C{first}:C{r - 1}"
     if fin.unmapped:
         r += 1
         B.section(ws, r, "Lines that were not matched to a standard line (as printed, not used in the DCF)", len(cols) + 2)
@@ -775,7 +984,8 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
         ws.column_dimensions[c].width = 14
     ws.column_dimensions[src].width = 60
     ws.column_dimensions[printed].width = 44
-    return {"rows": where, "cols": dict(zip(fin.years, cols)), "names": names, "next_row": r + 2}
+    return {"rows": where, "cols": dict(zip(fin.years, cols)), "names": names, "next_row": r + 2,
+            "recon_rows": recon_rows, "cash_tie": cash_tie, "confirm": confirm}
 
 
 def how_to_read(wb, fin: Financials) -> None:
@@ -796,13 +1006,63 @@ def how_to_read(wb, fin: Financials) -> None:
         c.cell(row=r + len(lines) + 1, column=2, value=fin.reply_note()).font = Font(bold=True, color="9C5700")
 
 
+_FIN_FIRMS = (   # (words in the industry given, Damodaran's industry): the first that matches
+    (r"non.?bank|lend|leasing|microfinance|consumer financ|mortgage financ|factoring|diversified financ|"
+     r"financial serv|financial svcs|nbfi", "Financial Svcs. (Non-bank & Insurance)"),
+    (r"invest\w* bank|brokerage|securities|broker", "Brokerage & Investment Banking"),
+    (r"asset manag|investment manag|fund manag|wealth manag", "Investments & Asset Management"),
+    (r"reinsur", "Reinsurance"),
+    (r"insur|takaful", "Insurance (General)"),
+    (r"\bbank", "Banks (Regional)"),
+)
+
+
+def financial_industry(industry) -> str | None:
+    """Damodaran's financial industry for a lender, bank, broker, asset manager or insurer named in free text, or None.
+    "Diversified financial services (investment banking + non-bank lending)" (CI Capital) matched no industry, was
+    valued on the whole market and so by EBITDA and free cash flow to the firm, the wrong method for a lender."""
+    import re as _re
+    low = str(industry or "").strip().lower()
+    if not low:
+        return None
+    from engines.valuation import fetchers as _VF
+    if _VF.industry_matched(low):
+        name = _VF.industry_row(low)[0]
+        return name if any(name == lab for _, lab in _FIN_FIRMS) or name == "Bank (Money Center)" else None
+    for rx, lab in _FIN_FIRMS:
+        if _re.search(rx, low):
+            return lab
+    return None
+
+
+class NoRevenue(ValueError):
+    """The statements gave no revenue for any year: the caller answers with what to pass instead (financials)."""
+
+
+def _with_years(fin: Financials, years: list) -> Financials:
+    """A copy of the statements limited to `years` (the cells of the other years left out)."""
+    import copy as _copy
+    out = _copy.copy(fin)
+    out.years = list(years)
+    out.cells = {k: {y: c for y, c in d.items() if y in years} for k, d in fin.cells.items()}
+    out.notes = list(fin.notes)
+    return out
+
+
+def _why_no_years(fin: Financials) -> str:
+    """What the reader said about the pages (no OCR and no vision model, no year in the headings): without it the user
+    was only told nothing could be read (0.0.32 audit)."""
+    notes = [n for n in dict.fromkeys(fin.notes or []) if n][:4]
+    return (". What the reader found: " + " ".join(n.rstrip(".") + "." for n in notes)) if notes else ""
+
+
 def build_spread(fin: Financials, out_path: str | Path, company: str = "") -> dict:
     """A workbook with the spread only: Spread (line items as blue inputs with their source page, totals as formulas),
     Historicals (standard lines linked to the spread, margins and growth by formula) and Checks (each total against the
     printed total, the balance sheet balance, and a count of the numbers that were hard to read)."""
     from engines.sheets import builder as B
     if not fin.years:
-        raise ValueError("no statement years were read, so there is nothing to spread")
+        raise ValueError("no statement years were read, so there is nothing to spread" + _why_no_years(fin))
     wb = B.banker_workbook(f"{company or Path(fin.path).stem}: spread of the financial statements",
                            f"Read from {Path(fin.path).name}. Blue cells were read from the page; black cells are formulas.",
                            middle=("Spread", "Historicals"))
@@ -810,27 +1070,68 @@ def build_spread(fin: Financials, out_path: str | Path, company: str = "") -> di
     hist = write_historicals(wb["Historicals"], fin, 3, spread)
     _balance_checks(wb, fin, hist)
     how_to_read(wb, fin)
-    wb.save(str(out_path))
+    from meshpool_harness import fsio as _FS
+    _FS.save_office(wb, out_path)                     # never a half-written file under the user's name
     return {"path": str(out_path), "unsure": [c.__dict__ for c in fin.unsure_cells()], "note": fin.reply_note(),
             "historicals": hist, "spread": spread}
 
 
-def _balance_checks(wb, fin: Financials, hist: dict) -> None:
+CHECKS_RED = "The Checks tab shows ERROR (its master check is red)"
+
+
+def _balance_checks(wb, fin: Financials, hist: dict) -> list:
+    """The checks on the statements as read: the balance sheet balances, the cash flow's closing cash is the balance
+    sheet's (with the printed reconciling items), and the hard-to-read numbers are confirmed (a REVIEW until each is
+    set to 1, not an arithmetic ERROR). Returns the labels of the checks the numbers as read already fail, so the
+    Cover can say so first: a workbook must not go out with its master check red and nothing in front saying why."""
     from engines.sheets import builder as B
     rows, cols = hist["rows"], hist["cols"]
+    red = []
+    tol = (wb["Checks"]["I3"].value if "check_tolerance" in wb.defined_names else None) or 0.01
     for y in fin.years:
         c = cols[y]
         if "total_assets" in rows and "total_liab_equity" in rows and fin.value("total_assets", y) is not None \
                 and fin.value("total_liab_equity", y) is not None:
-            B.add_check(wb, f"Historicals FY{y}: total assets equal total liabilities and equity",
-                        f"=Historicals!{c}{rows['total_assets']}-Historicals!{c}{rows['total_liab_equity']}")
-    if fin.unsure_cells():
-        B.add_check(wb, f"Historicals: {len(fin.unsure_cells())} number(s) were hard to read (yellow cells); confirm them against the document",
-                    f"={len(fin.unsure_cells())}", tol=0.01)
+            lab = f"Historicals FY{y}: total assets equal total liabilities and equity"
+            B.add_check(wb, lab, f"=Historicals!{c}{rows['total_assets']}-Historicals!{c}{rows['total_liab_equity']}")
+            if abs(fin.value("total_assets", y) - fin.value("total_liab_equity", y)) > tol:
+                red.append(lab)
+        if "cash" in rows and "cash_end" in rows and fin.value("cash", y) is not None \
+                and fin.value("cash_end", y) is not None:
+            rec = hist.get("recon_rows") or []
+            lab = (f"Historicals FY{y}: closing cash on the cash flow equals balance-sheet cash"
+                   + (" plus the printed reconciling items" if rec else ""))
+            B.add_check(wb, lab, f"=Historicals!{c}{rows['cash_end']}-Historicals!{c}{rows['cash']}"
+                        + "".join(f"-Historicals!{c}{r}" for r in rec))
+            if hist.get("cash_tie") is False:
+                red.append(lab)
+    if fin.unsure_cells() and hist.get("confirm"):
+        n = len(fin.unsure_cells())
+        at = B.add_check(wb, f"Historicals: {n} number(s) were hard to read (yellow cells); set each to 1 under "
+                         "'Check before sending' on the Historicals tab once confirmed against the document",
+                         f"=ROWS({hist['confirm']})-SUM({hist['confirm']})")
+        r = at.rpartition("C")[2]
+        ck = wb["Checks"]                      # to confirm, not an arithmetic error: REVIEW, like the market checks
+        ck[f"C{r}"] = ck[f"C{r}"].value.replace('"ERROR"', '"REVIEW"')
+    return red
 
 
 def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = None, forecast_years: int = 5,
               company: str = "", market: dict | None = None, statements_url: str = "", brief: str = "") -> dict:
+    """build_dcf in its own build scope (engines/valuation/budget.py): one fetch deadline for every source this build
+    reads, the job's model calls and cache when a job is running, and the notes of what failed or fell back on the way
+    (res["build_notes"], said in the reply)."""
+    from engines.valuation import budget
+    with budget.build_scope() as J:
+        res = _build_dcf(fin, out_path, assumptions=assumptions, forecast_years=forecast_years, company=company,
+                         market=market, statements_url=statements_url, brief=brief)
+        if isinstance(res, dict):
+            res["build_notes"] = list(J.notes)
+        return res
+
+
+def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = None, forecast_years: int = 5,
+               company: str = "", market: dict | None = None, statements_url: str = "", brief: str = "") -> dict:
     """A DCF workbook from scanned historicals: Cover, Inputs, Spread, Historicals, DCF, Checks. Forecast drivers are taken
     from the history (last growth, margin, D&A, capex, tax) as live links, so they are visible and changeable; the cost of
     capital inputs are placeholders (source: assumption) to be replaced. No model call.
@@ -840,13 +1141,23 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     public ticker's price (and the Treasury yield) be looked up. The workbook always gets the Market check tab; without a
     price it says so and asks for one. The result carries res["market"], the same numbers in Python."""
     from engines.sheets import builder as B
+    assumptions, bad_assumptions = _clean_assumptions(assumptions)
     A = {**INPUT_ASSUMPTIONS, **{k: v for k, v in (assumptions or {}).items() if not str(k).startswith("_")}}
     A["_given_keys"] = sorted(k for k in (assumptions or {}) if not str(k).startswith("_") and k not in ("wacc_step", "g_step", "exit_step"))
     if not fin.years:
-        raise ValueError("no statement years were read, so there is nothing to build a DCF from")
+        raise NoRevenue("no statement years were read, so there is nothing to build a DCF from" + _why_no_years(fin))
+    stmt_gaps: list = []
     if not fin.value("revenue", fin.years[-1]):
-        raise ValueError("revenue was not read for the last year, so there is nothing to forecast from: check the "
-                         "income statement page")
+        have = [y for y in fin.years if fin.value("revenue", y)]
+        if not have:
+            raise NoRevenue("revenue was not read for any year, so there is nothing to forecast from"
+                            + _why_no_years(fin))
+        late = [y for y in fin.years if y > have[-1]]
+        fin = _with_years(fin, [y for y in fin.years if y <= have[-1]])     # never a build that dies for one line
+        stmt_gaps.append({"key": "statements", "ask": f"Revenue for FY{', FY'.join(str(y) for y in late)} was not read "
+                          f"from {Path(fin.path).name}, so the build starts from FY{have[-1]}, the last year with "
+                          "revenue. Give the later year's statements with their source (financials) to bring it up to "
+                          "date.", "used": f"FY{have[-1]} as the last actual year"})
     market = dict(market or {})
     mix = market.pop("revenue_mix", None)                 # where revenue is earned: weights the country risk premium
     rb_in = market.pop("revenue_build", None)
@@ -861,7 +1172,17 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     rbuild, rbuild_why = _revenue_build_spec(rb_in)   # volume x price (MD rubric M1)
     if segs_ is None and isinstance(rb_in, dict) and rb_in.get("_segments_why"):
         rbuild, rbuild_why = None, rb_in["_segments_why"]
-    answers = dict(market.pop("answers", None) or {})     # the user's answers to the questions a first build asked
+    answers = market.pop("answers", None)                 # the user's answers to the questions a first build asked
+    if not isinstance(answers, dict):
+        if answers not in (None, "", [], {}):
+            bad_assumptions.append({"key": "answers", "given": answers, "why": "answers must be key: value pairs"})
+        answers = {}
+    answers = dict(answers)
+    if rbuild is None and not rbuild_why:          # no build given: the value drivers' own (insight hook)
+        from engines.valuation import insight as _IN
+        rbuild, A["_vrec"], A["_value_notes"] = _IN.pre_build(fin, market, answers, company, brief, _revenue_build_spec)
+    if not isinstance(answers.get("_by_model", {}), dict):
+        answers.pop("_by_model")
     if market.get("shares_outstanding_m") is not None and answers.get("shares_outstanding_m") is not None:
         market.pop("shares_outstanding_m")      # one count: the answer, checked; the argument does not override it
     if market.get("shares_outstanding_m") is not None and answers.get("shares_outstanding_m") is None:
@@ -880,6 +1201,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     answers["_by_model"] = {k: v for k, v in bm.items() if k in answers and _same(answers.get(k), prov.get("values", {}).get(k, answers.get(k)))}
     _fye = _valuation_dates(fin, {})[1]
     answers, bad_answers = _AN.clean_answers(answers, fin, _fye)
+    bad_answers.extend(bad_assumptions)
     from engines.valuation import partner as _PTv     # only records the model signed on this device count as its own
     answers["_by_model"] = {k: r for k, r in (answers.get("_by_model") or {}).items()
                             if k in answers and _PTv.verify(k, answers[k], r)}
@@ -919,24 +1241,56 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             market["valuation_date"] = vd_ok.isoformat()
     A["_answers"] = answers
     from engines.valuation import fetchers as _VFm
+    ind_raw = str(market.get("industry") or answers.get("industry") or "").strip()
     if isinstance(answers.get("industry"), str) and _VFm.industry_matched(answers["industry"]) and \
             not _VFm.industry_matched(str(market.get("industry") or "")):
         market["industry"] = answers["industry"]          # the answer to the industry question
     ind_given = str(market.get("industry") or answers.get("industry") or "").strip()
+    ind_fetch = market.pop("industry_fetch", None)
+    tick_ = str(market.get("ticker") or "").strip()
+    if tick_ and not (ind_given and (_VFm.industry_matched(ind_given) or financial_industry(ind_given))):
+        auto_ = _industry_for_ticker(tick_, market, ind_fetch, ind_given)   # a listed company: its listing's industry
+        if auto_:
+            market["industry"] = ind_given = auto_[0]
+            A["_industry_note"] = auto_[1]
+    fin_label = financial_industry(ind_given)          # a lender, bank, broker or insurer: valued on its equity
+    book_fetch = market.pop("book_fetch", None)
+    if fin_label and not isinstance(fin.value("total_equity", fin.years[-1]), (int, float)):
+        got_ = _book_equity_for(fin, market, book_fetch)
+        if got_:
+            fin.notes.append(got_)
+            A["_book_note"] = got_
+    if fin_label:
+        if isinstance(fin.value("total_equity", fin.years[-1]), (int, float)):
+            market["industry"] = ind_given = fin_label  # the excess-return path (engines/sheets/financial.py)
+        else:                                          # no book equity to value it on: FCFF, said to be indicative
+            market["industry"], ind_given = None, ""
+            A["_financial_note"] = (
+                f"{company or 'The company'} is a financial firm ({ind_raw or fin_label}): "
+                "for a lender or an investment bank debt is raw material, not financing, so EBITDA and free cash flow "
+                "to the firm do not measure what it earns, and this FCFF value is indicative only. The method that "
+                "fits is excess return on book equity (book value plus the present value of the return on equity "
+                "above the cost of equity), cross-checked by price to book against return on equity: give "
+                "total_equity and nci for the last two years in financials and it is valued that way.")
     if ind_given and not _VFm.industry_matched(ind_given):
         close_ = _VFm.industry_close(ind_given)
-        market["industry"] = None               # valued on the whole market, as the question says
+        # a listed company is never valued on the whole market: the closest industry stands until answered
+        market["industry"] = close_[0] if tick_ and close_ else None
         several = len(_VFm._industry_hits(ind_given)) > 1
         questions_pre_ind = [{"key": "industry", "ask": f"The industry \"{ind_given}\" matches "
-                              + ("several" if several else "none") + " of Damodaran's "
-                              "industries, so the whole market's figures were used. Which is it"
+                              + ("several" if several else "none") + " of Damodaran's industries, so "
+                              + (f"the closest, {close_[0]}, was used" if market["industry"] else
+                                 "the whole market's figures were used") + ". Which is it"
                               + (f" (closest: {', '.join(close_)})" if close_ else "") + "?",
-                              "used": "the whole market's figures: a draft until given"}]
+                              "used": (f"{close_[0]}: a draft until given" if market["industry"] else
+                                       "the whole market's figures: a draft until given")}]
     else:
         questions_pre_ind = []
-    if not ind_given and not str(market.get("industry") or "").strip() and answers.get("industry") is None:
-        questions_pre = [{"key": "industry", "ask": "What industry is the company in (for example Furn/Home "
-                          "Furnishings)? It sets the beta, the debt weight and the margin the forecast moves toward.",
+    # a financial firm is not asked for its industry (it was recognised; the whole market's beta stands, said on the Cover)
+    if not ind_given and not str(market.get("industry") or "").strip() and answers.get("industry") is None \
+            and not fin_label:
+        questions_pre = [{"key": "industry", "ask": "What industry is the company in (one of Damodaran's "
+                          "industries, for example Machinery, Retail (General) or Software)? It sets the beta, the debt weight and the margin the forecast moves toward.",
                           "used": "the whole market's figures: a draft until given"}]
     else:
         questions_pre = []
@@ -958,7 +1312,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         market["shares_outstanding_m"] = answers["shares_outstanding_m"]
     questions: list = [{"key": b["key"], "ask": f"The answer given for {b['key']} ({b['given']}) was not used: {b['why']}. "
                          "What is it?", "used": "the estimate, as before the answer"} for b in bad_answers] + questions_pre \
-        + questions_pre_ind
+        + questions_pre_ind + stmt_gaps
     if answers.get("other_income_operating") is True and "other_income" in fin.cells:
         oi_, rv_ = fin.value("other_income", fin.years[-1]), fin.value("revenue", fin.years[-1])
         A["_oi_share"] = abs(oi_) / abs(rv_) if oi_ and rv_ else None      # what it adds to the margin, measured
@@ -1054,6 +1408,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                              "review": [{"code": "financial_ungated", "message": "Valued as a financial firm by "
                                          "excess returns; this model has no release gate yet, so it stays a draft "
                                          "for a person to check."}]}
+        for code_, note_ in (("rolled_forward", getattr(fin, "rolled_note", "")), ("book_equity", A.get("_book_note")),
+                             ("industry_listing", A.get("_industry_note"))):
+            if note_:                      # where the latest year and the book equity came from, said on the Cover
+                res_f["gate"].setdefault("review", []).insert(0, {"code": code_, "message": note_})
         if any(fin.value(k, fin.years[-1]) for k in ("inventory", "cogs")):
             res_f["gate"]["review"].append({"code": "financial_route_check", "message": "The statements carry "
                                             "inventory or cost of sales, which a bank or insurer does not: check the "
@@ -1074,7 +1432,15 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         from engines.valuation import rules as RU
         import copy as _copy
         before = (_copy.deepcopy(aset.assumptions), forecast_years)
-        dec = AN.apply(aset, AN.decide(aset, brief, _company_context(fin, company, mkt, aset), client), forecast_years)
+        from engines.valuation import budget as _BG
+        from engines.valuation.review import material as _MAT
+        _ev_ids = tuple(sorted((e, k) for e, (k, _f) in _MAT(aset)[1].items()))   # citations stay valid only on these
+        _dec = _BG.memo(("analyst", company, str(fin.path), brief[:500], forecast_years, _ev_ids),
+                        lambda: AN.decide(aset, brief, _company_context(fin, company, mkt, aset), client))
+        if (_dec or {}).get("status") not in (None, "ok"):
+            _BG.note("The analyst's read of the business did not run (" + str((_dec or {}).get("why") or "no answer")[:100]
+                     + "): the forecast is the researched baseline.")
+        dec = AN.apply(aset, _dec, forecast_years)
         forecast_years = dec["years"]
         pv = _preview(aset, fin, names, A, assumptions, forecast_years, mkt)
         if dec["applied"]:                  # the forecast before the analyst: its choices are measured against it
@@ -1168,7 +1534,36 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                           + (f", at least {0.6 * fixed0:.0%}" if fixed0 else "") + ").",
                           "used": "the steady-state capex"})
         answers.pop("capex_end")
-    if isinstance(answers.get("capex_end"), float) and aset.get("capex_pct_revenue") is not None:
+    ceil_c = _capex_ceiling(fin, market.get("industry") or answers.get("industry"))
+    if isinstance(answers.get("capex_end"), float) and ceil_c and answers["capex_end"] > ceil_c[0]:
+        questions.append({"key": "capex_end", "ask": f"The answer given for capex_end ({answers['capex_end']:.1%} of "
+                          f"revenue) was not used: it is over three times the company's highest year "
+                          f"({ceil_c[1]:.1%}) and over the {ceil_c[2]:.0%} {ceil_c[3]} spends (a whole number is read as "
+                          "a percent: 70 is 70%, so 0.7% is written 0.007). What is it?",
+                          "used": "the researched capex"})
+        answers.pop("capex_end")
+    nw_c = _ratio_ceiling(fin, "nwc")
+    if isinstance(answers.get("nwc_long_run"), float) and nw_c and answers["nwc_long_run"] > nw_c[0]:
+        questions.append({"key": "nwc_long_run", "ask": f"The answer given for nwc_long_run ({answers['nwc_long_run']:.0%} "
+                          f"of revenue) was not used: it is over three times the company's highest year ({nw_c[1]:.0%}) "
+                          "and over half of revenue (a whole number is read as a percent: 30 is 30%). What is it?",
+                          "used": "today's level"})
+        answers.pop("nwc_long_run")
+    cx_miss = aset.get("capex_pct_revenue") is None or aset["capex_pct_revenue"].status.value == "missing" \
+        or aset["capex_pct_revenue"].value is None
+    if isinstance(answers.get("capex_end"), float) and cx_miss:
+        # no capex was researched (Oriental Weavers, 11 Dec 2026: the answer was there, a 5% placeholder shipped):
+        # the answer is the path, from today's level where the statements give one
+        cx0, rv0 = fin.value("capex", fin.years[-1]), fin.value("revenue", fin.years[-1])
+        h0 = abs(cx0) / abs(rv0) if isinstance(cx0, (int, float)) and rv0 else None
+        p0 = h0 if isinstance(h0, (int, float)) and 0 < h0 < 0.5 else answers["capex_end"]
+        from engines.valuation.records import Assumption as _As
+        path_ = _DV._ramp(p0, answers["capex_end"], forecast_years)
+        aset.add(_As("capex_pct_revenue", path_, unit="pct", method="user", status=_DV.Status.USER,
+                     reason="Capex as a share of revenue: " + (f"today's {p0:.1%} moving to " if p0 != answers["capex_end"]
+                                                               else "") + f"the answer's {answers['capex_end']:.1%} in "
+                     "the last forecast year (no capex path could be researched).", low=min(path_), high=max(path_)))
+    elif isinstance(answers.get("capex_end"), float) and aset.get("capex_pct_revenue") is not None:
         cx_a = aset["capex_pct_revenue"]          # the user's last-year capex: the input itself, so nothing is solved
         p0 = cx_a.path[0] if isinstance(cx_a.value, list) else cx_a.at(0)
         cx_a.value = _DV._ramp(p0, answers["capex_end"], forecast_years)
@@ -1210,6 +1605,16 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             A["_ronic_how"] = (_ans_label("ronic", answers) if isinstance(answers.get("ronic"), (int, float)) else
                                "Statements: operating ROIC (NOPAT over fixed assets plus trade working capital), faded "
                                "halfway to the cost of capital, capped at 40%")
+    elif ronic_ is None and "ronic_spread" not in A and "ronic_spread" not in (assumptions or {}) and \
+            os.environ.get("MH_DCF_RONIC_DEFAULT", "1") != "0" and _capital_unread(fin):
+        # no return on capital could be read (a live run, 10 Dec 2026: Apple's invested capital was not read, the
+        # terminal year reinvested nothing and the gate blocked "growth for free"): new capital earns its cost in
+        # perpetuity, Damodaran's stable-growth default, so growth is paid for and adds no value of its own
+        A["ronic_spread"] = 0.0
+        A["_ronic_how"] = ("The cost of capital: in stable growth new investment earns what it costs (Damodaran), "
+                           "because the company's own return on capital could not be read")
+    A["_kd_basis"] = aset._kd_basis = kd_basis(aset, getattr(mkt[0], "country", None) or _country_of_currency(fin.currency))
+    _kd_floor_aset(aset, fin, bool(A.get("_financial_note")), assumptions, A["_kd_basis"])   # the reviewer sees the model's rate
     ss0 = _DV.steady_state(aset, forecast_years, fixed=fixed, ronic=ronic_)     # the reviewer judges the model as it will ship
     if _review_on():                                     # held to the references: the user's, then the model library
         from engines.valuation import review as RV
@@ -1227,11 +1632,11 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         aset.checks["steady_state"] = ss0 if ss0.get("changed") else (ss or ss0)
     R = aset.values()
     for k, v in to_dcf_inputs(aset).items():
-        if k not in (assumptions or {}) and (k in A or k == "risk_free_terminal"):
+        if k not in (assumptions or {}) and (k in A or k in ("risk_free_terminal", "crp_fade", "ds_fade")):
             a = aset.get(k) or (aset.get("terminal_risk_free") if k == "risk_free_terminal" else None) or aset.get("risk_free")
             A[k], srcs[k] = round(v, 6), _research_note(a, aset, k)
     _terminal_rate(A, srcs, assumptions)
-    _rates_consistent(A, srcs, assumptions)
+    _rates_consistent(A, srcs, assumptions, fin)
     rf_a0 = aset.get("risk_free")
     if rf_a0 is not None and rf_a0.method in ("local_bond_less_default_spread", "usd_peg", "us_treasury_10y") \
             and "risk_free" not in (assumptions or {}):
@@ -1257,6 +1662,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         A["_ind_mult"] = raw or A["exit_multiple"]          # the band and the market check: the sector's own multiple
         A["_ind_mult_scaled"] = A["exit_multiple"]
         A["_ind_mult_basis"] = "the Emerging Markets industry average (Damodaran)"
+    _prebuild(aset, fin, names, A, assumptions, forecast_years, mkt, srcs, answers)
 
     def h(key, year=last):
         return names.get((key, year)) or ("h_" + key + f"_{year}" if (key, year) in names else None)
@@ -1267,8 +1673,14 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     book.add(f"Statement amounts to millions of {cur}", scale_m, "0.000000", "h_to_m", "Statement header",
              f"The statements are in {fin.unit_words or 'units'}; the DCF is in millions.")
 
-    def link(label, expr, fmt, name, src, why=""):
-        book.link(label, expr, fmt, name, src, why)
+    def link(label, expr, fmt, name, src, why="", fallback=None):
+        # no line to link to: the placeholder is a blue labelled input, never a number typed into a formula ("=0.05"
+        # on Inputs was flagged as a hardcode by the workbook check)
+        if expr is None:
+            book.add(label, fallback, fmt, name, "assumption", why or "Placeholder: the statements do not show this "
+                     "line, so it is an assumption to replace.")
+        else:
+            book.link(label, expr, fmt, name, src, why)
 
     def researched(key, label, name, fmt="pct", value=None, low=None, high=None):
         a = aset.get(key)
@@ -1280,8 +1692,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if not rev:
         raise ValueError("revenue was not found on the income statement pages, so there is no base for a forecast")
     link(f"Revenue, FY{last} (millions)", f"={rev}*h_to_m", "usd", "revenue_base", f"Historicals, scanned page {fin.cell('revenue', last).page}")
-    g = f"=({h('revenue')}/{h('revenue', prev)}-1)" if prev and h("revenue", prev) else "=0.05"
-    link("Revenue growth, last historical year", g, "pct", "growth_hist", "Historicals")
+    g = f"=({h('revenue')}/{h('revenue', prev)}-1)" if prev and h("revenue", prev) else None
+    link("Revenue growth, last historical year", g, "pct", "growth_hist", "Historicals", fallback=0.05)
     fc: dict = {}
     has_m = "ebitda_margin" in R
     if ebitda_ok:
@@ -1294,14 +1706,14 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     rou = h("rou_da")                  # IFRS 16: right-of-use depreciation is D&A, and new leases capex at that rate
     link("Depreciation and amortisation / revenue" + (", last historical year" if has_da else "")
          + (" (right-of-use included)" if rou else ""),
-         (f"=(ABS({da})" + (f"+ABS({rou})" if rou else "") + f")/{rev}") if da else "=0.04", "pct",
-         "da_pct_hist" if has_da else "da_pct", "Historicals" if da else "assumption")
+         (f"=(ABS({da})" + (f"+ABS({rou})" if rou else "") + f")/{rev}") if da else None, "pct",
+         "da_pct_hist" if has_da else "da_pct", "Historicals", fallback=0.04)
     cap = h("capex")
     has_cx = "capex_pct_revenue" in R
     link("Capital expenditure / revenue" + (", last historical year" if has_cx else "")
          + (" (new leases at right-of-use depreciation included)" if rou else ""),
-         (f"=(ABS({cap})" + (f"+ABS({rou})" if rou else "") + f")/{rev}") if cap else "=0.05", "pct",
-         "capex_pct_hist" if has_cx else "capex_pct", "Historicals" if cap else "assumption")
+         (f"=(ABS({cap})" + (f"+ABS({rou})" if rou else "") + f")/{rev}") if cap else None, "pct",
+         "capex_pct_hist" if has_cx else "capex_pct", "Historicals", fallback=0.05)
     has_nw = "nwc_pct_revenue" in R
     if not has_nw:
         nwc = [h(k) for k in ("receivables", "inventory", "payables")]
@@ -1314,15 +1726,15 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     pt, tx = h("pretax_income"), h("income_tax")
     has_tx = "tax_rate" in R and "tax_rate" not in (assumptions or {})
     link("Tax rate" + (", effective, last historical year" if has_tx else ""),
-         f"=MAX(0,MIN({B.model_constant(book.ws.parent, 'tax_rate_cap', 'Highest effective tax rate read from the statements (%)', 0.4, 'pct')},ABS({tx})/{pt}))" if pt and tx else "=0.2", "pct", "tax_rate_hist" if has_tx else "tax_rate",
-         "Historicals" if pt and tx else "assumption")
+         f"=MAX(0,MIN({B.model_constant(book.ws.parent, 'tax_rate_cap', 'Highest effective tax rate read from the statements (%)', 0.4, 'pct')},ABS({tx})/{pt}))" if pt and tx else None, "pct", "tax_rate_hist" if has_tx else "tax_rate",
+         "Historicals", fallback=0.2)
     book.section("Forecast drivers (researched: source and reasoning in each comment and on the Assumption research tab)")
     if rbuild:                     # rev_growth comes from the volume x price build below
         book.add("Growth fades to terminal growth by the last year (1 = yes)", 1, "int", "growth_fade", "method",
                  "Volume growth fades so that volume and price growth together reach terminal growth by the last "
                  "forecast year, a steady state.")
     elif "revenue_growth" in R:
-        path = R["revenue_growth"]
+        path = R["revenue_growth"] if isinstance(R["revenue_growth"], list) else [R["revenue_growth"]]   # one rate given
         researched("revenue_growth", "Revenue growth, first forecast year", "rev_growth", value=path[0])
         book.add("Growth fades to terminal growth by the last year (1 = yes)", 1, "int", "growth_fade", "method",
                  "Growth fades log-linearly from the first-year rate to terminal growth, so the last forecast year is a "
@@ -1519,7 +1931,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                  "The count given is used: the statements give only the weighted average for the year."
                  if sh else "The statements' weighted average share count was not read, so the count given is used.")
     else:
-        link("Shares (millions): the year's weighted average, not the period-end diluted count", f"={sh}*{fin.share_scale}/1000000" if sh else "=1",
+        link("Shares (millions): the year's weighted average, not the period-end diluted count", (f"={sh}" if fin.share_scale == 1e6 else f"={sh}*{fin.share_scale / 1e6:g}") if sh else "=1",
              "num", "diluted_shares", "Historicals (weighted average shares)" if sh else "not read",
              "Give shares_outstanding_m (period-end, less treasury shares, plus options and convertibles in the money) "
              "to replace it." if sh else "")
@@ -1528,6 +1940,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     for name, lab, fmt in (("risk_free", "Risk-free rate (country risk premium included)", "pct"),
                            ("risk_free_terminal", "Terminal risk-free rate (long-run inflation, country risk included)",
                             "pct"),
+                           ("crp_fade", "Country risk premium fade by perpetuity, on equity (today's less terminal)",
+                            "pct"),
+                           ("ds_fade", "Sovereign default spread fade by perpetuity, on debt (its share of the premium "
+                            "fade)", "pct"),
                            ("equity_risk_premium", "Equity risk premium", "pct"),
                            ("beta_unlevered", "Unlevered beta", "num"), ("cost_of_debt", "Pre-tax cost of debt", "pct"),
                            ("debt_weight", "Debt weight in the capital structure", "pct"), ("terminal_growth", "Terminal growth", "pct"),
@@ -1537,12 +1953,37 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                            ("ronic_spread", "Return on new capital in perpetuity, less the terminal WACC", "pct")):
         if name == "ronic_spread" and name not in A:
             continue                                   # given only: the default terminal value follows the last year
+        if name in ("crp_fade", "ds_fade"):
+            if not A.get("crp_fade"):
+                continue                               # no fade: the terminal rate carries today's premium
+            t_ = aset.get("terminal_country_risk_premium")
+            c_ = aset.get("country_risk_premium")
+            if name in (assumptions or {}):
+                book.add(lab, A[name], fmt, name, _ans_label(name, answers),
+                         str(((assumptions or {}).get("_why") or {}).get(name, "")))
+            elif name == "crp_fade" and t_ is not None and c_ is not None:
+                book.add(lab, A[name], fmt, name, _research_source(t_) + f" (today's {c_.at(0):.2%} less terminal "
+                         f"{t_.at(0):.2%})", t_.reason)
+            else:
+                book.add(lab, A[name], fmt, name, "derived",
+                         f"The premium fade times the sovereign default spread's share of the premium "
+                         f"({float(getattr(t_, '_debt_share', 0) or 0):.0%}, Damodaran: the premium is the default "
+                         "spread scaled by equity to bond volatility). The cost of debt carries the default spread, "
+                         "not the equity premium, so it falls by this much only.")
+            continue
         if name in (assumptions or {}):
-            book.add(lab, A[name], fmt, name, _ans_label(name, answers), str(((assumptions or {}).get("_why") or {}).get(name, "")))
+            why_ = str(((assumptions or {}).get("_why") or {}).get(name, ""))
+            if name == "cost_of_debt" and A.get("_kd_floor_note"):     # the floor, said where the value is
+                why_ = (A["_kd_floor_note"] + " " + why_).strip()
+            book.add(lab, A[name], fmt, name, _ans_label(name, answers) + (", floored" if name == "cost_of_debt" and
+                     str(A.get("_kd_floor_note") or "").startswith("Floored") else ""), why_)
         elif name == "exit_multiple" and name not in srcs and _developed_country(market, answers):
             # no developed-market peer multiple was given: the exit method stands on the multiple the Gordon value implies, so
             # the two methods cannot disagree by construction until a named peer set replaces it (audit M46, M27 flags it)
-            book.link(lab, '=IF(ISNUMBER(impl_mult),impl_mult,8)', fmt, name, "placeholder, not researched",
+            book.add("Exit multiple when the Gordon value implies none, EBITDA at or below zero (x)", 8.0, "x",
+                     "exit_multiple_fallback", "placeholder, not researched",
+                     "Used only when final-year EBITDA is zero or negative, so no multiple is implied.")
+            book.link(lab, '=IF(ISNUMBER(dcf_impl_mult),dcf_impl_mult,exit_multiple_fallback)', fmt, name, "placeholder, not researched",
                       "The Emerging Markets industry multiple does not apply to a developed-market company, and no named peer "
                       "set was given, so this is the multiple the Gordon value implies. Replace it with a peer median "
                       "(answers exit_multiple and exit_multiple_source).")
@@ -1596,6 +2037,16 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                    {"key": "vol", "label": rbuild["volume_label"], "start": "vol_start", "growth": "{gv}", "fmt": "num"},
                    {"key": "price", "label": rbuild["price_label"], "start": "price_start", "growth": "price_growth",
                     "fmt": "usd2"}]
+        if rbuild.get("price_growth_end") is not None:     # both fade: the total is still the one closed form
+            vform = vform.replace("LN(1+price_growth)", "LN(1+price_growth_end)")
+            pform = ("=EXP(LN(1+price_growth)+growth_fade*(LN(1+price_growth_end)-LN(1+price_growth))*({t}-1)"
+                     "/MAX(1,forecast_years-1))-1")
+            drivers = [{"key": "gv", "label": f"{rbuild['volume_label']}: growth (%)", "formula": vform, "fmt": "pct"},
+                       {"key": "vol", "label": rbuild["volume_label"], "start": "vol_start", "growth": "{gv}",
+                        "fmt": "num"},
+                       {"key": "gp", "label": f"{rbuild['price_label']}: growth (%)", "formula": pform, "fmt": "pct"},
+                       {"key": "price", "label": rbuild["price_label"], "start": "price_start", "growth": "{gp}",
+                        "fmt": "usd2"}]
         rev_expr = "{vol}*{price}"
     else:
         drivers = [{"key": "g", "label": "Revenue growth (driver)", "formula": gform, "fmt": "pct"},
@@ -1607,6 +2058,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                       names={"minorities": "nci_claims", "investments": "non_op_investments",
                              **({"nci_share": "nci_share"} if A.get("_nci_share") else {}),
                              "rf_terminal": "risk_free_terminal", "stub": "stub_years", "show_ronic": True,
+                             **({"crp_fade": "crp_fade", "ds_fade": "ds_fade"} if A.get("crp_fade") else {}),
                              **({"div_stub": "dividends_since_fye"} if A["_stub"] > 0 else {}),
                              **({"ronic_spread": "ronic_spread"} if "ronic_spread" in A else {}),
                              "leases": "lease_liabilities",
@@ -1646,9 +2098,11 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             dcf.cell(row=r0 + i, column=1, value=lab)
             B.formula(dcf, f"B{r0 + i}", expr, fmt)
             B.define_name(wb, nm, f"'DCF'!$B${r0 + i}")
-    _balance_checks(wb, fin, hist)
+    hist["red_checks"] = _balance_checks(wb, fin, hist)
     notes = []
     u = fin.unsure_cells()
+    from engines.valuation import insight as _IN
+    _IN.events_pre(wb, fin, A, A.get("_answers") or answers)    # corporate events: bridge lines before the checks
     gate = _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions)   # before the market check's rows
     mc = _market_check(wb, fin, A, hist, out, forecast_years, mkt,
                        shares_known=bool(sh) or bool(mkt[0].shares_m) or bool(A.get("_shares_m")))
@@ -1694,16 +2148,23 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         from meshpool_harness.core.swallowed import swallowed
         swallowed(_e, "engines.sheets.scanned.multiples")
     try:
-        write_summary_tab(wb, company, bool(getattr(mkt[0], 'price', None)), A.get("_answers") or {})
+        write_summary_tab(wb, company, bool(getattr(mkt[0], 'price', None)), A.get("_answers") or {},
+                          currency=fin.currency or "")
     except Exception as _e:  # noqa: BLE001 - the summary is a reading aid; the model stands without it
         from meshpool_harness.core.swallowed import swallowed
         swallowed(_e, "engines.sheets.scanned.summary")
+    from engines.valuation import insight as _IN
+    ins = _IN.post_build(wb, fin, A, out, mc, gate, bool(rbuild), A.get("_answers") or answers,
+                         cover_points=_cover_points)          # calibration, tornado, returns, ratios, substance gate
     how_to_read(wb, fin)
-    wb.save(str(out_path))
+    from meshpool_harness import fsio as _FS
+    _FS.save_office(wb, out_path)                     # never a half-written file under the user's name
+    from engines.sheets import assumption_log as _AL
+    _AL.record(out_path)                              # the key assumptions as built: a later hand edit gives its basis
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress,
-            "broker_targets": targets, "gate": gate, "questions": questions,
-            "revenue_build": {"used": bool(rbuild), "why": rbuild_why}}
+            "broker_targets": targets, "gate": gate, "prebuild": aset.checks.get("prebuild"), "questions": questions,
+            "revenue_build": {"used": bool(rbuild), "why": rbuild_why}, **ins}
 
 
 def _scenario_cases(book, aset, fc, rbuild) -> None:
@@ -1767,6 +2228,7 @@ def _revenue_build_spec(spec) -> tuple[dict | None, str]:
             "volume_label": str(spec.get("volume_label") or "Volume (units)")[:60],
             "price_label": str(spec.get("price_label") or "Revenue per unit")[:60],
             "volume_source": vs, "price_source": ps, "rationale": str(spec.get("rationale") or "")[:400],
+            **({"price_growth_end": pe} if (pe := num("price_growth_end")) is not None and -0.3 < pe < 0.5 else {}),
             **({"segments": spec["segments"]} if spec.get("segments") else {})}, ""
 
 
@@ -1783,8 +2245,15 @@ def _revenue_build_inputs(book, link, rb, last, cur, aset, fc) -> None:
          "num2", "price_base", "Computed", "Revenue / volume, so the build ties to the reported revenue.")
     book.add(f"{rb['volume_label']}: growth, first forecast year", rb["volume_growth"], "pct", "vol_growth",
              rb["volume_source"], "Fades so that volume and price growth together reach terminal growth by the last year.")
-    book.add(f"{rb['price_label']}: growth per year", rb["price_growth"], "pct", "price_growth", rb["price_source"],
-             "Held flat: pricing, mix and inflation.")
+    if rb.get("price_growth_end") is not None:   # value drivers: price fades to long-run inflation (insight hook)
+        book.add(f"{rb['price_label']}: growth, first forecast year", rb["price_growth"], "pct", "price_growth",
+                 rb["price_source"], "Pricing, mix and inflation now; fades to long-run inflation by the last year.")
+        book.add(f"{rb['price_label']}: growth, last forecast year (long-run inflation)", rb["price_growth_end"], "pct",
+                 "price_growth_end", "Long-run inflation of the currency (country reference)",
+                 "In the long run the price grows with inflation; volume carries the real growth.")
+    else:
+        book.add(f"{rb['price_label']}: growth per year", rb["price_growth"], "pct", "price_growth", rb["price_source"],
+                 "Held flat: pricing, mix and inflation.")
     link("Revenue growth, first forecast year: (1 + volume growth) x (1 + price growth) - 1",
          "=(1+vol_growth)*(1+price_growth)-1", "pct", "rev_growth", "Computed",
          "From the build." + (f" The researched total growth was {researched:.1%} (Assumption research tab): the "
@@ -2261,6 +2730,59 @@ def _floor_at(da, fixed, g) -> float:
     return max(da * (1 + g), da + fx)
 
 
+CAPITAL_INTENSIVE = re.compile(r"(?i)util|power|electric|telecom|oil|gas|energy|mining|metal|steel|shipping|airline|air "
+                               r"transport|semiconductor|real estate|reit|construction|cement|building material|chemical|"
+                               r"paper|auto|rail|trucking|transport|infrastructure|hotel|lodging|cable|water|fertili")
+
+
+def _history_ratio(fin, key: str) -> float | None:
+    """The company's highest year of key / revenue (capex, or working capital for "nwc"), from the statements."""
+    best = None
+    for y in fin.years:
+        rev = fin.value("revenue", y)
+        if not rev:
+            continue
+        if key == "nwc":
+            parts = [fin.value(k, y) for k in ("receivables", "inventory", "payables")]
+            if all(v is None for v in parts):
+                continue
+            v = (parts[0] or 0) + (parts[1] or 0) - abs(parts[2] or 0)
+        else:
+            v = fin.value(key, y)
+            if v is None:
+                continue
+            v = abs(v)
+        r = v / abs(rev)
+        best = r if best is None else max(best, r)
+    return best
+
+
+def _capex_ceiling(fin, industry) -> tuple | None:
+    """(ceiling, the highest year, the industry limit, who) for a last-year capex answer: above three times the
+    company's highest year AND above 15% of revenue (40% for a capital-intensive industry) it is a unit slip (Autodesk,
+    11 Dec 2026: 70 for 0.7% built capex at 70% of revenue and halved the value), not a plan."""
+    try:
+        hmax = _history_ratio(fin, "capex")
+    except Exception:  # noqa: BLE001 - no history: no ceiling
+        return None
+    if not hmax:
+        return None
+    heavy = bool(CAPITAL_INTENSIVE.search(str(industry or "")))
+    lim = 0.40 if heavy else 0.15
+    return max(3 * hmax, lim), hmax, lim, "a capital-intensive business" if heavy else "a business outside the " \
+        "capital-intensive industries"
+
+
+def _ratio_ceiling(fin, key: str) -> tuple | None:
+    try:
+        hmax = _history_ratio(fin, key)
+    except Exception:  # noqa: BLE001
+        return None
+    if not hmax or hmax <= 0:
+        return None
+    return max(3 * hmax, 0.5), hmax
+
+
 def _capex_floor(aset, fixed) -> float | None:
     """The last-year capex that keeps the fixed assets in step with revenue: D&A plus fixed x g / (1 + g), and never
     under D&A grown by terminal growth (see derive.steady_state)."""
@@ -2452,6 +2974,21 @@ def _ronic_for(fin, answers: dict, aset) -> float | None:
         return None
 
 
+def _capital_unread(fin) -> bool:
+    """True when the statements give no invested capital to judge the return on (no revenue, or neither fixed assets
+    nor trade working capital read). A return read and found below the cost of capital is not this: the gate blocks
+    that and asks about the working capital, so the default never hides it."""
+    try:
+        last = fin.years[-1]
+        if not fin.value("revenue", last):
+            return True
+        ppe = abs(fin.value("ppe", last) or 0)
+        nwc = sum(abs(fin.value(k, last) or 0) for k in ("receivables", "inventory")) - abs(fin.value("payables", last) or 0)
+        return ppe + max(nwc, 0) <= 0
+    except Exception:  # noqa: BLE001 - nothing to read
+        return True
+
+
 def _ans_label(key: str, answers: dict) -> str:
     """"Given by the user", or where the model found it, or that it is the model's judgement to confirm."""
     from engines.valuation import partner as _PT
@@ -2478,7 +3015,8 @@ _FEEDS = (("revenue|volume|price|subscri|growth, first|fade", "Revenue build (DC
           ("mid-year|valuation date|year end", "Discounting"), ("scenario|bull|bear", "Scenario switch"))
 
 
-def write_summary_tab(wb, company: str = "", price_given: bool = False, answers: dict | None = None) -> None:
+def write_summary_tab(wb, company: str = "", price_given: bool = False, answers: dict | None = None,
+                      currency: str = "") -> None:
     """Summary, placed right after the Cover: the value against the market first, the drivers that matter, a football
     field, then the map of every assumption with its value, source and reason and where it enters the forecast. Every
     figure is a live link to the model, so the page cannot disagree with it."""
@@ -2557,10 +3095,9 @@ def write_summary_tab(wb, company: str = "", price_given: bool = False, answers:
             lab, val = wi.cell(rr, 1).value, wi.cell(rr, 2).value
             if not isinstance(lab, str) or isinstance(val, bool) or not isinstance(val, (int, float)) and not (isinstance(val, str) and val.startswith("=")):
                 continue
-            ws.cell(row=r, column=1, value=f"=Inputs!A{rr}")
-            ws.cell(row=r, column=2, value=f"=Inputs!B{rr}").number_format = wi.cell(rr, 2).number_format
-            ws.cell(row=r, column=3, value=f"=Inputs!C{rr}")
-            ws.cell(row=r, column=4, value=f"=Inputs!D{rr}")
+            for col in range(1, 5):                     # links to another tab are green (the audit's convention)
+                ws.cell(row=r, column=col, value=f"=Inputs!{'ABCD'[col - 1]}{rr}").font = B.LINK_FONT
+            ws.cell(row=r, column=2).number_format = wi.cell(rr, 2).number_format
             feeds = next((t for rx, t in _FEEDS if re.search(rx, lab, re.I)), "Model")
             ws.cell(row=r, column=5, value=feeds)
             r += 1
@@ -2570,6 +3107,24 @@ def write_summary_tab(wb, company: str = "", price_given: bool = False, answers:
     ws.column_dimensions["D"].width = 70
     ws.column_dimensions["E"].width = 38
     B.freeze(ws, "A3")
+    _in_currency(ws, currency)
+
+
+def _in_currency(ws, currency: str) -> None:
+    """The Summary in the statements' currency: the shared builders write "$" labels and "$" number formats, which on
+    an EGP model read "Value per share ($)" and "$40.43" (Edita DCF, Dec 2026). The DCF tab was relabelled already;
+    the Summary was not. USD (or an unknown currency) keeps the dollar sign."""
+    cur = str(currency or "").strip().upper()
+    if not cur or cur in ("USD", "US$", "$"):
+        return
+    for row in ws.iter_rows():
+        for c in row:
+            if isinstance(c.value, str) and not c.value.startswith("="):
+                if "($m" in c.value or "($)" in c.value or "($/" in c.value:
+                    c.value = c.value.replace("($m", f"({cur} m").replace("($)", f"({cur})").replace("($/", f"({cur}/")
+            fmt = c.number_format or ""
+            if "$" in fmt:
+                c.number_format = fmt.replace('"$"', "").replace("$", "")
 
 
 def _merge_given(a: dict, b: dict) -> dict:
@@ -2643,17 +3198,30 @@ def stub_years(fin, market: dict) -> float:
     return max(0.0, min(1.0, (vd - fye).days / 365.25))
 
 
-def _rates_consistent(A: dict, srcs: dict, given) -> None:
+def _rates_consistent(A: dict, srcs: dict, given, fin=None) -> None:
     """Rates that were researched one after another can disagree once an answer moves one of them (Edita r6: risk-free
     28.1% with a cost of debt of 25.5%, terminal growth 22.7% above the 18.4% terminal rate, so the Gordon value was #N/A
-    on 43 cells). A cost of debt is never under the risk-free rate, and growth in perpetuity never over the terminal
-    rate. A figure the user typed is left alone; the rest is set to the bound and says so."""
+    on 43 cells). A cost of debt is never under the risk-free rate plus the company's default spread (kd_floor), whoever
+    gave it: the agent's sourced 18.0% and 17.5% sat under the 22.1% and 25.8% risk-free rates of the Egyptian builds of
+    11 Dec 2026, passed as sourced inputs. A rate the user typed stands, said on Inputs. Growth in perpetuity is never
+    over the terminal rate; a growth the user typed is left alone."""
     given = given or {}
     rf, kd = A.get("risk_free"), A.get("cost_of_debt")
-    if kd is not None and rf is not None and "cost_of_debt" not in given and kd < rf + 0.005:
-        A["cost_of_debt"] = round(rf + 0.015, 6)
-        srcs["cost_of_debt"] = (f"Risk-free {rf:.1%} plus a 1.5% company spread: the researched {kd:.1%} was under the "
-                                "risk-free rate, which no borrower pays (convention; replace with the loan notes)")
+    if kd is not None and rf is not None:
+        basis = A.get("_kd_basis")
+        lo, how = kd_floor(fin, rf, financial=bool(A.get("_financial_note") or A.get("_financial")), basis=basis)
+        low_ = kd < gov_yield(rf, basis)[0] + KD_MIN_SPREAD - 1e-9 and kd < lo - 1e-9
+        if low_ and _kd_user_typed(given):
+            A["_kd_floor_note"] = (f"Under the floor of {lo:.1%} ({how}); kept because you gave it. No borrower pays "
+                                   "less than its government plus its own default spread: check it against the loan notes.")
+        elif low_:
+            A["cost_of_debt"] = lo
+            note = (f"Floored at {lo:.1%}: {how}. The {kd:.1%} "
+                    + ("given" if "cost_of_debt" in given else "researched") + " was under the risk-free rate plus that "
+                    "spread (the government's own rate), and no borrower pays less than its government plus its own "
+                    "default spread; replace with the rate in the loan notes if it is higher.")
+            srcs["cost_of_debt"] = note
+            A["_kd_floor_note"] = note
     rft, g = A.get("risk_free_terminal", rf), A.get("terminal_growth")
     if g is not None and rft is not None and "terminal_growth" not in given and g > rft - 0.005:
         A["terminal_growth"] = round(max(0.0, rft - 0.005), 6)
@@ -2665,6 +3233,9 @@ def _terminal_rate(A: dict, srcs: dict, given) -> None:
     """The terminal risk-free rate: researched (long-run inflation), else today's rate. Never above today's rate, and
     today's rate when the user gave the rate but not the terminal one, so a typed rate is used throughout."""
     given = given or {}
+    if "risk_free" in given and "crp_fade" not in given:
+        A.pop("crp_fade", None)              # a rate the user typed is used throughout: no researched fade on top
+        A.pop("ds_fade", None)
     if "risk_free_terminal" in given:
         A["risk_free_terminal"] = min(float(given["risk_free_terminal"]), A["risk_free"])
         return
@@ -2674,6 +3245,338 @@ def _terminal_rate(A: dict, srcs: dict, given) -> None:
                                       if "risk_free" in given else "it already sits on long-run inflation, or the "
                                       "long-run rate could not be read."))
     A["risk_free_terminal"] = min(A["risk_free_terminal"], A["risk_free"])
+
+
+# ------------------------------------------------------------------- rolling old statements forward with a results release
+_REL_COL = re.compile(r"(?i)(?<![\w])(?:(?:[1-4]Q|Q[1-4]|9M|6M|[12]H|H[12])\s*'?\s*(?:20)?\d{2}|FY\s*'?\s*(?:20)?\d{2}|"
+                      r"QoQ|YoY|Y-o-Y|Q-o-Q)(?![\w])")
+_REL_NUM = re.compile(r"(?<![\w.])\(?-?\d[\d,]*(?:\.\d+)?\)?%?(?![\w])")
+_REL_UNIT = re.compile(r"\b([A-Z]{3})\s*(m|mn|million|bn|billion|000|'000|thousands?)\b", re.I)
+# the lines a release's summary tables carry that the model uses (EBITDA is kept as released, not a statement line)
+_REL_KEYS = ("revenue", "gross_profit", "net_income", "cash", "receivables", "inventory", "ppe", "total_assets",
+             "short_debt", "long_debt", "payables", "total_liabilities", "total_equity", "cfo", "cfi", "capex", "ebitda")
+
+
+def _rel_year(tok: str):
+    m = re.fullmatch(r"(?i)FY\s*'?\s*((?:20)?\d{2})", tok.strip())
+    if not m:
+        return None
+    y = int(m.group(1))
+    return y + 2000 if y < 100 else y
+
+
+def _rel_scale(word: str) -> float:
+    w = word.lower().strip("'")
+    return 1e9 if w in ("bn", "billion") else 1e3 if w in ("000", "thousand", "thousands") else 1e6
+
+
+def _rel_num(s: str):
+    s = s.strip()
+    neg = s.startswith("(") and s.endswith(")") or s.startswith("-")
+    try:
+        v = float(s.strip("()-%").replace(",", ""))
+    except ValueError:
+        return None
+    return -v if neg else v
+
+
+def release_years(path) -> dict:
+    """Full-year figures from a results release that prints its summary tables as text (Oriental Weavers' "EGP m 4Q 24
+    3Q 25 4Q 25 QoQ YoY FY 24 FY 25 YoY"): {"years": {year: {key: (value in currency units, label, page)}},
+    "currency"}. Only the full-year columns are taken (quarters, changes and percentages are not), and a capex chart
+    (a line of amounts over a line of FY headings, titled Capex) when the tables have none."""
+    from meshpool_harness import pdfpages as PP
+    from engines.sheets import statement_checks as SC
+    out: dict = {"years": {}, "currency": ""}
+
+    def put(y, key, v, label, page):
+        if y and key in _REL_KEYS and v is not None:
+            out["years"].setdefault(y, {}).setdefault(key, (v, label, page))
+    for info in PP.classify(path):
+        lines = [x.strip() for x in str(getattr(info, "text", "") or "").splitlines() if x.strip()]
+        cols, scale = [], 1e6
+        for k, ln in enumerate(lines):
+            toks = [m.group(0) for m in _REL_COL.finditer(ln)]
+            rest = _REL_COL.sub("", _REL_UNIT.sub("", ln)).strip(" |:-")
+            if len(toks) >= 2 and any(_rel_year(t) for t in toks) and not rest:     # a table's column headings
+                if not _REL_NUM.search(lines[k - 1] if k else "") or _REL_UNIT.search(ln):
+                    um = _REL_UNIT.search(ln)
+                    cols, scale = toks, (_rel_scale(um.group(2)) if um else 1e6)
+                    out["currency"] = out["currency"] or (um.group(1).upper() if um else "")
+                if k and k + 1 < len(lines) and re.match(r"(?i)capex\b", lines[k + 1]) \
+                        and all(_rel_year(t) for t in toks):                       # the capex chart
+                    nums = _REL_NUM.findall(lines[k - 1])
+                    um = _REL_UNIT.search(lines[k + 1])
+                    if len(nums) == len(toks) and um and "%" not in lines[k - 1]:
+                        for t, n in zip(toks, nums):
+                            v = _rel_num(n)
+                            put(_rel_year(t), "capex", -abs(v) * _rel_scale(um.group(2)) if v is not None else None,
+                                lines[k + 1], info.index + 1)
+                continue
+            if not cols:
+                continue
+            nums = list(_REL_NUM.finditer(ln))
+            if len(nums) < len(cols):
+                continue
+            tail = nums[-len(cols):]
+            label = ln[:tail[0].start()].strip(" :.-")
+            if not re.search(r"[A-Za-z\u0600-\u06FF]", label) or re.search(r"(?i)adjusted|margin|%|per share|\beps\b", label):
+                continue
+            role = "ebitda" if re.fullmatch(r"(?i)ebitda", label) else SC.role_of(label)
+            for t, m in zip(cols, tail):
+                if _rel_year(t) and "%" not in m.group(0):
+                    v = _rel_num(m.group(0))
+                    put(_rel_year(t), role, v * scale if v is not None else None, label, info.index + 1)
+    return out
+
+
+def roll_forward(fin, path, url: str = "") -> list:
+    """The years after the statements' last one, from a results release (release_years), added to fin so the model
+    starts from the latest full year (Oriental Weavers, 11 Dec 2026: the 2023 annual report was the newest the finder
+    could read, so the valuation date sat 35 months after the last statements while FY2024 and FY2025 were published
+    in the results releases). EBITDA is kept as released: operating profit is EBITDA less D&A in every year (so the
+    Historicals tab takes one route), D&A of a released year at the last statement year's share of revenue, the
+    minorities at their last share of equity, long-term borrowing and the share count carried; each estimate is
+    said in its cell. Returns the years added ([] when the release adds none)."""
+    got = release_years(path)
+    if not fin.years:
+        return []
+    last = fin.years[-1]
+    if fin.currency and got["currency"] and got["currency"].upper() != str(fin.currency).upper():
+        return []
+    new = sorted(y for y, d in got["years"].items() if y > last and "revenue" in d and "ebitda" in d)
+    if not new:
+        return []
+    name = Path(str(path)).name
+    m = fin.scale or 1.0
+    rv0 = fin.value("revenue", last)
+    est = lambda k, y, v, why: fin.cells.setdefault(k, {}).__setitem__(      # noqa: E731
+        y, FCell(k, y, v, "single", "estimated", why=why, label=FRIENDLY.get(k, k)))
+    # one EBITDA route for every year: operating profit = EBITDA less D&A (computed before any line is added)
+    old = {y: ebitda_of(fin, y) for y in fin.years}
+    dkeys = [k for k in ("da", "rou_da") if fin.value(k, last) is not None]
+    if "operating_income" not in fin.cells:
+        for y, e in old.items():
+            if e is not None:
+                v = e - sum(abs(fin.value(k, y) or 0) for k in dkeys)
+                fin.cells.setdefault("operating_income", {})[y] = FCell(
+                    "operating_income", y, v, "single", "derived", label="EBITDA less D&A",
+                    why="EBITDA as the Historicals tab builds it from the statements, less D&A, so the released years "
+                        "and these take one route")
+    for y in new:
+        d = got["years"][y]
+        for k, (v, lab, pg) in d.items():
+            if k != "ebitda" and fin.value(k, y) is None:
+                fin.cells.setdefault(k, {})[y] = FCell(k, y, v / m, "single", f"{name} p{pg}", why="results release",
+                                                       label=lab)
+        rv = d["revenue"][0] / m
+        da = 0.0
+        for k in dkeys:
+            sh = abs(fin.value(k, last)) / abs(rv0) if rv0 else 0.0
+            da += sh * abs(rv)
+            est(k, y, sh * abs(rv), f"not in the release: FY{last}'s {sh:.1%} of revenue")
+        fin.cells.setdefault("operating_income", {})[y] = FCell(
+            "operating_income", y, d["ebitda"][0] / m - da, "single", f"{name} p{d['ebitda'][2]}",
+            why="EBITDA as released less the estimated D&A", label="EBITDA less D&A")
+        te, nci0 = fin.value("total_equity", y), fin.value("nci", last)
+        ta0, tl0 = fin.value("total_assets", last), fin.value("total_liabilities", last)
+        te0 = ta0 - tl0 if ta0 is not None and tl0 is not None else fin.value("total_equity", last)
+        if te is not None and nci0 is not None and te0:     # the release's equity is the total, minorities in it
+            est("nci", y, te * abs(nci0) / abs(te0), f"not in the release: FY{last}'s {abs(nci0) / abs(te0):.1%} of "
+                "total equity")
+        if fin.value("long_debt", last) is not None and fin.value("long_debt", y) is None and "short_debt" in d:
+            est("long_debt", y, fin.value("long_debt", last), f"not in the release: FY{last}'s long-term borrowing "
+                "carried (the release prints the bank facilities only)")
+        if fin.value("shares", last) is not None and fin.value("shares", y) is None:
+            est("shares", y, fin.value("shares", last), f"not in the release: FY{last}'s share count carried")
+    fin.years = sorted(set(fin.years) | set(new))
+    pe = str(getattr(fin, "period_end", "") or "")
+    fin.period_end = f"{new[-1]}-{pe[5:10] if len(pe) >= 10 else '12-31'}"
+    fin.rolled_note = (f"FY{new[0]}" + (f" and FY{new[-1]}" if len(new) == 2 else f" to FY{new[-1]}" if len(new) > 2 else "")
+                       + f" {'are' if len(new) > 1 else 'is'} taken from the results release {name}"
+                       + (f" ({url})" if url else "") + f": the newest statements that could be read are FY{last}'s. "
+                       "Revenue, EBITDA, profit and the balance sheet and cash flow summaries are as released; D&A is "
+                       f"at FY{last}'s share of revenue" + (", minorities at their share of equity" if fin.value("nci", last) is not None else "")
+                       + ". Check them against the audited statements when those can be read.")
+    fin.notes.append(fin.rolled_note)
+    return new
+
+
+def _industry_for_ticker(ticker: str, market: dict, fetch=None, given: str = "") -> tuple | None:
+    """(Damodaran's industry, what to say) from the listing of a ticker (Yahoo Finance's sector and industry), when
+    the industry was not given or matched none of Damodaran's: Etsy (11 Dec 2026), given as "E-commerce marketplace",
+    was valued with the whole market's beta. None when it cannot be looked up (offline, no listing)."""
+    sym = _yahoo_symbol(ticker, market.get("country") or "")
+    if not sym or not (market.get("lookup") or fetch):
+        return None
+    try:
+        from engines.sheets import market_check as MC
+        from engines.valuation import fetchers as _VF
+        got = MC.lookup_industry(sym, fetch)
+        name, how = _VF.industry_of_listing(got["industry"], got["sector"])
+    except Exception as e:  # noqa: BLE001 - no listing to be had: the industry given (or the question) stands
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "sheets.scanned.industry_for_ticker")
+        return None
+    if not name:
+        return None
+    return name, (f"Industry: Damodaran's {name}, from {how} on {got['source']}"
+                  + (f"; the industry given, \"{given}\", matched none of his industries" if given else
+                     "; no industry was given") + ". Give the industry to change it.")
+
+
+def _yahoo_symbol(ticker: str, country: str = "") -> str:
+    """"EGX: CICH", "CICH" with Egypt, or "CICH.CA" as the Yahoo symbol; "" when there is none."""
+    t = str(ticker or "").strip()
+    suf = {"egx": ".CA", "tadawul": ".SR", "adx": ".AD", "dfm": ".DU", "boursa kuwait": ".KW", "qse": ".QA"}
+    ex = ""
+    if ":" in t:
+        ex, t = (x.strip() for x in t.split(":", 1))
+    if t and "." not in t:
+        t += suf.get(ex.lower(), "") or (".CA" if re.search(r"(?i)egypt", str(country or "")) else "")
+    return t if re.fullmatch(r"[A-Za-z0-9.^=\-]{1,20}", t) else ""
+
+
+def _book_equity_for(fin, market: dict, fetch=None) -> str:
+    """A financial firm's book equity and minorities, when the statements read carried no equity line: total assets less
+    total liabilities where both were read, else the listed company's annual balance sheet (Yahoo Finance). Filled into
+    the statements as sourced lines so the excess-return model values it; returns what was done ("" for nothing)."""
+    filled = []
+    for y in fin.years:
+        ta, tl = fin.value("total_assets", y), fin.value("total_liabilities", y)
+        if fin.value("total_equity", y) is None and isinstance(ta, (int, float)) and isinstance(tl, (int, float)) \
+                and ta > tl:
+            fin.cells.setdefault("total_equity", {})[y] = FCell("total_equity", y, ta - tl, "single", "derived",
+                                                               why="total assets less total liabilities")
+            filled.append(y)
+    if filled:
+        return ("Book equity was not printed as a line, so it is total assets less total liabilities ("
+                + ", ".join(f"FY{y}" for y in filled) + ").")
+    sym = _yahoo_symbol(market.get("ticker") or "", market.get("country") or "")
+    if not sym or not (market.get("lookup") or fetch):
+        return ""
+    try:
+        from engines.sheets import market_check as MC
+        got = MC.lookup_book_equity(sym, fetch)
+    except Exception as e:  # noqa: BLE001 - no balance sheet to be had: the FCFF stays, said to be indicative
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "sheets.scanned.book_equity")
+        return ""
+    cur = str(fin.currency or "").upper()
+    for y in fin.years:
+        row = got["years"].get(int(str(y)[:4]))
+        if not row or (cur and row.get("currency") and row["currency"].upper() != cur):
+            continue
+        src = f"{got['source']}, {row['date']}"
+        nci = row.get("nci") or 0.0
+        fin.cells.setdefault("total_equity", {})[y] = FCell("total_equity", y, (row["equity"] + nci) / fin.scale,
+                                                           "single", src, why="parent's equity plus minorities")
+        if fin.value("nci", y) is None:
+            fin.cells.setdefault("nci", {})[y] = FCell("nci", y, nci / fin.scale, "single", src)
+        filled.append(y)
+    if not filled:
+        return ""
+    return (f"Book equity and minorities for {', '.join(f'FY{y}' for y in filled)} were not in the statements given, so "
+            f"they are from {got['source']} ({got['url'].split('?')[0]}); check them against the filing.")
+
+
+def _company_spread(fin, financial: bool = False) -> tuple:
+    """(the company's default spread, how): Damodaran's synthetic rating for its interest coverage (EBIT over finance
+    costs, the latest year with both) when both were read, else a stated 1.5% default spread."""
+    def ebit_ie(y):
+        oi = fin.value("operating_income", y)
+        if oi is None and ebitda_of(fin, y) is not None and fin.value("da", y) is not None:
+            oi = ebitda_of(fin, y) - abs(fin.value("da", y))
+        return oi, fin.value("interest_expense", y)
+    try:
+        y = next((y for y in reversed(fin.years) if all(isinstance(x, (int, float)) for x in ebit_ie(y)) and ebit_ie(y)[1]),
+                 fin.years[-1])
+        oi, ie = ebit_ie(y)
+        if isinstance(oi, (int, float)) and isinstance(ie, (int, float)) and ie:
+            from engines.valuation import fetchers as _VF
+            r = _VF.damodaran()["ratings"]
+            cov = oi / abs(ie)
+            table = r["financial" if financial else "large_nonfinancial"]
+            band = next((b for b in table if b["low"] <= cov <= b["high"]), table[0] if cov < 0 else table[-1])
+            return float(band["spread"]), (f"synthetic rating {band['rating']} for interest coverage {cov:.1f}x (EBIT "
+                                           f"over finance costs FY{y}; A. Damodaran, NYU Stern, {r.get('as_of', '')})")
+    except Exception as e:  # noqa: BLE001 - no table: the stated spread
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "sheets.scanned.company_spread")
+    return 0.015, "a stated 1.5% default spread (interest coverage could not be measured from the statements)"
+
+
+KD_MIN_SPREAD = 0.004     # Damodaran's AAA spread: a cost of debt under the risk-free rate plus this is not a borrowing rate
+KD_STATED_SPREAD = 0.015  # the least spread a replaced rate gets (the convention before the synthetic rating was read)
+
+
+def kd_basis(aset, country) -> tuple:
+    """(country risk premium, sovereign default spread) that turn the workbook's risk-free cell into the local
+    government's own borrowing rate: the cell is the local yield less the default spread plus the country risk premium
+    (Damodaran's local-currency build), so the government yield is the cell less the premium plus the spread. (0, 0)
+    for a dollar model or when no country premium was researched."""
+    crp_a = aset.get("country_risk_premium") if aset is not None else None
+    crp = crp_a.value if crp_a is not None and isinstance(crp_a.value, (int, float)) else 0.0
+    return (float(crp), _default_spread(country)) if crp else (0.0, 0.0)
+
+
+def gov_yield(rf: float, basis=None) -> tuple:
+    """(the local government's borrowing rate, how) from the workbook's risk-free cell and kd_basis."""
+    crp, ds = basis or (0.0, 0.0)
+    if not crp and not ds:
+        return rf, f"the risk-free rate {rf:.1%}"
+    v = round(rf - crp + ds, 6)
+    return v, (f"the government's own borrowing rate {v:.1%} (the {rf - crp:.1%} risk-free rate plus the {ds:.1%} "
+               f"sovereign default spread; the {crp:.1%} country risk premium in the Inputs risk-free cell is the "
+               "equity's, not the lender's)")
+
+
+def kd_floor(fin, rf: float, financial: bool = False, basis=None) -> tuple:
+    """(the lowest pre-tax cost of debt, how): the local government's own borrowing rate plus the company's default
+    spread. No borrower funds below its government: both Egyptian workbooks of 11 Dec 2026 carried a cost of debt under
+    the risk-free rate (18.0% against 22.1%, 17.5% against 25.8%). The base is the government yield, not the Inputs
+    risk-free cell: that cell carries the country risk premium, which belongs to the cost of equity, and building debt
+    on it counted Egypt's default risk twice (Edita: 28.1% + 1.5% = 29.6% against a 24.7% government yield). Applied to
+    a rate under that base plus KD_MIN_SPREAD; a rate above it is left alone."""
+    base, base_how = gov_yield(rf, basis)
+    sp, how = _company_spread(fin, financial) if fin is not None else (KD_STATED_SPREAD, "a stated 1.5% default spread")
+    if sp < KD_STATED_SPREAD:              # one year's coverage is thin ground for a top rating: a rate that failed the
+        how += f", held to the stated {KD_STATED_SPREAD:.1%} at least"     # check is never replaced by a near-AAA one
+        sp = KD_STATED_SPREAD
+    return round(base + sp, 6), f"{base_how} plus {how}"
+
+
+def _kd_user_typed(given) -> bool:
+    """Whether the cost of debt in `given` is the user's own figure, not one the agent researched and sourced (the
+    DCF tool labels those "Researched by the agent")."""
+    if "cost_of_debt" not in (given or {}):
+        return False
+    return not str(((given or {}).get("_why") or {}).get("cost_of_debt", "")).startswith("Researched by the agent")
+
+
+def _kd_floor_aset(aset, fin, financial: bool = False, given=None, basis=None) -> None:
+    """The researched (or agent-given) cost of debt held to kd_floor before the review, so the reviewer and the
+    workbook judge the same rate against the same base (the government's own borrowing rate)."""
+    from engines.valuation import to_dcf_inputs
+    from engines.valuation.records import Severity as _Sev
+    kd_a = aset.get("cost_of_debt")
+    rf = to_dcf_inputs(aset).get("risk_free")
+    if kd_a is None or isinstance(kd_a.value, list) or kd_a.value is None or rf is None:
+        return
+    lo, how = kd_floor(fin, rf, financial, basis)
+    if _kd_user_typed(given):
+        return                                         # the user's own rate stands (said on Inputs)
+    gov = gov_yield(rf, basis)[0]
+    if kd_a.value < gov + KD_MIN_SPREAD - 1e-9 and kd_a.value < lo - 1e-9:
+        old = kd_a.value
+        kd_a.value = lo
+        if kd_a.high is not None:
+            kd_a.high = max(kd_a.high, lo)
+        if kd_a.low is not None:
+            kd_a.low = max(kd_a.low, lo)
+        kd_a.reason = f"{kd_a.reason} Floored at {lo:.1%} ({how}): the {old:.1%} was under it."
+        kd_a.flag("kd_floor", _Sev.INFO, f"The cost of debt {old:.1%} was under the government's own rate {gov:.1%} "
+                                          f"plus the company's default spread; {lo:.1%} is used ({how}).")
 
 
 def _debt_workaround(fin, R: dict) -> tuple:
@@ -2695,6 +3598,206 @@ def _debt_workaround(fin, R: dict) -> tuple:
             v = min(v, 0.5 * ta * m)
         return v, "total liabilities less trade payables, at most half of total assets"
     return 0.0, "no borrowing line, finance cost or liability total was read; zero until it is given"
+
+
+def _review_points(aset) -> list:
+    """What the reviewer said the model still lacks, one plain sentence each (the flags it left on the assumptions), so
+    the file and the reply name the points, never a score."""
+    out = []
+    for f in [f for a in aset.assumptions.values() for f in a.flags] + list(aset.flags):
+        if getattr(f, "code", "") == "reviewer" and getattr(f, "severity", None) is not None and \
+                f.severity.value in ("review", "block"):
+            msg = str(f.message).removeprefix("Reviewer: ").strip()
+            if msg and msg not in out:
+                out.append(msg)
+    return out
+
+
+def _plain_point(t: str) -> str:
+    """A gate or reviewer point as the user reads it on the Cover and in the reply: no rubric codes, no tool syntax
+    (a live run put "the rubric flags M27" and "Answer confirm={code: true}" on the front page)."""
+    t = str(t or "").strip()
+    m = re.search(r"Do you confirm these, or will you correct them\?.*?Items: (.*)$", t, re.S)
+    if m:
+        items = re.split(r";\s+(?=[a-z_]+: )", m.group(1))
+        descs = []
+        for it in items:
+            d = re.sub(r"^[a-z_]+:\s*", "", it.strip())
+            d = re.sub(r"\s*\[[^\]]*\]", "", d)                     # "[name 13.01% in the why]"
+            d = re.sub(r"\s*\(used [^)]*\)\.?$|\s*Not counted.*$", "", d).strip(" .")
+            if d:
+                descs.append(d)
+        t = ("Estimated until confirmed: " if t.startswith("Estimated") else "") + \
+            "Confirm or correct the model's judgements: " + "; ".join(descs) + "."
+    t = re.sub(r"\s*The rubric flags M\d+(?: and M\d+)*\s*(?:because\s+)?", " ", t)
+    t = re.sub(r"\s*,?\s*and the rubric flags M\d+\.?", ".", t)
+    t = re.sub(r"\s*\(rubric M\d+\)|\bM\d+:\s*", "", t)
+    t = re.sub(r"\b(answers|confirm)=\{[^}]*\}\}?", "", t)
+    t = re.sub(r"\s+([.,;])", r"\1", re.sub(r"\s{2,}", " ", t)).strip()
+    t = re.sub(r"(^|[.!?]\s+)([a-z])", lambda x: x.group(1) + x.group(2).upper(), t)
+    return t
+
+
+def _cover_points(c, g: dict) -> None:
+    """The Cover: the status on row 7, then one highlighted row per point to resolve before the file goes out (the
+    owner, 10 Dec 2026: no score on the front page, each point on its own, highlighted). The rows below move down and
+    the tab links follow them."""
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from engines.sheets import builder as B
+    from engines.valuation import gate as GT
+    first = [x for x in g["review"] if x.get("code") == "financial_method"]      # the method itself is in doubt: first
+    red = [x for x in g["block"] if x.get("code") == "checks_red" or str(x.get("message", "")).startswith(CHECKS_RED)]
+    pts = list(dict.fromkeys(_plain_point(x["message"]) for x in (red + first + g["block"] + g["review"])
+                             if x.get("message")))[:10]
+    c["B7"] = "Status"
+    c["C7"] = GT.headline(g) + (f": {len(pts)} point{'s' if len(pts) != 1 else ''} to resolve before it is sent"
+                                if pts and g.get("status") != "ready" else "")
+    c["C7"].alignment = Alignment(wrap_text=True, vertical="top")
+    c["C7"].font = Font(name=B.FONT, bold=True, color={"ready": "1E7B34", "draft": "B54708"}.get(g["status"], "B42318"))
+    if not pts:
+        return
+    c.insert_rows(8, len(pts))
+    for row in c.iter_rows():                  # a link keeps pointing at its own cell once the rows moved
+        for x in row:
+            if x.hyperlink is not None:
+                x.hyperlink.ref = x.coordinate
+    fill = PatternFill("solid", fgColor="FCE4E4")
+    width = max(40.0, float(c.column_dimensions["C"].width or 60))
+    for i, t in enumerate(pts):
+        r = 8 + i
+        c.cell(r, 2, f"{i + 1}.").font = Font(name=B.FONT, bold=True)
+        cl = c.cell(r, 3, t)
+        cl.fill = fill
+        cl.font = Font(name=B.FONT)
+        cl.alignment = Alignment(wrap_text=True, vertical="top")
+        c.row_dimensions[r].height = 15 * max(1, -(-len(t) // int(width * 1.1)))
+
+
+def cover_status(path) -> tuple[str, list]:
+    """(the Cover's status line, the highlighted points) of a workbook this engine built, ("", []) for any other file."""
+    try:
+        from openpyxl import load_workbook
+        wb = load_workbook(path, read_only=False)
+        c = wb["Cover"] if "Cover" in wb.sheetnames else None
+        if c is None or str(c["B7"].value or "") != "Status":
+            return "", []
+        pts, r = [], 8
+        while str(c.cell(r, 3).fill.fgColor.rgb or "").endswith("FCE4E4") and c.cell(r, 3).value:
+            pts.append(str(c.cell(r, 3).value))
+            r += 1
+        return str(c["C7"].value or ""), pts
+    except Exception:  # noqa: BLE001 - not one of ours, or unreadable
+        return "", []
+
+
+def _cover_edit(wb, pts) -> None:
+    """The reviewer's points on the Cover, ahead of the gate's own: the highlighted rows replaced, no score."""
+    c = wb["Cover"]
+    old, r = [], 8
+    while c.cell(r, 3).fill is not None and str(c.cell(r, 3).fill.fgColor.rgb or "").endswith("FCE4E4"):
+        old.append(str(c.cell(r, 3).value or ""))
+        r += 1
+    if old:
+        c.delete_rows(8, len(old))
+    msgs = list(dict.fromkeys(pts + old))           # the reviewer's points first: the cover shows ten
+    msgs = [m for m in msgs if m.startswith(CHECKS_RED)] + [m for m in msgs if not m.startswith(CHECKS_RED)]
+    _cover_points(c, {"status": "blocked", "passed": False, "review": [],
+                      "block": [{"code": "review", "message": m} for m in msgs]})
+
+
+def checks_red_point(labels) -> str:
+    """The Cover's first point when the Checks tab's master check is red: which checks fail, in their own words."""
+    labels = [str(x) for x in labels if str(x).strip()]
+    return (f"{CHECKS_RED}: {len(labels)} check{'s' if len(labels) != 1 else ''} fail"
+            + (" (" + "; ".join(labels[:3]) + ("; ..." if len(labels) > 3 else "") + ")" if labels else "")
+            + ". Fix the inputs or the numbers read before the file goes out, or say why each stands.")
+
+
+def failing_checks(values) -> list:
+    """The labels of the Checks tab rows that read ERROR (or an error value) in a recalculated, data-only workbook."""
+    if values is None or "Checks" not in values.sheetnames:
+        return []
+    ws, out = values["Checks"], []
+    for r in range(4, ws.max_row + 1):
+        st = ws.cell(r, 3).value
+        if isinstance(st, str) and (st.strip().upper() == "ERROR" or st.startswith("#")):
+            out.append(str(ws.cell(r, 1).value or f"Checks row {r}"))
+    return out
+
+
+def cover_checks_red(path, values) -> bool:
+    """A built workbook whose master check reads ERROR after recalculation: its Cover's first point says so (added
+    when it is not there yet). True when the Cover now leads with it."""
+    red = failing_checks(values)
+    if not red:
+        return False
+    _, pts = cover_status(path)
+    if pts and pts[0].startswith(CHECKS_RED):
+        return True
+    return cover_not_ready(path, [checks_red_point(red)])
+
+
+def _recalc_before(path, d) -> Path | None:
+    """The recalculated copy of the file as it is now (the grading's), copied into d, when one is cached."""
+    if os.environ.get("MH_RECALC_CARRY", "1") == "0":
+        return None
+    try:
+        from engines.forge.common import convert_cached
+        from engines.sheets import qa
+        from meshpool_harness.office_runtime import find_soffice
+        exe = find_soffice()
+        if not exe:
+            return None
+        got = Path(d) / "before.xlsx"
+        return got if convert_cached(qa.recalc_key(str(path), exe), got) else None
+    except Exception as e:  # noqa: BLE001 - the next check then recalculates the file itself
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "engines.sheets.scanned.recalc_before")
+        return None
+
+
+def _carry_recalc(path, before: Path, pts) -> None:
+    """The Cover edit touches no formula, so the values the grading's recalculation found still hold: the same edit is
+    made on that recalculated copy (values only, which is all its readers load) and kept under the edited file's key, so
+    the finish gate and the review digest do not start LibreOffice again for a Cover change."""
+    try:
+        from openpyxl import load_workbook
+        from engines.forge.common import convert_keep
+        from engines.sheets import qa
+        from meshpool_harness.office_runtime import find_soffice
+        wv = load_workbook(str(before), data_only=True)
+        _cover_edit(wv, pts)
+        after = before.with_name("after.xlsx")
+        wv.save(str(after))
+        convert_keep(qa.recalc_key(str(path), find_soffice()), after)
+    except Exception as e:  # noqa: BLE001 - the next check recalculates the file itself
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "engines.sheets.scanned.carry_recalc")
+
+
+def cover_not_ready(path, points) -> bool:
+    """A built workbook a reviewer did not sign off (below the bar, MD review): its Cover says "Not ready to send" and
+    lists each point, highlighted, after the gate's own points. No score is written. False when the file can't be
+    opened or saved (the reply still names the points). The recalculated copy the grading made is carried over to
+    the edited file (_carry_recalc), so the change does not cost another LibreOffice run."""
+    import tempfile
+    from openpyxl import load_workbook
+    pts = [str(x).strip() for x in points or [] if str(x).strip()]
+    if not pts:
+        return False
+    with tempfile.TemporaryDirectory(prefix="cover_") as d:
+        before = _recalc_before(path, d)
+        try:
+            wb = load_workbook(path)
+            _cover_edit(wb, pts)
+            wb.save(path)
+        except Exception as e:  # noqa: BLE001 - the reply still says it is not ready
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "engines.sheets.scanned.cover_not_ready")
+            return False
+        if before is not None:
+            _carry_recalc(path, before, pts)
+        return True
 
 
 def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=()) -> dict:
@@ -2767,7 +3870,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     mx0 = MC.implied_exit_multiple(p)
     bm_ = ans_.get("_by_model") or {}
     judged = {k for k, b in bm_.items() if isinstance(b, dict) and b.get("how") == "judgement"}
-    figures = {"rate_step": [(round((p.wacc - p.wacc_t) * 100, 2), 0.5)]} if p.wacc - p.wacc_t > 0.001 else {}
+    figures = {"rate_step": [(round(p.dwt_rf * 100, 2), 0.5)]} if p.dwt_rf > 0.001 else {}
     if ssr0.get("changed"):
         figures["capex_solve"] = [(round(ssr0["capex_end"] * 100, 2), 0.3)]
     for k_ in ("fixed_long_run", "nwc_long_run", "ebitda_margin_end", "terminal_growth"):
@@ -3048,7 +4151,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             to_confirm.append(f"override_{k_}")
     if A.get("tax_rate_start") is not None and "tax_ramp" not in confirmed:
         to_confirm.append("tax_ramp")
-    if p.wacc - p.wacc_t > GT.RATE_STEP_DRAFT and "rate_step" not in confirmed:
+    if p.dwt_rf > GT.RATE_STEP_DRAFT and "rate_step" not in confirmed:
         to_confirm.append("rate_step")
     if (mx := MC.implied_exit_multiple(p)) is not None and "exit_multiple" not in confirmed:
         bd = GT.sector_band(A.get("_ind_mult"))
@@ -3111,9 +4214,10 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                                              "ebitda_margin_end", "terminal_growth") if ans_.get(k) is not None]
                                                 + (["capex_solve"] if ans_.get("capex_end") is not None else []),
                                     "per_share_base": base_ps,
-                                    "implied_inflation": getattr(aset.get("revenue_growth"), "_implied", None),
+                                    "implied_inflation": getattr(aset.get("revenue_growth"), "_implied", None)
+                                    or (implied_inflation(aset) or (None,))[0],
                                     "reasons_market": ans_.get("reason_market"),
-                                    "per_share_exit": per_exit, "review_score": score, "stale_months": stale,
+                                    "per_share_exit": per_exit, "review_score": score, "review_points": _review_points(aset), "stale_months": stale,
                                     "estimated_zero": A.get("_zeroed") or [],
                                     "nwc_far": bool(A.get("_nwc_far")),
                                     "sector_multiple": A.get("_ind_mult"),
@@ -3134,6 +4238,13 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             questions.append(q)
             g["review"].append({"code": "question", "message": f"Estimated until answered: {q['ask']} (used {q['used']})."})
     del px_mkt
+    if A.get("_financial_note"):                   # a financial firm valued by FCFF: indicative, said first
+        g["review"].insert(0, {"code": "financial_method", "message": A["_financial_note"]})
+        if g.get("status") == "ready":
+            g["status"], g["passed"] = "draft", False
+    for code_, note_ in (("industry_listing", A.get("_industry_note")), ("rolled_forward", getattr(fin, "rolled_note", ""))):
+        if note_:                                  # where the latest years and the industry came from: on the Cover
+            g["review"].insert(0, {"code": code_, "message": note_})
     g["metrics"] = {k: (None if isinstance(v, float) and not _m.isfinite(v) else v) for k, v in g["metrics"].items()}
     aset.checks["gate"] = g
     from engines.valuation.records import Flag, Severity
@@ -3155,14 +4266,12 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         if gaps_:
             ck["C2"] = "Open items (inputs left out of the build, built with the model's own estimate): " + " | ".join(gaps_)[:600]
             ck["C2"].font = _Font(name=B.FONT, bold=True, color="B54708")
+    red = hist.get("red_checks") or []
+    if red:                                        # the master check will read ERROR: the Cover says so first
+        g["block"].insert(0, {"code": "checks_red", "message": checks_red_point(red)})
+        g["status"], g["passed"] = "blocked", False
     if "Cover" in wb.sheetnames:
-        from openpyxl.styles import Alignment, Font
-        c = wb["Cover"]
-        c["B7"] = "Release gate"
-        c["C7"] = GT.headline(g) + (": " + " ".join(x["message"] for x in (g["block"] + g["review"])[:3])
-                                    if g["block"] or g["review"] else "")
-        c["C7"].alignment = Alignment(wrap_text=True, vertical="top")
-        c["C7"].font = Font(name=B.FONT, bold=True, color={"ready": "1E7B34", "draft": "B54708"}.get(g["status"], "B42318"))
+        _cover_points(wb["Cover"], g)
     return g
 
 
@@ -3180,12 +4289,18 @@ def _segment_mix(fin, client, statements_url, company, docs=()) -> dict | None:
     src = SourceRef("issuer_ir", title=Path(str(fin.path)).name, url=url, as_of=f"{fin.years[-1]}-12-31", tier=1,
                     publisher=company or "the company")
     rev = fin.value("revenue", fin.years[-1])
+    from engines.valuation import budget
+
+    def read(i, d):
+        return SG.from_file(str(d), client, src if not i else SourceRef("issuer_ir", title=Path(str(d)).name,
+                                                                      as_of=src.as_of, tier=1, publisher=src.publisher),
+                            revenue=abs(rev) if rev and not i else None, pages=fin.pages if not i else None)
     for i, d in enumerate([fin.path] + list(docs or [])):
-        try:
-            got = SG.from_file(str(d), client, src if not i else SourceRef("issuer_ir", title=Path(str(d)).name,
-                                                                         as_of=src.as_of, tier=1, publisher=src.publisher),
-                               revenue=abs(rev) if rev and not i else None, pages=fin.pages if not i else None)
-        except Exception:  # noqa: BLE001 - without a split the home premium stands, flagged as before
+        try:                             # read once per job: a partner round's rebuild reuses the first read
+            got = budget.memo(("segments", str(d), i, company), lambda i=i, d=d: read(i, d))
+        except Exception as e:  # noqa: BLE001 - without a split the home premium stands, flagged as before
+            budget.note(f"The segment note of {Path(str(d)).name} could not be read ({type(e).__name__}): the whole "
+                        "home-country risk premium is used.")
             got = None
         if got:
             return got
@@ -3196,27 +4311,32 @@ def _guidance_and_targets(aset, fin, client, statements_url, docs, company, mkt)
     """Management guidance from the statements and any presentation (evidence on the assumptions it concerns), and,
     when no target was given, broker targets from the press (a cross-check only). Each is verified word for word
     against its document (engines/valuation/guidance.py)."""
-    import os
+    from engines.valuation import budget
     from engines.valuation import guidance as GD
     from engines.valuation.records import SourceRef
-    if os.environ.get("MH_VALUATION_GUIDANCE", "1") != "0":
+    from engines.valuation import knobs        # a safe retry turns these off for its own build only
+    if knobs.on("MH_VALUATION_GUIDANCE"):
         figs = []
         for d in [fin.path] + list(docs):
             url = statements_url.split(" ")[0] if d == fin.path and statements_url else ""
             src = SourceRef("issuer_ir", title=Path(str(d)).name, url=url, as_of=f"{fin.years[-1]}-12-31", tier=1,
                             publisher=company or "the company")
-            try:
-                figs += GD.guidance_from_file(str(d), client, src)
-            except Exception:  # noqa: BLE001 - guidance is extra evidence; the model stands without it
+            try:                         # read once per job: a partner round's rebuild reuses it
+                figs += budget.memo(("guidance", str(d), url, company), lambda d=d, src=src: GD.guidance_from_file(str(d), client, src))
+            except Exception as e:  # noqa: BLE001 - guidance is extra evidence; the model stands without it
+                budget.note(f"Management guidance in {Path(str(d)).name} could not be read ({type(e).__name__}).")
                 continue
         rev = fin.value("revenue", fin.years[-1])
         GD.attach(aset, figs, base_revenue=abs(rev) * fin.scale if rev else None)
     targets = []
-    if os.environ.get("MH_VALUATION_TARGETS", "1") != "0" and not getattr(mkt[0], "target", None) and company \
-            and os.environ.get("MH_VALUATION_LIVE", "1") != "0":
+    if knobs.on("MH_VALUATION_TARGETS") and not getattr(mkt[0], "target", None) and company \
+            and knobs.on("MH_VALUATION_LIVE"):
         try:
-            targets = GD.broker_targets(company, client, ticker=getattr(mkt[0], "ticker", "") or "")
-        except Exception:  # noqa: BLE001
+            targets = budget.memo(("broker_targets", company, getattr(mkt[0], "ticker", "") or ""),
+                                  lambda: GD.broker_targets(company, client, ticker=getattr(mkt[0], "ticker", "") or "",
+                                                            country=str(getattr(getattr(aset, "company", None), "exchange", "") or getattr(getattr(aset, "company", None), "country", "") or "")))
+        except Exception as e:  # noqa: BLE001
+            budget.note(f"Broker targets for {company} could not be searched ({type(e).__name__}).")
             targets = []
         if targets:
             aset.checks["broker_targets"] = targets
@@ -3252,9 +4372,12 @@ def _review_on() -> bool:
 
 
 def _review_client():
+    """The model client for the build's model steps, charged to the running DCF job's budget (budget.wrap) so the
+    partner, the reviewer and the research share one count of calls and one clock."""
     try:
         from meshpool_harness.core.client import LiveClient
-        return LiveClient()
+        from engines.valuation import budget
+        return budget.wrap(LiveClient())
     except Exception:  # noqa: BLE001 - no model configured: the review is recorded as not run
         return None
 
@@ -3282,21 +4405,72 @@ def _developed_country(market, answers) -> bool:
     return _D.developed_market(str((market or {}).get("country") or ""))
 
 
-def _preview(aset, fin, names, A, assumptions, forecast_years, mkt) -> dict:
-    """What the model makes of the assumption set, in Python (the same mirror the market check uses), for the reviewer."""
+def _prebuild(aset, fin, names, A, assumptions, forecast_years, mkt, srcs, answers=None) -> dict | None:
+    """The pre-build check (engines/valuation/prebuild.py) on the inputs about to be written: a figure the gate's hard
+    band rules out (and the user did not give) is fixed here, the rest is flagged, before the workbook is built. The
+    result is on aset.checks["prebuild"] and in the reply. MH_DCF_PREBUILD=0 turns it off."""
+    if os.environ.get("MH_DCF_PREBUILD", "1") == "0":
+        return None
+    from engines.sheets import market_check as MC
+    from engines.valuation import budget as _BG
+    from engines.valuation import prebuild as PB
+    from engines.valuation.records import Flag, Severity
+    try:
+        p, A2 = _preview_params(aset, fin, names, A, assumptions, forecast_years, mkt, answers=answers or {})
+        read = MC.params_from_scanned(fin, names, {k: v for k, v in A2.items() if k not in ("_debt_m", "_cash_m")},
+                                      forecast_years)
+        em0 = A2.get("exit_multiple")
+        res = PB.check(p, A2, given=assumptions or {}, statements={"debt": read.debt, "cash": read.cash}, aset=aset,
+                       market_price=getattr((mkt or (None,))[0], "price", None))
+        if A2.get("exit_multiple") != em0:
+            A["exit_multiple"] = A2["exit_multiple"]
+    except Exception as e:  # noqa: BLE001 - the gate after the build still runs; the reply says this check did not
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "sheets.scanned.prebuild")
+        _BG.note(f"The pre-build check of the assumptions could not run ({type(e).__name__}); the release gate after "
+                 "the build still checks them.")
+        return None
+    if res["fixes"] and A.get("exit_multiple") != em0:
+        srcs["exit_multiple"] = (str(srcs.get("exit_multiple") or "") + " " + res["fixes"][0]).strip()
+        if "_ind_mult_scaled" in A:
+            A["_ind_mult_scaled"] = A["exit_multiple"]
+    aset.checks["prebuild"] = res
+    for x in res["fixes"]:
+        aset.flags.append(Flag("prebuild_fix", Severity.INFO, "Pre-build check: " + x))
+    return res
+
+
+def _preview_params(aset, fin, names, A, assumptions, forecast_years, mkt, answers=None):
+    """(Params, the input dict) the model will be built from, mirrored in Python before the workbook is written: the
+    researched forecast and rates over A, today's effective tax, the long-run working capital answered and the share
+    count (given, else issued capital over par)."""
     from engines.sheets import market_check as MC
     from engines.valuation import to_dcf_inputs
     A2 = {**A, **{k: round(v, 6) for k, v in to_dcf_inputs(aset).items() if k not in (assumptions or {}) and
-                  (k in A or k == "risk_free_terminal")}}
+                  (k in A or k in ("risk_free_terminal", "crp_fade", "ds_fade"))}}
     _terminal_rate(A2, {"risk_free_terminal": ""} if "risk_free_terminal" in A2 else {}, assumptions)
+    _rates_consistent(A2, {}, assumptions, fin)            # as the workbook will: one rate everywhere
     A2["_forecast"] = _forecast_of(aset.values(), assumptions)
     eff, tx = _effective_tax(fin), A2["_forecast"].get("tax")
     ps = getattr(aset.get("tax_rate"), "_profit_share", 0.0) or 0.0
     if eff and tx is not None and eff[0] + ps * (1 - eff[0]) < tx - 0.02:   # as the workbook will
         A2["tax_rate_start"] = round(eff[0] + ps * (1 - eff[0]), 6)
+    if isinstance((answers or {}).get("nwc_long_run"), (int, float)) and "nwc_end" not in A2:
+        A2["nwc_end"] = float(answers["nwc_long_run"])
+    if answers is not None and not mkt[0].shares_m and not A2.get("_shares_m"):
+        est = _shares_from_capital(fin)
+        if est:
+            A2["_shares_m"] = est[0]
     p = MC.params_from_scanned(fin, names, A2, forecast_years)
     if mkt[0].shares_m:
         p.shares = mkt[0].shares_m
+    return p, A2
+
+
+def _preview(aset, fin, names, A, assumptions, forecast_years, mkt) -> dict:
+    """What the model makes of the assumption set, in Python (the same mirror the market check uses), for the reviewer."""
+    from engines.sheets import market_check as MC
+    p, _ = _preview_params(aset, fin, names, A, assumptions, forecast_years, mkt)
     ev = MC.ev_of(p)
     out = {"wacc": round(p.wacc, 4), "terminal_growth": round(p.gt, 4), "enterprise_value_m": round(ev, 1),
            "terminal_fcf_m": round(MC._fcf(p, p.g, p.m, p.n), 1),
@@ -3356,6 +4530,53 @@ METHOD_WORDS = {"min_gdp_rf": "capped at nominal GDP and the rate", "statutory_p
                 "fallback: US rate with long-run inflation"}
 
 
+def implied_inflation(aset) -> tuple | None:
+    """(the inflation a year today's local risk-free rate prices in, how): the Fisher relation against the US 10-year
+    yield and US long-run inflation, the same relation the terminal rate is built on, read the other way. None for a
+    dollar model or when the terminal rate's US inputs were not read."""
+    rf_a, rt_a = aset.get("risk_free"), aset.get("terminal_risk_free")
+    if rf_a is None or rt_a is None or not isinstance(rf_a.value, (int, float)) or \
+            rt_a.method != "long_run_inflation" or len(rt_a.evidence) < 4:
+        return None
+    us, inf_u = rt_a.evidence[1].value, rt_a.evidence[3].value
+    v = (1 + rf_a.value) / (1 + us) * (1 + inf_u) - 1
+    return round(v, 6), (f"(1 + {rf_a.value:.2%} risk-free) / (1 + {us:.2%} US 10-year) x (1 + {inf_u:.2%} US "
+                         "inflation) - 1")
+
+
+def rate_build(aset) -> str:
+    """The local-currency discount rate, step by step with its sources, for the Inputs risk-free row: the government
+    yield less the sovereign default spread (Damodaran's local-currency risk-free rate), plus the country risk premium
+    for equity only; the cost of debt is built on the government yield; and the inflation the rate carries."""
+    rf_a = aset.get("risk_free")
+    crp_a = aset.get("country_risk_premium")
+    if rf_a is None or not isinstance(rf_a.value, (int, float)):
+        return ""
+    crp = crp_a.value if crp_a is not None and isinstance(crp_a.value, (int, float)) else 0.0
+    parts = []
+    if rf_a.method == "local_bond_less_default_spread" and len(rf_a.evidence) >= 3:
+        y, ds = rf_a.evidence[1], rf_a.evidence[2]
+        parts.append(f"BUILD: {y.value:.2%} government bond yield ({y.source.publisher or y.source.source_id}, "
+                     f"{y.source.as_of}) less the {ds.value:.2%} sovereign default spread (Damodaran) = "
+                     f"{rf_a.value:.2%} risk-free, the default risk taken out once")
+    elif (getattr(aset, "_kd_basis", None) or (0, 0))[1]:
+        ds = aset._kd_basis[1]
+        parts.append(f"BUILD: {rf_a.value + ds:.2%} government bond yield (as given) less the {ds:.2%} sovereign "
+                     f"default spread (Damodaran) = {rf_a.value:.2%} risk-free, the default risk taken out once")
+    else:
+        parts.append(f"BUILD: {rf_a.value:.2%} risk-free ({rf_a.method.replace('_', ' ')})")
+    if crp:
+        parts.append(f"plus the {crp:.2%} country risk premium (Damodaran) = {rf_a.value + crp:.2%} in this cell. The "
+                     "premium enters the cost of equity only (equity risk premium x levered beta is added to this "
+                     "cell); the cost of debt is built on the government's own yield, not on this cell")
+    pi = implied_inflation(aset)
+    if pi:
+        parts.append(f"Inflation this rate prices in: {pi[0]:.1%} a year ({pi[1]}); revenue growth in the forecast "
+                     "years should carry it, and the terminal rate and terminal growth both use long-run inflation "
+                     "(IMF), so cash flows and rates carry the same inflation")
+    return ". ".join(parts) + "."
+
+
 def _research_note(a, aset, key: str) -> str:
     if a is None:
         return "researched"
@@ -3363,6 +4584,7 @@ def _research_note(a, aset, key: str) -> str:
     if key == "risk_free" and aset.get("country_risk_premium") and aset["country_risk_premium"].value is not None:
         bits.append(f"Includes the country risk premium of {aset['country_risk_premium'].value:.2%} "
                     "(added to the cost of equity, not scaled by beta).")
+        bits.append(rate_build(aset))
     bits += [f"{f.severity.value.upper()}: {f.message}" for f in a.flags if f.severity.value != "info"]
     return " ".join(bits)
 
@@ -3381,7 +4603,10 @@ def _market_inputs(fin: Financials, A: dict, market: dict) -> tuple:
             from engines.sheets import market as MK
             ty = MK.treasury_yield(text=market.get("rf_fetch")) if market.get("rf_fetch") else MK.treasury_yield()
             rf, rf_src = ty["value"], ty["source"]
-        except Exception:  # noqa: BLE001 - the yield is a yardstick only; the model's own rate stands in
+        except Exception as e:  # noqa: BLE001 - the yield is a yardstick only; the model's own rate stands in
+            from engines.valuation import budget
+            budget.note(f"The US Treasury yield for the market check could not be read ({type(e).__name__}): the "
+                        "model's own risk-free rate is the yardstick.")
             rf = None
     if rf is None:
         rf, rf_src = A["risk_free"], "The model's own risk-free input (a placeholder), because no Treasury yield could be read"

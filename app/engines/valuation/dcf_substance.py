@@ -92,8 +92,20 @@ def _bridge_ties(bk):
     return _item("bridge_ties", "pass", "debt and cash tie to the statements" if ok else "no balance-sheet lines to tie")
 
 
+# Without LibreOffice a formula cell has no value to read: the row is there, its value is unknown. That is a check that
+# could not run (review), not a defect: a blocking fail sent the model to fix a model with nothing wrong in it, the same
+# send-back that drove the rebuild loops in the stress runs. dcf_md M21 already says review for the same reason.
+_NOT_RECALC = "(cached values; not recalculated here)"
+
+
+def _recalculated(bk) -> bool:
+    return bool(getattr(bk, "recalculated", True))
+
+
 def _shares_sourced(bk):
     s = _inp(bk, r"^diluted shares|^shares \(")
+    if s and s[0] is None and not _recalculated(bk):
+        return _item("shares_sourced", "review", "the share count is a formula and could not be read " + _NOT_RECALC)
     if not s or s[0] is None:
         return _item("shares_sourced", "fail", "no share count on the inputs tab")
     wa = _hist(bk, r"weighted average shares|diluted shares")
@@ -109,6 +121,8 @@ def _terminal_reconcile(bk):
     if h:
         imp = bk.value(h[0], h[1])
     em = _num(bk.name("exit_multiple"))
+    if (imp is None or not em) and h and not _recalculated(bk):
+        return _item("terminal_reconcile", "review", "the implied multiple could not be read " + _NOT_RECALC)
     if imp is None or not em:
         return _item("terminal_reconcile", "fail", "the Gordon value's implied multiple or the exit multiple is missing")
     gap = abs(imp - em) / em
@@ -135,6 +149,8 @@ def _exit_peers(bk):
 
 def _rf_consistent(bk):
     rf = _inp(bk, r"^risk[- ]?free")
+    if rf and rf[0] is None and not _recalculated(bk):
+        return _item("rf_consistent", "review", "the risk-free rate could not be read " + _NOT_RECALC)
     if not rf or rf[0] is None:
         return _item("rf_consistent", "fail", "no risk-free rate on the inputs tab")
     seen, crp = set(), 0.0

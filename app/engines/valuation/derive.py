@@ -327,6 +327,80 @@ def country_risk_premium(ctx: Context):
     return a
 
 
+FADE_MIN_EDITIONS = 8     # a country needs this many of Damodaran's January editions before its premium is faded
+
+
+@register("terminal_country_risk_premium")
+def terminal_country_risk_premium(ctx: Context):
+    """The country risk premium in perpetuity. Today's premium prices the sovereign at today's rating; held for ever,
+    it says the country never moves off it. Each country's share of today's premium moves to that country's own
+    average across Damodaran's January editions since 2012 (its rating cycle, not a guess at an upgrade), and never
+    above today's. The discount rate moves to it by the last forecast year (the WACC path), so the fade is gradual.
+    A country with fewer than FADE_MIN_EDITIONS editions, or a region or export share, keeps today's premium."""
+    import os
+    from .fetchers import crp_history
+    crp = _done(ctx, "country_risk_premium")
+    if os.environ.get("MH_CRP_FADE", "1") == "0" and crp is not None and isinstance(crp.at(0), (int, float)):
+        return _A("terminal_country_risk_premium", round(crp.at(0), 6), "pct", "same_as_today",
+                  "Today's country risk premium is held in perpetuity (the fade is off, MH_CRP_FADE=0).", crp.evidence[:1])
+    if crp is None or not isinstance(crp.at(0), (int, float)) or crp.at(0) <= 0:
+        return _A("terminal_country_risk_premium", 0.0, "pct", "convention",
+                  "No country risk premium is in today's rate, so none fades.", [])
+    today = crp.at(0)
+    parts = getattr(crp, "_parts", None) or [(ctx.company.country or "home", 1.0, today)]
+    d = _damodaran()
+    rows = (d.get("countries") or {}).get("rows") or {}
+    moved, kept, ev, ratio = [], [], [], None
+    for name, share, now in parts:
+        nm = ctx.company.country if str(name).strip().lower() in HOME_WORDS + ("home",) else name
+        h = crp_history(nm)
+        eds = h["editions"]
+        row = rows.get(COUNTRY_NAMES.get(country_code(nm), nm)) or {}
+        if ratio is None and row.get("crp") and row.get("default_spread") is not None:
+            ratio = float(row["default_spread"]) / float(row["crp"])      # debt carries the default spread only
+        if len(eds) < FADE_MIN_EDITIONS:
+            kept.append((nm, share, now, "no rating history" if not eds else f"only {len(eds)} editions"))
+            continue
+        avg = statistics.fmean(v for _, v, _ in eds)
+        lo, hi = min(eds, key=lambda e: e[1]), max(eds, key=lambda e: e[1])
+        span = f"{eds[0][0]} to {eds[-1][0]}"
+        note = (f"{nm}: {len(eds)} January editions {span}, average {_pc(avg)} (low {_pc(lo[1])} {lo[2]} in "
+                f"{lo[0]}, high {_pc(hi[1])} {hi[2]} in {hi[0]})")
+        ev.append(Figure(value=round(avg, 6), unit="pct",
+                         source=SourceRef("damodaran_ctryprem", url=h["url"], as_of=eds[-1][0] + "-01-01",
+                                          publisher="A. Damodaran, NYU Stern", page=f"ctryprem archive, {nm}"),
+                         confidence=Confidence.HIGH, note=note))
+        if avg < now:
+            moved.append((nm, share, now, avg))
+        else:
+            kept.append((nm, share, now, f"today's {_pc(now)} is at or below its average {_pc(avg)}"))
+    v = sum(s * a for _, s, _, a in moved) + sum(s * n for _, s, n, _ in kept)
+    if not moved:
+        why = "; ".join(f"{n}: {w}" for n, _, _, w in kept)
+        a = _A("terminal_country_risk_premium", round(today, 6), "pct", "same_as_today",
+               f"Today's country risk premium ({_pc(today)}) is kept in perpetuity: {why}.", ev or crp.evidence[:1])
+        a._debt_share = ratio or 0.0
+        return a
+    how = " + ".join([f"{s:.0%} x {_pc(a)} ({n}, its average)" for n, s, _, a in moved]
+                     + [f"{s:.0%} x {_pc(n_)} ({n}, today's)" for n, s, n_, _ in kept])
+    fig = _derived(v, "pct", how, ev)
+    a = _A("terminal_country_risk_premium", round(v, 6), "pct", "through_cycle_average",
+           f"In perpetuity the country risk premium is {_pc(v)} against today's {_pc(today)}: each country's share moves "
+           f"to that country's own average premium across Damodaran's January editions since 2012 ({how}). Held for "
+           "ever, today's premium would price the sovereign at today's rating in every year; its own record through "
+           "upgrades and downgrades is the evidence for where it sits on average. The discount rate moves from "
+           "today's to the terminal one by the last forecast year, and the cost of debt falls only by the sovereign "
+           "default spread's share of the fade."
+           + (" Kept at today's: " + "; ".join(f"{n} ({w})" for n, _, _, w in kept) + "." if kept else ""),
+           [fig] + ev, low=min([v] + [a_ for *_, a_ in moved]), high=today)
+    a._debt_share = ratio or 0.0
+    if today - v > 0.03:
+        a.flag("crp_fade_large", Severity.INFO,
+               f"The premium falls {_pc(today - v)} into perpetuity: the country sits well above its own average today. "
+               "Give terminal_country_risk_premium with a source to hold more of today's premium.")
+    return a
+
+
 HOME_WORDS = ("local", "domestic", "home", "محلي")
 
 
@@ -367,6 +441,7 @@ def _weighted_crp(ctx: Context, home: Figure, mix: dict):
            f"Weighted by where revenue is earned (Damodaran's operation-weighted premium): {how}. A company that earns "
            "abroad is exposed to those markets' risk, not only its home country's.", [fig] + ev,
            low=min(f.value for _, _, f in parts), high=max(f.value for _, _, f in parts))
+    a._parts = [(n, s, f.value) for n, s, f in parts]     # the terminal premium fades each country's share on its own
     if unknown:
         a.flag("crp_unplaced", Severity.REVIEW, f"No country premium for {', '.join(unknown)}; the home premium was used "
                                                 "for that share. Name the countries to weight them properly.")
@@ -378,10 +453,41 @@ def _weighted_crp(ctx: Context, home: Figure, mix: dict):
     return a
 
 
+def _dm(ctx: Context, key: str):
+    """A developed-market company's beta or debt weight from Damodaran's US or Global industry table, when the agent
+    gave none (a live run, 10 Dec 2026: Apple shipped "no researched value for beta_unlevered, debt_weight")."""
+    from .fetchers import _fig, dm_row
+    us = country_code(ctx.company.country or "") == "US"
+    name, row, t = dm_row(ctx.company.industry, us)
+    field = {"beta_unlevered": "bu_cash", "debt_weight": "dv"}[key]
+    v = None if not row else row.get(field) if row.get(field) is not None else \
+        (row.get("bu") if key == "beta_unlevered" else None)
+    if v is None:
+        return None
+    which = "US" if us else "Global"
+    sid = "damodaran_betas" if key == "beta_unlevered" else "damodaran_wacc"
+    fig = _fig(v, "ratio" if key == "beta_unlevered" else "pct", sid, t["url"], t["as_of"],
+               f"{field} for {name} ({int(row.get('firms') or 0)} firms, {which})", page=f"{which}, {name}")
+    if key == "beta_unlevered":
+        a = _A(key, round(v, 4), "ratio", "industry_unlevered",
+               f"Damodaran's {which} unlevered beta for {name}, corrected for cash ({v:.2f}, "
+               f"{int(row.get('firms') or 0)} firms): an industry average of developed-market peers. Relevered at the "
+               "target debt weight in the model; named peer betas can replace it.", [fig])
+    else:
+        a = _A(key, round(v, 6), "pct", "industry_market_weights",
+               f"Target debt to capital at market values: Damodaran's {which} average for {name} ({v:.1%}), because "
+               "the company states no target structure.", [fig])
+    if not (ctx.company.industry or "").strip() or not name.lower().startswith((ctx.company.industry or "").lower()[:4]):
+        a.flag("industry_match", Severity.REVIEW if not ctx.company.industry else Severity.INFO,
+               f"The industry was matched to Damodaran's '{name}'"
+               + (" because none was given; give the industry." if not ctx.company.industry else "; check the match."))
+    return a
+
+
 @register("beta_unlevered")
 def beta_unlevered(ctx: Context):
     if developed_market(ctx.company.country):
-        return None            # an Emerging Markets beta does not apply: the agent researches one (answers beta_unlevered)
+        return _dm(ctx, "beta_unlevered")   # never the Emerging Markets table (M46): the US or Global one
     figs = ctx.fetch("beta_unlevered", industry=ctx.company.industry)
     if not figs:
         return None
@@ -453,7 +559,7 @@ def cost_of_debt(ctx: Context):
 @register("debt_weight")
 def debt_weight(ctx: Context):
     if developed_market(ctx.company.country):
-        return None            # the Emerging Markets industry average does not apply to a developed-market company
+        return _dm(ctx, "debt_weight")      # never the Emerging Markets average (M46): the US or Global one
     figs = ctx.fetch("debt_weight", industry=ctx.company.industry)
     if not figs:
         return None
