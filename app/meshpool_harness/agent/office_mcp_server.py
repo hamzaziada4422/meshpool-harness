@@ -710,6 +710,9 @@ def _valuation_scaffold(request: str, files: list | None) -> tuple[tuple | None,
     company, ticker, country = valuation_target(asked)
     if not company:
         company, ticker, country = valuation_target(request)
+    elif not (ticker or country):                 # the user named the company; the agent's request, after its
+        _c2, t2, c2 = valuation_target(request)   # research, names the market (Edita, 12 Dec 2026)
+        ticker, country = t2, c2
     if not company:
         return None, ""
     if country or ticker:                     # no country and no ticker: nothing is searched on a guess (audit M45)

@@ -230,7 +230,31 @@ def valuation_target(text: str) -> tuple[str, str, str]:
         return "", "", ""
     tick = (m.group(2) or "").upper()
     country = next((c for suf, c in _TICKER_COUNTRY.items() if tick.endswith(suf)), "")
+    if not tick:                                   # "EGX: EFID", "(EFID.CA)" anywhere in the request
+        mt = _EXCH_TICK.search(t)
+        if mt:
+            tick = (mt.group(2) + _EXCH_SUFFIX[mt.group(1).upper()]).upper()
+            country = country or _TICKER_COUNTRY.get(_EXCH_SUFFIX[mt.group(1).upper()], "")
+        else:
+            mt = re.search(r"\b([A-Z0-9]{2,8}\.(?:CA|SR|AD|DU|KW|QA))\b", t)
+            if mt:
+                tick = mt.group(1)
+                country = country or next((c for suf, c in _TICKER_COUNTRY.items() if tick.endswith(suf)), "")
+    if not country:                                # 0.0.33: "Egypt", "Egyptian", "in EGP" name the market too. The
+        mc = _COUNTRY_WORD.search(t)               # Edita request said none of these to the router, the DCF engine
+        if mc:                                     # was skipped and a free build left the DCF tab empty (12 Dec)
+            country = _COUNTRY_OF[mc.group(1).lower()]
     return name, tick, country
+
+
+_EXCH_SUFFIX = {"EGX": ".CA", "TADAWUL": ".SR", "ADX": ".AD", "DFM": ".DU", "BOURSA KUWAIT": ".KW", "QSE": ".QA"}
+_EXCH_TICK = re.compile(r"\b(EGX|Tadawul|ADX|DFM|Boursa Kuwait|QSE)\s*[:\-]?\s*([A-Z0-9]{2,8})\b", re.I)
+_COUNTRY_OF = {"egypt": "Egypt", "egyptian": "Egypt", "egp": "Egypt", "saudi": "Saudi Arabia",
+               "saudi arabia": "Saudi Arabia", "sar": "Saudi Arabia", "uae": "UAE", "emirati": "UAE",
+               "united arab emirates": "UAE", "aed": "UAE", "dubai": "UAE", "abu dhabi": "UAE", "kuwait": "Kuwait",
+               "kuwaiti": "Kuwait", "kwd": "Kuwait", "qatar": "Qatar", "qatari": "Qatar", "qar": "Qatar"}
+_COUNTRY_WORD = re.compile(r"\b(united arab emirates|saudi arabia|abu dhabi|egyptian|egypt|saudi|emirati|uae|dubai|"
+                           r"kuwaiti|kuwait|qatari|qatar|EGP|SAR|AED|KWD|QAR)\b", re.I)
 
 
 _TS_TARGET = re.compile(

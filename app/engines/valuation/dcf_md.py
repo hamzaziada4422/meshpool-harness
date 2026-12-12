@@ -49,7 +49,7 @@ ITEMS = [
     ("M9", "beta_source", "Beta and capital structure are sourced (peer set or published industry data, with date)",
      "major"),
     ("M10", "tv_gordon", "Terminal value by Gordon growth", "blocking"),
-    ("M11", "tv_exit", "Terminal value by exit multiple", "blocking"),
+    ("M11", "tv_exit", "Terminal value by exit multiple, when the user asks for one", "blocking"),
     ("M12", "tv_crosscheck", "The two terminal values are cross-checked: implied exit multiple of the Gordon value "
      "and implied growth of the exit value, gap explained", "blocking"),
     ("M13", "mid_year", "Mid-year discounting convention (or year-end stated and justified)", "blocking"),
@@ -406,10 +406,16 @@ def _tv(bk):
                      _where(g)))
     x = bk.first(r"terminal value.*(exit|multiple)|exit multiple.*terminal|ev.*exit multiple",
                  exclude=r"pv|present|discount period|share|implied|grid|\\")
-    out.append(_item("tv_exit", "pass" if x else "fail", x[2][:80] if x else "no exit-multiple terminal value",
-                     _where(x)))
     im = bk.first(r"implied (exit )?(ev ?/ ?ebitda )?multiple")
     ig = bk.first(r"implied (perpetu\w+ |terminal )?growth")
+    if not x and g:                    # 0.0.33: the exit method is used only when the user asks for it; a Gordon value
+        out.append(_item("tv_exit", "pass", "Gordon growth only (no exit-multiple method asked for)", _where(g)))
+        out.append(_item("tv_crosscheck", "pass" if im else "fail",
+                         "the Gordon value's implied EV/EBITDA multiple is shown" if im else
+                         "show the EV/EBITDA multiple the Gordon value implies, as its sanity check", _where(im or g)))
+        return out
+    out.append(_item("tv_exit", "pass" if x else "fail", x[2][:80] if x else "no exit-multiple terminal value",
+                     _where(x)))
     ps, px = _num(bk.name("dcf_per_share")), _num(bk.name("dcf_per_share_exit"))
     if not (im or ig):
         out.append(_item("tv_crosscheck", "fail", "no cross-check between the two terminal values: show the implied "
