@@ -67,8 +67,9 @@ def _intl_phone(m: "re.Match") -> str:
     masked as [phone], so every growth rate the model sent read "[phone]%" and the DCF plan was refused for
     placeholders (Edita real-model run, Dec 2026)."""
     t = m.group(0)
-    end = m.string[m.end():m.end() + 1]
-    if sum(c.isdigit() for c in t) < 8 or end in ("%", ".") or re.fullmatch(r"\+\d+(?:[.,]\d+)*", t):
+    end = m.string[m.end():m.end() + 2]
+    # a figure goes on past the match ("+12" of "+12.3%", "+12%"); a full stop that ends the sentence does not
+    if sum(c.isdigit() for c in t) < 8 or end[:1] == "%" or re.match(r"\.\d", end) or re.fullmatch(r"\+\d+(?:[.,]\d+)*", t):
         return t
     return "[phone]"
 
