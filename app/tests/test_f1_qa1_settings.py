@@ -1,6 +1,6 @@
 """qa1-009, -010, -015: the settings pages and the sample prompts speak to bankers and analysts first. Engineering wording
 (agent engines, benchmark claims, model addresses, tool commands, software skills) sits behind "Show developer details".
-Ports 9022 and 9023."""
+Ports 9036 and 9037 (9022 is test_f1_flow_audit's)."""
 from __future__ import annotations
 
 import re
@@ -9,7 +9,7 @@ import pytest
 
 from f1_support import App, new_page, shot, sync_api
 
-PORT_UI, PORT_MOCK = 9022, 9023
+PORT_UI, PORT_MOCK = 9036, 9037
 ENGINEERING = ("SWE-bench", "Codex", "Pi ", "Hermes", "127.0.0.1", "OpenAI-compatible", "npx", "uvx", "Base URL")
 
 
