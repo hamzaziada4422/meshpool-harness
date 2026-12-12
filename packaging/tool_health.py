@@ -472,6 +472,10 @@ def office(h: Health):
                                      for sh in sl.shapes if sh.has_text_frame), "Income"))
         return "docx, xlsx and pptx edited in place"
     h.mcp(S, "edit_office_file", edits)
+    # C2 is =B2*2 after edits(): recalculated it reads 240; without LibreOffice the tool says the values were not checked
+    h.mcp(S, "recalc_and_read", lambda: (lambda out: expect(out, "240") if "not recalculated" not in out
+                                         else expect_no_crash(out))(
+        m(S, "recalc_and_read", {"path": "health.xlsx", "cells": ["Sheet!C2"]}, want_ok=False)))
 
     def reads():
         for f, w in (("health.docx", "Income"), ("health.xlsx", "North"), ("health.pptx", "Income"),

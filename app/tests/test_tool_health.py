@@ -131,3 +131,17 @@ def test_every_core_tool_has_a_release_health_check():
     checked |= set(re.findall(r"""["']([A-Za-z0-9_]+)["']""", loop.group(1))) if loop else set()
     missing = sorted(n for n in T.SCHEMAS if n not in checked)
     assert not missing, f"add a health check to packaging/tool_health.py for: {missing}"
+
+
+def test_every_office_tool_has_a_release_health_check():
+    """Same for the office server's tools: recalc_and_read reached the 0.0.32 release run without a check and failed
+    the Windows and Linux smoke."""
+    import re
+    from pathlib import Path
+    from meshpool_harness.agent import office_mcp_server as O
+    src = (Path(__file__).resolve().parents[2] / "packaging" / "tool_health.py").read_text(encoding="utf-8")
+    checked = set(re.findall(r"""h\.mcp\(\s*S\s*,\s*["']([A-Za-z0-9_]+)["']""", src))
+    checked |= set(re.findall(r"""\bkit\(\s*["']([A-Za-z0-9_]+)["']""", src))
+    checked |= set(re.findall(r"""mcp_name\(\s*S\s*,\s*["']([A-Za-z0-9_]+)["']""", src))
+    missing = sorted(n for n in O.TOOLS if n not in checked)
+    assert not missing, f"add a health check to packaging/tool_health.py for: {missing}"
