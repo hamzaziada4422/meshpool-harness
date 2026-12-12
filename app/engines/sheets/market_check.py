@@ -165,6 +165,20 @@ QUOTE_TTL_S = 900.0
 STOOQ = "https://stooq.com/q/l/?s={sym}&f=sd2t2c&h&e=csv"
 
 
+STALE_DAYS = 14      # a quote older than this is not today's market: a suspended or retired ticker keeps its last print
+
+
+def _fresh(t: str, when: str) -> None:
+    """Refuse a quote whose last trade is more than STALE_DAYS old (Yahoo kept EFID.CA at its July 2024 print in
+    December 2026, and the model compared its value with that price as if it were today's; live run, 12 Dec 2026)."""
+    try:
+        age = (time.time() - time.mktime(time.strptime(when[:10], "%Y-%m-%d"))) / 86400
+    except (TypeError, ValueError):
+        return
+    if age > STALE_DAYS:
+        raise ValueError(f"the quote for {t} is stale: its last price is from {when[:10]}, {age:.0f} days ago")
+
+
 def _yahoo_price(t: str, fetch, host: str) -> dict:
     url = YAHOO.format(ticker=urllib.parse.quote(t)).replace("query1.", host + ".")
     raw = fetch(url)
@@ -176,6 +190,7 @@ def _yahoo_price(t: str, fetch, host: str) -> dict:
         raise ValueError(f"no price for {t} in the response") from e
     if not (price > 0):
         raise ValueError(f"no usable price for {t}")
+    _fresh(t, when)
     return {"price": price, "currency": str(meta.get("currency") or ""), "date": when, "url": url,
             "source": f"Yahoo Finance chart data for {t} ({host}.finance.yahoo.com), last price on {when}; "
                       "unofficial and delayed"}
@@ -196,6 +211,7 @@ def _stooq_price(t: str, fetch) -> dict:
         raise ValueError(f"no price for {t} from Stooq") from e
     if not (price > 0):
         raise ValueError(f"no usable price for {t}")
+    _fresh(t, when)
     return {"price": price, "currency": "USD", "date": when, "url": url,
             "source": f"Stooq quote for {t} (stooq.com), last close on {when}; unofficial and delayed"}
 

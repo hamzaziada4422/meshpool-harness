@@ -123,6 +123,11 @@ def _terminal_reconcile(bk):
     em = _num(bk.name("exit_multiple"))
     if (imp is None or not em) and h and not _recalculated(bk):
         return _item("terminal_reconcile", "review", "the implied multiple could not be read " + _NOT_RECALC)
+    if not em and not _inp(bk, r"^exit multiple"):           # 0.0.33: no exit method (only when the user asks for one)
+        if imp is None and h:
+            return _item("terminal_reconcile", "review", "the implied multiple could not be read")
+        return _item("terminal_reconcile", "pass", "Gordon growth only (no exit-multiple method asked for)"
+                     + (f"; it implies {imp:.1f}x EBITDA" if imp is not None else ""))
     if imp is None or not em:
         return _item("terminal_reconcile", "fail", "the Gordon value's implied multiple or the exit multiple is missing")
     gap = abs(imp - em) / em
@@ -134,8 +139,8 @@ def _terminal_reconcile(bk):
 
 def _exit_peers(bk):
     e = _inp(bk, r"^exit multiple")
-    if not e:
-        return _item("exit_peers", "fail", "no exit multiple input")
+    if not e:                                               # 0.0.33: the exit method is used only when asked for
+        return _item("exit_peers", "pass", "no exit-multiple method: the terminal value is Gordon growth")
     t = f"{e[1]} {e[2]}"
     for ws, r, lab in _rows(bk, r"research"):          # the research tab carries the reason a peer set was given in
         if re.match(r"exit multiple", lab, re.I):

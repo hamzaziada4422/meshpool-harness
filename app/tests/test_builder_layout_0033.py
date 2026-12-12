@@ -320,3 +320,44 @@ def test_no_reply_time_limit_and_no_dcf_reviewers_by_default(tmp_path, monkeypat
     assert budget.Job().seconds == float("inf") and budget.Job().calls_max == 80
     assert not review.enabled()
     assert S._dcf_md_pass(str(tmp_path / "x.xlsx")) == ""
+
+
+def test_exit_multiple_only_when_asked(monkeypatch):
+    from engines.sheets import scanned as SN
+    monkeypatch.delenv("MH_EXIT_MULTIPLE", raising=False)
+    assert not SN.wants_exit_method("I need a full DCF for a food company, buy or not")
+    assert SN.wants_exit_method("DCF with an exit multiple cross-check")
+    assert SN.wants_exit_method("value it on a terminal multiple of EBITDA")
+    assert SN.wants_exit_method("", {"exit_multiple": 8.0})
+    monkeypatch.setenv("MH_EXIT_MULTIPLE", "1")
+    assert SN.wants_exit_method("")
+
+
+def test_dcf_block_leaves_out_the_exit_rows_without_a_multiple():
+    from openpyxl import Workbook
+    from engines.sheets import builder as B
+    wb = Workbook()
+    ws = wb.active
+    N = B._drop_undefined_exit({"exit_multiple": "exit_multiple"}, wb)
+    assert N["exit_multiple"] is None
+    B.define_name(wb, "exit_multiple", "Sheet!$A$1") if hasattr(B, "define_name") else None
+    if hasattr(B, "define_name"):
+        assert B._drop_undefined_exit({"exit_multiple": "exit_multiple"}, wb)["exit_multiple"] == "exit_multiple"
+
+
+def test_cash_flow_basis_framework():
+    from engines.valuation import cash_flow_basis as CFB
+    assert CFB.choose("Banks (Regional)")["basis"] == "equity"
+    assert CFB.choose("Food Processing", "value the LBO of this company")["basis"] == "fcfe"
+    assert CFB.choose("Food Processing", "use FCFE please")["basis"] == "fcfe"
+    r = CFB.choose("Food Processing", "full DCF", net_debt=-500.0, ebitda=4000.0)
+    assert r["basis"] == "fcff" and "net cash" in r["why"][0]
+    r = CFB.choose("Food Processing", "full DCF", net_debt=9000.0, ebitda=3000.0, debt_weight=0.4)
+    assert r["basis"] == "fcff" and r["rate"] == "WACC"
+
+
+def test_the_dcf_guidance_carries_the_framework():
+    from pathlib import Path
+    t = (Path(__file__).resolve().parents[1] / "engines" / "valuation" / "masterclass_dcf.md").read_text()
+    assert "PRESENT VALUE OF FREE CASH FLOW" in t and "FCFE at the cost of equity" in t
+    assert "exit-multiple method is NOT used unless" in t

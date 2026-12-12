@@ -27,6 +27,12 @@ def test_a_developed_market_dcf_with_no_peer_multiple_passes_its_own_check(tmp_p
     text, _ = check_workbook(str(p))
     assert "X5=fail" not in text and "X2=fail" not in text, text[:800]
     wb = load_workbook(p)
+    assert "exit_multiple" not in {n.lower() for n in wb.defined_names}     # 0.0.33: no exit method unless asked
+    monkeypatch.setenv("MH_EXIT_MULTIPLE", "1")
+    SN.build_dcf(TV._egp(), p, market={"country": "United States", "industry": "Electronics (Consumer & Office)"})
+    text, _ = check_workbook(str(p))
+    assert "X5=fail" not in text and "X2=fail" not in text, text[:800]
+    wb = load_workbook(p)
     f = next(c.value for row in wb["Inputs"].iter_rows() for c in row
              if isinstance(c.value, str) and "impl_mult" in c.value)
     for nm in ("dcf_impl_mult", "exit_multiple_fallback"):

@@ -325,3 +325,9 @@ def test_a_stale_lock_on_the_output_is_what_aborts_the_save(tmp_path, monkeypatc
     L._clear_own_locks(cmd, time.time() - 60)
     L._run_once(cmd, 120)
     assert (out / "Book.xlsx").stat().st_size > 1000
+
+
+@pytest.fixture(autouse=True)
+def _quotes_never_stale(monkeypatch):
+    from engines.sheets import market_check as _MC
+    monkeypatch.setattr(_MC, "STALE_DAYS", 10 ** 6)

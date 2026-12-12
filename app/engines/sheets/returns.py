@@ -183,9 +183,14 @@ def write_sheet(wb, fin, out: dict, deal: dict | None = None, cur: str = "", pri
            "Given by the user (deal)" if "holding_years" in deal else "Default: five years")
     if deal.get("exit_multiple"):
         put_in("mult", "Exit multiple (EV / EBITDA, x)", deal["exit_multiple"], "x", deal["exit_multiple_source"])
-    else:
+    elif "exit_multiple" in {n.lower() for n in wb.defined_names.keys()}:
         put_in("mult", "Exit multiple (EV / EBITDA, x)", None, "x",
                "The model's exit multiple (its source is on the Inputs tab)", "=exit_multiple")
+    else:                      # no exit-multiple method in this model: the stake is sold at what the DCF says it is
+        put_in("mult", "Exit at the DCF value (EV / EBITDA the Gordon value implies, x)", None, "x",
+               "The DCF's own value at exit: the multiple of final-year EBITDA the Gordon terminal value implies "
+               "(DCF tab), so the return is earned on the cash flows, not on a market multiple",
+               '=IFERROR(N(dcf_impl_mult),0)')
     if deal.get("payout_ratio") is not None:
         po, po_src = deal["payout_ratio"], deal.get("payout_source") or "Given by the user (deal)"
     else:

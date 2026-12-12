@@ -819,9 +819,9 @@ def _valuation_plan(request: str) -> str:
                 "an empty tab at any time is a failure. Then fix what the checker lists, one batch per turn.\n"
                 "2. Never stop to research again: use the facts above and mark a missing input as missing with its reason.\n"
                 "3. Every tab below must hold numbers: summary, inputs, historicals, revenue build from market drivers, "
-                "forecast, WACC, DCF (Gordon and exit multiple), EV to equity bridge, value per share, sensitivities, "
+                "forecast, WACC, DCF (present value of free cash flow, Gordon terminal value; an exit multiple only when asked), EV to equity bridge, value per share, sensitivities, "
                 "reverse DCF, trading multiples, precedents, football field, checks.\n\n"
-                + _MD.masterclass(asked)[:14000] + "\n\n" + _MD.brief())
+                + _MD.masterclass(asked)[:24000] + "\n\n" + _MD.brief())
     except Exception as e:  # noqa: BLE001 - the build goes on with the request as it is
         swallowed(e, "office_mcp_server.valuation_plan")
         return request
@@ -2019,7 +2019,8 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
                 given[k_] = v_
         pm_ = [x for x in (ans0.get("peer_multiples") or []) if isinstance(x, dict) and isinstance(x.get("ev_ebitda"), (int, float))
                and x.get("name")]
-        if len(pm_) >= 3 and ans0.get("exit_multiple") in (None, ""):      # the exit multiple IS the named peer set's median
+        _xm = scanned.wants_exit_method(brief or str(getattr(_CALL, "asked", "") or ""))   # only when asked for
+        if _xm and len(pm_) >= 3 and ans0.get("exit_multiple") in (None, ""):      # the exit multiple IS the peers' median
             import statistics as _ST
             ans0["exit_multiple"] = round(_ST.median(float(x["ev_ebitda"]) for x in pm_), 2)
             ans0["exit_multiple_source"] = ("Peer median EV/EBITDA, " + ", ".join(f"{x['name']} {float(x['ev_ebitda']):.1f}x" for x in pm_[:8])
@@ -2597,8 +2598,9 @@ def _stage_gaps(revenue_build, ans0: dict, sec: bool = False) -> list:
                         "cost_of_debt + cost_of_debt_source"))
     pm = [x for x in (ans0.get("peer_multiples") or []) if isinstance(x, dict) and x.get("name")]
     if len(pm) < 3 and ans0.get("exit_multiple") in (None, ""):
-        out.append(("", "Stage 4, peers: peer_multiples with 3 to 8 named listed comparables (EV/EBITDA, source, date) so the exit multiple, "
-                        "comps and football field have a basis"))
+        out.append(("", "Stage 4, peers: peer_multiples with 3 to 8 named listed comparables (EV/EBITDA, source, date) so the "
+                        "comps and football field have a basis (the value itself is the present value of the free cash flow; "
+                        "an exit multiple is built only when the user asks for one)"))
     return out
 
 
@@ -2663,7 +2665,6 @@ ANSWER_PACK = ("answers={\"local_yield\": 0.2406, \"local_yield_source\": \"<10-
                "\"ebitda_margin_end\": 0.2, \"ebitda_margin_end_source\": \"<steady-state margin: peers or best years, date>\", "
                "\"beta_unlevered\": 0.9, \"beta_unlevered_source\": \"<named peer betas or Damodaran industry, date>\", "
                "\"cost_of_debt\": 0.06, \"cost_of_debt_source\": \"<loan notes or bond yield, date>\", "
-               "\"exit_multiple\": 8.5, \"exit_multiple_source\": \"<peers and their EV/EBITDA, date>\", "
                "\"peer_multiples\": [{\"name\": \"Peer A\", \"ev_ebitda\": 9.1, \"pe\": 14, \"source\": \"<page, date>\"}], "
                "\"precedents\": [{\"target\": \"Deal\", \"ev_ebitda\": 10.2, \"source\": \"<announcement, date>\"}], "
                "\"price_range_52w\": {\"low\": 1, \"high\": 2, \"source\": \"<exchange page, date>\"}, "

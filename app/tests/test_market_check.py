@@ -15,6 +15,22 @@ from engines.sheets import market_check as MC, scanned as SN, qa  # noqa: E402
 from engines.valuation import gate as GT  # noqa: E402
 from meshpool_harness import visionread as VR  # noqa: E402
 
+
+@pytest.fixture(autouse=True)
+def _quotes_never_stale(monkeypatch):
+    """The fixtures carry fixed December 2026 quote dates; the freshness rule is tested on its own below."""
+    monkeypatch.setattr(MC, "STALE_DAYS", 10 ** 6)
+
+
+def test_a_stale_quote_is_refused(monkeypatch):
+    import time as _t
+    monkeypatch.setattr(MC, "STALE_DAYS", 14)
+    old = int(_t.time()) - 500 * 86400                 # a retired ticker keeps its last print for years
+    with pytest.raises(ValueError, match="stale"):
+        MC._yahoo_price("EFID.CA", lambda url: _chart(29.31, "EGP", old), "query1")
+    fresh = MC._yahoo_price("EFID.CA", lambda url: _chart(29.31, "EGP", int(_t.time()) - 86400), "query1")
+    assert fresh["price"] == 29.31
+
 ROOT = Path(__file__).resolve().parents[2]
 FIX = ROOT / "testkit" / "ocr" / "fixtures"
 ORWE = ROOT / "testkit" / "ocr" / "real" / "oriental_weavers"

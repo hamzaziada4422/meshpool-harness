@@ -139,6 +139,7 @@ def test_three_named_peers_set_the_exit_multiple_as_their_median(tmp_path, monke
     from meshpool_harness.agent import office_mcp_server as O
     for k, v in TD.OFFLINE.items():
         monkeypatch.setenv(k, v)
+    monkeypatch.setenv("MH_EXIT_MULTIPLE", "1")      # the exit method is opt-in since 0.0.33
     proj = tmp_path / "proj"
     proj.mkdir()
     monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))

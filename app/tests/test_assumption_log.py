@@ -54,7 +54,7 @@ def _ref(p, key: str) -> str:
 def test_the_build_records_its_key_assumptions(tmp_path, monkeypatch):
     p = _built(tmp_path, monkeypatch)
     rec = json.loads(Path(str(p) + ".provenance.json").read_text())["assumptions"]
-    assert {"terminal_growth", "exit_multiple", "risk_free", "equity_risk_premium", "rev_growth_base",
+    assert {"terminal_growth", "risk_free", "equity_risk_premium", "rev_growth_base",
             "ebitda_margin_base", "capex_pct", "nwc_pct"} <= set(rec)
     assert re.fullmatch(r"Inputs!B\d+", rec["terminal_growth"]["ref"]) and isinstance(rec["terminal_growth"]["value"], float)
     assert AL.unexplained(p) == []

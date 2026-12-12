@@ -905,10 +905,10 @@ def builder_brief() -> str:
     from engines.valuation import gate as GT
     rules = _playbook_top()
     items = {k: what for k, _, what, _ in ITEMS if k in BUILDER_ITEMS}
-    bands = (f"exit multiple and the multiple the Gordon value implies within {GT.EXIT_MULTIPLE[0]:g}x to "
+    bands = (f"the multiple the Gordon value implies within {GT.EXIT_MULTIPLE[0]:g}x to "
              f"{GT.EXIT_MULTIPLE[1]:g}x EBITDA (outside {GT.EXIT_REVIEW[0]:g}x to {GT.EXIT_REVIEW[1]:g}x, or half to one "
-             f"and a half times the sector's, needs a written reason); Gordon and exit-multiple values per share within "
-             f"{GT.METHODS_REVIEW:.0%} (over {GT.METHODS_BLOCK:.0%} blocks); return on new capital in perpetuity "
+             f"and a half times the sector's, needs a written reason); an exit-multiple value only when the user asks "
+             f"for one, then within {GT.METHODS_REVIEW:.0%} of the Gordon value; return on new capital in perpetuity "
              f"{GT.RONIC[0]:g}x to {GT.RONIC[1]:g}x the terminal WACC; terminal value {GT.TV_SHARE[0]:.0%} to "
              f"{GT.TV_SHARE[1]:.0%} of EV; terminal growth below the terminal risk-free rate and the cost of debt above "
              "the risk-free rate, one value of each rate on every tab; debt and cash in the bridge tie to the latest "

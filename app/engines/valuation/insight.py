@@ -60,8 +60,12 @@ def _bridge_sheet(wb, rows: list, cur: str) -> None:
         return
     names = set(wb.defined_names.keys())
     need = {"rd_target", "rd_sh", "rd_roll", "rd_ncis", "rd_inv", "rd_div", "rd_debt", "rd_cash", "dcf_ev",
-            "dcf_per_share", "dcf_per_share_exit", "dcf_ev_exit", "dcf_tv_share", "exit_multiple"}
+            "dcf_per_share", "dcf_tv_share"}
     if not need <= names:
+        return
+    if not {"dcf_per_share_exit", "dcf_ev_exit", "exit_multiple"} <= names:    # no exit-multiple method in this model
+        rows = [x for x in rows if x["var"] != "exit"]
+    if not rows:
         return
     ws = wb["Market check"]
     r = ws.max_row + 2
@@ -293,7 +297,7 @@ def post_build(wb, fin, A: dict, out: dict, mc: dict, gate: dict, rbuild_used: b
                                        history=hist_mult or None, infl_long=infl), p)
         cal["sanity"] = san
         if price and p.shares:
-            rows = CAL.bridge(p, price, A.get("exit_multiple"))
+            rows = CAL.bridge(p, price, A.get("exit_multiple") if A.get("_exit_method") else None)
             cal["bridge"] = rows
             dcf = MC.price_of(p)
             cal["text"] = CAL.explain(rows, san, dcf, price, cur, limit=MC.GAP_LIMIT)

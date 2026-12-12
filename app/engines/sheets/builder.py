@@ -636,6 +636,16 @@ DCF_NAMES = {"rf": "risk_free", "beta_u": "beta_unlevered", "erp": "equity_risk_
              "wacc_step": "wacc_step", "g_step": "g_step", "other_claims": None, "size_premium": None}
 
 
+
+def _drop_undefined_exit(N: dict, wb) -> dict:
+    """The exit-multiple method is built only when the workbook defines its multiple (a named input, or a cell
+    reference given in names=): it prices the business at a market multiple rather than valuing its cash flows, so it
+    is left out unless the request asked for it (owner, Dec 2026)."""
+    v = N.get("exit_multiple")
+    if v and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", str(v)) and str(v).lower() not in _names_in(wb):
+        N["exit_multiple"] = None
+    return N
+
 def dcf_block(ws, row, years, drivers, revenue=None, margin="ebitda_margin", names=None, prefix="dcf_",
               title_text="DCF", capex=None) -> dict:
     """Driver-based unlevered DCF, every number linked to named inputs (put them in the assumption book first).
@@ -655,7 +665,7 @@ def dcf_block(ws, row, years, drivers, revenue=None, margin="ebitda_margin", nam
     factor, PV), WACC build-up (relevered beta, CAPM), terminal value by Gordon growth with the exit-multiple
     cross-check, EV -> equity -> value per share, a 5x5 WACC x g grid of value per share, and a check that the
     grid centre equals the base case. Names: <prefix>wacc, ev, ev_exit, tv_share, equity, per_share, per_share_exit."""
-    N = {**DCF_NAMES, **(names or {})}
+    N = _drop_undefined_exit({**DCF_NAMES, **(names or {})}, ws.parent)
     labels = [y if isinstance(y, str) else f"{y}E" for y in years]
     if len(labels) < 2:
         raise ValueError("dcf_block needs at least two forecast years")
@@ -869,48 +879,50 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     spv = single("sum_pv", "Sum of PV of free cash flow ($m)", f"=SUM({F0}{rows['pv']}:{L}{rows['pv']})")
     ev = single("ev", "Enterprise value ($m)", f"={spv}+{pvtv}", total=True, name="ev")
     single("tv_share", "Terminal value share of EV (%)", f"=IF({ev}=0,0,{pvtv}/{ev})", "pct", name="tv_share")
-    em = single("exit_mult", "Exit multiple (EV / EBITDA, x)", f"={N['exit_multiple']}", "x")
     ebn = single("ebitda_n", "Final-year EBITDA ($m)", f"={L}{rows['ebitda']}")
-    tvx = single("tv_exit", "Terminal value, exit multiple ($m)", f"={ebn}*{em}")
-    t_cell = f"{L}{rows['t']}"
-    evx = single("ev_exit", "Enterprise value, exit multiple ($m)",
-                 f"={spv}+{tvx}*EXP(-{disc_exp(t_cell, P('wacc'), TW, N['mid_year'], nn, True)})" if PATH
-                 else f"={spv}+{tvx}/(1+{P('wacc')})^{tn}",
-                 name="ev_exit")
-    # named: with no peer multiple for a developed-market company, the exit multiple input is this cell (scanned.py);
-    # unnamed, that input read an undefined name and the engine's own check failed its first build (live run, Dec 2026)
+    # named: the market check reads it, and a named exit multiple input may point here (scanned.py)
     single("impl_mult", "Implied exit multiple from Gordon value (x)", f'=IF({ebn}<=0,"NM",{tv}/{ebn})', "x",
            name="impl_mult")
-    if VD:   # TVx (W - g) = N (1 + g)(1 - g / R): the smaller root of (N/R) g^2 - (TVx + N (1 - 1/R)) g + TVx W - N = 0
-        qa_, qb_, qc_ = f"({nopn}/{ron})", f"(-({tvx}+{nopn}*(1-1/{ron})))", f"({tvx}*{TW}-{nopn})"
-        single("impl_g", "Implied growth from exit-multiple value (%, at the same return on new capital)",
-               f'=IFERROR(IF({N["ronic_spread"]}=0,{tvx}*{TW}/{nopn}-1,'
-               f'(-{qb_}-SQRT({qb_}^2-4*{qa_}*{qc_}))/(2*{qa_})),"NM")', "pct")
-    else:
-        single("impl_g", "Implied growth from exit-multiple value (%)",
-               f'=IF({tvx}+{fcfn}=0,"NM",({tvx}*{TW}-{fcfn})/({tvx}+{fcfn}))', "pct")
-    # the cross-check read out (MD rubric M12): how far apart the two methods are, and what the gap says, live
-    gap = single("tv_gap", "Gap: exit-multiple EV vs Gordon EV (%)", f"=IF({ev}=0,0,{evx}/{ev}-1)", "pct",
-                 name="tv_gap")
-    ig_ref, im_ref = f"B{rows['impl_g']}", f"B{rows['impl_mult']}"
-    tol = (model_constant(wb, "tv_gap_tolerance", "Terminal values agree within (%)", 0.25, "pct")
-           if "Checks" in wb.sheetnames else "0.25")
-    rows["tv_gap_read"] = r
-    ws.cell(row=r, column=1, value="Reading the gap between the two terminal values (text)")
-    _f(ws, f"B{r}", f'=IF(ABS({gap})<={tol},"Within "&TEXT({tol},"0%")&": the two methods agree",'
-                   f'IF({gap}>0,"Exit multiple is "&TEXT({gap},"0%")&" above: it prices growth of "&'
-                   f'IFERROR(TEXT({ig_ref},"0.0%"),"n/a")&" a year in perpetuity against "&TEXT({g},"0.0%")&'
-                   f'" assumed; the multiple carries growth or returns the forecast does not show",'
-                   f'"Exit multiple is "&TEXT(-{gap},"0%")&" below: the Gordon value implies "&'
-                   f'IFERROR(TEXT({im_ref},"0.0")&"x","n/a")&" EBITDA against "&TEXT({em},"0.0")&'
-                   f'"x; growth or returns in perpetuity are richer than peers trade at"))', "text")
-    r += 1
-    rows["tv_clock_read"] = r
-    ws.cell(row=r, column=1, value="Discount clocks of the two terminal values (text)")
-    _f(ws, f"B{r}", f'="The Gordon value is discounted "&TEXT({tng},"0.0")&" years (it continues the final-year cash '
-                   f'flow timing); the exit multiple is a price at the end of the forecast and is discounted "&'
-                   f'TEXT({tn},"0.0")&" years"&IF({tng}={tn},", so both use the same clock",'
-                   f'", so the two use different clocks and part of the gap between them is timing")', "text")
+    XM = bool(N.get("exit_multiple"))     # the exit-multiple method only when asked for (owner, Dec 2026): it prices
+    evx = None                            # the business at a market multiple, it does not value its cash flows
+    if XM:
+        em = single("exit_mult", "Exit multiple (EV / EBITDA, x)", f"={N['exit_multiple']}", "x")
+        tvx = single("tv_exit", "Terminal value, exit multiple ($m)", f"={ebn}*{em}")
+        t_cell = f"{L}{rows['t']}"
+        evx = single("ev_exit", "Enterprise value, exit multiple ($m)",
+                     f"={spv}+{tvx}*EXP(-{disc_exp(t_cell, P('wacc'), TW, N['mid_year'], nn, True)})" if PATH
+                     else f"={spv}+{tvx}/(1+{P('wacc')})^{tn}",
+                     name="ev_exit")
+        if VD:   # TVx (W - g) = N (1 + g)(1 - g / R): the smaller root of (N/R) g^2 - (TVx + N (1 - 1/R)) g + TVx W - N = 0
+            qa_, qb_, qc_ = f"({nopn}/{ron})", f"(-({tvx}+{nopn}*(1-1/{ron})))", f"({tvx}*{TW}-{nopn})"
+            single("impl_g", "Implied growth from exit-multiple value (%, at the same return on new capital)",
+                   f'=IFERROR(IF({N["ronic_spread"]}=0,{tvx}*{TW}/{nopn}-1,'
+                   f'(-{qb_}-SQRT({qb_}^2-4*{qa_}*{qc_}))/(2*{qa_})),"NM")', "pct")
+        else:
+            single("impl_g", "Implied growth from exit-multiple value (%)",
+                   f'=IF({tvx}+{fcfn}=0,"NM",({tvx}*{TW}-{fcfn})/({tvx}+{fcfn}))', "pct")
+        # the cross-check read out (MD rubric M12): how far apart the two methods are, and what the gap says, live
+        gap = single("tv_gap", "Gap: exit-multiple EV vs Gordon EV (%)", f"=IF({ev}=0,0,{evx}/{ev}-1)", "pct",
+                     name="tv_gap")
+        ig_ref, im_ref = f"B{rows['impl_g']}", f"B{rows['impl_mult']}"
+        tol = (model_constant(wb, "tv_gap_tolerance", "Terminal values agree within (%)", 0.25, "pct")
+               if "Checks" in wb.sheetnames else "0.25")
+        rows["tv_gap_read"] = r
+        ws.cell(row=r, column=1, value="Reading the gap between the two terminal values (text)")
+        _f(ws, f"B{r}", f'=IF(ABS({gap})<={tol},"Within "&TEXT({tol},"0%")&": the two methods agree",'
+                       f'IF({gap}>0,"Exit multiple is "&TEXT({gap},"0%")&" above: it prices growth of "&'
+                       f'IFERROR(TEXT({ig_ref},"0.0%"),"n/a")&" a year in perpetuity against "&TEXT({g},"0.0%")&'
+                       f'" assumed; the multiple carries growth or returns the forecast does not show",'
+                       f'"Exit multiple is "&TEXT(-{gap},"0%")&" below: the Gordon value implies "&'
+                       f'IFERROR(TEXT({im_ref},"0.0")&"x","n/a")&" EBITDA against "&TEXT({em},"0.0")&'
+                       f'"x; growth or returns in perpetuity are richer than peers trade at"))', "text")
+        r += 1
+        rows["tv_clock_read"] = r
+        ws.cell(row=r, column=1, value="Discount clocks of the two terminal values (text)")
+        _f(ws, f"B{r}", f'="The Gordon value is discounted "&TEXT({tng},"0.0")&" years (it continues the final-year cash '
+                       f'flow timing); the exit multiple is a price at the end of the forecast and is discounted "&'
+                       f'TEXT({tn},"0.0")&" years"&IF({tng}={tn},", so both use the same clock",'
+                       f'", so the two use different clocks and part of the gap between them is timing")', "text")
     r += 1
 
     r += 1
@@ -954,8 +966,9 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
                          name="equity_vd")
     sh = single("shares", "Diluted shares (m)", f"={N['shares']}", "num")
     single("per_share", "Value per share ($)", f"=IF({sh}=0,0,{eqv}/{sh})", "usd2", total=True, name="per_share")
-    single("per_share_exit", "Value per share, exit multiple ($)",
-           f"=IF({sh}=0,0,((({evx}-{N['debt']}+{N['cash']}{claims})*{keep}{keep_add})*{roll}-{divx})/{sh})", "usd2", name="per_share_exit")
+    if XM:
+        single("per_share_exit", "Value per share, exit multiple ($)",
+               f"=IF({sh}=0,0,((({evx}-{N['debt']}+{N['cash']}{claims})*{keep}{keep_add})*{roll}-{divx})/{sh})", "usd2", name="per_share_exit")
 
     r += 1
     section(ws, r, "Sensitivity: value per share ($), WACC (rows) x terminal growth (columns)", width)
@@ -1004,7 +1017,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     centre = f"{gcols[2]}{gh + 3}"
     r = gh + 6
     out_extra = {}
-    if extra_grid and N.get("exit_step"):
+    if extra_grid and XM and N.get("exit_step"):
         r += 1
         section(ws, r, "Sensitivity: value per share ($), WACC (rows) x exit multiple (columns)", width)
         r += 1
@@ -1584,6 +1597,7 @@ def dcf_from_statements(ws, row, model, names=None, prefix="dcf_", title_text="D
     N = {**DCF_STMT_NAMES, **(names or {})}
     if N.get("exit_step") is None and "exit_step" in _names_in(wb):
         N["exit_step"] = "exit_step"
+    N = _drop_undefined_exit(N, wb)
     need = [v for k, v in N.items() if v and k not in ("other_claims", "size_premium", "exit_step", "minorities",
                                                          "preferred", "leases", "pensions", "investments")]
     missing = [n for n in need if n.lower() not in _names_in(wb)]

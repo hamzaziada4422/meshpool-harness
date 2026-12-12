@@ -1130,6 +1130,21 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         return res
 
 
+EXIT_ASK = re.compile(r"(?i)\bexit[- ]multiple|\bexit[- ]value\b|terminal[- ]multiple|\bexit[- ](ev|ebitda)\b|"
+                      r"\bmultiple[- ]based terminal")
+
+
+def wants_exit_method(brief: str = "", assumptions: dict | None = None) -> bool:
+    """The exit-multiple method is built only when asked for: in the request (brief), as a given exit_multiple, or
+    with MH_EXIT_MULTIPLE=1. It prices the business at what peers trade at instead of valuing its cash flows, so by
+    default the value is the present value of the free cash flow alone (owner, Dec 2026)."""
+    if os.environ.get("MH_EXIT_MULTIPLE", "") == "1":
+        return True
+    if (assumptions or {}).get("exit_multiple") is not None:
+        return True
+    return bool(EXIT_ASK.search(brief or ""))
+
+
 def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = None, forecast_years: int = 5,
                company: str = "", market: dict | None = None, statements_url: str = "", brief: str = "") -> dict:
     """A DCF workbook from scanned historicals: Cover, Inputs, Spread, Historicals, DCF, Checks. Forecast drivers are taken
@@ -1143,6 +1158,7 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     from engines.sheets import builder as B
     assumptions, bad_assumptions = _clean_assumptions(assumptions)
     A = {**INPUT_ASSUMPTIONS, **{k: v for k, v in (assumptions or {}).items() if not str(k).startswith("_")}}
+    A["_exit_method"] = wants_exit_method(brief, assumptions)
     A["_given_keys"] = sorted(k for k in (assumptions or {}) if not str(k).startswith("_") and k not in ("wacc_step", "g_step", "exit_step"))
     if not fin.years:
         raise NoRevenue("no statement years were read, so there is nothing to build a DCF from" + _why_no_years(fin))
@@ -1951,6 +1967,8 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
                            ("g_step", "Growth step in the grid", "pct"),
                            ("exit_step", "Exit multiple step in the grid (x)", "x"),
                            ("ronic_spread", "Return on new capital in perpetuity, less the terminal WACC", "pct")):
+        if name in ("exit_multiple", "exit_step") and not A.get("_exit_method"):
+            continue                       # the exit-multiple method is built only when asked for
         if name == "ronic_spread" and name not in A:
             continue                                   # given only: the default terminal value follows the last year
         if name in ("crp_fade", "ds_fade"):
@@ -2147,9 +2165,26 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     except Exception as _e:  # noqa: BLE001 - the extra tabs are findings, not a reason to stop the build
         from meshpool_harness.core.swallowed import swallowed
         swallowed(_e, "engines.sheets.scanned.multiples")
+    try:                                       # the cash-flow basis, decided by the framework and said on the Summary
+        from engines.valuation import cash_flow_basis as _CFB
+        _nd = (A["_debt_m"] - A["_cash_m"]) if A.get("_debt_m") is not None and A.get("_cash_m") is not None else None
+        try:
+            _eb = ebitda_of(fin, fin.years[-1])
+        except Exception:  # noqa: BLE001 - no EBITDA read: the rule falls to the debt weight
+            _eb = None
+        A["_cf_basis"] = _CFB.choose(str(A.get("industry") or (market or {}).get("industry") or ""), brief or "",
+                                     _nd, _eb, A.get("debt_weight"))
+        if A["_cf_basis"]["basis"] != "fcff":
+            from engines.valuation import budget as _BGN
+            _BGN.note(
+                f"The framework prefers {A['_cf_basis']['label'].lower()} here ({A['_cf_basis']['why'][0]}); this "
+                "workbook values free cash flow to the firm at WACC, so read it as the cross-check.")
+    except Exception as _e:  # noqa: BLE001 - the basis note is a reading aid
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(_e, "engines.sheets.scanned.cf_basis")
     try:
         write_summary_tab(wb, company, bool(getattr(mkt[0], 'price', None)), A.get("_answers") or {},
-                          currency=fin.currency or "")
+                          currency=fin.currency or "", basis=A.get("_cf_basis"))
     except Exception as _e:  # noqa: BLE001 - the summary is a reading aid; the model stands without it
         from meshpool_harness.core.swallowed import swallowed
         swallowed(_e, "engines.sheets.scanned.summary")
@@ -3010,13 +3045,13 @@ _FEEDS = (("revenue|volume|price|subscri|growth, first|fade", "Revenue build (DC
           ("capital expenditure|capex", "Capex schedule"), ("working capital", "Working capital schedule"),
           ("tax rate", "Tax on EBIT"), ("risk-free|beta|equity risk|cost of debt|debt weight|wacc|size premium",
                                           "WACC build"),
-          ("terminal growth|exit multiple|return on new capital", "Terminal value (Gordon and exit multiple)"),
+          ("terminal growth|exit multiple|return on new capital", "Terminal value (Gordon growth)"),
           ("shares|debt|cash|interests|associates|lease", "EV to equity bridge and per-share value"),
           ("mid-year|valuation date|year end", "Discounting"), ("scenario|bull|bear", "Scenario switch"))
 
 
 def write_summary_tab(wb, company: str = "", price_given: bool = False, answers: dict | None = None,
-                      currency: str = "") -> None:
+                      currency: str = "", basis: dict | None = None) -> None:
     """Summary, placed right after the Cover: the value against the market first, the drivers that matter, a football
     field, then the map of every assumption with its value, source and reason and where it enters the forecast. Every
     figure is a live link to the model, so the page cannot disagree with it."""
@@ -3033,23 +3068,38 @@ def write_summary_tab(wb, company: str = "", price_given: bool = False, answers:
     B.section(ws, 3, "What the model says", 4)
     mp = '=mc_price' if has("mc_price") and price_given else '="not given"'
     rows = [("Value per share, Gordon growth", "=dcf_per_share" if has("dcf_per_share") else '="n/a"', "usd2"),
-            ("Value per share, exit multiple", "=dcf_per_share_exit" if has("dcf_per_share_exit") else '="n/a"', "usd2"),
+            ("Value per share, exit multiple", "=dcf_per_share_exit" if has("dcf_per_share_exit") else None, "usd2"),
             ("Market price", mp, "usd2")]
+    rows = [x for x in rows if x[1] is not None]
     r = 4
+    at = {}
     for lab, f, fmt in rows:
         ws.cell(row=r, column=1, value=lab)
         B._f(ws, f"B{r}", f, fmt)
+        at[lab] = r
         r += 1
+    up = r                     # rows found by label: the exit-multiple row is there only when it was asked for
     ws.cell(row=r, column=1, value="Upside / (downside) to the market, Gordon value")
-    B._f(ws, f"B{r}", '=IFERROR(B4/B6-1,"n/a")', "pct")
+    B._f(ws, f"B{r}", f'=IFERROR(B{at["Value per share, Gordon growth"]}/B{at["Market price"]}-1,"n/a")', "pct")
     ws.cell(row=r + 1, column=1, value="Reading").font = Font(name=B.FONT, bold=True)
     ws.cell(row=r + 1, column=2, value=(
-        ('=IF(ISNUMBER(B7),IF(ABS(B7)<=mc_gap_limit,"Within the market-check limit of "&TEXT(mc_gap_limit,"0%")&": the model and the market broadly agree.",'
+        (f'=IF(ISNUMBER(B{up}),IF(ABS(B{up})<=mc_gap_limit,"Within the market-check limit of "&TEXT(mc_gap_limit,"0%")&": the model and the market broadly agree.",'
          '"Beyond the market-check limit of "&TEXT(mc_gap_limit,"0%")&": read the written reason on the Assumption research tab before using the value."),'
          '"No market price was given, so there is no market cross-check.")') if has("mc_gap_limit") else
         "No market-check limit on this workbook: compare the value with the market price above."))
     ws.cell(row=r + 1, column=2).alignment = Alignment(wrap_text=True, vertical="top")
     r += 3
+    if basis:
+        B.section(ws, r, "How the value is measured", 4)
+        r += 1
+        ws.cell(row=r, column=1, value="Cash-flow basis")
+        ws.cell(row=r, column=2, value=f"{basis['label']}: gives {basis['gives']}")
+        r += 1
+        for w_ in basis.get("why") or []:
+            ws.cell(row=r, column=1, value="Why")
+            ws.cell(row=r, column=2, value=w_).alignment = Alignment(wrap_text=True, vertical="top")
+            r += 1
+        r += 1
     B.section(ws, r, "The drivers that move the value", 4)
     r += 1
     drivers = [("WACC", "dcf_wacc", "pct"), ("Terminal growth", "terminal_growth", "pct"), ("Exit multiple, EV / EBITDA", "exit_multiple", "x"),
