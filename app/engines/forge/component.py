@@ -943,7 +943,9 @@ def _write_slot(el, text: str):
         r = p_.find(a("r"))
         rp = r.find(a("rPr")) if r is not None else None
         ppr_t.append((copy.deepcopy(pp) if pp is not None else None, copy.deepcopy(rp) if rp is not None else base))
-    lines = [ln for ln in re.sub(r"\*\*", "", text).replace("\r", "").split("\n")] or [""]
+    raw = text.replace("\r", "").split("\n") or [""]
+    leads = [ln.startswith("**") and ln.endswith("**") and len(ln) > 4 for ln in raw]
+    lines = [re.sub(r"\*\*", "", ln) for ln in raw]
     for p_ in paras:
         txb.remove(p_)
     for i, line in enumerate(lines):
@@ -952,7 +954,12 @@ def _write_slot(el, text: str):
         if pp is not None:
             np_.append(copy.deepcopy(pp))
         r = etree.SubElement(np_, a("r"))
-        r.append(copy.deepcopy(rp))
+        rp = copy.deepcopy(rp)
+        if rp is not None:
+            rp.attrib.pop("cap", None)                     # 0.0.33: our words are never set in capitals
+            if any(leads):                                 # a lead in bold over its text in one shape
+                rp.set("b", "1" if leads[i] else "0")
+            r.append(rp)
         etree.SubElement(r, a("t")).text = line
     bp = txb.find(a("bodyPr"))
     if bp is not None:
@@ -1510,9 +1517,35 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
                 else:
                     g.getparent().remove(g)
         tree.insert_element_before(el, "p:extLst")
+    _own_icons(sl, placed, s)
     if reg:                                                 # on the slide now: one group, words drawn last
         _text_to_front(placed)
     return True, ""
+
+
+def _own_icons(sl, placed, s):
+    """A template draws the same sample icon on every step (a dart on each of three next steps): each becomes the
+    icon of its own step, at the same place and size, when every step has one (else the samples stay). 0.0.33."""
+    items = s.get("icon_items") if isinstance(s, dict) else None
+    if not items or os.environ.get("MH_LIBRARY_OWN_ICONS", "1") == "0":
+        return
+    icons = [el for _, el in placed if local(el) in ("grpSp", "sp") and not _has_text(el)
+             and (r := _rect(el)) and r[2] <= 0.8 * EMU and r[3] <= 0.8 * EMU and r[2] >= 0.2 * EMU
+             and (local(el) == "grpSp" or el.find(f"{pn('spPr')}/{a('custGeom')}") is not None)]
+    if len(icons) != len(items):
+        return
+    from . import render as R
+    keys = R.icons_for_items([tuple(x) for x in items])
+    if not keys:
+        return
+    from pptx.enum.dml import MSO_THEME_COLOR as TC
+    icons.sort(key=lambda el: (round(_rect(el)[1] / (0.3 * EMU)), _rect(el)[0]))   # reading order, as the steps
+    for key, el, it in zip(keys, icons, items):
+        x, y, w, h = (v / EMU for v in _rect(el))
+        d = min(w, h)
+        shp = R.draw_icon(sl, key, x + (w - d) / 2, y + (h - d) / 2, d, TC.ACCENT_1, meaning=str(it[1] or ""))
+        if shp is not None and el.getparent() is not None:
+            el.getparent().remove(el)
 
 
 def _same_size(placed, groups):

@@ -10,6 +10,8 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
 **New in 0.0.33**
+- **Decks that use your slide library.** A cycle, summary, agenda or next-steps slide can be drawn from the slide templates you installed, found through a shape index of the whole library, and used only when it measures better than the built-in slide (fit, empty space, density, readable colours). The words go inside the template's own shapes, with each step's name in bold and the template's sample icons replaced by icons that mean the step. Nothing is set in capitals.
+- **DCFs with a clear answer.** A DCF uses an FCFF or FCFE framework, values the business without an exit multiple unless you ask for one, and ends with a plain buy or don't-buy verdict.
 - **A smaller download.** The app no longer carries the Pi agent or the speech-to-text model and its packages, and leaves out the test suites that came with its Python packages. Everything else is unchanged: LibreOffice, Chromium, Hermes, pandoc, ffmpeg and text reading from scanned pages are all still inside.
 - **Pi chats carry on.** A chat started with Pi opens and continues in Meshpool Code.
 - **No speech to text.** meshpool no longer transcribes audio or video. Give it a transcript instead. The transcribe-audio skill is removed from installs that never edited it.

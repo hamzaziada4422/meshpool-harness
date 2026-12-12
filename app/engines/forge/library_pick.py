@@ -49,9 +49,13 @@ KINDS = {"funnel": (("pyramid_funnel",), r"funnel"),
          # a vertical list of text blocks (labelled "col<N>" by testkit/library_label.py) also lists sections
          "agenda": (("agenda_toc", "text_layout"), r"agenda|contents|schedule|toc|\bcol\d"),
          # two to four text blocks side by side ("three pillars", "key messages", "options"): any text layout
-         "text": (("text_layout",), r".")}
+         "text": (("text_layout",), r"."),
+         # 0.0.33: an executive summary's points as a list of blocks, a closing slide's next steps as a row of steps
+         "summary": (("text_layout", "agenda_toc"), r"."),
+         "next_steps": (("process_flow", "timeline_roadmap", "text_layout"), r".")}
 # each kind added after the first eight has its own switch, MH_LIBRARY_KIND_<NAME>=0 turns it off
-KIND_SWITCH = {"text": "TEXT_LAYOUT", "timeline_part": "TIMELINE_PART", "agenda_list": "AGENDA_TOC"}
+KIND_SWITCH = {"text": "TEXT_LAYOUT", "timeline_part": "TIMELINE_PART", "agenda_list": "AGENDA_TOC",
+               "summary": "EXEC_SUMMARY", "next_steps": "NEXT_STEPS"}
 # library items that drew badly with real content (see testkit/forge_pick_kinds.py): never picked. Pruned with
 # testkit/library_winrate.py: an item tried at least 10 times that never won (Dec 2026, docs/deck-engine/library-report.md)
 DENY: set = {
@@ -61,7 +65,8 @@ DENY: set = {
     "ing_shapes_diagrams_s053",        # 0.0.33: a 3-step cycle's middle label drawn white on the wheel's white hub
 }
 # how many sets, sections or points a kind takes: the library holds layouts of those sizes only
-SIZES = {"timeline": (3, 6), "matrix": (4, 4), "venn": (2, 4), "agenda": (3, 7), "text": (2, 4)}
+SIZES = {"timeline": (3, 6), "matrix": (4, 4), "venn": (2, 4), "agenda": (3, 7), "text": (2, 4), "summary": (3, 5),
+         "next_steps": (2, 5)}
 DATEY = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}\b|q[1-4]\b|h[12]\b|fy\s?\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"
                    r"|(?:week|month|day|year)\s?\d+|(?:phase|stage|wave)\s?\d+\b)")
 MATRIX_WORDS = re.compile(r"(?i)\bswot\b|2\s?x\s?2|two[- ]by[- ]two|quadrants?|\bmatrix\b")
@@ -126,7 +131,8 @@ def units_of(s: dict):
                 it = {head: str(it)}
             out.append({"head": _t(it.get(head) or it.get("title") or it.get("label")),
                         "value": _t(it.get("value")) if it.get("value") not in (None, "") else "",
-                        "body": _t(it.get(body) or it.get("detail")), "prov": it.get("prov")})
+                        "body": _t(it.get(body) or it.get("detail")), "prov": it.get("prov"),
+                        "icon": it.get("icon") if isinstance(it.get("icon"), str) else None})
         return out
     if a == "venn" and not s.get("fixed"):                 # the sets and what they share, in this order
         sets = items(s.get("sets"), "title", "text")
@@ -134,6 +140,21 @@ def units_of(s: dict):
         if isinstance(ov, dict) and (_t(ov.get("title")) or _t(ov.get("text"))):
             sets += items([ov], "title", "text")
         return "venn", sets, side
+    if a == "executive_summary" and kind_on("summary") and os.environ.get("MH_LIBRARY_SUMMARY") == "1":   # opt-in: the native statement panel leads    # each point's lead over its support; the metrics beside
+        pts = [p for p in s.get("points") or [] if isinstance(p, dict)]
+        units = [{"head": _t(p.get("lead") or p.get("title")), "value": "",
+                  "body": "\n".join(_t(b) for b in p.get("bullets") or [] if _t(b)) or _t(p.get("text")),
+                  "prov": p.get("prov"), "icon": p.get("icon") if isinstance(p.get("icon"), str) else None}
+                 for p in pts]
+        mets = [f"{_t(m.get('value'))}: {_t(m.get('label'))}" for m in s.get("metrics") or []
+                if isinstance(m, dict) and _t(m.get("value"))][:3]
+        return "summary", units, {"takeaway": None, "bullets": mets}
+    if a == "closing" and kind_on("next_steps") and s.get("steps"):   # what to do next, as steps
+        units = [{"head": _t(st.get("action") or st.get("title")), "value": "",
+                  "body": _t(st.get("detail") or st.get("text")), "prov": st.get("prov"),
+                  "icon": st.get("icon") if isinstance(st.get("icon"), str) else None}
+                 for st in s.get("steps") or [] if isinstance(st, dict)]
+        return "next_steps", units, {"takeaway": None, "bullets": []}
     if a == "agenda" and not s.get("current"):             # a tracker (a section is current) stays the native slide
         return "agenda", items(s.get("sections"), "title", "detail"), side
     if a == "funnel":
@@ -262,7 +283,9 @@ def structure(item_id: str) -> dict | None:
                 ins = [int(bp.get(q) if bp is not None and bp.get(q) is not None else d_) for q, d_ in
                        (("lIns", 91440), ("tIns", 45720), ("rIns", 91440), ("bIns", 45720))]
                 g = el.find(f"{CP.pn('spPr')}/{CP.a('prstGeom')}")
+                fr = CP._own_fill_role(el)
                 slots.append({"k": k, "x": r[0], "y": r[1], "w": r[2], "h": r[3], "text": text,
+                              "filled": fr is not None and fr != "bg1",
                               "size": _font_size(el), "lines": max(1, len(paras)), "num": bool(NUM.match(text)),
                               "ins": ins, "geom": CP.GEOM_FACTOR.get(g.get("prst"), 1.0) if g is not None else 1.0,
                               "grow": bp is not None and bp.get(CP.GROW) == "1" and CP._own_fill_role(el) is None})
@@ -503,8 +526,12 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False) -> dict
         roles = {"value": value, "head": next(x for x in words[:2] if x is not value)}
     else:
         roles = {"all": words[-1]}
-    used = {id(x) for x in roles.values()}
-    bx, by, bw, bh = box
+    options = []
+    filled = [x for x in words if all(m.get("filled") for m in x["members"])]
+    if filled and not have_val and os.environ.get("MH_LIBRARY_IN_SHAPES", "1") != "0":
+        options.append(({"all": max(filled, key=lambda x: sum(_room(m) for m in x["members"]))}, True))
+    options.append((roles, False))                         # 0.0.33: the words in the shapes first (a lead in bold
+    bx, by, bw, bh = box                                   # over its text), else the template's own text boxes
     region = fam[0].get("region") if fam and fam[0]["orient"] == "ring" else None
     x0, y0, w0, h0 = region or st["bbox"]
     scale = min(bw * EMU / max(1, w0), bh * EMU / max(1, h0), 1.6)
@@ -512,14 +539,18 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False) -> dict
         return _no(item_id, "scaled below 0.45")
     if w0 * scale / EMU < 0.65 * bw or h0 * scale / EMU < 0.65 * bh:
         return _no(item_id, "fills under two thirds of the space")                                        # a third of the body left empty: the checks fail it (P20)
-    out = None
-    for joined in (False, True):                           # a name and its value on two lines, else on one
-        out = _texts(units, roles, nums, joined)
-        if _fits(out, scale):
+    out, inshape = None, False
+    for roles, inshape in options:
+        for joined in (False, True):                       # a name and its value on two lines, else on one
+            out = _texts(units, roles, nums, joined, lead=inshape)
+            if _fits(out, scale):
+                break
+            out = None
+        if out is not None:
             break
-        out = None
     if out is None:
         return _no(item_id, "a text does not fit its shape")
+    used = {id(x) for x in roles.values()}
     keys = set(out)
     inside = (lambda r_: region is None or (region[0] <= r_[0] + r_[2] / 2 <= region[0] + region[2] and
                                            region[1] <= r_[1] + r_[3] / 2 <= region[1] + region[3]))
@@ -536,16 +567,19 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False) -> dict
     slots = {str(k): {"text": v["text"], **({"prov": v["prov"]} if v.get("prov") else {})} for k, v in out.items()}
     even = [[m["k"] for m in x["members"]] for x in list(roles.values()) + nums]
     return {"slots": slots, "unused": unused, "loose": loose, "aspect": w0 / max(1, h0), "scale": scale, "even": even,
-            "region": list(region) if region else None}
+            "region": list(region) if region else None, "inshape": inshape}
 
 
-def _texts(units, roles, nums, joined: bool) -> dict:
-    """{k: {"text", "prov", "_m", "_role"}} for every slot the units fill (and the numbered series)."""
+def _texts(units, roles, nums, joined: bool, lead: bool = False) -> dict:
+    """{k: {"text", "prov", "_m", "_role"}} for every slot the units fill (and the numbered series). lead: a head
+    over a body in one shape is marked **bold** (component._write_slot sets it so)."""
     out = {}
     for i, u in enumerate(units):
         texts = {}
         if "all" in roles:
             first = " ".join(t for t in (u["value"], u["head"]) if t)
+            if first and u["body"]:                       # a lead over its text: the lead in bold
+                first = f"**{first}**"
             texts["all"] = "\n".join(t for t in (first, u["body"]) if t)
         else:
             if "value" in roles:
@@ -553,6 +587,8 @@ def _texts(units, roles, nums, joined: bool) -> dict:
             if "head" in roles:
                 texts["head"] = u["head"] if "value" in roles or not u["value"] else \
                     (f"{u['head']} {u['value']}" if joined else f"{u['value']}\n{u['head']}")
+                if "body" in roles and u["body"] and texts["head"] and "\n" not in texts["head"]:
+                    texts["head"] = f"**{texts['head']}**"         # 0.0.33: a step's name in bold over its text
             if "body" in roles:
                 texts["body"] = u["body"]
         for role, txt in texts.items():
@@ -667,7 +703,7 @@ def choose(s: dict, used: set | None = None) -> dict | None:
                 continue                               # a wide layout squeezed beside the text: below instead
             match = len(title_w & _words(blob))
             ring = kind == "cycle" and bool(f.get("region"))   # a round slide drawn round, first
-            key = (-ring, -match, f["unused"], f["loose"], -(it.get("golden") is not None), -(it.get("quality") or 0),
+            key = (-ring, -bool(f.get("inshape")), -match, f["unused"], f["loose"], -(it.get("golden") is not None), -(it.get("quality") or 0),
                    -(it.get("score") or 0), below, steps, iid)
             if best_key is None or key < best_key:
                 best_key, best = key, (iid, f, below, steps)
@@ -679,6 +715,7 @@ def choose(s: dict, used: set | None = None) -> dict | None:
     lib.update({"archetype": "library", "item": iid, "slots": f["slots"], "even": f["even"], "fallback": dict(s)})
     if f.get("region"):
         lib["region"] = f["region"]
+    lib["icon_items"] = [[u.get("icon"), u["head"], u["body"]] for u in units]   # the template's icons become these
     if _t(tk):
         lib["takeaway"] = tk if isinstance(tk, dict) else {"text": _t(tk)}
     if side.get("bullets"):

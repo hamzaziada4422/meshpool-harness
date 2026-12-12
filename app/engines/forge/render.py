@@ -6434,8 +6434,10 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
             _CF.THEME.set(_CO.target_theme(sl))
         except Exception as _swx:                      # noqa: BLE001 - the stock slots decide
             swallowed(_swx, "forge.render.render")
+        fb_ = s.get("fallback") if arch == "library" and isinstance(s.get("fallback"), dict) else {}
         sl._element.find(qn("p:cSld")).set("name", f"arch:{arch} node:{s.get('node', '')} density:{mode}"
-                                           + (" computed:1" if s.get("fixed") else ""))
+                                           + (" computed:1" if s.get("fixed") else "")
+                                           + (f" as:{fb_['archetype']}" if fb_.get("archetype") else ""))
         src_ = s.get("source") if isinstance(s.get("source"), dict) else {}
         chart_ = s.get("chart") if isinstance(s.get("chart"), dict) else {}
         ctx.slide_prov = chart_.get("prov") or s.get("title_prov") or src_.get("prov")   # what derived figures

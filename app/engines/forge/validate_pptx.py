@@ -833,6 +833,16 @@ def density_caps(R: dict, mode: str) -> dict:
     return _merge(D, over) if over else D
 
 
+def body_cap(D: dict, s: dict, key: str = "by_archetype", base: str = "max_body_words"):
+    """A slide's P10 cap: its archetype's, and for a library layout standing in for a native slide ("as:<archetype>"
+    in its tag) the larger of the two: the same words in a template are not denser than in the native slide (0.0.33)."""
+    by = D.get(key) or {}
+    cap = by.get(s.get("archetype"), D[base])
+    if s.get("stands_for"):
+        cap = max(cap, by.get(s["stands_for"], D[base]))
+    return cap
+
+
 def _statement_slide(s: dict) -> bool:
     """The executive summary drawn as a statement panel: its title is the panel's large statement (many short lines,
     its own size and margin), by design."""
@@ -1110,12 +1120,12 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
 
         # ---------------- P10 density (caps per density mode: the slide's "density:<mode>" tag, or the call's)
         D = density_caps(R, slide_density(s, R, density))
-        cap = (D.get("by_archetype") or {}).get(s["archetype"], D["max_body_words"])
+        cap = body_cap(D, s)
         if s["body_words"] > cap:
             failures.append(F("P10", "body_words", f"Slide {n}: {s['body_words']} words of body text; cut to "
                               f"{cap} and move detail to the notes or appendix.", slide=n,
                               measured=s["body_words"], limit=cap))
-        bcap = (D.get("bullets_by_archetype") or {}).get(s["archetype"], D["max_bullets"])
+        bcap = body_cap(D, s, "bullets_by_archetype", "max_bullets")
         if s["bullets"] > bcap:
             failures.append(F("P10", "bullets", f"Slide {n}: {s['bullets']} bullets; keep {bcap} or fewer.",
                               slide=n, measured=s["bullets"], limit=bcap))
@@ -1345,10 +1355,10 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         failures.append(F("P16", "slide_count", f"The main section has {len(main)} slides; the brief asks for {want}. "
                           "Move backup material to the appendix section.", measured=len(main), limit=want))
     B = R["bookends"]
-    if (brief or {}).get("opening") and slides and slides[0].get("archetype") not in B["opening_archetypes"]:
+    if (brief or {}).get("opening") and slides and not ({slides[0].get("archetype"), slides[0].get("stands_for")} & set(B["opening_archetypes"])):
         failures.append(F("P16", "opening_slide", "The brief asks for an opening (title) slide and slide 1 is not one. "
                           "Add a cover slide first: title, subtitle, date.", slide=1))
-    if (brief or {}).get("closing") and slides and slides[-1].get("archetype") not in B["closing_archetypes"]:
+    if (brief or {}).get("closing") and slides and not ({slides[-1].get("archetype"), slides[-1].get("stands_for")} & set(B["closing_archetypes"])):
         failures.append(F("P16", "closing_slide", "The brief asks for a closing slide and the last slide is not one. "
                           "End with a 'closing' slide: the next steps (action, detail, owner/timing) or the close the "
                           "brief names.", slide=len(slides)))

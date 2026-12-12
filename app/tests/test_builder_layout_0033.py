@@ -448,3 +448,45 @@ def test_three_scattered_labels_are_not_a_ring():
     slots = [{"k": 1000 + i, "x": x * E, "y": y * E, "w": 2 * E, "h": 0.5 * E, "size": 14, "num": False}
              for i, (x, y) in enumerate(((3.07, 4.69), (0.84, 4.7), (-0.31, 2.71)))]
     assert LP._rings(slots, [(s_["k"], (s_["x"], s_["y"], s_["w"], s_["h"])) for s_ in slots]) == []
+
+
+def test_a_closing_and_a_summary_are_offered_to_the_library(monkeypatch):
+    monkeypatch.setenv("MH_LIBRARY_SUMMARY", "1")
+    from engines.forge import library_pick as LP
+    kind, units, _ = LP.units_of({"archetype": "closing", "steps": [
+        {"action": "Use less water", "detail": "Measure where it goes"},
+        {"action": "Reuse wastewater", "detail": "Treat it for crops"}]})
+    assert kind == "next_steps" and [u["head"] for u in units] == ["Use less water", "Reuse wastewater"]
+    kind, units, side = LP.units_of({"archetype": "executive_summary", "points": [
+        {"lead": "One loop", "bullets": ["Moved, never made"]}], "metrics": [{"value": "2.5%", "label": "fresh"}]})
+    assert kind == "summary" and units[0]["body"] == "Moved, never made" and side["bullets"] == ["2.5%: fresh"]
+
+
+def test_a_lead_is_bold_over_its_text_in_one_shape():
+    from engines.forge import library_pick as LP
+    m = {"k": 1}
+    out = LP._texts([{"head": "Use less", "value": "", "body": "Measure it", "prov": None}],
+                    {"all": {"members": [m]}}, [], False)
+    assert out[1]["text"] == "**Use less**\nMeasure it"
+    out = LP._texts([{"head": "Use less", "value": "", "body": "Measure it", "prov": None}],
+                    {"head": {"members": [{"k": 1}]}, "body": {"members": [{"k": 2}]}}, [], False)
+    assert out[1]["text"] == "**Use less**" and out[2]["text"] == "Measure it"
+
+
+def test_written_words_drop_the_templates_capitals_and_bold_only_the_lead():
+    from lxml import etree
+    from engines.forge import component as CP
+    A, P = "http://schemas.openxmlformats.org/drawingml/2006/main", \
+        "http://schemas.openxmlformats.org/presentationml/2006/main"
+    sp = etree.fromstring(f'<p:sp xmlns:p="{P}" xmlns:a="{A}"><p:txBody><a:bodyPr/><a:p><a:r>'
+                          f'<a:rPr cap="all" b="1" sz="1200"/><a:t>SAMPLE</a:t></a:r></a:p></p:txBody></p:sp>')
+    CP._write_slot(sp, "**Use less water**\nMeasure where it goes")
+    rprs = sp.findall(f".//{{{A}}}rPr")
+    assert [r.get("cap") for r in rprs] == [None, None] and [r.get("b") for r in rprs] == ["1", "0"]
+
+
+def test_a_template_slide_is_held_to_the_cap_of_the_slide_it_replaces():
+    from engines.forge.validate_pptx import body_cap
+    D = {"max_body_words": 80, "by_archetype": {"library": 120, "closing": 200}}
+    assert body_cap(D, {"archetype": "library"}) == 120
+    assert body_cap(D, {"archetype": "library", "stands_for": "closing"}) == 200

@@ -220,15 +220,15 @@ def density(path: str) -> int:
     deck rules do (validate_pptx: the slide's archetype tag and density mode)."""
     from .common import load_rules
     from .measure_pptx import measure as M
-    from .validate_pptx import density_caps, slide_density
+    from .validate_pptx import body_cap, density_caps, slide_density
     rules = load_rules()
     R = rules["pptx"]
     m = M(path, rules)
     n = 0
     for sl in m.get("slides") or []:
         D = density_caps(R, slide_density(sl, R))
-        cap = (D.get("by_archetype") or {}).get(sl.get("archetype"), D["max_body_words"])
-        bcap = (D.get("bullets_by_archetype") or {}).get(sl.get("archetype"), D["max_bullets"])
+        cap = body_cap(D, sl)
+        bcap = body_cap(D, sl, "bullets_by_archetype", "max_bullets")
         n += int(sl.get("body_words", 0) > cap) + int(sl.get("bullets", 0) > bcap) + \
             int(sl.get("bullet_levels", 0) > D["max_bullet_levels"])
     return n
