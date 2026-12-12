@@ -208,7 +208,6 @@ def front_matter(**kv) -> str:
 # app (docs/plan/0.0.11-bundled.md). An install that has the OLD default, byte for byte (the user never edited it), gets
 # the new one; an edited copy is left alone. {skill: SHA-256 of every earlier shipped SKILL.md}.
 REFRESHED_DEFAULTS = {
-    "transcribe-audio": {"3e9a05eb613a601a3209285f2713f169b8edcd8694fee67151699df706332dfb"},
     "convert-files": {"31921397babd7efde4b533297328b4835119c7e23820bf4f86aca81dd87bcc7d", "7208b2af222dc3274042665c9004888e0af0c86e21b9204606f7541085feda3d"},
     "pdf-tools": {"6bda4b25570556d043a9654ccf0df38ec61f90723de60e4a38d3907780737ff0"},
     "image-tools": {"221c5aa55b774d466a4c6b2274655dac71b792ee7d6328ea2272fe28904ef576"},
@@ -257,6 +256,25 @@ def _install_dir(src: Path, target: Path) -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+# Default skills the app no longer ships. An install that still has one as shipped, byte for byte, loses it; an edited copy
+# is the user's own and stays. transcribe-audio: speech to text left the desktop apps in 0.0.33 (a smaller download).
+RETIRED_DEFAULTS = {
+    "transcribe-audio": {"3e9a05eb613a601a3209285f2713f169b8edcd8694fee67151699df706332dfb",
+                         "e416d7cdee5144ef629982e32cc09a76223e8324da502e3361afdbb4bd0e2439"},
+}
+
+
+def _remove_unedited_retired(dst: Path) -> None:
+    import hashlib
+    for name, shipped in RETIRED_DEFAULTS.items():
+        have = dst / name / "SKILL.md"
+        try:
+            if have.is_file() and hashlib.sha256(have.read_bytes()).hexdigest() in shipped:
+                shutil.rmtree(dst / name)
+        except OSError:
+            pass                                      # a locked file: the next start tries again
+
+
 def _refresh_unedited_defaults(src: Path, dst: Path) -> None:
     import hashlib
     for name, old in REFRESHED_DEFAULTS.items():
@@ -293,6 +311,7 @@ def ensure_defaults():
             # 2.2 wrote "1" after installing its three defaults; anything newer is offered once
             done = set(v) if isinstance(v, list) else {"code-review", "pull-request", "research-brief"}
         _refresh_unedited_defaults(src, dst)
+        _remove_unedited_retired(dst)
         new = [d for d in src.iterdir() if d.is_dir() and d.name not in done and not junk_name(d.name)]
         for d in new:
             if not (dst / d.name).exists():

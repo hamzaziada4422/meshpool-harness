@@ -31,7 +31,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  PI_VERSION: "1.5.2"
   HERMES_COMMIT: b6b53c69a6ed49cb099cf1bfe76b5e6edd718e5a
   RUNTIME_EXTRAS: "pywebview playwright"
   GH_TOKEN: ${{ github.token }}
@@ -293,7 +292,6 @@ jobs:
           retry "${CURL[@]}" -o node.tar.gz "https://nodejs.org/dist/latest-v22.x/$NODE-darwin-${{ matrix.arch }}.tar.gz"
           echo "$(printf '%s\n' "$sums" | grep " $NODE-darwin-${{ matrix.arch }}.tar.gz\$" | cut -d' ' -f1)  node.tar.gz" | shasum -a 256 -c -
           mkdir -p "node-mac-${{ matrix.arch }}" && tar -xzf node.tar.gz -C "node-mac-${{ matrix.arch }}" --strip-components=1 && rm node.tar.gz
-          mkdir -p pi && retry npm install --prefix pi --no-audit --no-fund "@earendil-works/pi-coding-agent@$PI_VERSION" >/dev/null
       - name: Build the app tree
         run: python3 packaging/build_all.py --only=${{ matrix.plat }}
       - name: Check the app tree before signing and the disk image (fails in minutes, not after an hour)
@@ -395,7 +393,6 @@ jobs:
           echo "$(printf '%s\n' "$sums" | grep " $NODE\$" | cut -d' ' -f1)  node.zip" | sha256sum -c -
           python -m zipfile -e node.zip . && mv "${NODE%.zip}" node-win && rm node.zip
           # MinGit: build_all.py fetches the pinned, checksum-verified zip (packaging/bundled_tools.py)
-          mkdir -p pi && retry npm install --prefix pi --no-audit --no-fund "@earendil-works/pi-coding-agent@$PI_VERSION" >/dev/null
           mkdir -p win/Meshpool
           # Meshpool.exe carries the version: rewrite winres.json from __version__ and recompile its resource here,
           # so a release never needs a Windows PC for this step.
@@ -582,7 +579,6 @@ jobs:
           retry "${CURL[@]}" -o node.tar.gz "https://nodejs.org/dist/latest-v22.x/$NODE"
           echo "$(printf '%s\n' "$sums" | grep " $NODE\$" | cut -d' ' -f1)  node.tar.gz" | sha256sum -c -
           mkdir -p node-linux-x64 && tar -xzf node.tar.gz -C node-linux-x64 --strip-components=1 && rm node.tar.gz
-          mkdir -p pi && retry npm install --prefix pi --no-audit --no-fund "@earendil-works/pi-coding-agent@$PI_VERSION" >/dev/null
       - name: Build the app folder
         run: python3 packaging/build_all.py --only=linux
       - name: Check the folder (LibreOffice converts; nothing it needs is missing)

@@ -315,17 +315,6 @@ def test_setup_doc_agrees_with_the_product():
 
 # ---- M27 --------------------------------------------------------------------------------------------------------
 
-def test_speech_check_does_not_tell_an_installed_package_to_be_installed(monkeypatch):
-    from meshpool_harness import bundled
-    monkeypatch.setattr(bundled, "whisper_model_dir", lambda: None)
-    monkeypatch.setattr(bundled, "packaged", lambda: False)
-    import importlib.util as iu
-    real = iu.find_spec
-    monkeypatch.setattr(iu, "find_spec", lambda n, *a, **k: object() if n == "faster_whisper" else real(n, *a, **k))
-    s = bundled.speech_status()
-    assert not s["ok"] and "pip install" not in s["fix"] and "MESHPOOL_WHISPER_MODEL" in s["fix"]
-
-
 def test_linux_without_gtk_or_qt_uses_the_browser_window_and_says_so(monkeypatch, capsys):
     """M20: the Linux download carries no GTK or Qt, so the native window is skipped with one plain line."""
     import importlib.util

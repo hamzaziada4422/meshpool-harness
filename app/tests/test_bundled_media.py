@@ -1,4 +1,4 @@
-"""ffmpeg, pandoc, the speech model and the Python packages the skills use ship inside the app (docs/plan/0.0.11-bundled.md):
+"""ffmpeg, pandoc and the Python packages the skills use ship inside the app (docs/plan/0.0.11-bundled.md):
 how the build takes them out of their pinned wheels, how the app finds them, what the system check says, and that no
 default skill sends the agent off to install something that ships. No network."""
 import hashlib
@@ -64,14 +64,6 @@ def _fake_versions(monkeypatch, texts: dict):
         monkeypatch.setattr(bundled, "program_version", lambda exe, arg="--version": texts.get(Path(exe).stem, ""))
 
 
-def _model(app: Path) -> Path:
-    m = app / "vendor" / "whisper" / "base"
-    m.mkdir(parents=True)
-    (m / "model.bin").write_bytes(b"m")
-    (m / "config.json").write_text("{}")
-    return m
-
-
 # ---------------------------------------------------------------- the build: programs out of pinned wheels, the model
 def _fake_wheel(tmp_path, member: str, payload: bytes) -> tuple:
     whl = tmp_path / "cache" / "tool-1-py3-none-any.whl"
@@ -116,53 +108,38 @@ def test_every_platform_has_a_pinned_hash_for_each_program():
     assert set(BT.WHEEL_PROGRAMS["ffmpeg"]["pins"]) == set(BT.LO_PINNED)        # the same four platforms as LibreOffice
 
 
-def test_the_speech_model_is_pinned_to_a_commit_with_every_file_hashed():
-    assert re.fullmatch(r"[0-9a-f]{40}", BT.WHISPER_REVISION)
-    assert set(BT.WHISPER_FILES) == {"config.json", "model.bin", "tokenizer.json", "vocabulary.txt"}
-    assert all(re.fullmatch(r"[0-9a-f]{64}", s) for s, _ in BT.WHISPER_FILES.values())
-
-
-def test_the_speech_model_is_downloaded_checked_and_laid_out_for_faster_whisper(tmp_path, monkeypatch):
-    files = {n: (n.encode() * 50) for n in BT.WHISPER_FILES}
-    monkeypatch.setattr(BT, "WHISPER_FILES", {n: (hashlib.sha256(b).hexdigest(), len(b)) for n, b in files.items()})
-    got = []
-
-    def fake(urls, dest, sha, size=0, progress=None, opener=None, label=""):
-        got.append(urls[0])
-        name = urls[0].rsplit("/", 1)[1]
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(files[name])
-        assert hashlib.sha256(files[name]).hexdigest() == sha
-        return dest
-    monkeypatch.setattr(BT, "download_verified", fake)
-    out = BT.fetch_whisper_model(tmp_path / "cache", tmp_path / "vendor" / "whisper")
-    assert out == tmp_path / "vendor" / "whisper" / "base"
-    assert {p.name for p in out.iterdir()} == set(files) | {"MESHPOOL-WHISPER.json"}
-    assert all(BT.WHISPER_REVISION in u and u.startswith("https://huggingface.co/Systran/faster-whisper-base/") for u in got)
-    assert (out / "model.bin").read_bytes() == files["model.bin"]
-
-
 def test_build_all_adds_the_new_pieces_to_every_platform_tree():
     src = (ROOT / "packaging" / "build_all.py").read_text(encoding="utf-8")
     for fn in ("mac_app", "linux_app", "win_app"):
         body = src.split(f"def {fn}(")[1].split("\ndef ")[0]
-        assert "media_tools(" in body and "speech_model(" in body, fn
+        assert "media_tools(" in body and "speech_model(" not in body and "pi_and_node(" not in body, fn
+    assert "fetch_whisper_model" not in (ROOT / "packaging" / "bundled_tools.py").read_text(encoding="utf-8")
+
+
+def test_the_voice_packages_and_pi_stay_out_of_the_app():
+    """0.0.33: speech to text and Pi left the desktop apps to keep the download small. Nothing may bring them back
+    in by accident, and onnxruntime stays (text reading from scanned pages uses it)."""
+    for f in ("requirements-cli.txt", "requirements-pinned.txt", "requirements-runtime.txt", "python-packages.txt",
+              "mac/constraints.txt"):
+        text = (ROOT / "packaging" / f).read_text(encoding="utf-8").lower()
+        for gone in ("faster-whisper", "ctranslate2", "av==", "av>=", "tokenizers", "hf-xet", "huggingface-hub"):
+            assert not re.search(rf"^{re.escape(gone)}", text, re.M), (f, gone)
+    assert "onnxruntime==" in (ROOT / "packaging" / "requirements-cli.txt").read_text(encoding="utf-8")
+    assert not (SKILLS / "transcribe-audio").exists()
+    assert "pi-coding-agent" not in (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------- the app: PATH, environment, the Mac message
-def test_ffmpeg_and_pandoc_are_found_by_name_and_the_model_by_variable(app, monkeypatch):
+def test_ffmpeg_and_pandoc_are_found_by_name(app, monkeypatch):
     monkeypatch.setattr(bundled, "os", _PosixOs())
     monkeypatch.setattr(bundled.sys, "platform", "linux")
     ff, pd = _exe(app / "vendor" / "ffmpeg" / "ffmpeg"), _exe(app / "vendor" / "pandoc" / "pandoc")
-    model = _model(app)
-    assert bundled.bundled_ffmpeg() == str(ff) and bundled.bundled_pandoc() == str(pd) and bundled.whisper_model_dir() == model
+    assert bundled.bundled_ffmpeg() == str(ff) and bundled.bundled_pandoc() == str(pd)
     monkeypatch.setenv("PATH", "/usr/bin")
     bundled.use_bundled_tools()
     parts = os.environ["PATH"].split(os.pathsep)
     assert str(ff.parent) in parts and str(pd.parent) in parts and parts[-1] == "/usr/bin"
-    assert os.environ["MESHPOOL_WHISPER_MODEL"] == str(model)
-    assert "HF_HUB_OFFLINE" not in os.environ                      # the customer's own Hugging Face work in the shell stays online
-    assert 'os.environ.setdefault("HF_HUB_OFFLINE", "1")' in (SKILLS / "transcribe-audio" / "transcribe.py").read_text()
+    assert "MESHPOOL_WHISPER_MODEL" not in os.environ and "HF_HUB_OFFLINE" not in os.environ
     assert os.environ["MESHPOOL_PYTHON"]
 
 
@@ -182,7 +159,7 @@ def test_apple_silicon_ffmpeg_says_it_needs_macos_12_and_stays_off_path(app, mon
         msg = bundled.ffmpeg_needs_newer_macos()
         assert bool(msg) is says, rel
         if says:
-            assert "macOS 12 or later" in msg and "Speech to text" in msg
+            assert "macOS 12 or later" in msg and "Speech to text" not in msg
     monkeypatch.setattr("platform.mac_ver", lambda: ("11.7", ("", "", ""), "arm64"))
     ff = _exe(app / "vendor" / "ffmpeg" / "ffmpeg")
     monkeypatch.setattr(bundled, "os", _PosixOs())
@@ -198,13 +175,12 @@ def test_the_system_check_lists_the_bundled_tools_with_their_versions(app, monke
     monkeypatch.setattr("shutil.which", lambda *a, **k: None)
     _exe(app / "vendor" / "ffmpeg" / "ffmpeg", "#!/bin/sh\necho 'ffmpeg version 7.0.2-static'\n")
     _exe(app / "vendor" / "pandoc" / "pandoc", "#!/bin/sh\necho 'pandoc 2.19.2'\n")
-    _model(app)
     _fake_versions(monkeypatch, {"ffmpeg": "ffmpeg version 7.0.2-static", "pandoc": "pandoc 2.19.2"})
     rows = {r["name"]: r for r in config.system_check()}
     assert rows["ffmpeg"]["ok"] and "ffmpeg version 7.0.2" in rows["ffmpeg"]["detail"] and "ships with meshpool" in rows["ffmpeg"]["detail"]
     assert rows["pandoc"]["ok"] and "pandoc 2.19.2" in rows["pandoc"]["detail"]
-    assert "Speech to text" in rows and "Notebooks" in rows
-    assert all(rows[k]["optional"] for k in ("ffmpeg", "pandoc", "Speech to text", "Notebooks"))
+    assert "Speech to text" not in rows and "Notebooks" in rows
+    assert all(rows[k]["optional"] for k in ("ffmpeg", "pandoc", "Notebooks"))
 
 
 def test_the_system_check_says_when_a_program_is_missing_from_the_install(app, monkeypatch):
@@ -212,7 +188,6 @@ def test_the_system_check_says_when_a_program_is_missing_from_the_install(app, m
     monkeypatch.setattr("shutil.which", lambda *a, **k: "/usr/bin/pandoc")          # a pandoc on the PATH is not used
     rows = {r["name"]: r for r in config.system_check()}
     assert not rows["pandoc"]["ok"] and "reinstall meshpool" in rows["pandoc"]["fix"]
-    assert not rows["Speech to text"]["ok"] and "reinstall meshpool" in rows["Speech to text"]["fix"]
 
 
 def test_a_broken_program_shows_as_a_row_not_a_crash(app, monkeypatch):
@@ -252,26 +227,12 @@ def test_no_default_skill_tells_the_agent_to_install_something_that_ships():
 
 def test_the_skills_that_used_to_install_things_now_name_what_ships():
     t = {n: (SKILLS / n / "SKILL.md").read_text(encoding="utf-8") for n in
-         ("transcribe-audio", "convert-files", "pdf-tools", "image-tools", "notebooks", "query-database", "make-chart")}
-    assert "transcribe.py" in t["transcribe-audio"] and "never leaves it" in t["transcribe-audio"]
-    assert "not available" in t["transcribe-audio"] and "text transcript" in t["transcribe-audio"]
-    assert "bash_start" in t["transcribe-audio"] and "Do not cd" in t["transcribe-audio"]
+         ("convert-files", "pdf-tools", "image-tools", "notebooks", "query-database", "make-chart")}
     assert "`pandoc`" in t["convert-files"] and "`ffmpeg`" in t["convert-files"] and "macOS 12" in t["convert-files"]
     assert "Ghostscript" not in t["pdf-tools"] and "pypdf" in t["pdf-tools"]
     assert "register_heif_opener" in t["image-tools"]
     assert "nbformat" in t["notebooks"] and "ipykernel" in t["notebooks"]
     assert "import duckdb" in t["query-database"]
-
-
-def test_the_transcribe_helper_exits_cleanly_when_the_model_is_missing(tmp_path):
-    script = SKILLS / "transcribe-audio" / "transcribe.py"
-    audio = tmp_path / "a.wav"
-    audio.write_bytes(b"RIFF")
-    env = {k: v for k, v in os.environ.items() if k != "MESHPOOL_WHISPER_MODEL"}
-    r = subprocess.run([sys.executable, str(script), str(audio)], capture_output=True, text=True, env=env)
-    assert r.returncode == 3 and "not available" in r.stderr and "text transcript" in r.stderr
-    r = subprocess.run([sys.executable, str(script), str(tmp_path / "missing.mp3")], capture_output=True, text=True, env=env)
-    assert r.returncode == 2 and "No such file" in r.stderr
 
 
 def test_an_unedited_old_default_skill_is_refreshed_and_an_edited_one_is_kept(tmp_path, monkeypatch):
@@ -292,8 +253,30 @@ def test_an_unedited_old_default_skill_is_refreshed_and_an_edited_one_is_kept(tm
     (dst / "notebooks" / "SKILL.md").write_text(old["notebooks"].decode() + "\nMy own rule.\n")      # the user edited this one
     SK.ensure_defaults()
     assert "never pip install" in (dst / "query-database" / "SKILL.md").read_text()
-    assert (dst / "transcribe-audio" / "transcribe.py").is_file()
     assert "My own rule." in (dst / "notebooks" / "SKILL.md").read_text()
     assert "never pip install" not in (dst / "notebooks" / "SKILL.md").read_text()
     SK.ensure_defaults()                                              # and it stays so
     assert "My own rule." in (dst / "notebooks" / "SKILL.md").read_text()
+
+
+def test_an_unedited_speech_skill_is_removed_and_an_edited_one_is_kept(tmp_path, monkeypatch):
+    """0.0.33 retires transcribe-audio: a copy as shipped goes, a copy the user changed is theirs and stays."""
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
+    dst = SK.folder()
+    dst.mkdir(parents=True)
+    (dst / ".defaults-installed").write_text(json.dumps(sorted(d.name for d in SKILLS.iterdir() if d.is_dir())))
+    shipped = subprocess.run(["git", "show", "v0.0.32:app/defaults/skills/transcribe-audio/SKILL.md"], capture_output=True,
+                             cwd=ROOT).stdout
+    if not shipped:
+        pytest.skip("0.0.32 is not in this checkout's history")
+    (dst / "transcribe-audio").mkdir()
+    (dst / "transcribe-audio" / "SKILL.md").write_bytes(shipped)
+    (dst / "transcribe-audio" / "transcribe.py").write_text("print(1)\n")
+    SK._DEFAULTS_SEEN.clear()
+    SK.ensure_defaults()
+    assert not (dst / "transcribe-audio").exists()
+    (dst / "transcribe-audio").mkdir()
+    (dst / "transcribe-audio" / "SKILL.md").write_bytes(shipped + b"\nMy own rule.\n")
+    SK._DEFAULTS_SEEN.clear()
+    SK.ensure_defaults()
+    assert "My own rule." in (dst / "transcribe-audio" / "SKILL.md").read_text()

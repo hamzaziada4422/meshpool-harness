@@ -64,6 +64,18 @@ CODEX = {"id": "codex", "name": "Codex", "mode": "code", "type": "acp", "models"
 LEGACY = {"chatgpt-subscription": "codex", "claude-subscription": "meshpool-code", "claude-code": "meshpool-code",
           "gemini-cli": "meshpool-code"}
 MODES = ("code", "cowork")
+
+
+def retired(hid: str) -> str | None:
+    """The built-in agent a chat from an agent Meshpool no longer has continues in, or None. LEGACY, plus Pi when it is
+    not in this install: the desktop apps stopped shipping it in 0.0.33, so a Pi chat reopens in Meshpool Code."""
+    if hid in LEGACY:
+        return LEGACY[hid]
+    if hid == "pi":
+        from meshpool_harness.harnesses import pi_rpc
+        if not pi_rpc.available():
+            return "meshpool-code"
+    return None
 # OpenCode: the open-source coding agent, over ACP (`opencode acp`). It runs on the same providers as Meshpool's own
 # agents: its config in the Meshpool data folder points it at the key endpoint or at the local ChatGPT relay.
 OPENCODE_PKG = "opencode-ai@1.19.5"
@@ -985,7 +997,7 @@ def logout(which: str) -> dict:
 
 def get(hid: str, model: str | None = None) -> dict:
     """A harness, with the credentials for the thread's model when one is given."""
-    hid = LEGACY.get(hid, hid)
+    hid = retired(hid) or hid
     from meshpool_harness import product
     if product.blocked_harness(hid):                # never started, so never installed (teams profile)
         raise ValueError(unsupported(hid))
@@ -1015,7 +1027,7 @@ def _manifest_env(hid: str) -> dict:
 
 def default_for(mode: str) -> str:
     want = (os.environ.get(f"MH_HARNESS_{mode.upper()}") or C.read().get(f"MH_HARNESS_{mode.upper()}") or "").strip()
-    want = LEGACY.get(want, want)
+    want = retired(want) or want
     rows = {d["id"]: d for d in load_all()}
 
     def usable(hid: str) -> bool:

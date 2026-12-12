@@ -851,7 +851,7 @@ class Session:
                 raise ProjectMissing(data["workdir"])
             old = data.get("harness") or "meshpool-code"
             # A chat from an agent Meshpool no longer has (HR.LEGACY) continues in the built-in agent it maps to.
-            legacy = old in HR.LEGACY and "messages" not in data and HR.LEGACY[old] in ("meshpool-code", "meshpool-work")
+            legacy = HR.retired(old) in ("meshpool-code", "meshpool-work") and "messages" not in data
             self.harness = HR.get(old, None if legacy else (read_meta(resume_id).get("model") or None))
             self.kind = data.get("kind") or self.harness.get("mode", "code")
             if legacy:
@@ -4765,7 +4765,7 @@ def _disk_rows() -> tuple:
                 row = {"id": d["id"], "title": nice_title(d.get("title") or "New chat"), "workdir": d.get("workdir"),
                        "updated": d.get("updated", 0), "created": d.get("created") or 0, "state": "saved",
                        "kind": d.get("kind") or "code",
-                       "harness": HR.LEGACY.get(d.get("harness") or "", d.get("harness") or "meshpool-code"),
+                       "harness": HR.retired(d.get("harness") or "") or d.get("harness") or "meshpool-code",
                        "model": d.get("model"),
                        "imported": (d.get("imported") or {}).get("source", "")}
                 _ROWS[str(p)] = (key, None, row)

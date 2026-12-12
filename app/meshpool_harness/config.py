@@ -937,7 +937,7 @@ def system_check(probe: bool = True) -> list[dict]:
 
 
 def _bundled_program_rows(bundled) -> list[dict]:
-    """ffmpeg, pandoc, speech to text and notebooks, each with the version that is really there. In the app they are
+    """ffmpeg, pandoc and notebooks, each with the version that is really there. In the app they are
     Meshpool's own copies (vendor/); a source or terminal install may use the ones on PATH. A probe that fails shows as a
     row that says so; it never breaks the settings page."""
     rows = []
@@ -963,11 +963,6 @@ def _bundled_program_rows(bundled) -> list[dict]:
                                      "install it with your package manager.")})
         except Exception as e:  # noqa: BLE001
             rows.append({"name": label, "optional": True, "ok": False, "detail": f"check failed ({e})", "fix": ""})
-    try:
-        sp = bundled.speech_status()
-        rows.append({"name": "Speech to text", "optional": True, "ok": sp["ok"], "detail": sp["detail"], "fix": sp["fix"]})
-    except Exception as e:  # noqa: BLE001
-        rows.append({"name": "Speech to text", "optional": True, "ok": False, "detail": f"check failed ({e})", "fix": ""})
     try:
         from importlib import metadata
         have = {}

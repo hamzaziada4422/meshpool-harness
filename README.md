@@ -84,7 +84,7 @@ The command line install is the terminal version: it cannot recalculate Excel fo
 | **Documents and decks** | It reads, edits and creates Word, PowerPoint and PDF files, built as real editable files and checked before you get them. Add your own slide templates and it uses them. |
 | **Spreadsheets** | Excel models with live formulas, recalculated and checked. |
 | **Data and research** | Answers and charts from CSV and Excel files, and web research with sources. |
-| **Any agent, any model** | meshpool's own agents, Pi, Hermes, Codex and OpenCode (Codex and OpenCode are installed on first use) ([providers](docs/PROVIDERS.md)), 58 connectors, any MCP server, skills, memory you can see and edit, goals, scheduled tasks and sub-agents. |
+| **Any agent, any model** | meshpool's own agents, Hermes, Codex and OpenCode (Codex and OpenCode are installed on first use) ([providers](docs/PROVIDERS.md)), 58 connectors, any MCP server, skills, memory you can see and edit, goals, scheduled tasks and sub-agents. |
 | **Other apps** | Zed, JetBrains and T3 Code through `meshpool acp` ([setup](docs/setup/acp.md)). |
 
 <p align="center">
@@ -125,7 +125,7 @@ Same model (DeepSeek V4.1 Flash), gateway, tasks and graders, against Codex CLI 
 ## Questions people ask
 
 ### Does it work with any model?
-Any model on the meshpool endpoint, or any OpenAI-compatible key you bring. In the app it can also run Pi, Hermes, Codex and OpenCode as its agents. Codex and OpenCode download the first time you use them.
+Any model on the meshpool endpoint, or any OpenAI-compatible key you bring. In the app it can also run Hermes, Codex and OpenCode as its agents. Codex and OpenCode download the first time you use them.
 
 ### Where do my files go?
 They stay on your computer. Chats, memory and files live in meshpool's data folder. The model you choose sees what you send it.

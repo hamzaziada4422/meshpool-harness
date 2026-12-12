@@ -18,7 +18,6 @@ anyio
 appnope                                 # Mac only
 asttokens
 attrs
-av
 beautifulsoup4
 bleach
 bottle
@@ -38,7 +37,6 @@ croniter
 cryptography
 curl-cffi
 cssselect2
-ctranslate2
 cycler
 ddgs
 debugpy
@@ -49,7 +47,6 @@ duckdb
 et-xmlfile
 executing
 fastapi
-faster-whisper
 fastjsonschema
 filelock
 fire
@@ -59,13 +56,11 @@ fonttools
 fsspec
 greenlet
 h11
-hf-xet
 httpcore
 httpcore2
 httptools
 httpx
 httpx2
-huggingface-hub
 humanfriendly
 idna
 iniconfig
@@ -171,7 +166,6 @@ sympy
 tenacity
 termcolor
 tinycss2
-tokenizers
 tornado
 tqdm
 traitlets

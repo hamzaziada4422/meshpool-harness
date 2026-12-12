@@ -1469,7 +1469,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/harness-login":
                 from meshpool_harness import harnesses as HRS
                 b = self._json()
-                hid = HRS.LEGACY.get(b.get("id", ""), b.get("id", ""))
+                hid = HRS.retired(b.get("id", "")) or b.get("id", "")
                 which = "codex" if hid == "codex" else "claude" if hid in ("claude-agent", "claude") else \
                     HRS.LOGINS.get(hid, hid)
                 return self._send(200, HRS.login(which))     # by harness id (codex, claude-agent) or provider (chatgpt)

@@ -757,21 +757,6 @@ def skill_programs(h: Health):
         return made(h.tmp / "p.docx", b"PK")
     h.check("skill program: pandoc", pandoc)
 
-    def whisper():
-        import wave
-        model = need(bundled.whisper_model_dir(), "speech model")
-        wav = h.tmp / "silence.wav"
-        with wave.open(str(wav), "wb") as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(16000)
-            w.writeframes(b"\0\0" * 16000)
-        from faster_whisper import WhisperModel
-        segs, info = WhisperModel(str(model), device="cpu", compute_type="int8").transcribe(str(wav), vad_filter=True)
-        list(segs)
-        return f"ran offline ({info.language})"
-    h.check("skill program: speech to text", whisper)
-
     def notebook():
         import nbformat
         nb = nbformat.v4.new_notebook()

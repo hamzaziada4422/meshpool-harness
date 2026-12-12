@@ -7,7 +7,12 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Long tasks, after OpenHands.** It writes a plan and follows it step by step, notices when a step starts looping or failing the same way and changes course, and keeps the plan, the files it changed and what went wrong early on as a long session is summarised.
 - **Coding and debugging, after Codex CLI.** Its coding engine follows Codex's open design: precise patches that apply all or nothing, no edit that would leave broken syntax behind, and the last check run again after each fix.
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
-- **Every agent in one place.** Pi, Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
+- **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
+
+**New in 0.0.33**
+- **A smaller download.** The app no longer carries the Pi agent or the speech-to-text model and its packages, and leaves out the test suites that came with its Python packages. Everything else is unchanged: LibreOffice, Chromium, Hermes, pandoc, ffmpeg and text reading from scanned pages are all still inside.
+- **Pi chats carry on.** A chat started with Pi opens and continues in Meshpool Code.
+- **No speech to text.** meshpool no longer transcribes audio or video. Give it a transcript instead. The transcribe-audio skill is removed from installs that never edited it.
 
 **New in 0.0.32**
 - **Builds that stop pick up where they left off.** A deck, workbook or DCF build whose engine is stopped (memory, sleep, a crash) resumes from its last finished step instead of starting again, and a build that saved its file before it stopped delivers it as a draft. Every build reports a pulse; one that stops answering is ended and resumed, and the chat that started it hears how it ended.

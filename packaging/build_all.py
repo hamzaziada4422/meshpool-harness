@@ -1,5 +1,5 @@
 """Assemble the Meshpool app for Apple silicon, Intel Macs, Windows and Linux (x64). One package per platform: the desktop app
-with the meshpool terminal command, browser use, computer use, Office output, Pi and Hermes inside.
+with the meshpool terminal command, browser use, computer use, Office output and Hermes inside.
 
 The version has one source, __version__ in app/meshpool_harness/__init__.py: this script stamps it into Info.plist and
 installer.nsi (their @VERSION@ placeholders), and stops if packaging/win/launcher/winres/winres.json (the version
@@ -11,9 +11,9 @@ nothing (docs/plan/BUNDLED_TOOLS.md). This script therefore also puts in the bun
 packaging/bundled_tools.py: LibreOffice (<app>/vendor/libreoffice, pruned to headless conversion by
 packaging/lo_prune.py), Chromium (<app>/vendor/browsers, English only, no headless shell), Git (Windows: MinGit;
 macOS: packaging/mac/build_git.sh), bubblewrap for Linux (<app>/vendor/bwrap, packaging/linux/build_bwrap.sh), ffmpeg and
-pandoc (<app>/vendor/ffmpeg and vendor/pandoc), the speech-to-text model
-(<app>/vendor/whisper), and Hermes without its tests, website and apps, next to the Node runtime and Pi it
-already carried. Codex and OpenCode are NOT shipped (Meshpool's own agent is the product; the benchmark in testkit/
+pandoc (<app>/vendor/ffmpeg and vendor/pandoc), and Hermes without its tests, website and apps, next to the Node
+runtime. Pi and the speech-to-text model are no longer shipped (0.0.33, to keep the download small).
+Codex and OpenCode are NOT shipped (Meshpool's own agent is the product; the benchmark in testkit/
 runs them with npx). MH_BUNDLE_LIBREOFFICE=0 builds a slim test app without LibreOffice on a developer machine only:
 it is refused when CI is set, so a release can never ship without it.
 `python packaging/build_all.py --check-pins` compares the pinned checksums with the ones the publisher lists.
@@ -37,12 +37,22 @@ APP_SRC = ROOT / "app"
 VENDOR = DEPS / "vendor-hermes"                           # Hermes Agent with packaging/hermes-acp-server.patch applied
 OUT = ROOT / "dist-src"
 IGN = shutil.ignore_patterns("__pycache__", "*.pyc", ".pytest_cache")
+
+
+def RT_IGN(d, names):
+    """The runtime copy: IGN, and the test suites that installed packages carry inside site-packages (pandas/tests,
+    numpy/_core/tests, matplotlib/tests ...: about 40 MB nothing in the app imports). Only folders named tests or test
+    inside a package; testing helpers (numpy.testing, sympy.testing) and the standard library stay (0.0.33)."""
+    out = set(IGN(d, names))
+    p = d.replace("\\", "/")
+    if "/site-packages/" in p + "/":
+        out |= {n for n in names if n in ("tests", "test") and os.path.isdir(os.path.join(d, n))
+                and not p.endswith("site-packages")}
+    return out
 PKG = ROOT / "packaging"
 WIN_LAUNCH = DEPS / "win/Meshpool"                        # Meshpool.exe built from packaging/win/launcher
-PI = DEPS / "pi/node_modules"                             # Pi coding agent (npm), platform-neutral JS + wasm
 NODE = {"mac-arm64": DEPS / "node-mac-arm64", "mac-x64": DEPS / "node-mac-x64", "win": DEPS / "node-win",
         "linux": DEPS / "node-linux-x64"}
-PI_NATIVE = {"mac-arm64": "darwin-arm64", "mac-x64": "darwin-x64", "win": "win32-x64", "linux": "linux-x64"}
 RT = {"mac-arm64": DEPS / "rt-mac/python", "mac-x64": DEPS / "rt-macx64/python", "win": DEPS / "rt-win/python",
       "linux": DEPS / "rt-linux/python"}
 # The oldest macOS each Mac app opens on (Info.plist's LSMinimumSystemVersion): 11 Big Sur on both. Node 22, Chromium and
@@ -262,15 +272,6 @@ def uv_tool(dst: Path, plat: str):
     print(f"build_all: uv for {plat}: {exe.stat().st_size // 1_000_000} MB ({bt.WHEEL_PROGRAMS['uv']['version']})")
 
 
-def speech_model(app_dir: Path):
-    """The speech-to-text model (Whisper base, CTranslate2 format) into <app>/vendor/whisper, from the pinned revision
-    with each file's SHA-256 checked. faster-whisper (in the runtime's packages) loads it from there, offline."""
-    bt = _bt()
-    out = bt.fetch_whisper_model(CACHE, app_dir / "vendor" / "whisper")
-    mb = sum(f.stat().st_size for f in out.rglob("*") if f.is_file()) // 1_000_000
-    print(f"build_all: speech model {bt.WHISPER_MODEL}: {mb} MB")
-
-
 def ocr_models(app_dir: Path):
     """The Arabic text-reading model into <app>/vendor/ocr (pinned, SHA-256 checked). Windows and Linux builds only: the
     reader itself (rapidocr, OpenCV) is not in the Mac builds, which need macOS 11 (docs/plan/0.0.11-bundled.md)."""
@@ -368,19 +369,8 @@ def check_pins():
               f"(compare: https://pypi.org/project/uv/{bt.UV_VERSION}/#files)")
 
 
-def pi_and_node(app_dir: Path, node_dst: Path, plat: str):
-    """Pi in app/vendor/pi (only this platform's native prebuilds) and the Node runtime beside the app."""
-    keep = PI_NATIVE[plat]
-
-    def ign(d, names):
-        out = set(IGN(d, names))
-        if "/prebuilds" in d.replace("\\", "/") and d.rstrip("/").endswith("prebuilds"):
-            out |= {n for n in names if n != keep}
-        if d.replace("\\", "/").endswith("pi-tui/native"):
-            out |= {n for n in names if n != {"darwin-arm64": "darwin", "darwin-x64": "darwin", "win32-x64": "win32",
-                                               "linux-x64": "linux"}[keep]}
-        return out
-    shutil.copytree(PI, app_dir / "vendor" / "pi" / "node_modules", ignore=ign, symlinks=True)
+def node_runtime(node_dst: Path, plat: str):
+    """The Node runtime beside the app (MCP servers, the office tools, npx agents). Pi is no longer bundled (0.0.33)."""
     shutil.copytree(NODE[plat], node_dst, symlinks=True, ignore=shutil.ignore_patterns("corepack*", "include", "share"))
 
 
@@ -417,15 +407,14 @@ def mac_app(arch: str):
     stamp(PKG / "mac/Info.plist", root / "Info.plist", {"MIN_MACOS": MIN_MACOS[arch]})
     shutil.copy2(PKG / "mac/meshpool", root / "Resources/meshpool")
     shutil.copy2(PKG / "icons/Meshpool.icns", root / "Resources/Meshpool.icns")
-    shutil.copytree(RT[arch], root / "Resources/python", symlinks=True, ignore=IGN)
+    shutil.copytree(RT[arch], root / "Resources/python", symlinks=True, ignore=RT_IGN)
     _bt().relocatable_scripts(root / "Resources/python/bin", RT[arch] / "bin")     # pytest, ruff...: no build path
     app_code(root / "Resources/app")
-    pi_and_node(root / "Resources/app", root / "Resources/node", arch)
+    node_runtime(root / "Resources/node", arch)
     uv_tool(root / "Resources/uv", arch)
     libreoffice(root / "Resources/app", arch)
     chromium(root / "Resources/app", arch)
     media_tools(root / "Resources/app", arch)
-    speech_model(root / "Resources/app")
     git_mac(root / "Resources", arch)
     docs(root / "Resources/harness-docs")
     # Contents/MacOS/Meshpool is compiled on the Mac from this source (see build_mac.sh)
@@ -468,17 +457,16 @@ def linux_app():
         (root / name).chmod(0o755)
     stamp(PKG / "linux/meshpool.desktop", root / "meshpool.desktop")
     shutil.copy2(PKG / "icons/icon-256.png", root / "meshpool.png")
-    shutil.copytree(RT["linux"], root / "python", symlinks=True, ignore=IGN)
+    shutil.copytree(RT["linux"], root / "python", symlinks=True, ignore=RT_IGN)
     _bt().relocatable_scripts(root / "python" / "bin", RT["linux"] / "bin")    # pytest, ruff...: no build path
     git_linux(root)
     app_code(root / "app")
-    pi_and_node(root / "app", root / "node", "linux")
+    node_runtime(root / "node", "linux")
     uv_tool(root / "uv", "linux")
     libreoffice(root / "app", "linux")
     chromium(root / "app", "linux")
     media_tools(root / "app", "linux")
     bwrap_linux(root / "app")
-    speech_model(root / "app")
     ocr_models(root / "app")
     docs(root / "harness-docs")
     # Playwright's own Node needs libatomic, which a desktop may lack: it runs on the app's Node 22 instead (as on macOS)
@@ -510,7 +498,7 @@ def precompile(py: Path, *dirs: Path) -> bool:
 def win_runtime(root: Path):
     """The Windows Python into <app root>/runtime, with python3.exe beside python.exe (bundled_tools.add_python_aliases):
     skills and models type python3, which on Windows otherwise opens the Microsoft Store stub."""
-    shutil.copytree(RT["win"], root / "runtime", ignore=IGN)
+    shutil.copytree(RT["win"], root / "runtime", ignore=RT_IGN)
     _bt().add_python_aliases(root / "runtime")
     _bt().relocatable_launchers(root / "runtime" / "Scripts")                 # pytest.exe...: no build path
 
@@ -527,12 +515,11 @@ def win_app():
     win_runtime(root)
     git_win(root)
     app_code(root / "app")
-    pi_and_node(root / "app", root / "node", "win")
+    node_runtime(root / "node", "win")
     uv_tool(root / "uv", "win")
     libreoffice(root / "app", "win")
     chromium(root / "app", "win")
     media_tools(root / "app", "win")
-    speech_model(root / "app")
     ocr_models(root / "app")
     docs(root / "harness-docs")
     precompile(root / "runtime" / "python.exe", root / "app", root / "runtime" / "Lib")     # faster first start
