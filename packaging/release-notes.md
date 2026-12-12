@@ -20,6 +20,7 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 **Known issues**
 - Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.
 - Mac: in a long session LibreOffice can still, rarely, stop with an "uncaught exception". It was not seen in our 0.0.32 tests. meshpool retries once in a fresh LibreOffice and still delivers the file.
+- Mac: the deck checks measure text set in Segoe UI with a slightly wider font, so a deck can get a "text runs past its box" note that PowerPoint would not show. The deck itself is unchanged.
 
 | Computer | Download |
 |---|---|
