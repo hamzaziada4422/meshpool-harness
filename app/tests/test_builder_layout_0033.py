@@ -393,3 +393,20 @@ def test_the_router_reads_the_market_from_the_words():
     assert V("Build a DCF for Edita, an Egyptian snack maker")[2] == "Egypt"
     assert V("DCF valuation of Edita Food Industries in EGP")[2] == "Egypt"
     assert V("Build a DCF of Apple") == ("Apple", "", "")
+
+
+def test_a_report_link_is_downloaded_not_taken_for_a_file_name(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    got = {}
+
+    def fake(url, name):
+        got["url"], got["name"] = url, name
+        p = tmp_path / name
+        p.write_bytes(b"%PDF-1.4")
+        return p
+    monkeypatch.setattr(O, "_download", fake)
+    path, why = O._fetched("https://ir.example.com/files/Example-FY-2025-IFRS.pdf")
+    assert why is None and path.endswith(".pdf") and got["url"].startswith("https://")
+    path, why = O._fetched("https://ir.example.com/en/results")
+    assert path is None and "not a report" in why
+    assert O._fetched("statements.pdf") == ("statements.pdf", None)

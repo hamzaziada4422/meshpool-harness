@@ -1597,8 +1597,28 @@ def _not_a_report(p: Path) -> str:
             "annual report as a PDF.")
 
 
+def _fetched(path: str):
+    """A link to a public report (a PDF on the company's IR site) is downloaded into the project once and read from
+    there: (local path, None), or (None, why). Edita, 12 Dec 2026: read_financials was given the IR links, took them as
+    file names in the project folder and failed twice ("File not found: .../out/https:/irfiles...")."""
+    u = str(path or "").strip()
+    if not re.match(r"(?i)https?://", u):
+        return path, None
+    if not re.search(r"(?i)\.pdf(?:$|[?#])", u):
+        return None, (f"{u} is a web page, not a report: read it with fetch_url, or give the link to the PDF of the "
+                      "statements (or call dcf_from_scanned with the company and country: it finds and reads them).")
+    try:
+        name = _safe_name(re.sub(r"[?#].*$", "", u).rsplit("/", 1)[-1][:-4] or "report", "report", ".pdf")
+        return str(_download(u, name)), None
+    except Exception as e:  # noqa: BLE001
+        return None, f"Could not download {u}: {str(e)[:160]}"
+
+
 def _read_financials_now(path: str, pages: str | None = None):
     """The financial statements in a scanned, picture or text PDF (or a picture of a page), by year."""
+    path, why = _fetched(path)
+    if why:
+        return why, True
     p = _resolve(path)
     if not p.exists():
         return f"File not found: {p}", True
@@ -1627,6 +1647,9 @@ _PLAIN_REPLY = ("\nWhat to tell the user: {note} Your whole reply is one or two 
 
 def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
     """A spread workbook (statements by year, live formulas) from a scanned or picture financial report."""
+    path, why = _fetched(path)
+    if why:
+        return why, True
     p = _resolve(path)
     if not p.exists():
         return f"File not found: {p}", True
