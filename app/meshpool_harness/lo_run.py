@@ -463,6 +463,12 @@ def watched_run(cmd, timeout: float | None = None, *, input=None, capture_output
         kw["stdin"] = subprocess.PIPE
     if capture_output:
         kw["stdout"] = kw["stderr"] = subprocess.PIPE
+    short = disk_short(profile_in(list(cmd)[1:] if isinstance(cmd, (list, tuple)) else []) or None)
+    if short:                     # never a start that ends in LibreOffice's own disk-full window
+        trace("refused", [str(c) for c in cmd] if isinstance(cmd, (list, tuple)) else [str(cmd)], None, reason="disk")
+        if check:
+            raise subprocess.CalledProcessError(1, cmd, "", short)
+        return subprocess.CompletedProcess(cmd, 1, "" if capture_output else None, short if capture_output else None)
     guard()
     pr = subprocess.Popen(cmd, **kw)
     _LIVE.add(pr)
@@ -641,6 +647,40 @@ def _run_once(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     return subprocess.CompletedProcess(cmd, pr.returncode, out, err)
 
 
+# A LibreOffice start writes its profile ("user installation") first. With the disk nearly full that fails, and
+# LibreOffice then shows a modal "Fatal Error ... insufficient free disk space" window even with --headless (owner's
+# Mac, Dec 2026, a recalc profile in $TMPDIR). meshpool checks the free space itself and never starts it short.
+DISK_NEED_MB = 300.0
+DISK_SHORT_MSG = ("Error: LibreOffice was not started: the disk is nearly full ({free:.0f} MB free at {where}; it needs "
+                  "about {need:.0f} MB). Free some disk space and try again.")
+
+
+def disk_short(where=None) -> str:
+    """A plain error when the disk LibreOffice's profile goes on has too little free space to start it, else "".
+    where: a profile path, a file:// profile URL or a folder (default: the temp folder). MH_LO_NEED_DISK_MB sets the
+    need (0 turns the check off)."""
+    try:
+        need = float(os.environ.get("MH_LO_NEED_DISK_MB", DISK_NEED_MB))
+    except ValueError:
+        need = DISK_NEED_MB
+    if need <= 0:
+        return ""
+    w = str(where or tempfile.gettempdir())
+    if w.startswith("file:"):
+        from urllib.parse import unquote, urlparse
+        w = unquote(urlparse(w).path)
+        if os.name == "nt" and re.match(r"^/[A-Za-z]:", w):
+            w = w[1:]
+    d = Path(w)
+    while not d.exists() and d.parent != d:
+        d = d.parent
+    try:
+        free = shutil.disk_usage(str(d)).free / 1e6
+    except OSError:
+        return ""
+    return DISK_SHORT_MSG.format(free=free, where=d, need=need) if free < need else ""
+
+
 def run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     """Run one LibreOffice command (cmd[0] is soffice) the way every one-off conversion should: the clean environment
     (soffice_env), its own process group killed whole on a timeout, output captured as text, and at most slots()
@@ -652,6 +692,10 @@ def run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     no = refused(cmd)
     if no is not None:
         return no
+    short = disk_short(profile_in(cmd[1:]) or None)
+    if short:
+        trace("refused", [str(c) for c in cmd], None, reason="disk")
+        return subprocess.CompletedProcess(cmd, 1, "", short)
     cmd, own = harden(cmd)
     try:
         with gate(timeout):

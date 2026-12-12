@@ -162,6 +162,7 @@
   "MH_LOW_MEMORY": "Low-memory mode: 0 off, 1 low, 2 tight. Unset: chosen from the computer's RAM (8.5 GB or less = 1, 4.5 GB or less = 2). Halves or quarters the idle limits of LibreOffice, helper servers, outside agents, the browser and idle chats.",
   "MH_LOW_PRIORITY": "0: helper processes and heavy threads run at normal priority instead of below it.",
   "MH_LO_IDLE_S": "Seconds a kept LibreOffice session may stay unused before it is closed (default 120, at least 5).",
+  "MH_LO_NEED_DISK_MB": "Free disk (MB) LibreOffice needs to start; below it meshpool refuses with a plain error instead of LibreOffice's disk-full window. 0: off.",
   "MH_LO_NEED_MB": "Free memory in MB needed before another LibreOffice starts; with less it waits for one to end (default 450; 0 never waits).",
   "MH_LO_PYTHON": "Path of the Python that drives LibreOffice, tried before the ones found next to it.",
   "MH_LO_RESIDENT": "1 keeps one LibreOffice session running between conversions, 0 never. Unset: on for Linux only.",

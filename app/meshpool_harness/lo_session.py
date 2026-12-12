@@ -219,7 +219,10 @@ class Session:
 
     def _start_once(self, wait: float) -> None:
         from engines.forge.common import _profile_fonts
-        from meshpool_harness.lo_run import soffice_env
+        from meshpool_harness.lo_run import disk_short, soffice_env
+        short = disk_short()
+        if short:                                        # LibreOffice would stop on its own disk-full window
+            raise RuntimeError(short)
         env = soffice_env()
         self.profile = Path(tempfile.mkdtemp(prefix="meshpool-lo-"))
         _profile_fonts(self.profile)
