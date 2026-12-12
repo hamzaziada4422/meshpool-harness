@@ -99,7 +99,7 @@ def servers():
 
 
 @pytest.fixture(autouse=True)
-def isolated(tmp_path, monkeypatch):
+def isolated(tmp_path, monkeypatch, request):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "mh"))
     monkeypatch.setenv("MESHPOOL_CONFIG", str(tmp_path / "mh" / "meshpool.config"))
     (tmp_path / "mh").mkdir()
@@ -109,6 +109,8 @@ def isolated(tmp_path, monkeypatch):
         monkeypatch.setenv(k, "x")                  # recorded, then removed: the test's own value is undone afterwards
         monkeypatch.delenv(k)
     monkeypatch.setattr(ssl, "_create_default_https_context", ssl._create_default_https_context)
+    if "keychain" not in request.node.name:                 # the others test the generic path; a Mac adds its keychain too
+        monkeypatch.setattr(H, "_macos_bundle", lambda: "")
     monkeypatch.setenv("MH_STREAM", "0")
     monkeypatch.setenv("MH_MODEL", "key/deepseek-v4.1-flash")
     H.reset()
