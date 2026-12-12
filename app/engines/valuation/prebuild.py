@@ -36,7 +36,7 @@ def _per_share_exit(p, em: float):
     return MC.roll_equity(p, ev_x - p.debt + p.cash) / p.shares
 
 
-def check(p, A: dict, given=None, statements: dict | None = None, aset=None) -> dict:
+def check(p, A: dict, given=None, statements: dict | None = None, aset=None, market_price=None) -> dict:
     """p: market_check.Params of the inputs about to be written; A: the input dict (fixes are made on it in place);
     given: the user's own figures (never changed); statements: {"debt": m, "cash": m} as read from the balance sheet."""
     from engines.sheets import market_check as MC
@@ -76,7 +76,9 @@ def check(p, A: dict, given=None, statements: dict | None = None, aset=None) -> 
         except (ArithmeticError, ValueError, TypeError):
             ps = px = None
     q = copy.copy(p)
+    gap = (ps / market_price - 1) if ps and isinstance(market_price, (int, float)) and market_price > 0 else None
     g = GT.evaluate(q, aset, None, {"per_share": ps, "per_share_exit": px, "sector_multiple": A.get("_ind_mult"),
+                                     "market_gap": gap,     # market_extreme: a value 75% or more from the price
                                      "reasons": {"methods": (A.get("_answers") or {}).get("reason_methods")},
                                      "confirmed": list((A.get("_answers") or {}).get("confirm") or {}),
                                      "accepted": list((A.get("_answers") or {}).get("accept") or [])})

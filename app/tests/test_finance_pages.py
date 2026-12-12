@@ -14,6 +14,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).parent))
 
+# a source checkout recalculates with the system LibreOffice (the full run gets this from test_visual_qa's import;
+# run alone, the workbook was never recalculated and every page table came out blank)
+import os  # noqa: E402
+os.environ.setdefault("MH_ALLOW_SYSTEM_SOFFICE", "1")
 HAS_LO = shutil.which("soffice") is not None or shutil.which("libreoffice") is not None
 lo = pytest.mark.skipif(not HAS_LO, reason="LibreOffice needed")
 

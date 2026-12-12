@@ -4420,7 +4420,8 @@ def _prebuild(aset, fin, names, A, assumptions, forecast_years, mkt, srcs, answe
         read = MC.params_from_scanned(fin, names, {k: v for k, v in A2.items() if k not in ("_debt_m", "_cash_m")},
                                       forecast_years)
         em0 = A2.get("exit_multiple")
-        res = PB.check(p, A2, given=assumptions or {}, statements={"debt": read.debt, "cash": read.cash}, aset=aset)
+        res = PB.check(p, A2, given=assumptions or {}, statements={"debt": read.debt, "cash": read.cash}, aset=aset,
+                       market_price=getattr((mkt or (None,))[0], "price", None))
         if A2.get("exit_multiple") != em0:
             A["exit_multiple"] = A2["exit_multiple"]
     except Exception as e:  # noqa: BLE001 - the gate after the build still runs; the reply says this check did not

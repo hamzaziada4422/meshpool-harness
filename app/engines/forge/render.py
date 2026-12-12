@@ -3132,7 +3132,9 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
         _borders(tbl.cell(0, 0))
     def _num_col(ci):                                  # a column of numbers aligns right, words align left
         body = [str(r[ci]) for r in rows if ci < len(r) and str(r[ci]).strip() and str(r[ci]).strip() != "n/a"]
-        return bool(body) and sum(1 for v_ in body if _NUMCELL.match(_plain(v_).replace("−", "-"))) >= 0.6 * len(body)
+        # an accounting negative "(97)" is a figure too (P41 reads it so: table_check.parse)
+        return bool(body) and sum(1 for v_ in body if _NUMCELL.match(re.sub(r"^\s*\((.*)\)\s*$", r"\1", _plain(v_))
+                                                                     .replace("−", "-"))) >= 0.6 * len(body)
     col_align = [PP_ALIGN.LEFT if ci == 0 or not _num_col(ci) else PP_ALIGN.RIGHT for ci in range(len(cols))]
     hl_col = next((j for j, c in enumerate(cols) if j > 0 and re.search(r"(?i)\brecommend", _plain(c))), None) \
         if not hl else None                               # options as columns: the recommended one is tinted
