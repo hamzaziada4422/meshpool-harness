@@ -11,6 +11,10 @@ import time
 # and installed that branch's default skills into the app the developer was using.
 import tempfile  # noqa: E402
 os.environ["MESHPOOL_HOME"] = os.environ["MH_TEST_RUN_HOME"] = tempfile.mkdtemp(prefix="mh-test-home-")
+# ...and no model a test can reach with a real key: a placeholder key (the mock clients and fake _post need one; the
+# settings file of the real data folder, where a developer's key lives, is never read) and a dead model address.
+os.environ["MESHPOOL_API_KEY"] = "sk-test-placeholder"
+os.environ["MESHPOOL_BASE_URL"] = "http://127.0.0.1:9/v1"
 os.environ.setdefault("MH_FAILURES_LOG", "off")
 os.environ.setdefault("MH_INCIDENTS", "off")      # the incident log has its own tests (test_incidents.py)
 os.environ.setdefault("MH_RECOVER_MIN", "0")        # an outage in a test fails at once instead of waiting 30 min
