@@ -15,6 +15,21 @@ os.environ["MESHPOOL_HOME"] = os.environ["MH_TEST_RUN_HOME"] = tempfile.mkdtemp(
 # settings file of the real data folder, where a developer's key lives, is never read) and a dead model address.
 os.environ["MESHPOOL_API_KEY"] = "sk-test-placeholder"
 os.environ["MESHPOOL_BASE_URL"] = "http://127.0.0.1:9/v1"
+# The agent's shell in a test runs `python ...` and `python3 -m pytest ...` and expects this Python (pytest installed).
+# A stock Mac has no `python`, and its first `python3` (Homebrew, Xcode) is another one; the app gives its own shell
+# its own Python, and CI's images have this one first. Only for a name that is missing or is another Python: this
+# Python under that name, first on PATH.
+import shutil  # noqa: E402
+_need = [n for n in ("python", "python3")
+         if not shutil.which(n) or os.path.realpath(shutil.which(n)) != os.path.realpath(sys.executable)]
+if _need:
+    _py = tempfile.mkdtemp(prefix="mh-test-python-")
+    try:
+        for _n in _need:
+            os.symlink(sys.executable, os.path.join(_py, _n))
+        os.environ["PATH"] = _py + os.pathsep + os.environ.get("PATH", "")
+    except OSError:
+        pass
 os.environ.setdefault("MH_FAILURES_LOG", "off")
 os.environ.setdefault("MH_INCIDENTS", "off")      # the incident log has its own tests (test_incidents.py)
 os.environ.setdefault("MH_RECOVER_MIN", "0")        # an outage in a test fails at once instead of waiting 30 min
