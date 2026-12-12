@@ -490,3 +490,23 @@ def test_a_template_slide_is_held_to_the_cap_of_the_slide_it_replaces():
     D = {"max_body_words": 80, "by_archetype": {"library": 120, "closing": 200}}
     assert body_cap(D, {"archetype": "library"}) == 120
     assert body_cap(D, {"archetype": "library", "stands_for": "closing"}) == 200
+
+
+def test_settle_checked_leaves_more_room_when_the_check_measures_wider_text(tmp_path, monkeypatch):
+    """The checks can measure text wider than settle does (other fonts on Linux or Windows): a round the check
+    still fails is settled again with more clearance, until the check is clean."""
+    long = " ".join(["A paragraph that wraps over several lines."] * 6)
+    p = _deck(tmp_path, lambda sl: (_box(sl, 0.5, 0.3, 12, 0.6, "Title", 28, "Title"),
+                                     _box(sl, 0.5, 1.2, 5, 0.5, long, 14, "A"),
+                                     _box(sl, 0.5, 1.8, 5, 0.5, "B", 14, "B")))
+    real = ST.text_width_in
+
+    def check():
+        monkeypatch.setattr(ST, "text_width_in", lambda t, sz, path=None: real(t, sz, path) * 1.12)
+        try:
+            bad = _collisions(p)
+        finally:
+            monkeypatch.setattr(ST, "text_width_in", real)
+        return {"failures": [{"status": "fail", "rule": "P8", "check": "overlap", "slide": 2}] if bad else []}
+    done, res = ST.settle_checked(p, check, check())
+    assert done and res["failures"] == []

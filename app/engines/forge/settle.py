@@ -74,7 +74,9 @@ def _para_style(sh, p) -> tuple[float, str | None, bool]:
         face = MP._resolve_face(face, th) or (th.get("major") if title else th.get("minor"))
     except Exception:  # noqa: BLE001
         pass
-    return float(size or 18.0), face, bold
+    if face and face.startswith("+"):                       # 0.0.33: a theme font left unresolved is the Office
+        face = "Calibri Light" if face.startswith("+mj") else "Calibri"   # default, so every caller measures with
+    return float(size or 18.0), face, bold                  # the same font (on Linux "+mn-lt" fell to a wider one)
 
 
 def _size(sh, default=14.0) -> float:
@@ -213,7 +215,17 @@ def _collides(a: Box, b: Box) -> bool:
               or b.text and _bar(a)):
         return False
     ox, oy = _overlap(a, b)
-    return ox > 0.03 and oy > 0.04
+    return ox > 0.03 and oy > 0.04 - _room(a, b)           # a later round asks for more clearance
+
+
+def _room(a: Box, b: Box) -> float:
+    """The extra clearance a checked round asks for under a text: a share of the taller text's height, as other
+    font metrics stretch a paragraph in proportion (0 on the first round)."""
+    f = _CTX.get("pad", 0.0)
+    if not f:
+        return 0.0
+    hs = [x.eff()[1] - x.eff()[0] for x in (a, b) if x.text]
+    return f * max(hs or [0.0])
 
 
 def _graphic(b: Box) -> bool:
@@ -329,7 +341,7 @@ def settle_slide(slide, W: float, H: float, n: int, cover: bool = False) -> list
                 bt, _ = b.eff()
                 if bt - at < 0.15 and abs(b.y - a.y) < 0.15:
                     continue                                # side by side on one line: step 4
-                dy = ab - bt + 0.06
+                dy = ab - bt + 0.06 + _room(a, b)
                 row = [c for c in body if c is not a and b.y - 0.01 <= c.y + c.h / 2 <= b.y + b.h + 0.01]
                 x0 = min(c.x for c in row + [b])             # its row moves with it (a bar with its label),
                 x1 = max(c.x + c.w for c in row + [b])       # and everything under the row in those columns
@@ -448,13 +460,18 @@ def settle_checked(path: str, check, res: dict, skip=None, rounds: int = 3) -> t
     """Settle, check again, and repeat while the checks still find overlapping text (at most `rounds` times).
     check() returns a fresh validation result for the file. Returns (what changed, the last result)."""
     done: list[str] = []
-    for _ in range(rounds):
-        only = {n for n in needs(res) if skip is None or not skip(n - 1)}
-        if not only:
-            break
-        d = settle(path, skip=skip, only=only)
-        if not d:
-            break
-        done += d
-        res = check()
+    try:
+        for k in range(rounds):
+            only = {n for n in needs(res) if skip is None or not skip(n - 1)}
+            if not only:
+                break
+            _CTX["pad"] = 0.15 * k                          # 0.0.33: the checks still find an overlap the last round
+            d = settle(path, skip=skip, only=only)          # thought it cleared (they measure text with other font
+            if not d:                                       # metrics, on Linux or Windows): leave more room each time
+                continue
+            done += d
+            _CTX.pop("pad", None)                           # the checks measure without the extra room
+            res = check()
+    finally:
+        _CTX.pop("pad", None)
     return done, res
