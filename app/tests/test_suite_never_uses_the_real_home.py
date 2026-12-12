@@ -13,3 +13,8 @@ def test_the_run_wide_data_folder_is_scratch_and_is_what_a_test_falls_back_to(mo
     monkeypatch.setenv("MESHPOOL_HOME", str(run))            # what the per-test folder is undone to
     real = Path.home() / "Library" / "Application Support" / "Meshpool"
     assert Path(C.home()).resolve() == run != real.resolve()
+
+
+def test_the_run_has_a_placeholder_key_and_a_dead_model_address():
+    assert os.environ["MESHPOOL_API_KEY"] == "sk-test-placeholder"
+    assert os.environ["MESHPOOL_BASE_URL"].startswith("http://127.0.0.1:9/")
