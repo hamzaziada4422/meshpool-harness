@@ -11,11 +11,6 @@ import time
 # and installed that branch's default skills into the app the developer was using.
 import tempfile  # noqa: E402
 os.environ["MESHPOOL_HOME"] = os.environ["MH_TEST_RUN_HOME"] = tempfile.mkdtemp(prefix="mh-test-home-")
-# ...and no model a test can reach with a real key: a placeholder key (the mock clients and fake _post need one; the
-# settings file of the real data folder, where a developer's key lives, is never read). The dead model address is set
-# per test (the autouse fixture below): set here for the whole run it reached the app servers the UI tests start,
-# overriding their own fake model's address (test_ws09_ui, test_first_hour_ui_points, test_f1_qa1_settings).
-os.environ["MESHPOOL_API_KEY"] = "sk-test-placeholder"
 # The agent's shell in a test runs `python ...` and `python3 -m pytest ...` and expects this Python (pytest installed).
 # A stock Mac has no `python`, and its first `python3` (Homebrew, Xcode) is another one; the app gives its own shell
 # its own Python, and CI's images have this one first. Only for a name that is missing or is another Python: this
@@ -214,6 +209,10 @@ def _offline_gateway(monkeypatch, tmp_path):
     # A test that misses its mock must fail, never reach a real model: a module reload once let a patched Agent fall
     # through to the live endpoint (12 paid calls). Tests that run a mock server set their own URL after this.
     monkeypatch.setenv("MESHPOOL_BASE_URL", "http://127.0.0.1:9/v1")
+    # a placeholder key: the mock clients and fake _post need one, and the real data folder's settings (a developer's
+    # own key) are never read. Per test, not for the whole run: set at import, the key and the dead address reached the
+    # app servers the UI tests start in module fixtures and overrode their own (test_ui_xss, test_ws09_ui, ...)
+    monkeypatch.setenv("MESHPOOL_API_KEY", "sk-test-placeholder")
     monkeypatch.setenv("MH_FETCH_LOGOS", "0")           # logos.py never reaches the internet in tests
     monkeypatch.setenv("MH_AUTO_ROUTE", "0")            # unit tests drive a bare Agent; test_ws20_cli_route opts in
     monkeypatch.setenv("MH_CLASSIFY_TIMEOUT", "1")      # a routing hint against the dead URL above gives up fast
