@@ -562,10 +562,11 @@ def icon_search(key: str, extra: list[str] | None = None) -> dict | None:
     q = {_stem(w) for w in _words(str(key or "").replace("-", " ")) + [w for e in extra or [] for w in _words(e)]}
     if not q:
         return None
+    core = {_stem(w) for w in _words(str(key or "").replace("-", " ")) + (_words(extra[0]) if extra else [])}
     best, best_k = None, 0
-    for row in _icon_rows():
-        ws = row["words"].split()
-        if ws and set(ws) <= q and len(ws) > best_k:
+    for row in _icon_rows():                           # 0.0.33: the name shares a word with the meaning or its
+        ws = row["words"].split()                      # Lucide icon, not only with that icon's tags ("sun" drew
+        if ws and set(ws) <= q and set(ws) & core and len(ws) > best_k:     # brightness-auto, a sun with an A)
             best, best_k = row, len(ws)
     if best is not None:
         return best
@@ -580,7 +581,11 @@ def icon_search(key: str, extra: list[str] | None = None) -> dict | None:
             freq[w] = freq.get(w, 0) + 1
     top, top_k = None, 0
     for row, tw in zip(rows, tagw):
-        have = {_stem(w) for w in row["words"].split()} | {w for w in tw if freq[w] <= 5}
+        name_w = {_stem(w) for w in row["words"].split()}
+        if name_w and not own & name_w:                # 0.0.33: a tag alone matched "globe" to a building and
+            continue                                   # "tree" to a person; a name that says something else loses
+                                                       # (a generic name, "Icon 12", still goes by its tags)
+        have = name_w | {w for w in tw if freq[w] <= 5}
         k = len(own & have)
         if k > top_k:
             top, top_k = row, k

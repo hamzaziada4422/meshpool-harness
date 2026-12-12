@@ -361,3 +361,25 @@ def test_the_dcf_guidance_carries_the_framework():
     t = (Path(__file__).resolve().parents[1] / "engines" / "valuation" / "masterclass_dcf.md").read_text()
     assert "PRESENT VALUE OF FREE CASH FLOW" in t and "FCFE at the cost of equity" in t
     assert "exit-multiple method is NOT used unless" in t
+
+
+def test_cycle_icons_fit_each_step_or_none():
+    """The water cycle deck drew a dot for Evaporation and Condensation, an ampersand for 'Runoff and infiltration'
+    and nothing for Collection (live run, 12 Dec 2026): each step gets an icon that means it, distinct, or none."""
+    from engines.forge import render as R
+    got = R.icons_for_items([(None, "Evaporation", "Sun turns liquid water into vapor"),
+                             (None, "Condensation", "Vapor cools into clouds"),
+                             ("umbrella", "Precipitation", "Rain falls"),
+                             (None, "Runoff and infiltration", "Water moves downhill"),
+                             (None, "Collection", "Water gathers")])
+    assert got == ["sun", "cloud", "umbrella", "waves", "droplets"]
+    assert R.icon_name("Runoff and infiltration") != "ampersand"
+    assert R.icon_for_meaning("Mauris consectetuer ullamcorper") is None
+    assert R.icons_for_items([(None, "Evaporation", ""), (None, "Qwzx", "")]) is None
+
+
+def test_a_plant_is_a_leaf_beside_transpiration_and_a_factory_beside_production():
+    from engines.forge import render as R, compose as CO
+    assert R.text_icon("Plants supply the other 10% through transpiration") == "leaf"
+    assert CO.meaning_icon("Plants supply the other 10% through transpiration") == "leaf"
+    assert CO.meaning_icon("Two new plants add 30% to production capacity") == "factory"

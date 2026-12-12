@@ -49,7 +49,8 @@ MEANINGS = (
     (r"\bplans?\b|planning|planned|next step|action|roadmap|prepare|\brun\b", "list-checks"),
     (r"growth|scale|expand|grow|grew|rising|rose\b|up \d", "trending-up"),
     (r"supply|logistic|freight|shipping|deliver|warehouse|fleet", "truck"),
-    (r"factory|\bplants?\b(?!-based)|manufactur|production|assembly", "factory"),
+    (r"factory|\bplants?\b(?!-based)(?!.*(?:transpir|photosynth|leaves|forest|crops?\b|vegetation|soil))|manufactur"
+     r"|production|assembly", "factory"),
     (r"retention|\bretain|loyal|churn|repeat|renewal|satisf", "repeat"),
     (r"brand|marketing|campaign|awareness|advertis", "megaphone"),
     (r"launch|new product|innovat|idea|pilot", "lightbulb"),

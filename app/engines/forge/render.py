@@ -397,6 +397,34 @@ ICON_ALIASES = {"money": "banknote", "revenue": "banknote", "cost": "receipt", "
                 "insights": "lightbulb", "context": "book-open", "background": "book-open"}
 
 
+# 0.0.33: subject words for science, nature and public-policy decks. The water cycle deck drew "circle-dot" for
+# Evaporation and Condensation and an ampersand for "Runoff and infiltration" (live run, 12 Dec 2026).
+ICON_MEANINGS.update({
+    "evaporation": "sun", "evaporate": "sun", "evaporates": "sun", "heat": "thermometer-sun", "sun": "sun",
+    "condensation": "cloud", "condense": "cloud", "clouds": "cloud", "cloud": "cloud", "vapor": "cloud-fog",
+    "vapour": "cloud-fog", "precipitation": "cloud-rain", "rain": "cloud-rain", "rainfall": "cloud-rain",
+    "snow": "cloud-snow", "storm": "cloud-lightning", "runoff": "waves", "river": "waves", "rivers": "waves",
+    "stream": "waves", "streams": "waves", "flood": "waves", "flooding": "waves", "ocean": "waves", "oceans": "waves",
+    "sea": "waves", "seas": "waves", "infiltration": "arrow-down-to-line", "groundwater": "layers",
+    "aquifer": "layers", "aquifers": "layers", "collection": "droplets", "storage": "droplets", "water": "droplet",
+    "fresh": "droplet", "drinking": "glass-water", "transpiration": "leaf", "plants": "leaf", "plant": "leaf",
+    "leaves": "leaf", "forest": "trees", "forests": "trees", "deforestation": "axe", "trees": "trees",
+    "ice": "snowflake", "glacier": "mountain-snow", "glaciers": "mountain-snow", "snowpack": "mountain-snow",
+    "climate": "thermometer", "warming": "thermometer-sun", "temperature": "thermometer", "drought": "sun-dim",
+    "soil": "sprout", "crops": "wheat", "farming": "tractor", "agriculture": "wheat", "irrigation": "sprout",
+    "urban": "building-2", "urbanisation": "building-2", "urbanization": "building-2", "city": "building-2",
+    "cities": "building-2", "paving": "construction", "pollution": "factory", "industry": "factory",
+    "wastewater": "recycle", "reuse": "recycle", "recycling": "recycle", "efficiency": "gauge",
+    "monitoring": "activity", "community": "users", "communities": "users", "ecosystem": "trees",
+    "ecosystems": "trees", "wildlife": "bird", "energy": "zap", "electricity": "zap", "solar": "sun",
+    "wind": "wind", "carbon": "factory", "emissions": "factory", "gravity": "arrow-down", "atmosphere": "cloud",
+    "air": "wind", "earth": "globe", "planet": "globe", "global": "globe", "education": "graduation-cap",
+    "students": "graduation-cap", "school": "school", "research": "microscope", "science": "flask-conical",
+})
+ICON_STOP = {"and", "the", "for", "with", "from", "into", "onto", "its", "their", "our", "your", "of", "to", "in",
+             "on", "at", "by", "or", "a", "an", "is", "are", "be", "then", "each", "one", "all", "more", "less"}
+
+
 def _has_lucide(name: str) -> bool:
     from engines import icons as IC
     return IC.has(name, "lucide")
@@ -521,12 +549,19 @@ _ICON_STOP = set("a an the of to in on for by with and or but is are was were be
             "up down out off again once per vs versus".split())
 
 
+_GREEN_PLANT = re.compile(r"transpir|photosynth|\bleaf|\bleaves|forest|\btrees?\b|crops?\b|vegetation|soil|"
+                          r"roots?\b|\bseeds?\b|flower|garden|botan|grow(?:s|ing)? (?:in|from)|wild plants?")
+
+
 def text_icon(text: str, words_max: int = 8) -> str | None:
     """The icon for a point from its own words, when one of its first words is a known concept: "Doctors spend two
     hours a day on notes" -> stethoscope. None when no early word is one (the point then keeps its number)."""
     t = re.sub(r"\*\*|\^\w+", "", str(text or "")).lower()
     words = [w for w in re.findall(r"[a-z][a-z&-]+", t) if w not in _ICON_STOP][:words_max]
+    green = bool(_GREEN_PLANT.search(t))
     for i, w in enumerate(words):                        # the first word that pictures the point wins
+        if green and w in ("plant", "plants"):           # 0.0.33: "Plants supply the other 10% through
+            return "leaf"                                # transpiration" drew a factory
         hit = _concept_word(w)
         if hit:
             return hit
@@ -553,7 +588,7 @@ def icon_name(key: str | None) -> str:
         return k
     if k in ICON_ALIASES:
         return ICON_ALIASES[k]
-    words = [w for w in re.split(r"[^a-z0-9]+", k) if len(w) > 2]
+    words = [w for w in re.split(r"[^a-z0-9]+", k) if len(w) > 2 and w not in ICON_STOP]
     for w in words:                                           # a meaning word anywhere in a phrase ("how rivals respond")
         for v in (w, w[:-1] if w.endswith("s") else w):
             if v in ICON_MEANINGS and _has_lucide(ICON_MEANINGS[v]):
@@ -564,7 +599,53 @@ def icon_name(key: str | None) -> str:
         hits = [n for n in names if n == w or n.startswith(w + "-")]
         if hits:
             return min(hits, key=len)
-    return _searched_icon(k) or "circle-dot"
+    return _searched_icon("-".join(words) or k) or "circle-dot"
+
+
+def icon_for_meaning(*texts) -> str | None:
+    """A Lucide icon that fits the meaning, or None: the first text (an icon key, a step title, then its text) whose
+    words name a subject the meaning tables or the icon search know. Never the "circle-dot" fallback and never a name
+    that merely starts with a stray word, so a list of steps either gets icons that mean something or none."""
+    for t in texts:
+        k = str(t or "").strip().lower()
+        if not k:
+            continue
+        if split_icon(k)[0]:
+            return str(t)
+        slug = k.replace("_", "-").replace(" ", "-")
+        if slug in _icon_names():
+            return slug
+        if slug in ICON_ALIASES:
+            return ICON_ALIASES[slug]
+        words = [w for w in re.split(r"[^a-z0-9]+", k) if len(w) > 2 and w not in ICON_STOP]
+        for w in words:
+            for v in dict.fromkeys((w, w[:-1] if w.endswith("s") else w)):
+                if v in ICON_MEANINGS and _has_lucide(ICON_MEANINGS[v]):
+                    return ICON_MEANINGS[v]
+                if v in ICON_ALIASES and _has_lucide(ICON_ALIASES[v]):
+                    return ICON_ALIASES[v]
+        hit = _searched_icon("-".join(words)) if words else None
+        if hit and hit != "circle-dot":
+            return hit
+    return None
+
+
+def icons_for_items(items) -> list | None:
+    """One distinct, meaningful icon per item ((key, title, text) each), or None when any item has none: a group of
+    steps or cards is drawn with an icon on every item or on none (a half-iconed list reads as broken)."""
+    out = []
+    for parts in items:
+        parts = list(parts)
+        pick = None
+        for j in range(len(parts)):                    # the planned key first, then the title, then the text
+            cand = icon_for_meaning(parts[j])
+            if cand and cand not in out:
+                pick = cand
+                break
+        if not pick:
+            return None
+        out.append(pick)
+    return out
 
 
 @lru_cache(maxsize=512)

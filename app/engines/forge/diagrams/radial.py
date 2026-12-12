@@ -435,13 +435,12 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
             P._note(s, f"part {i}: the centre label '{center}' did not fit inside the ring and was left out")
     if mode == "beside":
         lx, lw_ = lst
-        icons = [str(st.get("icon") or "").strip() for st in steps]
-        if any(icons) and lw_ >= 2.6:                       # 0.0.33: the planned icons are drawn (the water cycle
-            d = min(0.36, 0.5 * h / k)                       # deck planned sun, cloud, rain and drew none)
-            for j, key in enumerate(icons):
-                if key:
-                    R.draw_icon(sl, key, lx, y + j * h / k + (h / k - d) / 2, d, TC.ACCENT_1,
-                                meaning=titles[j], shape_name=f"ov_CycleIcon{i}_{j + 1}")
+        icons = R.icons_for_items([(st.get("icon"), titles[j], bodies[j]) for j, st in enumerate(steps)])
+        if icons and lw_ >= 2.6:                            # 0.0.33: an icon that fits each step's meaning on every
+            d = min(0.36, 0.5 * h / k)                       # step, or none (the water deck drew a dot, a dot, an
+            for j, key in enumerate(icons):                  # umbrella, an ampersand and nothing)
+                R.draw_icon(sl, key, lx, y + j * h / k + (h / k - d) / 2, d, TC.ACCENT_1,
+                            meaning=titles[j], shape_name=f"ov_CycleIcon{i}_{j + 1}")
             lx, lw_ = lx + d + 0.14, lw_ - d - 0.14
         names = [f"{j + 1}  {t}" for j, t in enumerate(titles)] if ring_t is not titles else titles
         _slots(ctx, sl, n, s, lx, y, lw_, h, [(t, b, st.get("prov")) for t, b, st in zip(names, bodies, steps)],
