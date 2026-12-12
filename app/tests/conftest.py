@@ -5,6 +5,12 @@ import sys
 import threading
 import time
 
+# The data folder for the whole run, under every test's own (the per-test folder below is undone when its test ends):
+# a chat thread, conversion job or background check that outlives its test then writes here, never into the real data
+# folder. Seen on a developer Mac (Dec 2026): a suite run left ~290 test chats in ~/Library/Application Support/Meshpool
+# and installed that branch's default skills into the app the developer was using.
+import tempfile  # noqa: E402
+os.environ["MESHPOOL_HOME"] = os.environ["MH_TEST_RUN_HOME"] = tempfile.mkdtemp(prefix="mh-test-home-")
 os.environ.setdefault("MH_FAILURES_LOG", "off")
 os.environ.setdefault("MH_INCIDENTS", "off")      # the incident log has its own tests (test_incidents.py)
 os.environ.setdefault("MH_RECOVER_MIN", "0")        # an outage in a test fails at once instead of waiting 30 min

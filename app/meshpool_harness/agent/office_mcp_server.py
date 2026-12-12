@@ -1512,8 +1512,10 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
             return (f"A cell range reads an .xlsx or .xlsm workbook; {p.name} is not one. Read it without `range`."), True
         try:
             text = docread.xlsx_range(p, ref, sheet)
-        except (ValueError, KeyError) as e:
+        except ValueError as e:                          # a range it cannot parse: the model's to fix
             return f"Could not read {ref} in {p.name}: {e}", True
+        except KeyError as e:                            # xlsx_range words a missing sheet itself: this is a fault
+            return _err(e, "read_document", f"Could not read {ref} in {p.name}: "), True
         return _with_pending((_capped(text, p, ref), False), p)
     text = docread.extract(p, sheet=sheet, pages=pages, lang=language or "auto", ocr=ocr or "auto")
     if sheet and len(text) > READ_CHARS and p.suffix.lower() in (".xlsx", ".xlsm"):
