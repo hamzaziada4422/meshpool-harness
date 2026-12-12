@@ -91,6 +91,12 @@ def label_key(text: str) -> str:
     return re.sub(r"[\s\u2212\u2013\u2014+\-]+", "", text or "")[:8]
 
 
+def unreadable(text: str) -> bool:
+    """Text PDFium gives back as glyph codes, not letters (the bundled LibreOffice on a Mac exports some fonts without a
+    text map: '!\x10\x08"\x15'). It cannot be matched to the master's words or to the shape that holds it."""
+    return any(ord(c) < 32 and c not in "\t\n\r" for c in text or "")
+
+
 _PAGES_KEEP = 64
 _PAGES: dict = collections.OrderedDict()
 PAGES_ANALYSED = [0]                # how many pages were really measured in this process (the tests count it)
@@ -267,6 +273,8 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
             for text, (x0, y0, x1, y1) in spans:                # a line whose path runs through a label, even when the
                 k14 = re.sub(r"\s+", "", text)[:14]                  # bar on top hides part of it
                 if (skip_text and k14 and k14 in skip_text) or (masked_labels is not None and label_key(text) in masked_labels):
+                    continue
+                if unreadable(text):            # glyph codes, not text: it cannot be told from the master's own words
                     continue
                 hh, ww = y1 - y0, x1 - x0
                 inner = (x0 + 0.08 * ww, y0 + 0.2 * hh, x1 - 0.08 * ww, y1 - 0.25 * hh)
