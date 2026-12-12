@@ -36,7 +36,26 @@ Say each thing once. A number appears in one place on a slide and on one slide i
 summary is the only summary). Each slide adds new evidence; a later slide never repeats an earlier one's
 point or figures.
 
-Icons: every step, card, stage and option gets one concrete noun as its icon (sun, cloud, factory, truck,
-coins, shield, users); never an abstract word, never the same icon twice on a slide.
+Icons are required, not optional. Every step, stage, card, pillar, KPI, quadrant, section and option gets an
+"icon": one concrete noun that pictures it (sun, cloud, factory, truck, coins, shield, users, clock); never an
+abstract word, never the same icon twice on a slide. The engine searches the icon library for each noun and, when
+nothing names it literally, draws the nearest object, so always give one. No icons on charts, tables, titles,
+source lines, quotes or the cover.
+
+How to search for the best slide: name the structure of the message (process, cycle, timeline, 2x2, funnel,
+pyramid, cards, KPI row, agenda) and count its parts. The template library is indexed by structure and part count
+(ring|5: a round diagram with five places for words; row|4: four side by side; col|3: three stacked; grid|4: a
+2x2), so a slide planned with exactly that many short parts finds a template in one lookup. The slide_layouts tool
+lists the templates for a message.
+
+How to choose the visual: one exhibit per slide, from the list above. Text alone is never the visual when a
+process, cycle, matrix, cards or chart would show it.
+
+When to use a chart, and when not:
+- Use one when numbers prove the title and there are at least three data points: columns to compare up to eight
+  categories or periods, bars to rank long names, a line for six or more periods, a waterfall for a bridge, a
+  stacked column for composition that changes, a pie only for one whole in at most four parts.
+- No chart for one or two numbers (use big numbers), for exact figures read across (use a table), for an idea
+  without data (use a diagram), or for figures you cannot source.
 
 Read the titles alone, in order: they must tell the whole story and answer the request.

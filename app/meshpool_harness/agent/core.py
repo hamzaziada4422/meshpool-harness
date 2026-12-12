@@ -3535,7 +3535,8 @@ def _formula_result_miss(asked: str, root, since: float) -> str:
 # Code chat has only its shell otherwise, and a bare computer has no curl (first-hour run, 0.0.18).
 _WEB_LOOKUP = (r"\b(?:news|latest|headlines?|look (?:it |this |that |them )?up|search (?:the )?(?:web|internet|online)|"
                r"on ?line|internet|google|web|website|url|link|weather|stock price|exchange rate|"
-               r"what(?:'s| is) new)\b|"
+               r"what(?:'s| is) new|sources?|cite|citations?|research|risks?|outlook|forecasts?|trends?|market|"
+               r"industry|competitors?|over the next|this year|last year|recent(?:ly)?|current(?:ly)?|today)\b|"
                r"\b(?:www\.)?[a-z0-9][a-z0-9-]*\.(?:com|org|net|io|dev|ai|app|co|gov|edu|info|news|uk|de|fr|eu|me)\b"
                r"(?!\.\w)")
 _WEB_ASK = (r"\b(?:browser|web ?page|website|web app|webapp|landing page|front[- ]?end|frontend|html|css|ui|ux|"
@@ -5172,7 +5173,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 self.office_on = True
             if re.search(_WEB_ASK, own, re.I):              # a page, an app's UI, a browser: the browser tools join
                 self.browser_on = True
-            if re.search(_WEB_ASK, own, re.I) or re.search(_WEB_LOOKUP, own, re.I):
+            _q = own.strip().endswith("?") and not re.search(                # 0.0.33: a plain question, no code
+                r"\.(?:py|js|ts|go|rs|java|rb|c|cpp|h|json|ya?ml|toml|sh)\b|\b(?:function|class|bug|test|compile|"
+                r"stack ?trace|error|repo|commit|branch)\b", own, re.I)
+            if re.search(_WEB_ASK, own, re.I) or re.search(_WEB_LOOKUP, own, re.I) or _q:
                 self.web_on = True                          # news, a site, "look it up": web_research and fetch_url join
             if re.search(_CAP_ASK, own, re.I):              # "add a tool for X", "connect Y": the capability tools join
                 self.capability_on = True
@@ -5772,9 +5776,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         g["sourced_checked"] = True       # once per turn: figures that trace to no collected source go back to the model
                         try:
                             from meshpool_harness import web as WEB
+                            _tools = "\n".join(                       # 0.0.33: what this turn's tools returned
+                                str(m.get("content") or "")[:40_000]          # (pages fetched, the DCF tool's values)
+                                for m in self.messages[g.get("msg0", 0):] if m.get("role") == "tool")[:400_000]
                             rep = WEB.unsourced_figures([final] + self._turn_document_text(g.get("t0", 0)),
                                                         g.get("t0", 0),
-                                                        engine_text=self._turn_engine_text(g.get("t0", 0)))
+                                                        engine_text=self._turn_engine_text(g.get("t0", 0)) + "\n" + _tools)
                         except Exception as _e:           # noqa: BLE001 - a failing check must not block the reply
                             rep = ""
                             swallowed(_e, "core.sourced_figures")

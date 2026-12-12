@@ -149,7 +149,9 @@ def units_of(s: dict):
         mets = [f"{_t(m.get('value'))}: {_t(m.get('label'))}" for m in s.get("metrics") or []
                 if isinstance(m, dict) and _t(m.get("value"))][:3]
         return "summary", units, {"takeaway": None, "bullets": mets}
-    if a == "closing" and kind_on("next_steps") and s.get("steps"):   # what to do next, as steps
+    if a == "closing" and kind_on("next_steps") and s.get("steps") and not any(   # owners and dates: the native
+            isinstance(st, dict) and (st.get("owner") or st.get("timing") or st.get("date"))   # action plan has
+            for st in s.get("steps")):                                                  # their columns
         units = [{"head": _t(st.get("action") or st.get("title")), "value": "",
                   "body": _t(st.get("detail") or st.get("text")), "prov": st.get("prov"),
                   "icon": st.get("icon") if isinstance(st.get("icon"), str) else None}

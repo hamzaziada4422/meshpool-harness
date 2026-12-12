@@ -2112,6 +2112,9 @@ def verify_numbers(answer: str, ledger: str = "", _leds: list | None = None, ext
     # Link targets are not figures: "[Edita release](https://.../revenues-of-egp-20-9-billion-up-29-5-yoy/)" was
     # read as an unsourced '20' (Edita real-model run). Blanked to equal length, so positions still match.
     answer = re.sub(r"\]\([^)\s]*\)|https?://\S+|www\.\S+", lambda m: " " * len(m.group(0)), answer)
+    # 0.0.33: a file path is not a figure either ("12130120" in .../e2e-12130120-edita/out/Edita_DCF.xlsx)
+    answer = re.sub(r"`[^`\n]*[/\\][^`\n]*`|(?:~|\.{0,2})?/[\w.\-~]+(?:/[\w.\- ~]+)+|\b[\w\-]+\.(?:xlsx|xlsm|pptx|docx|pdf|csv|json|md)\b",
+                    lambda m: " " * len(m.group(0)), answer)
     for v, raw, unit in _numbers(answer):
         decimals = len(raw.split(".")[1]) if "." in raw else 0
         sig = max(abs(v), 1.0)
@@ -2153,7 +2156,9 @@ def unsourced_figures(texts: list[str], since: float = 0.0, engine_text: str = "
         return ""
     return ("These figures are not in any source collected this turn:\n" + "\n".join(bad)[:2500]
             + "\nFor each: find a source and cite it, remove it, or mark it plainly as your own estimate or the user's input. "
-            "Do not present an unsourced figure as sourced.")
+            "Do not present an unsourced figure as sourced. Then write your whole answer again, as the user will read it: "
+            "lead with the result (what was made and the answer it gives), with each figure's source or label in it; "
+            "do not reply with only a list of where the figures came from.")
 
 
 _VENDOR_KINDS = (("estimates", r"consensus|estimates?|forecasts?|guidance|target price"), ("comps", r"peers?|comparables?|comps|multiples?"),

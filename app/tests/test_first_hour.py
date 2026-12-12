@@ -59,6 +59,11 @@ def test_a_web_question_in_a_code_chat_brings_the_web_tools(tmp_path, monkeypatc
     b._post = a._post
     b.send("Find the latest news about the James Webb telescope and summarise it")
     assert b.web_on
+    c = Agent(str(tmp_path), mode="auto", emit=lambda e: None)          # 0.0.33: a research question with no
+    c._post = a._post                                                    # "look it up" words had no web tools
+    c.send("What are the three biggest risks to the global copper market over the next two years? Give me a short "
+           "answer with sources.")
+    assert c.web_on
 
 
 # ---------- what a failed search says -----------------------------------------------------------------------------------

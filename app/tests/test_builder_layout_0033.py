@@ -375,7 +375,14 @@ def test_cycle_icons_fit_each_step_or_none():
     assert got == ["sun", "cloud", "umbrella", "waves", "droplets"]
     assert R.icon_name("Runoff and infiltration") != "ampersand"
     assert R.icon_for_meaning("Mauris consectetuer ullamcorper") is None
-    assert R.icons_for_items([(None, "Evaporation", ""), (None, "Qwzx", "")]) is None
+    got = R.icons_for_items([(None, "Evaporation", ""), (None, "Qwzx", "")])   # 0.0.33: required, a stand-in
+    assert got[0] == "sun" and got[1] and got[1] != "sun"
+    import os
+    os.environ["MH_ICONS_REQUIRED"] = "0"
+    try:
+        assert R.icons_for_items([(None, "Evaporation", ""), (None, "Qwzx", "")]) is None
+    finally:
+        os.environ.pop("MH_ICONS_REQUIRED", None)
 
 
 def test_a_plant_is_a_leaf_beside_transpiration_and_a_factory_beside_production():

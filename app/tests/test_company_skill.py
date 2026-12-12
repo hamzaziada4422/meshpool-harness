@@ -71,12 +71,15 @@ def test_colours_come_from_the_master_rules(skill):
 def test_icon_policy_is_a_lookup(skill):
     ok, _ = skill.icons_ok("process", 4)
     assert ok
-    for t in ("chart", "table", "cover", "exec_summary", "quote", "matrix"):
+    for t in ("chart", "table", "cover", "exec_summary", "quote"):
         assert skill.icons_ok(t, 4)[0] is False
-    assert skill.icons_ok("process", 2)[0] is False and skill.icons_ok("process", 9)[0] is False
-    assert skill.icons_ok("process", 3, ["zzzz qqqq xxxx"])[0] is False          # one with no icon: none get one
+    for t in ("matrix", "cycle", "kpi", "timeline", "agenda"):                     # 0.0.33: icons are required
+        assert skill.icons_ok(t, 4)[0] is True
+    assert skill.icons_ok("process", 2)[0] is True and skill.icons_ok("process", 9)[0] is False
+    assert skill.icons_ok("process", 3, ["zzzz qqqq xxxx"])[0] is True            # the nearest object, never none
     assert skill.icon("churn") and skill.icon("churn")["name"]
-    assert skill.icon("zzzz qqqq xxxx") is None
+    assert skill.icon("zzzz qqqq xxxx")["source"] == "builtin"
+    assert skill.icon("") is None
 
 
 def test_plan_for_a_slide(skill):

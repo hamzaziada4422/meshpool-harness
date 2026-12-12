@@ -138,6 +138,39 @@ def candidates(kind: str, n: int) -> list[str]:
     return out[:CAP]
 
 
+# a slide type (company_skill keys) -> the structures to search for it, for the skill and the slide_layouts tool. Wider
+# than SHAPES: a search only lists templates; the picker still measures any it draws against the native slide.
+SEARCH = {"cycle": ("ring", "row"), "process": ("row", "col"), "timeline": ("row",), "agenda": ("col",),
+          "exec_summary": ("col",), "two_column": ("row",), "kpi": ("row", "grid"), "matrix": ("grid",),
+          "funnel": ("col",), "pyramid": ("col",), "text": ("col", "row"), "venn": ("ring",), "cards": ("row", "grid")}
+
+
+def search(kind: str, n: int, limit: int = 8) -> list[dict]:
+    """Templates that hold a slide of this kind with n parts: [{"id", "key", "category", "quality"}], best quality
+    first, each once. One dictionary lookup per structure; nothing is measured here."""
+    ix = index()
+    by, items = ix.get("by") or {}, ix.get("items") or {}
+    try:
+        from .company_skill import SLIDE_TYPES
+        cats = set((SLIDE_TYPES.get(kind) or {}).get("cats") or [])
+    except Exception:                                  # noqa: BLE001
+        cats = set()
+    out, seen = [], set()
+    for rank, o in enumerate(SEARCH.get(kind, ("row", "col"))):
+        k = f"{o}|{int(n)}"
+        for iid in by.get(k, []):
+            if iid in seen:
+                continue
+            seen.add(iid)
+            it = items.get(iid) or {}
+            out.append({"id": iid, "key": k, "category": it.get("cat"), "quality": it.get("quality") or 0,
+                        "_r": (rank, it.get("cat") not in cats, -(it.get("quality") or 0))})
+    out.sort(key=lambda r: r["_r"])                    # the first structure, then its own category, then quality
+    for r in out:
+        r.pop("_r", None)
+    return out[:limit]
+
+
 def main(argv=None) -> int:
     """python -m engines.forge.library_index [kind n]: rebuild the index, or list the candidates for a kind and size."""
     import sys

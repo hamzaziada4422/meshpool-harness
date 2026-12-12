@@ -117,10 +117,45 @@ def _history(v) -> dict:
     return dict(sorted(out.items()))
 
 
+_COST_HINT = r"costs?|wheat|flour|sugar|cocoa|oil|dairy|milk|packaging|labou?r|wages?|salar|input|raw material|cogs|opex|expense"
+_CAPITAL_HINT = r"capex|capital|plant|capacity|lines?|factor(?:y|ies)|working capital|inventory|receivable|payable|d&a|depreciation"
+
+
+def _coerce(v):
+    """0.0.33: the shapes a model actually sends, made into {"revenue": [...], "cost": [...], "capital": [...]}: a
+    JSON string, a flat list of drivers (each placed by its "group" / "type" / "category", else by its name), or the
+    groups under a wrapper key. Anything else is returned as it came, for clean() to explain."""
+    import json
+    if isinstance(v, str):
+        try:
+            v = json.loads(v)
+        except ValueError:
+            return v
+    if isinstance(v, dict) and not any(g in v for g in GROUPS):
+        inner = [x for x in v.values() if isinstance(x, (dict, list))]
+        if len(inner) == 1:
+            return _coerce(inner[0])
+    if isinstance(v, list):
+        out: dict = {}
+        for it in v:
+            if not isinstance(it, dict):
+                continue
+            g = str(it.get("group") or it.get("type") or it.get("category") or "").strip().lower()
+            if g not in GROUPS:
+                g = next((x for x in GROUPS if x in g), "")
+            if not g:
+                n = str(it.get("name") or "").lower()
+                g = "cost" if re.search(_COST_HINT, n) else "capital" if re.search(_CAPITAL_HINT, n) else "revenue"
+            out.setdefault(g, []).append(it)
+        return out
+    return v
+
+
 def clean(v) -> tuple[dict | None, str]:
     """answers["value_drivers"] checked: ({"revenue": [...], "cost": [...], "capital": [...]}, "") or (None, why).
     Each item: {"name", "kind", "value" | "history" | "share" | "growth", "unit", "source"}; an item without a source
     of at least a document and a date is set aside, and the reason says which."""
+    v = _coerce(v)
     if not isinstance(v, dict):
         return None, "value_drivers must be an object: {\"revenue\": [...], \"cost\": [...], \"capital\": [...]}"
     out, bad = {}, []

@@ -630,6 +630,42 @@ def icon_for_meaning(*texts) -> str | None:
     return None
 
 
+# concrete stand-ins for an item no icon names literally: one each, in order, never repeated on a slide (0.0.33:
+# icons are required on every parallel item, so a step with an abstract name gets the nearest object, not a blank)
+NEAREST_FALLBACK = ("target", "lightbulb", "flag", "compass", "layers", "puzzle", "rocket", "key", "map", "gem")
+
+
+@lru_cache(maxsize=512)
+def _loose_icon(k: str) -> str | None:
+    """The best icon search hit for a meaning at a looser score than _searched_icon (any real match)."""
+    if not k:
+        return None
+    try:
+        from engines import icons as IC
+        names = set(_icon_names())
+        for r in IC.search(k.replace("-", " "), set="lucide", limit=5):
+            if r["score"] >= 1.0 and r["name"] in names and r["name"] != "circle-dot":
+                return r["name"]
+    except Exception:                                      # noqa: BLE001, S110
+        pass
+    return None
+
+
+def nearest_icon(*texts, taken=()) -> str | None:
+    """The nearest concrete icon for a meaning: its own word's loose search hit, else the first stand-in not taken.
+    Never None while a stand-in is free, so a list of steps always gets an icon on every item."""
+    for t in texts:
+        words = [w for w in re.split(r"[^a-z0-9]+", str(t or "").lower()) if len(w) > 2 and w not in ICON_STOP]
+        for w in words:
+            hit = _loose_icon(w)
+            if hit and hit not in taken:
+                return hit
+    for f in NEAREST_FALLBACK:
+        if f not in taken and _has_lucide(f):
+            return f
+    return None
+
+
 def icons_for_items(items) -> list | None:
     """One distinct, meaningful icon per item ((key, title, text) each), or None when any item has none: a group of
     steps or cards is drawn with an icon on every item or on none (a half-iconed list reads as broken)."""
@@ -642,6 +678,8 @@ def icons_for_items(items) -> list | None:
             if cand and cand not in out:
                 pick = cand
                 break
+        if not pick and os.environ.get("MH_ICONS_REQUIRED", "1") != "0":
+            pick = nearest_icon(*parts, taken=tuple(out))     # 0.0.33: required, so the nearest object
         if not pick:
             return None
         out.append(pick)
@@ -5422,9 +5460,11 @@ def a_executive_summary(ctx, s, sl, n):
         if icons[i] and not tracker:
             _icon(sl, icons[i], LEFT, y + 0.08, 0.42, re.sub(r"\*\*", "", pts[i].get("lead", ""))[:60])
         else:                                             # "01": the same mark as the section number on the slide
-            _write(_box(sl, LEFT, y + 0.06, 0.5, 0.5, f"role_numeral_{i + 1}"),    # that proves this point
+            nb_ = _box(sl, LEFT, y + 0.06, 0.5, 0.5, f"role_numeral_{i + 1}")    # that proves this point
+            nb_.text_frame.word_wrap = False             # 0.0.33: "01" broke to "0" over "1" in a heavy face
+            _write(nb_,
                    [{"text": f"{i + 1:02d}" if tracker else str(i + 1),
-                     "size": _one_line_size("00", T["num"], 0.5, 12), "bold": True,   # a wide face never breaks
+                     "size": _one_line_size("00", T["num"], 0.42, 12), "bold": True,  # a wide face never breaks
                      "heading": True, "numbers": False, "color": TC.ACCENT_1}])       # "01" into "0" over "1"
         _write(_box(sl, lx, y + 0.08, lw, rh - 0.12, f"Claim{i + 1}"), a, ctx, n)
         claims.append(y + 0.08)

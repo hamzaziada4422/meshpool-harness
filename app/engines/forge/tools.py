@@ -296,6 +296,29 @@ def slide_layouts(message: str, kind: str = "all", show_references: bool | None 
         note = ""
     if note:
         lines.append(note)
+    try:                                                   # 0.0.33: the shape index, by structure and part count
+        from . import library_index as LX
+        import re as _re
+        n = len(_re.findall(r"(?:^|\n)\s*(?:\d+[.)]|[-*])\s", message)) or 0
+        m = _re.search(r"\b(two|three|four|five|six|2|3|4|5|6)\b", message.lower())
+        n = n or {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6}.get(m.group(1), int(m.group(1)) if m and m.group(1).isdigit() else 0) if m else n
+        kinds = [k for k, pat in (("cycle", r"cycle|loop|flywheel|circular"), ("process", r"step|process|stage|phase"),
+                                  ("timeline", r"timeline|roadmap|milestone|by 20\d\d"), ("matrix", r"2x2|matrix|quadrant"),
+                                  ("funnel", r"funnel|narrow|conversion"), ("pyramid", r"pyramid|layer|foundation"),
+                                  ("kpi", r"kpi|metric|headline number"), ("cards", r"pillar|option|driver|risk|card"))
+                 if _re.search(pat, message, _re.I)]
+        for k in kinds[:2]:
+            for nn in ([n] if n else [3, 4, 5]):
+                hits = LX.search(k, nn, 3)
+                if hits:
+                    lines.append(f"Templates for a {k} of {nn} parts (shape index {hits[0]['key']}): "
+                                 + ", ".join(h["id"] for h in hits) + ". Plan the slide with exactly that many parts.")
+                    break
+    except Exception:                                      # noqa: BLE001 - no index: the layouts below still answer
+        pass
+    lines.append("Icons are required: give every step, stage, card, KPI and option one concrete noun as its icon "
+                 "(find_icon searches the sets). Use a chart only when numbers prove the title with three or more "
+                 "data points; otherwise big numbers, a table or a diagram.")
     for i, sug in enumerate(suggest_layouts(message), 1):
         pr = kb.priors(sug["archetype"], kind)
         ref = pr["reference"]

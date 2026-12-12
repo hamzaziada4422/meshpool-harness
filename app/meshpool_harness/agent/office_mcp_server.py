@@ -1610,7 +1610,7 @@ def _fetched(path: str):
     try:
         name = _safe_name(re.sub(r"[?#].*$", "", u).rsplit("/", 1)[-1][:-4] or "report", "report", ".pdf")
         return str(_download(u, name)), None
-    except Exception as e:  # noqa: BLE001
+    except (OSError, ValueError) as e:              # urllib's URLError and HTTPError are OSErrors
         return None, f"Could not download {u}: {str(e)[:160]}"
 
 

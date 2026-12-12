@@ -3888,7 +3888,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                               "destroys value. What share of revenue do you expect working capital to be in the long "
                               "run (for example 0.30)? Or answer accept=[\"ronic\"] to keep today's level.",
                               "used": f"{p.nwc:.0%}, today's level"})
-    missing = [k for k in PATH_KEYS["fcff"] if aset.get(k) is None or aset[k].status.value == "missing"]
+    missing = [k for k in PATH_KEYS["fcff"] if (aset.get(k) is None or aset[k].status.value == "missing")
+               and not (k == "exit_multiple" and not A.get("_exit_method", True))]   # 0.0.33: only when asked for
     per_exit = None
     em = A.get("exit_multiple")
     if em and p.shares and p.wacc > p.gt:
