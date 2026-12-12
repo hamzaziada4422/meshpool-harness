@@ -305,7 +305,10 @@ def _has_lo():
 
 
 @pytest.mark.skipif(not _has_lo(), reason="LibreOffice needed")
-def test_p20_flags_a_lone_takeaway_over_an_empty_third(tmp_path):
+def test_p20_flags_a_lone_takeaway_over_an_empty_third(tmp_path, monkeypatch):
+    # the check needs the slides drawn: without this the app refuses the system LibreOffice the skip found, P1 is
+    # "not run", and P20 never looks (failed on 0.0.31 too, on any machine without the bundled LibreOffice)
+    monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
     from engines.forge.diagrams import as_grid
     from engines.forge.validate_pptx import validate
     from engines.forge.validate_xlsx import load_rules
