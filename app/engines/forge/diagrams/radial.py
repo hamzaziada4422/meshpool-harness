@@ -412,14 +412,44 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
     pts = plan["pts"]
     shapes = []
     carries = mode == "inside"
-    for j in range(k):
+    # 0.0.33: beside the list, the ring carries the meaning: each node holds its step's icon (white on the accent),
+    # with the step number on a small badge, and the arrows are drawn in the accent. The water deck's ring was five
+    # big navy circles holding only a number, with hairline arrows (user, 12 Dec 2026: "this is unacceptable").
+    ring_icons = (R.icons_for_items([(st.get("icon"), titles[j], bodies[j]) for j, st in enumerate(steps)])
+                  if mode == "beside" and plan["kind"] == "oval" else None)
+    if ring_icons:
+        d = min(plan["nw"], 1.0)
+        for j in range(k):
+            cx, cy = pts[j]
+            on = hl == j
+            shp = P._shape(sl, MSO_SHAPE.OVAL, cx - d / 2, cy - d / 2, d, d, f"ov_CycleNode{i}_{j + 1}",
+                           fill=TC.TEXT_2 if on else TC.ACCENT_1)
+            shapes.append(shp)
+        for j in range(k):
+            _glue(sl, shapes[j], "oval", shapes[(j + 1) % k], "oval", f"ov_CycleArrow{i}_{j + 1}",
+                  TC.ACCENT_1, 1.75, arrow=True)
+        for j in range(k):                                  # on top of the nodes and arrows, so none hides
+            cx, cy = pts[j]
+            ic = 0.5 * d
+            R.draw_icon(sl, ring_icons[j], cx - ic / 2, cy - ic / 2, ic, TC.BACKGROUND_1, meaning=titles[j],
+                        shape_name=f"ov_CycleIcon{i}_{j + 1}")
+            bd = max(0.26, 0.3 * d)
+            bx, by = cx + d * 0.354 - bd / 2, cy + d * 0.354 - bd / 2   # lower right: the deck sorts shapes by top, so
+            # a badge whose top is above its node's is drawn first and the node covers it
+            b = P._shape(sl, MSO_SHAPE.OVAL, bx, by, bd, bd, f"ov_CycleBadge{i}_{j + 1}", fill=TC.TEXT_2)
+            b.line.color.theme_color = TC.BACKGROUND_1
+            b.line.width = Pt(1.5)
+            fit_box(ctx, sl, n, s, b, [{"text": str(j + 1), "size": 10, "bold": True, "numbers": False,
+                                        "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}], bd, bd,
+                    f"step number {j + 1} of part {i}", MSO_ANCHOR.MIDDLE, (0, 0, 0, 0))
+    for j in range(0 if ring_icons else k):
         on = hl == j
         fill = TC.ACCENT_1 if on else (surf if carries else TC.TEXT_2)
         fg = TC.BACKGROUND_1 if (on or not carries) else TC.TEXT_2
         shapes.append(_node(ctx, sl, n, s, plan, j, pts[j][0], pts[j][1], f"ov_CycleNode{i}_{j + 1}", fill, fg,
                             ring_t[j], bodies[j] if carries else "", f"step {j + 1} of part {i}",
                             sub_fg=TC.BACKGROUND_1 if on else TC.TEXT_1, prov=steps[j].get("prov")))
-    for j in range(k):
+    for j in range(0 if ring_icons else k):
         _glue(sl, shapes[j], plan["kind"], shapes[(j + 1) % k], plan["kind"], f"ov_CycleArrow{i}_{j + 1}",
               TC.TEXT_2, 1.0, arrow=True)
     if center:                                               # inside the ring, clear of the nodes and the arrows
@@ -435,7 +465,8 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
             P._note(s, f"part {i}: the centre label '{center}' did not fit inside the ring and was left out")
     if mode == "beside":
         lx, lw_ = lst
-        icons = R.icons_for_items([(st.get("icon"), titles[j], bodies[j]) for j, st in enumerate(steps)])
+        icons = None if ring_icons else R.icons_for_items([(st.get("icon"), titles[j], bodies[j])
+                                                           for j, st in enumerate(steps)])
         if icons and lw_ >= 2.6:                            # 0.0.33: an icon that fits each step's meaning on every
             d = min(0.36, 0.5 * h / k)                       # step, or none (the water deck drew a dot, a dot, an
             for j, key in enumerate(icons):                  # umbrella, an ampersand and nothing)
