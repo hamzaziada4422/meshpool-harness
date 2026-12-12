@@ -3304,6 +3304,37 @@ def _in_project(p: Path) -> bool:
     return q == root or root in q.parents
 
 
+def _xlsx_refs(o: dict) -> str:
+    """Take a sheet named inside a cell or range ("Inputs!B28", "'P&L'!A1:C3") out into o["sheet"], and check every
+    reference: a bad one is the model's mistake to fix (an error line), never a crash (EGX real-model run: ValueError
+    "Inputs!B28 is not a valid coordinate" logged as an unrecovered incident)."""
+    from openpyxl.utils.cell import range_boundaries
+    for k in ("cell", "range", "start"):
+        v = o.get(k)
+        if not isinstance(v, str) or not v.strip():
+            continue
+        v = v.strip()
+        if "!" in v:
+            sh, v = v.rsplit("!", 1)
+            sh = sh.strip().strip("'")
+            if o.get("sheet") and str(o["sheet"]) != sh:
+                return f"{k} {o[k]!r} names sheet {sh!r} but sheet is {o['sheet']!r}: give one"
+            o["sheet"] = sh
+        o[k] = v
+        try:
+            range_boundaries(v.replace("$", ""))
+        except (ValueError, TypeError):
+            return f"{k} {o[k]!r} is not a cell or range like B28 or A1:C3"
+    cells = o.get("cells")
+    if isinstance(cells, list):
+        for j, c in enumerate(cells):
+            if isinstance(c, str) and "!" in c:
+                sh, c2 = c.rsplit("!", 1)
+                o.setdefault("sheet", sh.strip().strip("'"))
+                cells[j] = c2.strip()
+    return ""
+
+
 def edit_office_file(path: str, operations: list, output: str | None = None, in_place: bool | None = None):
     """Change an existing .docx, .xlsx or .pptx without rebuilding it: styles, formulas and layout stay. Works without
     LibreOffice. A file in the project folder is changed itself (the chat's Undo puts it back), unless in_place=false
@@ -3392,6 +3423,10 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
             wb = openpyxl.load_workbook(str(p))
             for o in operations:
                 op, ws = o.get("op"), None
+                bad = _xlsx_refs(o)          # "Inputs!B28" as the cell: its sheet taken out, the rest checked
+                if bad:
+                    errors.append(bad)
+                    continue
                 try:
                     ws = wb[o["sheet"]] if o.get("sheet") else wb.active
                 except KeyError:
