@@ -12,9 +12,10 @@ import time
 import tempfile  # noqa: E402
 os.environ["MESHPOOL_HOME"] = os.environ["MH_TEST_RUN_HOME"] = tempfile.mkdtemp(prefix="mh-test-home-")
 # ...and no model a test can reach with a real key: a placeholder key (the mock clients and fake _post need one; the
-# settings file of the real data folder, where a developer's key lives, is never read) and a dead model address.
+# settings file of the real data folder, where a developer's key lives, is never read). The dead model address is set
+# per test (the autouse fixture below): set here for the whole run it reached the app servers the UI tests start,
+# overriding their own fake model's address (test_ws09_ui, test_first_hour_ui_points, test_f1_qa1_settings).
 os.environ["MESHPOOL_API_KEY"] = "sk-test-placeholder"
-os.environ["MESHPOOL_BASE_URL"] = "http://127.0.0.1:9/v1"
 # The agent's shell in a test runs `python ...` and `python3 -m pytest ...` and expects this Python (pytest installed).
 # A stock Mac has no `python`, and its first `python3` (Homebrew, Xcode) is another one; the app gives its own shell
 # its own Python, and CI's images have this one first. Only for a name that is missing or is another Python: this
