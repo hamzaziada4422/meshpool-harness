@@ -1786,7 +1786,9 @@ def _find_filing(company: str, ticker: str | None, country: str | None, year: in
             break
     where = ", ".join(res.ir_pages[:2]) or "no investor relations page"
     return None, None, (f"Could not find {company}'s financial statements to download (searched {where} and the "
-                        f"exchange{'; failed: ' + '; '.join(tried) if tried else ''}).")
+                        f"exchange{'; failed: ' + '; '.join(tried) if tried else ''}). If your research found the "
+                        "audited statements' PDF (the company's IR results centre), call dcf_from_scanned again with "
+                        "that link as path.")
 
 
 RESEARCH_CAP = 6                                 # searches the model may spend on statements no filing gave
@@ -1916,6 +1918,10 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
          "answers": answers, "financials": financials}, asked=str(getattr(_CALL, "asked", "") or ""),
         exists=lambda q: _resolve(q).exists(), own_book=_own_dcf_book)
     path, filename, company, country, answers = (_kw[k] for k in ("path", "filename", "company", "country", "answers"))
+    if re.match(r"(?i)https?://", str(path or "").strip()):   # 0.0.33: the statements' PDF link the research found
+        path, why = _fetched(path)
+        if why:
+            return why, True
     from engines.sheets import scanned as _SN
     sec_auto = False
     open_gaps_: list = []

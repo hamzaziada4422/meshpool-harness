@@ -410,3 +410,16 @@ def test_a_report_link_is_downloaded_not_taken_for_a_file_name(tmp_path, monkeyp
     path, why = O._fetched("https://ir.example.com/en/results")
     assert path is None and "not a report" in why
     assert O._fetched("statements.pdf") == ("statements.pdf", None)
+
+
+def test_dcf_from_scanned_downloads_a_statements_link(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    seen = {}
+
+    def fake(path):
+        seen["path"] = path
+        return None, "stop here"
+    monkeypatch.setattr(O, "_fetched", fake)
+    out, err = O._dcf_from_scanned_core("https://ir.example.com/f/Example-FY-2025.pdf", company="Example Co",
+                                        country="Egypt", filename="ex.xlsx")
+    assert err and out == "stop here" and seen["path"].startswith("https://")
