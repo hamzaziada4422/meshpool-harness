@@ -17,6 +17,10 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Tables in decks.** A deck-tables skill, and four checks that every table fits its slide, is readable and leaves no cell blank that the plan fills.
 - **Plain answers when something fails.** PDF read errors, locked Word files and model filter stops are said in plain words; a footer never says all good when a check failed.
 
+**Known issues**
+- Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.
+- Mac: in a long session LibreOffice can still, rarely, stop with an "uncaught exception". It was not seen in our 0.0.32 tests. meshpool retries once in a fresh LibreOffice and still delivers the file.
+
 | Computer | Download |
 |---|---|
 | Mac with Apple silicon | Meshpool.dmg |
