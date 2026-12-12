@@ -2019,6 +2019,20 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
                 cur_note_ = (f" CURRENCY: the currency given ({cur_arg}) differs from the statements' ({fin.currency}); the "
                              f"build uses {fin.currency}, so a price or target given must be in {fin.currency} too.")
         roll_ = _ROLL_DOCS.pop(company or "", None) if financials is None and not path_given else None
+        if roll_ is None and financials is None and path_given and fin.years:
+            try:                                   # 0.0.33: the statements given are older than a results report
+                last_ = int(fin.years[-1])         # in the project (Oriental Weavers rm12: 2023 statements were
+                cands_ = []                        # valued while "results 2025.pdf" sat beside them)
+                for q_ in Path(p).parent.glob("*.pdf"):
+                    ys_ = [int(y) for y in re.findall(r"(?<!\d)(20\d\d)(?!\d)", q_.name)]
+                    if q_ != p and ys_ and max(ys_) > last_:
+                        cands_.append((max(ys_), q_))
+                for _, q_ in sorted(cands_, reverse=True)[:3]:
+                    if scanned.roll_forward(fin, q_, ""):
+                        statements_url = (statements_url or src_url) + " " + fin.rolled_note
+                        break
+            except Exception as e:  # noqa: BLE001 - the build goes on from the statements given
+                swallowed(e, "office_mcp_server.roll_forward_project")
         if roll_ and fin.years:            # the statements found are older than the latest full year: roll forward
             try:
                 if scanned.roll_forward(fin, roll_[0], roll_[1]):

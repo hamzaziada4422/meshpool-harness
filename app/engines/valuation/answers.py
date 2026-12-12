@@ -123,8 +123,37 @@ def _aliased(a: dict) -> dict:
     return out
 
 
+def _capex_from_history(a: dict, fin) -> None:
+    """0.0.33: capex given by year ({"2023": 670, "2024": 3100}, Oriental Weavers rm12) becomes capex_end, the share
+    of revenue the build reads: the mean of capex over that year's revenue (both in millions), when the statements
+    hold the revenue and the share is a plausible 0-50%. The history itself is then consumed, not reported as unread."""
+    h = a.get("capex_history")
+    if not isinstance(h, dict) or "capex_end" in a or fin is None:
+        return
+    shares = []
+    for y, c in h.items():
+        m = re.search(r"(19|20)\d\d", str(y))
+        cv = _num(c)
+        if not m or cv is None:
+            continue
+        try:
+            rv = fin.value("revenue", int(m.group(0)))
+        except Exception:                                  # noqa: BLE001 - a year the statements do not hold
+            rv = None
+        if rv:
+            rm = abs(rv) * fin.scale / 1e6
+            if rm > 0:
+                shares.append(abs(cv) / rm)
+    if shares and 0 < sum(shares) / len(shares) <= 0.5:
+        a["capex_end"] = round(sum(shares) / len(shares), 4)
+        a.setdefault("capex_end_source", a.get("capex_history_source") or "the capex history given, over reported revenue")
+        a.pop("capex_history", None)
+        a.pop("capex_history_source", None)
+
+
 def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = None) -> tuple:
     a = _aliased(dict(answers or {}))
+    _capex_from_history(a, fin)
     out, issues = {}, []
 
     def drop(k, why):

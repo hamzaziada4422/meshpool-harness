@@ -5772,6 +5772,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                 "If they are meant to differ, say so in one plain sentence. Do not say the figures "
                                 "were checked or verified while they disagree.")})
                             continue
+                    if os.environ.get("MH_MEMO_OPEN_POINTS", "1") != "0" and not g.get("memo_points_checked"):
+                        g["memo_points_checked"] = True    # 0.0.33: a memo beside a workbook that is not ready
+                        note_ = self._memo_open_points_note(g)   # names its open points (rm12 egx failed on it)
+                        if note_:
+                            self.messages.append({"role": "user", "content": "[meshpool] " + note_})
+                            continue
                     if os.environ.get("MH_SOURCED_FIGURES", "1") != "0" and not g.get("sourced_checked"):
                         g["sourced_checked"] = True       # once per turn: figures that trace to no collected source go back to the model
                         try:
@@ -6891,6 +6897,40 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             self.emit({"type": "assistant", "text": extra, "streamed": False, "has_tools": False,
                        **({"append": True} if str(final or "").strip() else {})})
         return out
+
+    def _memo_open_points_note(self, g: dict) -> str:
+        """A document (.docx, .md) written this turn beside a workbook whose Cover says it is not ready to send must name
+        that and its open points: '' when it does (or there is no such pair), else the send-back."""
+        try:
+            from engines.sheets import scanned as SN
+            from meshpool_harness.agent import grader as GR
+            from meshpool_harness import docread
+            t0 = float(g.get("t0", 0) or getattr(self, "_tidy_t0", 0.0) or 0.0)
+            made = GR.files_changed(self.root, t0, getattr(self.ws, "turn_files", ()) or ())
+            paths = [Path(f) if os.path.isabs(str(f)) else Path(self.root) / f for f in made]
+            books = [p for p in paths if p.suffix.lower() in (".xlsx", ".xlsm") and p.exists()
+                     and ".meshpool" not in p.parts]
+            docs = [p for p in paths if p.suffix.lower() in (".docx", ".md") and p.exists() and ".meshpool" not in p.parts]
+            if not books or not docs:
+                return ""
+            for b in books:
+                head, pts = SN.cover_status(str(b))
+                if not head.startswith(("Not ready to send", "Draft")) or not pts:
+                    continue
+                for d in docs:
+                    txt = docread.extract(d, max_chars=80_000).lower()
+                    said = re.search(r"not ready|open points?|draft|to resolve|before (?:it is )?(?:sent|relied)", txt)
+                    keys = [w for t in pts[:5] for w in re.findall(r"[a-z]{6,}", str(t).lower())[:3]]
+                    hit = sum(1 for w in set(keys) if w in txt)
+                    if said and hit >= min(3, len(set(keys))):
+                        continue
+                    return (f"{d.name} does not say that {b.name} is not ready to send, or does not name its open "
+                            f"points. Add a short section to {d.name} that says so and lists them, in plain words:\n"
+                            + "\n".join(f"{i}. {t}" for i, t in enumerate(pts[:10], 1))
+                            + "\nEdit the document you made; do not rebuild the workbook. Then give your answer again.")
+        except Exception as _e:  # noqa: BLE001 - the check never breaks a turn
+            swallowed(_e, "agent.core._memo_open_points_note")
+        return ""
 
     def _not_ready_notice(self) -> None:
         """A workbook this turn made whose Cover says it is not ready to send: the reply says so and lists each open
