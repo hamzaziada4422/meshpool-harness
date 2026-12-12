@@ -13,6 +13,8 @@ XLSX = Path(__file__).resolve().parents[1] / "engines" / "office_kits" / "excel"
 
 
 def _load():
+    # The docx and pptx skills ship their own `office` package; one imported earlier in this run would shadow this one's.
+    saved = {k: sys.modules.pop(k) for k in list(sys.modules) if k == "office" or k.startswith("office.")}
     sys.path.insert(0, str(XLSX))
     try:
         spec = importlib.util.spec_from_file_location("kit_recalc_under_test", XLSX / "recalc.py")
@@ -21,6 +23,9 @@ def _load():
         return mod
     finally:
         sys.path.remove(str(XLSX))
+        for k in [k for k in sys.modules if k == "office" or k.startswith("office.")]:
+            del sys.modules[k]
+        sys.modules.update(saved)
 
 
 def test_no_macro_and_a_recalculate_on_load_profile(tmp_path):

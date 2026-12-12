@@ -19,6 +19,7 @@ from meshpool_harness import office_runtime  # noqa: E402
 pytestmark = pytest.mark.timeout(600)
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="bytes recorded on Linux; on a Mac /tmp resolves to /private/tmp")
 def test_the_message_is_the_one_a_second_soffice_sends():
     """Bytes recorded (strace) from LibreOffice 24.2's own `soffice --convert-to` handing a job to a running one."""
     got = SH.message("/tmp/lo", ["--headless", "--convert-to", "pdf", "--outdir", "/tmp/lo/fw/st2", "/tmp/lo/fw/a.pptx"])
@@ -34,7 +35,7 @@ def test_the_pipe_name_is_the_one_libreoffice_opens_for_a_profile():
 
 def test_on_by_default(monkeypatch):
     monkeypatch.delenv("MH_LO_SHARED", raising=False)
-    assert SH.enabled()
+    assert SH.enabled() == sys.platform.startswith("linux")    # on by default on Linux only; elsewhere MH_LO_SHARED=1
 
 
 def test_turned_off_it_does_nothing(monkeypatch, tmp_path):
