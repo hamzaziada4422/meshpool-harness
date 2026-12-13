@@ -194,8 +194,9 @@ def add_revenue_build(wb, docs, forecast_years: int = 5) -> str | None:
     try:
         ck, rr = wb["Checks"], at.rpartition("C")[2]
         ck[f"C{rr}"] = ck[f"C{rr}"].value.replace('"ERROR"', '"REVIEW"')
-    except Exception:  # noqa: BLE001 - the check stands as written
-        pass
+    except Exception as e:  # noqa: BLE001 - the check stands as written (ERROR, not REVIEW)
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "engines.sheets.segments_tab.review_status")
 
     # 3. management cost view ---------------------------------------------------------------------------------
     if costs:
