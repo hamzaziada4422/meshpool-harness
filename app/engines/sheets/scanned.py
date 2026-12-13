@@ -2357,6 +2357,13 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     except Exception as _e:  # noqa: BLE001 - the schedules support the DCF; it stands without them
         from meshpool_harness.core.swallowed import swallowed
         swallowed(_e, "engines.sheets.scanned.schedules")
+    try:                                # 0.0.34: revenue by segment, volume and price, from the latest results release
+        from engines.sheets import segments_tab as _SEGT
+        _docs = list(guidance_docs or []) + sorted(Path(str(fin.path)).parent.glob("*.pdf"))
+        _SEGT.add_revenue_build(wb, _docs, forecast_years)
+    except Exception as e:  # noqa: BLE001 - the DCF stands without the segment build
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "engines.sheets.scanned.revenue_build")
     try:
         from engines.sheets import multiples as _MU
         _MU.write_multiples_tabs(wb, A.get("_answers") or {})
