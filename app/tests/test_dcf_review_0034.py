@@ -318,3 +318,17 @@ def test_a_cairo_price_when_yahoo_is_stale(monkeypatch):
     monkeypatch.setattr(MC, "_fresh", lambda t, when: None)
     got = MC.lookup_price("EXMP.CA", fetch=fetch)
     assert got["price"] == 21.30 and got["currency"] == "EGP" and got["date"] == "2026-12-10"
+
+
+def test_one_year_off_does_not_fail_every_cash_check():
+    fin = _fin("FY2025.pdf", [2024, 2025], {
+        "cash": {2024: 500.0, 2025: 700.0}, "cash_end": {2024: 100.0, 2025: -60.0},
+        "overdraft": {2024: 300.0, 2025: 760.0},           # FY2025 ties (700 - 760), FY2024 does not
+        "revenue": {2024: 1000.0, 2025: 1200.0}, "total_assets": {2024: 2000.0, 2025: 2400.0},
+        "total_liab_equity": {2024: 2000.0, 2025: 2400.0}})
+    wb = openpyxl.Workbook()
+    sp = wb.active
+    sp.title = "Spread"
+    spread = SN.write_spread(sp, fin, 3)
+    hist = SN.write_historicals(wb.create_sheet("Historicals"), fin, 3, spread)
+    assert hist["cash_tie"] is False and hist["cash_ok"] == {2025}

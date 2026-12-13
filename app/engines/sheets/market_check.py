@@ -798,6 +798,9 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
         debt += nci_b                             # at book, a claim like debt; else their share of the equity value
     if not A.get("_leases_in_ebitda"):          # IFRS 16: a claim only when EBITDA is before the lease cost
         debt += abs(v("lease_liab") or 0) * sm if has("lease_liab") and not A.get("_ovleases_m") else float(A.get("_leases_m") or 0.0)
+    if has("employee_benefits"):                # 0.0.34: end-of-service obligations, a claim like debt in the bridge
+        debt += abs(v("employee_benefits") or 0) * sm if not A.get("_ovstaff_obligations_m") \
+            else float(A.get("_staff_obligations_m") or 0.0)
     inv = [k for k in ("associates", "fin_investments") if has(k)]
     inv_m = sum((v(k) or 0) for k in inv) * sm if inv and not A.get("_ovinvestments_m") else float(A.get("_investments_m") or 0.0)
     cash += inv_m
@@ -1112,7 +1115,8 @@ def add_market_check(wb, ctx: dict) -> dict:
              ("rd_rs", "Return on new capital less terminal WACC", "ronic_spread" if VDR else "0", "pct"), ("rd_mid", "Mid-year discounting (1 = on)", "mid_year", "int"),
              ("rd_debt", "Debt and leases, and minorities when they are a claim at book (m)",
               "total_debt" + ("" if "nci_share" in wb.defined_names else "+nci_claims")
-              + ("+lease_liabilities" if "lease_liabilities" in wb.defined_names else ""), "usd"),
+              + ("+lease_liabilities" if "lease_liabilities" in wb.defined_names else "")
+              + ("+staff_obligations" if "staff_obligations" in wb.defined_names else ""), "usd"),
              ("rd_inv", "Non-operating investments (m)", "non_op_investments", "usd"),
              ("rd_ncis", "Minorities' share of the equity value", "nci_share" if "nci_share" in wb.defined_names else "0", "pct"),
              ("rd_cash", "Cash and non-operating investments (m)", "cash+non_op_investments", "usd"),

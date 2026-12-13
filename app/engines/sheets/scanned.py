@@ -979,6 +979,7 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
     names: dict = {}
     recon_rows: list = []
     cash_tie = None                                    # True: ties (with the printed items), False: a gap stands
+    cash_ok: set = set()                               # years that tie when others do not
     for st in ("pl", "bs", "cf"):
         B.section(ws, r, {"pl": "Income statement", "bs": "Balance sheet", "cf": "Cash flow statement"}[st], len(cols) + 2)
         r += 1
@@ -1046,6 +1047,7 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
                     recon_rows.append(r)
                     r += 1
                     recon = [] if len(ties) == len(yrs) else None
+                    cash_ok = set(ties)
             cash_tie = recon is not None
         r += 1
     # derived lines
@@ -1127,7 +1129,7 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
     ws.column_dimensions[src].width = 60
     ws.column_dimensions[printed].width = 44
     return {"rows": where, "cols": dict(zip(fin.years, cols)), "names": names, "next_row": r + 2,
-            "recon_rows": recon_rows, "cash_tie": cash_tie, "confirm": confirm}
+            "recon_rows": recon_rows, "cash_tie": cash_tie, "cash_ok": cash_ok, "confirm": confirm}
 
 
 def how_to_read(wb, fin: Financials) -> None:
@@ -1245,7 +1247,7 @@ def _balance_checks(wb, fin: Financials, hist: dict) -> list:
                    + (" plus the printed reconciling items" if rec else ""))
             B.add_check(wb, lab, f"=Historicals!{c}{rows['cash_end']}-Historicals!{c}{rows['cash']}"
                         + "".join(f"-Historicals!{c}{r}" for r in rec))
-            if hist.get("cash_tie") is False:
+            if hist.get("cash_tie") is False and y not in (hist.get("cash_ok") or ()):
                 red.append(lab)
     if fin.unsure_cells() and hist.get("confirm"):
         n = len(fin.unsure_cells())
@@ -2094,6 +2096,12 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
                                                                    A.get("_shares_src") or _ans_label("shares_outstanding_m", answers))):
         # the count given was worked out from the year-end capital; capital was issued since (bonus or rights issue)
         old_sh = mkt[0].shares_m
+        ye = _shares_from_capital(fin)
+        if ye and abs(old_sh / ye[0] - 1) > 0.10:
+            cs = None                              # the count given is not the year-end one: already adjusted
+    if cs and cs[0] > 1.005 and mkt[0].shares_m and re.search(r"(?i)share capital|issued capital|par value|\bpar\b",
+                                                               str(answers.get("shares_outstanding_m_source") or
+                                                                   A.get("_shares_src") or _ans_label("shares_outstanding_m", answers))):
         mkt[0].shares_m = round(old_sh * cs[0], 6)
         questions.append({"key": "shares_outstanding_m", "ask": f"The share count given ({old_sh:,.1f} m) came from the "
                           f"year-end capital; the interim statements show capital issued since ({cs[1]}), so "
