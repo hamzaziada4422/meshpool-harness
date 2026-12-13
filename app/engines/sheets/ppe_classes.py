@@ -209,7 +209,7 @@ def add_ppe_classes(wb, fin, years: list, fyears: list, D) -> str | None:
     ws.cell(row=2, column=1, value="History: the note as printed (blue, with its page). Forecast: the DCF's capex "
                                    "spread by past additions, projects under construction moved at their past pace, "
                                    "each class depreciated at its own past rate.")
-    B.header(ws, 3, ["Line (millions)"] + [f"FY{y}A" for y in hy] + [f"FY{y}E" for y in fyears] + ["How"])
+    B.header(ws, 3, ["Line (millions)"] + [f"FY{y}A" for y in hy] + [f"FY{y}E" for y in fyears] + ["Source / how"])
     ws.column_dimensions["A"].width = 46
     for c in hc + fc:
         ws.column_dimensions[c].width = 12
@@ -295,6 +295,9 @@ def add_ppe_classes(wb, fin, years: list, fyears: list, D) -> str | None:
                     B._f(ws, f"{c}{rr}", f"=SUM({c}{R(ln, classes[0])}:{c}{R(ln, classes[-1])})", "int")
                 continue
             put_hist(ln, k, rr)
+            pages = sorted({mv["src"][y][0] for y in hy if y in mv["src"]})
+            ws.cell(row=rr, column=1 + 1 + len(hy) + len(fyears),
+                    value=f"History: {src_name}, the PPE note (page {', '.join(map(str, pages))})")
             for j, c in enumerate(fc):
                 prev = hc[-1] if j == 0 else fc[j - 1]
                 if ln == "opening":

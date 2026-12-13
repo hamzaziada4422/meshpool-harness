@@ -401,7 +401,8 @@ def test_combined_receivables_line_is_named_as_printed():
     assert "Trade and other receivables (as printed)" in labels and "Trade payables" in labels
 
 
-def test_three_statements_tie_after_a_recalc(tmp_path):
+@pytest.mark.parametrize("min_cash", [None, 1e6])
+def test_three_statements_tie_after_a_recalc(tmp_path, min_cash):
     from engines.sheets import qa
     wb, fin = _book()
     hs = wb["Historicals"]
@@ -426,6 +427,12 @@ def test_three_statements_tie_after_a_recalc(tmp_path):
         d[f"H{1 + len(wb.defined_names)}"] = v
         B.define_name(wb, k, f"'DCF'!$H${len(wb.defined_names)}")
     assert "Three statements" in SCH.add_schedules(wb, fin, 5)
+    if min_cash:                                       # a cash floor far above the cash: the revolving line must draw
+        ds = wb["Debt schedule"]
+        r_min = SCH._row_of(ds, "Minimum cash the forecast keeps")
+        for cell in ds[r_min][1:]:
+            if isinstance(cell.value, (int, float)):
+                cell.value = min_cash
     src = tmp_path / "m.xlsx"
     wb.save(src)
     try:
@@ -436,3 +443,13 @@ def test_three_statements_tie_after_a_recalc(tmp_path):
     row = next(r for r in range(1, ws.max_row + 1) if str(ws.cell(row=r, column=1).value).startswith("Check: net assets"))
     vals = [ws.cell(row=row, column=c).value for c in range(2, 9)]
     assert all(v is not None and abs(float(v)) < 1e-6 for v in vals), vals
+    rcf = next(r for r in range(1, ws.max_row + 1) if str(ws.cell(row=r, column=1).value).startswith("of which the rev"))
+    cash = next(r for r in range(1, ws.max_row + 1) if ws.cell(row=r, column=1).value == "Cash")
+    drawn = [float(ws.cell(row=rcf, column=c).value or 0) for c in range(2, ws.max_column)
+             if isinstance(ws.cell(row=rcf, column=c).value, (int, float))]
+    if min_cash:
+        assert drawn and drawn[0] > 0, drawn                  # drawn to hold the floor
+        last = [ws.cell(row=cash, column=c).value for c in range(2, ws.max_column)]
+        assert any(isinstance(v, (int, float)) and abs(v - min_cash) < 1e-3 for v in last), last
+    else:
+        assert not any(drawn), drawn
