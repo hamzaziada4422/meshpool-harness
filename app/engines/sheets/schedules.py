@@ -115,12 +115,120 @@ def add_schedules(wb, fin, forecast_years: int = 5) -> list:
     except Exception as e:  # noqa: BLE001
         _swallow(e, "ppe_classes")
     for fn, nm in ((_debt, "debt"), (_working_capital, "working_capital"), (_costs, "costs"),
-                   (_three_statements, "three_statements")):
+                   (_three_statements, "three_statements"), (_equity, "equity")):
         try:
             done.append(fn(wb, years, fyears, D, fin) if fn in (_working_capital, _debt) else fn(wb, years, fyears, D))
         except Exception as e:  # noqa: BLE001
             _swallow(e, nm)
     return [d for d in done if d]
+
+
+def _equity(wb, years, fyears, D):
+    """Equity and dividends: the retained earnings roll-forward, reserves, non-controlling interests, dividends, payout
+    and dividends per share (0.0.34, the owner's Edita review: an analyst's model carries the retained earnings and
+    dividend schedule). History is the balance sheet; the forecast takes net profit, the payout and the dividends from
+    the Three statements tab, moves a legal-reserve share of the owners' profit into reserves, gives non-controlling
+    interests their share of the profit, and holds share capital and other equity. Total equity ties to the Three
+    statements balance sheet by construction (a check row says so)."""
+    if "Three statements" not in wb.sheetnames:
+        return None
+    ts = wb["Three statements"]
+    r_ni, r_div, r_pay = _row_of(ts, "Net profit"), _row_of(ts, "Dividends paid"), _row_of(ts, "Dividend payout")
+    r_eq = _row_of(ts, "Equity (non-controlling")
+    if not all((r_ni, r_div, r_pay, r_eq)):
+        return None
+    t = _Tab(wb, "Equity and dividends", "Equity and dividends: retained earnings, reserves and the dividend", years,
+             fyears)
+    last = years[-1]
+    if not (t.h("total_equity", last) and t.h("retained_earnings", last)):
+        wb.remove(t.ws)
+        return None
+    has = lambda k, y: t.h(k, y) is not None  # noqa: E731
+    prev = lambda j: t.hc[-1] if j == 0 else t.fc[j - 1]  # noqa: E731
+    R = lambda k, c: t.ref(k, c)  # noqa: E731
+    TS = lambda r, c: f"'Three statements'!{c}{r}"  # noqa: E731
+    bal = lambda k: (lambda i, y, c: f"={_s(t.h(k, y))}" if has(k, y) else None)  # noqa: E731
+    src = "Balance sheet"
+    pending: list = []
+
+    def L(key, label, hist, fc=None, fmt="int", how=""):
+        """A line whose forecast formulas are written once every row exists (they read rows further down)."""
+        t.line(key, label, hist, None, fmt, how)
+        if fc is not None:
+            pending.append((key, fc, fmt))
+
+    t.section("Drivers (edit by year)")
+    L("nci_sh", "Non-controlling interests' share of net profit (%)", None, lambda j, y, c: None, "pct",
+           how="Default: their share of equity at the last year end (the statements' split of profit, where printed, "
+               "is better)")
+    L("legal", "Transfer to the legal reserve (% of the owners' profit)", None, lambda j, y, c: None, "pct",
+           how="Default: the last year's increase in reserves over the owners' profit, 0% to 10% (the statutory "
+               "reserve where the law sets one)")
+    t.r += 1
+    t.section("Equity (millions)")
+    L("cap", "Share capital", bal("share_capital"), lambda j, y, c: f"={R('cap', prev(j))}", how=src)
+    L("res", "Reserves", bal("reserves"), lambda j, y, c: f"=N({R('res', prev(j))})+{R('to_res', c)}",
+           how=src + "; forecast: plus the legal-reserve transfer")
+    L("re", "Retained earnings", bal("retained_earnings"), lambda j, y, c: f"={R('re_close', c)}", how=src)
+    L("nci", "Non-controlling interests", bal("nci"),
+           lambda j, y, c: f"=N({R('nci', prev(j))})+{R('ni_nci', c)}", how=src + "; forecast: plus their profit")
+    ok = lambda y: all(has(k, y) for k in ("total_equity", "retained_earnings"))  # noqa: E731
+    L("oth", "Other equity (treasury shares, translation and other reserves; held)",
+           lambda i, y, c: (f"={_s(t.h('total_equity', y))}-N({R('cap', c)})-N({R('res', c)})-N({R('re', c)})"
+                            f"-N({R('nci', c)})" if ok(y) else None),
+           lambda j, y, c: f"={R('oth', prev(j))}", how="Total equity less the lines above")
+    L("tot", "Total equity", bal("total_equity"),
+           lambda j, y, c: "=" + "+".join(f"N({R(k, c)})" for k in ("cap", "res", "re", "nci", "oth")), how=src)
+    t.r += 1
+    t.section("Retained earnings roll-forward (millions)")
+    L("re_open", "Opening retained earnings", None, lambda j, y, c: f"=N({R('re', prev(j))})")
+    L("ni", "Net profit (Three statements)", None, lambda j, y, c: f"={TS(r_ni, c)}")
+    L("ni_nci", "less: to non-controlling interests", None, lambda j, y, c: f"={R('ni', c)}*{R('nci_sh', c)}")
+    L("ni_own", "Profit attributable to the owners", None, lambda j, y, c: f"={R('ni', c)}-{R('ni_nci', c)}")
+    L("to_res", "less: transfer to the legal reserve", None,
+           lambda j, y, c: f"=MAX(0,{R('ni_own', c)})*{R('legal', c)}")
+    L("div", "less: dividends paid (Three statements)", None, lambda j, y, c: f"=-{TS(r_div, c)}")
+    L("re_close", "Closing retained earnings", None,
+           lambda j, y, c: f"={R('re_open', c)}+{R('ni_own', c)}-{R('to_res', c)}-{R('div', c)}")
+    t.r += 1
+    t.section("The dividend")
+    L("dps_div", "Dividends paid (millions)",
+           lambda i, y, c: f"={_m(t.h('dividends', y))}" if has("dividends", y) else None,
+           lambda j, y, c: f"={R('div', c)}", how="Cash flow statement; forecast: Three statements")
+    L("payout", "Payout (% of net profit)",
+           lambda i, y, c: (f"=IFERROR({R('dps_div', c)}/{_s(t.h('net_income', y))},\"\")"
+                            if has("dividends", y) and has("net_income", y) else None),
+           lambda j, y, c: f"={TS(r_pay, c)}", "pct", how="Forecast: the Three statements input, edit it there")
+    if "diluted_shares" in t.nm:
+        L("dps", "Dividend per share", None,
+               lambda j, y, c: f"=IFERROR({R('dps_div', c)}/diluted_shares,0)", "num",
+               how="Dividends over the Inputs share count (millions), held")
+    t.r += 1
+    L("check", "Check: total equity less the Three statements' equity (0 = ties)", None,
+           lambda j, y, c: f"={R('tot', c)}-{TS(r_eq, c)}")
+    for key, fc, fmt in pending:
+        for jj, (y, c) in enumerate(zip(t.fyears, t.fc)):
+            f = fc(jj, y, c)
+            if f:
+                B._f(t.ws, f"{c}{t.rows[key]}", f, fmt)
+    # the drivers' defaults, from the last year end
+    nci_l, eq_l = t.h("nci", last), t.h("total_equity", last)
+    d_nci = (f"=IFERROR(MAX(0,MIN(1,N({nci_l})/N({eq_l}))),0)" if nci_l else "=0")
+    prev_y = years[-2] if len(years) > 1 else None
+    r1, r0_, ni_l = t.h("reserves", last), t.h("reserves", prev_y) if prev_y else None, t.h("net_income", last)
+    d_leg = (f"=IFERROR(MAX(0,MIN(0.1,(N({r1})-N({r0_}))/(N({ni_l})*(1-{t.fc[0]}{t.rows['nci_sh']})))),0)"
+             if r1 and r0_ and ni_l else "=0")
+    for j, c in enumerate(t.fc):
+        B._f(t.ws, f"{c}{t.rows['nci_sh']}", d_nci if j == 0 else f"={t.fc[j - 1]}{t.rows['nci_sh']}", "pct")
+        B._f(t.ws, f"{c}{t.rows['legal']}", d_leg if j == 0 else f"={t.fc[j - 1]}{t.rows['legal']}", "pct")
+    cr = t.rows["check"]
+    try:
+        B.add_check(wb, "Equity and dividends: total equity ties to the Three statements balance sheet",
+                    f"=MAX(ABS(MIN('{t.ws.title}'!{t.fc[0]}{cr}:{t.fc[-1]}{cr})),"
+                    f"ABS(MAX('{t.ws.title}'!{t.fc[0]}{cr}:{t.fc[-1]}{cr})))", tol=0.01)
+    except Exception as e:  # noqa: BLE001
+        _swallow(e, "equity_check")
+    return t.ws.title
 
 
 def _row_of(ws, prefix: str):
