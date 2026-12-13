@@ -332,3 +332,29 @@ def test_one_year_off_does_not_fail_every_cash_check():
     spread = SN.write_spread(sp, fin, 3)
     hist = SN.write_historicals(wb.create_sheet("Historicals"), fin, 3, spread)
     assert hist["cash_tie"] is False and hist["cash_ok"] == {2025}
+
+
+def test_treasury_bills_and_money_market_funds_add_up():
+    from meshpool_harness import scanread as SR
+    rows = [("Treasury bills", "3,445.4", "805.9"), ("Financial Assets measured at fair value through p&L", "579.0", "-"),
+            ("Cash and bank balances", "716.8", "518.3")]
+    page = SR.PageData(index=2, kind="bs", title="Statement of financial position", units="EGP millions",
+                       columns=["31 December 2025", "31 December 2024"], method="vision")
+    page.rows = [SR.RowData(a, [SR.Cell({"vision": b}, b, "single"), SR.Cell({"vision": c}, c, "single")])
+                 for a, b, c in rows]
+    fin = SN.financials_from_pages("x.pdf", [page])
+    assert fin.value("fin_investments", 2025) == pytest.approx(4024.4, rel=1e-6)
+
+
+def test_operating_profit_derived_when_the_statement_prints_none():
+    from meshpool_harness import scanread as SR
+    rows = [("Revenue", "1,000", "800"), ("Cost of sales", "(600)", "(500)"), ("GROSS PROFIT", "400", "300"),
+            ("Distribution cost", "(100)", "(80)"), ("Administrative expenses", "(50)", "(40)"),
+            ("Other income", "10", "-"), ("Finance income", "20", "15"), ("Finance cost", "(30)", "(25)"),
+            ("PROFIT BEFORE INCOME TAX", "250", "170")]
+    page = SR.PageData(index=7, kind="pl", title="Consolidated statement of profit or loss", units="EGP",
+                       columns=["2023 EGP", "2022 EGP"], method="vision")
+    page.rows = [SR.RowData(a, [SR.Cell({"vision": b}, b, "single"), SR.Cell({"vision": c}, c, "single")])
+                 for a, b, c in rows]
+    fin = SN.financials_from_pages("x.pdf", [page])
+    assert fin.value("operating_income", 2023) == 260 and fin.value("operating_income", 2022) == 180

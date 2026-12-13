@@ -85,7 +85,7 @@ class _Tab:
 
 
 def _m(name):
-    return f"ABS(N({name}))*h_to_m" if name else None
+    return f"(ABS(N({name}))*h_to_m)" if name else None
 
 
 def add_schedules(wb, fin, forecast_years: int = 5) -> list:

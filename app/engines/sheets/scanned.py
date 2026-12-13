@@ -238,8 +238,62 @@ def _currency(text: str) -> str:
 _SUM_KEYS = {"da": re.compile(r"depreciation.{0,40}amorti[sz]ation|amorti[sz]ation.{0,40}depreciation|"
                               r"اهلاك.{0,20}استهلاك|استهلاك.{0,20}اهلاك"),
              "short_debt": re.compile(r"^total (short.?term |current )?(borrowings|loans|debt)"),
-             "lease_liab": re.compile(r"^total lease liabilit")}
+             "lease_liab": re.compile(r"^total lease liabilit"),
+             # 0.0.34 (Edita FY2025): treasury bills 3,445 m and money-market funds at fair value 579 m are two lines;
+             # the second was dropped as a duplicate and the bridge missed 579 m of liquid assets
+             "fin_investments": re.compile(r"^total (financial )?(investments|assets at)")}
 _NCI_LINE = re.compile(r"^(?:total )?non.?controlling interests?\W*$|^minority interests?\W*$")
+
+
+_OI_START = re.compile(r"^gross (profit|loss)")
+_OI_END = re.compile(r"^(net )?finance|^interest (income|expense|paid|received)|^foreign exchange|^share of|"
+                     r"^gain on derecognition|^(gain|loss) on disposal of (financial|investment)|^(profit|loss) before|"
+                     r"^fair value (gain|loss)")
+
+
+def _oi_num(txt: str):
+    t = (txt or "").strip().replace(",", "").replace(" ", "")
+    if t in ("", "-", "–", "—"):
+        return 0.0
+    neg = t.startswith("(") and t.endswith(")")
+    try:
+        v = float(t.strip("()"))
+    except ValueError:
+        return None
+    return -v if neg else v
+
+
+def _derive_operating_income(fin, pages) -> None:
+    """Operating profit where the income statement prints no such line (0.0.34, Edita FY2022-23: the lines run from
+    gross profit straight to finance income, so EBITDA was blank for those years): gross profit plus every line under it
+    down to the first finance, share-of-results or profit-before-tax line, said in the cell."""
+    for p in sorted(pages, key=lambda x: x.index):
+        if p.kind != "pl" or not p.rows or re.search(r"(?i)comprehensive", p.title or ""):
+            continue
+        labs = [SC.fold(r.label) for r in p.rows]
+        gi = next((i for i, l in enumerate(labs) if _OI_START.match(l)), None)
+        if gi is None:
+            continue
+        fi = next((i for i in range(gi + 1, len(labs)) if _OI_END.match(labs[i])), None)
+        if fi is None or fi - gi < 2:
+            continue
+        ycol = {c: N.year_of(h) for c, h in enumerate(p.columns)}
+        for c, y in ycol.items():
+            if not y or y not in fin.years or fin.cell("operating_income", y) is not None:
+                continue
+            vals = []
+            for r in p.rows[gi:fi]:
+                v = _oi_num(r.cells[c].pick) if c < len(r.cells) else None
+                if v is None:
+                    vals = None
+                    break
+                vals.append(v)
+            if not vals:
+                continue
+            fin.cells.setdefault("operating_income", {})[y] = FCell(
+                "operating_income", y, sum(vals), "single", f"scanned p.{p.index + 1}, derived",
+                "no operating profit line is printed: gross profit and the lines under it, before finance items",
+                [], p.index + 1, "Operating profit (gross profit less the operating lines, before finance items)")
 
 
 def financials_from_pages(path: str, pages: list) -> Financials:
@@ -342,6 +396,7 @@ def financials_from_pages(path: str, pages: list) -> Financials:
                 prefer[key] = p.kind
                 years.add(y)
     fin.years = sorted(years)
+    _derive_operating_income(fin, pages)
     # the units of the share count are on its own label ('000); keep statement units otherwise
     for p in pages:
         for f in p.findings:
