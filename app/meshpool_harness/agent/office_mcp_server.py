@@ -5201,12 +5201,8 @@ TOOLS = {
                           "consensus_source": S, "ticker": S, "country": S, "industry": S, "currency": S,
                           "shares_outstanding_m": {"type": "number"}, "consensus_ev_ebitda": {"type": "number"},
                           "consensus_pe": {"type": "number"}, "market_file": S,
-                          "revenue_build": {"type": "object"}, "financials": {"type": "object",
-                          "description": "Only where no audited statements are published: on the company's own "
-                                         "results page the audited statements are read, five years back."},
-                          "answers": {"type": "object", "description": "Researched facts, each sourced. The months "
-                                      "reported this year: ytd_revenue_m, ytd_revenue_prior_m (same months last "
-                                      "year), ytd_months, ytd_source; the first forecast year is anchored on them."}}, []),
+                          "revenue_build": {"type": "object"}, "financials": {"type": "object"},
+                          "answers": {"type": "object"}}, []),
     "edit_office_file": (edit_office_file, "Edit a .docx, .xlsx or .pptx (in_place=false: a copy). operations: [{op,...}]. "
                          "Word: replace_text, tracked_replace, tracked_delete, tracked_insert_after, "
                          "add_comment. Excel: set_cell{sheet,cell,value; =formula}, set_range, clear_cell, "
