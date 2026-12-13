@@ -96,8 +96,9 @@ def to_request(body: dict, cache: bool | None = None) -> dict:
         if cache:
             blk["cache_control"] = dict(_EPHEMERAL)
         out["system"] = [blk]
-    if body.get("temperature") is not None:
-        out["temperature"] = body["temperature"]
+    from meshpool_harness.core.endpoint import fixed_sampling_model
+    if body.get("temperature") is not None and not fixed_sampling_model(str(body.get("model") or "")):
+        out["temperature"] = body["temperature"]       # Claude 5 models refuse it (HTTP 400), 0.0.34
     eff = str(body.get("reasoning_effort") or "").lower()
     if eff:                                          # modelcaps decided this model takes an effort: Messages names it
         if _NEW_EFFORT.search(str(body.get("model") or "")):

@@ -261,6 +261,17 @@ def reasoning_model(model: str) -> bool:
     return bool(_REASONING.search(model or ""))
 
 
+_CLAUDE_GEN = re.compile(r"claude-(?:(?:opus|sonnet|haiku)-(\d+)|(fable|mythos))", re.I)
+
+
+def fixed_sampling_model(model: str) -> bool:
+    """Claude 5-family models (and Fable): the API refuses temperature and top_p ("`temperature` is deprecated for
+    this model", HTTP 400). 0.0.34: every scanned page of Edita's audited statements failed that way, so no statement
+    page was found and the DCF was built from typed estimates."""
+    m = _CLAUDE_GEN.search(model or "")
+    return bool(m) and (bool(m.group(2)) or int(m.group(1) or 0) >= 5)
+
+
 def _ver_ge(v: str, floor: str) -> bool:
     m = re.match(r"(\d{4}-\d{2}-\d{2})", v or "")
     return bool(m) and m.group(1) >= floor
@@ -276,6 +287,9 @@ def adapt(kind: str, body: dict, api_version: str = "") -> dict:
         if "max_tokens" in b:
             b["max_completion_tokens"] = b.pop("max_tokens")
         for f in ("temperature", "top_p", "presence_penalty", "frequency_penalty"):
+            b.pop(f, None)
+    if fixed_sampling_model(str(b.get("model") or "")):
+        for f in ("temperature", "top_p", "top_k"):
             b.pop(f, None)
     if not c["stream_usage"] or (kind == "azure-classic" and api_version and not _ver_ge(api_version, "2024-09-01")):
         b.pop("stream_options", None)

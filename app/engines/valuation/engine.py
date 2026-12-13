@@ -18,6 +18,8 @@ engines/sheets/market.py. With no fetchers it runs fully offline.
 """
 from __future__ import annotations
 
+import os
+
 import datetime as _dt
 from dataclasses import dataclass, field
 from typing import Callable, Protocol, runtime_checkable
@@ -309,6 +311,35 @@ def reference_us_rate(live: bool | None = None) -> Figure | None:
     return None
 
 
+def rate_policy() -> str:
+    """"local" (default from 0.0.34): a local-currency model is discounted at the local government yield as published,
+    with no country risk premium on top. "damodaran": the yield less the sovereign default spread plus the country
+    risk premium on equity, as before 0.0.34."""
+    return "damodaran" if os.environ.get("MH_RF_POLICY", "local").strip().lower() == "damodaran" else "local"
+
+
+def local_yield_basis(aset):
+    """(default spread today, default spread in perpetuity) when the risk-free rate is a local government yield less
+    the spread and the local policy is on: adding the spread back gives the yield as published. None otherwise (a
+    dollar model, a pegged currency, a rate from inflation, the Damodaran policy)."""
+    if rate_policy() != "local" or aset is None:
+        return None
+    rf = aset.get("risk_free")
+    if rf is None or getattr(rf, "method", "") != "local_bond_less_default_spread" or len(rf.evidence) < 3:
+        return None
+    ds = rf.evidence[2].value
+    if not isinstance(ds, (int, float)):
+        return None
+    crp, crp_t = aset.get("country_risk_premium"), aset.get("terminal_country_risk_premium")
+    ratio = 1.0
+    try:
+        if crp is not None and crp_t is not None and crp.value and crp_t.value is not None and crp_t.value < crp.value:
+            ratio = max(0.0, float(crp_t.value) / float(crp.value))
+    except (TypeError, ValueError):
+        ratio = 1.0
+    return float(ds), round(float(ds) * ratio, 6)
+
+
 def to_dcf_inputs(aset: AssumptionSet) -> dict:
     """The scalar inputs scanned.build_dcf(assumptions=...) accepts, from the usable assumptions. The workbook folds
     country risk into its risk-free input (market_check.country_defaults), so the adapter does the same. Per-year
@@ -316,6 +347,27 @@ def to_dcf_inputs(aset: AssumptionSet) -> dict:
     row and Params is updated with it."""
     v = aset.values()
     out = {DCF_NAMES[k]: v[k] for k in DCF_NAMES if k in v and not isinstance(v[k], list)}
+    ly = local_yield_basis(aset)
+    if ly is not None and "risk_free" in v:
+        # 0.0.34, the owner's policy: the local-currency government yield as published is the risk-free rate, and
+        # no country risk premium is added on top (Edita: 24.7% yield less 6.4% default spread plus a 9.7% premium
+        # gave 28.1%, counting Egypt's risk twice). In perpetuity the long-run rate plus the default spread left
+        # after its fade, never above today's yield.
+        ds, ds_t = ly
+        out["risk_free"] = round(v["risk_free"] + ds, 6)
+        if "terminal_risk_free" in v:
+            out["risk_free_terminal"] = round(min(v["terminal_risk_free"] + ds_t, out["risk_free"]), 6)
+        return out
+    rfa = aset.get("risk_free")
+    if rate_policy() == "local" and rfa is not None and getattr(rfa, "method", "") not in (
+            "us_treasury_10y", "usd_peg", "inflation_differential"):
+        # a local rate that is not built from the dollar (a yield given or researched): it carries the country's risk
+        for k in ("risk_free", "terminal_risk_free"):
+            if k in v:
+                out[DCF_NAMES.get(k, k) if k != "terminal_risk_free" else "risk_free_terminal"] = v[k]
+        if "risk_free_terminal" in out and "risk_free" in out:
+            out["risk_free_terminal"] = min(out["risk_free_terminal"], out["risk_free"])
+        return out
     if "risk_free" in v:
         out["risk_free"] = v["risk_free"] + (v.get("country_risk_premium") or 0.0)
         if "terminal_risk_free" in v:          # inflation steps down here; the premium's own fade is crp_fade below

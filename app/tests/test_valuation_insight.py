@@ -56,6 +56,8 @@ def built(tmp_path_factory):
         # the market price here is set for a gap over 25% at today's full country premium; the premium's fade
         # narrows it, and has its own tests (test_crp_fade, a full Edita build among them)
         mp.setenv("MH_CRP_FADE", "0")
+        mp.setenv("MH_RF_POLICY", "damodaran")         # calibrated on the old rate build (0.0.34 default: local yield)
+        mp.setenv("MH_EG_PROFIT_SHARE_TAX", "1")
         full = _build(tmp, "EditaFull", {"value_drivers": DRIVERS, "deal": DEAL})
         plain = _build(tmp, "EditaPlain")
         owner = _build(tmp, "EditaOwner", assumptions={"risk_free": 0.295, "risk_free_terminal": 0.295,
@@ -368,3 +370,11 @@ def test_without_research_the_reply_asks_for_it(built):
     ce = built["plain"]["corporate_events"]
     assert ce["researched"] is False and "investor-relations press releases" in ce["ask"]
     assert "Corporate events" not in load_workbook(built["plain"]["path"]).sheetnames
+
+
+@pytest.fixture(autouse=True)
+def _old_rate_policy(monkeypatch):
+    """These cases were calibrated on the yield-less-spread-plus-premium build; 0.0.34 made the published local yield
+    the default (tests/test_dcf_review_0034.py covers it). They keep checking the old build behind its switch."""
+    monkeypatch.setenv("MH_RF_POLICY", "damodaran")
+    monkeypatch.setenv("MH_EG_PROFIT_SHARE_TAX", "1")      # and the profit share folded into tax, as then

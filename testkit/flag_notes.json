@@ -342,5 +342,10 @@
   "MH_WAIT_NOTE_S": "Seconds between notes to the terminal while the model says nothing (default 60).",
   "MH_WIRE": "chat, responses or messages: the API format for model requests, over what meshpool picks.",
   "MH_WORLDWIDE_QUERIES": "1 adds local-language and country-specific query variants to research searches.",
-  "MH_XLSX_ERROR_SCAN": "1 scans every workbook the agent writes for error values (#REF!, #DIV/0!) and sends it back up to 3 times; 0 turns the scan off."
+  "MH_XLSX_ERROR_SCAN": "1 scans every workbook the agent writes for error values (#REF!, #DIV/0!) and sends it back up to 3 times; 0 turns the scan off.",
+  "MH_RF_POLICY": "Changes valuations (0.0.34). local (default): the risk-free rate is the local government yield, which already prices the country's default risk, so no country premium is added on top. damodaran: the pre-0.0.34 build (yield less the default spread, plus Damodaran's country risk premium).",
+  "MH_EG_PROFIT_SHARE_TAX": "Changes Egyptian valuations (0.0.34). 0 (default): the 22.5% statutory tax rate. 1: the pre-0.0.34 rate with the employees' profit share folded in (30.25%), which counted the profit share twice.",
+  "MH_NOTES_LIMIT": "How many notes pages a scanned annual report reads for breakdowns (0.0.34 default 40).",
+  "MH_DCF_AUDITED": "1 (default): a DCF of a listed company downloads its audited annual reports (newest, two and four years back) and the latest interim, and uses them as the history. 0: only the statements given or found first.",
+  "MH_SCAN_WORKERS": "How many scanned pages are read side by side with the model (default 6, 1 to 12)."
 }

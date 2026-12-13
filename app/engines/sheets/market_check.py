@@ -196,6 +196,34 @@ def _yahoo_price(t: str, fetch, host: str) -> dict:
                       "unofficial and delayed"}
 
 
+_SA_EXCH = {".CA": ("egx", "EGP"), ".SR": ("tadawul", "SAR"), ".AD": ("adx", "AED"), ".DU": ("dfm", "AED"),
+            ".QA": ("qse", "QAR"), ".KW": ("bk", "KWD")}
+
+
+def _stockanalysis_price(t: str, fetch) -> dict:
+    """The last close from stockanalysis.com's public quote page for a Middle East listing (EGX, Tadawul, ADX, DFM,
+    QSE, Boursa Kuwait): 0.0.34, Yahoo's EGX quote for a large Cairo listing was 874 days old and the build had no
+    market cross-check. Only the ticker is sent."""
+    suf = next((k for k in _SA_EXCH if t.upper().endswith(k)), None)
+    if not suf:
+        raise ValueError(f"no stockanalysis listing for {t}")
+    exch, cur = _SA_EXCH[suf]
+    sym = t[: -len(suf)].upper()
+    url = f"https://stockanalysis.com/quote/{exch}/{urllib.parse.quote(sym)}/"
+    raw = fetch(url)
+    m = re.search(r'text-4xl font-bold[^>]*>\s*([0-9][0-9,]*\.?[0-9]*)\s*<', raw)
+    d = re.search(r"At close:\s*([A-Z][a-z]{2} \d{1,2}, \d{4})", raw)
+    if not m or not d:
+        raise ValueError(f"no price for {t} on stockanalysis.com")
+    price = float(m.group(1).replace(",", ""))
+    when = time.strftime("%Y-%m-%d", time.strptime(d.group(1), "%b %d, %Y"))
+    if not price > 0:
+        raise ValueError(f"no usable price for {t}")
+    _fresh(t, when)
+    return {"price": price, "currency": cur, "date": when, "url": url,
+            "source": f"stockanalysis.com quote for {sym} ({exch.upper()}), close on {when}; unofficial and delayed"}
+
+
 def _stooq_price(t: str, fetch) -> dict:
     """A US ticker's last close from Stooq's quote CSV (Symbol,Date,Time,Close): the fallback when Yahoo refuses."""
     if "." in t or "^" in t or "=" in t:
@@ -228,7 +256,7 @@ def lookup_price(ticker: str, fetch=None) -> dict:
     fetch = fetch or _get
     errs = []
     for how in (lambda: _yahoo_price(t, fetch, "query1"), lambda: _yahoo_price(t, fetch, "query2"),
-                lambda: _stooq_price(t, fetch)):
+                lambda: _stockanalysis_price(t, fetch), lambda: _stooq_price(t, fetch)):
         try:
             return how()
         except Exception as e:  # noqa: BLE001 - the next source is tried; all failing raises below
@@ -770,6 +798,9 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
         debt += nci_b                             # at book, a claim like debt; else their share of the equity value
     if not A.get("_leases_in_ebitda"):          # IFRS 16: a claim only when EBITDA is before the lease cost
         debt += abs(v("lease_liab") or 0) * sm if has("lease_liab") and not A.get("_ovleases_m") else float(A.get("_leases_m") or 0.0)
+    if has("employee_benefits"):                # 0.0.34: end-of-service obligations, a claim like debt in the bridge
+        debt += abs(v("employee_benefits") or 0) * sm if not A.get("_ovstaff_obligations_m") \
+            else float(A.get("_staff_obligations_m") or 0.0)
     inv = [k for k in ("associates", "fin_investments") if has(k)]
     inv_m = sum((v(k) or 0) for k in inv) * sm if inv and not A.get("_ovinvestments_m") else float(A.get("_investments_m") or 0.0)
     cash += inv_m
@@ -1084,7 +1115,8 @@ def add_market_check(wb, ctx: dict) -> dict:
              ("rd_rs", "Return on new capital less terminal WACC", "ronic_spread" if VDR else "0", "pct"), ("rd_mid", "Mid-year discounting (1 = on)", "mid_year", "int"),
              ("rd_debt", "Debt and leases, and minorities when they are a claim at book (m)",
               "total_debt" + ("" if "nci_share" in wb.defined_names else "+nci_claims")
-              + ("+lease_liabilities" if "lease_liabilities" in wb.defined_names else ""), "usd"),
+              + ("+lease_liabilities" if "lease_liabilities" in wb.defined_names else "")
+              + ("+staff_obligations" if "staff_obligations" in wb.defined_names else ""), "usd"),
              ("rd_inv", "Non-operating investments (m)", "non_op_investments", "usd"),
              ("rd_ncis", "Minorities' share of the equity value", "nci_share" if "nci_share" in wb.defined_names else "0", "pct"),
              ("rd_cash", "Cash and non-operating investments (m)", "cash+non_op_investments", "usd"),

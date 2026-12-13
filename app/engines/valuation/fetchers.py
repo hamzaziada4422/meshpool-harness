@@ -307,6 +307,12 @@ INDUSTRY_PATTERNS = [
     (r"e-?commerce|online (retail|market ?place|shopping|store)|internet (retail|market ?place)|"
      r"internet (&|and) direct marketing retail|broadline retail", "Retail (General)"),
     (r"\b(carpets?|rugs?)\b|home furnishings?", "Furn/Home Furnishings"),
+    # 0.0.34: a food maker's own description ("packaged snack food", "confectionery") came out as "Packaging &
+    # Container" by spelling; what it makes decides the row, before any spelling match
+    (r"\bsoft drinks?\b|\bbottled water\b|\bjuices?\b|non-?alcoholic bev", "Beverage (Soft)"),
+    (r"\bbrewer|\bbeer\b|\bwines?\b|\bspirits\b|\bdistiller", "Beverage (Alcoholic)"),
+    (r"packaged foods?|\bsnacks?\b|confection|\bbakery\b|\bbiscuits?\b|\bcakes?\b|\bdairy\b|\bcereals?\b|"
+     r"\bchocolate|\bcandy\b|\bfood (products|processing|manufactur|maker|producer|company)|\bfmcg food", "Food Processing"),
 ]
 
 # Yahoo Finance's industry names (Morningstar's classification) that map onto one Damodaran industry. Looked up for a

@@ -24,11 +24,15 @@ SKIP_DIRS = {"__pycache__", "node_modules", "vendor"}
 NOT_SETTINGS = {"MH_EOF"}                                 # a heredoc end marker in a generated command
 
 
+ENGINES = ROOT / "app" / "engines"                       # read too; an engine-only setting is listed when NOTES has it
+
+
 def _sources() -> list[Path]:
     out = []
-    for p in sorted(PKG.rglob("*")):
-        if p.suffix in (".py", ".js") and p.is_file() and not SKIP_DIRS & set(p.parts):
-            out.append(p)
+    for base in (PKG, ENGINES):
+        for p in sorted(base.rglob("*")):
+            if p.suffix in (".py", ".js") and p.is_file() and not SKIP_DIRS & set(p.parts):
+                out.append(p)
     return out
 
 
@@ -60,17 +64,21 @@ def build() -> str:
     used: dict[str, set] = defaultdict(set)
     notes: dict[str, str] = {}
     defaults: dict[str, str] = {}
+    import json
+    engine_notes = {k for k, v in json.loads(NOTES.read_text(encoding="utf-8")).items() if v} if NOTES.exists() else set()
     for p in _sources():
         try:
             lines = p.read_text(encoding="utf-8").splitlines()
         except (OSError, UnicodeDecodeError):
             continue
-        rel = p.relative_to(PKG).as_posix()
+        engine = ENGINES in p.parents
+        rel = ("engines/" + p.relative_to(ENGINES).as_posix()) if engine else p.relative_to(PKG).as_posix()
         for i, line in enumerate(lines):
             for f, d in DEFAULT.findall(line):
-                defaults.setdefault(f, d)
+                if not engine or f in engine_notes:
+                    defaults.setdefault(f, d)
             for f in FLAG.findall(line):
-                if f in NOT_SETTINGS:
+                if f in NOT_SETTINGS or (engine and f not in engine_notes and f not in used):
                     continue
                 used[f].add(rel)
                 if f not in notes:                 # the first occurrence that carries a comment

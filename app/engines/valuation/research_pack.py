@@ -1250,6 +1250,18 @@ def _link_pairs(d) -> list:
     return out
 
 
+def ir_documents(company: str, ticker: str = "", country: str = "", src: Sources | None = None,
+                 today: dt.date | None = None) -> list:
+    """Every dated document on the company's own results page (ir_pages.parse_links dicts: url, title, period, kind,
+    scope, basis, lang), newest first; [] when no results page is found. One read of the page, no model call."""
+    pack = Pack(company=company, ticker=ticker or "", country=country or "")
+    try:
+        read_ir_pages(pack, src or Sources(), today or dt.date.today(), lambda docs: None)
+    except Exception:  # noqa: BLE001 - no results page: the caller falls back to the filings finder
+        return []
+    return list(getattr(pack, "ir_docs", []) or [])
+
+
 def read_ir_pages(pack: Pack, src: Sources, today: dt.date, take, website: str = "") -> bool:
     """The company's own results page, read directly. Start from the page remembered for this listing from an earlier
     run (ir_pages.remembered); otherwise ticker -> website (the market's profile page, or a search for the company's
@@ -1279,7 +1291,9 @@ def read_ir_pages(pack: Pack, src: Sources, today: dt.date, take, website: str =
     def accept(u, docs, how):
         ir_pages.remember(pack.ticker, u)
         keep = []
-        for kind, n in (("annual", 3), ("interim", 6), ("release", 6)):
+        pack.ir_docs = list(docs)             # every dated document, for the DCF's audited history (0.0.34)
+        # six annual reports, not three: five years back need FY-1, FY-3 and FY-5 at least (each carries comparatives)
+        for kind, n in (("annual", 6), ("interim", 6), ("release", 6)):
             keep += [x for x in docs if x["kind"] == kind and x["scope"] == "consolidated" and x["lang"] == "en"][:n]
         take([{"url": x["url"], "title": x["title"] + ("" if x["period_how"] == "title" else f" [period from {x['period_how']}]"),
                "kind": "presentation" if x["kind"] == "release" else x["kind"], "period": x["period"]} for x in keep])
