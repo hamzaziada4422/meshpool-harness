@@ -130,16 +130,27 @@ def test_arrows_against_the_funnel_lose_to_the_native_funnel(tmp_path, monkeypat
 
 
 def test_gray_template_rims_lose(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_LIBRARY_VISIBLE_MARKS", "0")    # 0.0.34 recolours them (test below); off, they lose
     _library(tmp_path, monkeypatch, zz_funnel=_funnel_layout(rims=True))
     assert LP.prefer([_funnel()])[0]["archetype"] == "funnel"
     assert any("gray" in w for w in _why("zz_funnel")), LP.LAST
 
 
 def test_ghost_dots_and_big_callouts_lose(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_LIBRARY_VISIBLE_MARKS", "0")
     _library(tmp_path, monkeypatch, zz_dots=_process_layout(dots=True), zz_big=_process_layout(big=True))
     assert LP.prefer([_process()])[0]["archetype"] == "grid", LP.LAST
     assert any("too pale" in w for w in _why("zz_dots")), LP.LAST
     assert any("larger than the deck's scale" in w for w in _why("zz_big")), LP.LAST
+
+
+def test_gray_rims_and_ghost_dots_are_recoloured_not_refused(tmp_path, monkeypatch):
+    """0.0.34: a template's gray rims and pale dots take the deck's mid accent, so they no longer cost the layout."""
+    _library(tmp_path, monkeypatch, zz_funnel=_funnel_layout(rims=True), zz_dots=_process_layout(dots=True))
+    LP.prefer([_funnel()])
+    LP.prefer([_process()])
+    assert not any("gray" in w for w in _why("zz_funnel")), LP.LAST
+    assert not any("too pale" in w for w in _why("zz_dots")), LP.LAST
 
 
 def test_measure_reads_arrows_dots_and_empty_space(tmp_path):

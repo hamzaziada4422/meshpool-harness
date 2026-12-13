@@ -113,7 +113,7 @@ def _note_problem(sid: str, path: str, reason: str, detail: str = "", loaded: bo
     if (path, detail) not in _LOGGED:
         _LOGGED.add((path, detail))
         import sys
-        print(f"  Skipped the skill {sid} ({path}): {reason}" + (f" [{detail}]" if detail else ""), file=sys.stderr)
+        print(f"  {'Read' if loaded else 'Skipped'} the skill {sid} ({path}): {reason}" + (f" [{detail}]" if detail else ""), file=sys.stderr)
 
 
 def problems() -> list[dict]:
@@ -137,8 +137,26 @@ def front_ok(text: str) -> tuple[bool, str]:
     except ImportError:
         return True, ""
     except Exception as e:  # noqa: BLE001 - any parser error: the caller decides
+        if _plain_lines_ok(text[3:end]):
+            return True, ""                           # 0.0.34: "description: a: b" on one line, read as Claude Code does
         return False, f"{type(e).__name__}: {str(e).splitlines()[0][:200] if str(e) else ''}"
     return True, ""
+
+
+def _plain_lines_ok(front: str) -> bool:
+    """True when the front matter is valid YAML once each one-line top-level value is quoted: the common
+    'description: Plan the day: what to do' that Claude Code reads as plain text."""
+    import yaml
+    out = []
+    for ln in front.split("\n"):
+        m = re.match(r"^([A-Za-z_][\w-]*):[ \t]+(\S.*?)\s*$", ln)
+        if m and m.group(2)[0] not in "'\"|>[{&*!#":
+            ln = f"{m.group(1)}: '" + m.group(2).replace("'", "''") + "'"
+        out.append(ln)
+    try:
+        return isinstance(yaml.load("\n".join(out), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)), dict)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def parse(text: str) -> tuple[dict, str]:
@@ -208,6 +226,7 @@ def front_matter(**kv) -> str:
 # app (docs/plan/0.0.11-bundled.md). An install that has the OLD default, byte for byte (the user never edited it), gets
 # the new one; an edited copy is left alone. {skill: SHA-256 of every earlier shipped SKILL.md}.
 REFRESHED_DEFAULTS = {
+    "deck-design": {"d477ae9b43b8efbe76c17f0398c8b41ac631520ee8dcc6d1b3daf6b9f114e746"},   # 0.0.33 -> 0.0.34 title rule
     "convert-files": {"31921397babd7efde4b533297328b4835119c7e23820bf4f86aca81dd87bcc7d", "7208b2af222dc3274042665c9004888e0af0c86e21b9204606f7541085feda3d"},
     "pdf-tools": {"6bda4b25570556d043a9654ccf0df38ec61f90723de60e4a38d3907780737ff0"},
     "image-tools": {"221c5aa55b774d466a4c6b2274655dac71b792ee7d6328ea2272fe28904ef576"},

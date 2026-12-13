@@ -9,7 +9,7 @@ The deck engine owns the drawing. Your job is to plan each slide so the engine c
 
 ## 1. Find the best slide (the shape index)
 
-1. Write the slide's action title: the full-sentence conclusion.
+1. Write the slide's action title: the full-sentence conclusion, 16 words or fewer, one idea, with its key figure. A longer title is cut to its first clause when the deck is drawn.
 2. Name the structure that proves it: process (ordered steps), cycle (a loop that returns to its start), timeline (dated milestones), 2x2 matrix, funnel (narrowing), pyramid (layers), cards (2 to 4 parallel ideas), KPI row (3 or 4 headline numbers), agenda.
 3. Count its parts. The template library is a hash table keyed by structure and part count: `ring|5` is a round diagram with five places for words, `row|4` four slots side by side, `col|3` three stacked, `grid|4` a 2x2. A slide planned with exactly that many short parts finds its template in one lookup.
 4. Call `slide_layouts` with the title to see the layouts and the library templates for it. Pick the one whose structure is the message.

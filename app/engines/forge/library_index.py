@@ -31,7 +31,7 @@ VERSION = 1
 # a slide kind -> the structures that can show it, best first
 # (text and agenda slides already search every text layout; a funnel or pyramid needs its tapering shape, which
 # a column of slots does not prove, so those stay with the category search)
-SHAPES = {"cycle": ("ring",), "agenda": ("col",), "summary": ("col",), "next_steps": ("row", "col")}              # 0.0.33: round slides first; rows and grids already search well
+SHAPES = {"cycle": ("ring",), "agenda": ("col",), "summary": ("col",), "next_steps": ("row", "col"), "figures": ("row", "col", "grid")}              # 0.0.33: round slides first; rows and grids already search well
 CAP = 40                                    # candidates per slide from the index: each one is measured
 _LOCK = threading.Lock()
 _MEM: dict = {}

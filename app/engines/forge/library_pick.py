@@ -52,10 +52,13 @@ KINDS = {"funnel": (("pyramid_funnel",), r"funnel"),
          "text": (("text_layout",), r"."),
          # 0.0.33: an executive summary's points as a list of blocks, a closing slide's next steps as a row of steps
          "summary": (("text_layout", "agenda_toc"), r"."),
-         "next_steps": (("process_flow", "timeline_roadmap", "text_layout"), r".")}
+         "next_steps": (("process_flow", "timeline_roadmap", "text_layout"), r"."),
+         # 0.0.34: a slide of two to five headline figures: each figure's value heads a template block, its label
+         # below it; the slide's words sit beside or under the layout
+         "figures": (("text_layout", "process_flow", "matrix_framework", "other", "shape_basic"), r".")}
 # each kind added after the first eight has its own switch, MH_LIBRARY_KIND_<NAME>=0 turns it off
 KIND_SWITCH = {"text": "TEXT_LAYOUT", "timeline_part": "TIMELINE_PART", "agenda_list": "AGENDA_TOC",
-               "summary": "EXEC_SUMMARY", "next_steps": "NEXT_STEPS"}
+               "summary": "EXEC_SUMMARY", "next_steps": "NEXT_STEPS", "figures": "FIGURES"}
 # library items that drew badly with real content (see testkit/forge_pick_kinds.py): never picked. Pruned with
 # testkit/library_winrate.py: an item tried at least 10 times that never won (Dec 2026, docs/deck-engine/library-report.md)
 DENY: set = {
@@ -64,8 +67,13 @@ DENY: set = {
     "ing_01_thinkcell_template_matrices_swot_analyses_mat_s002",   # 20 tries: gray template decoration
     "ing_shapes_diagrams_s053",        # 0.0.33: a 3-step cycle's middle label drawn white on the wheel's white hub
 }
+# 0.0.34: layouts whose shape carries a meaning of its own, kept off kinds that do not have it
+_OFF = r"pyramid|funnel|team|contact|introduc|portrait|photo|picture|people|quote|testimon|org ?chart|hierarch"
+OFF_MEANING = {"summary": re.compile(_OFF, re.I), "figures": re.compile(_OFF + r"|swot|matri|timeline|roadmap", re.I),
+               "text": re.compile(_OFF, re.I), "next_steps": re.compile(_OFF, re.I),
+               "agenda": re.compile(_OFF, re.I)}
 # how many sets, sections or points a kind takes: the library holds layouts of those sizes only
-SIZES = {"timeline": (3, 6), "matrix": (4, 4), "venn": (2, 4), "agenda": (3, 7), "text": (2, 4), "summary": (3, 5),
+SIZES = {"figures": (2, 5), "timeline": (3, 6), "matrix": (4, 4), "venn": (2, 4), "agenda": (3, 7), "text": (2, 4), "summary": (3, 5),
          "next_steps": (2, 5)}
 DATEY = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}\b|q[1-4]\b|h[12]\b|fy\s?\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"
                    r"|(?:week|month|day|year)\s?\d+|(?:phase|stage|wave)\s?\d+\b)")
@@ -140,7 +148,7 @@ def units_of(s: dict):
         if isinstance(ov, dict) and (_t(ov.get("title")) or _t(ov.get("text"))):
             sets += items([ov], "title", "text")
         return "venn", sets, side
-    if a == "executive_summary" and kind_on("summary") and os.environ.get("MH_LIBRARY_SUMMARY") == "1":   # opt-in: the native statement panel leads    # each point's lead over its support; the metrics beside
+    if a == "executive_summary" and kind_on("summary") and os.environ.get("MH_LIBRARY_SUMMARY", "1") == "1":   # opt-in: the native statement panel leads    # each point's lead over its support; the metrics beside
         pts = [p for p in s.get("points") or [] if isinstance(p, dict)]
         units = [{"head": _t(p.get("lead") or p.get("title")), "value": "",
                   "body": "\n".join(_t(b) for b in p.get("bullets") or [] if _t(b)) or _t(p.get("text")),
@@ -163,10 +171,15 @@ def units_of(s: dict):
         return "funnel", items(s.get("stages"), "label", "text"), side
     if a == "pyramid":
         return "pyramid", items(s.get("levels"), "title", "text"), side
-    if a == "cycle" and not s.get("center"):
+    if a == "cycle" and (not s.get("center") or os.environ.get("MH_LIBRARY_CYCLE_HUB", "1") != "0"):
+        # 0.0.34: a cycle with a hub label ("Water cycle") also takes a ring template; the hub goes beside it as the
+        # takeaway when the slide has none (the title already names the loop)
+        hub = _t(s.get("center"))
+        if hub and not _t(side.get("takeaway")) and not side.get("bullets"):
+            side = dict(side, takeaway=None)
         return "cycle", items(s.get("steps"), "title", "text"), side
     if a == "grid":
-        parts = [p for p in s.get("parts") or [] if isinstance(p, dict)]
+        parts = [_as_drawn(p) for p in s.get("parts") or [] if isinstance(p, dict)]
         proc = [p for p in parts if p.get("type") == "process"]
         rest = [p for p in parts if p.get("type") != "process"]
         # 0.0.33: a process beside a callout and a few figures (the usual mixed slide) also takes a library layout;
@@ -202,6 +215,27 @@ def units_of(s: dict):
                      for m in ms]
             if steps and all(DATEY.match(u["head"] or "") for u in steps):
                 return "timeline", steps, side
+        figs = [p for p in parts if p.get("type") == "stats"]
+        words_ = [p for p in parts if p.get("type") in ("text", "callout", "label_rows")]
+        if len(figs) == 1 and len(figs) + len(words_) == len(parts) and len(words_) <= 1 and kind_on("figures"):
+            its = [i for i in figs[0].get("items") or [] if isinstance(i, dict) and _t(i.get("value"))]
+            units = [{"head": _t(i.get("label") or i.get("text")), "value": _t(i.get("value")), "body": "",
+                      "prov": i.get("prov") or figs[0].get("prov"),
+                      "icon": i.get("icon") if isinstance(i.get("icon"), str) else None} for i in its]
+            if words_ and words_[0].get("type") == "label_rows":    # labelled rows beside the figures: bullets
+                rows = [r for r in words_[0].get("rows") or [] if isinstance(r, dict)]
+                side = {"takeaway": None, "bullets": [{"text": f"**{_t(r.get('label'))}:** {_t(r.get('text'))}",
+                                                       "prov": r.get("prov") or words_[0].get("prov")}
+                                                      for r in rows if _t(r.get("text"))][:4]}
+            elif words_:
+                w0 = words_[0]
+                lead = _t(w0.get("lead") or w0.get("text") or w0.get("heading"))
+                side = {"takeaway": {"text": lead, "prov": w0.get("prov")} if lead else None,
+                        "bullets": list(w0.get("bullets") or [])[:4]}
+            else:
+                side = {"takeaway": None, "bullets": []}
+            if units:
+                return "figures", units, side
         quad = [p for p in parts if p.get("type") in ("text", "callout")]
         if 2 <= len(parts) <= 4 and len(quad) == len(parts) and kind_on("text") and not (
                 len(parts) == 4 and MATRIX_WORDS.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle")))) \
@@ -224,6 +258,23 @@ def units_of(s: dict):
                               "body": "\n".join(b for b in bl if b) or _t(p_.get("text")), "prov": p_.get("prov")})
             return "matrix", cells, side
     return None
+
+
+def _as_drawn(p: dict) -> dict:
+    """A chart part the renderer would draw as figures (render.chart_problems: one bar, a zero bar, mixed units) is
+    read as those figures, so the library sees the slide as it will be drawn."""
+    if p.get("type") != "chart":
+        return p
+    try:
+        from . import render as R
+        c = p.get("chart") if isinstance(p.get("chart"), dict) else {k: v for k, v in p.items()
+                                                                      if k not in ("type", "heading")}
+        if c.get("kind") in ("stats", "bubble") or not R.chart_problems(c):
+            return p
+        items = R.stat_stack(c).get("items") or []
+        return {"type": "stats", "heading": p.get("heading"), "items": items, "prov": p.get("prov")} if items else p
+    except Exception:                                      # noqa: BLE001 - read as written
+        return p
 
 
 def _team(parts: list) -> bool:
@@ -568,7 +619,11 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False) -> dict
     loose = sum(1 for s_ in st["slots"] if s_["k"] not in out and inside((s_["x"], s_["y"], s_["w"], s_["h"])))
     slots = {str(k): {"text": v["text"], **({"prov": v["prov"]} if v.get("prov") else {})} for k, v in out.items()}
     even = [[m["k"] for m in x["members"]] for x in list(roles.values()) + nums]
+    vbig = ("value" in roles and "head" in roles and
+            roles["value"]["members"][0]["size"] >= 1.4 * max(1.0, roles["head"]["members"][0]["size"]))
     return {"slots": slots, "unused": unused, "loose": loose, "aspect": w0 / max(1, h0), "scale": scale, "even": even,
+            "value_big": vbig,
+            "value_pt": roles["value"]["members"][0]["size"] * scale if "value" in roles else 0,
             "region": list(region) if region else None, "inshape": inshape}
 
 
@@ -608,6 +663,8 @@ def _fits(out: dict, scale: float) -> bool:
     (the shape's insets, tight on a small badge, the room inside its geometry): nothing would be cut."""
     from . import render as R
     tall = []                                              # the tall text boxes: is each under a fifth full?
+    from .component import lib_floor
+    floor = lib_floor()                                    # 0.0.34: text lifted to the deck's floor, not shrunk
     for v in out.values():
         m = v["_m"]
         w, h = m["w"] / EMU * scale, m["h"] / EMU * scale
@@ -616,7 +673,7 @@ def _fits(out: dict, scale: float) -> bool:
             ins = [min(q, 18288) for q in ins]
         f = m.get("geom", 1.0)
         iw, ih = w * f - (ins[0] + ins[2]) / EMU, h * f - (ins[1] + ins[3]) / EMU
-        size = max(10.0, min(44.0, m["size"] * scale))
+        size = max(floor, min(44.0, m["size"] * scale))
         lines = [ln for ln in v["text"].split("\n") if ln.strip()]
         room = ih + 0.04 if not m.get("grow") else max(ih + 0.04, 2.2 * ih, 0.45)   # a box that grows with its text
         need = R._need([{"text": ln, "size": size, "bold": False} for ln in lines], iw) if iw > 0.1 else 9e9
@@ -694,6 +751,9 @@ def choose(s: dict, used: set | None = None) -> dict | None:
         blob = " ".join(str(it.get(k) or "") for k in ("title", "subcategory", "source", "descr")).lower()
         if not proven and not re.search(pat, blob.replace("_", " ")):
             continue
+        if kind in OFF_MEANING and OFF_MEANING[kind].search(blob.replace("_", " ")):
+            continue                                   # 0.0.34: a shape that means something else (a pyramid for a
+                                                       # summary, team photos for figures) is never used
         modes = [(b_, False) for b_ in ((False, True) if has_side else (False,))]
         if kind == "cycle" and not has_side:            # 0.0.33: a round diagram beside its numbered steps
             modes.append((False, True))
@@ -707,6 +767,8 @@ def choose(s: dict, used: set | None = None) -> dict | None:
                 f = fit(iid, units, _boxes(has_side, below, tk, side.get("bullets")), kind == "matrix")
             if not f:
                 continue
+            if kind == "figures" and (not f.get("value_big") or (f.get("value_pt") or 0) < 18):
+                break                                  # a figure is the largest text on its block, 18 pt or more
             if has_side and not below and f["aspect"] > 2.1:
                 continue                               # a wide layout squeezed beside the text: below instead
             match = len(title_w & _words(blob))

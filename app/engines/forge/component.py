@@ -730,8 +730,20 @@ def _scan(el):
                 raise Unusable("a relationship is left in the shape")
 
 
+def lib_floor() -> float:
+    """0.0.34: the smallest size a library layout's text may take: the deck's own floor less a point (what the
+    check allows), so a layout scaled down to fit is not refused for 10 pt text. MH_LIBRARY_LIFT=0: the old 10 pt."""
+    if os.environ.get("MH_LIBRARY_LIFT", "1") == "0":
+        return float(MIN_PT)
+    try:
+        from .libcheck import scale
+        return max(float(MIN_PT), scale()["floor"] - 1.0)
+    except Exception:                                      # noqa: BLE001
+        return float(MIN_PT)
+
+
 def _clamp_sz(v: float) -> int:
-    return int(round(max(MIN_PT, min(MAX_PT, v)) * 2)) * 50
+    return int(round(max(lib_floor(), min(MAX_PT, v)) * 2)) * 50
 
 
 def _scale_el(el, scale: float, top: bool = True):
@@ -807,10 +819,47 @@ def restyle(elements, scale: float = 1.0, theme: dict | None = None, finish: boo
     if finish:
         for k, el in out:
             _scale_el(el, scale)
+        for k, el in out:
             _contrast([el], theme)
             _scan(el)
     plain = bool(elements) and not isinstance(elements[0], tuple)
     return [e for _, e in out] if plain else out
+
+
+PALE_ROLES = ("bg2", "accent2", "accent5", "accent6")      # tints and greys: nearly invisible on white, or gray
+
+
+def _visible_marks(elements) -> None:
+    """0.0.34: a template's gray rims and pale dots, rules and connectors were mapped to the deck's panel tint or its
+    greys, so they barely showed (and the check refused the layout as 'leftover gray / a tint too pale to see').
+    A shape with no text of its own now draws in the deck's mid accent, unless it is a panel behind text, which stays
+    the light panel tint. Text colours are untouched."""
+    flat = []
+    for el in elements:
+        flat.extend(_flatten(el))
+    texts = [(x, y, w, h) for el, x, y, w, h in flat if local(el) in ("sp", "graphicFrame") and _text_of(el)]
+
+    def under_text(x, y, w, h):
+        return any(min(x + w, tx + tw) - max(x, tx) > 0 and min(y + h, ty + th) - max(y, ty) > 0
+                   for tx, ty, tw, th in texts)
+    for el, x, y, w, h in flat:
+        if local(el) not in ("sp", "cxnSp") or _text_of(el):
+            continue
+        sp = _spPr(el)
+        if sp is None:
+            continue
+        f = _fill_el(sp)
+        if f is not None and local(f) == "solidFill":
+            c = _first_color(f)
+            if c is not None and c.get("val") in PALE_ROLES:
+                big_panel = min(w, h) > 0.4 * EMU and under_text(x, y, w, h)
+                c.set("val", "bg2" if big_panel else "accent4")
+        ln = sp.find(a("ln"))
+        lf = ln.find(a("solidFill")) if ln is not None else None
+        if lf is not None:
+            c = _first_color(lf)
+            if c is not None and c.get("val") in PALE_ROLES:
+                c.set("val", "accent4")
 
 
 # ------------------------------------------------------------------ contrast
@@ -1475,6 +1524,8 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
     if reg:
         _even_segments(placed, len(s.get("steps") or []) or len([v for v in (slots or {}).values()]) // 2)
         _ungray(placed)                                     # a wheel's tan rim; other layouts keep their gray (it loses)
+    if os.environ.get("MH_LIBRARY_VISIBLE_MARKS", "1") != "0":
+        _visible_marks([el for _, el in placed])        # 0.0.34: gray and ghost marks take the deck's mid accent
     _contrast([el for _, el in placed], theme)
     for k, el in placed:
         mult = (1.0, 1.0)

@@ -1319,7 +1319,12 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
         unit = (R._need([{"text": part["unit"], "size": R.bump(11)}], iw) + 0.06) if part.get("unit") else 0
         nat = R.chart_natural_h(c, iw)
         if nat:
-            return oh + unit + nat, oh + unit + nat, oh + unit + nat
+            # 0 keeps horizontal bar charts at the height their bars set instead of letting them fill their column
+            grow_ok = os.environ.get("MH_BAR_GROW", "1") != "0"
+            # 0.0.34: horizontal bars may take up to 2 in more (wider gaps, bars stay slim), so a short bar chart
+            # beside a taller part fills its column instead of leaving an empty block under it (P20)
+            grow = 2.0 if grow_ok and c.get("kind", "column") in ("bar", "stacked_bar", "pct_stacked_bar") else 0.0
+            return oh + unit + nat, oh + unit + nat, oh + unit + nat + grow
         if c.get("kind") == "marimekko":             # its totals, names and legend sit inside the frame: at the
             return oh + unit + 3.4, oh + unit + 3.8, 99.0   # chart minimum the plot was 0.8 in tall (p3 battery)
         return oh + unit + MIN_H["chart"], oh + unit + 3.2, 99.0

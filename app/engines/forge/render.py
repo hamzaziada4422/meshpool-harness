@@ -1050,6 +1050,40 @@ def _title_size(text: str, width: float, lines_max: int = 2):
     return None
 
 
+_TITLE_CUTS = (r"[:;]\s", r"\s[–—]\s", r",\s(?:so|and so|which|leaving|but|while|and)\s", r",\s")
+
+
+def _short_title(text: str, width: float) -> str:
+    """0.0.34: a title that does not fit two lines at full size, or runs past MH_TITLE_WORDS words, is cut to its lead
+    clause, so long as the clause still
+    states a takeaway (a verb, six words or more) and keeps the title's figure. "" when there is no such cut."""
+    from .common import wrap_lines
+    from engines.forge.validate_pptx import _has_verb
+    f = _font("head", True)
+    fits = lambda t: wrap_lines(t, width - 0.2, T["title"], f, 0.92) <= 2   # noqa: E731 - 8% narrower than
+    # _title_size measures: where the theme face is not installed (PowerPoint for Mac has no Segoe UI) its stand-in
+    # sets wider, and a measured two-liner showed on three
+    # a long sentence reads slowly even when it fits: past this many words it is cut too (consulting titles run ~15)
+    most = int(os.environ.get("MH_TITLE_WORDS", "16") or 16)
+    if fits(text) and len(text.split()) <= most:
+        return ""
+    best = ""
+    for pat in _TITLE_CUTS:
+        for m in re.finditer(pat, text):
+            head = text[:m.start()].rstrip(" ,;:")
+            if head.count("(") != head.count(")") or len(head.split()) < 6 or not _has_verb(head):
+                continue
+            if ", " in head and len(head.rsplit(", ", 1)[1].split()) <= 3:
+                continue                              # "driven by pricing" | ", mix and costs": a list cut in two
+            if re.search(r"\d", text) and not re.search(r"\d", head):
+                continue
+            if fits(head) and len(head.split()) <= max(most, 6) + 2 and len(head) > len(best):
+                best = head
+        if best:
+            return best
+    return best
+
+
 def _fit(blocks, w, h, floor):
     """Shrink every block by 0.5 pt steps (keeping relative sizes) until it fits or reaches `floor`.
     Returns (blocks, fits). The renderer never lets text run past its box silently: a miss is reported."""
@@ -1122,6 +1156,11 @@ def _header(ctx, s, sl, n, title_w=None):
     if not band:                                       # the title starts on the body's left edge, not inset from it
         tf.margin_left = 0                             # (the right inset stays: a wide face sets past it)
     title = re.sub(r"\*\*", "", str(s.get("title") or ""))
+    # 0 keeps a title that does not fit two lines at full size whole (shrunk) instead of cutting it to its lead clause
+    short = "" if band or os.environ.get("MH_TITLE_CUT", "1") == "0" else _short_title(title, title_w or (RIGHT - LEFT))
+    if short:                                          # the cut keeps the takeaway; the full sentence is noted
+        NT.qa(s, "title shortened to fit two lines; in full: " + title)
+        title = short
     tsize = _title_size(title, title_w or (RIGHT - LEFT))
     if tsize is None:
         ctx.miss(n, "the title", max(3, len(title.split()) // 4))
@@ -3873,6 +3912,9 @@ def chart_problems(c: dict) -> list[str]:
                        "the same unit, subtotals equal to the running total, and an end total")
     if len(cats) < 2 and c.get("kind") != "waterfall":
         out.append("a chart with one bar shows nothing; give >= 3 comparable categories or use a stat stack")
+    elif (len(cats) == 2 and len(series) == 1 and c.get("kind", "column") in ("bar", "column")
+          and any(v == 0 for v in vals) and any(v for v in vals)):
+        out.append("one of two bars is zero, so the chart is half empty; show the figure as a stat instead")
     sunits = {bool(re.search(r"%|cagr|share|rate|growth", str(se.get("name", "")), re.I)) for se in series}
     if len(series) > 1 and len(sunits) > 1 and c.get("kind") != "combo":   # a combo puts the rate on its own axis
         out.append("the series mix a percentage with an absolute measure; one chart, one unit")
@@ -3945,6 +3987,10 @@ def stat_stack(c: dict, text: str = "") -> dict:
                 lab = f"{lab}: {se.get('name', '')}"
             written = _as_written(v, text)
             items.append({"value": written or f"{num}{mag}{'%' if pct else ''}{tail}", "label": lab})
+    if 1 < len(items) <= 2 and len(c.get("series") or []) == 1:   # "99% land plants | 0% oceans": the zero
+        nz = [it for it, v in zip(items, [v for v in (c["series"][0].get("values") or [])
+                                          if isinstance(v, (int, float))]) if v]
+        items = nz or items                             # says nothing a figure alone does not
     if len(items) > 6:                                  # keep the first and the last (start and end of a story)
         items = items[:5] + items[-1:]
     return {"kind": "stats", "items": items}
