@@ -46,7 +46,7 @@ class _Tab:
         self.fc = _cols(len(fyears), 2 + len(years))
         self.nm = _names(wb)
         B.title(self.ws, heading, 1)
-        B.header(self.ws, 3, ["Line (millions)"] + [f"FY{y}A" for y in years] + [f"FY{y}E" for y in fyears] + ["How"])
+        B.header(self.ws, 3, ["Line (millions)"] + [f"FY{y}A" for y in years] + [f"FY{y}E" for y in fyears] + ["Source / how"])
         self.r = 4
         self.rows: dict = {}
         self.ws.column_dimensions["A"].width = 52
@@ -117,10 +117,20 @@ def add_schedules(wb, fin, forecast_years: int = 5) -> list:
     for fn, nm in ((_debt, "debt"), (_working_capital, "working_capital"), (_costs, "costs"),
                    (_three_statements, "three_statements")):
         try:
-            done.append(fn(wb, years, fyears, D, fin) if fn is _working_capital else fn(wb, years, fyears, D))
+            done.append(fn(wb, years, fyears, D, fin) if fn in (_working_capital, _debt) else fn(wb, years, fyears, D))
         except Exception as e:  # noqa: BLE001
             _swallow(e, nm)
     return [d for d in done if d]
+
+
+def _row_of(ws, prefix: str):
+    """The row of a schedule line found by the start of its label (None when the tab or the line is missing)."""
+    if ws is None:
+        return None
+    for r in range(1, ws.max_row + 1):
+        if str(ws.cell(row=r, column=1).value or "").startswith(prefix):
+            return r
+    return None
 
 
 def _s(name):
@@ -153,8 +163,10 @@ def _three_statements(wb, years, fyears, D):
     inv = "MAX(0,N(non_op_investments))" if "non_op_investments" in nm else "0"   # treasury bills, funds (Inputs)
 
     r0 = t.r                                       # the layout below is fixed: rows the forecast refers to ahead
-    plan = {"cash": r0 + 22, "nwc": r0 + 23, "ppe": r0 + 24, "other": r0 + 25, "assets": r0 + 26, "debt": r0 + 27,
-            "lease": r0 + 28, "equity": r0 + 29}
+    plan = {"cash": r0 + 23, "nwc": r0 + 24, "ppe": r0 + 25, "other": r0 + 26, "assets": r0 + 27, "debt": r0 + 28,
+            "rcf": r0 + 29, "lease": r0 + 30, "equity": r0 + 31}
+    ds = wb["Debt schedule"] if "Debt schedule" in wb.sheetnames else None
+    ds_flow, ds_min = _row_of(ds, "Net term borrowing flow"), _row_of(ds, "Minimum cash the forecast keeps")
     t.rows.update(plan)
     t.section("Income statement (millions)")
     t.line("rev", "Revenue", lambda i, y, c: f"={_m(t.h('revenue', y))}" if has("revenue", y) else None,
@@ -198,10 +210,18 @@ def _three_statements(wb, years, fyears, D):
     t.line("cf_capex", "Capital expenditure", None, lambda j, y, c: f"=-ABS({D('capex', j)})", how="The DCF tab")
     t.line("cf_nwc", "Investment in working capital", None, lambda j, y, c: f"={D('nwc', j)}", how="The DCF tab")
     t.line("cf_div", "Dividends paid", None, lambda j, y, c: f"=-{R('payout', c)}*MAX(0,{R('ni', c)})")
-    t.line("cf_debt", "Borrowings drawn less repaid (held)", None, lambda j, y, c: "=0",
-           how="Borrowings are held at the last balance; a repayment plan goes here")
+    t.line("cf_debt", "Term borrowings drawn less repaid", None,
+           lambda j, y, c: f"='Debt schedule'!{c}{ds_flow}" if ds_flow else "=0",
+           how="The Debt schedule's repayment schedule" if ds_flow else "No debt schedule: borrowings held")
+    pre = lambda c, j: (f"{R('cash', prev(j))}+" +  # noqa: E731
+                        "+".join(R(k, c) for k in ("cf_ni", "cf_da", "cf_capex", "cf_nwc", "cf_div", "cf_debt")))
+    floor = (lambda c: f"'Debt schedule'!{c}{ds_min}") if ds_min else (lambda c: "0")
+    t.line("cf_rev", "Revolving line drawn (+) or repaid (-)", None,
+           lambda j, y, c: f"=MAX({floor(c)}-({pre(c, j)}),-N({R('rcf', prev(j))}))",
+           how="Drawn only when cash would fall below the Debt schedule's minimum; repaid when cash allows")
     t.line("cf_net", "Net change in cash", None,
-           lambda j, y, c: "=" + "+".join(R(k, c) for k in ("cf_ni", "cf_da", "cf_capex", "cf_nwc", "cf_div", "cf_debt")))
+           lambda j, y, c: "=" + "+".join(R(k, c) for k in ("cf_ni", "cf_da", "cf_capex", "cf_nwc", "cf_div", "cf_debt",
+                                                            "cf_rev")))
     t.r += 1
 
     t.section("Balance sheet (millions)")
@@ -225,7 +245,9 @@ def _three_statements(wb, years, fyears, D):
            lambda j, y, c: f"={R('cash', c)}+{R('nwc', c)}+{R('ppe', c)}+{R('other', c)}")
     t.line("debt", "Borrowings", lambda i, y, c: (f"={_m(t.h('short_debt', y))}+{_m(t.h('long_debt', y))}"
                                                   if has("short_debt", y) or has("long_debt", y) else None),
-           lambda j, y, c: f"={R('debt', prev(j))}+{R('cf_debt', c)}")
+           lambda j, y, c: f"={R('debt', prev(j))}+{R('cf_debt', c)}+{R('cf_rev', c)}",
+           how="Forecast: term borrowings after repayments, overdrafts rolled over, plus the revolving line")
+    t.line("rcf", "of which the revolving line", None, lambda j, y, c: f"=N({R('rcf', prev(j))})+{R('cf_rev', c)}")
     t.line("lease", "Lease liabilities", lambda i, y, c: f"={_m(t.h('lease_liab', y))}" if has("lease_liab", y) else None,
            lambda j, y, c: f"={R('lease', prev(j))}")
     t.line("equity", "Equity (non-controlling interests included)",
@@ -297,7 +319,7 @@ def _fixed_assets(wb, years, fyears, D):
     return t.ws.title
 
 
-def _debt(wb, years, fyears, D):
+def _debt(wb, years, fyears, D, fin=None):
     t = _Tab(wb, "Debt schedule", "Debt schedule: borrowings, leases, cash and the cost of debt", years, fyears)
     if not any(t.h(k, years[-1]) for k in ("short_debt", "long_debt", "total_debt")):
         wb.remove(t.ws)
@@ -330,7 +352,80 @@ def _debt(wb, years, fyears, D):
     t.line("nd_ebitda", "Net debt / EBITDA (x)",
            lambda i, y, c: f"=IFERROR({t.ref('net', c)}/{_m(t.h('ebitda', y))},\"\")" if t.h("ebitda", y) else None,
            fmt="x", how="Leverage")
+    t.r += 1
+    _repayments(t, fin)
     return t.ws.title
+
+
+def _repayments(t, fin):
+    """The term borrowings' repayment schedule (0.0.34, the owner's Edita review: borrowings were held flat). Today's
+    term borrowings are repaid by the maturity table's time bands (engines.sheets.debt_maturity), straight-line over
+    the forecast when the statements print none; overdrafts are rolled over; new term borrowing is an input by year.
+    The Three statements tab takes the net flow, and draws a revolving line only when cash would fall below the
+    minimum set here. Rows are laid out first and their formulas written after, so none refers ahead blindly."""
+    from openpyxl.comments import Comment
+    from engines.sheets import debt_maturity as DM
+    n = len(t.fyears)
+    prof = DM.profile(fin, int(t.years[-1]), n) if fin is not None else None
+    od = prof.get("overdraft_m") if prof else None
+    src = __import__("pathlib").Path(str(getattr(fin, "path", "") or "")).name
+    t.section("Repayment schedule of the term borrowings (the forecast's financing)")
+    bands = "; ".join(str(b).split("/")[-1].strip() for b in prof["bands"]) if prof else ""
+    spec = (("od_in", "Overdrafts and revolving lines in today's borrowings (input, millions)", "int",
+             f"The maturity table's overdraft row (page {prof['page']})" if od is not None else
+             "None printed apart: enter the part of the borrowings that is an overdraft"),
+            ("od", "Overdrafts and revolving lines (rolled over)", "int", "At most today's borrowings"),
+            ("term0", "Term borrowings at the start of the year", "int", "Today's borrowings less the overdrafts"),
+            ("share", "Share of today's term borrowings falling due (%)", "pct",
+             (f"The maturity table's time bands for borrowings (page {prof['page']}: {bands}), spread over the "
+              f"years; {prof['beyond']:.0%} falls due after the forecast") if prof else
+             "No maturity table read: straight-line over the forecast years (edit by year)"),
+            ("repay", "Scheduled repayments", "int", "Today's term borrowings times the year's share, never more "
+                                                     "than is left"),
+            ("new", "New term borrowing (edit by year)", "int", "None assumed: the debt runs down as it falls due; "
+                                                               "enter a refinancing here"),
+            ("term1", "Term borrowings at the end of the year", "int", ""),
+            ("flow", "Net term borrowing flow (to the cash flow)", "int", "Repayments plus new borrowing"),
+            ("int_term", "Interest on opening term borrowings and overdrafts", "int",
+             "The pre-tax cost of debt on opening balances"),
+            ("mincash", "Minimum cash the forecast keeps (millions; edit)", "int",
+             "The revolving line on Three statements draws when cash would fall below this, and is repaid after"))
+    for key, lab, fmt, how in spec:
+        t.line(key, lab, None, None, fmt, how)
+    R = lambda k, c: f"{c}{t.rows[k]}"  # noqa: E731
+    hl, f0 = t.hc[-1], t.fc[0]
+    kd = "cost_of_debt" if "cost_of_debt" in t.nm else "0"
+    shares = prof["shares"] if prof else [1.0 / n] * n
+    B.input_cell(t.ws, R("od_in", f0), round(od, 3) if od is not None else 0, "int")
+    for j, c in enumerate(t.fc):
+        prev = t.fc[j - 1] if j else None
+        B._f(t.ws, R("od", c), f"=MIN({R('debt', hl)},{R('od_in', f0)})" if j == 0 else f"={R('od', prev)}", "int")
+        B._f(t.ws, R("term0", c), f"={R('debt', hl)}-{R('od', f0)}" if j == 0 else f"={R('term1', prev)}", "int")
+        B.input_cell(t.ws, R("share", c), round(shares[j], 4), "pct")
+        t.ws[R("share", c)].comment = Comment(
+            (f"{src}, page {prof['page']}: the liquidity risk table's contractual cash flows for borrowings, by time "
+             "band") if prof else "Assumption: no maturity table was read, so straight-line over the forecast years. "
+                                  "Set it from the borrowings note.", "meshpool")
+        B._f(t.ws, R("repay", c), f"=-MIN({R('term0', c)},${f0}${t.rows['term0']}*{R('share', c)})", "int")
+        B.input_cell(t.ws, R("new", c), 0, "int")
+        t.ws[R("new", c)].comment = Comment("Assumption: no new term borrowing. Enter a refinancing or a new loan.",
+                                            "meshpool")
+        B._f(t.ws, R("term1", c), f"={R('term0', c)}+{R('repay', c)}+{R('new', c)}", "int")
+        B._f(t.ws, R("flow", c), f"={R('repay', c)}+{R('new', c)}", "int")
+        B._f(t.ws, R("int_term", c), f"=-{kd}*({R('term0', c)}+{R('od', c)})", "int")
+        B.input_cell(t.ws, R("mincash", c), 0, "int")
+        t.ws[R("mincash", c)].comment = Comment("Assumption: no cash floor beyond staying positive. Set the operating "
+                                                "cash the company needs.", "meshpool")
+    if od is None:
+        t.ws[R("od_in", f0)].comment = Comment("Assumption: no overdraft apart from the term borrowings.", "meshpool")
+    else:
+        t.ws[R("od_in", f0)].comment = Comment(f"{src}, page {prof['page']}: the maturity table's overdraft row",
+                                               "meshpool")
+    # the forecast's total borrowings: term plus overdrafts (the revolving line is on Three statements)
+    for c in t.fc:
+        B._f(t.ws, R("debt", c), f"={R('term1', c)}+{R('od', c)}", "int")
+    t.ws.cell(row=t.rows["debt"], column=1 + 1 + len(t.years) + n,
+              value="Forecast: term borrowings after the repayment schedule below, plus overdrafts rolled over")
 
 
 _WITH_OTHER = re.compile(r"(?i)\b(and|&)\s+other\b|other debit|prepayment|debtors and")
