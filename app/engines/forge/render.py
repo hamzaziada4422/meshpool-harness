@@ -348,6 +348,80 @@ def _no_line_shadows(prs) -> None:
                 _no_line_shadow_el(el)
 
 
+GREY_TEXT = os.environ.get("MH_GREY_TEXT", "0") == "1"
+AXIS_TICKS = os.environ.get("MH_AXIS_TICKS", "0") == "1"
+_FILLS = tuple(qn(f"a:{t}") for t in ("noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"))
+
+
+def _grey_clr(c) -> bool:
+    """A grey text colour: the theme's grey slots, black or white tinted to grey, or an RGB grey of middle tone
+    (a light grey is left alone: it is text on a dark fill)."""
+    if c.tag == qn("a:schemeClr"):
+        v = c.get("val")
+        if v in ("accent5", "accent6"):
+            return True
+        mods = {m.tag.split("}")[1]: int(m.get("val", "100000")) for m in c}
+        if v in ("tx1", "dk1", "tx2", "dk2") and (mods.get("lumOff") or mods.get("lumMod", 100000) < 100000
+                                                  or mods.get("tint", 100000) < 100000):
+            return True
+        return v in ("bg1", "lt1") and mods.get("lumMod", 100000) <= 75000
+    if c.tag == qn("a:srgbClr"):
+        v = c.get("val") or ""
+        if len(v) != 6:
+            return False
+        r, g, b = (int(v[i:i + 2], 16) for i in (0, 2, 4))
+        return max(r, g, b) - min(r, g, b) <= 24 and 0x30 <= (r + g + b) / 3 <= 0xA8
+    return False
+
+
+def _black_text(root, fill_missing=False) -> None:
+    """Every run whose colour is grey becomes the text colour; with fill_missing (charts) a run with no colour gets
+    it too, so no reader falls back to its own grey default."""
+    for rp in list(root.iter(qn("a:rPr"))) + list(root.iter(qn("a:defRPr"))) + list(root.iter(qn("a:endParaRPr"))):
+        f = next((c for c in rp if c.tag in _FILLS), None)
+        if f is None:
+            if not fill_missing:
+                continue
+            f = rp.makeelement(qn("a:solidFill"), {})
+            ln = rp.find(qn("a:ln"))
+            rp.insert(list(rp).index(ln) + 1 if ln is not None else 0, f)
+        elif f.tag != qn("a:solidFill") or not len(f) or not _grey_clr(f[0]):
+            continue
+        for c in list(f):
+            f.remove(c)
+        f.append(f.makeelement(qn("a:schemeClr"), {"val": "tx1"}))
+
+
+def _chart_rules(prs) -> None:
+    """Text is black, never grey (the user's rule), and a chart's axes are a line only: no tick marks. Applied to every
+    slide, table, group and chart, whatever drew it."""
+    for sl in prs.slides:
+        if not GREY_TEXT:
+            _black_text(sl.shapes._spTree)
+        for gf in sl.shapes._spTree.iter(qn("p:graphicFrame")):
+            ch = gf.find(".//" + qn("c:chart"))
+            if ch is None:
+                continue
+            try:
+                cs = sl.part.related_part(ch.get(qn("r:id")))._element
+            except (KeyError, AttributeError):
+                continue
+            if not AXIS_TICKS:
+                for ax in [e for t in ("catAx", "valAx", "dateAx", "serAx") for e in cs.iter(qn(f"c:{t}"))]:
+                    for t in ("majorTickMark", "minorTickMark"):
+                        tm = ax.find(qn(f"c:{t}"))
+                        if tm is None:
+                            nxt = ax.find(qn("c:minorTickMark")) if t == "majorTickMark" else None
+                            nxt = nxt if nxt is not None else ax.find(qn("c:tickLblPos"))
+                            if nxt is None:
+                                continue
+                            tm = ax.makeelement(qn(f"c:{t}"), {})
+                            nxt.addprevious(tm)
+                        tm.set("val", "none")
+            if not GREY_TEXT:
+                _black_text(cs, fill_missing=True)
+
+
 def _strip_style(shape):
     st = shape._element.find(qn("p:style"))
     if st is not None:
@@ -6753,6 +6827,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     apply_rtl(prs)                                          # slide did not use ("Click to add text" in PowerPoint)
     _reading_order(prs)
     _no_line_shadows(prs)                                   # arrows and lines never carry a shadow
+    _chart_rules(prs)                                       # black text, axes without tick marks
     if OPEN_LOOK:
         _open_boxes(prs)                                    # white space, not grey boxes
     try:                                                    # File > Info: the deck's title and the user, never
