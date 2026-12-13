@@ -2260,7 +2260,10 @@ def _dcf_count(path: str, add: bool = False, company: str | None = None) -> int:
     """Builds of this workbook, or of the company it values under any filename, in the last 45 minutes (the larger)."""
     k = str(path).lower()
     co = _co_key(company) if company else _DCF_COMPANY.get(k, "")
-    if company and co:
+    if not co:                                   # 0.0.33: a rebuild under a new file name without the company slipped
+        known = set(_DCF_COMPANY.values()) - {""}   # past the per-company cap (5 builds against a limit of 4)
+        co = next(iter(known)) if len(known) == 1 else ""
+    if co:
         _DCF_COMPANY[k] = co
     n = _dcf_builds(path, add=add)
     if co:
