@@ -31,8 +31,14 @@ VERSION = 1
 # a slide kind -> the structures that can show it, best first
 # (text and agenda slides already search every text layout; a funnel or pyramid needs its tapering shape, which
 # a column of slots does not prove, so those stay with the category search)
-SHAPES = {"cycle": ("ring",), "agenda": ("col",), "summary": ("col",), "next_steps": ("row", "col"), "figures": ("row", "col", "grid")}              # 0.0.33: round slides first; rows and grids already search well
-CAP = 40                                    # candidates per slide from the index: each one is measured
+# 0.0.34: every kind asks the index, so a slide is offered every template in every library (think-cell, shape
+# diagrams, the user's own) whose structure holds it, not only those whose category or title names the kind
+SHAPES = {"cycle": ("ring", "row"), "agenda": ("col",), "summary": ("col", "row"), "next_steps": ("row", "col"),
+          "figures": ("row", "grid", "col"), "process": ("row", "col"), "timeline": ("row",), "matrix": ("grid",),
+          "text": ("row", "col", "grid")}     # not a venn, pyramid or funnel: a ring or column of slots does not
+                                                # prove overlap or a taper, so those keep the category search
+# 0 keeps the old 40 candidates per slide from the shape index instead of every template in every library
+CAP = 40 if os.environ.get("MH_LIBRARY_ALL", "1") == "0" else 100000
 _LOCK = threading.Lock()
 _MEM: dict = {}
 

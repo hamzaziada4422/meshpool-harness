@@ -105,7 +105,9 @@ class _Trial(threading.local):
 
 
 TRIAL = _Trial()
-TRIES = 6                              # layouts measured per slide before the native slide is kept (each is checked)
+# layouts checked per slide (each is drawn and compared) before the native slide is kept; 0.0.34: 12, as every
+# library is now searched (MH_LIBRARY_TRIES sets it)
+TRIES = int(os.environ.get("MH_LIBRARY_TRIES", "12") or 12)
 LAST: list = []                        # (slide title, item, why it lost) of the last deck: what prefer decided
 
 
@@ -360,7 +362,7 @@ def structure(item_id: str) -> dict | None:
                    "bbox": (x0, y0, x1 - x0, y1 - y0), "inked": inked, "pictures": pics}
     except Exception:                                      # noqa: BLE001 - a layout that cannot be read is not used
         res = None
-    if len(_STRUCT) > 256:
+    if len(_STRUCT) > 4096:                            # 0.0.34: the whole library is measured, keep it all
         _STRUCT.clear()
     _STRUCT[key] = res
     return res
@@ -701,12 +703,37 @@ def _boxes(side: bool, below: bool, tk=None, bullets=None):
     return P.regions("main_side", R.BODY_Y + 0.05, R.BODY_B)[0]
 
 
-def _steps_box():
-    """The left part of the body for a round diagram whose steps are listed beside it (text_place "steps")."""
+def _narrow_box(item_id: str):
+    """0.0.34: the body's left part sized to a square or tall layout's own shape, the slide's words beside it in the
+    rest (text_place "split"), or None when the layout is wide enough for the usual two thirds."""
+    if os.environ.get("MH_LIBRARY_SPLIT", "1") == "0":
+        return None
+    st = structure(item_id)
+    if not st:
+        return None
+    rings = [x.get("region") for x in st["series"] if x.get("orient") == "ring" and x.get("region")]
+    x0, y0, w0, h0 = rings[0] if rings else st["bbox"]
     from . import parts as P
     from . import render as R
     x, y, w, h = P.regions("full", R.BODY_Y + 0.05, R.BODY_B)[0]
-    return (x, y, min(0.5 * w, 1.2 * h), h)
+    main = (w - P.GAP) * 2 / 3
+    want = w0 / max(1, h0) * h
+    if want >= 0.7 * main:                                 # fit() turns a layout down under 0.65 of the width
+        return None
+    return (x, y, max(0.38 * w, min(want * 1.04, main)), h)
+
+
+def _steps_box(side: bool = False):
+    """The left part of the body for a round diagram whose steps are listed beside it (text_place "steps"); with
+    the slide's own notes as a third column, a narrower one (component.draw splits the body the same way)."""
+    from . import parts as P
+    from . import render as R
+    x, y, w, h = P.regions("full", R.BODY_Y + 0.05, R.BODY_B)[0]
+    return (x, y, steps_left(w, h, side), h)
+
+
+def steps_left(w: float, h: float, side: bool) -> float:
+    return min(0.36 * w, 1.0 * h) if side else min(0.5 * w, 1.2 * h)
 
 
 def _words(t: str) -> set:
@@ -755,26 +782,35 @@ def choose(s: dict, used: set | None = None) -> dict | None:
             continue                                   # 0.0.34: a shape that means something else (a pyramid for a
                                                        # summary, team photos for figures) is never used
         modes = [(b_, False) for b_ in ((False, True) if has_side else (False,))]
+        nb = _narrow_box(iid) if has_side else None
+        if nb:
+            modes.insert(0, ("split", False))              # a round or tall layout at its own width, words beside
         if kind == "cycle" and not has_side:            # 0.0.33: a round diagram beside its numbered steps
             modes.append((False, True))
+        elif kind in ("cycle", "process") and has_side and os.environ.get("MH_LIBRARY_STEPS_SIDE", "1") != "0":
+            modes.append((False, True))                 # 0.0.34: diagram, its numbered steps, then the slide's notes
         for below, steps in modes:
             if steps:
                 heads = [dict(u, body="") for u in units]
-                f = fit(iid, heads, _steps_box(), False)
+                f = fit(iid, heads, _steps_box(has_side), False)
                 if f and f["slots"] and any("\n" in str(v.get("text")) for v in f["slots"].values()):
                     f = None
+            elif below == "split":
+                f = fit(iid, units, nb, kind == "matrix")
+                if f:
+                    f["split"] = nb[2]
             else:
                 f = fit(iid, units, _boxes(has_side, below, tk, side.get("bullets")), kind == "matrix")
             if not f:
                 continue
             if kind == "figures" and (not f.get("value_big") or (f.get("value_pt") or 0) < 18):
                 break                                  # a figure is the largest text on its block, 18 pt or more
-            if has_side and not below and f["aspect"] > 2.1:
+            if has_side and below is False and f["aspect"] > 2.1:
                 continue                               # a wide layout squeezed beside the text: below instead
             match = len(title_w & _words(blob))
             ring = kind == "cycle" and bool(f.get("region"))   # a round slide drawn round, first
             key = (-ring, -bool(f.get("inshape")), -match, f["unused"], f["loose"], -(it.get("golden") is not None), -(it.get("quality") or 0),
-                   -(it.get("score") or 0), below, steps, iid)
+                   -(it.get("score") or 0), str(below), steps, iid)
             if best_key is None or key < best_key:
                 best_key, best = key, (iid, f, below, steps)
             break
@@ -790,7 +826,9 @@ def choose(s: dict, used: set | None = None) -> dict | None:
         lib["takeaway"] = tk if isinstance(tk, dict) else {"text": _t(tk)}
     if side.get("bullets"):
         lib["bullets"] = side["bullets"]
-    if below and has_side:
+    if below == "split":
+        lib["text_place"], lib["split"] = "split", round(f["split"], 3)
+    elif below and has_side:
         lib["text_place"] = "below"
     if steps:                                              # the list beside the diagram: number, name, text
         lib["text_place"] = "steps"

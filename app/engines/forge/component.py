@@ -1880,10 +1880,18 @@ def a_library(ctx, s, sl, n):
     side = bool(tk.get("text") or bullets)
     steps = s.get("steps") if s.get("text_place") == "steps" and isinstance(s.get("steps"), list) else None
     if steps:                                           # a round diagram on the left, its numbered steps beside it
+        from .library_pick import steps_left
         x0, y0, w0, h0 = P.regions("full", R.BODY_Y + 0.05, bottom)[0]
-        wl = min(0.5 * w0, 1.2 * h0)
+        wl = steps_left(w0, h0, side)
         boxes = [(x0, y0, wl, h0), (x0 + wl + 0.4, y0, w0 - wl - 0.4, h0)]
-        side = False
+        if side:                                        # 0.0.34: the slide's notes in a third column
+            rest = w0 - wl - 0.4 - P.GAP
+            boxes = [boxes[0], (x0 + wl + 0.4, y0, rest * 0.55, h0),
+                     (x0 + wl + 0.4 + rest * 0.55 + P.GAP, y0, rest * 0.45, h0)]
+    elif side and s.get("text_place") == "split" and s.get("split"):   # 0.0.34: a round layout at its own width
+        x0, y0, w0, h0 = P.regions("full", R.BODY_Y + 0.05, bottom)[0]
+        wl = max(0.3 * w0, min(float(s["split"]), w0 - 2.5))
+        boxes = [(x0, y0, wl, h0), (x0 + wl + P.GAP, y0, w0 - wl - P.GAP, h0)]
     elif side and s.get("text_place") == "below":         # a wide layout: full width, the takeaway and bullets under it
         x0, y0, w0, h0 = P.regions("full", R.BODY_Y + 0.05, bottom)[0]
         band = below_band(tk.get("text", ""), bullets, w0, h0)
@@ -1904,5 +1912,5 @@ def a_library(ctx, s, sl, n):
         _slots(ctx, sl, n, s, bx, by, bw, bh, texts, None, "ov_LibSteps_", "step text")
     if side:
         part = {"type": "text", "lead": tk.get("text", ""), "prov": tk.get("prov"), "bullets": bullets}
-        P.p_text(ctx, sl, n, part, boxes[1], "editorial", 2, s, None)
+        P.p_text(ctx, sl, n, part, boxes[-1], "editorial", 2, s, None)
     return None
