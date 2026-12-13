@@ -286,7 +286,9 @@ def concept_form(c: dict):
         if cats[j] == "Rest":
             return "The rest"
         return sname if rest and sname else re.sub(r"\s*\([^)]*\)", "", str(cats[j])).strip()
-    items = [{"value": fmt(vals[j]), "label": lab(j), "share": vals[j] / 100, "main": j == big} for j in (big, small)]
+    dsc = list(c.get("descriptors") or []) if not rest else []
+    items = [{"value": fmt(vals[j]), "label": lab(j), "share": vals[j] / 100, "main": j == big,
+              "desc": R._txt(dsc[j]) if j < len(dsc) else ""} for j in (big, small)]
     return ("waffle" if rest else "area"), items
 
 
@@ -330,14 +332,29 @@ def _p_concept(ctx, sl, n, form, items, box, i):
     S = max(1.0, min(h, w - lw2 - 0.6))
     s2 = max(0.12, S * (items[1]["share"] / max(1e-9, items[0]["share"])) ** 0.5)
     by = y + (h + S) / 2
-    _shape(sl, MSO_SHAPE.RECTANGLE, x, by - S, S, S, f"ov_AreaBig{i}", fill=TC.TEXT_2)
-    legend(x + 0.2, by - S + 0.15, S - 0.4, items[0], TC.BACKGROUND_1, TC.BACKGROUND_1)
+    big_sq = _shape(sl, MSO_SHAPE.RECTANGLE, x, by - S, S, S, f"ov_AreaBig{i}", fill=TC.TEXT_2)
+    bl0 = [{"text": items[0]["value"], "size": big, "bold": True, "heading": True, "numbers": False,
+            "color": TC.BACKGROUND_1}, {"text": items[0]["label"], "size": R.bump(12), "numbers": False,
+                                        "space_before": 2, "color": TC.BACKGROUND_1}]
+    R._shape_text(big_sq, bl0, ctx, n, (x + 0.2, by - S + 0.15, S - 0.4, S - 0.3), MSO_ANCHOR.TOP)   # in the
+    # square itself (P17: a text box laid over a shape does not move with it)
     sx = x + S + 0.3
     _shape(sl, MSO_SHAPE.RECTANGLE, sx, by - s2, s2, s2, f"ov_AreaSmall{i}", fill=TC.ACCENT_1)
     lx = sx + s2 + 0.2
     lh = R._need([{"text": items[1]["value"], "size": big, "bold": True}, {"text": items[1]["label"],
                   "size": R.bump(12)}], x + w - lx) + 0.15
     legend(lx, max(by - S, by - lh), x + w - lx, items[1], TC.ACCENT_1)
+    desc = [d for d in (items[1].get("desc"), items[0].get("desc")) if d]
+    if desc and by - S + 0.1 < by - lh - 1.0:              # the column above the sliver: what each part is, so the
+        dw = x + w - sx                                    # space over the small square says something (P20)
+        bl = []
+        for it, d in zip((items[1], items[0]), (items[1].get("desc"), items[0].get("desc"))):
+            if d:
+                bl += [{"text": f"{it['value']} {it['label'].lower()}", "size": R.bump(13), "bold": True,
+                        "numbers": False, "space_before": 10 if bl else 0},
+                       {"text": d, "size": R.bump(13), "numbers": False, "space_before": 2}]
+        bl, _ok = R._fit(bl, dw, by - lh - (by - S) - 0.4, 10)
+        R._write(R._box(sl, sx, by - S, dw, by - lh - (by - S) - 0.3, f"ov_AreaNotes{i}"), bl, ctx, n)
     R._rule(sl, x, by + 0.04, S + 0.3 + s2, TC.ACCENT_5, 0.5, f"ov_AreaBase{i}")
 
 
@@ -1278,9 +1295,14 @@ def p_focus(ctx, sl, n, part, box, look, i, s, card):
     ringviz.draw_focus(ctx, sl, n, part, box, i)
 
 
+def p_breakdown(ctx, sl, n, part, box, look, i, s, card):
+    from . import ringviz
+    ringviz.draw_breakdown(ctx, sl, n, part, box, i)
+
+
 DRAW = {"chart": p_chart, "table": p_table, "stats": p_stats, "text": p_text, "callout": p_callout,
         "process": p_process, "timeline": p_timeline, "matrix2x2": p_matrix2x2, "harvey": p_harvey, "quote": p_quote,
-        "shift": p_shift, "evidence": p_evidence, "ring": p_ring, "focus": p_focus}
+        "shift": p_shift, "evidence": p_evidence, "ring": p_ring, "focus": p_focus, "breakdown": p_breakdown}
 
 
 _NOT_WORDS = ("type", "heading", "prov", "kind", "highlight", "values", "scores", "unit", "decimals",
@@ -1374,8 +1396,8 @@ COLUMNS = {
     "stack_main": [((0, 11), [0, 1]), ((12, 23), [2])],
 }
 TABLE_AIR = 0.08                                            # row air a table is measured with (its natural height)
-FLEX = ("chart", "process", "timeline", "matrix2x2", "ring", "focus")        # exhibits that take the height they are given
-MIN_H = {"chart": 2.0, "process": 1.3, "timeline": 1.4, "matrix2x2": 2.6, "ring": 2.6, "focus": 3.0}
+FLEX = ("chart", "process", "timeline", "matrix2x2", "ring", "focus", "breakdown")        # exhibits that take the height they are given
+MIN_H = {"chart": 2.0, "process": 1.3, "timeline": 1.4, "matrix2x2": 2.6, "ring": 2.6, "focus": 3.0, "breakdown": 2.6}
 MAX_PARTS = 4
 MEASURE = {"label_rows": 1, "kpi_tiles": 1, "chevrons": 1, "badge_list": 1, "insights": 1, "benchmark_cards": 1,
            "impact_flow": 1}                                  # panels.py measures these (panels.MEASURE)
@@ -1819,7 +1841,7 @@ def a_grid(ctx, s, sl, n):
     parts = [matrix_as_table(p) for p in s.get("parts") or [] if isinstance(p, dict)]
     parts = R.cite_parts(s, parts)                      # each exhibit's source: a numbered mark on its heading
     from . import ringviz
-    ring = ringviz.as_ring(parts)                       # 0.0.34: figures and a note as a segmented ring
+    ring = ringviz.as_composed(parts)                   # 0.0.34: one composition that fills the body
     if ring is not parts:
         parts = ring
         s["layout"] = "full"
@@ -1952,7 +1974,7 @@ def _mirrored(parts, lay):
 _NEEDS = {"chart": ("chart", "categories"), "table": ("table", "rows"), "stats": ("items",), "text": ("lead", "text", "bullets"),
           "callout": ("text", "bullets", "lead"), "process": ("steps",), "timeline": ("milestones", "items"),
           "matrix2x2": ("quadrants",), "harvey": ("rows",), "quote": ("text", "quote"), "shift": ("rows",),
-          "evidence": ("items",), "ring": ("items",), "focus": ("share",)}
+          "evidence": ("items",), "ring": ("items",), "focus": ("share",), "breakdown": ("rows",)}
 
 
 def part_errors(p, i) -> list[str]:

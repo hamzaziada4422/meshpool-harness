@@ -25,8 +25,64 @@ def on() -> bool:
     return os.environ.get("MH_RING_SLIDES", "1") != "0"
 
 
+ICON_WORDS = ((r"ice|glacier|frozen|snow", "snowflake"), (r"ground|aquifer|underground|soil", "layers"),
+              (r"surface|lake|river|wetland|fresh", "droplet"), (r"ocean|sea|salt", "waves"),
+              (r"plant|forest|tree|crop|leaf", "leaf"), (r"sun|solar|heat", "sun"), (r"rain|cloud", "cloud-rain"),
+              (r"people|person|population", "users"), (r"money|cost|eur|usd|\$", "banknote"))
+
+
+def icon_for(text: str) -> str | None:
+    t = (text or "").lower()
+    return next((ic for pat, ic in ICON_WORDS if re.search(pat, t)), None)
+
+
+def _chart_of(p):
+    return p.get("chart") if isinstance(p.get("chart"), dict) else p
+
+
+def as_composed(parts: list) -> list:
+    """0.0.34: a slide whose parts say one thing drawn as one composition that fills the body: figures and a note as
+    a focus (one share as the picture), a near-total share chart and its note as a focus, a part-of-whole chart and
+    the same parts restated on another basis as a breakdown. Else parts unchanged."""
+    if not on():
+        return parts
+    charts = [p for p in parts if p.get("type") == "chart"]
+    others = [p for p in parts if p.get("type") != "chart"]
+    if len(charts) == 1 and len(others) == 1:
+        c = _chart_of(charts[0])
+        o = others[0]
+        pw = R.part_whole(c)
+        if pw and o.get("type") in ("text", "callout"):
+            vals = pw["series"][0]["values"]
+            if len(vals) == 2 and pw["categories"][-1] == "Rest" and vals[0] >= 80:
+                dec = c.get("decimals") if isinstance(c.get("decimals"), int) else 0
+                lead = R._txt(o.get("lead"))
+                share = {"value": f"{vals[0]:.{dec}f}%", "label": lead or R._txt(pw["series"][0].get("name")),
+                         "prov": charts[0].get("prov") or c.get("prov")}
+                note = dict(o, lead=None) if lead else o
+                return [{"type": "focus", "heading": charts[0].get("heading"), "share": share, "base": [],
+                         "note": note, "rest_label": None, "prov": share["prov"]}]
+        tiles = o.get("items") if o.get("type") in ("kpi_tiles", "stats") else None
+        cats = list(c.get("categories") or [])
+        ser = (c.get("series") or [{}])[0]
+        if pw and tiles and len(tiles) == len(cats) == len(ser.get("values") or []) and 2 <= len(cats) <= 5:
+            dec = c.get("decimals") if isinstance(c.get("decimals"), int) else 1
+            rows = []
+            for j, (k, v) in enumerate(zip(cats, ser["values"])):
+                t_ = tiles[j] if isinstance(tiles[j], dict) else {"value": str(tiles[j])}
+                vv = f"{float(v):.{dec}f}".rstrip("0").rstrip(".") + "%"
+                rows.append({"name": str(k), "desc": R._txt((c.get("descriptors") or [None] * 9)[j]),
+                             "share": float(v) / 100, "value": vv, "other": R._txt(t_.get("value")),
+                             "icon": t_.get("icon") or icon_for(str(k)), "prov": c.get("prov") or charts[0].get("prov")})
+            unit = str(c.get("unit") or "%")
+            return [{"type": "breakdown", "heading": charts[0].get("heading"), "rows": rows,
+                     "basis": re.sub(r"^%\s*", "", unit) or "of the total", "other_head": R._txt(o.get("heading")),
+                     "prov": c.get("prov")}]
+    return as_ring(parts)
+
+
 def as_ring(parts: list) -> list:
-    """[ring part] for [stats (2-6 figures)] (+ one text or callout), else parts unchanged."""
+    """[focus part] for [stats (2-6 figures, one of them a share)] (+ one text or callout), else parts unchanged."""
     if not on():
         return parts
     stats = [p for p in parts if p.get("type") == "stats"]
@@ -75,8 +131,13 @@ def draw_focus(ctx, sl, n, part, box, i=1):
         q.name = f"ov_Focus{i}_Cell{j + 1}"
         R._strip_style(q)
         q.fill.solid()
-        q.fill.fore_color.theme_color = TC.ACCENT_1 if on_ else TC.BACKGROUND_1   # the rest light: the 30% leads
-        q.line.fill.background()
+        q.fill.fore_color.theme_color = TC.ACCENT_1 if on_ else (TC.TEXT_2 if 100 - k <= 5 else TC.BACKGROUND_1)
+        # the rest light so the share leads; a rest of a few squares dark, so the 1% that stays is seen
+        if on_ or 100 - k <= 5:
+            q.line.fill.background()
+        else:                                              # an empty square is still a square: a fine outline
+            q.line.color.theme_color = TC.ACCENT_5
+            q.line.width = Pt(0.75)
     rx = x + G + 0.55
     rw = x + w - rx
     yy = gy
@@ -111,6 +172,9 @@ def draw_focus(ctx, sl, n, part, box, i=1):
             bh = max(bh, need)
         yy += bh + 0.25
     note = part.get("note")
+    if note and not base:                                  # no base row: the note's points as icon rows, filling
+        yy = _icon_rows(ctx, sl, n, note, rx, yy + 0.1, rw, gy + G - yy - 0.1, i)   # the column to the grid's foot
+        note = None
     if note:
         nb = _text_blocks(note)
         if R._txt(note.get("heading")):
@@ -286,22 +350,28 @@ def draw_summary_flow(ctx, s, sl, n) -> bool:
             and R._plain(R._txt(m["value"])).strip() not in said][:4]
     strip_h = 1.05 if len(mets) >= 2 else 0
     k = len(pts)
-    ch = 1.7 if k <= 4 else 1.45
+    ch = max(1.45, min(2.3, 0.4 * (bottom - (1.05 if len(mets) >= 2 else 0) - y)))   # the row scales with the body
     NOTCH = 0.3                                           # the chevron's point and notch, a share of its height
     depth = NOTCH * ch
     ov = depth - 0.1                                      # each point sits in the next notch, a white gap between
     cw = (w + ov * (k - 1)) / k
-    tsize = R.bump(16) if k <= 4 else R.bump(14)
-    sw0 = cw - ov - 0.25                                  # the block sits in the middle of the body when its words
-    sup_need = 0.0                                        # are short, never pinned to the top over an empty half
-    for p in pts:
-        sup0 = [R._txt(b) for b in p.get("bullets") or [] if R._txt(b)] or [R._txt(p.get("text"))]
-        sup_need = max(sup_need, R._need([{"text": t_, "size": R.bump(16), "space_before": 6} for t_ in sup0 if t_],
-                                         sw0) * 1.1)
-    block = ch + 0.65 + sup_need
-    room = bottom - strip_h - y
+    tsize = R.bump(15)
+    sw0 = cw - ov - 0.25                                  # one support size for every column: the largest that
+    room = bottom - strip_h - y                           # fits, then the block sits in the middle of the body
+    sups = [[R._txt(b) for b in p.get("bullets") or [] if R._txt(b)] or [R._txt(p.get("text"))] for p in pts]
+
+    def need_at(z):
+        return max(R._need([{"text": t_, "size": z, "space_before": 6} for t_ in sup if t_], sw0) * 0.85
+                   if any(sup) else 0 for sup in sups)
+    ssize = next((z for z in range(R.bump(15), 12, -1) if need_at(z) <= room - ch - 0.75), 13)   # the deck's type
+    # scale caps body text at its largest step: measured at that size, so the block centres on what is drawn
+    block = ch + 0.65 + need_at(ssize)
+    every = [m for m in s.get("metrics") or [] if isinstance(m, dict) and R._txt(m.get("value"))][:4]
+    if not strip_h and len(every) >= 2 and room - block > 1.5:   # short claims: the summary's key figures at the
+        mets, strip_h = every, 1.05                             # foot, never a white band (P20 thin)
+        room = bottom - strip_h - y
     if block < room:
-        y += (room - block) * 0.4
+        y += (room - block) * 0.5
     for j, p in enumerate(pts):
         cx = x + j * (cw - ov)
         col = COLORS[j % 2] if k % 2 == 0 else COLORS[j % 3]
@@ -331,12 +401,12 @@ def draw_summary_flow(ctx, s, sl, n) -> bool:
         num = [{"text": f"{j + 1:02d}", "size": R.bump(12), "bold": True, "numbers": False, "color": TC.ACCENT_1}]
         _label(sl, ctx, n, sx, y + ch + 0.2, sw, 0.3, num, f"ov_Flow_Num{j + 1}", PP_ALIGN.LEFT, MSO_ANCHOR.TOP)
         R._rule(sl, sx, y + ch + 0.52, sw, TC.ACCENT_5, 0.75, f"ov_Flow_Rule{j + 1}")
-        sb = [{"text": R._txt(b), "size": R.bump(13), "numbers": False, "color": TC.TEXT_1,
+        sb = [{"text": R._txt(b), "size": ssize, "numbers": False, "color": TC.TEXT_1,
                "space_before": 6 if q else 0, "prov": (b.get("prov") if isinstance(b, dict) else None) or p.get("prov")}
               for q, b in enumerate(sup)]
         sh_ = bottom - strip_h - (y + ch + 0.65) - 0.1
         if sb:
-            sb, _ok = R._fit(R._grow(sb, sw, sh_, 3), sw, sh_, 10)
+            sb, _ok = R._fit(sb, sw, sh_, 10)
             _label(sl, ctx, n, sx, y + ch + 0.65, sw, sh_, sb, f"ov_Flow_Support{j + 1}", PP_ALIGN.LEFT,
                    MSO_ANCHOR.TOP)
     if strip_h:
@@ -351,3 +421,89 @@ def draw_summary_flow(ctx, s, sl, n) -> bool:
             _label(sl, ctx, n, x + j * mw + 0.25, sy + 0.08, mw - 0.5, strip_h - 0.16, bl,
                    f"ov_role_numeral_Flow_Metric{j + 1}", PP_ALIGN.LEFT)
     return True
+
+
+def _icon_rows(ctx, sl, n, note, x, y, w, h, i):
+    """A note's heading and points as rows, each with an icon (the point's own, else one its words name, else the
+    note's), hairlines between: the column fills the height it is given."""
+    pts = [b if isinstance(b, dict) else {"text": str(b)} for b in note.get("bullets") or [] if R._txt(b)]
+    if R._txt(note.get("text")):
+        pts.insert(0, {"text": R._txt(note["text"])})
+    head = R._txt(note.get("heading"))
+    if head:
+        R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, f"ov_FocusRowsRule{i}")
+        hb = [{"text": head, "size": R.bump(14), "bold": True, "numbers": False, "color": TC.TEXT_1}]
+        _label(sl, ctx, n, x, y + 0.08, w, 0.4, hb, f"ov_FocusRowsHead{i}", PP_ALIGN.LEFT, MSO_ANCHOR.TOP)
+        y += 0.55
+        h -= 0.55
+    if not pts:
+        return y
+    rh = h / len(pts)
+    for j, b in enumerate(pts):
+        ic = b.get("icon") or icon_for(R._txt(b)) or note.get("icon")
+        yy = y + j * rh
+        off = 0.0
+        if ic:
+            R._icon(sl, str(ic), x, yy + (rh - 0.5) / 2, 0.5, R._txt(b))
+            off = 0.65
+        bl = [{"text": R._txt(b), "size": R.bump(15), "numbers": False, "color": TC.TEXT_1, "prov": b.get("prov")}]
+        bl, _ok = R._fit(bl, w - off, rh - 0.1, 11)
+        _label(sl, ctx, n, x + off, yy, w - off, rh, bl, f"ov_FocusRow{i}_{j + 1}", PP_ALIGN.LEFT)
+        if j < len(pts) - 1:
+            R._rule(sl, x + off, yy + rh, w - off, TC.ACCENT_5, 0.5, f"ov_FocusRowRule{i}_{j + 1}")
+    return y + h
+
+
+def draw_breakdown(ctx, sl, n, part, box, i=1):
+    """Parts of one whole as rows: icon, name and what it is, a 0-100% track filled to its share with the share
+    written at its end, and the same part on a second basis in its own column. One table-like picture replaces a
+    doughnut beside outlined tiles (which printed rounded shares of the plotted total and explained nothing)."""
+    x, y, w, h = box
+    rows = part["rows"]
+    k = len(rows)
+    other = any(r_.get("other") for r_ in rows)
+    ow = 2.2 if other else 0
+    nw = min(3.6, 0.3 * w)
+    tx = x + nw + 0.3
+    tw = x + w - ow - tx - 0.3
+    hh = 0.4
+    hdr = [(x + 0.7, nw - 0.7, "Store"), (tx, tw, part.get("basis") or "Share"),
+           ((x + w - ow), ow, part.get("other_head") or "")]
+    for hx, hw_, ht in hdr:
+        if ht and hw_ > 0:
+            _label(sl, ctx, n, hx, y, hw_, hh, [{"text": ht[0].upper() + ht[1:], "size": R.bump(11), "bold": True,
+                                                  "numbers": False, "color": TC.TEXT_1}],
+                   f"ov_BreakHead{i}_{int(hx * 10)}", PP_ALIGN.LEFT, MSO_ANCHOR.BOTTOM)
+    R._rule(sl, x, y + hh + 0.05, w, TC.TEXT_1, 1.0, f"ov_BreakHeadRule{i}")
+    y0 = y + hh + 0.15
+    rh = (y + h - y0) / k
+    for j, r_ in enumerate(rows):
+        yy = y0 + j * rh
+        if r_.get("icon"):
+            R._icon(sl, str(r_["icon"]), x, yy + (rh - 0.55) / 2, 0.55, r_["name"])
+        nb = [{"text": r_["name"], "size": R.bump(15), "bold": True, "numbers": False, "color": TC.TEXT_1}]
+        if r_.get("desc"):
+            nb.append({"text": r_["desc"], "size": R.bump(12), "numbers": False, "space_before": 2})
+        nb, _ok = R._fit(nb, nw - 0.7, rh - 0.1, 10)
+        _label(sl, ctx, n, x + 0.7, yy, nw - 0.7, rh, nb, f"ov_BreakName{i}_{j + 1}", PP_ALIGN.LEFT)
+        bh = min(0.42, rh * 0.32)
+        by = yy + (rh - bh) / 2
+        vw = 1.3
+        track = tw - vw - 0.15
+        R._fill(sl, tx, by, track, bh, TC.BACKGROUND_1, f"ov_BreakTrack{i}_{j + 1}")   # white: shows on the card
+        fw = track * min(1.0, r_["share"])
+        if fw >= 0.2:
+            R._fill(sl, tx, by, fw, bh, TC.ACCENT_1, f"ov_BreakBar{i}_{j + 1}")
+        else:                                              # a share too thin for a bar: a dot at the track's start
+            _disc(sl, tx + 0.11, by + bh / 2, 0.2, TC.ACCENT_1, None, f"ov_BreakDot{i}_{j + 1}")
+        vb = [{"text": r_["value"], "size": R.bump(22), "bold": True, "heading": True, "numbers": False,
+               "color": TC.ACCENT_1, "prov": r_.get("prov")}]
+        _label(sl, ctx, n, tx + track + 0.15, yy, vw, rh, vb, f"ov_role_numeral_BreakVal{i}_{j + 1}",
+               PP_ALIGN.LEFT)                              # its own column: never under the track (text sits below
+                                                           # fills after the z-order pass), and the values align
+        if other and r_.get("other"):
+            ob = [{"text": r_["other"], "size": R.bump(22), "bold": True, "heading": True, "numbers": False,
+                   "color": TC.TEXT_1}]
+            _label(sl, ctx, n, x + w - ow, yy, ow, rh, ob, f"ov_role_numeral_BreakOther{i}_{j + 1}", PP_ALIGN.LEFT)
+        if j < k - 1:
+            R._rule(sl, x, yy + rh, w, TC.ACCENT_5, 0.5, f"ov_BreakRule{i}_{j + 1}")

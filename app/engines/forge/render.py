@@ -4263,7 +4263,7 @@ def a_cover(ctx, s, sl, n):
     if lines > 1:                                          # even out at the same count ("... committing / further")
         for k_ in range(1, 16):
             cand = w - 0.2 * k_
-            if cand < 0.6 * w or wrap_lines(clean(s["title"]), cand - 0.6, size, f, 0.97) != lines:   # margin:
+            if cand < 0.6 * w or wrap_lines(clean(s["title"]), 0.92 * (cand - 0.6), size, f, 0.97) != lines:   # margin:
                 # the renderer's face runs wider than the metrics, and a narrowed title overflowed (P1)
                 break
             tw_ = cand
