@@ -5466,7 +5466,8 @@ def a_executive_summary(ctx, s, sl, n):
                    [{"text": f"{i + 1:02d}" if tracker else str(i + 1),
                      "size": _one_line_size("00", T["num"], 0.42, 12), "bold": True,  # a wide face never breaks
                      "heading": True, "numbers": False, "color": TC.ACCENT_1}])       # "01" into "0" over "1"
-        _write(_box(sl, lx, y + 0.08, lw, rh - 0.12, f"Claim{i + 1}"), a, ctx, n)
+        # 0.0.33: a point with no evidence (a closing line) runs across both columns, not beside an empty one
+        _write(_box(sl, lx, y + 0.08, lw if d else dx + dw - lx, rh - 0.12, f"Claim{i + 1}"), a, ctx, n)
         claims.append(y + 0.08)
         if d:
             _write(_box(sl, dx, y + 0.08, dw, rh - 0.12, f"Evidence{i + 1}"), d, ctx, n)
