@@ -3989,6 +3989,9 @@ def share_bars(c: dict) -> list | None:
     unit = str(c.get("unit") or "")
     if len(series) != 1 or c.get("kind", "column") not in ("bar", "column") or not unit.startswith("%"):
         return None
+    if c.get("deltas") or re.search(r"(?i)grow|change|increase|decrease|rate|cagr|yoy",
+                                    " ".join(str(c.get(k) or "") for k in ("title", "subtitle", "unit", "label"))):
+        return None                                        # growth rates or a drawn difference are compared on the
     cats, vals = list(c.get("categories") or []), list(series[0].get("values") or [])
     if not 2 <= len(cats) <= 6 or len(cats) != len(vals) or \
             not all(isinstance(v, (int, float)) and 0 <= v <= 100 for v in vals) or sum(vals) <= 100.5:

@@ -33,9 +33,10 @@ VERSION = 1
 # a column of slots does not prove, so those stay with the category search)
 # 0.0.34: every kind asks the index, so a slide is offered every template in every library (think-cell, shape
 # diagrams, the user's own) whose structure holds it, not only those whose category or title names the kind
-SHAPES = {"cycle": ("ring", "row"), "agenda": ("col",), "summary": ("col", "row"), "next_steps": ("row", "col"),
-          "figures": ("row", "grid", "col"), "process": ("row", "col"), "timeline": ("row",), "matrix": ("grid",),
-          "text": ("row", "col", "grid")}     # not a venn, pyramid or funnel: a ring or column of slots does not
+SHAPES = {"cycle": ("ring",), "agenda": ("col",), "summary": ("col", "row"), "next_steps": ("row", "col"),
+          "figures": ("row", "grid", "col"), "text": ("row", "col", "grid")}   # a cycle asks for rings only (a
+# row of slots is a process, not a loop); process, timeline and matrix keep the category search, so a roadmap
+# keeps its native band unless a timeline template is named one     # not a venn, pyramid or funnel: a ring or column of slots does not
                                                 # prove overlap or a taper, so those keep the category search
 # 0 keeps the old 40 candidates per slide from the shape index instead of every template in every library
 CAP = 40 if os.environ.get("MH_LIBRARY_ALL", "1") == "0" else 100000

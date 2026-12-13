@@ -195,6 +195,9 @@ def units_of(s: dict):
         return "cycle", items(s.get("steps"), "title", "text"), side
     if a == "grid":
         parts = [_as_drawn(p) for p in s.get("parts") or [] if isinstance(p, dict)]
+        if any(p.get("type") == "stats" and str(p.get("style") or "").strip() for p in s.get("parts") or []
+               if isinstance(p, dict)):
+            return None                                    # figures the writer asked to draw a set way (rings,
         proc = [p for p in parts if p.get("type") == "process"]
         rest = [p for p in parts if p.get("type") != "process"]
         # 0.0.33: a process beside a callout and a few figures (the usual mixed slide) also takes a library layout;
@@ -910,6 +913,13 @@ def choose(s: dict, used: set | None = None) -> dict | None:
     if RTL.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle"))) and \
             os.environ.get("MH_LIBRARY_RTL", "0") != "1":
         return None                                        # a template is drawn left to right; the native slide
+    if s.get("archetype") in ("cycle", "pyramid") and os.environ.get("MH_LIBRARY_DIAGRAMS", "0") != "1":
+        return None                                        # a cycle (glued arrows closing the ring) and a pyramid
+                                                           # are drawn natively, fitted by measurement; their
+                                                           # templates are opt-in (MH_LIBRARY_DIAGRAMS=1)
+    if str(s.get("look") or "panel") != "panel":
+        return None                                        # a look the writer chose (minimal, editorial, boxed,
+                                                           # bold) is drawn by the engine; a template has its own
     got = units_of(s)                                      # mirrors for Arabic and Hebrew
     if not got:
         return None
@@ -956,9 +966,10 @@ def choose(s: dict, used: set | None = None) -> dict | None:
         blob = " ".join(str(it.get(k) or "") for k in ("title", "subcategory", "source", "descr")).lower()
         if not proven and not re.search(pat, blob.replace("_", " ")):
             continue
-        if kind == "matrix" and it.get("category") not in cats:
+        if (kind == "matrix" and it.get("category") not in cats) or (kind == "cycle" and it.get("category") != "cycle"):
             continue                                       # a SWOT or 2x2 is a matrix: a text layout found by
-                                                           # structure would lose the four quadrants' meaning
+                                                           # structure would lose the four quadrants' meaning;
+                                                           # a cycle takes a ring, never a row of phases
         if kind != "cycle" and it.get("category") == "cycle" and not re.search(r"section|segment|part", blob):
             continue                                       # 0.0.34: a list may take a sectioned ring, never a loop
         grid = share_mode and iid in DATA_GRIDS
