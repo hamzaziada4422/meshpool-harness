@@ -463,6 +463,7 @@ def apply_params(p, A: dict):
     return p
 
 
+# ------------------------------------------------------------------------------------------------ the memo
 def fill_fx(events: list, cur: str, lookup=None) -> None:
     """An amount in another currency (a USD loan of an EGP reporter) is converted at the rate of its own date, with
     that rate's source, when the research gave none; the rate a release states always wins. Without the internet the
