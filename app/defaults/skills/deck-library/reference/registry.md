@@ -88,5 +88,7 @@ prefers more shared title words, fewer unused series, fewer loose slots.
 ## Switches
 
 - `MH_ASSET_REGISTRY=0`: no registry; the planner uses the older item search.
+- `MH_ASSET_REGISTRY_PICK=1`: the planner tries the registry when the item search fits nothing (off by default).
+- `MH_ASSET_REGISTRY_SYNC=1`: a missing registry is built in the foreground, not in the background.
 - `MH_LIBRARY_PICK=0`: no library step at all; every slide is native.
 - `MH_LIBRARY_CHECK=0`: skip the side by side quality check (testing only).

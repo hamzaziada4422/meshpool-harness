@@ -1026,11 +1026,12 @@ LAST_MISS: list = []                   # (slide title, signature, why each candi
 
 def choose(s: dict, used: set | None = None) -> dict | None:
     """The library slide for s ({"archetype": "library", "item", "slots", ..., "fallback": s}), or None: the shape
-    index search first; when it finds nothing, the asset registry's lookup order (exact, re-counted, a part), under
-    the same rules for what stays native. With the registry off (MH_ASSET_REGISTRY=0) this is the search alone."""
+    index search first; when it finds nothing and MH_ASSET_REGISTRY_PICK=1, the asset registry's lookup order (exact,
+    re-counted, a part), under the same rules for what stays native. By default this is the search alone."""
     lib = _choose_index(s, used)
-    if lib is not None or not _registry_on():
-        return lib
+    if lib is not None or os.environ.get("MH_ASSET_REGISTRY_PICK", "0") != "1" or not _registry_on():
+        return lib                                         # 0.0.34: the registry fallback is opt-in; on 20 frozen
+                                                           # briefs it added one slide and one failed rule (P15)
     if RTL.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle"))) and \
             os.environ.get("MH_LIBRARY_RTL", "0") != "1":
         return None

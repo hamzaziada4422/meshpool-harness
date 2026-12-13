@@ -40,8 +40,9 @@ wins; inside a step the best by title words, unused series, golden flag and labe
 6. **Miss logged.** Nothing fits: the slide is drawn natively, and its signature, the step reached and why each
    candidate failed go to the registry's misses table.
 
-The planner runs steps 1 to 3 for each slide (`library_pick.choose_registry`); when they find nothing it falls back
-to the older item search, then to the native slide.
+The planner runs the item search first. With `MH_ASSET_REGISTRY_PICK=1` it then runs steps 1 to 3 for a slide the
+search did not fit (`library_pick.choose_registry`), then the native slide. Off by default in 0.0.34: on the frozen
+briefs it added one slide and one failed rule. Build a deck by hand from the scripts below whatever the setting.
 
 ## The signature
 
