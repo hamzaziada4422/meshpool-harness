@@ -4610,12 +4610,14 @@ built by the engine: do not write them.""",
                 try:
                     from engines.forge import library_pick as LP_
                     bad_ = [n_ for n_ in LP_.regressed(res) if 0 < n_ <= len(slides)]
+                    kept_ = set(LP_.CHOSEN)   # library slides of this pass; the native ones stay native on the
                 except Exception as _swx:  # noqa: BLE001 - the guard never breaks a deck
                     swallowed(_swx, "forge.build.library_guard")
-                    bad_ = []
-                if bad_:
-                    for n_ in bad_:
-                        slides[n_ - 1]["library"] = False
+                    bad_, kept_ = [], set()
+                if bad_:                      # redraw (a freed layout must not land, unchecked, on another slide)
+                    for i_, s_ in enumerate(slides):
+                        if isinstance(s_, dict) and (i_ + 1 not in kept_ or i_ + 1 in bad_):
+                            s_["library"] = False
                     grounded_log.append("Drawn natively after a library layout failed a layout check: slide"
                                         + ("s " if len(bad_) > 1 else " ") + ", ".join(map(str, bad_)))
                     continue

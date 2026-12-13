@@ -299,7 +299,7 @@ def _no_line_shadow_el(el) -> None:
 # cards, gantt bars, a heat map, sized squares) is not a background box and keeps its fill. MH_PANEL_BOXES=1: boxes.
 OPEN_LOOK = os.environ.get("MH_PANEL_BOXES", "0") != "1"
 OPEN_BOX = re.compile(r"^(?:Card\d|Callout\d|ov_RowBand|ov_Panel|ov_StatementPanel|ov_MetricsPanel|ov_Current\d|"
-                      r"ov_Evidence\d|ov_HvBand|ov_BenchLabel|ov_BenchCard|ov_PointCard)")
+                      r"ov_Evidence\d|ov_HvBand|ov_BenchLabel|ov_BenchCard|ov_PointCard|ov_Flow_Strip|ov_ArgumentPanel)")
 
 
 def _open_boxes(prs) -> None:
@@ -327,8 +327,13 @@ def _open_boxes(prs) -> None:
         cards = [sh for sh in sl.shapes if re.match(r"^ov_PointCard\d", sh.name or "")
                  and sh.fill.type == MSO_FILL.BACKGROUND]
         row = len({sh.top for sh in cards}) < len(cards)    # cards side by side: the rule heads each one, so it
+        drawn = [(Emu(r.left).inches, Emu(r.top).inches) for r in sl.shapes if re.match(r"^ov_PointRule\d", r.name or "")]
         for sh in cards:                                    # parts the points from the exhibit above them
             y = sh.top if row else sh.top + sh.height
+            yi, xi = Emu(y).inches, Emu(sh.left).inches
+            if any(abs(rx_ - xi) < 0.05 and (0 <= yi - ry_ <= 0.5 if row else 0 <= ry_ - yi <= 0.5)
+                   for rx_, ry_ in drawn):                  # the layout already parts these points: one line, not two
+                continue
             _rule(sl, Emu(sh.left).inches, Emu(y).inches, Emu(sh.width).inches,
                   name=f"PointRule{sh.name[len('ov_PointCard'):]}")
 
@@ -3815,9 +3820,38 @@ def _table_gaps(t: dict, s: dict) -> dict:
     return t
 
 
+DIAGRAM_ITEMS = {"funnel": "stages", "pyramid": "levels", "cycle": "steps", "hub_spoke": "spokes", "venn": "sets",
+                 "gantt": "rows", "risk_matrix": "items", "matrix_3x3": "items", "issue_tree": "branches",
+                 "market_sizing": "tiers", "tam_sam_som": "tiers"}
+
+
+def hoist_payload(s):
+    """A diagram's items nested under its archetype ({"archetype": "funnel", "funnel": {"stages": [...]}}, or the list
+    itself under that name) are lifted to where the renderer reads them; without this the diagram fell back to text
+    columns with its stages as loose lines (live water deck, 13 Dec)."""
+    if not isinstance(s, dict):
+        return s
+    a = s.get("archetype")
+    key = DIAGRAM_ITEMS.get(a)
+    inner = s.get(a) if key else None
+    if not key or s.get(key) or not isinstance(inner, (dict, list)):
+        return s
+    s = dict(s)
+    if isinstance(inner, list):
+        s[key] = inner
+    elif isinstance(inner.get(key), list):
+        for k, v in inner.items():
+            if k not in s or not s[k]:
+                s[k] = v
+    else:
+        return s
+    s.pop(a, None)
+    return s
+
+
 def normalize(s: dict) -> dict:
     """Coerce the shapes models commonly produce into the renderer's shapes (never invents content)."""
-    s = dict(s)
+    s = dict(hoist_payload(s))
     g_ = s.get("grid")
     if s.get("archetype") == "grid" and isinstance(g_, dict) and not s.get("parts") and g_.get("parts"):
         s["parts"] = g_["parts"]                          # parts nested in a "grid" object: the same parts
@@ -4798,7 +4832,8 @@ def a_exhibit_argument(ctx, s, sl, n):
                                                          # read as bleeding past the margin)
     _header(ctx, s, sl, n)                              # the standard frame: a full-width title, its rule and the
     rx, rw = span24(a1, 23)                             # section number, like every content slide
-    rw -= PANEL_PAD                                     # the text keeps an inset from the panel's right edge
+    if not OPEN_LOOK:                                   # the text keeps an inset from the grey panel's right edge;
+        rw -= PANEL_PAD                                 # open on white, it runs to the grid's right edge (P7)
     tr = s.get("title_right", "")
     pt_y = BODY_Y + 0.08                                # where the argument starts in the panel
     if tr:                                              # the panel's heading inside the panel, level with the
@@ -6509,7 +6544,7 @@ def plan_forms(slides: list) -> list:
     """No two slides in a row look alike (house style): a risk matrix or next-steps slide next to a table-like slide
     is drawn as columns (icon columns, a numbered process), banded rows are used once per deck at most, and runs of
     chart slides alternate their composition."""
-    slides = plan_chart_forms(slides)
+    slides = plan_chart_forms([hoist_payload(s) for s in slides])
     try:                                                  # a layout from the user's slide library where one fits the
         from .library_pick import prefer                  # slide (the slide as written is its fallback)
         slides = prefer(slides)

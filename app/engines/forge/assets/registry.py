@@ -1943,8 +1943,8 @@ def _write_lookup(con) -> None:
     except ImportError:
         data, name = json.dumps(table).encode(), "lookup.json"
     p = root() / name
-    tmp = p.with_suffix(".tmp")
-    tmp.write_bytes(data)
+    tmp = p.with_name(f"{p.stem}.{os.getpid()}.{threading.get_ident()}.tmp")   # two processes building at once
+    tmp.write_bytes(data)                                                      # each write their own
     os.replace(tmp, p)
 
 
