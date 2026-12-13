@@ -296,6 +296,33 @@ def _derive_operating_income(fin, pages) -> None:
                 [], p.index + 1, "Operating profit (gross profit less the operating lines, before finance items)")
 
 
+_SECOND_COLS = re.compile(r"^\[\s*(?:second|next|another) table columns?\s*:\s*(.+?)\]?\s*$", re.I)
+
+
+def _cf_note_subtable(p, cf_note):
+    """The cash-generated-from-operations table when it is a later table on a notes page with a generic title: the rows
+    after its heading, with the years from the reader's '[Second table columns: ...]' line (the note's D&A and add-backs).
+    None when the page has no such table or its years cannot be read."""
+    hi = next((i for i, r in enumerate(p.rows) if r.is_head and cf_note.search(r.label or "")
+               and not re.search(r"(?i)^net cash", r.label or "")), None)
+    if hi is None:
+        return None
+    cols, start = None, hi + 1
+    for j in range(hi + 1, min(hi + 3, len(p.rows))):
+        m = _SECOND_COLS.match((p.rows[j].label or "").strip())
+        if m:
+            cols = [c.strip() for c in m.group(1).split("|") if N.year_of(c.strip())]
+            start = j + 1
+            break
+    if not cols:
+        return None
+    q = __import__("copy").copy(p)
+    q.columns = cols
+    q.rows = p.rows[start:]
+    q.title = p.rows[hi].label
+    return q
+
+
 def financials_from_pages(path: str, pages: list) -> Financials:
     """Map read pages (scanread.PageData) to standard lines by year."""
     cells: dict = {}
@@ -311,6 +338,10 @@ def financials_from_pages(path: str, pages: list) -> Financials:
         kind_ = p.kind
         if kind_ == "notes" and CF_NOTE.search(p.title or ""):
             kind_ = "cf"                   # the note behind the cash flow's first line: D&A and the other add-backs
+        elif kind_ == "notes" and p.rows:
+            sub = _cf_note_subtable(p, CF_NOTE)
+            if sub is not None:            # 0.0.34 (Edita FY2021 p.61): the note is the page's second table
+                p, kind_ = sub, "cf"
         if kind_ not in ("pl", "bs", "cf") or not p.rows:
             continue
         p = p if kind_ == p.kind else __import__("copy").copy(p)
@@ -1117,7 +1148,9 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
         ws.cell(row=r, column=1, value=lab)
         where[key] = r
         for c, y in zip(cols, fin.years):
-            if any(fin.value(k, y) is None for k in need):
+            # 0.0.34 (Edita FY2020-21): right-of-use depreciation is optional by year; where it is blank the D&A line
+            # is the combined figure (or there were no leases), so N() of the blank adds nothing
+            if any(fin.value(k, y) is None for k in need if k != "rou_da"):
                 continue
             e = re.sub(r"\{(\w+)\}", lambda m: f"N({c}{where[m.group(1)]})", expr)
             B._f(ws, f"{c}{r}", e, "usd")
@@ -1830,6 +1863,7 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
                            "because the company's own return on capital could not be read")
     A["_kd_basis"] = aset._kd_basis = kd_basis(aset, getattr(mkt[0], "country", None) or _country_of_currency(fin.currency))
     _kd_floor_aset(aset, fin, bool(A.get("_financial_note")), assumptions, A["_kd_basis"])   # the reviewer sees the model's rate
+    _market_debt_weight(aset, fin, mkt[0], assumptions)   # 0.0.34: the company's own market leverage over an industry average
     ss0 = _DV.steady_state(aset, forecast_years, fixed=fixed, ronic=ronic_)     # the reviewer judges the model as it will ship
     if _review_on():                                     # held to the references: the user's, then the model library
         from engines.valuation import review as RV
@@ -3953,6 +3987,56 @@ def _kd_floor_aset(aset, fin, financial: bool = False, given=None, basis=None) -
                                           f"plus the company's default spread; {lo:.1%} is used ({how}).")
 
 
+MARKET_DV_GAP = 0.05          # the company's own market weight replaces an industry average when they differ by more
+
+
+def market_debt_weight(fin, mi) -> tuple | None:
+    """(debt / (debt + market capitalisation), how) at today's price, from the last balance sheet's borrowings and
+    leases; None when the price, the share count or the borrowings are not known, or the currencies differ."""
+    price, sh = getattr(mi, "price", None), getattr(mi, "shares_m", None)
+    if not price or not sh or price <= 0 or sh <= 0:
+        return None
+    cur = (getattr(mi, "currency", "") or "").upper()
+    if cur and fin.currency and cur != fin.currency.upper():
+        return None
+    last, m = fin.years[-1], fin.scale / 1e6
+    parts = {k: abs(fin.value(k, last) or 0) * m for k in ("short_debt", "long_debt", "lease_liab")}
+    debt = sum(parts.values())
+    if debt <= 0:
+        return None
+    cap = price * sh
+    dv = debt / (debt + cap)
+    how = (f"borrowings and leases {debt:,.0f} m at FY{last} against a market capitalisation of {cap:,.0f} m "
+           f"({sh:,.1f} m shares at {price:,.2f})")
+    return dv, how
+
+
+def _market_debt_weight(aset, fin, mi, given=None) -> None:
+    """Debt weight at the company's own market values today, in place of an industry average, when the price and the
+    borrowings are known and the two differ by more than MARKET_DV_GAP (0.0.34, Edita: the Emerging Markets food
+    average was 27.5% against Edita's own 10%, so the beta was relevered and the WACC weighted for leverage the company
+    does not carry). The industry average stays as the range; a weight the user gave is never replaced."""
+    if "debt_weight" in (given or {}):
+        return
+    a = aset.get("debt_weight")
+    got = market_debt_weight(fin, mi)
+    if a is None or got is None or isinstance(a.value, list) or a.value is None:
+        return
+    dv, how = got
+    if not 0.0 < dv < 0.9 or abs(dv - a.value) <= MARKET_DV_GAP:
+        return
+    from engines.valuation.records import Severity as _Sev
+    old = a.value
+    a.value = round(dv, 6)
+    a.low, a.high = min(a.value, old), max(a.value, old)
+    a.reason = (f"Debt to capital at the company's own market values today: {how}, {dv:.1%}. The industry average "
+                f"({old:.1%}) is the range's other end: {a.reason}")
+    a._made_from = (f"market values: statements FY{fin.years[-1]} and the share price ("
+                    f"{getattr(mi, 'price_source', '') or 'price lookup'}{', ' + mi.price_date if getattr(mi, 'price_date', '') else ''})")
+    a.flag("market_debt_weight", _Sev.INFO, f"The debt weight is the company's own {dv:.1%} at market values, not the "
+                                            f"industry's {old:.1%}; give a target structure if management states one.")
+
+
 def _debt_workaround(fin, R: dict) -> tuple:
     """Debt the statements read did not show: finance costs over the researched cost of debt when finance costs were
     read; otherwise total liabilities less trade payables (the claims a lender would rank with), capped at half of
@@ -4867,6 +4951,8 @@ def _research_source(a, end: bool = False) -> str:
         return "assumption"
     if a.status.value == "user":
         return getattr(a, "_source_label", None) or "Given by the user"
+    if getattr(a, "_made_from", None):                 # computed from the statements and the market, not researched
+        return a._made_from
     ss = next((f for f in a.flags if f.code == "steady_state"), None)
     if ss is not None and end:                     # solved, not read: say so, and what it replaced
         return ("maintenance capex (equal to D&A) plus growth capex for terminal growth at the return on new capital: "

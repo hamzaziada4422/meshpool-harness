@@ -358,3 +358,44 @@ def test_operating_profit_derived_when_the_statement_prints_none():
                  for a, b, c in rows]
     fin = SN.financials_from_pages("x.pdf", [page])
     assert fin.value("operating_income", 2023) == 260 and fin.value("operating_income", 2022) == 180
+
+
+def test_cash_flow_note_as_second_table_on_a_notes_page():
+    from meshpool_harness import scanread as SR
+    page = SR.PageData(index=60, kind="notes", title="Notes to the consolidated financial statements (continued)",
+                       units="EGP", columns=["Cash", "Borrowings", "Total"], method="vision")
+    blank = lambda: SR.Cell({}, "", "blank")  # noqa: E731
+    one = lambda a, b: [SR.Cell({"vision": a}, a, "single"), SR.Cell({"vision": b}, b, "single"), blank()]  # noqa: E731
+    page.rows = [SR.RowData("Net debt as at December 31, 2021", one("(241)", "(197)")),
+                 SR.RowData("B. Cash generated from operations", [blank(), blank(), blank()]),
+                 SR.RowData("[Second table columns: Notes | 2021 | Restated 2020]", [blank(), blank(), blank()]),
+                 SR.RowData("Profit for the year before income tax", one("634", "413")),
+                 SR.RowData("Depreciation and amortization", one("193", "194"))]
+    fin = SN.financials_from_pages("x.pdf", [page])
+    assert fin.value("da", 2021) == 193 and fin.value("da", 2020) == 194
+
+
+def test_debt_weight_uses_the_companys_own_market_leverage():
+    from types import SimpleNamespace
+    from engines.valuation.records import Assumption
+    from engines.sheets import market_check as MC
+    vals = {"short_debt": 1_500e6, "long_debt": 3_000e6, "lease_liab": 500e6}
+    fin = SimpleNamespace(years=[2025], scale=1.0, currency="EGP", value=lambda k, y: vals.get(k))
+    mi = MC.MarketInputs(price=20.0, shares_m=2_000.0, currency="EGP")
+    a = Assumption("debt_weight", 0.275, "pct", "convention", "Industry average.", [])
+    aset = {"debt_weight": a}
+    SN._market_debt_weight(aset, fin, mi)
+    assert a.value == pytest.approx(5_000 / 45_000, rel=1e-5) and a.low == a.value < a.high == 0.275
+    b = Assumption("debt_weight", 0.30, "pct", "convention", "Given.", [])
+    SN._market_debt_weight({"debt_weight": b}, fin, mi, {"debt_weight": 0.30})
+    assert b.value == 0.30
+
+
+def test_combined_receivables_line_is_named_as_printed():
+    wb, fin = _book()
+    lab = NS(label="Trade and other receivables")
+    fin.cell = lambda k, y: lab if k == "receivables" else None
+    SCH.add_schedules(wb, fin, 5)
+    ws = wb["Working capital"]
+    labels = [ws.cell(row=r, column=1).value for r in range(1, ws.max_row + 1)]
+    assert "Trade and other receivables (as printed)" in labels and "Trade payables" in labels

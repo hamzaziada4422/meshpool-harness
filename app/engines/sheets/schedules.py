@@ -9,6 +9,8 @@ forecast rows, so every figure traces to a page of the statements or to a foreca
 """
 from __future__ import annotations
 
+import re
+
 from engines.sheets import builder as B
 
 
@@ -107,7 +109,7 @@ def add_schedules(wb, fin, forecast_years: int = 5) -> list:
         _swallow(e, "fixed_assets")
     for fn, nm in ((_debt, "debt"), (_working_capital, "working_capital"), (_costs, "costs")):
         try:
-            done.append(fn(wb, years, fyears, D))
+            done.append(fn(wb, years, fyears, D, fin) if fn is _working_capital else fn(wb, years, fyears, D))
         except Exception as e:  # noqa: BLE001
             _swallow(e, nm)
     return [d for d in done if d]
@@ -198,7 +200,19 @@ def _debt(wb, years, fyears, D):
     return t.ws.title
 
 
-def _working_capital(wb, years, fyears, D):
+_WITH_OTHER = re.compile(r"(?i)\b(and|&)\s+other\b|other debit|prepayment|debtors and")
+
+
+def printed_label(fin, key: str, years) -> str:
+    """The balance sheet's own wording for a line in its last year that has one ('' when unknown)."""
+    for y in reversed(list(years or [])):
+        c = fin.cell(key, y) if fin is not None and hasattr(fin, "cell") else None
+        if c is not None and getattr(c, "label", ""):
+            return str(c.label)
+    return ""
+
+
+def _working_capital(wb, years, fyears, D, fin=None):
     t = _Tab(wb, "Working capital", "Working capital: receivables, inventories, payables and their days", years, fyears)
     if not all(t.h(k, years[-1]) for k in ("receivables", "inventory")):
         wb.remove(t.ws)
@@ -206,10 +220,20 @@ def _working_capital(wb, years, fyears, D):
     rv = lambda y: _m(t.h("revenue", y))  # noqa: E731
     cg = lambda y: _m(t.h("cogs", y)) if t.h("cogs", y) else rv(y)  # noqa: E731
     t.section("Balances (statements) and the forecast implied by the DCF")
-    t.line("rec", "Trade receivables", lambda i, y, c: f"={_m(t.h('receivables', y))}", how="Balance sheet")
+    # 0.0.34 (Edita): the balance sheet prints 'Trade and other receivables' as one line, so the days include other
+    # debtors and prepayments; the line says so and the How column points to the note, rather than calling it trade
+    rl, pl = printed_label(fin, "receivables", years), printed_label(fin, "payables", years)
+    r_mix, p_mix = bool(_WITH_OTHER.search(rl)), bool(_WITH_OTHER.search(pl))
+    t.line("rec", "Trade and other receivables (as printed)" if r_mix else "Trade receivables",
+           lambda i, y, c: f"={_m(t.h('receivables', y))}",
+           how=(f"Balance sheet: '{rl}' is one line, so it holds other debtors and prepayments too and the receivable "
+                "days below run high against trade terms; the trade part is in the receivables note") if r_mix
+           else "Balance sheet")
     t.line("inv", "Inventories", lambda i, y, c: f"={_m(t.h('inventory', y))}", how="Balance sheet")
-    t.line("pay", "Trade payables", lambda i, y, c: f"={_m(t.h('payables', y))}" if t.h("payables", y) else None,
-           how="Balance sheet (the audited figure, not an estimate)")
+    t.line("pay", "Trade and other payables (as printed)" if p_mix else "Trade payables",
+           lambda i, y, c: f"={_m(t.h('payables', y))}" if t.h("payables", y) else None,
+           how=(f"Balance sheet: '{pl}' is one line, so it holds accruals and other creditors too" if p_mix else
+                "Balance sheet (the audited figure, not an estimate)"))
     t.line("nwc", "Trade working capital (receivables + inventories - payables)",
            lambda i, y, c: f"={t.ref('rec', c)}+{t.ref('inv', c)}-N({t.ref('pay', c)})",
            lambda j, y, c: (f"={t.ref('nwc', t.hc[-1] if j == 0 else t.fc[j - 1])}-{D('nwc', j)}" if D("nwc", j) else None),

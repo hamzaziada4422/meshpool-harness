@@ -722,7 +722,8 @@ def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
 
 
 
-def test_with_every_question_answered_unverified_levers_keep_a_draft_and_the_band_stands_on_the_given_rate(tmp_path):
+def test_with_every_question_answered_unverified_levers_keep_a_draft_and_the_band_stands_on_the_given_rate(tmp_path, monkeypatch):
+    monkeypatch.setattr(SN, "MARKET_DV_GAP", 1.0)    # 0.0.34: about the rate's basis, at the industry's debt weight
     answers = {"revenue_mix": {"Egypt": 0.36, "Europe": 0.64}, "nwc_long_run": 0.30, "local_yield": 0.21,
                "dividends_since_m": 1100.0, "shares_outstanding_m": 665.107268,
                "reason_methods": "a higher cost of capital than the sector's", "other_income_operating": False,
@@ -1415,7 +1416,8 @@ def test_a_loss_maker_can_answer_a_margin_no_higher_than_the_research(tmp_path):
 
 # round 24: an industry that raises the value cannot widen the stack; a missing industry is asked
 
-def test_a_raising_industry_does_not_widen_the_stack(tmp_path):
+def test_a_raising_industry_does_not_widen_the_stack(tmp_path, monkeypatch):
+    monkeypatch.setattr(SN, "MARKET_DV_GAP", 1.0)    # 0.0.34: the industry sets the debt weight here, as it did before
     r = _synth_run(tmp_path, industry="Engineering/Construction", shares_outstanding_m=440.0, nwc_long_run=0.12,
                    cash_m=1000.0)
     assert r["gate"]["status"] != "ready"
