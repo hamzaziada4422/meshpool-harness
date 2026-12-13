@@ -407,7 +407,9 @@ def test_three_statements_tie_after_a_recalc(tmp_path, min_cash):
     wb, fin = _book()
     hs = wb["Historicals"]
     extra = {"total_equity": (4000.0, 5900.0), "net_income": (1400.0, 2400.0), "pretax_income": (1950.0, 3400.0),
-             "income_tax": (-550.0, -1000.0), "dividends": (-600.0, -700.0), "finance_income": (170.0, 575.0)}
+             "income_tax": (-550.0, -1000.0), "dividends": (-600.0, -700.0), "finance_income": (170.0, 575.0),
+             "share_capital": (140.0, 280.0), "reserves": (70.0, 140.0), "retained_earnings": (3700.0, 5300.0),
+             "nci": (100.0, 300.0)}
     r = hs.max_row + 1
     for k, (a, b) in extra.items():
         hs.cell(row=r, column=1, value=k)
@@ -443,6 +445,10 @@ def test_three_statements_tie_after_a_recalc(tmp_path, min_cash):
     row = next(r for r in range(1, ws.max_row + 1) if str(ws.cell(row=r, column=1).value).startswith("Check: net assets"))
     vals = [ws.cell(row=row, column=c).value for c in range(2, 9)]
     assert all(v is not None and abs(float(v)) < 1e-6 for v in vals), vals
+    eq = openpyxl.load_workbook(out, data_only=True)["Equity and dividends"]
+    er = next(r for r in range(1, eq.max_row + 1) if str(eq.cell(row=r, column=1).value).startswith("Check: total equity"))
+    ev = [eq.cell(row=er, column=c).value for c in range(4, 9)]
+    assert all(v is not None and abs(float(v)) < 1e-6 for v in ev), ev   # equity ties to the Three statements
     rcf = next(r for r in range(1, ws.max_row + 1) if str(ws.cell(row=r, column=1).value).startswith("of which the rev"))
     cash = next(r for r in range(1, ws.max_row + 1) if ws.cell(row=r, column=1).value == "Cash")
     drawn = [float(ws.cell(row=rcf, column=c).value or 0) for c in range(2, ws.max_column)
