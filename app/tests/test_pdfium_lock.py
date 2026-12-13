@@ -141,5 +141,10 @@ def test_title_pass_opens_the_pdf_once_and_reads_one_page_at_a_time_without_a_mo
     assert pools == [1]                             # the local reader is CPU-bound: one page at a time
     pools.clear()
     monkeypatch.setattr(SR.VR, "ask_json", lambda *a, **k: {"kind": "notes", "title": ""})
+    monkeypatch.delenv("MH_SCAN_WORKERS", raising=False)
     SR.find_statement_pages(str(pdf), infos, {"vision": True})
-    assert pools == [4]
+    assert pools == [6]                             # with the model, pages are read side by side (MH_SCAN_WORKERS)
+    pools.clear()
+    monkeypatch.setenv("MH_SCAN_WORKERS", "2")
+    SR.find_statement_pages(str(pdf), infos, {"vision": True})
+    assert pools == [2]
