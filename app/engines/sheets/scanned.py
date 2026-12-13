@@ -300,6 +300,11 @@ def financials_from_pages(path: str, pages: list) -> Financials:
                     continue
                 fc = FCell(key, y, val, cell.status, f"scanned p.{p.index + 1}, {_how(p, cell)}", cell.why,
                            [_show(a) for a in cell.alts()], p.index + 1, r.label)
+                if key == "short_debt" and p.kind == "bs" and re.search(r"\boverdrafts?\b", SC.fold(r.label)):
+                    # kept apart too (it stays in short_debt): IAS 7 counts it in the cash flow's cash, so the cash
+                    # check needs it in every year, the merged older reports' years included
+                    cells.setdefault("overdraft", {}).setdefault(y, FCell("overdraft", y, abs(val), cell.status, fc.source,
+                                                                          cell.why, [], p.index + 1, r.label))
                 old = cells.get(key, {}).get(y)
                 if old is not None and old.page == p.index + 1 and old.label != r.label and key == "income_tax" \
                         and _TAX_TOTAL.search(SC.fold(r.label)) and not _TAX_TOTAL.search(SC.fold(old.label)):
@@ -990,6 +995,12 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
                 fmt = "num2" if key == "eps" else "int"
                 at = spread and spread["loc"].get((fc.page, fc.label))
                 if at and y in spread["ycol"]:
+                    # several reports merged: page 9 "Revenue" of an older report is another report's page 9 too.
+                    # Link only to a Spread cell that holds this very number (0.0.34: FY2020-21 revenue showed 0)
+                    other = Path(str(fin.path)).name
+                    if fc.source and ".pdf" in fc.source.lower() and other not in fc.source:
+                        at = None                  # the cell came from another report merged in: its own value
+                if at and y in spread["ycol"]:
                     B._f(ws, f"{c}{r}", f"={B._q(spread['sheet'])}!{spread['ycol'][y]}{at}", fmt)
                 else:
                     B.input_cell(ws, f"{c}{r}", fc.value, fmt)
@@ -1019,6 +1030,22 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
                     ws[f"{src}{r}"] = "Printed under the closing cash on the cash flow (Spread tab)"
                     recon_rows.append(r)
                     r += 1
+            if recon is None:                  # IAS 7: cash less bank overdrafts in every year (merged years too)
+                yrs = [y for y in fin.years if fin.value("cash", y) is not None and fin.value("cash_end", y) is not None]
+                od = {y: fin.value("overdraft", y) for y in yrs}
+                ties = [y for y in yrs if od[y] is not None and abs(fin.value("cash", y) - od[y] - fin.value("cash_end", y))
+                        <= max(1.0, 1e-6 * abs(fin.value("cash", y)))]
+                od = {y: od[y] for y in ties}           # a year that still does not tie keeps its failed check
+                if ties and fin.years[-1] in ties:
+                    ws.cell(row=r, column=1, value=f"{RECON_LABEL}: less bank overdrafts (part of cash in the cash flow "
+                                                   "statement, IAS 7)")
+                    for c, y in zip(cols, fin.years):
+                        if y in od:
+                            B.input_cell(ws, f"{c}{r}", -od[y], "int")
+                    ws[f"{src}{r}"] = "Balance sheet: bank overdrafts (also in short-term borrowings)"
+                    recon_rows.append(r)
+                    r += 1
+                    recon = [] if len(ties) == len(yrs) else None
             cash_tie = recon is not None
         r += 1
     # derived lines
@@ -2062,6 +2089,16 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     sh = h("shares")
     est_sh = _shares_from_capital(fin) if not mkt[0].shares_m else None
     cs = getattr(fin, "capital_since", None)
+    if cs and cs[0] > 1.005 and mkt[0].shares_m and re.search(r"(?i)share capital|issued capital|par value|\bpar\b",
+                                                               str(answers.get("shares_outstanding_m_source") or
+                                                                   A.get("_shares_src") or _ans_label("shares_outstanding_m", answers))):
+        # the count given was worked out from the year-end capital; capital was issued since (bonus or rights issue)
+        old_sh = mkt[0].shares_m
+        mkt[0].shares_m = round(old_sh * cs[0], 6)
+        questions.append({"key": "shares_outstanding_m", "ask": f"The share count given ({old_sh:,.1f} m) came from the "
+                          f"year-end capital; the interim statements show capital issued since ({cs[1]}), so "
+                          f"{mkt[0].shares_m:,.1f} m is used. Confirm today's count net of treasury shares.",
+                          "used": f"{mkt[0].shares_m:,.1f} m"})
     if est_sh and cs and cs[0] > 1.005:                 # capital raised after the year end (interim statements)
         est_sh = (est_sh[0] * cs[0], est_sh[1].split("; the par")[0] + f", times {cs[0]:.4f} for the issued capital "
                   f"since the year end ({cs[1]}): {est_sh[0] * cs[0]:,.1f} m shares. Give shares_outstanding_m to "
@@ -3433,9 +3470,7 @@ def _dividends_since(fin, answers: dict, stub: float, prof_share: float = 0.0) -
     last = fin.years[-1]
     ds = getattr(fin, "div_since", None)
     if ds:                          # 0.0.34: the interim cash flow statement says what was paid since the year end
-        nci, te = fin.value("nci", last), fin.value("total_equity", last)
-        parent = 1 - abs(nci) / abs(te) if nci and te else 1.0
-        return round(float(ds[0]) * parent, 3), f"{ds[1]} (the parent's {parent:.0%} share)", ""
+        return round(float(ds[0]), 3), f"{ds[1]} (as printed: the dividend paid to the company's shareholders)", ""
     d = fin.value("dividends", last)
     if d is None:
         return 0.0, "not read: zero until answered", "0 (no dividend line was read)"

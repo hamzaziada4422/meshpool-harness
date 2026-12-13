@@ -196,6 +196,34 @@ def _yahoo_price(t: str, fetch, host: str) -> dict:
                       "unofficial and delayed"}
 
 
+_SA_EXCH = {".CA": ("egx", "EGP"), ".SR": ("tadawul", "SAR"), ".AD": ("adx", "AED"), ".DU": ("dfm", "AED"),
+            ".QA": ("qse", "QAR"), ".KW": ("bk", "KWD")}
+
+
+def _stockanalysis_price(t: str, fetch) -> dict:
+    """The last close from stockanalysis.com's public quote page for a Middle East listing (EGX, Tadawul, ADX, DFM,
+    QSE, Boursa Kuwait): 0.0.34, Yahoo's EGX quote for a large Cairo listing was 874 days old and the build had no
+    market cross-check. Only the ticker is sent."""
+    suf = next((k for k in _SA_EXCH if t.upper().endswith(k)), None)
+    if not suf:
+        raise ValueError(f"no stockanalysis listing for {t}")
+    exch, cur = _SA_EXCH[suf]
+    sym = t[: -len(suf)].upper()
+    url = f"https://stockanalysis.com/quote/{exch}/{urllib.parse.quote(sym)}/"
+    raw = fetch(url)
+    m = re.search(r'text-4xl font-bold[^>]*>\s*([0-9][0-9,]*\.?[0-9]*)\s*<', raw)
+    d = re.search(r"At close:\s*([A-Z][a-z]{2} \d{1,2}, \d{4})", raw)
+    if not m or not d:
+        raise ValueError(f"no price for {t} on stockanalysis.com")
+    price = float(m.group(1).replace(",", ""))
+    when = time.strftime("%Y-%m-%d", time.strptime(d.group(1), "%b %d, %Y"))
+    if not price > 0:
+        raise ValueError(f"no usable price for {t}")
+    _fresh(t, when)
+    return {"price": price, "currency": cur, "date": when, "url": url,
+            "source": f"stockanalysis.com quote for {sym} ({exch.upper()}), close on {when}; unofficial and delayed"}
+
+
 def _stooq_price(t: str, fetch) -> dict:
     """A US ticker's last close from Stooq's quote CSV (Symbol,Date,Time,Close): the fallback when Yahoo refuses."""
     if "." in t or "^" in t or "=" in t:
@@ -228,7 +256,7 @@ def lookup_price(ticker: str, fetch=None) -> dict:
     fetch = fetch or _get
     errs = []
     for how in (lambda: _yahoo_price(t, fetch, "query1"), lambda: _yahoo_price(t, fetch, "query2"),
-                lambda: _stooq_price(t, fetch)):
+                lambda: _stockanalysis_price(t, fetch), lambda: _stooq_price(t, fetch)):
         try:
             return how()
         except Exception as e:  # noqa: BLE001 - the next source is tried; all failing raises below

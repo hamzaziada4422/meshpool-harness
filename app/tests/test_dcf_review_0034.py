@@ -290,3 +290,31 @@ def test_a_results_release_is_not_an_annual_report():
 def test_ytd_anchor_refuses_an_impossible_year():
     fin = _fin("Q3.pdf", [2026], {"revenue": {2026: 7299.5e6}})
     assert SN.ytd_anchor(fin, {"ytd_revenue_m": 19550, "ytd_revenue_prior_m": 7000, "ytd_months": 9}, 2026) is None
+
+
+def test_merged_years_keep_their_own_values_on_historicals():
+    new = _fin("FY2025.pdf", [2024, 2025], {"revenue": {2024: 16146.5, 2025: 20915.1}})
+    old = _fin("FY2021.pdf", [2020, 2021], {"revenue": {2020: 4021.1, 2021: 5251.2}})   # same page, same label
+    m = SN.merge_financials(new, [old])
+    wb = openpyxl.Workbook()
+    sp = wb.active
+    sp.title = "Spread"
+    spread = SN.write_spread(sp, m, 3)
+    hs = wb.create_sheet("Historicals")
+    hist = SN.write_historicals(hs, m, 3, spread)
+    r = hist["rows"]["revenue"]
+    vals = [hs[f"{hist['cols'][y]}{r}"].value for y in (2020, 2021)]
+    assert vals == [4021.1, 5251.2]
+
+
+def test_a_cairo_price_when_yahoo_is_stale(monkeypatch):
+    from engines.sheets import market_check as MC
+    page = ('<div class="text-4xl font-bold transition-colors">21.30</div> ... At close: Dec 10, 2026 ...')
+
+    def fetch(url):
+        if "stockanalysis.com/quote/egx/EXMP/" in url:
+            return page
+        raise ValueError("HTTP Error 429")
+    monkeypatch.setattr(MC, "_fresh", lambda t, when: None)
+    got = MC.lookup_price("EXMP.CA", fetch=fetch)
+    assert got["price"] == 21.30 and got["currency"] == "EGP" and got["date"] == "2026-12-10"
