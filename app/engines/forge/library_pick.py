@@ -161,7 +161,7 @@ def units_of(s: dict):
     from . import ringviz
     if a == "executive_summary" and ringviz.flow_fits(s):
         return None                                        # 0.0.34: drawn natively, the claims on the chevrons
-    if a == "executive_summary" and kind_on("summary") and os.environ.get("MH_LIBRARY_SUMMARY", "1") == "1":   # opt-in: the native statement panel leads    # each point's lead over its support; the metrics beside
+    if a == "executive_summary" and kind_on("summary") and os.environ.get("MH_LIBRARY_SUMMARY", "0") == "1":   # opt-in: the native statement panel leads    # each point's lead over its support; the metrics beside
         pts = [p for p in s.get("points") or [] if isinstance(p, dict)]
         units = [{"head": _t(p.get("lead") or p.get("title")), "value": "",
                   "body": "\n".join(_t(b) for b in p.get("bullets") or [] if _t(b)) or _t(p.get("text")),
@@ -956,6 +956,9 @@ def choose(s: dict, used: set | None = None) -> dict | None:
         blob = " ".join(str(it.get(k) or "") for k in ("title", "subcategory", "source", "descr")).lower()
         if not proven and not re.search(pat, blob.replace("_", " ")):
             continue
+        if kind == "matrix" and it.get("category") not in cats:
+            continue                                       # a SWOT or 2x2 is a matrix: a text layout found by
+                                                           # structure would lose the four quadrants' meaning
         if kind != "cycle" and it.get("category") == "cycle" and not re.search(r"section|segment|part", blob):
             continue                                       # 0.0.34: a list may take a sectioned ring, never a loop
         grid = share_mode and iid in DATA_GRIDS
