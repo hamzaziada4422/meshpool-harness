@@ -16,6 +16,7 @@ long; the step text goes beside the ring when it fits in an even slot, else insi
 from __future__ import annotations
 
 import math
+import os
 import re
 
 from pptx.enum.dml import MSO_THEME_COLOR as TC
@@ -26,6 +27,8 @@ from pptx.util import Inches, Pt
 from .. import parts as P
 from .. import render as R
 from . import label_box, register
+
+ICON_NUMBERS = os.environ.get("MH_ICON_NUMBERS", "0") == "1"   # 0.0.34: icons, or numbers, never both (user)
 
 CAP_D = 1.5            # largest circle diameter, in
 ARROW_GAP = 0.45       # shortest arrow between two nodes, in
@@ -457,6 +460,8 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
             ic = 0.5 * d
             R.draw_icon(sl, ring_icons[j], cx - ic / 2, cy - ic / 2, ic, TC.BACKGROUND_1, meaning=titles[j],
                         shape_name=f"ov_CycleIcon{i}_{j + 1}")
+            if not ICON_NUMBERS:                            # an icon names the step: no number beside it
+                continue
             bd = max(0.26, 0.3 * d)
             ang = _badge_angle(pts, j, d, bd, area)   # on the node's rim, clear of its two arrows (P37:
             bx = cx + 0.5 * d * math.cos(ang) - bd / 2      # the water ring's first arrow ran through badge "1")
@@ -502,6 +507,8 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
         # 0.0.33: a title the model numbered itself ("1 Evaporation") is not numbered twice ("1  1 Evaporation")
         own = [re.sub(rf"^\s*{j + 1}\s*[.):\-]?\s+", "", t) for j, t in enumerate(titles)]
         names = [f"{j + 1}  {t}" for j, t in enumerate(own)] if ring_t is not titles else titles
+        if ring_icons and not ICON_NUMBERS:                  # the ring's icons carry the steps: titles unnumbered
+            names = own
         _slots(ctx, sl, n, s, lx, y, lw_, h, [(t, b, st.get("prov")) for t, b, st in zip(names, bodies, steps)],
                hl, f"ov_CycleText{i}_", f"step text of part {i}")
 

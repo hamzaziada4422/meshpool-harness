@@ -278,6 +278,66 @@ def _write(tb, blocks, ctx=None, n=None):
     return tb
 
 
+LINE_PRST = ("line", "straightConnector1", "bentConnector2", "bentConnector3", "bentConnector4", "bentConnector5",
+             "curvedConnector2", "curvedConnector3", "curvedConnector4", "curvedConnector5", "arc")
+
+
+def _no_line_shadow_el(el) -> None:
+    """One connector, line or arrow shape: no effect list, no 3-D, and a theme style that names no effect."""
+    sppr = el.find(qn("p:spPr"))
+    if sppr is not None:
+        for tag in ("a:effectLst", "a:effectDag", "a:scene3d", "a:sp3d"):
+            for e in sppr.findall(qn(tag)):
+                sppr.remove(e)
+    for er in el.iter(qn("a:effectRef")):
+        er.set("idx", "0")
+
+
+# 0.0.34: the page is white space, not grey boxes (the user's call; the boxed look was a trial). Background boxes keep
+# their place and size, so every fit and check is unchanged, but draw no fill. Grey that carries meaning (a timeline's
+# cards, gantt bars, a heat map, sized squares) is not a background box and keeps its fill. MH_PANEL_BOXES=1: boxes.
+OPEN_LOOK = os.environ.get("MH_PANEL_BOXES", "0") != "1"
+OPEN_BOX = re.compile(r"^(?:Card\d|Callout\d|ov_RowBand|ov_Panel|ov_StatementPanel|ov_MetricsPanel|ov_Current\d|"
+                      r"ov_Evidence\d|ov_HvBand|ov_BenchLabel|ov_BenchCard|ov_PointCard)")
+
+
+def _open_boxes(prs) -> None:
+    """Every background box filled with the light theme grey (bg2) loses its fill and border."""
+    for sl in prs.slides:
+        for el in sl.shapes._spTree.iter(qn("p:sp")):
+            nv = el.find(".//" + qn("p:cNvPr"))
+            if nv is None or not OPEN_BOX.match(nv.get("name") or ""):
+                continue
+            sppr = el.find(qn("p:spPr"))
+            sf = sppr.find(qn("a:solidFill")) if sppr is not None else None
+            clr = sf.find(qn("a:schemeClr")) if sf is not None else None
+            if clr is None or clr.get("val") not in ("bg2", "lt2", "bg1", "lt1"):
+                continue                                    # a light box (grey, or white with a border)
+            sppr.replace(sf, sppr.makeelement(qn("a:noFill"), {}))
+            ln = sppr.find(qn("a:ln"))
+            if ln is not None:
+                for c in list(ln):
+                    if c.tag in (qn("a:solidFill"), qn("a:gradFill"), qn("a:pattFill")):
+                        ln.remove(c)
+                if ln.find(qn("a:noFill")) is None:
+                    ln.insert(0, ln.makeelement(qn("a:noFill"), {}))
+
+
+def _no_line_shadows(prs) -> None:
+    """Arrows and lines never have shadows (the user's rule): every connector, every line-shaped preset and every
+    arrow preset on every slide, groups included, loses its effects, whatever drew it (a library item, a chart form,
+    a diagram)."""
+    for sl in prs.slides:
+        root = sl.shapes._spTree
+        for el in root.iter(qn("p:cxnSp")):
+            _no_line_shadow_el(el)
+        for el in root.iter(qn("p:sp")):
+            pg = el.find(".//" + qn("a:prstGeom"))
+            prst = pg.get("prst") if pg is not None else ""
+            if prst in LINE_PRST or "Arrow" in prst or "arrow" in prst.lower():
+                _no_line_shadow_el(el)
+
+
 def _strip_style(shape):
     st = shape._element.find(qn("p:style"))
     if st is not None:
@@ -2657,7 +2717,8 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
     cat_h = 0.0
     if any(desc):                                         # what each category is, in a line or three under its name
         dz = max(9, T["label"] - 2)
-        dh = max(_need([{"text": d_, "size": dz}], w / k - 0.12) for d_ in desc if d_) + 0.06
+        dh = max(_need([{"text": d_, "size": dz}], min(w / k - 0.12, pw / k - 0.08)) for d_ in desc if d_) + 0.06
+        # measured at the width it is drawn at (the plot's band, narrower than the frame by the axis names)
         cat_h = max(_need([{"text": str(cv), "size": T["label"]}], w / k * 0.78) for cv in cats) + 0.06
         # measured narrower than the band: the chart engine wraps a category name sooner, and "Germany, downside
         # case" ran into its caption (blind review); the descriptor starts under the name, however many lines it takes
@@ -4327,18 +4388,27 @@ def a_cover(ctx, s, sl, n):
         sx = colx24(16)                                    # answers, in order; the 01, 02 marks on every later page
         sw = RIGHT - sx                                    # refer back to them
         rh = min(1.15, COVER_SPAN / len(secs))             # the list runs down the field, not a short stack in its
-        sy = max(0.6, COVER_MID - rh * len(secs) / 2)      # middle; centred where the title block is
+        stext = [clean(sec["title"]) for sec in secs]      # middle; centred where the title block is
+        pad = 0.14                                         # each row holds its text between its rules: the size
+        for sec_z in (16, 15, 14, 13, 12):                 # steps down until the longest fits, then rows share the
+            needs = [_need([{"text": t_, "size": sec_z}], sw - 0.7, 0.94) + pad for t_ in stext]   # span by need
+            if max(needs) <= rh or sum(max(nd, 0.5) for nd in needs) <= COVER_SPAN:
+                break
+        rows = [rh] * len(secs) if max(needs) <= rh else [max(nd, 0.5) for nd in needs]
+        sy = max(0.6, COVER_MID - sum(rows) / 2)
+        yy = sy
         for k, sec in enumerate(secs):
-            yy = sy + k * rh
-            _write(_box(sl, sx, yy, 0.62, rh, f"ov_CoverSecNo{k + 1}", MSO_ANCHOR.MIDDLE),
+            rk = rows[k]
+            _write(_box(sl, sx, yy, 0.62, rk, f"ov_CoverSecNo{k + 1}", MSO_ANCHOR.MIDDLE),
                    [{"text": f"{k + 1:02d}", "size": 20, "bold": True, "heading": True, "numbers": False,
                      "color": TC.ACCENT_1 if not dark else TC.ACCENT_2}])
-            _write(_box(sl, sx + 0.7, yy, sw - 0.7, rh, f"ov_CoverSec{k + 1}", MSO_ANCHOR.MIDDLE),
-                   [{"text": clean(sec["title"]), "size": 16, "numbers": False, "color": ink}])
+            _write(_box(sl, sx + 0.7, yy, sw - 0.7, rk, f"ov_CoverSec{k + 1}", MSO_ANCHOR.MIDDLE),
+                   [{"text": stext[k], "size": sec_z, "numbers": False, "color": ink}])
             if k < len(secs) - 1:
-                _rule(sl, sx, yy + rh, sw, TC.ACCENT_1 if dark else TC.ACCENT_5, 0.5, f"ov_CoverSecRule{k + 1}")
-        for nm, yy in (("ov_CoverSecRuleTop", sy), ("ov_CoverSecRuleEnd", sy + rh * len(secs))):   # the list framed
-            _rule(sl, sx, yy, sw, TC.ACCENT_1 if dark else TC.ACCENT_5, 0.5, nm)                   # top to foot
+                _rule(sl, sx, yy + rk, sw, TC.ACCENT_1 if dark else TC.ACCENT_5, 0.5, f"ov_CoverSecRule{k + 1}")
+            yy += rk
+        for nm, yy in (("ov_CoverSecRuleTop", sy), ("ov_CoverSecRuleEnd", sy + sum(rows))):   # the list framed
+            _rule(sl, sx, yy, sw, TC.ACCENT_1 if dark else TC.ACCENT_5, 0.5, nm)                # top to foot
     if mets:                                               # the cover's empty right half carries the decision's size
         mx = colx24(16) + 0.2
         mw, top, bot = RIGHT - mx, 1.55, 6.25
@@ -4596,10 +4666,13 @@ def a_challenge_matrix(ctx, s, sl, n):
         mid = gap > 0.15                                      # a tall row centres its content
         lab_h = min(rh - 0.1, _need([{"text": r.get("label", ""), "size": size, "bold": True}], lw - 0.85) + 0.06)
         top_ = y + ((rh - max(lab_h, 0.5)) / 2 if mid else 0.0)
-        _write(_box(sl, lx, top_, 0.42, 0.5, f"role_numeral_{i + 1}"),
-               [{"text": str(first + i), "size": DENSE["num"], "bold": True, "heading": True, "numbers": False}])
+        iconed = any(r_.get("icon") for r_ in rows[:keep]) and os.environ.get("MH_ICON_NUMBERS", "0") != "1"
+        if not iconed:                                      # icons, or numbers, never both (user, 0.0.34)
+            _write(_box(sl, lx, top_, 0.42, 0.5, f"role_numeral_{i + 1}"),
+                   [{"text": str(first + i), "size": DENSE["num"], "bold": True, "heading": True, "numbers": False}])
         if r.get("icon"):
-            _icon(sl, r["icon"], lx + 0.36, top_ + 0.03, 0.36, re.sub(r"\*\*", "", r.get("label", "")))
+            _icon(sl, r["icon"], lx + (0.03 if iconed else 0.36), top_ + 0.03, 0.36,
+                  re.sub(r"\*\*", "", r.get("label", "")))
         _write(_box(sl, lx + 0.85, top_ + 0.04, lw - 0.85, lab_h, f"Label{i + 1}"),
                [{"text": r.get("label", ""), "size": size, "numbers": False}])
         anc = MSO_ANCHOR.MIDDLE if mid else MSO_ANCHOR.TOP
@@ -6665,6 +6738,9 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     _drop_empty_placeholders(prs)                           # a firm master's body, tracker or source boxes the
     apply_rtl(prs)                                          # slide did not use ("Click to add text" in PowerPoint)
     _reading_order(prs)
+    _no_line_shadows(prs)                                   # arrows and lines never carry a shadow
+    if OPEN_LOOK:
+        _open_boxes(prs)                                    # white space, not grey boxes
     try:                                                    # File > Info: the deck's title and the user, never
         from .docmeta import set_core                       # "generated using python-pptx" / "Steve Canny" (0.0.19)
         first = next((s0 for s0 in slides if isinstance(s0, dict) and s0.get("title")), {})

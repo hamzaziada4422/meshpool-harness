@@ -98,11 +98,15 @@ def test_unit_styling_splits_the_figure():
     assert split_value({"value": "12", "unit": "months"}) == [("12", 1.0), (" months", 0.45)]
 
 
-def test_panel_look_is_the_default_and_uses_the_brand_dark_band(tmp_path):
+def test_panel_look_is_the_default_and_is_drawn_open(tmp_path):
+    """0.0.34: the panel layout is kept but drawn as white space: no card fill or border, the heading in dark type
+    over a rule instead of a filled band (the user prefers white space to grey boxes; MH_PANEL_BOXES=1 restores)."""
     from pptx import Presentation
-    from pptx.enum.dml import MSO_THEME_COLOR as TC
+    from pptx.enum.dml import MSO_FILL
     from engines.forge.render import render
     assert PT.DEFAULT_LOOK == "panel" and "panel" in PT.LOOKS
+    if not PT.OPEN_CARDS:
+        return
     out = tmp_path / "p.pptx"
     s = {"archetype": "grid", "layout": "halves", "title": "Two panels, one argument", "source": SRC,
          "parts": [{"type": "chart", "heading": "First", "chart": {"kind": "column", "categories": ["2023", "2024", "2025"],
@@ -112,10 +116,26 @@ def test_panel_look_is_the_default_and_uses_the_brand_dark_band(tmp_path):
     sl = Presentation(str(out)).slides[0]
     tabs = [sh for sh in sl.shapes if sh.name.startswith("Tab")]
     cards = [sh for sh in sl.shapes if sh.name.startswith("Card")]
-    assert len(tabs) == 2 and len(cards) == 2
-    assert all(t.fill.fore_color.theme_color == TC.TEXT_2 for t in tabs)
-    assert all(c.line.fill.type is not None for c in cards)                  # a thin border round the panel
-    assert all(abs(t.height / 914400 - 0.32) < 0.2 for t in tabs)             # compact band
+    rules = [sh for sh in sl.shapes if sh.name.startswith("HeadingRule")]
+    assert len(tabs) == 2 and len(cards) == 2 and len(rules) == 2
+    assert all(t.fill.type == MSO_FILL.BACKGROUND for t in tabs)             # no filled band
+    assert all(c.fill.type == MSO_FILL.BACKGROUND for c in cards)            # no grey card
+    assert all(abs(t.height / 914400 - 0.32) < 0.2 for t in tabs)             # the heading keeps the band's height
+
+
+def test_no_shadow_on_any_arrow_or_line(tmp_path):
+    """Arrows and lines never carry a shadow, whatever drew them."""
+    import zipfile
+    from engines.forge.render import render
+    out = tmp_path / "a.pptx"
+    s = {"archetype": "grid", "layout": "full", "title": "Revenue rose by a third in two years", "source": SRC,
+         "parts": [{"type": "chart", "heading": "Revenue", "chart": {"kind": "column", "categories": ["2023", "2025"],
+                    "series": [{"name": "Revenue ($M)", "values": [250, 330]}], "delta": True}}]}
+    render([s], str(out), fix_labels=False)
+    xml = zipfile.ZipFile(out).read("ppt/slides/slide1.xml").decode()
+    import re
+    for m in re.finditer(r"<p:cxnSp>.*?</p:cxnSp>", xml, re.S):
+        assert "outerShdw" not in m.group(0) and not re.search(r'effectRef idx="[1-9]"', m.group(0))
 
 
 def _build(tmp_path, slides):

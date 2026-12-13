@@ -47,6 +47,10 @@ LOOKS = {
               "tab_size": 12, "tab_h": 0.32, "border": TC.ACCENT_5},
 }
 DEFAULT_LOOK = "panel"
+# 0.0.34: cards are drawn open, as white space: no grey fill, no border, and a heading in dark type over a rule in
+# place of the filled band. Layout and type sizes are those of the card, so every fit and check is unchanged (the
+# user prefers white space to grey boxes; the filled card was a trial). MH_PANEL_BOXES=1 draws the filled cards.
+OPEN_CARDS = os.environ.get("MH_PANEL_BOXES", "0") != "1"
 FRAMELESS = ("insights", "impact_flow")   # parts that draw their own box and title: no card, no band
 NOCARD = ("callout", "stats")             # a callout is its own box; its heading (if any) still sits above it.
 # Figures are set as type with hairlines between them, never as tiles in a card: a stack of boxed big numbers
@@ -216,7 +220,10 @@ def _frame(ctx, sl, n, part, box, look, i, s):
         return box, None
     if L["card"] and part.get("type") not in NOCARD:
         card = R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"Card{i}")
-        if L.get("border") is not None:                      # panel: a thin border round the whole panel
+        if OPEN_CARDS:                                       # kept as the part's frame, drawn as white space
+            card.fill.background()
+            card.line.fill.background()
+        elif L.get("border") is not None:                    # panel: a thin border round the whole panel
             card.line.color.theme_color = L["border"]
             card.line.width = Pt(0.75)
     if L["inset"]:                                   # vertical air only: a narrower part would end off the grid (P7)
@@ -229,11 +236,17 @@ def _frame(ctx, sl, n, part, box, look, i, s):
     if head:
         if style == "tab":
             tsz, tmin = R.bump(L.get("tab_size", 13)), L.get("tab_h", 0.36)
-            bl = [{"text": head, "size": tsz, "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
+            bl = [{"text": head, "size": tsz, "bold": True, "numbers": False,
+                   "color": TC.TEXT_1 if OPEN_CARDS else TC.BACKGROUND_1}]
             bl, ok = R._fit(bl, w - 0.24, 0.62, 11)
             th = max(tmin, R._need(bl, w - 0.24) + 0.1)
             tab = R._fill(sl, x, y, w, th, L["tab"], f"Tab{i}")
-            _in_shape(tab, bl, ctx, n, (0.12, 0.03, 0.12, 0.03), MSO_ANCHOR.MIDDLE)
+            if OPEN_CARDS:                                   # the heading over a rule, on white
+                tab.fill.background()
+                _in_shape(tab, bl, ctx, n, (0.0, 0.03, 0.12, 0.03), MSO_ANCHOR.MIDDLE)
+                R._rule(sl, x, y + th, w, TC.TEXT_1, 0.75, f"HeadingRule{i}")
+            else:
+                _in_shape(tab, bl, ctx, n, (0.12, 0.03, 0.12, 0.03), MSO_ANCHOR.MIDDLE)
             if not ok:
                 ctx.miss(n, f"the heading of part {i}", 3)
             used = th
@@ -250,10 +263,11 @@ def _frame(ctx, sl, n, part, box, look, i, s):
                 used += 0.03
         used += L["after"]
     pad = L["pad"] if card is not None else 0.0
+    px = 0.0 if OPEN_CARDS else pad                  # no visible card: content on the grid (P7), heights as boxed
     if card is not None and head:
-        inner = (x + pad, y + used, w - 2 * pad, h - used - pad)
+        inner = (x + px, y + used, w - 2 * px, h - used - pad)
     else:
-        inner = (x + pad, y + used + pad, w - 2 * pad, h - used - 2 * pad)
+        inner = (x + px, y + used + pad, w - 2 * px, h - used - 2 * pad)
     return inner, card
 
 
