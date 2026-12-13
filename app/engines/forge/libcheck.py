@@ -33,6 +33,7 @@ ARROWS = {"upArrow": (0, -1), "downArrow": (0, 1), "leftArrow": (-1, 0), "rightA
           "curvedDownArrow": (0, 1), "bentUpArrow": (0, -1), "triangle": (0, -1), "chevron": (1, 0),
           "homePlate": (1, 0), "flowChartMerge": (0, 1), "flowChartExtract": (0, -1)}
 EMPTY_SLACK = 0.03                 # share of the body: a library layout may leave this much more empty
+DATA_GRID_EMPTY = 0.20             # 0.0.34: rules.yaml whitespace.max_empty_share, the P20 limit
 EMPTY_MAX = 0.12                   # 0.0.34: and never a block over this share, whatever the native slide leaves
 SIZE_SLACK = 0.6                   # points
 # a value or a number on its own ("$120B", "01.", "15%", "Step 2"): figures may be set larger than words
@@ -282,7 +283,10 @@ def verdict(lib: dict, native: dict) -> list[str]:
         why.append("leftover template decoration in gray")   # a template's gray rims and bowls are not
     if lib.get("ghost", 0):
         why.append("marks in a tint too pale to see")
-    if lib.get("empty", 0) > native.get("empty", 0) + EMPTY_SLACK:
+    if lib.get("data_grid"):                             # 0.0.34: a template drawn with the slide's own shares (a
+        if lib.get("empty", 0) > DATA_GRID_EMPTY:        # dot per percent) is held to the deck's dead-space limit,
+            why.append(f"an empty block of {lib['empty']:.0%} of the body")   # not to a native slide packed edge
+    elif lib.get("empty", 0) > native.get("empty", 0) + EMPTY_SLACK:          # to edge
         why.append(f"more empty space ({lib['empty']:.0%} of the body against {native.get('empty', 0):.0%})")
     elif lib.get("empty", 0) > max(EMPTY_MAX, native.get("empty", 0) + 0.02) and \
             os.environ.get("MH_LIBRARY_EMPTY_MAX", "1") != "0":
@@ -315,6 +319,7 @@ def compare(lib_slide: dict, native_slide: dict, order_texts: list[str], templat
         paths.append(lp)
         lm = measure(lp, order_texts)
         lm["density"] = density(lp)
+        lm["data_grid"] = bool(lib_slide.get("shares")) and os.environ.get("MH_LIBRARY_DATA_GRIDS", "1") != "0"
         np_ = trial(native_slide, template)
         if np_ is not None:
             paths.append(np_)

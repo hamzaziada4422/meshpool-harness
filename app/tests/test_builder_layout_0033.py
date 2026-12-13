@@ -446,7 +446,8 @@ def test_the_shape_index_offers_round_templates_for_a_cycle():
     if not kb.available() or kb.item("ing_shapes_diagrams_s022") is None:
         pytest.skip("the built-in library is not here")
     assert "ing_shapes_diagrams_s022" in LX.candidates("cycle", 5)
-    assert LX.candidates("text", 3) == []                  # only round slides use it in 0.0.33
+    assert "ring" not in LX.SHAPES["text"]                 # 0.0.34: text slides search rows, columns and grids;
+    assert LX.SHAPES["cycle"][0] == "ring"                 # a ring is searched only for a cycle, and first
 
 
 def test_three_scattered_labels_are_not_a_ring():

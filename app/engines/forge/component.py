@@ -1775,10 +1775,108 @@ def _match_layout(slide, box):
 def place(slide, item_id, box, slots, s, ctx, n) -> bool:
     """Draw the library item inside box (x, y, w, h inches) of `slide` with the slot texts. True on success; False
     when the item cannot be used (the reason is in s["_library_why"])."""
+    before = {sh.shape_id for sh in slide.shapes}
     ok, why = _place(slide, item_id, box, slots, s, ctx, n)
     if not ok:
         s["_library_why"] = why
+    elif s.get("shares"):
+        data_fill(slide, before, item_id, s["shares"], s.get("split") if s.get("text_place") == "split" else None)
     return ok
+
+
+def data_fill(slide, before: set, item_id: str, shares: list, span: float | None = None) -> bool:
+    """A 100-cell grid template drawn with the slide's own shares: in each grid the first round(share x cells) cells
+    in the accent colour, the rest a quiet tint; grids beyond the shares are removed with the words over them. A
+    template that kept its own filled dots (35 / 57 / 79) would show numbers the slide does not have."""
+    from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
+    from pptx.enum.dml import MSO_THEME_COLOR as TC
+    from .library_pick import DATA_GRIDS
+    spec = DATA_GRIDS.get(item_id)
+    if not spec:
+        return False
+    new = [sh for sh in slide.shapes if sh.shape_id not in before]
+    E = 914400
+
+    def small_dot(sh):
+        try:
+            return sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE and sh.auto_shape_type == MSO_SHAPE.OVAL \
+                and sh.width < 0.3 * E and sh.height < 0.3 * E
+        except Exception:                                  # noqa: BLE001 - not an autoshape
+            return False
+    cells = [sh for sh in new if small_dot(sh)]
+    k = spec["cols"]
+    if len(cells) < 20 * k:
+        return False
+    cells.sort(key=lambda sh: sh.left + sh.width / 2)
+    gaps = sorted(range(1, len(cells)), key=lambda j: -((cells[j].left) - (cells[j - 1].left)))[:k - 1]
+    cuts = sorted(gaps)
+    groups, start = [], 0
+    for c_ in cuts + [len(cells)]:
+        groups.append(cells[start:c_])
+        start = c_
+    import math
+    centers = [sum(sh.left + sh.width / 2 for sh in grp) / len(grp) for grp in groups]
+    col = {sh.shape_id: min(range(k), key=lambda j: abs(centers[j] - (sh.left + sh.width / 2))) for sh in new}
+    if len(shares) < k:                                    # fewer figures than grids: the kept grids, with the words
+        m = len(shares)                                    # and rings over them, spread over the body's width
+        lo_, hi_ = int(R.LEFT * E), int((R.LEFT + span if span else R.RIGHT) * E)
+        targets = [lo_ + (hi_ - lo_) * (j + 1) / (m + 1) for j in range(m)]   # evenly, gaps alike
+        for sh in new:
+            g = col[sh.shape_id]
+            if g < m:
+                sh.left = int(sh.left + targets[g] - centers[g])
+    for g, grp in enumerate(groups):
+        if g >= len(shares):                               # no figure for this grid: remove it and what sits over it
+            for sh in new:
+                if col[sh.shape_id] == g and sh._element.getparent() is not None:
+                    sh._element.getparent().remove(sh._element)
+            continue
+        if spec["order"] == "bottom_up":
+            grp.sort(key=lambda sh: (-round(sh.top / (0.02 * E)), sh.left))
+        else:
+            grp.sort(key=lambda sh: (round(sh.left / (0.02 * E)), sh.top))
+        on = int(math.floor(shares[g] * len(grp) + 0.5))   # half up: 2.5% of 100 cells is 3, not 2
+        if shares[g] > 0 and on == 0:
+            on = 1                                         # a share under one cell still shows as one
+        for j, sh in enumerate(grp):
+            sh.fill.solid()
+            sh.fill.fore_color.theme_color = TC.ACCENT_1
+            if j >= on:                                    # the rest a pale tint of the accent (a gray rest reads
+                sh.fill.fore_color.brightness = 0.78       # as leftover template decoration)
+            sh.line.fill.background()
+    if len(shares) < k:                                    # room freed by the dropped grid: the kept grids larger,
+        kept = [sh for sh in new if sh._element.getparent() is not None]   # centred in the body (a band of white
+        if kept:                                           # under a short layout is dead space, P20)
+            x0 = min(sh.left for sh in kept)
+            x1 = max(sh.left + sh.width for sh in kept)
+            y0 = min(sh.top for sh in kept)
+            y1 = max(sh.top + sh.height for sh in kept)
+            top, bot = (R.BODY_Y + 0.1) * E, (R.BODY_B - 0.05) * E
+            lo_, hi_ = R.LEFT * E, (R.LEFT + span if span else R.RIGHT) * E
+            f_ = min(1.4, 0.96 * (bot - top) / max(1, y1 - y0), 0.96 * (hi_ - lo_) / max(1, x1 - x0))
+            if f_ > 1.02:
+                cx0, cy0 = (x0 + x1) / 2, (y0 + y1) / 2
+                cx1, cy1 = (lo_ + hi_) / 2, (top + bot) / 2
+                for sh in kept:
+                    sx, sy = sh.left + sh.width / 2, sh.top + sh.height / 2
+                    w2, h2 = sh.width * f_, sh.height * f_
+                    nx, ny = cx1 + (sx - cx0) * f_, cy1 + (sy - cy0) * f_
+                    sh.left, sh.top, sh.width, sh.height = int(nx - w2 / 2), int(ny - h2 / 2), int(w2), int(h2)
+    for sh in slide.shapes:                                # the figure rings and their numbers in the accent
+        if sh.shape_id in before:
+            continue
+        try:
+            ring = sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE and sh.auto_shape_type == MSO_SHAPE.OVAL \
+                and sh.width >= 0.3 * E
+        except Exception:                                  # noqa: BLE001
+            ring = False
+        if ring:
+            sh.line.color.theme_color = TC.ACCENT_1
+            if sh.has_text_frame:
+                for para in sh.text_frame.paragraphs:
+                    for r in para.runs:
+                        r.font.color.theme_color = TC.ACCENT_1
+    return True
 
 
 # ------------------------------------------------------------------ the archetype

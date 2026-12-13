@@ -44,3 +44,25 @@ def test_the_water_deck_keeps_its_compositions():
     for kind in ("focus", "breakdown", "area", "duo"):   # the 99% share, the stores on two bases, ocean vs fresh,
         assert [kind] in got, (kind, got)                # drought shares beside what drought cost
     assert ringviz.flow_fits(next(s for s in slides if s.get("archetype") == "executive_summary"))
+
+
+def test_share_slides_take_the_dot_grid_drawn_with_their_own_numbers(tmp_path):
+    """The user: "use the templates". A part-of-whole slide (ocean / fresh, the stores of fresh water) is offered
+    the 100-dot template, and the dots show the slide's shares, never the template's 35 / 57 / 79."""
+    from engines.forge import library_pick as LP
+    slides = json.loads(FIX.read_text())["slides"]
+    stores = slides[5]
+    kind, units, _side = LP.units_of(stores)
+    assert kind == "figures" and [u["share"] for u in units] == [0.68, 0.30, 0.012]
+    if not LP.on() or LP.kb.item(next(iter(LP.DATA_GRIDS))) is None:
+        pytest.skip("slide library not available")
+    lib = LP.choose(stores)
+    assert lib and lib["item"] in LP.DATA_GRIDS and lib["shares"] == [0.68, 0.30, 0.012]
+
+
+def test_a_right_to_left_slide_keeps_the_native_drawing():
+    from engines.forge import library_pick as LP
+    s = {"archetype": "grid", "title": "ثلاث أولويات للإدارة",
+         "parts": [{"type": "chart", "chart": {"kind": "bar", "categories": ["أ", "ب"], "unit": "%",
+                                               "series": [{"name": "x", "values": [97, 2.5]}]}}]}
+    assert LP.choose(s) is None

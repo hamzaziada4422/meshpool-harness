@@ -63,6 +63,12 @@ KIND_SWITCH = {"text": "TEXT_LAYOUT", "timeline_part": "TIMELINE_PART", "agenda_
                "summary": "EXEC_SUMMARY", "next_steps": "NEXT_STEPS", "figures": "FIGURES"}
 # library items that drew badly with real content (see testkit/forge_pick_kinds.py): never picked. Pruned with
 # testkit/library_winrate.py: an item tried at least 10 times that never won (Dec 2026, docs/deck-engine/library-report.md)
+# 0.0.34: templates whose picture is a grid of 100 cells per figure. Drawn with real shares: the first round(share x
+# cells) cells of each grid take the accent colour, the rest a quiet tint (component.data_fill), so the template
+# shows the slide's own numbers, never the template's. order: how the cells fill (rows from the bottom, or columns
+# from the left); cols: figures the template holds (a template with more grids than shares drops the extra ones)
+RTL = re.compile(r"[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]")
+DATA_GRIDS = {"ing_01_thinkcell_template_infographics_numbers_infog_s005": {"order": "bottom_up", "cols": 3}}
 DENY: set = {
     "ing_shapes_diagrams_s061", "ing_shapes_diagrams_s052",                                    # a radial ring: step 1 landed on the ring, not on a label
     "ing_01_thinkcell_template_diagrams_funnels_funnels_s003",     # 11 tries: gray template rims, ghost tints, 21 pt
@@ -222,6 +228,9 @@ def units_of(s: dict):
                      for m in ms]
             if steps and all(DATEY.match(u["head"] or "") for u in steps):
                 return "timeline", steps, side
+        sh = _share_units(s, parts) if os.environ.get("MH_LIBRARY_SHARE_FIGS", "1") != "0" else None
+        if sh and kind_on("figures"):                      # 0.0.34: shares of one whole (ocean / fresh, the
+            return sh                                      # stores of fresh water) as a figures template
         figs = [p for p in parts if p.get("type") == "stats"]
         words_ = [p for p in parts if p.get("type") in ("text", "callout", "label_rows")]
         if len(figs) == 1 and len(figs) + len(words_) == len(parts) and len(words_) <= 1 and kind_on("figures"):
@@ -265,6 +274,82 @@ def units_of(s: dict):
                               "body": "\n".join(b for b in bl if b) or _t(p_.get("text")), "prov": p_.get("prov")})
             return "matrix", cells, side
     return None
+
+
+def R_BODY_Y():
+    from . import render as R
+    return R.BODY_Y
+
+
+def R_BODY_B():
+    from . import render as R
+    return R.BODY_B
+
+
+def _advances(iid: str, f: dict, units: list) -> bool:
+    """Whether the units' names sit left to right in the layout (each one's slot starts right of the one before)."""
+    st = structure(iid) or {}
+    xs = {str(sl_.get("k")): sl_.get("x") for sl_ in st.get("slots") or []}
+    pos = []
+    for u in units:
+        h_ = _t(u["head"])
+        k = next((k_ for k_, v in (f.get("slots") or {}).items()
+                  if h_ and h_ in str(v.get("text") or "").replace("*", "")), None)
+        if k is None or xs.get(str(k)) is None:
+            return True                                    # cannot tell: as before
+        pos.append(xs[str(k)])
+    return all(b > a for a, b in zip(pos, pos[1:]))
+
+
+def _share_units(s: dict, parts: list):
+    """("figures", units, side) for a grid slide of one part-of-whole chart (2-5 shares, each a unit: its name, its
+    share, what it is, and the same part on a second basis when a tiles part restates it) plus at most one note
+    (label rows, text or a callout: the side bullets). None otherwise. Without it these slides were drawn natively
+    and never offered a template (the user's ocean and fresh-water stores slides)."""
+    from . import render as R
+    charts = [p for p in s.get("parts") or [] if isinstance(p, dict) and p.get("type") == "chart"]
+    others = [p for p in s.get("parts") or [] if isinstance(p, dict) and p.get("type") != "chart"]
+    if len(charts) != 1 or len(others) > 1:
+        return None
+    c = charts[0].get("chart") if isinstance(charts[0].get("chart"), dict) else charts[0]
+    if not R.part_whole(c):
+        return None
+    cats = list(c.get("categories") or [])
+    vals = list(((c.get("series") or [{}])[0]).get("values") or [])
+    if not 2 <= len(cats) <= 5 or len(cats) != len(vals):
+        return None
+    dec = c.get("decimals") if isinstance(c.get("decimals"), int) else 1
+    dsc = list(c.get("descriptors") or [])
+    o = others[0] if others else {}
+    tiles = [t for t in o.get("items") or [] if isinstance(t, dict)] if o.get("type") in ("kpi_tiles", "stats") else []
+    if tiles and len(tiles) != len(cats):
+        return None
+    basis = re.sub(r"^%\s*", "", str(c.get("unit") or ""))
+    units = []
+    for j, (k, v) in enumerate(zip(cats, vals)):
+        body = [_t(dsc[j])] if j < len(dsc) and _t(dsc[j]) else []
+        if tiles and _t(tiles[j].get("value")):
+            hd = _t(o.get("heading")).lower()
+            body.append(f"{_t(tiles[j]['value'])} of all water" if "all water" in hd else _t(tiles[j]["value"]))
+        units.append({"head": _t(k), "value": f"{float(v):.{dec}f}".rstrip("0").rstrip(".") + "%",
+                      "body": "; ".join(body), "prov": charts[0].get("prov") or c.get("prov"), "icon": None,
+                      "share": float(v) / 100})
+    side = {"takeaway": None, "bullets": []}
+    if o.get("type") == "label_rows":
+        side["bullets"] = [{"text": f"**{_t(r.get('label'))}:** {_t(r.get('text'))}",
+                            "prov": r.get("prov") or o.get("prov")}
+                           for r in o.get("rows") or [] if isinstance(r, dict) and _t(r.get("text"))][:4]
+    elif o.get("type") in ("text", "callout"):
+        lead = _t(o.get("lead") or o.get("text"))
+        side = {"takeaway": {"text": lead, "prov": o.get("prov")} if lead else None,
+                "bullets": list(o.get("bullets") or [])[:4]}
+    elif tiles:
+        side = {"takeaway": None, "bullets": []}
+    elif o:
+        return None
+    if basis and not side["bullets"] and not side["takeaway"]:
+        side["takeaway"] = {"text": f"Shares {basis}", "prov": charts[0].get("prov")}
+    return "figures", units, side
 
 
 def _as_drawn(p: dict) -> dict:
@@ -753,7 +838,10 @@ def _words(t: str) -> set:
 
 def choose(s: dict, used: set | None = None) -> dict | None:
     """The library slide for s ({"archetype": "library", "item", "slots", ..., "fallback": s}), or None."""
-    got = units_of(s)
+    if RTL.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle"))) and \
+            os.environ.get("MH_LIBRARY_RTL", "0") != "1":
+        return None                                        # a template is drawn left to right; the native slide
+    got = units_of(s)                                      # mirrors for Arabic and Hebrew
     if not got:
         return None
     kind, units, side = got
@@ -781,10 +869,16 @@ def choose(s: dict, used: set | None = None) -> dict | None:
         if kind == "agenda" and cat == "text_layout" and not kind_on("agenda_list"):
             continue
         pool += [(it, False) for it in kb.search(category=cat, scope="full_slide", limit=400)]
+    shares = [u.get("share") for u in units]
+    share_mode = kind == "figures" and all(isinstance(v, float) for v in shares)
+    if share_mode and os.environ.get("MH_LIBRARY_DATA_GRIDS", "1") != "0":
+        grids = [kb.item(g_) for g_, sp in DATA_GRIDS.items() if sp["cols"] >= len(units) and len(units) >= 2]
+        pool = [(it, True) for it in grids if it] + pool
     for it, proven in pool:
         iid = it["id"]
-        if iid in seen or iid in DENY or (used and iid in used):
-            continue
+        if iid in seen or iid in DENY or (used and iid in used and not (share_mode and iid in DATA_GRIDS)):
+            continue                                       # a data grid may repeat: the same picture for the same
+                                                           # kind of number (all water, then fresh water) reads as one
         seen.add(iid)
         if it.get("usable") == 0 or (it.get("quality") is not None and it["quality"] <= 2):
             continue
@@ -793,7 +887,8 @@ def choose(s: dict, used: set | None = None) -> dict | None:
             continue
         if kind != "cycle" and it.get("category") == "cycle" and not re.search(r"section|segment|part", blob):
             continue                                       # 0.0.34: a list may take a sectioned ring, never a loop
-        if kind in OFF_MEANING and OFF_MEANING[kind].search(blob.replace("_", " ")):
+        grid = share_mode and iid in DATA_GRIDS
+        if kind in OFF_MEANING and not grid and OFF_MEANING[kind].search(blob.replace("_", " ")):
             continue                                   # 0.0.34: a shape that means something else (a pyramid for a
                                                        # summary, team photos for figures) is never used
         modes = [(b_, False) for b_ in ((False, True) if has_side else (False,))]
@@ -807,6 +902,43 @@ def choose(s: dict, used: set | None = None) -> dict | None:
         elif kind in STEPS_KINDS and os.environ.get("MH_LIBRARY_STEPS_ALL", "1") != "0":
             modes.append((False, True))                 # 0.0.34: any list slide may be a shape diagram, its points
                                                         # numbered beside it (the user: "all slides use shapes like this")
+        if grid:                                           # a dot grid: name and share on the grid, what each part
+            gsp = DATA_GRIDS[iid]                          # is goes beside it; spare grids take a blank figure and
+            gunits = [dict(u, body="") for u in units] + [   # are removed when drawn
+                {"head": "-", "value": "0%", "body": "", "prov": None, "icon": None}] * (gsp["cols"] - len(units))
+            gside = dict(side)
+            if not gside.get("bullets"):
+                gside["bullets"] = [{"text": f"**{u['head']}:** {u['body']}", "prov": u.get("prov")}
+                                    for u in units if u.get("body")]
+            gsplit = None
+            if len(units) < gsp["cols"]:                   # fewer figures than grids: the spare grid is dropped and
+                from . import parts as P                   # the kept ones spread over the left part (data_fill), the
+                bx_, by_, bw_, bh_ = P.regions("full", R_BODY_Y() + 0.05, R_BODY_B())[0]   # words in the column
+                f = None                                   # beside them
+                if gside.get("bullets") or _t(gside.get("takeaway")):
+                    f = fit(iid, gunits, (bx_, by_, 0.8 * bw_, bh_), False)
+                    if f:
+                        f["split"] = 0.68 * bw_
+                        gbelow = "split"
+                if not f:
+                    f = fit(iid, gunits, _boxes(bool(_t(gside.get("takeaway")) or gside.get("bullets")), True,
+                                                gside.get("takeaway"), gside.get("bullets")), False)
+                    gbelow = True
+            else:
+                f = fit(iid, gunits, _boxes(bool(_t(gside.get("takeaway")) or gside.get("bullets")), False,
+                                            gside.get("takeaway"), gside.get("bullets")), False)
+                gbelow = False
+            if not f and len(units) == gsp["cols"]:
+                f = fit(iid, gunits, _boxes(bool(_t(gside.get("takeaway")) or gside.get("bullets")), True,
+                                            gside.get("takeaway"), gside.get("bullets")), False)
+                gbelow = True
+            if f:
+                side = gside
+                tk = side.get("takeaway")
+                has_side = bool(_t(tk) or side.get("bullets"))
+                best_key, best = (-1,), (iid, f, gbelow, False)
+                break
+            continue
         for below, steps in modes:
             if steps:
                 heads = [dict(u, head=u["value"] or u["head"], value="", body="") if kind == "figures"
@@ -824,23 +956,28 @@ def choose(s: dict, used: set | None = None) -> dict | None:
                 continue
             if kind == "figures" and not steps and (not f.get("value_big") or (f.get("value_pt") or 0) < 18):
                 break                                  # a figure is the largest text on its block, 18 pt or more
+            if kind in ("process", "timeline") and not steps and not _advances(iid, f, units):
+                continue                               # steps stacked in one column (a cause-and-effect list):
+                                                       # a process reads left to right
             if has_side and below is False and f["aspect"] > 2.1:
                 continue                               # a wide layout squeezed beside the text: below instead
             match = len(title_w & _words(blob))
             ring = kind == "cycle" and bool(f.get("region"))   # a round slide drawn round, first
-            key = (-ring, -bool(f.get("inshape")), -match, f["unused"], f["loose"], -(it.get("golden") is not None), -(it.get("quality") or 0),
+            key = (-grid, -ring, -bool(f.get("inshape")), -match, f["unused"], f["loose"], -(it.get("golden") is not None), -(it.get("quality") or 0),
                    -(it.get("score") or 0), str(below), steps, iid)
             if best_key is None or key < best_key:
                 best_key, best = key, (iid, f, below, steps)
             break
-    if not best:
-        return None
-    iid, f, below, steps = best
+    if not best or (share_mode and best[0] not in DATA_GRIDS and os.environ.get("MH_LIBRARY_DATA_GRIDS", "1") != "0"):
+        return None                                        # shares: a data grid, else the native picture (a row of
+    iid, f, below, steps = best                            # chevrons says "steps", not "parts of a whole")
     lib = {k: v for k, v in s.items() if k not in CONTENT_KEYS and k != "archetype"}
     lib.update({"archetype": "library", "item": iid, "slots": f["slots"], "even": f["even"], "fallback": dict(s)})
     if f.get("region"):
         lib["region"] = f["region"]
     lib["icon_items"] = [[u.get("icon"), u["head"], u["body"]] for u in units]   # the template's icons become these
+    if share_mode and iid in DATA_GRIDS:
+        lib["shares"] = shares
     if _t(tk):
         lib["takeaway"] = tk if isinstance(tk, dict) else {"text": _t(tk)}
     if side.get("bullets"):
