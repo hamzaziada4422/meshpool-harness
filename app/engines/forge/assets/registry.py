@@ -43,7 +43,7 @@ from . import ids as I
 from . import signature as SG
 
 log = logging.getLogger("forge.assets.registry")
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 LABEL_VERSION = "labels.sqlite rules+vision, slide_meta.json vision (Dec 2026)"
 PHASH_DUP = 6                    # Hamming distance of two dHashes at or under which two slides are near duplicates
 EMU = 914400
@@ -181,26 +181,371 @@ def _body_box():
     return P.regions("full", R.BODY_Y + 0.05, R.BODY_B)[0]
 
 
-def _families(series: list) -> list[list]:
-    """Groups of aligned series of one length (one per unit role), best first: most members times most room."""
-    from .. import library_pick as LP
-    fams = []
-    for s_ in series:
-        fam = [s_] + [t for t in series if t is not s_ and LP._aligned(s_, t)]
-        keyset = frozenset(m["k"] for x in fam for m in x["members"])
-        if any(frozenset(m["k"] for x in f for m in x["members"]) == keyset for f in fams):
+def _srect(s_: dict) -> tuple:
+    return s_["x"], s_["y"], s_["w"], s_["h"]
+
+
+def _centre(r) -> tuple:
+    return r[0] + r[2] / 2, r[1] + r[3] / 2
+
+
+def _gap(r, q) -> float:
+    """The empty distance between two rectangles (0 when they touch or overlap)."""
+    dx = max(0.0, max(r[0], q[0]) - min(r[0] + r[2], q[0] + q[2]))
+    dy = max(0.0, max(r[1], q[1]) - min(r[1] + r[3], q[1] + q[3]))
+    return math.hypot(dx, dy)
+
+
+def _touch(r, q, pad: float = 0.0) -> bool:
+    """True when two rectangles (lines of no width included) overlap or come within pad of each other."""
+    return r[0] <= q[0] + q[2] + pad and q[0] <= r[0] + r[2] + pad and r[1] <= q[1] + q[3] + pad and \
+        q[1] <= r[1] + r[3] + pad
+
+
+def _lumps(vals: list, tol: float) -> list:
+    """Centres of the clusters of a list of numbers (neighbours within tol join one cluster)."""
+    out: list = []
+    for v in sorted(vals):
+        if out and v - out[-1][-1] <= tol:
+            out[-1].append(v)
+        else:
+            out.append([v])
+    return [sum(c) / len(c) for c in out]
+
+
+def _nearest(v: float, centres: list) -> int:
+    return min(range(len(centres)), key=lambda i: abs(centres[i] - v))
+
+
+def _alike(a: dict, b: dict, tol: float = 0.25) -> bool:
+    """Two text slots of one kind: about the same box and type size, both numbers or both words."""
+    return abs(a["w"] - b["w"]) <= tol * max(a["w"], b["w"]) and abs(a["h"] - b["h"]) <= tol * max(a["h"], b["h"]) \
+        and abs((a.get("size") or 14) - (b.get("size") or 14)) <= 1.5 and bool(a.get("num")) == bool(b.get("num"))
+
+
+def _even_dims(ms: list, orient: str) -> bool:
+    """The members of one row or column look alike: a row's widths, a column's widths and heights within reach of
+    each other (a narrow number box next to a wide text box is a pair, not a row of two members)."""
+    ws, hs = [m["w"] for m in ms], [m["h"] for m in ms]
+    if orient == "row":
+        return min(ws) >= 0.6 * max(ws)
+    if orient == "col":
+        return min(ws) >= 0.6 * max(ws) and min(hs) >= 0.45 * max(hs)
+    return True
+
+
+def _classes(slots: list) -> list[list]:
+    """Groups of text slots of one kind (same box, type size and number-ness), wherever they sit."""
+    n = len(slots)
+    parent = list(range(n))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for i in range(n):
+        for j in range(i + 1, n):
+            if _alike(slots[i], slots[j]):
+                parent[find(i)] = find(j)
+    groups: dict = {}
+    for i in range(n):
+        groups.setdefault(find(i), []).append(slots[i])
+    return [g for g in groups.values() if len(g) >= 2]
+
+
+def _grid_of(ms: list) -> dict | None:
+    """Slots of one kind laid out in R rows and C columns (every cell taken once, R and C at least 2) as one series
+    in reading order."""
+    mw = sorted(m["w"] for m in ms)[len(ms) // 2]
+    mh = sorted(m["h"] for m in ms)[len(ms) // 2]
+    xs = _lumps([m["x"] + m["w"] / 2 for m in ms], max(0.15 * EMU, 0.25 * mw))
+    ys = _lumps([m["y"] + m["h"] / 2 for m in ms], max(0.15 * EMU, 0.25 * mh))
+    if len(xs) < 2 or len(ys) < 2 or len(xs) * len(ys) != len(ms):
+        return None
+    cells = {}
+    for m in ms:
+        key = (_nearest(m["y"] + m["h"] / 2, ys), _nearest(m["x"] + m["w"] / 2, xs))
+        if key in cells:
+            return None
+        cells[key] = m
+    return {"orient": "grid", "members": [cells[k] for k in sorted(cells)], "rows": len(ys), "cols": len(xs)}
+
+
+def _ring_ok(ms: list) -> list | None:
+    """The members ordered clockwise from the top when they sit around one centre at about one radius, spread all
+    round it (not two columns, not a 2x2 grid, not a cluster to one side); else None."""
+    n = len(ms)
+    if n < 3:
+        return None
+    pts = [_centre(_srect(m)) for m in ms]
+    cx, cy = sum(p[0] for p in pts) / n, sum(p[1] for p in pts) / n
+    rs = [math.hypot(p[0] - cx, p[1] - cy) for p in pts]
+    mr = sum(rs) / n
+    if mr <= 0.15 * EMU or (max(rs) - min(rs)) / mr > 0.3:
+        return None
+    tol = 0.15 * EMU
+    cols, rows = len(_lumps([p[0] for p in pts], tol)), len(_lumps([p[1] for p in pts], tol))
+    if (n >= 4 and (cols < 3 or rows < 3)) or cols < 2 or rows < 2:
+        return None
+    if any(m["x"] <= cx <= m["x"] + m["w"] and m["y"] <= cy <= m["y"] + m["h"] for m in ms):
+        return None                                     # a box over the centre: a panel, not a ring member
+    ang = [math.atan2(p[0] - cx, -(p[1] - cy)) % (2 * math.pi) for p in pts]
+    srt = sorted(ang)
+    gaps = [(srt[(i + 1) % n] - srt[i]) % (2 * math.pi) for i in range(n)]
+    step = 2 * math.pi / n
+    if max(gaps) > 1.6 * step or min(gaps) < 0.35 * step:
+        return None
+    return [ms[i] for i in sorted(range(n), key=lambda i: ang[i])]
+
+
+def _ring_family(slots: list) -> list:
+    """A ring of same-size text slots around one centre (cycle, venn, petal and wheel labels), largest first, as a
+    family with one series ordered clockwise from the top; [] when there is none of three or more."""
+    best: list = []
+    groups: dict = {}
+    for s_ in slots:
+        if not (s_.get("text") or "").strip() or PIC_WORDS.match(s_.get("text") or ""):
             continue
-        fams.append(fam)
-    # the longest series first (five steps beat five rows of a label and its text), a grid before its rows, then the
-    # family with more aligned roles, then more room
-    fams.sort(key=lambda f: (-len(f[0]["members"]), f[0]["orient"] != "grid", -len(f),
-                             -sum(LP._room(m) for x in f for m in x["members"])))
-    return fams
+        groups.setdefault((round((s_.get("size") or 14) / 2), min(3, s_.get("lines") or 1) > 1), []).append(s_)
+    for g in groups.values():
+        order = _ring_ok(g) if len(g) >= 3 else None
+        if order and len(order) > len(best):
+            best = order
+    return [{"orient": "ring", "members": best}] if best else []
+
+
+def _apart(ms: list) -> bool:
+    """No two members cover each other."""
+    rs = [_srect(m) for m in ms]
+    return all(_inter(a, b) <= 0.1 * min(_area(a), _area(b)) for i, a in enumerate(rs) for b in rs[i + 1:])
+
+
+def _regular(ms: list, orient: str, k: float = 1.6) -> bool:
+    """Members of one line spaced about evenly along it (not labels of several diagrams that happen to align). Two
+    unlike boxes side by side are a pair, not a row."""
+    a = 1 if orient == "col" else 0
+    cs = sorted(_centre(_srect(m))[a] for m in ms)
+    gaps = [b - c for c, b in zip(cs, cs[1:])]
+    return min(gaps) > 0 and max(gaps) <= k * min(gaps)
+
+
+def _one_cluster(ms: list) -> bool:
+    """The slots hang together as one group: no part of them sits far off from the rest (several small diagrams
+    side by side are several groups)."""
+    cs = [_centre(_srect(m)) for m in ms]
+    nn = sorted(min(math.dist(c, d) for j, d in enumerate(cs) if j != i) for i, c in enumerate(cs))
+    thr = 2.0 * nn[len(nn) // 2]
+    seen, todo = {0}, [0]
+    while todo:
+        i = todo.pop()
+        for j, d in enumerate(cs):
+            if j not in seen and math.dist(cs[i], d) <= thr:
+                seen.add(j)
+                todo.append(j)
+    return len(seen) == len(cs)
+
+
+def _candidates(series: list, slots: list) -> list:
+    """Every way the slots repeat: rows and columns of like members (library_pick's), rings, full grids of one kind
+    of slot, and sets of three or more slots of one kind wherever they sit (cog wheels, scattered numbered badges)."""
+    keys = {s_["k"] for s_ in slots}
+    out: list = []
+    seen: set = set()
+
+    def add(x):
+        ks = frozenset(m["k"] for m in x["members"])
+        if len(ks) < 2 or ks in seen or not ks <= keys:
+            return
+        seen.add(ks)
+        out.append(x)
+    for x in series:
+        ms = x["members"]
+        if x["orient"] in ("row", "col") and _even_dims(ms, x["orient"]) and \
+                (_alike(ms[0], ms[1], 0.4) if len(ms) == 2 else _regular(ms, x["orient"], 2.0)):
+            add(x)
+        elif x["orient"] == "ring" and len(x["members"]) >= 3:
+            add(x)
+    for x in _ring_family(slots):
+        add(x)
+    for cls in _classes(slots):
+        g = _grid_of(cls) if len(cls) >= 4 else None
+        if g:
+            add(g)
+            continue
+        if len(cls) < 3:
+            continue
+        c0 = _centre(_srect(cls[0]))
+        if len(cls) <= 12 and all(math.dist(_centre(_srect(m)), c0) <= 0.1 * EMU for m in cls):
+            add({"orient": "ring", "members": cls})     # words set on one circular path: a wheel's segments
+            continue
+        if len(cls) >= 6:                               # one kind of slot in several lines: each line a series
+            for orient, key in (("col", lambda m: m["x"]), ("row", lambda m: m["y"] + m["h"] / 2)):
+                lines: list = []
+                for m in sorted(cls, key=key):
+                    if lines and key(m) - key(lines[-1][-1]) <= 0.1 * EMU:
+                        lines[-1].append(m)
+                    else:
+                        lines.append([m])
+                for ln in lines:
+                    if 3 <= len(ln) <= 12 and _regular(ln, orient):
+                        add({"orient": orient, "members": sorted(ln, key=lambda m: (m["y"], m["x"]))})
+        r = _ring_ok(cls)
+        if not r and len(cls) >= 5:                     # a wheel's hub label set like its spokes
+            cx = sum(_centre(_srect(m))[0] for m in cls) / len(cls)
+            cy = sum(_centre(_srect(m))[1] for m in cls) / len(cls)
+            hub = min(cls, key=lambda m: math.dist(_centre(_srect(m)), (cx, cy)))
+            rad = sorted(math.dist(_centre(_srect(m)), (cx, cy)) for m in cls)
+            if math.dist(_centre(_srect(hub)), (cx, cy)) < 0.35 * rad[len(rad) // 2]:
+                r = _ring_ok([m for m in cls if m is not hub])
+        if r:
+            add({"orient": "ring", "members": r})
+            continue
+        ks = frozenset(m["k"] for m in cls)
+        if len(cls) <= 12 and _apart(cls) and (len(cls) < 6 or _one_cluster(cls)) and \
+                not any(ks <= frozenset(m["k"] for m in x["members"]) for x in out):
+            add({"orient": "set", "members": sorted(cls, key=lambda m: (round(m["y"] / (0.3 * EMU)), m["x"]))})
+    return out
+
+
+def _pitch(ms: list) -> float:
+    cs = [_centre(_srect(m)) for m in ms]
+    if len(cs) < 2:
+        return float(EMU)
+    return max(1.0, min(math.hypot(a[0] - b[0], a[1] - b[1]) for i, a in enumerate(cs) for b in cs[i + 1:]))
+
+
+def _partner(a: dict, b: dict, boxes: list | None = None) -> list | None:
+    """b's members reordered to a's when every member of a has its own member of b close by (closer than half the
+    spacing of a's members, in one consistent direction for rows, columns and grids); else None. A column beside a
+    column (a row over a row) of the same length lines up across the series: it may sit further off, up to an inch
+    from what the member already holds (boxes), so a phase, its heading and its words make one member."""
+    ma, mb = a["members"], b["members"]
+    if len(ma) != len(mb) or {m["k"] for m in ma} & {m["k"] for m in mb}:
+        return None
+    p = _pitch(ma)
+    lim = 0.5 * p
+    if a["orient"] == b["orient"] and a["orient"] in ("row", "col"):
+        lim = max(lim, 1.0 * EMU)
+    free = list(range(len(mb)))
+    out = []
+    for i, m in enumerate(ma):
+        ra = boxes[i] if boxes else _srect(m)
+        j = min(free, key=lambda i: (_gap(ra, _srect(mb[i])),
+                                     math.dist(_centre(ra), _centre(_srect(mb[i])))))
+        if _gap(ra, _srect(mb[j])) > lim:
+            return None
+        free.remove(j)
+        out.append(mb[j])
+    if a["orient"] in ("row", "col", "grid"):
+        offs = [(_centre(_srect(q))[0] - _centre(_srect(m))[0], _centre(_srect(q))[1] - _centre(_srect(m))[1])
+                for m, q in zip(ma, out)]
+        mx = sorted(o[0] for o in offs)[len(offs) // 2]
+        my = sorted(o[1] for o in offs)[len(offs) // 2]
+        if any(math.hypot(o[0] - mx, o[1] - my) > 0.35 * p for o in offs):
+            return None
+    return out
+
+
+def _footprints(slots: list, els: list, bb) -> dict:
+    """k -> the rectangle a text slot stands for: the drawn shape it sits in (a hexagon, a gear, a card) when that
+    shape is its own, else its own box."""
+    shapes = [e["r"] for e in els if not e["text"] and e["kind"] not in ("line", "cxnSp", "table", "chart")
+              and e.get("fill") and _area(e["r"]) <= 0.12 * _area(bb)]
+    out = {}
+    for s_ in slots:
+        r = _srect(s_)
+        c = _centre(r)
+        best = None
+        for q in shapes:
+            if q[0] <= c[0] <= q[0] + q[2] and q[1] <= c[1] <= q[1] + q[3] and _area(q) >= _area(r) * 0.8 and \
+                    (best is None or _area(q) < _area(best)):
+                best = q
+        out[s_["k"]] = best or r
+    return out
+
+
+def _numbered(ms: list) -> bool:
+    """Three or more slots that read as consecutive numbers (01, 02, 03 or 1. 2. 3.)."""
+    vals = []
+    for m in ms:
+        t = re.fullmatch(r"\s*0*(\d{1,2})\s*[.)]?\s*", m.get("text") or "")
+        if not t:
+            return False
+        vals.append(int(t.group(1)))
+    vals.sort()
+    return len(vals) >= 3 and vals == list(range(vals[0], vals[0] + len(vals)))
+
+
+def _pick_family(cands: list, bb, foot: dict | None = None) -> list:
+    """The main repeated structure: each candidate with the series that pair with it member by member, scored by the
+    room each member takes on the page (its words and the shapes they sit in, each counted once and capped, so one
+    big panel does not outweigh a series), two-member and loose sets marked down. A team slide's four portraits beat
+    its sixteen handle lines; six hexagons beat two side panels."""
+    cap = 0.12 * _area(bb)
+    foot = foot or {}
+    best, best_key = [], None
+    ordered = [c for c in cands if c["orient"] != "set"]
+    hubs = []                                           # (ring keys, centre, radius) of each ring
+    for o in cands:
+        if o["orient"] == "ring":
+            cs = [_centre(_srect(m)) for m in o["members"]]
+            cx, cy = sum(c[0] for c in cs) / len(cs), sum(c[1] for c in cs) / len(cs)
+            rad = sorted(math.dist(c, (cx, cy)) for c in cs)[len(cs) // 2]
+            hubs.append(({m["k"] for m in o["members"]}, (cx, cy), rad))
+    for c in cands:
+        keys = {m["k"] for m in c["members"]}
+        if c["orient"] == "set" and any(len(o["members"]) >= len(keys) and keys & {m["k"] for m in o["members"]}
+                                        for o in ordered):
+            continue                                    # a loose set reaching into an ordered series is not one
+        if c["orient"] in ("row", "col") and any(
+                len(rk) >= len(keys) and len(rk & keys) >= 2 and
+                any(m["k"] not in rk and math.dist(_centre(_srect(m)), ctr) < 0.35 * rad for m in c["members"])
+                for rk, ctr, rad in hubs):
+            continue                                    # spokes and the hub of a wheel are not a row
+        fam = [c]
+        used = set(keys)
+        others = sorted((x for x in cands if x is not c), key=lambda x: -sum(_area(_srect(m)) for m in x["members"]))
+        boxes = [_srect(m) for m in c["members"]]
+        for x in others:
+            if used & {m["k"] for m in x["members"]}:
+                continue
+            got = _partner(c, x, boxes)
+            if got is None:
+                continue
+            fam.append({"orient": x["orient"], "members": got})
+            used |= {m["k"] for m in got}
+            boxes = [_bbox([b_, _srect(m)]) for b_, m in zip(boxes, got)]
+        n = len(c["members"])
+        mine = [[foot.get(x["members"][i]["k"]) or _srect(x["members"][i]) for x in fam] for i in range(n)]
+        shared = {}
+        for rs in mine:
+            for r in {tuple(r) for r in rs}:
+                shared[r] = shared.get(r, 0) + 1
+        score = 0.0
+        for i, rs in enumerate(mine):                   # a shape behind several members is not one member's room
+            own = {tuple(r) if shared[tuple(r)] == 1 else tuple(_srect(x["members"][i])) for r, x in zip(rs, fam)}
+            score += min(cap, sum(_area(r) for r in own))
+        if n == 2:
+            score *= 0.55
+        if c["orient"] == "set":
+            score *= 0.9
+        if _numbered(c["members"]):                     # badges numbered 1, 2, 3...: the members, counted for us
+            score *= 2.5
+        key = (round(score / EMU ** 2, 3), n, c["orient"] != "set", len(fam))
+        if best_key is None or key > best_key:
+            best, best_key = fam, key
+    if best and best[0]["orient"] == "ring":            # one of several wheels side by side: a showcase, not a series
+        mine = {m["k"] for m in best[0]["members"]}
+        here = next((h for h in hubs if h[0] == mine), None)
+        if here and any(not rk & mine and math.dist(ctr, here[1]) > here[2] + rad for rk, ctr, rad in hubs):
+            return []
+    return best
 
 
 def _roles(fam: list, slots: list) -> dict:
     """k -> role for every slot: in the main family numbers, labels and bodies (as library_pick.fit assigns them);
-    loose slots by size and sample text."""
+    loose slots by size and sample text. A placeholder that says IMAGE or PHOTO is a picture wherever it sits."""
     from .. import library_pick as LP
     out = {}
     if fam:
@@ -221,12 +566,12 @@ def _roles(fam: list, slots: list) -> dict:
                 for m in x["members"]:
                     out[m["k"]] = "kpi_value" if figure else "label"
     for s_ in slots:
+        if PIC_WORDS.match(s_["text"] or ""):
+            out[s_["k"]] = "picture"
         if s_["k"] in out:
             continue
         room = s_["w"] * s_["h"] / EMU ** 2
-        if PIC_WORDS.match(s_["text"] or ""):
-            out[s_["k"]] = "picture"
-        elif LP.NUM.match(s_["text"]):
+        if LP.NUM.match(s_["text"]):
             out[s_["k"]] = "number"
         elif s_["size"] >= 24 and len(s_["text"]) <= 12 and re.search(r"\d", s_["text"]):
             out[s_["k"]] = "kpi_value"
@@ -239,6 +584,7 @@ def _roles(fam: list, slots: list) -> dict:
 
 PIC_WORDS = re.compile(r"^\s*(insert |your |add |place )?(an? )?(image|picture|photo|photograph|logo)( here)?\s*$", re.I)
 CHART_CATS = {"chart", "gantt"}
+DIAGRAM_JOBS = {"cycle", "process", "timeline", "pyramid", "matrix", "venn", "agenda", "org", "kpi"}
 
 
 def _chartlike(job: str, slots: list) -> bool:
@@ -246,67 +592,257 @@ def _chartlike(job: str, slots: list) -> bool:
     anchors a slide fills. Charts are filed as chart styles, never as text layouts."""
     if job in CHART_CATS:
         return True
+    if job in DIAGRAM_JOBS:
+        return False
     small = [s_ for s_ in slots if len((s_.get("text") or "").strip()) <= 8 and re.search(r"\d", s_.get("text") or "")
              and (s_.get("size") or 14) <= 14]
     return len(small) >= 6 and len(small) >= 0.5 * max(1, len(slots))
 
 
-def _ring_family(slots: list) -> list:
-    """A ring of same-size text slots around one centre (cycle, venn, petal and wheel labels), largest first, as a
-    family with one series ordered clockwise from the top; [] when there is none of three or more."""
-    best = []
-    groups: dict = {}
-    for s_ in slots:
-        if not (s_.get("text") or "").strip() or PIC_WORDS.match(s_.get("text") or ""):
-            continue
-        groups.setdefault((round((s_.get("size") or 14) / 2), min(3, s_.get("lines") or 1) > 1), []).append(s_)
-    for g in groups.values():
-        if len(g) < 3:
-            continue
-        xs = [m["x"] + m["w"] / 2 for m in g]
-        ys = [m["y"] + m["h"] / 2 for m in g]
-        if not _ringlike(xs, ys):
-            continue
-        cx, cy = sum(xs) / len(xs), sum(ys) / len(ys)
-        order = sorted(g, key=lambda m: math.atan2(m["x"] + m["w"] / 2 - cx, -(m["y"] + m["h"] / 2 - cy)) % (2 * math.pi))
-        if len(order) > len(best):
-            best = order
-    return [{"orient": "ring", "members": best}] if best else []
+def _prose(s_: dict) -> bool:
+    """Words a slide writes (a heading, a comment, a takeaway), not a tick, a data label or a legend entry."""
+    t = (s_.get("text") or "").strip()
+    return len(t) > 24 or (s_.get("lines") or 1) >= 3 or ((s_.get("size") or 14) >= 16 and len(t) > 3 and
+                                                         not re.search(r"\d", t))
 
 
-def _elements(item: str):
-    """[(k, rect, kind, fill role, text?)] of an item's drawable top-level shapes and its pictures, or None."""
-    from .. import component as CP
+def _is_box(r, slots: list) -> bool:
+    """True when a drawn shape is just the box of a text slot (a filled label), not a mark of the chart."""
+    tol = 0.02 * EMU
+    return any(all(abs(a - b) <= tol for a, b in zip(r, _srect(s_))) for s_ in slots)
+
+
+def _sticks_out(a, b) -> bool:
+    """True when region a is a long rule (a title underline) that runs well past region b."""
+    if not a[3]:
+        return False
+    r, q = a[0], b[0]
+    if r[2] >= r[3]:
+        inside = min(r[0] + r[2], q[0] + q[2]) - max(r[0], q[0])
+        return inside < 0.85 * r[2]
+    inside = min(r[1] + r[3], q[1] + q[3]) - max(r[1], q[1])
+    return inside < 0.85 * r[3]
+
+
+def _chart_regions(ex: dict, slots: list, bb) -> tuple[list, set, set]:
+    """(regions, absorbed slot keys, callout slot keys) of a chart slide. A region is a real chart: a chart frame or a
+    cluster of touching drawn shapes, grown by the ticks, data labels and legend entries that touch it (two chart
+    frames side by side stay two charts). Words beside it (a comments panel, a heading over each of several charts)
+    stay slots of their own; data callouts set larger than the chart's own labels stay anchored as figures."""
+    frames = []
+    for r in ex.get("frames") or []:                    # a chart drawn over another (bar of pie) is one chart
+        hit = next((f for f in frames if _inter(f, r) > 0.3 * min(_area(f), _area(r))), None)
+        if hit:
+            hit[:] = _bbox([hit, r])
+        else:
+            frames.append(list(r))
+    regs = [[r, True, False, False] for r in frames] + \
+        [[list(e["r"]), False, False, min(e["r"][2], e["r"][3]) < 0.03 * EMU and max(e["r"][2], e["r"][3]) > EMU]
+         for e in ex["els"] if not e["text"] and e["kind"] not in ("table", "chart") and not _is_box(e["r"], slots)]
+    pad = 0.02 * EMU
+    labels = [s_ for s_ in slots if not _prose(s_)]
+
+    def merge(rs, near):
+        changed = True
+        while changed:
+            changed = False
+            for i in range(len(rs)):
+                for j in range(i + 1, len(rs)):
+                    if not (rs[i][1] and rs[j][1]) and _touch(rs[i][0], rs[j][0], near) and \
+                            not _sticks_out(rs[i], rs[j]) and not _sticks_out(rs[j], rs[i]):
+                        rs[i] = [list(_bbox([rs[i][0], rs[j][0]])), rs[i][1] or rs[j][1], rs[i][2] or rs[j][2], False]
+                        del rs[j]
+                        changed = True
+                        break
+                if changed:
+                    break
+        return rs
+    for _ in range(8):
+        regs = merge(regs, pad)
+        grew = False
+        for s_ in labels:                               # its labels join it, the one under its centre first
+            r = _srect(s_)
+            c = (*_centre(r), 0, 0)
+            near = [g for g in regs if _touch(r, g[0], 0.08 * EMU)]
+            if not near or any(g[0][0] <= r[0] and g[0][1] <= r[1] and g[0][0] + g[0][2] >= r[0] + r[2] and
+                               g[0][1] + g[0][3] >= r[1] + r[3] for g in near):
+                continue
+            g = min(near, key=lambda g: (not _touch(c, g[0]), not g[1], _gap(r, g[0])))
+            g[0] = list(_bbox([g[0], r]))
+            g[2] = grew = True
+            g[3] = False
+        if not grew:
+            break
+
+    def big(g):
+        return _area(g[0]) >= 0.03 * _area(bb) and min(g[0][2], g[0][3]) >= 0.4 * EMU
+    bigs = [g for g in regs if big(g)]
+    keys = [g for g in regs if not big(g) and g[2]]     # swatch and word: a legend entry (a bare rule is not)
+    for g in keys:                                      # a legend just below or beside a chart is part of it
+        if not bigs:
+            break
+        near = min(bigs, key=lambda h: _gap(g[0], h[0]))
+        row = [h for h in keys if abs(_centre(h[0])[1] - _centre(g[0])[1]) <= 0.1 * EMU]
+        span = _bbox([h[0] for h in row])               # a row of entries a little further off is its legend too
+        legend = len(row) >= 3 and span[0] < near[0][0] + near[0][2] and near[0][0] < span[0] + span[2]
+        if _gap(g[0], near[0]) <= 0.25 * EMU or (legend and _gap(span, near[0]) <= 0.6 * EMU):
+            near[0] = list(_bbox([near[0], g[0]]))
+    out = []
+    for g in sorted(bigs, key=lambda g: -_area(g[0])):  # a chart drawn into another (bar of pie) is one chart
+        hit = next((i for i, o in enumerate(out) if _inter(o, g[0]) > 0.25 * min(_area(o), _area(g[0]))), None)
+        if hit is None:
+            out.append(tuple(g[0]))
+        else:
+            out[hit] = _bbox([out[hit], g[0]])
+    out.sort(key=lambda r: (r[0], r[1]))
+    owner = {}
+    for s_ in labels:
+        r = _srect(s_)
+        hit = [i for i, g in enumerate(out) if _touch(r, g, 0.2 * EMU)]
+        if hit:
+            c = _centre(r)
+            owner[s_["k"]] = min(hit, key=lambda i: (not _touch((c[0], c[1], 0, 0), out[i]),
+                                                     math.dist(c, _centre(out[i]))))
+    if len(out) >= 2:                                   # one word label at the top of each chart: its heading
+        tops = {}
+        for s_ in labels:
+            i = owner.get(s_["k"])
+            if i is None or re.search(r"\d", s_.get("text") or ""):
+                continue
+            g = out[i]
+            if s_["y"] + s_["h"] / 2 <= g[1] + 0.15 * g[3] and (i not in tops or s_["y"] < tops[i]["y"]):
+                tops[i] = s_
+        if len(tops) >= 2 and max(t["y"] for t in tops.values()) - min(t["y"] for t in tops.values()) <= 0.1 * EMU:
+            for t in tops.values():
+                owner.pop(t["k"], None)
+    absorbed = set(owner)
+    for k, i in owner.items():                          # the chart's box takes in its own labels
+        out[i] = _bbox([out[i], _srect(next(s_ for s_ in labels if s_["k"] == k))])
+    for i, g in enumerate(out):                         # a frame that reaches under a title stops short of it
+        x0, y0, x1, y1 = g[0], g[1], g[0] + g[2], g[1] + g[3]
+        for s_ in slots:
+            if s_["k"] in absorbed or not _prose(s_):
+                continue
+            r = _srect(s_)
+            if _inter((x0, y0, x1 - x0, y1 - y0), r) <= 0:
+                continue
+            cuts = [(r[1] + r[3] - y0, "t"), (y1 - r[1], "b"), (r[0] + r[2] - x0, "l"), (x1 - r[0], "r")]
+            d, side = min(cuts)
+            if d > 0.2 * ((y1 - y0) if side in "tb" else (x1 - x0)):
+                continue
+            if side == "t":
+                y0 += d
+            elif side == "b":
+                y1 -= d
+            elif side == "l":
+                x0 += d
+            else:
+                x1 -= d
+        out[i] = (x0, y0, x1 - x0, y1 - y0)
+    callouts: set = set()
+    nums = [s_ for s_ in slots if s_["k"] in absorbed and re.search(r"\d", s_.get("text") or "")]
+    if len(nums) >= 4:
+        sizes = [round(s_.get("size") or 14) for s_ in nums]
+        mode = max(set(sizes), key=sizes.count)
+        callouts = {s_["k"] for s_ in nums if (s_.get("size") or 14) >= mode + 2}
+    return out, absorbed - callouts, callouts
+
+
+def _text_bottom(s_: dict) -> float:
+    """Where a text slot's words end on the page: below its box when they overflow it (more paragraphs or wrapped
+    lines than the box holds)."""
+    if len(s_.get("text") or "") < 40:                  # a label or a figure: as drawn
+        return s_["y"] + s_["h"]
     try:
-        prs, slide, kept = CP._prepare(item)
-    except Exception:                                   # noqa: BLE001 - unreadable: not filed as shapes
-        return None
-    W, H = CP._dims(prs)
-    els = []
-    for k, el in kept:
-        r = CP._rect(el)
-        if r is None or CP._chrome(el, W, H):
-            continue
-        tag = CP.local(el)
-        g = el.find(f"{CP.pn('spPr')}/{CP.a('prstGeom')}") if tag in ("sp", "cxnSp") else None
-        kind = "table" if CP._is_table(el) else ("chart" if tag == "graphicFrame" and b"chart" in
-                                                 __import__("lxml.etree", fromlist=["tostring"]).tostring(el)
-                                                 else (g.get("prst") if g is not None else tag))
-        ln = el.find(f"{CP.pn('spPr')}/{CP.a('ln')}/{CP.a('solidFill')}")
-        lc = CP._first_color(ln) if ln is not None else None
-        els.append({"k": k, "r": r, "kind": kind, "tag": tag, "fill": CP._own_fill_role(el),
-                    "line": lc.get("val") if lc is not None and CP.local(lc) == "schemeClr" else None,
-                    "text": bool(tag == "sp" and CP._has_text(el))})
-    pics = []
-    for pic in slide.shapes._spTree.iter(CP.pn("pic")):
-        off = pic.find(f"{CP.pn('spPr')}/{CP.a('xfrm')}/{CP.a('off')}")
-        ext = pic.find(f"{CP.pn('spPr')}/{CP.a('xfrm')}/{CP.a('ext')}")
-        if off is None or ext is None:
-            continue
-        cx, cy = int(ext.get("cx") or 0), int(ext.get("cy") or 0)
-        if min(cx, cy) >= 0.25 * EMU:
-            pics.append((int(off.get("x") or 0), int(off.get("y") or 0), cx, cy))
-    return {"W": W, "H": H, "els": els, "pics": pics}
+        from ..common import text_width_in
+        from ..render import _font
+        size = s_.get("size") or 14
+        iw = (s_["w"] - s_["ins"][0] - s_["ins"][2]) / EMU
+        avg = text_width_in(_SAMPLE, size, _font("body", False)) / len(_SAMPLE)
+        per_line = max(1, int(iw * 0.95 / max(avg, 1e-4)))
+        lines = max(s_.get("lines") or 1, math.ceil(len(s_.get("text") or "") / (per_line * 1.25)))
+        need = lines * size * 1.2 / 72 * EMU + s_["ins"][1] + s_["ins"][3]
+    except Exception as e:                              # noqa: BLE001 - no font metrics: the box as drawn
+        swallowed(e, "forge.assets.registry.text_bottom")
+        return s_["y"] + s_["h"]
+    return s_["y"] + max(s_["h"], min(need, 2.0 * s_["h"]))
+
+
+def _build_units(fam: list, slots: list, els: list, bb, W: int, H: int) -> tuple[list, list]:
+    """(units, boxes): each member of the main family as one whole repeated element: its slots, then every shape and
+    loose slot nearer to it than to any other member (its heading, its icon, its frame, every line of its text).
+    Nothing when the members cannot be told apart cleanly: units that overlap, differ much in size, are slivers or
+    leave the slide."""
+    by_k = {s_["k"]: s_ for s_ in slots}
+    n = len(fam[0]["members"]) if fam else 0
+    if n < 2:
+        return [], []
+    units = [[x["members"][i]["k"] for x in fam] for i in range(n)]
+    boxes = [list(_bbox([_srect(by_k[k]) for k in ks if k in by_k])) for ks in units]
+    pitch = _pitch([{"x": b[0], "y": b[1], "w": b[2], "h": b[3]} for b in boxes])
+    taken = {k for ks in units for k in ks}
+    bba = _area(bb)
+    cand = [e for e in els if e["k"] not in taken]
+    for _ in range(2):
+        cs = [_centre(b) for b in boxes]
+        for e in cand:
+            if e["k"] in taken:
+                continue
+            r = e["r"]
+            if _area(r) > 0.25 * bba:
+                continue
+            hits = [i for i, b in enumerate(boxes) if _inter(r, b) > 0.2 * max(1.0, _area(r))]
+            if len(hits) >= 2:
+                continue                                # shared by members: a connector, a band behind them
+            if max(r[2], r[3]) > 1.15 * pitch and not hits:
+                continue
+            gaps = [_gap(r, b) for b in boxes]
+            i = min(range(n), key=lambda j: gaps[j])
+            ec = _centre(r)
+            if min(range(n), key=lambda j: math.dist(ec, cs[j])) != i and not hits:
+                continue
+            second = sorted(gaps)[1]
+            if gaps[i] > 0.45 * pitch or (gaps[i] > 0 and second - gaps[i] < 0.15 * pitch):
+                continue
+            units[i].append(e["k"])
+            taken.add(e["k"])
+            boxes[i] = list(_bbox([boxes[i], r]))
+    for i, ks in enumerate(units):                      # words that run past their box belong to the unit too
+        for k in ks:
+            if k in by_k:
+                bot = _text_bottom(by_k[k])
+                if bot > boxes[i][1] + boxes[i][3]:
+                    boxes[i][3] = bot - boxes[i][1]
+    rect = {e["k"]: e["r"] for e in els}
+    areas = [_area(b) for b in boxes]
+    if min(areas) < 0.01 * bba or max(areas) > (0.55 if n == 2 else 0.4) * bba or max(areas) > 3 * min(areas):
+        return [], []
+    for b in boxes:
+        if min(b[2] / max(1, bb[2]), b[3] / max(1, bb[3])) < 0.05:
+            return [], []
+        if b[0] < -0.01 * W or b[1] < -0.01 * H or b[0] + b[2] > 1.01 * W or b[1] + b[3] > 1.01 * H:
+            return [], []
+    for i in range(n):
+        for j in range(i + 1, n):
+            if _inter(boxes[i], boxes[j]) > 0.06 * min(areas[i], areas[j]):
+                return [], []                           # two members straddled
+    for ks in units:
+        words = [k for k in ks if k in by_k]
+        shapes = [k for k in ks if k not in by_k and k in rect]
+        if not words or (not shapes and len(words) < 2 and max((by_k[k].get("lines") or 1) for k in words) < 2):
+            return [], []                               # a lone one-line label: a sliver, not a member
+    return [sorted(set(ks)) for ks in units], [tuple(int(v) for v in b) for b in boxes]
+
+
+def _frame_el(e: dict, W: int, H: int) -> bool:
+    """A piece of the page frame rather than of the content: a rule or a title line across most of the slide, or a
+    small footer line (date, page number) in the bottom strip."""
+    r = e["r"]
+    if min(r[2], r[3]) < 0.05 * EMU and (r[2] >= 0.6 * W or r[3] >= 0.6 * H):
+        return True
+    if e["text"] and r[2] >= 0.6 * W and r[1] + r[3] <= 0.3 * H and r[3] < 1.2 * EMU:
+        return True                                     # the slide's title line
+    return r[1] >= 0.92 * H and r[3] < 0.3 * EMU and r[2] < 0.3 * W
 
 
 def _xy_cut(els: list, W: int, H: int, depth: int = 0) -> list[list]:
@@ -328,6 +864,38 @@ def _xy_cut(els: list, W: int, H: int, depth: int = 0) -> list[list]:
     return [els]
 
 
+def _close(keys: set, els: list, bb, margin: float = 0.08 * EMU, near: float = 0.25 * EMU) -> set:
+    """The keys grown into a whole structure: every shape that touches the box, and every shape that sits right
+    above, below or beside it along most of its width or height (a roof and a base over a row of pillars, the
+    headers and notes of a strip of dials), until nothing more joins."""
+    rect = {e["k"]: e["r"] for e in els}
+    keys = set(k for k in keys if k in rect)
+    if not keys:
+        return keys
+    bba = _area(bb)
+    for _ in range(16):
+        box = _bbox([rect[k] for k in keys])
+        grown = False
+        for e in els:
+            k, r = e["k"], e["r"]
+            if k in keys or _area(r) > 0.5 * bba:
+                continue
+            join = _touch(r, box, margin)
+            if not join:
+                ox = min(r[0] + r[2], box[0] + box[2]) - max(r[0], box[0])
+                oy = min(r[1] + r[3], box[1] + box[3]) - max(r[1], box[1])
+                gy = max(r[1], box[1]) - min(r[1] + r[3], box[1] + box[3])
+                gx = max(r[0], box[0]) - min(r[0] + r[2], box[0] + box[2])
+                join = (gy <= near and ox >= 0.5 * max(1, min(r[2], box[2]))) or \
+                    (gx <= near and oy >= 0.5 * max(1, min(r[3], box[3])))
+            if join:
+                keys.add(k)
+                grown = True
+        if not grown:
+            break
+    return keys
+
+
 def _bbox(rects):
     x0, y0 = min(r[0] for r in rects), min(r[1] for r in rects)
     return x0, y0, max(r[0] + r[2] for r in rects) - x0, max(r[1] + r[3] for r in rects) - y0
@@ -343,11 +911,13 @@ def _recount(fam, job: str, st: dict) -> tuple[int, int, str]:
     ms = main["members"]
     size = ms[0]["size"] or 14
     shrink = max(10.0 / size, 0.55)                     # a unit may shrink until its text hits the 10 pt floor
+    if main["orient"] == "set":                         # scattered members: drawn as they are
+        return n, n, ""
     if main["orient"] == "grid":
         return 2, min(9, max(n, int(n / shrink))), "grid"
     xs = [m["x"] + m["w"] / 2 for m in ms]
     ys = [m["y"] + m["h"] / 2 for m in ms]
-    if job == "cycle" or (n >= 3 and _ringlike(xs, ys)):
+    if main["orient"] == "ring" or (n >= 3 and _ringlike(xs, ys)):
         return 3, 8, "ring"
     pos = xs if main["orient"] == "row" else ys
     gaps = [b - a for a, b in zip(pos, pos[1:])]
@@ -368,6 +938,87 @@ def _ringlike(xs, ys) -> bool:
     return mr > 0 and (max(rs) - min(rs)) / mr < 0.25 and len(set(round(y / 1e5) for y in ys)) > 2
 
 
+MAP_WORDS = re.compile(r"(?<!road )(?<!mind )(?<!heat )(?<!journey )(?<!process )\bmaps?\b|\bcountr(y|ies)\b.*\bregions?\b|\blocal authorities\b", re.I)
+
+
+def _freeform(slots: list, cands: list, meta: dict) -> bool:
+    """A map or a free layout: no series to count. A map by its labels, or many tiny labels most of which sit in no
+    row, column or grid of three or more (region names scattered over a drawing)."""
+    blob = " ".join(str(meta.get(k) or "") for k in ("title", "subcategory", "descr"))
+    if MAP_WORDS.search(blob) and len(slots) >= 6:
+        return True
+    tiny = [s_ for s_ in slots if s_["w"] * s_["h"] < 0.12 * EMU ** 2 and (s_.get("lines") or 1) <= 1]
+    if len(tiny) < 12 or len(tiny) < 0.6 * len(slots):
+        return False
+    ordered = {m["k"] for x in cands if x["orient"] in ("row", "col", "grid", "ring") and len(x["members"]) >= 3
+               for m in x["members"]}
+    return sum(1 for s_ in tiny if s_["k"] in ordered) < 0.4 * len(tiny)
+
+
+def _elements(item: str):
+    """[(k, rect, kind, fill role, text?)] of an item's drawable top-level shapes, its pictures and its chart frames,
+    or None."""
+    from lxml import etree
+
+    from .. import component as CP
+    try:
+        prs, slide, kept = CP._prepare(item)
+    except Exception:                                   # noqa: BLE001 - unreadable: not filed as shapes
+        return None
+    W, H = CP._dims(prs)
+    els = []
+    for k, el in kept:
+        r = CP._rect(el)
+        if r is None or CP._chrome(el, W, H):
+            continue
+        tag = CP.local(el)
+        g = el.find(f"{CP.pn('spPr')}/{CP.a('prstGeom')}") if tag in ("sp", "cxnSp") else None
+        kind = "table" if CP._is_table(el) else ("chart" if tag == "graphicFrame" and b"chart" in etree.tostring(el)
+                                                 else (g.get("prst") if g is not None else tag))
+        ln = el.find(f"{CP.pn('spPr')}/{CP.a('ln')}/{CP.a('solidFill')}")
+        lc = CP._first_color(ln) if ln is not None else None
+        xf = CP._xfrm(el)
+        rot = int(xf.get("rot") or 0) if xf is not None else 0
+        q = round(rot / 5400000) % 4
+        if q in (1, 3) and abs(rot - round(rot / 5400000) * 5400000) <= 300000:
+            r = (r[0] + (r[2] - r[3]) // 2, r[1] + (r[3] - r[2]) // 2, r[3], r[2])   # turned a quarter: as drawn
+        lw = el.find(f"{CP.pn('spPr')}/{CP.a('ln')}")
+        lw = int(lw.get("w") or 0) if lw is not None and lw.find(CP.a("noFill")) is None else 0
+        if lw >= 0.05 * EMU:                            # a thick outline reaches past the shape's box
+            r = (r[0] - lw // 2, r[1] - lw // 2, r[2] + lw, r[3] + lw)
+        els.append({"k": k, "r": r, "kind": kind, "tag": tag, "fill": CP._own_fill_role(el),
+                    "line": lc.get("val") if lc is not None and CP.local(lc) == "schemeClr" else None,
+                    "text": bool(tag == "sp" and CP._has_text(el)),
+                    "rot": rot})
+    pics = []
+    for pic in slide.shapes._spTree.iter(CP.pn("pic")):
+        off = pic.find(f"{CP.pn('spPr')}/{CP.a('xfrm')}/{CP.a('off')}")
+        ext = pic.find(f"{CP.pn('spPr')}/{CP.a('xfrm')}/{CP.a('ext')}")
+        if off is None or ext is None:
+            continue
+        cx, cy = int(ext.get("cx") or 0), int(ext.get("cy") or 0)
+        if min(cx, cy) >= 0.25 * EMU:
+            pics.append((int(off.get("x") or 0), int(off.get("y") or 0), cx, cy))
+    frames = []                                         # real charts: their frame is the chart's extent
+    for gf in slide.shapes._spTree.iterchildren(CP.pn("graphicFrame")):
+        if b"drawingml/2006/chart" not in etree.tostring(gf):
+            continue
+        r = CP._rect(gf)
+        if r is not None and r[2] > 0 and r[3] > 0:
+            frames.append(r)
+    return {"W": W, "H": H, "els": els, "pics": pics, "frames": frames}
+
+
+def _anchor_rect(s_: dict, rot: int) -> tuple:
+    """A text slot's box as it shows: a box turned a quarter is as tall as it was wide."""
+    x, y, w, h = _srect(s_)
+    q = round((rot or 0) / 5400000) % 4
+    if q in (1, 3) and abs((rot or 0) - q * 5400000) <= 300000:
+        cx, cy = x + w / 2, y + h / 2
+        return cx - h / 2, cy - w / 2, h, w
+    return x, y, w, h
+
+
 def analyse(item: str, meta: dict) -> dict | None:
     """The registry records of one library item: {"slide": asset, "parts": [...], "units": [...], "anchors": {...},
     "recipe": {...}, "ops": {...}}. None when it cannot be read."""
@@ -380,19 +1031,27 @@ def analyse(item: str, meta: dict) -> dict | None:
     slots = st["slots"] if st else []
     series = [s_ for s_ in (st["series"] if st else [])]
     job = JOBS.get(meta.get("category") or "", meta.get("category") or "other")
-    chart = _chartlike(job, slots)
-    if chart:                                           # a chart's ticks and labels are not a series to fill
-        series, slots = [], [s_ for s_ in slots if (s_.get("size") or 14) >= 16 and len(s_.get("text") or "") > 12]
-    fams = _families(series)
-    fam = fams[0] if fams else []
-    ring = [] if chart else _ring_family(slots)
-    if ring and (not fam or len(ring[0]["members"]) > len(fam[0]["members"])):
-        fam = ring                                      # a wheel's segment labels beat a short row inside it
-    roles = _roles(fam, slots)
-    by_k = {s_["k"]: s_ for s_ in slots}
-    # anchors, measured at the size the asset gets in the deck's body
-    rects = [e["r"] for e in ex["els"]] + list(ex["pics"])
+    rects = [e["r"] for e in ex["els"]] + list(ex["pics"]) + list(ex["frames"])
     bb = _bbox(rects) if rects else (0, 0, W, H)
+    chart = job in CHART_CATS or bool(ex["frames"]) or _chartlike(job, slots)
+    regions, absorbed, callouts = [], set(), set()
+    if chart:
+        regions, absorbed, callouts = _chart_regions(ex, slots, bb)
+        if not regions:                                 # no drawing found: the old reading, one box over the shapes
+            absorbed = {s_["k"] for s_ in slots if not ((s_.get("size") or 14) >= 16 and len(s_.get("text") or "") > 12)}
+            regions = [_bbox([e["r"] for e in ex["els"] if not e["text"]] or [bb])]
+    free = [s_ for s_ in slots if s_["k"] not in absorbed]
+    cands = [] if chart else _candidates(series, free)
+    fam = _pick_family(cands, bb, _footprints(free, ex["els"], bb)) if cands else []
+    flat = chart or job in ("map", "cover", "quote") or _freeform(free, cands, meta)
+    if flat:                                            # a map's region labels, a cover's lines: no series to count
+        fam = []
+    roles = _roles(fam, free)
+    for k in callouts:
+        roles[k] = "kpi_value"
+    by_k = {s_["k"]: s_ for s_ in free}
+    rot_of = {e["k"]: e.get("rot") or 0 for e in ex["els"]}
+    # anchors, measured at the size the asset gets in the deck's body
     bx, by_, bw, bh = _body_box()
     scale = min(bw * EMU / max(1, bb[2]), bh * EMU / max(1, bb[3]), 1.6)
     grp_of, ord_of, axis_of = {}, {}, {}
@@ -400,81 +1059,80 @@ def analyse(item: str, meta: dict) -> dict | None:
         for oi, m in enumerate(x["members"]):
             grp_of[m["k"]], ord_of[m["k"]], axis_of[m["k"]] = gi, oi, x["orient"]
     anchors = []
-    for s_ in slots:
+
+    def box_anchor(aid, role, r, z, ordv=-1):
+        anchors.append({"anchor_id": aid, "role": role, "x": (r[0] - bb[0]) / max(1, bb[2]),
+                        "y": (r[1] - bb[1]) / max(1, bb[3]), "w": r[2] / max(1, bb[2]), "h": r[3] / max(1, bb[3]),
+                        "z": z, "capacity_chars": 0, "capacity_lines": 0, "min_pt": 0 if role == "picture" else 10.0,
+                        "max_pt": 0, "align": "", "grp": -1, "ord": ordv, "axis": ""})
+    for s_ in free:
+        r = _anchor_rect(s_, rot_of.get(s_["k"], 0))
         size = _clamp(s_["size"] * scale, 10.0, 44.0)
-        cap = capacity(s_["w"] / EMU * scale, s_["h"] / EMU * scale, size, [q * scale for q in s_["ins"]], s_["geom"])
+        cap = capacity(r[2] / EMU * scale, r[3] / EMU * scale, size, [q * scale for q in s_["ins"]], s_["geom"])
         anchors.append({"anchor_id": str(s_["k"]), "role": roles.get(s_["k"], "label"),
-                        "x": (s_["x"] - bb[0]) / max(1, bb[2]), "y": (s_["y"] - bb[1]) / max(1, bb[3]),
-                        "w": s_["w"] / max(1, bb[2]), "h": s_["h"] / max(1, bb[3]), "z": s_["k"],
+                        "x": (r[0] - bb[0]) / max(1, bb[2]), "y": (r[1] - bb[1]) / max(1, bb[3]),
+                        "w": r[2] / max(1, bb[2]), "h": r[3] / max(1, bb[3]), "z": s_["k"],
                         "capacity_chars": cap[0], "capacity_lines": cap[1], "min_pt": 10.0,
                         "max_pt": round(max(10.0, size), 1), "align": "", "grp": grp_of.get(s_["k"], -1),
                         "ord": ord_of.get(s_["k"], -1), "axis": axis_of.get(s_["k"], "")})
     for i, p in enumerate(ex["pics"]):
-        anchors.append({"anchor_id": f"pic{i}", "role": "picture", "x": (p[0] - bb[0]) / max(1, bb[2]),
-                        "y": (p[1] - bb[1]) / max(1, bb[3]), "w": p[2] / max(1, bb[2]), "h": p[3] / max(1, bb[3]),
-                        "z": -1, "capacity_chars": 0, "capacity_lines": 0, "min_pt": 0, "max_pt": 0, "align": "",
-                        "grp": -1, "ord": i, "axis": ""})
-    if chart:                                           # one chart anchor over the drawing
-        nb = _bbox([e["r"] for e in ex["els"] if not e["text"]] or [bb])
-        anchors.append({"anchor_id": "chart", "role": "chart", "x": (nb[0] - bb[0]) / max(1, bb[2]),
-                        "y": (nb[1] - bb[1]) / max(1, bb[3]), "w": nb[2] / max(1, bb[2]), "h": nb[3] / max(1, bb[3]),
-                        "z": -1, "capacity_chars": 0, "capacity_lines": 0, "min_pt": 10.0, "max_pt": 0, "align": "",
-                        "grp": -1, "ord": -1, "axis": ""})
+        box_anchor(f"pic{i}", "picture", p, -1, i)
+    for i, g in enumerate(regions):                     # one chart anchor over each real chart
+        box_anchor("chart" if i == 0 else f"chart{i}", "chart", g, -1)
     for e in ex["els"]:
-        if e["kind"] in ("chart", "table") and not (chart and e["kind"] == "chart"):
-            anchors.append({"anchor_id": str(e["k"]), "role": e["kind"], "x": (e["r"][0] - bb[0]) / max(1, bb[2]),
-                            "y": (e["r"][1] - bb[1]) / max(1, bb[3]), "w": e["r"][2] / max(1, bb[2]),
-                            "h": e["r"][3] / max(1, bb[3]), "z": e["k"], "capacity_chars": 0, "capacity_lines": 0,
-                            "min_pt": 10.0, "max_pt": 0, "align": "", "grp": -1, "ord": -1, "axis": ""})
+        if e["kind"] == "table" or (e["kind"] == "chart" and not chart):
+            box_anchor(str(e["k"]), e["kind"], e["r"], e["k"])
     # the normalised recipe: geometry on a fine grid, text as role tokens, colours as theme slots
     snap = lambda v, d: round(v / max(1, d) * 200) / 200   # noqa: E731
     shapes = [{"k": e["k"], "g": e["kind"], "box": [snap(e["r"][0] - bb[0], bb[2]), snap(e["r"][1] - bb[1], bb[3]),
                                                      snap(e["r"][2], bb[2]), snap(e["r"][3], bb[3])],
                "fill": e["fill"], "line": e["line"], "text": roles.get(e["k"]) if e["text"] else None, "z": z}
               for z, e in enumerate(ex["els"])]
-    units = []
-    if fam:
-        for i in range(len(fam[0]["members"])):
-            ks = [x["members"][i]["k"] for x in fam]
-            ur = _bbox([(m["x"], m["y"], m["w"], m["h"]) for m in (by_k[k] for k in ks if k in by_k)])
-            for e in ex["els"]:                         # a unit's own shapes: what sits within its members' span
-                if e["text"] or e["k"] in ks:
-                    continue
-                cx, cy = e["r"][0] + e["r"][2] / 2, e["r"][1] + e["r"][3] / 2
-                if ur[0] - 0.1 * ur[2] <= cx <= ur[0] + 1.1 * ur[2] and ur[1] - 0.6 * ur[3] <= cy <= ur[1] + 1.6 * ur[3] \
-                        and e["r"][2] * e["r"][3] <= 4 * max(1, ur[2] * ur[3]):
-                    ks.append(e["k"])
-            units.append(sorted(set(ks)))
-        units = _sane_units(units, ex["els"], bb, by_k)
-    if job in ("map", "cover", "quote"):               # a map's region labels, a cover's lines: no series to count
-        fam, units = [], []
+    units, unit_boxes = _build_units(fam, free, ex["els"], bb, W, H) if fam else ([], [])
     rc_min, rc_max, rc_kind = _recount(fam, job, st or {})
     if fam and not rc_min <= len(fam[0]["members"]) <= max(rc_max, rc_min):
         rc_min, rc_max, rc_kind = 0, 0, ""              # a count outside its own range: not re-counted
     recipe = {"W": W, "H": H, "bbox": list(bb), "shapes": shapes, "units": units,
               "family": [[m["k"] for m in x["members"]] for x in fam], "orient": fam[0]["orient"] if fam else "",
               "pictures": ex["pics"]}
-    # parts: pieces split by empty gaps, and the main diagram without its side text
+    # parts: whole pieces split by empty gaps, and the main diagram grown to its whole structure
     parts = []
-    clusters = _xy_cut(ex["els"], W, H) if len(ex["els"]) >= 4 and not chart else [ex["els"]]
-    if len(clusters) > 1:
-        for c in clusters:
-            if _sane_part(c, ex["els"], bb, by_k):
-                parts.append({"keep": sorted(e["k"] for e in c), "why": "cut"})
-    if fam:
-        fk = {k for x in fam for m in x["members"] for k in [m["k"]]}
-        fr = _bbox([(by_k[k]["x"], by_k[k]["y"], by_k[k]["w"], by_k[k]["h"]) for k in fk if k in by_k])
-        pad = (0.08 * fr[2], 0.08 * fr[3])
-        ks = sorted(e["k"] for e in ex["els"] if fr[0] - pad[0] <= e["r"][0] + e["r"][2] / 2 <= fr[0] + fr[2] + pad[0]
-                    and fr[1] - pad[1] <= e["r"][1] + e["r"][3] / 2 <= fr[1] + fr[3] + pad[1])
-        if len(ks) < len(ex["els"]) and len(ks) >= 3 and all(set(ks) != set(p["keep"]) for p in parts):
-            parts.append({"keep": ks, "why": "diagram"})
+    body = [e for e in ex["els"] if not _frame_el(e, W, H)]
+    pbb = _bbox([e["r"] for e in body]) if body else bb
+    x0, y0 = max(pbb[0], 0), max(pbb[1], 0)            # what shows: the content on the slide
+    pbb = (x0, y0, max(1, min(pbb[0] + pbb[2], W) - x0), max(1, min(pbb[1] + pbb[3], H) - y0))
+    if not chart and len(body) >= 4:
+        allk = {e["k"] for e in body}
+        el_of = {e["k"]: e for e in body}
+        seeds = []
+        clusters = _xy_cut(body, W, H)
+        if len(clusters) > 1:
+            seeds += [({e["k"] for e in c}, "cut") for c in clusters]
+        if fam:
+            fk = {k for u in units for k in u} or {m["k"] for x in fam for m in x["members"]}
+            seeds.append((fk, "diagram"))
+        seen: set = set()
+        for ks, why in seeds:
+            ks = _close(ks & allk, body, pbb)
+            key = frozenset(ks)
+            if not ks or key in seen or ks == allk:
+                continue
+            seen.add(key)
+            c = [el_of[k] for k in sorted(ks)]
+            if _sane_part(c, body, pbb, by_k, cands, W, H):
+                parts.append({"keep": sorted(ks), "why": why})
+    if chart and len(regions) >= 2:
+        ar = sorted(_area(g) for g in regions)
+        n_flat = len(regions) if ar[0] >= 0.66 * ar[-1] else 0
+    else:
+        n_flat = 0
     ops = {"subset": int(bool(parts)), "scale": json.dumps([round(bb[2] / max(1, bb[3]) * 0.6, 2),
                                                             round(bb[2] / max(1, bb[3]) * 1.7, 2)]),
            "recount_min": rc_min, "recount_max": rc_max, "compose": 0, "picture_slots": len(ex["pics"]),
            "recount_kind": rc_kind}
-    return {"anchors": anchors, "recipe": recipe, "ops": ops, "parts": parts, "units": units, "job": job,
-            "count": len(fam[0]["members"]) if fam else SG_count(meta), "bbox": bb, "els": ex["els"]}
+    count = len(fam[0]["members"]) if fam else (n_flat if flat else SG_count(meta))
+    return {"anchors": anchors, "recipe": recipe, "ops": ops, "parts": parts, "units": units,
+            "unit_boxes": unit_boxes, "job": job, "count": count, "bbox": bb, "els": ex["els"]}
 
 
 def _area(r) -> float:
@@ -487,61 +1145,49 @@ def _inter(a, b) -> float:
     return max(0.0, w) * max(0.0, h)
 
 
-def _sane_part(c: list, els: list, bb, by_k: dict) -> bool:
+def _sane_part(c: list, els: list, bb, by_k: dict, cands: list | None = None, W: int | None = None,
+               H: int | None = None) -> bool:
     """A part is a coherent piece a slide could use on its own: words and drawing together, a real share of the
-    asset, no shape of the rest cut in two by its box, and not an axis, a label strip or one small label."""
+    asset but not nearly all of it, no shape of the rest cut by its box, no repeated series sliced, on the slide,
+    and not a band, an axis, a label strip or one small label."""
     if len(c) < 3 or len(c) >= 0.9 * len(els):
         return False
     texts = [e for e in c if e["text"]]
     if len(texts) < 2 or len(texts) == len(c):
         return False
     pr = _bbox([e["r"] for e in c])
-    if _area(pr) < 0.12 * _area(bb):
+    if _area(pr) < 0.12 * _area(bb) or _area(pr) > 0.6 * _area(bb):
         return False
-    if pr[3] < 0.22 * bb[3] or pr[2] < 0.22 * bb[2]:   # a band, a strip or one row of a list
+    if pr[3] < 0.25 * bb[3] or pr[2] < 0.25 * bb[2]:   # a band, a strip or one row of a list
         return False
-    if _area(pr) > 0.8 * _area(bb):                     # most of the slide: not a part
+    if not 0.2 <= pr[2] / max(1, pr[3]) <= 5.0:
         return False
+    if W and H and (pr[0] < -0.01 * W or pr[1] < -0.01 * H or pr[0] + pr[2] > 1.01 * W or pr[1] + pr[3] > 1.01 * H):
+        return False                                    # runs off the slide: an ornament at the edge
     keys = {e["k"] for e in c}
-    for e in els:                                       # a shape of the rest that the part's box cuts through
-        if e["k"] in keys or _area(e["r"]) <= 0:
+    for e in els:                                       # a shape of the rest that the part's box cuts or covers
+        if e["k"] in keys or _area(e["r"]) > 0.85 * _area(bb) or \
+                (_area(e["r"]) > 0.5 * _area(bb) and e["kind"] in ("rect", "roundRect", "snip2SameRect")):
+            continue                                    # the backdrop behind it all
+        if _area(e["r"]) <= 0:
+            if _touch(e["r"], pr, 0):
+                return False
             continue
-        ov = _inter(e["r"], pr) / _area(e["r"])
-        if 0.15 < ov < 0.95 and (e["text"] or _area(e["r"]) > 0.005 * _area(bb)):
+        if _inter(e["r"], pr) / _area(e["r"]) > 0.02:
+            return False
+    for x in cands or []:                               # a row, column, grid or ring cut in two
+        if x["orient"] == "set":                        # a loose set may well span two pieces
+            continue
+        ks = [m["k"] for m in x["members"]]
+        inside = sum(1 for k in ks if k in keys)
+        if len(ks) >= 3 and 0 < inside < len(ks):
             return False
     rooms = [by_k[e["k"]]["w"] * by_k[e["k"]]["h"] / EMU ** 2 for e in texts if e["k"] in by_k]
-    if rooms and max(rooms) < 0.35 and all((by_k[e["k"]].get("lines") or 1) <= 1 for e in texts if e["k"] in by_k):
-        return False                                    # only short one-line labels: an axis or a legend strip
+    drawn = sum(_area(e["r"]) for e in c if not e["text"])
+    if rooms and max(rooms) < 0.35 and all((by_k[e["k"]].get("lines") or 1) <= 1 for e in texts if e["k"] in by_k) \
+            and drawn < 0.4 * _area(pr):               # only short one-line labels: an axis or a legend strip
+        return False
     return True
-
-
-def _sane_units(units: list, els: list, bb, by_k: dict) -> list:
-    """Units that are one repeated element each: with words, neither a speck nor most of the diagram, and not
-    overlapping each other much. Fewer than half sane: no units at all."""
-    rect = {e["k"]: e["r"] for e in els}
-    ok = []
-    for u in units:
-        rs = [rect[k] for k in u if k in rect]
-        if not rs or not any(k in by_k for k in u):
-            continue
-        ub = _bbox(rs)
-        a = _area(ub)
-        if a > 0.35 * _area(bb) or a < 0.012 * _area(bb):
-            continue
-        if min(ub[2] / max(1, bb[2]), ub[3] / max(1, bb[3])) < 0.06 or not any(not e_ for e_ in
-                                                                               (k in by_k for k in u)):
-            continue                                    # a sliver, or words with no shape of their own
-        if ub[0] < 0 or ub[1] < 0:
-            continue
-        ok.append(u)
-    if len(ok) < max(2, (len(units) + 1) // 2):
-        return []
-    boxes = [_bbox([rect[k] for k in u if k in rect]) for u in ok]
-    for i in range(len(boxes)):
-        for j in range(i + 1, len(boxes)):
-            if _inter(boxes[i], boxes[j]) > 0.5 * min(_area(boxes[i]), _area(boxes[j])):
-                return []
-    return ok
 
 
 def SG_count(meta: dict) -> int:
@@ -751,6 +1397,10 @@ def _file_item(con, cid: str, item: str, meta: dict, vision: dict | None, feat) 
     struct_id = I.canon_id(a["recipe"]["shapes"])
     con.execute("INSERT OR IGNORE INTO recipes VALUES (?,?)", (struct_id, json.dumps(a["recipe"])))
     n = a["count"]
+    bb = a["bbox"]
+    if level == "part" and (bb[0] < -0.02 * a["recipe"]["W"] or bb[1] < -0.02 * a["recipe"]["H"] or
+                            bb[0] + bb[2] > 1.02 * a["recipe"]["W"] or bb[1] + bb[3] > 1.02 * a["recipe"]["H"]):
+        base["quality"] = min(base["quality"], 1.0)     # a piece that runs off its slide: an edge ornament, not used
     from .. import slide_index as SI
     dens = SI._density(meta.get("text_sample"), max(1, n or meta.get("n_nodes") or 1))
     bb = a["bbox"]
@@ -791,7 +1441,10 @@ def _file_item(con, cid: str, item: str, meta: dict, vision: dict | None, feat) 
         pslots = sorted({x["role"] for x in anc} & {"number", "picture"})
         psig = SG.make(pjob, pn_, dens, visual if has_fam else "plain", data, "part", pslots,
                        SG.aspect_band(pb[2] / max(1, pb[3])))
-        prow = dict(base, content_id=pid, struct_id=I.canon_id({"s": struct_id, "keep": keep}), level="part",
+        geom = sorted((els[k]["kind"], round((els[k]["r"][0] - pb[0]) / max(1, pb[2]) * 100),
+                       round((els[k]["r"][1] - pb[1]) / max(1, pb[3]) * 100), round(els[k]["r"][2] / max(1, pb[2]) * 100),
+                       round(els[k]["r"][3] / max(1, pb[3]) * 100)) for k in keep if k in els)
+        prow = dict(base, content_id=pid, struct_id=I.canon_id({"geom": geom}), level="part",
                     kind="part", job=pjob, count=pn_, count_range=row["count_range"] if has_fam else None,
                     density=dens, visual=visual if has_fam else "plain", data=data,
                     aspect=SG.aspect_band(pb[2] / max(1, pb[3])), phash=None, signature=psig, parent=cid,
@@ -808,7 +1461,7 @@ def _file_item(con, cid: str, item: str, meta: dict, vision: dict | None, feat) 
         rects = [els[k]["r"] for k in keep if k in els]
         if not rects:
             continue
-        ub = _bbox(rects)
+        ub = a["unit_boxes"][i] if i < len(a.get("unit_boxes") or []) else _bbox(rects)
         urow = dict(base, content_id=uid, struct_id=I.canon_id({"s": struct_id, "unit": i}), level="unit", kind="unit",
                     job=job, count=1, density=dens, visual=visual, data=data,
                     aspect=SG.aspect_band(ub[2] / max(1, ub[3])), signature=SG.make(job, 1, dens, visual, data, "unit"),
@@ -906,13 +1559,27 @@ def _dedupe(con) -> None:
                                          "FROM assets WHERE level IN ('slide', 'part') AND kind != 'chart_style'")]
     rows.sort(key=lambda r: (-(r["golden"] or 0), -(r["quality"] or 0), r["item"] or "", r["content_id"]))
     best_struct: dict = {}
+    best_geom: dict = {}
     kept_hash: list = []
+    recipes = {}
+    for sid, blob in con.execute("SELECT struct_id, recipe_blob FROM recipes"):
+        try:
+            rec = json.loads(blob)
+            recipes[sid] = I.canon_id(sorted([sh.get("g"), sh.get("box")] for sh in rec.get("shapes") or []))
+        except (ValueError, TypeError):
+            continue
     for r in rows:
         if r["struct_id"] and r["struct_id"] in best_struct:
             con.execute("UPDATE assets SET dup_of = ? WHERE content_id = ?", (best_struct[r["struct_id"]], r["content_id"]))
             continue
         if r["struct_id"]:
             best_struct[r["struct_id"]] = r["content_id"]
+        g = recipes.get(r["struct_id"]) if r["level"] == "slide" else None
+        if g:                                           # the same shapes in the same places, other words or colours
+            if g in best_geom:
+                con.execute("UPDATE assets SET dup_of = ? WHERE content_id = ?", (best_geom[g], r["content_id"]))
+                continue
+            best_geom[g] = r["content_id"]
         if r["level"] == "slide" and r["phash"]:
             h = int(r["phash"], 16)
             twin = next((c for c, hh in kept_hash if bin(h ^ hh).count("1") <= PHASH_DUP), None)
@@ -920,6 +1587,9 @@ def _dedupe(con) -> None:
                 con.execute("UPDATE assets SET dup_of = ? WHERE content_id = ?", (twin, r["content_id"]))
                 continue
             kept_hash.append((r["content_id"], h))
+    # the parts and units cut from a duplicate are duplicates too
+    con.execute("UPDATE assets SET dup_of = parent WHERE dup_of IS NULL AND parent IN "
+                "(SELECT content_id FROM assets WHERE dup_of IS NOT NULL)")
 
 
 def _write_lookup(con) -> None:
