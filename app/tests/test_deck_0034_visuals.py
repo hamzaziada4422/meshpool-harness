@@ -68,3 +68,25 @@ def test_an_empty_block_loses_only_when_the_native_is_fuller():
     assert any("empty" in w for w in libcheck.verdict({**base, "empty": 0.2}, {**base, "empty": 0.1}))
     assert any("empty block" in w for w in libcheck.verdict({**base, "empty": 0.16}, {**base, "empty": 0.13}))
     assert not libcheck.verdict({**base, "empty": 0.2}, {**base, "empty": 0.2})
+
+
+def test_unrelated_figures_are_never_slices_of_a_whole():
+    from engines.forge import ringviz
+    stats = {"type": "stats", "items": [{"value": "30%", "label": "of aquifers"},
+                                        {"value": "170,000", "label": "wells"}, {"value": "1,693", "label": "systems"}]}
+    note = {"type": "callout", "lead": "Why it matters"}
+    out = ringviz.as_ring([stats, note])
+    assert out[0]["type"] == "focus" and out[0]["share"]["value"] == "30%" and len(out[0]["base"]) == 2
+    assert out[0]["note"] is note
+    counts = {"type": "stats", "items": [{"value": "170,000", "label": "a"}, {"value": "1,693", "label": "b"}]}
+    assert ringviz.as_ring([counts]) == [counts]          # no share to picture: the figures row stays
+
+
+def test_summary_is_drawn_natively_with_its_claims_on_the_chevrons():
+    s = {"archetype": "executive_summary", "points": [{"lead": "A"}, {"lead": "B"}, {"lead": "C"}]}
+    assert LP.units_of(s) is None
+    os.environ["MH_SUMMARY_FLOW"] = "0"
+    try:
+        assert LP.units_of(dict(s)) is None or LP.units_of(dict(s))[0] == "summary"
+    finally:
+        del os.environ["MH_SUMMARY_FLOW"]

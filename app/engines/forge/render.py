@@ -3952,19 +3952,22 @@ def part_whole(c: dict) -> dict | None:
     if not isinstance(c, dict) or os.environ.get("MH_PART_WHOLE", "1") == "0":
         return None
     series = c.get("series") or []
-    if len(series) != 1 or c.get("kind", "column") not in ("bar", "column") or c.get("delta"):
-        return None
+    if len(series) != 1 or c.get("kind", "column") not in ("bar", "column") or c.get("delta") or \
+            c.get("target") is not None:
+        return None                                        # a target line: the bar chart carries it
     cats, vals = list(c.get("categories") or []), list(series[0].get("values") or [])
     if len(cats) != len(vals) or not all(isinstance(v, (int, float)) and v >= 0 for v in vals):
         return None
     share = "%" in str(c.get("unit") or "") or re.search(r"share|percent", str(series[0].get("name") or ""), re.I)
-    if not share or re.search(r"growth|cagr|rate|margin|change", str(series[0].get("name") or "") + " " +
+    if not share or re.search(r"growth|cagr|rate|margin|change|irr|return|yield", str(series[0].get("name") or "") + " " +
                               str(c.get("unit") or ""), re.I):
         return None
     keep = [(str(k), float(v)) for k, v in zip(cats, vals) if v > 0]
     tot = sum(v for _, v in keep)
-    if not 1 <= len(keep) <= 5 or not 60 <= tot <= 100.5 or (len(keep) == 1 and tot < 80):
-        return None
+    if not 1 <= len(keep) <= 5 or tot > 100.5 or (len(keep) == 1 and tot < 80) or (len(keep) > 1 and tot < 90):
+        return None                                        # parts of one whole add up to (about) all of it
+    if len(keep) > 1 and not chart_problems(c):
+        return None                                        # a bar chart that reads well stays one
     if tot <= 99.0:                                        # under a point short is rounding, not a slice
         dec = c.get("decimals") if isinstance(c.get("decimals"), int) else 1
         keep.append(("Rest", round(100 - tot, dec)))
@@ -5463,6 +5466,9 @@ def _summary_panel(ctx, s, sl, n) -> bool:
 def a_executive_summary(ctx, s, sl, n):
     """Executive summary: the answer first. Numbered rows, each a bold claim on the left (the section's message) and
     its evidence on the right, hairlines between rows; an optional dark band at the foot with what to decide."""
+    from . import ringviz
+    if ringviz.flow_fits(s) and ringviz.draw_summary_flow(ctx, s, sl, n):
+        return                                            # 0.0.34: the claims written on a row of chevrons
     if SUMMARY_PANEL["on"] and not FRAME["band"] and _summary_panel(ctx, s, sl, n):
         return
     _header(ctx, s, sl, n)

@@ -57,6 +57,8 @@ KINDS = {"funnel": (("pyramid_funnel",), r"funnel"),
          # below it; the slide's words sit beside or under the layout
          "figures": (("text_layout", "process_flow", "matrix_framework", "other", "shape_basic"), r".")}
 # each kind added after the first eight has its own switch, MH_LIBRARY_KIND_<NAME>=0 turns it off
+# 0.0.34: list kinds that may also be drawn as a shape diagram with its points numbered beside it
+STEPS_KINDS = ("figures", "summary", "next_steps", "text", "agenda")
 KIND_SWITCH = {"text": "TEXT_LAYOUT", "timeline_part": "TIMELINE_PART", "agenda_list": "AGENDA_TOC",
                "summary": "EXEC_SUMMARY", "next_steps": "NEXT_STEPS", "figures": "FIGURES"}
 # library items that drew badly with real content (see testkit/forge_pick_kinds.py): never picked. Pruned with
@@ -150,6 +152,9 @@ def units_of(s: dict):
         if isinstance(ov, dict) and (_t(ov.get("title")) or _t(ov.get("text"))):
             sets += items([ov], "title", "text")
         return "venn", sets, side
+    from . import ringviz
+    if a == "executive_summary" and ringviz.flow_fits(s):
+        return None                                        # 0.0.34: drawn natively, the claims on the chevrons
     if a == "executive_summary" and kind_on("summary") and os.environ.get("MH_LIBRARY_SUMMARY", "1") == "1":   # opt-in: the native statement panel leads    # each point's lead over its support; the metrics beside
         pts = [p for p in s.get("points") or [] if isinstance(p, dict)]
         units = [{"head": _t(p.get("lead") or p.get("title")), "value": "",
@@ -595,8 +600,9 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False) -> dict
     region = fam[0].get("region") if fam and fam[0]["orient"] == "ring" else None
     x0, y0, w0, h0 = region or st["bbox"]
     scale = min(bw * EMU / max(1, w0), bh * EMU / max(1, h0), 1.6)
-    if scale < 0.45:
-        return _no(item_id, "scaled below 0.45")
+    if scale < (0.3 if region and os.environ.get("MH_LIBRARY_RING_SCALE", "1") != "0" else 0.45):
+        return _no(item_id, "scaled below 0.45")           # 0.0.34: a ring of shapes scales cleanly to 0.3 (its
+                                                           # text is checked on its own below)
     if w0 * scale / EMU < 0.65 * bw or h0 * scale / EMU < 0.65 * bh:
         return _no(item_id, "fills under two thirds of the space")                                        # a third of the body left empty: the checks fail it (P20)
     out, inshape = None, False
@@ -769,6 +775,8 @@ def choose(s: dict, used: set | None = None) -> dict | None:
                 pool.append((it, True))
     except Exception as _swx:                              # noqa: BLE001 - no index: search by category only
         swallowed(_swx, "forge.library_pick.choose")
+    if kind in STEPS_KINDS and os.environ.get("MH_LIBRARY_STEPS_ALL", "1") != "0":
+        cats = tuple(cats) + tuple(c for c in ("cycle", "shape_basic") if c not in cats)
     for cat in cats:
         if kind == "agenda" and cat == "text_layout" and not kind_on("agenda_list"):
             continue
@@ -783,6 +791,8 @@ def choose(s: dict, used: set | None = None) -> dict | None:
         blob = " ".join(str(it.get(k) or "") for k in ("title", "subcategory", "source", "descr")).lower()
         if not proven and not re.search(pat, blob.replace("_", " ")):
             continue
+        if kind != "cycle" and it.get("category") == "cycle" and not re.search(r"section|segment|part", blob):
+            continue                                       # 0.0.34: a list may take a sectioned ring, never a loop
         if kind in OFF_MEANING and OFF_MEANING[kind].search(blob.replace("_", " ")):
             continue                                   # 0.0.34: a shape that means something else (a pyramid for a
                                                        # summary, team photos for figures) is never used
@@ -794,9 +804,13 @@ def choose(s: dict, used: set | None = None) -> dict | None:
             modes.append((False, True))
         elif kind in ("cycle", "process") and has_side and os.environ.get("MH_LIBRARY_STEPS_SIDE", "1") != "0":
             modes.append((False, True))                 # 0.0.34: diagram, its numbered steps, then the slide's notes
+        elif kind in STEPS_KINDS and os.environ.get("MH_LIBRARY_STEPS_ALL", "1") != "0":
+            modes.append((False, True))                 # 0.0.34: any list slide may be a shape diagram, its points
+                                                        # numbered beside it (the user: "all slides use shapes like this")
         for below, steps in modes:
             if steps:
-                heads = [dict(u, body="") for u in units]
+                heads = [dict(u, head=u["value"] or u["head"], value="", body="") if kind == "figures"
+                         else dict(u, body="") for u in units]   # a figure's number goes in its shape
                 f = fit(iid, heads, _steps_box(has_side), False)
                 if f and f["slots"] and any("\n" in str(v.get("text")) for v in f["slots"].values()):
                     f = None
@@ -808,7 +822,7 @@ def choose(s: dict, used: set | None = None) -> dict | None:
                 f = fit(iid, units, _boxes(has_side, below, tk, side.get("bullets")), kind == "matrix")
             if not f:
                 continue
-            if kind == "figures" and (not f.get("value_big") or (f.get("value_pt") or 0) < 18):
+            if kind == "figures" and not steps and (not f.get("value_big") or (f.get("value_pt") or 0) < 18):
                 break                                  # a figure is the largest text on its block, 18 pt or more
             if has_side and below is False and f["aspect"] > 2.1:
                 continue                               # a wide layout squeezed beside the text: below instead
@@ -837,7 +851,9 @@ def choose(s: dict, used: set | None = None) -> dict | None:
         lib["text_place"] = "below"
     if steps:                                              # the list beside the diagram: number, name, text
         lib["text_place"] = "steps"
-        lib["steps"] = [{"title": u["head"] or u["value"], "text": u["body"], "prov": u.get("prov")} for u in units]
+        lib["steps"] = [{"title": (u["value"] if kind == "figures" and u["value"] else u["head"] or u["value"]),
+                         "text": (u["head"] if kind == "figures" and u["value"] else u["body"]), "prov": u.get("prov")}
+                        for u in units]
     return lib
 
 

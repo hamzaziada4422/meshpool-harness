@@ -1,0 +1,353 @@
+"""0.0.34: a segmented ring drawn in native shapes, in the style of the shapes library's sectioned circle (s022):
+one block arc per point, a number badge on each, the point's figure inside its section, and a numbered legend beside
+the ring with the slide's note under it. Works for 2 to 8 points, where the template has exactly five sections.
+
+A slide of a few headline figures and a note ("30% / 170,000 / 1,693" and "why it matters") read as a row of
+numbers with a box under it: the user asked for every slide to use shape diagrams like the ring of the cycle slide.
+MH_RING_SLIDES=0 keeps the figures row."""
+from __future__ import annotations
+
+import math
+import os
+import re
+
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.util import Inches, Pt
+
+from . import render as R
+from pptx.enum.dml import MSO_THEME_COLOR as TC
+
+GAP_DEG = 2.5
+
+
+def on() -> bool:
+    return os.environ.get("MH_RING_SLIDES", "1") != "0"
+
+
+def as_ring(parts: list) -> list:
+    """[ring part] for [stats (2-6 figures)] (+ one text or callout), else parts unchanged."""
+    if not on():
+        return parts
+    stats = [p for p in parts if p.get("type") == "stats"]
+    words = [p for p in parts if p.get("type") in ("text", "callout")]
+    if len(stats) != 1 or len(stats) + len(words) != len(parts) or len(words) > 1:
+        return parts
+    items = [it for it in stats[0].get("items") or [] if isinstance(it, dict) and R._txt(it.get("value"))]
+    if not 2 <= len(items) <= 6 or len(items) != len(stats[0].get("items") or []):
+        return parts
+    if stats[0].get("style") in ("ring", "progress"):
+        return parts                                       # shares already drawn as gauges
+    shares = [it for it in items if _pct(it.get("value")) is not None]
+    if len(shares) != 1 or os.environ.get("MH_FOCUS_SHARE", "1") == "0":
+        return parts                                       # unrelated figures are never drawn as slices of a whole
+    rest = [it for it in items if it is not shares[0]]
+    focus = {"type": "focus", "heading": stats[0].get("heading"), "share": shares[0], "base": rest,
+             "prov": stats[0].get("prov")}
+    if words:
+        focus["note"] = words[0]
+    return [focus]
+
+
+def _pct(v):
+    m = re.fullmatch(r"\s*(\d{1,3}(?:\.\d+)?)\s*%\s*", R._txt(v) or "")
+    return float(m.group(1)) if m and float(m.group(1)) <= 100 else None
+
+
+def draw_focus(ctx, sl, n, part, box, i=1):
+    """One share as the picture (a 100-square waffle, its part filled) with its claim set large beside it; the other
+    figures are the base it rests on (how big the study was), each with its icon; the note under them. Equal ring
+    sections for 30% / 170,000 / 1,693 told the reader they were parts of one whole (user review)."""
+    from .parts import _text_blocks
+    x, y, w, h = box
+    sh = part["share"]
+    pct = _pct(sh.get("value"))
+    G = max(1.6, min(h - 0.1, 0.42 * w))
+    cell = G / 10
+    gap = cell * 0.16
+    gy = y + (h - G) / 2
+    k = round(pct)
+    for j in range(100):
+        r_, c_ = divmod(j, 10)
+        on_ = j < k
+        q = sl.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(x + c_ * cell), Inches(gy + r_ * cell),
+                                Inches(cell - gap), Inches(cell - gap))
+        q.name = f"ov_Focus{i}_Cell{j + 1}"
+        R._strip_style(q)
+        q.fill.solid()
+        q.fill.fore_color.theme_color = TC.ACCENT_1 if on_ else TC.BACKGROUND_1   # the rest light: the 30% leads
+        q.line.fill.background()
+    rx = x + G + 0.55
+    rw = x + w - rx
+    yy = gy
+    head = [{"text": R._txt(sh.get("value")), "size": R.bump(40), "bold": True, "heading": True, "numbers": False,
+             "color": TC.ACCENT_1, "line_spacing": 1.0, "prov": sh.get("prov")},
+            {"text": R._txt(sh.get("label")), "size": R.bump(16), "bold": True, "numbers": False,
+             "color": TC.TEXT_1, "space_before": 2}]
+    hh = R._need(head, rw) * 1.08 + 0.1
+    _label(sl, ctx, n, rx, yy, rw, hh, head, f"ov_role_numeral_Focus{i}", PP_ALIGN.LEFT, MSO_ANCHOR.TOP)
+    yy += hh + 0.2
+    base = part.get("base") or []
+    if base:
+        cap = [{"text": "Based on", "size": R.bump(11), "bold": True, "numbers": False, "color": TC.TEXT_1}]
+        _label(sl, ctx, n, rx, yy, rw, 0.25, cap, f"ov_FocusBaseCap{i}", PP_ALIGN.LEFT, MSO_ANCHOR.TOP)
+        R._rule(sl, rx, yy + 0.27, rw, TC.ACCENT_5, 0.75, f"ov_FocusBaseRule{i}")
+        yy += 0.4
+        bw = (rw - 0.3 * (len(base) - 1)) / len(base)
+        bh = 0
+        for j, it in enumerate(base):
+            bx = rx + j * (bw + 0.3)
+            ic = str(it.get("icon") or "").strip()
+            off = 0
+            if ic:
+                R._icon(sl, ic, bx - 0.04, yy, 0.42, R._txt(it.get("label")))
+                off = 0.5
+            bl = [{"text": R._txt(it.get("value")), "size": R.bump(22), "bold": True, "heading": True,
+                   "numbers": False, "color": TC.TEXT_1, "line_spacing": 1.0, "prov": it.get("prov")},
+                  {"text": R._txt(it.get("label")), "size": R.bump(12), "numbers": False, "space_before": 1}]
+            need = R._need(bl, bw - off) * 1.08 + 0.08
+            _label(sl, ctx, n, bx + off, yy - 0.04, bw - off, need, bl, f"ov_role_numeral_FocusBase{i}_{j + 1}",
+                   PP_ALIGN.LEFT, MSO_ANCHOR.TOP)
+            bh = max(bh, need)
+        yy += bh + 0.25
+    note = part.get("note")
+    if note:
+        nb = _text_blocks(note)
+        if R._txt(note.get("heading")):
+            nb = [{"text": R._txt(note["heading"]), "size": R.bump(13), "bold": True, "numbers": False,
+                   "color": TC.TEXT_1}] + [dict(b, space_before=b.get("space_before") or 4) for b in nb]
+        avail = gy + G - yy
+        nh = R._need(nb, rw - 0.4) * 1.08 + 0.3
+        if nh > avail:
+            nb, _ok = R._fit(nb, rw - 0.4, max(0.5, avail - 0.3), 10)
+            nh = max(0.6, avail)
+        ny = max(yy, gy + G - nh)
+        shp = R._fill(sl, rx, ny, rw, nh, TC.BACKGROUND_2, f"Callout_Focus{i}")
+        R._rule(sl, rx, ny, rw, TC.ACCENT_1, 1.5, f"ov_FocusNoteRule{i}")
+        R._shape_text(shp, nb, ctx, n, (rx + 0.2, ny + 0.15, rw - 0.4, nh - 0.2), MSO_ANCHOR.TOP)
+
+
+def _arc(sl, cx, cy, d, t, a0, a1, color, name):
+    s = sl.shapes.add_shape(MSO_SHAPE.BLOCK_ARC, Inches(cx - d / 2), Inches(cy - d / 2), Inches(d), Inches(d))
+    s.name = name
+    R._strip_style(s)
+    s.adjustments[0] = (a0 % 360) * 0.6                    # python-pptx scales angle adjustments by 1/100000
+    s.adjustments[1] = (a1 % 360) * 0.6                    # of the 60000ths OOXML stores
+    s.adjustments[2] = t / d
+    s.fill.solid()
+    _paint(s.fill.fore_color, color)
+    s.line.fill.background()
+    return s
+
+
+def _paint(fc, color, solid_of=None):
+    tc, br = color if isinstance(color, tuple) else (color, 0.0)
+    fc.theme_color = tc
+    if br:
+        fc.brightness = br
+
+
+def _disc(sl, cx, cy, d, fill, line, name):
+    s = sl.shapes.add_shape(MSO_SHAPE.OVAL, Inches(cx - d / 2), Inches(cy - d / 2), Inches(d), Inches(d))
+    s.name = name
+    R._strip_style(s)
+    s.fill.solid()
+    _paint(s.fill.fore_color, fill)
+    if line is None:
+        s.line.fill.background()
+    else:
+        _paint(s.line.color, line)
+        s.line.width = Pt(1.25)
+    return s
+
+
+def _label(sl, ctx, n, x, y, w, h, blocks, name, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE):
+    tb = R._box(sl, x, y, w, h, name, anchor)
+    R._write(tb, blocks, ctx, n)
+    for p in tb.text_frame.paragraphs:
+        p.alignment = align
+    return tb
+
+
+COLORS = ((TC.ACCENT_1, 0.0), (TC.TEXT_2, 0.0), (TC.ACCENT_1, -0.45))   # blue, navy, deep blue: white text
+                                                                         # reads on all three
+
+
+def _color(j, k):
+    return COLORS[j % 2] if k % 2 == 0 else COLORS[j % 3]
+
+
+def draw(ctx, sl, n, part, box, i=1):
+    x, y, w, h = box
+    items = part["items"]
+    k = len(items)
+    note = part.get("note")
+    D = max(1.6, min(h - 0.1, 0.42 * w))
+    t = 0.3 * D
+    cx, cy = x + D / 2 + 0.05, y + h / 2
+    step = 360.0 / k
+    vsize = R.bump(18) if k <= 4 else R.bump(15)
+    for j, it in enumerate(items):
+        a0 = 270 + j * step + GAP_DEG / 2
+        a1 = a0 + step - GAP_DEG
+        col = _color(j, k)
+        _arc(sl, cx, cy, D, t, a0, a1, col, f"ov_Ring{i}_Seg{j + 1}")
+        mid = math.radians(a0 + (step - GAP_DEG) / 2)
+        r = D / 2 - t / 2
+        val = R._txt(it.get("value"))
+        bw = min(t * 1.9, 2 * r * math.sin(math.radians(min(80, (step - GAP_DEG) / 2))) * 1.1)
+        size = vsize
+        while size > 10 and R._need_w(val, size, True) * 1.15 > bw:
+            size -= 1
+        if R._need_w(val, size, True) * 1.15 <= bw:
+            _label(sl, ctx, n, cx + r * math.cos(mid) - bw / 2, cy + r * math.sin(mid) - 0.25, bw, 0.5,
+                   [{"text": val, "size": size, "bold": True, "heading": True, "numbers": False,
+                     "color": TC.BACKGROUND_1, "prov": it.get("prov")}], f"ov_role_numeral_Ring{i}_Val{j + 1}")
+        bd = 0.34                                          # the number badge on the ring's outer edge
+        ro = D / 2
+        bx, by = cx + ro * math.cos(mid), cy + ro * math.sin(mid)
+        b = _disc(sl, bx, by, bd, TC.BACKGROUND_1, col, f"ov_Ring{i}_Badge{j + 1}")
+        b.text_frame.margin_left = b.text_frame.margin_right = b.text_frame.margin_top = b.text_frame.margin_bottom = 0
+        R._shape_text(b, [{"text": str(j + 1), "size": R.bump(11), "bold": True, "numbers": False, "color": TC.TEXT_1}],
+                      ctx, n, (bx - bd / 2, by - bd / 2, bd, bd), MSO_ANCHOR.MIDDLE)
+        for p in b.text_frame.paragraphs:
+            p.alignment = PP_ALIGN.CENTER
+    hub = D - 2 * t - 0.2                                  # an icon in the hub when the first point has one
+    icon = next((str(it["icon"]) for it in items if str(it.get("icon") or "").strip()), None)
+    if icon and hub > 0.6:
+        R._icon(sl, icon, cx - hub * 0.3, cy - hub * 0.3, hub * 0.6, R._txt(part.get("heading")))
+    # the legend: number, figure, what it measures; the note under it
+    lx = x + D + 0.55
+    lw = x + w - lx
+    note_bl = []
+    if note:
+        from .parts import _text_blocks
+        note_bl = _text_blocks(note)
+        if R._txt(note.get("heading")):                    # the note's own heading leads it
+            note_bl = [{"text": R._txt(note["heading"]), "size": R.bump(13), "bold": True, "numbers": False,
+                        "color": TC.TEXT_1}] + [dict(b, space_before=b.get("space_before") or 4) for b in note_bl]
+    note_h = (R._need(note_bl, lw - 0.4) * 1.08 + 0.35) if note_bl else 0
+    rows_h = h - note_h - (0.25 if note_bl else 0)
+    rh = max(0.55, min(0.95, rows_h / k))
+    ry = y + max(0, (rows_h - rh * k) / 2) if not note_bl else y
+    for j, it in enumerate(items):
+        col = _color(j, k)
+        yy = ry + j * rh
+        b = _disc(sl, lx + 0.17, yy + rh / 2, 0.3, col, None, f"ov_RingKey{i}_{j + 1}")
+        R._shape_text(b, [{"text": str(j + 1), "size": R.bump(10), "bold": True, "numbers": False,
+                           "color": TC.BACKGROUND_1}], ctx, n, (lx + 0.02, yy + rh / 2 - 0.15, 0.3, 0.3),
+                      MSO_ANCHOR.MIDDLE)
+        for p in b.text_frame.paragraphs:
+            p.alignment = PP_ALIGN.CENTER
+        tx = lx + 0.5
+        blocks = [{"text": R._txt(it.get("value")), "size": R.bump(16), "bold": True, "heading": True,
+                   "numbers": False, "color": TC.ACCENT_1, "prov": it.get("prov")},
+                  {"text": R._txt(it.get("label")), "size": R.bump(12), "numbers": False, "space_before": 1}]
+        blocks, _ok = R._fit(blocks, lw - 0.5, rh - 0.05, 10)
+        _label(sl, ctx, n, tx, yy, lw - 0.5, rh, blocks, f"ov_RingLegend{i}_{j + 1}", PP_ALIGN.LEFT)
+        if j < k - 1:
+            R._rule(sl, tx, yy + rh, lw - 0.5, TC.ACCENT_5, 0.5, f"ov_RingRule{i}_{j + 1}")
+    if note_bl:
+        ny = y + h - note_h
+        shp = R._fill(sl, lx, ny, lw, note_h, TC.BACKGROUND_2, f"Callout_Ring{i}")
+        R._rule(sl, lx, ny, lw, TC.ACCENT_1, 1.5, f"ov_RingNoteRule{i}")
+        R._shape_text(shp, note_bl, ctx, n, (lx + 0.2, ny + 0.15, lw - 0.4, note_h - 0.25), MSO_ANCHOR.TOP)
+
+
+def summary_flow_on() -> bool:
+    return os.environ.get("MH_SUMMARY_FLOW", "1") != "0"
+
+
+def flow_fits(s: dict) -> bool:
+    """A summary whose points carry the story: 2 to 5 claims, no decision band, and no figure of its own beyond what
+    the points say (sizing figures keep the native panel that sets them large)."""
+    if not summary_flow_on() or s.get("decision"):
+        return False
+    pts = [p for p in s.get("points") or [] if isinstance(p, dict) and R._txt(p.get("lead") or p.get("title"))]
+    if not 2 <= len(pts) <= 5:
+        return False
+    said = " ".join(R._plain(R._txt(v)) for p in pts for v in [p.get("lead") or ""] + list(p.get("bullets") or []))
+    return not any(isinstance(m, dict) and R._txt(m.get("value")) and R._plain(R._txt(m["value"])).strip() not in said
+                   for m in s.get("metrics") or [])
+
+
+def draw_summary_flow(ctx, s, sl, n) -> bool:
+    """An executive summary as a row of chevrons, each point's claim written on its chevron with its icon, the
+    support under it, the figures that add something new in a strip at the foot. The library's chevron template put
+    a bare number on each shape and the claims in cards beside it, with the same figures again in a side column
+    (user review: "the title written on the visual", space left unused)."""
+    pts = [p for p in s.get("points") or [] if isinstance(p, dict) and R._txt(p.get("lead") or p.get("title"))]
+    if not 2 <= len(pts) <= 5:
+        return False
+    R._header(ctx, s, sl, n)
+    x, y, w, bottom = R.LEFT, R.BODY_Y + 0.15, R.RIGHT - R.LEFT, R.BODY_B
+    said = " ".join(R._plain(R._txt(v)) for p in pts for v in [p.get("lead") or ""] + list(p.get("bullets") or []))
+    mets = [m for m in s.get("metrics") or [] if isinstance(m, dict) and R._txt(m.get("value"))
+            and R._plain(R._txt(m["value"])).strip() not in said][:4]
+    strip_h = 1.05 if len(mets) >= 2 else 0
+    k = len(pts)
+    ch = 1.7 if k <= 4 else 1.45
+    NOTCH = 0.3                                           # the chevron's point and notch, a share of its height
+    depth = NOTCH * ch
+    ov = depth - 0.1                                      # each point sits in the next notch, a white gap between
+    cw = (w + ov * (k - 1)) / k
+    tsize = R.bump(16) if k <= 4 else R.bump(14)
+    sw0 = cw - ov - 0.25                                  # the block sits in the middle of the body when its words
+    sup_need = 0.0                                        # are short, never pinned to the top over an empty half
+    for p in pts:
+        sup0 = [R._txt(b) for b in p.get("bullets") or [] if R._txt(b)] or [R._txt(p.get("text"))]
+        sup_need = max(sup_need, R._need([{"text": t_, "size": R.bump(16), "space_before": 6} for t_ in sup0 if t_],
+                                         sw0) * 1.1)
+    block = ch + 0.65 + sup_need
+    room = bottom - strip_h - y
+    if block < room:
+        y += (room - block) * 0.4
+    for j, p in enumerate(pts):
+        cx = x + j * (cw - ov)
+        col = COLORS[j % 2] if k % 2 == 0 else COLORS[j % 3]
+        shp = sl.shapes.add_shape(MSO_SHAPE.PENTAGON if j == 0 else MSO_SHAPE.CHEVRON, Inches(cx), Inches(y),
+                                  Inches(cw), Inches(ch))
+        shp.name = f"ov_Flow_Chevron{j + 1}"
+        shp.adjustments[0] = NOTCH
+        R._strip_style(shp)
+        shp.fill.solid()
+        _paint(shp.fill.fore_color, col)
+        shp.line.fill.background()
+        lead = R._txt(p.get("lead") or p.get("title"))
+        ic = str(p.get("icon") or "").strip()
+        tx = cx + (0.25 if j == 0 else depth + 0.15)
+        tw = cw - (tx - cx) - depth - 0.1
+        if ic:
+            R.draw_icon(sl, ic, tx, y + (ch - 0.42) / 2, 0.42, TC.BACKGROUND_1, lead, f"ov_Icon_Flow{j + 1}")
+            tx += 0.52
+            tw -= 0.52
+        bl = [{"text": lead, "size": tsize, "bold": True, "numbers": False, "color": TC.BACKGROUND_1,
+               "line_spacing": 1.0, "prov": p.get("prov")}]
+        bl, _ok = R._fit(bl, tw, ch - 0.16, 10)
+        _label(sl, ctx, n, tx, y + 0.08, tw, ch - 0.16, bl, f"ov_Flow_Claim{j + 1}", PP_ALIGN.LEFT)
+        sup = [b for b in p.get("bullets") or [] if R._txt(b)] or ([p["text"]] if R._txt(p.get("text")) else [])
+        sx = cx + (0.05 if j == 0 else depth)
+        sw = cw - ov - 0.25
+        num = [{"text": f"{j + 1:02d}", "size": R.bump(12), "bold": True, "numbers": False, "color": TC.ACCENT_1}]
+        _label(sl, ctx, n, sx, y + ch + 0.2, sw, 0.3, num, f"ov_Flow_Num{j + 1}", PP_ALIGN.LEFT, MSO_ANCHOR.TOP)
+        R._rule(sl, sx, y + ch + 0.52, sw, TC.ACCENT_5, 0.75, f"ov_Flow_Rule{j + 1}")
+        sb = [{"text": R._txt(b), "size": R.bump(13), "numbers": False, "color": TC.TEXT_1,
+               "space_before": 6 if q else 0, "prov": (b.get("prov") if isinstance(b, dict) else None) or p.get("prov")}
+              for q, b in enumerate(sup)]
+        sh_ = bottom - strip_h - (y + ch + 0.65) - 0.1
+        if sb:
+            sb, _ok = R._fit(R._grow(sb, sw, sh_, 3), sw, sh_, 10)
+            _label(sl, ctx, n, sx, y + ch + 0.65, sw, sh_, sb, f"ov_Flow_Support{j + 1}", PP_ALIGN.LEFT,
+                   MSO_ANCHOR.TOP)
+    if strip_h:
+        sy = bottom - strip_h
+        R._fill(sl, x, sy, w, strip_h, TC.BACKGROUND_2, "ov_Flow_Strip")
+        mw = w / len(mets)
+        for j, m in enumerate(mets):
+            bl = [{"text": R._txt(m.get("value")), "size": R.bump(24), "bold": True, "heading": True,
+                   "numbers": False, "color": TC.ACCENT_1, "line_spacing": 1.0, "prov": m.get("prov")},
+                  {"text": R._txt(m.get("label")), "size": R.bump(12), "numbers": False}]
+            bl, _ok = R._fit(bl, mw - 0.5, strip_h - 0.15, 10)
+            _label(sl, ctx, n, x + j * mw + 0.25, sy + 0.08, mw - 0.5, strip_h - 0.16, bl,
+                   f"ov_role_numeral_Flow_Metric{j + 1}", PP_ALIGN.LEFT)
+    return True

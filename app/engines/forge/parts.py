@@ -1268,9 +1268,19 @@ def p_evidence(ctx, sl, n, part, box, look, i, s, card):
             ry += gap
 
 
+def p_ring(ctx, sl, n, part, box, look, i, s, card):
+    from . import ringviz
+    ringviz.draw(ctx, sl, n, part, box, i)
+
+
+def p_focus(ctx, sl, n, part, box, look, i, s, card):
+    from . import ringviz
+    ringviz.draw_focus(ctx, sl, n, part, box, i)
+
+
 DRAW = {"chart": p_chart, "table": p_table, "stats": p_stats, "text": p_text, "callout": p_callout,
         "process": p_process, "timeline": p_timeline, "matrix2x2": p_matrix2x2, "harvey": p_harvey, "quote": p_quote,
-        "shift": p_shift, "evidence": p_evidence}
+        "shift": p_shift, "evidence": p_evidence, "ring": p_ring, "focus": p_focus}
 
 
 _NOT_WORDS = ("type", "heading", "prov", "kind", "highlight", "values", "scores", "unit", "decimals",
@@ -1364,8 +1374,8 @@ COLUMNS = {
     "stack_main": [((0, 11), [0, 1]), ((12, 23), [2])],
 }
 TABLE_AIR = 0.08                                            # row air a table is measured with (its natural height)
-FLEX = ("chart", "process", "timeline", "matrix2x2")        # exhibits that take the height they are given
-MIN_H = {"chart": 2.0, "process": 1.3, "timeline": 1.4, "matrix2x2": 2.6}
+FLEX = ("chart", "process", "timeline", "matrix2x2", "ring", "focus")        # exhibits that take the height they are given
+MIN_H = {"chart": 2.0, "process": 1.3, "timeline": 1.4, "matrix2x2": 2.6, "ring": 2.6, "focus": 3.0}
 MAX_PARTS = 4
 MEASURE = {"label_rows": 1, "kpi_tiles": 1, "chevrons": 1, "badge_list": 1, "insights": 1, "benchmark_cards": 1,
            "impact_flow": 1}                                  # panels.py measures these (panels.MEASURE)
@@ -1808,6 +1818,11 @@ def a_grid(ctx, s, sl, n):
     R._header(ctx, s, sl, n)
     parts = [matrix_as_table(p) for p in s.get("parts") or [] if isinstance(p, dict)]
     parts = R.cite_parts(s, parts)                      # each exhibit's source: a numbered mark on its heading
+    from . import ringviz
+    ring = ringviz.as_ring(parts)                       # 0.0.34: figures and a note as a segmented ring
+    if ring is not parts:
+        parts = ring
+        s["layout"] = "full"
     _share_scale(parts)
     look = s.get("look") or DEFAULT_LOOK
     if look not in LOOKS:
@@ -1937,7 +1952,7 @@ def _mirrored(parts, lay):
 _NEEDS = {"chart": ("chart", "categories"), "table": ("table", "rows"), "stats": ("items",), "text": ("lead", "text", "bullets"),
           "callout": ("text", "bullets", "lead"), "process": ("steps",), "timeline": ("milestones", "items"),
           "matrix2x2": ("quadrants",), "harvey": ("rows",), "quote": ("text", "quote"), "shift": ("rows",),
-          "evidence": ("items",)}
+          "evidence": ("items",), "ring": ("items",), "focus": ("share",)}
 
 
 def part_errors(p, i) -> list[str]:
