@@ -5772,6 +5772,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                 "If they are meant to differ, say so in one plain sentence. Do not say the figures "
                                 "were checked or verified while they disagree.")})
                             continue
+                    # 0 stops sending back a memo that does not name its workbook's open points when it is not ready
                     if os.environ.get("MH_MEMO_OPEN_POINTS", "1") != "0" and not g.get("memo_points_checked"):
                         g["memo_points_checked"] = True    # 0.0.33: a memo beside a workbook that is not ready
                         note_ = self._memo_open_points_note(g)   # names its open points (rm12 egx failed on it)
