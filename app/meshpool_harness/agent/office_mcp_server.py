@@ -570,9 +570,13 @@ def _revise_unasked(deck: str) -> str:
     if not asked or os.environ.get("MH_REVISE_GUARD", "1") == "0":
         return ""
     scope = _scope()
-    for j in list(OJ.JOBS.values()):
-        if j.get("scope", "") == scope and j.get("engine") == "slides" and j.get("asked") == asked \
-                and "[revise deck:" not in str(j.get("request", "")) and j.get("done") and j.get("result"):
+    jobs = [j for j in list(OJ.JOBS.values()) if j.get("scope", "") == scope and j.get("engine") == "slides"
+            and j.get("asked") == asked]
+    revised = any("[revise deck:" in str(j.get("request", "")) for j in jobs)
+    for j in jobs:
+        if "[revise deck:" not in str(j.get("request", "")) and j.get("done") and j.get("result"):
+            if not revised and "NOT READY" in str(j.get("result")):
+                return ""                        # 0.0.33: a deck that failed checks that must pass gets one revision
             return ("Not revised: this deck was built for the request above a moment ago and the engine already ran "
                     "its own checks. Do not rebuild or revise it unless the user asks for a change. Tell the user "
                     "where the deck is and what it contains.")

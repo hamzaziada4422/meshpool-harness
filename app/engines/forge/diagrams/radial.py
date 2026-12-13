@@ -16,6 +16,7 @@ long; the step text goes beside the ring when it fits in an even slot, else insi
 from __future__ import annotations
 
 import math
+import re
 
 from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
@@ -473,7 +474,9 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
                 R.draw_icon(sl, key, lx, y + j * h / k + (h / k - d) / 2, d, TC.ACCENT_1,
                             meaning=titles[j], shape_name=f"ov_CycleIcon{i}_{j + 1}")
             lx, lw_ = lx + d + 0.14, lw_ - d - 0.14
-        names = [f"{j + 1}  {t}" for j, t in enumerate(titles)] if ring_t is not titles else titles
+        # 0.0.33: a title the model numbered itself ("1 Evaporation") is not numbered twice ("1  1 Evaporation")
+        own = [re.sub(rf"^\s*{j + 1}\s*[.):\-]?\s+", "", t) for j, t in enumerate(titles)]
+        names = [f"{j + 1}  {t}" for j, t in enumerate(own)] if ring_t is not titles else titles
         _slots(ctx, sl, n, s, lx, y, lw_, h, [(t, b, st.get("prov")) for t, b, st in zip(names, bodies, steps)],
                hl, f"ov_CycleText{i}_", f"step text of part {i}")
 
