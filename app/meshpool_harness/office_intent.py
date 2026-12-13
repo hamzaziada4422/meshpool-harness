@@ -433,6 +433,7 @@ def office_work(text: str, files=()) -> bool:
     office_work("Take rooms.xlsx ... make rooms-summary.xlsx with the areas and a total")   -> True
     office_work("Make a 10-slide pitch deck for investors")                                   -> True
     office_work("Turn sales.csv into a workbook with a chart")                                -> True
+    office_work("make me a DCF for Edita")                                                    -> True (a valuation)
     office_work("clean this csv and chart revenue")                                           -> False (no office file)
     office_work("fix the bug in export.py that writes report.xlsx")                           -> False (code)
     office_work("Add support for .pptx uploads in the upload handler")                         -> False (code)
@@ -445,6 +446,10 @@ def office_work(text: str, files=()) -> bool:
     if _CODE_NAME.search(t) or (_CODE_ASK.search(t) and not office_file) or code_first(t):
         return False
     if office_file or _OFFICE_ASK.search(t):
+        return True
+    if _DCF_BUILD.search(t) or valuation_job(t):
+        # 0.0.34: "make me a DCF for Edita" names no file type, and went to an outside agent with no office tools,
+        # which answered with a menu; a DCF or a valuation is a workbook, so it is office work
         return True
     try:
         from meshpool_harness import capabilities as CAP

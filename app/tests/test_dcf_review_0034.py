@@ -261,3 +261,16 @@ def test_ytd_answers_are_read():
     out, issues = AN.clean_answers({"ytd_revenue_m": 19550, "ytd_revenue_prior_m": 14741, "ytd_months": 9,
                             "ytd_source": "9M results, Nov 2026", "staff_obligations_m": 114})
     assert out["ytd_revenue_m"] == 19550 and out["ytd_months"] == 9 and out["staff_obligations_m"] == 114
+
+
+def test_cash_flow_cash_net_of_overdraft_ties():
+    fin = _fin("FY2025.pdf", [2024, 2025], {"cash": {2024: 518.3, 2025: 716.8}, "cash_end": {2024: -290.1, 2025: -54.6}})
+    wb = openpyxl.Workbook()
+    sp = wb.active
+    sp.title = "Spread"
+    sp.append(["Cash and cash equivalents", "Cash", 518.3, 716.8])
+    sp.append(["Bank overdraft", "Short-term borrowings", 808.4, 771.4])
+    got = SN._overdraft_item(fin, sp, {2024: "C", 2025: "D"}, [2024, 2025], lambda v: 0.05, "Spread")
+    assert got and "overdraft" in got[0][0] and got[0][1][2025] == "=-ABS('Spread'!D2)"
+    sp["D2"] = 700.0
+    assert SN._overdraft_item(fin, sp, {2024: "C", 2025: "D"}, [2024, 2025], lambda v: 0.05, "Spread") is None

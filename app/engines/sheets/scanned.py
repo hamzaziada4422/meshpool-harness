@@ -896,6 +896,9 @@ def _cash_items(fin: Financials, spread: dict | None, wb) -> list | None:
     bs_at = {y: loc.get((fin.cell("cash", y).page, fin.cell("cash", y).label)) for y in years}
     if not at or not all(bs_at.values()) or not all(y in ycol for y in years):
         return None
+    od = _overdraft_item(fin, sp, ycol, years, tol, spread["sheet"])
+    if od:                                    # IFRS: the cash flow's cash is net of bank overdrafts repayable on demand
+        return od
     rows = []
     for r in range(at + 1, at + 10):          # the lines printed under the closing cash, not standard lines
         if sp.cell(r, 2).value != "(not mapped)":
@@ -930,6 +933,24 @@ def _cash_items(fin: Financials, spread: dict | None, wb) -> list | None:
                       "statements do not explain the difference, often an allowance for credit losses on bank balances)",
                       {y: f"={q}!{ycol[y]}{cash_r}-{q}!{ycol[y]}{bs_at[y]}" for y in years}))
     return items
+
+
+def _overdraft_item(fin, sp, ycol, years, tol, sheet) -> list | None:
+    """[(label, {year: formula})] when balance-sheet cash less a bank overdraft line on the Spread tab is the cash
+    flow's closing cash in every year (IAS 7.8: overdrafts repayable on demand are part of cash in the cash flow).
+    0.0.34: a food maker's Checks tab went red for this in both years though the statements tie to the unit."""
+    for r in range(1, sp.max_row + 1):
+        if not re.search(r"\boverdrafts?\b", str(sp.cell(r, 1).value or ""), re.I):
+            continue
+        vals = {y: sp[f"{ycol[y]}{r}"].value for y in years}
+        if not all(isinstance(v, (int, float)) for v in vals.values()):
+            continue
+        if all(abs(fin.value("cash", y) - abs(vals[y]) - fin.value("cash_end", y)) <= tol(fin.value("cash_end", y))
+               for y in years):
+            q = f"'{sheet}'"
+            return [(f"{RECON_LABEL}: less bank overdrafts (part of cash in the cash flow statement, IAS 7)",
+                     {y: f"=-ABS({q}!{ycol[y]}{r})" for y in years})]
+    return None
 
 
 def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = None) -> dict:
