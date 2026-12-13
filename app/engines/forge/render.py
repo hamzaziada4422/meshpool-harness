@@ -27,6 +27,7 @@ from pptx import Presentation
 from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_TICK_LABEL_POSITION
 from pptx.enum.dml import MSO_THEME_COLOR as TC
+from pptx.enum.dml import MSO_FILL
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
@@ -321,6 +322,15 @@ def _open_boxes(prs) -> None:
                         ln.remove(c)
                 if ln.find(qn("a:noFill")) is None:
                     ln.insert(0, ln.makeelement(qn("a:noFill"), {}))
+        # a column of point cards keeps its footprint as white space closed by a hairline under each point, so the
+        # column still runs to the foot of the body the way the grey cards did
+        cards = [sh for sh in sl.shapes if re.match(r"^ov_PointCard\d", sh.name or "")
+                 and sh.fill.type == MSO_FILL.BACKGROUND]
+        row = len({sh.top for sh in cards}) < len(cards)    # cards side by side: the rule heads each one, so it
+        for sh in cards:                                    # parts the points from the exhibit above them
+            y = sh.top if row else sh.top + sh.height
+            _rule(sl, Emu(sh.left).inches, Emu(y).inches, Emu(sh.width).inches,
+                  name=f"PointRule{sh.name[len('ov_PointCard'):]}")
 
 
 def _no_line_shadows(prs) -> None:
@@ -1504,9 +1514,9 @@ def _footer(ctx, s, sl, n):
     lc = getattr(ctx, "label_col_notes", None)
     ctx.label_col_notes = None
     if notes and lc:                                  # dense matrix: footnotes in the bottom of the label column
-        _write(_box(sl, lc[0], FOOT_RULE_Y - 0.06 - 0.14 * len(notes) - 0.05, 2.0, 0.14 * len(notes) + 0.05,
-                    "Footnotes", MSO_ANCHOR.BOTTOM),
-               [{"text": f"{i + 1}.  {t}", "size": T["note"], "numbers": False} for i, t in enumerate(notes)])
+        paras = [{"text": f"{i + 1}.  {t}", "size": T["note"], "numbers": False} for i, t in enumerate(notes)]
+        nh = max(0.14 * len(notes), _need(paras, lc[1])) + 0.05
+        _write(_box(sl, lc[0], FOOT_RULE_Y - 0.06 - nh, lc[1], nh, "Footnotes", MSO_ANCHOR.BOTTOM), paras)
     elif notes:
         top = getattr(ctx, "notes_top", None) or FOOTNOTE_Y
         ctx.notes_top = None
@@ -4621,12 +4631,15 @@ def a_challenge_matrix(ctx, s, sl, n):
         return bl
     top = y0 + 0.42
     avail = FOOT_RULE_Y - 0.06 - top                 # rows run to the source rule; footnotes sit in the label column
-    notes_len = len(" ".join(s.get("footnotes") or []))
-    if s.get("footnotes") and notes_len <= 90:
+    notes_ = [footnote_text(t) for t in s.get("footnotes") or [] if footnote_text(t)][:NOTE_MAX]
+    one_line = notes_ and all(_need([{"text": f"{i + 1}.  {t}", "size": T["note"], "numbers": False}], lw) <= 0.2
+                              for i, t in enumerate(notes_))
+    if one_line:                                     # a note of one line each fits the foot of the label column
         ctx.label_col_notes = (lx, lw)
-    elif s.get("footnotes"):                         # long notes take a full-width band above the source rule
-        avail -= 0.14 * (notes_len // 200 + 1) + 0.06
-        ctx.notes_top = FOOT_RULE_Y - 0.03 - (0.14 * (notes_len // 200 + 1) + 0.04)
+    elif notes_:                                     # longer notes take a full-width band above the source rule,
+        nh = _notes_h(notes_)                        # measured, never counted in characters
+        avail -= nh + 0.02
+        ctx.notes_top = FOOT_RULE_Y - 0.03 - nh
 
     def fit_rows(rs, size):
         out = []
@@ -5576,7 +5589,8 @@ def a_executive_summary(ctx, s, sl, n):
     def draw_mets(tops, claims):                                  # each figure level with a row (one table, not a panel
         mx, mw = span24(19, 23)                           # floating beside it); evenly spaced when rows are fewer
         _fill(sl, mx, top - 0.05, RIGHT - mx, bottom - top + 0.05, TC.BACKGROUND_2, "ov_MetricsPanel")   # on the
-        mx, mw = mx + 0.14, mw - 0.14                     # grid, a full gutter from the points; its figures inset
+        if not OPEN_LOOK:                                 # grid, a full gutter from the points; its figures inset
+            mx, mw = mx + 0.14, mw - 0.14                 # in the grey panel; open, they sit on the grid (P7)
         lh_max = max(_need([{"text": str(m.get("label") or ""), "size": T["body"], "numbers": False}], mw - 0.24)
                      for m in mets) + 0.06
         even = len(tops) < len(mets) or any(              # a row too short for its figure and label: even spacing

@@ -411,7 +411,12 @@ def draw_summary_flow(ctx, s, sl, n) -> bool:
         bl = [{"text": lead, "size": tsize, "bold": True, "numbers": False, "color": TC.BACKGROUND_1,
                "line_spacing": 1.0, "prov": p.get("prov")}]
         bl, _ok = R._fit(bl, tw, ch - 0.16, 10)
-        _label(sl, ctx, n, tx, y + 0.08, tw, ch - 0.16, bl, f"ov_Flow_Claim{j + 1}", PP_ALIGN.LEFT)
+        R._shape_text(shp, bl, ctx, n, (tx, y + 0.08, tw, ch - 0.16), MSO_ANCHOR.MIDDLE)   # in the chevron itself
+        d_ = NOTCH * min(cw, ch)                          # the insets count from the preset's own text rectangle:
+        rl = cx + (0 if j == 0 else d_)                   # a pentagon's runs to half its point, a chevron's sits
+        rr = cx + cw - (d_ / 2 if j == 0 else d_)         # between its notch and its point
+        shp.text_frame.margin_left = Inches(max(0.0, tx - rl))
+        shp.text_frame.margin_right = Inches(max(0.0, rr - tx - tw))
         sup = [b for b in p.get("bullets") or [] if R._txt(b)] or ([p["text"]] if R._txt(p.get("text")) else [])
         sx = cx + (0.05 if j == 0 else depth)
         sw = cw - ov - 0.25
