@@ -1,0 +1,523 @@
+[
+ {
+  "archetype": "cover",
+  "title": "A shared service centre for Meridale Healthcare",
+  "subtitle": "Operating model recommendation",
+  "date": "Executive board, December 2026",
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "A single shared service centre cuts $22M a year from back-office cost",
+  "points": [
+   {
+    "lead": "Costs are far above benchmark",
+    "bullets": [
+     "Every hospital group pays at least 74% more per invoice"
+    ],
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "lead": "One standard process replaces fourteen",
+    "bullets": [
+     "Procure to pay runs the same way everywhere"
+    ],
+    "prov": [
+     "F3",
+     "F7"
+    ]
+   },
+   {
+    "lead": "The saving is $22M a year",
+    "bullets": [
+     "Back-office cost falls from $96M to $74M"
+    ],
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "lead": "Leeds is the best location",
+    "bullets": [
+     "It has the largest talent pool and fastest set-up"
+    ],
+    "prov": [
+     "F6"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve the shared service centre in Leeds.",
+  "metrics": [
+   {
+    "value": "$22M",
+    "label": "yearly saving",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "value": "860",
+    "label": "staff after the move",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "value": "12 months",
+    "label": "set-up in Leeds",
+    "prov": [
+     "F6"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F2",
+   "F3",
+   "F5",
+   "F6",
+   "F7",
+   "F9"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Every hospital group pays at least 74% more per invoice than the benchmark",
+  "subtitle": "Cost per invoice processed, $",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "West",
+    "East",
+    "South",
+    "North",
+    "Benchmark"
+   ],
+   "series": [
+    {
+     "name": "Cost per invoice",
+     "values": [
+      9.2,
+      8.1,
+      7.4,
+      6.8,
+      3.9
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "$",
+   "decimals": 2,
+   "highlight_categories": [
+    "Benchmark"
+   ]
+  },
+  "takeaway": {
+   "text": "West pays more than twice the benchmark",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "North is best at $6.80 but still far above $3.90",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "Fourteen hospitals run fourteen processes",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Meridale finance benchmarking, 2026",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F2"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "cycle",
+  "title": "Six steps of procure to pay move to one standard process",
+  "steps": [
+   {
+    "title": "Requisition",
+    "text": "Ward raises a request"
+   },
+   {
+    "title": "Purchase order",
+    "text": "Centre issues the order"
+   },
+   {
+    "title": "Goods receipt",
+    "text": "Hospital confirms delivery"
+   },
+   {
+    "title": "Invoice",
+    "text": "Centre matches the invoice"
+   },
+   {
+    "title": "Payment",
+    "text": "Paid on agreed terms"
+   },
+   {
+    "title": "Reconciliation",
+    "text": "Accounts closed each month"
+   }
+  ],
+  "takeaway": {
+   "text": "One process and one system replace fourteen local versions",
+   "prov": [
+    "F7"
+   ]
+  },
+  "source": {
+   "text": "Meridale process design team",
+   "prov": [
+    "F3",
+    "F7"
+   ]
+  },
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "venn",
+  "title": "Process owners work across the hospitals and the shared centre",
+  "sets": [
+   {
+    "title": "Hospital teams",
+    "text": "Patient admin and rostering"
+   },
+   {
+    "title": "Shared centre",
+    "text": "Transactions and reporting"
+   }
+  ],
+  "overlap": {
+   "title": "Process owners"
+  },
+  "takeaway": {
+   "text": "Patient-facing work stays local and transactions move",
+   "prov": [
+    "F4"
+   ]
+  },
+  "source": {
+   "text": "Meridale operating model design",
+   "prov": [
+    "F4"
+   ]
+  },
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "waterfall_bridge",
+  "title": "Consolidation and automation deliver $20M of the $22M saving",
+  "subtitle": "Back-office cost bridge, USD million a year",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "Current cost",
+    "Consolidation",
+    "Automation",
+    "Standard processes",
+    "Centre running costs",
+    "Target cost"
+   ],
+   "series": [
+    {
+     "name": "Back-office cost",
+     "values": [
+      96,
+      -11,
+      -9,
+      -6,
+      4,
+      74
+     ],
+     "prov": [
+      "F5"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "Cost falls 23% to $74M a year",
+   "prov": [
+    "F5"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The centre costs $4M a year to run",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "text": "Staff fall from 1,180 to 860",
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Meridale shared services business case",
+   "prov": [
+    "F5",
+    "F9"
+   ]
+  },
+  "title_prov": [
+   "F5",
+   "F9"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "Leeds offers the largest talent pool and the fastest set-up",
+  "subtitle": "Location options for the shared service centre",
+  "table": {
+   "columns": [
+    "City",
+    "Cost per staff member",
+    "Talent pool",
+    "Set-up time"
+   ],
+   "rows": [
+    [
+     "Leeds",
+     "$41k",
+     "52,000",
+     "12 months"
+    ],
+    [
+     "Glasgow",
+     "$40k",
+     "44,000",
+     "14 months"
+    ],
+    [
+     "Cardiff",
+     "$38k",
+     "31,000",
+     "15 months"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F6"
+   ],
+   "highlight_rows": [
+    0
+   ]
+  },
+  "takeaway": {
+   "text": "Leeds costs $3k more per head than Cardiff but sets up 3 months sooner",
+   "prov": [
+    "F6"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "A larger talent pool lowers hiring risk",
+    "prov": [
+     "F6"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Meridale location study, 2026",
+   "prov": [
+    "F6"
+   ]
+  },
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "grid",
+  "title": "Four principles keep service quality high after the move",
+  "layout": "quarters",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Standard processes",
+    "lead": "One way of working",
+    "bullets": [
+     "Same steps in every hospital"
+    ],
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "One system",
+    "lead": "A single finance and HR platform",
+    "bullets": [
+     "Ends fourteen local systems"
+    ],
+    "prov": [
+     "F1",
+     "F7"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Service levels",
+    "lead": "Agreed targets with each hospital",
+    "bullets": [
+     "Reviewed every month"
+    ],
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Continuous improvement",
+    "lead": "Fix causes, not symptoms",
+    "bullets": [
+     "Teams remove one waste each quarter"
+    ],
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Meridale operating model design",
+   "prov": [
+    "F1",
+    "F7"
+   ]
+  },
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "grid",
+  "title": "Five steps move the work to Leeds",
+  "layout": "halves",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "process",
+    "heading": "Transition",
+    "steps": [
+     {
+      "title": "Design",
+      "text": "Set processes and service levels"
+     },
+     {
+      "title": "Build the centre",
+      "text": "Hire and train in Leeds"
+     },
+     {
+      "title": "Move payables",
+      "text": "First process to move"
+     },
+     {
+      "title": "Move payroll and HR",
+      "text": "Second wave"
+     },
+     {
+      "title": "Optimise",
+      "text": "Automate and improve"
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Why payables first",
+    "lead": "It is the most standard process",
+    "bullets": [
+     "Cost per invoice is up to $9.20 today",
+     "Benchmark is $3.90"
+    ],
+    "prov": [
+     "F2"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Meridale transition plan",
+   "prov": [
+    "F2",
+    "F8"
+   ]
+  },
+  "id": "s9",
+  "node": "n9"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the Leeds centre and start the design phase",
+  "steps": [
+   {
+    "action": "Approve the shared service centre",
+    "detail": "Locate it in Leeds with 860 staff.",
+    "milestones": [
+     "Approval today"
+    ],
+    "owner": "CFO",
+    "timing": "December 2026",
+    "prov": [
+     "F6",
+     "F9"
+    ]
+   },
+   {
+    "action": "Start the design phase",
+    "detail": "Agree standard processes and service levels.",
+    "milestones": [
+     "Design complete in Q2 2027"
+    ],
+    "owner": "Shared services director",
+    "timing": "Q2 2027",
+    "prov": [
+     "F7",
+     "F8"
+    ]
+   },
+   {
+    "action": "Move payables first",
+    "detail": "Transfer invoice processing to Leeds.",
+    "milestones": [
+     "Payables live in Q4 2027"
+    ],
+    "owner": "Head of transition",
+    "timing": "Q4 2027",
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "id": "s10",
+  "node": "n10"
+ }
+]

@@ -1,0 +1,525 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Growing Halden Outdoor to $900M by 2028",
+  "subtitle": "Growth strategy for the board",
+  "date": "Board of directors, December 2026",
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F4",
+   "F7",
+   "F8",
+   "F9"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "Three growth pillars take Halden from $640M to $900M by 2028",
+  "points": [
+   {
+    "lead": "Growth has been steady",
+    "bullets": [
+     "Revenue grew 9.1% a year from $452M in 2021 to $640M in 2025"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "Direct to consumer is the biggest lever",
+    "bullets": [
+     "It adds $112M and earns a 61% gross margin"
+    ],
+    "prov": [
+     "F3",
+     "F4"
+    ]
+   },
+   {
+    "lead": "New markets and circular add $100M",
+    "bullets": [
+     "Japan and Korea add $64M, rental and resale $36M"
+    ],
+    "prov": [
+     "F3",
+     "F7"
+    ]
+   },
+   {
+    "lead": "The plan pays for itself",
+    "bullets": [
+     "It needs $85M and lifts EBIT margin from 9.4% to 12.5%"
+    ],
+    "prov": [
+     "F8",
+     "F9"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve the growth plan and $85M of investment over three years.",
+  "metrics": [
+   {
+    "value": "$900M",
+    "label": "revenue in 2028",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "value": "12.0%",
+    "label": "annual growth to 2028",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "value": "$85M",
+    "label": "investment over three years",
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F4",
+   "F7",
+   "F8",
+   "F9"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "agenda",
+  "title": "The plan answers five questions in turn",
+  "sections": [
+   {
+    "no": "1",
+    "title": "Where we stand",
+    "detail": "Revenue grew 9.1% a year since 2021"
+   },
+   {
+    "no": "2",
+    "title": "Where we can win",
+    "detail": "Performance, sustainability and style meet"
+   },
+   {
+    "no": "3",
+    "title": "Growth pillars",
+    "detail": "Direct, new markets and circular"
+   },
+   {
+    "no": "4",
+    "title": "Revenue bridge",
+    "detail": "How we get from $640M to $900M"
+   },
+   {
+    "no": "5",
+    "title": "Roadmap",
+    "detail": "Five milestones to the end of 2028"
+   }
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "column_trend",
+  "title": "Revenue has grown 9.1% a year since 2021",
+  "subtitle": "Halden Outdoor revenue, USD million, 2021-2025",
+  "chart": {
+   "kind": "column",
+   "categories": [
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "series": [
+    {
+     "name": "Revenue",
+     "values": [
+      452,
+      498,
+      541,
+      590,
+      640
+     ],
+     "prov": [
+      "F1"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0,
+   "highlight_categories": [
+    "2025"
+   ]
+  },
+  "takeaway": {
+   "text": "Revenue rose by $188M in four years",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Direct to consumer reached 28% of revenue in 2025",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "text": "Wholesale still carries most of the volume at a 44% gross margin",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Halden annual reports, 2021-2025",
+   "prov": [
+    "F1",
+    "F4"
+   ]
+  },
+  "section": "Where we stand",
+  "title_prov": [
+   "F1",
+   "F4"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "venn",
+  "title": "Halden wins where performance, sustainability and style meet",
+  "sets": [
+   {
+    "title": "Technical performance",
+    "text": "Gear tested in alpine conditions"
+   },
+   {
+    "title": "Sustainability",
+    "text": "Recycled fabrics and free repair"
+   },
+   {
+    "title": "Everyday style",
+    "text": "Worn in town as well as outdoors"
+   }
+  ],
+  "overlap": {
+   "title": "Halden sweet spot",
+   "text": "34% of buyers"
+  },
+  "section": "Where we can win",
+  "takeaway": {
+   "text": "34% of target buyers want all three needs met",
+   "prov": [
+    "F5"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Rivals lead on one need at most",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "text": "Our range already covers all three",
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Halden customer research, 2026",
+   "prov": [
+    "F5"
+   ]
+  },
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "pyramid",
+  "title": "One ambition links our purpose to the 2028 target",
+  "levels": [
+   {
+    "title": "Gear that lasts",
+    "text": "Products customers keep for a decade"
+   },
+   {
+    "title": "$900M revenue by 2028",
+    "text": "12.0% a year from $640M",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "title": "Three growth pillars",
+    "text": "Direct, new markets and circular"
+   },
+   {
+    "title": "Shared enablers",
+    "text": "Data, supply chain and talent"
+   }
+  ],
+  "highlight": 1,
+  "section": "Growth pillars",
+  "source": {
+   "text": "Halden strategy team",
+   "prov": [
+    "F2",
+    "F6"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F6"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "grid",
+  "title": "Three pillars carry the growth and each has a clear target",
+  "layout": "thirds",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Direct to consumer",
+    "lead": "Lift direct sales to 40% of revenue",
+    "bullets": [
+     "Adds $112M by 2028",
+     "Earns a 61% gross margin"
+    ],
+    "prov": [
+     "F3",
+     "F4",
+     "F7"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "New markets",
+    "lead": "Enter Japan and Korea",
+    "bullets": [
+     "Adds $64M by 2028",
+     "Japan opens first in Q3 2027"
+    ],
+    "prov": [
+     "F3",
+     "F7",
+     "F10"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Circular",
+    "lead": "Scale rental and resale",
+    "bullets": [
+     "Adds $36M by 2028",
+     "Resale in all stores by Q2 2028"
+    ],
+    "prov": [
+     "F3",
+     "F7",
+     "F10"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Halden strategy team",
+   "prov": [
+    "F3",
+    "F7",
+    "F10"
+   ]
+  },
+  "section": "Growth pillars",
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "waterfall_bridge",
+  "title": "Direct to consumer delivers 43% of the $260M growth",
+  "subtitle": "Revenue bridge, USD million, 2025-2028",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "2025 revenue",
+    "Core wholesale",
+    "Direct to consumer",
+    "New markets",
+    "Rental and resale",
+    "2028 revenue"
+   ],
+   "series": [
+    {
+     "name": "Revenue",
+     "values": [
+      640,
+      48,
+      112,
+      64,
+      36,
+      900
+     ],
+     "prov": [
+      "F3"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "Three new growth sources add $212M, more than four times core wholesale",
+   "prov": [
+    "F3"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Direct to consumer adds $112M at the highest margin",
+    "prov": [
+     "F3",
+     "F4"
+    ]
+   },
+   {
+    "text": "New markets and circular together add $100M",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Halden growth model, base case",
+   "prov": [
+    "F3"
+   ]
+  },
+  "section": "Revenue bridge",
+  "title_prov": [
+   "F3"
+  ],
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "grid",
+  "title": "The roadmap reaches a $900M run-rate by the end of 2028",
+  "layout": "main_side",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "timeline",
+    "heading": "Growth roadmap",
+    "milestones": [
+     {
+      "date": "Q1 2027",
+      "label": "New e-commerce platform live"
+     },
+     {
+      "date": "Q3 2027",
+      "label": "Launch in Japan"
+     },
+     {
+      "date": "Q1 2028",
+      "label": "Launch in Korea"
+     },
+     {
+      "date": "Q2 2028",
+      "label": "Resale in all stores"
+     },
+     {
+      "date": "Q4 2028",
+      "label": "Reach $900M run-rate"
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Investment",
+    "lead": "$85M over three years",
+    "bullets": [
+     "Digital $38M and stores $27M",
+     "Market entry $14M and circular $6M"
+    ],
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Halden strategy team",
+   "prov": [
+    "F8",
+    "F10"
+   ]
+  },
+  "section": "Roadmap",
+  "title_prov": [
+   "F8",
+   "F10"
+  ],
+  "id": "s9",
+  "node": "n9"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the growth plan and fund the first year",
+  "steps": [
+   {
+    "action": "Approve the growth plan",
+    "detail": "Adopt the $900M target for 2028 and the three pillars.",
+    "milestones": [
+     "Board resolution today"
+    ],
+    "owner": "CEO",
+    "timing": "December 2026",
+    "prov": [
+     "F2",
+     "F7"
+    ]
+   },
+   {
+    "action": "Release $85M in stages",
+    "detail": "Fund digital and stores first, then market entry and circular.",
+    "milestones": [
+     "First tranche in January"
+    ],
+    "owner": "CFO",
+    "timing": "Q1 2027",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "action": "Launch the new platform",
+    "detail": "Put the e-commerce platform live to lift direct sales.",
+    "milestones": [
+     "Platform live in Q1 2027"
+    ],
+    "owner": "Chief digital officer",
+    "timing": "Q1 2027",
+    "prov": [
+     "F10"
+    ]
+   }
+  ],
+  "id": "s10",
+  "node": "n10"
+ }
+]

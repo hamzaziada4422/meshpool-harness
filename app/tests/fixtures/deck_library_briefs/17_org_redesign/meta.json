@@ -1,0 +1,11 @@
+{
+ "density": "balanced",
+ "slides_wanted": 10,
+ "wanted_diagrams": {
+  "s4": "pyramid (five layers of the target structure)",
+  "s5": "text blocks (three design principles)",
+  "s8": "timeline (five dated milestones beside cost and payback)",
+  "s9": "icon row (four change enablers)"
+ },
+ "has_data": true
+}

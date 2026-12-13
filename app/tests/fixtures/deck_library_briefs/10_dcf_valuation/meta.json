@@ -1,0 +1,10 @@
+{
+ "density": "balanced",
+ "slides_wanted": 10,
+ "wanted_diagrams": {
+  "s3": "agenda (four sections)",
+  "s8": "football_field (four methods with the offer marker)",
+  "s9": "process (five valuation steps beside the result)"
+ },
+ "has_data": true
+}

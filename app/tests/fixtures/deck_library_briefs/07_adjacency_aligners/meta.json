@@ -1,0 +1,10 @@
+{
+ "density": "balanced",
+ "slides_wanted": 9,
+ "wanted_diagrams": {
+  "s5": "venn (three sets: clinics, demand, profit pool)",
+  "s6": "funnel (patients to treatment starts)",
+  "s8": "process (six-step patient journey)"
+ },
+ "has_data": true
+}

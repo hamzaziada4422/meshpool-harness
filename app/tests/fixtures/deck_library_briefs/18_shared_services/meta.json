@@ -1,0 +1,11 @@
+{
+ "density": "balanced",
+ "slides_wanted": 10,
+ "wanted_diagrams": {
+  "s4": "cycle (six-step procure to pay)",
+  "s5": "venn (two sets and the process owners)",
+  "s8": "text blocks (four principles in quarters)",
+  "s9": "process (five transition steps)"
+ },
+ "has_data": true
+}

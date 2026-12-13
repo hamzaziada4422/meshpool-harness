@@ -1,0 +1,10 @@
+{
+ "density": "balanced",
+ "slides_wanted": 11,
+ "wanted_diagrams": {
+  "s3": "agenda (seven sections)",
+  "s4": "kpi stats (four panels)",
+  "s10": "timeline (four dated milestones)"
+ },
+ "has_data": true
+}

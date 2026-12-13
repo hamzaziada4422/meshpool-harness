@@ -1,0 +1,11 @@
+{
+ "density": "balanced",
+ "slides_wanted": 10,
+ "wanted_diagrams": {
+  "s4": "swot (strengths, weaknesses, opportunities, threats)",
+  "s5": "funnel (customers to likely switchers)",
+  "s8": "process (four-step retention playbook beside the figures)",
+  "s9": "timeline (four dated milestones)"
+ },
+ "has_data": true
+}

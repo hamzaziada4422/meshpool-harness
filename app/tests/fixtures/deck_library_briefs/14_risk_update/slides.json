@@ -1,0 +1,524 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Fenwick Insurance Group faces two rising risks",
+  "subtitle": "Principal risks and actions",
+  "date": "Board risk committee, December 2026",
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "Cyber and climate are the top risks, and both need action this quarter",
+  "points": [
+   {
+    "lead": "Cyber is the highest rated risk",
+    "bullets": [
+     "It scores high on both likelihood and impact"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "Climate losses are rising",
+    "bullets": [
+     "Catastrophe exposure needs $150M of extra reinsurance"
+    ],
+    "prov": [
+     "F4",
+     "F8"
+    ]
+   },
+   {
+    "lead": "Capital is strong",
+    "bullets": [
+     "Solvency of 186% sits well above the 150% floor"
+    ],
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "lead": "Staff testing lags",
+    "bullets": [
+     "82% passed the phishing test against a 90% target"
+    ],
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve $150M of extra catastrophe reinsurance and the cyber actions.",
+  "metrics": [
+   {
+    "value": "186%",
+    "label": "solvency ratio",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "value": "$2,690M",
+    "label": "risk capital",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "value": "6",
+    "label": "principal risks",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "risk_matrix",
+  "title": "Cyber attack is the only risk rated high on both likelihood and impact",
+  "x_axis": "Likelihood",
+  "y_axis": "Impact",
+  "items": [
+   {
+    "label": "Cyber attack",
+    "x": 3,
+    "y": 3
+   },
+   {
+    "label": "Climate catastrophe losses",
+    "x": 2,
+    "y": 3
+   },
+   {
+    "label": "Reserve deterioration",
+    "x": 2,
+    "y": 2
+   },
+   {
+    "label": "Regulatory change",
+    "x": 3,
+    "y": 1
+   },
+   {
+    "label": "Legacy IT failure",
+    "x": 2,
+    "y": 2
+   },
+   {
+    "label": "Loss of key staff",
+    "x": 1,
+    "y": 2
+   }
+  ],
+  "takeaway": {
+   "text": "Two of six risks sit in the high-impact row",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Climate losses are high impact and rising",
+    "prov": [
+     "F1",
+     "F4"
+    ]
+   },
+   {
+    "text": "Regulatory change is likely but low impact",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Fenwick risk register, Q4 2026",
+   "prov": [
+    "F1"
+   ]
+  },
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Insurance risk uses 54% of the $2,690M of risk capital",
+  "subtitle": "Risk capital by category, USD million",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Insurance risk",
+    "Market risk",
+    "Operational risk",
+    "Credit risk"
+   ],
+   "series": [
+    {
+     "name": "Risk capital",
+     "values": [
+      1450,
+      620,
+      340,
+      280
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0,
+   "highlight_categories": [
+    "Insurance risk"
+   ]
+  },
+  "takeaway": {
+   "text": "Insurance risk needs more capital than the other three combined",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Operational risk, which includes cyber, uses $340M",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "Solvency stays at 186%",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Fenwick internal capital model, Q4 2026",
+   "prov": [
+    "F2",
+    "F3"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F3"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "Two of the four top risks are rising and rated high after controls",
+  "subtitle": "Top risks, owners and trend, Q4 2026",
+  "table": {
+   "columns": [
+    "Risk",
+    "Owner",
+    "Trend",
+    "Residual rating"
+   ],
+   "rows": [
+    [
+     "Cyber attack",
+     "Chief information officer",
+     "Rising",
+     "High"
+    ],
+    [
+     "Climate catastrophe losses",
+     "Chief underwriting officer",
+     "Rising",
+     "High"
+    ],
+    [
+     "Reserve deterioration",
+     "Chief actuary",
+     "Stable",
+     "Medium"
+    ],
+    [
+     "Regulatory change",
+     "General counsel",
+     "Stable",
+     "Medium"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F4"
+   ],
+   "highlight_rows": [
+    0,
+    1
+   ]
+  },
+  "takeaway": {
+   "text": "Cyber and climate need action this quarter",
+   "prov": [
+    "F4"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Each risk has one named executive owner",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "text": "Reserve and regulatory risks are stable",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Fenwick risk register, Q4 2026",
+   "prov": [
+    "F4"
+   ]
+  },
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "pyramid",
+  "title": "Three lines of defence share the ownership of risk",
+  "levels": [
+   {
+    "title": "Internal audit",
+    "text": "Independent assurance to the board"
+   },
+   {
+    "title": "Risk and compliance",
+    "text": "Set appetite and challenge the business"
+   },
+   {
+    "title": "Business units",
+    "text": "Own and manage risk every day"
+   }
+  ],
+  "takeaway": {
+   "text": "Business units own risk and the other lines check it",
+   "prov": [
+    "F5"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Internal audit reports to the audit committee",
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Fenwick risk management framework",
+   "prov": [
+    "F5"
+   ]
+  },
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "cycle",
+  "title": "A five-step cycle reviews every principal risk each quarter",
+  "steps": [
+   {
+    "title": "Identify",
+    "text": "Scan for new and changing risks"
+   },
+   {
+    "title": "Assess",
+    "text": "Rate likelihood and impact"
+   },
+   {
+    "title": "Mitigate",
+    "text": "Agree controls and owners"
+   },
+   {
+    "title": "Monitor",
+    "text": "Track indicators monthly"
+   },
+   {
+    "title": "Report",
+    "text": "Brief the risk committee"
+   }
+  ],
+  "source": {
+   "text": "Fenwick risk management framework",
+   "prov": [
+    "F6"
+   ]
+  },
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "grid",
+  "title": "Cyber defences hold but staff testing lags the 90% target",
+  "layout": "halves",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "stats",
+    "heading": "Cyber in the first half",
+    "items": [
+     {
+      "value": "1,240",
+      "label": "phishing attempts blocked a month",
+      "prov": [
+       "F7"
+      ]
+     },
+     {
+      "value": "2",
+      "label": "incidents with no data loss",
+      "prov": [
+       "F7"
+      ]
+     },
+     {
+      "value": "82%",
+      "label": "staff phishing pass rate",
+      "prov": [
+       "F7"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "What we will do",
+    "lead": "Close the gap by mid-2027",
+    "bullets": [
+     "Finish multi-factor login by Q1 2027",
+     "Lift the pass rate to 90% by Q2 2027"
+    ],
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Fenwick security operations, H1 2026",
+   "prov": [
+    "F7",
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F7",
+   "F8"
+  ],
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "grid",
+  "title": "Four actions reduce the top risks by mid-2027",
+  "layout": "full",
+  "look": "minimal",
+  "parts": [
+   {
+    "type": "badge_list",
+    "heading": "Actions",
+    "style": "icon",
+    "items": [
+     {
+      "title": "Multi-factor login for all staff",
+      "text": "Complete by Q1 2027",
+      "icon": "technology",
+      "prov": [
+       "F8"
+      ]
+     },
+     {
+      "title": "Extra catastrophe reinsurance",
+      "text": "Buy $150M of cover",
+      "icon": "risk",
+      "prov": [
+       "F8"
+      ]
+     },
+     {
+      "title": "Phishing training",
+      "text": "Lift the pass rate to 90% by Q2 2027",
+      "icon": "people",
+      "prov": [
+       "F8"
+      ]
+     },
+     {
+      "title": "Capital buffer",
+      "text": "Hold solvency above 170%",
+      "icon": "capital",
+      "prov": [
+       "F8"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Fenwick risk action plan",
+   "prov": [
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F8"
+  ],
+  "id": "s9",
+  "node": "n9"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the reinsurance purchase and track the cyber actions monthly",
+  "steps": [
+   {
+    "action": "Approve extra reinsurance",
+    "detail": "Buy $150M of catastrophe cover for 2027.",
+    "milestones": [
+     "Approval today"
+    ],
+    "owner": "Chief underwriting officer",
+    "timing": "December 2026",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "action": "Finish multi-factor login",
+    "detail": "Roll out to every user and system.",
+    "milestones": [
+     "Complete by Q1 2027"
+    ],
+    "owner": "Chief information officer",
+    "timing": "Q1 2027",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "action": "Report phishing results monthly",
+    "detail": "Track the pass rate against the 90% target.",
+    "milestones": [
+     "First report in January"
+    ],
+    "owner": "Chief risk officer",
+    "timing": "Q1 2027",
+    "prov": [
+     "F7",
+     "F8"
+    ]
+   }
+  ],
+  "id": "s10",
+  "node": "n10"
+ }
+]

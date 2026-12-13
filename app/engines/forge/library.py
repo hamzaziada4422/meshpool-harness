@@ -999,8 +999,7 @@ def readme_text(r: Path | None = None, compact: bool = False) -> str:
     unused = "".join(f"\n  - {n} file{'s' if n != 1 else ''}: {w}." for w, n in sm["unused"].items()) or " none."
     return f"""# Slide library - READ ME FIRST
 
-You build slides for this user. This index is written by meshpool on every import, from what is in the library.
-Read it before you build. Nothing here is client data.
+meshpool writes this index on every import. Read it before you build. Nothing here is client data.
 
 ## What is here
 
@@ -1017,7 +1016,7 @@ Read it before you build. Nothing here is client data.
 
 ## Layouts by picker kind
 
-The picker draws a slide natively when its kind has a layout with the same number of items.
+A slide is drawn from a layout of its kind with the same number of items, or one the registry can re-count.
 
 {by_kind}
 
@@ -1029,20 +1028,25 @@ The picker draws a slide natively when its kind has a layout with the same numbe
 
 ## How to use each kind
 
-- Layouts: call `make_deck` (or `add_slides`) as usual. A funnel, pyramid, cycle or process slide whose number
-  of items matches a library layout is drawn from it natively in the deck's theme, with the slide's own words.
-  The slide as written is the fallback. Do not copy layouts or hand-draw slides.
-- Charts: give real numbers in the request or files. A library style of the same kind (stacked column, bar, line)
-  sets colours as theme slots and the gap; values, labels and number format are the deck's own.
-- Icons: steps, options and drivers get a one-word icon meaning. A library icon whose name matches is drawn as a
-  shape in a theme colour; otherwise a built-in icon (`find_icon` searches those). Library icons: {names or 'none'}.
+- Layouts: call `make_deck` (or `add_slides`) as usual. A slide whose structure a library layout shows is drawn
+  from it natively in the deck's theme, with the slide's own words; the slide as written is the fallback.
+- Charts: give real numbers. A library style of the same kind sets colours as theme slots and the gap; values,
+  labels and number format are the deck's own.
+- Icons: one set per deck. A library icon whose name matches is drawn as a shape in a theme colour; otherwise a
+  built-in icon (`find_icon` searches those). Library icons: {names or 'none'}.
+- Pictures: a picture slot is filled by the picture cascade, cheapest source first, at most 1 USD per deck.
 - Checks: `check_deck(path)` runs meshpool's deck rules on any .pptx.
+
+## Registry
+
+One index over every layout, part, chart style and icon finds each slide's best match. It lives in the cache
+folder, never here. Rebuild it after a big import: `cd app && python -m engines.forge.assets.registry build --force`.
+The `deck-library` skill says how to look up, adapt and fill.
 
 ## When you write the slide request
 
-- Say the structure and the item count, for example "a 5-step process" or "a 3-level pyramid".
-- Give real numbers from the user's files. Never use a library sample number.
-- Name one icon set for the whole deck, so the icons match.
+- Say the structure and the item count, for example "a 5-step process".
+- Give real numbers from the user's files, never a library sample.
 
 ## Review before you hand it over
 

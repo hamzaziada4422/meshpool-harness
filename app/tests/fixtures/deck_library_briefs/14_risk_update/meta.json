@@ -1,0 +1,11 @@
+{
+ "density": "balanced",
+ "slides_wanted": 10,
+ "wanted_diagrams": {
+  "s3": "risk_matrix (six risks by likelihood and impact)",
+  "s6": "pyramid (three lines of defence)",
+  "s7": "cycle (five-step risk cycle)",
+  "s9": "icon row (four actions with icons)"
+ },
+ "has_data": true
+}

@@ -1,0 +1,561 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Tessaro Retail keeps liquidity above its floor for 13 weeks",
+  "subtitle": "Liquidity review for the first quarter of 2027",
+  "date": "Board finance committee, December 2026",
+  "title_prov": [
+   "F2",
+   "F3",
+   "F5",
+   "F6",
+   "F7"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "Cash stays above the floor in the base case, but the downside needs $28M of levers",
+  "points": [
+   {
+    "lead": "Cash dips to $47M in week 7",
+    "bullets": [
+     "It recovers to $70M by week 13"
+    ],
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "lead": "February is the tightest month",
+    "bullets": [
+     "Headroom over the $100M floor is $28M"
+    ],
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "lead": "An 8% fall in receipts breaches the floor",
+    "bullets": [
+     "February headroom would fall to -$5M"
+    ],
+    "prov": [
+     "F6"
+    ]
+   },
+   {
+    "lead": "Three levers release $28M",
+    "bullets": [
+     "Supplier terms, spring buying and capex"
+    ],
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve the three cash levers so they are ready if receipts fall short.",
+  "metrics": [
+   {
+    "value": "$70M",
+    "label": "closing cash in week 13",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "value": "$28M",
+    "label": "lowest headroom",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "value": "$28M",
+    "label": "cash levers",
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F2",
+   "F3",
+   "F5",
+   "F6",
+   "F7"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "line_trend",
+  "title": "Cash falls to a low of $47M in week 7 before recovering to $70M",
+  "subtitle": "Forecast closing cash, USD million, weeks 1-13",
+  "chart": {
+   "kind": "line",
+   "categories": [
+    "Week 1",
+    "Week 3",
+    "Week 5",
+    "Week 7",
+    "Week 9",
+    "Week 11",
+    "Week 13"
+   ],
+   "series": [
+    {
+     "name": "Closing cash",
+     "values": [
+      78,
+      64,
+      52,
+      47,
+      55,
+      61,
+      70
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "Cash ends the quarter $14M below the opening $84M",
+   "prov": [
+    "F1",
+    "F3"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The February tax payment drives the dip",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "text": "Recent receipts were within 3% of forecast",
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Tessaro treasury forecast, December 2026",
+   "prov": [
+    "F2",
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F8"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "waterfall_bridge",
+  "title": "Supplier payments absorb 69% of the $412M of receipts",
+  "subtitle": "13-week cash bridge, USD million",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "Opening cash",
+    "Customer receipts",
+    "Supplier payments",
+    "Payroll",
+    "Rent",
+    "Tax",
+    "Capex",
+    "Closing cash"
+   ],
+   "series": [
+    {
+     "name": "Cash",
+     "values": [
+      84,
+      412,
+      -286,
+      -78,
+      -34,
+      -18,
+      -10,
+      70
+     ],
+     "prov": [
+      "F3"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "Payments of $426M exceed receipts by $14M",
+   "prov": [
+    "F3"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Payroll and rent add $112M of fixed outflows",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "Capex is held to $10M",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Tessaro treasury forecast",
+   "prov": [
+    "F3"
+   ]
+  },
+  "title_prov": [
+   "F3"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "stacked_composition",
+  "title": "February carries an $18M tax payment but total payments stay flat",
+  "subtitle": "Payments by month, USD million, Q1 2027",
+  "chart": {
+   "kind": "stacked_column",
+   "categories": [
+    "January",
+    "February",
+    "March"
+   ],
+   "series": [
+    {
+     "name": "Suppliers",
+     "values": [
+      104,
+      88,
+      94
+     ],
+     "prov": [
+      "F4"
+     ]
+    },
+    {
+     "name": "Payroll",
+     "values": [
+      26,
+      26,
+      26
+     ],
+     "prov": [
+      "F4"
+     ]
+    },
+    {
+     "name": "Rent",
+     "values": [
+      12,
+      10,
+      12
+     ],
+     "prov": [
+      "F4"
+     ]
+    },
+    {
+     "name": "Tax",
+     "values": [
+      0,
+      18,
+      0
+     ],
+     "prov": [
+      "F4"
+     ]
+    },
+    {
+     "name": "Capex",
+     "values": [
+      4,
+      3,
+      3
+     ],
+     "prov": [
+      "F4"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "Monthly payments run between $135M and $146M",
+   "prov": [
+    "F4"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Lower supplier payments in February offset the tax bill",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "text": "Payroll is flat at $26M a month",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Tessaro treasury forecast",
+   "prov": [
+    "F4"
+   ]
+  },
+  "title_prov": [
+   "F4"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "February is the tightest month with $28M of headroom",
+  "subtitle": "Liquidity at month end against the $100M covenant, USD million",
+  "table": {
+   "columns": [
+    "Month end",
+    "Cash",
+    "Undrawn facility",
+    "Liquidity",
+    "Headroom"
+   ],
+   "rows": [
+    [
+     "January",
+     "58",
+     "80",
+     "138",
+     "38"
+    ],
+    [
+     "February",
+     "48",
+     "80",
+     "128",
+     "28"
+    ],
+    [
+     "March",
+     "70",
+     "80",
+     "150",
+     "50"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F1",
+    "F5"
+   ],
+   "highlight_rows": [
+    1
+   ]
+  },
+  "takeaway": {
+   "text": "Headroom never falls below $28M in the base case",
+   "prov": [
+    "F5"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The covenant minimum is $100M of liquidity",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "text": "The $80M undrawn facility does most of the work",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Tessaro treasury forecast; facility agreement",
+   "prov": [
+    "F1",
+    "F5"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F5"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "grid",
+  "title": "An 8% fall in receipts would breach the floor in February",
+  "layout": "halves",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Base case",
+    "lead": "Headroom stays at $28M or more",
+    "bullets": [
+     "Cash low of $47M in week 7",
+     "Closing cash of $70M in week 13"
+    ],
+    "prov": [
+     "F2",
+     "F5"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Downside case",
+    "lead": "Receipts 8% lower",
+    "bullets": [
+     "$33M less cash over 13 weeks",
+     "February headroom falls to -$5M"
+    ],
+    "prov": [
+     "F6"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Tessaro treasury scenarios",
+   "prov": [
+    "F2",
+    "F5",
+    "F6"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F5",
+   "F6"
+  ],
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "grid",
+  "title": "Four steps release $28M and restore headroom in the downside",
+  "layout": "halves",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "process",
+    "heading": "Cash levers",
+    "steps": [
+     {
+      "title": "Supplier terms",
+      "text": "Extend by 15 days for $10M"
+     },
+     {
+      "title": "Spring buying",
+      "text": "Trim orders by $12M"
+     },
+     {
+      "title": "Capex",
+      "text": "Defer $6M of projects"
+     },
+     {
+      "title": "Track weekly",
+      "text": "Treasury reports every Monday"
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "heading": "Effect",
+    "bullets": [
+     "**$28M** released over 13 weeks",
+     "**$23M** of February headroom in the downside",
+     "**No** new borrowing needed"
+    ],
+    "prov": [
+     "F6",
+     "F7"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Tessaro treasury plan",
+   "prov": [
+    "F6",
+    "F7"
+   ]
+  },
+  "title_prov": [
+   "F6",
+   "F7"
+  ],
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the cash levers and report weekly to the committee",
+  "steps": [
+   {
+    "action": "Approve the three levers",
+    "detail": "Supplier terms, spring buying and capex deferral worth $28M.",
+    "milestones": [
+     "Approval today"
+    ],
+    "owner": "CFO",
+    "timing": "December 2026",
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "action": "Agree supplier terms",
+    "detail": "Extend terms by 15 days with the top suppliers.",
+    "milestones": [
+     "Agreed by mid-January"
+    ],
+    "owner": "Procurement director",
+    "timing": "Q1 2027",
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "action": "Report cash every week",
+    "detail": "Send the 13-week forecast and headroom each Monday.",
+    "milestones": [
+     "First report on 11 January"
+    ],
+    "owner": "Group treasurer",
+    "timing": "Q1 2027",
+    "prov": [
+     "F2",
+     "F5"
+    ]
+   }
+  ],
+  "id": "s9",
+  "node": "n9"
+ }
+]

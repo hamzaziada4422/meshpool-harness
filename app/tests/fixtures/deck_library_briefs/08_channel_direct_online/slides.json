@@ -1,0 +1,601 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Selling direct online at Pellar Home",
+  "subtitle": "Channel strategy",
+  "date": "Pellar executive team, December 2026",
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "Open a direct online store to reach $105M of sales by 2028 without losing retailers",
+  "points": [
+   {
+    "lead": "Buyers have moved online",
+    "bullets": [
+     "Online share of appliance sales doubled to 37% since 2019"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "The own store earns the best margin",
+    "bullets": [
+     "46% gross margin against 34% in specialist retail"
+    ],
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "lead": "Retailers can stay on side",
+    "bullets": [
+     "Same prices and exclusive models answer their fears"
+    ],
+    "prov": [
+     "F6",
+     "F7"
+    ]
+   },
+   {
+    "lead": "The channel pays its way",
+    "bullets": [
+     "$22M of investment earns a 14% EBIT margin at scale"
+    ],
+    "prov": [
+     "F10"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve $22M and the three-phase rollout from Q1 2027.",
+  "metrics": [
+   {
+    "value": "$105M",
+    "label": "direct sales in 2028",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "value": "46%",
+    "label": "gross margin online",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "value": "$22M",
+    "label": "investment",
+    "prov": [
+     "F10"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F3",
+   "F5",
+   "F6",
+   "F7",
+   "F10"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "line_trend",
+  "title": "Online share of appliance sales has doubled since 2019",
+  "subtitle": "Online share of appliance sales, %, 2019-2025",
+  "chart": {
+   "kind": "line",
+   "categories": [
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "series": [
+    {
+     "name": "Online share",
+     "values": [
+      18,
+      27,
+      29,
+      31,
+      33,
+      35,
+      37
+     ],
+     "prov": [
+      "F1"
+     ]
+    }
+   ],
+   "unit": "%",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "Online now carries 37% of sales and still gains 2 points a year",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Pellar sells 9% online, all through retailers",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "The 2020 jump never reversed",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Market panel data, 2019-2025",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F2"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "The own online store earns 12 points more margin than specialist retail",
+  "subtitle": "Gross margin by channel, %, 2025",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Own online store",
+    "Specialist retail",
+    "Online marketplaces",
+    "Mass retail"
+   ],
+   "series": [
+    {
+     "name": "Gross margin",
+     "values": [
+      46,
+      34,
+      31,
+      29
+     ],
+     "prov": [
+      "F3"
+     ]
+    }
+   ],
+   "unit": "%",
+   "decimals": 0,
+   "highlight_categories": [
+    "Own online store"
+   ]
+  },
+  "takeaway": {
+   "text": "Each dollar sold direct earns the most margin",
+   "prov": [
+    "F3"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Mass retail earns 29%, the lowest of four channels",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "Direct sales also give us the customer data",
+    "prov": [
+     "F11"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Pellar channel profitability, 2025",
+   "prov": [
+    "F3",
+    "F11"
+   ]
+  },
+  "title_prov": [
+   "F3",
+   "F11"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "funnel",
+  "title": "The pilot store turns about 2.3% of visits into a sale",
+  "stages": [
+   {
+    "label": "Visits",
+    "value": "400k",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Product views",
+    "value": "160k",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Add to cart",
+    "value": "24k",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Checkouts",
+    "value": "12k",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Purchases",
+    "value": "9k",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Repeat buyers",
+    "value": "2.7k",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "9 thousand purchases a month from 400 thousand visits",
+   "prov": [
+    "F4"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Checkout to purchase is the strongest step at 75%",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "text": "30% of buyers come back within a year",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Pellar pilot store analytics",
+   "prov": [
+    "F4"
+   ]
+  },
+  "title_prov": [
+   "F4"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "grid",
+  "title": "Retailers keep their role if prices match and models differ",
+  "layout": "halves",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "What retailers fear",
+    "lead": "Four retailers hold 58% of sales",
+    "bullets": [
+     "Price undercutting online",
+     "Losing the link to the customer"
+    ],
+    "prov": [
+     "F6"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Our answer",
+    "lead": "Partner, do not compete",
+    "bullets": [
+     "Same prices in every channel",
+     "Exclusive models for retail",
+     "Retailers paid to deliver locally"
+    ],
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Pellar retailer interviews, 2026",
+   "prov": [
+    "F6",
+    "F7"
+   ]
+  },
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "cycle",
+  "title": "A loyalty loop turns 1.9 million owners into repeat buyers",
+  "steps": [
+   {
+    "title": "Buy",
+    "text": "Purchase online or in store"
+   },
+   {
+    "title": "Register",
+    "text": "Owner registers the product"
+   },
+   {
+    "title": "Service",
+    "text": "Reminders for filters and checks"
+   },
+   {
+    "title": "Upgrade",
+    "text": "Offer when the product ages"
+   }
+  ],
+  "takeaway": {
+   "text": "41% of owners already open service emails",
+   "prov": [
+    "F11"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Registration starts the loop",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "text": "Upgrade offers close it",
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Pellar customer data",
+   "prov": [
+    "F8",
+    "F11"
+   ]
+  },
+  "title_prov": [
+   "F8",
+   "F11"
+  ],
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "grid",
+  "title": "The channel adds $105M of sales at a 14% margin for $22M",
+  "layout": "quarters",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "stats",
+    "heading": "Sales",
+    "items": [
+     {
+      "value": "$105M",
+      "label": "direct sales in 2028",
+      "prov": [
+       "F5"
+      ]
+     },
+     {
+      "value": "12%",
+      "label": "of revenue",
+      "prov": [
+       "F5"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "Margin",
+    "items": [
+     {
+      "value": "46%",
+      "label": "gross margin",
+      "prov": [
+       "F3"
+      ]
+     },
+     {
+      "value": "14%",
+      "label": "EBIT margin at scale",
+      "prov": [
+       "F10"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "Investment",
+    "items": [
+     {
+      "value": "$22M",
+      "label": "over two years",
+      "prov": [
+       "F10"
+      ]
+     },
+     {
+      "value": "6",
+      "label": "markets by 2028",
+      "prov": [
+       "F9"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "Customers",
+    "items": [
+     {
+      "value": "1.9M",
+      "label": "registered owners",
+      "prov": [
+       "F11"
+      ]
+     },
+     {
+      "value": "41%",
+      "label": "open service emails",
+      "prov": [
+       "F11"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Pellar channel business case",
+   "prov": [
+    "F3",
+    "F5",
+    "F9",
+    "F10",
+    "F11"
+   ]
+  },
+  "title_prov": [
+   "F3",
+   "F5",
+   "F9",
+   "F10",
+   "F11"
+  ],
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "grid",
+  "title": "The store reaches all six markets in three steps by 2028",
+  "layout": "halves",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "process",
+    "heading": "Rollout",
+    "steps": [
+     {
+      "title": "Parts and accessories",
+      "text": "Online from Q1 2027"
+     },
+     {
+      "title": "Full range in two markets",
+      "text": "Live in Q3 2027"
+     },
+     {
+      "title": "All six markets",
+      "text": "Live during 2028"
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "heading": "Guardrails",
+    "bullets": [
+     "**Same prices** as retail partners",
+     "**Exclusive models** stay in stores",
+     "**Local delivery** by retailers"
+    ],
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Pellar channel plan",
+   "prov": [
+    "F7",
+    "F9"
+   ]
+  },
+  "title_prov": [
+   "F7",
+   "F9"
+  ],
+  "id": "s9",
+  "node": "n9"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the direct store and brief the four largest retailers",
+  "steps": [
+   {
+    "action": "Approve $22M",
+    "detail": "Fund the store, the platform and the first two markets.",
+    "milestones": [
+     "Approval today"
+    ],
+    "owner": "CEO",
+    "timing": "December 2026",
+    "prov": [
+     "F10"
+    ]
+   },
+   {
+    "action": "Brief the top four retailers",
+    "detail": "Explain same prices, exclusive models and delivery fees.",
+    "milestones": [
+     "Meetings in January"
+    ],
+    "owner": "Sales director",
+    "timing": "Q1 2027",
+    "prov": [
+     "F6",
+     "F7"
+    ]
+   },
+   {
+    "action": "Launch parts and accessories",
+    "detail": "Open the first phase of the store online.",
+    "milestones": [
+     "Live in Q1 2027"
+    ],
+    "owner": "Digital director",
+    "timing": "Q1 2027",
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "id": "s10",
+  "node": "n10"
+ }
+]

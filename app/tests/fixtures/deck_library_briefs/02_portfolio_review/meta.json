@@ -1,0 +1,10 @@
+{
+ "density": "balanced",
+ "slides_wanted": 9,
+ "wanted_diagrams": {
+  "s5": "matrix (2x2 portfolio matrix of growth against ROIC with four roles)",
+  "s7": "process (five-step sale process)",
+  "s8": "cycle (four-step yearly review)"
+ },
+ "has_data": true
+}

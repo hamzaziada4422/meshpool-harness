@@ -1,0 +1,10 @@
+{
+ "density": "balanced",
+ "slides_wanted": 10,
+ "wanted_diagrams": {
+  "s5": "funnel (five-stage benefits pipeline)",
+  "s8": "timeline (six dated milestones)",
+  "s9": "text blocks (three key messages side by side)"
+ },
+ "has_data": true
+}

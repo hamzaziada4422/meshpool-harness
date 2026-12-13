@@ -1,0 +1,618 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Valuing Valor Medical Devices at $20.00 a share",
+  "subtitle": "DCF and cross-checks",
+  "date": "Acquisition committee, December 2026",
+  "title_prov": [
+   "F1",
+   "F2",
+   "F4",
+   "F5",
+   "F6",
+   "F7"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "The DCF values Valor at $20.00 a share and supports an offer of $20.50",
+  "points": [
+   {
+    "lead": "Cash flow grows steadily",
+    "bullets": [
+     "Free cash flow rises from $142M to $224M by 2031"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "The discount rate is 8.6%",
+    "bullets": [
+     "Built from a 10.0% cost of equity and 4.5% cost of debt"
+    ],
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "lead": "Equity is worth $2,500M",
+    "bullets": [
+     "Enterprise value of $3,110M less $610M of claims"
+    ],
+    "prov": [
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "lead": "The offer sits inside two of four ranges",
+    "bullets": [
+     "$20.50 is within the DCF and precedent ranges"
+    ],
+    "prov": [
+     "F6",
+     "F7"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve a non-binding offer of $20.50 a share.",
+  "metrics": [
+   {
+    "value": "$20.00",
+    "label": "DCF value a share",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "value": "$3,110M",
+    "label": "enterprise value",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "value": "8.6%",
+    "label": "WACC",
+    "prov": [
+     "F2"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F2",
+   "F4",
+   "F5",
+   "F6",
+   "F7"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "agenda",
+  "title": "The summary covers four steps of the valuation",
+  "sections": [
+   {
+    "no": "1",
+    "title": "Cash flow forecast",
+    "detail": "Free cash flow to 2031"
+   },
+   {
+    "no": "2",
+    "title": "Discount rate",
+    "detail": "How we reach 8.6%"
+   },
+   {
+    "no": "3",
+    "title": "Value bridge",
+    "detail": "From enterprise value to $20.00 a share"
+   },
+   {
+    "no": "4",
+    "title": "Cross-checks",
+    "detail": "Four methods and the offer"
+   }
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "line_trend",
+  "title": "Free cash flow grows 9.5% a year to $224M by 2031",
+  "subtitle": "Valor free cash flow, USD million, 2026-2031",
+  "chart": {
+   "kind": "line",
+   "categories": [
+    "2026",
+    "2027",
+    "2028",
+    "2029",
+    "2030",
+    "2031"
+   ],
+   "series": [
+    {
+     "name": "Free cash flow",
+     "values": [
+      142,
+      158,
+      176,
+      193,
+      210,
+      224
+     ],
+     "prov": [
+      "F1"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "Cash flow rises by $82M over five years",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The forecast starts from $1,240M of revenue in 2025",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "text": "The margin stays near 24% EBITDA",
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Valor management plan; committee adjustments",
+   "prov": [
+    "F1",
+    "F8"
+   ]
+  },
+  "section": "Cash flow forecast",
+  "title_prov": [
+   "F1",
+   "F8"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "A 10.0% cost of equity and 74% equity weight give an 8.6% WACC",
+  "subtitle": "Discount rate build-up",
+  "table": {
+   "columns": [
+    "Input",
+    "Value",
+    "Basis"
+   ],
+   "rows": [
+    [
+     "Risk-free rate",
+     "4.2%",
+     "10-year government bond"
+    ],
+    [
+     "Equity risk premium",
+     "5.5%",
+     "Long-run average"
+    ],
+    [
+     "Beta",
+     "1.05",
+     "Peer median"
+    ],
+    [
+     "Cost of equity",
+     "10.0%",
+     "Capital asset pricing model"
+    ],
+    [
+     "After-tax cost of debt",
+     "4.5%",
+     "6.0% pre-tax at 25% tax"
+    ],
+    [
+     "Equity weight",
+     "74%",
+     "Target structure"
+    ],
+    [
+     "WACC",
+     "8.6%",
+     "Weighted average"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F2"
+   ],
+   "highlight_rows": [
+    6
+   ]
+  },
+  "takeaway": {
+   "text": "The 10.0% cost of equity carries 74% of the weight",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Beta of 1.05 is the median of medical device peers",
+    "prov": [
+     "F2"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Committee valuation model",
+   "prov": [
+    "F2"
+   ]
+  },
+  "section": "Discount rate",
+  "title_prov": [
+   "F2"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "grid",
+  "title": "The terminal value makes up 74% of enterprise value",
+  "layout": "main_side",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Enterprise value by source, $M",
+    "chart": {
+     "kind": "column",
+     "categories": [
+      "PV of 2026-31 cash flows",
+      "PV of terminal value"
+     ],
+     "series": [
+      {
+       "name": "Present value",
+       "values": [
+        817,
+        2293
+       ],
+       "prov": [
+        "F4"
+       ]
+      }
+     ],
+     "unit": "$M",
+     "decimals": 0,
+     "highlight_categories": [
+      "PV of terminal value"
+     ]
+    }
+   },
+   {
+    "type": "stats",
+    "heading": "Key inputs",
+    "items": [
+     {
+      "value": "2.5%",
+      "label": "terminal growth",
+      "prov": [
+       "F3"
+      ]
+     },
+     {
+      "value": "8.6%",
+      "label": "WACC",
+      "prov": [
+       "F2"
+      ]
+     },
+     {
+      "value": "$3,110M",
+      "label": "enterprise value",
+      "prov": [
+       "F4"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Committee valuation model",
+   "prov": [
+    "F2",
+    "F3",
+    "F4"
+   ]
+  },
+  "section": "Value bridge",
+  "title_prov": [
+   "F2",
+   "F3",
+   "F4"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "waterfall_bridge",
+  "title": "Debt, leases and minorities take $610M from enterprise value",
+  "subtitle": "Enterprise value to equity value, USD million",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "Enterprise value",
+    "Net debt",
+    "Leases",
+    "Minority interests",
+    "Equity value"
+   ],
+   "series": [
+    {
+     "name": "Value",
+     "values": [
+      3110,
+      -480,
+      -95,
+      -35,
+      2500
+     ],
+     "prov": [
+      "F5"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "Equity of $2,500M gives $20.00 a share",
+   "prov": [
+    "F5"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Net debt is the largest claim at $480M",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "text": "There are 125 million shares in issue",
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Committee valuation model; Valor balance sheet",
+   "prov": [
+    "F5"
+   ]
+  },
+  "section": "Value bridge",
+  "title_prov": [
+   "F5"
+  ],
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "football_field",
+  "title": "The $20.50 offer sits inside the DCF and precedent ranges",
+  "subtitle": "Value per share by method, $",
+  "chart": {
+   "kind": "range",
+   "categories": [
+    "DCF",
+    "Trading comparables",
+    "Precedent transactions",
+    "LBO analysis"
+   ],
+   "series": [
+    {
+     "name": "Low",
+     "values": [
+      17.5,
+      16.0,
+      19.0,
+      15.5
+     ]
+    },
+    {
+     "name": "High",
+     "values": [
+      23.0,
+      21.5,
+      25.0,
+      19.5
+     ]
+    }
+   ],
+   "unit": "$",
+   "decimals": 2,
+   "marker": {
+    "label": "Proposed offer $20.50",
+    "value": 20.5
+   },
+   "prov": [
+    "F6",
+    "F7"
+   ]
+  },
+  "takeaway": {
+   "text": "All four ranges overlap between $19.00 and $19.50",
+   "prov": [
+    "F6"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The offer is above the top of the LBO range",
+    "prov": [
+     "F6",
+     "F7"
+    ]
+   },
+   {
+    "text": "Precedents reach $25.00 at the top",
+    "prov": [
+     "F6"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Committee valuation model",
+   "prov": [
+    "F6",
+    "F7"
+   ]
+  },
+  "section": "Cross-checks",
+  "title_prov": [
+   "F6",
+   "F7"
+  ],
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "grid",
+  "title": "Five steps turn the forecast into a $20.00 share value",
+  "layout": "halves",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "process",
+    "heading": "Valuation steps",
+    "steps": [
+     {
+      "title": "Forecast cash flows",
+      "text": "Six years to 2031"
+     },
+     {
+      "title": "Set terminal value",
+      "text": "2.5% growth after 2031"
+     },
+     {
+      "title": "Discount at 8.6%",
+      "text": "Present value of $3,110M"
+     },
+     {
+      "title": "Bridge to equity",
+      "text": "Less $610M of claims"
+     },
+     {
+      "title": "Value a share",
+      "text": "125 million shares"
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Result",
+    "lead": "$20.00 a share",
+    "bullets": [
+     "Equity value of $2,500M",
+     "Offer of $20.50 is a 2.5% premium to the DCF value"
+    ],
+    "prov": [
+     "F5",
+     "F7"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Committee valuation model",
+   "prov": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5"
+   ]
+  },
+  "section": "Cross-checks",
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F4",
+   "F5"
+  ],
+  "id": "s9",
+  "node": "n9"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the $20.50 offer and open due diligence",
+  "steps": [
+   {
+    "action": "Approve the non-binding offer",
+    "detail": "Offer $20.50 a share, within the DCF and precedent ranges.",
+    "milestones": [
+     "Approval today"
+    ],
+    "owner": "Committee chair",
+    "timing": "December 2026",
+    "prov": [
+     "F6",
+     "F7"
+    ]
+   },
+   {
+    "action": "Open due diligence",
+    "detail": "Test the cash flow forecast and the 24% margin.",
+    "milestones": [
+     "Data room access in January"
+    ],
+    "owner": "Deal lead",
+    "timing": "Q1 2027",
+    "prov": [
+     "F1",
+     "F8"
+    ]
+   },
+   {
+    "action": "Refresh the valuation",
+    "detail": "Update WACC and the bridge with diligence findings.",
+    "milestones": [
+     "Update before binding bid"
+    ],
+    "owner": "Valuation lead",
+    "timing": "Q1 2027",
+    "prov": [
+     "F2",
+     "F5"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F2",
+   "F5",
+   "F6",
+   "F7",
+   "F8"
+  ],
+  "id": "s10",
+  "node": "n10"
+ }
+]

@@ -88,9 +88,14 @@ def local(el) -> str:
 
 # ------------------------------------------------------------------ loading
 _BYTES: dict = {}
+# asset ids the registry files outside the slide libraries (the house kit's cut slides and parts) -> their .pptx;
+# filled by assets/registry.py, read first, so one drawing path serves every source
+PATHS: dict = {}
 
 
 def _path(item_id):
+    if item_id and str(item_id) in PATHS:
+        return PATHS[str(item_id)]
     if not item_id or not kb.available():
         return None
     return kb.item_file(str(item_id))
@@ -1400,6 +1405,20 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
     except Exception as e:  # noqa: BLE001
         return False, f"the item could not be read ({type(e).__name__})"
     W, H = _dims(prs)
+    ad = s.get("adapt") if isinstance(s.get("adapt"), dict) else None
+    units_after = None
+    if ad:                                              # part of a template, re-counted, re-spaced (assets/adapt.py)
+        import sys as _sys
+        from .assets import adapt as AD
+        rects = {k: _rect(el) for k, el in kept if _rect(el) is not None}
+        pl = AD.plan(rects, ad.get("units") or [], ad.get("kind") or "", ad.get("n"), ad.get("box_aspect"),
+                     ad.get("keep"))
+        if pl is None:
+            return False, "the layout cannot be adapted to this slide"
+        kept = AD.to_elements(kept, pl, _sys.modules[__name__])
+        units_after = pl["units"]
+        if not kept:
+            return False, "nothing of the layout is left after it is adapted"
     smap = _slot_map(slots)
     theme = target_theme(sl)
     # 1. texts: slot text in, every other text cleared (group children included)
@@ -1446,6 +1465,10 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
         placed.append((k, el))
     if s.get("even"):
         _even(placed, s.get("even"))
+    if isinstance(s.get("highlight"), int) and units_after:
+        import sys as _sys
+        from .assets import adapt as AD
+        AD.highlight(placed, units_after, s["highlight"], _sys.modules[__name__])
     _contrast([el for _, el in placed], theme)
     for k, el in placed:
         mult = (1.0, 1.0)
@@ -1608,7 +1631,11 @@ def schema_errors(s: dict) -> list[str]:
     if ks and isinstance(item, str) and item.strip():
         info = analyse(item.strip())
         if info["ok"]:
-            bad = sorted(k for k in set(ks) if k not in info["slots"])
+            allowed = set(info["slots"])
+            if isinstance(s.get("adapt"), dict):        # a re-counted layout: clones of slot k are k + CLONE_BASE * j
+                from .assets import adapt as AD
+                allowed |= {k for k in ks if k >= AD.CLONE_BASE and k % AD.CLONE_BASE in info["slots"]}
+            bad = sorted(k for k in set(ks) if k not in allowed)
             if bad:
                 errs.append(f"slot {', '.join(map(str, bad))} {'is' if len(bad) == 1 else 'are'} not a slot of the "
                             f"layout; its slots are {info['slots']}")

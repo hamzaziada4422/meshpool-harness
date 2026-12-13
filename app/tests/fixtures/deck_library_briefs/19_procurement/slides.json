@@ -1,0 +1,572 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Kalmar Foods can save $70M through better sourcing",
+  "subtitle": "Sourcing programme proposal",
+  "date": "Executive committee, December 2026",
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F4",
+   "F6",
+   "F8"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "A three-wave sourcing programme saves $70M, 4.7% of addressable spend",
+  "points": [
+   {
+    "lead": "Two categories dominate spend",
+    "bullets": [
+     "Ingredients and packaging are half of $1.48B"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "Procurement influences too little",
+    "bullets": [
+     "Only $0.86B of spend goes through the team"
+    ],
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "lead": "Each category needs its own approach",
+    "bullets": [
+     "The Kraljic matrix sets four approaches"
+    ],
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "lead": "Savings lift EBITDA by 17%",
+    "bullets": [
+     "$70M on EBITDA of $410M"
+    ],
+    "prov": [
+     "F4",
+     "F6"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve the programme and 12 new category managers at $2.4M a year.",
+  "metrics": [
+   {
+    "value": "$70M",
+    "label": "yearly savings",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "value": "4.7%",
+    "label": "of addressable spend",
+    "prov": [
+     "F6"
+    ]
+   },
+   {
+    "value": "$2.4M",
+    "label": "yearly team cost",
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F4",
+   "F6",
+   "F8"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Ingredients and packaging make up half of the $1.48B addressable spend",
+  "subtitle": "Addressable spend by category, USD million",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Ingredients",
+    "Packaging",
+    "Logistics",
+    "Marketing",
+    "Energy",
+    "Facilities",
+    "IT"
+   ],
+   "series": [
+    {
+     "name": "Addressable spend",
+     "values": [
+      520,
+      240,
+      210,
+      150,
+      140,
+      110,
+      110
+     ],
+     "prov": [
+      "F1"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0,
+   "highlight_categories": [
+    "Ingredients",
+    "Packaging"
+   ]
+  },
+  "takeaway": {
+   "text": "The top two categories hold $760M",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The top 100 suppliers hold 71% of spend",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "text": "Kalmar buys from 6,200 suppliers",
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Kalmar spend cube, FY2026",
+   "prov": [
+    "F1",
+    "F9"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F9"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "funnel",
+  "title": "Procurement influences only 58% of addressable spend today",
+  "stages": [
+   {
+    "label": "Total spend",
+    "value": "$1.84B",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "label": "Addressable spend",
+    "value": "$1.48B",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "label": "Influenced by procurement",
+    "value": "$0.86B",
+    "prov": [
+     "F2"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "$620M of addressable spend is bought without procurement",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Total spend is $1.84B, of which $1.48B is addressable",
+    "prov": [
+     "F2"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Kalmar spend cube, FY2026",
+   "prov": [
+    "F2"
+   ]
+  },
+  "title_prov": [
+   "F2"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "grid",
+  "title": "The Kraljic matrix sets a different approach for each category group",
+  "layout": "quarters",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Strategic",
+    "lead": "Ingredients and packaging",
+    "bullets": [
+     "Long-term partnerships",
+     "Joint cost reduction"
+    ],
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Leverage",
+    "lead": "Logistics and marketing",
+    "bullets": [
+     "Competitive tenders",
+     "Use our volume"
+    ],
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Bottleneck",
+    "lead": "Energy",
+    "bullets": [
+     "Secure supply first",
+     "Hedge prices"
+    ],
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Routine",
+    "lead": "Facilities and IT",
+    "bullets": [
+     "Catalogues and fewer suppliers",
+     "Cut buying effort"
+    ],
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Kalmar procurement team",
+   "prov": [
+    "F3"
+   ]
+  },
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Ingredients and packaging give half of the $70M of savings",
+  "subtitle": "Savings by category, USD million a year",
+  "chart": {
+   "kind": "column",
+   "categories": [
+    "Ingredients",
+    "Packaging",
+    "Logistics",
+    "Marketing",
+    "Indirect",
+    "Energy"
+   ],
+   "series": [
+    {
+     "name": "Savings",
+     "values": [
+      22,
+      14,
+      12,
+      9,
+      7,
+      6
+     ],
+     "prov": [
+      "F4"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0,
+   "highlight_categories": [
+    "Ingredients",
+    "Packaging"
+   ]
+  },
+  "takeaway": {
+   "text": "The top two categories give $36M",
+   "prov": [
+    "F4"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Savings are 4.7% of addressable spend",
+    "prov": [
+     "F6"
+    ]
+   },
+   {
+    "text": "Energy is a bottleneck category and gives $6M",
+    "prov": [
+     "F3",
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Kalmar sourcing business case",
+   "prov": [
+    "F3",
+    "F4",
+    "F6"
+   ]
+  },
+  "title_prov": [
+   "F3",
+   "F4",
+   "F6"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "grid",
+  "title": "Every category follows the same six-step sourcing process",
+  "layout": "full",
+  "look": "minimal",
+  "parts": [
+   {
+    "type": "process",
+    "heading": "Sourcing process",
+    "steps": [
+     {
+      "title": "Profile spend",
+      "text": "Who buys what from whom"
+     },
+     {
+      "title": "Scan the market",
+      "text": "Suppliers and prices"
+     },
+     {
+      "title": "Set the strategy",
+      "text": "Approach by matrix group"
+     },
+     {
+      "title": "Run the tender",
+      "text": "Invite qualified suppliers"
+     },
+     {
+      "title": "Negotiate",
+      "text": "Price, terms and service"
+     },
+     {
+      "title": "Contract and track",
+      "text": "Check savings each month"
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Kalmar procurement team",
+   "prov": [
+    "F5"
+   ]
+  },
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "grid",
+  "title": "Three waves cover every category by early 2028",
+  "layout": "halves",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "timeline",
+    "heading": "Waves",
+    "milestones": [
+     {
+      "date": "Q1 2027",
+      "label": "Ingredients and packaging"
+     },
+     {
+      "date": "Q3 2027",
+      "label": "Logistics, marketing and energy"
+     },
+     {
+      "date": "Q1 2028",
+      "label": "Indirect categories"
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "heading": "Resources",
+    "bullets": [
+     "**12** more category managers",
+     "**$2.4M** a year in team cost",
+     "**48** people in the team today"
+    ],
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Kalmar procurement team",
+   "prov": [
+    "F7",
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F7",
+   "F8"
+  ],
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "grid",
+  "title": "Savings lift EBITDA by 17% from $410M to $480M",
+  "layout": "main_side",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "EBITDA, $M",
+    "chart": {
+     "kind": "column",
+     "categories": [
+      "Current EBITDA",
+      "With savings"
+     ],
+     "series": [
+      {
+       "name": "EBITDA",
+       "values": [
+        410,
+        480
+       ],
+       "prov": [
+        "F4",
+        "F6"
+       ]
+      }
+     ],
+     "unit": "$M",
+     "decimals": 0,
+     "highlight_categories": [
+      "With savings"
+     ]
+    }
+   },
+   {
+    "type": "text",
+    "heading": "Why it sticks",
+    "lead": "Fewer suppliers and tracked contracts",
+    "bullets": [
+     "Top 100 suppliers hold 71% of spend",
+     "Savings checked every month"
+    ],
+    "prov": [
+     "F5",
+     "F9"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Kalmar sourcing business case",
+   "prov": [
+    "F4",
+    "F5",
+    "F6",
+    "F9"
+   ]
+  },
+  "title_prov": [
+   "F4",
+   "F5",
+   "F6",
+   "F9"
+  ],
+  "id": "s9",
+  "node": "n9"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the programme and hire 12 category managers",
+  "steps": [
+   {
+    "action": "Approve the sourcing programme",
+    "detail": "Three waves targeting $70M of savings.",
+    "milestones": [
+     "Approval today"
+    ],
+    "owner": "CFO",
+    "timing": "December 2026",
+    "prov": [
+     "F4",
+     "F7"
+    ]
+   },
+   {
+    "action": "Hire 12 category managers",
+    "detail": "Fund the team at $2.4M a year.",
+    "milestones": [
+     "Hires in place by March"
+    ],
+    "owner": "Chief procurement officer",
+    "timing": "Q1 2027",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "action": "Launch wave 1",
+    "detail": "Tender ingredients and packaging.",
+    "milestones": [
+     "Wave 1 live in Q1 2027"
+    ],
+    "owner": "Category leads",
+    "timing": "Q1 2027",
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F4",
+   "F7",
+   "F8"
+  ],
+  "id": "s10",
+  "node": "n10"
+ }
+]
