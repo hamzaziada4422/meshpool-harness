@@ -166,6 +166,29 @@ def _glue(sl, a, ka, b, kb, name, color=TC.TEXT_2, weight=1.0, arrow=False):
     return c
 
 
+def _badge_angle(pts, j, d=0.0, bd=0.0, area=None):
+    """The angle (radians, y down) on node j's rim for its step badge: of eight compass points, never the upper three
+    (the node would cover a badge whose top is above its own), the one farthest from the arrows to the next and from
+    the previous node; ties go to the point facing out of the ring."""
+    k = len(pts)
+    cx, cy = pts[j]
+    ox, oy = sum(p[0] for p in pts) / k, sum(p[1] for p in pts) / k
+    away = [math.atan2(pts[(j + s) % k][1] - cy, pts[(j + s) % k][0] - cx) for s in (1, -1)] if k > 1 else []
+    out = math.atan2(cy - oy, cx - ox)
+
+    def gap(a, b):
+        return abs((a - b + math.pi) % (2 * math.pi) - math.pi)
+
+    cands = [m * math.pi / 4 for m in range(8) if math.sin(m * math.pi / 4) > -0.5]
+    if area:                                               # and inside the diagram's own box (P19: a badge left of
+        ax, ay, aw, ah = area                              # the ring crossed the deck's left margin)
+        inside = [a for a in cands if ax - 1e-6 <= cx + 0.5 * d * math.cos(a) - bd / 2 and
+                  cx + 0.5 * d * math.cos(a) + bd / 2 <= ax + aw + 1e-6 and
+                  cy + 0.5 * d * math.sin(a) + bd / 2 <= ay + ah + 1e-6]
+        cands = inside or cands
+    return max(cands, key=lambda a: (round(min([gap(a, w) for w in away] or [math.pi]), 3), -gap(a, out)))
+
+
 # ------------------------------------------------------------------ ring planning
 
 def _plan(titles, bodies, area, hub=None, inside=False):
@@ -435,7 +458,9 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
             R.draw_icon(sl, ring_icons[j], cx - ic / 2, cy - ic / 2, ic, TC.BACKGROUND_1, meaning=titles[j],
                         shape_name=f"ov_CycleIcon{i}_{j + 1}")
             bd = max(0.26, 0.3 * d)
-            bx, by = cx + d * 0.354 - bd / 2, cy + d * 0.354 - bd / 2   # lower right: the deck sorts shapes by top, so
+            ang = _badge_angle(pts, j, d, bd, area)   # on the node's rim, clear of its two arrows (P37:
+            bx = cx + 0.5 * d * math.cos(ang) - bd / 2      # the water ring's first arrow ran through badge "1")
+            by = cy + 0.5 * d * math.sin(ang) - bd / 2      # never at the top: the deck sorts shapes by top, so
             # a badge whose top is above its node's is drawn first and the node covers it
             b = P._shape(sl, MSO_SHAPE.OVAL, bx, by, bd, bd, f"ov_CycleBadge{i}_{j + 1}", fill=TC.TEXT_2)
             b.line.color.theme_color = TC.BACKGROUND_1
