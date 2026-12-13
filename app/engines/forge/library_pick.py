@@ -999,7 +999,6 @@ def choose(s: dict, used: set | None = None) -> dict | None:
             if not gside.get("bullets"):
                 gside["bullets"] = [{"text": f"**{u['head']}:** {u['body']}", "prov": u.get("prov")}
                                     for u in units if u.get("body")]
-            gsplit = None
             if len(units) > gsp["cols"]:                   # a grid more than the template: the grids across the
                 f = fit(iid, gunits, _boxes(bool(_t(gside.get("takeaway")) or gside.get("bullets")), True,
                                             gside.get("takeaway"), gside.get("bullets")), False)   # body, notes below

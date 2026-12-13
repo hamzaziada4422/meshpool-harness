@@ -245,7 +245,6 @@ def research_assumptions(fin=None, company: str = "", country: str = "", currenc
     years/value/cell attributes), or None. given: values the user stated, by assumption key; they win and are still
     checked. live: read live sources (Treasury, CBE, Damodaran's monthly ERP) through the offline guard; default on,
     off when MH_VALUATION_LIVE=0. Never raises for missing research: a key nothing could set is MISSING with a reason."""
-    import os
     from . import fetchers as _F
     st = HistoricalStatements.from_financials(fin) if fin is not None and getattr(fin, "years", None) else None
     if st is not None and statements_url:
@@ -296,7 +295,6 @@ def _note_fallbacks(aset: AssumptionSet) -> None:
 def reference_us_rate(live: bool | None = None) -> Figure | None:
     """The 10-year US Treasury yield with its date (live feed, else the saved copy): the yardstick the market check
     builds its local-currency WACC band from."""
-    import os
     from . import fetchers as _F
     if live is None:
         from engines.valuation import knobs

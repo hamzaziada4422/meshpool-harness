@@ -1740,7 +1740,6 @@ def _download(url: str, name: str) -> Path:
 def _presentation(res, company: str) -> list:
     """The newest investor presentation the locator found on the company's own site (management guidance lives
     there), downloaded; [] when there is none or it cannot be read."""
-    from engines.valuation import filings as FL
     for f in [x for x in getattr(res, "filings", []) if x.kind == "presentation" and x.source_id == "issuer_ir"][:2]:
         if not f.url.lower().split("?")[0].endswith(".pdf"):
             continue

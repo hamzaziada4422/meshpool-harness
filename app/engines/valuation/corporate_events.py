@@ -463,21 +463,6 @@ def apply_params(p, A: dict):
     return p
 
 
-def value_effects(p0, lines: list, A: dict) -> list:
-    """Each event's effect on the value per share: the value with the events up to it less the value before it."""
-    import copy
-    from engines.sheets import market_check as MC
-    out, prev = [], MC.price_of(p0)
-    acc = []
-    for ln in lines:
-        acc.append(ln)
-        q = apply_params(copy.deepcopy(p0), {"_event_lines": list(acc)})
-        v = MC.price_of(q)
-        out.append({"label": ln["label"], "effect": v - prev, "quantified": ln["quantified"], "open": ln["open"]})
-        prev = v
-    return out
-
-
 # ------------------------------------------------------------------------------------------------ the memo
 def fill_fx(events: list, cur: str, lookup=None) -> None:
     """An amount in another currency (a USD loan of an EGP reporter) is converted at the rate of its own date, with
