@@ -953,6 +953,17 @@ def _slot_map(slots) -> dict:
     return out
 
 
+def _no_space_after_last(el):
+    """A template's space after its last paragraph only pushes the text down its shape: dropped."""
+    for txb in el.iter(pn("txBody"), a("txBody")):
+        paras = txb.findall(a("p"))
+        if paras:
+            ppr = paras[-1].find(a("pPr"))
+            sa = ppr.find(a("spcAft")) if ppr is not None else None
+            if sa is not None:
+                ppr.remove(sa)
+
+
 def _clear_text(el):
     for txb in el.iter(pn("txBody"), a("txBody")):
         paras = txb.findall(a("p"))
@@ -1211,6 +1222,16 @@ def _fit_shape(el, k, s, ctx, n, mult=(1.0, 1.0)):
         while b["size"] > MIN_PT and any(1.08 * R._need_w(wd, b["size"], b["bold"]) > iw for wd in b["text"].split()):
             b["size"] = max(MIN_PT, b["size"] - 0.5)
             shrunk = True
+    # 0.0.34: text lifted to the deck's floor (lib_floor) that no longer fits a small shape (a "Step 1" in a
+    # chevron) goes back down, to the hard floor, before anything is cut
+    def _label_wraps():                                    # a label of up to three words meant for one line
+        return any(len(b["text"].split()) <= 3 and R._need([b], iw) <= 1.6 * b["size"] / 72 and
+                   1.3 * R._need_w(b["text"], b["size"], True) > iw and b["size"] > MIN_PT for b in blocks)
+    while (R._need(blocks, 0.92 * iw) > ih + 0.04 and any(b["size"] > MIN_PT for b in blocks)) or _label_wraps():
+        # 8% narrow: the renderer's stand-in fonts are wider (render._short_title measures titles the same way)
+        for b in blocks:
+            b["size"] = max(MIN_PT, b["size"] - 0.5)
+        shrunk = True
     if R._need(blocks, iw) <= ih + 0.04:
         if shrunk:
             _apply_blocks(el, [dict(b) for b in blocks], list(range(len(blocks))))
@@ -1536,6 +1557,7 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
                     int(xf.find(a("ext")).get("cy")) / max(1, int(ce.get("cy"))))
         for node in el.iter(pn("sp")) if local(el) == "grpSp" else [el]:
             if local(node) == "sp" and _has_text(node):
+                _no_space_after_last(node)                 # 0.0.34: it pushed a "1" in a chevron past its box
                 _grow_shape(node, mult)
                 _fit_shape(node, k, s, ctx, n, mult)
             elif _is_table(node):
@@ -1736,6 +1758,20 @@ def _even(placed, groups):
                     _set_fill_role(other, common)
 
 
+def _match_layout(slide, box):
+    """box, its top and bottom moved to those of the library layout drawn on slide (shapes named ov_Lib...), when
+    the layout came out shorter than the body: the side text then ends where the layout ends (P20)."""
+    ys = [(sh.top, sh.top + sh.height) for sh in slide.shapes
+          if str(sh.name).startswith("ov_Lib") and sh.top is not None and sh.height]
+    if not ys:
+        return box
+    top, bot = min(a for a, _ in ys) / EMU, max(b for _, b in ys) / EMU
+    x, y, w, h = box
+    if bot - top < 0.5 * h or (top <= y + 0.05 and bot >= y + h - 0.05):
+        return box
+    return (x, max(y, top), w, min(y + h, bot) - max(y, top))
+
+
 def place(slide, item_id, box, slots, s, ctx, n) -> bool:
     """Draw the library item inside box (x, y, w, h inches) of `slide` with the slot texts. True on success; False
     when the item cannot be used (the reason is in s["_library_why"])."""
@@ -1912,5 +1948,8 @@ def a_library(ctx, s, sl, n):
         _slots(ctx, sl, n, s, bx, by, bw, bh, texts, None, "ov_LibSteps_", "step text")
     if side:
         part = {"type": "text", "lead": tk.get("text", ""), "prov": tk.get("prov"), "bullets": bullets}
-        P.p_text(ctx, sl, n, part, boxes[-1], "editorial", 2, s, None)
+        sb = boxes[-1]
+        if not steps and s.get("text_place") != "below" and os.environ.get("MH_LIBRARY_SIDE_MATCH", "1") != "0":
+            sb = _match_layout(sl, sb)                  # 0.0.34: the notes beside a layout share its top and bottom
+        P.p_text(ctx, sl, n, part, sb, "editorial", 2, s, None)
     return None

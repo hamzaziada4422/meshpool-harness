@@ -3944,11 +3944,63 @@ def _as_written(v: float, text: str) -> str | None:
     return None
 
 
+def part_whole(c: dict) -> dict | None:
+    """0.0.34: a single series of shares of one whole (a % unit or a "share" name, the parts adding to 60-100)
+    as a doughnut, its zero slices dropped and the rest of the whole as "Rest", or None. A 97% / 2.5% pair was
+    turned down as "mixed measures" (a ratio over 10) and shown as two bare numbers; one share on its own (99%)
+    became one figure on a half-empty slide. MH_PART_WHOLE=0: neither changes."""
+    if not isinstance(c, dict) or os.environ.get("MH_PART_WHOLE", "1") == "0":
+        return None
+    series = c.get("series") or []
+    if len(series) != 1 or c.get("kind", "column") not in ("bar", "column") or c.get("delta"):
+        return None
+    cats, vals = list(c.get("categories") or []), list(series[0].get("values") or [])
+    if len(cats) != len(vals) or not all(isinstance(v, (int, float)) and v >= 0 for v in vals):
+        return None
+    share = "%" in str(c.get("unit") or "") or re.search(r"share|percent", str(series[0].get("name") or ""), re.I)
+    if not share or re.search(r"growth|cagr|rate|margin|change", str(series[0].get("name") or "") + " " +
+                              str(c.get("unit") or ""), re.I):
+        return None
+    keep = [(str(k), float(v)) for k, v in zip(cats, vals) if v > 0]
+    tot = sum(v for _, v in keep)
+    if not 1 <= len(keep) <= 5 or not 60 <= tot <= 100.5 or (len(keep) == 1 and tot < 80):
+        return None
+    if tot <= 99.0:                                        # under a point short is rounding, not a slice
+        dec = c.get("decimals") if isinstance(c.get("decimals"), int) else 1
+        keep.append(("Rest", round(100 - tot, dec)))
+    out = {k: v for k, v in c.items() if k not in ("kind", "categories", "series", "highlight_categories",
+                                                   "descriptors", "callout", "auto")}
+    out.update({"kind": "doughnut", "categories": [k for k, _ in keep],
+                "series": [dict(series[0], values=[v for _, v in keep])], "unit": "%"})
+    return out
+
+
+def share_bars(c: dict) -> list | None:
+    """0.0.34: separate shares of different wholes in one bar chart ("48% of land had extreme drought", "37% of soils
+    dried": percentages, not adding to one whole) as progress bars on a 0-100% track, each with its figure: a
+    plain bar chart scaled them to the largest, so its longest bar read as "all of it" (the user's drought slide).
+    Stats items with "share", or None. MH_SHARE_BARS=0 keeps the bar chart."""
+    if not isinstance(c, dict) or os.environ.get("MH_SHARE_BARS", "1") == "0":
+        return None
+    series = c.get("series") or []
+    unit = str(c.get("unit") or "")
+    if len(series) != 1 or c.get("kind", "column") not in ("bar", "column") or not unit.startswith("%"):
+        return None
+    cats, vals = list(c.get("categories") or []), list(series[0].get("values") or [])
+    if not 2 <= len(cats) <= 6 or len(cats) != len(vals) or \
+            not all(isinstance(v, (int, float)) and 0 <= v <= 100 for v in vals) or sum(vals) <= 100.5:
+        return None
+    dec = c.get("decimals") if isinstance(c.get("decimals"), int) else 0
+    return [{"value": f"{v:.{dec}f}%", "label": str(k), "share": v / 100} for k, v in zip(cats, vals)]
+
+
 def stat_stack(c: dict, text: str = "") -> dict:
     """Unrelated headline numbers as big emphasised figures with labels (the consulting way). Each figure keeps its
     unit and precision, taken from how the slide's own text writes it when it does: $48.42/sh, $83.0bn, 35%."""
     items = []
     cunit = str(c.get("unit", "") or "").strip()
+    if re.match(r"%\s+\S", cunit):                       # "% of all water": the figure reads 97%, not
+        cunit = "%"                                        # "97 % of all water" (the heading names the whole)
     dec = c.get("decimals")
     # the chart's own unit: a ratio/percentage suffix, or a currency with an optional magnitude ($m, €bn, £)
     usfx = {"%": "", "x": "x", "pp": " pp"}.get(cunit.lower())
@@ -4200,8 +4252,10 @@ def a_cover(ctx, s, sl, n):
     f = _font("head", True)
     size = next((z for z in ((52, 48, 44, 40, 36, 32, 28) if COVER_DARK and secs else
                              (44, 40, 36, 32, 28) if COVER_DARK else (36, 32, 28))
-                 if wrap_lines(clean(s["title"]), w - 0.2, z, f, 0.97) <= 3), 28)
-    lines = wrap_lines(clean(s["title"]), w - 0.2, size, f, 0.97)
+                 if wrap_lines(clean(s["title"]), 0.92 * (w - 0.2), z, f, 0.97) <= 3), 28)
+    # 0.0.34: measured 8% narrow, as the renderer's face runs wider: a title measured at three lines set four, grew
+    # up from its bottom anchor and ran into the accent bar (the user's water deck cover)
+    lines = wrap_lines(clean(s["title"]), 0.92 * (w - 0.2), size, f, 0.97)
     tw_ = w                                                # a last line of one word: narrow the box until the lines
     if lines > 1:                                          # even out at the same count ("... committing / further")
         for k_ in range(1, 16):

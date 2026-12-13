@@ -33,6 +33,7 @@ ARROWS = {"upArrow": (0, -1), "downArrow": (0, 1), "leftArrow": (-1, 0), "rightA
           "curvedDownArrow": (0, 1), "bentUpArrow": (0, -1), "triangle": (0, -1), "chevron": (1, 0),
           "homePlate": (1, 0), "flowChartMerge": (0, 1), "flowChartExtract": (0, -1)}
 EMPTY_SLACK = 0.03                 # share of the body: a library layout may leave this much more empty
+EMPTY_MAX = 0.12                   # 0.0.34: and never a block over this share, whatever the native slide leaves
 SIZE_SLACK = 0.6                   # points
 # a value or a number on its own ("$120B", "01.", "15%", "Step 2"): figures may be set larger than words
 _NUMLIKE = re.compile(r"(?i)^[\s(]*(?:step|phase|no\.?|#)?\s*[$\u20ac\u00a3\u00a5]?\s*[A-Z]{0,3}\s*[\d.,]+\s*"
@@ -283,6 +284,11 @@ def verdict(lib: dict, native: dict) -> list[str]:
         why.append("marks in a tint too pale to see")
     if lib.get("empty", 0) > native.get("empty", 0) + EMPTY_SLACK:
         why.append(f"more empty space ({lib['empty']:.0%} of the body against {native.get('empty', 0):.0%})")
+    elif lib.get("empty", 0) > max(EMPTY_MAX, native.get("empty", 0) + 0.02) and \
+            os.environ.get("MH_LIBRARY_EMPTY_MAX", "1") != "0":
+        # 0.0.34: a native slide with a gap of its own (an executive summary at 14%) let a layout with a band as
+        # wide pass; a library slide is held to a fixed limit too
+        why.append(f"an empty block of {lib['empty']:.0%} of the body")
     sc = native.get("scale") or scale()
     nw = [z for z, num in native.get("sizes") or [] if not num]
     nf = [z for z, num in native.get("sizes") or []]

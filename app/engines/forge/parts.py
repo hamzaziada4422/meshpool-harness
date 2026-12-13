@@ -258,10 +258,99 @@ def _frame(ctx, sl, n, part, box, look, i, s):
 
 
 # ------------------------------------------------------------------ parts
+# ------------------------------------------------------------------ concept visuals (0.0.34)
+# Shares of one whole are drawn as the idea they carry, not as one more chart: one share that is nearly all of it as
+# a 100-square waffle (the 1% that is left stands out), a whole beside a sliver as two squares sized by area (97% of
+# the water against 2.5%), three or more parts as a doughnut. The form follows the data, so slides that hold
+# different ideas look different (the user's water deck: three charts in a row read as "the same slide").
+def concept_form(c: dict):
+    """("waffle" | "area", items) for a share chart the idea of which is a picture, or None. items: [{"value",
+    "label", "share", "main"}], the main part first."""
+    if not isinstance(c, dict) or os.environ.get("MH_CONCEPT_VISUALS", "1") == "0":
+        return None
+    pw = R.part_whole(c)
+    if not pw:
+        return None
+    cats, vals = pw["categories"], pw["series"][0]["values"]
+    if len(cats) != 2:
+        return None
+    dec = c.get("decimals") if isinstance(c.get("decimals"), int) else 1
+    fmt = lambda v: (f"{v:.{dec}f}".rstrip("0").rstrip(".") if v != int(v) else f"{int(v)}") + "%"   # noqa: E731
+    rest = cats[-1] == "Rest"
+    order = sorted(range(2), key=lambda j: -vals[j])
+    big, small = order
+    if min(vals) / max(vals) > 0.12:
+        return None
+    sname = R._txt((c.get("series") or [{}])[0].get("name")) if c.get("series") else ""
+    def lab(j):
+        if cats[j] == "Rest":
+            return "The rest"
+        return sname if rest and sname else re.sub(r"\s*\([^)]*\)", "", str(cats[j])).strip()
+    items = [{"value": fmt(vals[j]), "label": lab(j), "share": vals[j] / 100, "main": j == big} for j in (big, small)]
+    return ("waffle" if rest else "area"), items
+
+
+def concept_h(form: str) -> tuple:
+    return 2.2, 3.0, 99.0
+
+
+def _p_concept(ctx, sl, n, form, items, box, i):
+    x, y, w, h = box
+    lw = min(0.42 * w, 3.4)
+    big = R.bump(30)
+
+    def legend(lx, ly, lwid, it, color, ink=None):
+        lab = {"text": it["label"], "size": R.bump(12), "numbers": False, "space_before": 2}
+        if ink is not None:
+            lab["color"] = ink
+        blocks = [{"text": it["value"], "size": big, "bold": True, "heading": True, "numbers": False,
+                   "color": color}, lab]
+        hh = R._need(blocks, lwid) + 0.1
+        R._write(R._box(sl, lx, ly, lwid, hh, f"ov_role_numeral_Concept{i}_{it['value']}"), blocks, ctx, n)
+        return hh
+
+    if form == "waffle":
+        g = max(1.2, min(h, w - lw - 0.4))
+        cell = g / 10
+        gap = cell * 0.14
+        gx, gy = x, y + (h - g) / 2
+        k = round(items[0]["share"] * 100)
+        for j in range(100):
+            r_, c_ = divmod(j, 10)
+            _shape(sl, MSO_SHAPE.RECTANGLE, gx + c_ * cell, gy + r_ * cell, cell - gap, cell - gap,
+                   f"ov_Waffle{i}_{j + 1}", fill=TC.ACCENT_1 if j < k else TC.TEXT_2)
+        lx = gx + g + 0.4
+        ly = gy + 0.05
+        for it, col in zip(items, (TC.ACCENT_1, TC.TEXT_2)):
+            _shape(sl, MSO_SHAPE.RECTANGLE, lx, ly + 0.18, 0.18, 0.18, f"ov_WaffleKey{i}_{it['value']}", fill=col)
+            ly += legend(lx + 0.3, ly, x + w - lx - 0.3, it, col) + 0.25
+        return
+    # area: squares whose areas are the two shares, set on one baseline
+    lw2 = min(0.36 * w, 3.0)
+    S = max(1.0, min(h, w - lw2 - 0.6))
+    s2 = max(0.12, S * (items[1]["share"] / max(1e-9, items[0]["share"])) ** 0.5)
+    by = y + (h + S) / 2
+    _shape(sl, MSO_SHAPE.RECTANGLE, x, by - S, S, S, f"ov_AreaBig{i}", fill=TC.TEXT_2)
+    legend(x + 0.2, by - S + 0.15, S - 0.4, items[0], TC.BACKGROUND_1, TC.BACKGROUND_1)
+    sx = x + S + 0.3
+    _shape(sl, MSO_SHAPE.RECTANGLE, sx, by - s2, s2, s2, f"ov_AreaSmall{i}", fill=TC.ACCENT_1)
+    lx = sx + s2 + 0.2
+    lh = R._need([{"text": items[1]["value"], "size": big, "bold": True}, {"text": items[1]["label"],
+                  "size": R.bump(12)}], x + w - lx) + 0.15
+    legend(lx, max(by - S, by - lh), x + w - lx, items[1], TC.ACCENT_1)
+    R._rule(sl, x, by + 0.04, S + 0.3 + s2, TC.ACCENT_5, 0.5, f"ov_AreaBase{i}")
+
+
 def p_chart(ctx, sl, n, part, box, look, i, s, card):
     x, y, w, h = box
-    c = part.get("chart") if isinstance(part.get("chart"), dict) else {k: v for k, v in part.items()
-                                                                        if k not in ("type", "heading")}
+    c0 = part.get("chart") if isinstance(part.get("chart"), dict) else part
+    cf = concept_form(c0)
+    if cf:                                                 # 0.0.34: the idea drawn (waffle, areas), not a chart
+        return _p_concept(ctx, sl, n, cf[0], cf[1], box, i)
+    c = _chart_of(part)
+    sb = R.share_bars(c)
+    if sb:                                                 # 0.0.34: shares of different wholes on 0-100% tracks
+        return p_stats(ctx, sl, n, {"items": sb, "style": "progress"}, box, look, i, s, card)
     if c.get("kind") not in ("stats", "bubble"):
         probs = R.chart_problems(c)
         if probs:
@@ -449,7 +538,8 @@ def _p_stats_visual(ctx, sl, n, part, box, i, s, style):
             R._write(tb, [{"text": val, "size": R.bump(16), "bold": True, "numbers": False, "color": TC.ACCENT_1,
                            "align": PP_ALIGN.RIGHT, "prov": it.get("prov")}], ctx, n)
             by = ry + 0.4
-            _shape(sl, MSO_SHAPE.RECTANGLE, x, by, w, 0.16, f"ov_ProgressTrack{i}_{j + 1}", fill=TC.BACKGROUND_2)
+            _shape(sl, MSO_SHAPE.RECTANGLE, x, by, w, 0.16, f"ov_ProgressTrack{i}_{j + 1}",
+                   fill=TC.ACCENT_5)                        # 0.0.34: the light fill vanished on a shaded card
             sh_ = _share(it)
             if sh_ > 0:
                 _shape(sl, MSO_SHAPE.RECTANGLE, x, by, w * sh_, 0.16, f"ov_ProgressFill{i}_{j + 1}",
@@ -516,11 +606,24 @@ def p_stats(ctx, sl, n, part, box, look, i, s, card):
     used = rows * th + gap * (rows - 1)
     y += max(0.0, (h - used) / 2) if card is None else 0.0
     top_pad = (th - P["th"]) / 2 + 0.08                   # every figure in a row starts on the same line
+    ICON_D = 0.5                                          # 0.0.34: each figure's icon over it, when all have one
+    any_icon = os.environ.get("MH_STAT_ICONS", "1") != "0" and all(str(it.get("icon") or "").strip() for it in items)
+    with_icon = P["style"] == "stack" and any_icon and th >= P["th"] + ICON_D + 0.15
+    side_icon = P["style"] != "stack" and any_icon and th >= 0.45 and tw - P["vw"] > 2.0
+    if side_icon:                                         # figure rows: the icon leads each row
+        ICON_D = min(0.5, th - 0.1)
+    if with_icon:
+        top_pad = max(0.08, (th - P["th"] - ICON_D - 0.1) / 2 + 0.08) + ICON_D + 0.1
     for j, it in enumerate(items):
         r_, c_ = divmod(j, cols)
         tx, ty = x + c_ * (tw + gap), y + r_ * (th + gap)
         tile = _shape(sl, MSO_SHAPE.RECTANGLE, tx, ty, tw, th, f"ov_role_numeral_Stat{i}_{j + 1}",
                       fill=TC.BACKGROUND_1 if boxed else None)
+        if with_icon:
+            R._icon(sl, str(it["icon"]), tx + pad - 0.05, ty + top_pad - ICON_D - 0.1, ICON_D, _txt(it.get("label")))
+        ip = ICON_D + 0.15 if side_icon else 0.0
+        if side_icon:
+            R._icon(sl, str(it["icon"]), tx + pad - 0.05, ty + (th - ICON_D) / 2, ICON_D, _txt(it.get("label")))
         val = [{"text": _plain(it.get("value", "")), "size": P["vsize"], "bold": True, "heading": True, "numbers": False,
                 "color": TC.ACCENT_1, "line_spacing": 1.0, "prov": it.get("prov")}]
         rest = _stat_rest(it, P["label"])
@@ -529,10 +632,10 @@ def p_stats(ctx, sl, n, part, box, look, i, s, card):
             rest, ok = R._fit(rest, iw, th - 0.1 - R._pitch(P["vsize"], 1.0) / 72, FLOOR)
             _in_shape(tile, val + rest, ctx, n, (pad, top_pad, pad, 0.04), MSO_ANCHOR.TOP)
         else:                                             # figure left, its label right, both centred on the row
-            _in_shape(tile, val, ctx, n, (pad, 0.04, tw - pad - P["vw"], 0.04), MSO_ANCHOR.MIDDLE)
-            iw = tw - 2 * pad - P["vw"]
+            _in_shape(tile, val, ctx, n, (pad + ip, 0.04, max(0.0, tw - pad - ip - P["vw"]), 0.04), MSO_ANCHOR.MIDDLE)
+            iw = tw - 2 * pad - P["vw"] - ip
             rest, ok = R._fit(rest, iw, th - 0.12, FLOOR)
-            R._write(R._box(sl, tx + pad + P["vw"], ty + 0.04, iw, th - 0.08, f"ov_StatLabel{i}_{j + 1}",
+            R._write(R._box(sl, tx + pad + ip + P["vw"], ty + 0.04, iw, th - 0.08, f"ov_StatLabel{i}_{j + 1}",
                             MSO_ANCHOR.MIDDLE), rest, ctx, n)
         if not ok:
             ctx.miss(n, f"figure {j + 1} of part {i}", 3)
@@ -1298,8 +1401,9 @@ def _overhead(part, w, look) -> tuple[float, float]:
 
 
 def _chart_of(part):
-    return part.get("chart") if isinstance(part.get("chart"), dict) else {k: v for k, v in part.items()
-                                                                         if k not in ("type", "heading")}
+    c = part.get("chart") if isinstance(part.get("chart"), dict) else {k: v for k, v in part.items()
+                                                                      if k not in ("type", "heading")}
+    return R.part_whole(c) or c                            # 0.0.34: shares of one whole as a doughnut
 
 
 def measure(part, w, look, bump=0) -> tuple[float, float, float]:
@@ -1312,6 +1416,12 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
     t = part.get("type")
     if t == "chart":
         c = _chart_of(part)
+        if concept_form(part.get("chart") if isinstance(part.get("chart"), dict) else part):
+            lo, nat, hi = concept_h("")
+            return oh + lo, oh + nat, hi
+        if R.share_bars(c):
+            return measure({"type": "stats", "heading": part.get("heading"), "items": R.share_bars(c),
+                            "style": "progress"}, w, look)
         if c.get("kind") not in ("stats", "bubble") and R.chart_problems(c):
             st = R.stat_stack(c)
             if st["items"]:
@@ -1346,7 +1456,12 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
         return oh + nat, oh + nat, oh + nat * 1.4
     if t == "stats":
         P = stats_plan(_stat_items(part), iw, LOOKS[look]["card"], up=bump)
-        return oh + P["total"], oh + P["total"], oh + P["total"] * (STAT_GROW if LOOKS[look]["card"] else 3.0)
+        ic = 0.0
+        if P["style"] == "stack" and os.environ.get("MH_STAT_ICONS", "1") != "0" and \
+                all(str(it.get("icon") or "").strip() for it in _stat_items(part) if isinstance(it, dict)):
+            ic = 0.65                                      # 0.0.34: room for each figure's icon (p_stats)
+        tot = P["total"] + ic
+        return oh + tot, oh + tot, oh + tot * (STAT_GROW if LOOKS[look]["card"] else 3.0)
     mw = 0.94 if bump else 1.0                           # grown type is measured a little narrower: the renderer's
                                                          # face sets wider than measured, and large text wraps sooner
     if t == "text":
@@ -1837,6 +1952,7 @@ def part_errors(p, i) -> list[str]:
     errs = []
     if t == "chart":
         c = p.get("chart") if isinstance(p.get("chart"), dict) else p
+        c = R.part_whole(c) or c                           # 0.0.34: drawn as a doughnut (_chart_of), checked so
         if c.get("kind") not in ("stats", "bubble") and (not c.get("categories") or not c.get("series")):
             errs.append(f"part {i} (chart): needs 'categories' and 'series' [{{name, values}}]")
         elif c.get("kind") not in ("stats", "bubble"):

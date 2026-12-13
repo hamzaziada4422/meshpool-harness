@@ -271,6 +271,7 @@ def _as_drawn(p: dict) -> dict:
         from . import render as R
         c = p.get("chart") if isinstance(p.get("chart"), dict) else {k: v for k, v in p.items()
                                                                       if k not in ("type", "heading")}
+        c = R.part_whole(c) or c                           # 0.0.34: drawn as a doughnut, a chart, not figures
         if c.get("kind") in ("stats", "bubble") or not R.chart_problems(c):
             return p
         items = R.stat_stack(c).get("items") or []
@@ -533,7 +534,11 @@ def _numbered(template: str, i: int) -> str:
     if not m:
         return str(i)
     d = m.group(0)
-    return template[:m.start()] + str(i).zfill(len(d)) + template[m.end():]
+    pre, post = template[:m.start()], template[m.end():]
+    if os.environ.get("MH_LIBRARY_BARE_NUMBERS", "1") != "0":   # 0.0.34: no template words survive ("Step 1",
+        pre = "" if re.search(r"[^\W\d_]", pre) else pre        # "Phase 2" read as dummy text): the number
+        post = "" if re.search(r"[^\W\d_]", post) else post     # keeps its own marks ("01.", "(1)") only
+    return (pre + str(i).zfill(len(d)) + post).strip()
 
 
 WHY: dict = {}                         # item -> why fit() last turned it down (the trace and the picker's report)
