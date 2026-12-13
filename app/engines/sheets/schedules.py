@@ -21,7 +21,7 @@ def _names(wb) -> set:
 def _dcf_rows(ws) -> dict:
     """{key: row} of the DCF tab's forecast rows, found by their labels."""
     want = {"revenue": "revenue (", "margin": "ebitda margin (", "ebitda": "ebitda (", "da": "depreciation and amortisation",
-            "capex": "capex (", "nwc": "investment in working capital"}
+            "capex": "capex (", "nwc": "investment in working capital", "ebit": "ebit (", "tax": "tax on ebit"}
     out = {}
     for r in range(1, min(ws.max_row, 60) + 1):
         a = str(ws.cell(row=r, column=1).value or "").lower()
@@ -52,6 +52,7 @@ class _Tab:
         self.ws.column_dimensions["A"].width = 52
         for c in self.hc + self.fc:
             self.ws.column_dimensions[c].width = 12
+        self.ws.freeze_panes = "B4"
         self.how_col = _cols(1, 2 + len(years) + len(fyears))[0]
         self.ws.column_dimensions[self.how_col].width = 70
 
@@ -91,7 +92,8 @@ def _m(name):
 
 
 def add_schedules(wb, fin, forecast_years: int = 5) -> list:
-    """The Fixed assets, Debt schedule, Working capital and Cost structure tabs; returns the titles written."""
+    """The Fixed assets, Fixed assets by class (the PPE note), Debt schedule, Working capital, Cost structure and Three
+    statements tabs; returns the titles written."""
     if "DCF" not in wb.sheetnames or "h_to_m" not in _names(wb):
         return []
     years = [y for y in fin.years if isinstance(y, int) or str(y).isdigit()]
@@ -107,12 +109,143 @@ def add_schedules(wb, fin, forecast_years: int = 5) -> list:
         done.append(_fixed_assets(wb, years, fyears, D))
     except Exception as e:  # noqa: BLE001 - one schedule failing leaves the others and the DCF
         _swallow(e, "fixed_assets")
-    for fn, nm in ((_debt, "debt"), (_working_capital, "working_capital"), (_costs, "costs")):
+    try:
+        from engines.sheets.ppe_classes import add_ppe_classes
+        done.append(add_ppe_classes(wb, fin, [int(y) for y in years], fyears, D))
+    except Exception as e:  # noqa: BLE001
+        _swallow(e, "ppe_classes")
+    for fn, nm in ((_debt, "debt"), (_working_capital, "working_capital"), (_costs, "costs"),
+                   (_three_statements, "three_statements")):
         try:
             done.append(fn(wb, years, fyears, D, fin) if fn is _working_capital else fn(wb, years, fyears, D))
         except Exception as e:  # noqa: BLE001
             _swallow(e, nm)
     return [d for d in done if d]
+
+
+def _s(name):
+    """A signed statement line in millions (losses stay negative)."""
+    return f"(N({name})*h_to_m)" if name else None
+
+
+def _three_statements(wb, years, fyears, D):
+    """Income statement, cash flow and balance sheet, history and forecast, tied to the DCF (0.0.34, the owner's Edita
+    review: no three-statement forecast). The forecast takes revenue, EBITDA, D&A, capex and working capital from the
+    DCF tab; finance costs are the cost of debt on opening borrowings and leases, finance income the risk-free rate on
+    opening cash; tax is the model's rate on profit before tax; dividends a payout of net income. Borrowings and leases
+    are held, cash is the cash flow's result and equity rolls on net income less dividends, so the balance sheet ties
+    by construction: the check row says so, and other net assets (everything not modelled) are held at the last
+    balance. Interest is on opening balances, so nothing is circular."""
+    if not all(D(k, 0) for k in ("revenue", "ebitda", "da", "capex", "nwc")):
+        return None
+    t = _Tab(wb, "Three statements", "Three statements: income statement, cash flow and balance sheet", years, fyears)
+    last = years[-1]
+    if not all(t.h(k, last) for k in ("cash", "total_equity", "ppe")):
+        wb.remove(t.ws)
+        return None
+    nm = t.nm
+    has = lambda k, y: t.h(k, y) is not None  # noqa: E731
+    prev = lambda j: t.hc[-1] if j == 0 else t.fc[j - 1]  # noqa: E731
+    R = lambda k, c: t.ref(k, c)  # noqa: E731
+    kd = "cost_of_debt" if "cost_of_debt" in nm else "0"
+    rf = "risk_free" if "risk_free" in nm else "0"
+    tax = "tax_rate" if "tax_rate" in nm else "0"
+    inv = "MAX(0,N(non_op_investments))" if "non_op_investments" in nm else "0"   # treasury bills, funds (Inputs)
+
+    r0 = t.r                                       # the layout below is fixed: rows the forecast refers to ahead
+    plan = {"cash": r0 + 22, "nwc": r0 + 23, "ppe": r0 + 24, "other": r0 + 25, "assets": r0 + 26, "debt": r0 + 27,
+            "lease": r0 + 28, "equity": r0 + 29}
+    t.rows.update(plan)
+    t.section("Income statement (millions)")
+    t.line("rev", "Revenue", lambda i, y, c: f"={_m(t.h('revenue', y))}" if has("revenue", y) else None,
+           lambda j, y, c: f"={D('revenue', j)}", how="Forecast: the DCF tab")
+    t.line("ebitda", "EBITDA", lambda i, y, c: f"={_s(t.h('ebitda', y))}" if has("ebitda", y) else None,
+           lambda j, y, c: f"={D('ebitda', j)}", how="Forecast: the DCF tab")
+    t.line("da", "Depreciation and amortisation", lambda i, y, c: f"=-{_m(t.h('da', y))}" if has("da", y) else None,
+           lambda j, y, c: f"=-ABS({D('da', j)})", how="Forecast: the DCF tab")
+    t.line("ebit", "Operating profit (EBIT)", lambda i, y, c: f"={R('ebitda', c)}+{R('da', c)}" if has("ebitda", y) and has("da", y) else None,
+           lambda j, y, c: f"={R('ebitda', c)}+{R('da', c)}")
+    t.line("fc", "Finance costs", lambda i, y, c: f"=-{_m(t.h('interest_expense', y))}" if has("interest_expense", y) else None,
+           lambda j, y, c: f"=-{kd}*({R('debt', prev(j))}+{R('lease', prev(j))})",
+           how="Forecast: the pre-tax cost of debt on opening borrowings and leases")
+    t.line("fi", "Finance income", lambda i, y, c: f"={_m(t.h('finance_income', y))}" if has("finance_income", y) else None,
+           lambda j, y, c: f"={rf}*(MAX(0,{R('cash', prev(j))})+{inv})",
+           how="Forecast: the risk-free rate on opening cash and on the financial investments the bridge adds (held)")
+    t.line("pbt", "Profit before tax", lambda i, y, c: f"={_s(t.h('pretax_income', y))}" if has("pretax_income", y) else None,
+           lambda j, y, c: f"={R('ebit', c)}+{R('fc', c)}+{R('fi', c)}",
+           how="History: as printed (other income, exchange and associates included)")
+    t.line("tax", "Income tax", lambda i, y, c: f"=-{_m(t.h('income_tax', y))}" if has("income_tax", y) else None,
+           lambda j, y, c: f"=-{tax}*MAX(0,{R('pbt', c)})", how="Forecast: the model's tax rate, none on losses")
+    t.line("ni", "Net profit", lambda i, y, c: f"={_s(t.h('net_income', y))}" if has("net_income", y) else None,
+           lambda j, y, c: f"={R('pbt', c)}+{R('tax', c)}")
+    t.r += 1
+
+    t.section("Cash flow (millions)")
+    fb = f"{t.hc[-1]}{t.r}"                         # the fallback: an input in the payout row's last history column
+    hist_pay = (f"MIN(1,MAX(0,{_m(t.h('dividends', last))}/{_s(t.h('net_income', last))}))"
+                if has("dividends", last) and has("net_income", last) else None)
+    t.line("payout", "Dividend payout (% of net profit; edit by year)", None,
+           lambda j, y, c: (f"=IFERROR({hist_pay},{fb})" if hist_pay else f"={fb}") if j == 0
+           else f"={t.fc[j - 1]}{t.rows['payout']}", "pct",
+           how=f"FY{last}: dividends paid over net profit; where either is missing, the input under FY{last}A "
+               "(50%, edit it)")
+    B.input_cell(t.ws, fb, 0.5, "pct")
+    from openpyxl.comments import Comment
+    t.ws[fb].comment = Comment("Assumption: the payout used when the last year prints no dividend or no net profit. "
+                               "Set it to the company's stated dividend policy.", "meshpool")
+    t.line("cf_ni", "Net profit", None, lambda j, y, c: f"={R('ni', c)}")
+    t.line("cf_da", "Add back depreciation and amortisation", None, lambda j, y, c: f"=-{R('da', c)}")
+    t.line("cf_capex", "Capital expenditure", None, lambda j, y, c: f"=-ABS({D('capex', j)})", how="The DCF tab")
+    t.line("cf_nwc", "Investment in working capital", None, lambda j, y, c: f"={D('nwc', j)}", how="The DCF tab")
+    t.line("cf_div", "Dividends paid", None, lambda j, y, c: f"=-{R('payout', c)}*MAX(0,{R('ni', c)})")
+    t.line("cf_debt", "Borrowings drawn less repaid (held)", None, lambda j, y, c: "=0",
+           how="Borrowings are held at the last balance; a repayment plan goes here")
+    t.line("cf_net", "Net change in cash", None,
+           lambda j, y, c: "=" + "+".join(R(k, c) for k in ("cf_ni", "cf_da", "cf_capex", "cf_nwc", "cf_div", "cf_debt")))
+    t.r += 1
+
+    t.section("Balance sheet (millions)")
+    t.line("cash", "Cash", lambda i, y, c: f"={_m(t.h('cash', y))}" if has("cash", y) else None,
+           lambda j, y, c: f"={R('cash', prev(j))}+{R('cf_net', c)}", how="Forecast: last balance plus the cash flow")
+    nwc_ok = lambda y: has("receivables", y) and has("inventory", y)  # noqa: E731
+    t.line("nwc", "Trade working capital", lambda i, y, c: (f"={_m(t.h('receivables', y))}+{_m(t.h('inventory', y))}"
+                                                           f"-N({_m(t.h('payables', y))})") if nwc_ok(y) else None,
+           lambda j, y, c: f"={R('nwc', prev(j))}-{D('nwc', j)}", how="Forecast: plus the DCF's investment in working capital")
+    t.line("ppe", "Property, plant and equipment", lambda i, y, c: f"={_m(t.h('ppe', y))}" if has("ppe", y) else None,
+           lambda j, y, c: f"={R('ppe', prev(j))}+ABS({D('capex', j)})-ABS({D('da', j)})",
+           how="Forecast: plus capex less D&A")
+    full = lambda y: all(has(k, y) for k in ("cash", "ppe", "total_equity")) and nwc_ok(y)  # noqa: E731
+    t.line("other", "Other net assets (everything not modelled; held)",
+           lambda i, y, c: (f"={R('equity', c)}+{R('debt', c)}+{R('lease', c)}-{R('cash', c)}-{R('nwc', c)}-{R('ppe', c)}"
+                            if full(y) else None),
+           lambda j, y, c: f"={R('other', prev(j))}",
+           how="History: equity and borrowings less the modelled assets (intangibles, investments, provisions, tax)")
+    t.line("assets", "Net assets", lambda i, y, c: (f"={R('cash', c)}+{R('nwc', c)}+{R('ppe', c)}+{R('other', c)}"
+                                                    if full(y) else None),
+           lambda j, y, c: f"={R('cash', c)}+{R('nwc', c)}+{R('ppe', c)}+{R('other', c)}")
+    t.line("debt", "Borrowings", lambda i, y, c: (f"={_m(t.h('short_debt', y))}+{_m(t.h('long_debt', y))}"
+                                                  if has("short_debt", y) or has("long_debt", y) else None),
+           lambda j, y, c: f"={R('debt', prev(j))}+{R('cf_debt', c)}")
+    t.line("lease", "Lease liabilities", lambda i, y, c: f"={_m(t.h('lease_liab', y))}" if has("lease_liab", y) else None,
+           lambda j, y, c: f"={R('lease', prev(j))}")
+    t.line("equity", "Equity (non-controlling interests included)",
+           lambda i, y, c: f"={_s(t.h('total_equity', y))}" if has("total_equity", y) else None,
+           lambda j, y, c: f"={R('equity', prev(j))}+{R('ni', c)}+{R('cf_div', c)}",
+           how="Forecast: plus net profit less dividends")
+    t.line("check", "Check: net assets less borrowings, leases and equity (0 = ties)",
+           lambda i, y, c: f"={R('assets', c)}-{R('debt', c)}-{R('lease', c)}-{R('equity', c)}" if full(y) else None,
+           lambda j, y, c: f"={R('assets', c)}-{R('debt', c)}-{R('lease', c)}-{R('equity', c)}")
+    if any(t.rows[k] != v for k, v in plan.items()):
+        wb.remove(t.ws)
+        raise RuntimeError(f"three statements: rows moved ({ {k: t.rows[k] for k in plan} } against {plan})")
+    cr = t.rows["check"]
+    try:
+        B.add_check(wb, "Three statements: the forecast balance sheet ties (net assets = borrowings + leases + equity)",
+                    f"=MAX(ABS(MIN('Three statements'!{t.fc[0]}{cr}:{t.fc[-1]}{cr})),"
+                    f"ABS(MAX('Three statements'!{t.fc[0]}{cr}:{t.fc[-1]}{cr})))", tol=0.01)
+    except Exception as e:  # noqa: BLE001 - the tab stands without its line on the Checks tab
+        _swallow(e, "three_statements_check")
+    return t.ws.title
 
 
 def _swallow(e, where):
@@ -304,7 +437,8 @@ def add_notes(wb, fin) -> str | None:
     breakdowns live in the notes, and the model had none of them."""
     import re
     from meshpool_harness import numnorm as N
-    pages = [p for p in (getattr(fin, "pages", None) or []) if getattr(p, "kind", "") == "notes" and getattr(p, "rows", None)]
+    from meshpool_harness.scanread import is_note_page
+    pages = [p for p in (getattr(fin, "pages", None) or []) if is_note_page(p) and getattr(p, "rows", None)]
     if not pages:
         return None
     ws = wb.create_sheet("Notes")

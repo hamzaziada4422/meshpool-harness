@@ -399,3 +399,40 @@ def test_combined_receivables_line_is_named_as_printed():
     ws = wb["Working capital"]
     labels = [ws.cell(row=r, column=1).value for r in range(1, ws.max_row + 1)]
     assert "Trade and other receivables (as printed)" in labels and "Trade payables" in labels
+
+
+def test_three_statements_tie_after_a_recalc(tmp_path):
+    from engines.sheets import qa
+    wb, fin = _book()
+    hs = wb["Historicals"]
+    extra = {"total_equity": (4000.0, 5900.0), "net_income": (1400.0, 2400.0), "pretax_income": (1950.0, 3400.0),
+             "income_tax": (-550.0, -1000.0), "dividends": (-600.0, -700.0), "finance_income": (170.0, 575.0)}
+    r = hs.max_row + 1
+    for k, (a, b) in extra.items():
+        hs.cell(row=r, column=1, value=k)
+        hs.cell(row=r, column=2, value=a)
+        hs.cell(row=r, column=3, value=b)
+        B.define_name(wb, f"h_{k}_2024", f"'Historicals'!$B${r}")
+        B.define_name(wb, f"h_{k}_2025", f"'Historicals'!$C${r}")
+        r += 1
+    d = wb["DCF"]
+    for row, lab in ((14, "EBIT (EGP m)"), (15, "Tax on EBIT (EGP m, negative; none on losses)")):
+        d.cell(row=row, column=1, value=lab)
+    for j, c in enumerate("BCDEF"):
+        rev = 25000.0 * 1.1 ** j
+        for row, v in ((9, rev), (12, rev * 0.2), (13, -rev * 0.06), (17, -rev * 0.08), (18, -100.0)):
+            d[f"{c}{row}"] = v
+    for k, v in (("cost_of_debt", 0.2), ("risk_free", 0.18), ("tax_rate", 0.225), ("non_op_investments", 4000.0)):
+        d[f"H{1 + len(wb.defined_names)}"] = v
+        B.define_name(wb, k, f"'DCF'!$H${len(wb.defined_names)}")
+    assert "Three statements" in SCH.add_schedules(wb, fin, 5)
+    src = tmp_path / "m.xlsx"
+    wb.save(src)
+    try:
+        out = qa.recalc(str(src), str(tmp_path / "out"))
+    except Exception as e:  # noqa: BLE001
+        pytest.skip(f"no LibreOffice here: {e}")
+    ws = openpyxl.load_workbook(out, data_only=True)["Three statements"]
+    row = next(r for r in range(1, ws.max_row + 1) if str(ws.cell(row=r, column=1).value).startswith("Check: net assets"))
+    vals = [ws.cell(row=row, column=c).value for c in range(2, 9)]
+    assert all(v is not None and abs(float(v)) < 1e-6 for v in vals), vals

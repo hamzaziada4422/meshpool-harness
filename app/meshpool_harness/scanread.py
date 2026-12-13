@@ -63,12 +63,27 @@ _KIND = [
 _KIND_C = [(k, re.compile(p)) for k, p in _KIND]
 
 
+# 0.0.34 (Edita FY2025, pages 45-46): a note page whose strip carries only the note's own heading ("7. Property, plant
+# and equipment") is a note: without this it was "other" and the fixed-asset table by class never reached the model
+_NUMBERED_NOTE = re.compile(r"^\s*\(?\d{1,2}(\.\d{1,2}){0,2}\)?\.?\s+[^\W\d_]{3,}")
+_NOT_A_NOTE = re.compile(r"(?i)^\s*\d{1,2}\.?\s+(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|"
+                         r"sep(t|tember)?|oct(ober)?|nov(ember)?|dec(ember)?|months?|weeks?|days?|years?|page|of)\b")
+
+
 def kind_of_title(title: str) -> str:
     f = SC.fold(title)
     for k, rx in _KIND_C:
         if rx.search(f):
             return k
+    if _NUMBERED_NOTE.match(title or "") and not _NOT_A_NOTE.match(title or ""):
+        return "notes"
     return ""
+
+
+def is_note_page(p) -> bool:
+    """A page of notes: read as one, or read before 0.0.34 as "other" with a numbered note heading for its title."""
+    k = getattr(p, "kind", "")
+    return k == "notes" or (k in ("other", "") and kind_of_title(getattr(p, "title", "") or "") == "notes")
 
 
 def kind_of_text(text: str) -> str:

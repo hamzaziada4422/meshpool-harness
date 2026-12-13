@@ -241,11 +241,16 @@ DRIVERS = re.compile(r"units?|volume|price|customer|subscriber|users?|arpu|capac
                      r"transactions?|take rate|gmv|volume", re.I)
 
 
+_XSHEET = re.compile(r"(?:'[^']+'|[A-Za-z_][\w.]*)!\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?")
+_LINK = re.compile(r"=\s*'?([^'!]+?)'?!\$?[A-Z]{1,3}\$?(\d+)")
+
+
 def _driver_rows(bk, ws, r, f):
     """The other rows a formula reads on its own sheet (row numbers), and whether it is the row's own last year
     grown at one rate (prev x (1 + g))."""
-    other = {row for col, row in _refs(f) if row != r}
-    own_prev = any(row == r for _, row in _refs(f))
+    own = _XSHEET.sub(" ", f or "")                 # a reference into another tab is not a row of this one
+    other = {row for col, row in _refs(own) if row != r}
+    own_prev = any(row == r for _, row in _refs(own))
     return other, own_prev
 
 
@@ -257,6 +262,10 @@ def _built(bk, ws, r, depth=0) -> tuple[bool, str]:
     if len(fs) < 2 or depth > 4:
         return False, "revenue is typed, not a formula across the forecast years"
     f = fs[min(2, len(fs) - 1)][1]                                  # a later year: the first one is often a link
+    link = _LINK.fullmatch((f or "").strip())
+    if link and link.group(1) in bk.f.sheetnames and bk.f[link.group(1)] is not ws:
+        # 0.0.34: a three-statement tab's revenue only links the DCF's; grade the row it links to
+        return _built(bk, bk.f[link.group(1)], int(link.group(2)), depth + 1)
     other, own_prev = _driver_rows(bk, ws, r, f)
     labs = {row: _label(ws, row) for row in other}
     if "SUM(" in f.upper() and len(other) >= 1 or len(other) >= 2 and not own_prev:
