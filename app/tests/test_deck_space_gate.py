@@ -41,5 +41,6 @@ def test_the_water_deck_keeps_its_compositions():
             parts = ringviz.as_composed([p for p in s["parts"] if isinstance(p, dict)])
             kinds[s["title"][:30]] = [p["type"] for p in parts]
     got = list(kinds.values())
-    assert ["focus"] in got and ["breakdown"] in got      # the 99% share and the stores on two bases
+    for kind in ("focus", "breakdown", "area", "duo"):   # the 99% share, the stores on two bases, ocean vs fresh,
+        assert [kind] in got, (kind, got)                # drought shares beside what drought cost
     assert ringviz.flow_fits(next(s for s in slides if s.get("archetype") == "executive_summary"))

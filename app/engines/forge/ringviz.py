@@ -28,7 +28,8 @@ def on() -> bool:
 ICON_WORDS = ((r"ice|glacier|frozen|snow", "snowflake"), (r"ground|aquifer|underground|soil", "layers"),
               (r"surface|lake|river|wetland|fresh", "droplet"), (r"ocean|sea|salt", "waves"),
               (r"plant|forest|tree|crop|leaf", "leaf"), (r"sun|solar|heat", "sun"), (r"rain|cloud", "cloud-rain"),
-              (r"people|person|population", "users"), (r"money|cost|eur|usd|\$", "banknote"))
+              (r"people|person|population", "users"), (r"money|cost|eur|usd|\$", "banknote"),
+              (r"death|disaster", "triangle-alert"), (r"hunger|famine", "users"), (r"drought|drying", "sun"))
 
 
 def icon_for(text: str) -> str | None:
@@ -62,6 +63,25 @@ def as_composed(parts: list) -> list:
                 note = dict(o, lead=None) if lead else o
                 return [{"type": "focus", "heading": charts[0].get("heading"), "share": share, "base": [],
                          "note": note, "rest_label": None, "prov": share["prov"]}]
+        if pw and o.get("type") in ("label_rows", "text", "callout") and os.environ.get("MH_AREA_STORY", "1") != "0":
+            cats0 = list(c.get("categories") or [])
+            v0 = list(((c.get("series") or [{}])[0]).get("values") or [])
+            if len(cats0) == len(v0) == 2 and max(v0) >= 80 and min(v0) > 0:
+                dec = c.get("decimals") if isinstance(c.get("decimals"), int) else 1
+                dsc = list(c.get("descriptors") or [])
+                fmt = lambda v: f"{float(v):.{dec}f}".rstrip("0").rstrip(".") + "%"   # noqa: E731
+                items = [{"value": fmt(v0[j]), "name": str(cats0[j]), "desc": R._txt(dsc[j]) if j < len(dsc) else "",
+                          "share": float(v0[j]) / 100} for j in range(2)]
+                items.sort(key=lambda it: -it["share"])
+                return [{"type": "area", "heading": charts[0].get("heading"), "items": items, "note": o,
+                         "prov": charts[0].get("prov") or c.get("prov")}]
+        sb = R.share_bars(c) if o.get("type") == "stats" and os.environ.get("MH_TRACK_DUO", "1") != "0" else None
+        if sb and 2 <= len(o.get("items") or []) <= 4:
+            hi = set(c.get("highlight_categories") or [])
+            for it in sb:
+                it["hi"] = it["label"] in hi or not hi
+            return [{"type": "duo", "heading": charts[0].get("heading"), "rows": sb, "figures": o,
+                     "prov": charts[0].get("prov") or c.get("prov")}]
         tiles = o.get("items") if o.get("type") in ("kpi_tiles", "stats") else None
         cats = list(c.get("categories") or [])
         ser = (c.get("series") or [{}])[0]
@@ -131,13 +151,10 @@ def draw_focus(ctx, sl, n, part, box, i=1):
         q.name = f"ov_Focus{i}_Cell{j + 1}"
         R._strip_style(q)
         q.fill.solid()
-        q.fill.fore_color.theme_color = TC.ACCENT_1 if on_ else (TC.TEXT_2 if 100 - k <= 5 else TC.BACKGROUND_1)
-        # the rest light so the share leads; a rest of a few squares dark, so the 1% that stays is seen
-        if on_ or 100 - k <= 5:
-            q.line.fill.background()
-        else:                                              # an empty square is still a square: a fine outline
-            q.line.color.theme_color = TC.ACCENT_5
-            q.line.width = Pt(0.75)
+        q.fill.fore_color.theme_color = TC.ACCENT_1 if on_ else (TC.TEXT_2 if 100 - k <= 5 else TC.ACCENT_5)
+        # the rest a quiet tint so the share leads (outlined white squares read as an empty form); a rest of a few
+        # squares dark, so the 1% that stays is seen
+        q.line.fill.background()
     rx = x + G + 0.55
     rw = x + w - rx
     yy = gy
@@ -172,9 +189,9 @@ def draw_focus(ctx, sl, n, part, box, i=1):
             bh = max(bh, need)
         yy += bh + 0.25
     note = part.get("note")
-    if note and not base:                                  # no base row: the note's points as icon rows, filling
-        yy = _icon_rows(ctx, sl, n, note, rx, yy + 0.1, rw, gy + G - yy - 0.1, i)   # the column to the grid's foot
-        note = None
+    if note and gy + G - yy > 1.2:                         # the note's points as icon rows, filling the column to
+        yy = _icon_rows(ctx, sl, n, note, rx, yy + 0.1, rw, gy + G - yy - 0.1, i)   # the grid's foot (a small panel
+        note = None                                        # pinned to the foot left a white band above it)
     if note:
         nb = _text_blocks(note)
         if R._txt(note.get("heading")):
@@ -480,13 +497,13 @@ def draw_breakdown(ctx, sl, n, part, box, i=1):
     for j, r_ in enumerate(rows):
         yy = y0 + j * rh
         if r_.get("icon"):
-            R._icon(sl, str(r_["icon"]), x, yy + (rh - 0.55) / 2, 0.55, r_["name"])
-        nb = [{"text": r_["name"], "size": R.bump(15), "bold": True, "numbers": False, "color": TC.TEXT_1}]
+            R._icon(sl, str(r_["icon"]), x, yy + (rh - 0.6) / 2, 0.6, r_["name"])
+        nb = [{"text": r_["name"], "size": R.bump(17), "bold": True, "numbers": False, "color": TC.TEXT_1}]
         if r_.get("desc"):
-            nb.append({"text": r_["desc"], "size": R.bump(12), "numbers": False, "space_before": 2})
+            nb.append({"text": r_["desc"], "size": R.bump(13), "numbers": False, "space_before": 2})
         nb, _ok = R._fit(nb, nw - 0.7, rh - 0.1, 10)
         _label(sl, ctx, n, x + 0.7, yy, nw - 0.7, rh, nb, f"ov_BreakName{i}_{j + 1}", PP_ALIGN.LEFT)
-        bh = min(0.42, rh * 0.32)
+        bh = min(0.5, rh * 0.36)
         by = yy + (rh - bh) / 2
         vw = 1.3
         track = tw - vw - 0.15
@@ -496,14 +513,148 @@ def draw_breakdown(ctx, sl, n, part, box, i=1):
             R._fill(sl, tx, by, fw, bh, TC.ACCENT_1, f"ov_BreakBar{i}_{j + 1}")
         else:                                              # a share too thin for a bar: a dot at the track's start
             _disc(sl, tx + 0.11, by + bh / 2, 0.2, TC.ACCENT_1, None, f"ov_BreakDot{i}_{j + 1}")
-        vb = [{"text": r_["value"], "size": R.bump(22), "bold": True, "heading": True, "numbers": False,
+        vb = [{"text": r_["value"], "size": R.bump(28), "bold": True, "heading": True, "numbers": False,
                "color": TC.ACCENT_1, "prov": r_.get("prov")}]
         _label(sl, ctx, n, tx + track + 0.15, yy, vw, rh, vb, f"ov_role_numeral_BreakVal{i}_{j + 1}",
                PP_ALIGN.LEFT)                              # its own column: never under the track (text sits below
                                                            # fills after the z-order pass), and the values align
         if other and r_.get("other"):
-            ob = [{"text": r_["other"], "size": R.bump(22), "bold": True, "heading": True, "numbers": False,
+            ob = [{"text": r_["other"], "size": R.bump(26), "bold": True, "heading": True, "numbers": False,
                    "color": TC.TEXT_1}]
             _label(sl, ctx, n, x + w - ow, yy, ow, rh, ob, f"ov_role_numeral_BreakOther{i}_{j + 1}", PP_ALIGN.LEFT)
         if j < k - 1:
             R._rule(sl, x, yy + rh, w, TC.ACCENT_5, 0.5, f"ov_BreakRule{i}_{j + 1}")
+
+
+def _rows(ctx, sl, n, rows, x, y, w, h, i, head=None):
+    """Rows of (icon, bold label, text) with hairlines, filling the height given; a heading over them."""
+    if head:
+        R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, f"ov_RowsRule{i}")
+        _label(sl, ctx, n, x, y + 0.08, w, 0.4, [{"text": head, "size": R.bump(14), "bold": True, "numbers": False,
+                                                  "color": TC.TEXT_1}], f"ov_RowsHead{i}", PP_ALIGN.LEFT, MSO_ANCHOR.TOP)
+        y += 0.55
+        h -= 0.55
+    if not rows:
+        return
+    rh = h / len(rows)
+    for j, r_ in enumerate(rows):
+        yy = y + j * rh
+        ic = r_.get("icon") or icon_for((r_.get("label") or "") + " " + (r_.get("text") or ""))
+        off = 0.0
+        if ic:
+            R._icon(sl, str(ic), x, yy + (rh - 0.55) / 2, 0.55, r_.get("label") or r_.get("text") or "")
+            off = 0.75
+        bl = []
+        if r_.get("label"):
+            bl.append({"text": r_["label"], "size": R.bump(16), "bold": True, "numbers": False, "color": TC.TEXT_1})
+        if r_.get("text"):
+            bl.append({"text": r_["text"], "size": R.bump(14), "numbers": False, "color": TC.TEXT_1,
+                       "space_before": 2, "prov": r_.get("prov")})
+        bl, _ok = R._fit(bl, w - off, rh - 0.12, 10)
+        _label(sl, ctx, n, x + off, yy, w - off, rh, bl, f"ov_Row{i}_{j + 1}", PP_ALIGN.LEFT)
+        if j < len(rows) - 1:
+            R._rule(sl, x + off, yy + rh, w - off, TC.ACCENT_5, 0.5, f"ov_RowRule{i}_{j + 1}")
+
+
+def _note_rows(note):
+    if note.get("type") == "label_rows":
+        return [{"label": R._txt(r_.get("label")), "text": R._txt(r_.get("text")), "icon": r_.get("icon"),
+                 "prov": r_.get("prov")} for r_ in note.get("rows") or [] if isinstance(r_, dict)]
+    pts = [b if isinstance(b, dict) else {"text": str(b)} for b in note.get("bullets") or [] if R._txt(b)]
+    if R._txt(note.get("text")):
+        pts.insert(0, {"text": R._txt(note["text"])})
+    return [{"label": "", "text": R._txt(b), "icon": b.get("icon"), "prov": b.get("prov")} for b in pts]
+
+
+def draw_area(ctx, sl, n, part, box, i=1):
+    """A whole and its sliver as two squares sized by area, the sliver set against the big square's corner, a key
+    beside them (colour chip, figure, name, what it is) and the note's points as icon rows under the key. Replaces
+    a big square with its labels floating over an empty middle and a column of dark label tiles (user review)."""
+    x, y, w, h = box
+    big, small = part["items"]
+    S = max(1.8, min(h - 0.1, 0.36 * w))
+    s_ = max(0.3, S * math.sqrt(small["share"] / big["share"]))
+    by = y + (h - S) / 2
+    sq = R._fill(sl, x, by, S, S, TC.TEXT_2, f"ov_AreaWhole{i}")
+    R._shape_text(sq, [{"text": big["value"], "size": R.bump(40), "bold": True, "heading": True, "numbers": False,
+                        "color": TC.BACKGROUND_1, "prov": part.get("prov")},
+                       {"text": big["name"], "size": R.bump(14), "numbers": False, "color": TC.BACKGROUND_1}],
+                  ctx, n, (x + 0.25, by + 0.2, S - 0.5, S - 0.4), MSO_ANCHOR.TOP)
+    R._fill(sl, x + S + 0.08, by + S - s_, s_, s_, TC.ACCENT_1, f"ov_AreaSliver{i}")
+    rx = x + S + 0.08 + s_ + 0.45
+    rw = x + w - rx
+    kw = (rw - 0.3) / 2
+    kh = 0
+    for j, (it, col) in enumerate(((big, TC.TEXT_2), (small, TC.ACCENT_1))):
+        kx = rx + j * (kw + 0.3)
+        R._fill(sl, kx, by + 0.08, 0.28, 0.28, col, f"ov_AreaChip{i}_{j + 1}")
+        kb = [{"text": it["value"], "size": R.bump(26), "bold": True, "heading": True, "numbers": False,
+               "color": TC.ACCENT_1 if j else TC.TEXT_1, "line_spacing": 1.0},
+              {"text": it["name"], "size": R.bump(14), "bold": True, "numbers": False, "color": TC.TEXT_1,
+               "space_before": 2}]
+        if it.get("desc"):
+            kb.append({"text": it["desc"], "size": R.bump(12), "numbers": False, "space_before": 2})
+        need = R._need(kb, kw - 0.45) * 1.08 + 0.1
+        _label(sl, ctx, n, kx + 0.42, by, kw - 0.42, need, kb, f"ov_role_numeral_AreaKey{i}_{j + 1}",
+               PP_ALIGN.LEFT, MSO_ANCHOR.TOP)
+        kh = max(kh, need)
+    ry = by + kh + 0.3
+    note = part.get("note") or {}
+    _rows(ctx, sl, n, _note_rows(note), rx, ry, rw, by + S - ry, i, R._txt(note.get("heading")))
+
+
+def draw_duo(ctx, sl, n, part, box, i=1):
+    """Shares of different wholes as tracks on a 0-100% scale (label over the track, figure in its own column) on
+    the left; the figures that say what it costs stacked on the right, each with its icon. One composition in place
+    of a bar block over a strip of figures with an empty band between (user review)."""
+    x, y, w, h = box
+    rows = part["rows"]
+    lw = 0.58 * w
+    vw = 1.2
+    tw = lw - vw - 0.15
+    rh = h / len(rows)
+    for j, r_ in enumerate(rows):
+        yy = y + j * rh
+        lab = [{"text": r_["label"], "size": R.bump(14), "numbers": False, "color": TC.TEXT_1,
+                "bold": bool(r_.get("hi"))}]
+        lab, _ok = R._fit(lab, tw, rh * 0.45, 10)
+        _label(sl, ctx, n, x, yy + rh * 0.08, tw, rh * 0.42, lab, f"ov_DuoLab{i}_{j + 1}", PP_ALIGN.LEFT,
+               MSO_ANCHOR.BOTTOM)
+        bh = min(0.36, rh * 0.26)
+        ty = yy + rh * 0.55
+        R._fill(sl, x, ty, tw, bh, TC.BACKGROUND_1, f"ov_DuoTrack{i}_{j + 1}")
+        R._fill(sl, x, ty, max(0.2, tw * r_["share"]), bh, TC.ACCENT_1 if r_.get("hi") else TC.TEXT_2,
+                f"ov_DuoBar{i}_{j + 1}")
+        _label(sl, ctx, n, x + tw + 0.15, ty - 0.2, vw, bh + 0.4,
+               [{"text": r_["value"], "size": R.bump(24), "bold": True, "heading": True, "numbers": False,
+                 "color": TC.ACCENT_1 if r_.get("hi") else TC.TEXT_1}], f"ov_role_numeral_DuoVal{i}_{j + 1}",
+               PP_ALIGN.LEFT)
+    fx = x + lw + 0.5
+    R._fill(sl, fx - 0.25, y, 0.012, h, TC.ACCENT_5, f"ov_DuoSplit{i}")
+    fw = x + w - fx
+    fig = part["figures"]
+    items = [it for it in fig.get("items") or [] if isinstance(it, dict)]
+    head = R._txt(fig.get("heading"))
+    fy, fh = y, h
+    if head:
+        R._rule(sl, fx, fy, fw, TC.ACCENT_1, 1.5, f"ov_DuoFigRule{i}")
+        _label(sl, ctx, n, fx, fy + 0.08, fw, 0.4, [{"text": head, "size": R.bump(14), "bold": True,
+                                                    "numbers": False, "color": TC.TEXT_1}],
+               f"ov_DuoFigHead{i}", PP_ALIGN.LEFT, MSO_ANCHOR.TOP)
+        fy += 0.55
+        fh -= 0.55
+    eh = fh / max(1, len(items))
+    for j, it in enumerate(items):
+        ey = fy + j * eh
+        ic = it.get("icon") or icon_for(R._txt(it.get("value")) + " " + R._txt(it.get("label")))
+        off = 0.0
+        if ic:
+            R._icon(sl, str(ic), fx, ey + (eh - 0.55) / 2, 0.55, R._txt(it.get("label")))
+            off = 0.75
+        bl = [{"text": R._txt(it.get("value")), "size": R.bump(28), "bold": True, "heading": True, "numbers": False,
+               "color": TC.ACCENT_1, "line_spacing": 1.0, "prov": it.get("prov")},
+              {"text": R._txt(it.get("label")), "size": R.bump(13), "numbers": False, "space_before": 2}]
+        bl, _ok = R._fit(bl, fw - off, eh - 0.1, 10)
+        _label(sl, ctx, n, fx + off, ey, fw - off, eh, bl, f"ov_role_numeral_DuoFig{i}_{j + 1}", PP_ALIGN.LEFT)
+        if j < len(items) - 1:
+            R._rule(sl, fx + off, ey + eh, fw - off, TC.ACCENT_5, 0.5, f"ov_DuoFigRule{i}_{j + 1}")

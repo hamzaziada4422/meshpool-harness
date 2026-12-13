@@ -1300,9 +1300,20 @@ def p_breakdown(ctx, sl, n, part, box, look, i, s, card):
     ringviz.draw_breakdown(ctx, sl, n, part, box, i)
 
 
+def p_area(ctx, sl, n, part, box, look, i, s, card):
+    from . import ringviz
+    ringviz.draw_area(ctx, sl, n, part, box, i)
+
+
+def p_duo(ctx, sl, n, part, box, look, i, s, card):
+    from . import ringviz
+    ringviz.draw_duo(ctx, sl, n, part, box, i)
+
+
 DRAW = {"chart": p_chart, "table": p_table, "stats": p_stats, "text": p_text, "callout": p_callout,
         "process": p_process, "timeline": p_timeline, "matrix2x2": p_matrix2x2, "harvey": p_harvey, "quote": p_quote,
-        "shift": p_shift, "evidence": p_evidence, "ring": p_ring, "focus": p_focus, "breakdown": p_breakdown}
+        "shift": p_shift, "evidence": p_evidence, "ring": p_ring, "focus": p_focus, "breakdown": p_breakdown,
+        "area": p_area, "duo": p_duo}
 
 
 _NOT_WORDS = ("type", "heading", "prov", "kind", "highlight", "values", "scores", "unit", "decimals",
@@ -1396,8 +1407,8 @@ COLUMNS = {
     "stack_main": [((0, 11), [0, 1]), ((12, 23), [2])],
 }
 TABLE_AIR = 0.08                                            # row air a table is measured with (its natural height)
-FLEX = ("chart", "process", "timeline", "matrix2x2", "ring", "focus", "breakdown")        # exhibits that take the height they are given
-MIN_H = {"chart": 2.0, "process": 1.3, "timeline": 1.4, "matrix2x2": 2.6, "ring": 2.6, "focus": 3.0, "breakdown": 2.6}
+FLEX = ("chart", "process", "timeline", "matrix2x2", "ring", "focus", "breakdown", "area", "duo")        # exhibits that take the height they are given
+MIN_H = {"chart": 2.0, "process": 1.3, "timeline": 1.4, "matrix2x2": 2.6, "ring": 2.6, "focus": 3.0, "breakdown": 2.6, "area": 3.0, "duo": 2.8}
 MAX_PARTS = 4
 MEASURE = {"label_rows": 1, "kpi_tiles": 1, "chevrons": 1, "badge_list": 1, "insights": 1, "benchmark_cards": 1,
            "impact_flow": 1}                                  # panels.py measures these (panels.MEASURE)
@@ -1974,7 +1985,8 @@ def _mirrored(parts, lay):
 _NEEDS = {"chart": ("chart", "categories"), "table": ("table", "rows"), "stats": ("items",), "text": ("lead", "text", "bullets"),
           "callout": ("text", "bullets", "lead"), "process": ("steps",), "timeline": ("milestones", "items"),
           "matrix2x2": ("quadrants",), "harvey": ("rows",), "quote": ("text", "quote"), "shift": ("rows",),
-          "evidence": ("items",), "ring": ("items",), "focus": ("share",), "breakdown": ("rows",)}
+          "evidence": ("items",), "ring": ("items",), "focus": ("share",), "breakdown": ("rows",), "area": ("items",),
+          "duo": ("rows",)}
 
 
 def part_errors(p, i) -> list[str]:
