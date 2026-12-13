@@ -219,9 +219,14 @@ def units_of(s: dict):
             return ("timeline" if dated else "process"), steps, side
         tl = [p for p in parts if p.get("type") == "timeline"]
         side_p = [p for p in parts if p.get("type") != "timeline"]
-        if len(tl) == 1 and not proc and len(side_p) <= 1 and all(p.get("type") in ("text", "callout") for p in side_p) \
+        if len(tl) == 1 and not proc and len(side_p) <= 1 and all(p.get("type") in ("text", "callout", "stats")
+                                                                   for p in side_p) \
                 and kind_on("timeline_part"):                # a roadmap part: each milestone's date, then what happens
-            if side_p:
+            if side_p and side_p[0].get("type") == "stats":  # figures beside a roadmap: its notes, value first
+                side = {"takeaway": None,
+                        "bullets": [f"{_t(i.get('value'))}: {_t(i.get('label'))}" for i in side_p[0].get("items") or []
+                                    if isinstance(i, dict) and _t(i.get("value"))][:4]}
+            elif side_p:
                 side = {"takeaway": {"text": _t(side_p[0].get("lead") or side_p[0].get("text") or ""),
                                      "prov": side_p[0].get("prov")},
                         "bullets": side_p[0].get("bullets") or []}
@@ -257,6 +262,25 @@ def units_of(s: dict):
                 side = {"takeaway": None, "bullets": []}
             if units:
                 return "figures", units, side
+        if 2 <= len(parts) <= 4 and all(p.get("type") == "stats" and p.get("heading") for p in parts) \
+                and s.get("layout") in ("halves", "thirds", "quarters") and kind_on("text") \
+                and os.environ.get("MH_LIBRARY_KPI_BLOCKS", "1") != "0":   # a dashboard of headed figure groups:
+            blocks = []                                                    # one text block per group, its figures
+            for p_ in parts:                                               # as lines, value first
+                its = [i for i in p_.get("items") or [] if isinstance(i, dict) and _t(i.get("value"))]
+                blocks.append({"head": _t(p_.get("heading")), "value": "",
+                               "body": "\n".join(f"**{_t(i.get('value'))}** {_t(i.get('label'))}" for i in its),
+                               "prov": p_.get("prov") or (its[0].get("prov") if its else None)})
+            if all(b["body"] for b in blocks):
+                return "text", blocks, {"takeaway": None, "bullets": []}
+        if len(parts) == 1 and parts[0].get("type") == "badge_list" and kind_on("text") \
+                and os.environ.get("MH_LIBRARY_KPI_BLOCKS", "1") != "0":   # a list of named actions with icons
+            its = [i for i in parts[0].get("items") or [] if isinstance(i, dict) and _t(i.get("title"))]
+            if 2 <= len(its) <= 5:
+                return "text", [{"head": _t(i.get("title")), "value": "", "body": _t(i.get("text")),
+                                 "prov": i.get("prov") or parts[0].get("prov"),
+                                 "icon": i.get("icon") if isinstance(i.get("icon"), str) else None} for i in its], \
+                    {"takeaway": None, "bullets": []}
         quad = [p for p in parts if p.get("type") in ("text", "callout")]
         if 2 <= len(parts) <= 4 and len(quad) == len(parts) and kind_on("text") and not (
                 len(parts) == 4 and MATRIX_WORDS.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle")))) \
@@ -919,7 +943,8 @@ def _registry_on() -> bool:
         return False
 
 
-REG_SIZES = {"timeline": (2, 8), "matrix": (4, 4), "venn": (2, 4), "agenda": (2, 8), "text": (2, 5)}
+REG_SIZES = {"timeline": (2, 8), "matrix": (4, 4), "venn": (2, 4), "agenda": (2, 8), "text": (2, 5), "process": (2, 8),
+             "funnel": (2, 7), "pyramid": (2, 7), "cycle": (3, 8), "figures": (2, 6)}
 
 
 def choose_registry(s: dict, kind: str, units: list, side: dict, used: set | None = None) -> dict | None:
@@ -1029,13 +1054,13 @@ def choose(s: dict, used: set | None = None) -> dict | None:
     index search first; when it finds nothing and MH_ASSET_REGISTRY_PICK=1, the asset registry's lookup order (exact,
     re-counted, a part), under the same rules for what stays native. By default this is the search alone."""
     lib = _choose_index(s, used)
-    if lib is not None or os.environ.get("MH_ASSET_REGISTRY_PICK", "0") != "1" or not _registry_on():
+    if lib is not None or os.environ.get("MH_ASSET_REGISTRY_PICK", "1") != "1" or not _registry_on():
         return lib                                         # 0.0.34: the registry fallback is opt-in; on 20 frozen
                                                            # briefs it added one slide and one failed rule (P15)
     if RTL.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle"))) and \
             os.environ.get("MH_LIBRARY_RTL", "0") != "1":
         return None
-    if s.get("archetype") in ("cycle", "pyramid") and os.environ.get("MH_LIBRARY_DIAGRAMS", "0") != "1":
+    if s.get("archetype") in ("cycle", "pyramid") and os.environ.get("MH_LIBRARY_DIAGRAMS", "1") != "1":
         return None
     if str(s.get("look") or "panel") != "panel":
         return None
@@ -1058,7 +1083,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
     if RTL.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle"))) and \
             os.environ.get("MH_LIBRARY_RTL", "0") != "1":
         return None                                        # a template is drawn left to right; the native slide
-    if s.get("archetype") in ("cycle", "pyramid") and os.environ.get("MH_LIBRARY_DIAGRAMS", "0") != "1":
+    if s.get("archetype") in ("cycle", "pyramid") and os.environ.get("MH_LIBRARY_DIAGRAMS", "1") != "1":
         return None                                        # a cycle (glued arrows closing the ring) and a pyramid
                                                            # are drawn natively, fitted by measurement; their
                                                            # templates are opt-in (MH_LIBRARY_DIAGRAMS=1)
@@ -1303,6 +1328,7 @@ def prefer(slides: list) -> list:
     out, used = [], set()
     LAST.clear()
     LAST_MISS.clear()
+    CHOSEN.clear()
     for s in slides:
         ms = market_sizing(s) if isinstance(s, dict) and not s.get("fixed") else None
         if ms:
@@ -1327,7 +1353,28 @@ def prefer(slides: list) -> list:
             lib = None
         if lib:
             used.add(lib["item"])
+            CHOSEN[len(out) + 1] = lib["item"]
             out.append(lib)
         else:
             out.append(s)
     return out
+
+
+CHOSEN: dict = {}                      # slide number -> library item, of the last deck prefer() planned
+
+# what a library slide may never bring to a deck: the render checks, empty space, overlaps, overflow
+GUARD = re.compile(r"^(?:P1|P5|P6|P9|P12|P17|P20|P37)$")
+
+
+def regressed(res: dict) -> list[int]:
+    """Slide numbers drawn from the library that failed a layout check in `res` (validate_pptx's result). The build
+    draws those slides natively and checks again, so a library layout never costs the deck a finding."""
+    if not CHOSEN or os.environ.get("MH_LIBRARY_GUARD", "1") == "0":
+        return []
+    bad = set()
+    for f in res.get("failures") or []:
+        f = f if isinstance(f, dict) else getattr(f, "__dict__", {})
+        n = f.get("slide")
+        if isinstance(n, int) and n in CHOSEN and GUARD.match(str(f.get("rule") or "")):
+            bad.add(n)
+    return sorted(bad)

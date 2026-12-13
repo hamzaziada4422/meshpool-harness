@@ -39,6 +39,7 @@ def labels_file(tmp_path, monkeypatch):
                                                                json.dumps({"id": "x", "count": -1})]) + "\n")
     monkeypatch.setenv("MH_ASSET_LABELS", str(p))
     monkeypatch.setattr(RG.kb, "cache_dir", lambda: tmp_path / "cache")
+    monkeypatch.setattr(RG, "BUNDLED_LABELS", tmp_path / "no_bundled_labels.jsonl")
     return p
 
 
@@ -88,9 +89,7 @@ def test_labels_override_detected_count_roles_and_units(labels_file):
 def test_brand_shapes_are_left_out_and_structure_is_not_a_slot(labels_file):
     a = RG.analyse(CYCLE, _meta(CYCLE))
     ex = RG._elements(CYCLE)
-    brand_k = ex["ids"][111]
-    assert brand_k not in {s["k"] for s in a["recipe"]["shapes"]}
-    assert brand_k not in {k for u in a["units"] for k in u}
+    assert 111 not in ex["ids"]                              # the brand mark is dropped before any slot is numbered
     assert a["count"] == 3 and a["ops"]["recount_kind"] == "ring" and a["ops"]["recount_max"] == 5
     by_role = {x["anchor_id"]: x["role"] for x in a["anchors"]}
     assert by_role[str(ex["ids"][126])] == "label" and by_role[str(ex["ids"][128])] == "body"

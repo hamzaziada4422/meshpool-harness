@@ -4586,7 +4586,8 @@ built by the engine: do not write them.""",
         qbrief = {"slide_count": len(slides) if fixed else slides_wanted, **ends, "stamps": stamps_ok,
                   **({"brand": asked} if asked else {}), "corpus": GR.sources(brief, facts),
                   "request": GR.request_of(brief), "today": _today().isoformat()}
-        for _ in range(3):                    # a designed page that fails its checks is redrawn by its archetype
+        guarded = False
+        for _ in range(4):                    # a designed page that fails its checks is redrawn by its archetype
             specs, view_ = designed()
             r = render(view_, str(pptx), carry=False, theme=theme, density=density, template=template,
                        brand=brand, notes_words=notes_words, strict=strict and firm_mode() == "strict",
@@ -4604,6 +4605,20 @@ built by the engine: do not write them.""",
                     res = validate(str(pptx), rules, brief=qbrief, provenance=prov, storyline={"nodes": nodes},
                                    render=True, density=density, follow=follow_)
             content_check(res, pptx)
+            if not guarded:                   # a library layout that brought a layout finding: that slide is drawn
+                guarded = True                # natively and the deck checked again, before any rewrite is asked for
+                try:
+                    from engines.forge import library_pick as LP_
+                    bad_ = [n_ for n_ in LP_.regressed(res) if 0 < n_ <= len(slides)]
+                except Exception as _swx:  # noqa: BLE001 - the guard never breaks a deck
+                    swallowed(_swx, "forge.build.library_guard")
+                    bad_ = []
+                if bad_:
+                    for n_ in bad_:
+                        slides[n_ - 1]["library"] = False
+                    grounded_log.append("Drawn natively after a library layout failed a layout check: slide"
+                                        + ("s " if len(bad_) > 1 else " ") + ", ".join(map(str, bad_)))
+                    continue
             if not specs or not designer.check(str(pptx), r, res, slides, specs):
                 break
         return r, res

@@ -1139,6 +1139,13 @@ def _table_plan(pr: dict, theme: dict) -> dict | None:
     ft = text_on(ff, "tx1") if ff else "tx1"
     if ft is None:
         ff, ft = None, "tx1"
+    if os.environ.get("MH_PANEL_BOXES", "0") != "1":     # the open look: white space, never a light grey block
+        hf = None if hf in ("bg1", "bg2") else hf          # (a dark header stays: it is not a grey box)
+        band = None if band in ("bg1", "bg2") else band
+        if ff in ("bg1", "bg2"):
+            ff, ft = None, "tx1"
+        if ht in ("bg1", "bg2") and hf is None:
+            ht = "tx1"
     m = [int(v) for v in (pr.get("margins") or TABLE_MARGINS)][:4]
     return {"header_fill": hf, "header_text": ht or "tx1", "header_bold": bool(h.get("bold", True)),
             "header_rule": rule, "kind": kind, "line": line, "band": band, "band_first": bool(bd.get("first")),

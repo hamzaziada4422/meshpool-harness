@@ -1386,13 +1386,44 @@ def _lift(g, fill):
         yield c
 
 
+def _brand_ids(item_id) -> set:
+    """Shape ids the library labels mark as brand (a logo, a vendor name, a watermark): never drawn."""
+    try:
+        from .assets import registry as RG
+        f = getattr(RG, "brand_ids", None)
+        return set(f(str(item_id)) or ()) if f else set()
+    except Exception as _swx:                              # noqa: BLE001 - no labels: nothing to drop
+        swallowed(_swx, "forge.component.brand")
+        return set()
+
+
+def _drop_brand(item_id, pairs: list) -> list:
+    """The item's shapes without any the labels mark as brand, inside groups too; each kept shape keeps its k."""
+    bids = {str(i) for i in _brand_ids(item_id)}
+    if not bids:
+        return pairs
+    out = []
+    for k, el in pairs:
+        nv = el.find(".//" + pn("cNvPr"))
+        if nv is not None and nv.get("id") in bids and local(el) != "grpSp":
+            continue
+        for sub in list(el.iter(pn("sp"), pn("pic"), pn("cxnSp"), pn("grpSp"), pn("graphicFrame"))):
+            if sub is el:
+                continue
+            snv = sub.find(".//" + pn("cNvPr"))
+            if snv is not None and snv.get("id") in bids and sub.getparent() is not None:
+                sub.getparent().remove(sub)
+        out.append((k, el))
+    return out
+
+
 def _prepare(item_id, ctx_texts=None):
     """Load the item and restyle its shapes at scale 1: (prs, slide, [(k, element)], mapper pieces) or raise Unusable."""
     prs = load(item_id)
     if prs is None:
         raise Unusable("the item is not in the library")
     slide = prs.slides[0]
-    pairs = _ungroup(_bake_placeholders(slide, prs))
+    pairs = _drop_brand(item_id, _ungroup(_bake_placeholders(slide, prs)))
     src, cmap = source_theme(prs)
     kept = restyle(pairs, 1.0, None, finish=False, src_theme=src, clrmap=cmap)
     if not kept:

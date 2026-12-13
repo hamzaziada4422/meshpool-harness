@@ -76,6 +76,7 @@ KIND_JOB = {"funnel": "pyramid", "comparison": "text", "icon_list": "text", "sin
 LAYOUT_AXIS = {"horizontal": "row", "vertical": "col", "radial": "ring", "grid": "grid", "stacked": "col",
                "free": "set"}
 _LABELS: dict = {"key": None, "rows": {}, "bad": 0, "sha": "", "paths": []}
+BUNDLED_LABELS = Path(__file__).resolve().parent / "library_labels.jsonl"
 
 
 def label_paths() -> list[Path]:
@@ -89,7 +90,7 @@ def label_paths() -> list[Path]:
         out.append(kb.cache_dir() / "labels" / "library_labels.jsonl")
     except Exception as e:                              # noqa: BLE001 - no data folder: the other files still count
         swallowed(e)
-    out.append(Path(__file__).resolve().parent / "library_labels.jsonl")
+    out.append(BUNDLED_LABELS)
     seen, res = set(), []
     for p in out:
         if p.is_file() and str(p.resolve()) not in seen:
