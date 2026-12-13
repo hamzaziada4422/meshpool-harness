@@ -81,3 +81,14 @@ def test_icons_on_every_step_are_detected():
         sp.replace(pg, etree.fromstring(f'<a:custGeom {NS}/>'))
     assert CP._iconed(icons, 4)
     assert not CP._iconed(icons[:2], 4)
+
+
+def test_a_part_never_starts_the_registry_build(monkeypatch):
+    from engines.forge.assets import registry as RG
+    started = []
+    monkeypatch.setattr(RG, "ready", lambda: False)
+    monkeypatch.setattr(RG, "ensure", lambda wait=False: started.append(1) or False)
+    monkeypatch.setattr(RG, "lookup", lambda *a, **k: started.append(1) or [])
+    units = [{"head": t, "value": "", "body": "x", "prov": None, "icon": None} for t in "ABCD"]
+    assert LP._part_registry("process", units, (0.6, 2.0, 12.0, 4.4), set()) is None
+    assert started == []

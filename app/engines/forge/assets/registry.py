@@ -1952,6 +1952,14 @@ def _write_lookup(con) -> None:
 _BG: dict = {"thread": None}
 
 
+def ready() -> bool:
+    """The registry is built and current; never starts a build (a part of a slide only uses one already there)."""
+    if not on():
+        return False
+    built = (root() / "lookup.msgpack").exists() or (root() / "lookup.json").exists()
+    return built and _key_current()
+
+
 def ensure(wait: bool = False) -> bool:
     """True when the registry is ready. A missing registry is built on first use: in the background by default, so
     the deck that asks is drawn without it (about a minute for the built-in library) and later decks use it;

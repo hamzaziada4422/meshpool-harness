@@ -1492,6 +1492,12 @@ def _part_registry(kind: str, units: list, box: tuple, title_w: set):
     from .assets import adapt as AD
     from .assets import registry as RG
     from .assets import signature as SG
+    try:
+        if not RG.ready():
+            return None                                    # a part never starts the registry's build (whole slides do)
+    except Exception as _swx:                              # noqa: BLE001
+        swallowed(_swx, "forge.library_pick.part_registry.ready")
+        return None
     job = SG.JOB_OF.get(kind, kind)
     asp = box[2] / max(0.1, box[3])
     sig = SG.make(job, len(units), "light", SG.VISUAL_OF.get(kind, "plain"), "nodata", "part", (),
