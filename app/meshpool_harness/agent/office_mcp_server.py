@@ -2401,13 +2401,30 @@ def _substance_stuck(path: str) -> dict:
     return e if not now_ or now_ == e.get("asked") else {}
 
 
+def _dcf_last(company: str | None = None) -> Path | None:
+    """The newest DCF workbook the engine built in this project for this company (any file name), or None. With no
+    company given, the one company built so far, if there is only one."""
+    proj, co = str(_project()), _co_key(company) if company else ""
+    hits = [(c, Path(v)) for (pj, c), v in list(_ENGINE_OUT.items())
+            if pj == proj and v and str(v).lower().endswith((".xlsx", ".xlsm"))]
+    if co:
+        hits = [h for h in hits if _co_key(h[0]) == co]
+    elif len({_co_key(c) for c, _ in hits}) != 1:
+        return None
+    live = [p for _, p in hits if p.exists()]
+    return max(live, key=lambda p: p.stat().st_mtime) if live else None
+
+
 def _dcf_refusal(dest, company: str | None = None) -> str:
     """Past MH_DCF_REBUILDS builds of one workbook in 45 minutes, another full build is refused unless the user has
     said something since the last one (a live run rebuilt the same workbook eleven times in one turn; the stop line
     in the reply alone did not stop it). The reply says what to do instead."""
     try:
-        if not Path(dest).exists():
-            return ""
+        if not Path(dest).exists():              # 0.0.33 live run: each rebuild under a new name (v2 .. v5) passed here
+            last = _dcf_last(company)            # as a first build, and five workbooks left no time for the memo
+            if last is None:
+                return ""
+            dest = last
         stuck = _substance_stuck(str(dest))
         if stuck:
             return (f"Not rebuilt: the last {stuck['run']} builds of {Path(dest).name} failed the same substance test "
