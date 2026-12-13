@@ -43,3 +43,11 @@ def test_a_self_numbered_cycle_step_is_not_numbered_twice():
     strip = lambda j, t: re.sub(rf"^\s*{j + 1}\s*[.):\-]?\s+", "", t)
     assert [strip(j, t) for j, t in enumerate(["1 Evaporation", "2. Transpiration", "Condensation", "40% runoff"])] \
         == ["Evaporation", "Transpiration", "Condensation", "40% runoff"]
+
+
+def test_a_deck_whose_checks_flagged_items_gets_one_revision(monkeypatch):
+    a = "make a deck on the water cycle"
+    _jobs(monkeypatch, [_job(a, "Built deck.pptx: 10 slides. Checks that did not fully pass: nothing overlaps (3 items).")])
+    assert S._revise_unasked("water-cycle.pptx") == ""
+    _jobs(monkeypatch, [_job(a, "Built deck.pptx: 10 slides. Checks that did not fully pass: none.")])
+    assert S._revise_unasked("water-cycle.pptx").startswith("Not revised")

@@ -551,8 +551,9 @@ def _revise_unasked(deck: str) -> str:
     revised = any("[revise deck:" in str(j.get("request", "")) for j in jobs)
     for j in jobs:
         if "[revise deck:" not in str(j.get("request", "")) and j.get("done") and j.get("result"):
-            if not revised and "NOT READY" in str(j.get("result")):
-                return ""                        # 0.0.33: a deck that failed checks that must pass gets one revision
+            r_ = str(j.get("result"))
+            if not revised and ("NOT READY" in r_ or re.search(r"Checks that did not fully pass: (?!none)", r_)):
+                return ""                        # 0.0.33: a deck its checks flagged gets one revision to fix them
             return ("Not revised: this deck was built for the request above a moment ago and the engine already ran "
                     "its own checks. Do not rebuild or revise it unless the user asks for a change. Tell the user "
                     "where the deck is and what it contains.")
