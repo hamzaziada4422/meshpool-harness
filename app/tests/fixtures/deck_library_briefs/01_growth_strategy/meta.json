@@ -1,0 +1,10 @@
+{
+ "density": "balanced",
+ "slides_wanted": 10,
+ "wanted_diagrams": {
+  "s5": "venn (three customer needs and the overlap Halden owns)",
+  "s6": "pyramid (four levels from purpose to enablers)",
+  "s9": "timeline (five dated milestones to 2028)"
+ },
+ "has_data": true
+}

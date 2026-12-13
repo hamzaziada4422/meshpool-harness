@@ -1,0 +1,658 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Trevi Packaging can return 3.0x for Halyard",
+  "subtitle": "Investment committee paper",
+  "date": "Halyard Capital investment committee, December 2026",
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F4",
+   "F6",
+   "F7",
+   "F8",
+   "F9",
+   "F12"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "Trevi returns 3.0x and a 24.5% IRR at an 8.0x entry and exit",
+  "points": [
+   {
+    "lead": "The price is fair for the asset",
+    "bullets": [
+     "$648M is 8.0x 2025 EBITDA of $81M"
+    ],
+    "prov": [
+     "F1",
+     "F2"
+    ]
+   },
+   {
+    "lead": "Three levers grow EBITDA to $122M",
+    "bullets": [
+     "Pricing, automation and bolt-ons add $41M"
+    ],
+    "prov": [
+     "F4",
+     "F9"
+    ]
+   },
+   {
+    "lead": "Returns need no multiple expansion",
+    "bullets": [
+     "EBITDA growth and debt paydown create all the value"
+    ],
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "lead": "Returns hold up in a downside",
+    "bullets": [
+     "IRR stays above 20% unless EBITDA and the multiple both fall"
+    ],
+    "prov": [
+     "F8",
+     "F12"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve a binding offer of $648M with $263M of equity.",
+  "metrics": [
+   {
+    "value": "3.0x",
+    "label": "money multiple",
+    "prov": [
+     "F6"
+    ]
+   },
+   {
+    "value": "24.5%",
+    "label": "IRR",
+    "prov": [
+     "F6"
+    ]
+   },
+   {
+    "value": "$263M",
+    "label": "equity cheque",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F4",
+   "F6",
+   "F7",
+   "F8",
+   "F9",
+   "F12"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "Debt funds 61% of the $668M needed to buy Trevi",
+  "subtitle": "Sources of funds, USD million",
+  "table": {
+   "columns": [
+    "Source",
+    "Amount ($M)",
+    "Share (%)"
+   ],
+   "rows": [
+    [
+     "Senior debt",
+     "324",
+     "48.5"
+    ],
+    [
+     "Second lien",
+     "81",
+     "12.1"
+    ],
+    [
+     "Sponsor equity",
+     "263",
+     "39.4"
+    ],
+    [
+     "Total sources",
+     "668",
+     "100.0"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F3"
+   ],
+   "highlight_rows": [
+    2
+   ]
+  },
+  "takeaway": {
+   "text": "Total debt of $405M is 5.0x EBITDA at entry",
+   "prov": [
+    "F3",
+    "F10"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Uses are the $648M price plus $20M of fees",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "Equity of $263M is 39.4% of the total",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Halyard financing term sheets",
+   "prov": [
+    "F3",
+    "F10"
+   ]
+  },
+  "title_prov": [
+   "F3",
+   "F10"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "column_trend",
+  "title": "EBITDA grows from $81M to $122M over the hold",
+  "subtitle": "Trevi EBITDA, USD million, 2025-2030",
+  "chart": {
+   "kind": "column",
+   "categories": [
+    "2025",
+    "2026",
+    "2027",
+    "2028",
+    "2029",
+    "2030"
+   ],
+   "series": [
+    {
+     "name": "EBITDA",
+     "values": [
+      81,
+      88,
+      96,
+      105,
+      113,
+      122
+     ],
+     "prov": [
+      "F4"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0,
+   "highlight_categories": [
+    "2030"
+   ]
+  },
+  "takeaway": {
+   "text": "EBITDA rises by $41M, about 8.5% a year",
+   "prov": [
+    "F4"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Bolt-ons in 2027 and 2029 add $15M",
+    "prov": [
+     "F9",
+     "F11"
+    ]
+   },
+   {
+    "text": "Automation is complete in 2028",
+    "prov": [
+     "F11"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Halyard base case model",
+   "prov": [
+    "F4",
+    "F9",
+    "F11"
+   ]
+  },
+  "title_prov": [
+   "F4",
+   "F9",
+   "F11"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "grid",
+  "title": "Three levers add $41M of EBITDA by 2030",
+  "layout": "thirds",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Pricing",
+    "lead": "Adds $14M",
+    "bullets": [
+     "Index contracts to resin costs",
+     "Cut discounts on small accounts"
+    ],
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Plant automation",
+    "lead": "Adds $12M",
+    "bullets": [
+     "Automate packing lines",
+     "Complete in 2028"
+    ],
+    "prov": [
+     "F9",
+     "F11"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Bolt-on acquisitions",
+    "lead": "Adds $15M",
+    "bullets": [
+     "First bolt-on in 2027",
+     "Second bolt-on in 2029"
+    ],
+    "prov": [
+     "F9",
+     "F11"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Halyard value creation plan",
+   "prov": [
+    "F9",
+    "F11"
+   ]
+  },
+  "title_prov": [
+   "F9",
+   "F11"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "waterfall_bridge",
+  "title": "EBITDA growth drives 60% of the value created and debt paydown the rest",
+  "subtitle": "Equity value bridge, USD million, entry to exit",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "Equity invested",
+    "Fees and expenses",
+    "EBITDA growth",
+    "Debt paydown",
+    "Exit equity"
+   ],
+   "series": [
+    {
+     "name": "Equity value",
+     "values": [
+      263,
+      -20,
+      328,
+      215,
+      786
+     ],
+     "prov": [
+      "F7"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "$263M of equity becomes $786M with no multiple expansion",
+   "prov": [
+    "F5",
+    "F7"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "EBITDA growth of $41M adds $328M of equity value",
+    "prov": [
+     "F7",
+     "F9"
+    ]
+   },
+   {
+    "text": "Debt falls from $405M to $190M",
+    "prov": [
+     "F3",
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Halyard base case model",
+   "prov": [
+    "F5",
+    "F7"
+   ]
+  },
+  "title_prov": [
+   "F5",
+   "F7"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "IRR stays above the 20% hurdle unless EBITDA and the multiple both fall",
+  "subtitle": "IRR by exit multiple and 2030 EBITDA, %",
+  "table": {
+   "columns": [
+    "2030 EBITDA case",
+    "Exit at 7.0x",
+    "Exit at 8.0x",
+    "Exit at 9.0x"
+   ],
+   "rows": [
+    [
+     "10% below plan ($110M)",
+     "17.1",
+     "21.3",
+     "24.9"
+    ],
+    [
+     "Plan ($122M)",
+     "20.3",
+     "24.5",
+     "28.1"
+    ],
+    [
+     "10% above plan ($134M)",
+     "23.3",
+     "27.4",
+     "31.0"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F8"
+   ],
+   "highlight_rows": [
+    1
+   ],
+   "heat": {
+    "2": [
+     21.3,
+     24.5,
+     27.4
+    ]
+   }
+  },
+  "takeaway": {
+   "text": "Only one of nine cases falls below the 20% hurdle",
+   "prov": [
+    "F8",
+    "F12"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "At plan EBITDA a 7.0x exit still returns 20.3%",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "text": "Net debt at exit is held at $190M in every case",
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Halyard returns model",
+   "prov": [
+    "F5",
+    "F8",
+    "F12"
+   ]
+  },
+  "title_prov": [
+   "F5",
+   "F8",
+   "F12"
+  ],
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "grid",
+  "title": "Returns clear the fund's 2.5x and 20% hurdles",
+  "layout": "quarters",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "stats",
+    "heading": "Returns",
+    "items": [
+     {
+      "value": "3.0x",
+      "label": "money multiple",
+      "prov": [
+       "F6"
+      ]
+     },
+     {
+      "value": "24.5%",
+      "label": "IRR",
+      "prov": [
+       "F6"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "Entry",
+    "items": [
+     {
+      "value": "8.0x",
+      "label": "EBITDA multiple",
+      "prov": [
+       "F2"
+      ]
+     },
+     {
+      "value": "$648M",
+      "label": "enterprise value",
+      "prov": [
+       "F2"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "Leverage",
+    "items": [
+     {
+      "value": "5.0x",
+      "label": "at entry",
+      "prov": [
+       "F10"
+      ]
+     },
+     {
+      "value": "1.6x",
+      "label": "at exit",
+      "prov": [
+       "F10"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "Exit",
+    "items": [
+     {
+      "value": "$976M",
+      "label": "enterprise value",
+      "prov": [
+       "F5"
+      ]
+     },
+     {
+      "value": "$786M",
+      "label": "equity value",
+      "prov": [
+       "F5"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Halyard returns model",
+   "prov": [
+    "F2",
+    "F5",
+    "F6",
+    "F10",
+    "F12"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F5",
+   "F6",
+   "F10",
+   "F12"
+  ],
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "grid",
+  "title": "The hold plan reaches exit readiness in 2030",
+  "layout": "full",
+  "look": "minimal",
+  "parts": [
+   {
+    "type": "timeline",
+    "heading": "Hold plan",
+    "milestones": [
+     {
+      "date": "2026",
+      "label": "Close and run the 100-day plan"
+     },
+     {
+      "date": "2027",
+      "label": "First bolt-on acquisition"
+     },
+     {
+      "date": "2028",
+      "label": "Plant automation complete"
+     },
+     {
+      "date": "2029",
+      "label": "Second bolt-on acquisition"
+     },
+     {
+      "date": "2030",
+      "label": "Exit at 8.0x"
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Halyard value creation plan",
+   "prov": [
+    "F11"
+   ]
+  },
+  "title_prov": [
+   "F11"
+  ],
+  "id": "s9",
+  "node": "n9"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the binding offer and confirm the debt package",
+  "steps": [
+   {
+    "action": "Approve the binding offer",
+    "detail": "Offer $648M, 8.0x 2025 EBITDA.",
+    "milestones": [
+     "Committee approval today"
+    ],
+    "owner": "Deal partner",
+    "timing": "December 2026",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "action": "Confirm the debt package",
+    "detail": "Sign $324M senior and $81M second lien facilities.",
+    "milestones": [
+     "Commitment letters by January"
+    ],
+    "owner": "Financing partner",
+    "timing": "Q1 2027",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "action": "Prepare the 100-day plan",
+    "detail": "Start pricing and automation work at close.",
+    "milestones": [
+     "Plan ready at signing"
+    ],
+    "owner": "Operating partner",
+    "timing": "Q1 2027",
+    "prov": [
+     "F9",
+     "F11"
+    ]
+   }
+  ],
+  "id": "s10",
+  "node": "n10"
+ }
+]

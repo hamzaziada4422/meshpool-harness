@@ -1,0 +1,516 @@
+[
+ {
+  "archetype": "cover",
+  "title": "A new customer service model for Orbis Mobile",
+  "subtitle": "Operating model recommendation",
+  "date": "Executive team, December 2026",
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "A three-tier service model cuts cost by $74M and lifts NPS to +20",
+  "points": [
+   {
+    "lead": "Billing drives the most contacts",
+    "bullets": [
+     "3.9 million of 12.4 million contacts a year"
+    ],
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "lead": "Customers are less happy",
+    "bullets": [
+     "Net promoter score fell from 12 to 6 in a year"
+    ],
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "lead": "Too few contacts end well",
+    "bullets": [
+     "Only 3.9 million end with a satisfied customer"
+    ],
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "lead": "Three tiers fix cost and service",
+    "bullets": [
+     "Cost falls from $186M to $112M by 2028"
+    ],
+    "prov": [
+     "F1",
+     "F7"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve the three-tier model and the 2028 targets.",
+  "metrics": [
+   {
+    "value": "$74M",
+    "label": "yearly cost saving",
+    "prov": [
+     "F1",
+     "F7"
+    ]
+   },
+   {
+    "value": "+20",
+    "label": "NPS target",
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "value": "9.0M",
+    "label": "contacts in 2028",
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F4",
+   "F7"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "agenda",
+  "title": "The case has three parts",
+  "sections": [
+   {
+    "no": "1",
+    "title": "Where service stands",
+    "detail": "Billing drives contacts and NPS is falling"
+   },
+   {
+    "no": "2",
+    "title": "The new model",
+    "detail": "Three tiers and a fix loop"
+   },
+   {
+    "no": "3",
+    "title": "Plan and targets",
+    "detail": "Targets met by mid-2028"
+   }
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Billing drives almost a third of all contacts",
+  "subtitle": "Contacts by reason, million a year",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Billing",
+    "Technical faults",
+    "Plan changes",
+    "Device support",
+    "Cancellations",
+    "Other"
+   ],
+   "series": [
+    {
+     "name": "Contacts",
+     "values": [
+      3.9,
+      2.8,
+      2.2,
+      1.7,
+      1.0,
+      0.8
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "M",
+   "decimals": 1,
+   "highlight_categories": [
+    "Billing"
+   ]
+  },
+  "takeaway": {
+   "text": "3.9 million billing contacts cost about $58M a year",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Billing fixes go live in Q2 2027",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "text": "Each contact costs $15.00",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Orbis contact centre data, 2026",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "section": "Where service stands",
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "line_trend",
+  "title": "Net promoter score has fallen six points in a year",
+  "subtitle": "Net promoter score, by quarter",
+  "chart": {
+   "kind": "line",
+   "categories": [
+    "Q2 2025",
+    "Q3 2025",
+    "Q4 2025",
+    "Q1 2026",
+    "Q2 2026"
+   ],
+   "series": [
+    {
+     "name": "Net promoter score",
+     "values": [
+      12,
+      10,
+      9,
+      7,
+      6
+     ],
+     "prov": [
+      "F3"
+     ]
+    }
+   ],
+   "unit": "score",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "The score has fallen in every quarter",
+   "prov": [
+    "F3"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Falling scores add to the case for change",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "The 2028 target is +20",
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Orbis customer survey",
+   "prov": [
+    "F3",
+    "F4",
+    "F7"
+   ]
+  },
+  "section": "Where service stands",
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "funnel",
+  "title": "Only 3.9 million of 12.4 million contacts end with a satisfied customer",
+  "stages": [
+   {
+    "label": "All contacts",
+    "value": "12.4M",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Reach an agent",
+    "value": "7.4M",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Resolved first time",
+    "value": "5.0M",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Satisfied customer",
+    "value": "3.9M",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "section": "Where service stands",
+  "takeaway": {
+   "text": "First contact resolution is 68% of contacts that reach an agent",
+   "prov": [
+    "F4"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The 2028 target is 80% first contact resolution",
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Orbis contact centre data, 2026",
+   "prov": [
+    "F4"
+   ]
+  },
+  "title_prov": [
+   "F4"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "grid",
+  "title": "Three service tiers match each contact to the right channel",
+  "layout": "thirds",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Digital self-service",
+    "lead": "55% of contacts",
+    "bullets": [
+     "App and web for simple tasks",
+     "Chat in the app from Q1 2027"
+    ],
+    "prov": [
+     "F5",
+     "F8"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Generalist agents",
+    "lead": "30% of contacts",
+    "bullets": [
+     "Handle most calls end to end",
+     "Trained to resolve first time"
+    ],
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Expert teams",
+    "lead": "15% of contacts",
+    "bullets": [
+     "Faults, devices and cancellations",
+     "Live from Q4 2027"
+    ],
+    "prov": [
+     "F5",
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Orbis operating model design",
+   "prov": [
+    "F5",
+    "F8"
+   ]
+  },
+  "section": "The new model",
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "cycle",
+  "title": "A listen, fix and prevent loop removes contacts at the source",
+  "steps": [
+   {
+    "title": "Listen",
+    "text": "Track why customers contact us"
+   },
+   {
+    "title": "Fix",
+    "text": "Remove the root cause"
+   },
+   {
+    "title": "Prevent",
+    "text": "Send alerts before customers call"
+   }
+  ],
+  "section": "The new model",
+  "takeaway": {
+   "text": "Fewer contacts lift both cost and satisfaction",
+   "prov": [
+    "F6",
+    "F7"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Billing fixes go live in Q2 2027",
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Orbis operating model design",
+   "prov": [
+    "F6"
+   ]
+  },
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "grid",
+  "title": "The plan meets the 2028 targets by the second quarter of 2028",
+  "layout": "main_side",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "timeline",
+    "heading": "Roadmap",
+    "milestones": [
+     {
+      "date": "Q1 2027",
+      "label": "Chat in the app"
+     },
+     {
+      "date": "Q2 2027",
+      "label": "Billing fixes live"
+     },
+     {
+      "date": "Q4 2027",
+      "label": "Expert teams live"
+     },
+     {
+      "date": "Q2 2028",
+      "label": "Targets met"
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "2028 targets",
+    "items": [
+     {
+      "value": "9.0M",
+      "label": "contacts",
+      "prov": [
+       "F7"
+      ]
+     },
+     {
+      "value": "$112M",
+      "label": "cost",
+      "prov": [
+       "F7"
+      ]
+     },
+     {
+      "value": "80%",
+      "label": "first contact resolution",
+      "prov": [
+       "F7"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Orbis service plan",
+   "prov": [
+    "F7",
+    "F8"
+   ]
+  },
+  "section": "Plan and targets",
+  "title_prov": [
+   "F7",
+   "F8"
+  ],
+  "id": "s9",
+  "node": "n9"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the three-tier model and launch app chat in the first quarter",
+  "steps": [
+   {
+    "action": "Approve the three-tier model",
+    "detail": "Adopt the 2028 targets for cost and NPS.",
+    "milestones": [
+     "Approval today"
+    ],
+    "owner": "CEO",
+    "timing": "December 2026",
+    "prov": [
+     "F5",
+     "F7"
+    ]
+   },
+   {
+    "action": "Launch chat in the app",
+    "detail": "Move simple contacts to self-service.",
+    "milestones": [
+     "Live in Q1 2027"
+    ],
+    "owner": "Digital director",
+    "timing": "Q1 2027",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "action": "Fix the top billing issues",
+    "detail": "Remove the main causes of billing contacts.",
+    "milestones": [
+     "Fixes live in Q2 2027"
+    ],
+    "owner": "Billing director",
+    "timing": "Q2 2027",
+    "prov": [
+     "F2",
+     "F8"
+    ]
+   }
+  ],
+  "id": "s10",
+  "node": "n10"
+ }
+]

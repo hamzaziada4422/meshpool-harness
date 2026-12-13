@@ -1,0 +1,10 @@
+{
+ "density": "balanced",
+ "slides_wanted": 10,
+ "wanted_diagrams": {
+  "s5": "text blocks (three value creation levers side by side)",
+  "s6": "waterfall (equity value bridge)",
+  "s9": "timeline (five-year hold plan)"
+ },
+ "has_data": true
+}

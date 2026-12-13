@@ -1,0 +1,585 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Reshaping the Corvane portfolio for higher returns",
+  "subtitle": "Annual portfolio review",
+  "date": "Executive committee, December 2026",
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "Shift capital to Sensors and Tooling and sell Castings to lift ROIC to 15.5%",
+  "points": [
+   {
+    "lead": "Returns differ widely across units",
+    "bullets": [
+     "ROIC runs from 21% in Sensors to 4% in Castings"
+    ],
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "lead": "Two units earn below the cost of capital",
+    "bullets": [
+     "Packaging at 7% and Castings at 4% sit under 9%"
+    ],
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "lead": "Growth is in Sensors and Tooling",
+    "bullets": [
+     "Their markets grow 9.8% and 5.6% a year"
+    ],
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "lead": "Moving $250M of capital lifts returns",
+    "bullets": [
+     "Group ROIC rises from 13.2% to 15.5%"
+    ],
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve the four portfolio roles and start the sale of Castings.",
+  "metrics": [
+   {
+    "value": "15.5%",
+    "label": "target group ROIC",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "value": "$250M",
+    "label": "capital moved",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "value": "$180M to $220M",
+    "label": "Castings sale value",
+    "prov": [
+     "F6"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F2",
+   "F4",
+   "F6",
+   "F8"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Two of six units earn below the 9% cost of capital",
+  "subtitle": "Return on invested capital, %, 2025",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Sensors",
+    "Flow Control",
+    "Tooling",
+    "Coatings",
+    "Packaging",
+    "Castings"
+   ],
+   "series": [
+    {
+     "name": "ROIC",
+     "values": [
+      21,
+      17,
+      13,
+      11,
+      7,
+      4
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "%",
+   "decimals": 0,
+   "highlight_categories": [
+    "Packaging",
+    "Castings"
+   ]
+  },
+  "takeaway": {
+   "text": "Packaging and Castings destroy value at 7% and 4%",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Sensors earns more than twice the cost of capital",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "Castings also needs $35M of capex a year",
+    "prov": [
+     "F6"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Corvane management accounts, 2025",
+   "prov": [
+    "F2",
+    "F6"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F6"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "Sensors combines the fastest growth with the highest margin",
+  "subtitle": "Business unit comparison, 2025",
+  "table": {
+   "columns": [
+    "Unit",
+    "Revenue ($M)",
+    "EBIT margin (%)",
+    "Market growth (%)",
+    "ROIC (%)"
+   ],
+   "rows": [
+    [
+     "Sensors",
+     "610",
+     "19.5",
+     "9.8",
+     "21"
+    ],
+    [
+     "Tooling",
+     "430",
+     "13.8",
+     "5.6",
+     "13"
+    ],
+    [
+     "Flow Control",
+     "820",
+     "16.2",
+     "4.5",
+     "17"
+    ],
+    [
+     "Coatings",
+     "540",
+     "12.1",
+     "3.1",
+     "11"
+    ],
+    [
+     "Packaging",
+     "480",
+     "8.4",
+     "2.2",
+     "7"
+    ],
+    [
+     "Castings",
+     "320",
+     "3.9",
+     "0.8",
+     "4"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F1",
+    "F2",
+    "F3",
+    "F4"
+   ],
+   "highlight_rows": [
+    0
+   ],
+   "heat": {
+    "3": [
+     9.8,
+     5.6,
+     4.5,
+     3.1,
+     2.2,
+     0.8
+    ]
+   }
+  },
+  "takeaway": {
+   "text": "Only Sensors and Tooling grow faster than 5% a year",
+   "prov": [
+    "F4"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Flow Control is the largest unit and a strong cash source",
+    "prov": [
+     "F1",
+     "F2"
+    ]
+   },
+   {
+    "text": "Castings is last on every measure",
+    "prov": [
+     "F2",
+     "F3",
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Corvane management accounts; market reports, 2025",
+   "prov": [
+    "F1",
+    "F2",
+    "F3",
+    "F4"
+   ]
+  },
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "grid",
+  "title": "The portfolio matrix sorts the six units into four clear roles",
+  "layout": "quarters",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Invest",
+    "lead": "Sensors and Tooling",
+    "bullets": [
+     "Growth above 5% and ROIC above 9%",
+     "Receive $250M of extra capital"
+    ],
+    "prov": [
+     "F2",
+     "F4",
+     "F8"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Sustain",
+    "lead": "Flow Control and Coatings",
+    "bullets": [
+     "ROIC of 17% and 11% in slow markets",
+     "Fund upkeep and small add-ons only"
+    ],
+    "prov": [
+     "F2",
+     "F4"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Fix",
+    "lead": "Packaging",
+    "bullets": [
+     "ROIC of 7%, below the 9% cost of capital",
+     "Close 2 of 9 plants to reach a 12% margin"
+    ],
+    "prov": [
+     "F2",
+     "F7"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Exit",
+    "lead": "Castings",
+    "bullets": [
+     "ROIC of 4% and growth of 0.8%",
+     "A sale could raise $180M to $220M"
+    ],
+    "prov": [
+     "F2",
+     "F4",
+     "F6"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Corvane strategy team",
+   "prov": [
+    "F2",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8"
+   ]
+  },
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "grid",
+  "title": "Capital follows growth as $250M moves to the two fastest growing units",
+  "layout": "main_side",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Market growth 2025-30, % a year",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "Sensors",
+      "Tooling",
+      "Flow Control",
+      "Coatings",
+      "Packaging",
+      "Castings"
+     ],
+     "series": [
+      {
+       "name": "Market growth",
+       "values": [
+        9.8,
+        5.6,
+        4.5,
+        3.1,
+        2.2,
+        0.8
+       ],
+       "prov": [
+        "F4"
+       ]
+      }
+     ],
+     "unit": "%",
+     "decimals": 1,
+     "highlight_categories": [
+      "Sensors",
+      "Tooling"
+     ]
+    }
+   },
+   {
+    "type": "stats",
+    "heading": "Capital shift",
+    "items": [
+     {
+      "value": "$250M",
+      "label": "moved over three years",
+      "prov": [
+       "F8"
+      ]
+     },
+     {
+      "value": "13.2%",
+      "label": "group ROIC today",
+      "prov": [
+       "F8"
+      ]
+     },
+     {
+      "value": "15.5%",
+      "label": "group ROIC after the shift",
+      "prov": [
+       "F8"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Corvane strategy team; market reports",
+   "prov": [
+    "F4",
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F4",
+   "F8"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "grid",
+  "title": "A five-step sale process exits Castings by the end of 2027",
+  "layout": "halves",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "process",
+    "heading": "Sale process",
+    "steps": [
+     {
+      "title": "Carve-out",
+      "text": "Separate systems, people and contracts"
+     },
+     {
+      "title": "Vendor due diligence",
+      "text": "Prepare audited figures"
+     },
+     {
+      "title": "Buyer outreach",
+      "text": "Approach trade and private equity buyers"
+     },
+     {
+      "title": "Final bids",
+      "text": "Run a two-round auction"
+     },
+     {
+      "title": "Signing",
+      "text": "Sign the sale by Q4 2027"
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Why sell now",
+    "lead": "Castings ties up $35M of capex a year",
+    "bullets": [
+     "ROIC of 4% against a 9% cost of capital",
+     "A sale could raise $180M to $220M"
+    ],
+    "prov": [
+     "F2",
+     "F6"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Corvane corporate development",
+   "prov": [
+    "F2",
+    "F6",
+    "F10"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F6",
+   "F10"
+  ],
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "cycle",
+  "title": "A yearly review cycle keeps capital moving to the best units",
+  "steps": [
+   {
+    "title": "Assess",
+    "text": "Score each unit on growth and ROIC"
+   },
+   {
+    "title": "Decide",
+    "text": "Set the role of each unit"
+   },
+   {
+    "title": "Reallocate",
+    "text": "Move capital in the annual budget"
+   },
+   {
+    "title": "Track",
+    "text": "Review results every quarter"
+   }
+  ],
+  "takeaway": {
+   "text": "The cycle replaces budget roll-forward with a yearly choice",
+   "prov": [
+    "F9"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Roles are reset every year, not every decade",
+    "prov": [
+     "F5",
+     "F9"
+    ]
+   },
+   {
+    "text": "Results are tracked each quarter",
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Corvane strategy team",
+   "prov": [
+    "F9"
+   ]
+  },
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the four roles and start the sale of Castings",
+  "steps": [
+   {
+    "action": "Approve portfolio roles",
+    "detail": "Invest, sustain, fix and exit roles for the six units.",
+    "milestones": [
+     "Committee sign-off today"
+    ],
+    "owner": "CEO",
+    "timing": "December 2026",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "action": "Start the Castings sale",
+    "detail": "Appoint advisers and begin the carve-out.",
+    "milestones": [
+     "Advisers appointed in Q1"
+    ],
+    "owner": "CFO",
+    "timing": "Q1 2027",
+    "prov": [
+     "F6",
+     "F10"
+    ]
+   },
+   {
+    "action": "Launch the Packaging fix",
+    "detail": "Close 2 of 9 plants to reach a 12% margin.",
+    "milestones": [
+     "Plan approved in Q1"
+    ],
+    "owner": "Packaging president",
+    "timing": "Q1 2027",
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "id": "s9",
+  "node": "n9"
+ }
+]

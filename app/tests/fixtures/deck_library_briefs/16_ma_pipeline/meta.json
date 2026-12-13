@@ -1,0 +1,10 @@
+{
+ "density": "balanced",
+ "slides_wanted": 9,
+ "wanted_diagrams": {
+  "s3": "funnel (six pipeline stages)",
+  "s6": "matrix (2x2 of strategic fit and value)",
+  "s7": "process (five-step deal process)"
+ },
+ "has_data": true
+}

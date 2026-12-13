@@ -1,0 +1,653 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Marisol Hotels plans for $340M of EBITDA by 2029",
+  "subtitle": "Three-year plan for the board",
+  "date": "Board of directors, December 2026",
+  "title_prov": [
+   "F2",
+   "F3",
+   "F7",
+   "F9",
+   "F10"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "The plan grows EBITDA from $248M to $340M by 2029",
+  "points": [
+   {
+    "lead": "Revenue rises by $290M",
+    "bullets": [
+     "From $1,220M in 2026 to $1,510M in 2029"
+    ],
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "lead": "Rate and new hotels drive profit",
+    "bullets": [
+     "They add $80M of EBITDA against $38M of cost inflation"
+    ],
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "lead": "Every guest and staff measure improves",
+    "bullets": [
+     "RevPAR rises from $112 to $131"
+    ],
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "lead": "The balance sheet stays strong",
+    "bullets": [
+     "$420M of capex keeps leverage below 3.0x"
+    ],
+    "prov": [
+     "F7",
+     "F10"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve the plan and the $420M capex envelope for 2027 to 2029.",
+  "metrics": [
+   {
+    "value": "$340M",
+    "label": "EBITDA in 2029",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "value": "22.5%",
+    "label": "EBITDA margin in 2029",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "value": "$420M",
+    "label": "capex 2027-2029",
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F2",
+   "F3",
+   "F7",
+   "F9",
+   "F10"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "agenda",
+  "title": "The plan is set out in six parts",
+  "sections": [
+   {
+    "no": "1",
+    "title": "Ambition",
+    "detail": "One goal from vision to foundations"
+   },
+   {
+    "no": "2",
+    "title": "Revenue plan",
+    "detail": "Revenue rises to $1,510M"
+   },
+   {
+    "no": "3",
+    "title": "Profit bridge",
+    "detail": "EBITDA grows to $340M"
+   },
+   {
+    "no": "4",
+    "title": "Pillars",
+    "detail": "Rate, growth and efficiency"
+   },
+   {
+    "no": "5",
+    "title": "Roadmap",
+    "detail": "Six milestones to 2029"
+   },
+   {
+    "no": "6",
+    "title": "Targets",
+    "detail": "Measures we report each quarter"
+   }
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "pyramid",
+  "title": "One ambition ties every hotel to the 2029 target",
+  "levels": [
+   {
+    "title": "The guest's first choice",
+    "text": "The most loved hotels in our cities"
+   },
+   {
+    "title": "$1.5B revenue in 2029",
+    "text": "EBITDA of $340M at a 22.5% margin",
+    "prov": [
+     "F3",
+     "F9"
+    ]
+   },
+   {
+    "title": "Three pillars",
+    "text": "Rate, growth and efficiency"
+   },
+   {
+    "title": "Programmes with owners",
+    "text": "Each pillar has an owner and a budget"
+   },
+   {
+    "title": "Foundations",
+    "text": "Technology, people and capital discipline"
+   }
+  ],
+  "highlight": 1,
+  "section": "Ambition",
+  "source": {
+   "text": "Marisol strategy office",
+   "prov": [
+    "F4"
+   ]
+  },
+  "title_prov": [
+   "F4"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "stacked_composition",
+  "title": "Rooms deliver $200M of the $290M revenue growth to 2029",
+  "subtitle": "Revenue by segment, USD million, 2026-2029",
+  "chart": {
+   "kind": "stacked_column",
+   "categories": [
+    "2026",
+    "2027",
+    "2028",
+    "2029"
+   ],
+   "series": [
+    {
+     "name": "Rooms",
+     "values": [
+      820,
+      880,
+      950,
+      1020
+     ],
+     "prov": [
+      "F2"
+     ]
+    },
+    {
+     "name": "Food and beverage",
+     "values": [
+      290,
+      305,
+      320,
+      335
+     ],
+     "prov": [
+      "F2"
+     ]
+    },
+    {
+     "name": "Other",
+     "values": [
+      110,
+      125,
+      140,
+      155
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "Revenue grows from $1,220M to $1,510M",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Food and beverage adds $45M and other revenue $45M",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "New hotels add 1,400 rooms by 2029",
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Marisol financial plan",
+   "prov": [
+    "F2",
+    "F5"
+   ]
+  },
+  "section": "Revenue plan",
+  "title_prov": [
+   "F2",
+   "F5"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "waterfall_bridge",
+  "title": "Rate and new hotels add $80M of EBITDA and outpace cost inflation",
+  "subtitle": "EBITDA bridge, USD million, 2026-2029",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "2026 EBITDA",
+    "Room rate",
+    "Occupancy",
+    "New hotels",
+    "Cost inflation",
+    "Efficiency",
+    "2029 EBITDA"
+   ],
+   "series": [
+    {
+     "name": "EBITDA",
+     "values": [
+      248,
+      46,
+      28,
+      34,
+      -38,
+      22,
+      340
+     ],
+     "prov": [
+      "F3"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "EBITDA rises by $92M to $340M",
+   "prov": [
+    "F3"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Efficiency of $22M offsets more than half of cost inflation",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "Margin rises from 20.3% to 22.5%",
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Marisol financial plan",
+   "prov": [
+    "F3",
+    "F9"
+   ]
+  },
+  "section": "Profit bridge",
+  "title_prov": [
+   "F3",
+   "F9"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "grid",
+  "title": "Three pillars lift RevPAR, add rooms and cut cost",
+  "layout": "thirds",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Rate",
+    "lead": "Grow RevPAR from $112 to $131",
+    "bullets": [
+     "Occupancy from 71% to 76%",
+     "Daily rate from $158 to $172"
+    ],
+    "prov": [
+     "F5",
+     "F6"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Growth",
+    "lead": "Add 8 hotels with 1,400 rooms",
+    "bullets": [
+     "First 3 open in Q3 2027",
+     "Last 5 open in Q2 2029"
+    ],
+    "prov": [
+     "F5",
+     "F8"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Efficiency",
+    "lead": "Cut cost per room by 6%",
+    "bullets": [
+     "Adds $22M of EBITDA",
+     "Uses $50M of technology"
+    ],
+    "prov": [
+     "F3",
+     "F5",
+     "F7"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Marisol strategy office",
+   "prov": [
+    "F3",
+    "F5",
+    "F6",
+    "F7",
+    "F8"
+   ]
+  },
+  "section": "Pillars",
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "grid",
+  "title": "Six milestones take the plan to a $340M run-rate by the end of 2029",
+  "layout": "full",
+  "look": "minimal",
+  "parts": [
+   {
+    "type": "timeline",
+    "heading": "Plan roadmap",
+    "milestones": [
+     {
+      "date": "Q1 2027",
+      "label": "Loyalty programme relaunched"
+     },
+     {
+      "date": "Q3 2027",
+      "label": "First 3 new hotels open"
+     },
+     {
+      "date": "Q1 2028",
+      "label": "Revenue system live"
+     },
+     {
+      "date": "Q4 2028",
+      "label": "20 hotels renovated"
+     },
+     {
+      "date": "Q2 2029",
+      "label": "Last 5 new hotels open"
+     },
+     {
+      "date": "Q4 2029",
+      "label": "EBITDA run-rate of $340M"
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Marisol strategy office",
+   "prov": [
+    "F8"
+   ]
+  },
+  "section": "Roadmap",
+  "title_prov": [
+   "F8"
+  ],
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "Every guest, staff and profit measure improves by 2029",
+  "subtitle": "Plan targets, 2026 and 2029",
+  "table": {
+   "columns": [
+    "Measure",
+    "2026",
+    "2029 target"
+   ],
+   "rows": [
+    [
+     "Occupancy",
+     "71%",
+     "76%"
+    ],
+    [
+     "Average daily rate",
+     "$158",
+     "$172"
+    ],
+    [
+     "RevPAR",
+     "$112",
+     "$131"
+    ],
+    [
+     "EBITDA margin",
+     "20.3%",
+     "22.5%"
+    ],
+    [
+     "Guest score",
+     "8.4",
+     "8.8"
+    ],
+    [
+     "Staff turnover",
+     "38%",
+     "30%"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F9"
+   ]
+  },
+  "takeaway": {
+   "text": "RevPAR rises 17% as both occupancy and rate improve",
+   "prov": [
+    "F9"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Staff turnover falls eight points to 30%",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "text": "Guest score reaches 8.8 out of 10",
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Marisol financial plan",
+   "prov": [
+    "F9"
+   ]
+  },
+  "section": "Targets",
+  "title_prov": [
+   "F9"
+  ],
+  "id": "s9",
+  "node": "n9"
+ },
+ {
+  "archetype": "grid",
+  "title": "The $420M capex plan keeps leverage below 3.0x",
+  "layout": "halves",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Capex by use, 2027-2029, $M",
+    "chart": {
+     "kind": "column",
+     "categories": [
+      "New hotels",
+      "Renovation",
+      "Technology"
+     ],
+     "series": [
+      {
+       "name": "Capex",
+       "values": [
+        240,
+        130,
+        50
+       ],
+       "prov": [
+        "F7"
+       ]
+      }
+     ],
+     "unit": "$M",
+     "decimals": 0,
+     "highlight_categories": [
+      "New hotels"
+     ]
+    }
+   },
+   {
+    "type": "stats",
+    "heading": "Balance sheet",
+    "items": [
+     {
+      "value": "$420M",
+      "label": "capex 2027-2029",
+      "prov": [
+       "F7"
+      ]
+     },
+     {
+      "value": "2.4x",
+      "label": "net debt to EBITDA in 2026",
+      "prov": [
+       "F10"
+      ]
+     },
+     {
+      "value": "3.0x",
+      "label": "ceiling through the plan",
+      "prov": [
+       "F10"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Marisol financial plan",
+   "prov": [
+    "F7",
+    "F10"
+   ]
+  },
+  "section": "Targets",
+  "title_prov": [
+   "F7",
+   "F10"
+  ],
+  "id": "s10",
+  "node": "n10"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the plan and release the 2027 capex",
+  "steps": [
+   {
+    "action": "Approve the three-year plan",
+    "detail": "Adopt the $340M EBITDA target for 2029.",
+    "milestones": [
+     "Board resolution today"
+    ],
+    "owner": "CEO",
+    "timing": "December 2026",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "action": "Release 2027 capex",
+    "detail": "Fund the first 3 new hotels and the loyalty relaunch.",
+    "milestones": [
+     "First hotels open in Q3 2027"
+    ],
+    "owner": "CFO",
+    "timing": "Q1 2027",
+    "prov": [
+     "F7",
+     "F8"
+    ]
+   },
+   {
+    "action": "Report targets each quarter",
+    "detail": "Track the six plan measures at every board meeting.",
+    "milestones": [
+     "First report in April"
+    ],
+    "owner": "Strategy director",
+    "timing": "Q2 2027",
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F3",
+   "F7",
+   "F8",
+   "F9"
+  ],
+  "id": "s11",
+  "node": "n11"
+ }
+]

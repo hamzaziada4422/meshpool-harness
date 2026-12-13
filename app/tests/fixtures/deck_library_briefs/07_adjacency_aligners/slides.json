@@ -1,0 +1,515 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Adding clear aligners to Northwind Dental",
+  "subtitle": "Adjacency assessment",
+  "date": "Northwind executive team, December 2026",
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "Launch clinic-led clear aligners to add $71M of revenue at a 38% margin",
+  "points": [
+   {
+    "lead": "Aligners are the largest adjacent market",
+    "bullets": [
+     "They are worth $520M in our regions"
+    ],
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "lead": "The market grows 11% a year",
+    "bullets": [
+     "It reaches $876M by 2030"
+    ],
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "lead": "Our patients already ask for it",
+    "bullets": [
+     "22% of adult patients ask about straightening"
+    ],
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "lead": "The economics are strong",
+    "bullets": [
+     "21 thousand starts earn $27.1M of EBITDA a year"
+    ],
+    "prov": [
+     "F6",
+     "F8"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve $9M for scanners and training in all 180 clinics.",
+  "metrics": [
+   {
+    "value": "$71.4M",
+    "label": "yearly revenue",
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "value": "38%",
+    "label": "EBITDA margin",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "value": "$9M",
+    "label": "investment",
+    "prov": [
+     "F10"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F2",
+   "F3",
+   "F5",
+   "F6",
+   "F7",
+   "F8",
+   "F10"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Clear aligners are the largest adjacent market at $520M",
+  "subtitle": "Adjacent market size in Northwind regions, USD million, 2025",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Clear aligners",
+    "Implants",
+    "Cosmetic whitening",
+    "Sleep apnoea devices"
+   ],
+   "series": [
+    {
+     "name": "Market size",
+     "values": [
+      520,
+      380,
+      210,
+      90
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0,
+   "highlight_categories": [
+    "Clear aligners"
+   ]
+  },
+  "takeaway": {
+   "text": "Aligners are worth more than whitening and sleep devices combined",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Implants are large but need surgical skills we lack",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "Aligners use the skills of our 640 dentists",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Northwind market model, 2025",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F2"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "grid",
+  "title": "The aligner market grows 11% a year to $876M in 2030",
+  "layout": "halves",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Clear aligner market, $M",
+    "chart": {
+     "kind": "column",
+     "categories": [
+      "2025",
+      "2026",
+      "2027",
+      "2028",
+      "2029",
+      "2030"
+     ],
+     "series": [
+      {
+       "name": "Market size",
+       "values": [
+        520,
+        577,
+        641,
+        711,
+        789,
+        876
+       ],
+       "prov": [
+        "F3"
+       ]
+      }
+     ],
+     "unit": "$M",
+     "decimals": 0,
+     "highlight_categories": [
+      "2030"
+     ]
+    }
+   },
+   {
+    "type": "stats",
+    "heading": "Who serves it",
+    "items": [
+     {
+      "value": "70%",
+      "label": "dentist-led share",
+      "prov": [
+       "F4"
+      ]
+     },
+     {
+      "value": "30%",
+      "label": "direct-to-consumer brands",
+      "prov": [
+       "F4"
+      ]
+     },
+     {
+      "value": "11%",
+      "label": "growth a year",
+      "prov": [
+       "F3"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Northwind market model",
+   "prov": [
+    "F3",
+    "F4"
+   ]
+  },
+  "title_prov": [
+   "F3",
+   "F4"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "venn",
+  "title": "Northwind can win where its clinics, patient demand and profit meet",
+  "sets": [
+   {
+    "title": "Our clinic network",
+    "text": "180 clinics and 640 dentists"
+   },
+   {
+    "title": "Patient demand",
+    "text": "22% of adults ask about straightening"
+   },
+   {
+    "title": "Profit pool",
+    "text": "Aligners earn a 38% EBITDA margin"
+   }
+  ],
+  "overlap": {
+   "title": "Clinic-led aligners",
+   "text": "Our entry point"
+  },
+  "takeaway": {
+   "text": "Clinic-led aligners use assets no direct brand has",
+   "prov": [
+    "F1",
+    "F4"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "640 dentists can treat in clinics we already run",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Aligners earn a 38% EBITDA margin",
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Northwind strategy team",
+   "prov": [
+    "F1",
+    "F5"
+   ]
+  },
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "funnel",
+  "title": "21 thousand patients a year would start treatment",
+  "stages": [
+   {
+    "label": "Active patients",
+    "value": "1.6M",
+    "prov": [
+     "F6"
+    ]
+   },
+   {
+    "label": "Ask about straightening",
+    "value": "350k",
+    "prov": [
+     "F6"
+    ]
+   },
+   {
+    "label": "Consultations",
+    "value": "70k",
+    "prov": [
+     "F6"
+    ]
+   },
+   {
+    "label": "Treatment starts",
+    "value": "21k",
+    "prov": [
+     "F6"
+    ]
+   }
+  ],
+  "highlight": 3,
+  "takeaway": {
+   "text": "A 30% consultation-to-start rate gives 21 thousand starts",
+   "prov": [
+    "F6"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Every start is worth $3,400",
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Northwind patient data, 2025",
+   "prov": [
+    "F6"
+   ]
+  },
+  "title_prov": [
+   "F6"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "waterfall_bridge",
+  "title": "Each year of aligners earns $27.1M of EBITDA at a 38% margin",
+  "subtitle": "Yearly aligner economics, USD million",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "Revenue",
+    "Aligner lab cost",
+    "Dentist time",
+    "Marketing",
+    "Other costs",
+    "EBITDA"
+   ],
+   "series": [
+    {
+     "name": "Aligner economics",
+     "values": [
+      71.4,
+      -17.8,
+      -14.3,
+      -8.6,
+      -3.6,
+      27.1
+     ],
+     "prov": [
+      "F8"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 1
+  },
+  "takeaway": {
+   "text": "Lab cost and dentist time take $32.1M of the $71.4M",
+   "prov": [
+    "F8"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The $9M investment pays back in 18 months",
+    "prov": [
+     "F10"
+    ]
+   },
+   {
+    "text": "Marketing is low because patients come from our base",
+    "prov": [
+     "F6",
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Northwind aligner business case",
+   "prov": [
+    "F8",
+    "F10"
+   ]
+  },
+  "title_prov": [
+   "F8",
+   "F10"
+  ],
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "grid",
+  "title": "A six-step journey turns a free scan into a retained patient",
+  "layout": "full",
+  "look": "minimal",
+  "parts": [
+   {
+    "type": "process",
+    "heading": "Patient journey",
+    "steps": [
+     {
+      "title": "Free scan",
+      "text": "3D scan at any clinic"
+     },
+     {
+      "title": "Consultation",
+      "text": "Dentist explains options"
+     },
+     {
+      "title": "Treatment plan",
+      "text": "Price and timeline agreed"
+     },
+     {
+      "title": "Aligner fit",
+      "text": "First set fitted in clinic"
+     },
+     {
+      "title": "Check-ins",
+      "text": "Visit every 8 weeks"
+     },
+     {
+      "title": "Retainer",
+      "text": "Keeps the result for life"
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Northwind clinical team",
+   "prov": [
+    "F9"
+   ]
+  },
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve $9M and pilot aligners in 20 clinics first",
+  "steps": [
+   {
+    "action": "Approve the $9M investment",
+    "detail": "Fund scanners in 180 clinics and dentist training.",
+    "milestones": [
+     "Approval today"
+    ],
+    "owner": "CEO",
+    "timing": "December 2026",
+    "prov": [
+     "F10"
+    ]
+   },
+   {
+    "action": "Pilot in 20 clinics",
+    "detail": "Test the six-step journey and the 30% start rate.",
+    "milestones": [
+     "Pilot live in Q1 2027"
+    ],
+    "owner": "Clinical director",
+    "timing": "Q1 2027",
+    "prov": [
+     "F6",
+     "F9"
+    ]
+   },
+   {
+    "action": "Roll out to all clinics",
+    "detail": "Extend to all 180 clinics once the pilot meets targets.",
+    "milestones": [
+     "Full rollout by Q4 2027"
+    ],
+    "owner": "COO",
+    "timing": "Q4 2027",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F6",
+   "F9",
+   "F10"
+  ],
+  "id": "s9",
+  "node": "n9"
+ }
+]

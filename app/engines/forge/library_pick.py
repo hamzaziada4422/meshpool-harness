@@ -463,7 +463,7 @@ def _font_size(el) -> float:
 def structure(item_id: str) -> dict | None:
     """{"W", "H", "slots": [...], "series": [...], "bbox"} of a library layout, or None when it cannot be drawn."""
     from . import component as CP
-    p = kb.item_file(item_id)
+    p = CP._path(item_id)
     if p is None:
         return None
     key = (str(p), p.stat().st_mtime_ns, os.environ.get("MH_LIBRARY_UNGROUP", "1"))
@@ -711,11 +711,12 @@ def _no(item_id: str, why: str):
     return None
 
 
-def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False) -> dict | None:
+def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dict | None = None) -> dict | None:
     """How these units fill the layout inside box (x, y, w, h inches): {"slots": {k: {"text", "prov"}}, "unused":
-    n, "aspect"}, or None when it does not take them (no series of the right length, or a text that would not fit)."""
-    st = structure(item_id)
-    if not st or not units or st.get("pictures"):      # drawing drops a layout's pictures, which would leave a gap: not picked until they are carried across
+    n, "aspect"}, or None when it does not take them (no series of the right length, or a text that would not fit).
+    st: the structure of the adapted layout (assets/adapt.to_structure) instead of the layout as drawn."""
+    st = st or structure(item_id)
+    if not st or not units or st.get("pictures"):      # a picture slot no step fills would leave a gap
         return _no(item_id, "no structure or pictures")
     n = len(units)
     fams = []
@@ -908,8 +909,151 @@ def _words(t: str) -> set:
     return {w[:-1] if len(w) > 4 and w.endswith("s") else w for w in re.findall(r"[a-z]{3,}", (t or "").lower())}
 
 
+def _registry_on() -> bool:
+    if os.environ.get("MH_ASSET_REGISTRY", "1") == "0":
+        return False
+    try:
+        from .assets import registry as RG
+        return RG.on()
+    except Exception:                                      # noqa: BLE001 - no registry: the item search below
+        return False
+
+
+REG_SIZES = {"timeline": (2, 8), "matrix": (4, 4), "venn": (2, 4), "agenda": (2, 8), "text": (2, 5)}
+
+
+def choose_registry(s: dict, kind: str, units: list, side: dict, used: set | None = None) -> dict | None:
+    """The registry's lookup order for s: 1 exact signature, 2 same job re-counted, 3 a part scaled into the body
+    (re-counted when it must be). Each candidate is fitted against the geometry it will have after adapting
+    (assets/adapt.py); the first step with a fitting candidate wins, inside it the best by title words, unused
+    series, quality. LAST_MISS keeps why each candidate failed when none fits."""
+    from .assets import adapt as AD
+    from .assets import registry as RG
+    from .assets import signature as SG
+    d = SG.describe(s)
+    job = SG.JOB_OF.get(kind, kind)
+    tk = side.get("takeaway")
+    has_side = bool(_t(tk) or side.get("bullets"))
+    sig = SG.make(job, len(units), d["density"], SG.VISUAL_OF.get(kind, "plain"), "nodata",
+                  "part" if has_side else "full", d["slots"], "square" if has_side else "wide")
+    title = " ".join(str(s.get(k) or "") for k in ("title", "subtitle"))
+    cands = RG.lookup(sig, used=used, text=title, limit=60, steps=(1, 2, 3))
+    cands = [c for c in cands if (RG.asset(c["asset_id"]) or {}).get("job") == job]
+    pat = KINDS.get(kind, ((), r"."))[1]
+    title_w = _words(title)
+    why: list = []
+    best = None
+    for c in cands:
+        if best is not None and c["step"] > best[0][0]:
+            break                                          # an earlier step that fits beats any later one
+        a = RG.asset(c["asset_id"]) or {}
+        item = a.get("item")
+        if not item or item in DENY or (used and item in used):
+            continue
+        blob = (a.get("text") or "").lower()
+        if kind in ("funnel", "pyramid") and not re.search(pat, blob):
+            why.append(f"{c['asset_id'][:8]}: not a {kind}")
+            continue
+        st0 = structure(item)
+        rec = RG.recipe(c["asset_id"]) if c["op"] != "whole" or True else None
+        if not st0 or not rec:
+            why.append(f"{c['asset_id'][:8]}: cannot be read")
+            continue
+        ops = c.get("ops") or {}
+        rkind = ops.get("recount_kind") or ""
+        keep = c.get("keep")
+        units_r = rec.get("units") or []
+        for below in ((False, True) if has_side else (False,)):
+            box = _boxes(has_side, below, tk, side.get("bullets"))
+            asp = box[2] / max(0.1, box[3])
+            n_want = len(units) if c["op"] in ("recount", "part+recount") else None
+            adapt = None
+            if c["op"] == "whole" and not keep:
+                f = fit(item, units, box, kind == "matrix")
+                if not f and rkind:                        # the same layout re-spaced to the box
+                    adapt = {"units": units_r, "kind": rkind, "n": None, "box_aspect": asp, "keep": None}
+            else:
+                adapt = {"units": units_r, "kind": rkind, "n": n_want, "box_aspect": asp if rkind else None,
+                         "keep": keep}
+                f = None
+            if adapt is not None:
+                rects = AD.rects_of(item)
+                pl = AD.plan(rects, adapt["units"], adapt["kind"], adapt["n"], adapt["box_aspect"], adapt["keep"])
+                if pl is None:
+                    why.append(f"{c['asset_id'][:8]}: cannot be adapted ({c['op']})")
+                    break
+                st1 = AD.to_structure(st0, pl, rec.get("pictures") or [])
+                f = fit(item, units, box, kind == "matrix", st=st1) if st1 else None
+            if not f:
+                why.append(f"{c['asset_id'][:8]}: step {c['step']} {c['op']}: the words do not fit or the body stays empty")
+                continue
+            if has_side and not below and f["aspect"] > 2.1:
+                continue
+            match = len(title_w & _words(blob))
+            key = (c["step"], -match, f["unused"], f["loose"], -(a.get("golden") or 0), -(a.get("quality") or 0),
+                   below, c["asset_id"])
+            if best is None or key < best[0]:
+                best = (key, c, f, below, adapt)
+            break
+    if not best:
+        LAST_MISS.append((str(s.get("title") or ""), sig, "; ".join(why[:12]) or "no candidate in the registry"))
+        try:
+            RG.log_miss(sig, "1-3", "; ".join(why[:20]) or "no candidate")
+        except Exception as _swx:                          # noqa: BLE001
+            swallowed(_swx, "forge.library_pick.miss")
+        return None
+    _, c, f, below, adapt = best
+    a = RG.asset(c["asset_id"]) or {}
+    lib = {k: v for k, v in s.items() if k not in CONTENT_KEYS and k != "archetype"}
+    lib.update({"archetype": "library", "item": a["item"], "slots": f["slots"], "fallback": dict(s)})
+    if adapt is None:
+        lib["even"] = f["even"]
+    else:
+        lib["adapt"] = adapt
+    lib["_asset"] = {"id": c["asset_id"], "step": c["step"], "op": c["op"] if adapt or c["op"] != "whole"
+                     else "whole", "level": a.get("level")}
+    if _t(tk):
+        lib["takeaway"] = tk if isinstance(tk, dict) else {"text": _t(tk)}
+    if side.get("bullets"):
+        lib["bullets"] = side["bullets"]
+    if below and has_side:
+        lib["text_place"] = "below"
+    return lib
+
+
+LAST_MISS: list = []                   # (slide title, signature, why each candidate failed) of the last deck
+
+
 def choose(s: dict, used: set | None = None) -> dict | None:
-    """The library slide for s ({"archetype": "library", "item", "slots", ..., "fallback": s}), or None."""
+    """The library slide for s ({"archetype": "library", "item", "slots", ..., "fallback": s}), or None: the shape
+    index search first; when it finds nothing, the asset registry's lookup order (exact, re-counted, a part), under
+    the same rules for what stays native. With the registry off (MH_ASSET_REGISTRY=0) this is the search alone."""
+    lib = _choose_index(s, used)
+    if lib is not None or not _registry_on():
+        return lib
+    if RTL.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle"))) and \
+            os.environ.get("MH_LIBRARY_RTL", "0") != "1":
+        return None
+    if s.get("archetype") in ("cycle", "pyramid") and os.environ.get("MH_LIBRARY_DIAGRAMS", "0") != "1":
+        return None
+    if str(s.get("look") or "panel") != "panel":
+        return None
+    got = units_of(s)
+    if not got:
+        return None
+    kind, units, side = got
+    lo, hi = REG_SIZES.get(kind, (0, 0))
+    if not lo <= len(units) <= hi or not all(u.get("head") or u.get("body") for u in units):
+        return None
+    try:
+        return choose_registry(s, kind, units, side, used)
+    except Exception as _swx:                              # noqa: BLE001 - the planner never breaks a deck
+        swallowed(_swx, "forge.library_pick.registry")
+        return None
+
+
+def _choose_index(s: dict, used: set | None = None) -> dict | None:
+    """The shape index search (0.0.34): the library slide for s, or None."""
     if RTL.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle"))) and \
             os.environ.get("MH_LIBRARY_RTL", "0") != "1":
         return None                                        # a template is drawn left to right; the native slide
@@ -1157,6 +1301,7 @@ def prefer(slides: list) -> list:
         return slides
     out, used = [], set()
     LAST.clear()
+    LAST_MISS.clear()
     for s in slides:
         ms = market_sizing(s) if isinstance(s, dict) and not s.get("fixed") else None
         if ms:

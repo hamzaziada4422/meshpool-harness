@@ -1,0 +1,10 @@
+{
+ "density": "balanced",
+ "slides_wanted": 9,
+ "wanted_diagrams": {
+  "s4": "waterfall (13-week cash bridge)",
+  "s7": "text blocks (base and downside side by side)",
+  "s8": "process (four cash levers with their effect)"
+ },
+ "has_data": true
+}

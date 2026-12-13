@@ -1,0 +1,10 @@
+{
+ "density": "balanced",
+ "slides_wanted": 11,
+ "wanted_diagrams": {
+  "s3": "agenda (six sections)",
+  "s4": "pyramid (five levels from vision to foundations)",
+  "s8": "timeline (six dated milestones)"
+ },
+ "has_data": true
+}

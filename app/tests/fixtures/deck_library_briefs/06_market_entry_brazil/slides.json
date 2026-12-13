@@ -1,0 +1,524 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Entering Brazil's digital payments market",
+  "subtitle": "Market entry recommendation for Velto Pay",
+  "date": "Velto Pay board, December 2026",
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "Enter Brazil with a bank partner now and own the licence by 2029",
+  "points": [
+   {
+    "lead": "The market is large and growing fast",
+    "bullets": [
+     "Digital payments reach $990B in 2026, up from $410B in 2021"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "Pix has changed how Brazil pays",
+    "bullets": [
+     "Its share of value rose from 12% to 41% in four years"
+    ],
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "lead": "Mid-size merchants are the open segment",
+    "bullets": [
+     "52,000 merchants hold 35% of online volume"
+    ],
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "lead": "A bank partner is the fastest low-cost entry",
+    "bullets": [
+     "It takes 9 months and $18M"
+    ],
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve $18M for a bank partnership and a licence application by month 24.",
+  "metrics": [
+   {
+    "value": "$990B",
+    "label": "digital volume in 2026",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "value": "$54M",
+    "label": "revenue target in 2029",
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "value": "$18M",
+    "label": "entry cost",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F4",
+   "F7"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "column_trend",
+  "title": "Digital payments in Brazil will pass $990B in 2026",
+  "subtitle": "Brazil digital payment volume, USD billion, 2021-2026",
+  "chart": {
+   "kind": "column",
+   "categories": [
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025",
+    "2026"
+   ],
+   "series": [
+    {
+     "name": "Payment volume",
+     "values": [
+      410,
+      520,
+      640,
+      760,
+      880,
+      990
+     ],
+     "prov": [
+      "F1"
+     ]
+    }
+   ],
+   "unit": "$B",
+   "decimals": 0,
+   "highlight_categories": [
+    "2026"
+   ]
+  },
+  "takeaway": {
+   "text": "Volume has more than doubled in five years",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Volume grew from $410B in 2021",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "The 2026 figure is an estimate",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Central bank payment statistics; Velto analysis",
+   "prov": [
+    "F1"
+   ]
+  },
+  "title_prov": [
+   "F1"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "stacked_composition",
+  "title": "Pix has taken 29 points of payment share in four years",
+  "subtitle": "Payment method mix by value, %, 2021-2025",
+  "chart": {
+   "kind": "pct_stacked_column",
+   "categories": [
+    "2021",
+    "2023",
+    "2025"
+   ],
+   "series": [
+    {
+     "name": "Pix",
+     "values": [
+      12,
+      29,
+      41
+     ],
+     "prov": [
+      "F2"
+     ]
+    },
+    {
+     "name": "Cards",
+     "values": [
+      46,
+      42,
+      38
+     ],
+     "prov": [
+      "F2"
+     ]
+    },
+    {
+     "name": "Boleto",
+     "values": [
+      22,
+      16,
+      12
+     ],
+     "prov": [
+      "F2"
+     ]
+    },
+    {
+     "name": "Cash and other",
+     "values": [
+      20,
+      13,
+      9
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "%",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "Pix is now the largest method at 41% of value",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Boleto and cash lost 21 points between them",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "Any entrant must lead with Pix",
+    "prov": [
+     "F2",
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Central bank payment statistics",
+   "prov": [
+    "F2"
+   ]
+  },
+  "title_prov": [
+   "F2"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "pyramid",
+  "title": "Mid-size merchants are the open segment in the market",
+  "levels": [
+   {
+    "title": "Enterprise merchants",
+    "text": "3,400 merchants with 45% of volume",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "title": "Mid-size merchants",
+    "text": "52,000 merchants with 35% of volume",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "title": "Small merchants",
+    "text": "1.2 million merchants with 20% of volume",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "highlight": 1,
+  "takeaway": {
+   "text": "Mid-size merchants hold 35% of volume and are poorly served",
+   "prov": [
+    "F3"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Enterprise merchants are locked into large banks",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "Small merchants are costly to serve one by one",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Velto merchant census, 2026",
+   "prov": [
+    "F3"
+   ]
+  },
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "grid",
+  "title": "A bank partner gives the fastest entry at the lowest cost",
+  "layout": "halves",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "matrix2x2",
+    "heading": "Entry modes by speed and control",
+    "x_axis": "Speed to market",
+    "y_axis": "Control",
+    "quadrants": [
+     {
+      "title": "Slow, high control",
+      "items": [
+       "Build alone"
+      ]
+     },
+     {
+      "title": "Fast, high control",
+      "items": [
+       "Acquire Rapido"
+      ]
+     },
+     {
+      "title": "Slow, low control",
+      "items": [
+       "Referral deals"
+      ]
+     },
+     {
+      "title": "Fast, low control",
+      "items": [
+       "Bank partner"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Cost and time",
+    "lead": "The partner route costs least",
+    "bullets": [
+     "Bank partner: 9 months and $18M",
+     "Build alone: 24 months and $40M",
+     "Acquire Rapido: 6 months and $120M"
+    ],
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Velto entry options review",
+   "prov": [
+    "F4"
+   ]
+  },
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "grid",
+  "title": "Three features win mid-size merchants",
+  "layout": "thirds",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Pix checkout",
+    "lead": "68% rank it first",
+    "bullets": [
+     "Instant payment at checkout",
+     "Live from Q1 2028"
+    ],
+    "prov": [
+     "F5",
+     "F8"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Same-day payout",
+    "lead": "54% want it",
+    "bullets": [
+     "Cash in the merchant's account the same day",
+     "Funded by the bank partner"
+    ],
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "One integration",
+    "lead": "47% want it",
+    "bullets": [
+     "Pix, cards and boleto in one connection",
+     "Cuts set-up time for merchants"
+    ],
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Velto survey of mid-size merchants, 2026",
+   "prov": [
+    "F5",
+    "F8"
+   ]
+  },
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "grid",
+  "title": "Velto reaches 2,500 merchants and $9B of volume by 2029",
+  "layout": "main_side",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "timeline",
+    "heading": "Entry roadmap",
+    "milestones": [
+     {
+      "date": "Q1 2027",
+      "label": "Sign the bank partner"
+     },
+     {
+      "date": "Q3 2027",
+      "label": "First 100 merchants live"
+     },
+     {
+      "date": "Q1 2028",
+      "label": "Pix instant checkout"
+     },
+     {
+      "date": "Q4 2028",
+      "label": "Apply for own licence"
+     },
+     {
+      "date": "Q4 2029",
+      "label": "2,500 merchants"
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "2029 target",
+    "lead": "$54M of revenue",
+    "bullets": [
+     "0.6% take rate on $9B of volume",
+     "Own licence from 2029"
+    ],
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Velto entry plan",
+   "prov": [
+    "F6",
+    "F7",
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F6",
+   "F7",
+   "F8"
+  ],
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the bank partnership and start merchant onboarding",
+  "steps": [
+   {
+    "action": "Approve $18M for the partnership",
+    "detail": "Fund the bank partner route and the first year of sales.",
+    "milestones": [
+     "Approval today"
+    ],
+    "owner": "CEO",
+    "timing": "December 2026",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "action": "Sign the bank partner",
+    "detail": "Agree terms, pricing and same-day payout.",
+    "milestones": [
+     "Signed in Q1 2027"
+    ],
+    "owner": "Country manager",
+    "timing": "Q1 2027",
+    "prov": [
+     "F5",
+     "F8"
+    ]
+   },
+   {
+    "action": "Prepare the licence filing",
+    "detail": "Build the case for an own licence by month 24.",
+    "milestones": [
+     "Filing in Q4 2028"
+    ],
+    "owner": "General counsel",
+    "timing": "Q4 2028",
+    "prov": [
+     "F6",
+     "F8"
+    ]
+   }
+  ],
+  "id": "s9",
+  "node": "n9"
+ }
+]

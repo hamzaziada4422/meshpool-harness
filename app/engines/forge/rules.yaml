@@ -386,6 +386,23 @@ design:                         # design-first pages (engines/forge/design.py): 
   workers: 3
   fallback_rules: [P0, P1, P5, P8, P17]   # a designed page failing one of these is redrawn by its archetype
 
+pictures:                       # the picture cascade (engines/forge/assets/pictures.py): none, cache, library, stock,
+                                # generated; the cheapest step that meets the picture anchor wins
+  cap_usd: 1.0                  # most a deck may spend on generated pictures
+  per_image_usd: 1.0            # most one picture may cost
+  models: [gpt-image-2]         # image models tried in order for the generated step (env MH_PICTURE_MODEL first)
+  prices:                       # USD per image at the size asked (about 1536 px); check your gateway's price list.
+    gpt-image-2: 0.25           # a model not listed costs `default`, so the budget always holds
+    gpt-image-1: 0.25
+    gpt-image-1-mini: 0.05
+    dall-e-3: 0.12
+    default: 0.25
+  stock: [pexels, unsplash]     # used only when PEXELS_API_KEY / UNSPLASH_ACCESS_KEY is set
+  cache_cosine: 0.9             # a stored query this close (text vector cosine) counts as a cache hit
+  max_px: 2400                  # longest side of a finished picture
+  timeout_s: 60                 # stock search and download
+  image_timeout_s: 180          # one generated picture
+
 review:
   # On by default since Dec 2026 (Hamza: every deck goes through the MD review, up to 10 rounds, until it signs off;
   # at the cap the deck ships with its open issues listed). It was off from 0.0.5 because it took a 5-slide deck from

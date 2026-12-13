@@ -1,0 +1,11 @@
+{
+ "density": "balanced",
+ "slides_wanted": 10,
+ "wanted_diagrams": {
+  "s5": "funnel (market sizing from total spend to reachable share)",
+  "s7": "venn (two sets and the launch offer)",
+  "s8": "process (five entry steps)",
+  "s9": "timeline (four dated milestones)"
+ },
+ "has_data": true
+}

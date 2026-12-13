@@ -1,0 +1,11 @@
+{
+ "density": "balanced",
+ "slides_wanted": 10,
+ "wanted_diagrams": {
+  "s3": "agenda (three sections)",
+  "s6": "funnel (four stages of the contact journey)",
+  "s7": "text blocks (three service tiers)",
+  "s8": "cycle (three-step improvement loop)"
+ },
+ "has_data": true
+}
