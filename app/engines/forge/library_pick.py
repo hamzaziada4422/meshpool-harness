@@ -607,6 +607,7 @@ def _fits(out: dict, scale: float) -> bool:
     """Every text fits its shape at the size the layout gets on the page, measured as component._fit_shape does
     (the shape's insets, tight on a small badge, the room inside its geometry): nothing would be cut."""
     from . import render as R
+    tall = []                                              # the tall text boxes: is each under a fifth full?
     for v in out.values():
         m = v["_m"]
         w, h = m["w"] / EMU * scale, m["h"] / EMU * scale
@@ -618,11 +619,16 @@ def _fits(out: dict, scale: float) -> bool:
         size = max(10.0, min(44.0, m["size"] * scale))
         lines = [ln for ln in v["text"].split("\n") if ln.strip()]
         room = ih + 0.04 if not m.get("grow") else max(ih + 0.04, 2.2 * ih, 0.45)   # a box that grows with its text
-        if iw <= 0.1 or R._need([{"text": ln, "size": size, "bold": False} for ln in lines], iw) > room:
+        need = R._need([{"text": ln, "size": size, "bold": False} for ln in lines], iw) if iw > 0.1 else 9e9
+        if iw <= 0.1 or need > room:
             return False
+        if ih >= 2.5:
+            tall.append(need < 0.2 * ih)
         if any(1.08 * R._need_w(wd, size, False) > iw for ln in lines for wd in ln.split()):
             return False                                   # a word broken mid-way ("Condensati / on"), 0.0.33
-    return True
+    if tall and len(tall) <= 2 and all(tall) and os.environ.get("MH_LIBRARY_MIN_FILL", "1") != "0":
+        return False      # 0.0.33 e2e: two 4.8 in boxes holding three lines each left a near-empty slide; the
+    return True           # slide keeps its own layout (columns of three or more read as a designed grid)
 
 
 # ------------------------------------------------------------------ the planner step

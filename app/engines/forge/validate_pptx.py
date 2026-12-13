@@ -1318,6 +1318,24 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                               f"similarity {sim:.2f}). Merge them or sharpen the second title.", slide=b["n"],
                               measured=round(sim, 2), limit=S["max_title_similarity"]))
 
+    # 0.0.33 e2e: a revision rebuilt a slide that repeated another's figures row for row (10,000 / 3,500 / 200 / 100
+    # years on slides 5 and 7) under a different title; three or more of the same figures on two slides is one point
+    def _figs(s_):
+        if s_.get("archetype") in ("executive_summary", "agenda", "cover", "end") or \
+                re.search(r"(?i)summary|agenda|takeaway", str(s_.get("layout") or "")):
+            return set()                                   # a summary restates the deck's figures on purpose
+        return {re.sub(r"\s+", " ", m_.group(0)).strip().lower() for sh in s_.get("shapes") or [] if sh.get("role") != "title"
+                for m_ in re.finditer(r"\d[\d,.]*\s*(%|years?|days?|months?|x\b|bn|billion|million|m\b)?",
+                                      str(sh.get("text") or "")) if len(m_.group(0).strip()) >= 3}
+    figs_ = {s_["n"]: _figs(s_) for s_ in content}
+    for a, b in itertools.combinations(content, 2):
+        same = figs_[a["n"]] & figs_[b["n"]]
+        if len(same) >= 4 and len(same) >= 0.6 * min(len(figs_[a["n"]]), len(figs_[b["n"]])):
+            # four or more shared figures, most of one slide: a valuation slide repeating price, value and WACC is not
+            failures.append(F("P12", "repeated_figures", f"Slides {a['n']} and {b['n']} show the same figures "
+                              f"({', '.join(sorted(same)[:4])}). Keep them on one slide and give the other its own "
+                              "point.", slide=b["n"], measured=len(same), limit=2))
+
     # ---------------- P15 archetypes
     A = R["archetypes"]
     run, prev = 0, None
