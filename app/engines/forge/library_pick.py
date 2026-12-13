@@ -178,8 +178,10 @@ def units_of(s: dict):
                   "icon": st.get("icon") if isinstance(st.get("icon"), str) else None}
                  for st in s.get("steps") or [] if isinstance(st, dict)]
         return "next_steps", units, {"takeaway": None, "bullets": []}
-    if a == "agenda" and not s.get("current"):             # a tracker (a section is current) stays the native slide
-        return "agenda", items(s.get("sections"), "title", "detail"), side
+    secs = [x for x in s.get("sections") or [] if isinstance(x, dict)]
+    if a == "agenda" and not s.get("current") and not (secs and all(x.get("page") for x in secs)):
+        return "agenda", items(s.get("sections"), "title", "detail"), side   # a tracker, or rows with their page
+        # numbers (the native agenda shows each short name and its page; a template has no page slot), stays native
     if a == "funnel":
         return "funnel", items(s.get("stages"), "label", "text"), side
     if a == "pyramid":
