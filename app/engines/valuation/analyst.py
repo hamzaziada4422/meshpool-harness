@@ -20,7 +20,6 @@ is kept in the assumption's reason as the alternate that was weighed.
 from __future__ import annotations
 
 import json
-import os
 
 from .derive import _fade, _ramp
 from .records import AssumptionSet, Severity, Status

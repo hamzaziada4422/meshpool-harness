@@ -21,12 +21,11 @@ import signal
 import subprocess
 import sys
 import tempfile
-import time
 import zipfile
 from pathlib import Path
 from xml.parsers import expat
 
-from office.soffice import get_soffice_env, run_soffice, run_watched
+from office.soffice import get_soffice_env, run_watched
 
 SOFFICE_MISSING = "soffice not found on PATH; LibreOffice is required to recalculate"
 

@@ -302,7 +302,6 @@ def _place(res: dict) -> tuple:
 def _device_key() -> bytes:
     """A random key made once on this device, kept in the app's data folder (never in the repo, the ledger or a log):
     it signs what the model found or judged, so a record sent back with the answers cannot be forged by a client."""
-    import os
     from meshpool_harness import config as _C
     f = _C.home() / "valuation" / "device.key"
     try:

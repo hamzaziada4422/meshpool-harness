@@ -320,7 +320,6 @@ def _probe_context() -> ssl.SSLContext:
 def _peer_cert_der(host: str, port: int, timeout: float) -> bytes:
     """The server's own certificate, read without trusting it, only to learn where its issuer is published. Nothing
     is sent over this connection and it is closed at once; through the HTTPS proxy when one is set."""
-    from meshpool_harness.core import http as _mh
     proxy = urllib.request.getproxies().get("https")
     if proxy and not urllib.request.proxy_bypass(host):
         pu = urllib.parse.urlparse(proxy if "://" in proxy else "http://" + proxy)

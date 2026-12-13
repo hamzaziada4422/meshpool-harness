@@ -219,7 +219,6 @@ def add_ppe_classes(wb, fin, years: list, fyears: list, D) -> str | None:
     puc = next((k for k in classes if _PUC.search(k)), None)
     others = [k for k in classes if k != puc]
     r = 5
-    row: dict = {}                                  # (line, class or "total") -> row
 
     def put_hist(ln, k, rr):
         for y, c in zip(hy, hc):
