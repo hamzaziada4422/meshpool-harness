@@ -314,7 +314,7 @@ def slide_layouts(message: str, kind: str = "all", show_references: bool | None 
                     lines.append(f"Templates for a {k} of {nn} parts (shape index {hits[0]['key']}): "
                                  + ", ".join(h["id"] for h in hits) + ". Plan the slide with exactly that many parts.")
                     break
-    except Exception:                                      # noqa: BLE001 - no index: the layouts below still answer
+    except Exception:                                      # noqa: BLE001, S110 - no index: the layouts below still answer
         pass
     lines.append("Icons are required: give every step, stage, card, KPI and option one concrete noun as its icon "
                  "(find_icon searches the sets). Use a chart only when numbers prove the title with three or more "

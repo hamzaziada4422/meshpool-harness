@@ -72,7 +72,7 @@ def _para_style(sh, p) -> tuple[float, str | None, bool]:
         th = _CTX.get("theme") or {}
         title = _ph_type(sh) in ("TITLE", "CENTER_TITLE")
         face = MP._resolve_face(face, th) or (th.get("major") if title else th.get("minor"))
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, S110 - theme unreadable: the run's own face (or the Office default below) is used
         pass
     if face and face.startswith("+"):                       # 0.0.33: a theme font left unresolved is the Office
         face = "Calibri Light" if face.startswith("+mj") else "Calibri"   # default, so every caller measures with

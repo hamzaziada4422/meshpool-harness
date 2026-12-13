@@ -134,7 +134,7 @@ def measure(path: str, order_texts: list[str] | None = None) -> dict:
                 if k_ is not None:
                     ink_box = (int(k_[0] * EMU), int(k_[1] * EMU), int((k_[2] - k_[0]) * EMU),
                                int((k_[3] - k_[1]) * EMU))
-            except Exception:                            # noqa: BLE001
+            except Exception:                            # noqa: BLE001, S110 - ink not measurable: the shape box stands in
                 pass
             area = max(1, ink_box[2] * ink_box[3])       # covered by an opaque shape drawn after it: not seen
             if any(o["fill"] and not o["text"] and _inter(ink_box, o["box"]) >= 0.5 * area
