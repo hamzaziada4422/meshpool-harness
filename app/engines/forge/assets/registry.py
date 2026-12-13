@@ -26,6 +26,7 @@ deck's font metrics at the type size the asset gets on the page.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
@@ -43,7 +44,7 @@ from . import ids as I
 from . import signature as SG
 
 log = logging.getLogger("forge.assets.registry")
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 LABEL_VERSION = "labels.sqlite rules+vision, slide_meta.json vision (Dec 2026)"
 PHASH_DUP = 6                    # Hamming distance of two dHashes at or under which two slides are near duplicates
 EMU = 914400
@@ -59,6 +60,131 @@ _SAMPLE = "Revenue grew in every region and margin held near target"
 _LOCK = threading.RLock()                  # build() calls itself once with force=True when the schema changed
 _MEM: dict = {}
 _OFF = {"warned": False}
+
+
+# ------------------------------------------------------------------ hand labels
+# A labelling pass writes one JSON object per library item (kind, count, count_range, layout, numbered, icons, usable,
+# why_not, units of cNvPr ids, and a role for every shape). Where an item carries labels they win over detection.
+# The reader below touches only the labels files: component._prepare asks brand_ids() while a build runs, so it must
+# never open the registry, ensure it or build it.
+LABEL_ROLES = {"title", "subtitle", "label", "body", "number", "kpi_value", "icon", "picture", "chart", "table", "decor",
+               "connector", "footer", "brand"}
+SLOT_ROLE = {"title": "title", "subtitle": "subtitle", "label": "label", "body": "body", "number": "number",
+             "kpi_value": "kpi_value", "picture": "picture", "chart": "chart", "table": "table", "footer": "footnote"}
+FRAME_ROLES = {"title", "subtitle", "footer"}           # the page frame: anchors, never part of a unit or a part
+KIND_JOB = {"funnel": "pyramid", "comparison": "text", "icon_list": "text", "single_shape": "shape"}
+LAYOUT_AXIS = {"horizontal": "row", "vertical": "col", "radial": "ring", "grid": "grid", "stacked": "col",
+               "free": "set"}
+_LABELS: dict = {"key": None, "rows": {}, "bad": 0, "sha": "", "paths": []}
+
+
+def label_paths() -> list[Path]:
+    """The labels files that exist, strongest first: $MH_ASSET_LABELS, the cache's labels/library_labels.jsonl, and
+    the file shipped beside this module."""
+    out = []
+    env = os.environ.get("MH_ASSET_LABELS")
+    if env:
+        out.append(Path(env).expanduser())
+    try:
+        out.append(kb.cache_dir() / "labels" / "library_labels.jsonl")
+    except Exception as e:                              # noqa: BLE001 - no data folder: the other files still count
+        swallowed(e)
+    out.append(Path(__file__).resolve().parent / "library_labels.jsonl")
+    seen, res = set(), []
+    for p in out:
+        if p.is_file() and str(p.resolve()) not in seen:
+            seen.add(str(p.resolve()))
+            res.append(p)
+    return res
+
+
+def _clean_label(r) -> dict | None:
+    """One label line checked and normalised, or None when it cannot be used."""
+    if not isinstance(r, dict) or not isinstance(r.get("id"), str) or not r["id"].strip():
+        return None
+    count = r.get("count", 0)
+    if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+        return None
+    cr = r.get("count_range") or [count, count]
+    if not (isinstance(cr, list) and len(cr) == 2 and all(isinstance(v, int) and not isinstance(v, bool) for v in cr)):
+        return None
+    units = r.get("units") or []
+    if not isinstance(units, list) or not all(isinstance(u, list) and all(isinstance(i, int) for i in u)
+                                              for u in units):
+        return None
+    shapes = []
+    for sh in r.get("shapes") or []:
+        if not isinstance(sh, dict) or not isinstance(sh.get("id"), int) or sh.get("role") not in LABEL_ROLES:
+            return None
+        u = sh.get("unit")
+        shapes.append({"id": sh["id"], "role": sh["role"],
+                       "unit": u if isinstance(u, int) and not isinstance(u, bool) and 0 <= u < len(units) else None})
+    return {"id": r["id"].strip(), "kind": str(r.get("kind") or "other"), "count": count,
+            "count_range": [min(cr), max(cr)], "layout": str(r.get("layout") or ""),
+            "numbered": bool(r.get("numbered")), "icons": bool(r.get("icons")), "usable": r.get("usable") is not False,
+            "why_not": str(r.get("why_not") or ""), "units": units, "shapes": shapes}
+
+
+def labels() -> dict:
+    """item id -> its label, read from every labels file (a stronger file wins an item). Re-read when a file changes;
+    bad lines are skipped and counted (label_stats())."""
+    paths = label_paths()
+    try:
+        key = tuple((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in paths)
+    except OSError:
+        key = None
+    if key is not None and key == _LABELS["key"]:
+        return _LABELS["rows"]
+    rows: dict = {}
+    bad = 0
+    h = hashlib.sha256()
+    for p in paths:
+        try:
+            data = p.read_bytes()
+        except OSError as e:
+            swallowed(e)
+            continue
+        h.update(data)
+        for line in data.decode("utf-8", "replace").splitlines():
+            if not line.strip():
+                continue
+            try:
+                lab = _clean_label(json.loads(line))
+            except ValueError:
+                lab = None
+            if lab is None:
+                bad += 1
+                continue
+            rows.setdefault(lab["id"], lab)
+    _LABELS.update(key=key, rows=rows, bad=bad, sha=h.hexdigest() if paths else "", paths=[str(p) for p in paths])
+    return rows
+
+
+def label_sha() -> str:
+    """The sha-256 of the labels files as read (empty without labels): part of the registry's build key."""
+    labels()
+    return _LABELS["sha"]
+
+
+def label_stats() -> dict:
+    labels()
+    return {"items": len(_LABELS["rows"]), "bad_lines": _LABELS["bad"], "sha": _LABELS["sha"],
+            "paths": list(_LABELS["paths"])}
+
+
+def label_of(item_id: str) -> dict | None:
+    return labels().get(item_id)
+
+
+def labelled(item_id: str) -> bool:
+    """True when the item carries hand labels (they win over detection)."""
+    return item_id in labels()
+
+
+def brand_ids(item_id: str) -> set[int]:
+    """cNvPr ids of the item's logos, vendor marks and stock pictures (role brand): the renderer drops them."""
+    lab = labels().get(item_id)
+    return {sh["id"] for sh in lab["shapes"] if sh["role"] == "brand"} if lab else set()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
@@ -967,6 +1093,11 @@ def _elements(item: str):
         return None
     W, H = CP._dims(prs)
     els = []
+    ids: dict = {}                                      # cNvPr id of every kept shape and of every shape inside it -> k
+    for k, el in kept:
+        for c in el.iter(CP.pn("cNvPr")):
+            if (c.get("id") or "").isdigit():
+                ids.setdefault(int(c.get("id")), k)
     for k, el in kept:
         r = CP._rect(el)
         if r is None or CP._chrome(el, W, H):
@@ -989,8 +1120,8 @@ def _elements(item: str):
         els.append({"k": k, "r": r, "kind": kind, "tag": tag, "fill": CP._own_fill_role(el),
                     "line": lc.get("val") if lc is not None and CP.local(lc) == "schemeClr" else None,
                     "text": bool(tag == "sp" and CP._has_text(el)),
-                    "rot": rot})
-    pics = []
+                    "rot": rot, "cnv": _cnv(el, CP)})
+    pics, pic_ids = [], []
     for pic in slide.shapes._spTree.iter(CP.pn("pic")):
         off = pic.find(f"{CP.pn('spPr')}/{CP.a('xfrm')}/{CP.a('off')}")
         ext = pic.find(f"{CP.pn('spPr')}/{CP.a('xfrm')}/{CP.a('ext')}")
@@ -999,14 +1130,24 @@ def _elements(item: str):
         cx, cy = int(ext.get("cx") or 0), int(ext.get("cy") or 0)
         if min(cx, cy) >= 0.25 * EMU:
             pics.append((int(off.get("x") or 0), int(off.get("y") or 0), cx, cy))
-    frames = []                                         # real charts: their frame is the chart's extent
+            pic_ids.append(_cnv(pic, CP))
+    frames, frame_ids = [], []                          # real charts: their frame is the chart's extent
     for gf in slide.shapes._spTree.iterchildren(CP.pn("graphicFrame")):
         if b"drawingml/2006/chart" not in etree.tostring(gf):
             continue
         r = CP._rect(gf)
         if r is not None and r[2] > 0 and r[3] > 0:
             frames.append(r)
-    return {"W": W, "H": H, "els": els, "pics": pics, "frames": frames}
+            frame_ids.append(_cnv(gf, CP))
+    return {"W": W, "H": H, "els": els, "pics": pics, "frames": frames, "ids": ids, "pic_ids": pic_ids,
+            "frame_ids": frame_ids}
+
+
+def _cnv(el, CP) -> int | None:
+    """A shape's own cNvPr id (the first one in it: its own non-visual properties come before any child's)."""
+    c = next(el.iter(CP.pn("cNvPr")), None)
+    v = c.get("id") if c is not None else None
+    return int(v) if v and v.isdigit() else None
 
 
 def _anchor_rect(s_: dict, rot: int) -> tuple:
@@ -1019,6 +1160,211 @@ def _anchor_rect(s_: dict, rot: int) -> tuple:
     return x, y, w, h
 
 
+def _find_parts(els: list, W: int, H: int, fam: list, units: list, by_k: dict, cands: list,
+                frame: set | None = None) -> list:
+    """Whole pieces split by empty gaps, and the main diagram grown to its whole structure, each checked by
+    _sane_part. frame: keys of the page frame (labelled titles and footers), never inside a part. A labelled unit is
+    kept whole: a part holds all of it or none of it."""
+    body = [e for e in els if not _frame_el(e, W, H) and e["k"] not in (frame or set())]
+    if len(body) < 4:
+        return []
+    pbb = _bbox([e["r"] for e in body])
+    x0, y0 = max(pbb[0], 0), max(pbb[1], 0)            # what shows: the content on the slide
+    pbb = (x0, y0, max(1, min(pbb[0] + pbb[2], W) - x0), max(1, min(pbb[1] + pbb[3], H) - y0))
+    allk = {e["k"] for e in body}
+    el_of = {e["k"]: e for e in body}
+    seeds = []
+    clusters = _xy_cut(body, W, H)
+    if len(clusters) > 1:
+        seeds += [({e["k"] for e in c}, "cut") for c in clusters]
+    if fam or units:
+        fk = {k for u in units for k in u} or {m["k"] for x in fam for m in x["members"]}
+        seeds.append((fk, "diagram"))
+    parts: list = []
+    seen: set = set()
+    for ks, why in seeds:
+        ks = _close(ks & allk, body, pbb)
+        key = frozenset(ks)
+        if not ks or key in seen or ks == allk:
+            continue
+        seen.add(key)
+        if frame is not None and any(0 < len(ks & set(u)) < len(set(u) & allk) for u in units):
+            continue                                    # it would cut a labelled unit in two
+        c = [el_of[k] for k in sorted(ks)]
+        if _sane_part(c, body, pbb, by_k, cands, W, H):
+            parts.append({"keep": sorted(ks), "why": why})
+    return parts
+
+
+def _slot_anchor(s_: dict, role: str, rot: int, bb, scale: float, grp: int = -1, ordv: int = -1,
+                 axis: str = "") -> dict:
+    """The anchor of one text slot, its capacity measured at the size the asset gets in the deck's body."""
+    r = _anchor_rect(s_, rot)
+    size = _clamp(s_["size"] * scale, 10.0, 44.0)
+    cap = capacity(r[2] / EMU * scale, r[3] / EMU * scale, size, [q * scale for q in s_["ins"]], s_["geom"])
+    return {"anchor_id": str(s_["k"]), "role": role,
+            "x": (r[0] - bb[0]) / max(1, bb[2]), "y": (r[1] - bb[1]) / max(1, bb[3]),
+            "w": r[2] / max(1, bb[2]), "h": r[3] / max(1, bb[3]), "z": s_["k"],
+            "capacity_chars": cap[0], "capacity_lines": cap[1], "min_pt": 10.0,
+            "max_pt": round(max(10.0, size), 1), "align": "", "grp": grp, "ord": ordv, "axis": axis}
+
+
+def _box_anchor(aid: str, role: str, r, bb, z: int, ordv: int = -1) -> dict:
+    return {"anchor_id": aid, "role": role, "x": (r[0] - bb[0]) / max(1, bb[2]),
+            "y": (r[1] - bb[1]) / max(1, bb[3]), "w": r[2] / max(1, bb[2]), "h": r[3] / max(1, bb[3]),
+            "z": z, "capacity_chars": 0, "capacity_lines": 0, "min_pt": 0 if role == "picture" else 10.0,
+            "max_pt": 0, "align": "", "grp": -1, "ord": ordv, "axis": ""}
+
+
+def _merge_touching(rects: list, pad: float) -> list:
+    out = [list(r) for r in rects]
+    changed = True
+    while changed:
+        changed = False
+        for i in range(len(out)):
+            for j in range(i + 1, len(out)):
+                if _touch(out[i], out[j], pad):
+                    out[i] = list(_bbox([out[i], out[j]]))
+                    del out[j]
+                    changed = True
+                    break
+            if changed:
+                break
+    return [tuple(r) for r in out]
+
+
+def _analyse_labelled(item: str, meta: dict, lab: dict, st: dict | None, ex: dict) -> dict:
+    """analyse() for an item with hand labels: kind, count and re-count range, anchors, units and the series come from
+    the labels; detection only measures (boxes, capacities, parts). Brand shapes are left out entirely; decor,
+    connectors and icons are structure, not slots; titles, subtitles and footers are the page frame."""
+    W, H = ex["W"], ex["H"]
+    idk = ex.get("ids") or {}
+    role_id = {sh["id"]: sh["role"] for sh in lab["shapes"]}
+    brand = {i for i, r in role_id.items() if r == "brand"}
+    gone = {e["k"] for e in ex["els"] if e.get("cnv") in brand}
+    els = [e for e in ex["els"] if e["k"] not in gone]
+    pics = [(p, i) for p, i in zip(ex["pics"], ex.get("pic_ids") or [None] * len(ex["pics"])) if i not in brand]
+    frames = [(f, i) for f, i in zip(ex["frames"], ex.get("frame_ids") or [None] * len(ex["frames"]))
+              if role_id.get(i) not in ("brand", "decor", "icon", "connector")]
+    slots = [s_ for s_ in ((st or {}).get("slots") or []) if s_["k"] not in gone]
+    rank = {r: 2 for r in SLOT_ROLE} | {"decor": 1, "connector": 1, "icon": 1, "brand": 0}
+    role_k: dict = {}                                   # k -> label role; in a kept group a slot role wins
+    for sh in lab["shapes"]:
+        k = idk.get(sh["id"])
+        if k is None or k in gone or sh["role"] == "brand":
+            continue
+        if k not in role_k or rank[sh["role"]] > rank[role_k[k]]:
+            role_k[k] = sh["role"]
+    kind = lab["kind"]
+    job = KIND_JOB.get(kind, kind)
+    axis = LAYOUT_AXIS.get(lab["layout"], "")
+    rects = [e["r"] for e in els] + [p for p, _ in pics] + [f for f, _ in frames]
+    bb = _bbox(rects) if rects else (0, 0, W, H)
+    # units: the labelled lists of cNvPr ids as element keys, in reading order
+    units: list = []
+    for u in lab["units"]:
+        ks = []
+        for i in u:
+            k = idk.get(i)
+            if k is not None and k not in gone and k not in ks and role_k.get(k) not in FRAME_ROLES:
+                ks.append(k)
+        units.append(ks)
+    seen: dict = {}
+    for u in units:
+        for k in u:
+            seen[k] = seen.get(k, 0) + 1
+    units = [[k for k in u if seen[k] == 1] for u in units]     # a shape in every unit is shared structure
+    if not units or any(not u for u in units):
+        units = []                                      # a unit lost, or one kept group spread over two: none
+    unit_of = {k: i for i, u in enumerate(units) for k in u}
+    by_k = {s_["k"]: s_ for s_ in slots}
+    # the series: one column per slot role every unit has exactly once (numbers, labels, bodies...)
+    fam = []
+    order = ["number", "label", "kpi_value", "body", "picture"]
+    for r in order:
+        col = []
+        for u in units:
+            hits = [by_k[k] for k in u if k in by_k and role_k.get(k) == r]
+            if len(hits) != 1:
+                col = []
+                break
+            col.append(hits[0])
+        if col:
+            fam.append({"orient": axis or "set", "members": col})
+    if not fam and units and all(any(k in by_k for k in u) for u in units):
+        fam = [{"orient": axis or "set", "members": [by_k[next(k for k in u if k in by_k)] for u in units]}]
+    grp_of = {m["k"]: gi for gi, x in enumerate(fam) for m in x["members"]}
+    det = _roles([], slots)                             # an unlabelled shape keeps its detected role
+    rot_of = {e["k"]: e.get("rot") or 0 for e in ex["els"]}
+    bx, by_, bw, bh = _body_box()
+    scale = min(bw * EMU / max(1, bb[2]), bh * EMU / max(1, bb[3]), 1.6)
+    anchors = []
+    roles: dict = {}
+    for s_ in slots:
+        lr = role_k.get(s_["k"])
+        role = det.get(s_["k"], "label") if lr is None else SLOT_ROLE.get(lr)
+        if role is None:                                # decor, connector, icon: structure, not a slot
+            continue
+        if role in ("chart", "table"):
+            continue                                    # boxed below
+        roles[s_["k"]] = role
+        i = unit_of.get(s_["k"], -1)
+        anchors.append(_slot_anchor(s_, role, rot_of.get(s_["k"], 0), bb, scale, grp_of.get(s_["k"], -1) if i >= 0
+                                    else -1, i, axis if i >= 0 else ""))
+    slot_k = {s_["k"] for s_ in slots}
+    for e in els:                                       # an empty picture frame drawn as a shape
+        if e["k"] not in slot_k and role_k.get(e["k"]) == "picture":
+            anchors.append(_box_anchor(str(e["k"]), "picture", e["r"], bb, e["k"], unit_of.get(e["k"], -1)))
+    for i, (p, pid) in enumerate(pics):
+        if role_id.get(pid) in (None, "picture"):
+            anchors.append(_box_anchor(f"pic{i}", "picture", p, bb, -1, i))
+    chart_r = [e["r"] for e in els if role_k.get(e["k"]) == "chart"] + [f for f, _ in frames]
+    chart = kind in CHART_CATS or bool(chart_r)
+    regions = _merge_touching(chart_r, 0.05 * EMU) if chart_r else []
+    if chart and not regions:
+        regions, _, _ = _chart_regions(dict(ex, els=els, frames=[]), slots, bb)
+    for i, g in enumerate(regions):
+        anchors.append(_box_anchor("chart" if i == 0 else f"chart{i}", "chart", g, bb, -1))
+    for e in els:
+        if e["kind"] == "table" or role_k.get(e["k"]) == "table":
+            anchors.append(_box_anchor(str(e["k"]), "table", e["r"], bb, e["k"]))
+    snap = lambda v, d: round(v / max(1, d) * 200) / 200   # noqa: E731
+    shapes = [{"k": e["k"], "g": e["kind"], "box": [snap(e["r"][0] - bb[0], bb[2]), snap(e["r"][1] - bb[1], bb[3]),
+                                                     snap(e["r"][2], bb[2]), snap(e["r"][3], bb[3])],
+               "fill": e["fill"], "line": e["line"], "text": roles.get(e["k"]) if e["text"] else None, "z": z}
+              for z, e in enumerate(els)]
+    el_of = {e["k"]: e for e in els}
+    unit_boxes = []
+    for u in units:
+        b = list(_bbox([el_of[k]["r"] for k in u if k in el_of] or [_srect(by_k[k]) for k in u if k in by_k]
+                       or [bb]))
+        for k in u:                                     # words that run past their box belong to the unit too
+            if k in by_k:
+                b[3] = max(b[3], _text_bottom(by_k[k]) - b[1])
+        unit_boxes.append(tuple(int(v) for v in b))
+    lo, hi = lab["count_range"]
+    count = lab["count"]
+    if hi > lo:
+        rc_kind = "ring" if axis == "ring" else "grid" if axis == "grid" else \
+            "stack" if kind in ("pyramid", "funnel") and axis == "col" else axis if axis in ("row", "col") else ""
+    else:
+        rc_kind = ""
+    if not rc_kind:
+        lo = hi = count
+    recipe = {"W": W, "H": H, "bbox": list(bb), "shapes": shapes, "units": [sorted(u) for u in units],
+              "family": [[m["k"] for m in x["members"]] for x in fam], "orient": fam[0]["orient"] if fam else axis,
+              "pictures": [p for p, _ in pics], "labelled": True}
+    frame = {k for k, r in role_k.items() if r in FRAME_ROLES}
+    parts = [] if chart else _find_parts(els, W, H, fam, units, {k: v for k, v in by_k.items() if k not in frame},
+                                         [], frame)
+    ops = {"subset": int(bool(parts)), "scale": json.dumps([round(bb[2] / max(1, bb[3]) * 0.6, 2),
+                                                            round(bb[2] / max(1, bb[3]) * 1.7, 2)]),
+           "recount_min": lo, "recount_max": hi, "compose": 0, "picture_slots": len(pics), "recount_kind": rc_kind}
+    return {"anchors": anchors, "recipe": recipe, "ops": ops, "parts": parts, "units": [sorted(u) for u in units],
+            "unit_boxes": unit_boxes, "job": job, "kind": kind, "count": count, "bbox": bb, "els": els,
+            "labelled": True, "numbered": lab["numbered"], "icons": lab["icons"]}
+
+
 def analyse(item: str, meta: dict) -> dict | None:
     """The registry records of one library item: {"slide": asset, "parts": [...], "units": [...], "anchors": {...},
     "recipe": {...}, "ops": {...}}. None when it cannot be read."""
@@ -1027,6 +1373,9 @@ def analyse(item: str, meta: dict) -> dict | None:
     ex = _elements(item)
     if ex is None:
         return None
+    lab = labels().get(item)
+    if lab is not None:
+        return _analyse_labelled(item, meta, lab, st, ex)
     W, H = ex["W"], ex["H"]
     slots = st["slots"] if st else []
     series = [s_ for s_ in (st["series"] if st else [])]
@@ -1096,31 +1445,7 @@ def analyse(item: str, meta: dict) -> dict | None:
               "family": [[m["k"] for m in x["members"]] for x in fam], "orient": fam[0]["orient"] if fam else "",
               "pictures": ex["pics"]}
     # parts: whole pieces split by empty gaps, and the main diagram grown to its whole structure
-    parts = []
-    body = [e for e in ex["els"] if not _frame_el(e, W, H)]
-    pbb = _bbox([e["r"] for e in body]) if body else bb
-    x0, y0 = max(pbb[0], 0), max(pbb[1], 0)            # what shows: the content on the slide
-    pbb = (x0, y0, max(1, min(pbb[0] + pbb[2], W) - x0), max(1, min(pbb[1] + pbb[3], H) - y0))
-    if not chart and len(body) >= 4:
-        allk = {e["k"] for e in body}
-        el_of = {e["k"]: e for e in body}
-        seeds = []
-        clusters = _xy_cut(body, W, H)
-        if len(clusters) > 1:
-            seeds += [({e["k"] for e in c}, "cut") for c in clusters]
-        if fam:
-            fk = {k for u in units for k in u} or {m["k"] for x in fam for m in x["members"]}
-            seeds.append((fk, "diagram"))
-        seen: set = set()
-        for ks, why in seeds:
-            ks = _close(ks & allk, body, pbb)
-            key = frozenset(ks)
-            if not ks or key in seen or ks == allk:
-                continue
-            seen.add(key)
-            c = [el_of[k] for k in sorted(ks)]
-            if _sane_part(c, body, pbb, by_k, cands, W, H):
-                parts.append({"keep": sorted(ks), "why": why})
+    parts = [] if chart else _find_parts(ex["els"], W, H, fam, units, by_k, cands)
     if chart and len(regions) >= 2:
         ar = sorted(_area(g) for g in regions)
         n_flat = len(regions) if ar[0] >= 0.66 * ar[-1] else 0
@@ -1304,7 +1629,8 @@ def build(force: bool = False, progress=None, limit: int | None = None) -> dict:
         con = connect(write=True)
         try:
             old = dict(con.execute("SELECT k, v FROM meta").fetchall())
-            if old.get("algo") not in (None, I.ALGO) or old.get("schema") not in (None, str(SCHEMA_VERSION)):
+            if old.get("algo") not in (None, I.ALGO) or old.get("schema") not in (None, str(SCHEMA_VERSION)) or \
+                    (old.get("schema") is not None and old.get("labels", "") != label_sha()):
                 con.close()
                 return build(force=True, progress=progress, limit=limit)
             register_paths()
@@ -1338,10 +1664,12 @@ def build(force: bool = False, progress=None, limit: int | None = None) -> dict:
             _dedupe(con)
             con.execute("INSERT OR REPLACE INTO meta VALUES ('algo', ?)", (I.ALGO,))
             con.execute("INSERT OR REPLACE INTO meta VALUES ('schema', ?)", (str(SCHEMA_VERSION),))
+            con.execute("INSERT OR REPLACE INTO meta VALUES ('labels', ?)", (label_sha(),))
             con.execute("INSERT OR REPLACE INTO meta VALUES ('embed_model', 'hashed-bow-512 + dhash/colour/ink')")
             con.execute("INSERT OR REPLACE INTO meta VALUES ('built', ?)", (str(time.time()),))
             con.commit()
             _write_lookup(con)
+            _key_path().write_text(json.dumps(_build_key()))
             n_assets = con.execute("SELECT COUNT(*) FROM assets").fetchone()[0]
         finally:
             con.close()
@@ -1365,6 +1693,9 @@ def _insert_asset(con, row: dict) -> None:
 
 def _file_item(con, cid: str, item: str, meta: dict, vision: dict | None, feat) -> None:
     con.execute("DELETE FROM assets WHERE item = ?", (item,))
+    lab = labels().get(item)
+    if lab is not None and not lab["usable"]:
+        return                                          # labelled unusable (blank, a cover, mostly a picture): not filed
     lic = "think-cell, meshpool only (NOTICE.md)" if meta.get("origin") == "built-in" else \
         ("house kit, meshpool" if meta.get("origin") == "house" else "user library, this user only")
     text = " ".join(str(x) for x in (meta.get("category"), meta.get("subcategory"), meta.get("title"),
@@ -1384,7 +1715,9 @@ def _file_item(con, cid: str, item: str, meta: dict, vision: dict | None, feat) 
         log.debug("registry: %s not analysed (%s)", item, e)
     level = "slide" if meta.get("scope") == "full_slide" else "part"
     job = JOBS.get(meta.get("category") or "", meta.get("category") or "other")
-    data = "data" if meta.get("category") in ("chart", "table") else "nodata"
+    if a is not None and a.get("labelled"):
+        job = a["job"]
+    data = "data" if meta.get("category") in ("chart", "table") or job in ("chart", "table", "gantt") else "nodata"
     visual = _visual(meta, vision)
     phash = feat[0] if feat else None
     if a is None:                                      # filed by its labels only: searchable, never drawn
@@ -1407,9 +1740,14 @@ def _file_item(con, cid: str, item: str, meta: dict, vision: dict | None, feat) 
     aspect = SG.aspect_band(bb[2] / max(1, bb[3]))
     slots = sorted({x["role"] for x in a["anchors"]} & {"number", "icon", "picture", "kpi_value"})
     slots = ["number" if s_ == "kpi_value" else s_ for s_ in slots]
+    if a.get("labelled"):                               # the labels say whether each unit carries a number or icon
+        slots = sorted(set(slots) | ({"number"} if a.get("numbered") else set()) | ({"icon"} if a.get("icons")
+                                                                                    else set()))
     rmin, rmax = a["ops"]["recount_min"], a["ops"]["recount_max"]
     scope = "full" if level == "slide" else "part"
     sigs = [SG.make(job, n, dens, visual, data, scope, slots, aspect)]
+    if a.get("labelled") and a.get("kind") and a["kind"] != job:   # a funnel is filed as a pyramid and as a funnel
+        sigs.append(SG.make(a["kind"], n, dens, visual, data, scope, slots, aspect))
     row = dict(base, content_id=cid, struct_id=struct_id, level=level, kind="layout" if level == "slide" else "part",
                job=job, count=n, count_range=json.dumps([rmin, rmax]) if rmax else None, density=dens, visual=visual,
                data=data, aspect=aspect, phash=phash, signature=sigs[0], text=text, bbox=json.dumps(bb), _sigs=sigs)
@@ -1619,7 +1957,8 @@ def ensure(wait: bool = False) -> bool:
     wait=True builds it here (the skill's scripts, the benchmark). False when it is off or not built yet."""
     if not on():
         return False
-    if (root() / "lookup.msgpack").exists() or (root() / "lookup.json").exists():
+    built = (root() / "lookup.msgpack").exists() or (root() / "lookup.json").exists()
+    if built and _key_current():
         return True
 
     def _run() -> None:
@@ -1637,8 +1976,25 @@ def ensure(wait: bool = False) -> bool:
             t = threading.Thread(target=_run, name="asset-registry-build", daemon=True)
             _BG["thread"] = t
             t.start()
-            log.info("asset registry: first build started in the background; this deck is drawn without it")
-    return False
+            log.info("asset registry: build started in the background (%s)",
+                     "new labels or schema; the old registry serves meanwhile" if built else "first build")
+    return built                                        # a stale registry still serves while it is rebuilt
+
+
+def _key_path() -> Path:
+    return root() / "build_key.json"
+
+
+def _build_key() -> dict:
+    """What a built registry depends on beyond the library files: the schema and the hand labels."""
+    return {"schema": SCHEMA_VERSION, "labels": label_sha()}
+
+
+def _key_current() -> bool:
+    try:
+        return json.loads(_key_path().read_text()) == _build_key()
+    except (OSError, ValueError):
+        return False
 
 
 def _mem() -> dict:
