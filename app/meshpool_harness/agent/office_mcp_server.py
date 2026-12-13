@@ -1786,6 +1786,20 @@ def _roll_doc(res, company: str, have: int | None):
 _AUDITED: dict = {}                             # (company, ticker) -> (Financials, [urls]) read this session
 
 
+def _annual_report(fin) -> bool:
+    """A full year's report, not a results release or interim statements: twelve-month columns with a balance sheet
+    and a cash flow (a release prints the quarter and the months to date)."""
+    import re as _re
+    txt = " ".join(str(getattr(pg, "title", "") or "") + " " + " ".join(map(str, getattr(pg, "columns", []) or []))
+                   for pg in (getattr(fin, "pages", None) or []))
+    if _re.search(r"(?i)\b(three|six|nine) months\b|(?<![a-z0-9])(?:[1-4]q|q[1-4]|[369]m|h[12])(?![a-z])|quarter|interim|"
+                  r"earnings[- _]release|results[- _]release",
+                  txt + " " + str(getattr(fin, "path", ""))):
+        return False
+    last = max(fin.years) if fin.years else None
+    return bool(last and fin.value("total_assets", last) is not None and fin.value("cash_end", last) is not None)
+
+
 def _audited_statements(company: str, ticker: str | None, country: str | None):
     """(Financials, [urls]) from the company's audited annual statements on its own results page, five years back or
     more: the newest report and the ones two and four years older (each carries a year of comparatives), merged newest
@@ -2132,17 +2146,22 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
                 aud, aud_urls = _audited_statements(company, ticker, country)
             except Exception:  # noqa: BLE001 - no results page: the given report stands alone
                 aud, aud_urls = None, []
-            if aud is not None and aud.years and min(aud.years) < min(fin.years):
-                n0 = len(fin.years)
-                scanned.merge_financials(fin, [aud])
-                for k in ("ytd", "div_since", "capital_since"):
-                    v = getattr(aud, k, None)
-                    if v and not getattr(fin, k, None) and (k != "ytd" or v.get("year") == fin.years[-1] + 1):
-                        setattr(fin, k, v)
-                if len(fin.years) > n0:
-                    _CALL.dc_notes = list(getattr(_CALL, "dc_notes", None) or []) + [
-                        f"Older years from the company's earlier audited reports: the history now runs "
-                        f"FY{fin.years[0]} to FY{fin.years[-1]}."]
+            if aud is not None and len(aud.years) >= 3:
+                # the audited annual statements are the history; a file the agent passed (often a results release:
+                # quarter columns read as years) never overrides them. It adds a year only when it is a later full
+                # year with a balance sheet, an annual report the results page did not list yet.
+                given = fin
+                later = [y for y in given.years if y > max(aud.years)
+                         and given.value("total_assets", y) is not None and given.value("revenue", y) is not None]
+                fin = aud
+                if later and _annual_report(given):
+                    fin = scanned.merge_financials(given, [aud])
+                statements_url = "audited statements: " + ", ".join(aud_urls)
+                src_url = aud_urls[0] if aud_urls else src_url
+                _CALL.dc_notes = list(getattr(_CALL, "dc_notes", None) or []) + [
+                    f"History read from the company's audited statements, FY{fin.years[0]} to FY{fin.years[-1]}"
+                    + ("" if fin is not aud else f"; {Path(str(p)).name} was not used for the history (not a later "
+                       "annual report)") + "."]
         if (not path_given and not sec_auto and (company or "").strip()
                 and os.environ.get("MH_DCF_AUDITED", "1") != "0"):
             # any listed company whose own results page posts its annual reports, not only the markets the filings

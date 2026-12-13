@@ -2475,6 +2475,8 @@ def ytd_anchor(fin, answers: dict | None, last) -> dict | None:
         return None
     rest = (fy_m - prior) * rev / prior
     anchor = rev + rest
+    if rest <= 0 or not -0.5 < anchor / fy_m - 1 < 1.5:            # an impossible year: the figures do not fit
+        return None
     return {"year": year, "months": months, "rev": rev, "prior": prior, "fy": fy_m, "rest": rest, "anchor": anchor,
             "g": anchor / fy_m - 1, "src": str(yt.get("src") or "interim statements")}
 
