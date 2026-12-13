@@ -23,6 +23,52 @@ VERBS = set(("keep keeps back backs change changes test tests fund funds cap cap
              "protect protects deliver delivers expand expands enlarge enlarges prioritise prioritises prioritize prioritizes "
              "stress stresses confirm confirms hold holds win wins lose loses").split())
 _OPEN, _CLOSE = "([{“‘", ")]}”’"
+# a demonstrative after a preposition is a pronoun that ends the phrase ("rivers are 0.49% of that")
+DEMONSTRATIVE = {"that", "this", "these", "those"}
+PREPS = {"of", "on", "in", "for", "with", "by", "at", "from", "about", "than", "to", "after", "before", "over", "under",
+         "into", "onto", "through", "beyond", "like"}
+# verbs whose particle ends a sentence ("the freshwater we draw on", "the share life depends on"), by particle
+PHRASAL = {"on": {"depend", "rely", "draw", "count", "build", "act", "focus", "hinge", "live", "carry", "base", "agree",
+                  "insist", "call", "move", "touch", "turn", "pass", "follow", "catch", "keep", "go", "spend", "comment",
+                  "improve", "bank", "capitalise", "capitalize", "deliver", "feed", "run", "take", "work"},
+           "upon": {"depend", "rely", "draw", "base", "call", "agree", "act"},
+           "for": {"account", "care", "pay", "ask", "wait", "look", "plan", "stand", "allow", "provide", "budget",
+                   "vote", "apply", "prepare", "search", "aim", "hope", "fight", "argue", "settle", "head"},
+           "with": {"deal", "cope", "comply", "agree", "work", "live", "partner", "compete", "start", "begin", "end",
+                    "side", "engage", "align", "interact"},
+           "from": {"come", "benefit", "suffer", "recover", "draw", "result", "stem", "learn", "borrow", "choose"},
+           "about": {"think", "care", "worry", "talk", "know", "hear", "ask", "bring", "come", "set", "go", "write"},
+           "in": {"invest", "believe", "result", "participate", "engage", "specialise", "specialize", "join", "fit",
+                  "step", "set", "kick", "phase", "lock", "factor", "build", "take", "come", "plug", "check"},
+           "through": {"go", "follow", "carry", "get", "come", "pass", "see", "work", "think", "break", "push"},
+           "over": {"take", "hand", "think", "carry", "roll", "win", "look", "pass", "start", "move"},
+           "after": {"look", "come", "follow", "take", "seek"},
+           "by": {"stand", "abide", "go", "pass", "come", "drop"},
+           "to": {"listen", "respond", "react", "agree", "stick", "commit", "add", "lead", "belong", "refer", "point",
+                  "adapt", "object", "contribute", "amount", "come", "get", "turn", "look"}}
+
+
+def _stem(w: str) -> set[str]:
+    w = w.lower()
+    out = {w}
+    for suf, rep in (("ies", "y"), ("es", ""), ("s", ""), ("ed", ""), ("ed", "e"), ("ing", ""), ("ing", "e"), ("d", "")):
+        if w.endswith(suf) and len(w) - len(suf) >= 2:
+            out.add(w[: len(w) - len(suf)] + rep)
+    if len(w) > 4 and w[-1] == w[-2]:                  # "stopped" -> "stopp" -> "stop"
+        out |= {x[:-1] for x in list(out) if len(x) > 3 and x[-1] == x[-2]}
+    return out
+
+
+def phrase_end(ws: list[str]) -> bool:
+    """True when the last word ends the phrase although it is a joining word: a demonstrative pronoun after a
+    preposition, or the particle of a verb that takes it ("depends on", "draw on", "account for")."""
+    if len(ws) < 2:
+        return False
+    last, prev = ws[-1].lower().strip("'"), ws[-2].lower().strip("'")
+    if last in DEMONSTRATIVE and prev in PREPS:
+        return True
+    verbs = PHRASAL.get(last)
+    return bool(verbs and _stem(prev) & verbs)
 
 
 def _words(t: str) -> list[str]:
@@ -46,7 +92,7 @@ def dangling(t: str, as_cut: bool = False) -> bool:
     ws = _words(s)
     last = ws[-1].lower().strip("'")
     if last in STOP:
-        return True
+        return not phrase_end(ws)
     return as_cut and last in VERBS
 
 
@@ -57,6 +103,11 @@ def strip_dangling(t: str) -> str:
         ws.pop()
     out = " ".join(ws).rstrip(",;:&-– ")
     return out if len(_words(out)) >= 2 else t
+
+
+def _plain(t: str) -> str:
+    """A planned text as it is drawn: markdown bold and italics markers dropped."""
+    return re.sub(r"\*\*|__", "", t)
 
 
 def _norm(t: str) -> str:
@@ -100,6 +151,7 @@ def findings(path, sources=None) -> list[tuple[int, str]]:
     from pptx import Presentation
     prs = Presentation(str(path)) if not hasattr(path, "slides") else path
     srcs = [s for s in (sources or []) if isinstance(s, str) and len(s) > 8]
+    whole = {_norm(_plain(s)).rstrip(".") for s in srcs}   # texts the deck planned as they are: drawn whole, not cut
     out, seen = [], set()
     for n, t in _frames(prs):
         if re.fullmatch(r"[\d\s.,%$€£()+\-/:]+", t) or t.lower().startswith("source"):
@@ -107,7 +159,7 @@ def findings(path, sources=None) -> list[tuple[int, str]]:
         why = None
         if dangling(t):
             why = "ends on a word that needs a next one" if _words(t) and _words(t)[-1].lower() in STOP else "stops before the sentence is finished"
-        elif srcs and cut_of(t, srcs):
+        elif srcs and _norm(t).rstrip(".") not in whole and cut_of(t, srcs):
             why = "is the front of a longer sentence that was cut"
         if why and (n, t) not in seen:
             seen.add((n, t))
