@@ -301,6 +301,56 @@ def _advances(iid: str, f: dict, units: list) -> bool:
     return all(b > a for a, b in zip(pos, pos[1:]))
 
 
+SHARE_WORDS = re.compile(r"\bshare\b|%\s*of\b|\bper ?cent of\b|\bproportion\b", re.I)
+PCT = re.compile(r"^\s*(\d{1,3}(?:\.\d+)?)\s*%\s*$")
+
+
+def _num(v: float, dec: int) -> str:
+    """v with up to dec decimals, trailing zeros after the point dropped (40, never 4; 2.5, never 2.50)."""
+    t = f"{v:.{dec}f}"
+    return t.rstrip("0").rstrip(".") if "." in t else t
+
+
+def _fig_note(value: str, label: str) -> str:
+    """A figure as a note line: "34% of disaster deaths ...", "EUR 40bn+: cost of Europe's 2022 drought"."""
+    if re.match(r"(?i)of\b", label):
+        return f"{value} {label[0].lower() + label[1:]}"
+    return f"{value}: {label[0].lower() + label[1:] if label[:2].istitle() and not label[:2].isupper() else label}"
+
+
+def _stat_share_units(s: dict):
+    """("figures", [one share], side) for a slide of figures led by a share of a whole ("30%" "of regional
+    aquifers ..."): the share a dot grid, the other figures and the notes beside it. None otherwise."""
+    parts = [p for p in s.get("parts") or [] if isinstance(p, dict)]
+    st = [p for p in parts if p.get("type") == "stats"]
+    words = [p for p in parts if p.get("type") in ("text", "callout")]
+    if len(st) != 1 or len(st) + len(words) != len(parts) or len(words) > 1:
+        return None
+    its = [i for i in st[0].get("items") or [] if isinstance(i, dict) and _t(i.get("value"))]
+    if not its:
+        return None
+    m = PCT.match(_t(its[0].get("value")))
+    lab = _t(its[0].get("label"))
+    if not m or not 0 < float(m.group(1)) <= 100 or not re.match(r"(?i)of\b", lab) or \
+            any(PCT.match(_t(i.get("value"))) for i in its[1:]):
+        return None                                        # one share leads; a second share would be a second grid
+    unit = {"head": lab, "value": _t(its[0]["value"]).replace(" ", ""), "body": "",
+            "prov": its[0].get("prov") or st[0].get("prov"), "icon": None, "share": float(m.group(1)) / 100}
+    bullets = [{"text": "; ".join(_fig_note(_t(i["value"]), _t(i.get("label"))) for i in its[1:]),
+                "prov": its[1].get("prov") or st[0].get("prov")}] if its[1:] else []   # the other figures, one row
+    tk = None
+    if words:
+        w = words[0]
+        tk = {"text": _t(w.get("heading") or w.get("lead") or w.get("text")), "prov": w.get("prov")}
+        bullets += [b for b in w.get("bullets") or [] if (isinstance(b, dict) and _t(b.get("text"))) or
+                    (isinstance(b, str) and b.strip())]
+    if _t(st[0].get("heading")) and len(its) > 1:          # the figures lead the notes: their heading heads them
+        tk = {"text": _t(st[0].get("heading")), "prov": st[0].get("prov")}
+    if not tk or not tk["text"]:
+        tk = {"text": _t(st[0].get("heading")), "prov": st[0].get("prov")} if _t(st[0].get("heading")) else None
+    return "figures", [unit], {"takeaway": tk, "bullets": bullets[:5]}
+
+
 def _share_units(s: dict, parts: list):
     """("figures", units, side) for a grid slide of one part-of-whole chart (2-5 shares, each a unit: its name, its
     share, what it is, and the same part on a second basis when a tiles part restates it) plus at most one note
@@ -309,21 +359,32 @@ def _share_units(s: dict, parts: list):
     from . import render as R
     charts = [p for p in s.get("parts") or [] if isinstance(p, dict) and p.get("type") == "chart"]
     others = [p for p in s.get("parts") or [] if isinstance(p, dict) and p.get("type") != "chart"]
-    if len(charts) != 1 or len(others) > 1:
+    if not charts:
+        return _stat_share_units(s)
+    if len(others) > 1 or len(charts) > 1:
         return None
     c = charts[0].get("chart") if isinstance(charts[0].get("chart"), dict) else charts[0]
-    if not R.part_whole(c):
-        return None
     cats = list(c.get("categories") or [])
     vals = list(((c.get("series") or [{}])[0]).get("values") or [])
+    whole = bool(R.part_whole(c))
+    if not whole:                                          # 0.0.34: shares each of its own whole (48% of land had
+        sers = c.get("series") or []                       # extreme drought, 37% had drying soils): a grid each
+        words = " ".join(str(x or "") for x in (charts[0].get("heading"), c.get("unit"), c.get("title"),
+                                                 (sers[0] if sers else {}).get("name")))
+        if len(sers) != 1 or not str(c.get("unit") or "").strip().startswith("%") or \
+                not SHARE_WORDS.search(words) or not all(isinstance(v, (int, float)) and 0 < v <= 100 for v in vals):
+            return None
     if not 2 <= len(cats) <= 5 or len(cats) != len(vals):
         return None
+    if not all(isinstance(v, (int, float)) and v > 0 for v in vals):
+        return None                                        # a zero share is an empty grid: it says nothing
     dec = c.get("decimals") if isinstance(c.get("decimals"), int) else 1
     dsc = list(c.get("descriptors") or [])
     o = others[0] if others else {}
     tiles = [t for t in o.get("items") or [] if isinstance(t, dict)] if o.get("type") in ("kpi_tiles", "stats") else []
-    if tiles and len(tiles) != len(cats):
-        return None
+    figs_side = []
+    if tiles and (len(tiles) != len(cats) or not whole):   # figures of their own (what drought has cost): the
+        figs_side, tiles = tiles, []                       # notes beside the grids, each led by its number
     basis = re.sub(r"^%\s*", "", str(c.get("unit") or ""))
     units = []
     for j, (k, v) in enumerate(zip(cats, vals)):
@@ -331,7 +392,7 @@ def _share_units(s: dict, parts: list):
         if tiles and _t(tiles[j].get("value")):
             hd = _t(o.get("heading")).lower()
             body.append(f"{_t(tiles[j]['value'])} of all water" if "all water" in hd else _t(tiles[j]["value"]))
-        units.append({"head": _t(k), "value": f"{float(v):.{dec}f}".rstrip("0").rstrip(".") + "%",
+        units.append({"head": _t(k), "value": _num(float(v), dec) + "%",
                       "body": "; ".join(body), "prov": charts[0].get("prov") or c.get("prov"), "icon": None,
                       "share": float(v) / 100})
     side = {"takeaway": None, "bullets": []}
@@ -345,8 +406,14 @@ def _share_units(s: dict, parts: list):
                 "bullets": list(o.get("bullets") or [])[:4]}
     elif tiles:
         side = {"takeaway": None, "bullets": []}
+    elif figs_side:
+        side = {"takeaway": {"text": _t(o.get("heading")), "prov": o.get("prov")} if _t(o.get("heading")) else None,
+                "bullets": [{"text": _fig_note(_t(t.get('value')), _t(t.get('label'))),
+                             "prov": t.get("prov") or o.get("prov")} for t in figs_side if _t(t.get("value"))][:4]}
     elif o:
         return None
+    if not whole and basis:
+        side["basis"] = basis                              # what one grid of 100 dots stands for, in the note line
     if basis and not side["bullets"] and not side["takeaway"]:
         side["takeaway"] = {"text": f"Shares {basis}", "prov": charts[0].get("prov")}
     return "figures", units, side
@@ -846,6 +913,8 @@ def choose(s: dict, used: set | None = None) -> dict | None:
         return None
     kind, units, side = got
     lo, hi = SIZES.get(kind, (2, 8))
+    if kind == "figures" and len(units) == 1 and isinstance(units[0].get("share"), float):
+        lo = 1                                             # one share of a whole: a dot grid of its own
     if not lo <= len(units) <= hi or not all(u["head"] or u["body"] for u in units):
         return None
     cats, pat = KINDS[kind]
@@ -872,7 +941,7 @@ def choose(s: dict, used: set | None = None) -> dict | None:
     shares = [u.get("share") for u in units]
     share_mode = kind == "figures" and all(isinstance(v, float) for v in shares)
     if share_mode and os.environ.get("MH_LIBRARY_DATA_GRIDS", "1") != "0":
-        grids = [kb.item(g_) for g_, sp in DATA_GRIDS.items() if sp["cols"] >= len(units) and len(units) >= 2]
+        grids = [kb.item(g_) for g_, sp in DATA_GRIDS.items() if sp["cols"] + 1 >= len(units) >= 1]
         pool = [(it, True) for it in grids if it] + pool
     for it, proven in pool:
         iid = it["id"]
@@ -906,20 +975,30 @@ def choose(s: dict, used: set | None = None) -> dict | None:
             gsp = DATA_GRIDS[iid]                          # is goes beside it; spare grids take a blank figure and
             gunits = [dict(u, body="") for u in units] + [   # are removed when drawn
                 {"head": "-", "value": "0%", "body": "", "prov": None, "icon": None}] * (gsp["cols"] - len(units))
+            if len(units) > gsp["cols"] + 1:
+                continue
+            gunits = gunits[:gsp["cols"]]                  # one share more than grids: drawn as a copy of the last
+                                                           # grid (data_fill), its words written there
             gside = dict(side)
             if not gside.get("bullets"):
                 gside["bullets"] = [{"text": f"**{u['head']}:** {u['body']}", "prov": u.get("prov")}
                                     for u in units if u.get("body")]
             gsplit = None
-            if len(units) < gsp["cols"]:                   # fewer figures than grids: the spare grid is dropped and
+            if len(units) > gsp["cols"]:                   # a grid more than the template: the grids across the
+                f = fit(iid, gunits, _boxes(bool(_t(gside.get("takeaway")) or gside.get("bullets")), True,
+                                            gside.get("takeaway"), gside.get("bullets")), False)   # body, notes below
+                gbelow = True
+            elif len(units) < gsp["cols"]:                 # fewer figures than grids: the spare grid is dropped and
                 from . import parts as P                   # the kept ones spread over the left part (data_fill), the
                 bx_, by_, bw_, bh_ = P.regions("full", R_BODY_Y() + 0.05, R_BODY_B())[0]   # words in the column
                 f = None                                   # beside them
                 if gside.get("bullets") or _t(gside.get("takeaway")):
                     f = fit(iid, gunits, (bx_, by_, 0.8 * bw_, bh_), False)
-                    if f:
-                        f["split"] = 0.68 * bw_
+                    if f:                                  # one grid: half the body, the notes as numbered rows
+                        f["split"] = (0.68 if len(units) > 1 else 0.46) * bw_   # down the other half
                         gbelow = "split"
+                        if len(units) == 1 and len(gside.get("bullets") or []) >= 3:
+                            gside["takeaway"] = None
                 if not f:
                     f = fit(iid, gunits, _boxes(bool(_t(gside.get("takeaway")) or gside.get("bullets")), True,
                                                 gside.get("takeaway"), gside.get("bullets")), False)
@@ -978,6 +1057,12 @@ def choose(s: dict, used: set | None = None) -> dict | None:
     lib["icon_items"] = [[u.get("icon"), u["head"], u["body"]] for u in units]   # the template's icons become these
     if share_mode and iid in DATA_GRIDS:
         lib["shares"] = shares
+        lib["share_words"] = [[u["value"], u["head"]] for u in units]
+        if side.get("basis"):                              # what a grid stands for, and the chart's words for its
+            fn = [re.sub(r"\bBars\b", "The grids", re.sub(r"\bbars\b", "grids", str(x)))   # own marks
+                  for x in (s.get("footnotes") or [])]
+            lib["footnotes"] = [f"Each grid of 100 dots is all {re.sub(r'^of ', '', side['basis'])}; "
+                                f"one dot is 1%."] + fn
     if _t(tk):
         lib["takeaway"] = tk if isinstance(tk, dict) else {"text": _t(tk)}
     if side.get("bullets"):

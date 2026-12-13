@@ -49,7 +49,8 @@ def test_figure_slide_reads_as_figures_with_the_value_apart():
                    {"type": "text", "lead": "Why it matters", "bullets": ["one", "two"]}]}
     kind, units, side = LP.units_of(s)
     assert kind == "figures" and units[0]["value"] == "30%" and units[0]["head"] == "of aquifers"
-    assert side["bullets"] == ["one", "two"]
+    assert side["bullets"][-2:] == ["one", "two"]          # 0.0.34: a lead share is a dot grid; the other figures
+    assert side["bullets"][0]["text"] == "170,000: wells"  # lead the notes beside it
 
 
 def test_hub_cycle_is_offered_and_meanings_are_kept_apart():

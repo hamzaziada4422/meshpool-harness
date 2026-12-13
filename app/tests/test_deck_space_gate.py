@@ -66,3 +66,29 @@ def test_a_right_to_left_slide_keeps_the_native_drawing():
          "parts": [{"type": "chart", "chart": {"kind": "bar", "categories": ["أ", "ب"], "unit": "%",
                                                "series": [{"name": "x", "values": [97, 2.5]}]}}]}
     assert LP.choose(s) is None
+
+
+def test_a_lead_share_and_shares_of_their_own_whole_take_the_dot_grid():
+    """Slide 7 (30% of aquifers, the study's size beside it) is one grid; slide 8 (48 / 40 / 37 / 20% of land, what
+    drought cost beside it) is four grids, one more than the template has, drawn as a copy of its last."""
+    from engines.forge import library_pick as LP
+    slides = json.loads(FIX.read_text())["slides"]
+    kind, units, side = LP.units_of(slides[6])
+    assert kind == "figures" and [u["share"] for u in units] == [0.30]
+    assert side["bullets"][0]["text"].startswith("170,000: monitoring wells studied")
+    kind, units, side = LP.units_of(slides[7])
+    assert [u["value"] for u in units] == ["48%", "40%", "37%", "20%"]           # 40, never 4
+    assert side["basis"] == "of global land" and side["bullets"][0]["text"].startswith("34% of disaster deaths")
+    if not LP.on() or LP.kb.item(next(iter(LP.DATA_GRIDS))) is None:
+        pytest.skip("slide library not available")
+    for s in (slides[6], slides[7]):
+        lib = LP.choose(s)
+        assert lib and lib["item"] in LP.DATA_GRIDS
+    assert LP.choose(slides[7])["footnotes"][0].startswith("Each grid of 100 dots is all global land")
+
+
+def test_a_zero_share_keeps_the_native_drawing():
+    from engines.forge import library_pick as LP
+    slides = json.loads(FIX.read_text())["slides"]
+    lib = LP.choose(slides[3])                                # land plants 99%, oceans 0%: an empty grid says nothing
+    assert not lib or lib["item"] not in LP.DATA_GRIDS

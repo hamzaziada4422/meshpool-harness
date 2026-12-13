@@ -1780,11 +1780,13 @@ def place(slide, item_id, box, slots, s, ctx, n) -> bool:
     if not ok:
         s["_library_why"] = why
     elif s.get("shares"):
-        data_fill(slide, before, item_id, s["shares"], s.get("split") if s.get("text_place") == "split" else None)
+        data_fill(slide, before, item_id, s["shares"], s.get("split") if s.get("text_place") == "split" else None,
+                  s.get("share_words"))
     return ok
 
 
-def data_fill(slide, before: set, item_id: str, shares: list, span: float | None = None) -> bool:
+def data_fill(slide, before: set, item_id: str, shares: list, span: float | None = None,
+              words: list | None = None) -> bool:
     """A 100-cell grid template drawn with the slide's own shares: in each grid the first round(share x cells) cells
     in the accent colour, the rest a quiet tint; grids beyond the shares are removed with the words over them. A
     template that kept its own filled dots (35 / 57 / 79) would show numbers the slide does not have."""
@@ -1817,14 +1819,58 @@ def data_fill(slide, before: set, item_id: str, shares: list, span: float | None
     import math
     centers = [sum(sh.left + sh.width / 2 for sh in grp) / len(grp) for grp in groups]
     col = {sh.shape_id: min(range(k), key=lambda j: abs(centers[j] - (sh.left + sh.width / 2))) for sh in new}
-    if len(shares) < k:                                    # fewer figures than grids: the kept grids, with the words
-        m = len(shares)                                    # and rings over them, spread over the body's width
+    if len(shares) == k + 1 and words and len(words) == len(shares):
+        import copy                                        # one share more than grids: the last grid copied, with
+        tree = slide.shapes._spTree                        # its ring and label, and the new share's words written in
+        nid = max([int(e.get("id") or 0) for e in tree.iter(pn("cNvPr"))] + [0]) + 1
+        old_v, old_h = [str(x).strip() for x in words[k - 1]]
+        new_v, new_h = [str(x).strip() for x in words[k]]
+        src = [sh for sh in new if col[sh.shape_id] == k - 1]
+        before_ids = {sh.shape_id for sh in slide.shapes}
+        for sh in src:
+            el = copy.deepcopy(sh._element)
+            for e in el.iter(pn("cNvPr")):
+                e.set("id", str(nid))
+                nid += 1
+            tree.append(el)
+        clones = [sh for sh in slide.shapes if sh.shape_id not in before_ids]
+        for sh in clones:
+            if sh.has_text_frame:
+                t = re.sub(r"\s+", " ", sh.text_frame.text).strip()
+                rep = new_v if t == old_v else new_h if t == re.sub(r"\s+", " ", old_h) else None
+                if rep is not None:
+                    paras = sh.text_frame.paragraphs
+                    runs = paras[0].runs
+                    if runs:
+                        runs[0].text = rep
+                        for r_ in runs[1:]:
+                            r_._r.getparent().remove(r_._r)
+                    for para in paras[1:]:
+                        para._p.getparent().remove(para._p)
+            col[sh.shape_id] = k
+        new += clones
+        groups.append([sh for sh in clones if small_dot(sh)])
+        centers.append(centers[-1])
+    if len(shares) != k:                                   # fewer or more figures than grids: the grids, with the
+        m = len(shares)                                    # words and rings over them, spread over the body's width
         lo_, hi_ = int(R.LEFT * E), int((R.LEFT + span if span else R.RIGHT) * E)
-        targets = [lo_ + (hi_ - lo_) * (j + 1) / (m + 1) for j in range(m)]   # evenly, gaps alike
+        targets = [lo_ + (hi_ - lo_) * (j + 1) / (m + 1) for j in range(m)] if m < k else \
+            [lo_ + (hi_ - lo_) * (2 * j + 1) / (2 * m) for j in range(m)]   # evenly, gaps alike
         for sh in new:
             g = col[sh.shape_id]
             if g < m:
                 sh.left = int(sh.left + targets[g] - centers[g])
+        if m > k:                                          # a label written into a copied box may need more lines
+            pitch_ = (hi_ - lo_) / m                       # than the one it copied: each label as wide as its column
+            labs = [sh for sh in new if col[sh.shape_id] < m and sh.has_text_frame and sh.text_frame.text.strip()
+                    and not (sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE and sh.auto_shape_type == MSO_SHAPE.OVAL)]
+            tall = max([sh.height for sh in labs] + [0])
+            for sh in labs:
+                if sh.width < 0.92 * pitch_:
+                    c_ = sh.left + sh.width / 2
+                    sh.width = int(0.92 * pitch_)
+                    sh.left = int(c_ - sh.width / 2)
+                sh.height = tall
     for g, grp in enumerate(groups):
         if g >= len(shares):                               # no figure for this grid: remove it and what sits over it
             for sh in new:
@@ -1844,7 +1890,7 @@ def data_fill(slide, before: set, item_id: str, shares: list, span: float | None
             if j >= on:                                    # the rest a pale tint of the accent (a gray rest reads
                 sh.fill.fore_color.brightness = 0.78       # as leftover template decoration)
             sh.line.fill.background()
-    if len(shares) < k:                                    # room freed by the dropped grid: the kept grids larger,
+    if len(shares) != k:                                   # room freed by the dropped grid: the kept grids larger,
         kept = [sh for sh in new if sh._element.getparent() is not None]   # centred in the body (a band of white
         if kept:                                           # under a short layout is dead space, P20)
             x0 = min(sh.left for sh in kept)
@@ -1852,16 +1898,31 @@ def data_fill(slide, before: set, item_id: str, shares: list, span: float | None
             y0 = min(sh.top for sh in kept)
             y1 = max(sh.top + sh.height for sh in kept)
             top, bot = (R.BODY_Y + 0.1) * E, (R.BODY_B - 0.05) * E
+            hf = 0.96
+            if not span and len(shares) > k:               # notes below the grids: the grids keep their own band
+                top, bot, hf = y0, y1, 1.0
             lo_, hi_ = R.LEFT * E, (R.LEFT + span if span else R.RIGHT) * E
-            f_ = min(1.4, 0.96 * (bot - top) / max(1, y1 - y0), 0.96 * (hi_ - lo_) / max(1, x1 - x0))
-            if f_ > 1.02:
+            cap = 1.4 if len(shares) > 1 else 3.0          # one grid kept of three: drawn as large as the body allows
+            f_ = min(cap, hf * (bot - top) / max(1, y1 - y0), 0.96 * (hi_ - lo_) / max(1, x1 - x0))
+            if f_ > 1.02 or f_ < 0.98:                     # (a grid added: smaller, so all fit the body)
                 cx0, cy0 = (x0 + x1) / 2, (y0 + y1) / 2
                 cx1, cy1 = (lo_ + hi_) / 2, (top + bot) / 2
+                pitch = (hi_ - lo_) / max(1, len(shares))
                 for sh in kept:
                     sx, sy = sh.left + sh.width / 2, sh.top + sh.height / 2
                     w2, h2 = sh.width * f_, sh.height * f_
+                    words_ = sh.has_text_frame and sh.text_frame.text.strip() and not (
+                        sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE and sh.auto_shape_type == MSO_SHAPE.OVAL)
+                    if words_ and f_ < 1:                  # a label keeps its lines when the grids shrink: as wide
+                        w2 = max(w2, sh.width, 0.9 * pitch) if sh.width < 0.9 * pitch else w2   # as its column,
+                        h2 = sh.height                     # its height kept
                     nx, ny = cx1 + (sx - cx0) * f_, cy1 + (sy - cy0) * f_
                     sh.left, sh.top, sh.width, sh.height = int(nx - w2 / 2), int(ny - h2 / 2), int(w2), int(h2)
+                    if f_ > 1.02 and sh.has_text_frame:    # its number grows with the ring it sits in
+                        for para in sh.text_frame.paragraphs:
+                            for r_ in para.runs:
+                                if re.search(r"\d", r_.text) and len(shares) == 1:
+                                    r_.font.size = int(min((r_.font.size or 14 * 12700) * f_, 36 * 12700))
     for sh in slide.shapes:                                # the figure rings and their numbers in the accent
         if sh.shape_id in before:
             continue
@@ -2046,6 +2107,8 @@ def a_library(ctx, s, sl, n):
         _slots(ctx, sl, n, s, bx, by, bw, bh, texts, None, "ov_LibSteps_", "step text")
     if side:
         part = {"type": "text", "lead": tk.get("text", ""), "prov": tk.get("prov"), "bullets": bullets}
+        if s.get("shares"):
+            part["_layout"] = "stack"                   # beside a dot grid the notes read down, never a 2x2 of boxes
         sb = boxes[-1]
         if not steps and s.get("text_place") != "below" and os.environ.get("MH_LIBRARY_SIDE_MATCH", "1") != "0":
             sb = _match_layout(sl, sb)                  # 0.0.34: the notes beside a layout share its top and bottom

@@ -4869,7 +4869,7 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
                         MSO_ANCHOR.TOP)
             _point_marker(ctx, sl, n, j, icons[j], cx + POINT_PAD, y0 + POINT_PAD, d, plain(it["lead"])[:60])
         return h
-    if len(items) == 4 and short and w >= 4.2:                 # four short points: a 2x2 of boxes
+    if len(items) == 4 and short and w >= 4.2 and layout != "stack":   # four short points: a 2x2 of boxes
         cw, chh = (w - POINT_GAP) / 2, (room - POINT_GAP) / 2
         tw = cw - 2 * POINT_PAD
         for ls, ds in sizes:

@@ -691,7 +691,9 @@ def p_text(ctx, sl, n, part, box, look, i, s, card):
             and not any(int(b.get("level", 0) or 0) for b in bullets)):
         lead = _txt(part.get("lead") or part.get("title") or "")   # a tall column of points: designed points (icon
         pts = [{"text": lead, "bullets": [dict(b, text=_txt(b)) for b in bullets], "prov": part.get("prov")}]
-        if R.draw_points(ctx, s, sl, n, x, y, w, h, pts, card=TC.BACKGROUND_2):   # cards), not a bullet list
+        if R.draw_points(ctx, s, sl, n, x, y, w, h, pts,                        # cards), not a bullet list
+                         card=TC.BACKGROUND_1 if part.get("_layout") == "stack" else TC.BACKGROUND_2,
+                         layout=part.get("_layout") or "auto"):
             return
     room = max(0, MAX_BUMP.get(R.DENSITY["mode"], 3) - int(part.get("_bump") or 0))   # never past the mode's limit
     bl = _fit_trim(R._grow(bl, w, h, min(room, 6 if R.DENSITY["mode"] == "present" else 2)), w, h, s,
