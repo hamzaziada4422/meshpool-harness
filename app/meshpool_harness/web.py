@@ -1829,7 +1829,7 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
                     results.append(f.result())
                 except WebError as e:
                     errors.append(str(e))
-        except TimeoutError:
+        except (TimeoutError, _FutTimeout):
             errors.append("some searches were still running when the time for searching ran out")
     finally:
         ex.shutdown(wait=False, cancel_futures=True)

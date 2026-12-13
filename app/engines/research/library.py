@@ -32,6 +32,7 @@ import threading
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as FutureTimeout   # a separate class before Python 3.11
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
@@ -486,7 +487,7 @@ class Corpus:
                         out[futs[f]] = f.result()
                     except Exception as e:                          # noqa: BLE001
                         self.failures.append({"what": "parallel job", "why": str(e)[:300]})
-            except TimeoutError:
+            except (TimeoutError, FutureTimeout):
                 self.failures.append({"what": "research", "why": "time budget used: slower searches and pages skipped"})
         finally:
             ex.shutdown(wait=self.deadline is None, cancel_futures=True)
@@ -527,7 +528,7 @@ class Corpus:
                         except Exception as e:                   # noqa: BLE001
                             failed += 1
                             self.failures.append({"what": r["url"], "why": str(e)[:700]})
-                except TimeoutError:                             # the budget is spent: the pages read so far are kept
+                except (TimeoutError, FutureTimeout):            # the budget is spent: the pages read so far are kept
                     self.failures.append({"what": "pages", "why": "time budget used: slower pages skipped"})
                     break
             finally:

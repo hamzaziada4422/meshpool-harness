@@ -95,7 +95,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           # the same packages the app ships with (install.sh and the desktop builds use this file)
-          pip install -r packaging/requirements-cli.txt playwright pytest pytest-xdist jsonschema pymupdf   # pymupdf is AGPL: test-only, never in the shipped requirements
+          pip install -r packaging/requirements-cli.txt playwright pytest pytest-xdist jsonschema pymupdf formulas   # pymupdf (AGPL) and formulas: test-only, never in the shipped requirements
       - name: Chromium for browser use (the app installs it with meshpool install-browser)
         run: python -m playwright install --with-deps chromium
       - name: Segoe UI's stand-in for rendering (decks are measured with the bundled Selawik, as on a user's computer)
@@ -189,7 +189,7 @@ jobs:
       - name: Python packages and Chromium
         run: |
           python -m pip install --upgrade pip
-          pip install -r packaging/requirements-cli.txt -r packaging/requirements-ocr.txt playwright pytest jsonschema pymupdf
+          pip install -r packaging/requirements-cli.txt -r packaging/requirements-ocr.txt playwright pytest jsonschema pymupdf formulas
           python -m playwright install chromium
       - name: Tests, part ${{ matrix.part }} of 6 (each file in its own process, so a crash names its file)
         working-directory: app

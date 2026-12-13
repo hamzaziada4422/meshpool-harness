@@ -64,9 +64,24 @@ def _wait_pids(f: Path, n: int = 1, seconds: float = 20.0) -> list:
     return [int(x) for x in f.read_text().split()] if f.exists() else []
 
 
+def _commands() -> list[str]:
+    """Every process's command line, one string each. /proc where there is one: the ps of some Linux images cuts
+    or reformats long command lines."""
+    proc = Path("/proc")
+    if proc.is_dir():
+        out = []
+        for d in proc.iterdir():
+            if d.name.isdigit():
+                try:
+                    out.append((d / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace").strip())
+                except OSError:
+                    pass
+        return out
+    return subprocess.run(["ps", "-axwwo", "command="], capture_output=True, text=True).stdout.splitlines()
+
+
 def _guards(owner: int) -> list:
-    r = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True)
-    return [ln for ln in r.stdout.splitlines() if "os.killpg(g" in ln and ln.endswith(f"launcher={owner}")]
+    return [ln for ln in _commands() if "os.killpg(g" in ln and ln.endswith(f"launcher={owner}")]
 
 
 def _stand_in(tmp_path: Path, name: str = "soffice") -> Path:
