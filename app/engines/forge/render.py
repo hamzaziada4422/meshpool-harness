@@ -3529,6 +3529,12 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
             else:
                 _borders(cell, bottom=("tx1", 0.75) if last else ("accent5", 0.5))
             ctx.track(n, str(v), t.get("prov"))
+    if os.environ.get("MH_LIBRARY_TABLES", "1") != "0":        # the library's table look, colours as theme slots; the
+        try:                                                   # text, numbers, alignment and widths stay as drawn
+            from .library import style_table
+            style_table(gf, nrows, len(cols), header_rows=hdr)
+        except Exception as _swx:                              # noqa: BLE001
+            swallowed(_swx, "forge.render._table")
     _alt(gf, t.get("alt") or "Table")
     gf.rendered_h = sum(hs) + hh + gh
     return gf

@@ -2,7 +2,8 @@
 
 For each frozen brief (renderer only: the slide JSON is fixed, so there are no model calls, no tokens and no cost) it
 renders the deck, validates it (P0 to P21 with the LibreOffice render), and records per content slide whether it was
-drawn from a library asset (a library layout, or a chart styled from a library chart preset) and, when not, the
+drawn from a library asset (a library layout, a chart styled from a library chart preset, or a table styled from a
+library table preset) and, when not, the
 slide's signature and the reason each candidate failed. A library-side pass counts every library item the picker
 can never use and why.
 
@@ -41,8 +42,8 @@ def briefs(spec: str) -> list[Path]:
 
 
 class Probe:
-    """Wraps the planner and the chart styler for one render: what prefer() returned, why layouts lost, which slides
-    got a library chart preset."""
+    """Wraps the planner and the chart and table stylers for one render: what prefer() returned, why layouts lost,
+    which slides got a library chart preset or table preset."""
 
     def __init__(self):
         from engines.forge import library as L
@@ -51,7 +52,8 @@ class Probe:
         self.planned: list = []
         self.lost: list = []
         self.charts: dict = collections.defaultdict(list)
-        self._prefer, self._style = LP.prefer, L.style_chart
+        self.tables: dict = collections.defaultdict(list)      # slide part name -> style_table results
+        self._prefer, self._style, self._table = LP.prefer, L.style_chart, L.style_table
 
     def __enter__(self):
         me = self
@@ -67,12 +69,22 @@ class Probe:
             ok = me._style(sl, gf, kind, n_series, only)
             me.charts[id(sl)].append(bool(ok))
             return ok
+
+        def style_table(table_shape, n_rows, n_cols, header_rows=1):
+            ok = me._table(table_shape, n_rows, n_cols, header_rows=header_rows)
+            try:
+                key = str(table_shape.part.partname)
+            except AttributeError:
+                key = str(id(table_shape))
+            me.tables[key].append(bool(ok))
+            return ok
         self.LP.prefer = prefer
         self.L.style_chart = style_chart
+        self.L.style_table = style_table
         return self
 
     def __exit__(self, *a):
-        self.LP.prefer, self.L.style_chart = self._prefer, self._style
+        self.LP.prefer, self.L.style_chart, self.L.style_table = self._prefer, self._style, self._table
 
 
 def final_archs(pptx: Path) -> list[str]:
@@ -86,7 +98,14 @@ def final_archs(pptx: Path) -> list[str]:
     return out
 
 
-def classify(slide: dict, planned: dict, arch: str, lost: list, chart_hits: list) -> dict:
+def is_table_slide(s) -> bool:
+    """A slide that draws a native table: archetype table_focus, or a table part."""
+    return isinstance(s, dict) and (s.get("archetype") == "table_focus" or any(
+        isinstance(p, dict) and (p.get("type") == "table" or isinstance(p.get("table"), dict))
+        for p in s.get("parts") or []))
+
+
+def classify(slide: dict, planned: dict, arch: str, lost: list, chart_hits: list, table_hits: list = ()) -> dict:
     """Why a content slide was or was not drawn from the library."""
     from engines.forge import library_pick as LP
     from engines.forge.assets import signature as SG
@@ -98,6 +117,8 @@ def classify(slide: dict, planned: dict, arch: str, lost: list, chart_hits: list
         return dict(rec, library=True, how="layout", item_hidden=True)
     if any(chart_hits):
         return dict(rec, library=True, how="chart preset")
+    if any(table_hits) and (is_table_slide(slide) or is_table_slide(planned)):
+        return dict(rec, library=True, how="table preset")
     if isinstance(planned, dict) and planned.get("archetype") == "library" and arch != "library":
         return dict(rec, library=False, why="the layout was picked but could not be drawn")
     got = None
@@ -174,13 +195,18 @@ def run_one(d: Path, out: Path, png: bool, validate: bool) -> dict:
     chart_slides = [i for i, s in enumerate(pr.planned) if isinstance(s, dict) and (
         s.get("chart") or any(isinstance(p, dict) and p.get("type") == "chart" for p in s.get("parts") or []))]
     hits_by_slide = {i: h for i, h in zip(chart_slides, order_hits)}
+    tables_by_slide: dict = {}                               # by the slide part a table was drawn on (slideN.xml is
+    for key, h in pr.tables.items():                         # the Nth slide: the audit renders with carry=False)
+        m = re.search(r"slide(\d+)\.xml$", key)
+        if m:
+            tables_by_slide.setdefault(int(m.group(1)) - 1, []).extend(h)
     recs = []
     for i, s in enumerate(slides):
         if not isinstance(s, dict) or s.get("archetype") in NOT_CONTENT:
             continue
         planned = pr.planned[i] if i < len(pr.planned) else s
-        recs.append(dict(classify(s, planned, archs[i] if i < len(archs) else "", pr.lost, hits_by_slide.get(i, [])),
-                         slide_no=i + 1))
+        recs.append(dict(classify(s, planned, archs[i] if i < len(archs) else "", pr.lost, hits_by_slide.get(i, []),
+                                  tables_by_slide.get(i, [])), slide_no=i + 1))
     rec = {"id": d.name, "slides": len(slides), "content_slides": len(recs),
            "library_slides": sum(1 for x in recs if x["library"]), "build_s": round(t_build, 2),
            "render_errors": r.get("errors", []), "tokens": 0, "cost_usd": 0.0, "slides_detail": recs}
