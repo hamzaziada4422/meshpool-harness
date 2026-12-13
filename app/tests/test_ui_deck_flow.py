@@ -59,7 +59,7 @@ def test_one_calm_progress_card_with_plain_stages(page):  # noqa: F811
     assert c and c["n"] == 1 and c["title"] == "Making your deck", c
     assert c["steps"][0].startswith("now:") and all(s.startswith("todo:") for s in c["steps"][1:]), c
     assert c["steps"][2] == "todo:Drawing 9 slides", c                       # the number the person asked for
-    assert re.search(r"\d", c["time"]) and "minutes," not in c["time"], c   # 0.0.33: elapsed time, no estimate
+    assert re.fullmatch(r"just started|.*\d.* so far", c["time"]), c       # 0.0.33: elapsed time, no estimate
     _shot(page, "1-progress-start")
     for t, want in [("Deck: planning the storyline", ["done", "now", "todo", "todo"]),
                     ("Deck: reviewers read the storyline (round 2)", ["done", "now", "todo", "todo"]),
@@ -229,4 +229,4 @@ def test_the_card_waits_while_the_person_is_asked_and_goes_on_after(page):  # no
     _stage(page, "Deck: starting")
     page.wait_for_timeout(1200)
     t_ = _card(page)["time"]                                                # the clock again: elapsed, no estimate
-    assert re.search(r"\d", t_) and "waiting" not in t_, t_
+    assert re.fullmatch(r"just started|.*\d.* so far", t_), t_
