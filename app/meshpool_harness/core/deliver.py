@@ -267,13 +267,16 @@ def _balanced(name: str) -> bool:
 # The app's own working files, never a deliverable: a long tool result is kept in <session>/tool-output/out_NNN_<tool>.txt
 # (core/tools.py _cap). A reply that mentions them ("the outputs in out_001_mcp.txt") is not claiming a file was made:
 # the owner's Edita log turn was told "I could not find a usable file for: out_001_mcp.txt ..." for ten of them.
-_INTERNAL_RX = re.compile(r"(?:^|[\\/])out_\d{3}_[a-z0-9_]+\.txt$|(?:^|[\\/])tool-output[\\/]", re.I)
+# 0.0.34: a tool label may hold a hyphen ("web-fetch") and the counter can pass 999.
+_INTERNAL_RX = re.compile(r"(?:^|[\\/])out_\d{3,}_[a-z0-9_.-]+\.txt$|(?:^|[\\/])tool-output[\\/]", re.I)
+# a markdown escape the model wrote ("out\_001\_mcp.txt"), read as the plain character
+_MD_ESCAPE = re.compile(r"\\([_*\[\]()#`~|<>-])")
 
 
 def _claims(reply: str):
     """(name, longer names that end in it) for each file name a reply says it made. The longer ones take up to eight
     words before a bare name, nearest first: a file name with spaces that was not quoted."""
-    text = _URL_RX.sub(" ", re.sub(r"```.*?```", " ", str(reply or ""), flags=re.S))
+    text = _URL_RX.sub(" ", re.sub(r"```.*?```", " ", _MD_ESCAPE.sub(r"\1", str(reply or "")), flags=re.S))
     text = re.sub(r"\*\*|[\u201c\u201d]", '"', text).replace("\u2018", "'").replace("\u2019", "'")   # **bold**: a quote
     seen = set()
     for sent in re.split(r"(?<=[.!?:])\s+(?=[A-Z*\-\d])|\n+", text):
