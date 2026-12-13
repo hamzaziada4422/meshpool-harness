@@ -219,6 +219,7 @@ def test_arabic_slides_read_right_to_left_and_mirror(tmp_path, monkeypatch):
     from pptx import Presentation
     from engines.forge.common import is_rtl, text_width_in
     from engines.forge.render import render
+    monkeypatch.setenv("MH_LIBRARY_PARTS", "0")            # the native parts are what mirror (library parts skip RTL)
     assert is_rtl("ارتفعت الإيرادات بنسبة 31% في 2025") and not is_rtl("Revenue grew 31% in 2025")
     assert 1.5 < text_width_in("ارتفعت الإيرادات بنسبة 31% في 2025", 14, None) < 4.5       # shaped, measured
     sl = [{"id": "S1", "node": "1.1", "archetype": "grid", "title": "ثلاث أولويات للإدارة في 2026 لدعم النمو",

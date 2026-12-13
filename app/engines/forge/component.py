@@ -1546,6 +1546,11 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
         units_after = pl["units"]
         if not kept:
             return False, "nothing of the layout is left after it is adapted"
+    nk = {str(k) for k in (s.get("nums") or [])}
+    if nk and os.environ.get("MH_ICON_NUMBERS", "0") != "1" and _iconed(kept, len(nk)):
+        slots = {k: v for k, v in _slot_map(slots).items() if str(k) not in nk}   # icons say which step: no numbers
+        kept = [(k, el) for k, el in kept if not (str(k) in nk and local(el) == "sp" and (r_ := _rect(el))
+                                                   and r_[2] <= 0.8 * EMU and r_[3] <= 0.8 * EMU)]   # a number badge goes
     smap = _slot_map(slots)
     theme = target_theme(sl)
     # 1. texts: slot text in, every other text cleared (group children included)
@@ -1592,6 +1597,8 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
         placed.append((k, el))
     if s.get("even"):
         _even(placed, s.get("even"))
+        if os.environ.get("MH_LIBRARY_EVEN_TWINS", "1") != "0":
+            _even_twins(placed)
     if reg:
         _even_segments(placed, len(s.get("steps") or []) or len([v for v in (slots or {}).values()]) // 2)
         _ungray(placed)                                     # a wheel's tan rim; other layouts keep their gray (it loses)
@@ -1648,6 +1655,18 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
     if reg:                                                 # on the slide now: one group, words drawn last
         _text_to_front(placed)
     return True, ""
+
+
+def _iconed(kept, n: int) -> bool:
+    """The layout draws an icon on each of its n steps (small wordless glyphs or pictures)."""
+    k = 0
+    for _, el in kept:
+        r = _rect(el)
+        if r is None or _has_text(el) or not (0.15 * EMU <= r[2] <= 0.8 * EMU and 0.15 * EMU <= r[3] <= 0.8 * EMU):
+            continue
+        if local(el) in ("grpSp", "pic") or el.find(f"{pn('spPr')}/{a('custGeom')}") is not None:
+            k += 1
+    return k >= n >= 2
 
 
 def _own_icons(sl, placed, s):
@@ -1773,6 +1792,59 @@ def _even_segments(placed, n: int):
                 c.set("val", major[0])
                 for m in list(c):
                     c.remove(m)
+
+
+def _even_twins(placed):
+    """Wordless shapes of one size drawn as a series (the chevrons under a list's words, the rules between its rows)
+    look equal: when all but one share a fill, the odd one (a template's highlighted step) takes it."""
+    groups: dict = {}
+    for _, el in placed:
+        if local(el) not in ("sp", "cxnSp") or _has_text(el):
+            continue
+        r = _rect(el)
+        if r is None or r[2] < 0.3 * EMU:
+            continue
+        groups.setdefault((round(r[2] / (0.05 * EMU)), round(r[3] / (0.05 * EMU))), []).append(el)
+    for els in groups.values():
+        if len(els) < 3:
+            continue
+        roles = [_scheme_fill_role(el) or _line_role(el) for el in els]
+        known = [r_ for r_ in roles if r_]
+        if len(known) != len(els):
+            continue
+        common = max(set(known), key=known.count)
+        if known.count(common) != len(known) - 1:
+            continue
+        for el, r_ in zip(els, roles):
+            if r_ != common:
+                if _scheme_fill_role(el):
+                    _set_fill_role(el, common)
+                else:
+                    _set_line_role(el, common)
+
+
+def _scheme_fill_role(el):
+    sp = _spPr(el)
+    f = _fill_el(sp) if sp is not None else None
+    c = _first_color(f) if f is not None and local(f) == "solidFill" else None
+    return c.get("val") if c is not None and local(c) == "schemeClr" else None
+
+
+def _line_role(el):
+    sp = _spPr(el)
+    ln = sp.find(a("ln")) if sp is not None else None
+    f = ln.find(a("solidFill")) if ln is not None else None
+    c = _first_color(f) if f is not None else None
+    return c.get("val") if c is not None and local(c) == "schemeClr" else None
+
+
+def _set_line_role(el, role):
+    sp = _spPr(el)
+    ln = sp.find(a("ln")) if sp is not None else None
+    f = ln.find(a("solidFill")) if ln is not None else None
+    c = _first_color(f) if f is not None else None
+    if c is not None and local(c) == "schemeClr":
+        c.set("val", role)
 
 
 def _set_fill_role(el, role):

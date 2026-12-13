@@ -817,6 +817,7 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dic
     vbig = ("value" in roles and "head" in roles and
             roles["value"]["members"][0]["size"] >= 1.4 * max(1.0, roles["head"]["members"][0]["size"]))
     return {"slots": slots, "unused": unused, "loose": loose, "aspect": w0 / max(1, h0), "scale": scale, "even": even,
+            "nums": [str(m["k"]) for x in nums for m in x["members"] if str(m["k"]) in slots],
             "value_big": vbig,
             "value_pt": roles["value"]["members"][0]["size"] * scale if "value" in roles else 0,
             "region": list(region) if region else None, "inshape": inshape}
@@ -1030,7 +1031,8 @@ def choose_registry(s: dict, kind: str, units: list, side: dict, used: set | Non
     _, c, f, below, adapt = best
     a = RG.asset(c["asset_id"]) or {}
     lib = {k: v for k, v in s.items() if k not in CONTENT_KEYS and k != "archetype"}
-    lib.update({"archetype": "library", "item": a["item"], "slots": f["slots"], "fallback": dict(s)})
+    lib.update({"archetype": "library", "item": a["item"], "slots": f["slots"], "nums": f.get("nums") or [],
+                "fallback": dict(s)})
     if adapt is None:
         lib["even"] = f["even"]
     else:
@@ -1236,7 +1238,8 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
         return None                                        # shares: a data grid, else the native picture (a row of
     iid, f, below, steps = best                            # chevrons says "steps", not "parts of a whole")
     lib = {k: v for k, v in s.items() if k not in CONTENT_KEYS and k != "archetype"}
-    lib.update({"archetype": "library", "item": iid, "slots": f["slots"], "even": f["even"], "fallback": dict(s)})
+    lib.update({"archetype": "library", "item": iid, "slots": f["slots"], "even": f["even"], "nums": f["nums"],
+                "fallback": dict(s)})
     if f.get("region"):
         lib["region"] = f["region"]
     lib["icon_items"] = [[u.get("icon"), u["head"], u["body"]] for u in units]   # the template's icons become these
@@ -1329,6 +1332,7 @@ def prefer(slides: list) -> list:
     LAST.clear()
     LAST_MISS.clear()
     CHOSEN.clear()
+    PART_USED.clear()
     for s in slides:
         ms = market_sizing(s) if isinstance(s, dict) and not s.get("fixed") else None
         if ms:
@@ -1378,3 +1382,155 @@ def regressed(res: dict) -> list[int]:
         if isinstance(n, int) and n in CHOSEN and GUARD.match(str(f.get("rule") or "")):
             bad.add(n)
     return sorted(bad)
+
+
+# ------------------------------------------------------------------ library shapes as parts of a native slide
+# A grid slide (a chart beside a process, figures over a roadmap) keeps its own layout; each process, roadmap or row of
+# figures in it may be drawn with a library shape fitted to that part's own box, not only whole slides (the user,
+# 13 Dec: "make sure we are using the shapes not only as full slides"). The guard in build.draw sends a slide whose
+# library part brought a layout finding back to native drawing (s["library"] is False), like a library slide.
+PART_USED: set = set()
+PART_KIND = {"process": "process", "timeline": "timeline", "stats": "figures"}
+PART_SIZES = {"process": (2, 6), "timeline": (3, 6), "figures": (2, 4)}
+
+
+def part_units(part: dict):
+    """(kind, units) of a grid part a library shape can draw, or None."""
+    t = part.get("type") if isinstance(part, dict) else None
+    if t == "process":
+        steps = [st if isinstance(st, dict) else {"title": str(st)} for st in part.get("steps") or []]
+        units = [{"head": _t(st.get("title") or st.get("label")), "value": "", "body": _t(st.get("text") or st.get("detail")),
+                  "prov": st.get("prov"), "icon": st.get("icon") if isinstance(st.get("icon"), str) else None}
+                 for st in steps]
+        kind = "timeline" if units and all(DATEY.match(u["head"] or "") for u in units) else "process"
+    elif t == "timeline":
+        ms = [m for m in part.get("milestones") or part.get("items") or [] if isinstance(m, dict)]
+        units = [{"head": _t(m.get("date") or m.get("when")), "value": "",
+                  "body": _t(m.get("label") or m.get("text") or m.get("title")), "prov": m.get("prov"), "icon": None}
+                 for m in ms]
+        if not units or not all(DATEY.match(u["head"] or "") for u in units):
+            return None
+        kind = "timeline"
+    elif t == "stats" and not str(part.get("style") or "").strip():
+        its = [i for i in part.get("items") or [] if isinstance(i, dict) and _t(i.get("value"))]
+        if not its or not all(re.search(r"\d", _t(i.get("value"))) for i in its):
+            return None                                    # words for figures are drawn as points, natively
+        units = [{"head": _t(i.get("label") or i.get("text")), "value": _t(i.get("value")), "body": "",
+                  "prov": i.get("prov") or part.get("prov"), "icon": i.get("icon") if isinstance(i.get("icon"), str) else None}
+                 for i in its]
+        kind = "figures"
+    else:
+        return None
+    lo, hi = PART_SIZES[kind]
+    if not lo <= len(units) <= hi or not all(u["head"] or u["body"] or u["value"] for u in units):
+        return None
+    return kind, units
+
+
+def pick_part(part: dict, box: tuple, s: dict | None):
+    """A library shape for one part of a native slide: (item id, slots), or None (the part is drawn natively).
+    MH_LIBRARY_PARTS=0 turns it off."""
+    if os.environ.get("MH_LIBRARY_PARTS", "1") != "1" or not on() or TRIAL.get("depth"):
+        return None
+    s = s if isinstance(s, dict) else {}
+    if s.get("library") is False or s.get("fixed"):
+        return None
+    if RTL.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle"))) and \
+            os.environ.get("MH_LIBRARY_RTL", "0") != "1":
+        return None
+    got = part_units(part)
+    if not got or box[2] < 2.5 or box[3] < 1.2:
+        return None                                        # a sliver of a region: the native part reads better
+    kind, units = got
+    cats, pat = KINDS[kind]
+    pool = []
+    try:
+        from . import library_index as LX
+        pool += [(kb.item(i), True) for i in (LX.candidates(kind, len(units)) if LX.on() else [])]
+    except Exception as _swx:                              # noqa: BLE001 - no index: search by category only
+        swallowed(_swx, "forge.library_pick.pick_part")
+    for cat in cats:
+        pool += [(it, False) for it in kb.search(category=cat, scope="full_slide", limit=300)]
+    title_w = _words(" ".join(str(s.get(k) or "") for k in ("title", "subtitle")))
+    best, seen = None, set()
+    for it, proven in pool:
+        if not it:
+            continue
+        iid = it["id"]
+        if iid in seen or iid in DENY or iid in PART_USED or iid in CHOSEN.values():
+            continue
+        seen.add(iid)
+        if it.get("usable") == 0 or (it.get("quality") is not None and it["quality"] <= 2):
+            continue
+        blob = " ".join(str(it.get(k) or "") for k in ("title", "subcategory", "source", "descr")).lower()
+        if not proven and not re.search(pat, blob.replace("_", " ")):
+            continue
+        if it.get("category") == "cycle" and not re.search(r"section|segment|part", blob):
+            continue                                       # a list never takes a closed loop
+        if kind in OFF_MEANING and OFF_MEANING[kind].search(blob.replace("_", " ")):
+            continue
+        try:
+            f = fit(iid, units, box, False)
+        except Exception as _swx:                          # noqa: BLE001 - one unreadable layout: the next
+            swallowed(_swx, "forge.library_pick.pick_part.fit")
+            f = None
+        if not f or f.get("unused"):
+            continue                                       # a slot left empty reads as a gap in a small part
+        key = (not proven, f.get("loose") or 0, -len(title_w & _words(blob)), -(it.get("quality") or 0), iid)
+        if best is None or key < best[0]:
+            best = (key, iid, f)
+    if best is None:
+        return _part_registry(kind, units, box, title_w)
+    return best[1], best[2]["slots"], {"even": best[2]["even"], "nums": best[2]["nums"]}
+
+
+def _part_registry(kind: str, units: list, box: tuple, title_w: set):
+    """The registry's re-count step for a part: a layout of the same job re-counted to the part's units and re-spaced
+    to the part's box (assets/adapt.py). (item, slots, adapt) or None."""
+    if not _registry_on():
+        return None
+    from .assets import adapt as AD
+    from .assets import registry as RG
+    from .assets import signature as SG
+    job = SG.JOB_OF.get(kind, kind)
+    asp = box[2] / max(0.1, box[3])
+    sig = SG.make(job, len(units), "light", SG.VISUAL_OF.get(kind, "plain"), "nodata", "part", (),
+                  "wide" if asp > 1.6 else "square")
+    try:
+        cands = RG.lookup(sig, used=PART_USED | set(CHOSEN.values()), limit=40, steps=(1, 2, 3))
+    except Exception as _swx:                              # noqa: BLE001 - no registry: the native part
+        swallowed(_swx, "forge.library_pick.part_registry")
+        return None
+    best = None
+    for c in cands:
+        a = RG.asset(c["asset_id"]) or {}
+        item = a.get("item")
+        if a.get("job") != job or not item or item in DENY:
+            continue
+        blob = (a.get("text") or "").lower()
+        if kind in OFF_MEANING and OFF_MEANING[kind].search(blob.replace("_", " ")):
+            continue
+        st0 = structure(item)
+        rec = RG.recipe(c["asset_id"])
+        if not st0 or not rec:
+            continue
+        rkind = (c.get("ops") or {}).get("recount_kind") or ""
+        if not rkind:
+            continue                                       # only a layout the registry can re-count and re-space
+        adapt = {"units": rec.get("units") or [], "kind": rkind, "n": len(units), "box_aspect": asp,
+                 "keep": c.get("keep")}
+        try:
+            pl = AD.plan(AD.rects_of(item), adapt["units"], rkind, adapt["n"], asp, adapt["keep"])
+            st1 = AD.to_structure(st0, pl, rec.get("pictures") or []) if pl else None
+            f = fit(item, units, box, False, st=st1) if st1 else None
+        except Exception as _swx:                          # noqa: BLE001 - one unreadable layout: the next
+            swallowed(_swx, "forge.library_pick.part_registry.fit")
+            f = None
+        if not f or f.get("unused"):
+            continue
+        key = (c["step"], f.get("loose") or 0, -len(title_w & _words(blob)), -(a.get("quality") or 0), c["asset_id"])
+        if best is None or key < best[0]:
+            best = (key, item, f, adapt)
+    if best is None:
+        return None
+    return best[1], best[2]["slots"], {"adapt": best[3], "nums": best[2]["nums"]}

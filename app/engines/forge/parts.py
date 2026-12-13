@@ -26,6 +26,8 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
+from meshpool_harness.core.swallowed import swallowed
+
 from . import render as R
 
 GAP = 0.25                     # between regions
@@ -1351,6 +1353,53 @@ def _strings(v, out):
     return out
 
 
+def _library_part(ctx, sl, n, part, box, s) -> bool:
+    """A library shape drawn in this part's box (library_pick.pick_part), in the deck's colours, with the part's own
+    words. False, with nothing left on the slide, when none fits or the shape spills out of the box or leaves most of
+    it empty: the native part is drawn instead."""
+    try:
+        from . import component as CP
+        from . import library_pick as LP
+        got = LP.pick_part(part, box, s)
+    except Exception as _swx:                              # noqa: BLE001 - the library never breaks a slide
+        swallowed(_swx, "forge.parts.library_part")
+        return False
+    if not got:
+        return False
+    item, slots, extra = got
+    tree = sl.shapes._spTree
+    before = len(tree)
+    ids0 = {sh.shape_id for sh in sl.shapes}
+    ok = False
+    try:
+        ok = CP.place(sl, item, box, slots, dict(extra or {}), ctx, n)
+        new = [sh for sh in sl.shapes if sh.shape_id not in ids0] if ok else []
+        if ok and new:
+            emu = 914400
+            x0 = min(sh.left for sh in new) / emu
+            y0 = min(sh.top for sh in new) / emu
+            x1 = max(sh.left + sh.width for sh in new) / emu
+            y1 = max(sh.top + sh.height for sh in new) / emu
+            bx, by, bw, bh = box
+            pad = 0.04
+            ok = (x0 >= bx - pad * bw and y0 >= by - pad * bh and x1 <= bx + bw * (1 + pad)
+                  and y1 <= by + bh * (1 + pad) and (x1 - x0) * (y1 - y0) >= 0.5 * bw * bh)
+        else:
+            ok = False
+    except Exception as _swx:                              # noqa: BLE001
+        swallowed(_swx, "forge.parts.library_part.place")
+        ok = False
+    if not ok:
+        for el in list(tree)[before:]:
+            if el.tag != qn("p:extLst"):
+                tree.remove(el)
+        return False
+    LP.PART_USED.add(item)
+    if isinstance(n, int):
+        LP.CHOSEN.setdefault(n, item)                      # the layout guard checks this slide like a library slide
+    return True
+
+
 def render_part(ctx, sl, n, part, box, look="editorial", idx=1, s=None):
     """Draw one part inside box (x, y, w, h): the look's card and heading, then the body. A part that cannot be
     drawn is removed whole and its words are shown as plain text, so a slide is never left half-drawn."""
@@ -1359,6 +1408,8 @@ def render_part(ctx, sl, n, part, box, look="editorial", idx=1, s=None):
     kind = part.get("type")
     before = len(sl.shapes._spTree)
     inner, card = _frame(ctx, sl, n, part, box, look, idx, s)
+    if kind in ("process", "timeline", "stats") and _library_part(ctx, sl, n, part, inner, s):
+        return
     fn = DRAW.get(kind)
     try:
         if fn is None:

@@ -40,9 +40,12 @@ wins; inside a step the best by title words, unused series, golden flag and labe
 6. **Miss logged.** Nothing fits: the slide is drawn natively, and its signature, the step reached and why each
    candidate failed go to the registry's misses table.
 
-The planner runs the item search first. With `MH_ASSET_REGISTRY_PICK=1` it then runs steps 1 to 3 for a slide the
-search did not fit (`library_pick.choose_registry`), then the native slide. Off by default in 0.0.34: on the frozen
-briefs it added one slide and one failed rule. Build a deck by hand from the scripts below whatever the setting.
+The planner runs the item search first, then steps 1 to 3 for a slide the search did not fit
+(`library_pick.choose_registry`, `MH_ASSET_REGISTRY_PICK=0` turns it off), then the native slide. Inside a native
+grid slide, a process, timeline or figures part takes a library layout in its own box the same way: an item that
+fits as drawn, else a layout re-counted to the part and re-spaced to the box (`library_pick.pick_part`,
+`MH_LIBRARY_PARTS=0` turns it off). A slide or part from the library that fails a layout check is drawn natively
+on the build's second pass. Build a deck by hand from the scripts below whatever the setting.
 
 ## The signature
 
