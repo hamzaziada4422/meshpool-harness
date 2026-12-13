@@ -2,17 +2,20 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
-**Coming in 0.0.34** (not released yet)
-- **Valuations of Egyptian-listed companies change: read this before comparing with 0.0.33.** Two defaults moved, for every company in Egypt and, for the first, every company valued in its own currency where the government yield carries default risk.
-  - **No country premium on top of the local yield.** The risk-free rate is now the local government yield as published, which already prices the country's default risk; the old build took the default spread off and then added Damodaran's country risk premium back, which counted the country twice. The cost of debt is the same local yield plus the company's own spread. `MH_RF_POLICY=damodaran` gives the old build.
-  - **Egypt's tax rate is the 22.5% statutory rate.** The employees' profit share was folded into the rate (30.25%) while it was also taken off profit, so it counted twice. `MH_EG_PROFIT_SHARE_TAX=1` gives the old rate.
-  - Expect a lower WACC and a different value per share for every EGX model; a model built in 0.0.33 will not match one built in 0.0.34 with the same inputs.
-- **DCFs start from the audited history.** For a listed company the build downloads the audited annual reports (newest, two and four years back) and the latest interim statements, and uses six years of history. A results release given as "the statements" no longer replaces them. `MH_DCF_AUDITED=0` turns it off.
-- **The bridge is complete.** Lease liabilities, minorities, employee benefit obligations and dividends paid since the year end come off the value; the share count follows capital issued since the year end; the first forecast year starts from the months already reported.
-- **New tabs:** Fixed assets, Debt schedule, Working capital, Cost structure and Notes (the key notes, with page references).
-- **Checks are year by year.** Cash in the cash flow statement ties to the balance sheet after bank overdrafts in every year, and a year that still does not tie is the only one marked.
-- **Share prices for Cairo and Gulf listings** fall back to a second free source when the first is out of date.
-- **"Make me a DCF for …"** in a chat goes to the spreadsheet tools, not a code reply.
+**New in 0.0.33**
+- **Decks that use your slide library.** A cycle, summary, agenda or next-steps slide can be drawn from the slide templates you installed, found through a shape index of the whole library, and used only when it measures better than the built-in slide (fit, empty space, density, readable colours). The words go inside the template's own shapes, with each step's name in bold and the template's sample icons replaced by icons that mean the step. Nothing is set in capitals.
+- **DCFs with a clear answer.** A DCF uses an FCFF or FCFE framework, values the business without an exit multiple unless you ask for one, and ends with a plain buy or don't-buy verdict.
+- **A smaller download.** The app no longer carries the Pi agent or the speech-to-text model and its packages, and leaves out the test suites that came with its Python packages. Everything else is unchanged: LibreOffice, Chromium, Hermes, pandoc, ffmpeg and text reading from scanned pages are all still inside.
+- **Pi chats carry on.** A chat started with Pi opens and continues in Meshpool Code.
+- **No speech to text.** meshpool no longer transcribes audio or video. Give it a transcript instead. The transcribe-audio skill is removed from installs that never edited it.
+
+**New in 0.0.32**
+- **Builds that stop pick up where they left off.** A deck, workbook or DCF build whose engine is stopped (memory, sleep, a crash) resumes from its last finished step instead of starting again, and a build that saved its file before it stopped delivers it as a draft. Every build reports a pulse; one that stops answering is ended and resumed, and the chat that started it hears how it ended.
+- **LibreOffice stays out of sight.** No LibreOffice process outlives the meshpool that started it, no window or Dock icon is left behind, and recalculating a workbook on a Mac no longer crashes it.
+- **DCFs you can defend.** The workbook explains its value (drivers, calibration to the market price, tornado, returns) and checks its own substance. The country risk premium now fades in perpetuity toward each country's own long-run average from Damodaran's history, weighted by where the company earns its revenue, with every step sourced on the Inputs sheet. The cost of debt is judged against the government's own rate, a key assumption changed after the build must carry its basis, and a model that fails the same test twice in a row is not rebuilt again: the reply says what fact or decision would clear it.
+- **Research that finds what matters.** A growth-driver checklist, corporate events (acquisitions, buyouts, subsidiaries) dated by their own sentence, and market data for any country, not only Egypt, feed the DCF, its Cover and the reply.
+- **Tables in decks.** A deck-tables skill, and four checks that every table fits its slide, is readable and leaves no cell blank that the plan fills.
+- **Plain answers when something fails.** PDF read errors, locked Word files and model filter stops are said in plain words; a footer never says all good when a check failed.
 
 **New in 0.0.31**
 - **Builds finish, even on small laptops and after sleep.** A deck or workbook build survives a closed chat, a restarted office engine and a laptop that goes to sleep; Stop reaches it; builds run one at a time when memory is short; a build that is lost is rebuilt at most once, and a failed save is said, never silent. When the computer stops LibreOffice or an engine partway through (most often for memory), the step is run again once and the other builds carry on; an engine stopped twice on the same request is said plainly instead of being rebuilt again. LibreOffice never opens a window and never uses another copy installed on the computer.
