@@ -14,3 +14,13 @@ def test_a_real_deliverable_that_is_missing_is_still_reported(tmp_path):
     (tmp_path / "Edita_chat_full_log.docx").write_bytes(b"x" * 10)
     reply = "I saved Edita_chat_full_log.docx and notes_out.txt."
     assert DL.claims_missing(reply, tmp_path, []) == ["notes_out.txt"]
+
+
+def test_escaped_and_hyphenated_tool_output_names_are_not_claims():
+    """0.0.34: the owner was told again "I could not find a usable file for: out_001_mcp.txt ..." when the reply
+    wrote the names with markdown escapes (out\\_001\\_mcp.txt); a hyphenated tool label slipped through too."""
+    from meshpool_harness.core import deliver as DL
+    for r in (r"I saved the outputs in out\_001\_mcp.txt and out\_004\_bash.txt.",
+              "Saved out_001_web-fetch.txt and out_1000_mcp.txt."):
+        assert DL.claims_missing(r, "/nonexistent", []) == [], r
+    assert DL.claims_missing(r"I saved the deck as Q3\_review.pptx.", "/nonexistent", []) == ["Q3_review.pptx"]
