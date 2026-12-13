@@ -471,6 +471,9 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     """Settle the brief first (engines/forge/brief.py): if the request and fields leave audience, density, length
     or look open, return the questions (BRIEF NEEDED) instead of building. brief_ok, "use defaults" in the request,
     or a headless run (MH_ASK_AUTO=1) builds with the recommended answers."""
+    memo = _memo_not_deck()
+    if memo:
+        return memo, True
     wrong = _figure_audit(request, files)
     if wrong:
         return wrong, True
@@ -505,6 +508,27 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
         if ask:
             return ask, False
     return _engine("slides", BR.complete(request, files, fields), files, save_as)
+
+
+def _memo_not_deck() -> str:
+    """A refusal when the user's latest messages ask for a Word document (a memo, an investment memorandum, a report)
+    and no slides. 0.0.33 live run: "a DCF and an investment memorandum for Autodesk" was built as a deck, which the
+    end-of-turn tidy then put away as a kind nobody asked for, so the user got the workbook and no memo. Off with the
+    tidy (MH_TIDY_OUTPUTS=0), which is what would hide the deck."""
+    try:
+        from meshpool_harness.agent import tidy
+        t = str(getattr(_CALL, "asked", "") or "")
+        if not t or not tidy.enabled():
+            return ""
+        exts, names = tidy.asked([t])
+        if ".docx" not in exts or exts & {".pptx", ".ppt", ".odp"}:
+            return ""
+    except Exception as e:  # noqa: BLE001 - a guard on the kind, never a reason not to build
+        swallowed(e, "office_mcp_server._memo_not_deck")
+        return ""
+    return ("Refused, nothing was built: the user asked for a written document (a memo or report, a Word file), not "
+            "slides. Write it with make_document as a .docx. Build a deck only when the user asks for slides or a "
+            "presentation.")
 
 
 def _not_a_deck(deck: str, tool: str) -> str:
