@@ -1783,6 +1783,88 @@ def _roll_doc(res, company: str, have: int | None):
     return None
 
 
+_AUDITED: dict = {}                             # (company, ticker) -> (Financials, [urls]) read this session
+
+
+def _audited_statements(company: str, ticker: str | None, country: str | None):
+    """(Financials, [urls]) from the company's audited annual statements on its own results page, five years back or
+    more: the newest report and the ones two and four years older (each carries a year of comparatives), merged newest
+    first; the latest interim statements after them give the year-to-date revenue (Financials.ytd) and the dividends
+    paid since the year end. (None, []) when no annual statements could be found or read. 0.0.34 (the owner's Edita
+    review): the agent typed three years from earnings releases, the build took them, and the history, D&A, capex and
+    the bridge were all wrong while the audited statements sat on the company's site."""
+    key = (str(company or "").strip().lower(), str(ticker or "").strip().upper())
+    if key in _AUDITED:
+        return _AUDITED[key]
+    from engines.sheets import scanned as SN
+    from engines.valuation import research_pack as RP
+    out = (None, [])
+    try:
+        docs = RP.ir_documents(company, ticker or "", country or "")
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "office_mcp_server.ir_documents")
+        docs = []
+    pdf = lambda d: d["url"].lower().split("?")[0].endswith(".pdf") or "/documents/" in d["url"]   # noqa: E731
+    ann = {}
+    for d in docs:
+        if d.get("kind") == "annual" and d.get("scope") == "consolidated" and pdf(d) and str(d.get("period"))[:4].isdigit():
+            ann.setdefault(int(str(d["period"])[:4]), d)
+    years = sorted(ann, reverse=True)
+    if not years:
+        _AUDITED[key] = out
+        return out
+    want = [years[0]] + [y for y in years[1:] if y in (years[0] - 2, years[0] - 4)]
+    want += [y for y in years[1:] if y not in want][: max(0, 3 - len(want))]       # a missing year: the next one
+    fins, urls = [], []
+    for n_, y in enumerate(want[:3]):
+        d = ann[y]
+        try:
+            p = _download(d["url"], _safe_name(f"{company} audited statements {y}", "statements", ".pdf"))
+            f = SN.read_financials(p, statements_only=n_ > 0)     # the older reports: their statements only
+        except Exception as e:  # noqa: BLE001 - one report failing leaves the others
+            swallowed(e, "office_mcp_server.audited_read")
+            continue
+        if f.years and f.value("revenue", max(f.years)) is not None:
+            fins.append(f)
+            urls.append(d["url"])
+    if not fins:
+        _AUDITED[key] = out
+        return out
+    fins.sort(key=lambda f: max(f.years), reverse=True)
+    fin = SN.merge_financials(fins[0], fins[1:])
+    last = max(fin.years)
+    inter = [d for d in docs if d.get("kind") == "interim" and d.get("scope") == "consolidated" and pdf(d)
+             and str(d.get("period"))[:4].isdigit() and int(str(d["period"])[:4]) == last + 1]
+    if inter:
+        d = max(inter, key=lambda x: str(x["period"]))
+        try:
+            p = _download(d["url"], _safe_name(f"{company} interim statements {d['period']}", "statements", ".pdf"))
+            fi = SN.read_financials(p, statements_only=True)
+            mon = int(str(d["period"])[5:7] or 0)
+            r1, r0 = fi.value("revenue", last + 1), fi.value("revenue", last)
+            if r1 and r0 and 0 < mon < 12:
+                sc = (fi.scale or 1.0) / 1e6
+                fin.ytd = {"rev": abs(r1) * sc, "prior": abs(r0) * sc, "months": mon, "year": last + 1,
+                           "src": f"{Path(str(p)).name} (interim statements, {d['period']}): {d['url']}"}
+            c1, c0 = fi.value("share_capital", last + 1), fi.value("share_capital", last)
+            if c1 and c0 and abs(c1) > abs(c0) * 1.005:
+                # issued capital grew after the year end (bonus or rights issue): the count moves with it at the
+                # same par, so the year-end count is scaled (0.0.34: a bonus issue after FY2025 was missed)
+                fin.capital_since = (abs(c1) / abs(c0), f"{Path(str(p)).name}: issued capital "
+                                     f"{abs(c0) * (fi.scale or 1.0) / 1e6:,.1f} m at FY{last} end and "
+                                     f"{abs(c1) * (fi.scale or 1.0) / 1e6:,.1f} m at {d['period']}: {d['url']}")
+            dv = fi.value("dividends", last + 1)
+            if dv:
+                fin.div_since = (abs(dv) * (fi.scale or 1.0) / 1e6, f"{Path(str(p)).name}, dividends paid in the "
+                                 f"{mon} months to {d['period']}: {d['url']}")
+            urls.append(d["url"])
+        except Exception as e:  # noqa: BLE001 - the build goes on from the annual statements
+            swallowed(e, "office_mcp_server.interim_read")
+    out = (fin, urls)
+    _AUDITED[key] = out
+    return out
+
+
 def _find_filing(company: str, ticker: str | None, country: str | None, year: int | None):
     """(path of the downloaded statements, their URL, None) or (None, None, message) when nothing could be found or
     read. Looks on the company's investor relations site first, then the exchange (engines/valuation/filings.py)."""
@@ -2041,6 +2123,41 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
     try:
         from engines.sheets import scanned
         fin = fin_spec if financials is not None else scanned.read_financials(p, pages=pages)
+        if (path_given and financials is None and not sec_auto and (company or "").strip() and fin.years
+                and len(fin.years) < 4 and os.environ.get("MH_DCF_AUDITED", "1") != "0"):
+            # 0.0.34: one annual report given (or fetched by the agent) shows two years; the older reports and the
+            # latest interim on the company's results page complete five years back and this year to date. The
+            # given file wins where they overlap.
+            try:
+                aud, aud_urls = _audited_statements(company, ticker, country)
+            except Exception:  # noqa: BLE001 - no results page: the given report stands alone
+                aud, aud_urls = None, []
+            if aud is not None and aud.years and min(aud.years) < min(fin.years):
+                n0 = len(fin.years)
+                scanned.merge_financials(fin, [aud])
+                for k in ("ytd", "div_since", "capital_since"):
+                    v = getattr(aud, k, None)
+                    if v and not getattr(fin, k, None) and (k != "ytd" or v.get("year") == fin.years[-1] + 1):
+                        setattr(fin, k, v)
+                if len(fin.years) > n0:
+                    _CALL.dc_notes = list(getattr(_CALL, "dc_notes", None) or []) + [
+                        f"Older years from the company's earlier audited reports: the history now runs "
+                        f"FY{fin.years[0]} to FY{fin.years[-1]}."]
+        if (not path_given and not sec_auto and (company or "").strip()
+                and os.environ.get("MH_DCF_AUDITED", "1") != "0"):
+            # any listed company whose own results page posts its annual reports, not only the markets the filings
+            # finder knows: built-in search and page reads, no outside service or key
+            # 0.0.34: the audited statements on the company's own site, five years back, before anything typed
+            aud, aud_urls = _audited_statements(company, ticker, country)
+            if aud is not None and len(aud.years) >= 3:
+                filled = scanned.fill_from_spec(aud, fin_spec) if financials is not None else []
+                fin = aud
+                statements_url = "audited statements: " + ", ".join(aud_urls)
+                src_url = aud_urls[0] if aud_urls else src_url
+                _CALL.dc_notes = list(getattr(_CALL, "dc_notes", None) or []) + [
+                    f"History read from the audited statements ({len(aud.years)} years, FY{aud.years[0]} to "
+                    f"FY{aud.years[-1]})" + (f"; {len(filled)} figure(s) they did not print came from the research "
+                    "and are marked" if filled else "") + "."]
         if cur_arg and len(cur_arg) == 3:
             if not fin.currency:
                 fin.currency = cur_arg             # the statements did not say; the caller's currency labels the build
@@ -5065,8 +5182,12 @@ TOOLS = {
                           "consensus_source": S, "ticker": S, "country": S, "industry": S, "currency": S,
                           "shares_outstanding_m": {"type": "number"}, "consensus_ev_ebitda": {"type": "number"},
                           "consensus_pe": {"type": "number"}, "market_file": S,
-                          "revenue_build": {"type": "object"}, "financials": {"type": "object"},
-                          "answers": {"type": "object"}}, []),
+                          "revenue_build": {"type": "object"}, "financials": {"type": "object",
+                          "description": "Only where no audited statements are published: on the company's own "
+                                         "results page the audited statements are read, five years back."},
+                          "answers": {"type": "object", "description": "Researched facts, each sourced. The months "
+                                      "reported this year: ytd_revenue_m, ytd_revenue_prior_m (same months last "
+                                      "year), ytd_months, ytd_source; the first forecast year is anchored on them."}}, []),
     "edit_office_file": (edit_office_file, "Edit a .docx, .xlsx or .pptx (in_place=false: a copy). operations: [{op,...}]. "
                          "Word: replace_text, tracked_replace, tracked_delete, tracked_insert_after, "
                          "add_comment. Excel: set_cell{sheet,cell,value; =formula}, set_range, clear_cell, "

@@ -6,6 +6,8 @@ Policy numbers a reviewer may want to change are the constants below, each with 
 """
 from __future__ import annotations
 
+import os
+
 import math
 import statistics
 
@@ -546,6 +548,14 @@ def cost_of_debt(ctx: Context):
     cds = next((f for f in rating if f.unit == "pct"), None)
     if not spread:
         return None
+    ly = _local_yield(rf)
+    if ly is not None:
+        # 0.0.34 local policy: the published local yield already carries the country's default risk; add the
+        # company's own spread only, and say so (it read "risk-free 18.4% + country default spread" before)
+        return _A("cost_of_debt", round(ly + spread[0].value, 6), "pct", "synthetic_rating",
+                  f"Pre-tax cost of debt = local government yield {_pc(ly)} (the country's default risk is in it) + "
+                  f"company default spread {_pc(spread[0].value)} ({spread[0].note}) (Damodaran's synthetic rating "
+                  "approach on the local rate).", [cov_fig, spread[0]] + list(rf.evidence[1:2]))
     parts = [rf.at(0), spread[0].value] + ([cds.value] if cds and money_country(ctx) != "US" else [])
     v = sum(parts)
     ev = [cov_fig, spread[0]] + ([cds] if cds and money_country(ctx) != "US" else [])
@@ -554,6 +564,17 @@ def cost_of_debt(ctx: Context):
               f"({spread[0].note}) + country default spread"
               + (f" {_pc(cds.value)}" if cds and money_country(ctx) != "US" else " (none for dollars)")
               + " (Damodaran's synthetic rating approach).", ev)
+
+
+def _local_yield(rf):
+    """The published local yield behind a local_bond_less_default_spread risk-free under the local rate policy, else
+    None (engine.rate_policy: MH_RF_POLICY=damodaran keeps the old build)."""
+    from .engine import rate_policy
+    if rate_policy() != "local" or getattr(rf, "method", "") != "local_bond_less_default_spread":
+        return None
+    ev = list(getattr(rf, "evidence", None) or [])
+    v = getattr(ev[1], "value", None) if len(ev) > 1 else None
+    return float(v) if isinstance(v, (int, float)) and 0 < v < 1 else None
 
 
 @register("debt_weight")
@@ -625,7 +646,17 @@ def tax_rate(ctx: Context):
             st = og[0]
             reason = f"Oil and gas exploration and production pays {_pc(st.value)} corporate tax in Egypt ({st.source.publisher})."
     value, ev, ps = st.value, [st] + eff, 0.0
-    if country_code(ctx.company.country) == "EG" and ctx.route.get("path") != "financial":
+    if country_code(ctx.company.country) == "EG" and ctx.route.get("path") != "financial" \
+            and os.environ.get("MH_EG_PROFIT_SHARE_TAX", "0") != "1":
+        # 0.0.34 (the owner's Edita review): 30.25% stood against 22.5% statutory and a 24-27% effective rate. Listed
+        # Egyptian groups report under IFRS, where the employees' profit share is an expense above operating profit,
+        # so folding it into the tax rate took it twice. The statutory rate is used; MH_EG_PROFIT_SHARE_TAX=1 folds it
+        # in again for statements under Egyptian standards, which book it through equity.
+        share = ctx.fetch("employee_profit_share")
+        if share:
+            reason += (f" The employees' profit share ({_pc(share[0].value)} of distributable profit, {share[0].note}) "
+                       "is not added: under IFRS it is already an expense in the statements.")
+    elif country_code(ctx.company.country) == "EG" and ctx.route.get("path") != "financial":
         share = ctx.fetch("employee_profit_share")
         if share:
             ps0 = share[0].value

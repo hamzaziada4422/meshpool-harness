@@ -1,0 +1,338 @@
+"""The supporting schedules of a DCF built from statements: fixed assets, debt, working capital and cost structure.
+
+0.0.34, the owner's Edita review: the model had no fixed-asset schedule, no debt schedule and no cost breakdown, and
+D&A was 1,306.9 m against the 478.0 m the statements print (an overdraft balance read as D&A). Each schedule here
+reads the Historicals tab's named cells (h_<line>_<year>, statement units, h_to_m to millions) and the DCF tab's own
+forecast rows, so every figure traces to a page of the statements or to a forecast input; nothing is typed.
+
+    add_schedules(wb, fin, forecast_years)   # after the DCF tab exists; returns the tabs written
+"""
+from __future__ import annotations
+
+from engines.sheets import builder as B
+
+
+def _names(wb) -> set:
+    return {k.lower() for k in wb.defined_names.keys()}
+
+
+def _dcf_rows(ws) -> dict:
+    """{key: row} of the DCF tab's forecast rows, found by their labels."""
+    want = {"revenue": "revenue (", "margin": "ebitda margin (", "ebitda": "ebitda (", "da": "depreciation and amortisation",
+            "capex": "capex (", "nwc": "investment in working capital"}
+    out = {}
+    for r in range(1, min(ws.max_row, 60) + 1):
+        a = str(ws.cell(row=r, column=1).value or "").lower()
+        for k, w in want.items():
+            if k not in out and a.startswith(w):
+                out[k] = r
+    return out
+
+
+def _cols(n: int, start: int = 2) -> list:
+    from openpyxl.utils import get_column_letter
+    return [get_column_letter(start + i) for i in range(n)]
+
+
+class _Tab:
+    """A schedule: history in the first columns, the forecast after, one row per line."""
+
+    def __init__(self, wb, title: str, heading: str, years: list, fyears: list):
+        self.wb, self.ws = wb, wb.create_sheet(title)
+        self.years, self.fyears = years, fyears
+        self.hc = _cols(len(years))
+        self.fc = _cols(len(fyears), 2 + len(years))
+        self.nm = _names(wb)
+        B.title(self.ws, heading, 1)
+        B.header(self.ws, 3, ["Line (millions)"] + [f"FY{y}A" for y in years] + [f"FY{y}E" for y in fyears] + ["How"])
+        self.r = 4
+        self.rows: dict = {}
+        self.ws.column_dimensions["A"].width = 52
+        for c in self.hc + self.fc:
+            self.ws.column_dimensions[c].width = 12
+        self.how_col = _cols(1, 2 + len(years) + len(fyears))[0]
+        self.ws.column_dimensions[self.how_col].width = 70
+
+    def h(self, key: str, y) -> str | None:
+        n = f"h_{key}_{y}"
+        return n if n.lower() in self.nm else None
+
+    def section(self, text: str):
+        B.section(self.ws, self.r, text, 2 + len(self.years) + len(self.fyears))
+        self.r += 1
+
+    def line(self, key: str, label: str, hist, fc=None, fmt: str = "int", how: str = ""):
+        """hist(i, y, col) / fc(j, y, col) -> formula or None."""
+        r = self.r
+        self.rows[key] = r                          # a line may refer to its own earlier columns
+        self.ws.cell(row=r, column=1, value=label)
+        for i, (y, c) in enumerate(zip(self.years, self.hc)):
+            f = hist(i, y, c) if hist else None
+            if f:
+                B._f(self.ws, f"{c}{r}", f, fmt)
+        for j, (y, c) in enumerate(zip(self.fyears, self.fc)):
+            f = fc(j, y, c) if fc else None
+            if f:
+                B._f(self.ws, f"{c}{r}", f, fmt)
+        if how:
+            self.ws.cell(row=r, column=1 + 1 + len(self.years) + len(self.fyears), value=how)
+        self.rows[key] = r
+        self.r += 1
+        return r
+
+    def ref(self, key: str, col: str) -> str:
+        return f"{col}{self.rows[key]}"
+
+
+def _m(name):
+    return f"ABS(N({name}))*h_to_m" if name else None
+
+
+def add_schedules(wb, fin, forecast_years: int = 5) -> list:
+    """The Fixed assets, Debt schedule, Working capital and Cost structure tabs; returns the titles written."""
+    if "DCF" not in wb.sheetnames or "h_to_m" not in _names(wb):
+        return []
+    years = [y for y in fin.years if isinstance(y, int) or str(y).isdigit()]
+    if not years:
+        return []
+    last = int(years[-1])
+    fyears = [last + 1 + i for i in range(forecast_years)]
+    dr = _dcf_rows(wb["DCF"])
+    dcols = _cols(forecast_years)
+    D = lambda key, j: f"'DCF'!{dcols[j]}{dr[key]}" if key in dr else None   # noqa: E731
+    done = []
+    try:
+        done.append(_fixed_assets(wb, years, fyears, D))
+    except Exception as e:  # noqa: BLE001 - one schedule failing leaves the others and the DCF
+        _swallow(e, "fixed_assets")
+    for fn, nm in ((_debt, "debt"), (_working_capital, "working_capital"), (_costs, "costs")):
+        try:
+            done.append(fn(wb, years, fyears, D))
+        except Exception as e:  # noqa: BLE001
+            _swallow(e, nm)
+    return [d for d in done if d]
+
+
+def _swallow(e, where):
+    from meshpool_harness.core.swallowed import swallowed
+    swallowed(e, f"engines.sheets.schedules.{where}")
+
+
+def _fixed_assets(wb, years, fyears, D):
+    t = _Tab(wb, "Fixed assets", "Fixed assets: property, plant and equipment rolled forward", years, fyears)
+    if not t.h("ppe", years[-1]):
+        wb.remove(t.ws)
+        return None
+    t.section("Roll-forward: opening + capital expenditure - depreciation +/- other = closing")
+    t.rows["close"] = t.r + 4                     # the closing row, referenced before it is written
+    prev = lambda i, c: (t.ref("close", t.hc[i - 1]) if i > 0 else None)  # noqa: E731
+    t.line("open", "Opening PPE", lambda i, y, c: f"={prev(i, c)}" if i > 0 and t.h("ppe", years[i - 1]) else None,
+           lambda j, y, c: f"={t.ref('close', t.hc[-1])}" if j == 0 else f"={t.ref('close', t.fc[j - 1])}",
+           how="Last year's closing balance")
+    t.line("capex", "Capital expenditure", lambda i, y, c: f"={_m(t.h('capex', y))}" if t.h("capex", y) else None,
+           lambda j, y, c: f"=-{D('capex', j)}" if D("capex", j) else None,
+           how="History: cash flow statement. Forecast: the DCF tab (capex / revenue)")
+    t.line("da", "Depreciation and amortisation (negative)",
+           lambda i, y, c: f"=-{_m(t.h('da', y))}" if t.h("da", y) else None,
+           lambda j, y, c: f"={D('da', j)}" if D("da", j) else None,
+           how="History: the cash flow statement's add-back. Forecast: the DCF tab (D&A / revenue)")
+    t.line("other", "Other: disposals, exchange differences, revaluation (balancing)",
+           lambda i, y, c: (f"={t.ref('close', c)}-{t.ref('open', c)}-{t.ref('capex', c)}-{t.ref('da', c)}"
+                            if i > 0 and t.h("ppe", y) and t.h("ppe", years[i - 1]) else None),
+           lambda j, y, c: "=0", how="History: what the statements' PPE moved by beyond capex and D&A. Forecast: none")
+    t.line("close", "Closing PPE", lambda i, y, c: f"={_m(t.h('ppe', y))}" if t.h("ppe", y) else None,
+           lambda j, y, c: f"={t.ref('open', c)}+{t.ref('capex', c)}+{t.ref('da', c)}+{t.ref('other', c)}",
+           how="History: balance sheet. Forecast: the roll-forward")
+    t.r += 1
+    t.section("Ratios: the forecast should look like the history")
+    t.line("da_rate", "D&A / opening PPE (%)",
+           lambda i, y, c: f"=IFERROR(-{t.ref('da', c)}/{t.ref('open', c)},\"\")" if i > 0 else None,
+           lambda j, y, c: f"=IFERROR(-{t.ref('da', c)}/{t.ref('open', c)},\"\")", "pct",
+           "A forecast rate far from the history means D&A or capex is off (the overdraft read as D&A gave 1,307 m "
+           "against 478 m printed)")
+    t.line("cx_da", "Capex / D&A (x)", lambda i, y, c: f"=IFERROR({t.ref('capex', c)}/-{t.ref('da', c)},\"\")",
+           lambda j, y, c: f"=IFERROR({t.ref('capex', c)}/-{t.ref('da', c)},\"\")", "x",
+           "Over 1x: the asset base grows; the terminal year should sit near 1x plus growth")
+    if "revenue_base" in t.nm:
+        t.line("cx_rev", "Capex / revenue (%)",
+               lambda i, y, c: f"=IFERROR({t.ref('capex', c)}/{_m(t.h('revenue', y))},\"\")" if t.h("revenue", y) else None,
+               lambda j, y, c: f"=IFERROR({t.ref('capex', c)}/{D('revenue', j)},\"\")" if D("revenue", j) else None, "pct")
+    t.line("check", "Check: closing PPE not negative (1 = ok)", None,
+           lambda j, y, c: f"=IF({t.ref('close', c)}>=0,1,0)", "int")
+    return t.ws.title
+
+
+def _debt(wb, years, fyears, D):
+    t = _Tab(wb, "Debt schedule", "Debt schedule: borrowings, leases, cash and the cost of debt", years, fyears)
+    if not any(t.h(k, years[-1]) for k in ("short_debt", "long_debt", "total_debt")):
+        wb.remove(t.ws)
+        return None
+    t.section("Balances at the year end (the bridge uses the last one)")
+    t.line("short", "Short-term borrowings and overdrafts", lambda i, y, c: f"={_m(t.h('short_debt', y))}" if t.h("short_debt", y) else None,
+           how="Balance sheet")
+    t.line("long", "Long-term borrowings", lambda i, y, c: f"={_m(t.h('long_debt', y))}" if t.h("long_debt", y) else None,
+           how="Balance sheet")
+    t.line("debt", "Total borrowings", lambda i, y, c: f"={t.ref('short', c)}+{t.ref('long', c)}",
+           lambda j, y, c: f"={t.ref('debt', t.hc[-1] if j == 0 else t.fc[j - 1])}",   # one pattern: the column before
+           how="Forecast: held at the last balance (the DCF is unlevered; the debt is a claim at the valuation date)")
+    t.line("lease", "Lease liabilities (IFRS 16)", lambda i, y, c: f"={_m(t.h('lease_liab', y))}" if t.h("lease_liab", y) else None,
+           how="Balance sheet: a debt-like claim in the bridge")
+    t.line("cash", "Cash and cash equivalents", lambda i, y, c: f"={_m(t.h('cash', y))}" if t.h("cash", y) else None,
+           how="Balance sheet")
+    t.line("net", "Net debt (borrowings + leases - cash)",
+           lambda i, y, c: f"={t.ref('debt', c)}+N({t.ref('lease', c)})-N({t.ref('cash', c)})", how="Computed")
+    t.r += 1
+    t.section("Cost of debt from the statements")
+    t.line("int", "Finance costs", lambda i, y, c: f"={_m(t.h('interest_expense', y))}" if t.h("interest_expense", y) else None,
+           how="Income statement (leases' interest included where the statements combine them)")
+    t.line("rate", "Finance costs / average borrowings and leases (%)",
+           lambda i, y, c: (f"=IFERROR({t.ref('int', c)}/AVERAGE({t.hc[i - 1]}{t.rows['debt']}+N({t.hc[i - 1]}{t.rows['lease']}),"
+                            f"{t.ref('debt', c)}+N({t.ref('lease', c)})),\"\")" if i > 0 and t.h("interest_expense", y) else None),
+           fmt="pct", how="The rate the company actually paid; the Inputs cost of debt should not sit far below it")
+    if "cost_of_debt" in t.nm:
+        t.line("kd", "Pre-tax cost of debt used in the WACC (%)", None, lambda j, y, c: "=cost_of_debt", "pct",
+               "Inputs tab")
+    t.line("nd_ebitda", "Net debt / EBITDA (x)",
+           lambda i, y, c: f"=IFERROR({t.ref('net', c)}/{_m(t.h('ebitda', y))},\"\")" if t.h("ebitda", y) else None,
+           fmt="x", how="Leverage")
+    return t.ws.title
+
+
+def _working_capital(wb, years, fyears, D):
+    t = _Tab(wb, "Working capital", "Working capital: receivables, inventories, payables and their days", years, fyears)
+    if not all(t.h(k, years[-1]) for k in ("receivables", "inventory")):
+        wb.remove(t.ws)
+        return None
+    rv = lambda y: _m(t.h("revenue", y))  # noqa: E731
+    cg = lambda y: _m(t.h("cogs", y)) if t.h("cogs", y) else rv(y)  # noqa: E731
+    t.section("Balances (statements) and the forecast implied by the DCF")
+    t.line("rec", "Trade receivables", lambda i, y, c: f"={_m(t.h('receivables', y))}", how="Balance sheet")
+    t.line("inv", "Inventories", lambda i, y, c: f"={_m(t.h('inventory', y))}", how="Balance sheet")
+    t.line("pay", "Trade payables", lambda i, y, c: f"={_m(t.h('payables', y))}" if t.h("payables", y) else None,
+           how="Balance sheet (the audited figure, not an estimate)")
+    t.line("nwc", "Trade working capital (receivables + inventories - payables)",
+           lambda i, y, c: f"={t.ref('rec', c)}+{t.ref('inv', c)}-N({t.ref('pay', c)})",
+           lambda j, y, c: (f"={t.ref('nwc', t.hc[-1] if j == 0 else t.fc[j - 1])}-{D('nwc', j)}" if D("nwc", j) else None),
+           how="Forecast: last balance plus the DCF's investment in working capital")
+    t.line("nwc_rev", "Working capital / revenue (%)",
+           lambda i, y, c: f"=IFERROR({t.ref('nwc', c)}/{rv(y)},\"\")" if t.h("revenue", y) else None,
+           lambda j, y, c: f"=IFERROR({t.ref('nwc', c)}/{D('revenue', j)},\"\")" if D("revenue", j) else None, "pct")
+    t.r += 1
+    t.section("Days (365-day year)")
+    t.line("dso", "Receivable days (revenue)", lambda i, y, c: f"=IFERROR({t.ref('rec', c)}/{rv(y)}*365,\"\")"
+           if t.h("revenue", y) else None, fmt="int")
+    t.line("dio", "Inventory days (cost of sales)", lambda i, y, c: f"=IFERROR({t.ref('inv', c)}/{cg(y)}*365,\"\")"
+           if t.h("revenue", y) else None, fmt="int")
+    t.line("dpo", "Payable days (cost of sales)", lambda i, y, c: f"=IFERROR({t.ref('pay', c)}/{cg(y)}*365,\"\")"
+           if t.h("revenue", y) and t.h("payables", y) else None, fmt="int")
+    t.line("ccc", "Cash conversion cycle (days)",
+           lambda i, y, c: f"=IFERROR({t.ref('dso', c)}+{t.ref('dio', c)}-N({t.ref('dpo', c)}),\"\")", fmt="int")
+    return t.ws.title
+
+
+def _costs(wb, years, fyears, D):
+    t = _Tab(wb, "Cost structure", "Cost structure: cost of sales, operating expenses and margins", years, fyears)
+    if not t.h("revenue", years[-1]):
+        wb.remove(t.ws)
+        return None
+    rv = lambda y: _m(t.h("revenue", y))  # noqa: E731
+    t.section("Income statement lines (statements) and the forecast margin")
+    t.line("rev", "Revenue", lambda i, y, c: f"={rv(y)}", lambda j, y, c: f"={D('revenue', j)}" if D("revenue", j) else None,
+           how="History: income statement. Forecast: the DCF tab (revenue build)")
+    t.line("growth", "Revenue growth (%)", lambda i, y, c: f"=IFERROR({t.ref('rev', c)}/{t.hc[i - 1]}{t.rows['rev']}-1,\"\")" if i > 0 else None,
+           lambda j, y, c: f"=IFERROR({t.ref('rev', c)}/{(t.hc[-1] if j == 0 else t.fc[j - 1])}{t.rows['rev']}-1,\"\")", "pct")
+    t.line("cogs", "Cost of sales (negative)", lambda i, y, c: f"=-{_m(t.h('cogs', y))}" if t.h("cogs", y) else None,
+           how="Income statement")
+    t.line("gp", "Gross profit", lambda i, y, c: f"={t.ref('rev', c)}+N({t.ref('cogs', c)})" if t.h("cogs", y) else None)
+    t.line("gm", "Gross margin (%)", lambda i, y, c: f"=IFERROR({t.ref('gp', c)}/{t.ref('rev', c)},\"\")" if t.h("cogs", y) else None,
+           fmt="pct")
+    t.line("sga", "Selling, general and administrative (negative)",
+           lambda i, y, c: f"=-{_m(t.h('sga', y))}" if t.h("sga", y) else None, how="Income statement")
+    t.line("sga_pct", "SG&A / revenue (%)", lambda i, y, c: f"=IFERROR(-{t.ref('sga', c)}/{t.ref('rev', c)},\"\")"
+           if t.h("sga", y) else None, fmt="pct")
+    t.line("op", "Operating profit", lambda i, y, c: f"={_m(t.h('operating_income', y))}" if t.h("operating_income", y) else None,
+           how="Income statement")
+    t.line("da", "Depreciation and amortisation", lambda i, y, c: f"={_m(t.h('da', y))}" if t.h("da", y) else None,
+           lambda j, y, c: f"=-{D('da', j)}" if D("da", j) else None, how="Cash flow statement / the DCF tab")
+    t.line("ebitda", "EBITDA", lambda i, y, c: f"={_m(t.h('ebitda', y))}" if t.h("ebitda", y) else None,
+           lambda j, y, c: f"={D('ebitda', j)}" if D("ebitda", j) else None, how="Historicals / the DCF tab")
+    t.line("em", "EBITDA margin (%)", lambda i, y, c: f"=IFERROR({t.ref('ebitda', c)}/{t.ref('rev', c)},\"\")",
+           lambda j, y, c: f"=IFERROR({t.ref('ebitda', c)}/{t.ref('rev', c)},\"\")", "pct",
+           "The forecast margin against the years behind it")
+    return t.ws.title
+
+
+# ---- the notes, spread as printed ------------------------------------------------------------------------------------
+_KEY_NOTES = (("Cost of sales and expenses by nature", r"cost of (sales|revenue)|by nature|cost of goods"),
+              ("Property, plant and equipment", r"property,? plant|fixed assets"),
+              ("Borrowings", r"borrowing|loans|overdraft|credit facilit"),
+              ("Revenue and segments", r"revenue|segment|sales by"),
+              ("Leases", r"lease|right.of.use"),
+              ("Inventories", r"inventor"),
+              ("Trade receivables and payables", r"receivable|payable"),
+              ("Income tax", r"income tax|deferred tax"),
+              ("Employee benefits", r"employee|end of service|staff"))
+
+
+def add_notes(wb, fin) -> str | None:
+    """The Notes tab: every note table read from the statements, as printed (labels, columns, numbers as blue inputs
+    with their page), the key notes indexed first. 0.0.34 (the owner's Edita review): the COGS, fixed-asset and debt
+    breakdowns live in the notes, and the model had none of them."""
+    import re
+    from meshpool_harness import numnorm as N
+    pages = [p for p in (getattr(fin, "pages", None) or []) if getattr(p, "kind", "") == "notes" and getattr(p, "rows", None)]
+    if not pages:
+        return None
+    ws = wb.create_sheet("Notes")
+    B.title(ws, "Notes to the statements, spread as printed (each number a blue input with its page)", 1)
+    ws.column_dimensions["A"].width = 60
+    for c in "BCDEFGHIJ":
+        ws.column_dimensions[c].width = 15
+    src = __import__("pathlib").Path(str(fin.path)).name
+    r = 3
+    B.section(ws, r, "Index: the notes the model's breakdowns come from", 6)
+    r += 1
+    idx_row = r
+    r += len(_KEY_NOTES) + 2
+    where: dict = {}
+    for p in sorted(pages, key=lambda x: x.index):
+        title = (p.title or "").strip() or f"Note on page {p.index + 1}"
+        B.section(ws, r, f"{title} (page {p.index + 1}{', ' + p.units if p.units else ''})", 2 + len(p.columns))
+        for lab, rx in _KEY_NOTES:
+            if lab not in where and re.search(rx, title, re.I):
+                where[lab] = (r, p.index + 1, title)
+        r += 1
+        if p.columns:
+            B.header(ws, r, ["Line"] + [str(c) for c in p.columns])
+            r += 1
+        for row in p.rows:
+            ws.cell(row=r, column=1, value=str(getattr(row, "label", "") or ""))
+            style = None
+            for c, cell in enumerate(getattr(row, "cells", []) or []):
+                pick = getattr(cell, "pick", None)
+                if not pick:
+                    continue
+                num = N.parse(pick, style)
+                ref = ws.cell(row=r, column=2 + c).coordinate
+                if num is None:
+                    ws[ref] = str(pick)
+                    continue
+                B.input_cell(ws, ref, num.value, "int")
+                if getattr(cell, "status", "") == "unsure":
+                    from openpyxl.styles import PatternFill
+                    ws[ref].fill = PatternFill("solid", fgColor="FFF2CC")
+                from openpyxl.comments import Comment
+                ws[ref].comment = Comment(f"{src}, page {p.index + 1}" + (" (unsure: check)" if
+                                          getattr(cell, "status", "") == "unsure" else ""), "meshpool")
+            r += 1
+        r += 1
+    rr = idx_row
+    for lab, _rx in _KEY_NOTES:
+        ws.cell(row=rr, column=1, value=lab)
+        if lab in where:
+            row_, pg, t = where[lab]
+            ws.cell(row=rr, column=2, value=f'=HYPERLINK("#\'Notes\'!A{row_}","page {pg}: {t[:60].replace(chr(34), "")}")')
+        else:
+            ws.cell(row=rr, column=2, value="not among the note pages read")
+        rr += 1
+    return ws.title

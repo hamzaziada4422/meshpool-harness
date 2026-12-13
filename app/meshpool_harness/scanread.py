@@ -1383,8 +1383,11 @@ def _tie_unsure(ps: list) -> None:
                         x.status, x.why = "unsure", "a number in the same total is hard to read"
 
 
+TITLES: dict = {}                # (path, page index) -> the title the model read on the page's top strip
+# notes that carry statement lines the face of the statements leaves out (D&A in older IFRS cash flows)
+CF_NOTE = re.compile(r"(?i)cash generated from operations|cash (flows? )?from operating activities")
 FULL_LIMIT = 12                  # more scanned pages than this: find the statement pages by their titles first
-NOTES_LIMIT = 20
+NOTES_LIMIT = int(os.environ.get("MH_NOTES_LIMIT", "40") or 40)   # 0.0.34: the notes carry the breakdowns
 
 
 def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
@@ -1399,6 +1402,7 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
             try:
                 d = VR.ask_json(PP.jpeg_bytes(top, 80), VR.TITLE_PROMPT, need_rows=False)
                 k = {"income": "pl", "balance": "bs", "cashflow": "cf", "equity": "eq", "notes": "notes"}.get(str(d.get("kind")), "")
+                TITLES[(path, info.index)] = str(d.get("title") or "")
                 return info.index, kind_of_title(str(d.get("title") or "")) or k or "other", bool(d.get("table"))
             except RuntimeError:
                 pass
@@ -1408,7 +1412,7 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
             return info.index, kind_of_title(t) or "other", True
         except Exception:  # noqa: BLE001
             return info.index, "other", True
-    workers = 4 if opts.get("vision") else 1         # the local reader is CPU-bound: one page at a time
+    workers = _workers() if opts.get("vision") else 1   # the local reader is CPU-bound: one page at a time
     with PP.opened(path) as pdf, ThreadPoolExecutor(max_workers=workers) as ex:     # the file opened once
         for n, (i, k, _t) in enumerate(ex.map(one, todo), 1):
             out[i] = k
@@ -1417,8 +1421,17 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
     return out
 
 
+def _workers() -> int:
+    """Pages read side by side with the model: 6 by default (MH_SCAN_WORKERS, 1 to 12). 0.0.34: an 85-page audited
+    report took 37 minutes at 4."""
+    try:
+        return max(1, min(12, int(os.environ.get("MH_SCAN_WORKERS", "6"))))
+    except ValueError:
+        return 6
+
+
 def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | None = None, want_pictures: bool = True,
-             explicit_pages: bool = False) -> DocRead:
+             explicit_pages: bool = False, statements_only: bool = False) -> DocRead:
     """Read the scanned and bad-layer pages of a PDF (and the pictures in text pages that look like tables). `pages`
     are 0-based indexes (None: every page)."""
     path = str(path)
@@ -1443,7 +1456,8 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
     if len(todo) > FULL_LIMIT and not explicit_pages:
         say(f"This report has {len(todo)} scanned pages. Finding the financial statements first...")
         kinds = find_statement_pages(path, todo, opts)
-        notes_ok = [i for i in todo if kinds.get(i.index) == "notes"][:NOTES_LIMIT]
+        notes_ok = ([i for i in todo if kinds.get(i.index) == "notes" and CF_NOTE.search(TITLES.get((path, i.index), ""))][:2]
+                    if statements_only else [i for i in todo if kinds.get(i.index) == "notes"][:NOTES_LIMIT])
         # a page whose text layer names a statement (its numbers are pictures) is kept whatever its title strip said
         keep = [i for i in todo if kinds.get(i.index) in ("pl", "bs", "cf", "eq") or getattr(i, "hint", "")] + notes_ok
         keep = sorted(keep, key=lambda i: i.index)
@@ -1456,8 +1470,8 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
             jobs += [(i, (0.0, 0.0, 0.5, 1.0), "left"), (i, (0.5, 0.0, 1.0, 1.0), "right")]
         else:
             jobs.append((i, None, ""))
-    jobs += [(i, i.images[0], "") for i in pic[:6]]
-    workers = 4 if opts["vision"] else 1
+    jobs += [(i, i.images[0], "") for i in ([] if statements_only else pic[:6])]
+    workers = _workers() if opts["vision"] else 1
     say(f"Reading {len(jobs)} scanned page{'s' if len(jobs) != 1 else ''}...")
 
     def run(job):

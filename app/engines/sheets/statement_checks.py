@@ -220,7 +220,8 @@ ROLES: list[tuple[str, str]] = [
                    r"^banks?\W*(credit|overdraft)|^credit facilities|^bank facilities|"
                    r"long.?term (liabilities|loans?|borrowings?|debt)\W+current portion|"
                    r"قروض قصيره الاجل|الجزء المتداول من (القروض|التمويل|قروض)|تمويل قصير الاجل|قروض متداوله|السحب على المكشوف|تسهيلات بنكيه قصيره)"),
-    ("long_debt", r"(long.?term (borrowings?|loans?|debt)|non.?current (borrowings?|loans?)|قروض طويله الاجل|تمويل طويل الاجل|قروض غير متداوله|"
+    ("long_debt", r"(long.?term (borrowings?|loans?|debt)|non.?current (borrowings?|loans?)|^borrowings?\b|"
+                  r"^(interest.bearing )?loans and borrowings|قروض طويله الاجل|تمويل طويل الاجل|قروض غير متداوله|"
                   r"الجزء غير المتداول من (القروض|التمويل))"),
     ("lease_liab", r"(lease liabilit|التزامات (عقود )?الايجار|التزامات ايجار|التزامات عقود التاجير|التزامات التاجير)"),
     ("employee_benefits", r"(end of service|employee benefits?|post.?employment|منافع (الموظفين|نهايه الخدمه)|مكافاه نهايه الخدمه|التزامات منافع الموظفين)"),

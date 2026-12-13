@@ -1,0 +1,263 @@
+"""0.0.34: the owner's review of the Edita DCF (Model 2 against their own model). Each test pins one item of it."""
+from __future__ import annotations
+
+from types import SimpleNamespace as NS
+
+import openpyxl
+import pytest
+
+from engines.sheets import builder as B
+from engines.sheets import multiples as MU
+from engines.sheets import scanned as SN
+from engines.sheets import schedules as SCH
+from engines.valuation import corporate_events as CE
+from engines.valuation import engine as EN
+from meshpool_harness.core import endpoint as EP
+
+
+# ---- the vision reader on Claude 5 models (every scanned page failed with HTTP 400) ---------------------------------
+@pytest.mark.parametrize("model,fixed", [("claude-sonnet-5-5", True), ("claude-opus-5-5", True), ("claude-fable-5-2", True),
+                                         ("claude-haiku-5-5", True), ("claude-sonnet-4-5", False), ("gpt-4o", False),
+                                         ("deepseek-v4.1-flash", False), ("", False)])
+def test_fixed_sampling_models(model, fixed):
+    assert EP.fixed_sampling_model(model) is fixed
+
+
+def test_adapt_drops_temperature_for_claude5_only():
+    b = EP.adapt("generic", {"model": "claude-sonnet-5-5", "temperature": 0, "top_p": 1, "max_tokens": 10})
+    assert "temperature" not in b and "top_p" not in b and b["max_tokens"] == 10
+    b = EP.adapt("generic", {"model": "gpt-4o", "temperature": 0})
+    assert b["temperature"] == 0
+
+
+# ---- the risk-free rate: the local yield as published, no country premium on top ------------------------------------
+class _Aset:
+    def __init__(self, vals, items):
+        self._v, self._i = vals, items
+
+    def values(self):
+        return dict(self._v)
+
+    def get(self, k):
+        return self._i.get(k)
+
+
+def _edita_aset(method="local_bond_less_default_spread"):
+    ev = [NS(value=0.18362), NS(value=0.24732), NS(value=0.0637)]
+    rf = NS(method=method, value=0.18362, evidence=ev)
+    crp = NS(value=0.0971)
+    crp_t = NS(value=0.0866)
+    vals = {"risk_free": 0.18362, "terminal_risk_free": 0.0851, "country_risk_premium": 0.0971,
+            "terminal_country_risk_premium": 0.0866}
+    return _Aset(vals, {"risk_free": rf, "country_risk_premium": crp, "terminal_country_risk_premium": crp_t})
+
+
+def test_local_policy_uses_the_published_yield(monkeypatch):
+    monkeypatch.delenv("MH_RF_POLICY", raising=False)
+    out = EN.to_dcf_inputs(_edita_aset())
+    assert out["risk_free"] == pytest.approx(0.24732)          # not 18.4% + 9.7% = 28.1%
+    assert out["risk_free_terminal"] <= out["risk_free"]
+    assert "crp_fade" not in out and "ds_fade" not in out
+
+
+def test_damodaran_policy_keeps_the_old_build(monkeypatch):
+    monkeypatch.setenv("MH_RF_POLICY", "damodaran")
+    out = EN.to_dcf_inputs(_edita_aset())
+    assert out["risk_free"] == pytest.approx(0.18362 + 0.0971)
+
+
+def test_dollar_rate_still_carries_the_premium(monkeypatch):
+    monkeypatch.delenv("MH_RF_POLICY", raising=False)
+    a = _edita_aset("us_treasury_10y")
+    assert EN.to_dcf_inputs(a)["risk_free"] == pytest.approx(0.18362 + 0.0971)
+    assert SN.kd_basis(a, "Egypt") != (0.0, 0.0)
+
+
+def test_kd_floor_base_is_the_yield_itself(monkeypatch):
+    monkeypatch.delenv("MH_RF_POLICY", raising=False)
+    assert SN.kd_basis(_edita_aset(), "Egypt") == (0.0, 0.0)
+
+
+def test_typed_local_yield_is_used_as_given(monkeypatch):
+    monkeypatch.delenv("MH_RF_POLICY", raising=False)
+    assert SN._rf_from_answer({"local_yield": 21}, "Egypt", "EGP")["risk_free"] == pytest.approx(0.21)
+
+
+# ---- peers: shifted columns, outliers and unnamed precedents are left out, with the reason --------------------------
+def test_peer_rows_are_checked():
+    rows = [{"name": "Peer A", "ev_ebitda": 8.0, "ev_revenue": 1.2, "source": "S&P Capital IQ, 2026-12-10"},
+            {"name": "Peer B", "ev_ebitda": 9.0, "ev_revenue": 9.5, "source": "Exchange filing, 2026-11-30"},
+            {"name": "Peer C", "ev_ebitda": 26.0, "ev_revenue": 3.0, "source": "Annual report 2025"},
+            {"name": "Peer D", "ev_ebitda": 7.5, "source": "Annual report 2025"},
+            {"name": "Indicative regional deal", "ev_ebitda": 10.0, "source": "indicative"},
+            {"name": "Peer E", "ev_ebitda": 8.5, "source": "a website"}]
+    keep, why = MU.clean_rows(rows)
+    names = [r["name"] for r in keep]
+    assert names == ["Peer A", "Peer B", "Peer D"]
+    assert "ev_revenue" not in keep[1]                      # 9.5x revenue over 9.0x EBITDA: a shifted column
+    joined = " ".join(why)
+    assert "Peer C" in joined and "Indicative" in joined and "Peer E" in joined
+
+
+def test_multiples_use_the_share_count():
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Inputs"
+    for i, (n, v) in enumerate((("revenue_base", 20915), ("ebitda_margin_hist", 0.2), ("dcf_ev", 50000),
+                                ("dcf_equity", 45000), ("dcf_per_share", 28.0), ("diluted_shares", 2083.5)), 1):
+        ws.cell(row=i, column=2, value=v)
+        B.define_name(wb, n, f"'Inputs'!$B${i}")
+    rows = [{"name": f"Peer {c}", "ev_ebitda": 8 + i, "source": "Annual report 2025"} for i, c in enumerate("ABC")]
+    assert MU.write_multiples_tabs(wb, {"peer_multiples": rows})["multiples"]
+    m = wb["Multiples"]
+    cells = [(m.cell(row=r, column=1).value, m.cell(row=r, column=2).value) for r in range(1, m.max_row + 1)]
+    assert ("Shares (m): the model's diluted share count", "=diluted_shares") in cells
+
+
+# ---- Iraq: control is over half, so a subsidiary, not an associate --------------------------------------------------
+def test_majority_stake_is_a_subsidiary():
+    ev, why = CE.clean([{"type": "associate", "date": "2025-09-01", "entity": "Iraqi snacks maker", "stake_after": 0.51,
+                         "source": "Company press release, 1 Sep 2025"}])
+    assert ev[0]["type"] == "subsidiary" and "control" in ev[0]["note"]
+    ev, _ = CE.clean([{"type": "associate", "date": "2025-09-01", "entity": "X", "stake_after": 0.49,
+                       "source": "Company press release, 1 Sep 2025"}])
+    assert ev[0]["type"] == "associate"
+
+
+# ---- history from several audited reports, the agent's figures only where the statements are silent ----------------
+def _fin(path, years, data, scale=1.0):
+    cells = {k: {y: SN.FCell(k, y, v, "agree", f"scanned p.{i + 1}", page=i + 1, label=k)
+                 for i, (y, v) in enumerate(row.items())} for k, row in data.items()}
+    return SN.Financials(path=path, years=years, cells=cells, scale=scale, currency="EGP")
+
+
+def test_merge_newest_wins_and_older_years_are_added():
+    new = _fin("FY2025.pdf", [2024, 2025], {"revenue": {2024: 16146.5, 2025: 20915.1}})
+    old = _fin("FY2023.pdf", [2022, 2023], {"revenue": {2022: 7671.1, 2023: 12126.0}, "da": {2023: 284.4}})
+    oldest = _fin("FY2021.pdf", [2020, 2021], {"revenue": {2020: 4000.0, 2021: 5251.2}})
+    m = SN.merge_financials(new, [old, oldest])
+    assert m.years == [2020, 2021, 2022, 2023, 2024, 2025]
+    assert m.value("revenue", 2021) == 5251.2 and m.value("revenue", 2025) == 20915.1
+    assert "FY2023.pdf" in m.cell("da", 2023).source
+
+
+def test_merge_puts_amounts_on_one_unit():
+    new = _fin("a.pdf", [2025], {"revenue": {2025: 20915.1}}, scale=1e6)
+    old = _fin("b.pdf", [2023], {"revenue": {2023: 12126000.0}}, scale=1e3)
+    assert SN.merge_financials(new, [old]).value("revenue", 2023) == pytest.approx(12126.0)
+
+
+def test_spec_fills_only_missing_lines():
+    aud = _fin("FY2025.pdf", [2024, 2025], {"revenue": {2024: 16146.5, 2025: 20915.1}})
+    spec = _fin("spec.json", [2024, 2025, 2026], {"revenue": {2024: 1.0, 2025: 2.0, 2026: 25800.0},
+                                                    "payables": {2025: 2900.0}})
+    filled = SN.fill_from_spec(aud, spec)
+    assert filled == [("payables", 2025)]
+    assert aud.value("revenue", 2025) == 20915.1 and aud.cell("payables", 2025).source == "researched by the agent"
+    assert 2026 not in aud.years
+
+
+# ---- FY2026E anchored on the nine months reported --------------------------------------------------------------------
+def test_ytd_anchor_keeps_the_year_to_date_growth():
+    fin = _fin("FY2025.pdf", [2025], {"revenue": {2025: 20915.1e6}})
+    yt = SN.ytd_anchor(fin, {"ytd_revenue_m": 19550, "ytd_revenue_prior_m": 14744, "ytd_months": 9,
+                             "ytd_source": "9M 2026 earnings release, 12 Nov 2026"}, 2025)
+    assert yt["year"] == 2026
+    assert yt["anchor"] == pytest.approx(19550 + (20915.1 - 14744) * 19550 / 14744)
+    assert yt["g"] > 0.30                                   # not 25,800 (Q4 up 1%)
+
+
+def test_ytd_anchor_refuses_a_quarter_for_nine_months():
+    fin = _fin("FY2025.pdf", [2025], {"revenue": {2025: 20915.1e6}})
+    assert SN.ytd_anchor(fin, {"ytd_revenue_m": 7000, "ytd_revenue_prior_m": 5200, "ytd_months": 9}, 2025) is None
+
+
+# ---- schedules: fixed assets, debt, working capital, cost structure --------------------------------------------------
+def _book():
+    wb = openpyxl.Workbook()
+    hs = wb.active
+    hs.title = "Historicals"
+    data = {"revenue": (16146.5, 20915.1), "cogs": (-11240.2, -13829.2), "sga": (-1086.7, -1494.0),
+            "operating_income": (2500.0, 3700.0), "da": (350.8, 442.2), "capex": (-1238.6, -1020.2),
+            "ppe": (4491.1, 5473.0), "receivables": (847.0, 1280.3), "inventory": (3034.0, 2315.1),
+            "payables": (1744.0, 2728.4), "short_debt": (1185.0, 1587.9), "long_debt": (2301.4, 2904.6),
+            "lease_liab": (236.8, 527.4), "cash": (518.3, 716.8), "interest_expense": (-402.6, -602.9),
+            "ebitda": (2850.8, 4142.2)}
+    r = 1
+    for k, (a, b) in data.items():
+        hs.cell(row=r, column=1, value=k)
+        hs.cell(row=r, column=2, value=a)
+        hs.cell(row=r, column=3, value=b)
+        B.define_name(wb, f"h_{k}_2024", f"'Historicals'!$B${r}")
+        B.define_name(wb, f"h_{k}_2025", f"'Historicals'!$C${r}")
+        r += 1
+    hs.cell(row=r, column=2, value=1)
+    B.define_name(wb, "h_to_m", f"'Historicals'!$B${r}")
+    B.define_name(wb, "revenue_base", "'Historicals'!$C$1")
+    d = wb.create_sheet("DCF")
+    for row, lab in ((9, "Revenue (EGP m)"), (11, "EBITDA margin (%)"), (12, "EBITDA (EGP m)"),
+                     (13, "Depreciation and amortisation (EGP m, negative)"), (17, "Capex (EGP m, negative)"),
+                     (18, "Investment in working capital (EGP m, negative)")):
+        d.cell(row=row, column=1, value=lab)
+        for c in range(2, 7):
+            d.cell(row=row, column=c, value=-1.0)
+    fin = _fin("FY2025.pdf", [2024, 2025], {"revenue": {2024: 1, 2025: 1}})
+    return wb, fin
+
+
+def test_schedules_are_written_and_linked():
+    wb, fin = _book()
+    got = SCH.add_schedules(wb, fin, 5)
+    assert got == ["Fixed assets", "Debt schedule", "Working capital", "Cost structure"]
+    fa = wb["Fixed assets"]
+    formulas = [str(fa.cell(row=r, column=c).value) for r in range(1, fa.max_row + 1) for c in range(1, 9)]
+    assert any("h_ppe_2025" in f for f in formulas)
+    assert any("'DCF'!B17" in f for f in formulas) and any("'DCF'!B13" in f for f in formulas)
+    labels = [fa.cell(row=r, column=1).value for r in range(1, fa.max_row + 1)]
+    assert "Closing PPE" in labels and "D&A / opening PPE (%)" in labels
+
+
+def test_schedules_need_the_dcf_tab():
+    wb, fin = _book()
+    wb.remove(wb["DCF"])
+    assert SCH.add_schedules(wb, fin, 5) == []
+
+
+def test_notes_are_spread_as_printed():
+    wb, fin = _book()
+    cell = lambda v, st="agree": NS(pick=v, status=st)  # noqa: E731
+    fin.pages = [NS(index=40, kind="notes", title="Cost of sales", units="EGP", columns=["2025", "2024"],
+                    rows=[NS(label="Raw materials", cells=[cell("9,100,000"), cell("7,400,000")]),
+                          NS(label="Depreciation", cells=[cell("300,000", "unsure"), cell("250,000")])]),
+                 NS(index=8, kind="bs", title="Balance sheet", units="", columns=[], rows=[NS(label="x", cells=[])])]
+    assert SCH.add_notes(wb, fin) == "Notes"
+    ws = wb["Notes"]
+    vals = [ws.cell(row=r, column=c).value for r in range(1, ws.max_row + 1) for c in range(1, 4)]
+    assert "Raw materials" in vals and 9100000 in vals
+    assert any(isinstance(v, str) and "page 41" in v and "Cost of sales" in v for v in vals)
+
+
+# ---- what a company makes decides its industry row, not the spelling of its description ----------------------------
+@pytest.mark.parametrize("text", ["Packaged snack food: cakes, rusks, wafers", "Confectionery and bakery",
+                                  "packaged food", "Dairy products maker"])
+def test_food_makers_map_to_food_processing(text):
+    from engines.valuation import fetchers as F
+    assert F.industry_row(text)[0] == "Food Processing" and F.industry_matched(text)
+
+
+def test_cost_of_debt_on_the_local_yield(monkeypatch):
+    from engines.valuation import derive as D
+    monkeypatch.delenv("MH_RF_POLICY", raising=False)
+    rf = NS(method="local_bond_less_default_spread", evidence=[NS(value=0.18), NS(value=0.2473), NS(value=0.064)])
+    assert D._local_yield(rf) == pytest.approx(0.2473)
+    monkeypatch.setenv("MH_RF_POLICY", "damodaran")
+    assert D._local_yield(rf) is None
+    monkeypatch.delenv("MH_RF_POLICY")
+    assert D._local_yield(NS(method="us_treasury_10y", evidence=[])) is None
+
+
+def test_ytd_answers_are_read():
+    from engines.valuation import answers as AN
+    out, issues = AN.clean_answers({"ytd_revenue_m": 19550, "ytd_revenue_prior_m": 14741, "ytd_months": 9,
+                            "ytd_source": "9M results, Nov 2026", "staff_obligations_m": 114})
+    assert out["ytd_revenue_m"] == 19550 and out["ytd_months"] == 9 and out["staff_obligations_m"] == 114

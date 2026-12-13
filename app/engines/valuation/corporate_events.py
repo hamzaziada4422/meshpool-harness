@@ -3,7 +3,8 @@ acquisitions and disposals, new facilities and material financing in the last 24
 their effect on the value per share.
 
 The Edita run (Dec 2026) missed that Edita had bought out the minorities of its Moroccan subsidiary (78.7% to 99.02%,
-3 Dec 2026), holds 49% of an Iraqi snacks maker and took a USD 25 m IFC loan to double Iraq output. Events like these
+3 Dec 2026), consolidates its Iraqi snacks maker (51% since September 2025; an earlier
+build valued it as a 49% associate) and took a USD 25 m IFC loan to double Iraq output. Events like these
 change the equity bridge, not only the memo:
 
 - a minority buyout removes that part of the minorities' claim and costs cash (or debt);
@@ -120,6 +121,14 @@ def clean(v) -> tuple[list | None, str]:
                 e[k] = str(it[k]).strip()[:200]
         if isinstance(it.get("in_statements"), bool):
             e["in_statements"] = it["in_statements"]
+        if typ in ("associate", "joint_venture") and (e.get("stake_after") or 0) >= 0.5:
+            # 0.0.34 (the owner's Edita review): Iraq was valued as a 49% associate while Edita owns 51% and has
+            # consolidated it since September 2025. Control is over half: a subsidiary, its revenue and debt already
+            # in the group's statements, the other part a minority claim; never an investment line on top.
+            e["type"] = "subsidiary"
+            e["note"] = (f"Recorded as {typ.replace('_', ' ')}, but {e['stake_after']:.0%} is control: consolidated, "
+                         "so its results are in the statements and the rest is non-controlling interest. "
+                         + str(e.get("note") or "")).strip()
         out.append(e)
     return (out or None), "; ".join(bad)
 

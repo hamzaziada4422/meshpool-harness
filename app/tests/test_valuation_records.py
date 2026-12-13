@@ -279,3 +279,11 @@ def test_research_tab_traces_every_number(tmp_path):
     assert ws.cell(6, 10).hyperlink.target.startswith("https://taxsummaries.pwc.com")
     assert vals[2][1] == "not found" and ws.cell(7, 1).fill.fgColor.rgb.endswith("EDEDED")
     assert "REVIEW" in vals[3][6] and ws.cell(8, 1).fill.fgColor.rgb.endswith("FCE4D6")
+
+
+@pytest.fixture(autouse=True)
+def _old_rate_policy(monkeypatch):
+    """These cases were calibrated on the yield-less-spread-plus-premium build; 0.0.34 made the published local yield
+    the default (tests/test_dcf_review_0034.py covers it). They keep checking the old build behind its switch."""
+    monkeypatch.setenv("MH_RF_POLICY", "damodaran")
+    monkeypatch.setenv("MH_EG_PROFIT_SHARE_TAX", "1")      # and the profit share folded into tax, as then

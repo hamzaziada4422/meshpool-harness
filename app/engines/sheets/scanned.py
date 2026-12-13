@@ -234,6 +234,14 @@ def _currency(text: str) -> str:
     return ""
 
 
+# lines that are the sum of parts printed separately, with what a printed total of them looks like
+_SUM_KEYS = {"da": re.compile(r"depreciation.{0,40}amorti[sz]ation|amorti[sz]ation.{0,40}depreciation|"
+                              r"اهلاك.{0,20}استهلاك|استهلاك.{0,20}اهلاك"),
+             "short_debt": re.compile(r"^total (short.?term |current )?(borrowings|loans|debt)"),
+             "lease_liab": re.compile(r"^total lease liabilit")}
+_NCI_LINE = re.compile(r"^(?:total )?non.?controlling interests?\W*$|^minority interests?\W*$")
+
+
 def financials_from_pages(path: str, pages: list) -> Financials:
     """Map read pages (scanread.PageData) to standard lines by year."""
     cells: dict = {}
@@ -243,13 +251,28 @@ def financials_from_pages(path: str, pages: list) -> Financials:
     fin.scale, fin.unit_words = SC.detect_units(units_text)
     fin.currency = _currency(units_text)
     prefer: dict = {}                                  # key -> statement kind that wins when two pages carry it
+    last_cols: dict = {}                               # statement kind -> (page index, {column: year}) of its last page
+    from meshpool_harness.scanread import CF_NOTE
     for p in sorted(pages, key=lambda x: x.index):
-        if p.kind not in ("pl", "bs", "cf") or not p.rows:
+        kind_ = p.kind
+        if kind_ == "notes" and CF_NOTE.search(p.title or ""):
+            kind_ = "cf"                   # the note behind the cash flow's first line: D&A and the other add-backs
+        if kind_ not in ("pl", "bs", "cf") or not p.rows:
             continue
+        p = p if kind_ == p.kind else __import__("copy").copy(p)
+        p.kind = kind_
         ycol = {c: N.year_of(h) for c, h in enumerate(p.columns)}
+        prev_ = last_cols.get(p.kind)
+        if not any(ycol.values()) and prev_ and prev_[0] == p.index - 1 and len(prev_[1]) == len(p.columns):
+            # 0.0.34 (Edita FY2025, page 14): the cash flow statement runs over two pages and the second repeats no
+            # headings; its columns are the page before's, so financing (dividends, borrowings) is not lost
+            ycol = dict(prev_[1])
+            fin.notes.append(f"Page {p.index + 1} ({LINE_KIND.get(p.kind, p.kind)}) continues page {p.index}: its "
+                             "columns take that page's years.")
         if not any(ycol.values()):
             fin.notes.append(f"Page {p.index + 1} ({LINE_KIND.get(p.kind, p.kind)}) has no year in its column headings, so it was not mapped.")
             continue
+        last_cols[p.kind] = (p.index, ycol)
         for c in range(len(p.columns)):
             style = N.column_style([r.cells[c].pick for r in p.rows if c < len(r.cells) and r.cells[c].pick])
             for r in p.rows:
@@ -281,6 +304,24 @@ def financials_from_pages(path: str, pages: list) -> Financials:
                 if old is not None and old.page == p.index + 1 and old.label != r.label and key == "income_tax" \
                         and _TAX_TOTAL.search(SC.fold(r.label)) and not _TAX_TOTAL.search(SC.fold(old.label)):
                     old = None                      # "income tax for the year" is the sum of the current and deferred lines above it: the total is the line the rate comes from
+                if old is not None and old.page == p.index + 1 and old.label != r.label and key in _SUM_KEYS:
+                    # 0.0.34 (Edita FY2025): depreciation and amortisation are two lines and the second replaced the
+                    # first (D&A 12.7 m, amortisation alone, against 478 m); an overdraft and the current portion
+                    # of borrowings, a lease's current and non-current parts, are parts of one claim. Parts add up;
+                    # a line that is itself the total replaces them.
+                    whole = _SUM_KEYS[key]
+                    if whole.search(SC.fold(old.label)) and not whole.search(SC.fold(r.label)):
+                        continue                    # the total came first: the parts under it are its breakdown
+                    if not whole.search(SC.fold(r.label)):
+                        fc = FCell(key, y, old.value + val, "unsure" if (old.unsure or fc.unsure) else old.status,
+                                   old.source, (old.why + " " + fc.why).strip(), fc.alts, old.page,
+                                   f"{old.label} + {r.label}")
+                    cells.setdefault(key, {})[y] = fc
+                    years.add(y)
+                    continue
+                if key == "nci" and old is not None and old.page == p.index + 1 and _NCI_LINE.match(SC.fold(r.label)) \
+                        and not _NCI_LINE.match(SC.fold(old.label)):
+                    old = None                      # the line called non-controlling interest(s), not a reserve with NCI in it
                 if old is not None and old.page == p.index + 1 and old.label != r.label and key not in ("net_income", "da"):
                     _note_unmapped(fin, p, r, y, cell, f"a second line also matched {LINE.get(key, (key,))[0].lower()}; the first was kept")
                     continue
@@ -541,7 +582,7 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
     return fin, []
 
 
-def read_financials(path: str | Path, pages: str | None = None) -> Financials:
+def read_financials(path: str | Path, pages: str | None = None, statements_only: bool = False) -> Financials:
     """The statements in a PDF (scanned, picture or text pages) or a picture of a page, read page by page, checked, and
     mapped to standard lines. `pages` like "3-5,9" (1-based) limits the pages."""
     from meshpool_harness import docread, pdfpages as PP, scanread as SR
@@ -566,10 +607,63 @@ def read_financials(path: str | Path, pages: str | None = None) -> Financials:
             i.hint = ",".join(SR.statement_titles(i.text))
     for i in infos:
         i.images = [] if i.kind == "scan" else i.images
-    doc = SR.read_pdf(path, infos=infos, want_pictures=True, explicit_pages=bool(pages))
+    doc = SR.read_pdf(path, infos=infos, want_pictures=not statements_only, explicit_pages=bool(pages),
+                      statements_only=statements_only)
     fin = financials_from_pages(str(path), doc.all_pages())
     fin.notes += doc.notes
     return fin
+
+
+def merge_financials(newest: "Financials", older: list) -> "Financials":
+    """One history from several annual reports, the newest first: a year and line the newer report printed wins
+    (comparatives restated there replace the older report's own figures); a year only an older report has is added
+    with its own page as the source. Amounts are put on the newest report's unit. 0.0.34: five years back need the
+    FY-1, FY-3 and FY-5 reports (Edita: one report gave FY2024 and FY2025 only)."""
+    for o in older or []:
+        if o is None or not o.years:
+            continue
+        if newest.currency and o.currency and o.currency.upper() != newest.currency.upper():
+            newest.notes.append(f"{Path(o.path).name} is in {o.currency}, not {newest.currency}: not merged.")
+            continue
+        k = (o.scale or 1.0) / (newest.scale or 1.0)
+        added = set()
+        for key, row in o.cells.items():
+            for y, c in row.items():
+                if newest.cell(key, y) is not None:
+                    continue
+                newest.cells.setdefault(key, {})[y] = FCell(
+                    c.key, y, (c.value * k) if isinstance(c.value, (int, float)) else c.value, c.status,
+                    c.source if c.source and Path(o.path).name in c.source else f"{Path(o.path).name} {c.source}".strip(),
+                    why=c.why, alts=c.alts, page=c.page, label=c.label)
+                added.add(y)
+        if added:
+            newest.years = sorted(set(newest.years) | added)
+            newest.notes.append(f"FY{', FY'.join(str(y) for y in sorted(added))} from {Path(o.path).name}.")
+        newest.findings += [f"{Path(o.path).name}: {x}" for x in (o.findings or [])]
+        newest.unmapped += [{**u, "why": f"{Path(o.path).name}: {u.get('why', '')}"} for u in (o.unmapped or [])
+                            if u.get("label")]
+    return newest
+
+
+def fill_from_spec(fin: "Financials", spec_fin: "Financials") -> list:
+    """Lines the audited statements did not carry, taken from statements the agent researched, each said in its cell;
+    a line the audited statements printed is never replaced. Returns [(line, year)] filled."""
+    out = []
+    if spec_fin is None:
+        return out
+    k = (spec_fin.scale or 1.0) / (fin.scale or 1.0)
+    for key, row in spec_fin.cells.items():
+        for y, c in row.items():
+            if y not in fin.years or fin.cell(key, y) is not None or not isinstance(c.value, (int, float)):
+                continue
+            fin.cells.setdefault(key, {})[y] = FCell(key, y, c.value * k, "single", "researched by the agent",
+                                                     why="not in the audited statements read: " + (c.source or "research"),
+                                                     label=c.label or FRIENDLY.get(key, key))
+            out.append((key, y))
+    if out:
+        fin.notes.append(f"{len(out)} figure(s) the audited statements did not print were taken from the agent's research "
+                         "and are marked so in their cells.")
+    return out
 
 
 # ---------- the workbook --------------------------------------------------------------------------------------------------
@@ -1745,12 +1839,21 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
          f"=MAX(0,MIN({B.model_constant(book.ws.parent, 'tax_rate_cap', 'Highest effective tax rate read from the statements (%)', 0.4, 'pct')},ABS({tx})/{pt}))" if pt and tx else None, "pct", "tax_rate_hist" if has_tx else "tax_rate",
          "Historicals", fallback=0.2)
     book.section("Forecast drivers (researched: source and reasoning in each comment and on the Assumption research tab)")
+    yt = ytd_anchor(fin, answers, last)
+    if yt and rbuild:              # the volume growth that makes volume x price land on the year-to-date anchor
+        gv = (1 + yt["g"]) / (1 + rbuild["price_growth"]) - 1
+        if abs((1 + rbuild["volume_growth"]) * (1 + rbuild["price_growth"]) - 1 - yt["g"]) > 0.005 and -0.5 < gv < 1.0:
+            rbuild = {**rbuild, "volume_growth": round(gv, 6), "volume_source": rbuild["volume_source"] + (
+                f"; set so FY{yt['year']} lands on the {yt['months']}M actuals ({yt['g']:.1%} revenue growth; the "
+                f"given {rbuild['volume_growth']:.1%} volume growth would not)")}
     if rbuild:                     # rev_growth comes from the volume x price build below
         book.add("Growth fades to terminal growth by the last year (1 = yes)", 1, "int", "growth_fade", "method",
                  "Volume growth fades so that volume and price growth together reach terminal growth by the last "
                  "forecast year, a steady state.")
     elif "revenue_growth" in R:
         path = R["revenue_growth"] if isinstance(R["revenue_growth"], list) else [R["revenue_growth"]]   # one rate given
+        if yt:
+            path = [round(yt["g"], 6)] + list(path[1:])
         researched("revenue_growth", "Revenue growth, first forecast year", "rev_growth", value=path[0])
         book.add("Growth fades to terminal growth by the last year (1 = yes)", 1, "int", "growth_fade", "method",
                  "Growth fades log-linearly from the first-year rate to terminal growth, so the last forecast year is a "
@@ -1765,6 +1868,8 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     if rbuild:                     # revenue = volume x price: total growth is the two together, fading the same way
         _revenue_build_inputs(book, link, rbuild, last, cur, aset, fc)
     link("Revenue, first forecast year (millions)", "=revenue_base*(1+rev_growth)", "usd", "rev_start", "Computed")
+    if yt:
+        _ytd_rows(book, link, yt, cur)
     if has_m:
         mp = R["ebitda_margin"]
         researched("ebitda_margin", "EBITDA margin, first forecast year", "ebitda_margin", value=mp[0])
@@ -1926,8 +2031,20 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
            "leases are capex at that rate), so the lease liabilities are a claim like debt; their interest is in it.",
            f"What are the lease liabilities (current plus non-current, IFRS 16) at the end of FY{last}, in millions of "
            f"{cur} (0 if none)?", read=_read_m(fin, ("lease_liab",)))
+    if h("employee_benefits"):          # 0.0.34: end-of-service and pension obligations are a debt-like claim
+        bridge("Employee benefit obligations (millions: end-of-service, pensions)", "staff_obligations_m",
+               f"={h('employee_benefits')}*h_to_m", "staff_obligations",
+               "Owed to staff for service already given and not in free cash flow, so a claim like debt (net of any "
+               "plan assets the statements show).",
+               f"What are the employee benefit obligations (end-of-service, pensions) at the end of FY{last}, in "
+               f"millions of {cur}?", read=_read_m(fin, ("employee_benefits",)))
     sh = h("shares")
     est_sh = _shares_from_capital(fin) if not mkt[0].shares_m else None
+    cs = getattr(fin, "capital_since", None)
+    if est_sh and cs and cs[0] > 1.005:                 # capital raised after the year end (interim statements)
+        est_sh = (est_sh[0] * cs[0], est_sh[1].split("; the par")[0] + f", times {cs[0]:.4f} for the issued capital "
+                  f"since the year end ({cs[1]}): {est_sh[0] * cs[0]:,.1f} m shares. Give shares_outstanding_m to "
+                  "replace it.")
     if est_sh:                                          # the period-end count, found in the statements: no question
         est_sh = (round(est_sh[0], 6), est_sh[1])
         A["_shares_m"] = est_sh[0]
@@ -1953,9 +2070,13 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
              "to replace it." if sh else "")
     _scenario_cases(book, aset, fc, rbuild)            # base / bull / bear behind one switch (MD rubric M20)
     book.section("Cost of capital and terminal value (researched unless marked placeholder)")
-    for name, lab, fmt in (("risk_free", "Risk-free rate (country risk premium included)", "pct"),
-                           ("risk_free_terminal", "Terminal risk-free rate (long-run inflation, country risk included)",
-                            "pct"),
+    _local_rf = kd_basis(aset, mkt[0].country) == (0.0, 0.0) and _local_policy()
+    A["_local_rf"] = _local_rf
+    for name, lab, fmt in (("risk_free", "Risk-free rate: the local government yield (country risk is in it; no "
+                            "premium added)" if _local_rf else "Risk-free rate (country risk premium included)", "pct"),
+                           ("risk_free_terminal", "Terminal risk-free rate (long-run inflation plus the default "
+                            "spread left in perpetuity)" if _local_rf else
+                            "Terminal risk-free rate (long-run inflation, country risk included)", "pct"),
                            ("crp_fade", "Country risk premium fade by perpetuity, on equity (today's less terminal)",
                             "pct"),
                            ("ds_fade", "Sovereign default spread fade by perpetuity, on debt (its share of the premium "
@@ -2010,7 +2131,10 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
             a = aset.get(rk)
             src = _research_source(a) if a and rk in R and a.method != "same_as_today" else "assumption"
             crp_ = aset.get("country_risk_premium")
-            if name == "risk_free_terminal" and a is not None and crp_ is not None and crp_.value and a.value is not None:
+            if name == "risk_free_terminal" and A.get("_local_rf") and a is not None and a.value is not None:
+                src += (f" (long-run rate {a.value:.2%} plus the default spread left in the local yield in perpetuity "
+                        f"= {A[name]:.2%}; no country premium on top)")
+            elif name == "risk_free_terminal" and a is not None and crp_ is not None and crp_.value and a.value is not None:
                 # the research tab shows the long-run rate alone; the input adds country risk, so say both (one rate, one story)
                 src += f" (long-run rate {a.value:.2%} plus country risk premium {crp_.value:.2%} = {A[name]:.2%})"
             book.add(lab, A[name], fmt, name, src if name != "risk_free_terminal" or src != "assumption"
@@ -2080,6 +2204,7 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
                              **({"div_stub": "dividends_since_fye"} if A["_stub"] > 0 else {}),
                              **({"ronic_spread": "ronic_spread"} if "ronic_spread" in A else {}),
                              "leases": "lease_liabilities",
+                             **({"pensions": "staff_obligations"} if "staff_obligations" in wb.defined_names else {}),
                              **({"nwc_end": "nwc_end"} if "nwc_end" in A else {}),
                              **({"tax_shield": "tax_shield_rate"} if "tax_shield_rate" in A else {}),
                              **({"tax_start": "tax_rate_start"} if "tax_rate_start" in A else {})})
@@ -2159,6 +2284,13 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
         except Exception as _e:  # noqa: BLE001 - the tab is the evidence; the DCF stands on its chain without it
             from meshpool_harness.core.swallowed import swallowed
             swallowed(_e, "engines.sheets.scanned.revenue_segments")
+    try:                                       # 0.0.34: fixed assets, debt, working capital and cost structure
+        from engines.sheets import schedules as _SCH
+        _SCH.add_schedules(wb, fin, forecast_years)
+        _SCH.add_notes(wb, fin)
+    except Exception as _e:  # noqa: BLE001 - the schedules support the DCF; it stands without them
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(_e, "engines.sheets.scanned.schedules")
     try:
         from engines.sheets import multiples as _MU
         _MU.write_multiples_tabs(wb, A.get("_answers") or {})
@@ -2296,6 +2428,49 @@ def _revenue_build_inputs(book, link, rb, last, cur, aset, fc) -> None:
     link(f"{rb['volume_label']}, first forecast year", "=vol_base*(1+vol_growth)", "num", "vol_start", "Computed")
     link(f"{rb['price_label']}, first forecast year", "=price_base*(1+price_growth)", "num2", "price_start", "Computed")
     fc.update(g=(1 + rb["volume_growth"]) * (1 + rb["price_growth"]) - 1, fade=1)
+
+
+def ytd_anchor(fin, answers: dict | None, last) -> dict | None:
+    """The first forecast year anchored on the months already reported: {year, months, rev, prior, fy, rest, anchor,
+    g, src}. From the interim statements read (fin.ytd) or the answers ytd_revenue_m, ytd_revenue_prior_m, ytd_months,
+    ytd_source; None when neither gives the current year. 0.0.34 (the owner's Edita review): FY2026E revenue of 25,800
+    implied the fourth quarter up 1% while nine months were up 32.6%. The rest of the year is last year's rest at the
+    year-to-date growth; amounts in millions."""
+    a = answers or {}
+    yt = dict(getattr(fin, "ytd", None) or {})
+    if a.get("ytd_revenue_m") is not None and a.get("ytd_revenue_prior_m") is not None:
+        yt = {"rev": a["ytd_revenue_m"], "prior": a["ytd_revenue_prior_m"], "months": a.get("ytd_months", 9),
+              "year": a.get("ytd_year", int(str(last)[:4]) + 1),
+              "src": str(a.get("ytd_source") or _ans_label("ytd_revenue_m", a))}
+    try:
+        rev, prior, months, year = float(yt["rev"]), float(yt["prior"]), int(yt.get("months") or 9), int(yt["year"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    fy = fin.value("revenue", last)
+    if fy is None or year != int(str(last)[:4]) + 1 or not (0 < months < 12) or prior <= 0 or rev <= 0:
+        return None
+    fy_m = abs(fy) * fin.scale / 1e6
+    if not 0.4 * fy_m * months / 12 < prior < 1.05 * fy_m:          # the prior year-to-date must sit inside its year
+        return None
+    rest = (fy_m - prior) * rev / prior
+    anchor = rev + rest
+    return {"year": year, "months": months, "rev": rev, "prior": prior, "fy": fy_m, "rest": rest, "anchor": anchor,
+            "g": anchor / fy_m - 1, "src": str(yt.get("src") or "interim statements")}
+
+
+def _ytd_rows(book, link, yt: dict, cur: str) -> None:
+    m, y = yt["months"], yt["year"]
+    book.section(f"FY{y}: anchored on the {m} months already reported")
+    book.add(f"Revenue, {m}M FY{y}, reported ({cur} m)", round(yt["rev"], 3), "usd", "ytd_rev", yt["src"],
+             "The months already reported: the first forecast year starts from them.")
+    book.add(f"Revenue, {m}M FY{y - 1}, reported ({cur} m)", round(yt["prior"], 3), "usd", "ytd_rev_prior", yt["src"],
+             "The same months a year earlier (the comparative column).")
+    link(f"Rest of FY{y}: the rest of FY{y - 1} grown at the {m}-month rate ({cur} m)",
+         "=(revenue_base-ytd_rev_prior)*ytd_rev/ytd_rev_prior", "usd", "ytd_rest", "Computed",
+         "Seasonality kept: the last months take the same share of the year as a year earlier.")
+    link(f"FY{y} revenue anchored on the actuals ({cur} m)", "=ytd_rev+ytd_rest", "usd", "ytd_anchor_rev", "Computed")
+    link(f"First forecast year against the anchor (0% = on it)", "=rev_start/ytd_anchor_rev-1", "pct", "ytd_gap",
+         "Check", "The build's first year is set to the anchor; a gap here means an input was changed by hand.")
 
 
 def _effective_tax(fin):
@@ -3192,6 +3367,13 @@ def _rf_from_answer(answers: dict, country: str, currency: str) -> dict:
     if not isinstance(y, (int, float)):
         return {}
     y = float(y) / 100 if y > 1 else float(y)
+    from engines.valuation import engine as _EN
+    if _EN.rate_policy() == "local":         # 0.0.34: the yield as published, no spread off and no premium on top
+        out = {"risk_free": round(y, 6)}
+        src = str(answers.get("local_yield_source") or "").strip()
+        if len(src) >= 30:
+            out["_why"] = {"risk_free": f"{_who(answers, 'local_yield')}, sourced: {src[:400]}"}
+        return out
     from engines.valuation import fetchers as _VF
     try:
         name = _VF.country_name(country)
@@ -3226,6 +3408,11 @@ def _dividends_since(fin, answers: dict, stub: float, prof_share: float = 0.0) -
     if answers.get("dividends_since_m") is not None:
         return float(answers["dividends_since_m"]), _ans_label("dividends_since_m", answers), ""
     last = fin.years[-1]
+    ds = getattr(fin, "div_since", None)
+    if ds:                          # 0.0.34: the interim cash flow statement says what was paid since the year end
+        nci, te = fin.value("nci", last), fin.value("total_equity", last)
+        parent = 1 - abs(nci) / abs(te) if nci and te else 1.0
+        return round(float(ds[0]) * parent, 3), f"{ds[1]} (the parent's {parent:.0%} share)", ""
     d = fin.value("dividends", last)
     if d is None:
         return 0.0, "not read: zero until answered", "0 (no dividend line was read)"
@@ -3560,11 +3747,20 @@ KD_MIN_SPREAD = 0.004     # Damodaran's AAA spread: a cost of debt under the ris
 KD_STATED_SPREAD = 0.015  # the least spread a replaced rate gets (the convention before the synthetic rating was read)
 
 
+def _local_policy() -> bool:
+    from engines.valuation import engine as _EN
+    return _EN.rate_policy() == "local"
+
+
 def kd_basis(aset, country) -> tuple:
     """(country risk premium, sovereign default spread) that turn the workbook's risk-free cell into the local
     government's own borrowing rate: the cell is the local yield less the default spread plus the country risk premium
     (Damodaran's local-currency build), so the government yield is the cell less the premium plus the spread. (0, 0)
     for a dollar model or when no country premium was researched."""
+    from engines.valuation import engine as _EN
+    if _EN.rate_policy() == "local" and aset is not None and getattr(aset.get("risk_free"), "method", "") not in (
+            "us_treasury_10y", "usd_peg", "inflation_differential"):
+        return (0.0, 0.0)          # the cell is the local government yield itself (0.0.34 rate policy)
     crp_a = aset.get("country_risk_premium") if aset is not None else None
     crp = crp_a.value if crp_a is not None and isinstance(crp_a.value, (int, float)) else 0.0
     return (float(crp), _default_spread(country)) if crp else (0.0, 0.0)
@@ -4632,7 +4828,19 @@ def _research_note(a, aset, key: str) -> str:
     if a is None:
         return "researched"
     bits = [a.reason]
-    if key == "risk_free" and aset.get("country_risk_premium") and aset["country_risk_premium"].value is not None:
+    if key == "risk_free" and kd_basis(aset, "") == (0.0, 0.0) and _local_policy():
+        from engines.valuation import engine as _EN
+        ly = _EN.local_yield_basis(aset)
+        if ly:
+            y = aset["risk_free"].evidence[1]
+            bits = [f"The {aset['risk_free'].value + ly[0]:.2%} local-currency government bond yield as published "
+                    f"({y.source.publisher or y.source.source_id}, {y.source.as_of}) is the risk-free rate: the "
+                    "country's risk is already in it, so no country risk premium is added on top and the default "
+                    "spread is not taken off (0.0.34 rate policy; MH_RF_POLICY=damodaran gives the yield less the "
+                    "default spread plus the premium)."]
+        else:
+            bits.append("Used as given: a local-currency yield carries the country's risk, so no premium is added.")
+    elif key == "risk_free" and aset.get("country_risk_premium") and aset["country_risk_premium"].value is not None:
         bits.append(f"Includes the country risk premium of {aset['country_risk_premium'].value:.2%} "
                     "(added to the cost of equity, not scaled by beta).")
         bits.append(rate_build(aset))
@@ -4675,6 +4883,8 @@ def _market_check(wb, fin: Financials, A: dict, hist: dict, out: dict, forecast_
     ct, ind = MC.country_ref(mi.country, fin.currency), MC.industry_ref(mi.industry)
     if ct and A.get("_crp") is not None:              # the yardsticks use the model's own researched inputs
         ct = {**ct, "crp": float(A["_crp"]), "crp_note": "revenue-weighted, as in the model"}
+    if ct and A.get("_local_rf"):                    # the local yield carries the country's risk: no premium on top
+        ct = {**ct, "crp": 0.0, "crp_note": "in the local government yield (0.0.34 rate policy)"}
     if A.get("_ind_mult"):
         ind = {**(ind or {}), "name": (ind or {}).get("name") or mi.industry or "the industry",
                "ev_ebitda": float(A["_ind_mult"]), "basis": A.get("_ind_mult_basis") or "the researched exit multiple"}

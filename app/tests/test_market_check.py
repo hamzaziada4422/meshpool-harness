@@ -1900,3 +1900,11 @@ def test_rates_given_as_whole_number_percents_are_read_as_percents():
     assert O._sourced_value("cost_of_debt", 5.5) == pytest.approx(0.055)
     assert O._sourced_value("debt_weight", "12%") == pytest.approx(0.12)
     assert O._sourced_value("debt_m", 2970) == 2970.0
+
+
+@pytest.fixture(autouse=True)
+def _old_rate_policy(monkeypatch):
+    """These cases were calibrated on the yield-less-spread-plus-premium build; 0.0.34 made the published local yield
+    the default (tests/test_dcf_review_0034.py covers it). They keep checking the old build behind its switch."""
+    monkeypatch.setenv("MH_RF_POLICY", "damodaran")
+    monkeypatch.setenv("MH_EG_PROFIT_SHARE_TAX", "1")      # and the profit share folded into tax, as then

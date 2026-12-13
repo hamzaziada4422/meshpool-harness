@@ -560,8 +560,9 @@ def test_the_country_default_cost_of_debt_has_no_equity_premium_in_it():
     assert "sovereign default spread" in d["cost_of_debt"][1] and "equity's" in d["cost_of_debt"][1]
 
 
-def test_inputs_show_the_rate_build_and_the_inflation_it_carries(tmp_path, offline):
+def test_inputs_show_the_rate_build_and_the_inflation_it_carries(tmp_path, offline, monkeypatch):
     from openpyxl import load_workbook
+    monkeypatch.setenv("MH_RF_POLICY", "damodaran")     # 0.0.34: the old build, kept behind the switch
     fin = _fin(tmp_path)
     fin.currency = "EGP"
     res = SN.build_dcf(fin, tmp_path / "dcf.xlsx", company="Example Egyptian Co", assumptions={"revenue_growth": 0.05},
