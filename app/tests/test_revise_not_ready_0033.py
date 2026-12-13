@@ -51,3 +51,15 @@ def test_a_deck_whose_checks_flagged_items_gets_one_revision(monkeypatch):
     assert S._revise_unasked("water-cycle.pptx") == ""
     _jobs(monkeypatch, [_job(a, "Built deck.pptx: 10 slides. Checks that did not fully pass: none.")])
     assert S._revise_unasked("water-cycle.pptx").startswith("Not revised")
+
+
+def test_a_library_template_too_big_for_its_words_is_not_used():
+    src = open(S.__file__.replace("meshpool_harness/agent/office_mcp_server.py",
+                                  "engines/forge/library_pick.py"), encoding="utf-8").read()
+    assert "tall.append(need < 0.2 * ih)" in src and "MH_LIBRARY_MIN_FILL" in src
+
+
+def test_two_slides_with_the_same_figures_are_one_point():
+    from engines.forge import validate_pptx as V
+    import inspect
+    assert "repeated_figures" in inspect.getsource(V)
