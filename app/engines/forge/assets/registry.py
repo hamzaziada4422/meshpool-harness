@@ -321,6 +321,31 @@ def _apart(ms: list) -> bool:
     return all(_inter(a, b) <= 0.1 * min(_area(a), _area(b)) for i, a in enumerate(rs) for b in rs[i + 1:])
 
 
+def _regular(ms: list, orient: str, k: float = 1.6) -> bool:
+    """Members of one line spaced about evenly along it (not labels of several diagrams that happen to align). Two
+    unlike boxes side by side are a pair, not a row."""
+    a = 1 if orient == "col" else 0
+    cs = sorted(_centre(_srect(m))[a] for m in ms)
+    gaps = [b - c for c, b in zip(cs, cs[1:])]
+    return min(gaps) > 0 and max(gaps) <= k * min(gaps)
+
+
+def _one_cluster(ms: list) -> bool:
+    """The slots hang together as one group: no part of them sits far off from the rest (several small diagrams
+    side by side are several groups)."""
+    cs = [_centre(_srect(m)) for m in ms]
+    nn = sorted(min(math.dist(c, d) for j, d in enumerate(cs) if j != i) for i, c in enumerate(cs))
+    thr = 2.0 * nn[len(nn) // 2]
+    seen, todo = {0}, [0]
+    while todo:
+        i = todo.pop()
+        for j, d in enumerate(cs):
+            if j not in seen and math.dist(cs[i], d) <= thr:
+                seen.add(j)
+                todo.append(j)
+    return len(seen) == len(cs)
+
+
 def _candidates(series: list, slots: list) -> list:
     """Every way the slots repeat: rows and columns of like members (library_pick's), rings, full grids of one kind
     of slot, and sets of three or more slots of one kind wherever they sit (cog wheels, scattered numbered badges)."""
@@ -337,7 +362,7 @@ def _candidates(series: list, slots: list) -> list:
     for x in series:
         ms = x["members"]
         if x["orient"] in ("row", "col") and _even_dims(ms, x["orient"]) and \
-                (len(ms) > 2 or _alike(ms[0], ms[1], 0.4)):   # two unlike boxes side by side are a pair, not a row
+                (_alike(ms[0], ms[1], 0.4) if len(ms) == 2 else _regular(ms, x["orient"], 2.0)):
             add(x)
         elif x["orient"] == "ring" and len(x["members"]) >= 3:
             add(x)
@@ -350,6 +375,10 @@ def _candidates(series: list, slots: list) -> list:
             continue
         if len(cls) < 3:
             continue
+        c0 = _centre(_srect(cls[0]))
+        if len(cls) <= 12 and all(math.dist(_centre(_srect(m)), c0) <= 0.1 * EMU for m in cls):
+            add({"orient": "ring", "members": cls})     # words set on one circular path: a wheel's segments
+            continue
         if len(cls) >= 6:                               # one kind of slot in several lines: each line a series
             for orient, key in (("col", lambda m: m["x"]), ("row", lambda m: m["y"] + m["h"] / 2)):
                 lines: list = []
@@ -359,7 +388,7 @@ def _candidates(series: list, slots: list) -> list:
                     else:
                         lines.append([m])
                 for ln in lines:
-                    if len(ln) >= 3:
+                    if 3 <= len(ln) <= 12 and _regular(ln, orient):
                         add({"orient": orient, "members": sorted(ln, key=lambda m: (m["y"], m["x"]))})
         r = _ring_ok(cls)
         if not r and len(cls) >= 5:                     # a wheel's hub label set like its spokes
@@ -373,7 +402,8 @@ def _candidates(series: list, slots: list) -> list:
             add({"orient": "ring", "members": r})
             continue
         ks = frozenset(m["k"] for m in cls)
-        if _apart(cls) and not any(ks <= frozenset(m["k"] for m in x["members"]) for x in out):
+        if len(cls) <= 12 and _apart(cls) and (len(cls) < 6 or _one_cluster(cls)) and \
+                not any(ks <= frozenset(m["k"] for m in x["members"]) for x in out):
             add({"orient": "set", "members": sorted(cls, key=lambda m: (round(m["y"] / (0.3 * EMU)), m["x"]))})
     return out
 
@@ -435,6 +465,18 @@ def _footprints(slots: list, els: list, bb) -> dict:
     return out
 
 
+def _numbered(ms: list) -> bool:
+    """Three or more slots that read as consecutive numbers (01, 02, 03 or 1. 2. 3.)."""
+    vals = []
+    for m in ms:
+        t = re.fullmatch(r"\s*0*(\d{1,2})\s*[.)]?\s*", m.get("text") or "")
+        if not t:
+            return False
+        vals.append(int(t.group(1)))
+    vals.sort()
+    return len(vals) >= 3 and vals == list(range(vals[0], vals[0] + len(vals)))
+
+
 def _pick_family(cands: list, bb, foot: dict | None = None) -> list:
     """The main repeated structure: each candidate with the series that pair with it member by member, scored by the
     room each member takes on the page (its words and the shapes they sit in, each counted once and capped, so one
@@ -488,9 +530,16 @@ def _pick_family(cands: list, bb, foot: dict | None = None) -> list:
             score *= 0.55
         if c["orient"] == "set":
             score *= 0.9
+        if _numbered(c["members"]):                     # badges numbered 1, 2, 3...: the members, counted for us
+            score *= 2.5
         key = (round(score / EMU ** 2, 3), n, c["orient"] != "set", len(fam))
         if best_key is None or key > best_key:
             best, best_key = fam, key
+    if best and best[0]["orient"] == "ring":            # one of several wheels side by side: a showcase, not a series
+        mine = {m["k"] for m in best[0]["members"]}
+        here = next((h for h in hubs if h[0] == mine), None)
+        if here and any(not rk & mine and math.dist(ctr, here[1]) > here[2] + rad for rk, ctr, rad in hubs):
+            return []
     return best
 
 
@@ -930,11 +979,9 @@ def _elements(item: str):
         lc = CP._first_color(ln) if ln is not None else None
         xf = CP._xfrm(el)
         rot = int(xf.get("rot") or 0) if xf is not None else 0
-        if rot % 21600000:                              # a turned shape covers its turned box
-            t = math.radians(rot / 60000)
-            w_ = abs(r[2] * math.cos(t)) + abs(r[3] * math.sin(t))
-            h_ = abs(r[2] * math.sin(t)) + abs(r[3] * math.cos(t))
-            r = (int(r[0] + r[2] / 2 - w_ / 2), int(r[1] + r[3] / 2 - h_ / 2), int(w_), int(h_))
+        q = round(rot / 5400000) % 4
+        if q in (1, 3) and abs(rot - round(rot / 5400000) * 5400000) <= 300000:
+            r = (r[0] + (r[2] - r[3]) // 2, r[1] + (r[3] - r[2]) // 2, r[3], r[2])   # turned a quarter: as drawn
         lw = el.find(f"{CP.pn('spPr')}/{CP.a('ln')}")
         lw = int(lw.get("w") or 0) if lw is not None and lw.find(CP.a("noFill")) is None else 0
         if lw >= 0.05 * EMU:                            # a thick outline reaches past the shape's box
@@ -1052,6 +1099,8 @@ def analyse(item: str, meta: dict) -> dict | None:
     parts = []
     body = [e for e in ex["els"] if not _frame_el(e, W, H)]
     pbb = _bbox([e["r"] for e in body]) if body else bb
+    x0, y0 = max(pbb[0], 0), max(pbb[1], 0)            # what shows: the content on the slide
+    pbb = (x0, y0, max(1, min(pbb[0] + pbb[2], W) - x0), max(1, min(pbb[1] + pbb[3], H) - y0))
     if not chart and len(body) >= 4:
         allk = {e["k"] for e in body}
         el_of = {e["k"]: e for e in body}
@@ -1117,8 +1166,9 @@ def _sane_part(c: list, els: list, bb, by_k: dict, cands: list | None = None, W:
         return False                                    # runs off the slide: an ornament at the edge
     keys = {e["k"] for e in c}
     for e in els:                                       # a shape of the rest that the part's box cuts or covers
-        if e["k"] in keys or _area(e["r"]) > 0.5 * _area(bb):
-            continue
+        if e["k"] in keys or _area(e["r"]) > 0.85 * _area(bb) or \
+                (_area(e["r"]) > 0.5 * _area(bb) and e["kind"] in ("rect", "roundRect", "snip2SameRect")):
+            continue                                    # the backdrop behind it all
         if _area(e["r"]) <= 0:
             if _touch(e["r"], pr, 0):
                 return False
