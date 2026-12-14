@@ -28,7 +28,7 @@ Cover, Inputs, Historicals, Revenue build, Costs, Fixed assets, Working capital,
 
 ## 4. Forecast
 
-- Revenue build from drivers (segment or product volume and price, or segment growth) tied to guidance where there is any.
+- Revenue build from drivers (segment or product volume and price, or segment growth) tied to guidance where there is any. When the spread has a Revenue breakdown tab, link the base year segments or products to it and check they add up to reported revenue.
 - Each cost line forecast as a share of revenue or from its own driver; depreciation from the fixed asset schedule; tax at the effective or statutory rate on profit before tax.
 - Fixed assets: opening net book value, plus capex, less depreciation, less disposals, equals closing; opening equals last year's closing; the first opening links to the last historical year.
 - Working capital from days (receivables and inventory on revenue or cost of sales, payables on cost of sales); the change in working capital flows to free cash flow.

@@ -116,3 +116,66 @@ def test_working_files_and_saved_tool_results_are_never_reported_as_missing(tmp_
     assert DL.claims_missing("I saved the data as prices.json.", tmp_path, [], "export the prices as JSON") == ["prices.json"]
     assert DL.claims_missing("I saved notes.txt.", tmp_path, [], "write it to notes.txt") == ["notes.txt"]
     assert DL.claims_missing("I saved notes.txt.", tmp_path, [], "summarise the report") == []
+
+
+def test_an_unclear_notes_page_is_read_again_the_full_way(monkeypatch, tmp_path):
+    """The owner: the pages must be clear for the model, and some scans are not. A notes page the model alone read
+    badly (no rows, an error or an unsure number) is read again with the local reader and the closer looks."""
+    infos = [PP.PageInfo(index=i, kind="scan", width=595, height=842) for i in range(14)]
+    kinds = {i.index: "other" for i in infos} | {0: "bs", 2: "notes", 4: "notes"}
+    monkeypatch.setattr(SR, "find_statement_pages", lambda p, todo, opts: kinds)
+    monkeypatch.setattr(SR, "default_opts", lambda: {"vision": True, "local": True, "second": True})
+    monkeypatch.setattr(PP, "file_hash", lambda p: "x" * 64)
+    monkeypatch.setattr(PP, "opened", lambda p: contextlib.nullcontext(None))
+    calls = []
+
+    def read_one(p, index, info, opts, *a, **k):
+        calls.append((index, opts["local"], opts["second"]))
+        pg = SR.PageData(index=index)
+        if not (index == 4 and not opts["local"]):          # page 5 is faint: the model alone gets no rows from it
+            pg.rows = [SR.RowData(label="Land", cells=[])]
+        return pg
+    monkeypatch.setattr(SR, "read_one", read_one)
+    SR.read_pdf(str(tmp_path / "x.pdf"), infos=infos, want_pictures=False)
+    assert (2, False, False) in calls and (2, True, True) not in calls      # clear notes page: the model only
+    assert (4, False, False) in calls and (4, True, True) in calls          # unclear one: read again the full way
+    assert (0, True, True) in calls                                         # statements: always the full way
+
+
+def _c(v):
+    c = SR.Cell(reads={"vision": v, "vision2": v})
+    SR._set_status(c)
+    return c
+
+
+def test_revenue_and_segment_notes_are_read_first_past_the_cap(monkeypatch):
+    titles = {i: f"{i} Accounting policy" for i in range(10)}
+    titles[8], titles[9] = "36 Segment reporting", "37 Revenue from contracts with customers"
+    notes = [type("I", (), {"index": i})() for i in range(10)]
+    for i, t in titles.items():
+        SR.TITLES[("r.pdf", i)] = t
+    ranked = sorted(notes, key=lambda i: SR._note_rank("r.pdf", i))
+    assert [i.index for i in ranked[:2]] == [8, 9]
+    assert SR.REVENUE_NOTE.search("إيرادات النشاط")
+
+
+def test_the_spread_has_a_revenue_breakdown_tab_from_the_notes(tmp_path):
+    import openpyxl
+    from engines.sheets import scanned as SN
+    pl = SR.PageData(index=3, kind="pl", title="Statement of profit or loss", columns=["2025", "2024"],
+                     rows=[SR.RowData("Revenue", [_c("1,500"), _c("1,200")]),
+                           SR.RowData("Cost of sales", [_c("(900)"), _c("(700)")])])
+    note = SR.PageData(index=40, kind="notes", title="27 Revenue from contracts with customers", columns=["2025", "2024"],
+                       rows=[SR.RowData("Cakes", [_c("600"), _c("500")]), SR.RowData("Biscuits", [_c("900"), _c("700")]),
+                             SR.RowData("Total", [_c("1,500"), _c("1,200")])])
+    other = SR.PageData(index=41, kind="notes", title="28 Other income", columns=["2025", "2024"],
+                        rows=[SR.RowData("Rent", [_c("5"), _c("4")])])
+    fin = SN.financials_from_pages("Fictional Foods 2025.pdf", [pl, note, other])
+    SN.build_spread(fin, tmp_path / "s.xlsx")
+    wb = openpyxl.load_workbook(tmp_path / "s.xlsx")
+    assert wb.sheetnames.index("Revenue breakdown") == wb.sheetnames.index("Spread") + 1
+    ws = wb["Revenue breakdown"]
+    rows = {r[0].value: [c.value for c in r[1:3]] for r in ws.iter_rows() if r[0].value}
+    assert rows["Cakes"] == [600, 500] and rows["Biscuits"] == [900, 700]
+    assert "Rent" not in rows
+    assert all(c.comment and "Page 41" in c.comment.text for r in ws.iter_rows() for c in r[1:3] if isinstance(c.value, int))

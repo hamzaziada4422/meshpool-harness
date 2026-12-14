@@ -111,11 +111,32 @@ def available() -> bool:
         return False
 
 
-def _engine(script: str, cls: bool = True):
-    """The reader for a script. cls=False leaves out the upside-down line check (used to tell which way a page is turned)."""
+def _usable_cores() -> int:
+    try:
+        return len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        return os.cpu_count() or 2
+
+
+def slots() -> int:
+    """Readers of one kind that may run side by side: as many as the cores hold at threads() each, leaving one core
+    free, at most 3 (0.0.35: on an 8-core laptop one reader at 4 threads left half the machine idle while 35 statement
+    pages waited about 20 seconds each). MH_OCR_SLOTS sets it by hand."""
+    try:
+        v = int(os.environ.get("MH_OCR_SLOTS", "0"))
+        if v > 0:
+            return min(v, 6)
+    except ValueError:
+        pass
+    return max(1, min(3, (_usable_cores() - 1) // threads()))
+
+
+def _engine(script: str, cls: bool = True, slot: int = 0):
+    """The reader for a script. cls=False leaves out the upside-down line check (used to tell which way a page is turned).
+    `slot`: which of the side-by-side copies (each its own ONNX Runtime sessions)."""
     with _LOCK:
-        if (script, cls) in _ENGINES:
-            return _ENGINES[(script, cls)]
+        if (script, cls, slot) in _ENGINES:
+            return _ENGINES[(script, cls, slot)]
         import logging
         from rapidocr import RapidOCR
         logging.getLogger("RapidOCR").setLevel(logging.WARNING)
@@ -134,7 +155,7 @@ def _engine(script: str, cls: bool = True):
             params.update({"Rec.lang_type": LangRec(script), "Rec.ocr_version": OCRVersion.PPOCRV5,
                            "Rec.model_type": ModelType.MOBILE, "Rec.model_path": str(path)})
         e = RapidOCR(params=params)
-        _ENGINES[(script, cls)] = e
+        _ENGINES[(script, cls, slot)] = e
         return e
 
 
@@ -142,11 +163,18 @@ def infer(script: str, img, cls: bool = True):
     """Read img with the shared engine for (script, cls), one thread at a time per engine. Pages are read by up to six
     threads at once and the engines are shared: RapidOCR keeps per-call state on the engine object, and running one
     from several threads at once can crash in native code. Different engines still run side by side."""
-    e = _engine(script, cls)
+    n = slots()
     with _LOCK:
-        lk = _RUN_LOCKS.setdefault((script, cls), threading.Lock())
-    with lk:
-        return e(img)
+        locks = [_RUN_LOCKS.setdefault((script, cls, k), threading.Lock()) for k in range(n)]
+    for k, lk in enumerate(locks):                 # a free copy first
+        if lk.acquire(blocking=False):
+            try:
+                return _engine(script, cls, k)(img)
+            finally:
+                lk.release()
+    k = threading.get_ident() % n                  # all busy: wait for one
+    with locks[k]:
+        return _engine(script, cls, k)(img)
 
 
 def _run(script: str, img) -> tuple[list[str], float, list]:
