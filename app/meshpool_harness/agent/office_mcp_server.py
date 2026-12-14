@@ -998,9 +998,21 @@ def _same_text(a: str, b: str) -> bool:
     return bool(k(a)) and k(a) == k(b)
 
 
+def _near_text(a: str, b: str) -> bool:
+    """Two titles that say the same thing in other words: the words of one are all in the other, or most are shared.
+    0.0.35 live DCF: title "Edita Food Industries (EFID) DCF valuation summary" over "# Edita Food Industries: DCF
+    valuation summary" printed the title twice."""
+    w = lambda s: set(re.sub(r"[\W_]+", " ", re.sub(r"[*_`]", "", str(s or ""))).lower().split())   # noqa: E731
+    x, y = w(a), w(b)
+    if not x or not y:
+        return False
+    return (min(len(x), len(y)) >= 2 and (x <= y or y <= x)) or len(x & y) / len(x | y) >= 0.6
+
+
 def _drop_title_heading(markdown: str, title: str | None) -> str:
     """The markdown without its first heading when that heading is the title again. Priya's client update showed
-    "Library Extension: Client Update" twice at the top: the Title paragraph, then a Heading 1 with the same words."""
+    "Library Extension: Client Update" twice at the top: the Title paragraph, then a Heading 1 with the same words.
+    A level-1 heading that is the title in other words (_near_text) goes too; a section heading under it stays."""
     if not title:
         return markdown
     lines = markdown.split("\n")
@@ -1008,8 +1020,8 @@ def _drop_title_heading(markdown: str, title: str | None) -> str:
         s = ln.strip()
         if not s:
             continue
-        m = re.match(r"^#{1,6}\s+(.*)$", s)
-        if m and _same_text(m.group(1), title):
+        m = re.match(r"^(#{1,6})\s+(.*)$", s)
+        if m and (_same_text(m.group(2), title) or (len(m.group(1)) == 1 and _near_text(m.group(2), title))):
             del lines[i]
             while i < len(lines) and not lines[i].strip() and (i == 0 or not lines[i - 1].strip()):
                 del lines[i]

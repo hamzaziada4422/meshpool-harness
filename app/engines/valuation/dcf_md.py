@@ -95,6 +95,8 @@ ITEMS = [
      "cost of equity", "blocking"),
     ("M40", "reference_depth", "Each sheet carries the blocks of its closest reference sheet (historicals, revenue build, DCF "
      "lines, WACC build, comps, precedents, summary), not a thinner version of it", "major"),
+    ("M41", "one_date", "Every valuation date in the workbook is the same date: the Cover and the other tabs link to the one "
+     "valuation date cell, never a date typed again", "blocking"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 

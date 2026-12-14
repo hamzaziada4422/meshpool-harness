@@ -314,10 +314,63 @@ def _market_driven(bk):
                  "or build revenue from drivers")
 
 
+VAL_DATE = re.compile(r"^(valuation|value) date\s*(\([^)]*\))?\s*:?$", re.I)
+
+
+def _date_of(v):
+    """A cell value as a date: a date cell, an ISO date, or a written one ("31 Dec 2026", "14 December 2026")."""
+    import datetime as dt
+    if isinstance(v, dt.datetime):
+        return v.date()
+    if isinstance(v, dt.date):
+        return v
+    if not isinstance(v, str) or not re.search(r"\d", v):
+        return None
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", v)
+    if m:
+        return dt.date(int(m[1]), int(m[2]), int(m[3]))
+    if not re.search(r"[A-Za-z]{3}", v) or not re.search(r"\b(19|20)\d\d\b", v):
+        return None                                   # "2026" or "30/09" alone is not a whole date
+    try:
+        from dateutil import parser
+        return parser.parse(v.strip(), dayfirst=True, fuzzy=False).date()
+    except (ValueError, OverflowError):
+        return None
+
+
+def _valuation_dates(bk):
+    """Every cell labelled as the valuation date, on any tab: [(where, date)]. The value is the first cell after
+    the label in its row."""
+    out = []
+    for ws in bk.v.worksheets:
+        for row in ws.iter_rows(max_row=min(ws.max_row, 400), max_col=min(ws.max_column, 8)):
+            for i, c in enumerate(row[:3]):
+                if isinstance(c.value, str) and VAL_DATE.match(c.value.strip()):
+                    nxt = next((x for x in row[i + 1:i + 5] if x.value not in (None, "")), None)
+                    d = _date_of(nxt.value) if nxt is not None else None
+                    if d is not None:
+                        out.append((f"{ws.title}!{nxt.coordinate}", d))
+                    break
+    return out
+
+
+def _one_date(bk):
+    """0.0.35 live DCF: the Cover said 31 Dec 2026 (typed) while the Valuation tab discounted from 14 Dec 2026."""
+    found = _valuation_dates(bk)
+    if not found:
+        return _item("one_date", "n/a", "no cell is labelled valuation date")
+    dates = sorted({d for _w, d in found})
+    if len(dates) == 1:
+        return _item("one_date", "pass", f"valuation date {dates[0]:%d %b %Y} in {len(found)} place(s)")
+    said = ", ".join(f"{w} {d:%d %b %Y}" for w, d in found[:6])
+    return _item("one_date", "fail", f"the valuation date differs between tabs ({said}): keep one valuation date "
+                 "cell (name it valuation_date) and make every other one a formula that links to it",
+                 where=found[0][0])
+
+
 def _stale_data(bk):
     """The valuation date is today; the last actual year must be recent, and no year already past may be labelled E.
     Dec 2026: an Edita model showed 2025E because its sources stopped at FY2024."""
-    import datetime as dt
     vd = None
     for ws in bk.v.worksheets:
         if ws.title.lower() != "cover":
@@ -325,9 +378,7 @@ def _stale_data(bk):
         for row in ws.iter_rows(max_row=30, max_col=4, values_only=True):
             cells = [c for c in row if c not in (None, "")]
             if len(cells) >= 2 and isinstance(cells[0], str) and cells[0].strip().lower() in ("date", "valuation date"):
-                m = re.search(r"(\d{4})-(\d{2})-(\d{2})", str(cells[1]))
-                if m:
-                    vd = dt.date(int(m[1]), int(m[2]), int(m[3]))
+                vd = _date_of(cells[1]) or vd
     last = None
     for ws in bk.v.worksheets:
         if not re.match(r"^(historicals?|spread)$", ws.title, re.I):
@@ -465,4 +516,4 @@ def _reference_depth(bk):
 
 
 CHECKS = (_bridge_ties, _shares_sourced, _terminal_reconcile, _exit_peers, _rf_consistent, _research_sourced, _own_gates,
-          _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure, _primary_method, _football_complete, _wacc_build, _reference_depth)
+          _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure, _primary_method, _football_complete, _wacc_build, _reference_depth, _one_date)
