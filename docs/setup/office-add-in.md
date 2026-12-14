@@ -65,7 +65,7 @@ If you already used Microsoft's `npx office-addin-dev-certs install`, meshpool u
 
 ## How meshpool edits your file
 
-meshpool edits your open Excel, PowerPoint or Word file itself; it needs no LibreOffice and makes no copy on disk to build, recalculate or render. It can change anything in the file and asks you only before it deletes something.
+meshpool edits your open Excel, PowerPoint or Word file itself; it needs no LibreOffice and makes no copy on disk to build, recalculate or render. It can change anything in the file and asks you only before it deletes something. The panel's chats always run on meshpool's own agent, whatever agent the app uses by default (only it has the document tools), and they stay in the panel: they are not listed in the meshpool app.
 
 meshpool works the way Claude in Excel and ChatGPT for Excel do: the model calls document tools, and each call runs in the panel with Office's own JavaScript API, on the file you have open. Nothing is uploaded and no copy is made. The panel sends each step's result back to meshpool over its own endpoint (`POST /api/agent/<id>/office`), and meshpool reads it before the next step. So meshpool reads before it writes, checks what it wrote (errors in formulas, text that overflows a slide), and fixes it.
 

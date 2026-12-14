@@ -4259,6 +4259,12 @@ def _create(body: dict, made: list) -> dict:
         Path(wd).mkdir(parents=True, exist_ok=True)
     harness, routed = body.get("harness") or None, None
     kind_given = body.get("kind")
+    office = str(body.get("office") or "")[:20]
+    if office:
+        # The Office panel's chat edits the open workbook, deck or document with the live document tools, which only
+        # meshpool's own agent has: never Auto's pick or the user's default agent (Hermes, Codex...), which would
+        # answer in words. It is the panel's own chat and is not listed in the app.
+        harness, kind_given = HR.builtin_for("cowork"), "cowork"
     kind = kind_given or ("code" if link.get("path") else "cowork")
     task = body.get("task") or ""
     hr = None
@@ -4374,7 +4380,9 @@ def _create(body: dict, made: list) -> dict:
         except (KeyError, ValueError):
             pass
     write_meta(s.id, project_id=pid or "", scratch=bool(scratch),
-               code_mode=(kind_given == "code") if kind == "code" else None)     # made from the Code tab, or only in a folder
+               code_mode=(kind_given == "code") if kind == "code" else None)
+    if office:
+        write_meta(s.id, office=office)     # made from the Code tab, or only in a folder
     if body.get("terminal"):                        # started in the terminal: the app's first start still onboards
         write_meta(s.id, terminal=True)
     if body.get("memory_exclude"):                  # facts left out before the first message (the context X-ray)
@@ -4823,6 +4831,7 @@ def _decorate(r: dict, m: dict, legacy: dict, live_pids: set) -> dict:
     r["_m"] = m                                   # kept for the cached rows: projects are re-resolved on every call
     r["scratch"] = bool(m.get("scratch"))
     r["terminal"] = bool(m.get("terminal"))        # started in the terminal (the app's onboarding ignores these)
+    r["office"] = m.get("office") or ""             # the Office panel's chat: shown in Excel, Word or PowerPoint only
     r["code_mode"] = m.get("code_mode")           # False: a chat in a folder that was never started from the Code tab
     r["kind"] = m.get("kind") or r.get("kind") or "code"
     if m.get("worktree"):                         # a chat in an isolated copy is listed under the folder it came from
@@ -4913,8 +4922,8 @@ def listing() -> list:
              "created": rows.get(sid, {}).get("created") or getattr(s.agent, "created", 0) or 0}   # one creation time, live or not
         rows[sid] = _decorate(r, m, legacy, live_pids)
         rows[sid].pop("_m", None)
-    # P-07: no cap; the page asks for a window (limit, offset)
-    return dedupe_titles(sorted(rows.values(), key=lambda r: -r["updated"]))
+    # P-07: no cap; the page asks for a window (limit, offset). The Office panel's chats live in the panel, not the app.
+    return dedupe_titles(sorted((r for r in rows.values() if not r.get("office")), key=lambda r: -r["updated"]))
 
 
 def listing_page(limit: int = 0, offset: int = 0) -> dict:

@@ -8,6 +8,7 @@ const path = require("path");
 const {chromium} = require("playwright");
 const BASE = process.argv[2] || "https://localhost:44399";
 const APP = process.argv[3] || "";
+const T0 = Date.now() / 1000 - 1;                 // chats made from here on are this run's
 const SHOTS = process.env.SHOT_DIR || "/tmp";
 const FAKE = fs.readFileSync(path.join(__dirname, "office_fakes.js"), "utf8");
 
@@ -157,6 +158,13 @@ const fake = (page, fn) => page.evaluate(fn);
   w = await fake(page, () => ({now: __fake.state(), was: __fake.original}));
   ok(same(w.now, w.was), "Word: Undo all puts the text, styles and tracking back exactly", w.now);
 
+  if (APP) {                                         // the panel's chats live in the panel, not in the app's chat list
+    const B = new URL(APP).origin, key = new URL(APP).searchParams.get("k") || "";
+    const TOK = (await (await fetch(B + "/?k=" + key)).text()).match(/token: "([^"]+)"/)[1];
+    const rows = (await (await fetch(B + "/api/agent", {headers: {"X-Meshpool-Token": TOK}})).json()).sessions || [];
+    const mine = rows.filter(r => (r.created || 0) >= T0 && /live (xl|ppt|word) demo/.test(r.title || ""));
+    ok(rows.length > 0 && mine.length === 0, "the panel's chats are not listed in the app", mine.map(r => r.title));
+  }
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
   await browser.close();
   console.log(failures ? `${failures} failed` : "all passed");

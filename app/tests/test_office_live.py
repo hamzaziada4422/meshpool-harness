@@ -430,3 +430,55 @@ def test_parse_checks_the_arguments_against_the_document_tools_schema():
         OL.parse("get_workbook_info", "{nope", "Excel")
     with pytest.raises(ToolError, match="unknown tool 'edit_slide_xml' in Excel"):
         OL.parse("edit_slide_xml", "{}", "Excel")
+
+
+def test_the_panel_listener_marks_every_chat_it_starts_as_the_panels():
+    got = _office_body("/api/agent", {"task": "sum column D", "harness": "hermes", "office": "Excel", "workdir": "/"})
+    assert got == {"kind": "cowork", "task": "sum column D", "office": "Excel"}
+    assert _office_body("/api/agent", {"task": "t", "office": "<b>x</b>"})["office"] == "Office"
+    assert _office_body("/api/agent", {"task": "t"})["office"] == "Office"
+
+
+def test_a_panel_chat_runs_on_meshpools_agent_and_is_not_listed_in_the_app(tmp_path, monkeypatch):
+    """The panel's chat edits the open file with the document tools, which only meshpool's own agent has: never Auto's
+    pick or a default of Hermes or Codex, which would answer in words. It lives in the panel, not the app's list."""
+    from meshpool_harness import config as C
+    from meshpool_harness.ui import agent_api as A
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HOME", str(tmp_path / "userhome"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "userhome"))
+    monkeypatch.setenv("MH_HARNESS_COWORK", "meshpool-auto")
+    monkeypatch.setattr(A, "SESSIONS", tmp_path / "sessions")
+    A.SESSIONS.mkdir()
+    for name, v in (("LIVE", {}), ("_METAS", {}), ("_ROWS", {})):
+        monkeypatch.setattr(A, name, v)
+    made = []
+
+    class Fake:
+        def __init__(self, workdir=None, kind="code", harness=None, **kw):
+            import uuid
+            self.id = uuid.uuid4().hex[:8]
+            (A.SESSIONS / self.id).mkdir()
+            self.workdir, self.kind, self.state = workdir, kind, "idle"
+            self.harness = {"id": harness or "meshpool-auto"}
+            self.agent = type("G", (), {"title": "", "deleted": False})()
+            made.append(self)
+
+        def view(self, since):
+            return {"id": self.id, "workdir": self.workdir}
+
+        def emit(self, ev):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(A, "Session", Fake)
+    C.ensure_home()
+    v = A.create({"kind": "cowork", "task": "build a DCF in this workbook", "office": "Excel"})
+    assert made[-1].harness["id"] == "meshpool-work" and made[-1].kind == "cowork"
+    assert A.read_meta(v["id"])["office"] == "Excel"
+    w = A.create({"kind": "cowork", "task": "plain chat", "harness": "meshpool-work"})
+    A.list_dirty()
+    ids = {r["id"] for r in A.listing()}
+    assert w["id"] in ids and v["id"] not in ids

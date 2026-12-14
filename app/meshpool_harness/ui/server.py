@@ -2168,8 +2168,9 @@ class OfficeHandler(Handler):
     def _json(self) -> dict:
         b = super()._json()
         path = urlparse(self.path).path
-        if path == "/api/agent":                      # a plain Work chat: no folder, harness or mode from the panel
-            return {"kind": "cowork", "task": str(b.get("task") or "")[:500]}
+        if path == "/api/agent":                      # a plain Work chat: no folder, harness or mode from the panel;
+            host = b.get("office") if b.get("office") in ("Excel", "Word", "PowerPoint") else "Office"   # the panel's
+            return {"kind": "cowork", "task": str(b.get("task") or "")[:500], "office": host}   # own (agent_api.create)
         if path.endswith("/send"):
             return {"text": str(b.get("text") or ""), "since": b.get("since", 10 ** 9)}
         if path.endswith("/answer"):                  # once only: "always" answers belong in the app

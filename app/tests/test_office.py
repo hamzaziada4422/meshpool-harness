@@ -306,7 +306,7 @@ def test_the_panel_listener_only_serves_the_panel_and_its_calls(home):
             h.path, h.headers, h.rfile = path, {"Content-Length": str(len(raw))}, io.BytesIO(raw)
             return h._json()
         assert body_of("/api/agent", {"kind": "code", "workdir": "/", "mode": "auto", "task": "t"}) == \
-            {"kind": "cowork", "task": "t"}
+            {"kind": "cowork", "task": "t", "office": "Office"}     # the panel's own chat, on meshpool's agent
         assert body_of("/api/agent/x/answer", {"id": 3, "decision": "save"})["decision"] == "no"
         assert body_of("/api/agent/x/send", {"text": "hi", "images": ["x"]}) == {"text": "hi", "since": 10 ** 9}
     finally:

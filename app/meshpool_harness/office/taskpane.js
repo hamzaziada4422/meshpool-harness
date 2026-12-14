@@ -808,7 +808,7 @@ if (typeof document !== "undefined") (function () {
     const first = !S.id;
     try {
       if (!S.id) {
-        const v = await api("POST", "/api/agent", {kind: "cowork", task: text});
+        const v = await api("POST", "/api/agent", {kind: "cowork", task: text, office: S.host || "Office"});   // meshpool's own agent, not listed in the app
         if (gen !== S.gen) return;
         S.id = v.id;
         S.since = v.total || 0;
