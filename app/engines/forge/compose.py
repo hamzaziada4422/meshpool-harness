@@ -19,6 +19,7 @@ from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 
+from . import auto_icons as AI
 from . import render as R
 
 # meaning -> a Lucide icon that exists in the bundled set; the first family whose words appear in the text wins
@@ -357,7 +358,8 @@ def _columns(ctx, s, sl, n, items, mode, y, avail) -> float:
                           TC.ACCENT_1,                                                  # colour for every step
                           f"ov_Step{j + 1}", MSO_SHAPE.PENTAGON if j == 0 else MSO_SHAPE.CHEVRON)
             shp.adjustments[0] = 0.3
-            R._shape_text(shp, [{"text": f"{j + 1}   {whens[j]}" if whens[j] else f"{j + 1}", "size": R.T["label"],
+            no = "" if step_icons and AI.on() and not AI.numbers() else f"{j + 1}"   # an icon names the step
+            R._shape_text(shp, [{"text": f"{no}   {whens[j]}".strip() if whens[j] else no, "size": R.T["label"],
                                  "bold": True, "numbers": False,
                                  "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}], ctx, n,
                           (x + 0.2, y + 0.06, w - 0.3, 0.32), MSO_ANCHOR.MIDDLE)

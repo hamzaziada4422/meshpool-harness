@@ -4678,15 +4678,26 @@ def a_closing(ctx, s, sl, n):
     if sum(need) > bottom - top:
         ctx.miss(n, "the next steps", int((sum(need) - (bottom - top)) * 30))
     gap = max(0.0, (bottom - top - sum(need)) / max(1, len(steps)))   # the rows share the body: no block of white
+    from . import auto_icons as AI                                    # each step's own icon where its number was,
+    icons = (AI.pick([(st.get("icon"), st.get("action"), st.get("detail")) for st in steps])   # when every step
+             if not AI.numbers() else None)                           # has one; MH_ICON_NUMBERS=1 keeps numbers
+    if icons and not AI.room(sl, s, len(icons)):
+        icons = None
     y = top                                                           # under the last step
     for i, ((a, d, wh), h) in enumerate(zip(laid, need)):
         rh = h + gap
         if i % 2 == 0 and gap > 0.15:                                 # alternate rows on a light band
             _fill(sl, LEFT, y, RIGHT - LEFT, rh - 0.02, TC.BACKGROUND_2, f"ov_RowBand{i + 1}")
         mid = MSO_ANCHOR.MIDDLE if gap > 0.15 else MSO_ANCHOR.TOP       # a tall row centres its content
-        _write(_box(sl, nx, y + 0.04, 0.5, rh - 0.1, f"role_numeral_{i + 1}", mid),
-               [{"text": str(i + 1), "size": T["num"], "bold": True, "heading": True, "numbers": False,
-                 "color": TC.ACCENT_1}])
+        if icons:                                                     # the icon says which step: no number
+            di = POINT_MARK
+            iy = y + (rh - di) / 2 if mid == MSO_ANCHOR.MIDDLE else y + 0.08
+            draw_icon(sl, icons[i], nx, iy, di, TC.ACCENT_1, re.sub(r"\*\*", "", str(steps[i].get("action") or ""))[:60])
+            # named ov_Icon_<key> (the default): the deck's one-set pass redraws an icon from its name
+        else:
+            _write(_box(sl, nx, y + 0.04, 0.5, rh - 0.1, f"role_numeral_{i + 1}", mid),
+                   [{"text": str(i + 1), "size": T["num"], "bold": True, "heading": True, "numbers": False,
+                     "color": TC.ACCENT_1}])
         _write(_box(sl, ax, y + 0.04, aw, rh - 0.1, f"Action{i + 1}", mid), a, ctx, n)
         if d:
             _write(_box(sl, dx, y + 0.04, dw, rh - 0.1, f"Detail{i + 1}", mid), d, ctx, n)
@@ -6049,8 +6060,15 @@ def a_agenda(ctx, s, sl, n):
     d = min(0.62, rh - 0.3)                                    # number disc
     icons = len(secs) <= 4                                     # at most four icons on a page (P9); the discs number it
     ix = LEFT + d + 0.3
+    from . import auto_icons as AI                              # each section's own icon in place of its number,
+    own = (AI.pick([(x.get("icon"), x["title"], x.get("detail")) for x in secs])   # when every section has one
+           if not AI.numbers() else None)
+    if own and AI.room(sl, s, len(own)):
+        icons, ix = own, LEFT                                  # the icon says which section: no number beside it
+    else:
+        own = None
     snap = lambda v: colx24(min(23, max(0, math.ceil((v - LEFT) / (CW + GUT) - 1e-6))))  # noqa: E731 - next grid edge
-    nx = snap(LEFT + 2 * d + 0.6 if icons else LEFT + d + 0.3)  # name, on the grid (P7)
+    nx = snap(LEFT + d + 0.3 if own else LEFT + 2 * d + 0.6 if icons else LEFT + d + 0.3)  # name, on the grid (P7)
     px = colx24(21)                                            # page column ("03 - 07")
     nw = colx24(10) + CW - nx
     dx, dw = colx24(12), colx24(20) + CW - colx24(12)
@@ -6071,7 +6089,9 @@ def a_agenda(ctx, s, sl, n):
         if cur and on:
             _fill(sl, LEFT - 0.15, y + 0.04, RIGHT - LEFT + 0.3, rh - 0.08, TC.BACKGROUND_2, f"ov_Current{i + 1}")
         cy = y + (rh - d) / 2
-        if tiles():
+        if own:
+            pass
+        elif tiles():
             disc = _fill(sl, LEFT, cy, d, d, TC.ACCENT_1 if on else TC.ACCENT_5, f"ov_AgendaNo{i + 1}",
                          MSO_SHAPE.OVAL)
             _shape_text(disc, [{"text": no.zfill(2) if no.isdigit() else no, "size": 15 if big else 13, "bold": True,
@@ -6082,8 +6102,8 @@ def a_agenda(ctx, s, sl, n):
                    [{"text": no.zfill(2) if no.isdigit() else no, "size": name_sz, "bold": True, "heading": True,
                      "numbers": False, "color": TC.ACCENT_1 if on else TC.ACCENT_5}], ctx, n)
         if icons:
-            ic = next((icon_name(c) for c in (sec.get("icon"), sec["title"], sec.get("detail"))
-                       if c and icon_name(c) != "circle-dot"), "circle-dot")
+            ic = own[i] if own else next((icon_name(c) for c in (sec.get("icon"), sec["title"], sec.get("detail"))
+                                          if c and icon_name(c) != "circle-dot"), "circle-dot")
             _icon(sl, ic, ix, y + (rh - d * 0.85) / 2, d * 0.85, sec["title"], muted=not on)
         col = TC.TEXT_1 if on else TC.ACCENT_6
         _write(_box(sl, nx, y, nw, rh, f"AgendaName{i + 1}", MSO_ANCHOR.MIDDLE),
