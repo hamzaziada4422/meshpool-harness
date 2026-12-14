@@ -1754,6 +1754,12 @@ def _older_spreads(dest, older: list) -> None:
         ws = wb.create_sheet(name, at)
         at += 1
         SN.write_spread(ws, o, 3)
+        if SN.breakdown_pages(o):                     # the older reports' revenue notes under the newest one's
+            if SN.BREAKDOWN in wb.sheetnames:
+                bd = wb[SN.BREAKDOWN]
+                SN.write_breakdown(bd, o, bd.max_row + 2)
+            else:
+                SN.write_breakdown(wb.create_sheet(SN.BREAKDOWN, wb.sheetnames.index("Spread") + 1), o, 3)
     _FS.save_office(wb, dest)
 
 
@@ -1783,8 +1789,9 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
             return (f"Saved {company}'s audited statements as a spread: {res['path']} (FY{yrs[0]} to FY{yrs[-1]}). "
                     "Spread tab: every line as printed (each revenue line, cost, receivable, provision, payable, "
                     "borrowing and reserve), blue inputs with their page in a cell note, totals as formulas checked "
-                    "against the printed totals. Historicals tab: standard lines linked to the spread. Checks tab: "
-                    "the balance sheet balances. Sources: " + "; ".join(urls[:6]) + ". "
+                    "against the printed totals. Historicals tab: standard lines linked to the spread. Revenue breakdown "
+                    "tab (when the notes print one): the revenue and segment notes as printed, for the revenue build. "
+                    "Checks tab: the balance sheet balances. Sources: " + "; ".join(urls[:6]) + ". "
                     + (res.get("note") or "") + " Build the model on these lines: link to them, do not retype them."), False
     from engines.sheets import sec_financials as _SF
     sp, ask = _SF.sec_spread(company, ticker, cache_dir=str(_project() / "sec"), years=5)

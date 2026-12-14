@@ -1409,6 +1409,18 @@ LOCAL_NOTES = 12                 # notes read without the model (the local reade
 VALUE_NOTE = re.compile(r"(?i)propert|plant|equipment|fixed asset|intangible|right.of.use|lease|borrow|loan|debt|"
                         r"bank|facilit|revenue|sales|segment|cost of|inventor|receivable|payable|cash|depreciat|"
                         r"amorti|capital commit|share capital|dividend|tax")
+REVENUE_NOTE = re.compile(r"(?i)revenue|sales|segment|turnover|إيراد|مبيعات|قطاع")   # read first: the revenue breakdown
+
+
+def _note_rank(path: str, i) -> tuple:
+    """Notes in reading order of use: the revenue and segment notes first, then the ones a model is built from."""
+    t = TITLES.get((path, i.index), "")
+    return (0 if REVENUE_NOTE.search(t) else 1 if VALUE_NOTE.search(t) else 2, i.index)
+
+
+def _unclear(p) -> bool:
+    """A page the model alone did not read well: an error, no table rows, or a number it was unsure of."""
+    return bool(getattr(p, "error", "")) or not getattr(p, "rows", None) or any(True for _ in p.unsure_cells())
 
 
 def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
@@ -1481,10 +1493,11 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
         notes = [i for i in todo if kinds.get(i.index) == "notes"]
         if statements_only:
             notes_ok = [i for i in notes if CF_NOTE.search(TITLES.get((path, i.index), ""))][:2]
-        elif opts["vision"]:
-            notes_ok = notes[:NOTES_LIMIT]
+        elif opts["vision"]:             # past the cap the revenue and segment notes still get read (Edita: notes 36, 37)
+            notes_ok = sorted(notes, key=lambda i: _note_rank(path, i))[:NOTES_LIMIT]
         else:                            # read locally, one page at a time: only the notes a model is built from
-            notes_ok = ([i for i in notes if VALUE_NOTE.search(TITLES.get((path, i.index), ""))] or notes)[:LOCAL_NOTES]
+            ranked = sorted(notes, key=lambda i: _note_rank(path, i))
+            notes_ok = ([i for i in ranked if _note_rank(path, i)[0] < 2] or ranked)[:LOCAL_NOTES]
         # a page whose text layer names a statement (its numbers are pictures) is kept whatever its title strip said
         keep = [i for i in todo if kinds.get(i.index) in ("pl", "bs", "cf", "eq") or getattr(i, "hint", "")] + notes_ok
         keep = sorted(keep, key=lambda i: i.index)
@@ -1512,7 +1525,12 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
             o["crop"] = list(crop)
         if part:
             o["part"] = part
-        return info, crop, part, read_one(path, info.index, info, o, fh, crop=crop, doc=pdf, part=part)
+        p = read_one(path, info.index, info, o, fh, crop=crop, doc=pdf, part=part)
+        if o.get("local") is False and opts.get("local") and _unclear(p):
+            # a notes page the model could not read cleanly (a faint or skewed scan): read it again the full way,
+            # with the local reader and the closer looks
+            p = read_one(path, info.index, info, dict(o, local=True, second=True), fh, crop=crop, doc=pdf, part=part)
+        return info, crop, part, p
     with PP.opened(path) as pdf, ThreadPoolExecutor(max_workers=workers) as ex:     # the file opened once
         for n, (info, crop, part, p) in enumerate(ex.map(run, jobs), 1):
             say(f"Read {n} of {len(jobs)} statement pages.")

@@ -29,12 +29,13 @@ class _Engine:
         return types.SimpleNamespace(txts=["x"], scores=[0.9], boxes=[[(0, 0), (10, 0), (10, 10), (0, 10)]])
 
 
-def _fake_engines(monkeypatch):
+def _fake_engines(monkeypatch, slots=1):
     seen = {"guard": threading.Lock(), "now": 0, "most": 0}
     engines = {}
+    monkeypatch.setenv("MH_OCR_SLOTS", str(slots))
 
-    def engine(script, cls=True):
-        return engines.setdefault((script, cls), _Engine(seen))
+    def engine(script, cls=True, slot=0):
+        return engines.setdefault((script, cls) if slots == 1 else (script, cls, slot), _Engine(seen))
     monkeypatch.setattr(ocr, "_engine", engine)
     monkeypatch.setattr(ocr, "_RUN_LOCKS", {})
     return engines, seen
@@ -64,8 +65,15 @@ def test_different_engines_still_run_side_by_side(monkeypatch):
     assert seen["most"] == 2
 
 
+def test_copies_of_one_engine_read_side_by_side_each_by_one_thread(monkeypatch):
+    engines, seen = _fake_engines(monkeypatch, slots=3)
+    _many(lambda: ocr._run("multi", "page"), n=6)
+    assert len(engines) == 3 and all(e.most == 1 for e in engines.values())
+    assert seen["most"] >= 2
+
+
 def test_a_missing_model_is_still_skipped_by_the_table_reader(monkeypatch):
-    def engine(script, cls=True):
+    def engine(script, cls=True, slot=0):
         raise FileNotFoundError("the arabic OCR model is not in this install")
     monkeypatch.setattr(ocr, "_engine", engine)
     assert ocrtable._run("arabic", "page") == []

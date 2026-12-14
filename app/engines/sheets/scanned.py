@@ -1002,6 +1002,71 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
             "unmapped_lines": unmapped_lines, "next_row": r}
 
 
+BREAKDOWN = "Revenue breakdown"
+
+
+def breakdown_pages(fin: Financials) -> list:
+    """The read notes pages that break revenue down (the revenue note, segment reporting), with a table."""
+    from meshpool_harness.scanread import REVENUE_NOTE
+    return [p for p in sorted(getattr(fin, "pages", None) or [], key=lambda x: x.index)
+            if p.kind == "notes" and p.rows and REVENUE_NOTE.search(p.title or "")]
+
+
+def write_breakdown(ws, fin: Financials, row: int = 3) -> int:
+    """Revenue breakdown tab: each revenue or segment note table as printed (by product, segment, market or customer),
+    its own columns across, blue inputs with the page and the reading in a cell note, yellow when unsure. The model's
+    revenue build links to these lines. Returns the next free row."""
+    from openpyxl.comments import Comment
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter as L
+    from engines.sheets import builder as B
+    yellow = PatternFill("solid", fgColor="FFF2A8")
+    unit = f"{fin.currency + ' ' if fin.currency else ''}{fin.unit_words or 'units'}"
+    if row <= 3:
+        B.title(ws, "Revenue breakdown from the notes, as printed. Blue: read from the page. Yellow: hard to read.", 1)
+    r = row
+    widest = 2
+    for p in breakdown_pages(fin):
+        cols = list(p.columns) or [f"Column {i + 1}" for i in range(max(len(x.cells) for x in p.rows))]
+        widest = max(widest, len(cols) + 2)
+        B.section(ws, r, f"{p.title} ({Path(fin.path).name}, page {p.index + 1}; amounts in {p.units or unit})",
+                  len(cols) + 2)
+        r += 1
+        B.header(ws, r, ["Line as printed"] + [str(c) for c in cols] + ["Source"])
+        r += 1
+        styles = {c: N.column_style([x.cells[c].pick for x in p.rows if c < len(x.cells) and x.cells[c].pick])
+                  for c in range(len(cols))}
+        for pr in p.rows:
+            ws.cell(row=r, column=1, value=pr.label)
+            got = False
+            for c in range(len(cols)):
+                if c >= len(pr.cells) or not pr.cells[c].pick:
+                    continue
+                cell = pr.cells[c]
+                ref = f"{L(2 + c)}{r}"
+                num = N.parse(cell.pick, styles[c])
+                if num is None:
+                    ws[ref] = _show(cell.pick)
+                    continue
+                got = True
+                B.input_cell(ws, ref, num.value, "int")
+                note = f"{_how(p, cell)}\nPage {p.index + 1}, row as printed: {pr.label}"
+                if cell.status == "unsure":
+                    ws[ref].fill = yellow
+                    note = "UNSURE. " + note
+                ws[ref].comment = Comment(note, "meshpool")
+            if not got:
+                ws.cell(row=r, column=1).font = Font(name=ws.cell(row=r, column=1).font.name, bold=True)
+            else:
+                ws.cell(row=r, column=len(cols) + 2, value=f"page {p.index + 1}")
+            r += 1
+        r += 1
+    ws.column_dimensions["A"].width = 46
+    for i in range(2, widest + 1):
+        ws.column_dimensions[L(i)].width = 14
+    return r
+
+
 RECON_LABEL = "Reconciling item to the cash flow's closing cash"
 
 
@@ -1335,6 +1400,8 @@ def build_spread(fin: Financials, out_path: str | Path, company: str = "") -> di
                            middle=("Spread", "Historicals"))
     spread = write_spread(wb["Spread"], fin, 3)
     hist = write_historicals(wb["Historicals"], fin, 3, spread)
+    if breakdown_pages(fin):                          # the revenue and segment notes, next to the spread
+        write_breakdown(wb.create_sheet(BREAKDOWN, wb.sheetnames.index("Spread") + 1), fin, 3)
     _balance_checks(wb, fin, hist)
     how_to_read(wb, fin)
     from meshpool_harness import fsio as _FS
