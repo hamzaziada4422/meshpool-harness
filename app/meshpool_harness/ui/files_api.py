@@ -11,6 +11,7 @@ POST /api/fs/save {root, path, text, base_sha, overwrite?}
                                           writes the file; 409 {conflict: true} when it changed on disk since it was read
 POST /api/fs/save_downloads {root, path | abs}  copy the file to Downloads, verified; {ok, path, name, size}
 POST /api/fs/reveal {root, path}          the one explicit "Show in Finder / File Explorer" action (context menus only)
+POST /api/fs/open_in_office {root, path}  "Open in Excel / PowerPoint / Word" on a file card: Office files only, in the person's own app
 
 Safety, in order: the root must be a project the user added, a chat's own folder, or the Meshpool home; the path is
 resolved and must stay inside the root (so `..` and a symlink that points out are refused); a save never writes through
@@ -533,6 +534,14 @@ def reveal(body: dict) -> dict:
     return {"ok": True}
 
 
+def open_in_office(body: dict) -> dict:
+    """A person clicked "Open in Excel" (PowerPoint, Word) on a file card: the file opens in their own Office app.
+    Only Office files, only files of this chat (or that a turn reported making); see desktop.open_in_office."""
+    p = _deliverable(body)
+    from meshpool_harness.ui.desktop import open_in_office as _open
+    return {"ok": True, "app": _open(p)}
+
+
 def _deliverable(body: dict) -> Path:
     """The file a card means: a path inside the chat's folder, or (abs) a file outside it that a turn reported making."""
     from meshpool_harness.core import deliver as DL
@@ -599,6 +608,8 @@ def handle(method: str, u, body: bytes = b""):
             return 409, {"error": str(e), "conflict": True, "current": cur}
     if p == "/api/fs/reveal":
         return 200, reveal(b)
+    if p == "/api/fs/open_in_office":
+        return 200, open_in_office(b)
     if p == "/api/fs/save_downloads":
         return 200, save_downloads(b)
     return 404, {"error": "Not found."}

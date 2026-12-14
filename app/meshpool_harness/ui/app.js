@@ -4088,7 +4088,7 @@ async function renderSection(sec) {
       ${c.available && !c.installed ? `<button class="btn primary" id="cliBtn" style="margin-top:8px">Install the meshpool command</button>` : ""}`;
     $("#cliBtn")?.addEventListener("click", async () => { try { const r = await post("/api/install-cli"); $(".res", b).textContent = r.message; } catch (e) { $(".res", b).textContent = e.message; } });
   } else if (sec === "office") {
-    b.innerHTML = `${close}<h3>Excel, PowerPoint and Word</h3><p class="lead">Add a meshpool panel to the Home tab of Excel, PowerPoint and Word. Ask about what you selected, then insert the answer into your sheet, slide or document. The panel talks only to meshpool on this computer, and nothing changes in your file until you click Insert.</p>
+    b.innerHTML = `${close}<h3>Excel, PowerPoint and Word</h3><p class="lead">Add a meshpool panel to the Home tab of Excel, PowerPoint and Word. meshpool reads your sheet, slides or document and edits them in place, step by step: it asks before deleting anything or running code, and every change it makes has Undo. The panel talks only to meshpool on this computer.</p>
       <div class="res" id="ofRes">Checking…</div>
       <p class="pnote" id="ofNote" hidden></p>
       <div style="display:flex;gap:8px;margin-top:8px"><button class="btn primary" id="ofInstall" hidden>Add meshpool to Office</button><button class="btn" id="ofRemove" hidden>Remove from Office</button></div>

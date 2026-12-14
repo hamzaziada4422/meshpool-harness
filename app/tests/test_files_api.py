@@ -255,3 +255,53 @@ def test_symbols_for_the_at_picker(tmp_path, monkeypatch):
                    ("TokenInfo", "interface", "src/ui.ts", 3)}
     assert [h["name"] for h in FA2.symbols(str(tmp_path), "auth")["results"]] == ["AuthClient"]
     assert FA2.symbols(str(tmp_path), "a")["results"] == []                   # two letters at least
+
+
+def test_open_in_office_opens_only_office_files_of_the_chat(proj, http, monkeypatch):
+    """"Open in Excel" on a file card: the file goes to the person's own app, and nothing but an Office file can."""
+    from meshpool_harness.ui import desktop as D
+    (proj / "Budget.xlsx").write_bytes(b"PK")
+    (proj / "run.sh").write_text("echo hi\n")
+    got = []
+    monkeypatch.setattr(D.subprocess, "Popen", lambda cmd, **k: got.append(cmd))
+    monkeypatch.setattr(D.sys, "platform", "linux")
+    monkeypatch.setattr(D.os, "name", "posix")
+    st, r = http("POST", "/api/fs/open_in_office", {"root": str(proj), "path": "Budget.xlsx"})
+    assert st == 200 and r == {"ok": True, "app": "Excel"}
+    assert got == [["xdg-open", str((proj / "Budget.xlsx").resolve())]]
+    for path in ("run.sh", "README.md", "../Budget.xlsx", "gone.docx"):
+        st, r = http("POST", "/api/fs/open_in_office", {"root": str(proj), "path": path})
+        assert st == 400, path
+    assert len(got) == 1                                               # a script, a page, a path outside, a missing file: nothing opened
+    assert "Only Excel, PowerPoint and Word" in http("POST", "/api/fs/open_in_office", {"root": str(proj), "path": "run.sh"})[1]["error"]
+
+
+def test_open_in_office_asks_for_microsofts_app_on_a_mac(tmp_path, monkeypatch):
+    from meshpool_harness.ui import desktop as D
+    f = tmp_path / "Deck.pptx"
+    f.write_bytes(b"PK")
+    got = []
+    monkeypatch.setattr(D.subprocess, "Popen", lambda cmd, **k: got.append(cmd))
+    monkeypatch.setattr(D.sys, "platform", "darwin")
+    real = D.Path.exists
+    monkeypatch.setattr(D.Path, "exists", lambda p: str(p).endswith("Microsoft PowerPoint.app") or real(p))
+    assert D.open_in_office(f) == "PowerPoint"
+    assert got[-1] == ["open", "-a", "Microsoft PowerPoint", str(f)]
+    monkeypatch.setattr(D.Path, "exists", lambda p: False if str(p).endswith(".app") else real(p))
+    D.open_in_office(f)                                                # no Office installed: the system's app for .pptx
+    assert got[-1] == ["open", str(f)]
+    assert D.office_app("a.XLSX") == "Excel" and D.office_app("a.docm") == "Word" and D.office_app("a.html") == ""
+
+
+def test_open_in_office_says_where_the_file_is_when_nothing_can_open_it(tmp_path, monkeypatch):
+    from meshpool_harness.ui import desktop as D
+    f = tmp_path / "Plan.docx"
+    f.write_bytes(b"PK")
+    monkeypatch.setattr(D.sys, "platform", "linux")
+    monkeypatch.setattr(D.os, "name", "posix")
+
+    def boom(cmd, **k):
+        raise FileNotFoundError(2, "No such file or directory")
+    monkeypatch.setattr(D.subprocess, "Popen", boom)
+    with pytest.raises(ValueError, match="No app here opens .docx files.*The file is at"):
+        D.open_in_office(f)

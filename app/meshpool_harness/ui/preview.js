@@ -14,6 +14,44 @@ const PV_GROUPS = [
   [/^(png|jpe?g|gif|webp|svg|bmp)$/, "Image", null],
 ];
 const pvExt = p => (String(p).match(/\.([^./\\]+)$/) || [, ""])[1].toLowerCase();
+// The Office app a made file belongs to: its badge on the card, "Open in Excel" (PowerPoint, Word) under it, and one line
+// saying meshpool works inside that app too. The badges are drawn here (a coloured tile and its letter), not Microsoft's artwork.
+const PV_OFFICE = {Excel: [/^(xlsx|xlsm|xls|xlsb|csv)$/, "#107C41", "X"], Word: [/^(docx|docm|doc|dotx|rtf)$/, "#185ABD", "W"],
+  PowerPoint: [/^(pptx|pptm|ppt|ppsx|pps|potx)$/, "#C43E1C", "P"]};
+const pvOfficeApp = p => Object.keys(PV_OFFICE).find(k => PV_OFFICE[k][0].test(pvExt(p))) || "";
+function pvOfficeLogo(app, px = 18) {
+  const o = PV_OFFICE[app]; if (!o) return "";
+  return `<svg class="pvlogo" viewBox="0 0 24 24" width="${px}" height="${px}" role="img" aria-label="${app}"><rect x="1" y="1" width="22" height="22" rx="5" fill="${o[1]}"/><text x="12" y="16.5" text-anchor="middle" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#fff">${o[2]}</text></svg>`;
+}
+let PV_OFFICE_ON = null;          // meshpool is added to Office (Settings, Excel, PowerPoint and Word); null until known
+const PV_OFFICE_WAIT = [];        // the notes drawn before the answer came, redrawn once it does
+function pvOfficeAdded(then) {
+  if (PV_OFFICE_ON !== null) return PV_OFFICE_ON;
+  PV_OFFICE_WAIT.push(then);
+  if (PV_OFFICE_WAIT.length === 1) api("/api/office").then(r => { PV_OFFICE_ON = !!(r.manifest && r.certificate && !r.needs_trust); },
+    () => { PV_OFFICE_ON = false; }).finally(() => PV_OFFICE_WAIT.splice(0).forEach(f => { try { f(); } catch (e) { /* a row gone */ } }));
+  return false;
+}
+// "meshpool works in Excel": under a row with Office files. Added to Office: how to edit the file there; not yet: where to add it.
+function pvOfficeNote(row, apps, redraw) {
+  row.querySelector(".pvoffice")?.remove();
+  if (!apps.length) return;
+  const on = pvOfficeAdded(redraw), list = apps.length === 1 ? apps[0] : apps.slice(0, -1).join(", ") + " and " + apps[apps.length - 1];
+  const p = document.createElement("p");
+  p.className = "pvoffice";
+  p.innerHTML = `<span class="pvlogos">${apps.map(a => pvOfficeLogo(a, 16)).join("")}</span><span>meshpool works in ${esc(list)} too. ${on
+    ? `Open the file, then click <b>meshpool</b> on the Home tab to keep editing it there.`
+    : `<button type="button" class="linkbtn" data-pvoffice="add">Add meshpool to Office</button> to edit your files inside ${apps.length === 1 ? esc(apps[0]) : "them"}.`}</span>`;
+  row.appendChild(p);
+  p.querySelector("[data-pvoffice]")?.addEventListener("click", () => { if (typeof openSettings === "function") openSettings("office"); });
+}
+async function pvOpenInOffice(root, path, btn) {
+  const app = pvOfficeApp(path);
+  if (btn) btn.disabled = true;
+  try { await post("/api/fs/open_in_office", {root, path}); toast(`Opening ${path.split("/").pop()} in ${app}…`); }
+  catch (e) { toast(e.message || `Could not open it in ${app}.`); }
+  finally { if (btn) setTimeout(() => { btn.disabled = false; }, 1500); }
+}
 // The icon of a kind of file (a spreadsheet looks like a sheet, a deck like a screen), not one page for everything.
 function pvIcon(ext) {
   return /^html?$/.test(ext) ? ICON.globe : PV_GROUPS[2][0].test(ext) ? ICON.fsheet : PV_GROUPS[1][0].test(ext) ? ICON.fdoc
@@ -578,10 +616,10 @@ function pvTurnCards(cur, foot, turn) {
   // In a chat with its own folder, every file is in that folder, and a file you attached is a copy of yours there:
   // the card says so, so "I fixed Budget.xlsx" is not read as a change to your own file. Download gets it back.
   const own = !!cur.view?.scratch, att = pvAttached(cur);
-  row.innerHTML = shown.map(p => { const ty = pvType(p), thumb = PV_THUMB_RX.test(p), img = /\.(png|jpe?g|gif|webp|svg)$/i.test(p), nm = p.split("/").pop();
+  row.innerHTML = shown.map(p => { const ty = pvType(p), thumb = PV_THUMB_RX.test(p), img = /\.(png|jpe?g|gif|webp|svg)$/i.test(p), nm = p.split("/").pop(), app = pvOfficeApp(p);
     const also = alts.get(p) || [], exts = [ty.ext, ...also.map(pvExt)].filter(Boolean);
     const where = own ? (att.has(p) || att.has(nm) ? "Copy of your file, in this chat" : "In this chat") : "";
-    return `<span class="pvwrap"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}">${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${esc(ty.label)}${exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : ""}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button><button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="Download ${esc(nm)}" data-tip="Download" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn pvshow" data-pvshow="${esc(p)}" aria-label="Show ${esc(nm)} in its folder" data-tip="Show in folder" data-tip-pos="above">${ICON.dir}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}</span>`; }).join("")
+    return `<span class="pvwrap${app ? " office" : ""}"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}"${app ? ` data-app="${app}"` : ""}>${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : app ? `<span class="pvi">${pvOfficeLogo(app, 30)}</span>` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${esc(ty.label)}${exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : ""}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button><button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="Download ${esc(nm)}" data-tip="Download" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn pvshow" data-pvshow="${esc(p)}" aria-label="Show ${esc(nm)} in its folder" data-tip="Show in folder" data-tip-pos="above">${ICON.dir}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}${app ? `<button type="button" class="pvnative" data-pvnative="${esc(p)}" aria-label="Open ${esc(nm)} in ${app}">${pvOfficeLogo(app, 16)}<span>Open in ${app}</span></button>` : ""}</span>`; }).join("")
     + (paths.length - bigs.size > shown.length ? `<span class="pvmore">+${paths.length - bigs.size - shown.length} more under Artifacts</span>` : "");
   $$(".pvcard", row).forEach(b => {
     // opening is delegated (the click listener below), so a card whose handlers were lost in a rebuild still opens
@@ -589,6 +627,8 @@ function pvTurnCards(cur, foot, turn) {
   });
   $$("[data-pvdl]", row).forEach(b => b.onclick = e => { e.stopPropagation(); pvDownload(root, b.dataset.pvdl); });
   $$("[data-pvshow]", row).forEach(b => b.onclick = e => { e.stopPropagation(); post("/api/fs/reveal", {root, path: b.dataset.pvshow}).catch(err => toast(err.message || "Could not open the folder.")); });
+  $$("[data-pvnative]", row).forEach(b => b.onclick = e => { e.stopPropagation(); pvOpenInOffice(root, b.dataset.pvnative, b); });
+  pvOfficeNote(row, [...new Set(shown.map(pvOfficeApp).filter(Boolean))], () => { row.dataset.k = ""; row._redraw(); });
 }
 // A picture the turn made, shown large in the reply when the person asked to see it ("show me the chart here") or when
 // pictures are all the turn made. The file card stays; the picture is capped at the column's width, loads lazily and
@@ -637,7 +677,8 @@ async function pvThumb(root, path, box) {
   for (let i = 0; i < 90 && box.isConnected; i++) {
     let m; try { m = await api(`/api/preview?${pvQuery(root, path)}&thumb=1`); } catch (e) { box.classList.remove("wait"); return; }
     if (m.state === "ready" && m.pages) {
-      const im = new Image(); im.alt = ""; im.onload = () => { if (box.isConnected) { box.innerHTML = ""; box.appendChild(im); box.classList.remove("wait"); box.classList.add("page"); } };
+      const im = new Image(); im.alt = ""; im.onload = () => { if (box.isConnected) { box.innerHTML = ""; box.appendChild(im); box.classList.remove("wait"); box.classList.add("page");
+        if (box.dataset.app) box.insertAdjacentHTML("beforeend", `<span class="pvbadge">${pvOfficeLogo(box.dataset.app, 18)}</span>`); } };
       im.src = pvPage(root, path, 0, 320, m.mtime); return;
     }
     if (m.state !== "working") { box.classList.remove("wait"); return; }

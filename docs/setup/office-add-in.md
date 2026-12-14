@@ -90,6 +90,10 @@ Don't allow stops that step and tells meshpool, which then asks you or takes ano
 
 Every change meshpool makes is listed under "Changes in this document". Undo on a line puts that change back: the cells' formulas, number formats, fonts and fills as they were, a slide as it was, or the document body as it was. Undo all puts back every change, newest first. A deleted sheet cannot be restored by the panel; use Excel's own Undo. Office's own Undo (Ctrl+Z) still works for most steps.
 
+## Files made in the meshpool app
+
+When a chat in the meshpool app makes or changes an Excel, PowerPoint or Word file, its card under the reply carries that app's badge and an **Open in Excel** (PowerPoint, Word) button. The button opens the file in your own Office app: on a Mac it asks for Microsoft's app by name when it is installed, and elsewhere the app your system uses for that kind of file opens it. Only Office files (`.xlsx`, `.xlsm`, `.xls`, `.xlsb`, `.csv`, `.docx`, `.docm`, `.doc`, `.dotx`, `.rtf`, `.pptx`, `.pptm`, `.ppt`, `.ppsx`, `.pps`, `.potx`) of that chat open this way. A line under the cards says meshpool works in that app too. Once meshpool is added to Office, the line says to open the file and click meshpool on the Home tab; until then, it links to this Settings page.
+
 ## What the panel sends
 
 Only when "Include the selection" is ticked, with your message:
@@ -126,4 +130,5 @@ The document tools follow the tool set of [office-agents](https://github.com/hew
 - `app/tests/test_office_live.py`: the document tools, the wait for the panel, the result endpoint, and the panel's helpers (ranges, find and replace edits, formula guard).
 - `testkit/office_panel.js`: the panel in Excel, Word and PowerPoint with stand-in Office objects, against the real app and the mock model, including meshpool editing a workbook live, Undo all, and a step you do not allow.
 - `testkit/office_live.js`: live editing in all three apps against a stand-in Office that keeps real state (`testkit/office_fakes.js`: formulas that calculate, slides stored as XML and exported as real packages, Word paragraphs with styles, tracked changes and comments). The mock model works the way a model does in the panel: it reads first, fixes a `#DIV/0!` it caused, retries a write that overwrite protection refused, and fails a slide XML find before getting it right. The script checks the document after each flow (values, formats, row deletes and the references that follow them, sheets, charts, slide text and order, paragraph styles), the confirm cards for deletes and code, the change list, Undo on one change, Undo all back to the original document exactly, and an older PowerPoint without slide editing.
+- `testkit/office_card.js`: the file cards of Office files in the app's chat (the badge, Open in Excel and Open in Word, the line about the Office apps), that the button hands that very file to the system, and that the route refuses other files and paths outside the chat.
 - `testkit/office_settings.js`: Settings, Office apps, add and remove.

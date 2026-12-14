@@ -3,7 +3,7 @@
  "total": 1230496,
  "files": {
   "app.js": 486499,
-  "chat.js": 58413,
+  "chat.js": 60341,
   "company.js": 24050,
   "composer.js": 44450,
   "deckview.js": 21311,
@@ -13,7 +13,7 @@
   "i18n.js": 955,
   "memory.js": 39952,
   "pages.js": 31533,
-  "preview.js": 58579,
+  "preview.js": 63444,
   "projects.js": 18583,
   "settings.js": 87114,
   "shell.js": 68177,
