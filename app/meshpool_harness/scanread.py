@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -38,13 +39,14 @@ def swallowed(exc, where):                 # one debug-log line for an error car
 
 VERSION = 28
 PROGRESS = {"fn": None}                 # set by a caller that wants plain-words progress lines
+LABEL = threading.local()               # "2023 report: " when several reports are read side by side
 
 
 def say(msg: str) -> None:
     fn = PROGRESS["fn"]
     if fn:
         try:
-            fn(msg)
+            fn(getattr(LABEL, "text", "") + msg)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "scanread.say")
 
@@ -1403,6 +1405,10 @@ TITLES: dict = {}                # (path, page index) -> the title the model rea
 CF_NOTE = re.compile(r"(?i)cash generated from operations|cash (flows? )?from operating activities")
 FULL_LIMIT = 12                  # more scanned pages than this: find the statement pages by their titles first
 NOTES_LIMIT = int(os.environ.get("MH_NOTES_LIMIT", "40") or 40)   # 0.0.34: the notes carry the breakdowns
+LOCAL_NOTES = 12                 # notes read without the model (the local reader is slow): the ones below first
+VALUE_NOTE = re.compile(r"(?i)propert|plant|equipment|fixed asset|intangible|right.of.use|lease|borrow|loan|debt|"
+                        r"bank|facilit|revenue|sales|segment|cost of|inventor|receivable|payable|cash|depreciat|"
+                        r"amorti|capital commit|share capital|dividend|tax")
 
 
 def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
@@ -1424,6 +1430,7 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
         try:
             from meshpool_harness import ocrtable
             t = ocrtable.title_text(top)
+            TITLES[(path, info.index)] = t or ""
             return info.index, kind_of_title(t) or "other", True
         except Exception:  # noqa: BLE001
             return info.index, "other", True
@@ -1471,8 +1478,13 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
     if len(todo) > FULL_LIMIT and not explicit_pages:
         say(f"This report has {len(todo)} scanned pages. Finding the financial statements first...")
         kinds = find_statement_pages(path, todo, opts)
-        notes_ok = ([i for i in todo if kinds.get(i.index) == "notes" and CF_NOTE.search(TITLES.get((path, i.index), ""))][:2]
-                    if statements_only else [i for i in todo if kinds.get(i.index) == "notes"][:NOTES_LIMIT])
+        notes = [i for i in todo if kinds.get(i.index) == "notes"]
+        if statements_only:
+            notes_ok = [i for i in notes if CF_NOTE.search(TITLES.get((path, i.index), ""))][:2]
+        elif opts["vision"]:
+            notes_ok = notes[:NOTES_LIMIT]
+        else:                            # read locally, one page at a time: only the notes a model is built from
+            notes_ok = ([i for i in notes if VALUE_NOTE.search(TITLES.get((path, i.index), ""))] or notes)[:LOCAL_NOTES]
         # a page whose text layer names a statement (its numbers are pictures) is kept whatever its title strip said
         keep = [i for i in todo if kinds.get(i.index) in ("pl", "bs", "cf", "eq") or getattr(i, "hint", "")] + notes_ok
         keep = sorted(keep, key=lambda i: i.index)
@@ -1494,6 +1506,8 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
         o = dict(opts)
         if kinds.get(info.index) == "notes":
             o["second"] = False
+            if o.get("vision"):          # the model reads it; the local reader runs one page at a time (~20 s each),
+                o["local"] = False       # so a notes page waits for it for nothing (0.0.35: 40 notes, 13 minutes)
         if crop:
             o["crop"] = list(crop)
         if part:

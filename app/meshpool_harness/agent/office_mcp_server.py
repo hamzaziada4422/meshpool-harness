@@ -1474,13 +1474,21 @@ def _download(url: str, name: str) -> Path:
     if old and (_project() / old).is_file():
         return _project() / old
     p = FL.download(url, _project(), name=name)
-    try:
-        seen[url] = p.name
-        rec.parent.mkdir(parents=True, exist_ok=True)
-        rec.write_text(json.dumps(seen, indent=1), encoding="utf-8")
-    except OSError as e:
-        swallowed(e, "office_mcp_server.download_record")
+    with _DOWNLOADS_LOCK:                       # reports are fetched side by side: one writer of the record at a time
+        try:
+            seen = json.loads(rec.read_text(encoding="utf-8")) if rec.exists() else {}
+        except (OSError, ValueError):
+            seen = {}
+        try:
+            seen[url] = p.name
+            rec.parent.mkdir(parents=True, exist_ok=True)
+            rec.write_text(json.dumps(seen, indent=1), encoding="utf-8")
+        except OSError as e:
+            swallowed(e, "office_mcp_server.download_record")
     return p
+
+
+_DOWNLOADS_LOCK = threading.Lock()
 
 
 _AUDITED: dict = {}                             # (company, ticker) -> (Financials, [urls]) read this session
@@ -1516,17 +1524,28 @@ def _audited_statements(company: str, ticker: str | None, country: str | None):
     want = [years[0]] + [y for y in years[1:] if y in (years[0] - 2, years[0] - 4)]
     want += [y for y in years[1:] if y not in want][: max(0, 3 - len(want))]       # a missing year: the next one
     fins, urls = [], []
-    for n_, y in enumerate(want[:3]):
+    from concurrent.futures import ThreadPoolExecutor
+    from meshpool_harness import scanread as SR
+
+    def read(job):
+        n_, y = job
         d = ann[y]
+        SR.LABEL.text = f"{y} report: " if len(want[:3]) > 1 else ""
         try:
             p = _download(d["url"], _safe_name(f"{company} audited statements {y}", "statements", ".pdf"))
-            f = SN.read_financials(p, statements_only=n_ > 0)     # the older reports: their statements only
+            return d, SN.read_financials(p, statements_only=n_ > 0)     # the older reports: their statements only
         except Exception as e:  # noqa: BLE001 - one report failing leaves the others
             swallowed(e, "office_mcp_server.audited_read")
-            continue
-        if f.years and f.value("revenue", max(f.years)) is not None:
-            fins.append(f)
-            urls.append(d["url"])
+            return d, None
+        finally:
+            SR.LABEL.text = ""
+    # the reports side by side (0.0.35: read one after another, three reports took most of an hour); the local reader
+    # still runs one page at a time, the model's reads of the pages overlap
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        for d, f in ex.map(read, enumerate(want[:3])):
+            if f is not None and f.years and f.value("revenue", max(f.years)) is not None:
+                fins.append(f)
+                urls.append(d["url"])
     if not fins:
         _AUDITED[key] = out
         return out
