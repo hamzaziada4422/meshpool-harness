@@ -47,8 +47,8 @@ Cover, Inputs, Historicals, Revenue build, Costs, Fixed assets, Working capital,
 ## 6. Valuation
 
 - Valuation date is today, typed on Inputs as a date (not TODAY(), which moves the answer every day).
-- First period is the rest of the current financial year: fraction f = (year end minus valuation date) / 365 as a formula; that year's cash flow times f, discounted at f/2. Following years at f + 0.5, f + 1.5, and so on (mid-year). A year already reported is not forecast.
-- Terminal value both ways: Gordon growth on the final year's cash flow (growth below WACC and near long-run nominal GDP), and an exit EV/EBITDA multiple from peers; show both, the implied multiple of the Gordon value and the implied growth of the exit value. Discount at the end of the final year.
+- First period is the rest of the current financial year: fraction f = (year end minus valuation date) / 365 as a formula. Its cash flow is the full-year figure times f, on its own row ("Free cash flow in the period"), discounted at f/2. Never discount the full year: its earlier months are already in the cash and debt of the balance sheet in the bridge, so they would count twice. Following years at f + 0.5, f + 1.5, and so on (mid-year). A year already reported is not forecast.
+- Terminal value both ways: Gordon growth on the final year's cash flow (growth below WACC and near long-run nominal GDP in the model's currency: in a high-inflation currency that is inflation plus real growth, consistent with the inflation inside the WACC; 3% to 5% against a WACC above 20% values the business as shrinking in real terms), and an exit EV/EBITDA multiple from peers; show both, the implied multiple of the Gordon value and the implied growth of the exit value. Discount at the end of the final year.
 - The terminal year is a steady state: capex close to depreciation grown at the terminal growth, working capital growing with revenue at the terminal growth. Never carry a capex well above depreciation into the terminal value.
 - Show the terminal value share of enterprise value; say so on the Cover if it is above 75%.
 - Bridge to equity at the latest balance sheet: enterprise value, less borrowings and lease liabilities, plus cash and cash-like investments, less minorities, plus associates at book, equals equity value; divided by shares outstanding net of treasury shares, equals value per share; against the current price, upside or downside.
@@ -56,10 +56,11 @@ Cover, Inputs, Historicals, Revenue build, Costs, Fixed assets, Working capital,
 
 ## 7. Checks and delivery
 
-- Checks tab: each statement total against the printed total, balance sheet balance, fixed asset roll-forward, debt roll-forward, the sensitivity centre equals the Valuation result, no error cells. All zero; master check on the Cover.
+- Checks tab: each statement total against the printed total, balance sheet balance, fixed asset roll-forward, debt roll-forward, the first period's cash flow equals the full-year figure times f, the sensitivity centre equals the Valuation result, no error cells. All zero; master check on the Cover.
 - `recalc_and_read` until clean; `excel_audit` with no hard-coded numbers in forecast rows.
 - A value per share more than 50% from the price is not delivered as is: check the share count (bonus issues, par), the units, the signs of capex and working capital, and the implied EV/EBITDA against the market's; then say on the Cover in one line what drives the gap (the discount rate, the growth or the margins).
+- The Cover's "What drives the answer" is two or three lines written out with their numbers (the rate, the growth, the margins); never a "see" reference or a bare number.
 - Write the build script in parts, one function per tab in its own file of at most 300 lines, with one shared helper file for styles and row names; run it after each part. One huge file breaks the write and hides the error.
 - Read the outputs back and judge them: WACC 8% to 25% for an emerging market, terminal growth below WACC, margins in line with history unless an input says why.
-- If the user asked for a PDF or summary, `make_pdf` from the recalculated numbers: value per share, upside, WACC, terminal growth, terminal value share, the football field if there is one, and the key assumptions.
+- If the user asked for a PDF or summary, `make_pdf` from the recalculated numbers: value per share, upside, WACC, terminal growth, terminal value share, the football field if there is one, and the key assumptions. A one-page summary is one page: cut words until `make_pdf` reports one page, never deliver a second page. Every table has a real header row ("Measure", "Value"), never an empty one.
 - Reply with the file name, value per share, upside or downside against the price, WACC, terminal growth, terminal value share and the main sources.

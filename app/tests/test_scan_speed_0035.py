@@ -350,3 +350,27 @@ def test_pages_for_the_local_reader_are_started_between_pages_the_model_reads_al
     assert sorted(order) == list(range(9))
     assert order[:6] == [0, 4, 5, 1, 6, 7]
     assert SR._submit_order(jobs, kinds, {"vision": False, "local": True}) == list(range(9))
+
+
+def test_the_reply_names_the_segment_lines_on_the_revenue_breakdown_tab():
+    """0.0.35 live run: the tab held the segment note and the agent wrote that no segment note was found."""
+    from meshpool_harness.agent import office_mcp_server as O
+
+    class C:
+        def __init__(self, v): self.pick = v
+
+    class R:
+        def __init__(self, label, v=None): self.label, self.cells = label, [C(v)]
+
+    class P:
+        index, kind, title, note_title = 74, "notes", "Edita running header", "36 Segment reporting"
+        rows = [R("36 Segment reporting"), R("Revenue"), R("Cake", 10851031), R("Croissants", 5888615), R("Wafer", 2017968)]
+
+    class F:
+        pages = [P()]
+    said = O._breakdown_said(F())
+    assert "36 Segment reporting (page 75): Cake, Croissants, Wafer" in said and "Build revenue by these lines" in said
+
+    class G:
+        pages = []
+    assert "no revenue or segment note table was read" in O._breakdown_said(G())

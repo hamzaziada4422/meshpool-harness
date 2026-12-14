@@ -1757,6 +1757,26 @@ def _saved_reports(fin) -> str:
             "read_document that file with `pages`; never download a report again. ") if names else ""
 
 
+def _breakdown_said(fin) -> str:
+    """What the Revenue breakdown tab holds, named in the reply (0.0.35 live run: the tab held Edita's segment note,
+    cake, croissants, rusks, wafer and candy, and the agent wrote that no segment note was found)."""
+    try:
+        from engines.sheets import scanned as SC
+        pages = SC.breakdown_pages(fin)
+    except Exception:  # noqa: BLE001
+        pages = []
+    if not pages:
+        return ("Revenue breakdown: no revenue or segment note table was read, so build revenue at group level and "
+                "say so. ")
+    parts = []
+    for p in pages[:3]:
+        lines = [r.label.strip() for r in p.rows if (r.label or "").strip() and any(c.pick for c in r.cells)]
+        head = (getattr(p, "note_title", "") or p.title or "note").strip()
+        parts.append(f"{head} (page {p.index + 1}): {', '.join(lines[:10])}" + (", ..." if len(lines) > 10 else ""))
+    return ("Revenue breakdown tab: " + "; ".join(parts) + ". Build revenue by these lines (one row each, summing to "
+            "the group's revenue); do not write that no segment note was found. ")
+
+
 def _interim_spread(dest, fi) -> str:
     """A Spread tab for the latest interim statements as printed (Spread 9M2026): the year to date and its
     comparative, so the agent never reads the interim report again page by page. The tab's name, or "" when none."""
@@ -1842,8 +1862,8 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
             return (f"Saved {company}'s audited statements as a spread: {res['path']} (FY{yrs[0]} to FY{yrs[-1]}). "
                     "Spread tab: every line as printed (each revenue line, cost, receivable, provision, payable, "
                     "borrowing and reserve), blue inputs with their page in a cell note, totals as formulas checked "
-                    "against the printed totals. Historicals tab: standard lines linked to the spread. Revenue breakdown "
-                    "tab (when the notes print one): the revenue and segment notes as printed, for the revenue build. "
+                    "against the printed totals. Historicals tab: standard lines linked to the spread. "
+                    + _breakdown_said(fin)
                     + (f"{itab} tab: the latest interim statements as printed (year to date and its comparative); "
                        "use it for the year to date and do not read the interim report again. " if itab else "")
                     + "Notes tab (when the notes print tables): every other note table read, as printed with its page "
