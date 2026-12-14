@@ -124,6 +124,8 @@ attempts" and "Due to capacity constraints, jobs targeting macOS arm64 runners m
 standard runners free) and not the 5-job macOS concurrency limit (that makes jobs wait, not get cancelled). The
 release workflow's `probe` choice asks every macOS pool for a runner at once: on Nov 19 the Intel pool
 (`macos-15-intel`, `macos-26-intel`) answered in seconds and the arm64 pool never did.
+On Dec 14 `macos-15-intel` stopped answering too (three release attempts cancelled) while `macos-26-intel` answered in
+seconds, so both Mac apps now build on `macos-26-intel`. They still target macOS 11 (`check_minos`).
 
 The shortage is GitHub's: community discussions #211885 and #212069 report the same cancellations from Nov 2 to Nov 30
 with no fix, re-running only works by luck, and the status page stays green. So the release no longer depends on that

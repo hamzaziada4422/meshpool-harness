@@ -2,6 +2,7 @@
 workflow now asks again by itself (mac-arm64-retry) and swaps in the native app (mac-arm64-attach) without breaking the
 updater's checksum check. GitHub Actions cannot run here, so these read the workflow and drive the updater."""
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -29,9 +30,11 @@ def test_the_apple_silicon_app_is_built_on_the_intel_pool():
     assert "mac-arm64-publish" in on["workflow_dispatch"]["inputs"]["platforms"]["options"]
     plan = _run("mac-plan")
     arm = plan.split("arm='", 1)[1].split("'", 1)[0]
-    assert '"runner":"macos-15-intel"' in arm and '"cross":"1"' in arm and '"arch":"arm64"' in arm
+    assert '"runner":"macos-26-intel"' in arm and '"cross":"1"' in arm and '"arch":"arm64"' in arm
     assert "matrix=[$arm]" in plan.split("mac-arm64-publish ]; then", 1)[1].split("else", 1)[0]
-    assert "matrix=[$x64,$arm]" in plan and "macos-26" not in plan
+    assert "matrix=[$x64,$arm]" in plan
+    runners = re.findall(r'"runner":"([^"]+)"', plan)
+    assert runners and all(r.endswith("-intel") for r in runners)      # never the Apple silicon pool
     mac = wf["jobs"]["mac"]
     assert "continue-on-error" not in mac                    # a failed Apple silicon build is a failed release build
     assert mac["needs"] == ["mac-plan"] and "fromJSON(needs.mac-plan.outputs.matrix)" in str(mac["strategy"])

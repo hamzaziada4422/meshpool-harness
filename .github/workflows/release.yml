@@ -197,11 +197,12 @@ jobs:
       - id: plan
         run: |
           set -euo pipefail
-          x64='{"arch":"x64","plat":"mac-x64","runner":"macos-15-intel","dmg":"Meshpool-Intel","pbs":"x86_64-apple-darwin","rt":"rt-macx64","wheels":"x86_64","clang":"x86_64","cross":"0"}'
+          x64='{"arch":"x64","plat":"mac-x64","runner":"macos-26-intel","dmg":"Meshpool-Intel","pbs":"x86_64-apple-darwin","rt":"rt-macx64","wheels":"x86_64","clang":"x86_64","cross":"0"}'
           # The Apple silicon app is built on the Intel pool too (cross: an Intel Mac cannot run it): GitHub's Apple
           # silicon pool has often given no machine at all since November 2026, while the Intel pool answers in
-          # seconds. mac-arm64-smoke starts it on Apple silicon when that pool has a machine.
-          arm='{"arch":"arm64","plat":"mac-arm64","runner":"macos-15-intel","dmg":"Meshpool","pbs":"aarch64-apple-darwin","rt":"rt-mac","wheels":"arm64","clang":"arm64","cross":"1"}'
+          # seconds. mac-arm64-smoke starts it on Apple silicon when that pool has a machine. macos-26-intel: in December
+          # 2026 macos-15-intel stopped giving machines while macos-26-intel answered (probe); both apps still target macOS 11.
+          arm='{"arch":"arm64","plat":"mac-arm64","runner":"macos-26-intel","dmg":"Meshpool","pbs":"aarch64-apple-darwin","rt":"rt-mac","wheels":"arm64","clang":"arm64","cross":"1"}'
           if [ "${{ inputs.platforms }}" = mac-arm64-publish ]; then
             [ "${{ github.ref }}" = refs/heads/main ] || { echo "::error::mac-arm64-publish runs from main only"; exit 1; }
             TAG=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name)
@@ -746,7 +747,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          path: built          # one folder per artifact: windows/, mac-x64-macos-15-intel/, mac-arm64-macos-26/ ...
+          path: built          # one folder per artifact: windows/, mac-x64-macos-26-intel/, mac-arm64-macos-26-intel/ ...
       - name: Check the builds
         run: |
           set -euo pipefail
@@ -754,9 +755,10 @@ jobs:
           mkdir -p dist
           # Windows, the Intel Mac app and Linux: each exists only when its job built and smoke-tested it.
           [ -s built/windows/Meshpool-Setup.exe ] || { echo "::error::Meshpool-Setup.exe was not built, so nothing is published"; exit 1; }
-          [ -s built/mac-x64-macos-15-intel/Meshpool-Intel.dmg ] || { echo "::error::Meshpool-Intel.dmg was not built, so nothing is published"; exit 1; }
+          intel=$(find built -path '*mac-x64-*' -name Meshpool-Intel.dmg -size +0 | head -1)
+          [ -n "$intel" ] || { echo "::error::Meshpool-Intel.dmg was not built, so nothing is published"; exit 1; }
           [ -s built/linux/Meshpool-Linux-x64.tar.gz ] || { echo "::error::Meshpool-Linux-x64.tar.gz was not built, so nothing is published"; exit 1; }
-          cp built/windows/Meshpool-Setup.exe built/mac-x64-macos-15-intel/Meshpool-Intel.dmg built/linux/Meshpool-Linux-x64.tar.gz dist/
+          cp built/windows/Meshpool-Setup.exe "$intel" built/linux/Meshpool-Linux-x64.tar.gz dist/
           # Apple silicon: the app cross-built on the Intel pool must have been started on Apple silicon and passed.
           # When GitHub's Apple silicon pool had no machine, the owner can run the workflow by hand with
           # skip_arm64_smoke; the release page then says the app was not started on Apple silicon.
