@@ -258,8 +258,8 @@ def _three_statements(wb, years, fyears, D):
         return None
     t = _Tab(wb, "Three statements", "Three statements: income statement, cash flow and balance sheet", years, fyears)
     last = years[-1]
-    if not all(t.h(k, last) for k in ("cash", "total_equity", "ppe")):
-        wb.remove(t.ws)
+    if not all(t.h(k, last) for k in ("cash", "total_equity", "ppe", "receivables")):
+        wb.remove(t.ws)            # a last year without them leaves other net assets blank and the balance sheet untied
         return None
     nm = t.nm
     has = lambda k, y: t.h(k, y) is not None  # noqa: E731
@@ -335,19 +335,29 @@ def _three_statements(wb, years, fyears, D):
     t.section("Balance sheet (millions)")
     t.line("cash", "Cash", lambda i, y, c: f"={_m(t.h('cash', y))}" if has("cash", y) else None,
            lambda j, y, c: f"={R('cash', prev(j))}+{R('cf_net', c)}", how="Forecast: last balance plus the cash flow")
-    nwc_ok = lambda y: has("receivables", y) and has("inventory", y)  # noqa: E731
-    t.line("nwc", "Trade working capital", lambda i, y, c: (f"={_m(t.h('receivables', y))}+{_m(t.h('inventory', y))}"
-                                                           f"-N({_m(t.h('payables', y))})") if nwc_ok(y) else None,
+    # inventory is optional: a software or service company holds none (0.0.34 Autodesk run: no inventory left the
+    # history's working capital and other net assets blank, and the forecast balance sheet was 3,158 m out)
+    nwc_ok = lambda y: has("receivables", y)  # noqa: E731
+    t.line("nwc", "Trade working capital", lambda i, y, c: (f"={_m(t.h('receivables', y))}"
+                                                           + (f"+{_m(t.h('inventory', y))}" if has("inventory", y) else "")
+                                                           + (f"-{_m(t.h('payables', y))}" if has("payables", y) else "")
+                                                           ) if nwc_ok(y) else None,
            lambda j, y, c: f"={R('nwc', prev(j))}-{D('nwc', j)}", how="Forecast: plus the DCF's investment in working capital")
+    fa = wb["Fixed assets"] if "Fixed assets" in wb.sheetnames else None
+    fa_other = _row_of(fa, "Other: amortisation not on PPE")
+    fa_ok = fa_other and all(fa.cell(row=3, column=col).value == t.ws.cell(row=3, column=col).value
+                             for col in range(2, 2 + len(years) + len(fyears)))
+    amort = (lambda c: f"'Fixed assets'!{c}{fa_other}") if fa_ok else (lambda c: "0")  # noqa: E731
     t.line("ppe", "Property, plant and equipment", lambda i, y, c: f"={_m(t.h('ppe', y))}" if has("ppe", y) else None,
-           lambda j, y, c: f"={R('ppe', prev(j))}+ABS({D('capex', j)})-ABS({D('da', j)})",
-           how="Forecast: plus capex less D&A")
+           lambda j, y, c: f"={R('ppe', prev(j))}+ABS({D('capex', j)})-ABS({D('da', j)})+{amort(c)}",
+           how="Forecast: plus capex less D&A, plus the amortisation that is not on PPE (the Fixed assets tab)")
     full = lambda y: all(has(k, y) for k in ("cash", "ppe", "total_equity")) and nwc_ok(y)  # noqa: E731
     t.line("other", "Other net assets (everything not modelled; held)",
            lambda i, y, c: (f"={R('equity', c)}+{R('debt', c)}+{R('lease', c)}-{R('cash', c)}-{R('nwc', c)}-{R('ppe', c)}"
                             if full(y) else None),
-           lambda j, y, c: f"={R('other', prev(j))}",
-           how="History: equity and borrowings less the modelled assets (intangibles, investments, provisions, tax)")
+           lambda j, y, c: f"={R('other', prev(j))}-{amort(c)}",
+           how="History: equity and borrowings less the modelled assets (intangibles, investments, provisions, tax). "
+               "Forecast: held, less the amortisation of intangibles and right-of-use assets")
     t.line("assets", "Net assets", lambda i, y, c: (f"={R('cash', c)}+{R('nwc', c)}+{R('ppe', c)}+{R('other', c)}"
                                                     if full(y) else None),
            lambda j, y, c: f"={R('cash', c)}+{R('nwc', c)}+{R('ppe', c)}+{R('other', c)}")
@@ -401,10 +411,20 @@ def _fixed_assets(wb, years, fyears, D):
            lambda i, y, c: f"=-{_m(t.h('da', y))}" if t.h("da", y) else None,
            lambda j, y, c: f"={D('da', j)}" if D("da", j) else None,
            how="History: the cash flow statement's add-back. Forecast: the DCF tab (D&A / revenue)")
-    t.line("other", "Other: disposals, exchange differences, revaluation (balancing)",
+    # D&A is the cash flow's add-back: amortisation of intangibles and right-of-use assets is in it but not on PPE.
+    # The history's balancing line is that share; the forecast keeps it (0.0.34 Autodesk run: D&A of 195 m on PPE of
+    # 121 m, with capex of 43 m, took PPE below zero in the first forecast year)
+    t.rows["other"] = t.r                         # the line written next, referenced in its own forecast
+    hist_other = [c for i, c in enumerate(t.hc) if i > 0 and t.h("ppe", years[i]) and t.h("ppe", years[i - 1])]
+    fix = lambda k, c: f"${c}${t.rows[k]}"  # noqa: E731 - the same history cells from every forecast column
+    share = (f"MAX(0,MIN(1,IFERROR(({'+'.join(fix('other', c) for c in hist_other)})"
+             f"/-({'+'.join(fix('da', c) for c in hist_other)}),0)))") if hist_other else "0"
+    t.line("other", "Other: amortisation not on PPE, disposals, exchange differences (balancing)",
            lambda i, y, c: (f"={t.ref('close', c)}-{t.ref('open', c)}-{t.ref('capex', c)}-{t.ref('da', c)}"
                             if i > 0 and t.h("ppe", y) and t.h("ppe", years[i - 1]) else None),
-           lambda j, y, c: "=0", how="History: what the statements' PPE moved by beyond capex and D&A. Forecast: none")
+           lambda j, y, c: f"=-{t.ref('da', c)}*{share}" if D("da", j) else "=0",
+           how="History: what the statements' PPE moved by beyond capex and D&A. Forecast: the history's share of D&A "
+               "that is not taken off PPE (amortisation of intangibles and right-of-use assets)")
     t.line("close", "Closing PPE", lambda i, y, c: f"={_m(t.h('ppe', y))}" if t.h("ppe", y) else None,
            lambda j, y, c: f"={t.ref('open', c)}+{t.ref('capex', c)}+{t.ref('da', c)}+{t.ref('other', c)}",
            how="History: balance sheet. Forecast: the roll-forward")

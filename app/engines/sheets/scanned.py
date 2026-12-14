@@ -666,6 +666,13 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
     fin = Financials(path=str(path), years=ys, cells=cells, currency=str(spec.get("currency") or ""),
                      unit_words=words, scale=mult, share_scale=mult)
     fin.notes.append(f"Statements researched from {src}; not read from a scanned page.")
+    md = re.search(r"(\d{1,2})-(\d{1,2})$", str(spec.get("fiscal_year_end") or "").strip()[:10])
+    if md:                                         # "2026-01-31" or "01-31": the last year's balance-sheet date
+        import datetime as _dt
+        try:
+            fin.period_end = _dt.date(ys[-1], int(md.group(1)), int(md.group(2))).isoformat()
+        except ValueError:
+            pass
     for d_ in spec.get("_derived", [])[:4]:
         fin.notes.append(d_ + ".")
     for y, gap in spec.get("_dropped", []):
@@ -1889,11 +1896,9 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     rf_a0 = aset.get("risk_free")
     if rf_a0 is not None and rf_a0.method in ("local_bond_less_default_spread", "usd_peg", "us_treasury_10y") \
             and "risk_free" not in (assumptions or {}):
-        A["_rf_obs"] = rf_a0.at(0)                 # an observed rate: the market check's band stands on it
-        A["_rf_obs_note"] = "Today's local government bond yield less the sovereign default spread, as read"
+        A["_rf_obs"], A["_rf_obs_note"] = rf_observed(aset, "Today's local government bond yield")   # the band's base
     if answers.get("local_yield") is not None and rf_a0 is not None:
-        A["_rf_obs"] = rf_a0.at(0)                 # the user's yield less the default spread: the band stands on it
-        A["_rf_obs_note"] = "The 10-year yield the user gave, less the sovereign default spread"
+        A["_rf_obs"], A["_rf_obs_note"] = rf_observed(aset, "The 10-year yield the user gave")
         rf_a0.reason = (f"The 10-year {cur} government bond yield "
                         + ("the user gave" if _who(answers, "local_yield").startswith("Given") else "the agent researched")
                         + f" ({_rf_pct(answers['local_yield'])}), less "
@@ -2661,11 +2666,25 @@ def _shares_from_capital(fin):
     implied = nic / eps
     par = min(PARS, key=lambda x: abs(capc / x / implied - 1))
     n = capc / par
+    how = f"({nic / 1e6:,.1f} m / {eps:g} = {implied / 1e6:,.1f} m"
+    ie = getattr(fin, "interim_eps", None)
+    if ie:
+        # the latest interim's own profit / EPS: the year's weighted average can sit far from the year-end count (Edita
+        # FY2025: 1,154 m weighted against 1,400 m at the year end after a bonus issue and a buyback, so par 0.25 read
+        # 1,120 m and the value per share came out a quarter too high); the interim, restated for any issue since,
+        # agrees with the capital it prints (418.9 m / 0.2 = 2,094 m against 2,089 m implied)
+        icap, iimp, iname = ie
+        ipar = min(PARS, key=lambda x: abs(icap / x / iimp - 1))
+        if abs(icap / ipar / iimp - 1) <= 0.10:
+            par, n = ipar, capc / ipar
+            how = (f"in {iname}: issued capital {icap / 1e6:,.1f} m at {ipar:g} = {icap / ipar / 1e6:,.1f} m against "
+                   f"{iimp / 1e6:,.1f} m implied; FY{last}'s own {nic / 1e6:,.1f} m / {eps:g} = {implied / 1e6:,.1f} m")
+            implied = n
     if abs(n / implied - 1) > 0.30:
         return None
     return n / 1e6, (f"Issued and paid-up capital {capc / 1e6:,.1f} m at a par value of {par:g} = {n / 1e6:,.1f} m shares "
                      f"at the end of FY{last}; the par is the one that agrees with profit / basic EPS "
-                     f"({nic / 1e6:,.1f} m / {eps:g} = {implied / 1e6:,.1f} m, which uses the weighted average and profit "
+                     f"{how}, which uses the weighted average and profit "
                      "after appropriations). Treasury shares and dilution were not read: give shares_outstanding_m to "
                      "replace it.")
 
@@ -5036,6 +5055,19 @@ def rate_build(aset) -> str:
                      "years should carry it, and the terminal rate and terminal growth both use long-run inflation "
                      "(IMF), so cash flows and rates carry the same inflation")
     return ". ".join(parts) + "."
+
+
+def rf_observed(aset, what: str) -> tuple:
+    """(today's risk-free rate, its note) for the market check's WACC band: the same basis as the WACC it tests. Under
+    the 0.0.34 local rate policy the WACC stands on the local yield as published with no country premium, so the band
+    does too; taking the default spread off there as well (with the premium already zero) set every Egyptian band
+    about six points under the model's own rate, and the WACC check said REVIEW on every EGX build."""
+    from engines.valuation import engine as _EN
+    rf = aset.get("risk_free")
+    ly = _EN.local_yield_basis(aset)
+    if ly:
+        return round(rf.at(0) + ly[0], 6), f"{what}, as published (the country's risk is in it; 0.0.34 rate policy)"
+    return rf.at(0), f"{what}, less the sovereign default spread"
 
 
 def _research_note(a, aset, key: str) -> str:

@@ -1860,6 +1860,10 @@ def _audited_statements(company: str, ticker: str | None, country: str | None):
                 fin.ytd = {"rev": abs(r1) * sc, "prior": abs(r0) * sc, "months": mon, "year": last + 1,
                            "src": f"{Path(str(p)).name} (interim statements, {d['period']}): {d['url']}"}
             c1, c0 = fi.value("share_capital", last + 1), fi.value("share_capital", last)
+            e1, n1 = fi.value("eps", last + 1), fi.value("net_income", last + 1)
+            if c1 and e1 and n1 and e1 > 0 and n1 > 0:      # the par the share count is read at (_shares_from_capital)
+                fin.interim_eps = (abs(c1) * (fi.scale or 1.0), n1 * (fi.scale or 1.0) / e1,
+                                   f"{Path(str(p)).name} ({d['period']})")
             if c1 and c0 and abs(c1) > abs(c0) * 1.005:
                 # issued capital grew after the year end (bonus or rights issue): the count moves with it at the
                 # same par, so the year-end count is scaled (0.0.34: a bonus issue after FY2025 was missed)
@@ -1876,6 +1880,25 @@ def _audited_statements(company: str, ticker: str | None, country: str | None):
     out = (fin, urls)
     _AUDITED[key] = out
     return out
+
+
+def _audited_first(company, ticker, country, path) -> "object | None":
+    """The audited statements (Financials) when they will be the history whatever the agent typed: a company the
+    filings finder covers, no report given, and its results page lists at least three years of audited statements.
+    None otherwise. 0.0.34 made the audited statements the history, but a call with researched financials for such a
+    company was still refused until those figures were complete, the revenue drivers given and the MD's plan review
+    passed (Edita, 0.0.34 live run: "make me a DCF for Edita" ended its turn on refusals and no workbook came out),
+    although the build then set the typed figures aside. Such a call now builds, as the company-only call does, and
+    the Cover lists what the agent still owes."""
+    if (path or "").strip() or not (company or "").strip() or not _local_filings(country, ticker) \
+            or os.environ.get("MH_DCF_AUDITED", "1") == "0":
+        return None
+    try:
+        aud, _ = _audited_statements(company, ticker, country)
+    except Exception as e:  # noqa: BLE001 - no results page: the researched financials are the history, as before
+        swallowed(e, "office_mcp_server.audited_first")
+        return None
+    return aud if aud is not None and len(aud.years) >= 3 else None
 
 
 def _find_filing(company: str, ticker: str | None, country: str | None, year: int | None):
@@ -2068,12 +2091,13 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
     cur_arg = re.sub(r"[^A-Za-z]", "", str(currency or "")).upper()[:3]    # the reporting currency the caller named
     if isinstance(financials, dict) and cur_arg and not str(financials.get("currency") or "").strip():
         financials = {**financials, "currency": cur_arg}
+    aud_first = _audited_first(company, ticker, country, path) if financials is not None else None
     if financials is not None:                   # statements the agent researched: the same engine, no scan to read
-        if (company or "").strip() and not sec_auto and len(answers or {}) < 3:   # a US filer builds at once: a file always comes out
-            hold_ = _pack_hold(company, ticker, country)
+        if (company or "").strip() and not sec_auto and aud_first is None and len(answers or {}) < 3:
+            hold_ = _pack_hold(company, ticker, country)          # a US filer builds at once: a file always comes out
             if hold_:
                 return hold_, True
-        if not (revenue_build or revenue_mix) and not sec_auto:
+        if not (revenue_build or revenue_mix) and not sec_auto and aud_first is None:
             from engines.valuation import dcf_md as _MD
             return ("Not built: a DCF of a company needs its revenue built from drivers, not one growth rate. "
                     + _masterclass_once(_MD, f"{brief or ''} {company or ''}") + " " + _MD.SCANNED_FIX["revenue_build"].replace("call dcf_from_scanned again with the same arguments",
@@ -2083,8 +2107,14 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
         try:
             fin_spec, probs = _SN.financials_from_spec(financials, p)
         except Exception as e:  # noqa: BLE001 - a malformed spec is the model's to fix, not a crash
-            return f"Not built: the financials could not be read ({_err(e, 'financials_from_spec')}). Format: " + _SN.SPEC_FORMAT, True
-        if fin_spec is None:
+            if aud_first is None:
+                return f"Not built: the financials could not be read ({_err(e, 'financials_from_spec')}). Format: " + _SN.SPEC_FORMAT, True
+            fin_spec, probs = None, [f"they could not be read ({type(e).__name__})"]
+        if fin_spec is None and aud_first is not None:     # the audited statements are the history: build from them
+            _CALL.dc_notes = list(getattr(_CALL, "dc_notes", None) or []) + [
+                "The statements typed from the research were not used (" + "; ".join(probs)[:300] + "): the build "
+                "reads the company's audited statements instead."]
+        elif fin_spec is None:
             a_ = dict(answers or {})
             _fill_from_pack(a_, _pack_handoff(company, ticker).get("answers"))
             a_["_user_given"] = _user_given(a_, str(getattr(_CALL, "asked", "") or "") + " " + str(brief or ""))
@@ -2093,7 +2123,8 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
                     + (". Also in this call: " + "; ".join(m for _, m in _answer_gaps(a_)) if _answer_gaps(a_) else "")
                     + ". Fix all of these together and call again."), True
         p.write_text(json.dumps(financials, indent=1), encoding="utf-8")
-        hold = "" if sec_auto else _dcf_consult(company, financials, revenue_build or revenue_mix, answers)
+        hold = "" if sec_auto or aud_first is not None else _dcf_consult(company, financials, revenue_build or revenue_mix,
+                                                                         answers)
         if hold:
             return hold, True
     elif not (path or "").strip():
@@ -2135,7 +2166,8 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
     _build = None               # set below; a crash before it is reported, not retried (it was an UnboundLocalError)
     try:
         from engines.sheets import scanned
-        fin = fin_spec if financials is not None else scanned.read_financials(p, pages=pages)
+        fin = (fin_spec if fin_spec is not None else aud_first) if financials is not None else \
+            scanned.read_financials(p, pages=pages)
         if (path_given and financials is None and not sec_auto and (company or "").strip() and fin.years
                 and len(fin.years) < 4 and os.environ.get("MH_DCF_AUDITED", "1") != "0"):
             # 0.0.34: one annual report given (or fetched by the agent) shows two years; the older reports and the
@@ -2168,7 +2200,7 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
             # 0.0.34: the audited statements on the company's own site, five years back, before anything typed
             aud, aud_urls = _audited_statements(company, ticker, country)
             if aud is not None and len(aud.years) >= 3:
-                filled = scanned.fill_from_spec(aud, fin_spec) if financials is not None else []
+                filled = scanned.fill_from_spec(aud, fin_spec) if financials is not None and fin_spec is not None else []
                 fin = aud
                 statements_url = "audited statements: " + ", ".join(aud_urls)
                 src_url = aud_urls[0] if aud_urls else src_url
@@ -2240,7 +2272,7 @@ def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None,
             ans0["shares_outstanding_m"] = given.pop("shares_outstanding_m")      # the agent's count needs its source (M25)
         gaps_ = _answer_gaps(ans0)
         # 0 lets a DCF build without the playbook's stages (how revenue grows, margins, cost of capital, peers) being cleared first
-        if financials is not None and not sec_auto and os.environ.get("MH_NO_INTERNET") != "1" \
+        if financials is not None and not sec_auto and aud_first is None and os.environ.get("MH_NO_INTERNET") != "1" \
                 and os.environ.get("MH_DCF_STAGES", "1") != "0":
             gaps_ = gaps_ + _stage_gaps(revenue_build, ans0)
         if gaps_:                                  # every gap in one message; the third call builds with them flagged
