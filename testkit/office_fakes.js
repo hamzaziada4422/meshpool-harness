@@ -37,6 +37,39 @@
     return c;
   }
   const loadable = o => Object.assign(o, {load() { return o; }});
+  /** A PNG (base64, no prefix) of lines of text, as Excel or PowerPoint would draw the content. */
+  function picture(w, h, lines) {
+    const cv = document.createElement("canvas");
+    cv.width = w; cv.height = h;
+    const g = cv.getContext("2d");
+    g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#000000"; g.font = "14px sans-serif";
+    lines.forEach((t, i) => g.fillText(String(t).slice(0, 120), 8, 20 + i * 20));
+    window.__fake.pictures = (window.__fake.pictures || 0) + 1;
+    return cv.toDataURL("image/png").split(",")[1];
+  }
+  /** A real PDF of lines of text, 30 lines a page (what Word's getFileAsync(Pdf) gives). */
+  function pdfBytes(lines) {
+    const pages = [];
+    for (let i = 0; i < Math.max(1, lines.length); i += 30) pages.push(lines.slice(i, i + 30));
+    const objs = ["<< /Type /Catalog /Pages 2 0 R >>", null, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+    const kids = [];
+    for (const pg of pages) {
+      const txt = pg.map(t => "(" + String(t).replace(/[^\x20-\x7e]/g, "?").replace(/([()\\])/g, "\\$1") + ") Tj T*").join(" ");
+      const stream = `BT /F1 12 Tf 16 TL 56 790 Td ${txt} ET`;
+      objs.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+      objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${objs.length} 0 R >>`);
+      kids.push(objs.length);
+    }
+    objs[1] = `<< /Type /Pages /Kids [${kids.map(k => k + " 0 R").join(" ")}] /Count ${kids.length} >>`;
+    let out = "%PDF-1.4\n";
+    const at = [];
+    objs.forEach((o, i) => { at.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const xref = out.length;
+    out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + at.map(n => String(n).padStart(10, "0") + " 00000 n \n").join("");
+    out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    return Uint8Array.from(out, ch => ch.charCodeAt(0));
+  }
 
   // =============================================================================================== Excel
   const colNum = s => s.split("").reduce((t, ch) => t * 26 + ch.charCodeAt(0) - 64, 0);
@@ -199,7 +232,7 @@
         const font = Object.defineProperties({}, {bold: prop("bold"), italic: prop("italic"), underline: prop("underline"),
           color: prop("color"), size: prop("size"), name: prop("name")});
         const fill = Object.defineProperties({clear() { self.setFmt({fill: "#FFFFFF"}); }}, {color: prop("fill")});
-        const f = {font, fill, autofitColumns() {}, autofitRows() {}, borders: {getItem() { return {}; }}, columnWidth: 64, rowHeight: 15};
+        const f = {font, fill, autofitColumns() {}, autofitRows() {}, borders: {getItem() { return {}; }}, columnWidth: 64, rowHeight: 15, load() { return this; }};
         return Object.defineProperties(f, {horizontalAlignment: prop("align"), wrapText: prop("wrap")});
       }
       getCellProperties() {
@@ -218,6 +251,9 @@
         });
       }
       getCell(i, j) { return new Range(this.sheet, this.r + i, this.c + j, 1, 1); }
+      getRow(i) { return new Range(this.sheet, this.r + i, this.c, 1, this.cols); }
+      getColumn(j) { return new Range(this.sheet, this.r, this.c + j, this.rows, 1); }
+      getImage() { const t = this.text; return {value: picture(64 * this.cols, 20 * this.rows, t.map(r => r.join(" | ")))}; }
       getResizedRange(dr, dc) { return new Range(this.sheet, this.r, this.c, this.rows + dr, this.cols + dc); }
       getIntersectionOrNullObject(o) {
         const r1 = Math.max(this.r, o.r), c1 = Math.max(this.c, o.c);
@@ -302,7 +338,11 @@
           book.order.splice(book.order.indexOf(name) + 1, 0, nm);
           return worksheet(nm);
         },
-        freezePanes: {freezeRows(k) { book.sheets[name].frozen = k; }, freezeColumns(k) { book.sheets[name].frozenCols = k; }, unfreeze() { book.sheets[name].frozen = 0; book.sheets[name].frozenCols = 0; }},
+        freezePanes: {getLocationOrNullObject() {
+          const s = book.sheets[name], r = s.frozen || 0, c = s.frozenCols || 0;
+          if (!r && !c) return {isNullObject: true, load() { return this; }};
+          return new Range(name, 0, 0, r || MAXR, c || MAXC);
+        }, freezeRows(k) { book.sheets[name].frozen = k; }, freezeColumns(k) { book.sheets[name].frozenCols = k; }, unfreeze() { book.sheets[name].frozen = 0; book.sheets[name].frozenCols = 0; }},
         tables: loadable({items: [], add() { throw officeError("NotImplemented", "The stand-in Excel has no tables."); }}),
         get charts() {
           const list = book.sheets[name].charts;
@@ -445,6 +485,10 @@
             deck.packages++;
           })());
           return out;
+        },
+        getImageAsBase64(o) {
+          const w = (o && o.width) || 960, texts = Array.from(parseXml(s.xml).getElementsByTagNameNS(NS_A, "t")).map(t => t.textContent);
+          return {value: picture(w, Math.round(w * 9 / 16), texts)};
         },
         delete() { deck.slides.splice(deck.slides.indexOf(s), 1); },
         moveTo(i) { deck.slides.splice(deck.slides.indexOf(s), 1); deck.slides.splice(Math.max(0, Math.min(i, deck.slides.length)), 0, s); },
@@ -632,10 +676,20 @@
   if (host === "Word") wordFake();
 
   window.Office = {
-    HostType: {}, CoercionType: {Text: "text"}, AsyncResultStatus: {Succeeded: "succeeded"}, EventType: {DocumentSelectionChanged: "sel"},
+    HostType: {}, CoercionType: {Text: "text"}, FileType: {Pdf: "pdf", Compressed: "compressed"}, AsyncResultStatus: {Succeeded: "succeeded"}, EventType: {DocumentSelectionChanged: "sel"},
     onReady(cb) { setTimeout(() => cb({host}), 0); return Promise.resolve({host}); },
     context: {requirements: {isSetSupported: (set, v) => !!API[set] && atLeast(API[set], v || "1.1")},
       document: {addHandlerAsync() {}, getSelectedDataAsync(t, cb) { cb({status: "succeeded", value: ""}); },
-        setSelectedDataAsync(text, o, cb) { cb({status: "succeeded"}); }}},
+        setSelectedDataAsync(text, o, cb) { cb({status: "succeeded"}); },
+        url: host === "Excel" ? "https://example.sharepoint.com/Shared%20Documents/Q1%20sales.xlsx" : undefined,
+        getFileAsync(type, o, cb) {
+          if (host !== "Word" || type !== "pdf") { cb({status: "failed", error: {message: "Not supported here"}}); return; }
+          const bytes = pdfBytes(window.__fake.paras.map(p => p.text));
+          const size = (o && o.sliceSize) || 4194304, n = Math.ceil(bytes.length / size);
+          window.__fake.exports = (window.__fake.exports || 0) + 1;
+          cb({status: "succeeded", value: {size: bytes.length, sliceCount: n, closed: false,
+            getSliceAsync(i, done) { done({status: "succeeded", value: {index: i, data: Array.from(bytes.slice(i * size, (i + 1) * size)), size: Math.min(size, bytes.length - i * size)}}); },
+            closeAsync(done) { this.closed = true; if (done) done({status: "succeeded"}); }}});
+        }}},
   };
 })();

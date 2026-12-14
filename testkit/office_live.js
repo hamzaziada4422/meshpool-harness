@@ -69,6 +69,11 @@ const fake = (page, fn) => page.evaluate(fn);
   const asked = await turn(page, "live xl demo", /Grand total on Summary/, ["allow", "deny"]);
   const reply = await page.innerText("#log");
   ok(/Grand total on Summary: 630\b/.test(reply), "Excel: the final answer quotes the total the workbook computed (630)", reply.slice(-300));
+  ok(/Picture: 1 seen \(Excel, A1:E4 on sheet Sales\)/.test(reply) && await fake(page, () => __fake.pictures === 1),
+     "Excel: screenshot_range drew the range in Excel and the model was shown it as a PNG", reply.slice(-400));
+  ok(/Context: Q1 sales\.xlsx; Sales=A1:C5; active Sales; selection A1:C5\./.test(reply),
+     "Excel: the message carried the workbook context (file, sheets with used ranges, active sheet, selection)", reply.slice(-400));
+  ok(!/doc_context/.test(reply), "Excel: the panel shows what the user typed, not the context block");
   ok(asked.length === 2 && /delete rows 5/i.test(asked[0]) && /code|office\.js|javascript/i.test(asked[1]),
      "Excel: the panel asked before deleting a row and before running code, and nothing else", asked);
   let x = await fake(page, () => ({
@@ -104,7 +109,11 @@ const fake = (page, fn) => page.evaluate(fn);
   await page.waitForSelector("#composer", {timeout: 15000});
   const askedP = await turn(page, "live ppt demo", /The deck is updated/, ["allow"]);
   ok(askedP.length === 1 && /delete/i.test(askedP[0]), "PowerPoint: the panel asked before deleting a slide, and only then", askedP);
-  ok(/"ok":true/.test(await page.innerText("#log")), "PowerPoint: verify_slides found no layout problems", (await page.innerText("#log")).slice(-300));
+  const replyP = await page.innerText("#log");
+  ok(/"ok":true/.test(replyP), "PowerPoint: verify_slides found no layout problems", replyP.slice(-300));
+  ok(/Picture: 1 seen \(PowerPoint, slide 2\)/.test(replyP) && await fake(page, () => __fake.pictures === 1),
+     "PowerPoint: screenshot_slide drew the slide and the model was shown it", replyP.slice(-400));
+  ok(/Context: 3 slides/.test(replyP), "PowerPoint: the message carried the deck context (slide count)", replyP.slice(-400));
   let d = await fake(page, () => __fake.read().map(s => ({layout: s.layout, shapes: s.shapes.map(sh => [sh.ph, sh.paras, sh.bold])})));
   ok(d.length === 4, "PowerPoint: four slides (one added, one copied, one deleted)", d.length);
   ok(same(d[0] && d[0].shapes, [["ctrTitle", ["Q3 Review"], 0], ["subTitle", ["Final"], 0]]), "PowerPoint: the subtitle was changed through the slide XML after a failed first find", d[0]);
@@ -139,6 +148,10 @@ const fake = (page, fn) => page.evaluate(fn);
   await page.waitForSelector("#composer", {timeout: 15000});
   const askedW = await turn(page, "live word demo", /budget has a comment/);
   ok(askedW.length === 0, "Word: no confirm cards for ordinary edits", askedW);
+  const replyW = await page.innerText("#log");
+  ok(/Picture: 1 seen \(Word, page 1 of 1\)/.test(replyW) && await fake(page, () => __fake.exports === 1),
+     "Word: screenshot_document exported a PDF, meshpool drew page 1 and the model was shown it", replyW.slice(-400));
+  ok(/Context: 6 paragraphs, tracking Off/.test(replyW), "Word: the message carried the document context", replyW.slice(-400));
   let w = await fake(page, () => __fake.state());
   ok(same(w.paras, [["Title", "Project Plan", false], ["Heading 1", "Goals", false], ["Normal", "Launch a reliable app for field teams.", false],
                     ["Normal", "We will ship the app in Q3.", false], ["Normal", "Budget is $40,000.", false], ["Heading 1", "Timeline", false],

@@ -1,7 +1,11 @@
 """Mock OpenAI-compatible endpoint for testing Meshpool end to end (streaming + tool calls)."""
+import base64
 import json
+import os
+import re
 import sys
 import time
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LOG = sys.argv[2] if len(sys.argv) > 2 else "/tmp/mock_requests.jsonl"
@@ -104,11 +108,41 @@ def _json(text):
         return {}
 
 
-def _office_live(u, names, done):
+def _injected(m):
+    """The images the agent adds after a screenshot tool ("Image returned by ...", core._attach_images): a user
+    message the user did not write."""
+    c = m.get("content")
+    return m["role"] == "user" and isinstance(c, list) and bool(c) and isinstance(c[0], dict) and \
+        str(c[0].get("text", "")).startswith("Image returned by")
+
+
+def _pictures(messages, after):
+    """PNG pictures the model was shown after message `after`: (count, the label of the last one)."""
+    n, label = 0, ""
+    for m in messages[after + 1:]:
+        if not _injected(m):
+            continue
+        for part in m["content"]:
+            if part.get("type") == "text" and part.get("text", "").endswith(":") and "Image returned" not in part["text"]:
+                label = part["text"]
+            url = (part.get("image_url") or {}).get("url", "") if part.get("type") == "image_url" else ""
+            png = base64.b64decode(url.split(",", 1)[1]) if url.startswith("data:image/") else b""
+            if png[:8] == b"\x89PNG\r\n\x1a\n":
+                n += 1
+                if os.environ.get("MOCK_IMG_DIR"):            # to look at what the model was shown
+                    Path(os.environ["MOCK_IMG_DIR"], re.sub(r"\W+", "_", label)[:60] + ".png").write_bytes(png)
+    return n, label
+
+
+def _office_live(u, names, done, utext="", pics=(0, "")):
     """Scripted turns for the live Office E2E: each step is one document tool, chosen from what the earlier steps
-    returned, the way a model works in the panel (reads first, fixes its own errors, retries refused writes)."""
+    returned, the way a model works in the panel (reads first, fixes its own errors, retries refused writes, looks at
+    a screenshot). `utext` is the panel's message (with its <doc_context>); `pics` the pictures shown so far."""
     step = len(done)
     last = done[-1]["content"] if done else ""
+    m = re.search(r"<doc_context>(.*?)</doc_context>", utext, re.S)
+    dc = _json(m.group(1)) if m else {}
+    seen = f"Picture: {pics[0]} seen ({pics[1].rstrip(':')})" if pics[0] else "Picture: none"
 
     def js(i=-1):
         try:
@@ -155,10 +189,15 @@ def _office_live(u, names, done):
         if step == 13:                                  # code that deletes is asked about first; the test declines it
             return ("tool", "execute_office_js", {"code": "context.workbook.worksheets.getItem('Sales').getRange('A1:E1').clear();",
                                                   "explanation": "Office.js code: clear the header"})
-        if "did not allow" not in last:
-            return ("text", "expected the user to decline the code, got: " + last[:300])
+        if step == 14:
+            if "did not allow" not in last:
+                return ("text", "expected the user to decline the code, got: " + last[:300])
+            return ("tool", "screenshot_range", {"sheetId": 1, "range": "A1:E4", "explanation": "look at the table"})
         total = next((r["values"][0][1] for r in map(lambda m: _json(m["content"]), done) if r.get("sheet") == "Summary"), None)
-        return ("text", f"Done. Grand total on Summary: {total}. Chart: {js(-2).get('chart')}.")
+        sel = dc.get("selection")
+        sheets = ",".join(f"{x.get('name')}={x.get('usedRange')}" for x in dc.get("sheets", []))
+        return ("text", f"Done. Grand total on Summary: {total}. Chart: {js(-3).get('chart')}. {seen}. "
+                        f"Context: {dc.get('file')}; {sheets}; active {(dc.get('activeSheet') or {}).get('name')}; selection {sel}.")
     if "live ppt demo" in u:
         if "edit_slide_xml" not in names:
             return ("text", "no document tools")
@@ -200,7 +239,9 @@ def _office_live(u, names, done):
             return ("tool", "move_slide", {"slide_index": 3, "to_index": 1})
         if step == 11:
             return ("tool", "verify_slides", {})
-        return ("text", "The deck is updated. Check: " + last[:200])
+        if step == 12:
+            return ("tool", "screenshot_slide", {"slide_index": 1})
+        return ("text", f"The deck is updated. {seen}. Context: {dc.get('slides')} slides. Check: " + done[-2]["content"][:200])
     if "live word demo" in u:
         if "edit_paragraphs" not in names:
             return ("text", "no document tools")
@@ -230,7 +271,10 @@ def _office_live(u, names, done):
             return ("tool", "add_comment", {"paragraph_index": at("Budget"), "find": "$40,000", "comment": "Confirm with finance"})
         if step == 7:
             return ("tool", "get_paragraph_ooxml", {"paragraphIndex": at("Timeline")})
-        return ("text", "Edited the plan with tracked changes on; the budget has a comment for finance.")
+        if step == 8:
+            return ("tool", "screenshot_document", {"page": 1})
+        return ("text", f"Edited the plan with tracked changes on; the budget has a comment for finance. {seen}. "
+                        f"Context: {dc.get('paragraphs')} paragraphs, tracking {dc.get('trackChanges')}.")
     return ("text", "unknown live demo")
 
 
@@ -334,8 +378,12 @@ def plan(messages, tools):
         if step == 2:
             return ("tool", "modify_workbook_structure", {"operation": "create", "sheetName": "Summary"})
         return ("text", "Added Total in D1:D2 and a Summary sheet. Last step: " + done[-1]["content"][:200])
-    if "live xl demo" in u or "live ppt demo" in u or "live word demo" in u:   # the live E2E (testkit/office_live.js)
-        return _office_live(u, names, done)
+    ru = max(i for i, m in enumerate(messages) if m["role"] == "user" and not _injected(m))
+    rc = messages[ru]["content"]
+    rtext = rc if isinstance(rc, str) else " ".join(x.get("text", "") for x in rc if isinstance(x, dict))
+    if re.search(r"live (xl|ppt|word) demo", rtext.lower()):    # the live E2E (testkit/office_live.js); a screenshot's
+        return _office_live(rtext.lower(), names, [m for m in messages[ru + 1:] if m["role"] == "tool"],   # image
+                            rtext, _pictures(messages, ru))                                             # is not the user's
     if "office slide demo" in u:
         return ("text", "Quarterly results\n- Sales grew **12%**\n- Costs held flat\n- Two new regions")
     if "office question demo" in u and not done:
