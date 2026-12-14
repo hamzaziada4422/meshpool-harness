@@ -85,8 +85,13 @@ def test_the_chat_layout_mode_picker_offers_it_with_a_warning():
     m = re.search(r'skip: \["([^"]+)", "([^"]+)"\]', line)
     assert m and m.group(1) == "Skip permissions" and m.group(2).startswith("Dangerous")
     assert "—" not in m.group(2)
-    # the picker under the message box and the model menu's Access list both list every MODES entry, skip in red
-    assert composer.count('danger: k === "skip"') == 2
+    # the picker under the message box and the model menu's Access list both build from one list, skip in red; only the
+    # teams profile (plain labels) leaves it out, unless the chat already runs in it
+    helper = composer[composer.index("function modeItems(c)"):]
+    helper = helper[:helper.index("\n}\n")]
+    assert 'danger: k === "skip"' in helper and "Object.entries(MODES)" in helper
+    assert 'k !== "skip" || !prof().plain_permission_labels || c.mode === "skip"' in helper
+    assert composer.count("...modeItems(c)") == 2
     assert 'skip: "Skip permissions"' in composer
     # picking it saves it as the mode new chats start in, so a new chat does not fall back to asking
     body = app[app.index("async function setMode(m)"):]

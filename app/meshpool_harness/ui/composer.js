@@ -150,11 +150,17 @@ function harnessMenuItems() {
 }
 
 /* ---------- permission mode and model ---------- */
+// the access modes a menu offers: the teams profile keeps its three plain choices, and Skip permissions stays in Settings
+// there (still listed while a chat already runs in it, so the menu shows what is checked)
+function modeItems(c) {
+  return Object.entries(MODES).filter(([k]) => k !== "skip" || !prof().plain_permission_labels || c.mode === "skip")
+    .map(([k, [lb, d]]) => ({label: lb, desc: d, danger: k === "skip", checked: k === c.mode ? true : undefined, fn: () => setMode(k)}));
+}
 function permMenu(anchor) {
   const c = cfg();
   ctxMenu({type: "click", currentTarget: anchor}, [
     {head: T('composer.how_much_meshpool_does_without')},
-    ...Object.entries(MODES).map(([k, [lb, d]]) => ({label: lb, desc: d, danger: k === "skip", checked: k === c.mode ? true : undefined, fn: () => setMode(k)})),
+    ...modeItems(c),
   ], {cls: "permmenu", up: true});
 }
 function modelsForMenu() {
@@ -208,7 +214,7 @@ function modelMenu(anchor) {
     ...(rows.length ? rows : [{label: T('composer.no_models_yet'), desc: T('composer.add_a_key_in_settings'), fn: () => openSettings("general")}]),
     {label: T('composer.all_models'), more: true, fn: () => modelPop(anchor)},
     {sep: true},
-    ...(chatUi ? [{label: "Access", note: MODE_NAME[c.mode] || MODE_NAME.ask, sub: [{head: "How much meshpool does without asking"}, ...Object.entries(MODES).map(([k, [lb, d]]) => ({label: lb, desc: d, danger: k === "skip", checked: k === c.mode ? true : undefined, fn: () => setMode(k)}))]}] : []),
+    ...(chatUi ? [{label: "Access", note: MODE_NAME[c.mode] || MODE_NAME.ask, sub: [{head: "How much meshpool does without asking"}, ...modeItems(c)]}] : []),
     {label: "Advanced", sub: [{label: "Effort", note: EFFORT_NAME[c.effort || ""] || "Auto", sub: effortMenuItems(c)}, ...(devOn() ? [agent] : [])]},
   ], {cls: "modelmenu", up: true});
 }
