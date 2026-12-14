@@ -685,6 +685,50 @@ def _made(j: dict) -> list[Path]:
     return sorted(p for p in have if p.is_file())
 
 
+def hollow_workbook(p: Path) -> tuple[int, int] | None:
+    """(empty tabs, all tabs) when a workbook is a shell: no formula anywhere and at least half its tabs empty, as a
+    build that stopped at its turn limit leaves it (the owner's Edita DCF, 14 Dec: twelve named tabs, a cover and a
+    checks header, nothing else; it was reported as a built file and every repair was then refused). None otherwise,
+    and for a file that cannot be read."""
+    if Path(p).suffix.lower() not in (".xlsx", ".xlsm"):
+        return None
+    try:
+        import openpyxl
+        wb = openpyxl.load_workbook(str(p), read_only=True)
+    except Exception as _e:  # noqa: BLE001 - not readable: judged elsewhere
+        swallowed(_e, "agent.office_jobs.hollow")
+        return None
+    try:
+        empty = formulas = 0
+        names = wb.sheetnames
+        for ws in wb.worksheets:
+            n = 0
+            for row in ws.iter_rows(values_only=True):
+                for v in row:
+                    if v is None or v == "":
+                        continue
+                    n += 1
+                    if isinstance(v, str) and v.startswith("="):
+                        formulas += 1
+                if formulas:
+                    return None
+            empty += n == 0
+        return (empty, len(names)) if not formulas and names and empty * 2 >= len(names) else None
+    finally:
+        wb.close()
+
+
+def _hollow_made(j: dict) -> list[tuple[Path, int, int]]:
+    if j.get("engine") != "sheets":
+        return []
+    out = []
+    for m in _made(j):
+        h = hollow_workbook(m)
+        if h:
+            out.append((m, h[0], h[1]))
+    return out
+
+
 def _sha_of(p: Path) -> str:
     import hashlib
     try:
@@ -938,7 +982,8 @@ def start(engine: str, request: str, paths: list[str], root: Path, scope: str = 
             if j.get("result") and not j.get("stopped") and not _made(j) and j.get("not_delivered"):
                 j["delivered"], j["not_delivered"] = None, []    # built, but the copy into the user's folder failed
                 deliver(i)                                      # (a full disk): copy it again, never rebuild it
-            if j.get("result") and not j.get("stopped") and _made(j) and not _failed_analysis(j):
+            if j.get("result") and not j.get("stopped") and _made(j) and not _failed_analysis(j) \
+                    and not _hollow_made(j):          # a shell of empty tabs is built again, never handed back
                 return i, "done"
         w = _words(request)
         for i, j in reversed(mine):          # a reworded retry while the build still runs: wait on that build
@@ -949,7 +994,7 @@ def start(engine: str, request: str, paths: list[str], root: Path, scope: str = 
             for i, j in reversed(mine):
                 v = _words(j["request"])
                 if (j.get("done") and j.get("result") and j["paths"] == inputs and w and v
-                        and len(w & v) / len(w | v) >= SIMILAR and _made(j)):
+                        and len(w & v) / len(w | v) >= SIMILAR and _made(j) and not _hollow_made(j)):
                     return i, "refused"
         return new_job(engine, request, paths, root, scope, model=model, env_extra=env_extra, work=work), ""
 
@@ -1808,6 +1853,15 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
         lines.append("DRAFT, NOT FINISHED: the file above is what the engine had saved when it stopped"
                      + (f" ({plain.rstrip('.')})" if plain else "") + ", and its later checks did not run. Give it to "
                      "the user as a draft and say in plain words why it is not finished; do not call it done.")
+    for m, empty, total in _hollow_made(j):
+        lines[0] = f"The {j['engine']} engine stopped before it wrote the model."
+        lines.append(f"EMPTY SHELL, NOT A MODEL: {show(m)} has {empty} of {total} tabs empty and no formulas at all. "
+                     "Never give it to the user as a model and never check it. Build it again now"
+                     + (" with dcf_from_scanned (the company's name, ticker and the same file name): it spreads the "
+                        "filings and writes the formulas" if re.search(r"(?i)\bDCF\b|discounted cash|valuation",
+                                                                     str(j.get("request") or "")) else
+                        " with the same tool and request")
+                     + "; it replaces this file. If that fails too, tell the user plainly that no model was built.")
     for name, why in j.get("not_delivered") or []:
         lines.append(f"NOT SAVED to the user's folder: {name}, because {why}. Tell the user this plainly and what to "
                      "do (free some space, or pick another folder), then call the same tool once more with the same "
