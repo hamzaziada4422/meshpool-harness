@@ -10,8 +10,9 @@ Microsoft 365, Office 2021 or later on Windows and Mac, and Office on the web. O
 
 Some steps need a recent Office. When yours is older, the step fails with a message that names what it needs, and meshpool uses another way or tells you:
 
-- PowerPoint: editing a slide's XML, duplicating, moving with formatting kept and Undo of slide edits need PowerPointApi 1.8 (current Microsoft 365). Adding a slide needs PowerPointApi 1.4.
-- Excel: copying a sheet needs ExcelApi 1.10. Notes use comments where Excel has no notes.
+- PowerPoint: editing a slide's XML, duplicating, moving with formatting kept and Undo of slide edits need PowerPointApi 1.8 (current Microsoft 365). Adding a slide needs PowerPointApi 1.4; a picture of a slide (screenshot_slide) needs PowerPointApi 1.8.
+- Word: a picture of a page (screenshot_document) needs Word on Windows or Mac: Word on the web cannot export the document as PDF.
+- Excel: a picture of a range (screenshot_range) needs ExcelApi 1.7. Copying a sheet needs ExcelApi 1.10. Notes use comments where Excel has no notes.
 - Word: track changes and comments need WordApi 1.4.
 
 ## How it works
@@ -74,6 +75,7 @@ The tools, per app:
 - Excel: read the workbook's sheets, cells (values, formulas, formats), a range as CSV, a search, and its tables, charts and pivot tables. Write cells and formulas (with notes and styles, and a fill-down copy), format, clear and copy ranges, insert and delete rows and columns, freeze panes, add, delete, rename, duplicate, move and color sheets, and add or change charts, tables and pivot tables. A write that would replace cells that already hold data is refused once with a list of those cells, so meshpool checks it is changing the right cells before it writes again. Formulas that reach outside the workbook, such as WEBSERVICE or HYPERLINK, are written as text.
 - PowerPoint: list each slide's shapes, read slide text and slide XML, edit a shape's paragraphs (`<a:p>` XML, so bullets and formatting stay), edit a slide's XML by exact find and replace pairs (a diff, not a rewrite), add slides from the deck's own layouts, delete, move and duplicate slides, and check slides for text that overflows, shapes off the slide, empty placeholders and overlaps. A slide edit exports the slide, changes its XML with JSZip, checks that it still parses and adds no outside links, and puts it back in the same place.
 - Word: read the document's structure (headings, paragraphs, tables), its text, and a paragraph's OOXML. Replace, insert or delete paragraphs (as text, Markdown or OOXML), find and replace, turn track changes on or off, and add comments.
+- Every app: look at the result. screenshot_range (Excel), screenshot_slide (PowerPoint) and screenshot_document (Word) give meshpool a picture of a range, a slide or a page as Office draws it, and meshpool looks at it after a batch of formatting or layout edits and fixes what looks wrong. Excel draws the range (with its row numbers and column letters added by the panel); PowerPoint draws the slide; Word exports the document as PDF (up to 12 MB) and meshpool draws the page on your computer. The picture goes to the model only when the model takes images.
 - Every app: run a short Office.js program for what the tools do not cover. The program cannot reach the network or the page, and the panel shows code that deletes, removes or clears anything before it runs, unless you chose Don't ask.
 
 Planning mode offers only the reading tools.
@@ -104,7 +106,13 @@ Only when "Include the selection" is ticked, with your message:
 - Word: the selected text, or the whole document when nothing is selected (up to 60,000 characters).
 - PowerPoint: the selected text, or the text of every slide when nothing is selected.
 
-Beyond that, meshpool reads only what its tools ask for, and the panel shows each step as it runs.
+With every message, the panel also sends a short outline of the open file, so meshpool starts from the file as it is without a step to read it:
+
+- Excel: the file name, each sheet's position, name, used range, frozen panes and whether it is hidden (up to 40 sheets), the active sheet and the selected range's address. No cell values.
+- PowerPoint: the file name, the number of slides and the selected slides.
+- Word: the file name, the number of paragraphs, whether tracked changes are on and the selected paragraphs.
+
+The panel shows only what you typed. Beyond that, meshpool reads only what its tools ask for, and the panel shows each step as it runs.
 
 ## When meshpool does not edit
 
@@ -124,13 +132,13 @@ When meshpool needs your approval or asks a question, the panel shows it, and yo
 
 ## Open source
 
-The document tools follow the tool set of [office-agents](https://github.com/hewliyang/office-agents) (MIT). The panel ships [JSZip](https://stuk.github.io/jszip/) 3.10.1 (MIT) to edit slide XML.
+The document tools follow the tool set of [office-agents](https://github.com/hewliyang/office-agents) (MIT), as do the screenshot tools and the outline sent with each message. The panel ships [JSZip](https://stuk.github.io/jszip/) 3.10.1 (MIT) to edit slide XML.
 
 ## Tests
 
 - `app/tests/test_office.py`: certificates, manifest, sideloading on Windows and Mac, the HTTPS listener, and the panel's parsing and rendering.
 - `app/tests/test_office_live.py`: the document tools, the wait for the panel, the result endpoint, and the panel's helpers (ranges, find and replace edits, formula guard).
 - `testkit/office_panel.js`: the panel in Excel, Word and PowerPoint with stand-in Office objects, against the real app and the mock model, including meshpool editing a workbook live, Undo all, and a step you do not allow.
-- `testkit/office_live.js`: live editing in all three apps against a stand-in Office that keeps real state (`testkit/office_fakes.js`: formulas that calculate, slides stored as XML and exported as real packages, Word paragraphs with styles, tracked changes and comments). The mock model works the way a model does in the panel: it reads first, fixes a `#DIV/0!` it caused, retries a write that overwrite protection refused, and fails a slide XML find before getting it right. The script checks the document after each flow (values, formats, row deletes and the references that follow them, sheets, charts, slide text and order, paragraph styles), the confirm cards for deletes, the change list, Undo on one change, Undo all back to the original document exactly, and an older PowerPoint without slide editing.
+- `testkit/office_live.js`: live editing in all three apps against a stand-in Office that keeps real state (`testkit/office_fakes.js`: formulas that calculate, slides stored as XML and exported as real packages, Word paragraphs with styles, tracked changes and comments). The mock model works the way a model does in the panel: it reads first, fixes a `#DIV/0!` it caused, retries a write that overwrite protection refused, and fails a slide XML find before getting it right. The script checks the document after each flow (values, formats, row deletes and the references that follow them, sheets, charts, slide text and order, paragraph styles), the confirm cards for deletes, the change list, Undo on one change, Undo all back to the original document exactly, an older PowerPoint without slide editing, a picture of a range, a slide and a Word page that reaches the model as a PNG, and the outline sent with each message.
 - `testkit/office_card.js`: the file cards of Office files in the app's chat (the badge, Open in Excel and Open in Word, the line about the Office apps), that the button hands that very file to the system, and that the route refuses other files and paths outside the chat.
 - `testkit/office_settings.js`: Settings, Office apps, add and remove.

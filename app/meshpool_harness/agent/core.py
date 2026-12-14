@@ -4327,6 +4327,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if not m:
             return ""
         rest = re.sub(r"[^\n]*:\n<selection>.*?</selection>\s*", "", text[m.end():], count=1, flags=re.S)
+        rest = re.sub(r"<doc_context>.*?</doc_context>\s*", "", rest, count=1, flags=re.S)   # the document's outline
         paras = [x.strip() for x in re.split(r"\n\s*\n", rest) if x.strip()]
         if len(paras) > 1 and "\n" not in paras[0] and re.match(
                 r"(?:The active cell is|Nothing is selected|Selected |Selection )", paras[0]):
@@ -6353,6 +6354,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if self.mcp is not None and getattr(self.mcp, "last_images", None):
                         shots += [(batch[-1].get("function", {}).get("name", ""), im) for im in self.mcp.last_images]
                         self.mcp.last_images = []
+                    if getattr(self, "_office_shots", None):      # screenshots from the open document (office_live)
+                        shots += self._office_shots
+                        self._office_shots = []
                     for c, out in zip(batch, outs):     # a document with charts as pictures: its pages, to see them
                         if str((c.get("function") or {}).get("name") or "").endswith("read_document"):
                             shots += self._doc_figure_shots(c, out)

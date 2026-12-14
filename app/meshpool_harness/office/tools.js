@@ -181,7 +181,8 @@ function risky(tool, args) {
 
 const MPT_READS = new Set(["get_workbook_info", "get_cell_ranges", "get_range_as_csv", "search_data", "get_all_objects",
   "get_presentation_info", "list_slide_shapes", "read_slide_text", "read_slide_xml", "verify_slides",
-  "get_document_structure", "get_document_text", "get_paragraph_ooxml"]);
+  "get_document_structure", "get_document_text", "get_paragraph_ooxml",
+  "screenshot_range", "screenshot_slide", "screenshot_document"]);
 
 if (typeof module !== "undefined") {
   module.exports = {colNum, colName, a1, bareAddress, parseRange, cellInput, padRows, guardFormulas, csvCell, applyEdits,
@@ -197,6 +198,38 @@ const MPTools = (function () {
   const plainText = md => (typeof G.plain === "function" ? G.plain(md) : S(md));
   const html = md => (typeof G.mdToHtml === "function" ? G.mdToHtml(md) : S(md).replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c])));
   const hasApi = (set, v) => { try { return !!(G.Office && Office.context.requirements.isSetSupported(set, v)); } catch (e) { return false; } };
+
+  // =========================================================================== pictures
+  /** base64 of bytes (a PDF slice list), in chunks so a large file does not overflow the call stack. */
+  function bytesB64(bytes) {
+    let out = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode.apply(null, Array.from(bytes.slice(i, i + 0x8000)));
+    return G.btoa(out);
+  }
+
+  /** Excel's picture of a range with row numbers and column letters around it, so the model can tell which cell is
+      which. widths and heights are in points, as Excel gives them; the picture is scaled to them. Falls back to the
+      plain picture when there is no canvas. */
+  async function withHeaders(b64, firstRow, firstCol, widths, heights) {
+    const D = G.document;
+    if (!D || !D.createElement || !widths.length || !heights.length) return b64;
+    const img = await new Promise((ok, no) => { const i = new G.Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("bad image")); i.src = "data:image/png;base64," + b64; });
+    const sx = img.width / Math.max(1, widths.reduce((x, y) => x + y, 0));
+    const sy = img.height / Math.max(1, heights.reduce((x, y) => x + y, 0));
+    const L = 8 + 7 * String(firstRow + heights.length).length, T = 20;
+    const cv = D.createElement("canvas");
+    cv.width = img.width + L; cv.height = img.height + T;
+    const g = cv.getContext("2d");
+    if (!g) return b64;
+    g.fillStyle = "#f3f3f3"; g.fillRect(0, 0, cv.width, T); g.fillRect(0, 0, L, cv.height);
+    g.drawImage(img, L, T);
+    g.strokeStyle = "#c8c8c8"; g.fillStyle = "#444"; g.font = "11px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    let x = L;
+    widths.forEach((w, j) => { const px = w * sx; g.strokeRect(x, 0, px, T); if (px > 10) g.fillText(colName(firstCol + j + 1), x + px / 2, T / 2); x += px; });
+    let y = T;
+    heights.forEach((h, i) => { const px = h * sy; g.strokeRect(0, y, L, px); if (px > 8) g.fillText(String(firstRow + i + 1), L / 2, y + px / 2); y += px; });
+    return cv.toDataURL("image/png").split(",")[1];
+  }
 
   // =========================================================================== Excel
   async function sheetList(c) {
@@ -359,6 +392,29 @@ const MPTools = (function () {
         r.load("text,address");
         await c.sync();
         return {sheet: sh.name, range: bareAddress(r.address), csv: r.text.map(row => row.map(csvCell).join(",")).join("\n")};
+      });
+    },
+
+    async screenshot_range(a) {
+      if (!hasApi("ExcelApi", "1.7")) fail("This Excel cannot draw a range as a picture (it needs ExcelApi 1.7). Read it with get_cell_ranges instead.");
+      return Excel.run(async c => {
+        const sh = await sheetById(c, a.sheetId);
+        const r = rangeOf(sh, a.range);
+        r.load("address,rowCount,columnCount,rowIndex,columnIndex");
+        await c.sync();
+        if (r.rowCount * r.columnCount > 5000) fail(`${bareAddress(r.address)} is ${r.rowCount * r.columnCount} cells; a picture takes up to 5,000. Take a smaller range.`);
+        const img = r.getImage();
+        await c.sync();
+        let data = img.value;
+        if (r.columnCount <= 200 && r.rowCount <= 1000) {          // row numbers and column letters around it
+          try {
+            const cols = Array.from({length: r.columnCount}, (_, j) => { const f = r.getColumn(j).format; f.load("columnWidth"); return f; });
+            const rows = Array.from({length: r.rowCount}, (_, i) => { const f = r.getRow(i).format; f.load("rowHeight"); return f; });
+            await c.sync();
+            data = await withHeaders(data, r.rowIndex, r.columnIndex, cols.map(f => f.columnWidth), rows.map(f => f.rowHeight));
+          } catch (e) { data = img.value; }
+        }
+        return {sheet: sh.name, range: bareAddress(r.address), image: {mime: "image/png", data}};
       });
     },
 
@@ -1087,6 +1143,16 @@ const MPTools = (function () {
       });
     },
 
+    async screenshot_slide(a) {
+      if (!hasApi("PowerPointApi", "1.8")) fail("This PowerPoint cannot draw a slide as a picture (it needs PowerPointApi 1.8: Microsoft 365, updated). Check the slide with verify_slides and read_slide_text instead.");
+      return PowerPoint.run(async c => {
+        const slides = await slideIds(c);
+        const img = slideAt(slides, a.slide_index).getImageAsBase64({width: 1280});
+        await c.sync();
+        return {slide_index: Number(a.slide_index), image: {mime: "image/png", data: img.value}};
+      });
+    },
+
     async verify_slides(a) {
       return PowerPoint.run(async c => {
         const slides = await slideIds(c);
@@ -1171,6 +1237,26 @@ const MPTools = (function () {
         return {paragraphs: ps.length, headings: heads.slice(0, 300), tables, sections, comments, trackChanges: tracking,
                 selection: await selectionStart(c)};
       });
+    },
+
+    async screenshot_document(a) {
+      const doc = G.Office && Office.context && Office.context.document;
+      if (!doc || typeof doc.getFileAsync !== "function" || !Office.FileType || !Office.FileType.Pdf) fail("This Word cannot export the document for a picture. Read it with get_document_text instead.");
+      const asy = (fn, ...args) => new Promise((ok, no) => fn(...args, r => (r.status === "succeeded" || r.status === Office.AsyncResultStatus.Succeeded) ? ok(r.value) : no(new Error((r.error && r.error.message) || "Word did not export the document"))));
+      let file;
+      try { file = await asy(doc.getFileAsync.bind(doc), Office.FileType.Pdf, {sliceSize: 4194304}); }
+      catch (e) { fail(`Word could not export the document as PDF (${e.message}). Word on the web cannot; read the document with get_document_text instead.`); }
+      try {
+        if (file.size > 12 * 1024 * 1024) fail("The document is over 12 MB as a PDF, too large for a picture. Read it with get_document_text instead.");
+        const parts = [];
+        for (let i = 0; i < file.sliceCount; i++) { const sl = await asy(file.getSliceAsync.bind(file), i); parts.push(sl.data); }
+        const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+        let at = 0;
+        for (const p of parts) { all.set(p, at); at += p.length; }
+        return {page: Math.max(1, Number(a.page) || 1), pdf: bytesB64(all)};
+      } finally {
+        try { file.closeAsync(() => {}); } catch (e) { /* closed */ }
+      }
     },
 
     async get_document_text(a) {
@@ -1343,13 +1429,55 @@ const MPTools = (function () {
     return {result: out, change: null};
   }
 
+  /** What the document looks like now, sent with each panel message (<doc_context>) so the model starts from the
+      sheets, slides or paragraphs as they are without a call: the file, Excel's sheets (1-based id, used range, frozen
+      panes, hidden), the active sheet and the selection; PowerPoint's slide count and selected slides; Word's
+      paragraph count, tracked changes and selected paragraphs. Light: one round trip, no cell values. */
+  async function context(host) {
+    const url = S(G.Office && Office.context && Office.context.document && Office.context.document.url);
+    const file = url ? decodeURIComponent(url.split(/[\\/]/).pop().split("?")[0]) : undefined;
+    if (host === "Excel") return Excel.run(async c => {
+      const all = await sheetList(c);
+      const used = all.map(s => { const u = s.getUsedRangeOrNullObject(true); u.load("address"); return u; });
+      const frz = all.map(s => { try { const f = s.freezePanes.getLocationOrNullObject(); f.load("address"); return f; } catch (e) { return null; } });
+      const active = c.workbook.worksheets.getActiveWorksheet();
+      active.load("name");
+      const sel = c.workbook.getSelectedRange();
+      sel.load("address");
+      await c.sync();
+      const sheets = all.slice(0, 40).map((s, i) => {
+        const o = {id: i + 1, name: s.name, usedRange: used[i].isNullObject ? null : bareAddress(used[i].address)};
+        if (frz[i] && !frz[i].isNullObject && frz[i].address) o.frozen = bareAddress(frz[i].address);
+        if (s.visibility && s.visibility !== "Visible") o.hidden = true;
+        return o;
+      });
+      const ai = all.findIndex(s => s.name === active.name);
+      return {file, sheets, totalSheets: all.length, activeSheet: {id: ai + 1, name: active.name}, selection: bareAddress(sel.address)};
+    });
+    if (host === "PowerPoint") return PowerPoint.run(async c => {
+      const slides = await slideIds(c);
+      let selected = [];
+      try { const sel = c.presentation.getSelectedSlides(); sel.load("items/id"); await c.sync(); selected = sel.items.map(x => slides.items.findIndex(t => t.id === x.id)); } catch (e) { selected = []; }
+      return {file, slides: slides.items.length, selectedSlides: selected};
+    });
+    if (host === "Word") return Word.run(async c => {
+      const ps = c.document.body.paragraphs;
+      ps.load("items");
+      await c.sync();
+      let tracking = null;
+      try { c.document.load("changeTrackingMode"); await c.sync(); tracking = c.document.changeTrackingMode; } catch (e) { tracking = null; }
+      return {file, paragraphs: ps.items.length, trackChanges: tracking, selection: await selectionStart(c)};
+    });
+    return null;
+  }
+
   /** Select a changed range in Excel (the change list's links). */
   async function show(where) {
     if (!where || !G.Excel) return;
     await Excel.run(async c => { c.workbook.worksheets.getItem(where.sheet).getRange(where.address).select(); await c.sync(); });
   }
 
-  return {run, show, risky, reads: MPT_READS};
+  return {run, show, risky, context, reads: MPT_READS};
 })();
 
 if (typeof module !== "undefined") module.exports.MPTools = MPTools;

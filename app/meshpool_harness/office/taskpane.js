@@ -143,8 +143,9 @@ const GUIDE = {
     "bullet points, with no preamble.",
 };
 
-/** The message sent to meshpool: where the request comes from, the selection, the request. */
-function buildMessage(host, ctx, ask, first) {
+/** The message sent to meshpool: where the request comes from, the selection, the document as it is now (doc, from
+    MPTools.context), the request. The panel shows only what the user typed. */
+function buildMessage(host, ctx, ask, first, doc) {
   const parts = [];
   if (first) parts.push(`[I am in ${host || "Office"}, using the meshpool panel. Answer in this chat; do not create ` +
     `files unless I ask. ${GUIDE[host] || ""}]`);
@@ -153,6 +154,7 @@ function buildMessage(host, ctx, ask, first) {
   } else if (ctx && ctx.label) {
     parts.push(ctx.label + ".");
   }
+  if (doc && typeof doc === "object") parts.push(`<doc_context>${JSON.stringify(doc)}</doc_context>`);
   parts.push(ask);
   return parts.join("\n\n");
 }
@@ -803,6 +805,8 @@ if (typeof document !== "undefined") (function () {
     const gen = S.gen;
     setBusy(true);
     const ctx = $("useSel").checked ? await readContext(false) : null;
+    let doc = null;
+    try { doc = await MPTools.context(S.host); } catch (e) { doc = null; }   // the panel still sends without it
     if (gen !== S.gen) return;
     if (ctx && ctx.short) $("log").lastElementChild.insertAdjacentHTML("beforeend", `<div class="note">with ${esc(ctx.short)}</div>`);
     const first = !S.id;
@@ -813,7 +817,7 @@ if (typeof document !== "undefined") (function () {
         S.id = v.id;
         S.since = v.total || 0;
       }
-      apply(await api("POST", `/api/agent/${S.id}/send`, {text: buildMessage(S.host, ctx, text, first), since: S.since}), gen);
+      apply(await api("POST", `/api/agent/${S.id}/send`, {text: buildMessage(S.host, ctx, text, first, doc), since: S.since}), gen);
       poll();
     } catch (e) {
       if (gen === S.gen) { note(e.message, true); setBusy(false); }
