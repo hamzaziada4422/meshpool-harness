@@ -200,6 +200,44 @@ def _office_media(u, names, done):
         return ("text", f"Charts done. Chart {ch.get('chart_type')} '{ch.get('title')}' over {','.join(ch.get('categories') or [])}: {sers}; "
                         f"legend {ch.get('legend')}, labels {str(ch.get('data_labels')).lower()}. Picture {p.get('width')}x{p.get('height')} "
                         f"at {p.get('left')},{p.get('top')}. Slide 3 charts after delete: {len(js().get('charts', []))}. (end)")
+    if "live ppt master demo" in u:
+        if "edit_slide_master" not in names:
+            return ("text", "no master tools (end)")
+        masters = (js(0).get("masters") or [{}]) if step else []
+        m = masters[0] if masters else {}
+        if step == 0:
+            return ("tool", "read_slide_masters", {})
+        if step == 1:
+            title = next((x for x in m.get("shapes", []) if x.get("placeholder") == "Title"), None)
+            if not title:
+                return ("text", "no title placeholder on the master: " + last[:300] + " (end)")
+            return ("tool", "edit_slide_master", {"master_id": m["id"], "edits": [
+                {"action": "update", "shape_id": title["id"], "font_color": "#1F4E79", "font_name": "Georgia", "bold": True},
+                {"action": "add", "shape_type": "textBox", "text": "Confidential - Q3 Review", "left": 48, "top": 505,
+                 "width": 300, "height": 24, "font_size": 10, "font_color": "#7F7F7F"}]})
+        if step == 2:
+            lay = next((x for x in m.get("layouts", []) if x.get("name") == "Title and Content"), None)
+            return ("tool", "edit_slide_master", {"master_id": m["id"], "layout_id": lay["id"], "edits": [
+                {"action": "add", "shape_type": "rectangle", "left": 0, "top": 0, "width": 960, "height": 12,
+                 "fill": "#1F4E79", "line_color": "none", "name": "Top band"}]})
+        if step == 3:
+            return ("tool", "read_slide_masters", {"master_id": m["id"]})
+        if step == 4:
+            foot = next((x for x in js().get("masters", [{}])[0].get("shapes", []) if "Confidential" in str(x.get("text"))), None)
+            if not foot:
+                return ("text", "the footer text box did not read back: " + last[:300] + " (end)")
+            return ("tool", "edit_slide_master", {"master_id": m["id"], "edits": [{"action": "delete", "shape_id": foot["id"]}]})
+        if step == 5:
+            return ("tool", "read_slide_masters", {})
+        mm = js().get("masters", [{}])[0]
+        t = next((x for x in mm.get("shapes", []) if x.get("placeholder") == "Title"), {})
+        band = next((x for lay in mm.get("layouts", []) if lay.get("name") == "Title and Content" for x in lay.get("shapes", [])
+                     if x.get("name") == "Top band"), {})
+        left = sum(1 for x in mm.get("shapes", []) if "Confidential" in str(x.get("text")))
+        f = t.get("font") or {}
+        return ("text", f"Masters done. Title {f.get('color')} {f.get('name')} bold {str(f.get('bold')).lower()}. "
+                        f"Band {band.get('fill')} {band.get('width')}x{band.get('height')} line {band.get('line')} on Title and Content. "
+                        f"Footer after delete: {left}. (end)")
     if "live xl image demo" in u:
         if step == 0:
             return ("tool", "insert_image", {"path": pic["png"], "sheetId": 1, "cell": "E2", "width": 160, "name": "Logo"})
@@ -231,7 +269,7 @@ def _office_live(u, names, done, utext="", pics=(0, "")):
             return json.loads(done[i]["content"])
         except (ValueError, IndexError, TypeError):
             return {}
-    if re.search(r"live (ppt chart|xl image|word image) demo", u):
+    if re.search(r"live (ppt chart|ppt master|xl image|word image) demo", u):
         return _office_media(u, names, done)
     if "live xl demo" in u:
         if "set_cell_range" not in names:
@@ -358,7 +396,7 @@ def _office_live(u, names, done, utext="", pics=(0, "")):
         if step == 8:
             return ("tool", "screenshot_document", {"page": 1})
         return ("text", f"Edited the plan with tracked changes on; the budget has a comment for finance. {seen}. "
-                        f"Context: {dc.get('paragraphs')} paragraphs, tracking {dc.get('trackChanges')}.")
+                        f"Context: {dc.get('paragraphs')} paragraphs, tracking {dc.get('trackChanges')}. (end)")
     return ("text", "unknown live demo")
 
 

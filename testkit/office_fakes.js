@@ -477,6 +477,59 @@
       return {charts, pics};
     });
 
+    // The slide master and its layouts keep their shapes as plain records; Office.js reaches them through
+    // ShapeCollection (addTextBox, addGeometricShape, addLine, getItem) and Shape (fill, lineFormat, textFrame).
+    const font0 = size => ({name: "Calibri", size, color: "#000000", bold: false, italic: false});
+    const phShape = (id, name, ph, x, y, w, h, text, size) => ({id: String(id), name, type: "Placeholder", ph, left: x, top: y, width: w, height: h,
+      text, font: font0(size), fill: "none", line: "none"});
+    deck.masters = [{id: "2147483648", name: "Office Theme",
+      shapes: [phShape(2, "Title Placeholder 1", "Title", 48, 24, 864, 80, "Click to edit Master title style", 44),
+               phShape(3, "Text Placeholder 2", "Body", 48, 120, 864, 340, "Click to edit Master text styles", 28),
+               phShape(4, "Footer Placeholder 3", "Footer", 330, 500, 300, 28, "", 12)],
+      layouts: LAYOUTS.map(l => ({id: l.id, name: l.name,
+        shapes: l.ph.map(([ph, name, x, y, w, h], i) => phShape(i + 2, name, PHTYPE[ph] || "Body", x, y, w, h, "", /title/i.test(ph) ? 44 : 28))}))}];
+    deck.nextShape = 100;
+    deck.masterState = () => JSON.parse(JSON.stringify(deck.masters));
+    function lookShape(list, o) {
+      const font = {load() { return this; },
+        get name() { return o.font.name; }, set name(v) { o.font.name = v; }, get size() { return o.font.size; }, set size(v) { o.font.size = v; },
+        get color() { return o.font.color; }, set color(v) { o.font.color = v; }, get bold() { return o.font.bold; }, set bold(v) { o.font.bold = v; },
+        get italic() { return o.font.italic; }, set italic(v) { o.font.italic = v; }};
+      const x = {
+        get id() { return o.id; }, get name() { return o.name; }, set name(v) { o.name = v; }, get type() { return o.type; },
+        get left() { return o.left; }, set left(v) { o.left = v; }, get top() { return o.top; }, set top(v) { o.top = v; },
+        get width() { return o.width; }, set width(v) { o.width = v; }, get height() { return o.height; }, set height(v) { o.height = v; },
+        get textFrame() {
+          if (o.type === "Line") throw officeError("InvalidArgument", "A line has no text frame.");
+          return {textRange: {load() { return this; }, get text() { return o.text; }, set text(v) { o.text = String(v); }, font}};
+        },
+        get fill() {
+          return {load() { return this; }, get type() { return o.fill === "none" ? "NoFill" : "Solid"; }, get foregroundColor() { return o.fill === "none" ? null : o.fill; },
+                  setSolidColor(c) { if (!/^#[0-9A-F]{6}$/i.test(c)) throw officeError("InvalidArgument", "Bad colour " + c); o.fill = c.toUpperCase(); }, clear() { o.fill = "none"; }};
+        },
+        get lineFormat() {
+          const ln = () => (o.line === "none" ? (o.line = {color: "#000000", weight: 1}) : o.line);
+          return {load() { return this; }, get visible() { return o.line !== "none"; }, set visible(v) { if (!v) o.line = "none"; else ln(); },
+                  get color() { return o.line === "none" ? null : o.line.color; }, set color(v) { ln().color = String(v).toUpperCase(); },
+                  get weight() { return o.line === "none" ? null : o.line.weight; }, set weight(v) { ln().weight = v; }};
+        },
+        get placeholderFormat() { return {load() { return this; }, type: o.ph || null}; },
+        delete() { list.splice(list.indexOf(o), 1); },
+        load() { return this; },
+      };
+      return x;
+    }
+    function lookShapes(holder) {
+      const list = holder.shapes;
+      const add = (type, b, extra) => { const o = Object.assign({id: String(deck.nextShape++), name: `${type} ${deck.nextShape - 1}`, type, ph: null, left: b.left, top: b.top,
+        width: b.width, height: b.height, text: "", font: font0(18), fill: "none", line: "none"}, extra); list.push(o); return lookShape(list, o); };
+      return {load() { return this; }, get items() { return list.map(o => lookShape(list, o)); },
+        getItem(id) { const o = list.find(z => z.id === id); if (!o) throw officeError("ItemNotFound", "No shape " + id); return lookShape(list, o); },
+        addTextBox(text, b) { return add("TextBox", b, {text: String(text)}); },
+        addGeometricShape(g, b) { if (!["Rectangle", "RoundRectangle", "Ellipse"].includes(g)) throw officeError("InvalidArgument", "Unknown geometry " + g); return add("GeometricShape", b, {geometry: g, fill: "#4472C4"}); },
+        addLine(t, b) { return add("Line", b, {line: {color: "#000000", weight: 1}, text: null}); }};
+    }
+
     function shapeProxy(slide, el, ctx) {
       const nv = el.getElementsByTagNameNS(NS_P, "cNvPr")[0];
       const ph = el.getElementsByTagNameNS(NS_P, "ph")[0];
@@ -559,7 +612,10 @@
       };
       return {
         slides,
-        slideMasters: {load() { return this; }, items: [{id: "2147483648", name: "Office Theme", layouts: {load() { return this; }, items: LAYOUTS.map(l => ({id: l.id, name: l.name}))}}]},
+        slideMasters: {load() { return this; }, get items() {
+          return deck.masters.map(m => ({id: m.id, name: m.name, get shapes() { return lookShapes(m); }, load() { return this; },
+            get layouts() { return {load() { return this; }, items: m.layouts.map(l => ({id: l.id, name: l.name, get shapes() { return lookShapes(l); }, load() { return this; }}))}; }}));
+        }},
         getSelectedSlides() { return {load() { return this; }, items: deck.slides.slice(0, 1).map(s => slideProxy(s, ctx))}; },
         insertSlidesFromBase64(b64, o) {
           ctx.later((async () => {
@@ -748,7 +804,7 @@
       sections: {load() { return this; }, items: [{}]},
       getSelection() {
         const sel = doc.selection;
-        if (!sel) return Object.assign(rangeOf(doc.paras.slice(0, 1)), {text: ""});
+        if (!sel) return Object.defineProperty(rangeOf(doc.paras.slice(0, 1)), "text", {get: () => ""});
         return rangeOf(doc.paras.filter(p => p.text.includes(sel)));
       },
     };
