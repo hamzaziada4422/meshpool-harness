@@ -73,19 +73,46 @@ function memListHTML(d) {
   if (d.facts.length <= MEM_VIRTUAL) return `<div class="mem-list" role="list" id="memList">${items.map(i => i.head ? `<h3 class="mem-h">${esc(i.head)} <span class="cnt">${i.n}</span></h3>` : memRowHTML(i.f)).join("")}</div>`;
   return `<div class="mem-list virt" role="list" id="memList" data-virt="1"></div>`;
 }
+/* A long list keeps only the rows near the view in the page. Each row sits at its own place, and a scroll adds and drops
+   rows at the edges and leaves the others alone: repainting every row on each scroll event threw away the row being
+   edited (one wheel notch lost the typed text) and the row with the keyboard focus (Arrow down lost its place after a few
+   rows). The focused row and the one being edited stay while they are scrolled away. The scroll listener is removed
+   when the list is redrawn or left: it was set as #conv.onscroll and kept painting a list that was gone, in every chat. */
 function memVirtualize(d) {
-  const box = $("#memList"); if (!box || !box.dataset.virt) return;
-  const items = memItems(d), h = it => it.head ? MEM_HEAD_H : rowH();
+  MEM.vOff?.(); MEM.vtop = null;
+  const sc = $("#conv"), box = $("#memList"); if (!d || !sc || !box || !box.dataset.virt) return;
+  const items = memItems(d), rh = rowH(), h = it => it.head ? MEM_HEAD_H : rh;
   const tops = []; let y = 0; for (const it of items) { tops.push(y); y += h(it); }
   box.style.height = y + "px"; box.style.position = "relative";
-  const sc = $("#conv");
+  MEM.vtop = id => { const i = items.findIndex(it => it.f && it.f.id === id); return i < 0 ? -1 : box.offsetTop + tops[i]; };
+  const shown = new Map();                       // item index -> its element, in the page
+  const make = i => {
+    const it = items[i], t = document.createElement("div");
+    t.innerHTML = it.head ? `<h3 class="mem-h" style="height:${MEM_HEAD_H}px">${esc(it.head)} <span class="cnt">${it.n}</span></h3>` : memRowHTML(it.f);
+    const el = t.firstElementChild; Object.assign(el.style, {position: "absolute", left: "0", right: "0", top: tops[i] + "px"});
+    return el;
+  };
+  const kept = (i, el) => el.contains(document.activeElement) || (!!MEM.editing && items[i].f?.id === MEM.editing);
+  let raf = 0;
   const paint = () => {
-    const top = Math.max(0, sc.scrollTop - box.offsetTop - 200), bot = sc.scrollTop - box.offsetTop + sc.clientHeight + 200;
+    if (!box.isConnected) return off();
+    if (rowH() !== rh) return memVirtualize(d);              // the window crossed the narrow width: rows changed height
+    const at = sc.scrollTop - box.offsetTop, top = at - 200, bot = at + sc.clientHeight + 200;
     let a = 0; while (a < items.length - 1 && tops[a] + h(items[a]) < top) a++;
     let b = a; while (b < items.length && tops[b] < bot) b++;
-    box.innerHTML = `<div style="position:absolute;left:0;right:0;top:${tops[a]}px">${items.slice(a, b).map(i => i.head ? `<h3 class="mem-h" style="height:${MEM_HEAD_H}px">${esc(i.head)} <span class="cnt">${i.n}</span></h3>` : memRowHTML(i.f)).join("")}</div>`;
+    for (const [i, el] of shown) if ((i < a || i >= b) && !kept(i, el)) { el.remove(); shown.delete(i); }
+    for (let i = a; i < b; i++) {
+      if (shown.has(i)) continue;
+      let next = null, nj = Infinity;                       // in index order, so Arrow up and down follow the list
+      for (const [j, e] of shown) if (j > i && j < nj) { nj = j; next = e; }
+      const el = make(i); box.insertBefore(el, next); shown.set(i, el);
+    }
   };
-  sc.onscroll = () => requestAnimationFrame(paint); paint();
+  const onScroll = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
+  const off = () => { sc.removeEventListener("scroll", onScroll); removeEventListener("resize", onScroll); cancelAnimationFrame(raf); if (MEM.vOff === off) MEM.vOff = MEM.vpaint = null; };
+  sc.addEventListener("scroll", onScroll, {passive: true}); addEventListener("resize", onScroll);
+  MEM.vOff = off; MEM.vpaint = paint;
+  paint();
 }
 function memFiltersHTML(d) {
   const sc = [["", "Everywhere and projects"], ["everywhere", "Everywhere"], ...d.projects.map(p => ["project:" + p.id, p.name])];
@@ -125,7 +152,10 @@ async function pageMemory(redraw) {
   if (!MEM.d) { shell0(`<header class="gh"><h1>${PAGE_TITLE.memory}</h1></header><div class="gskel"><div class="gcard sk"><div class="gm"></div></div></div>`); await memLoad(true); if (!MEM.d) return shell0(`<header class="gh"><h1>${PAGE_TITLE.memory}</h1></header><div class="gempty"><b>Could not load memory.</b><span>${esc(MEM.err || "")}</span></div>`); return; }
   const d = MEM.d, tab = MEM.tab;
   const focusQ = document.activeElement?.id === "memQ", caret = focusQ ? document.activeElement.selectionStart : 0;
-  const scrollY = $("#conv")?.scrollTop || 0;
+  // The place in the page is kept across a redraw of the same tab (an edit, a pin, a search), not into another tab:
+  // History opened at the depth the Memory list had been scrolled to, past most of its rows.
+  const scrollY = MEM.drawn === tab ? $("#conv")?.scrollTop || 0 : 0;
+  MEM.drawn = tab;
   const tabs = [["memory", "Memory"], ["projects", "Projects"], ["learned", "Learned"], ["history", "History"], ["review", `Review${d.review.length ? " (" + d.review.length + ")" : ""}`]];
   let body = "";
   // No memory yet and no filter: one empty state and the one Add button in the bar, not a second empty list, filters
@@ -142,14 +172,29 @@ async function pageMemory(redraw) {
     <div class="gbar mem-bar"><div class="gtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-mtab="${k}" aria-selected="${tab === k}">${esc(l)}</button>`).join("")}</div><span class="sp"></span>
       <div class="mem-search"><input id="memQ" placeholder="Search memory" aria-label="Search memory" value="${esc(MEM.q)}" autocomplete="off"></div>
       <button class="btn" id="mimpOpen">${T('memimp.button')}</button><button class="iconbtn gbtn" id="memExp" data-tip="Export" data-tip-pos="below" aria-label="Export">${ICON.dl}</button><button class="iconbtn gbtn" id="memImp" data-tip="Import memory" data-tip-pos="below" aria-label="Import memory">${ICON.share}</button><input type="file" id="memImpFile" accept=".md,.markdown,.txt,.json" hidden><button class="btn" id="memAdd">Add memory</button></div>${off}<div class="mem-body">${body}</div>`);
-  const q = $("#memQ"); if (focusQ) { q.focus(); q.setSelectionRange(caret, caret); }
-  if ($("#conv")) $("#conv").scrollTop = scrollY;
+  const q = $("#memQ"); if (focusQ) { q.focus({preventScroll: true}); q.setSelectionRange(caret, caret); }
   bindMemory(d);
+  // The long list gets its full height first, then the place is put back. Put back before, the place was cut to the
+  // end of the short page drawn without the list, and WebKit (the Mac app) keeps the cut: every pin, edit or search in a
+  // list of more than 150 facts threw the reader back near the top.
+  memVirtualize(tab === "memory" ? d : null);
+  if ($("#conv")) $("#conv").scrollTop = scrollY;
+  MEM.vpaint?.();
   if (tab === "memory") {
-    memVirtualize(d);
-    if (!MEM.portrait && d.counts.active) api("/api/memory/portrait").then(p => { MEM.portrait = p; if (S.view === "page" && S.page === "memory" && MEM.tab === "memory") { const el = $(".mem-portrait"); if (el) el.outerHTML = memPortraitHTML(MEM.d) || "<span></span>"; bindPortrait(); } }).catch(() => {});
+    if (!MEM.portrait && d.counts.active) api("/api/memory/portrait").then(p => { MEM.portrait = p; if (S.view === "page" && S.page === "memory" && MEM.tab === "memory") { memSwapKeepPlace($(".mem-portrait"), memPortraitHTML(MEM.d) || "<span></span>"); bindPortrait(); } }).catch(() => {});
     else bindPortrait();
   }
+}
+/* The short version arrives after the page is drawn and is taller than its placeholder. A reader already scrolled past
+   it stays on the rows they were reading: Chromium does that by itself (scroll anchoring), WebKit does not, so there the
+   difference is added to the scroll. */
+function memSwapKeepPlace(el, html) {
+  const c = $("#conv"); if (!el) return;
+  const fix = c && !(window.CSS && CSS.supports && CSS.supports("overflow-anchor", "auto")) && el.getBoundingClientRect().bottom <= c.getBoundingClientRect().top;
+  const h0 = el.offsetHeight, next = el.nextElementSibling, parent = el.parentNode;
+  el.outerHTML = html;
+  if (fix) { const now = next ? next.previousElementSibling : parent.lastElementChild; c.scrollTop += (now ? now.offsetHeight : 0) - h0; }
+  MEM.vpaint?.();
 }
 function bindPortrait() {
   $$("[data-sent]").forEach(b => b.onclick = () => {
@@ -160,7 +205,9 @@ function bindPortrait() {
     else if (ids.length) memScrollTo(ids[0]);
   });
 }
-function memScrollTo(id) { const i = (MEM.d.facts || []).findIndex(f => f.id === id); if (i < 0) return; const box = $("#memList"); if (box?.dataset.virt) { $("#conv").scrollTop = box.offsetTop + i * MEM_ROW_H; } }
+// A row of the long list that is not drawn yet: scrolled to by its own place, which counts the category headings above
+// it (row number times the row height landed rows away from it, further for each heading).
+function memScrollTo(id) { const y = MEM.vtop ? MEM.vtop(id) : -1, c = $("#conv"); if (y < 0 || !c) return; c.scrollTop = Math.max(0, y - (c.clientHeight - rowH()) / 2); }
 function memScopeMenu(e, id) {
   const d = MEM.d, f = d.facts.find(x => x.id === id) || d.pending.find(x => x.id === id);
   ctxMenu(e, [{head: "Where this applies"}, {label: "Everywhere", checked: f.scope === "everywhere" ? true : undefined, fn: () => memAct({action: "scope", id, scope: "everywhere"}, {text: "Moved to Everywhere.", body: () => ({action: "scope", id, scope: f.scope})})},
