@@ -520,7 +520,7 @@ const MPTools = (function () {
         if (op === "unfreeze") {
           sh.freezePanes.unfreeze();
           await c.sync();
-          return {result: {unfrozen: sh.name}, change: {label: `Unfreeze ${sh.name}`, undo: null}};
+          return {result: {unfrozen: sh.name}, change: {label: `Unfroze the panes on ${sh.name}`, undo: null}};
         }
         const rows = a.dimension !== "columns";
         const ref = S(a.reference).trim().toUpperCase();
@@ -529,7 +529,7 @@ const MPTools = (function () {
           if (rows) sh.freezePanes.freezeRows(k); else sh.freezePanes.freezeColumns(k);
           await c.sync();
           return {result: {frozen: `${k} ${rows ? "row" : "column"}${k === 1 ? "" : "s"}`, sheet: sh.name},
-                  change: {label: `Freeze ${sh.name}`, undo: () => Excel.run(async c2 => { c2.workbook.worksheets.getItem(sh.name).freezePanes.unfreeze(); await c2.sync(); return "Unfroze the panes."; })}};
+                  change: {label: `Froze ${k} ${rows ? "row" : "column"}${k === 1 ? "" : "s"} on ${sh.name}`, undo: () => Excel.run(async c2 => { c2.workbook.worksheets.getItem(sh.name).freezePanes.unfreeze(); await c2.sync(); return "Unfroze the panes."; })}};
         }
         if (!ref || (rows ? !/^\d+$/.test(ref) : !/^[A-Z]{1,3}$/.test(ref))) fail(`reference must be a ${rows ? "row number like '5'" : "column letter like 'C'"}.`);
         let start = rows ? Number(ref) : colNum(ref);
@@ -537,7 +537,8 @@ const MPTools = (function () {
         const end = start + n - 1;
         const addr = rows ? `${start}:${end}` : `${colName(start)}:${colName(end)}`;
         const r = sh.getRange(addr);
-        const label = `${op} ${rows ? "rows" : "columns"} ${addr} on ${sh.name}`;
+        const what = n === 1 ? `${rows ? "row" : "column"} ${rows ? start : colName(start)}` : `${rows ? "rows" : "columns"} ${addr}`;
+        const label = `${{insert: "Inserted", delete: "Deleted", hide: "Hid", unhide: "Showed"}[op] || op} ${what} on ${sh.name}`;
         if (op === "insert") {
           r.insert(rows ? "Down" : "Right");
           await c.sync();
@@ -688,7 +689,7 @@ const MPTools = (function () {
             await c.sync();
             const nm = ch.name;
             return {result: {chart: nm, id: ch.id},
-                    change: {label: `Chart ${nm}`, undo: () => Excel.run(async c2 => { c2.workbook.worksheets.getItem(sh.name).charts.getItem(nm).delete(); await c2.sync(); return `Removed the chart ${nm}.`; })}};
+                    change: {label: `New chart ${nm}`, undo: () => Excel.run(async c2 => { c2.workbook.worksheets.getItem(sh.name).charts.getItem(nm).delete(); await c2.sync(); return `Removed the chart ${nm}.`; })}};
           }
           const ch = await find(sh.charts);
           if (op === "delete") { ch.delete(); await c.sync(); return {result: {deleted: a.id}, change: {label: `Deleted chart ${a.id}`, undo: null}}; }
@@ -1221,6 +1222,7 @@ const MPTools = (function () {
           if (e.ooxml == null && e.markdown == null) {
             const np = p.insertParagraph(S(e.text), loc);
             if (e.style) np.style = S(e.style);
+            else if (/^(heading|title|subtitle)/i.test(S(p.style))) np.styleBuiltIn = "Normal";   // Word gives it the heading's style
           } else {
             const np = p.insertParagraph("", loc);
             put(np, "Replace");

@@ -1,0 +1,168 @@
+// Live editing in Excel, PowerPoint and Word, end to end: the app's agent calls the document tools, the panel runs them
+// on a stateful stand-in Office (testkit/office_fakes.js), and this script checks the document after every flow.
+// Usage: node testkit/office_live.js https://localhost:44399 "http://127.0.0.1:8790/?k=<launch key>"
+// Needs: the mock model (testkit/mock_llm.py) on 8911 and an app started with MH_OFFICE_PORT and a certificate.
+// Screenshots go to SHOT_DIR (default /tmp).
+const fs = require("fs");
+const path = require("path");
+const {chromium} = require("playwright");
+const BASE = process.argv[2] || "https://localhost:44399";
+const APP = process.argv[3] || "";
+const SHOTS = process.env.SHOT_DIR || "/tmp";
+const FAKE = fs.readFileSync(path.join(__dirname, "office_fakes.js"), "utf8");
+
+let failures = 0, PAGE = null;
+const ok = (cond, what, more) => { console.log((cond ? "PASS " : "FAIL ") + what + (!cond && more !== undefined ? "\n     got: " + JSON.stringify(more).slice(0, 600) : "")); if (!cond) failures++; };
+const canon = v => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v);
+const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));   // key order is not part of a document
+
+async function allowPanel(page) {
+  await page.waitForFunction(() => /^\d{3} \d{3}$/.test(document.getElementById("pairCode").textContent), null, {timeout: 15000});
+  const code = (await page.textContent("#pairCode")).trim();
+  const app = await page.context().newPage();
+  await app.goto(APP);
+  await app.click(`#opDlg [data-c="${code}"][data-a=allow]`, {timeout: 15000});
+  await app.close();
+  await page.waitForSelector("#pair", {state: "hidden", timeout: 15000});
+}
+
+/** Send a request and answer each confirm card in turn ("allow" or "deny"), until the reply matching `until` shows. */
+async function turn(page, text, until, answers) {
+  await page.click("#newChat");
+  await page.fill("#inp", text);
+  await page.press("#inp", "Enter");
+  const plan = (answers || []).slice();
+  const seen = [];
+  const t0 = Date.now();
+  for (;;) {
+    if (until.test(await page.innerText("#log"))) break;
+    const open = page.locator("[data-op] button:not([disabled])", {hasText: /^Allow$/});
+    if (await open.count()) {
+      const card = open.first().locator("xpath=ancestor::*[@data-op][1]");
+      seen.push((await card.locator(".t").innerText()).trim());
+      const a = plan.shift() || "allow";
+      await card.locator("button", {hasText: a === "allow" ? /^Allow$/ : /^Don't allow$/}).click();
+    }
+    if (Date.now() - t0 > 90000) throw new Error(`no reply matching ${until} for "${text}"`);
+    await page.waitForTimeout(150);
+  }
+  return seen;
+}
+
+const changeLabels = page => page.$$eval("#changeList li", ls => ls.map(l => l.firstChild.textContent));
+const fake = (page, fn) => page.evaluate(fn);
+
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ignoreHTTPSErrors: true, viewport: {width: 380, height: 760}});
+  await ctx.route("https://appsforoffice.microsoft.com/**", r => r.fulfill({contentType: "text/javascript", body: FAKE}));
+  const page = PAGE = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", e => errors.push(String(e)));
+  page.on("dialog", d => d.accept());                  // "later changes touch the document": the test means it
+
+  // ============================================================================ Excel
+  await page.goto(BASE + "/office/taskpane.html?host=Excel");
+  await allowPanel(page);
+  await page.waitForFunction(() => /Sales!A1:C5/.test(document.getElementById("ctxText").textContent), null, {timeout: 15000});
+  const asked = await turn(page, "live xl demo", /Grand total on Summary/, ["allow", "deny"]);
+  const reply = await page.innerText("#log");
+  ok(/Grand total on Summary: 630\b/.test(reply), "Excel: the final answer quotes the total the workbook computed (630)", reply.slice(-300));
+  ok(asked.length === 2 && /delete rows 5/i.test(asked[0]) && /code|office\.js|javascript/i.test(asked[1]),
+     "Excel: the panel asked before deleting a row and before running code, and nothing else", asked);
+  let x = await fake(page, () => ({
+    a1: __fake.value("Sales", "A1"), d1: __fake.sheets.Sales.fmt["0,3"], totals: ["D2", "D3", "D4"].map(a => __fake.value("Sales", a)),
+    d3f: __fake.sheets.Sales.cells["2,3"], e2f: __fake.sheets.Sales.cells["1,4"], e2nf: (__fake.sheets.Sales.fmt["1,4"] || {}).nf,
+    e2: __fake.value("Sales", "E2"), e4f: __fake.sheets.Sales.cells["3,4"], row5: Object.keys(__fake.sheets.Sales.cells).filter(k => k.startsWith("4,")),
+    frozen: __fake.sheets.Sales.frozen, order: __fake.order, sum: __fake.value("Summary", "B1"), sumf: __fake.sheets.Summary && __fake.sheets.Summary.cells["0,1"],
+    charts: __fake.sheets.Sales.charts.map(c => [c.title, c.source]), b2: __fake.value("Sales", "B2")}));
+  ok(x.a1 === "Area", "Excel: A1 renamed only after the overwrite refusal and a retry with allow_overwrite", x.a1);
+  ok(x.d1 && x.d1.bold === true && x.d1.fill === "#DDEBF7", "Excel: the Total header is bold with a fill", x.d1);
+  ok(same(x.totals, [260, 200, 170]) && x.d3f === "=B3+C3", "Excel: the Total formula was filled down with relative references", [x.totals, x.d3f]);
+  ok(x.e2f === "=D2/SUM(D$2:D$4)" && x.e4f === "=D4/SUM(D$2:D$4)" && x.e2nf === "0.0%" && Math.abs(x.e2 - 260 / 630) < 1e-9,
+     "Excel: the #DIV/0! share formulas were fixed, formatted as %, and follow the row delete", [x.e2f, x.e4f, x.e2nf, x.e2]);
+  ok(x.row5.length === 0 && x.b2 === 120, "Excel: row 5 (West) is gone and the rows above it are untouched", x.row5);
+  ok(x.frozen === 1, "Excel: the header row is frozen");
+  ok(same(x.order, ["Sales", "Summary"]) && x.sumf === "=SUM(Sales!D2:D4)" && x.sum === 630, "Excel: a Summary sheet with a cross-sheet total", [x.order, x.sumf, x.sum]);
+  ok(same(x.charts, [["Q1 by region", "Sales!A1:B4"]]), "Excel: one chart of A1:B4 with its title", x.charts);
+  ok(await fake(page, () => __fake.sheets.Sales.cells["0,0"] !== "x"), "Excel: code the user did not allow did not run");
+  let labels = await changeLabels(page);
+  ok(labels.length === 10 && labels[0] === "New chart Chart 1" && labels.includes("Deleted row 5 on Sales") && labels.includes("Froze 1 row on Sales") && /Sales!D1$/.test(labels[9]), "Excel: the panel lists the 10 changes, newest first", labels);
+  await page.screenshot({path: SHOTS + "/office_live_excel.png"});
+  await page.click("#changeList li:first-child button");
+  await page.waitForFunction(() => __fake.sheets.Sales.charts.length === 0, null, {timeout: 10000});
+  ok(/\(undone\)/.test(await page.innerText("#changeList li:first-child")), "Excel: Undo on one change removes just the chart and marks it undone");
+  await page.click("#undoAll");
+  await page.waitForFunction(() => /Undid meshpool's changes|Could not undo/.test(document.body.innerText), null, {timeout: 15000});
+  x = await fake(page, () => ({now: __fake.state(), was: __fake.original}));
+  ok(same(x.now, x.was), "Excel: Undo all puts the workbook back exactly (cells, formats, rows, freeze, sheets)", x.now);
+  ok(await page.locator("#undoAll").isHidden(), "Excel: nothing left to undo");
+
+  // ============================================================================ PowerPoint
+  await page.goto(BASE + "/office/taskpane.html?host=PowerPoint");
+  await page.waitForSelector("#composer", {timeout: 15000});
+  const askedP = await turn(page, "live ppt demo", /The deck is updated/, ["allow"]);
+  ok(askedP.length === 1 && /delete/i.test(askedP[0]), "PowerPoint: the panel asked before deleting a slide, and only then", askedP);
+  ok(/"ok":true/.test(await page.innerText("#log")), "PowerPoint: verify_slides found no layout problems", (await page.innerText("#log")).slice(-300));
+  let d = await fake(page, () => __fake.read().map(s => ({layout: s.layout, shapes: s.shapes.map(sh => [sh.ph, sh.paras, sh.bold])})));
+  ok(d.length === 4, "PowerPoint: four slides (one added, one copied, one deleted)", d.length);
+  ok(same(d[0] && d[0].shapes, [["ctrTitle", ["Q3 Review"], 0], ["subTitle", ["Final"], 0]]), "PowerPoint: the subtitle was changed through the slide XML after a failed first find", d[0]);
+  ok(d[1] && d[1].layout === "Title and Content" && same(d[1].shapes, [["title", ["Risks"], 0], ["body", ["Supply delays", "FX swings"], 0]]),
+     "PowerPoint: the new Risks slide uses the layout's placeholders and was moved to position 2", d[1]);
+  const hl = [["title", ["Highlights"], 0], ["body", ["Revenue up 12%", "Costs flat & stable"], 1]];
+  ok(d[2] && same(d[2].shapes, hl), "PowerPoint: the body text was rewritten with a bold first line, and a bare & did not break it", d[2]);
+  ok(d[3] && same(d[3].shapes, hl), "PowerPoint: the duplicate matches the original slide", d[3]);
+  ok(!d.some(s => s.shapes.some(sh => sh[1].includes("Next steps"))), "PowerPoint: the Next steps slide is gone");
+  labels = await changeLabels(page);
+  ok(labels.length === 6 && /^Move slide 4 to 2/.test(labels[0]), "PowerPoint: six changes listed, newest first", labels);
+  await page.screenshot({path: SHOTS + "/office_live_powerpoint.png"});
+  await page.click("#changeList li:first-child button");
+  await page.waitForFunction(() => __fake.read()[1].shapes[0].paras[0] === "Highlights", null, {timeout: 10000});
+  ok(true, "PowerPoint: Undo on the move alone puts Risks back after the copies");
+  await page.click("#undoAll");
+  await page.waitForFunction(() => /Undid meshpool's changes|Could not undo/.test(document.body.innerText), null, {timeout: 20000});
+  d = await fake(page, () => ({now: __fake.state(), was: __fake.original}));
+  ok(same(d.now, d.was), "PowerPoint: Undo all puts the deck back exactly", d.now);
+  // An older PowerPoint (no PowerPointApi 1.8): the slide edit says what it needs, and the deck is not touched.
+  await page.evaluate(() => { sessionStorage.fakeApi = JSON.stringify({PowerPointApi: "1.4"}); });
+  await page.reload();
+  await page.waitForSelector("#composer", {timeout: 15000});
+  await turn(page, "live ppt demo old office", /needs PowerPointApi 1\.8|too old/);
+  ok(/too old to edit slides/.test(await page.innerText("#log")), "PowerPoint: an old PowerPoint gets a plain reason, not a crash");
+  d = await fake(page, () => ({now: __fake.state(), was: __fake.original}));
+  ok(same(d.now, d.was), "PowerPoint: and the deck is unchanged", d.now);
+  await page.evaluate(() => { delete sessionStorage.fakeApi; });
+
+  // ============================================================================ Word
+  await page.goto(BASE + "/office/taskpane.html?host=Word");
+  await page.waitForSelector("#composer", {timeout: 15000});
+  const askedW = await turn(page, "live word demo", /budget has a comment/);
+  ok(askedW.length === 0, "Word: no confirm cards for ordinary edits", askedW);
+  let w = await fake(page, () => __fake.state());
+  ok(same(w.paras, [["Title", "Project Plan", false], ["Heading 1", "Goals", false], ["Normal", "Launch a reliable app for field teams.", false],
+                    ["Normal", "We will ship the app in Q3.", false], ["Normal", "Budget is $40,000.", false], ["Heading 1", "Timeline", false],
+                    ["Normal", "Design in July, build in August.", false], ["Heading 1", "Risks", false],
+                    ["List Paragraph", "Hiring may slip", true], ["List Paragraph", "Vendor costs may rise", true]]),
+     "Word: four edits in one call land at the right paragraphs (text after a heading is Normal, OOXML heading, markdown list)", w.paras);
+  ok(w.tracking === "TrackAll", "Word: tracked changes were turned on before editing");
+  ok(same(w.comments, [["Confirm with finance", "$40,000"]]), "Word: the comment is on the amount, found after the paragraphs moved", w.comments);
+  labels = await changeLabels(page);
+  ok(labels.length === 4 && /^Comment on paragraph 4/.test(labels[0]) && /Tracked changes on/.test(labels[3]), "Word: four changes listed, newest first", labels);
+  await page.screenshot({path: SHOTS + "/office_live_word.png"});
+  await page.click("#changeList li:first-child button");
+  await page.waitForFunction(() => __fake.comments.length === 0, null, {timeout: 10000});
+  ok(true, "Word: Undo on the comment removes just the comment");
+  await page.click("#undoAll");
+  await page.waitForFunction(() => /Undid meshpool's changes|Could not undo/.test(document.body.innerText), null, {timeout: 15000});
+  w = await fake(page, () => ({now: __fake.state(), was: __fake.original}));
+  ok(same(w.now, w.was), "Word: Undo all puts the text, styles and tracking back exactly", w.now);
+
+  ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
+  await browser.close();
+  console.log(failures ? `${failures} failed` : "all passed");
+  process.exit(failures ? 1 : 0);
+})().catch(async e => {
+  console.error(e.message.split("\n")[0]);
+  try { console.error("Panel text: " + (await PAGE.innerText("body")).slice(-1200)); } catch (x) { /* no page */ }
+  process.exit(1);
+});

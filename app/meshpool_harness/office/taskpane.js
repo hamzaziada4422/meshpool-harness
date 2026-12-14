@@ -673,12 +673,14 @@ if (typeof document !== "undefined") (function () {
   }
 
   async function undoAll() {
+    let failed = null;
     for (const ch of S.changes.slice().reverse()) {
       if (ch.undo && !ch.undone) {
-        try { await ch.undo(); ch.undone = true; } catch (e) { note(`Could not undo ${ch.label}: ${e.message || e}`, true); break; }
+        try { await ch.undo(); ch.undone = true; } catch (e) { failed = `Could not undo ${ch.label}: ${e.message || e}. The changes before it are left as they are.`; break; }
       }
     }
-    note("Undid meshpool's changes in this panel.");
+    const kept = S.changes.filter(c => !c.undo && !c.undone).length;
+    note(failed || ("Undid meshpool's changes in this panel." + (kept ? ` ${kept} change${kept === 1 ? "" : "s"} without Undo stay; use Office's own Undo for ${kept === 1 ? "it" : "them"}.` : "")), !!failed);
     changesList();
   }
 

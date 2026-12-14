@@ -96,6 +96,144 @@ def goal_plan(messages, names):
     return None
 
 
+def _json(text):
+    try:
+        v = json.loads(text)
+        return v if isinstance(v, dict) else {}
+    except (ValueError, TypeError):
+        return {}
+
+
+def _office_live(u, names, done):
+    """Scripted turns for the live Office E2E: each step is one document tool, chosen from what the earlier steps
+    returned, the way a model works in the panel (reads first, fixes its own errors, retries refused writes)."""
+    step = len(done)
+    last = done[-1]["content"] if done else ""
+
+    def js(i=-1):
+        try:
+            return json.loads(done[i]["content"])
+        except (ValueError, IndexError, TypeError):
+            return {}
+    if "live xl demo" in u:
+        if "set_cell_range" not in names:
+            return ("text", "no document tools")
+        plan = [
+            ("get_workbook_info", {}),
+            ("get_cell_ranges", {"sheetId": 1, "ranges": ["A1:C5"]}),
+            ("set_cell_range", {"sheetId": 1, "range": "D1", "cells": [[{"value": "Total", "style": {"bold": True, "fill": "#DDEBF7"}}]]}),
+            ("set_cell_range", {"sheetId": 1, "range": "D2", "cells": [[{"formula": "=B2+C2"}]], "copyToRange": "D3:D5"}),
+            ("set_cell_range", {"sheetId": 1, "range": "E1:E2", "cells": [[{"value": "Share"}], [{"formula": "=D2/F1"}]], "copyToRange": "E3:E5"}),
+        ]
+        if step < len(plan):
+            return ("tool",) + plan[step]
+        if step == 5:                                   # the share formulas divide by an empty cell: fix them
+            if "#DIV/0!" not in last:
+                return ("text", "expected #DIV/0! in the last step, got: " + last[:300])
+            return ("tool", "set_cell_range", {"sheetId": 1, "range": "E2", "allow_overwrite": True, "copyToRange": "E3:E5",
+                                               "cells": [[{"formula": "=D2/SUM(D$2:D$5)", "style": {"numberFormat": "0.0%"}}]]})
+        if step == 6:
+            return ("tool", "set_cell_range", {"sheetId": 1, "range": "A1", "cells": [[{"value": "Area"}]]})
+        if step == 7:                                   # refused: A1 holds "Region"; the user asked to rename it
+            if "already holds data" not in last:
+                return ("text", "expected the overwrite refusal, got: " + last[:300])
+            return ("tool", "set_cell_range", {"sheetId": 1, "range": "A1", "cells": [[{"value": "Area"}]], "allow_overwrite": True})
+        if step == 8:
+            return ("tool", "modify_sheet_structure", {"sheetId": 1, "operation": "delete", "dimension": "rows", "reference": "5"})
+        if step == 9:
+            return ("tool", "modify_sheet_structure", {"sheetId": 1, "operation": "freeze", "dimension": "rows", "reference": "1"})
+        if step == 10:
+            return ("tool", "modify_workbook_structure", {"operation": "create", "sheetName": "Summary"})
+        if step == 11:
+            sid = js().get("sheetId")
+            if not sid:
+                return ("text", "no sheetId for Summary: " + last[:300])
+            return ("tool", "set_cell_range", {"sheetId": sid, "range": "A1:B1", "cells": [[{"value": "Grand total"}, {"formula": "=SUM(Sales!D2:D4)"}]]})
+        if step == 12:
+            return ("tool", "modify_object", {"operation": "create", "sheetId": 1, "objectType": "chart",
+                                              "properties": {"source": "A1:B4", "title": "Q1 by region", "anchor": "G2"}})
+        if step == 13:                                  # code is asked about first; the test declines it
+            return ("tool", "execute_office_js", {"code": "context.workbook.worksheets.getItem('Sales').getRange('A1').values = [['x']];",
+                                                  "explanation": "Office.js code: mark A1"})
+        if "did not allow" not in last:
+            return ("text", "expected the user to decline the code, got: " + last[:300])
+        total = next((r["values"][0][1] for r in map(lambda m: _json(m["content"]), done) if r.get("sheet") == "Summary"), None)
+        return ("text", f"Done. Grand total on Summary: {total}. Chart: {js(-2).get('chart')}.")
+    if "live ppt demo" in u:
+        if "edit_slide_xml" not in names:
+            return ("text", "no document tools")
+        if "old office" in u:                           # PowerPointApi below 1.8: the slide edit says why it cannot
+            if step == 0:
+                return ("tool", "edit_slide_text", {"slide_index": 1, "shape_id": "3", "xml": "<a:p><a:r><a:t>x</a:t></a:r></a:p>"})
+            return ("text", "That step failed: " + last[:300])
+        if step == 0:
+            return ("tool", "get_presentation_info", {})
+        if step == 1:
+            return ("tool", "list_slide_shapes", {"slide_index": 1})
+        if step == 2:
+            body = next((s for s in js().get("shapes", []) if s.get("placeholder") == "Body"), None)
+            if not body:
+                return ("text", "no body placeholder on slide 2: " + last[:300])
+            return ("tool", "edit_slide_text", {"slide_index": 1, "shape_id": str(body["id"]), "xml":
+                    '<a:p><a:r><a:rPr lang="en-US" b="1"/><a:t>Revenue up 12%</a:t></a:r></a:p>'
+                    '<a:p><a:r><a:rPr lang="en-US"/><a:t>Costs flat & stable</a:t></a:r></a:p>'})
+        if step == 3:
+            return ("tool", "read_slide_xml", {"slide_index": 0})
+        if step == 4:                                   # a wrong guess at the XML first
+            return ("tool", "edit_slide_xml", {"slide_index": 0, "edits": [{"find": "<a:t>DRAFT</a:t>", "replace": "<a:t>Final</a:t>"}]})
+        if step == 5:
+            if "not in the slide XML" not in last:
+                return ("text", "expected the find to fail, got: " + last[:300])
+            return ("tool", "edit_slide_xml", {"slide_index": 0, "edits": [{"find": "<a:t>Draft</a:t>", "replace": "<a:t>Final</a:t>"}]})
+        if step == 6:
+            return ("tool", "add_slide", {"layout": "Title and Content", "title": "Risks", "body": "- Supply delays\n- FX swings", "position": 2})
+        if step == 7:
+            return ("tool", "duplicate_slide", {"slide_index": 1})
+        if step == 8:
+            return ("tool", "get_presentation_info", {})
+        if step == 9:
+            nxt = next((s["index"] for s in js().get("slides", []) if s.get("title") == "Next steps"), None)
+            if nxt is None:
+                return ("text", "no Next steps slide: " + last[:300])
+            return ("tool", "delete_slides", {"slide_indices": [nxt]})
+        if step == 10:
+            return ("tool", "move_slide", {"slide_index": 3, "to_index": 1})
+        if step == 11:
+            return ("tool", "verify_slides", {})
+        return ("text", "The deck is updated. Check: " + last[:200])
+    if "live word demo" in u:
+        if "edit_paragraphs" not in names:
+            return ("text", "no document tools")
+        if step == 0:
+            return ("tool", "get_document_structure", {})
+        if step == 1:
+            return ("tool", "get_document_text", {})
+        if step == 2:
+            return ("tool", "set_track_changes", {"mode": "trackAll"})
+        if step == 3:
+            return ("tool", "search_replace", {"find": "teh", "replace": "the", "wholeWord": True})
+        if step == 4:
+            return ("tool", "edit_paragraphs", {"edits": [
+                {"paragraph_index": 3, "action": "replace", "text": "Budget is $40,000."},
+                {"paragraph_index": 4, "action": "insert_before", "ooxml":
+                    '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Timeline</w:t></w:r></w:p>'
+                    '<w:p><w:r><w:t>Design in July, build in August.</w:t></w:r></w:p>'},
+                {"paragraph_index": 5, "action": "replace", "markdown": "- Hiring may slip\n- Vendor costs may rise"},
+                {"paragraph_index": 1, "action": "insert_after", "text": "Launch a reliable app for field teams."}]})
+        if step == 5:
+            return ("tool", "get_document_text", {})
+        lines = js(5).get("text", "") if step >= 6 else ""
+        at = lambda word: next((int(ln[1:ln.index("]")]) for ln in lines.split("\n") if word in ln), None)  # noqa: E731
+        if step == 6:
+            if at("Budget") is None:
+                return ("text", "no Budget paragraph: " + last[:300])
+            return ("tool", "add_comment", {"paragraph_index": at("Budget"), "find": "$40,000", "comment": "Confirm with finance"})
+        if step == 7:
+            return ("tool", "get_paragraph_ooxml", {"paragraphIndex": at("Timeline")})
+        return ("text", "Edited the plan with tracked changes on; the budget has a comment for finance.")
+    return ("text", "unknown live demo")
+
+
 def goal_demo(messages, names, step):
     lu = max(i for i, m in enumerate(messages) if m["role"] == "user")
     u = str(messages[lu]["content"]).lower()
@@ -196,6 +334,8 @@ def plan(messages, tools):
         if step == 2:
             return ("tool", "modify_workbook_structure", {"operation": "create", "sheetName": "Summary"})
         return ("text", "Added Total in D1:D2 and a Summary sheet. Last step: " + done[-1]["content"][:200])
+    if "live xl demo" in u or "live ppt demo" in u or "live word demo" in u:   # the live E2E (testkit/office_live.js)
+        return _office_live(u, names, done)
     if "office slide demo" in u:
         return ("text", "Quarterly results\n- Sales grew **12%**\n- Costs held flat\n- Two new regions")
     if "office question demo" in u and not done:

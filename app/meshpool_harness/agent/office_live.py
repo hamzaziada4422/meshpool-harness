@@ -291,10 +291,54 @@ def timeout_s() -> float:
         return 600.0
 
 
+def _action(name: str, a: dict) -> str:
+    """What a structural or deleting step does, in plain words, for the panel's confirm card. "" for other steps."""
+    def n(v):                                   # a 0-based index as the slide number people see
+        return str(int(v) + 1) if str(v).lstrip("-").isdigit() else str(v)
+    sheet = f" on sheet {a['sheetId']}" if a.get("sheetId") not in (None, "") else ""
+    op = str(a.get("operation") or "")
+    if name == "modify_sheet_structure" and op:
+        dim = "columns" if a.get("dimension") == "columns" else "rows"
+        ref = str(a.get("reference") or "").strip()
+        try:
+            cnt = max(1, int(a.get("count") or 1))
+        except (TypeError, ValueError):
+            cnt = 1
+        if op == "unfreeze":
+            return f"unfreeze panes{sheet}"
+        if op == "freeze":
+            return f"freeze {dim} up to {ref or cnt}{sheet}"
+        span = ref if cnt <= 1 else f"{ref} to {int(ref) + cnt - 1}" if ref.isdigit() else f"{cnt} from {ref}"
+        return f"{op} {dim} {span}{sheet}".replace("  ", " ")
+    if name == "modify_workbook_structure" and op:
+        what = a.get("sheetName") or (f"sheet {a['sheetId']}" if a.get("sheetId") else "a sheet")
+        what = f"sheet {what}" if a.get("sheetName") else what
+        return f"{op} {what}" + (f" to {a['newName']}" if op == "rename" and a.get("newName") else "")
+    if name == "modify_object" and op:
+        return f"{op} {a.get('objectType') or 'object'}{' ' + str(a['id']) if a.get('id') else ''}{sheet}"
+    if name == "clear_cell_range":
+        return f"clear {a.get('clearType') or 'contents'} of {a.get('range') or 'a range'}{sheet}"
+    if name == "delete_slides":
+        ix = a.get("slide_indices") if isinstance(a.get("slide_indices"), list) else []
+        return f"delete slide{'s' if len(ix) != 1 else ''} {', '.join(n(i) for i in ix[:12])}".strip()
+    if name == "move_slide":
+        return f"move slide {n(a.get('slide_index'))} to {n(a.get('to_index'))}"
+    if name == "execute_office_js":
+        return "run Office.js code it wrote"
+    if name == "edit_paragraphs":
+        ed = [e for e in (a.get("edits") if isinstance(a.get("edits"), list) else []) if isinstance(e, dict)]
+        dels = sum(1 for e in ed if e.get("action") == "delete")
+        return f"edit {len(ed)} paragraph{'s' if len(ed) != 1 else ''}" + (f", deleting {dels}" if dels else "")
+    return ""
+
+
 def summary(name: str, args: dict) -> str:
     """One line for the tool card and the panel's status line."""
     a = args if isinstance(args, dict) else {}
     why = str(a.get("explanation") or "").strip()
+    act = _action(name, a)
+    if act:                                     # deletes and structure: the card says exactly what, whatever the model says
+        return (f"{act} ({why})" if why and why.lower() != act.lower() else act)[:120]
     if why:
         return why[:80]
     where = a.get("range") or a.get("sourceRange") or a.get("ranges") or ""

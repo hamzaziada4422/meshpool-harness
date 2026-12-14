@@ -107,6 +107,20 @@ def test_result_shape_errors_and_cut():
     assert big.startswith("x" * 100) and "[cut: the result had" in big and len(big) < OL.MAX_RESULT + 300
 
 
+def test_summary_says_exactly_what_a_delete_or_structure_step_does():
+    """The panel's confirm card shows the summary: it names the rows, sheet or slides, whatever the model explained."""
+    assert OL.summary("modify_sheet_structure", {"sheetId": 1, "operation": "delete", "dimension": "rows", "reference": "5"}) == "delete rows 5 on sheet 1"
+    assert OL.summary("modify_sheet_structure", {"sheetId": 2, "operation": "delete", "dimension": "rows", "reference": "5", "count": 3}) == "delete rows 5 to 7 on sheet 2"
+    assert OL.summary("modify_sheet_structure", {"sheetId": 1, "operation": "insert", "dimension": "columns", "reference": "C", "count": 2}) == "insert columns 2 from C on sheet 1"
+    assert OL.summary("modify_workbook_structure", {"operation": "delete", "sheetId": 2}) == "delete sheet 2"
+    assert OL.summary("delete_slides", {"slide_indices": [0, 4], "explanation": "Tidy up"}) == "delete slides 1, 5 (Tidy up)"
+    assert OL.summary("execute_office_js", {"code": "x"}) == "run Office.js code it wrote"
+    assert OL.summary("clear_cell_range", {"sheetId": 1, "range": "A1:B9", "clearType": "all"}) == "clear all of A1:B9 on sheet 1"
+    assert OL.summary("edit_paragraphs", {"edits": [{"action": "delete"}] * 4 + [{"action": "replace"}]}) == "edit 5 paragraphs, deleting 4"
+    assert OL.summary("modify_sheet_structure", {"sheetId": 1, "operation": "delete", "count": "x"}) == "delete rows on sheet 1"
+    assert OL.summary("delete_slides", {"slide_indices": "3"}) == "delete slides"
+
+
 def test_summary_is_short_and_says_where():
     assert OL.summary("set_cell_range", {"range": "D1:D9"}) == "set cell range: D1:D9"
     assert OL.summary("edit_slide_xml", {"slide_index": 2}) == "edit slide xml: slide 3"
