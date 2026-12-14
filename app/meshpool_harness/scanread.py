@@ -1419,8 +1419,14 @@ def _note_rank(path: str, i) -> tuple:
 
 
 def _unclear(p) -> bool:
-    """A page the model alone did not read well: an error, no table rows, or a number it was unsure of."""
-    return bool(getattr(p, "error", "")) or not getattr(p, "rows", None) or any(True for _ in p.unsure_cells())
+    """A page the model alone did not read well: an error, a number it was unsure of, or nothing at all (no table
+    and almost no text: a faint scan). A notes page of plain text has no table and is not unclear: in the 0.0.35 live
+    run treating it so sent nearly every notes page through the slow local reader again."""
+    if getattr(p, "error", ""):
+        return True
+    if not getattr(p, "rows", None):
+        return len((getattr(p, "text", "") or "").strip()) < 200
+    return any(True for _ in p.unsure_cells())
 
 
 def find_statement_pages(path: str, todo: list, opts: dict) -> dict:

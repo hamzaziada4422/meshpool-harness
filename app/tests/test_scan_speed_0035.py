@@ -122,7 +122,7 @@ def test_an_unclear_notes_page_is_read_again_the_full_way(monkeypatch, tmp_path)
     """The owner: the pages must be clear for the model, and some scans are not. A notes page the model alone read
     badly (no rows, an error or an unsure number) is read again with the local reader and the closer looks."""
     infos = [PP.PageInfo(index=i, kind="scan", width=595, height=842) for i in range(14)]
-    kinds = {i.index: "other" for i in infos} | {0: "bs", 2: "notes", 4: "notes"}
+    kinds = {i.index: "other" for i in infos} | {0: "bs", 2: "notes", 4: "notes", 6: "notes"}
     monkeypatch.setattr(SR, "find_statement_pages", lambda p, todo, opts: kinds)
     monkeypatch.setattr(SR, "default_opts", lambda: {"vision": True, "local": True, "second": True})
     monkeypatch.setattr(PP, "file_hash", lambda p: "x" * 64)
@@ -132,13 +132,16 @@ def test_an_unclear_notes_page_is_read_again_the_full_way(monkeypatch, tmp_path)
     def read_one(p, index, info, opts, *a, **k):
         calls.append((index, opts["local"], opts["second"]))
         pg = SR.PageData(index=index)
-        if not (index == 4 and not opts["local"]):          # page 5 is faint: the model alone gets no rows from it
+        if index == 6:                                      # page 7 is a policy note: words, no table
+            pg.text = "Revenue is recognised when control of the goods passes to the customer. " * 5
+        elif not (index == 4 and not opts["local"]):        # page 5 is faint: the model alone gets nothing from it
             pg.rows = [SR.RowData(label="Land", cells=[])]
         return pg
     monkeypatch.setattr(SR, "read_one", read_one)
     SR.read_pdf(str(tmp_path / "x.pdf"), infos=infos, want_pictures=False)
     assert (2, False, False) in calls and (2, True, True) not in calls      # clear notes page: the model only
     assert (4, False, False) in calls and (4, True, True) in calls          # unclear one: read again the full way
+    assert (6, False, False) in calls and (6, True, True) not in calls      # words only: not read again
     assert (0, True, True) in calls                                         # statements: always the full way
 
 
