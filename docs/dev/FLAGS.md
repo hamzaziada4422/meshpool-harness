@@ -342,7 +342,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_OCR_EFFORT` | empty | `cicd.py` | low, medium or high: effort passed to Open Code Review before CI and deploy commands. |
 | `MH_OCR_MODEL` | empty | `cicd.py` | Model Open Code Review uses. Default: the chat's model. |
 | `MH_OCR_MODELS` |  | `ocr.py` | Folder with the text recognition (OCR) models for scanned pages. |
-| `MH_OCR_SLOTS` | `0` | `ocr.py` | Not described yet. |
+| `MH_OCR_SLOTS` | `0` | `ocr.py` | How many copies of the local page reader run side by side (default: as many as the cores hold, at most 3). |
 | `MH_OCR_THREADS` | `0` | `ocr.py` | CPU threads one text recognition (OCR) run may use. Default: physical cores minus one, 1 to 4. |
 | `MH_OCR_TIMEOUT_MIN` | `10` | `cicd.py` | Minutes passed to Open Code Review as its timeout (default 10). |
 | `MH_OCR_WAIT_MIN` | `25` | `cicd.py` | Minutes meshpool waits for an Open Code Review run (default 25). |

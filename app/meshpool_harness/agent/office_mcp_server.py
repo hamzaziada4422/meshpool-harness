@@ -1527,23 +1527,36 @@ def _audited_statements(company: str, ticker: str | None, country: str | None):
     from concurrent.futures import ThreadPoolExecutor
     from meshpool_harness import scanread as SR
 
+    inter = [d for d in docs if d.get("kind") == "interim" and d.get("scope") == "consolidated" and pdf(d)
+             and str(d.get("period"))[:4].isdigit() and int(str(d["period"])[:4]) == years[0] + 1]
+    d_int = max(inter, key=lambda x: str(x["period"])) if inter else None
+
     def read(job):
         n_, y = job
-        d = ann[y]
-        SR.LABEL.text = f"{y} report: " if len(want[:3]) > 1 else ""
+        if y == "interim":
+            d = d_int
+            name, SR.LABEL.text = f"{company} interim statements {d['period']}", f"{d['period']} interim: "
+        else:
+            d = ann[y]
+            name = f"{company} audited statements {y}"
+            SR.LABEL.text = f"{y} report: " if len(want[:3]) > 1 or d_int else ""
         try:
-            p = _download(d["url"], _safe_name(f"{company} audited statements {y}", "statements", ".pdf"))
-            return d, SN.read_financials(p, statements_only=n_ > 0)     # the older reports: their statements only
+            p = _download(d["url"], _safe_name(name, "statements", ".pdf"))
+            return d, SN.read_financials(p, statements_only=n_ > 0)     # the older reports and the interim: statements
         except Exception as e:  # noqa: BLE001 - one report failing leaves the others
             swallowed(e, "office_mcp_server.audited_read")
             return d, None
         finally:
             SR.LABEL.text = ""
-    # the reports side by side (0.0.35: read one after another, three reports took most of an hour); the local reader
-    # still runs one page at a time, the model's reads of the pages overlap
-    with ThreadPoolExecutor(max_workers=3) as ex:
-        for d, f in ex.map(read, enumerate(want[:3])):
-            if f is not None and f.years and f.value("revenue", max(f.years)) is not None:
+    # the reports side by side, the latest interim with them (0.0.35: read one after another, three reports and the
+    # interim took most of an hour, and the agent then read the interim again page by page for its year to date)
+    jobs = list(enumerate(want[:3])) + ([(9, "interim")] if d_int else [])
+    fi = None
+    with ThreadPoolExecutor(max_workers=len(jobs)) as ex:
+        for (n_, y), (d, f) in zip(jobs, ex.map(read, jobs)):
+            if y == "interim":
+                fi = f
+            elif f is not None and f.years and f.value("revenue", max(f.years)) is not None:
                 fins.append(f)
                 urls.append(d["url"])
     if not fins:
@@ -1553,14 +1566,14 @@ def _audited_statements(company: str, ticker: str | None, country: str | None):
     older = list(fins[1:])
     fin = SN.merge_financials(fins[0], fins[1:])
     fin.older_reports = older            # their printed lines, for fetch_financials' spread of each report
+    fin.interim_report = None
     last = max(fin.years)
-    inter = [d for d in docs if d.get("kind") == "interim" and d.get("scope") == "consolidated" and pdf(d)
-             and str(d.get("period"))[:4].isdigit() and int(str(d["period"])[:4]) == last + 1]
-    if inter:
-        d = max(inter, key=lambda x: str(x["period"]))
+    if d_int is not None and fi is not None and fi.years and int(str(d_int["period"])[:4]) == last + 1:
+        d = d_int
         try:
-            p = _download(d["url"], _safe_name(f"{company} interim statements {d['period']}", "statements", ".pdf"))
-            fi = SN.read_financials(p, statements_only=True)
+            p = fi.path
+            fi.period = str(d["period"])
+            fin.interim_report = fi      # its printed lines, for a spread tab of their own
             mon = int(str(d["period"])[5:7] or 0)
             r1, r0 = fi.value("revenue", last + 1), fi.value("revenue", last)
             if r1 and r0 and 0 < mon < 12:
@@ -1734,6 +1747,31 @@ def fetch_financials(company: str = "", ticker: str = "", country: str = "", fil
                  country=country or "", filename=filename)
 
 
+def _interim_spread(dest, fi) -> str:
+    """A Spread tab for the latest interim statements as printed (Spread 9M2026): the year to date and its
+    comparative, so the agent never reads the interim report again page by page. The tab's name, or "" when none."""
+    if fi is None or not getattr(fi, "years", None):
+        return ""
+    from openpyxl import load_workbook
+    from engines.sheets import scanned as SN
+    from meshpool_harness import fsio as _FS
+    per = str(getattr(fi, "period", "") or "")
+    mon = int(per[5:7]) if per[5:7].isdigit() else 0
+    name = (f"Spread {mon}M{per[:4]}" if 0 < mon < 12 else f"Spread interim {per[:7]}")[:31]
+    wb = load_workbook(dest)
+    if name in wb.sheetnames:
+        return name
+    ws = wb.create_sheet(name, wb.sheetnames.index("Spread") + 1 if "Spread" in wb.sheetnames else len(wb.sheetnames))
+    SN.write_spread(ws, fi, 3)
+    for c in ws[3]:                                    # the columns are periods as printed, not full years
+        if isinstance(c.value, str) and re.fullmatch(r"FY\d{4}A", c.value):
+            c.value = f"{c.value[2:6]} as printed"
+    ws["A2"] = (f"Interim statements to {per}: each column is the period as printed (year to date, or the year-end "
+                "balance sheet), not a full year.")
+    _FS.save_office(wb, dest)
+    return name
+
+
 def _older_spreads(dest, older: list) -> None:
     """One more Spread tab per older annual report (Spread FY2023, Spread FY2021): every line it printed, years
     across, totals as formulas checked against the printed totals. The first Spread tab holds the newest report; the
@@ -1785,13 +1823,20 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
                 _older_spreads(dest, getattr(fin, "older_reports", None) or [])
             except Exception as e:  # noqa: BLE001
                 return _err(e, "fetch_financials", f"Read {company}'s statements but could not write the spread: "), True
+            try:
+                itab = _interim_spread(dest, getattr(fin, "interim_report", None))
+            except Exception as e:  # noqa: BLE001 - the annual spread stands
+                swallowed(e, "office_mcp_server.interim_spread")
+                itab = ""
             yrs = sorted(fin.years)
             return (f"Saved {company}'s audited statements as a spread: {res['path']} (FY{yrs[0]} to FY{yrs[-1]}). "
                     "Spread tab: every line as printed (each revenue line, cost, receivable, provision, payable, "
                     "borrowing and reserve), blue inputs with their page in a cell note, totals as formulas checked "
                     "against the printed totals. Historicals tab: standard lines linked to the spread. Revenue breakdown "
                     "tab (when the notes print one): the revenue and segment notes as printed, for the revenue build. "
-                    "Checks tab: the balance sheet balances. Sources: " + "; ".join(urls[:6]) + ". "
+                    + (f"{itab} tab: the latest interim statements as printed (year to date and its comparative); "
+                       "use it for the year to date and do not read the interim report again. " if itab else "")
+                    + "Checks tab: the balance sheet balances. Sources: " + "; ".join(urls[:6]) + ". "
                     + (res.get("note") or "") + " Build the model on these lines: link to them, do not retype them."), False
     from engines.sheets import sec_financials as _SF
     sp, ask = _SF.sec_spread(company, ticker, cache_dir=str(_project() / "sec"), years=5)
