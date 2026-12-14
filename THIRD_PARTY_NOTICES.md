@@ -73,6 +73,7 @@ These are not inside the app. The first message to one of these agents downloads
 | Source | License | Used for |
 |---|---|---|
 | Model Context Protocol specification, `notifications/cancelled` and initialize timeouts (modelcontextprotocol.io) | MIT | Cancelling an MCP call on Stop or timeout (`app/meshpool_harness/agent/mcp.py`) |
+| Hermes Agent (Nous Research), `gateway/run_inbound.py` and `agent/context_references.py` | MIT | How attached files are announced to the agent: every file saved, one bracketed note per file by kind, text up to 100 KB inlined, images shown (`app/meshpool_harness/attach_notes.py`); notes written anew, no code copied |
 | Hermes Agent (Nous Research), `agent/memory_manager.py` | MIT | The `<memory-context>` fence around recalled memory and a streaming scrubber that keeps it out of replies (`app/meshpool_harness/assistant.py`: the fence, `scrub`, `StreamScrubber`); written anew, no code copied. meshpool's fact store and recall (`memstore.py`, task recall) are its own |
 | Hermes Agent (Nous Research), `agent/memory_provider.py` | MIT | The provider interface for recalled memory (prefetch, save, sync, health behind one small interface, failures contained) in `app/meshpool_harness/memory_providers.py`; written anew, no code copied |
 | Hermes Agent (Nous Research), `tools/delegate_tool*.py` | MIT | Sub-agents for meshpool's own agent (`app/meshpool_harness/agent/delegate.py`): the tools a sub-agent may not use and the check that refuses a placeholder goal; written anew |

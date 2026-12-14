@@ -195,6 +195,8 @@ const ICON = {
   fsheet: I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h8M12 11v8"/>'),
   fdoc: I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>'),
   fdeck: I('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>'),
+  film: I('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>'),
+  audio: I('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'),
   fimg: I('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-8 9"/>'),
   diff: I('<path d="M12 3v14M5 10h14M5 21h14"/>'), files: I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>'),
   term: I('<path d="m4 17 6-5-6-5M12 19h8"/>'), globe: I('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
@@ -828,19 +830,23 @@ async function addAttachments(files) {
   for (const f of files) {
     if (f.size > 150 * 1024 * 1024) { toast(`${f.name} is larger than 150 MB. Put it in the project folder instead.`); continue; }
     const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.readAsDataURL(f); });
-    S.attachments.push({name: f.name, mime: f.type || "application/octet-stream", data, image: /^image\/(png|jpe?g|gif|webp)$/.test(f.type)});
+    // Any file goes (the Hermes way, see attach_notes.py): pictures as pictures, everything else saved for the agent
+    // with a note saying what it is; a video shows its first frame here.
+    const video = /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(f.name), audio = /^audio\//.test(f.type);
+    S.attachments.push({name: f.name, mime: f.type || "application/octet-stream", data, size: f.size, video, audio,
+      url: video ? URL.createObjectURL(f) : "", image: /^image\/(png|jpe?g|gif|webp)$/.test(f.type)});
   }
   renderAttach();
   $("#input")?.focus({preventScroll: true});      // typing goes on in the message box, not nowhere
 }
 function renderAttach() {
   if (S.attachments.length) clearFileHint();
-  $("#attachRow").innerHTML = S.attachments.map((a, i) => `<span class="att-chip"${a.pasted ? ` title="${esc(a.text.slice(0, 600))}" data-paste="${i}"` : ""}>${a.image ? `<img src="data:${esc(a.mime)};base64,${esc(a.data)}" alt="">` : ICON.file}<span>${esc(a.name)}</span><button data-i="${i}" aria-label="Remove ${esc(a.name)}">×</button></span>`).join("");
+  $("#attachRow").innerHTML = S.attachments.map((a, i) => `<span class="att-chip"${a.pasted ? ` title="${esc(a.text.slice(0, 600))}" data-paste="${i}"` : ""}>${a.image ? `<img src="data:${esc(a.mime)};base64,${esc(a.data)}" alt="">` : a.video && a.url ? `<video src="${esc(a.url)}#t=0.1" muted preload="metadata" aria-hidden="true"></video>` : a.audio ? ICON.audio : a.video ? ICON.film : ICON.file}<span title="${esc(a.name)}${a.size ? ` (${a.size >= 1048576 ? (a.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(a.size / 1024)) + " KB"})` : ""}">${esc(a.name)}</span><button data-i="${i}" aria-label="Remove ${esc(a.name)}">×</button></span>`).join("");
   $$("#attachRow [data-paste] > span").forEach(x => x.onclick = () => {     // put a pasted block back in the box
     const i = +x.parentElement.dataset.paste, a = S.attachments[i], inp = $("#input");
     S.attachments.splice(i, 1); inp.value += (inp.value ? "\n" : "") + a.text; inp.dispatchEvent(new Event("input")); renderAttach();
   });
-  $$("#attachRow button").forEach(b => b.onclick = () => { S.attachments.splice(+b.dataset.i, 1); renderAttach(); });
+  $$("#attachRow button").forEach(b => b.onclick = () => { const [a] = S.attachments.splice(+b.dataset.i, 1); if (a?.url) URL.revokeObjectURL(a.url); renderAttach(); });
 }
 // Where each attached file went: one that already lives in the chat's folder is used where it is; any other is a copy,
 // and the note names the copy and the folder it is in.

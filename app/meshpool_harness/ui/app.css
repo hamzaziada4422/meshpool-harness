@@ -264,7 +264,8 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .attach-hint .linkbtn{margin-inline-start:8px}
 .attach-row{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px}
 .att-chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--fill);border-radius:var(--r-s);padding:4px;font-size:var(--fs-xs);max-width:220px}
-.att-chip img{width:28px;height:28px;object-fit:cover;border-radius:4px}
+.att-chip img,.att-chip video{width:28px;height:28px;object-fit:cover;border-radius:4px;background:var(--line)}
+.att-chip > svg{width:18px;height:18px;margin:5px;flex:none;color:var(--ink-3)}
 .att-chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .att-chip button{border:0;background:none;color:var(--ink-3);padding:0 4px;font-size:var(--fs-l);line-height:1}
 .cbar{display:flex;align-items:center;gap:2px;padding:4px 8px 8px;flex-wrap:nowrap;min-width:0}
