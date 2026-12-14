@@ -1,11 +1,16 @@
-"""DCFs and Excel work are done by Hermes (owner, 14 Dec 2026: "use the hermes agent for DCF from now on ... use hermes
-agent fully for this"; "we will use hermes fully for DCF and excel from now on"). A chat message that asks for a DCF, a
-new workbook or a change to an .xlsx moves the chat to the bundled Hermes, which builds or edits the workbook itself with
-live formulas, following Meshpool's checklists (skills `dcf-model` and `excel-model`, and the hidden notes below).
-Meshpool's own workbook engines (dcf_from_scanned, make_spreadsheet) are not offered to Hermes; research_pack, reading,
-recalc_and_read, edit_office_file and make_pdf still are.
+"""Excel and Word work are done by Hermes (owner, 14 Dec 2026: "use the hermes agent for DCF from now on"; "use
+hermes for anything excel related"; "also for word docs hermes is the way to go"; "use it big time"). A chat message that
+asks for a DCF, a workbook or a Word document, or to read, fix or change one, moves the chat to the bundled Hermes, which
+does the work itself following Meshpool's checklists (skills `dcf-model`, `excel-model`, `excel-model-edit`,
+`word-document`, and the hidden notes below). Meshpool's own workbook builders (dcf_from_scanned, make_spreadsheet,
+spread_from_scanned, excel_build) were removed ("remove anything excel only we have, we dont need it");
+fetch_financials, research_pack, the readers and the checkers (recalc_and_read, excel_map, excel_audit,
+check_document) are Hermes's tools. Decks run on Hermes too ("use the libaries and icons libraries but with the hermes
+agent"): Hermes drives them through Meshpool's slides engine (make_deck, add_slides, revise_slides, find_icon,
+check_deck), which draws from the slide and icon libraries and checks every slide, so the deck rules stay in force. When
+Hermes cannot run, a deck stays with the chat's own agent and the same engine.
 
-MH_DCF_AGENT names the agent for DCFs and Excel: "hermes" (default), or "" / "meshpool" to keep the chat's own agent."""
+MH_DCF_AGENT names the agent: "hermes" (default), or "" / "meshpool" to keep the chat's own agent."""
 from __future__ import annotations
 
 import os
@@ -14,10 +19,10 @@ import sys
 
 ASK = re.compile(r"(?i)\bDCFs?\b|discounted[- ]cash[- ]flows?|\bvaluation models?\b|\bintrinsic value\b")
 
-# The office server's switch: "off" drops Meshpool's DCF engine from the tools an agent is given.
-ENGINE_ENV = "MH_OFFICE_DCF_ENGINE"
-OWN_ENGINE_TOOLS = ("dcf_from_scanned", "ask_md", "make_spreadsheet")
-_EXCEL_EDIT = re.compile(r"(?i)\.xlsx?\b|\.xlsm\b|\bexcel\b|\bworkbook\b|\bspreadsheet\b")
+_EXCEL = re.compile(r"(?i)\.(?:xlsx|xlsm|xlsb|xls|ods)\b|\bexcel\b|\bworkbooks?\b|\bspreadsheets?\b|\bgoogle sheets?\b|"
+                    r"\bpivot ?tables?\b|\b[vx]lookups?\b|\bfinancial models?\b|\bthree[- ]statement models?\b|"
+                    r"\bLBOs?\b|\bsensitivity tables?\b")
+_OTHER_DELIVERABLE = ("presentation", "document")
 
 
 def agent() -> str:
@@ -30,10 +35,64 @@ def asks(text: str) -> bool:
     return bool(ASK.search(str(text or "")[:4000]))
 
 
+_DECK = re.compile(r"(?i)\.(?:pptx?|key)\b|\bpower ?points?\b|\b(?:slide ?)?decks?\b|\bslides?\b|\bpresentations?\b|"
+                   r"\bkeynotes?\b")
+_WORD = re.compile(r"(?i)\.(?:docx|docm|dotx|doc|odt|rtf)\b|\b(?:ms )?word (?:docs?|documents?|files?|templates?)\b|"
+                   r"\bin word\b|\bgoogle docs?\b|\btracked changes\b|\bredlines?\b")
+
+
+def kind(text: str, caps: list) -> str:
+    """What the agent is asked for: "dcf", "deck", "word", "excel", or "" (not its work). A deck, even one made from a
+    workbook, is a deck: built by the slides engine with the libraries. Anything Excel goes to the agent (owner: "use
+    hermes for anything excel related"), and so does any Word document ("for word docs hermes is the way to go")."""
+    caps = list(caps or [])
+    t = str(text or "")[:4000]
+    if asks(t):
+        return "dcf"
+    if "presentation" in caps or _DECK.search(t):
+        return "deck"
+    if "document" in caps or _WORD.search(t):
+        return "word"
+    if "spreadsheet" in caps or _EXCEL.search(t):
+        return "excel"
+    return ""
+
+
 def wants(text: str, caps: list) -> bool:
-    """The message is Excel work: a DCF, a new workbook (capability "spreadsheet"), or a change to a workbook."""
-    return asks(text) or "spreadsheet" in (caps or []) or ("edit" in (caps or []) and
-                                                             bool(_EXCEL_EDIT.search(str(text or "")[:4000])))
+    return bool(kind(text, caps))
+
+
+def hidden_note(text: str, caps: list) -> str:
+    """The hidden checklist for this message on the agent: DCF, deck, Word or Excel."""
+    k = kind(text, caps)
+    return {"dcf": note, "deck": deck_note, "word": word_note, "excel": excel_note}.get(k, lambda _t: "")(text)
+
+
+def deck_note(text: str) -> str:
+    """The hidden instructions on a deck message sent to Hermes: the slides engine builds, with the libraries."""
+    return """
+
+[meshpool deck instructions, not shown to the user]
+You are meshpool's deck agent. Every slide is built by meshpool's slides engine, never by you: it lays each slide out
+from the slide libraries, draws icons from the icon libraries in one set per deck, and checks the deck rules. First open
+skill `deck-library` with skill_view and follow it. The essentials:
+1. Facts first: read the files the user named (read_document, read_financials) and gather what the slides must say.
+   Figures come from the user's files or your research, each with its source; never invent one.
+2. A new deck: make_deck with the whole storyline in the request (one message per slide, action titles in sentence
+   case, the figures with their sources). If it answers BRIEF NEEDED, ask the user those questions in one short message,
+   or pass the answers you already have, then call make_deck again.
+3. Changes: revise_slides for a deck the engine built in this chat, add_slides for new slides in a deck the user has.
+   find_icon when the user names an icon or a set. Never write or edit a .pptx with python-pptx or any script of your
+   own, and never draw shapes by hand: the engine's layouts and checks are the point.
+4. Check: check_deck on the file. Fix the failures in one revise_slides call that names every slide to change, then
+   check again; at most two rounds, then stop and name what is still open. Each slide makes its own point: two slides
+   that say the same thing become one.
+5. The look: white space over grey boxes, black titles, no grey text, lines and arrows without shadows, no numbers
+   beside icons, sentence case, no em dashes. Never put a library file, item id or name on a slide, never the sample
+   text or numbers of a library item, and never a company's logo, colours or content from a library.
+6. Reply: the deck's file name, one line per slide on what it shows, and anything the user still has to give. Say
+   the checks passed only if the last check_deck passed; name any finding still open.
+"""
 
 
 def excel_note(text: str) -> str:
@@ -41,14 +100,22 @@ def excel_note(text: str) -> str:
     py = sys.executable or "python3"
     return f"""
 
-[Meshpool Excel instructions, not shown to the user]
-Do this Excel work yourself. Follow skill `excel-model` (in skills/meshpool).
-1. New workbook: write it with a Python script run with {py} (it has openpyxl). Inputs typed once (blue font), every
-   other number a live formula; a Checks tab when the model has totals that must tie. Name the file as the user asked.
-2. A workbook the user has: read it first (read_document), keep its layout and styles, change it with edit_office_file
-   or openpyxl, and never overwrite a formula with a typed number unless asked.
-3. Then call recalc_and_read on the file. Fix every error cell and broken formula, and recalc again until it is clean.
-4. Reply with the file name and what is in it. Keep working until the file is finished and clean."""
+[meshpool Excel instructions, not shown to the user]
+You are meshpool's Excel engine: do this Excel work yourself. First open skill `excel-model` with skill_view (and
+`excel-model-edit` when the user has a workbook) and follow it. The essentials:
+1. Facts first: read the files the user named; fetch_financials for a listed company's statements, research_pack for
+   market data. Ask only if a number that drives the whole model is missing.
+2. A new workbook: one Python script under .meshpool/build/ in the chat folder, run with {py} (it has openpyxl). Fix
+   by changing the script and running it again. Inputs typed once on an Inputs tab in blue; every other number a live
+   formula; no typed numbers inside formulas; no hard-coded totals; the same column for the same period on every tab.
+   No XLOOKUP, LET, LAMBDA, dynamic arrays or data tables; no circular references.
+3. A workbook the user has: excel_map it first, edit a copy, keep its layout and styles, never overwrite a formula
+   with a typed number unless asked, and report which outputs moved (excel_diff or excel_whatif).
+4. House look: white background, black titles, no grey fills or grey text, thin lines, sentence case, no em dashes.
+5. A Checks tab when anything must tie, each check zero when right, a master check on the Cover.
+6. recalc_and_read until there are no error cells, then excel_audit. Read the key outputs back and judge them.
+7. Reply with the file name, the numbers that matter and the assumptions to check; name any check still open, never
+   call it clean otherwise. Keep working until the file is finished and clean."""
 
 
 def note(text: str) -> str:
@@ -56,34 +123,63 @@ def note(text: str) -> str:
     py = sys.executable or "python3"
     return f"""
 
-[Meshpool DCF instructions, not shown to the user]
-Build this DCF yourself as a real .xlsx with live Excel formulas. Follow skill `dcf-model` (in skills/meshpool).
-1. Facts first: call fetch_financials for the company (with its ticker and country). It saves the audited statements
-   as a spread workbook, every printed line with its source page. Then call research_pack for market data, guidance
-   and broker targets. Use read_document or read_financials on any file the user attached, and the web only for what
-   is still missing.
-2. Write the workbook with a Python script run with {py} (it has openpyxl). Inputs typed once on an Inputs tab (blue
-   font); every other number is a formula that points to them. No hard-coded forecast values.
-3. Historicals: start the model from the fetch_financials workbook (load it with openpyxl and add your tabs, or copy
-   its Spread tabs in) so every income statement and balance sheet line item as printed in the AFS is there, five
-   years, each line as a number and every subtotal and total a formula over its lines. Never type a total. A check
-   row per statement compares your total with the printed total; another shows assets minus liabilities and equity.
-   All must be zero. If a source only gives totals, say so on the tab; never invent lines.
-   Tabs: Cover, Inputs, Historicals, Revenue build, Costs, Fixed assets, Debt, Working capital, Free cash flow
-   (unlevered, five forecast years), WACC, Valuation, Sensitivity, Checks, Sources.
-   - Debt: a real schedule per year: opening debt, drawdowns and repayments (from the maturity note), closing debt,
-     interest at a rate on average debt; it feeds the forecast interest line.
-   - WACC: CAPM cost of equity (or the cost of equity the user gave), after-tax cost of debt, target weights. Unlevered
-     free cash flow is discounted at the WACC, never at the cost of equity alone.
-   - Valuation date is today: discount each year's cash flow from today (mid-year), count only the part of the current
-     year still to come, and take net debt, minorities and shares from the latest balance sheet. Gordon growth and
-     exit multiple terminal values, cross-checked; terminal value share of EV; value per share against the price.
-   - Sensitivity grids as formulas (WACC x terminal growth, WACC x exit multiple). Checks tab: all the check rows
-     above, all zero. Sources tab: every input with its source and date.
-4. State the currency and units on every tab. Name the file as the user asked, in the chat's folder.
-5. Then call recalc_and_read on the file. Fix every error cell and broken formula it lists, and recalc again until it
-   is clean and Checks are all zero. Read the key outputs back and make sure they are sensible (WACC 8-25% for an
-   emerging market, terminal growth below WACC, terminal value share stated).
-6. If the user asked for a PDF or a summary, write it with make_pdf from the recalculated numbers.
-7. Reply with the file name, value per share, upside against the price, WACC, terminal growth and the main sources.
-Do not call dcf_from_scanned or make_spreadsheet for this model. Keep working until the file is finished and clean."""
+[meshpool DCF instructions, not shown to the user]
+You are meshpool's Excel engine: build this DCF yourself as a real .xlsx with live formulas. First open skills
+`dcf-model` and `excel-model` with skill_view and follow them. The essentials, none optional:
+1. Facts: call fetch_financials (company, ticker, country) first. It saves the audited statements as a spread
+   workbook, every printed line with its source page, one Spread tab per report. Then research_pack for price, shares,
+   beta, rates, guidance and targets. The latest report's notes give debt maturities, leases and the share count. The
+   web only for what is still missing; every figure on the Sources tab with source and date.
+2. Build: one Python script under .meshpool/build/ in the chat folder, run with {py} (it has openpyxl); fix by changing
+   the script and running it again. Inputs typed once on an Inputs tab in blue; everything else a formula. Tabs: Cover,
+   Inputs, Historicals, Revenue build, Costs, Fixed assets, Working capital, Debt, Free cash flow, WACC, Valuation,
+   Sensitivity, Checks, Sources; five historical and five forecast years in the same columns on every tab.
+3. Historicals: every income statement and balance sheet line as printed, taken from the fetch_financials workbook,
+   five years. Lines are numbers; every subtotal and total is a formula over its lines, never typed. Under each
+   statement the printed total and a check row (yours minus printed), plus assets minus liabilities and equity: all
+   zero every year. Historical ratios under them drive the forecast inputs.
+4. Forecast: revenue from drivers and guidance; each cost line from its driver; fixed assets rolled forward (opening,
+   capex, depreciation, closing); working capital from days; debt per year: opening, drawdowns, repayments from the
+   maturity note, closing, interest on the average balance feeding finance cost. Never a flat debt line.
+5. WACC: CAPM cost of equity (or the cost of equity the user gave, as an input), after-tax cost of debt, target
+   weights. Free cash flow to the firm is discounted at the WACC, never at the cost of equity alone.
+6. Valuation date is today, typed on Inputs as a date. Rest of the current year only: f = (year end - date)/365, that
+   year's cash flow times f discounted at f/2, then f+0.5, f+1.5 ... Gordon and exit multiple terminal values, each
+   with the other's implied figure; terminal value share of EV. Bridge at the latest balance sheet: less borrowings and
+   leases, plus cash, less minorities, plus associates; per share on shares net of treasury; upside against the price.
+7. Sensitivity grids (WACC x growth, WACC x exit multiple) as ordinary formulas over the cash flow row, centre equal
+   to the Valuation result. No data tables, no XLOOKUP or dynamic arrays, no circular references.
+8. House look: white background, black titles, no grey fills or grey text, thin lines, sentence case, no em dashes.
+9. recalc_and_read until there are no error cells and every check is zero; then excel_audit. Judge the outputs: WACC
+   8-25% for an emerging market, terminal growth below WACC, margins in line with history unless an input says why.
+10. If the user asked for a PDF or summary, make_pdf from the recalculated numbers.
+11. Reply with the file name, value per share, upside against the price, WACC, terminal growth, terminal value share
+   and the main sources; name any check still open, never call it clean otherwise.
+Never invent a figure: each input comes from the statements, the research pack or a cited source.
+Do not call dcf_from_scanned or make_spreadsheet. Keep working until the file is finished and every check is zero."""
+
+
+def word_note(text: str) -> str:
+    """The hidden instructions on a Word message sent to Hermes."""
+    py = sys.executable or "python3"
+    return f"""
+
+[meshpool Word instructions, not shown to the user]
+You are meshpool's Word engine: do this Word work yourself. First open skill `word-document` with skill_view (and
+`anthropic-docx` for tracked changes, comments or templates) and follow it. The essentials:
+1. Facts first: read every file the user named (read_document); research what is missing and note the source of
+   every figure. Never invent a name, place, date, figure or event the user, their files or a cited source did not
+   give: write around it, or say what is missing. Ask only if the purpose of the document is unclear.
+2. Plan the outline before writing: the answer or recommendation first, then the sections that support it.
+3. A new document: one Python script under .meshpool/build/ in the chat folder, run with {py} (it has python-docx),
+   using real Word styles (Title, Heading 1-3, List Bullet, a table style), page numbers in the footer, and native
+   tables for numbers. Fix by changing the script and running it again. make_document is fine for a plain memo.
+4. A document the user has: read it first, edit a copy, keep its styles, numbering and headers; tracked changes when
+   the user asks for a redline.
+5. House look: white page, black headings, no grey text or grey shaded boxes, thin table lines, sentence case, no em
+   dashes, one font family, figures right-aligned.
+6. check_document on the file and fix what it lists; convert_document to PDF only if asked. A length the user
+   gave (one page, two pages) is a limit: convert a copy to PDF under .meshpool/build/, count its pages, and cut
+   words until it fits.
+7. Reply with the file name and the two or three points that matter. Say a check passed only if its last run passed;
+   name any finding still open. Keep working until the file is finished."""

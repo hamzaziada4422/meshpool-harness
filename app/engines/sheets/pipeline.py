@@ -225,9 +225,8 @@ def _build_three_statement(task: str, ws, client, model: str, task_id: str, pin:
     res = TS.build(company, ticker, str(out), **kw)
     if res.get("question") and res.get("not_sec") and fin is None and not unread:
         raise Reroute(f"{company or ticker} is not a US SEC filer, so this spreadsheet recipe cannot read its statements. "
-                      "Do not ask the user anything. Call dcf_from_scanned with company, ticker, country and industry "
-                      "(add revenue_build and the financials your research found): it finds Egyptian and Gulf filings "
-                      "itself, researches the rest and flags what is missing on the workbook's Cover.")
+                      "Do not ask the user anything. Call fetch_financials with company, ticker and country: it finds "
+                      "Egyptian and Gulf filings itself; research the rest and flag what is missing on the Cover.")
     if res.get("question"):
         if unread:                                           # the attachment could not be read: say why, not only the SEC's question
             raise Ask(f"I could not read the statements in the attached file ({unread}). " + res["question"])

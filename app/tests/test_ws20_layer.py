@@ -46,7 +46,7 @@ def test_pi_has_no_skills_catalog_and_the_matched_skill_is_reachable(home, tmp_p
     settings = json.loads((h / "settings.json").read_text())
     assert "skills" not in settings                               # no configured skills folder either
     index = (h / "skills" / "meshpool" / "INDEX.md").read_text()  # everything else stays reachable by name
-    assert "pdf-tools" in index and "excel-model" not in index
+    assert "pdf-tools" in index and "- excel-model:" not in index   # staged, so not listed again
     assert "INDEX.md" in " ".join(args)                           # one line in the system prompt points to it
 
 
@@ -184,7 +184,7 @@ def test_making_a_new_file_still_gets_the_engines_and_a_short_note():
     caps = CAP.needs("Create a new spreadsheet with a monthly budget")
     assert caps == ["spreadsheet"] and not CAP.edits("Create a new spreadsheet with a monthly budget")
     note = CAP.note(caps)
-    assert "make_spreadsheet" in note and len(note) < 700
+    assert "excel-model" in note and "make_spreadsheet" not in note and len(note) < 700
     assert CAP.needs("Make a deck about Q3") == ["presentation"]
 
 

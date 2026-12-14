@@ -30,8 +30,6 @@ STRUCTURE = DECK / "tools" / "structure.py"
 PPTX_VALIDATE = DECK / "third_party" / "pptx" / "scripts" / "office" / "validate.py"
 MODELMAP = EXCEL / "tools" / "modelmap.py"
 MODELAUDIT = EXCEL / "tools" / "modelaudit.py"
-MODELKIT = EXCEL / "tools" / "modelkit.py"
-VERIFY = EXCEL / "tools" / "verify.py"
 HOUSE_TEMPLATE = DECK / "house" / "house_neutral.pptx"
 HOUSE_LIBRARY = DECK / "house" / "library"                   # a folder holding library/components.db
 FORGE_LIBRARY = HERE.parent / "forge" / "data" / "slide-library"     # forge's own library, searched in place, never copied
@@ -538,40 +536,12 @@ def excel_audit(path: str, style: str | None = None, strict: bool = True) -> tup
     return _result(t, rc)
 
 
-def excel_build(kind: str, inputs: str, output: str) -> tuple[str, bool]:
-    """Build a DCF or LBO workbook from an inputs JSON, recalculate it and audit it."""
-    if kind not in ("dcf", "lbo"):
-        return "`kind` is dcf or lbo.", True
-    if (e := _exists(inputs)):
-        return e, True
-    if not output.lower().endswith(".xlsx"):
-        return "`output` must end in .xlsx.", True
-    Path(output).parent.mkdir(parents=True, exist_ok=True)
-    t, rc = _run(MODELKIT, [kind, inputs, "-o", output])
-    if rc != 0:
-        return t, True
-    r = _recalc(output)
-    a, arc = _run(MODELAUDIT, [output, "--strict"])
-    return f"{t}\n{r}\n== audit\n{a}", arc != 0
-
-
 def _recalc(path: str) -> str:
     """Recalculate in place with the kit's recalc.py: it writes only the values LibreOffice computed into the
     workbook, so the dropdowns, conditional formats and styles the kit built stay as built (engines.sheets.qa.recalc
     re-saves the whole file through LibreOffice). The LibreOffice is the harness's bundled one (see _soffice_env)."""
     t, rc = _run(EXCEL / "third_party" / "xlsx" / "recalc.py", [path, 120], cwd=str(EXCEL / "third_party" / "xlsx"))
     return t if rc == 0 else f"recalc failed: {t}"
-
-
-def excel_verify(kind: str, inputs: str, path: str) -> tuple[str, bool]:
-    """Check a built DCF or LBO workbook against the kit's independent Python calculation."""
-    if kind not in ("dcf", "lbo"):
-        return "`kind` is dcf or lbo.", True
-    if (e := _exists(inputs, path)):
-        return e, True
-    with _Copy(path) as c:
-        t, rc = _run(VERIFY, [kind, inputs, c.files[0]])
-    return _result(t, rc)
 
 
 S = {"type": "string"}
@@ -622,10 +592,6 @@ TOOLS = {
     "excel_audit": (excel_audit, "Audit a model after recalculation: errors, broken rows, hardcodes, colours, formats, "
                     "links, volatile and unsupported functions, checks flag. Pass `style` to audit in a company's colours.",
                     {"path": S, "style": S, "strict": B}, ["path"]),
-    "excel_build": (excel_build, "Build a formula-driven DCF or LBO workbook from an inputs JSON, recalculate and audit it.",
-                    {"kind": S, "inputs": S, "output": S}, ["kind", "inputs", "output"]),
-    "excel_verify": (excel_verify, "Check a built DCF or LBO workbook against the kit's independent Python calculation.",
-                     {"kind": S, "inputs": S, "path": S}, ["kind", "inputs", "path"]),
 }
 
 from engines.office_kits.route import office_find  # noqa: E402  (route reads TOOLS lazily)

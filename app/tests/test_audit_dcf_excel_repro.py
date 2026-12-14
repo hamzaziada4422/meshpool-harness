@@ -33,32 +33,6 @@ def test_a_company_with_no_country_is_not_looked_up_on_the_egyptian_exchange():
     assert egypt == [], f"searched Egypt for Microsoft: {egypt}"
 
 
-def test_us_public_company_dcf_either_builds_or_asks_the_user_a_short_question(tmp_path, monkeypatch):
-    """One request for a US DCF should return a workbook, or one short question for the user.
-
-    Today it returns a multi-thousand-character note telling the model not to build the file.
-    """
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
-    monkeypatch.setenv("MH_NO_INTERNET", "1")
-    monkeypatch.setenv("MH_DCF_MD_CONSULT", "0")
-    monkeypatch.setenv("MH_DCF_MD_REVIEW", "0")
-    monkeypatch.setenv("MH_VALUATION_LIVE", "0")
-    from meshpool_harness.agent import office_mcp_server as OM
-
-    text, failed = OM._dcf_from_scanned_now(
-        company="Microsoft Corporation", ticker="MSFT", country="United States",
-        industry="Software (System & Application)")
-    built = list(tmp_path.glob("*.xlsx"))
-    if built:
-        assert failed is False
-        return
-    # No file (offline): the model is told to research the statements and call the tool again, never to ask the user
-    # (0.0.33: "this should be agnostic", the Edita run stopped on a question), and never to build it by hand.
-    assert failed and "research" in text and "dcf_from_scanned again" in text and "Do not build" in text, (
-        f"no workbook (failed={failed}); the reply is {len(text)} characters of instructions to the "
-        f"model, starting: {text[:240]!r}")
-
-
 def test_three_statement_actual_year_shows_the_income_statement(tmp_path):
     """Column B is labelled as the last actual year. Costs and profit for that year must be filled in."""
     import test_sheets_statements as TS

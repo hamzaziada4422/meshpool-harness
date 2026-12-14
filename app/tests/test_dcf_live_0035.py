@@ -8,62 +8,12 @@ from pathlib import Path
 import pytest
 
 from engines.sheets import scanned as SN
-from meshpool_harness.agent import office_mcp_server as S
 
 FX = Path(__file__).parent / "fixtures"
 SPEC = json.loads((FX / "edita_spec.json").read_text())
-OFF = {"MH_NO_INTERNET": "1", "MH_VALUATION_LIVE": "0", "MH_VALUATION_ANALYST": "0", "MH_VALUATION_AUTOPILOT": "0",
-       "MH_VALUATION_REVIEW": "0", "MH_VALUATION_GUIDANCE": "0", "MH_VALUATION_TARGETS": "0", "MH_DOC_CACHE": "0",
-       "MESHPOOL_API_KEY": "x"}
-
-
-@pytest.fixture
-def egx(tmp_path, monkeypatch):
-    """An Egyptian company whose results page has its audited statements; the build itself is stubbed."""
-    for k, v in OFF.items():
-        monkeypatch.setenv(k, v)
-    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
-    monkeypatch.delenv("MH_DCF_AUDITED", raising=False)
-    monkeypatch.setattr(S, "_project", lambda: tmp_path)
-    monkeypatch.setattr(S.OJ, "scratch_root", lambda *a: tmp_path / "jobs")
-    for name in ("_DCF_BUILDS", "_DCF_ASKED", "_DCF_COMPANY", "_ENGINE_OUT", "_AUDITED"):
-        monkeypatch.setattr(S, name, {})
-    monkeypatch.setattr(S._CALL, "project", str(tmp_path), raising=False)
-    monkeypatch.setattr(S._CALL, "asked", "make me a DCF for Edita", raising=False)
-    aud, probs = SN.financials_from_spec(copy.deepcopy(SPEC), tmp_path / "audited.json")
-    assert aud is not None and len(aud.years) >= 3, probs
-    monkeypatch.setattr(S, "_audited_statements", lambda *a: (aud, ["https://example.com/annual-report.pdf"]))
-    built = {}
-
-    def build(fin, dest, **kw):
-        built["fin"] = fin
-        return {"path": str(dest)}
-    monkeypatch.setattr(SN, "build_dcf", build)
-    monkeypatch.setattr(S, "_dcf_summary", lambda res, *a: ("Saved the DCF workbook: " + res["path"], False))
-    return aud, built
 
 
 # A results-release figure the agent typed: no source, no D&A or capex, and no revenue drivers
-TYPED = {"currency": "EGP", "unit": "m", "years": {"2025": {"revenue": 20915.1}, "9M2026": {"revenue": 19549.9}}}
-
-
-def test_typed_financials_do_not_hold_up_an_audited_build(egx):
-    # 0.0.34 live run, "make me a DCF for Edita": the agent passed figures typed from the results releases, the tool
-    # refused them (no revenue drivers, then incomplete financials) and the turn ended with no workbook, although the
-    # build would have set those figures aside for the audited statements
-    aud, built = egx
-    out, failed = S._dcf_from_scanned_core(company="Edita Food Industries", ticker="EFID.CA", country="Egypt",
-                                           financials=copy.deepcopy(TYPED), answers={"terminal_growth": 0.08})
-    assert not failed and out.startswith("Saved the DCF workbook"), out[:300]
-    assert built["fin"] is aud
-    assert any("audited statements" in n for n in S._CALL.dc_notes)
-
-
-def test_typed_financials_still_need_fixing_where_they_are_the_history(egx, monkeypatch):
-    monkeypatch.setattr(S, "_audited_statements", lambda *a: (None, []))      # no results page: they are the history
-    out, failed = S._dcf_from_scanned_core(company="Edita Food Industries", ticker="EFID.CA", country="Egypt",
-                                           financials=copy.deepcopy(TYPED), answers={"terminal_growth": 0.08})
-    assert failed and out.startswith("Not built")
 
 
 def _year_end(tmp_path, capital_m=280.0, eps=2.16, ni_m=2442.3):

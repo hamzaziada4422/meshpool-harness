@@ -451,41 +451,6 @@ def test_the_page_for_the_market_check_is_built_from_the_workbook(tmp_path):
     assert not any(p["title"].startswith("The DCF is") for p in pages2)
 
 
-# ---- the tool ------------------------------------------------------------------------------------------------------------
-def test_the_tool_takes_the_market_arguments_and_replies_with_the_market_check(tmp_path, monkeypatch):
-    import shutil
-    import test_scanread as TS
-    from meshpool_harness.agent import office_mcp_server as O
-    proj = tmp_path / "proj"
-    proj.mkdir()
-    shutil.copy(FIX / "report_en.pdf", proj / "report_en.pdf")
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
-    _fn, desc, props, _req = O.TOOLS["dcf_from_scanned"]
-    for k in ("market_price", "consensus_target", "ticker", "country", "industry", "shares_outstanding_m", "market_file"):
-        assert k in props
-    assert "market" in desc.lower()
-    VR.set_transport(TS._page_router())
-    text, failed = O._dcf_from_scanned_now(str(proj / "report_en.pdf"), filename="m.xlsx", market_price=5.0,
-                                           consensus_target=7.5, country="Egypt", industry="Furn/Home Furnishings")
-    assert not failed
-    assert "market check" in text and "wide gap" in text and "have not been changed" in text
-    assert (proj / "m.xlsx").exists()
-    VR.set_transport(TS._page_router())
-    text2, failed2 = O._dcf_from_scanned_now(str(proj / "report_en.pdf"), filename="n.xlsx")
-    assert not failed2 and "Market price not given" in text2
-
-
-def test_a_market_file_that_is_missing_is_reported(tmp_path, monkeypatch):
-    import shutil
-    from meshpool_harness.agent import office_mcp_server as O
-    proj = tmp_path / "proj"
-    proj.mkdir()
-    shutil.copy(FIX / "report_en.pdf", proj / "report_en.pdf")
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
-    text, failed = O._dcf_from_scanned_now(str(proj / "report_en.pdf"), market_file=str(proj / "nope.json"))
-    assert failed and "not found" in text.lower()
-
-
 # ---- Oriental Weavers FY2025, from the typed-in truth of the real statements (testkit/ocr/real) -------------------------
 _ORWE_LINES = {"revenue": ("pl", "Net sales"), "cogs": ("pl", "Cost of sales"), "gross_profit": ("pl", "Gross profit"),
                "pretax_income": ("pl", "Net profit for the period before income tax"),
@@ -721,7 +686,6 @@ def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
     assert all(x == "OK" for x in status), status
 
 
-
 def test_with_every_question_answered_unverified_levers_keep_a_draft_and_the_band_stands_on_the_given_rate(tmp_path, monkeypatch):
     monkeypatch.setattr(SN, "MARKET_DV_GAP", 1.0)    # 0.0.34: about the rate's basis, at the industry's debt weight
     answers = {"revenue_mix": {"Egypt": 0.36, "Europe": 0.64}, "nwc_long_run": 0.30, "local_yield": 0.21,
@@ -760,7 +724,6 @@ def test_a_bridge_line_not_read_makes_the_verdict_a_draft_not_a_refusal(tmp_path
     res, wb = _build(tmp_path, fin=fin, market={"country": "Egypt", "answers": {"shares_outstanding_m": 665.107268}})
     assert res["path"] and res["gate"]["status"] in ("draft", "blocked")
     assert any(r["code"] == "estimated_zero" and "Non-controlling" in r["message"] for r in res["gate"]["review"])
-
 
 
 @pytest.mark.parametrize("y", [0.10, 0.15, 0.40])
@@ -1891,17 +1854,6 @@ def test_the_capex_ceiling_follows_the_industry_and_the_history():
     heavy = SN._capex_ceiling(fin, "Electric Utilities")
     assert light[0] == pytest.approx(max(3 * hmax, 0.15)) and heavy[0] == pytest.approx(max(3 * hmax, 0.40))
     assert SN._ratio_ceiling(fin, "nwc")[0] >= 0.5
-
-
-def test_rates_given_as_whole_number_percents_are_read_as_percents():
-    out, bad = SN._clean_assumptions({"cost_of_debt": 5.5, "risk_free": "4.2%", "terminal_growth": 2.5})
-    assert not bad
-    assert out["cost_of_debt"] == pytest.approx(0.055) and out["risk_free"] == pytest.approx(0.042)
-    assert out["terminal_growth"] == pytest.approx(0.025)
-    from meshpool_harness.agent import office_mcp_server as O
-    assert O._sourced_value("cost_of_debt", 5.5) == pytest.approx(0.055)
-    assert O._sourced_value("debt_weight", "12%") == pytest.approx(0.12)
-    assert O._sourced_value("debt_m", 2970) == 2970.0
 
 
 @pytest.fixture(autouse=True)

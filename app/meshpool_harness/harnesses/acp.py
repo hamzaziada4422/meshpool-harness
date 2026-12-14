@@ -364,9 +364,8 @@ def mcp_servers_for_acp(roots: list[str], chat: str = "") -> list[dict]:
     return out
 
 
-def office_server(roots: list[str], edit_only: bool = False, dcf_engine: bool = True) -> dict:
-    """Meshpool Office MCP server (PowerPoint, Excel, Word, data analysis) for ACP harnesses. dcf_engine=False: without
-    Meshpool's DCF engine (the agent that builds DCFs itself, dcf_agent.py)."""
+def office_server(roots: list[str], edit_only: bool = False) -> dict:
+    """Meshpool Office MCP server (PowerPoint, Excel, Word, data analysis) for ACP harnesses."""
     env = {"PYTHONPATH": str(C.APP), "MESHPOOL_PROJECT": str(Path(roots[0]).resolve()) if roots else os.getcwd(),
            "MESHPOOL_HOME": str(C.home()), "MESHPOOL_CONFIG": str(C.config_path()), "PYTHONUTF8": "1",
            "PYTHONIOENCODING": "utf-8"}
@@ -376,9 +375,6 @@ def office_server(roots: list[str], edit_only: bool = False, dcf_engine: bool = 
             env[k] = os.environ[k]
     if edit_only:
         env["MH_OFFICE_TOOLS"] = "edit"                # read, edit, convert and check: no engines to build a file
-    if not dcf_engine:
-        from meshpool_harness import dcf_agent as DCFA
-        env[DCFA.ENGINE_ENV] = "off"
     from meshpool_harness import providers as PV
     base, key, _src = PV.endpoint_pair()               # a key goes only with the address it was set for
     if key:
@@ -420,6 +416,59 @@ def lean_mcp(servers: list[dict], office: bool, root: str, allowed: bool = True,
     if allowed and (office or every):
         out.append(office_server([root], edit_only and not every))
     return out
+
+
+def _engine_log(manifest) -> Path | None:
+    """The file where the bundled Hermes logs a model call that failed for good (its errors.log)."""
+    if str((manifest or {}).get("id") or "") != "hermes":
+        return None
+    try:
+        from meshpool_harness.harnesses import hermes_home
+        return hermes_home() / "logs" / "errors.log"
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _engine_log_size(manifest) -> int | None:
+    p = _engine_log(manifest)
+    try:
+        return p.stat().st_size if p else None
+    except OSError:
+        return 0
+
+
+_GAVE_UP = re.compile(r"API call failed after \d+ retries\.?\s*(?:HTTP (\d{3}):\s*)?([^|\n]*)")
+
+
+def _engine_model_failure(manifest, since: int | None, session: str | None = None) -> str:
+    """A plain sentence when the engine gave up on a model call during this turn (its log grew with "API call failed
+    after N retries"), else "". Hermes ended the turn mid-sentence on a gateway budget refusal and the chat showed no
+    error: the user saw a half-done workbook and "Let me patch these."."""
+    p = _engine_log(manifest)
+    if p is None or since is None:
+        return ""
+    try:
+        with open(p, "rb") as f:
+            f.seek(since)
+            new = f.read(2_000_000).decode("utf-8", "replace")
+    except OSError:
+        return ""
+    if session:                                  # one log for every chat's Hermes: this chat's lines only
+        new = "\n".join(ln for ln in new.splitlines() if f"[{session}]" in ln)
+    hits = _GAVE_UP.findall(new)
+    if not hits:
+        return ""
+    code, why = hits[-1]
+    if re.search(r"(?i)budget|quota|insufficient|credit", why):
+        return ("The model service refused more requests: this account's budget or credit is used up, so the work "
+                "stopped before it finished. Add credit or raise the budget, then send your message again; the files "
+                "made so far are kept.")
+    if code in ("401", "403"):
+        return ("The model service rejected the API key, so the work stopped before it finished. Change it in "
+                "Settings, Account and models, then send your message again.")
+    why = re.sub(r"\s+", " ", why).strip()[:160]
+    return (f"The model service failed{f' ({code})' if code else ''}{': ' + why if why else ''}, so the work stopped "
+            "before it finished. Send your message again to continue; the files made so far are kept.")
 
 
 def _auth_failure(text: str) -> bool:
@@ -1217,8 +1266,7 @@ class ACPAgent:
         if self.manifest.get("lean"):          # Codex: only what the chat needs (see lean_mcp)
             mcp = lean_mcp(mcp, office, str(self.root), allowed, bool(self.office_edit))
         elif allowed:
-            from meshpool_harness import dcf_agent as DCFA
-            mcp.append(office_server([str(self.root)], dcf_engine=self.manifest.get("id") != DCFA.agent()))
+            mcp.append(office_server([str(self.root)]))
             office = True
         self._session_office = self._office_kind() if office else ""
         self._mcp_names = sorted((str(x.get("name") or "") for x in mcp), key=len, reverse=True)
@@ -1473,6 +1521,7 @@ class ACPAgent:
         self.usage["calls"] += 1
         self._turn = {"in": 0, "cached": 0, "out": 0, "calls": 0}
         self._in_turn = True
+        self._log_at = _engine_log_size(self.manifest)
         try:
             self._emit({"type": "model_start"})
             self._turn_tools = 0
@@ -1534,6 +1583,10 @@ class ACPAgent:
                 final = self._office_finish(final)      # every office file the turn wrote, checked (office_finish)
             self._flush_text()
             stop = r.get("stopReason", "end_turn")
+            failed = _engine_model_failure(self.manifest, getattr(self, "_log_at", None),
+                                           getattr(self, "acp_session", None))
+            if failed and not self._stop:                # the engine's model calls failed and it ended the turn without
+                self._emit({"type": "error", "text": failed})   # saying so (Hermes on a gateway budget refusal, 0.0.35)
             if _auth_failure(final):
                 # Some harnesses (Hermes) reply with the raw HTTP error as plain text. Say what to do instead.
                 self._emit({"type": "error", "text": "The endpoint rejected the API key. Change it in Settings, "

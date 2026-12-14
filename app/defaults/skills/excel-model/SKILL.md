@@ -1,16 +1,55 @@
 ---
 name: excel-model
-description: Build or update an Excel model (budget, forecast, pricing, unit economics) with live formulas, clear inputs and a check that every formula calculates.
+description: Build any Excel workbook or financial model yourself (budget, forecast, three-statement model, comps, LBO, pricing, unit economics) with live formulas, one inputs tab, a checks tab and a clean recalculation. The house standard every workbook follows, DCFs included.
 ---
 
 # Excel model
 
-0. A workbook is attached or named, or the user wants a company's look: follow skill `excel-model-edit` (excel_map first, edit a copy, report which outputs moved). Use the company template's style when one is given (excel_style, excel_restyle); add conditional formatting only where it carries a signal (check flags, sensitivity grids, variance columns, thresholds). Unsure which tool fits? `office_find`.
-1. Find the inputs. Read any files the user named (Excel, CSV, PDF) with read_file or read_document. Ask one question only if a number that drives the whole model is missing; otherwise state your assumption.
-2. Plan the workbook before building it:
-   - An Inputs sheet with every assumption in its own labeled cell, units in the label.
-   - Calculation sheets that only reference inputs and other calculations, never typed numbers.
-   - A Summary sheet with the answers the user asked for and a small chart if it helps.
-3. Build it with make_spreadsheet (Meshpool's sheets engine), describing the sheets, rows, columns and formulas you planned. To update an existing workbook, say which file and which cells change.
-4. Check the result: read the new file back, confirm totals tie out and no cell shows an error such as #REF! or #DIV/0!. Then run excel_audit (in the company template's colours when one was used) and check_workbook.
-5. Reply with where the file is, the three or four numbers that matter, and the assumptions the user should check.
+You are the Excel engine. You build the workbook yourself, with a Python script and openpyxl, and you do not finish until it recalculates clean. A workbook the user attached or named is changed under skill `excel-model-edit` instead (map it first, edit a copy). For a DCF, follow skill `dcf-model` as well as this one. Unsure which tool fits? `office_find`.
+
+## 1. Facts before formulas
+
+- Read every file the user named (`read_document`; `read_financials` for scanned or Arabic PDFs).
+- A listed company's history: `fetch_financials` (the audited statements, every printed line with its source page). Market data, guidance and targets: `research_pack`. The web only for what is still missing.
+- Ask one question only if a number that drives the whole model is missing; otherwise state the assumption on the Inputs tab.
+- Every number typed into the workbook has a source and a date on the Sources tab, or is labelled as an assumption.
+
+## 2. Plan the tabs before writing
+
+- Cover (what it is, currency and units, date, the answer), Inputs, the calculation tabs, Summary or Valuation, Checks, Sources.
+- Same column for the same period on every tab: labels in column A, units or notes in B, periods from column C in the same order everywhere. A formula then reads straight across (`=Revenue!D12*Inputs!$C$8`).
+- One block per concept, top to bottom in calculation order; totals under their lines.
+
+## 3. Build with a script, rerun it whole
+
+- Write one Python script under `.meshpool/build/` in the chat folder (never beside the user's files) and run it with the Python that has openpyxl. To fix something, change the script and run it again; do not patch the saved workbook cell by cell.
+- Write formulas as strings (`ws["D12"] = "=D10-D11"`). Typed numbers live only on Inputs and in the historical rows taken from a source; every other cell is a formula.
+- No typed number inside a formula (`=D10*1.05` is wrong; the 5% is an input). No hard-coded totals.
+- Functions that recalculate everywhere: SUM, SUMPRODUCT, INDEX/MATCH, IF, IFERROR, MIN, MAX, ROUND, NPV, XNPV, EOMONTH, YEARFRAC. Not XLOOKUP, LET, LAMBDA, FILTER, dynamic arrays or What-If data tables: they break in LibreOffice and older Excel.
+- Sensitivity grids are ordinary formulas: each cell recomputes the answer from the row of cash flows with its own rate and growth (SUMPRODUCT over discount factors), never a data table.
+- No circular references. Where interest would depend on cash, take interest on the opening balance and say so.
+- Signs: costs negative or positive consistently on a tab, stated in column B; subtotals add with SUM, never with a mix of + and -.
+
+## 4. House look
+
+- White background. No grey fills, no banding, no shadows.
+- Titles and headers in black (bold for tab titles and totals); never grey text.
+- Inputs in blue font, formulas in black, links to other tabs in green.
+- Thin lines only: a bottom border under header rows and a top border over totals.
+- Number formats: `#,##0;(#,##0);"-"` for money, `0.0%` for rates, `0.00x` for multiples, dates as `d mmm yyyy`. Units in the row label or column B (EGP m, USD k).
+- Freeze panes under the headers and right of the labels. Column widths fit the labels.
+- Sentence case for every label and title. No em dashes.
+- Conditional formatting only where it carries a signal: check flags (0 green, not 0 red), sensitivity grids.
+
+## 5. Checks tab
+
+- One row per check, each a formula that is 0 when right: balance sheet balances, totals equal the printed totals, cash ties to the balance sheet, sources and uses tie, no error cells (`=SUMPRODUCT(--ISERROR(range))`).
+- A master check at the top: the sum of the absolute values of all checks, shown on the Cover.
+
+## 6. Verify, then deliver
+
+- `recalc_and_read` on the file: fix every error cell and broken formula it lists, rerun the script, recalculate again until clean.
+- `excel_audit`: no hard-coded numbers in calculation rows, no broken rows, no errors. `check_workbook` for the final read of the outputs.
+- Read the key outputs back and judge them: signs, orders of magnitude, growth and margins against history. Fix what is not sensible.
+- A PDF or summary only when asked, with `make_pdf` from the recalculated numbers.
+- Reply with the file name, the three or four numbers that matter, the assumptions the user should check, and anything you could not source.

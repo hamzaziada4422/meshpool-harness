@@ -138,21 +138,3 @@ def test_the_turn_budget_caps_the_research(monkeypatch):
     RP.build("Edita Food Industries", ticker="EFID.CA", country="EG", currency="EGP", sources=_sources(), today=TODAY,
              deadline_s=85)
     assert seen and seen["t"] is not None and seen["t"] <= 25.0 + 1e-6
-
-
-def test_the_build_adds_the_researched_events_beside_the_models_own():
-    from meshpool_harness.agent import office_mcp_server as S
-    mine = {"corporate_events": [{"text": "Edita holds a 49% stake in Tuama Jebur Abbas.", "source": "just-food, 15 Mar 2026",
-                                  "date": "2026-03-15"}],
-            "value_drivers": {"revenue": [{"name": "Volume", "kind": "volume", "growth": 0.05, "source": "my note, 2026"}]},
-            "terminal_growth": 0.08}
-    pack = {"corporate_events": [{"text": "Edita holds a 49% stake in Tuama Jebur Abbas.", "source": "x" * 20, "date": "2026-03-15"},
-                                 {"text": "Edita takes a $25M loan from IFC.", "source": "y" * 20, "date": "2026-12-10"}],
-            "value_drivers": {"revenue": [{"name": "Volume", "kind": "volume", "growth": 0.12, "source": "z" * 20}],
-                              "cost": [{"name": "Wheat", "kind": "input", "value": 0.2, "source": "w" * 20}]},
-            "terminal_growth": 0.05, "market_growth": 0.07}
-    got = S._fill_from_pack(copy.deepcopy(mine), pack)
-    assert [x["text"] for x in got["corporate_events"]] == ["Edita holds a 49% stake in Tuama Jebur Abbas.",
-                                                            "Edita takes a $25M loan from IFC."]
-    assert got["value_drivers"]["revenue"] == mine["value_drivers"]["revenue"] and got["value_drivers"]["cost"]
-    assert got["terminal_growth"] == 0.08 and got["market_growth"] == 0.07              # the model's own figure wins

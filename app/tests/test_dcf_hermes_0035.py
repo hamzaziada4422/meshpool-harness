@@ -1,6 +1,4 @@
-"""DCF requests go to Hermes (dcf_agent.py): the detector, the hidden checklist, and the office tools Hermes gets."""
-import os
-
+"""Excel, Word and deck work go to Hermes (dcf_agent.py): the detector, the hidden checklists, and the office tools."""
 from meshpool_harness import dcf_agent as DCFA
 
 
@@ -12,14 +10,32 @@ def test_asks():
     assert not DCFA.asks("what does cash flow mean")
 
 
-def test_wants_excel_work():
+def test_wants_excel_and_word_work():
     assert DCFA.wants("Build a DCF of Acme", [])
     assert DCFA.wants("make me a budget tracker", ["spreadsheet"])
     assert DCFA.wants("In inventory.xlsx add a Value column", ["edit"])
-    assert not DCFA.wants("In proposal.docx fix the title", ["edit"])
-    assert not DCFA.wants("make a deck about water", ["presentation"])
+    assert DCFA.wants("what does this workbook do? /x/a.xlsx", [])
+    assert DCFA.kind("In proposal.docx fix the title", ["edit"]) == "word"
+    assert DCFA.kind("write a memo on the merger", ["document"]) == "word"
+    assert DCFA.kind("build an LBO", []) == "excel"
+    assert DCFA.kind("Build a DCF of Acme and a PDF", ["spreadsheet", "pdf"]) == "dcf"
+    assert DCFA.kind("make a deck about water", ["presentation"]) == "deck"
+    assert DCFA.kind("make a deck from the attached sales.xlsx", ["presentation", "spreadsheet"]) == "deck"
+    assert DCFA.kind("turn this report.docx into slides", []) == "deck"
+    assert not DCFA.wants("what is the capital of Peru", [])
     n = DCFA.excel_note("make me a budget")
     assert "recalc_and_read" in n and "excel-model" in n and "\u2014" not in n
+    w = DCFA.hidden_note("write a memo on the merger", ["document"])
+    assert "word-document" in w and "check_document" in w and "\u2014" not in w
+    d = DCFA.hidden_note("make a deck about water", ["presentation"])
+    assert "deck-library" in d and "make_deck" in d and "check_deck" in d and "find_icon" in d
+    assert "python-pptx" in d and "\u2014" not in d
+
+
+def test_decks_reach_the_slides_engine_on_hermes():
+    """Hermes builds decks through the slides engine, so the slide and icon libraries and the deck checks apply."""
+    from meshpool_harness.agent import office_mcp_server as O
+    assert {"make_deck", "add_slides", "revise_slides", "find_icon", "check_deck"} <= set(O.tools())
 
 
 def test_agent_switch(monkeypatch):
@@ -32,38 +48,40 @@ def test_agent_switch(monkeypatch):
 
 def test_note_asks_for_line_items_and_no_engine():
     n = DCFA.note("Build a DCF")
-    assert "income statement and balance sheet line item" in n
+    assert "every income statement and balance sheet line as printed" in n
     assert "recalc_and_read" in n and "research_pack" in n and "fetch_financials" in n
-    assert "Do not call dcf_from_scanned" in n
+    assert "Do not call dcf_from_scanned" in n and "never at the cost of equity alone" in n
+    assert "Never a flat debt line" in n and "Valuation date is today" in n
     assert "—" not in n
 
 
-def test_office_server_without_engine(monkeypatch):
-    from meshpool_harness.harnesses.acp import office_server
-    env = {e["name"]: e["value"] for e in office_server(["."], dcf_engine=False)["env"]}
-    assert env[DCFA.ENGINE_ENV] == "off"
-    env = {e["name"]: e["value"] for e in office_server(["."])["env"]}
-    assert DCFA.ENGINE_ENV not in env or os.environ.get(DCFA.ENGINE_ENV)
-
-
-def test_tools_drop_engine(monkeypatch):
+def test_the_workbook_builders_are_gone():
+    """Meshpool's own workbook builders were removed: Excel is Hermes's work, with the readers and checkers."""
+    from engines.office_kits import tools as KT
     from meshpool_harness.agent import office_mcp_server as O
-    monkeypatch.setenv(DCFA.ENGINE_ENV, "off")
     names = set(O.tools())
-    assert not names & {"dcf_from_scanned", "ask_md", "make_spreadsheet"}
-    assert {"research_pack", "fetch_financials", "recalc_and_read", "make_pdf", "edit_office_file",
-            "read_document"} <= names
-    msg, ok = O.make_spreadsheet("Build a DCF of Acme in Excel")
-    assert ok is False and "dcf-model" in msg
-    monkeypatch.delenv(DCFA.ENGINE_ENV)
-    assert "dcf_from_scanned" in set(O.tools())
+    gone = {"dcf_from_scanned", "ask_md", "make_spreadsheet", "spread_from_scanned", "excel_build", "excel_verify"}
+    assert not names & gone and not set(KT.TOOLS) & gone
+    assert {"research_pack", "fetch_financials", "recalc_and_read", "make_pdf", "edit_office_file", "read_document",
+            "excel_map", "excel_audit", "check_document", "make_document"} <= names
+
+
+def test_office_task_has_no_spreadsheet_engine(tmp_path):
+    from meshpool_harness.agent.core import Agent
+    a = Agent.__new__(Agent)
+    a.root = tmp_path
+    msg, ok = a._office({"engine": "sheets", "request": "a budget"})
+    assert ok is False and "Hermes" in msg
 
 
 def test_skill_is_built_in():
     from pathlib import Path
-    p = Path(__file__).resolve().parents[1] / "defaults" / "skills" / "dcf-model" / "SKILL.md"
-    t = p.read_text(encoding="utf-8")
-    assert "name: dcf-model" in t and "line by line" in t and "—" not in t
+    root = Path(__file__).resolve().parents[1] / "defaults" / "skills"
+    t = (root / "dcf-model" / "SKILL.md").read_text(encoding="utf-8")
+    assert "name: dcf-model" in t and "every printed line" in t and "Never one flat debt line" in t
+    for name in ("dcf-model", "excel-model", "word-document"):
+        t = (root / name / "SKILL.md").read_text(encoding="utf-8")
+        assert f"name: {name}" in t and "\u2014" not in t and "No em dashes" in t
 
 
 def test_year_columns_skip_the_opening_balance():
@@ -105,3 +123,38 @@ def test_fetch_financials_writes_every_report(monkeypatch, tmp_path):
     assert calls == [("Spread FY2023", (2022, 2023)), ("Spread FY2021", (2020, 2021))]
     wb = load_workbook(tmp_path / "Acme Foods financials.xlsx")
     assert wb.sheetnames == ["Cover", "Spread", "Spread FY2023", "Spread FY2021", "Historicals"]
+
+
+def test_a_deck_moves_to_hermes_and_stays_when_hermes_cannot_run(monkeypatch):
+    """A deck goes to Hermes like Excel and Word; with no Hermes it stays on the chat's agent (same slides engine),
+    while Excel without Hermes says so."""
+    from meshpool_harness import harness_router as HRT
+    from meshpool_harness.ui import agent_api as AA
+    monkeypatch.setenv("MH_DCF_AGENT", "hermes")
+
+    class S:
+        kind = "cowork"
+        harness = {"id": "meshpool-work"}
+
+        def __init__(self):
+            self.moved, self.said = [], []
+
+        def internet_off(self):
+            return False
+
+        def handoff(self, to, why):
+            self.moved.append((to, why))
+
+        def emit(self, ev):
+            self.said.append(ev.get("text"))
+
+    monkeypatch.setattr(HRT, "_ready", lambda kind: {"hermes": {"id": "hermes", "name": "Hermes"}})
+    s = S()
+    assert AA.Session._excel_to_agent(s, "make a deck about water", ["presentation"]) is True
+    assert s.moved and s.moved[0][0] == "hermes" and "deck" in s.moved[0][1]
+    monkeypatch.setattr(HRT, "_ready", lambda kind: {})
+    s = S()
+    assert AA.Session._excel_to_agent(s, "make a deck about water", ["presentation"]) is False
+    assert not s.moved and not s.said
+    assert AA.Session._excel_to_agent(s, "build an LBO", ["spreadsheet"]) is False
+    assert s.said and "Hermes" in s.said[0]

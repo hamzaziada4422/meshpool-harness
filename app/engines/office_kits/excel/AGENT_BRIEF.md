@@ -16,13 +16,13 @@ Non-negotiables
    Its conventions (colors, signs, formats, layout) win over the house ones.
 1. Every computed number is a live formula; every input is typed once, in a labeled cell on Inputs,
    with a source or a "judgment" flag (yellow fill) on the Sources sheet.
-2. DCF and LBO: write the inputs JSON (see examples/) and build with tools/modelkit.py, then customize
-   on top following STANDARDS.md. Other models: build with openpyxl following STANDARDS.md exactly.
+2. Build with openpyxl following STANDARDS.md exactly (examples/ holds a finished DCF and LBO to copy
+   the structure from).
 3. One formula shape per row; no numbers inside formulas; blue inputs, black calculations, green links.
 4. A Checks sheet with the required checks for the model type and one overall flag on the Summary.
 5. Recalculate with the xlsx skill's recalc.py: status success, zero errors.
-6. Verify against an independent Python recomputation, for every scenario (tools/verify.py for
-   modelkit models; write the equivalent for hand-built ones). Relative difference under 1e-6.
+6. Verify against an independent Python recomputation, for every scenario. Relative difference
+   under 1e-6.
 7. Audit with tools/modelaudit.py --strict until AUDIT CLEAN (pass --input-color and --link-color when
    the workbook or company template uses other colors).
 7b. Company template given: modelmap style TEMPLATE.xlsx, check the result by eye, modelmap restyle.

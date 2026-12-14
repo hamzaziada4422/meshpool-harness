@@ -750,65 +750,6 @@ def issues(res: dict) -> list[str]:
             for it in res.get("items", []) if it["status"] == "fail"]
 
 
-SCANNED_FIX = {
-    "bridge_ties": "read the debt and cash lines of the latest balance sheet (borrowings, bonds, overdrafts; cash and "
-                   "equivalents) and call dcf_from_scanned again with answers debt_m / cash_m equal to them, or keep your "
-                   "figure and add debt_m_source / cash_m_source naming the filing note, page and date.",
-    "shares_sourced": "call dcf_from_scanned again with answers shares_outstanding_m and shares_outstanding_m_source: the "
-                      "filing, its date, basic shares plus the dilution (options, RSUs, converts) you added.",
-    "terminal_reconcile": "one terminal method is wrong: re-source the exit multiple from named peers, or revisit terminal "
-                          "growth and reinvestment, then call dcf_from_scanned again; say which method the value rests on.",
-    "exit_peers": "research 4 to 6 listed peers' EV/EBITDA (web search, the peers' filings or a market data page), take "
-                  "the median, and call dcf_from_scanned again with answers exit_multiple and exit_multiple_source "
-                  "(\"Peer median EV/EBITDA NTM, Adobe 22.0x, Intuit 21.0x ..., Nov 2026, <where>\").",
-    "rf_consistent": "use one dated 10-year yield: pass answers local_yield (the 10-year yield, with its date in the reply) once; the engine uses it everywhere.",
-    "research_sourced": "give each missing assumption a named source through its *_source answer (beta_unlevered, "
-                        "exit_multiple, cost_of_debt) and a filing page for the operating ones.",
-    "own_gates": "the engine's own release gate blocked the model: read the BLOCK line on the Assumption research tab "
-                 "and fix what it names before anything else.",
-    "history_tie": "tie D&A and capex to the last actual year, or explain the step in the model; do not leave a "
-                   "terminal-year capex that is a multiple of history.",
-    "spread_filled": "the statements you pass must carry every core line for every historical year (revenue, operating "
-                     "income, da, capex, receivables, payables, inventory): research the missing years and call again.",
-    "market_driven": "research the market (size, growth, consensus, guidance) and call again with market_cagr + "
-                     "market_cagr_source (blended, weights shown), revenue_method (why this build for this business: "
-                     "customers x ARPU, population x penetration x ARPU, volume x price, loans x yield, stores x sales) "
-                     "and market_triangulation (top-down vs bottom-up vs consensus); history only sanity-checks it.",
-    "stale_data": "the valuation date is today. Research the latest annual results and the latest interim or LTM results "
-                  "(company site, exchange filings, earnings releases), put them in the financials, and call again: the "
-                  "forecast starts from the current year with a stub.",
-    "reference_depth": "the review line names each sheet and the blocks its reference sheet carries that it lacks (for example "
-                       "the DCF lacks discount factor and present value rows): add them from research, then call again.",
-    "wacc_build": "rebuild the WACC: after-tax cost of debt = pre-tax x (1 - tax rate) once, a pre-tax cost of debt above the "
-                  "risk-free rate (risk-free plus a credit spread, never the risk-free rate itself), and a WACC between the cost of "
-                  "debt and the cost of equity",
-    "football_complete": "add the missing football-field rows: peers and precedents (peer_multiples, precedents), the 52-week "
-                         "range (price_range_52w: low, high, source) and broker targets (broker_targets: low, median, high, "
-                         "source); research_pack supplies the broker range.",
-    "primary_method": "state on the Summary which method is primary and why (answers primary_method and "
-                      "primary_method_reason): for example DCF primary because the company is mid-expansion and multiples "
-                      "do not capture the new capacity.",
-    "structure": "add the missing tabs (see the playbook's workbook structure): a multiples tab and a precedent comps tab "
-                 "applied to latest actual EBITDA, and on the summary the weights you give DCF, multiples and precedents "
-                 "with the weighted intrinsic value against the market price.",
-    "gap_explained": "a value more than 25% from the market price is wrong until explained: look first for the cause in "
-                     "your inputs (margin below the company's own guidance, growth faded too fast for a compounder, "
-                     "a terminal capex that is a plug, an unsourced exit multiple), fix it, and only then answer "
-                     "reason_market in numbers.",
-    "sanity": "the Gordon and exit-multiple terminal values disagree by more than half: call dcf_from_scanned again with "
-              "answers exit_multiple and exit_multiple_source (a named peer set, its date and each peer's multiple), or "
-              "change terminal growth, and say in the reply which value you stand behind and why.",
-    "units": "Statements are read in one unit (millions, thousands, billions or units) and every value in the model uses it once: pass the financials with their unit, and check that value per share is near the market price before you tell anyone.",
-    "revenue_build": ("revenue grows at one rate, which an MD sends back: find the volume the company reports (units "
-                      "sold, customers, subscribers, stores, tonnes) and its price or mix trend in the filing or "
-                      "investor presentation, then call dcf_from_scanned again with the same arguments and "
-                      "revenue_build={\"segments\": [{\"name\": ..., \"revenue_m\": <last actual>, \"volume_growth\": 0.05, \"price_growth\": 0.03, "
-                      "\"source\": \"<note, page, date>\"}, ...] (the reported segments, adding up to total revenue) or {\"volume_label\": \"Subscribers (m)\", \"volume\": <last actual>, "
-                      "\"volume_growth\": 0.06, \"price_label\": \"Revenue per subscriber\", \"price_growth\": "
-                      "0.03, \"source\": \"<document, page, date>\", \"rationale\": \"<why these rates>\"}"),
-}
-
-
 def tool_note(res: dict, fixes: dict | None = None) -> str:
     """One paragraph for a tool reply: the rubric score and what to do about each failed item."""
     if not res.get("applicable"):
@@ -910,25 +851,3 @@ def _playbook_top(n: int = PLAYBOOK_TOP) -> list[str]:
         if len(out) >= n:
             break
     return out
-
-
-def builder_brief() -> str:
-    """The short brief every DCF builder gets on its first dcf_from_scanned call, whatever that call returns: the MD
-    playbook's top rules, the release gate's bands (read from gate.py, so the brief and the gate never disagree) and the
-    rubric items first builds miss most. The engine also checks the assumptions against the same bands before it writes
-    the workbook (engines/valuation/prebuild.py)."""
-    from engines.valuation import gate as GT
-    rules = _playbook_top()
-    items = {k: what for k, _, what, _ in ITEMS if k in BUILDER_ITEMS}
-    bands = (f"the multiple the Gordon value implies within {GT.EXIT_MULTIPLE[0]:g}x to "
-             f"{GT.EXIT_MULTIPLE[1]:g}x EBITDA (outside {GT.EXIT_REVIEW[0]:g}x to {GT.EXIT_REVIEW[1]:g}x, or half to one "
-             f"and a half times the sector's, needs a written reason); an exit-multiple value only when the user asks "
-             f"for one, then within {GT.METHODS_REVIEW:.0%} of the Gordon value; return on new capital in perpetuity "
-             f"{GT.RONIC[0]:g}x to {GT.RONIC[1]:g}x the terminal WACC; terminal value {GT.TV_SHARE[0]:.0%} to "
-             f"{GT.TV_SHARE[1]:.0%} of EV; terminal growth below the terminal risk-free rate and the cost of debt above "
-             "the risk-free rate, one value of each rate on every tab; debt and cash in the bridge tie to the latest "
-             "balance sheet")
-    return ("BUILDER BRIEF (read before the first build). The MD's top demands: "
-            + " ".join(f"({i}) {r}" for i, r in enumerate(rules, 1))
-            + f" The release gate's bands: {bands}."
-            + " Rubric points first builds miss: " + " ".join(f"{k}: {v}." for k, v in items.items()))

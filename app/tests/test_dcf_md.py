@@ -99,8 +99,6 @@ def test_one_growth_rate_fails_m1_and_volume_x_price_passes(scanned):
     one = dcf_md.grade(scanned["one"]["path"])
     assert _status(one)["revenue_build"] == "fail"
     assert "one rate" in next(i["detail"] for i in one["items"] if i["key"] == "revenue_build")
-    note = dcf_md.tool_note(one, dcf_md.SCANNED_FIX)
-    assert "revenue_build=" in note and "dcf_from_scanned" in note      # the model is told how to fix it
     vp = dcf_md.grade(scanned["vp"]["path"])
     st = _status(vp)
     assert st["revenue_build"] == "pass" and st["scenarios"] == "pass" and st["sens_wacc_exit"] == "pass"
@@ -293,57 +291,6 @@ def test_a_spec_with_gaps_is_sent_back_before_anything_is_built(tmp_path):
     assert fin is None and "source" in text and "two fiscal years" in text and "ebitdaa" in text and "'da'" in text
 
 
-@lo
-def test_researched_financials_build_a_dcf_that_passes_the_rubric_and_the_gate(tmp_path, monkeypatch):
-    import json
-    from engines.forge import integrity
-    from engines.valuation import dcf_md
-    from meshpool_harness.agent import office_mcp_server as O
-    for k, v in OFFLINE.items():
-        monkeypatch.setenv(k, v)
-    proj = tmp_path / "proj"
-    proj.mkdir()
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
-    spec = json.loads(SPEC.read_text())
-    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States",
-                                           industry="Machinery", financials=spec)
-    assert failed and "revenue" in text and "drivers" in text and not list(proj.glob("*.xlsx"))
-    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States",
-                                           industry="Machinery", filename="ex.xlsx", financials=spec,
-                                           revenue_build=dict(SPEC_BUILD), answers={
-        "beta_unlevered": 1.1, "beta_unlevered_source": "Damodaran US machinery unlevered beta corrected for cash, 1.10, January 2026, 10-K peers", "debt_weight": 0.1, "debt_weight_source": "Net debt over market capitalisation, 10-K and closing price, November 2026, Example Industrial", "exit_multiple": 10.5, "exit_multiple_source": "Peer median EV/EBITDA, Deere 12.1x Caterpillar 11.8x CNH 9.4x, Nov 2026, haircut"})
-    assert not failed, text
-    g = dcf_md.grade(str(proj / "ex.xlsx"))
-    assert g["passed"] and not g["blocking"], dcf_md.report(g)
-    fg = integrity.final_gate(str(proj / "ex.xlsx"))
-    assert fg["status"] == "pass", fg
-    assert (proj / "Example Industrial Co statements.json").exists()
-
-
-def test_a_company_outside_the_filings_finder_gets_the_spec_format_not_a_search(monkeypatch, tmp_path):
-    from engines.valuation import filings as FL
-    from meshpool_harness.agent import office_mcp_server as O
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
-    monkeypatch.setattr(FL, "locate", lambda *a, **k: (_ for _ in ()).throw(AssertionError("searched")))
-    # a US filer is built from the SEC's facts; outside the US and the Gulf the model researches the annual report and
-    # calls the tool again (0.0.33: nothing is asked of the user, any country works); the filings finder is not searched
-    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", ticker="EXI.DE", country="Germany")
-    assert failed and "research" in text and "dcf_from_scanned again" in text and "Attach" not in text
-
-
-def test_a_valuation_turn_sends_make_spreadsheet_to_the_dcf_engine_once(monkeypatch):
-    monkeypatch.setenv("MH_DCF_ENGINE_FIRST", "1")      # opt-in since Dec 8: the model builds freely by default
-    from types import SimpleNamespace
-    from meshpool_harness.agent.core import Agent
-    a = SimpleNamespace(_asked_text="Build a DCF valuation of Example Industrial Co in Excel")
-    first = Agent._dcf_engine_first(a, "mcp__meshpool-office__make_spreadsheet")
-    assert first.startswith("Not run") and "dcf_from_scanned" in first
-    assert Agent._dcf_engine_first(a, "mcp__meshpool-office__make_spreadsheet") == ""     # a blank template, said once
-    b = SimpleNamespace(_asked_text="Make a monthly budget tracker for my team")
-    assert Agent._dcf_engine_first(b, "mcp__meshpool-office__make_spreadsheet") == ""
-    assert Agent._dcf_engine_first(a, "mcp__meshpool-office__make_deck") == ""
-
-
 def test_a_dcf_with_no_dcf_tab_is_still_graded(tmp_path):
     from openpyxl import Workbook
     from engines.valuation import dcf_md
@@ -354,78 +301,6 @@ def test_a_dcf_with_no_dcf_tab_is_still_graded(tmp_path):
         ws.cell(r, 1, lab)
     wb.save(tmp_path / "m.xlsx")
     assert dcf_md.is_dcf(str(tmp_path / "m.xlsx"))
-
-
-@lo
-def test_the_md_inside_the_app_sends_its_blocking_issues_back_as_work(scanned, monkeypatch):
-    monkeypatch.setenv("MH_DCF_MD_REVIEW", "1")   # off by default since 0.0.33; this test drives it
-    import json
-    from engines.sheets import scanned as SN
-    from meshpool_harness.agent import office_mcp_server as O
-    seen = {}
-
-    class Fake:
-        def __init__(self, verdict):
-            self.verdict = verdict
-
-        def chat(self, model, messages, max_tokens, task_id):
-            seen["system"], seen["user"] = messages[0]["content"], messages[1]["content"]
-            return {"choices": [{"message": {"content": json.dumps(self.verdict)}}]}
-    monkeypatch.delenv("MH_NO_INTERNET", raising=False)
-    monkeypatch.setenv("MH_REVIEWER_MODELS", "m1")
-    from engines.review import personas as P
-    dims = [d[0] for d in P.dimensions("md", "workbook")]
-    bad = {"overall": 6, "verdict": "revise", "headline": "thin", "scores": {d: 6 for d in dims},
-           "issues": [{"severity": "blocking", "scope": "content", "where": "DCF!A8",
-                       "issue": "Revenue grows at one rate", "fix": "build it from volume and price"}]}
-    monkeypatch.setattr(SN, "_review_client", lambda: Fake(bad))
-    out = O._dcf_from_scanned_now.__globals__["_dcf_md_pass"](str(scanned["one"]["path"]))
-    assert "NOT READY TO SEND" in out and "/10" not in out
-    assert "Revenue grows at one rate -> build it from volume and price" in out
-    from openpyxl import load_workbook
-    cv = load_workbook(str(scanned["one"]["path"]))["Cover"]
-    assert cv["C7"].value.startswith("Not ready to send") and "/10" not in str(cv["C7"].value)
-    texts = [cv.cell(r, 3).value for r in range(8, 30)]
-    assert "Revenue grows at one rate" in texts
-    assert cv.cell(texts.index("Revenue grows at one rate") + 8, 3).fill.fgColor.rgb.endswith("FCE4E4")
-    links = [x.hyperlink for row in cv.iter_rows() for x in row if x.hyperlink is not None]
-    assert links and all(h.ref == h.ref.upper() for h in links)
-    assert all(cv[h.ref].hyperlink is h for h in links)
-    assert "dcf_from_scanned" in out and "never by editing" in out
-    assert "MD rubric" in seen["user"] or "rubric" in seen["user"].lower()
-    good = dict(bad, overall=9, verdict="sign_off", issues=[], scores={d: 9 for d in dims})
-    monkeypatch.setattr(SN, "_review_client", lambda: Fake(good))
-    assert "signed off on the model." in O._dcf_md_pass(str(scanned["vp"]["path"]))
-    monkeypatch.setenv("MH_DCF_MD_REVIEW", "0")
-    assert O._dcf_md_pass(str(scanned["vp"]["path"])) == ""
-
-
-def test_the_md_one_on_one_holds_a_weak_plan_once_and_then_builds(monkeypatch):
-    import json
-    from engines.sheets import scanned as SN
-    from engines.valuation import consult as CS
-    from meshpool_harness.agent import office_mcp_server as O
-    seen = []
-
-    class Fake:
-        def chat(self, model, messages, max_tokens, task_id, **kw):
-            seen.append(messages)
-            return {"choices": [{"message": {"content": json.dumps({
-                "verdict": "rethink", "objections": [{"point": "Growth never fades to the terminal rate",
-                                                      "why": "10% in year 10 against 2.5% terminal", "change": "fade it"}],
-                "to_research": ["peer EV/EBITDA"]})}}]}
-    monkeypatch.delenv("MH_NO_INTERNET", raising=False)
-    monkeypatch.setenv("MH_REVIEWER_MODELS", "m1")
-    monkeypatch.setattr(SN, "_review_client", lambda: Fake())
-    O._CONSULTED.clear()
-    out = O._dcf_consult("Acme", {"years": [2023, 2024]}, {"volume": 1}, {})
-    assert "Not built yet" in out and "Growth never fades" in out and "peer EV/EBITDA" in out
-    assert "RUBRIC" in seen[0][1]["content"] and "M1" in seen[0][1]["content"]
-    assert O._dcf_consult("Acme", {"years": [2023, 2024]}, {"volume": 1}, {}) == ""   # the next call builds
-    monkeypatch.setenv("MH_DCF_MD_CONSULT", "0")
-    O._CONSULTED.clear()
-    assert O._dcf_consult("Acme", {}, {}, {}) == ""
-    assert CS.consult(None, "m", {}) == {"status": "not_run"}
 
 
 def test_the_builder_is_told_the_rubric_and_the_lessons_up_front(monkeypatch):
@@ -455,63 +330,6 @@ def test_the_md_answers_a_mid_build_question_with_the_whole_engagement_in_view(m
     assert "Is a 12x exit fair?" in again and "Use 11x" in again          # the next question sees this one
     monkeypatch.setenv("MH_MD_ENGAGEMENT", "0")
     assert EG.view(proj) == "" and CS.ask(None, "m", "q") == ""
-
-
-@lo
-def test_the_agent_can_give_a_sourced_us_beta_and_it_reaches_the_model(tmp_path, monkeypatch):
-    import json
-    import zipfile
-    from meshpool_harness.agent import office_mcp_server as O
-    for k, v in OFFLINE.items():
-        monkeypatch.setenv(k, v)
-    proj = tmp_path / "proj"
-    proj.mkdir()
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
-    spec = json.loads(SPEC.read_text())
-    kw = dict(company="Example Industrial Co", country="United States", industry="Machinery", filename="ex.xlsx",
-              financials=spec, revenue_build=dict(SPEC_BUILD))
-    monkeypatch.setattr(O, "_STRIKES", {})          # a gap never refuses the build: the file is made with it flagged
-    text, failed = O._dcf_from_scanned_now(None, answers={"beta_unlevered": 1.1}, **kw)
-    assert not failed and "OPEN ITEMS" in text and "beta_unlevered_source" in text
-    text, failed = O._dcf_from_scanned_now(None, answers={"beta_unlevered": 9, "beta_unlevered_source": "x" * 40}, **kw)
-    assert not failed and "between 0.2 and 3" in text
-    text, failed = O._dcf_from_scanned_now(None, answers={"debt_m": 4703}, **kw)
-    assert not failed and "debt_m_source" in text
-    text, failed = O._dcf_from_scanned_now(None, answers={
-        "beta_unlevered": 1.1, "beta_unlevered_source": "Damodaran US Machinery unlevered beta, January 2026 (betas.xls)",
-        "exit_multiple": 11.0, "exit_multiple_source": "Peer median EV/EBITDA, Deere 12.1x Caterpillar 11.8x CNH 9.4x, Nov 2026"},
-        **kw)
-    assert not failed, text
-    xml = " ".join(zipfile.ZipFile(proj / "ex.xlsx").read(n).decode("utf8", "ignore")
-                   for n in zipfile.ZipFile(proj / "ex.xlsx").namelist() if n.startswith("xl/") and n.endswith(".xml"))
-    assert "Damodaran US Machinery unlevered beta" in xml and "Peer median EV/EBITDA" in xml
-
-
-def test_a_script_that_writes_the_workbook_is_not_run_on_a_valuation_turn(monkeypatch):
-    monkeypatch.setenv("MH_DCF_ENGINE_FIRST", "1")
-    from types import SimpleNamespace
-    from meshpool_harness.agent.core import Agent
-    me = SimpleNamespace(_asked_text="Build a proper DCF valuation of Autodesk (ADSK) in Excel, then a deck")
-    code = "import openpyxl\nwb = openpyxl.Workbook()\nwb.save('Autodesk_DCF_Valuation.xlsx')"
-    assert Agent._dcf_by_hand(me, code).startswith("Not run: a DCF is built by dcf_from_scanned")
-    assert Agent._dcf_by_hand(me, "print(1)") == ""
-    other = SimpleNamespace(_asked_text="sort the values in column B of budget.xlsx")
-    assert Agent._dcf_by_hand(other, code) == ""
-
-
-def test_the_builder_gets_the_masterclass_once_and_the_short_brief_after(monkeypatch, tmp_path):
-    from engines.valuation import dcf_md
-    from meshpool_harness.agent import office_mcp_server as O
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
-    O._MASTER_SEEN.clear()
-    first = O._masterclass_once(dcf_md)
-    assert "DCF playbook" in first and "Mistakes MDs send back" in first and "House rules" in first
-    again = O._masterclass_once(dcf_md)
-    assert "phase by phase" not in again and "House rules" in again
-    monkeypatch.setenv("MH_DCF_MASTERCLASS", "0")
-    O._MASTER_SEEN.clear()
-    assert "DCF playbook" not in O._masterclass_once(dcf_md)
-    assert len(dcf_md.masterclass().split()) < 8000
 
 
 def test_researched_statements_in_millions_are_scaled_once_and_a_wrong_scale_fails_m23(tmp_path, monkeypatch):
@@ -600,71 +418,6 @@ def test_a_sourced_ronic_lowers_terminal_capex(monkeypatch):
     assert "ronic" in inspect.signature(D.steady_state).parameters
 
 
-def test_a_sourced_ronic_and_peer_set_build_a_model_that_passes_every_gate(tmp_path, monkeypatch):
-    """The builder's path to 10/10: sourced return on new capital, named peers, tied bridge; rubric and final gate pass."""
-    import json
-    from engines.forge import integrity
-    from engines.valuation import dcf_md
-    from meshpool_harness.agent import office_mcp_server as O
-    for k, v in OFFLINE.items():
-        monkeypatch.setenv(k, v)
-    proj = tmp_path / "proj"
-    proj.mkdir()
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
-    spec = json.loads(SPEC.read_text())
-    ans = {"beta_unlevered": 1.1, "beta_unlevered_source": "Damodaran US machinery unlevered beta corrected for cash, 1.10, January 2026, 10-K peers", "debt_weight": 0.1, "debt_weight_source": "Net debt over market capitalisation, 10-K and closing price, November 2026, Example Industrial", "exit_multiple": 10.5, "exit_multiple_source": "Peer median EV/EBITDA, Deere 12.1x Caterpillar 11.8x CNH 9.4x, Nov 2026, haircut",
-           "ronic": 0.15, "ronic_source": "Own ROIC FY2024-FY2025 from the statements, 10-K 2026, about 15%, machinery sector range 6-16%"}
-    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States", industry="Machinery",
-                                           filename="ex.xlsx", financials=spec, revenue_build=dict(SPEC_BUILD), answers=ans)
-    assert not failed, text
-    g = dcf_md.grade(str(proj / "ex.xlsx"))
-    assert not g["blocking"], dcf_md.report(g)
-    assert integrity.final_gate(str(proj / "ex.xlsx"))["status"] == "pass"
-
-
-def test_only_figures_in_the_users_own_words_are_labelled_given_by_the_user():
-    from engines.valuation import partner as PT
-    from meshpool_harness.agent import office_mcp_server as O
-    asked = "Build a DCF for Autodesk with a 9.5x exit multiple and 5% terminal growth."
-    ug = O._user_given({"exit_multiple": 9.5, "terminal_growth": 0.05, "beta_unlevered": 1.04, "debt_m": 4703}, asked)
-    assert set(ug) == {"exit_multiple", "terminal_growth"}
-    ans = {"_user_given": ug, "debt_m": 4703, "debt_m_source": "10-K note 9 borrowings, 31 Jan 2026"}
-    assert PT.label("exit_multiple", ans) == "Given by the user"
-    assert PT.label("debt_m", ans).startswith("Researched by the agent, sourced: 10-K")
-    assert PT.label("debt_m", {"debt_m": 1}) == "Given by the user"          # a caller that sets no list is the user's own
-
-
-def test_a_researched_dcf_has_a_filled_spread_and_a_summary_first(tmp_path, monkeypatch):
-    import json
-    from openpyxl import load_workbook
-    from engines.valuation import dcf_md
-    from meshpool_harness.agent import office_mcp_server as O
-    for k, v in OFFLINE.items():
-        monkeypatch.setenv(k, v)
-    proj = tmp_path / "proj"
-    proj.mkdir()
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
-    spec = json.loads(SPEC.read_text())
-    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States", industry="Machinery",
-                                           filename="ex.xlsx", financials=spec, revenue_build=dict(SPEC_BUILD))
-    assert not failed, text
-    wb = load_workbook(proj / "ex.xlsx")
-    assert wb.sheetnames[:2] == ["Cover", "Summary"]
-    sp = wb["Spread"]
-    filled = [r for r in range(1, sp.max_row + 1) if any(isinstance(sp.cell(r, c).value, (int, float)) for c in range(3, 6))]
-    assert len(filled) >= 5
-    st = {i["key"]: i["status"] for i in dcf_md.grade(str(proj / "ex.xlsx"))["items"]}
-    assert st["spread_filled"] == "pass"
-    # an emptied spread is refused
-    for r in filled:
-        for c in range(3, 8):
-            sp.cell(r, c).value = None
-    wb.save(proj / "empty.xlsx")
-    st = {i["key"]: i["status"] for i in dcf_md.grade(str(proj / "empty.xlsx"))["items"]}
-    assert st["spread_filled"] == "fail"
-
-
-
 @lo
 def test_history_only_growth_fails_m34_and_a_sourced_market_cagr_passes(scanned, tmp_path):
     """Growth taken from the company's own past is the extrapolation an MD rejects; a blended, sourced market CAGR with
@@ -690,27 +443,6 @@ def test_history_only_growth_fails_m34_and_a_sourced_market_cagr_passes(scanned,
         mp.undo()
     g = dcf_md.grade(out["path"])
     assert _status(g)["market_driven"] == "pass", dcf_md.report(g)
-
-
-def test_the_dcf_guards_are_off_by_default_so_the_model_can_always_write_a_file(monkeypatch):
-    """Dec 8: a raw model with a simple Excel write tool beat the guarded engine path, which often produced no file.
-    The engine stays a tool; make_spreadsheet and scripts are no longer refused on valuation turns."""
-    from types import SimpleNamespace
-    from meshpool_harness.agent.core import Agent
-    monkeypatch.delenv("MH_DCF_ENGINE_FIRST", raising=False)
-    me = SimpleNamespace(_asked_text="Build a proper DCF valuation of Autodesk (ADSK) in Excel")
-    assert Agent._dcf_engine_first(me, "mcp__meshpool-office__make_spreadsheet") == ""
-    assert Agent._dcf_by_hand(me, "import openpyxl\nwb = openpyxl.Workbook()\nwb.save('a.xlsx')") == ""
-
-
-def test_raw_arm_hides_the_valuation_engine_tools(monkeypatch):
-    """Bench arm A (MH_DCF_RAW=1) is the plain model with the plain Excel tools."""
-    from meshpool_harness.agent import office_mcp_server as O
-    monkeypatch.delenv("MH_DCF_RAW", raising=False)
-    assert "dcf_from_scanned" in O.tools() and "make_spreadsheet" in O.tools()
-    monkeypatch.setenv("MH_DCF_RAW", "1")
-    t = O.tools()
-    assert "dcf_from_scanned" not in t and "ask_md" not in t and "make_spreadsheet" in t
 
 
 @lo
@@ -791,41 +523,6 @@ def test_valuation_target_reads_company_ticker_country():
     assert vt("make a dcf in excel") == ("", "", "") and vt("what is CIB worth") == ("", "", "")
 
 
-def test_make_spreadsheet_on_a_valuation_ask_returns_the_engine_workbook(monkeypatch):
-    from meshpool_harness.agent import office_mcp_server as O
-    seen = {}
-    monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: (seen.update(kw) or ("Saved the DCF workbook: /p/edita.xlsx.", False)))
-    monkeypatch.setattr(O, "_engine", lambda *a, **k: pytest.fail("the free build must not run"))
-    out, err = O.make_spreadsheet("Build a proper DCF valuation of Edita Food Industries (EFID.CA) in Excel")
-    assert not err and "/p/edita.xlsx" in out and "make_spreadsheet was not needed" in out
-    assert seen == {"company": "Edita Food Industries", "ticker": "EFID.CA", "country": "Egypt"}
-
-
-def test_a_valuation_the_engine_cannot_build_goes_on_as_a_free_build_with_the_fact_pack(monkeypatch):
-    from meshpool_harness.agent import office_mcp_server as O
-    got = {}
-    monkeypatch.setattr(O, "research_pack", lambda company, **kw: ("FACT PACK for " + company, False))
-    monkeypatch.setattr(O, "_engine", lambda eng, req, files, save_as=None: (got.update(req=req) or ("built", False)))
-    monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: ("What was FY2026 capex, in USD millions?", True))
-    assert O.make_spreadsheet("Build a DCF for Autodesk (ADSK) in Excel") == ("built", False)
-    assert "FACT PACK for Autodesk" in got["req"] and "do not search again" in got["req"]
-    # a failed engine build also falls through to the free build
-    monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: ("Not built: no filings.", True))
-    got.clear()
-    assert O.make_spreadsheet("value Oriental Weavers")[0] == "built" and "FACT PACK" in got["req"]
-
-
-def test_scaffold_leaves_other_spreadsheets_and_the_switch_alone(monkeypatch):
-    from meshpool_harness.agent import office_mcp_server as O
-    called = []
-    monkeypatch.setattr(O, "_engine", lambda *a, **k: (called.append(a) or ("built", False)))
-    monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: pytest.fail("not a valuation"))
-    assert O.make_spreadsheet("a monthly budget tracker with formulas") == ("built", False)
-    monkeypatch.setenv("MH_DCF_SCAFFOLD", "0")
-    monkeypatch.setattr(O, "research_pack", lambda *a, **k: pytest.fail("off"))
-    assert O.make_spreadsheet("Build a DCF for Edita Food Industries (EFID.CA)") == ("built", False)
-
-
 def _wacc_book(tmp_path, rows):
     from openpyxl import Workbook
     from engines.valuation import dcf_md as MD
@@ -857,59 +554,6 @@ def test_wacc_build_catches_double_tax_risk_free_as_debt_and_a_wacc_outside_its_
     r = _wacc_build(wild)
     assert r["status"] == "fail" and "above the pre-tax" in r["detail"]
     assert _wacc_build(_wacc_book(tmp_path, [("Revenue", 5)]))["status"] == "pass"
-
-
-def test_a_free_built_valuation_gets_the_spec_and_build_order(monkeypatch):
-    from meshpool_harness.agent import office_mcp_server as O
-    monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: ("no filings found", True))   # no real fetch where the network is open
-    got = {}
-    monkeypatch.setattr(O, "research_pack", lambda company, **kw: ("", True))
-    monkeypatch.setattr(O, "_engine", lambda eng, req, files, save_as=None: (got.update(req=req) or ("built", False)))
-    O.make_spreadsheet("Build a DCF for Autodesk (ADSK) in Excel")
-    assert "DCF BUILD PLAN" in got["req"] and "ONE script" in got["req"] and "sheet" in got["req"].lower()
-    assert got["req"].count("DCF BUILD PLAN") == 1
-    got.clear()
-    O.make_spreadsheet("a monthly budget tracker with formulas")
-    assert "DCF BUILD PLAN" not in got["req"]
-
-
-def test_a_second_full_valuation_build_is_held_once(monkeypatch, tmp_path):
-    from meshpool_harness.agent import office_mcp_server as O
-    O._VAL_BUILDS.clear()
-    monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: ("no filings found", True))
-    monkeypatch.setattr(O, "research_pack", lambda company, **kw: ("", True))
-    monkeypatch.setattr(O, "_engine", lambda *a, **k: ("built", False))
-    ask = "Build a DCF for Autodesk (ADSK) in Excel"
-    assert O.make_spreadsheet(ask) == ("built", False)
-    out, _ = O.make_spreadsheet(ask, files=["m.xlsx"])
-    assert out.startswith("Not built") and "edit_office_file" in out
-    assert O.make_spreadsheet(ask, files=["m.xlsx"]) == ("built", False)
-
-
-# ---- audit M44/M45: a US filer is built from the SEC's numbers; a blank country is never Egypt -----------------------
-def test_a_us_filer_is_built_from_sec_company_facts_with_no_model_call(tmp_path, monkeypatch):
-    from pathlib import Path
-    from engines.sheets import spreading as S
-    from meshpool_harness.agent import office_mcp_server as O
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
-    for k, v in OFFLINE.items():
-        monkeypatch.setenv(k, v)
-    monkeypatch.setenv("MH_NO_INTERNET", "0")
-    monkeypatch.setenv("MH_DCF_MD_CONSULT", "0")
-    fx = Path(__file__).parent / "fixtures" / "edgar" / "CIK0000320193_trimmed.json"
-    monkeypatch.setattr(S, "cik_for_ticker", lambda t, user_agent=None, cache_dir=None: "0000320193")
-    monkeypatch.setattr(S, "fetch_companyfacts", lambda cik, user_agent=None, cache_dir=None: S.load_companyfacts(fx))
-    text, failed = O._dcf_from_scanned_now(company="Apple Inc.", ticker="AAPL", country="United States",
-                                           industry="Computers/Peripherals")
-    assert not failed and list(tmp_path.glob("*.xlsx")), text[:400]
-    assert "call dcf_from_scanned" not in text.split("MD rubric")[0][:600]
-
-
-def test_no_country_and_no_ticker_is_researched_not_asked(tmp_path, monkeypatch):
-    from meshpool_harness.agent import office_mcp_server as O
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
-    text, failed = O._dcf_from_scanned_now(company="Acme Holdings")
-    assert failed and "research" in text and "country" in text and not list(tmp_path.glob("*.xlsx"))
 
 
 def test_a_value_that_could_not_be_recalculated_is_a_review_not_a_fail(full_model, monkeypatch):

@@ -86,10 +86,8 @@ def apply_brand(doc, spec: dict) -> None:
     from docx.oxml.ns import qn
     c = (spec or {}).get("colors") or {}
     f = (spec or {}).get("fonts") or {}
-    primary = c.get("primary")
-    style(doc, heading_font=f.get("major"), font=f.get("minor"), color=primary)
-    if not primary:
-        return
+    primary = c.get("primary") or "000000"                 # no brand colour asked: black titles and headings
+    style(doc, heading_font=f.get("major"), font=f.get("minor"), color=primary)   # (house look), not Word's blue
     try:                                                   # Word's Title style draws a blue rule (4F81BD) under it
         st = doc.styles["Title"]
         ppr = st.element.get_or_add_pPr()

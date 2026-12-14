@@ -497,11 +497,8 @@ def office(h: Health):
     # scanned statements (English or Arabic): health.pdf has text and no statement pages, so both readers must answer
     # (no statements found, or what they read), never crash on a missing OCR runtime, module or file
     h.mcp(S, "read_financials", lambda: expect_no_crash(m(S, "read_financials", {"path": "health.pdf"}, want_ok=False)))
-    h.mcp(S, "spread_from_scanned", lambda: expect_no_crash(m(S, "spread_from_scanned", {"path": "health.pdf",
-                                                                                        "filename": "health_spread.xlsx"},
-                                                            want_ok=False)))
-    h.mcp(S, "dcf_from_scanned", lambda: expect_no_crash(m(S, "dcf_from_scanned", {"path": "health.pdf",
-                                                                                  "filename": "health_dcf.xlsx"},
+    h.mcp(S, "fetch_financials", lambda: expect_no_crash(m(S, "fetch_financials", {"path": "health.pdf",
+                                                                                  "filename": "health_spread.xlsx"},
                                                          want_ok=False)))
     h.mcp(S, "find_icon", lambda: expect(m(S, "find_icon", {"query": "chart", "limit": 3}), ":"))
     h.mcp(S, "check_deck", lambda: expect_no_crash(m(S, "check_deck", {"path": "health.pptx"}, want_ok=False)))
@@ -509,8 +506,6 @@ def office(h: Health):
     h.mcp(S, "check_document", lambda: expect_no_crash(m(S, "check_document", {"path": "health.docx"}, want_ok=False)))
     h.mcp(S, "measure_office_file", lambda: expect_no_crash(m(S, "measure_office_file", {"path": "health.pptx"})))
     h.mcp(S, "slide_layouts", lambda: expect_no_crash(m(S, "slide_layouts", {"message": "Revenue grew 12%"})))
-    h.mcp(S, "ask_md", lambda: expect_no_crash(m(S, "ask_md", {"question": "Is a 12% revenue growth assumption defensible?"},
-                                                 want_ok=False)))      # the MD is a model call: offline it answers or says it is out
 
     def job(tool, args):
         n = model_calls(h)
@@ -524,8 +519,6 @@ def office(h: Health):
                 out = m(S, "office_job_status", {"job_id": jid.group(1)}, want_ok=False)
         return engine_result(h, out, n)
     h.mcp(S, "analyze_data", lambda: job("analyze_data", {"request": "Chart sales by region", "files": ["data.csv"]}))
-    h.mcp(S, "make_spreadsheet", lambda: job("make_spreadsheet", {"request": "A one-sheet budget with 3 lines",
-                                                                  "save_as": "budget.xlsx"}))
     h.mcp(S, "make_deck", lambda: job("make_deck", {"request": "Two slides on health checks", "brief_ok": True,
                                                     "slides": 2, "save_as": "engine-deck.pptx"}))
     h.mcp(S, "add_slides", lambda: job("add_slides", {"deck": "health.pptx", "request": "One slide on costs",
@@ -555,7 +548,7 @@ def office_kits(h: Health):
             return expect(out, *words) if words else first_line(out)[:100]
         h.mcp(S, name, run)
 
-    for f in ("dcf_inputs.json", "lbo_inputs.json", "Example_DCF.xlsx", "Example_LBO.xlsx"):
+    for f in ("Example_DCF.xlsx", "Example_LBO.xlsx"):
         if (ex / f).is_file():
             shutil.copy(ex / f, P / f)
     kit("deck_profile", {"path": "health.pptx", "output": "kit_profile.json"})
@@ -575,9 +568,7 @@ def office_kits(h: Health):
     kit("excel_style", {"path": "Example_DCF.xlsx", "output": "kit_style.json"})
     kit("excel_restyle", {"path": "Example_LBO.xlsx", "style": "kit_style.json", "output": "kit_restyled.xlsx"})
     kit("excel_audit", {"path": "Example_DCF.xlsx"})
-    kit("excel_build", {"kind": "dcf", "inputs": "dcf_inputs.json", "output": "kit_dcf.xlsx"})
     kit("research_pack", {"company": "Health Test Co", "ticker": "HTC"})
-    kit("excel_verify", {"kind": "dcf", "inputs": "dcf_inputs.json", "path": "Example_DCF.xlsx"})
     # offline the site cannot be reached: the tool must say so (no logo found), never crash
     kit("company_logo", {"company": "Health Test Co", "website": f"{h.web}/page2.html"})
 

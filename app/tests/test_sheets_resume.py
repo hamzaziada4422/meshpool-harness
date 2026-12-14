@@ -1,10 +1,7 @@
 """Sheets engine: the recipe pipeline is resumable, and the open sheets / DCF failure modes of 0.0.32 (X6-X14) are fixed.
 No model and no network: builds, reviews and the SEC are stubs."""
 import json
-import os
 import subprocess
-import threading
-import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -374,104 +371,3 @@ def _res(tmp_path):
     return {"path": str(tmp_path / "Apple_DCF.xlsx"), "gate": {"passed": False, "status": "blocked", "review": [],
             "block": [{"code": "review", "message": "Revenue has no volume driver."}]},
             "assumptions": {}, "note": "", "market": {"text": ""}}
-
-
-def test_the_rebuild_cap_is_one_number_kept_on_disk_across_a_restart(tmp_path, monkeypatch):
-    from meshpool_harness.agent import office_mcp_server as O
-    monkeypatch.setenv("MH_RUNS_DIR", str(tmp_path / "runs"))
-    monkeypatch.setenv("MH_CHAT_ID", "chat-cap")
-    monkeypatch.setenv("MH_DCF_REBUILDS", "3")
-    monkeypatch.setattr(O, "_dcf_md_pass", lambda p: "")
-    O._dcf_summary(_res(tmp_path), Path("x"), "", None)
-    O._dcf_summary(_res(tmp_path), Path("x"), "", None)
-    store = tmp_path / "runs" / "sessions" / "chat-cap" / "office-jobs" / "dcf_builds.json"
-    assert store.is_file()
-    monkeypatch.setattr(O, "_DCF_BUILDS", {})                  # a restarted server: nothing in memory
-    assert "do not call dcf_from_scanned again" in O._dcf_summary(_res(tmp_path), Path("x"), "", None)[0]
-
-
-def test_the_md_review_counts_against_the_same_cap(tmp_path, monkeypatch):
-    monkeypatch.setenv("MH_DCF_MD_REVIEW", "1")   # off by default since 0.0.33; this test drives it
-    from engines.review import engagement, memory, personas
-    from engines.sheets import review_digest, scanned
-    from meshpool_harness.agent import office_mcp_server as O
-    monkeypatch.setenv("MH_RUNS_DIR", str(tmp_path / "runs"))
-    monkeypatch.setenv("MH_CHAT_ID", "chat-md")
-    monkeypatch.setenv("MH_DCF_REBUILDS", "3")
-    monkeypatch.delenv("MH_NO_INTERNET", raising=False)
-    monkeypatch.setattr(scanned, "_review_client", lambda: object())
-    monkeypatch.setattr(scanned, "cover_not_ready", lambda *a, **k: None)
-    monkeypatch.setattr(review_digest, "digest", lambda *a, **k: "digest")
-    monkeypatch.setattr(memory, "learn", lambda *a, **k: None)
-    monkeypatch.setattr(engagement, "note", lambda *a, **k: None)
-    monkeypatch.setattr(personas, "review", lambda *a, **k: {
-        "status": "ok", "overall": 5, "headline": "thin",
-        "issues": [{"severity": "blocking", "issue": "Revenue grows at one rate", "fix": "volume and price"}]})
-    path = str(tmp_path / "Apple_DCF.xlsx")
-    O._dcf_build_count(path)
-    assert "at most 2 more times" in O._dcf_md_pass(path)
-    O._dcf_build_count(path)
-    O._dcf_build_count(path)
-    out = O._dcf_md_pass(path)
-    assert "do not call dcf_from_scanned again" in out and "at most" not in out
-
-
-# ------------------------------------------------------------------------------------------------ X13, scaffold time
-def test_the_three_statement_scaffold_answers_within_its_wait(tmp_path, monkeypatch):
-    from engines.sheets import recipe_threestatement as R
-    from meshpool_harness.agent import office_mcp_server as O
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
-    monkeypatch.delenv("MH_DCF_SCAFFOLD", raising=False)
-    monkeypatch.setattr(O, "WAIT", 0.3)
-    done, builds = threading.Event(), []
-
-    def slow(company, ticker, out, years=5, cache_dir=None, dcf=None):
-        builds.append(company)
-        time.sleep(1.0)
-        _xlsx(Path(out))
-        done.set()
-        return {"path": out, "notes": ["n"], "checks_ok": True}
-    monkeypatch.setattr(R, "build", slow)
-    ask = "Build a three-statement model for Apple (AAPL)"
-    t0 = time.time()
-    first = O._three_statement_scaffold(ask, None)
-    assert time.time() - t0 < 0.9 and "Still building the three-statement model for Apple" in first[0]
-    assert "make_spreadsheet again" in first[0] and first[1] is False
-    assert done.wait(5)
-    again = O._three_statement_scaffold(ask, None)
-    assert again[0].startswith("Built ") and builds == ["Apple"]
-
-
-# ------------------------------------------------------------------------------------------------ X14, retry knobs
-def test_the_safe_retry_turns_research_off_for_its_own_build_only(monkeypatch):
-    from engines.valuation import analyst, knobs, partner, review
-    from meshpool_harness.agent import office_mcp_server as O
-    for k in knobs.SAFE:
-        monkeypatch.delenv(k, raising=False)
-    assert not hasattr(O, "_SAFE_RETRY")
-    inside, other, go, seen = threading.Event(), threading.Event(), threading.Event(), {}
-
-    def retry():
-        with knobs.off(*O._SAFE_KNOBS):
-            seen["retry"] = (knobs.on("MH_VALUATION_LIVE"), partner.enabled(), analyst.enabled(), review.enabled(),
-                             knobs.overridden())
-            inside.set()
-            other.wait(5)
-        seen["after"] = knobs.on("MH_VALUATION_LIVE")
-
-    def another_chat():
-        inside.wait(5)
-        seen["other"] = (knobs.on("MH_VALUATION_LIVE"), partner.enabled(), knobs.overridden())
-        seen["env"] = {k: os.environ.get(k) for k in knobs.SAFE}
-        other.set()
-    ts = [threading.Thread(target=retry), threading.Thread(target=another_chat)]
-    for t in ts:
-        t.start()
-    for t in ts:
-        t.join(10)
-    go.set()
-    assert seen["retry"] == (False, False, False, False, True)
-    assert seen["other"] == (True, True, False) and seen["after"] is True
-    assert all(v is None for v in seen["env"].values())
-    monkeypatch.setenv("MH_VALUATION_LIVE", "0")
-    assert knobs.on("MH_VALUATION_LIVE") is False

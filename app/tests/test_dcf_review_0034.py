@@ -308,17 +308,6 @@ def test_cash_flow_cash_net_of_overdraft_ties():
     assert SN._overdraft_item(fin, sp, {2024: "C", 2025: "D"}, [2024, 2025], lambda v: 0.05, "Spread") is None
 
 
-def test_a_results_release_is_not_an_annual_report():
-    from meshpool_harness.agent import office_mcp_server as S
-    rel = _fin("Edita-3Q2026-Earnings-Release.pdf", [2025, 2026], {"revenue": {2025: 5493.4, 2026: 7299.5},
-                                                                    "total_assets": {2026: 1.0}, "cash_end": {2026: 1.0}})
-    assert not S._annual_report(rel)
-    ann = _fin("FY2026 audited.pdf", [2025, 2026], {"revenue": {2026: 1.0}, "total_assets": {2026: 1.0},
-                                                    "cash_end": {2026: 1.0}})
-    ann.pages = [NS(title="Consolidated statement of cash flows", columns=["2026", "2025"])]
-    assert S._annual_report(ann)
-
-
 def test_ytd_anchor_refuses_an_impossible_year():
     fin = _fin("Q3.pdf", [2026], {"revenue": {2026: 7299.5e6}})
     assert SN.ytd_anchor(fin, {"ytd_revenue_m": 19550, "ytd_revenue_prior_m": 7000, "ytd_months": 9}, 2026) is None

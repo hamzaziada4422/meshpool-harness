@@ -12,28 +12,6 @@ from meshpool_harness.agent import office_mcp_server as O
 from tests.test_office_jobs_land import fake_engine, project  # noqa: F401
 
 
-def test_a_long_job_answers_within_the_job_wait_with_a_progress_line(project, fake_engine, monkeypatch):  # noqa: F811
-    monkeypatch.setenv("FAKE_SLEEP", "6")
-    monkeypatch.setattr(O, "_project", lambda: project)
-    monkeypatch.setattr(O, "JOB_WAIT", 1.0)
-    monkeypatch.setattr(O, "WAIT", 280.0)                      # the app's own client setting (acp.office_extra)
-    CK.begin("run-fast")
-    try:
-        t0 = time.time()
-        text, failed = O.make_spreadsheet("Build region_summary.xlsx from the cleaned sales file with order counts")
-        assert time.time() - t0 < 5 and not failed, text
-        assert text.startswith("Still working") and "Progress:" in text and "elapsed" in text, text
-        jid = text.split("Job id: ")[1].split(".")[0]
-        t0 = time.time()
-        text, _ = O.office_job_status(jid)            # waits up to the call budget: here the job ends first (6 s)
-        assert time.time() - t0 < 10
-        assert any(r.get("kind") == "stage" and "still building" in r["label"] for r in CK._rows("run-fast"))
-    finally:
-        CK.end("run-fast")
-        for j in list(OJ.JOBS.values()):
-            j["event"].wait(30)
-
-
 def test_a_stage_line_counts_as_activity_for_the_stall_watch(tmp_path, monkeypatch):
     from meshpool_harness.ui import agent_api as A
 

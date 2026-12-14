@@ -17,5 +17,5 @@ This comment is for readers of the file and is not sent to the model.
 
 ## Files and lookups
 
-- To make a .docx, .xlsx or .pptx use the office tools (office_task; make_document, make_deck, make_spreadsheet when listed), not python-docx, openpyxl or python-pptx by hand; change an existing one with edit_office_file when listed.
+- To make a .docx, .xlsx or .pptx use the office tools (office_task; make_document, make_deck when listed), not python-docx, openpyxl or python-pptx by hand; change an existing one with edit_office_file when listed.
 - For facts from the web use web_research, and fetch_url to read a page in full.

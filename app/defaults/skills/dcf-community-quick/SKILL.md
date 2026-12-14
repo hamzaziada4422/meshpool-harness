@@ -1,10 +1,10 @@
 ---
 name: dcf-community-quick
-description: "A quick two-stage free-cash-flow-to-equity DCF check on a listed ticker with a sensitivity table (community skill, MIT). A rough sanity check only: a client DCF goes to dcf_from_scanned, which builds revenue from drivers and sources every input. Use when the user asks for a quick intrinsic-value check or a DCF_SUMMARY block."
+description: "A quick two-stage free-cash-flow-to-equity DCF check on a listed ticker with a sensitivity table (community skill, MIT). A rough sanity check only: a client DCF follows skill `dcf-model`, which builds revenue from drivers and sources every input. Use when the user asks for a quick intrinsic-value check or a DCF_SUMMARY block."
 disable-model-invocation: true
 ---
 
-> **Meshpool overrides.** Not for a client-ready DCF: one growth rate and an FCFe base fail the MD rubric (revenue from drivers, sourced inputs, bridge from the statements). Use `dcf_from_scanned` for that. Data: use Meshpool's search and filings tools instead of the Massive/AlphaVantage MCPs named below if those are not connected. Every figure still carries its source.
+> **Meshpool overrides.** Not for a client-ready DCF: one growth rate and an FCFe base fail the MD rubric (revenue from drivers, sourced inputs, bridge from the statements). Follow skill `dcf-model` for that. Data: use Meshpool's search and filings tools instead of the Massive/AlphaVantage MCPs named below if those are not connected. Every figure still carries its source.
 
 # DCF Skill — Discounted Cash Flow Valuation
 

@@ -1785,7 +1785,11 @@ def _unit_icons(sl, placed, s) -> int:
     if not keys or len(set(keys)) != len(keys):
         return 0
     from pptx.enum.dml import MSO_THEME_COLOR as TC
-    d, gap = 0.42, 0.12
+    nums = [nd for nd, t in nodes if re.fullmatch(r"0?\d{1,2}[.)]?", t.replace(" ", ""))
+            and _full_text(nd).strip().rstrip(".)").lstrip("0").isdigit() and _rect(nd) is not None]
+    if len(nums) == len(items):                            # the icons say which part, so the layout's own numbers go
+        return _icons_for_numbers(sl, R, TC, keys, heads, items, nums)   # (the user: no numbers with icons), each
+    d, gap = 0.42, 0.12                                    # icon in its number's place: the layout's spacing holds
     rects = [_rect(nd) for nd in heads]
     if any(r is None or r[2] < 1.2 * EMU for r in rects):
         return 0                                           # a narrow box has no room beside its words: no part gets
@@ -1802,13 +1806,39 @@ def _unit_icons(sl, placed, s) -> int:
         if bp is not None:
             bp.set("lIns", str(int((lins + d + gap) * EMU)))
         n += 1
-    if n == len(items):                                    # the icons say which part: the layout's own numbers go
-        nums = [nd for nd, t in nodes if re.fullmatch(r"0?\d{1,2}[.)]?", t.replace(" ", ""))
-                and _full_text(nd).strip().rstrip(".)").lstrip("0").isdigit()]   # (the user: no numbers with icons)
-        if len(nums) == n:
-            for nd in nums:
-                if nd.getparent() is not None:
-                    nd.getparent().remove(nd)
+    return n
+
+
+def _icons_for_numbers(sl, R, TC, keys, heads, items, nums) -> int:
+    """Each part's icon drawn where its number was (the number nearest its heading), centred in the number's box and
+    the number removed, so the layout keeps its spacing and no part loses its mark. A box too small for an icon (under
+    0.25 in): no icons at all, the numbers stay."""
+    def centre(nd):
+        r = _rect(nd)
+        return (r[0] + r[2] / 2, r[1] + r[3] / 2)
+    left, pairs = list(nums), []
+    for h in heads:
+        hc = centre(h) if _rect(h) is not None else (0, 0)
+        nd = min(left, key=lambda q: (centre(q)[0] - hc[0]) ** 2 + (centre(q)[1] - hc[1]) ** 2)
+        left.remove(nd)
+        pairs.append(nd)
+    rects = [_rect(nd) for nd in pairs]
+    if any(min(r[2], r[3]) < 0.25 * EMU for r in rects):
+        return 0
+    n = 0
+    for key, it, nd, r in zip(keys, items, pairs, rects):
+        d = min(0.5, 0.6 * min(r[2], r[3]) / EMU)
+        x, y = (r[0] + r[2] / 2) / EMU - d / 2, (r[1] + r[3] / 2) / EMU - d / 2
+        sp = _spPr(nd)
+        fill = sp.find(a("solidFill")) if sp is not None else None
+        if R.draw_icon(sl, key, x, y, d, TC.BACKGROUND_1 if fill is not None else TC.ACCENT_1,
+                       meaning=str(it[1] or "")) is not None:
+            n += 1
+            if fill is not None:                           # a chevron or disc holding the number: the shape stays,
+                for r_ in list(nd.iter(a("r"))):           # only its number goes, and the icon is drawn on it in
+                    r_.getparent().remove(r_)              # the background colour
+            elif nd.getparent() is not None:
+                nd.getparent().remove(nd)
     return n
 
 

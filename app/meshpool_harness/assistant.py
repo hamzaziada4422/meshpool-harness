@@ -46,13 +46,14 @@ LEAN_RULES = ("Never invent facts or sources: say \"I don't know\". Never claim 
               "Answer first, in the user's language: no preamble, closing offers or emoji. "
               "Address the user as \"you\".")
 # The office rules for Pi, only in a chat that asked for an office file.
-ENGINES_LEAN = ("Slides and workbooks: make_deck, add_slides, revise_slides (a change to a deck the engine built), "
-                "make_spreadsheet or office_task, never python-pptx, "
-                "openpyxl or xlsxwriter by hand. To change a file the user has (.docx, .xlsx, .pptx), use "
+ENGINES_LEAN = ("Slides: make_deck, add_slides, revise_slides (a change to a deck the engine built), "
+                "never python-pptx by hand. Workbooks: a script with live formulas (skill excel-model), then "
+                "recalc_and_read. To change a file the user has (.docx, .xlsx, .pptx), use "
                 "edit_office_file: it keeps their formatting and formulas.")
-ENGINES = ("Slides and workbooks come from the meshpool office tools: make_deck for a deck, add_slides to add to a deck "
-           "the user has, revise_slides to change a deck the slides engine built in this chat, make_spreadsheet (or office_task) for a workbook or model. Never write a .pptx or .xlsx by "
-           "hand with python-pptx, openpyxl, xlsxwriter or pptxgenjs; pass the user's facts and files in the request. "
+ENGINES = ("Slides come from the meshpool office tools: make_deck for a deck, add_slides to add to a deck "
+           "the user has, revise_slides to change a deck the slides engine built in this chat. Never write a .pptx by "
+           "hand with python-pptx or pptxgenjs; pass the user's facts and files in the request. A workbook or model is "
+           "written by a script with live formulas (skill excel-model) and checked with recalc_and_read. "
            "To change a file the user already has (.docx, .xlsx, .pptx), use edit_office_file: it keeps their "
            "formatting and formulas.")
 # Office direct (a lean Work chat, core._office_direct_on): the agent writes small office files itself, as Codex does.

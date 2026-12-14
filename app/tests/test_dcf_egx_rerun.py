@@ -168,29 +168,6 @@ def test_a_release_in_another_currency_or_with_no_newer_year_adds_nothing():
     assert SN.roll_forward(fin, RELEASE) == []
 
 
-def test_the_finder_picks_the_newest_full_year_release_after_an_old_annual(tmp_path, monkeypatch):
-    from engines.valuation import filings as FL
-    from meshpool_harness.agent import office_mcp_server as O
-    base = "https://ow.s3.us-east-1.amazonaws.com/"
-    res = FL.Located(company="Oriental Weavers", filings=[
-        FL.Filing(base + "Annual_Report_2023.pdf", "Annual Report 2023", "annual", 2023, source_id="issuer_ir", tier=1),
-        FL.Filing(base + "3_Q_2026_Earnings_Release.pdf", "3Q 2026 Earnings Release", "presentation", 2026,
-                  source_id="issuer_ir", tier=1),
-        FL.Filing(base + "4_Q_2025_Earnings_Release.pdf", "4Q 2025 Earnings Release", "presentation", 2025,
-                  source_id="issuer_ir", tier=1),
-        FL.Filing(base + "4_Q_2024_Earnings_Release.pdf", "4Q 2024 Earnings Release", "presentation", 2024,
-                  source_id="issuer_ir", tier=1)])
-    got = []
-    monkeypatch.setattr(O, "_download", lambda url, name: got.append(url) or RELEASE)
-    monkeypatch.setattr(O, "_latest_full_year", lambda today=None: 2025)
-    assert O._roll_doc(res, "Oriental Weavers", 2023) == (RELEASE, base + "4_Q_2025_Earnings_Release.pdf")
-    assert got == [base + "4_Q_2025_Earnings_Release.pdf"]              # not the 3Q 2026 quarter
-    assert O._roll_doc(res, "Oriental Weavers", 2025) is None           # the statements are already the latest
-    import datetime as dt
-    monkeypatch.undo()
-    assert O._latest_full_year(dt.date(2026, 12, 11)) == 2025 and O._latest_full_year(dt.date(2026, 2, 1)) == 2024
-
-
 # ------------------------------------------------------------------------------------- 3. a lender's book equity
 def test_book_equity_is_read_from_yahoos_annual_balance_sheet():
     from engines.sheets import market_check as MC
@@ -503,29 +480,6 @@ def test_a_host_that_refused_is_skipped_for_the_rest_of_the_session(monkeypatch)
     assert "refused automated reading earlier this session" in rows["https://gurufocus.com/c"]
 
 
-def test_dcf_from_scanned_takes_a_currency(tmp_path, monkeypatch, offline):
-    import inspect
-    from meshpool_harness.agent import office_mcp_server as O
-    assert "currency" in O.TOOLS["dcf_from_scanned"][2]
-    assert "currency" in inspect.signature(O._dcf_from_scanned_core).parameters
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
-    monkeypatch.setattr(O._CALL, "project", str(tmp_path), raising=False)
-    pdf = tmp_path / "Oriental Weavers statements 2025.pdf"
-    pdf.write_bytes(b"%PDF-1.4\n%stub\n")
-    fin = _fin(tmp_path)
-    fin.currency = ""
-    seen = {}
-
-    def build(f, dest, **k):
-        seen["currency"] = f.currency
-        raise RuntimeError("stop here")
-    monkeypatch.setattr(SN, "read_financials", lambda p, pages=None: fin)
-    monkeypatch.setattr(SN, "build_dcf", build)
-    monkeypatch.setattr(O, "_not_a_report", lambda p: "")
-    O._dcf_from_scanned_core(path=str(pdf), currency="egp")
-    assert seen["currency"] == "EGP"
-
-
 def test_a_replaced_rate_never_gets_less_than_the_stated_spread(tmp_path):
     fin = _fin(tmp_path)
     fin.cells["interest_expense"] = {y: SN.FCell("interest_expense", y, 1.0, "single", "p1") for y in fin.years}
@@ -715,7 +669,6 @@ def test_hard_to_read_numbers_are_confirmed_one_by_one_and_are_a_review_not_an_e
 
 
 def test_an_unbridged_cash_gap_makes_the_checks_red_and_that_is_the_covers_first_point(tmp_path, offline):
-    from openpyxl import load_workbook
     fin = _fin(tmp_path)
     for y, v in ((2024, 7_000), (2025, 9_000)):                 # 8,224 on the balance sheet; nothing printed bridges it
         fin.cells.setdefault("cash_end", {})[y] = SN.FCell("cash_end", y, float(v), "agree", "cf", page=3,

@@ -87,29 +87,6 @@ def test_continue_after_a_failed_turn_keeps_what_was_already_done(proj, model):
     assert "mk.py" in last, "the history the model got after 'continue' no longer shows the work done"
 
 
-def test_a_dcf_on_data_that_stops_two_years_ago_is_not_passed_as_current(proj, monkeypatch):
-    """Edita, 8 Dec 2026: FY2025 was shown as an estimate because the sources stopped at FY2024. A model whose last actual
-    year is two years behind the valuation date must be stopped or flagged by the build or its MD rubric, never passed."""
-    import copy
-
-    from engines.valuation import dcf_md
-    from tests.golden.test_golden_dcf import ANSWERS, BUILD, OFFLINE, SPEC, _call_office
-    for k, v in OFFLINE.items():
-        monkeypatch.setenv(k, v)
-    spec = copy.deepcopy(SPEC)
-    spec["years"] = {str(int(y) - 1): v for y, v in spec["years"].items()}      # the same statements, a year older
-    text, failed = _call_office(proj, company="Example Industrial Co", country="United States", industry="Machinery",
-                                filename="Stale_DCF.xlsx", financials=spec, revenue_build=BUILD, answers=ANSWERS)
-    said = text.lower()
-    f = proj / "Stale_DCF.xlsx"
-    if not f.exists():
-        assert failed or "latest" in said or "stale" in said, text      # refused, and said why
-        return
-    g = dcf_md.grade(str(f))
-    flagged = (not g["passed"]) or "stale" in dcf_md.report(g).lower() or "stale" in said or "already past" in said
-    assert flagged, "the workbook was passed as current although its last actual year is two years old:\n" + text[:800]
-
-
 FERRARI_ASK = "Should Ferrari acquire Pirelli? Answer the CEO's eight demands and give a clear recommendation."
 
 

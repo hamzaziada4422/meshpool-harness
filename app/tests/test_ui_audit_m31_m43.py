@@ -110,7 +110,7 @@ def test_m41_permissions_page_has_no_path_git_or_dangerously():
     app = _src("app.js")
     page = app.split("const fullOn = normMode", 1)[1].split("$$(\"[data-perm]\", b)", 1)[0]
     assert "Dangerously" not in page and "git cannot" not in page
-    assert "chats_folder" not in page and "Do not ask me (not recommended)" in page
+    assert "chats_folder" not in page and "Skip permissions in every chat (dangerous)" in page   # 0.0.35 wording
 
 
 def test_m42_resize_handles_live_inside_a_landmark():

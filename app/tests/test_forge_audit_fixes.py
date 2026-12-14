@@ -247,13 +247,6 @@ def test_a_slide_keeps_one_icon_family(monkeypatch):
     assert R._one_icon_source(sl2) == 0
 
 
-# ------------------------------------------------------------------ bug 7: the spreadsheet tool's example
-def test_make_spreadsheet_example_file_is_a_spreadsheet():
-    src = (ROOT / "meshpool_harness" / "agent" / "office_mcp_server.py").read_text()
-    row = src[src.index('"make_spreadsheet": ('):src.index('"analyze_data": (')]
-    assert "model.xlsx" in row and "deck.pptx" not in row
-
-
 # ---------------------------------------------------------------- Windows: files held open, files replaced at once
 def test_replace_file_waits_out_windows_access_denied(tmp_path, monkeypatch):
     """Windows refuses os.replace while another build has the same file: the call is retried, and when the other copy

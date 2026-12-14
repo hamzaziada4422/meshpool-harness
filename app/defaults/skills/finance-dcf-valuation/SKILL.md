@@ -14,7 +14,7 @@ comps and precedents and say why.
 
 ## Starting from a workbook, or a standard DCF
 
-If the user attaches a model, map it before anything else (excel_map), follow skill `excel-model-edit`, and carry the company template's look into the output (excel_style, excel_restyle). For a plain DCF or LBO from inputs, excel_build writes a formula-driven workbook (scenario dropdown, CAPM WACC, mid-year and stub, Gordon and exit terminal value, equity bridge, two live sensitivity grids, checks sheet); excel_verify compares it with an independent calculation in every scenario and excel_audit must come back clean. Report which outputs moved when an input changes (excel_whatif).
+If the user attaches a model, map it before anything else (excel_map), follow skill `excel-model-edit`, and carry the company template's look into the output (excel_style, excel_restyle). For a new DCF, follow skill `dcf-model` (and skill `excel-model` for the house standard); excel_audit must come back clean. Report which outputs moved when an input changes (excel_whatif).
 
 ## Forecast: driver-based, not growth-rate-based
 

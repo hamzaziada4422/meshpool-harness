@@ -10,29 +10,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from meshpool_harness.agent import office_mcp_server as S  # noqa: E402
 
 
-def test_a_web_page_saved_as_pdf_is_refused_with_the_next_step(tmp_path, monkeypatch):
-    monkeypatch.setattr(S, "_project", lambda: tmp_path)
-    bad = tmp_path / "aapl-10k.pdf"
-    bad.write_text("<!DOCTYPE html><html><head><title>SEC</title></head><body>Request rate threshold exceeded</body>")
-    out, failed = S._dcf_from_scanned_now(path=str(bad), company="Apple", ticker="AAPL")
-    assert failed and "is not a PDF" in out and "web page" in out and "ticker" in out, out
-    assert "_build" not in out and "Data format error" not in out
-
-
-def test_a_crash_before_the_build_is_reported_not_retried(tmp_path, monkeypatch):
-    monkeypatch.setattr(S, "_project", lambda: tmp_path)
-    pdf = tmp_path / "report.pdf"
-    pdf.write_bytes(b"%PDF-1.4\n%garbage that no reader can open")
-    from engines.sheets import scanned
-
-    def boom(*a, **k):
-        raise RuntimeError("Failed to load document (PDFium: Data format error).")
-    monkeypatch.setattr(scanned, "read_financials", boom)
-    monkeypatch.setattr(S, "_pack_hold", lambda *a, **k: "")          # past the research step, to the read
-    out, failed = S._dcf_from_scanned_now(path=str(pdf), company="Acme")
-    assert failed and "Data format error" in out and "_build" not in out, out
-
-
 def test_a_fix_to_the_memo_made_for_this_ask_goes_into_it_not_a_copy(tmp_path, monkeypatch):
     """"Tesla_Credit_Memo_fixed.docx" beside "Tesla_Credit_Memo.docx": two memos for one ask. A file the user brought,
     or a copy the user asked for, still gets the copy."""

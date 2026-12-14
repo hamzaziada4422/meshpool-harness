@@ -1771,8 +1771,7 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
         err = str(j.get("stderr", ""))
         if re.search(r"no api key|meshpool_api_key|\.config", err, re.I):    # never hand the user a config-file path
             return ("No model is connected, so this file was not built. Tell the user to sign in or add a key under "
-                    "Settings, Keys, then ask again. A DCF on a named company can still be built from its filings "
-                    "without a model: call dcf_from_scanned with the company.", True)
+                    "Settings, Keys, then ask again.", True)
         rc = j.get("returncode")
         if j.get("hung") or j.get("exit_why") in ("deadline", "app_gone"):
             return (f"The {j['engine']} engine did not finish: {_stop_cause(j)[0].lower() + _stop_cause(j)[1:]}, and "
@@ -1856,12 +1855,8 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
     for m, empty, total in _hollow_made(j):
         lines[0] = f"The {j['engine']} engine stopped before it wrote the model."
         lines.append(f"EMPTY SHELL, NOT A MODEL: {show(m)} has {empty} of {total} tabs empty and no formulas at all. "
-                     "Never give it to the user as a model and never check it. Build it again now"
-                     + (" with dcf_from_scanned (the company's name, ticker and the same file name): it spreads the "
-                        "filings and writes the formulas" if re.search(r"(?i)\bDCF\b|discounted cash|valuation",
-                                                                     str(j.get("request") or "")) else
-                        " with the same tool and request")
-                     + "; it replaces this file. If that fails too, tell the user plainly that no model was built.")
+                     "Never give it to the user as a model and never check it. Build it again now with the same tool and "
+                     "request; it replaces this file. If that fails too, tell the user plainly that no model was built.")
     for name, why in j.get("not_delivered") or []:
         lines.append(f"NOT SAVED to the user's folder: {name}, because {why}. Tell the user this plainly and what to "
                      "do (free some space, or pick another folder), then call the same tool once more with the same "
@@ -1899,7 +1894,8 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
                      "flagged as found in neither): say so and name the slides. Never write that you made none up, "
                      "invented nothing, or that every figure is sourced.")
     n = j.get("build_no", 1)
-    if checks != "passed" and n < REBUILD_LIMIT:
+    shell = any(ln.startswith("EMPTY SHELL") for ln in lines)
+    if checks != "passed" and n < REBUILD_LIMIT and not shell:
         lines.append("Deliver this file: the flagged items are listed for the user; rebuilding the same request "
                      "rarely clears them.")
     if n >= REBUILD_LIMIT:

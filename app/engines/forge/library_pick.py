@@ -551,7 +551,9 @@ def structure(item_id: str) -> dict | None:
             ser += [x for x in _label_series(item_id, slots)
                     if not any({m["k"] for m in x["members"]} == {m["k"] for m in y["members"]} for y in ser)]
             allk += [(x["k"], (x["x"], x["y"], x["w"], x["h"])) for x in slots]
-            res = {"W": W, "H": H, "slots": slots, "series": ser + _grids(ser) + _rings(slots, allk),
+            rings = _rings(slots, allk)
+            ser = _label_regions(ser, rings, allk)
+            res = {"W": W, "H": H, "slots": slots, "series": ser + _grids(ser) + rings,
                    "bbox": (x0, y0, x1 - x0, y1 - y0), "inked": inked, "pictures": pics}
     except Exception:                                      # noqa: BLE001 - a layout that cannot be read is not used
         res = None
@@ -670,6 +672,25 @@ def _label_series(item_id: str, slots: list[dict]) -> list[dict]:
         orient = "row" if (max(xs) - min(xs)) >= (max(ys) - min(ys)) else "col"
         order = sorted(range(len(cs)), key=lambda i: cs[i][0] if orient == "row" else cs[i][1])
     return [{"orient": orient, "members": [m[i] for i in order], "labelled": True} for m in per_role.values()]
+
+
+def _label_regions(ser: list, rings: list, allk: list) -> list:
+    """A ring the labels name carries its drawing's region, as a measured ring does: the same wheel measured is kept
+    instead (it has the region), and otherwise the region of the drawing group all its members share. Without it a
+    slide of wheels (the same wheel at 2 to 8 segments) was drawn whole for one cycle."""
+    out = []
+    for x in ser:
+        if x.get("orient") != "ring" or x.get("region"):
+            out.append(x)
+            continue
+        ks = {m["k"] for m in x["members"]}
+        if any({m["k"] for m in r["members"]} == ks for r in rings):
+            continue
+        gs = {k // 1000 for k in ks if k >= 1000}
+        if len(gs) == 1 and all(k >= 1000 for k in ks):
+            x = {**x, "region": _region_of(gs.pop(), allk)}
+        out.append(x)
+    return out
 
 
 def _region_of(g: int, allk: list) -> tuple | None:

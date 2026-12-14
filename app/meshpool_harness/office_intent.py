@@ -170,8 +170,8 @@ _FILE_OR_CELLS = re.compile(r"\.(?:xlsx|xlsm|xls|docx?|pptx?|csv)\b|\b(?:update|
 
 def valuation_job(text: str) -> bool:
     """A request to value a company, with or without its report ("value Oriental Weavers", "a DCF of Elsewedy",
-    "what is CIB worth"). dcf_from_scanned finds the filings, researches the assumptions and builds the model, so the
-    chat offers it; the user names no tool. An edit to a workbook or deck the user already has is not one."""
+    "what is CIB worth"). The chat moves to Hermes, which builds the model from fetch_financials and research_pack;
+    the user names no tool. An edit to a workbook or deck the user already has is not one."""
     t = str(text or "").split(SEP)[0]
     if _DCF_BUILD.search(t) and not _FILE_OR_CELLS.search(t):     # "a DCF in Excel and a deck": still a valuation job
         return True
@@ -275,8 +275,7 @@ def three_statement_target(text: str) -> tuple[str, str]:
 def statements_job(text: str) -> bool:
     """A request to put a report's statements into Excel, or to build a DCF from a report or of a company ("spread
     these statements into Excel", "build a DCF from this report", "value Oriental Weavers"). Those go through
-    spread_from_scanned and dcf_from_scanned, which read scans, check every total and research the assumptions, so the
-    chat must offer them (not Codex's one command tool, which read the pages by shell OCR)."""
+    fetch_financials and read_financials, which read scans and check every total, so the chat must offer them (not Codex's one command tool, which read the pages by shell OCR)."""
     t = str(text or "").split(SEP)[0]
     return bool(_STMT.search(t) and _STMT_TO.search(t)) or valuation_job(t)
 

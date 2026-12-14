@@ -172,7 +172,7 @@ def test_a_non_us_company_is_rerouted_to_research_instead_of_asking_the_user(mon
     with pytest.raises(PL.Reroute) as e:
         PL._build_three_statement("Build a three-statement model and DCF for Example Foods (EXFD.CA)", WS(), None, "m", "t")
     msg = str(e.value)
-    assert "dcf_from_scanned" in msg and "Do not ask the user" in msg
+    assert "fetch_financials" in msg and "Do not ask the user" in msg
     assert not isinstance(e.value, PL.Ask)
 
 
@@ -309,19 +309,6 @@ def test_a_process_with_figures_and_a_callout_can_take_a_library_layout():
     assert side["takeaway"]["text"].startswith("Where water") and side["bullets"] == ["97%: in the ocean", "3%: fresh"]
 
 
-def test_no_reply_time_limit_and_no_dcf_reviewers_by_default(tmp_path, monkeypatch):
-    from meshpool_harness.agent.core import Agent
-    from meshpool_harness.agent import office_mcp_server as S
-    from engines.valuation import budget, review
-    for k in ("MH_TURN_MAX_S", "MH_SLOW_MAX_S", "MH_DCF_MD_REVIEW", "MH_VALUATION_REVIEW", "MH_DCF_BUDGET_S"):
-        monkeypatch.delenv(k, raising=False)
-    assert Agent(str(tmp_path), mode="auto")._turn_limit() == 0.0
-    assert S._slow_max() == float("inf")
-    assert budget.Job().seconds == float("inf") and budget.Job().calls_max == 80
-    assert not review.enabled()
-    assert S._dcf_md_pass(str(tmp_path / "x.xlsx")) == ""
-
-
 def test_exit_multiple_only_when_asked(monkeypatch):
     from engines.sheets import scanned as SN
     monkeypatch.delenv("MH_EXIT_MULTIPLE", raising=False)
@@ -417,19 +404,6 @@ def test_a_report_link_is_downloaded_not_taken_for_a_file_name(tmp_path, monkeyp
     path, why = O._fetched("https://ir.example.com/en/results")
     assert path is None and "not a report" in why
     assert O._fetched("statements.pdf") == ("statements.pdf", None)
-
-
-def test_dcf_from_scanned_downloads_a_statements_link(tmp_path, monkeypatch):
-    from meshpool_harness.agent import office_mcp_server as O
-    seen = {}
-
-    def fake(path):
-        seen["path"] = path
-        return None, "stop here"
-    monkeypatch.setattr(O, "_fetched", fake)
-    out, err = O._dcf_from_scanned_core("https://ir.example.com/f/Example-FY-2025.pdf", company="Example Co",
-                                        country="Egypt", filename="ex.xlsx")
-    assert err and out == "stop here" and seen["path"].startswith("https://")
 
 
 def test_the_ring_reader_finds_one_wheel_of_a_slide_of_wheels():

@@ -815,6 +815,10 @@ def nearest_icon(*texts, taken=()) -> str | None:
     return None
 
 
+# shapes with no meaning of their own: a "Step 1" heading drew a lone dot on its chevron (0.0.35)
+BLANK_ICONS = frozenset({"dot", "circle", "square", "circle-dot", "square-dot", "circle-small", "minus"})
+
+
 def icons_for_items(items) -> list | None:
     """One distinct, meaningful icon per item ((key, title, text) each), or None when any item has none: a group of
     steps or cards is drawn with an icon on every item or on none (a half-iconed list reads as broken)."""
@@ -829,8 +833,8 @@ def icons_for_items(items) -> list | None:
                 break
         if not pick and os.environ.get("MH_ICONS_REQUIRED", "1") != "0":
             pick = nearest_icon(*parts, taken=tuple(out))     # 0.0.33: required, so the nearest object
-        if not pick:
-            return None
+        if not pick or pick.rsplit(":", 1)[-1] in BLANK_ICONS:
+            return None                                # a bare shape says nothing: icons on every item or on none
         out.append(pick)
     # a found icon whose name is also a meaning of another icon ("scale", the balance, is the meaning "maximize") is
     # passed on as that exact icon, so drawing it does not read the name as a meaning a second time

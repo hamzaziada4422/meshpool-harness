@@ -1939,9 +1939,11 @@ class Session:
             caps = CAP.needs(text)
         except Exception:  # noqa: BLE001 - a check never blocks a message
             return []
+        if self._excel_to_agent(text, caps):         # anything Excel runs on the Excel agent (dcf_agent.py)
+            self._office_ready()
+            return caps
         if not caps:
             if CAP.edits(text):                      # a file the user has: edit_office_file, no engine to build one
-                self._excel_to_agent(text, ["edit"])
                 self._office_ready(edit_only=True)
                 return ["edit"]
             return []
@@ -1952,12 +1954,6 @@ class Session:
                 from meshpool_harness import offline as OFF
                 ready = {k: v for k, v in ready.items() if not OFF.harness_refusal(v)}
             cur = self.harness.get("id")
-            from meshpool_harness import dcf_agent as DCFA
-            dcf_to = DCFA.agent()
-            if dcf_to and dcf_to != cur and dcf_to in ready and DCFA.wants(text, caps):
-                self.handoff(dcf_to, f"DCFs and Excel work are done by {ready[dcf_to].get('name', dcf_to)}")
-                self._office_ready()
-                return caps
             ready.setdefault(cur, self.harness)
             try:
                 ranked = [r["harness"] for r in HRT.route(text, self.kind).get("ranking") or []]
@@ -1977,19 +1973,33 @@ class Session:
         self._office_ready()
         return caps
 
-    def _excel_to_agent(self, text: str, caps: list) -> None:
-        """A change to a workbook the user has goes to the DCF and Excel agent too (dcf_agent.py), when it can run."""
+    def _excel_to_agent(self, text: str, caps: list) -> bool:
+        """Anything Excel, Word or a deck (a DCF, a workbook, document or deck to make, reading or changing one) runs
+        on Hermes (dcf_agent.py). True when the chat is on it now. When it cannot run, a deck stays here (the slides
+        engine is the same either way); Excel and Word say so, since Meshpool has no workbook engine of its own."""
         try:
             from meshpool_harness import dcf_agent as DCFA
-            from meshpool_harness import harness_router as HRT
             to = DCFA.agent()
-            if not to or to == self.harness.get("id") or not DCFA.wants(text, caps) or self.internet_off():
-                return
+            k = DCFA.kind(text, caps) if to else ""
+            if not k:
+                return False
+            if to == self.harness.get("id"):
+                return True
+            from meshpool_harness import harness_router as HRT
             ready = HRT._ready(self.kind)
+            if self.internet_off():                  # an agent meshpool does not run cannot be kept offline
+                from meshpool_harness import offline as OFF
+                ready = {k: v for k, v in ready.items() if not OFF.harness_refusal(v)}
             if to in ready:
-                self.handoff(to, f"DCFs and Excel work are done by {ready[to].get('name', to)}")
+                self.handoff(to, f"Excel, Word and deck work are done by {ready[to].get('name', to)}")
+                return True
+            if k == "deck":                          # the chat's own agent builds it with the same engine
+                return False
+            self.emit({"type": "status", "text": "Excel and Word work run on the Hermes agent, which is not available here. "
+                                                 "Check Settings, Agents."})
         except Exception as _e:  # noqa: BLE001 - the current agent still answers
             swallowed(_e, "ui.agent_api.Session._excel_to_agent")
+        return False
 
     def switch_harness(self, hid: str) -> None:
         """The user picked another agent for this chat: it continues there, with the conversation so far."""
@@ -2556,13 +2566,12 @@ class Session:
                 body += self._deck_followup(text)       # phase 2: "fix the funnel" on a built deck: revise_slides
                 codex_office = self._codex_office(text)   # Codex's own request: no Meshpool office notes on it
                 from meshpool_harness import dcf_agent as DCFA
-                excel_own = self.harness.get("id") == DCFA.agent() and DCFA.wants(text, caps or [])
-                if caps and not codex_office and not excel_own:   # a file the agent can make: say so, with the tools
+                agent_own = self.harness.get("id") == DCFA.agent() and DCFA.wants(text, caps or [])
+                if caps and not codex_office and not agent_own:   # a file the agent can make: say so, with the tools
                     from meshpool_harness import capabilities as CAP
                     body += CAP.note(caps, self.harness, direct=self._office_direct(text), asked=text)
-                if excel_own:                           # hidden: Meshpool's DCF or Excel checklist for Hermes
-                    hidden = DCFA.note(text) if DCFA.asks(text) else DCFA.excel_note(text)
-                    body += "\n\n\u200b" + hidden.strip()
+                if agent_own:                           # hidden: the DCF, deck, Word or Excel checklist for Hermes
+                    body += "\n\n\u200b" + DCFA.hidden_note(text, caps or []).strip()
                 from meshpool_harness import pace as PACE
                 quick = (not self.plan and not self.scheduled and not self.goal
                          and PACE.classify(text, bool(images), goal=goal_on) == "quick")   # goal turns: deep work

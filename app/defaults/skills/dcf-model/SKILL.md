@@ -1,42 +1,59 @@
 ---
 name: dcf-model
-description: Build a DCF valuation model in Excel yourself, with live formulas, full line-item historicals from the audited financial statements, a forecast, WACC, terminal value, sensitivities and checks. Use for any DCF, discounted cash flow or valuation model request.
+description: Build a DCF valuation model in Excel yourself, with live formulas, full line-item historicals from the audited financial statements, a driver-based forecast, a debt schedule, WACC, terminal value, sensitivities and checks. Use for any DCF, discounted cash flow or valuation model request.
 ---
 
 # DCF model
 
-You build the workbook yourself. Do not hand the job to another engine.
+You build the workbook yourself and follow skill `excel-model` for how every workbook is built, styled and checked. This skill is what a DCF must contain. Do not hand the job to another engine.
 
 ## 1. Facts
 
-- Call `fetch_financials` for the company first (name, ticker, country). It saves the audited statements as a spread workbook: every printed line, years across, totals as formulas, with its source page. Build the historicals on those lines.
-- Then call `research_pack`: guidance, market data and broker targets, each with a source and date.
-- Read any file the user attached with `read_document` (or `read_financials` for a scanned or Arabic PDF).
-- Search the web only for what is still missing. Every figure you use goes on the Sources tab with its source and date.
+- `fetch_financials` first (company, ticker, country). It saves the audited statements as a spread workbook: one Spread tab per report, every printed line, years across, each with its source page. That workbook is the history.
+- Then `research_pack`: price, shares, beta, risk-free rate, guidance, broker targets, events, each with a source and date.
+- Read any file the user attached (`read_document`, or `read_financials` for scanned or Arabic PDFs). The debt maturity note, the lease note and the share count come from the latest report.
+- Search the web only for what is still missing. Every figure goes on the Sources tab with its source and date.
 
-## 2. Historicals: every line item
+## 2. Tabs
 
-- Five years of audited figures.
-- Income statement line by line as reported: each revenue line or segment, each cost of sales component, selling, general and administrative, other income and expense, finance income and cost, share of associates, tax, minorities.
-- Balance sheet line by line as reported: each cash, receivable, provision, inventory, prepayment, fixed asset, payable, accrual, borrowing, lease liability, reserve and equity line.
-- Start from the `fetch_financials` workbook so every printed line is there. Subtotals and totals are formulas over the lines; never type a total. A check row per statement compares each total with the printed total, and one shows assets minus liabilities and equity. All zero in every year.
-- If a source only gives totals for a year, write that on the tab. Never invent a breakdown.
+Cover, Inputs, Historicals, Revenue build, Costs, Fixed assets, Working capital, Debt, Free cash flow, WACC, Valuation, Sensitivity, Checks, Sources. Five historical years then five forecast years, in the same columns on every tab. The house look from `excel-model`: white background, black titles, thin lines, sentence case. No em dashes.
 
-## 3. Forecast and valuation
+## 3. Historicals: every printed line
 
-- Inputs typed once on an Inputs tab (blue font); everything else is a formula. No typed forecast numbers.
-- Revenue build from drivers, costs as shares of revenue or drivers, fixed asset roll-forward, working capital days, unlevered free cash flow for five forecast years.
-- Debt schedule per year: opening, drawdowns and repayments from the maturity note, closing, interest on average debt feeding the interest line. Never a flat line.
-- WACC from CAPM (risk-free rate, equity risk premium, country risk, beta, cost of debt, target weights); a cost of equity the user gives goes into the WACC. Unlevered free cash flow is discounted at the WACC, never at the cost of equity alone.
-- Valuation date is today: discount from today, mid-year, counting only the rest of the current year; net debt, minorities and shares from the latest balance sheet. Gordon growth terminal value and an exit multiple, cross-checked; show the terminal value share of enterprise value.
-- Enterprise value to equity value bridge (net debt, minorities, associates), value per share against the current price.
-- Sensitivity grids as formulas: WACC by terminal growth, WACC by exit multiple.
-- Checks tab: balance sheet balances, cash ties, no error cells. All zero.
-- Currency and units on every tab.
+- Load the `fetch_financials` workbook with openpyxl and copy its lines into Historicals, or keep its Spread tabs in the model and link to them. Every line of the income statement and the balance sheet as printed, in the printed order and with the printed names: each revenue line, each cost of sales item, selling and distribution, general and administrative, other income and expense, finance income, finance cost, share of associates, tax, minorities; each cash, receivable, inventory, prepayment, fixed asset, right-of-use asset, investment, payable, accrual, provision, borrowing, overdraft, lease liability, deferred and current tax, reserve and equity line.
+- Lines are numbers. Every subtotal and total is a formula over its lines. Never type a total.
+- Under each statement: a row with the printed total for each year (typed, with the source page) and a check row, your total minus the printed total, zero in every year. A balance check: total assets minus total liabilities and equity, zero in every year.
+- A year where the report changed a line (restated or reclassified): use the latest report's figure and note it. A year with only totals: say so on the tab; never invent a breakdown.
+- Historical ratios under the statements: growth, gross and EBITDA margin, cost lines as % of revenue, days of receivables, inventory and payables, capex and depreciation as % of revenue or assets, effective tax rate. The forecast inputs start from these.
 
-## 4. Check, then deliver
+## 4. Forecast
 
-- Run `recalc_and_read` on the file. Fix every error cell and broken formula it lists; recalculate until clean.
-- Read the key outputs back. Terminal growth must sit below WACC; say if the terminal value share is above 75%.
-- If the user asked for a PDF or summary, write it with `make_pdf` from the recalculated numbers.
-- Reply with the file name, value per share, upside or downside against the price, WACC, terminal growth and the main sources.
+- Revenue build from drivers (segment or product volume and price, or segment growth) tied to guidance where there is any.
+- Each cost line forecast as a share of revenue or from its own driver; depreciation from the fixed asset schedule; tax at the effective or statutory rate on profit before tax.
+- Fixed assets: opening net book value, plus capex, less depreciation, less disposals, equals closing; opening equals last year's closing; the first opening links to the last historical year.
+- Working capital from days (receivables and inventory on revenue or cost of sales, payables on cost of sales); the change in working capital flows to free cash flow.
+- Debt, per year and per facility where the note gives them: opening, plus drawdowns, less repayments from the maturity note, equals closing; interest at a rate input on the average of opening and closing (on the opening balance if a cash sweep would make it circular). Interest feeds the forecast finance cost. Leases the same way or held flat with the reason. Never one flat debt line.
+- Unlevered free cash flow: EBIT less tax on EBIT, plus depreciation and amortisation, less capex, less the increase in working capital.
+
+## 5. WACC
+
+- Cost of equity by CAPM: risk-free rate (local currency government bond, or US rate plus inflation differential), beta (from research, or relevered from peers), equity risk premium, country risk premium. A cost of equity the user gives replaces the CAPM result, as an input, and still goes into the WACC.
+- After-tax cost of debt from the debt schedule's rate and the tax rate. Target weights from market capitalisation and net debt, or stated targets.
+- Free cash flow to the firm is discounted at the WACC. Never at the cost of equity alone.
+
+## 6. Valuation
+
+- Valuation date is today, typed on Inputs as a date (not TODAY(), which moves the answer every day).
+- First period is the rest of the current financial year: fraction f = (year end minus valuation date) / 365 as a formula; that year's cash flow times f, discounted at f/2. Following years at f + 0.5, f + 1.5, and so on (mid-year). A year already reported is not forecast.
+- Terminal value both ways: Gordon growth on the final year's cash flow (growth below WACC and near long-run nominal GDP), and an exit EV/EBITDA multiple from peers; show both, the implied multiple of the Gordon value and the implied growth of the exit value. Discount at the end of the final year.
+- Show the terminal value share of enterprise value; say so on the Cover if it is above 75%.
+- Bridge to equity at the latest balance sheet: enterprise value, less borrowings and lease liabilities, plus cash and cash-like investments, less minorities, plus associates at book, equals equity value; divided by shares outstanding net of treasury shares, equals value per share; against the current price, upside or downside.
+- Sensitivity: WACC against terminal growth, and WACC against exit multiple, five by five, each cell a formula over the free cash flow row; the base case in the centre matches the Valuation tab.
+
+## 7. Checks and delivery
+
+- Checks tab: each statement total against the printed total, balance sheet balance, fixed asset roll-forward, debt roll-forward, the sensitivity centre equals the Valuation result, no error cells. All zero; master check on the Cover.
+- `recalc_and_read` until clean; `excel_audit` with no hard-coded numbers in forecast rows.
+- Read the outputs back and judge them: WACC 8% to 25% for an emerging market, terminal growth below WACC, margins in line with history unless an input says why.
+- If the user asked for a PDF or summary, `make_pdf` from the recalculated numbers: value per share, upside, WACC, terminal growth, terminal value share, the football field if there is one, and the key assumptions.
+- Reply with the file name, value per share, upside or downside against the price, WACC, terminal growth, terminal value share and the main sources.

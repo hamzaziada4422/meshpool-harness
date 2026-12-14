@@ -75,14 +75,6 @@ def test_with_brief_leaves_the_request_alone_when_there_is_none():
     assert M.with_brief("x", {"status": "not_run"}) == "x"
 
 
-def test_ask_md_brief_returns_the_build_brief_for_a_word_request(monkeypatch):
-    from meshpool_harness.agent import office_mcp_server as O
-    monkeypatch.setattr(O, "_md_plan", lambda req, off, kind=None: {"status": "ok", "brief": f"1. Open with the ask for {req}", "ask_user": []})
-    monkeypatch.setattr("engines.sheets.scanned._review_client", lambda: object())
-    ans, err = O.ask_md("Brief for: a memo to the board on the warehouse", "word")
-    assert not err and "Open with the ask for a memo to the board" in ans
-
-
 def test_the_router_loads_the_right_skills_and_the_md_sees_them(tmp_path, monkeypatch):
     from engines.review import doc_kinds as K
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))

@@ -508,30 +508,6 @@ FAKE_ENGINE_NAMED = textwrap.dedent("""
 """)
 
 
-def test_the_engines_own_file_name_and_recalc_notes_stay_out_of_the_tool_result(tmp_path, home, monkeypatch):
-    from meshpool_harness.agent import office_jobs as OJ
-    from meshpool_harness.agent import office_mcp_server as O
-    script = tmp_path / "fake_engine.py"
-    script.write_text(FAKE_ENGINE_NAMED)
-    monkeypatch.setattr(OJ, "_python_m", lambda: [sys.executable, str(script)])
-    monkeypatch.setattr("engines.forge.tools.qa_summary", lambda files: "")
-    proj = tmp_path / "LinaData"
-    proj.mkdir()
-    monkeypatch.setattr(O, "_project", lambda: proj)
-    saved = dict(OJ.JOBS)
-    OJ.JOBS.clear()
-    try:
-        text, failed = O.make_spreadsheet("region summary of the sales", save_as="region_summary.xlsx")
-    finally:
-        OJ.JOBS.clear()
-        OJ.JOBS.update(saved)
-    assert not failed and sorted(x.name for x in proj.iterdir()) == ["region_summary.xlsx"], text
-    assert "sales_2025_clean" not in text and "did not recalculate" not in text and "Engine notes" not in text, text
-    assert "show their results when" not in text, text
-    assert "Built region_summary.xlsx from the CSV" in text and "LinaData/region_summary.xlsx" in text.replace("\\", "/"), text
-    assert "neither do the engine" in text and "never mention" not in text.lower(), text
-
-
 # ============================================================ 7: Undo and big files (Lina)
 def _three_mb(seed: bytes) -> bytes:
     return (seed * (3_000_000 // len(seed) + 1))[:3_000_000]

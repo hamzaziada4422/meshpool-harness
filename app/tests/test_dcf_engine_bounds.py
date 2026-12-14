@@ -163,49 +163,6 @@ def test_the_deck_peer_prompt_asks_for_local_listings_for_a_non_us_subject():
     assert FP.local_subject("", "JUFO.CA") and not FP.local_subject("NYSE", "")
 
 
-# ---------------------------------------------------------------------------------------- rebuild cap, MD bar, brief
-def test_past_the_rebuild_cap_another_build_is_refused_unless_the_user_spoke(tmp_path, monkeypatch):
-    from meshpool_harness.agent import office_mcp_server as O
-    monkeypatch.setattr(O, "_DCF_BUILDS", {})
-    monkeypatch.setattr(O, "_DCF_ASKED", {})
-    monkeypatch.setattr(O.OJ, "scratch_root", lambda *a: (_ for _ in ()).throw(OSError("no job area")))
-    monkeypatch.setenv("MH_DCF_REBUILDS", "2")
-    book = tmp_path / "Acme_DCF.xlsx"
-    book.write_bytes(b"x")
-    monkeypatch.setattr(O._CALL, "asked", "build the Acme DCF", raising=False)
-    assert O._dcf_refusal(book) == ""
-    for _ in range(2):
-        O._dcf_build_count(str(book))
-        O._dcf_asked(str(book), record=True)
-    out = O._dcf_refusal(book)
-    assert out.startswith("Not rebuilt") and "MH_DCF_REBUILDS" in out and "Do this instead" in out
-    monkeypatch.setattr(O._CALL, "asked", "the debt is 812 m, per note 21", raising=False)
-    assert O._dcf_refusal(book) == ""                     # the user's new facts get their build
-
-
-def test_one_md_bar_for_the_reviewer_the_verdict_and_the_app():
-    import json
-    from engines.review import personas as P
-    from meshpool_harness.agent import office_mcp_server as O
-    assert O.MD_PASS == P.DCF_BAR["overall"]
-    dims = [d[0] for d in P.dimensions("md", "workbook")]
-    reply = json.dumps({"overall": 7.4, "scores": {d: 7.4 for d in dims}, "issues": [], "headline": "fine"})
-    assert P.parse_review(reply, "md", "workbook", bar=O._md_bar())["verdict"] == "sign_off"
-    assert P.parse_review(reply, "md", "workbook")["verdict"] == "revise"        # the deck bar stays 8
-    assert f"at least {P.DCF_BAR['overall']}" in P.system_prompt("md", "workbook", O._md_bar())
-
-
-def test_the_builder_brief_comes_once_per_project_with_the_gate_bands(tmp_path, monkeypatch):
-    from engines.valuation import gate as GT
-    from meshpool_harness.agent import office_mcp_server as O
-    monkeypatch.setattr(O, "_BRIEF_SEEN", set())
-    monkeypatch.setattr(O, "_project", lambda: tmp_path)
-    first = O._builder_brief_once()
-    assert "BUILDER BRIEF" in first and f"{GT.EXIT_MULTIPLE[1]:g}x" in first and f"{GT.TV_SHARE[1]:.0%}" in first
-    assert all(k in first for k in ("M23", "M35", "M36", "M40"))
-    assert O._builder_brief_once() == ""
-
-
 # ------------------------------------------------------------------------------------------------ LibreOffice recalc
 def _fake_lo(monkeypatch, runs):
     from meshpool_harness import lo_run, lo_session, office_runtime

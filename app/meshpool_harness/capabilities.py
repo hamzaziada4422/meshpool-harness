@@ -17,7 +17,8 @@ import re
 CAPS: dict[str, tuple[str, str]] = {
     "presentation": ("PowerPoint presentations", "make_deck (or office_task where you have it)"),
     "document": ("Word documents", "make_document"),
-    "spreadsheet": ("Excel workbooks", "make_spreadsheet (or office_task where you have it)"),
+    "spreadsheet": ("Excel workbooks", "a script that writes the workbook with live formulas (skill excel-model), "
+                                       "then recalc_and_read"),
     "pdf": ("PDF files", "make_pdf"),
 }
 OFFICE = frozenset(CAPS)
@@ -134,7 +135,7 @@ def labels(caps) -> str:
 EDIT_NOTE = (SEP + "[meshpool] To change a file that exists, use edit_office_file (it keeps the formatting and "
              "formulas), add_slides for new slides in an existing deck, or edit it directly with openpyxl, "
              "python-docx or python-pptx. Do not rebuild it with "
-             "make_spreadsheet, make_deck or office_task.")
+             "make_deck or office_task.")
 
 
 # The same for office direct (a lean Work chat), where edit_office_file and the engines are not offered: SpreadsheetBench
@@ -201,7 +202,7 @@ def note(caps, harness: dict | None = None, direct: bool = False, asked: str = "
             + ("these files" if len(caps) > 1 else "this file")
             + f" with the office tools ({how}), save in the project folder under the name the user gave, check it, "
             "and say where it is. Do not answer that you cannot, or hand over code to paste. For open details use "
-            "the recommended defaults (make_deck: brief_ok=true; make_deck and make_spreadsheet: save_as with the "
+            "the recommended defaults (make_deck: brief_ok=true and save_as with the "
             "user's file name) and say which; ask at most one question, only if "
             "it changes the whole file. Fix real defects only; rebuild at most once." + pic
             + (one_slide_note(asked) if "presentation" in caps else "") + " If the message does "
