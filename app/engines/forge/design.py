@@ -92,7 +92,7 @@ ROLES = ("figure", "heading", "body", "label", "callout", "footnote")
 ANCHORS = {"top": MSO_ANCHOR.TOP, "middle": MSO_ANCHOR.MIDDLE, "center": MSO_ANCHOR.MIDDLE,
            "bottom": MSO_ANCHOR.BOTTOM}
 ALIGNS = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "centre": PP_ALIGN.CENTER, "right": PP_ALIGN.RIGHT}
-MAX_ICONS = 4                                          # P9
+MAX_ICONS = 6                                          # P9 (rules.yaml icons.max_per_slide)
 
 
 class DesignMiss(Exception):
@@ -358,7 +358,7 @@ STYLE_GUIDE = """Consulting style guide (top-tier strategy firm):
 - Flat colours only from the palette; ONE highlight colour (the accent) for the single thing the eye must find;
   everything else in the text colour, greys and the dark brand tone.
 - Charts look native to PowerPoint: flat bars, data labels on the bars, no gridlines, no 3D, no shadows.
-- Thin line icons in circles, at most 4, only where they carry meaning. No stock photos, no people, no logos, no
+- Thin line icons in circles, at most 6, only where they carry meaning. No stock photos, no people, no logos, no
   clip art, no gradients, no decorative swooshes, no emoji.
 - Body text at least 12 pt equivalent; numbers in bold; short lines; no paragraph longer than 3 lines.
 - Leave the bottom 0.9 in empty except a small source line at the bottom left and the page number at the bottom right."""
@@ -779,7 +779,7 @@ def bind(text: str, atoms: list[dict], s: dict) -> tuple[str | None, str]:
 def normalize_spec(raw: dict, s: dict, colors: dict, img_size: tuple[int, int] | None = None) -> tuple[dict, dict]:
     """The vision model's JSON -> a clean spec: known types only, bboxes in inches clamped to the body band (pixels
     are scaled), colours mapped to theme slots, every text run bound to a content atom (text that is not in the
-    content is dropped and reported), exhibits bound to the slide's charts and tables, icons capped at 4."""
+    content is dropped and reported), exhibits bound to the slide's charts and tables, icons capped at 6."""
     atoms, exh = content_model(s)
     ids = {a["id"] for a in atoms}
     eids = {e["id"]: e for e in exh}

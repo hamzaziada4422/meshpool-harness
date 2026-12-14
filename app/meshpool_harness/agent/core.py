@@ -6861,6 +6861,26 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         asks = [m.get("content") for m in reversed(self.messages or []) if m.get("role") == "user"][:3]
         return any(valuation_job(a if isinstance(a, str) else str(a or "")) for a in asks)
 
+    _DCF_ASK = re.compile(r"(?i)\bDCF\b|discounted[- ]cash[- ]flow|\bvaluation model\b")
+    _GENERAL_BUILDERS = frozenset({"make_spreadsheet", "office_task"})
+
+    def _dcf_builder_guard(self, short: str, c: dict, g: dict) -> str:
+        """A DCF goes to dcf_from_scanned, not the general workbook builder. The owner's Edita DCF (14 Dec): the agent
+        asked make_spreadsheet for a twelve-tab DCF; it ran out of turns after six minutes with nothing written but
+        a cover, and the empty shell was saved as the model. The DCF builder spreads the filings and writes the model
+        with live formulas. Once it has saved a workbook, or failed three times, the general builder may add to it."""
+        if short not in self._GENERAL_BUILDERS or g.get("dcf_ok") or g.get("dcf_fail", 0) >= 3 or g.get("turn_late"):
+            return ""
+        if "dcf_from_scanned" not in self._tool_names_now():
+            return ""
+        if not self._DCF_ASK.search(str((c.get("function") or {}).get("arguments") or "")):
+            return ""
+        return ("Not run: a DCF is built with dcf_from_scanned, not the general workbook builder. Call dcf_from_scanned "
+                "with the company's name (and ticker if known), the file name and what the user asked for (years back "
+                "and forward, schedules, a cost of equity they gave); it finds the filings, spreads the statements, "
+                "researches the assumptions and writes the model with live formulas. If it returns an error, do what "
+                "that error asks.")
+
     def _dcf_hand_guard(self, short: str, c: dict, g: dict) -> str:
         """A DCF asked for in this chat is built by dcf_from_scanned, not by a workbook script. The owner's Edita test
         (Dec 11): one dcf_from_scanned call that named only the output file failed, and the model then wrote a
@@ -7064,7 +7084,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         why = self._office_wait_guard(short, c, g) or self._late_guard(short, g)
         if why:
             return why
-        why = self._helper_write_guard(short, c) or self._scope_guard(short, c) or self._dcf_hand_guard(short, c, g)
+        why = self._helper_write_guard(short, c) or self._scope_guard(short, c) or self._dcf_hand_guard(short, c, g) \
+            or self._dcf_builder_guard(short, c, g)
         if why:
             g["rseq"] = g.get("rseq", 0) + 1
             return why
@@ -7112,8 +7133,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             elif m:
                 g["office_job"] = m.group(1) or m.group(2)
             if not text.startswith("Still working") and short != "revise_slides" and \
-                    re.search(r"(?m)^Files:|\bFiles: -|\bthe file is built\b|\bSaved as:", text):
+                    re.search(r"(?m)^Files:|\bFiles: -|\bthe file is built\b|\bSaved as:", text) and \
+                    not re.search(r"EMPTY SHELL, NOT A MODEL|DRAFT, NOT FINISHED", text):
                 g["office_done"] = 0               # the file is done: a few more calls, then the answer
+            elif re.search(r"EMPTY SHELL, NOT A MODEL|DRAFT, NOT FINISHED", text):
+                g.pop("office_done", None)         # an unfinished file is not delivered: the rebuild must be allowed
+                                                   # (the owner's Edita DCF, 14 Dec: every repair was refused)
         if hist and not str(out).lstrip().startswith(("ERROR", "Denied", "Not allowed", "Blocked")):
             g["hist_last"] = (hist, getattr(self.ws, "edits", 0))
         # consecutive refused calls (a model re-sending a call the guards just refused); any call that runs resets it

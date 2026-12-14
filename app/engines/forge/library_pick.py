@@ -292,7 +292,8 @@ def units_of(s: dict):
                 lead = _t(p_.get("lead")) if _t(p_.get("heading") or p_.get("title")) else ""
                 body = "\n".join(x for x in [lead] + bl if x) or (_t(p_.get("text")) if head != _t(p_.get("text"))
                                                                    else "")
-                blocks.append({"head": head, "value": "", "body": body, "prov": p_.get("prov")})
+                blocks.append({"head": head, "value": "", "body": body, "prov": p_.get("prov"),
+                               "icon": p_.get("icon") if isinstance(p_.get("icon"), str) else None})
             return "text", blocks, {"takeaway": None, "bullets": []}
         if len(parts) == 4 and len(quad) == 4 and MATRIX_WORDS.search(
                 " ".join(str(s.get(k) or "") for k in ("title", "subtitle"))):
@@ -300,7 +301,8 @@ def units_of(s: dict):
             for p_ in quad:
                 bl = [_t(b) for b in p_.get("bullets") or []]
                 cells.append({"head": _t(p_.get("lead") or p_.get("title")), "value": "",
-                              "body": "\n".join(b for b in bl if b) or _t(p_.get("text")), "prov": p_.get("prov")})
+                              "body": "\n".join(b for b in bl if b) or _t(p_.get("text")), "prov": p_.get("prov"),
+                              "icon": p_.get("icon") if isinstance(p_.get("icon"), str) else None})
             return "matrix", cells, side
     return None
 
@@ -1162,6 +1164,10 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
     except Exception as _swx:                              # noqa: BLE001 - no sketch: the search below alone
         swallowed(_swx, "forge.library_pick.sketch")
     sk_fits = [c for c in (sk_plan or {}).get("found") or [] if c["fits"]]
+    if sk_plan is not None and not sk_fits:                # why the slide may stay native: recorded like a loss
+        need = sk_plan.get("needs") or {}
+        LAST.append((str(s.get("title") or ""), "", [f"no library layout holds a {need.get('kind')} of "
+                                                     f"{need.get('count')} parts and fits the body"]))
     if str(s.get("look") or "panel") != "panel" and not sk_fits:
         return None                                        # a look the writer chose (minimal, editorial, boxed,
                                                            # bold) is drawn by the engine; a template has its own;
@@ -1221,7 +1227,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
         seen.add(iid)
         if it.get("usable") == 0 or (it.get("quality") is not None and it["quality"] <= 2):
             continue
-        if sk_plan is not None and iid not in sk_rank:     # the sketch decides what the slide needs: a layout
+        if sk_plan is not None and iid not in sk_rank and not (share_mode and iid in DATA_GRIDS):   # the sketch decides what the slide needs: a layout
             try:                                           # labelled as another structure (a pyramid for a
                 lab_ = SK._labels().get(iid)               # funnel) or drawn as a picture (birds, a road) is
                 if (lab_ and (lab_.get("kind") not in SK.LABEL_KINDS.get(kind, (lab_.get("kind"),))

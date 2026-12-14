@@ -67,7 +67,7 @@ MEANINGS = (
 )
 SEQ = re.compile(r"(?i)^\W*(\*\*)?\s*(step\s*\d|phase\s*\d|stage\s*\d|wave\s*\d|week\s*\d|month\s*\d|day\s*\d|"
                  r"q[1-4]\b|h[12]\b|(19|20)\d\d\b|\d+[.)]\s|first\b|second\b|third\b|then\b|next\b|finally\b)")
-MAX_ICONS = 4                     # rules.yaml icons.max_per_slide
+MAX_ICONS = 6                     # rules.yaml icons.max_per_slide
 
 
 _ROLE = (r"(?:C[EFOTMPRDIH]O|Chief [A-Z][\w ]{2,30} Officer|(?:Co-?)?[Ff]ounder|Chair(?:man|woman|person)?|President|"

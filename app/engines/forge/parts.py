@@ -1002,6 +1002,13 @@ def _roadmap(ctx, sl, n, ms, hl, x, y, w, h, i, s):
     R._fill(sl, x, yb, w, 0.05, TC.ACCENT_1, f"ov_RoadBand{i}")
     top = yb + 0.32
     avail = max(0.4, y + h - top)
+    icons = _step_icons(sl, s, [{"icon": m.get("icon"), "title": m.get("label") or m.get("title"),
+                                 "text": m.get("text")} for m in ms])   # each milestone's icon over its words,
+    if icons and avail - STEP_ICON - 0.14 >= 0.8:                       # when every one has one and they fit
+        itop, top = top, top + STEP_ICON + 0.14
+        avail -= STEP_ICON + 0.14
+    else:
+        icons = None
     cols_ = []
     for m in ms:
         bl = [{"text": _txt(m.get("label") or m.get("title")), "size": R.bump(16), "bold": True, "numbers": False,
@@ -1030,10 +1037,13 @@ def _roadmap(ctx, sl, n, ms, hl, x, y, w, h, i, s):
                fill=TC.TEXT_2 if on else TC.ACCENT_1, line=TC.BACKGROUND_1, weight=1.0)
         if dates[j][0]["text"]:
             R._write(R._box(sl, cx, y, cw, dh, f"ov_RoadDate{i}_{j + 1}", MSO_ANCHOR.BOTTOM), dates[j])
+        if icons:
+            R.draw_icon(sl, icons[j], cx, itop, STEP_ICON, TC.ACCENT_1, _txt(m.get("label") or m.get("title"))[:60])
         bl = _fit_trim(cols_[j], cw, avail, s, f"milestone {j + 1} of part {i}", ctx, n)
         R._write(R._box(sl, cx, top, cw, avail, f"ov_RoadText{i}_{j + 1}"), bl, ctx, n)
         if j:                                             # a thin rule between the columns
-            _vline(sl, cx - gap / 2, top, rule_h, TC.ACCENT_5, 0.5, f"ov_RoadRule{i}_{j}")
+            _vline(sl, cx - gap / 2, itop if icons else top, rule_h + (top - itop if icons else 0), TC.ACCENT_5,
+                   0.5, f"ov_RoadRule{i}_{j}")
 
 
 def _axis(v):

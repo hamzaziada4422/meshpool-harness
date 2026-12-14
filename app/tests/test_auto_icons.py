@@ -147,15 +147,16 @@ def test_agenda_sections_trade_their_numbers_for_icons(tmp_path):
     assert not [sh for sh in sl.shapes if sh.name.startswith("ov_AgendaNo")]
 
 
-def test_a_list_longer_than_the_slides_icon_cap_keeps_its_numbers(tmp_path):
-    """P9 caps a slide at 4 icons (rules.yaml): five next steps that all match keep their numbers, no icons."""
+def test_five_next_steps_take_icons_under_the_raised_cap_and_the_cap_still_holds(tmp_path):
+    """P9 caps a slide at 6 icons (rules.yaml; the user raised it from 4 on 14 Dec): five next steps that all match
+    take an icon each in place of their numbers, and a slide already at the cap takes no more."""
     five = NEXT + [{"action": "Report results monthly", "detail": "To the board", "owner": "CFO"},
                    {"action": "Open two new stores", "detail": "Berlin and Hamburg", "owner": "COO"}]
     assert AI.pick([(None, st["action"], st["detail"]) for st in five])      # every step matches
     sl = _slides(_render(tmp_path, [_closing(five)]))[0]
-    assert not _icons(sl)
-    assert [sh.text_frame.text for sh in sl.shapes if sh.name.startswith("role_numeral_")] == \
-        ["1", "2", "3", "4", "5"]
+    assert len(_icons(sl)) == 5
+    assert AI._cap(None) == 6
+    assert not AI.room(sl, {"archetype": "closing"}, 2)                     # 5 + 2 is over the cap
 
 
 def test_icons_keep_their_meaning_when_the_deck_redraws_them_in_one_set(tmp_path):

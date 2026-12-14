@@ -207,6 +207,18 @@ Everything made from the library stays inside the library folder or inside the a
 into tests, docs or examples. Caches the app writes at run time go to the user's data folder
 (`slide-library-cache`, `slide-library-asset`), never into the repo.
 
+## Slide library: publishing a new online version
+
+The app downloads `dist/meshpool-slide-library.zip` from the public repository `hamzaziada4422/meshpool-slide-library`
+(branch `main`) into `<data folder>/online-library`, and checks for a newer one once a day by its checksum. To publish
+a new version: from `app/`, with `MESHPOOL_KB` set to a checkout of the library repository and `MH_ONLINE_LIBRARY=0`,
+run `python -c "from engines.forge import library_share as SH; SH.export_library('meshpool-slide-library.zip')"`,
+write the archive's SHA-256 to `meshpool-slide-library.zip.sha256`, copy both into the library repository's `dist`
+folder, commit them to `main` and push. Every installed app picks it up within a day; nothing in this repository changes. Keep
+the repository public, and keep logos, brand colours and the source decks' content out of it (the user's rule,
+13 Dec). `MH_ONLINE_LIBRARY=0` turns the download off on one computer; `MH_ONLINE_LIBRARY=https://...` points it at
+another archive.
+
 ## Slide library: other decisions for the owner
 
 ### Optional: label the uncertain layouts with a vision model (about US$0.03)

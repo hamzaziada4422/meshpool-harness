@@ -102,7 +102,7 @@ pptx:
   images:                       # P9: zero images. Icons and logos are native vector shapes (vector.py), charts and
     allow_pictures: true        # pictures are allowed (Hamza, 9 Dec 2026); icons and charts are still drawn natively by default
   icons:                        # P9
-    max_per_slide: 4
+    max_per_slide: 6             # the user, 14 Dec: raised from 4 so agendas, processes and roadmaps get icons
     max_per_slide_by_archetype: {challenge_matrix: 6}
     max_icon_size_in: 1.0
     tag_prefix: "icon:"         # alt text "icon:<set>:<name>" identifies an icon and its set
