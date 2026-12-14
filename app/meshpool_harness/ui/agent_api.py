@@ -1644,6 +1644,14 @@ class Session:
                 if not getattr(self, "pendings", None):
                     self._set_state("working", token=self._turn_id, expect=("waiting",))
 
+    def office_result(self, op_id: str, payload: dict) -> None:
+        """The Office panel ran a document step the agent asked for (agent/office_live.py) and sends its result
+        (POST /api/agent/<id>/office)."""
+        self.touched = time.time()
+        if not hasattr(self.agent, "office_result"):
+            raise ValueError("This agent does not edit documents in Office.")
+        self.agent.office_result(str(op_id or ""), payload)
+
     def reply(self, question_id: str, answers) -> None:
         """The user answered an ask_user question (POST /api/agent/<id>/reply)."""
         self.touched = time.time()
@@ -1739,8 +1747,12 @@ class Session:
         if self.scheduled and not getattr(self, "_system_send", False):           # the person has taken over: someone is here now (M18-06)
             self.scheduled = None
         typed = text                                 # what the user wrote, before attachments are added (auto goals)
+        if images:                                   # the composer's pictures: kept with the chat and named
+            images = [im for im in images if isinstance(im, dict)]
+            text = self._save_images(text, images)
         if files:                                    # saved first: if it fails, nothing was emitted or started
-            text = self._save_files(text, files)
+            text = self._save_files(text, files, shown_before=len(images or []))
+            images = [*(images or []), *getattr(self, "_file_images", [])] or None   # BMP, TIFF, HEIC...: as PNG
             with contextlib.suppress(AttributeError):             # the run trace lists the attachments (core/runtrace.py)
                 self.agent._trace_files = [n.get("path") for n in (getattr(self, "_attached", None) or []) if n.get("path")]
         if images:
@@ -1850,17 +1862,20 @@ class Session:
         (runs/_uploads, which the agent, the office tools and outside agents may read)."""
         return C.runs_dir() / "_uploads" / f"chat-{self.id}"
 
-    def _save_files(self, text: str, files: list) -> str:
+    def _save_files(self, text: str, files: list, shown_before: int = 0) -> str:
         """Attached files: one already in this chat's folder (same name, same bytes) is used where it is (WF-02);
         any other is kept in this chat's attachments in meshpool's data, never copied into the user's folder (Lina,
-        round 3: her 2.2 MB CSV was duplicated into LinaData, and not counted as a change). The message names them;
-        what the agent makes still goes to the folder."""
+        round 3: her 2.2 MB CSV was duplicated into LinaData, and not counted as a change). The message names them,
+        and says of each what it is and how to read it (attach_notes.py, the Hermes way); what the agent makes
+        still goes to the folder. An image file a model can be shown (converted to PNG when needed) is kept in
+        self._file_images for the message, after the shown_before images the composer sent."""
         import base64
+        from meshpool_harness import attach_notes as AN
         from meshpool_harness import project_store as PS
         from meshpool_harness.ui import workbench as W
         if not self.workdir:
             raise ValueError("This chat has no folder to save files in.")
-        here, kept, notes = [], [], []
+        here, kept, notes, items = [], [], [], []
         for f in files:
             f = f if isinstance(f, dict) else {}
             try:
@@ -1872,6 +1887,7 @@ class Session:
             if same:
                 here.append(same)
                 notes.append({"name": name, "path": same, "reused": True})
+                items.append((name, same, data))
                 continue
             box = self.attachments_dir()
             box.mkdir(parents=True, exist_ok=True)
@@ -1879,6 +1895,7 @@ class Session:
             p = str(box / r["path"])
             kept.append(p)
             notes.append({"name": name, "path": p, "attached": True})
+            items.append((name, p, data))
         self._attached = notes                       # the app says where each one is (session_action "attached")
         where = "this chat's folder" if PS.is_scratch(self.workdir) else "the project folder"
         out = text.rstrip()
@@ -1886,9 +1903,45 @@ class Session:
             out += f"\n\nAttached files (in {where}): {', '.join(here)}"
         if kept:
             out += f"\n\nAttached files (in meshpool's attachments for this chat): {', '.join(kept)}"
-            out += ("\n\n​[meshpool] The user attached these files; meshpool keeps them for this chat outside the "
-                    "project folder. Read them where they are. Save anything you make in the project folder.")
+        self._file_images = []
+        said = []
+        for name, path, data in items:
+            img = AN.shown_image(name, data)
+            shown = bool(img) and shown_before + len(self._file_images) < AN.SHOWN_IMAGES
+            if shown:
+                self._file_images.append(img)
+            said.append(AN.note(name, path, data, shown=shown))
+        if kept:
+            said.append("[meshpool] The user attached these files; meshpool keeps them for this chat outside the "
+                        "project folder. Read them where they are. Save anything you make in the project folder.")
+        if said:
+            out += "\n\n\u200b" + "\n\n".join(said)
         return out
+
+    def _save_images(self, text: str, images: list) -> str:
+        """The pictures the composer sent go to the model as pictures (at most AN.SHOWN_IMAGES); each one is also
+        kept with the chat's attachments, and the message says where, so the agent can put it in a deck or a
+        document, and the ones past the limit are named instead of left out without a word."""
+        import base64
+        from meshpool_harness import attach_notes as AN
+        from meshpool_harness.ui import workbench as W
+        said = []
+        for i, im in enumerate(images):
+            name = Path(str(im.get("name") or "image.png")).name
+            try:
+                data = base64.b64decode(im.get("data", "") or "")
+                box = self.attachments_dir()
+                box.mkdir(parents=True, exist_ok=True)
+                r = W.attach_to(box, name, data, reuse=True)
+                path = str(box / r["path"])
+            except (ValueError, TypeError, OSError):
+                data, path = b"", ""
+            if path:
+                said.append(AN.note(name, path, data, shown=i < AN.SHOWN_IMAGES))
+            elif i >= AN.SHOWN_IMAGES:
+                said.append(f"[The user attached an image, '{name}', that is not shown with this message: only "
+                            f"{AN.SHOWN_IMAGES} images go at once. Ask for it again if you need it.]")
+        return text + ("\n\n\u200b" + "\n\n".join(said) if said else "")
 
     def _office_ready(self, edit_only: bool = False):
         """The office tools for this chat from this message on: an outside agent (Pi, Codex) gets its office server at
@@ -1976,10 +2029,17 @@ class Session:
 
     def _excel_to_agent(self, text: str, caps: list) -> bool:
         """Anything Excel, Word or a deck (a DCF, a workbook, document or deck to make, reading or changing one) runs
-        on Hermes (dcf_agent.py). True when the chat is on it now. When it cannot run, a deck stays here (the slides
+        on Hermes (dcf_agent.py), except in a chat the Office panel started: that one edits the document open in
+        Excel, Word or PowerPoint with the live document tools (agent/office_live.py), which only meshpool's own
+        agent has. True when the chat is on it now. When it cannot run, a deck stays here (the slides
         engine is the same either way); Excel and Word say so, since Meshpool has no workbook engine of its own."""
         try:
             from meshpool_harness import dcf_agent as DCFA
+            from meshpool_harness.agent import office_live as OL
+            a = getattr(self, "agent", None)
+            live = getattr(a, "_office_live_host", None)
+            if OL.host_of(text) or (callable(live) and live()):
+                return False                         # the Office panel's chat edits the open file with its own tools
             to = DCFA.agent()
             k = DCFA.kind(text, caps) if to else ""
             if not k:
@@ -4065,8 +4125,12 @@ class Session:
             oq = None
         with self.lock:
             open_ids = [k for k, p in self.pendings.items() if not p.get("closed")]
+        try:
+            ops = a.office_open_ops() if hasattr(a, "office_open_ops") else []
+        except Exception:  # noqa: BLE001
+            ops = []
         return {"id": self.id, "workdir": self.workdir, "state": self.state, "mode": C.effective_mode(a.mode),
-                "open": {"approvals": open_ids, "question": oq},
+                "open": {"approvals": open_ids, "question": oq, "office_ops": ops},
                 "turn_started": getattr(self, "t_turn", None) if self.state in ("working", "waiting") else None,
                 # True while a model request is made or waited on, False when none is; None when the harness cannot say
                 "model_inflight": (getattr(a, "model_req_at", None) is not None) if hasattr(a, "model_req_at") else None,
@@ -4195,6 +4259,12 @@ def _create(body: dict, made: list) -> dict:
         Path(wd).mkdir(parents=True, exist_ok=True)
     harness, routed = body.get("harness") or None, None
     kind_given = body.get("kind")
+    office = str(body.get("office") or "")[:20]
+    if office:
+        # The Office panel's chat edits the open workbook, deck or document with the live document tools, which only
+        # meshpool's own agent has: never Auto's pick or the user's default agent (Hermes, Codex...), which would
+        # answer in words. It is the panel's own chat and is not listed in the app.
+        harness, kind_given = HR.builtin_for("cowork"), "cowork"
     kind = kind_given or ("code" if link.get("path") else "cowork")
     task = body.get("task") or ""
     hr = None
@@ -4310,7 +4380,9 @@ def _create(body: dict, made: list) -> dict:
         except (KeyError, ValueError):
             pass
     write_meta(s.id, project_id=pid or "", scratch=bool(scratch),
-               code_mode=(kind_given == "code") if kind == "code" else None)     # made from the Code tab, or only in a folder
+               code_mode=(kind_given == "code") if kind == "code" else None)
+    if office:
+        write_meta(s.id, office=office)     # made from the Code tab, or only in a folder
     if body.get("terminal"):                        # started in the terminal: the app's first start still onboards
         write_meta(s.id, terminal=True)
     if body.get("memory_exclude"):                  # facts left out before the first message (the context X-ray)
@@ -4759,6 +4831,7 @@ def _decorate(r: dict, m: dict, legacy: dict, live_pids: set) -> dict:
     r["_m"] = m                                   # kept for the cached rows: projects are re-resolved on every call
     r["scratch"] = bool(m.get("scratch"))
     r["terminal"] = bool(m.get("terminal"))        # started in the terminal (the app's onboarding ignores these)
+    r["office"] = m.get("office") or ""             # the Office panel's chat: shown in Excel, Word or PowerPoint only
     r["code_mode"] = m.get("code_mode")           # False: a chat in a folder that was never started from the Code tab
     r["kind"] = m.get("kind") or r.get("kind") or "code"
     if m.get("worktree"):                         # a chat in an isolated copy is listed under the folder it came from
@@ -4849,8 +4922,8 @@ def listing() -> list:
              "created": rows.get(sid, {}).get("created") or getattr(s.agent, "created", 0) or 0}   # one creation time, live or not
         rows[sid] = _decorate(r, m, legacy, live_pids)
         rows[sid].pop("_m", None)
-    # P-07: no cap; the page asks for a window (limit, offset)
-    return dedupe_titles(sorted(rows.values(), key=lambda r: -r["updated"]))
+    # P-07: no cap; the page asks for a window (limit, offset). The Office panel's chats live in the panel, not the app.
+    return dedupe_titles(sorted((r for r in rows.values() if not r.get("office")), key=lambda r: -r["updated"]))
 
 
 def listing_page(limit: int = 0, offset: int = 0) -> dict:

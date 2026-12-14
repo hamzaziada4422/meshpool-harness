@@ -264,7 +264,8 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .attach-hint .linkbtn{margin-inline-start:8px}
 .attach-row{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px}
 .att-chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--fill);border-radius:var(--r-s);padding:4px;font-size:var(--fs-xs);max-width:220px}
-.att-chip img{width:28px;height:28px;object-fit:cover;border-radius:4px}
+.att-chip img,.att-chip video{width:28px;height:28px;object-fit:cover;border-radius:4px;background:var(--line)}
+.att-chip > svg{width:16px;height:16px;margin:4px 8px;flex:none;color:var(--ink-3)}
 .att-chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .att-chip button{border:0;background:none;color:var(--ink-3);padding:0 4px;font-size:var(--fs-l);line-height:1}
 .cbar{display:flex;align-items:center;gap:2px;padding:4px 8px 8px;flex-wrap:nowrap;min-width:0}
@@ -1090,6 +1091,20 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pvalt:hover,.pvalt:focus-visible{color:var(--ink)}
 .pvcm .pvwhere{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .pvmore{align-self:center;font-size:var(--fs-xs);color:var(--ink-3)}
+/* Office files: the app's badge, "Open in Excel" under the card, and the line saying meshpool works in that app */
+.pvwrap.office{flex-direction:column;align-items:stretch}
+.pvwrap.office .pvcard{border-bottom-left-radius:0;border-bottom-right-radius:0}
+.pvth{position:relative}
+.pvbadge{position:absolute;left:4px;bottom:4px;display:flex;border-radius:4px;box-shadow:0 0 0 1px var(--bg)}
+.pvnative{display:flex;align-items:center;justify-content:center;gap:8px;width:280px;max-width:100%;height:32px;border:1px solid var(--line);border-top:0;border-radius:0 0 var(--r-m) var(--r-m);background:var(--bg);color:var(--ink);font-size:var(--fs-s);font-weight:500;cursor:pointer}
+.pvnative:hover,.pvnative:focus-visible{background:var(--hover);border-color:var(--line-3)}
+.pvnative:disabled{opacity:.6;cursor:default}
+.pvlogo{flex:none;display:block}
+.pvoffice{flex-basis:100%;display:flex;align-items:center;gap:8px;margin:0;font-size:var(--fs-xs);color:var(--ink-3)}
+.pvoffice .pvlogos{display:flex;gap:4px}
+.pvoffice b{color:var(--ink-2);font-weight:600}
+.dr-native{display:inline-flex;align-items:center;gap:8px}
+.deckres010 .pvoffice{margin-top:8px}
 
 /* Preview button on html and svg code blocks */
 /* a header row above the code (language, Preview), so the button never sits on the code */
