@@ -9,7 +9,8 @@ You build the workbook yourself. Do not hand the job to another engine.
 
 ## 1. Facts
 
-- Call `research_pack` for the company first: filings, guidance, market data and broker targets, each with a source and date.
+- Call `fetch_financials` for the company first (name, ticker, country). It saves the audited statements as a spread workbook: every printed line, years across, totals as formulas, with its source page. Build the historicals on those lines.
+- Then call `research_pack`: guidance, market data and broker targets, each with a source and date.
 - Read any file the user attached with `read_document` (or `read_financials` for a scanned or Arabic PDF).
 - Search the web only for what is still missing. Every figure you use goes on the Sources tab with its source and date.
 

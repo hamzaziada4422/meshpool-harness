@@ -1848,7 +1848,9 @@ def _audited_statements(company: str, ticker: str | None, country: str | None):
         _AUDITED[key] = out
         return out
     fins.sort(key=lambda f: max(f.years), reverse=True)
+    older = list(fins[1:])
     fin = SN.merge_financials(fins[0], fins[1:])
+    fin.older_reports = older            # their printed lines, for fetch_financials' spread of each report
     last = max(fin.years)
     inter = [d for d in docs if d.get("kind") == "interim" and d.get("scope") == "consolidated" and pdf(d)
              and str(d.get("period"))[:4].isdigit() and int(str(d["period"])[:4]) == last + 1]
@@ -3339,6 +3341,85 @@ def _slow(tool: str, fn, path: str, **kw):
 
 def read_financials(path: str, pages: str | None = None):
     return _slow("read_financials", _read_financials_now, path, pages=pages)
+
+
+def fetch_financials(company: str, ticker: str = "", country: str = "", filename: str | None = None):
+    return _slow("fetch_financials", _fetch_financials_now, "", company=company, ticker=ticker or "",
+                 country=country or "", filename=filename)
+
+
+def _older_spreads(dest, older: list) -> None:
+    """One more Spread tab per older annual report (Spread FY2023, Spread FY2021): every line it printed, years
+    across, totals as formulas checked against the printed totals. The first Spread tab holds the newest report; the
+    standard lines of every year are on Historicals."""
+    if not older:
+        return
+    from openpyxl import load_workbook
+    from engines.sheets import scanned as SN
+    from meshpool_harness import fsio as _FS
+    wb = load_workbook(dest)
+    at = wb.sheetnames.index("Spread") + 1 if "Spread" in wb.sheetnames else len(wb.sheetnames)
+    for o in older:
+        if not o.years:
+            continue
+        name = f"Spread FY{max(o.years)}"
+        if name in wb.sheetnames:
+            continue
+        ws = wb.create_sheet(name, at)
+        at += 1
+        SN.write_spread(ws, o, 3)
+    _FS.save_office(wb, dest)
+
+
+def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", country: str = "",
+                          filename: str | None = None):
+    """The company's audited statements, fetched and spread: every printed line of the income statement, balance sheet
+    and cash flow as blue inputs with their source page, totals as formulas, and the balance checks. Egypt and the Gulf:
+    the annual reports on the company's own results page (five years and more from three reports). A US filer: the
+    SEC's company facts (standard lines, as tagged). The agent builds its model on this spread."""
+    company = (company or "").strip()
+    if not company:
+        return "Give the company's name (and its ticker and country when you have them).", True
+    from meshpool_harness import offline as _OFF
+    if _OFF.blocked():
+        return "Fetching statements needs the internet and it is off for this chat. Ask the user for the reports.", True
+    dest = _dest(filename, f"{company} financials.xlsx", ".xlsx", subject=company, hint="financials")
+    if _local_filings(country, ticker):
+        fin, urls = _audited_statements(company, ticker, country)
+        if fin is not None and fin.years:
+            from engines.sheets import scanned as SN
+            try:
+                res = SN.build_spread(fin, dest, company=company)
+                _older_spreads(dest, getattr(fin, "older_reports", None) or [])
+            except Exception as e:  # noqa: BLE001
+                return _err(e, "fetch_financials", f"Read {company}'s statements but could not write the spread: "), True
+            yrs = sorted(fin.years)
+            return (f"Saved {company}'s audited statements as a spread: {res['path']} (FY{yrs[0]} to FY{yrs[-1]}). "
+                    "Spread tab: every line as printed (each revenue line, cost, receivable, provision, payable, "
+                    "borrowing and reserve), blue inputs with their page in a cell note, totals as formulas checked "
+                    "against the printed totals. Historicals tab: standard lines linked to the spread. Checks tab: "
+                    "the balance sheet balances. Sources: " + "; ".join(urls[:6]) + ". "
+                    + (res.get("note") or "") + " Build the model on these lines: link to them, do not retype them."), False
+    from engines.sheets import sec_financials as _SF
+    sp, ask = _SF.sec_spread(company, ticker, cache_dir=str(_project() / "sec"), years=5)
+    if sp is None:
+        return (f"No audited statements could be fetched for {company} ({ask}) Find the annual reports with "
+                "research_pack or the web, then read them with read_financials."), True
+    try:
+        from openpyxl import Workbook
+        from engines.sheets import spreading as SP
+        from meshpool_harness import fsio as _FS
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Spread"
+        ws["A1"] = f"{company}: statements from the SEC's company facts (XBRL), standard lines as tagged"
+        SP.write_spread(ws, 3, sp)
+        _FS.save_office(wb, dest)
+    except Exception as e:  # noqa: BLE001
+        return _err(e, "fetch_financials", f"Read {company}'s SEC filings but could not write the spread: "), True
+    return (f"Saved {company}'s statements from its SEC filings: {dest}. Lines are the XBRL-tagged standard lines; for "
+            "the full line-by-line breakdown read the 10-K's statements as well (read_document on the filing) and add "
+            "any line missing here. Build the model on these lines: link to them, do not retype them."), False
 
 
 def spread_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
@@ -5225,6 +5306,11 @@ TOOLS = {
     "company_logo": (company_logo, "A company's logo saved as a file in the folder, found on its own (logo libraries, then "
                      "the company's website). Use when the user wants a logo; never ask them for the file first.",
                      {"company": S, "website": S}, ["company"]),
+    "fetch_financials": (fetch_financials, "The company's audited statements fetched and spread into an .xlsx: every "
+                         "printed income statement, balance sheet and cash flow line, years across, totals as formulas, "
+                         "balance checks. Egypt and the Gulf from the company's results page, US filers from the SEC. "
+                         "Run first for a DCF or model, then build on its lines.",
+                         {"company": S, "ticker": S, "country": S, "filename": S}, ["company"]),
     "research_pack": (research_pack, "Run before a DCF, comps or deck: filings, guidance, broker targets, news, each with "
                       "source and date. Returns anchors and what was not found.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),

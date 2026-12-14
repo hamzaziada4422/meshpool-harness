@@ -277,7 +277,7 @@ def _derive_operating_income(fin, pages) -> None:
         fi = next((i for i in range(gi + 1, len(labs)) if _OI_END.match(labs[i])), None)
         if fi is None or fi - gi < 2:
             continue
-        ycol = {c: N.year_of(h) for c, h in enumerate(p.columns)}
+        ycol = year_columns(p.columns)
         for c, y in ycol.items():
             if not y or y not in fin.years or fin.cell("operating_income", y) is not None:
                 continue
@@ -294,6 +294,35 @@ def _derive_operating_income(fin, pages) -> None:
                 "operating_income", y, sum(vals), "single", f"scanned p.{p.index + 1}, derived",
                 "no operating profit line is printed: gross profit and the lines under it, before finance items",
                 [], p.index + 1, "Operating profit (gross profit less the operating lines, before finance items)")
+
+
+_OPENING_COL = re.compile(r"(?i)\bjan(?:uary)?\.?\s*0?1\b|\b0?1\s*jan(?:uary)?\b|\bopening\b|\bbeginning\b|"
+                          r"\bas at 1\b|\u064a\u0646\u0627\u064a\u0631")
+
+
+def year_columns(columns) -> dict:
+    """{column: year} for a statement page's headings, one column per year. A restated balance sheet prints the
+    restated comparative year twice: "December 31, 2020" and "January 1, 2020" (the opening balance, which is the
+    year before's close). The year is the period-end column; the opening column is left out. Without such a mark the
+    first column of a repeated year is kept. 0.0.35 (Edita FY2021 report): the January 1 column was read as FY2020,
+    so FY2020's balance sheet was the end of 2019 and the cash flow did not tie."""
+    out: dict = {}
+    seen: dict = {}
+    for c, h in enumerate(columns or []):
+        y = N.year_of(h)
+        if not y:
+            out[c] = None
+            continue
+        if y in seen:
+            first = seen[y]
+            if _OPENING_COL.search(str(columns[first] or "")) and not _OPENING_COL.search(str(h or "")):
+                out[first], out[c], seen[y] = None, y, c       # the earlier one was the opening balance
+            else:
+                out[c] = None
+            continue
+        seen[y] = c
+        out[c] = y
+    return out
 
 
 _SECOND_COLS = re.compile(r"^\[\s*(?:second|next|another) table columns?\s*:\s*(.+?)\]?\s*$", re.I)
@@ -346,7 +375,7 @@ def financials_from_pages(path: str, pages: list) -> Financials:
             continue
         p = p if kind_ == p.kind else __import__("copy").copy(p)
         p.kind = kind_
-        ycol = {c: N.year_of(h) for c, h in enumerate(p.columns)}
+        ycol = year_columns(p.columns)
         prev_ = last_cols.get(p.kind)
         if not any(ycol.values()) and prev_ and prev_[0] == p.index - 1 and len(prev_[1]) == len(p.columns):
             # 0.0.34 (Edita FY2025, page 14): the cash flow statement runs over two pages and the second repeats no
@@ -870,8 +899,7 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
         if p.kind not in ("pl", "bs", "cf") or not p.rows:
             continue
         cmap: dict = {}
-        for c, h in enumerate(p.columns):
-            y = N.year_of(h)
+        for c, y in year_columns(p.columns).items():
             if y and y in ycol and y not in cmap:
                 cmap[y] = c
         if not cmap:

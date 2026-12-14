@@ -58,11 +58,14 @@ def note(text: str) -> str:
 
 [Meshpool DCF instructions, not shown to the user]
 Build this DCF yourself as a real .xlsx with live Excel formulas. Follow skill `dcf-model` (in skills/meshpool).
-1. Facts first: call research_pack for the company (filings, guidance, market data, each with source and date). Use
-   read_document or read_financials on any file the user attached. Use web search only for what research_pack missed.
+1. Facts first: call fetch_financials for the company (with its ticker and country). It saves the audited statements
+   as a spread workbook, every printed line with its source page. Then call research_pack for market data, guidance
+   and broker targets. Use read_document or read_financials on any file the user attached, and the web only for what
+   is still missing.
 2. Write the workbook with a Python script run with {py} (it has openpyxl). Inputs typed once on an Inputs tab (blue
    font); every other number is a formula that points to them. No hard-coded forecast values.
-3. Historicals: five years of audited figures with every income statement and balance sheet line item as reported in
+3. Historicals: copy the spread's tabs into the model (or build on that file) and link to its lines. Five years of
+   audited figures with every income statement and balance sheet line item as reported in
    the AFS (each revenue line, cost component, receivable, provision, payable, borrowing, reserve), subtotals and
    totals as formulas. If a source only gives totals, say so on the tab; never invent lines.
    Tabs: Cover, Inputs, Historicals, Revenue build, Costs, Fixed assets, Debt, Working capital, Free cash flow
