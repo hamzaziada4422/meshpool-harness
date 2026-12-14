@@ -64,15 +64,22 @@ Build this DCF yourself as a real .xlsx with live Excel formulas. Follow skill `
    is still missing.
 2. Write the workbook with a Python script run with {py} (it has openpyxl). Inputs typed once on an Inputs tab (blue
    font); every other number is a formula that points to them. No hard-coded forecast values.
-3. Historicals: copy the spread's tabs into the model (or build on that file) and link to its lines. Five years of
-   audited figures with every income statement and balance sheet line item as reported in
-   the AFS (each revenue line, cost component, receivable, provision, payable, borrowing, reserve), subtotals and
-   totals as formulas. If a source only gives totals, say so on the tab; never invent lines.
+3. Historicals: start the model from the fetch_financials workbook (load it with openpyxl and add your tabs, or copy
+   its Spread tabs in) so every income statement and balance sheet line item as printed in the AFS is there, five
+   years, each line as a number and every subtotal and total a formula over its lines. Never type a total. A check
+   row per statement compares your total with the printed total; another shows assets minus liabilities and equity.
+   All must be zero. If a source only gives totals, say so on the tab; never invent lines.
    Tabs: Cover, Inputs, Historicals, Revenue build, Costs, Fixed assets, Debt, Working capital, Free cash flow
-   (unlevered, five forecast years), WACC (or the cost of equity the user gave), Valuation
-   (mid-year discounting, Gordon growth terminal value and an exit multiple, cross-checked; EV to equity bridge; value
-   per share against the market price), Sensitivity (WACC x terminal growth, WACC x exit multiple, as formulas),
-   Checks (balance sheet balances, cash ties, no errors; all zero), Sources (every input with its source and date).
+   (unlevered, five forecast years), WACC, Valuation, Sensitivity, Checks, Sources.
+   - Debt: a real schedule per year: opening debt, drawdowns and repayments (from the maturity note), closing debt,
+     interest at a rate on average debt; it feeds the forecast interest line.
+   - WACC: CAPM cost of equity (or the cost of equity the user gave), after-tax cost of debt, target weights. Unlevered
+     free cash flow is discounted at the WACC, never at the cost of equity alone.
+   - Valuation date is today: discount each year's cash flow from today (mid-year), count only the part of the current
+     year still to come, and take net debt, minorities and shares from the latest balance sheet. Gordon growth and
+     exit multiple terminal values, cross-checked; terminal value share of EV; value per share against the price.
+   - Sensitivity grids as formulas (WACC x terminal growth, WACC x exit multiple). Checks tab: all the check rows
+     above, all zero. Sources tab: every input with its source and date.
 4. State the currency and units on every tab. Name the file as the user asked, in the chat's folder.
 5. Then call recalc_and_read on the file. Fix every error cell and broken formula it lists, and recalc again until it
    is clean and Checks are all zero. Read the key outputs back and make sure they are sensible (WACC 8-25% for an

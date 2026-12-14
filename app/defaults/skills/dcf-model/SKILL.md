@@ -19,15 +19,16 @@ You build the workbook yourself. Do not hand the job to another engine.
 - Five years of audited figures.
 - Income statement line by line as reported: each revenue line or segment, each cost of sales component, selling, general and administrative, other income and expense, finance income and cost, share of associates, tax, minorities.
 - Balance sheet line by line as reported: each cash, receivable, provision, inventory, prepayment, fixed asset, payable, accrual, borrowing, lease liability, reserve and equity line.
-- Subtotals and totals are formulas over the lines. A check row shows assets minus liabilities and equity, zero in every year.
+- Start from the `fetch_financials` workbook so every printed line is there. Subtotals and totals are formulas over the lines; never type a total. A check row per statement compares each total with the printed total, and one shows assets minus liabilities and equity. All zero in every year.
 - If a source only gives totals for a year, write that on the tab. Never invent a breakdown.
 
 ## 3. Forecast and valuation
 
 - Inputs typed once on an Inputs tab (blue font); everything else is a formula. No typed forecast numbers.
-- Revenue build from drivers, costs as shares of revenue or drivers, fixed asset roll-forward, debt schedule, working capital days, unlevered free cash flow for five forecast years.
-- WACC from CAPM (risk-free rate, equity risk premium, country risk, beta, cost of debt, target weights), or the cost of equity the user gave.
-- Mid-year discounting. Gordon growth terminal value and an exit multiple, cross-checked; show the terminal value share of enterprise value.
+- Revenue build from drivers, costs as shares of revenue or drivers, fixed asset roll-forward, working capital days, unlevered free cash flow for five forecast years.
+- Debt schedule per year: opening, drawdowns and repayments from the maturity note, closing, interest on average debt feeding the interest line. Never a flat line.
+- WACC from CAPM (risk-free rate, equity risk premium, country risk, beta, cost of debt, target weights); a cost of equity the user gives goes into the WACC. Unlevered free cash flow is discounted at the WACC, never at the cost of equity alone.
+- Valuation date is today: discount from today, mid-year, counting only the rest of the current year; net debt, minorities and shares from the latest balance sheet. Gordon growth terminal value and an exit multiple, cross-checked; show the terminal value share of enterprise value.
 - Enterprise value to equity value bridge (net debt, minorities, associates), value per share against the current price.
 - Sensitivity grids as formulas: WACC by terminal growth, WACC by exit multiple.
 - Checks tab: balance sheet balances, cash ties, no error cells. All zero.
