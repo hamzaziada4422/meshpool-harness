@@ -173,15 +173,24 @@ def test_the_spread_has_a_revenue_breakdown_tab_from_the_notes(tmp_path):
                              SR.RowData("Total", [_c("1,500"), _c("1,200")])])
     other = SR.PageData(index=41, kind="notes", title="28 Other income", columns=["2025", "2024"],
                         rows=[SR.RowData("Rent", [_c("5"), _c("4")])])
-    fin = SN.financials_from_pages("Fictional Foods 2025.pdf", [pl, note, other])
+    # the model titled the segment note with the company's running header (Edita 2025, page 75): the heading comes
+    # from the title strip
+    seg = SR.PageData(index=42, kind="notes", title="Fictional Foods and its subsidiaries", columns=["2025", "2024"],
+                      rows=[SR.RowData("Snacks", [_c("1,100"), _c("900")]), SR.RowData("Drinks", [_c("400"), _c("300")])])
+    seg.note_title = "36 Segment reporting (continued)"
+    head = SR.PageData(index=43, kind="notes", title="Fictional Foods and its subsidiaries", columns=["2025", "2024"],
+                       rows=[SR.RowData("37 Revenue from contracts with customers", [_c(""), _c("")]),
+                             SR.RowData("Egypt", [_c("1,200"), _c("1,000")])])
+    fin = SN.financials_from_pages("Fictional Foods 2025.pdf", [pl, note, other, seg, head])
     SN.build_spread(fin, tmp_path / "s.xlsx")
     wb = openpyxl.load_workbook(tmp_path / "s.xlsx")
     assert wb.sheetnames.index("Revenue breakdown") == wb.sheetnames.index("Spread") + 1
     ws = wb["Revenue breakdown"]
     rows = {r[0].value: [c.value for c in r[1:3]] for r in ws.iter_rows() if r[0].value}
     assert rows["Cakes"] == [600, 500] and rows["Biscuits"] == [900, 700]
-    assert "Rent" not in rows
-    assert all(c.comment and "Page 41" in c.comment.text for r in ws.iter_rows() for c in r[1:3] if isinstance(c.value, int))
+    assert "Rent" not in rows and rows["Snacks"] == [1100, 900] and rows["Egypt"] == [1200, 1000]
+    assert any("36 Segment reporting" in str(r[0].value) for r in ws.iter_rows())
+    assert all(c.comment and "Page " in c.comment.text for r in ws.iter_rows() for c in r[1:3] if isinstance(c.value, int))
 
 
 def test_the_interim_is_read_with_the_annual_reports_and_gets_its_own_spread_tab(monkeypatch, tmp_path):
@@ -223,3 +232,15 @@ def test_the_interim_is_read_with_the_annual_reports_and_gets_its_own_spread_tab
     assert O._interim_spread(dest, fin.interim_report) == "Spread 9M2026"
     ws = openpyxl.load_workbook(dest)["Spread 9M2026"]
     assert [c.value for c in ws[3]][2:4] == ["2025 as printed", "2026 as printed"]
+
+
+def test_repeated_year_columns_take_the_group_names_printed_above_them():
+    from engines.sheets import scanned as SN
+    p = SR.PageData(index=74, kind="notes", columns=["2025", "2024"] * 3, rows=[
+        SR.RowData("36 Segment reporting (continued)", [_c("")] * 6), SR.RowData("Revenue", [_c("")] * 6),
+        SR.RowData("Gross profit", [_c("")] * 6), SR.RowData("Operating profit", [_c("")] * 6),
+        SR.RowData("Cake", [_c("10"), _c("8"), _c("4"), _c("3"), _c("2"), _c("1")])])
+    assert SN._grouped_heads(p, list(p.columns)) == ["Revenue 2025", "Revenue 2024", "Gross profit 2025",
+                                                     "Gross profit 2024", "Operating profit 2025", "Operating profit 2024"]
+    plain = SR.PageData(index=1, kind="notes", columns=["2025", "2024"], rows=p.rows)
+    assert SN._grouped_heads(plain, ["2025", "2024"]) == ["2025", "2024"]

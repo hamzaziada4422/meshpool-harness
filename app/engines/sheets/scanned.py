@@ -1008,8 +1008,39 @@ BREAKDOWN = "Revenue breakdown"
 def breakdown_pages(fin: Financials) -> list:
     """The read notes pages that break revenue down (the revenue note, segment reporting), with a table."""
     from meshpool_harness.scanread import REVENUE_NOTE
+    def heading(p) -> str:
+        """Its title, the note heading from the title strip, and a first line that is a numbered note heading ("36
+        Segment reporting"); not the lines under it (Edita: "Charged to cost of sales" under the fixed asset note,
+        "Average sales growth rate" under goodwill), and never "cost of sales"."""
+        first = (p.rows[0].label or "") if p.rows else ""
+        h = " ".join([p.title or "", getattr(p, "note_title", "") or "", first if re.match(r"\s*\d{1,2}\b", first) else ""])
+        return re.sub(r"(?i)cost of sales|sales growth", "", h)
     return [p for p in sorted(getattr(fin, "pages", None) or [], key=lambda x: x.index)
-            if p.kind == "notes" and p.rows and REVENUE_NOTE.search(p.title or "")]
+            if (p.kind == "notes" or getattr(p, "note_title", "")) and p.rows and REVENUE_NOTE.search(heading(p))]
+
+
+def _grouped_heads(p, cols: list) -> list:
+    """Column headings of a table whose years repeat in groups (Edita's segment note: revenue, gross profit and
+    operating profit, each 2025 and 2024): the group names printed above the table, read as lines without numbers,
+    go in front of the years ("Revenue 2025"). As printed when the groups cannot be told for sure."""
+    n = len(cols)
+    seq = [c for c in cols if c]
+    if n < 4 or len(set(seq)) == len(seq):
+        return cols
+    width = next((w for w in range(1, n // 2 + 1) if n % w == 0 and cols == cols[:w] * (n // w)), 0)
+    if not width:
+        return cols
+    k = n // width
+    names = []
+    for r in p.rows:
+        if any(c.pick for c in r.cells):
+            break                                   # the table's numbers start: the group names are above them
+        lab = (r.label or "").strip()
+        if lab and not re.match(r"\d{1,2}\b", lab):
+            names.append(lab)
+    if len(names) < k:
+        return cols
+    return [f"{names[i // width]} {c}" for i, c in enumerate(cols)]
 
 
 def write_breakdown(ws, fin: Financials, row: int = 3) -> int:
@@ -1020,6 +1051,7 @@ def write_breakdown(ws, fin: Financials, row: int = 3) -> int:
     from openpyxl.styles import Font, PatternFill
     from openpyxl.utils import get_column_letter as L
     from engines.sheets import builder as B
+    from meshpool_harness.scanread import REVENUE_NOTE
     yellow = PatternFill("solid", fgColor="FFF2A8")
     unit = f"{fin.currency + ' ' if fin.currency else ''}{fin.unit_words or 'units'}"
     if row <= 3:
@@ -1028,8 +1060,11 @@ def write_breakdown(ws, fin: Financials, row: int = 3) -> int:
     widest = 2
     for p in breakdown_pages(fin):
         cols = list(p.columns) or [f"Column {i + 1}" for i in range(max(len(x.cells) for x in p.rows))]
+        cols = _grouped_heads(p, [str(c) for c in cols])
         widest = max(widest, len(cols) + 2)
-        B.section(ws, r, f"{p.title} ({Path(fin.path).name}, page {p.index + 1}; amounts in {p.units or unit})",
+        name = next((t for t in (getattr(p, "note_title", ""), p.title, p.rows[0].label if p.rows else "")
+                     if t and REVENUE_NOTE.search(t)), p.title)
+        B.section(ws, r, f"{name} ({Path(fin.path).name}, page {p.index + 1}; amounts in {p.units or unit})",
                   len(cols) + 2)
         r += 1
         B.header(ws, r, ["Line as printed"] + [str(c) for c in cols] + ["Source"])
