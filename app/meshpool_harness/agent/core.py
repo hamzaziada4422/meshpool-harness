@@ -4492,6 +4492,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         host = self._office_live_host()
         if host:                             # 0.0.36: the open document's own tools, last, so the prefix stays cached
             from meshpool_harness.agent import office_live as OL
+            # The work happens in the user's open Excel, Word or PowerPoint: no file builds, conversions, LibreOffice
+            # recalculations or renders of a copy on disk. The reader stays, for a file the user attaches.
+            out = [x for x in out if not OL.file_tool(x["function"]["name"])]
             have = {x["function"]["name"] for x in out}
             live = [x for x in OL.schemas(host) if x["function"]["name"] not in have]
             if self.plan:                    # planning reads the document, never changes it

@@ -85,7 +85,7 @@ const fake = (page, fn) => page.evaluate(fn);
   ok(x.frozen === 1, "Excel: the header row is frozen");
   ok(same(x.order, ["Sales", "Summary"]) && x.sumf === "=SUM(Sales!D2:D4)" && x.sum === 630, "Excel: a Summary sheet with a cross-sheet total", [x.order, x.sumf, x.sum]);
   ok(same(x.charts, [["Q1 by region", "Sales!A1:B4"]]), "Excel: one chart of A1:B4 with its title", x.charts);
-  ok(await fake(page, () => __fake.sheets.Sales.cells["0,0"] !== "x"), "Excel: code the user did not allow did not run");
+  ok(await fake(page, () => __fake.sheets.Sales.cells["0,0"] === "Area"), "Excel: code that deletes, which the user did not allow, did not run");
   let labels = await changeLabels(page);
   ok(labels.length === 10 && labels[0] === "New chart Chart 1" && labels.includes("Deleted row 5 on Sales") && labels.includes("Froze 1 row on Sales") && /Sales!D1$/.test(labels[9]), "Excel: the panel lists the 10 changes, newest first", labels);
   await page.screenshot({path: SHOTS + "/office_live_excel.png"});

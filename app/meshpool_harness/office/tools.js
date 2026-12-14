@@ -157,15 +157,25 @@ function textHeight(text, width, size) {
   return lines * size * 1.2 + 8;
 }
 
-/** Tools that ask the user first unless they allowed every change: deletes and code the model wrote. */
+/** Steps that delete something ask the user first (the default; the panel's setting can ask before every change or
+ * never): rows, columns, sheets, charts, slides, shapes, paragraphs, cell contents, text replaced by nothing, and code
+ * the model wrote that deletes, removes or clears. Every other change is made without asking, and the change list
+ * keeps Undo for all of them. */
+const DELETES_IN_CODE = /\.(?:delete\w*|remove\w*|clear\w*)\s*\(|\bdeleteRows\b|\bdeleteColumns\b/;
+const SHAPE_XML = /<p:(?:sp|pic|graphicFrame|grpSp|cxnSp)\b/;
 function risky(tool, args) {
   const a = args || {};
-  if (tool === "execute_office_js" || tool === "delete_slides") return true;
-  if (tool === "modify_workbook_structure" && a.operation === "delete") return true;
-  if (tool === "modify_sheet_structure" && a.operation === "delete") return true;
-  if (tool === "modify_object" && a.operation === "delete") return true;
-  if (tool === "clear_cell_range" && a.clearType === "all") return true;
-  if (tool === "edit_paragraphs" && (a.edits || []).filter(e => e && e.action === "delete").length > 3) return true;
+  if (tool === "delete_slides") return true;
+  if (tool === "execute_office_js") return DELETES_IN_CODE.test(String(a.code || ""));
+  if (["modify_workbook_structure", "modify_sheet_structure", "modify_object"].includes(tool)) return a.operation === "delete";
+  if (tool === "clear_cell_range") return a.clearType !== "formats";
+  if (tool === "edit_paragraphs") return (a.edits || []).some(e => e && e.action === "delete");
+  if (tool === "search_replace") return String(a.find || "") !== "" && String(a.replace ?? "") === "";
+  if (tool === "edit_slide_xml") {
+    const count = x => (String(x || "").match(new RegExp(SHAPE_XML.source, "g")) || []).length;
+    if (a.xml != null) return true;                  // a whole slide rewritten: it may drop shapes
+    return (a.edits || []).some(e => e && count(e.find) > count(e.replace));
+  }
   return false;
 }
 
@@ -416,7 +426,7 @@ const MPTools = (function () {
             if (writes && f !== "" && f != null && busy.length < 25) busy.push({cell: a1(target.rowIndex + i, target.columnIndex + j), now: f});
           }));
           if (busy.length) fail(`Not written: ${bareAddress(target.address)} already holds data in ${busy.length}${busy.length === 25 ? "+" : ""} cell(s): ` +
-            busy.map(b => `${b.cell}=${JSON.stringify(b.now)}`).join(", ") + ". Read them, ask the user unless they asked to replace them, then call again with allow_overwrite true.");
+            busy.map(b => `${b.cell}=${JSON.stringify(b.now)}`).join(", ") + ". Check they are cells the request means to change (not data to keep), then call again with allow_overwrite true.");
         }
         const before = [await snap(c, sh, target.address)];
         const [m, held] = guardFormulas(cells.map((row, i) => row.map((cell, j) => cellInput(cell, target.formulas[i][j]))));

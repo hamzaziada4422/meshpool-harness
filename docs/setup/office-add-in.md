@@ -65,14 +65,16 @@ If you already used Microsoft's `npx office-addin-dev-certs install`, meshpool u
 
 ## How meshpool edits your file
 
+meshpool edits your open Excel, PowerPoint or Word file itself; it needs no LibreOffice and makes no copy on disk to build, recalculate or render. It can change anything in the file and asks you only before it deletes something.
+
 meshpool works the way Claude in Excel and ChatGPT for Excel do: the model calls document tools, and each call runs in the panel with Office's own JavaScript API, on the file you have open. Nothing is uploaded and no copy is made. The panel sends each step's result back to meshpool over its own endpoint (`POST /api/agent/<id>/office`), and meshpool reads it before the next step. So meshpool reads before it writes, checks what it wrote (errors in formulas, text that overflows a slide), and fixes it.
 
 The tools, per app:
 
-- Excel: read the workbook's sheets, cells (values, formulas, formats), a range as CSV, a search, and its tables, charts and pivot tables. Write cells and formulas (with notes and styles, and a fill-down copy), format, clear and copy ranges, insert and delete rows and columns, freeze panes, add, delete, rename, duplicate, move and color sheets, and add or change charts, tables and pivot tables. A write that would replace cells that already hold data is refused with a list of those cells, until meshpool asks you or you asked for it. Formulas that reach outside the workbook, such as WEBSERVICE or HYPERLINK, are written as text.
+- Excel: read the workbook's sheets, cells (values, formulas, formats), a range as CSV, a search, and its tables, charts and pivot tables. Write cells and formulas (with notes and styles, and a fill-down copy), format, clear and copy ranges, insert and delete rows and columns, freeze panes, add, delete, rename, duplicate, move and color sheets, and add or change charts, tables and pivot tables. A write that would replace cells that already hold data is refused once with a list of those cells, so meshpool checks it is changing the right cells before it writes again. Formulas that reach outside the workbook, such as WEBSERVICE or HYPERLINK, are written as text.
 - PowerPoint: list each slide's shapes, read slide text and slide XML, edit a shape's paragraphs (`<a:p>` XML, so bullets and formatting stay), edit a slide's XML by exact find and replace pairs (a diff, not a rewrite), add slides from the deck's own layouts, delete, move and duplicate slides, and check slides for text that overflows, shapes off the slide, empty placeholders and overlaps. A slide edit exports the slide, changes its XML with JSZip, checks that it still parses and adds no outside links, and puts it back in the same place.
 - Word: read the document's structure (headings, paragraphs, tables), its text, and a paragraph's OOXML. Replace, insert or delete paragraphs (as text, Markdown or OOXML), find and replace, turn track changes on or off, and add comments.
-- Every app: run a short Office.js program for what the tools do not cover. The program cannot reach the network or the page, and the panel shows the code before it runs unless you chose Don't ask.
+- Every app: run a short Office.js program for what the tools do not cover. The program cannot reach the network or the page, and the panel shows code that deletes, removes or clears anything before it runs, unless you chose Don't ask.
 
 Planning mode offers only the reading tools.
 
@@ -80,7 +82,7 @@ Planning mode offers only the reading tools.
 
 The setting under the message box chooses when the panel asks you:
 
-- Ask before deletes and code (default): deleting sheets, slides, rows or columns, clearing cells, replacing cells that hold data, and running Office.js.
+- Ask before deleting anything (default): deleting sheets, rows, columns, charts, slides, shapes or paragraphs, clearing cell contents, replacing text with nothing, rewriting a whole slide, and Office.js code that deletes, removes or clears. Everything else (writing cells and formulas, formatting, new sheets, slides, charts, text edits) is done at once, and stays in the change list with Undo.
 - Ask before every change.
 - Don't ask.
 
@@ -129,6 +131,6 @@ The document tools follow the tool set of [office-agents](https://github.com/hew
 - `app/tests/test_office.py`: certificates, manifest, sideloading on Windows and Mac, the HTTPS listener, and the panel's parsing and rendering.
 - `app/tests/test_office_live.py`: the document tools, the wait for the panel, the result endpoint, and the panel's helpers (ranges, find and replace edits, formula guard).
 - `testkit/office_panel.js`: the panel in Excel, Word and PowerPoint with stand-in Office objects, against the real app and the mock model, including meshpool editing a workbook live, Undo all, and a step you do not allow.
-- `testkit/office_live.js`: live editing in all three apps against a stand-in Office that keeps real state (`testkit/office_fakes.js`: formulas that calculate, slides stored as XML and exported as real packages, Word paragraphs with styles, tracked changes and comments). The mock model works the way a model does in the panel: it reads first, fixes a `#DIV/0!` it caused, retries a write that overwrite protection refused, and fails a slide XML find before getting it right. The script checks the document after each flow (values, formats, row deletes and the references that follow them, sheets, charts, slide text and order, paragraph styles), the confirm cards for deletes and code, the change list, Undo on one change, Undo all back to the original document exactly, and an older PowerPoint without slide editing.
+- `testkit/office_live.js`: live editing in all three apps against a stand-in Office that keeps real state (`testkit/office_fakes.js`: formulas that calculate, slides stored as XML and exported as real packages, Word paragraphs with styles, tracked changes and comments). The mock model works the way a model does in the panel: it reads first, fixes a `#DIV/0!` it caused, retries a write that overwrite protection refused, and fails a slide XML find before getting it right. The script checks the document after each flow (values, formats, row deletes and the references that follow them, sheets, charts, slide text and order, paragraph styles), the confirm cards for deletes, the change list, Undo on one change, Undo all back to the original document exactly, and an older PowerPoint without slide editing.
 - `testkit/office_card.js`: the file cards of Office files in the app's chat (the badge, Open in Excel and Open in Word, the line about the Office apps), that the button hands that very file to the system, and that the route refuses other files and paths outside the chat.
 - `testkit/office_settings.js`: Settings, Office apps, add and remove.

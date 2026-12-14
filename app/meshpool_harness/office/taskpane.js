@@ -193,8 +193,8 @@ if (typeof document !== "undefined") (function () {
   const $ = id => document.getElementById(id);
   const S = {id: null, since: 0, host: "", busy: false, bot: null, live: "", final: "", asking: false, gen: 0,
              polling: false, ctxSeq: 0, pairing: false, ops: [], done: new Set(), ended: new Set(), edited: false, changes: [], question: null};
-  // How the panel runs meshpool's document steps: "risky" asks before deletes and code (default), "all" before every
-  // change, "none" never. Kept on this computer only.
+  // How the panel runs meshpool's document steps: "risky" asks before anything is deleted (default; MPTools.risky),
+  // "all" before every change, "none" never. Kept on this computer only.
   const MODE_KEY = "mp-edit-mode";
   const editMode = () => { try { return localStorage.getItem(MODE_KEY) || "risky"; } catch (e) { return "risky"; } };
   const sleep = ms => new Promise(r => setTimeout(r, ms));

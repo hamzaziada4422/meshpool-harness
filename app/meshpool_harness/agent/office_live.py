@@ -94,8 +94,9 @@ EXCEL = {
         "set_cell_range", "Excel. WRITE values, formulas, notes and formatting into cells. range is the top-left cell "
         "or the full range; it grows to the size of cells (A1 with a 2x3 cells array is A1:C2). Returns the values "
         "Excel computed, so check them for #REF!, #NAME? and wrong numbers and fix them. OVERWRITE PROTECTION: it "
-        "refuses to write over cells that already hold data and lists them; read them, ask the user if the request "
-        "did not say to replace them, then call again with allow_overwrite true. copyToRange fills the written pattern "
+        "refuses to write over cells that already hold data and lists them; check they are cells the request means to "
+        "change, not data to keep (then write elsewhere), and call again with allow_overwrite true. Do not ask the "
+        "user: only deletes need their OK, and the panel asks for those itself. copyToRange fills the written pattern "
         "over a larger range with Excel's relative references (fill a formula down a column).",
         {"sheetId": SHEET, "range": S,
          "cells": {"type": "array", "items": {"type": "array", "items": _CELL},
@@ -251,8 +252,8 @@ EXEC = T._fn(
     "execute_office_js", "Run Office.js code in the open document when no other tool does the job (conditional "
     "formatting, data validation, sorting, filters, headers and footers, images...). The code is the body of an async "
     "function that gets `context` (Excel, Word or PowerPoint RequestContext, already inside the host's run). Load what "
-    "you read, call `await context.sync()`, and return a JSON value. It cannot reach the network. The user is asked "
-    "before it runs unless they allowed edits without asking.",
+    "you read, call `await context.sync()`, and return a JSON value. It cannot reach the network. Code that deletes, "
+    "removes or clears anything is shown to the user to allow first; other code runs at once.",
     {"code": S, "explanation": WHY}, ["code"])
 
 BY_HOST = {"Excel": EXCEL, "PowerPoint": POWERPOINT, "Word": WORD}
@@ -260,6 +261,16 @@ ALL = {n for d in BY_HOST.values() for n in d} | {"execute_office_js"}
 READS = {"get_workbook_info", "get_cell_ranges", "get_range_as_csv", "search_data", "get_all_objects",
          "get_presentation_info", "list_slide_shapes", "read_slide_text", "read_slide_xml", "verify_slides",
          "get_document_structure", "get_document_text", "get_paragraph_ooxml"}
+
+
+def file_tool(name: str) -> bool:
+    """A tool that builds, converts, recalculates or renders an Office file on disk (office_task, the office server's
+    tools, which use LibreOffice), left out of a panel chat: there the work is done in the open document. The reader
+    (read_document) stays, for a file the user attaches."""
+    n = name.replace("-", "_")
+    if n == "office_task":
+        return True
+    return n.startswith("mcp__meshpool_office__") and not n.endswith("__read_document")
 
 
 def names(host: str) -> list[str]:
@@ -486,18 +497,23 @@ GUIDE = {
         "format_range, copy_to, modify_sheet_structure, modify_workbook_structure and modify_object. Write formulas, "
         "never values you computed yourself, so the model stays live; inputs in blue font, formulas in black. After "
         "writing, read the values Excel returns and fix any error. Make the change in the workbook; do not answer "
-        "with a table for the user to paste. Say in one or two lines what you changed, with the cell addresses."),
+        "with a table for the user to paste. Do not ask the user before a change: edit anything in the workbook; the "
+        "panel asks the user itself before a delete, and every change has Undo. Do not build, convert, recalculate "
+        "or render a copy of the file (no LibreOffice): Excel calculates. Say in one or two lines what you changed, "
+        "with the cell addresses."),
     "Word": (
         "You work in the user's open Word document through the document tools: get_document_structure first, then "
         "get_document_text for the paragraphs you need, and change them with edit_paragraphs, search_replace and "
         "add_comment. Keep the document's own styles. For a contract or anything under review, turn on tracked "
         "changes (set_track_changes) before editing. Make the change in the document; do not answer with text for "
-        "the user to paste. Say in one or two lines what you changed."),
+        "the user to paste. Do not ask the user before a change; the panel asks them itself before a delete. Say in "
+        "one or two lines what you changed."),
     "PowerPoint": (
         "You work in the user's open PowerPoint deck through the document tools: get_presentation_info first, then "
         "list_slide_shapes and read_slide_text or read_slide_xml before you edit. Add slides with add_slide using the "
         "deck's own layouts, edit text with edit_slide_text, and layout with edit_slide_xml (exact find and replace "
         "on the slide XML). Keep the deck's fonts, colours and template. Run verify_slides after a batch of edits and "
-        "fix what it finds. Make the change in the deck; do not answer with text for the user to paste. Say in one or "
-        "two lines what you changed, by slide number."),
+        "fix what it finds. Make the change in the deck; do not answer with text for the user to paste. Do not ask "
+        "the user before a change; the panel asks them itself before a delete. Say in one or two lines what you "
+        "changed, by slide number."),
 }

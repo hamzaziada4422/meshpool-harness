@@ -152,9 +152,9 @@ def _office_live(u, names, done):
         if step == 12:
             return ("tool", "modify_object", {"operation": "create", "sheetId": 1, "objectType": "chart",
                                               "properties": {"source": "A1:B4", "title": "Q1 by region", "anchor": "G2"}})
-        if step == 13:                                  # code is asked about first; the test declines it
-            return ("tool", "execute_office_js", {"code": "context.workbook.worksheets.getItem('Sales').getRange('A1').values = [['x']];",
-                                                  "explanation": "Office.js code: mark A1"})
+        if step == 13:                                  # code that deletes is asked about first; the test declines it
+            return ("tool", "execute_office_js", {"code": "context.workbook.worksheets.getItem('Sales').getRange('A1:E1').clear();",
+                                                  "explanation": "Office.js code: clear the header"})
         if "did not allow" not in last:
             return ("text", "expected the user to decline the code, got: " + last[:300])
         total = next((r["values"][0][1] for r in map(lambda m: _json(m["content"]), done) if r.get("sheet") == "Summary"), None)

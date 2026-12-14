@@ -232,6 +232,23 @@ def test_panel_chats_get_the_document_tools_and_others_do_not(tmp_path, monkeypa
     assert c._office_live_host() == "" and not (_names(c) & OL.ALL)
 
 
+def test_a_panel_chat_edits_the_open_file_not_a_copy_on_disk(tmp_path, monkeypatch):
+    """In Excel, Word or PowerPoint the work is done in the open document: no office_task builds and none of the office
+    server's file tools (LibreOffice recalculation, conversion, renders); the reader stays for attached files."""
+    def fn(n):
+        return {"type": "function", "function": {"name": n, "parameters": {"type": "object", "properties": {}}}}
+    on_disk = ["office_task", "mcp__meshpool_office__edit_office_file", "mcp__meshpool-office__convert_document"]
+    a = Agent(str(tmp_path), mode="ask", profile="work")
+    monkeypatch.setattr(a, "_tool_schemas", lambda: [fn(n) for n in ["read_file", *on_disk,
+                                                                      "mcp__meshpool_office__read_document"]])
+    assert set(on_disk) <= _names(a)                                # a plain chat keeps them
+    a.messages.append({"role": "user", "content": FIRST})
+    got = _names(a)
+    assert not (set(on_disk) & got) and {"read_file", "mcp__meshpool_office__read_document"} <= got
+    assert "set_cell_range" in got
+    assert "no LibreOffice" in OL.GUIDE["Excel"] and "Do not ask the user before a change" in OL.GUIDE["Excel"]
+
+
 def test_a_delegate_or_grader_never_edits_the_document(tmp_path):
     a = Agent(str(tmp_path), mode="ask", profile="work")
     a.messages.append({"role": "user", "content": FIRST})
@@ -361,6 +378,23 @@ out.overlap = [t.overlapArea({left:0,top:0,width:10,height:10},{left:5,top:5,wid
                t.overlapArea({left:0,top:0,width:1,height:1},{left:5,top:5,width:1,height:1})];
 out.risky = [t.risky("modify_workbook_structure", {operation: "delete"}), t.risky("get_cell_ranges", {}),
              t.risky("delete_slides", {}), t.risky("set_cell_range", {allow_overwrite: true})];
+out.asks = Object.fromEntries([
+  ["code_writes", t.risky("execute_office_js", {code: "context.workbook.worksheets.getItem('A').getRange('A1').values=[[1]]"})],
+  ["code_deletes", t.risky("execute_office_js", {code: "sheet.getRange('5:5').delete('Up')"})],
+  ["code_clears", t.risky("execute_office_js", {code: "r.clear(); await context.sync()"})],
+  ["clear_formats", t.risky("clear_cell_range", {clearType: "formats"})],
+  ["clear_contents", t.risky("clear_cell_range", {})],
+  ["insert_rows", t.risky("modify_sheet_structure", {operation: "insert"})],
+  ["delete_chart", t.risky("modify_object", {operation: "delete"})],
+  ["new_sheet", t.risky("modify_workbook_structure", {operation: "create"})],
+  ["one_para_deleted", t.risky("edit_paragraphs", {edits: [{action: "delete", paragraph_index: 2}]})],
+  ["para_replaced", t.risky("edit_paragraphs", {edits: [{action: "replace", paragraph_index: 2, text: "x"}]})],
+  ["text_removed", t.risky("search_replace", {find: "DRAFT", replace: ""})],
+  ["text_replaced", t.risky("search_replace", {find: "2025", replace: "2026"})],
+  ["shape_removed", t.risky("edit_slide_xml", {edits: [{find: "<p:sp><p:nvSpPr/></p:sp>", replace: ""}]})],
+  ["shape_moved", t.risky("edit_slide_xml", {edits: [{find: '<a:off x="1"/>', replace: '<a:off x="2"/>'}]})],
+  ["whole_slide", t.risky("edit_slide_xml", {xml: "<p:sld/>"})],
+  ["text_edit", t.risky("edit_slide_text", {})], ["dup_slide", t.risky("duplicate_slide", {})]]);
 out.reads = t.MPT_READS.has("get_cell_ranges") && !t.MPT_READS.has("set_cell_range");
 console.log(JSON.stringify(out));
 """
@@ -375,6 +409,10 @@ console.log(JSON.stringify(out));
     assert "R&amp;D" in o["amp"] and "&amp;amp;" not in o["amp"] and "&#38;" in o["amp"] and "&lt;" in o["amp"]
     assert o["overlap"][0] == 25 and o["overlap"][1] == 0
     assert o["risky"][0] is True and o["risky"][1] is False and o["risky"][2] is True
+    assert o["risky"][3] is False                                    # an overwrite is an edit: Undo has it
+    asks = {k for k, v in o["asks"].items() if v}                   # only deletes ask (the default setting)
+    assert asks == {"code_deletes", "code_clears", "clear_contents", "delete_chart", "one_para_deleted",
+                    "text_removed", "shape_removed", "whole_slide"}
     assert o["reads"] is True
     cells, held = o["guard"]
     assert cells[0][0].startswith("'=WEBSERVICE") and cells[0][1] == "=SUM(A1:A2)" and held == [[0, 0]]
