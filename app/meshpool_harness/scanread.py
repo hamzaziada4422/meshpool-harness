@@ -1536,6 +1536,9 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
             # a notes page the model could not read cleanly (a faint or skewed scan): read it again the full way,
             # with the local reader and the closer looks
             p = read_one(path, info.index, info, dict(o, local=True, second=True), fh, crop=crop, doc=pdf, part=part)
+        if kinds.get(info.index) == "notes" and p is not None:
+            p.note_title = TITLES.get((path, info.index), "")   # the note's heading from the title strip ("36 Segment
+            # reporting"): the model often titles a notes page with the company's running header instead
         return info, crop, part, p
     with PP.opened(path) as pdf, ThreadPoolExecutor(max_workers=workers) as ex:     # the file opened once
         for n, (info, crop, part, p) in enumerate(ex.map(run, jobs), 1):
