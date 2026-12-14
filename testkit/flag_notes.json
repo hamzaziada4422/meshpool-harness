@@ -203,6 +203,7 @@
   "MH_OCR_EFFORT": "low, medium or high: effort passed to Open Code Review before CI and deploy commands.",
   "MH_OCR_MODEL": "Model Open Code Review uses. Default: the chat's model.",
   "MH_OCR_MODELS": "Folder with the text recognition (OCR) models for scanned pages.",
+  "MH_OCR_SLOTS": "How many copies of the local page reader run side by side (default: as many as the cores hold, at most 3).",
   "MH_OCR_THREADS": "CPU threads one text recognition (OCR) run may use. Default: physical cores minus one, 1 to 4.",
   "MH_OCR_TIMEOUT_MIN": "Minutes passed to Open Code Review as its timeout (default 10).",
   "MH_OCR_WAIT_MIN": "Minutes meshpool waits for an Open Code Review run (default 25).",
