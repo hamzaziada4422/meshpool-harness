@@ -289,6 +289,7 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
             return reply({"jsonrpc": "2.0", "id": rid, "error": {"code": -32603, "message": _describe(e)}})
         reply({"jsonrpc": "2.0", "id": rid, "result": res})
 
+    _sigint_here(gone)
     try:
         for line in (rin or sys.stdin):
             if gone.is_set():
@@ -313,6 +314,26 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
         if not isinstance(e.__context__, KeyboardInterrupt):
             raise
     _quiet_exit(wout)
+
+
+def _sigint_here(gone) -> None:
+    """Ctrl+C stops the read loop where it waits. A Ctrl+C that lands inside the interpreter's own bookkeeping (a weak
+    reference callback while a handler thread starts or ends) cannot be caught there and is printed as "Exception
+    ignored ... Traceback" (CI, 0.0.35): it marks the server as stopping instead, and the loop ends at its next line
+    or at the end of input."""
+    import signal
+    if threading.current_thread() is not threading.main_thread() or \
+            signal.getsignal(signal.SIGINT) is not signal.default_int_handler:
+        return
+
+    def on_int(signum, frame):
+        if frame is not None and frame.f_code.co_filename.replace("\\", "/").rsplit("/", 1)[-1].startswith("mcp_stdio."):   # .py or a shipped .pyc
+            raise KeyboardInterrupt
+        gone.set()
+    try:
+        signal.signal(signal.SIGINT, on_int)
+    except (ValueError, OSError):
+        pass
 
 
 def _quiet_exit(wout) -> None:
