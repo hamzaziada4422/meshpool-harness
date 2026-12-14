@@ -137,7 +137,8 @@ def _result(page, extra=None, cid="t-deck6"):
 def test_the_result_card_has_slides_buttons_and_one_plain_check_line(page):  # noqa: F811
     got = _result(page)
     assert got["head"] == "SME lending" and got["count"] == "9 slides", got
-    assert got["btns"][0] == "Open" and len(got["btns"]) == 3, got      # Open, Download, Show in folder
+    assert got["btns"][0] == "Open" and len(got["btns"]) == 4, got      # Open, Open in PowerPoint, Download, Show in folder
+    assert got["btns"][1].endswith("Open in PowerPoint"), got          # 0.0.35: the deck opens in the person's own app
     assert got["thumbs"] == 6 and got["loaded"] and got["more"] == "+3 more", got
     assert got["chk"] == "All 9 slides checked." and got["ok"], got
     assert got["n"] == 1
