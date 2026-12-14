@@ -21,9 +21,13 @@ reason, and Stop ends the wait at once.
 """
 from __future__ import annotations
 
+import base64
+import contextlib
+import io
 import json
 import os
 import re
+import tempfile
 import threading
 import time
 import uuid
@@ -90,6 +94,12 @@ EXCEL = {
     "get_all_objects": T._fn(
         "get_all_objects", "Excel. List the charts, tables and pivot tables (with ids, sheets and ranges).",
         {"sheetId": SHEET, "explanation": WHY}, []),
+    "screenshot_range": T._fn(
+        "screenshot_range", "Excel. A picture of a range as Excel draws it (fonts, fills, borders, number formats, "
+        "charts over it). Look after a batch of formatting or layout edits, or to see a chart, and fix what looks "
+        "wrong. Up to 5,000 cells; take the part that matters.",
+        {"sheetId": SHEET, "range": {"type": "string", "description": "A1 range, e.g. 'A1:H30'"}, "explanation": WHY},
+        ["sheetId", "range"]),
     "set_cell_range": T._fn(
         "set_cell_range", "Excel. WRITE values, formulas, notes and formatting into cells. range is the top-left cell "
         "or the full range; it grows to the size of cells (A1 with a 2x3 cells array is A1:C2). Returns the values "
@@ -201,6 +211,10 @@ POWERPOINT = {
     "duplicate_slide": T._fn(
         "duplicate_slide", "PowerPoint. Copy a slide; the copy goes right after it.",
         {"slide_index": SLIDE, "explanation": WHY}, ["slide_index"]),
+    "screenshot_slide": T._fn(
+        "screenshot_slide", "PowerPoint. A picture of a slide as PowerPoint draws it. Look after you add or lay out a "
+        "slide, and fix overlaps, overflowing text and anything off the slide.",
+        {"slide_index": SLIDE, "explanation": WHY}, ["slide_index"]),
     "verify_slides": T._fn(
         "verify_slides", "PowerPoint. Check slides for shapes off the slide, shapes that overlap, empty placeholders "
         "and text likely too long for its box. Run it after a batch of edits and fix what it finds.",
@@ -223,6 +237,11 @@ WORD = {
         "get_paragraph_ooxml", "Word. The <w:p> XML of paragraphs, with their runs, styles and numbering, for exact "
         "formatting before an edit with ooxml.",
         {"paragraphIndex": I, "endParagraphIndex": I, "explanation": WHY}, ["paragraphIndex"]),
+    "screenshot_document": T._fn(
+        "screenshot_document", "Word. A picture of one page as Word lays it out (Word exports the document to PDF and "
+        "the page is drawn from it). Look after formatting or layout edits: tables, headings, page breaks. Not in "
+        "Word on the web.",
+        {"page": {"type": "integer", "description": "1-based page number (default 1)"}, "explanation": WHY}, []),
     "edit_paragraphs": T._fn(
         "edit_paragraphs", "Word. Change paragraphs by their index from get_document_text: replace, insert_before, "
         "insert_after or delete. Give text (keeps the paragraph's own style), markdown (headings, lists, bold, tables) "
@@ -260,7 +279,10 @@ BY_HOST = {"Excel": EXCEL, "PowerPoint": POWERPOINT, "Word": WORD}
 ALL = {n for d in BY_HOST.values() for n in d} | {"execute_office_js"}
 READS = {"get_workbook_info", "get_cell_ranges", "get_range_as_csv", "search_data", "get_all_objects",
          "get_presentation_info", "list_slide_shapes", "read_slide_text", "read_slide_xml", "verify_slides",
-         "get_document_structure", "get_document_text", "get_paragraph_ooxml"}
+         "get_document_structure", "get_document_text", "get_paragraph_ooxml",
+         "screenshot_range", "screenshot_slide", "screenshot_document"}
+SHOTS = {"screenshot_range": "Excel", "screenshot_slide": "PowerPoint", "screenshot_document": "Word"}
+MAX_PDF = 12 * 1024 * 1024               # bytes of a Word document exported to PDF, for screenshot_document
 
 
 def file_tool(name: str) -> bool:
@@ -355,6 +377,8 @@ def summary(name: str, args: dict) -> str:
     where = a.get("range") or a.get("sourceRange") or a.get("ranges") or ""
     if isinstance(where, list):
         where = ", ".join(str(x) for x in where[:3])
+    if name == "screenshot_document":
+        where = f"page {a.get('page') or 1}"
     if "slide_index" in a:
         where = f"slide {int(a['slide_index']) + 1 if str(a['slide_index']).lstrip('-').isdigit() else a['slide_index']}"
     return f"{name.replace('_', ' ')}{(': ' + str(where)) if where else ''}"[:80]
@@ -487,16 +511,89 @@ def run(agent, name: str, args: dict, host: str, stopped=lambda: False) -> str:
                         "changed. It may be closed, or this chat was opened outside the panel. Tell the user to open "
                         "the meshpool panel in the document and ask again.")
     agent.emit({"type": "office_op_done", "id": op_id, "ok": bool(p["payload"].get("ok"))})
+    if name in SHOTS and p["payload"].get("ok"):
+        return _shape({"ok": True, "result": picture(agent, name, args, p["payload"].get("result"))})
     return _shape(p["payload"])
+
+
+def _pdf_page(b64: str, page: int) -> tuple[str, int]:
+    """One page of the PDF Word exported for the panel (base64), drawn as a PNG: (base64 PNG, the page count)."""
+    from meshpool_harness import pdfium_lock as PL
+    try:
+        raw = base64.b64decode(b64)
+    except (ValueError, TypeError) as e:
+        raise ToolError(f"screenshot_document: Word sent a PDF that is not valid base64 ({e}).")
+    if len(raw) > MAX_PDF:
+        raise ToolError("screenshot_document: the document is over 12 MB as a PDF. Read it with get_document_text.")
+    if not raw.startswith(b"%PDF"):
+        raise ToolError("screenshot_document: Word did not send a PDF. Read the document with get_document_text.")
+    fd, path = tempfile.mkstemp(prefix="mp-word-", suffix=".pdf")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(raw)
+        count = PL.page_count(path)
+        if page < 1 or page > count:
+            raise ToolError(f"screenshot_document: there is no page {page}; the document has {count} page"
+                            f"{'s' if count != 1 else ''}. Ask for page 1 to {count}.")
+        img = PL.render_pages(path, [page - 1], width=1100)[0]
+        buf = io.BytesIO()
+        img.save(buf, "PNG", optimize=True)
+        return base64.b64encode(buf.getvalue()).decode("ascii"), count
+    finally:
+        with contextlib.suppress(Exception):
+            PL.release(path)
+        with contextlib.suppress(OSError):
+            os.unlink(path)
+
+
+def picture(agent, name: str, args: dict, res) -> dict:
+    """A screenshot tool's answer. A tool result carries text only, so the picture is taken out of it and kept on the
+    agent, which shows it to the model as an image right after the results (core._attach_images). The result says
+    what the picture is, or that this model cannot see it."""
+    res = dict(res) if isinstance(res, dict) else {}
+    img, pdf = res.pop("image", None), res.pop("pdf", None)
+    if pdf:
+        try:
+            page = max(1, int(args.get("page") or res.get("page") or 1))
+        except (TypeError, ValueError):
+            page = 1
+        data, pages = _pdf_page(str(pdf), page)
+        res.update(page=page, pages=pages)
+        img = {"mime": "image/png", "data": data}
+    if not isinstance(img, dict) or not img.get("data"):
+        raise ToolError(f"{name}: Office returned no picture. Read the content with the other tools instead.")
+    data = str(img["data"])
+    if data.startswith("data:"):
+        data = data.split(",", 1)[-1]
+    if name == "screenshot_range":
+        what = f"{res.get('range') or args.get('range')} on sheet {res.get('sheet') or args.get('sheetId')}"
+    elif name == "screenshot_slide":
+        what = f"slide {int(args.get('slide_index') or 0) + 1}"
+    else:
+        what = f"page {res.get('page')} of {res.get('pages')}"
+    blind = getattr(agent, "_model_is_blind", None)
+    if os.environ.get("MH_VISION", "1") == "0" or (callable(blind) and blind()):
+        res["picture"] = (f"Taken ({what}), but this model cannot look at pictures, so it was not shown. Check the "
+                          "content with the reading tools instead.")
+        return res
+    shots = getattr(agent, "_office_shots", None)
+    if not isinstance(shots, list):
+        shots = agent._office_shots = []
+    shots.append((name, {"mime": str(img.get("mime") or "image/png"), "data": data, "label": f"{SHOTS[name]}, {what}:"}))
+    res["picture"] = f"The picture of {what} follows as an image. Look at it and fix what is wrong."
+    return res
 
 
 GUIDE = {
     "Excel": (
-        "You work in the user's open Excel workbook through the document tools: get_workbook_info first, then read "
+        "You work in the user's open Excel workbook through the document tools. Each panel message carries "
+        "<doc_context>: the sheets (id, used range, frozen panes), the active sheet and the selection as they are now; "
+        "call get_workbook_info for tables and charts. Read "
         "before you write (get_cell_ranges, get_range_as_csv, search_data), and write with set_cell_range, "
         "format_range, copy_to, modify_sheet_structure, modify_workbook_structure and modify_object. Write formulas, "
         "never values you computed yourself, so the model stays live; inputs in blue font, formulas in black. After "
-        "writing, read the values Excel returns and fix any error. Make the change in the workbook; do not answer "
+        "writing, read the values Excel returns and fix any error. After formatting or a chart, look at it with "
+        "screenshot_range. Make the change in the workbook; do not answer "
         "with a table for the user to paste. Do not ask the user before a change: edit anything in the workbook; the "
         "panel asks the user itself before a delete, and every change has Undo. Do not build, convert, recalculate "
         "or render a copy of the file (no LibreOffice): Excel calculates. Say in one or two lines what you changed, "
@@ -504,7 +601,8 @@ GUIDE = {
     "Word": (
         "You work in the user's open Word document through the document tools: get_document_structure first, then "
         "get_document_text for the paragraphs you need, and change them with edit_paragraphs, search_replace and "
-        "add_comment. Keep the document's own styles. For a contract or anything under review, turn on tracked "
+        "add_comment. Keep the document's own styles; after layout edits, look at the page with "
+        "screenshot_document. For a contract or anything under review, turn on tracked "
         "changes (set_track_changes) before editing. Make the change in the document; do not answer with text for "
         "the user to paste. Do not ask the user before a change; the panel asks them itself before a delete. Say in "
         "one or two lines what you changed."),
@@ -513,7 +611,7 @@ GUIDE = {
         "list_slide_shapes and read_slide_text or read_slide_xml before you edit. Add slides with add_slide using the "
         "deck's own layouts, edit text with edit_slide_text, and layout with edit_slide_xml (exact find and replace "
         "on the slide XML). Keep the deck's fonts, colours and template. Run verify_slides after a batch of edits and "
-        "fix what it finds. Make the change in the deck; do not answer with text for the user to paste. Do not ask "
+        "look at the slide with screenshot_slide, then fix what you find. Make the change in the deck; do not answer with text for the user to paste. Do not ask "
         "the user before a change; the panel asks them itself before a delete. Say in one or two lines what you "
         "changed, by slide number."),
 }

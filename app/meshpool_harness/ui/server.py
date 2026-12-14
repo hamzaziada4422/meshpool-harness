@@ -2137,7 +2137,8 @@ class OfficeHandler(Handler):
                         r"commands\.html|help\.html|icon-(16|32|64|80)\.png)")
     _GET = re.compile(r"/api/agent/[\w-]+|/api/settings")
     _POST = re.compile(r"/api/agent(/[\w-]+/(send|stop|answer|reply|office))?")
-    MAX_RESULT = 4 * 1024 * 1024                      # one document step's result, as the panel sends it
+    MAX_RESULT = 18 * 1024 * 1024                     # one document step's result, as the panel sends it (a Word
+                                                      # document as a PDF for screenshot_document: up to 12 MB, base64)
     _PAIR = re.compile(r"/office/pair(/check)?")
 
     def _gate(self) -> bool:

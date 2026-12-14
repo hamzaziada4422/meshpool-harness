@@ -531,7 +531,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_USAGE_TASK` |  | `core/usage.py` | Set by meshpool for child processes: the task id their usage is counted under. |
 | `MH_USER_WORDS_FILE` |  | `agent/core.py`, `engines/forge/build.py` | Set by meshpool for child processes: path of a file with what the user typed, read by the deck engine. |
 | `MH_VERIFY_FINISH` | `1` | `agent/core.py`, `agent/critic.py` | 0: a code task that changed source may end without a check. By default it ends only after a check ran after the last edit and passed, or its failure was... |
-| `MH_VISION` | `1` | `agent/core.py`, `agent/look.py`, `visionread.py` | 0: the model is treated as unable to take images, so no pictures are sent. |
+| `MH_VISION` | `1` | `agent/core.py`, `agent/look.py`, `agent/office_live.py` and 1 more | 0: the model is treated as unable to take images, so no pictures are sent. |
 | `MH_WAIT_NOTE_S` | `60` | `agent/core.py` | Seconds between notes to the terminal while the model says nothing (default 60). |
 | `MH_WIKIPEDIA` | `0` | `web.py` | an encyclopedia anyone can edit is not a source (MH_WIKIPEDIA=1 allows it) |
 | `MH_WIRE` | `chat` | `agent/core.py`, `core/modelcaps.py`, `core/wire.py` | chat, responses or messages: the API format for model requests, over what meshpool picks. |

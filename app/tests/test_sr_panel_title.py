@@ -22,6 +22,9 @@ def test_the_panel_still_sends_this_context_block():
     ("[I am in Word, using the meshpool panel. Answer in this chat.]\n\nNothing is selected; this is the whole "
      "document.\n\nShorten section 3", "Word: Shorten section 3"),
     ("[I am in PowerPoint, using the meshpool panel. No preamble.]\n\nMake a title slide", "PowerPoint: Make a title slide"),
+    ("[I am in Excel, using the meshpool panel. Answer in this chat.]\n\nSelected range Sheet1!A1:B2:\n<selection>\n1\t2\n"
+     "</selection>\n\n<doc_context>{\"sheets\":[{\"id\":1,\"name\":\"Sheet1\"}],\"selection\":\"A1:B2\"}</doc_context>\n\n"
+     "Add a total row", "Excel: Add a total row"),
 ])
 def test_office_panel_chat_is_titled_by_the_users_words(tmp_path, msg, want):
     from meshpool_harness.agent.core import Agent
