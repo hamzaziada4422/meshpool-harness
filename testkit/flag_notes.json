@@ -67,6 +67,7 @@
   "MH_DCF_SCAFFOLD": "0 turns off the valuation scaffold: make_spreadsheet no longer builds the DCF from filings first or adds the DCF build plan to the free build.",
   "MH_DCF_STAGES": "0 lets a DCF build without the playbook's stages cleared first (revenue drivers per segment with a bridge to the forecast, steady-state margin, cost of capital, named peers); by default a missing stage is listed once and the next call builds with it flagged.",
   "MH_DEBUG": "1 keeps full tracebacks in the terminal and writes swallowed errors to the app log.",
+  "MH_DEBUG_MAXTOK": "Developer diagnosis: print to stderr the output token limit each model request really sends (agent and client). Off unless set; the DCF bench script sets it.",
   "MH_DECK_PREVIEW": "0 turns off the slide thumbnails shown for a deck a slides job made.",
   "MH_DEEP_S": "Longest a deep research run may take, in seconds (default 240).",
   "MH_DENY": "Comma-separated tools the agent may not use. Set by --disallowed-tools.",
