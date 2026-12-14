@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: "Build only: windows (2x minutes, shakes out packaging first), mac (10x), linux, or both (all platforms). Publishing needs both. linux-publish: build Linux and attach it to the current version's public release (main only). probe: only report which macOS runners this repository is given. installer-test: compile the real Windows installer script with a stand-in payload of the real size and install it silently (about 10 minutes, not 40). notes: refresh only the text of the current version's public release page from packaging/release-notes.md (main only, about a minute; no build, no files change). mac-arm64-publish: build the Apple silicon app from the current public release's commit and put it in that release in place of the Intel stand-in (main only; started by itself when a release goes out without one)."
+        description: "Build only: windows (2x minutes, shakes out packaging first), mac (10x), linux, or both (all platforms). Publishing needs both. linux-publish: build Linux and attach it to the current version's public release (main only). probe: only report which macOS runners this repository is given. installer-test: compile the real Windows installer script with a stand-in payload of the real size and install it silently (about 10 minutes, not 40). notes: refresh only the text of the current version's public release page from packaging/release-notes.md (main only, about a minute; no build, no files change). mac-arm64-publish: build the Apple silicon app from the current public release's commit and put it in that release in place of the Intel stand-in (main only; started by itself when a release goes out without one). mac-arm64-check: download the current public release's Meshpool.dmg and run the Mac smoke test on it on every Apple silicon pool at once (after a release that went out with skip_arm64_smoke; no build, nothing changes)."
         type: choice
-        options: [windows, mac, linux, both, linux-publish, probe, installer-test, notes, mac-arm64-publish]
+        options: [windows, mac, linux, both, linux-publish, probe, installer-test, notes, mac-arm64-publish, mac-arm64-check]
         default: windows
       library_asset:
         description: "Also attach the built-in slide library as a separate download (slide-library-<version>.tar.zst and .tar.gz, each with a .sha256 file) for the external library asset mode (MH_LIBRARY_ASSET_URL; see OWNER_ACTIONS.md). Full publish runs only."
@@ -27,7 +27,7 @@ permissions:
 
 # One build at a time: a newer push waits for the running one, then replaces its files
 concurrency:
-  group: ${{ inputs.platforms == 'probe' && 'release-probe' || 'release' }}     # a probe never waits behind a build
+  group: ${{ (inputs.platforms == 'probe' || inputs.platforms == 'mac-arm64-check') && format('release-{0}', inputs.platforms) || 'release' }}     # never waits behind a build
   cancel-in-progress: false
 
 env:
@@ -183,6 +183,37 @@ jobs:
     timeout-minutes: 5
     steps:
       - run: uname -m; sw_vers; sysctl -n hw.ncpu; df -h / | tail -1
+
+  mac-arm64-check:
+    # The published Apple silicon app, started for real on Apple silicon after a release that went out with
+    # skip_arm64_smoke: the same smoke test as mac-arm64-smoke, on the dmg people download, from the release's own
+    # commit. Every Apple silicon pool is asked at once (macos-14 is retired); a leg that gets no machine is
+    # cancelled after about 15 minutes. Read-only: nothing is built, attached or published.
+    if: github.event_name == 'workflow_dispatch' && inputs.platforms == 'mac-arm64-check'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - id: rel
+        run: |
+          set -euo pipefail
+          TAG=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name)
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.rel.outputs.tag }}
+      - name: Smoke test the published Apple silicon disk image on Apple silicon
+        run: |
+          set -euo pipefail
+          [ "$(uname -m)" = arm64 ] || { echo "this runner is $(uname -m), not arm64"; exit 1; }
+          TAG="${{ steps.rel.outputs.tag }}"
+          gh release download "$TAG" --repo "${{ github.repository }}" --pattern Meshpool.dmg --pattern SHA256SUMS.txt --dir pub
+          (cd pub && grep ' Meshpool.dmg$' SHA256SUMS.txt | shasum -a 256 -c -)
+          echo "$TAG on $(sw_vers -productVersion) $(uname -m)"
+          bash packaging/mac/smoke_dmg.sh pub/Meshpool.dmg
 
   mac-plan:
     # Which Mac apps to build, and from which commit. A release builds both from its own commit. mac-arm64-publish
