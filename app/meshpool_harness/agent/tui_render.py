@@ -545,7 +545,7 @@ def human(n: float) -> str:
     return str(int(n))
 
 
-MODE_NAMES = {"ask": "ask", "edits": "accept edits", "auto": "full access"}
+MODE_NAMES = {"ask": "ask", "edits": "accept edits", "auto": "full access", "skip": "skip permissions"}
 
 
 def mode_hint(st: Style, mode: str, agents: int = 0) -> str:

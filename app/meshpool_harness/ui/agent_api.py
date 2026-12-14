@@ -418,7 +418,7 @@ def _replay_question(cid, raw_args, out: str) -> list:
              "text": "Stopped before you answered." if stopped else ASK.replay_text(out)}]
 
 
-MODES = ("ask", "edits", "auto")
+MODES = ("ask", "edits", "auto", "skip")
 
 
 def _meta_path(sid: str) -> Path:
@@ -4029,7 +4029,7 @@ class Session:
             oq = None
         with self.lock:
             open_ids = [k for k, p in self.pendings.items() if not p.get("closed")]
-        return {"id": self.id, "workdir": self.workdir, "state": self.state, "mode": a.mode,
+        return {"id": self.id, "workdir": self.workdir, "state": self.state, "mode": C.effective_mode(a.mode),
                 "open": {"approvals": open_ids, "question": oq},
                 "turn_started": getattr(self, "t_turn", None) if self.state in ("working", "waiting") else None,
                 # True while a model request is made or waited on, False when none is; None when the harness cannot say

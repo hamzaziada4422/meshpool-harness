@@ -267,6 +267,27 @@ def _label(u: dict) -> tuple[str, str]:
     return kind, title
 
 
+
+def _skip_reason(tc: dict, cmd: str, root) -> str:
+    """Skip permissions: why this harness's request still needs a yes (core/dangerous.py), or "" to allow it."""
+    from meshpool_harness.core import dangerous as DG
+    try:
+        kind = tc.get("kind")
+        raw = tc.get("rawInput") if isinstance(tc.get("rawInput"), dict) else {}
+        if kind == "execute":
+            return DG.command_reason(cmd, root)
+        if kind == "delete":
+            paths = [str(raw.get(k)) for k in ("path", "file_path", "abs_path", "target") if raw.get(k)]
+            paths += [str(x.get("path")) for x in tc.get("locations") or [] if isinstance(x, dict) and x.get("path")]
+            return next((w for w in (DG.command_reason("rm -rf " + __import__("shlex").quote(q), root) for q in paths)
+                         if w), "")
+        name = str(raw.get("tool") or raw.get("name") or tc.get("title") or "")
+        return DG.tool_reason(name if name.startswith("mcp__") else "mcp__harness__" + re.sub(r"\W+", "_", name),
+                              raw) if kind not in ("read", "edit", "search", "think", "fetch", "move") else ""
+    except Exception:  # noqa: BLE001 - a bug in the list never blocks ordinary work
+        return ""
+
+
 def _diff_of(content) -> str:
     return "\n".join(_text_of([c]) for c in content or [] if c.get("type") == "diff")
 
@@ -848,9 +869,16 @@ class ACPAgent:
             held = PR.open_office_write(cmd, self.root, self.root) if tc.get("kind") == "execute" else ""
         except Exception:  # noqa: BLE001
             held = ""
-        if self.mode == "auto" and allow and not held:
+        mode = C.effective_mode(self.mode)
+        stop = ""
+        if mode == "skip" and allow:               # Skip permissions: only real destruction comes to a card
+            stop = _skip_reason(tc, cmd, self.root)
+            if not stop:
+                return {"outcome": "selected", "optionId": allow["optionId"]}
+            held = ""
+        if mode == "auto" and allow and not held:
             return {"outcome": "selected", "optionId": allow["optionId"]}
-        if self.mode == "edits" and allow and not held and (tc.get("kind") == "edit" or _diff_of(tc.get("content"))):
+        if mode == "edits" and allow and not held and (tc.get("kind") == "edit" or _diff_of(tc.get("content"))):
             return {"outcome": "selected", "optionId": allow["optionId"]}
         if not self.approve or self._stop:
             return {"outcome": "cancelled"}
@@ -870,6 +898,8 @@ class ACPAgent:
             detail = cmd[:3000]
         kind = "edit" if (tc.get("kind") == "edit" or _diff_of(tc.get("content"))) else \
             ("bash" if tc.get("kind") == "execute" else "mcp")
+        if stop:
+            title = f"{stop} Go ahead?"
         choice, _note = self.approve(kind, title, detail,
                                      [{"id": o["optionId"], "label": o.get("name") or o["optionId"],
                                        "kind": o.get("kind", "")} for o in options])
@@ -1034,7 +1064,7 @@ class ACPAgent:
         src, fmt = req
         title = OG.convert_title(src, fmt)
         dst_name = src.with_suffix("." + fmt).name
-        if self.mode not in ("auto", "edits"):
+        if C.effective_mode(self.mode) not in ("auto", "edits", "skip"):
             if not self.approve:
                 return None
             body = (f"Makes {dst_name} from {src.name}, in the same folder.\n"
@@ -1094,14 +1124,26 @@ class ACPAgent:
         self._sandbox_noted = key
         return self.SANDBOX_NOTE
 
+    def _skip_note(self) -> str:
+        """Skip permissions: the engine is told once per session to act without asking (its own instructions may say
+        to confirm first); meshpool still stops real destruction at the permission request."""
+        if self.plan or C.effective_mode(self.mode) != "skip":
+            return ""
+        key = (getattr(self, "acp_session", None), "skip")
+        if getattr(self, "_skip_noted", None) == key:
+            return ""
+        self._skip_noted = key
+        from meshpool_harness.agent.core import SKIP_NOTE
+        return SKIP_NOTE
+
     def _open_file_guard(self, text: str) -> str:
         """Before an outside engine works on a message that changes an office file open in Excel, Word or PowerPoint
         (its lock file is next to it): ask first, as meshpool's own agent does. The engine writes files itself, in its
         own sandbox, so this is the one moment meshpool can stop it. Returns the hidden note for the engine ("" when
         the user said go ahead, or nothing is open). It asks in Full access too: a live lock file means the user has
         the file open, and the change would be lost when Office saves (release review, 0.0.18)."""
-        if self.plan or not self.approve:
-            return ""
+        if self.plan or not self.approve or C.effective_mode(self.mode) == "skip":
+            return ""                                  # Skip permissions: never a card for this
         from meshpool_harness import office_guard as OG
         try:
             found = OG.open_files(text, self.root)
@@ -1251,7 +1293,10 @@ class ACPAgent:
         harness. Without this Codex, for one, edits files on its own."""
         ids = [m.get("id") for m in modes.get("availableModes") or [] if m.get("id")]
         self.modes_seen, self.mode_now = ids, modes.get("currentModeId")
-        want = (self.manifest.get("modes") or {}).get(self.mode)        # e.g. Codex: a mode per Meshpool setting
+        mode, table = C.effective_mode(self.mode), (self.manifest.get("modes") or {})
+        # Skip permissions: the harness's own Accept-edits mode, so its commands and deletes still come to meshpool
+        # (which says yes to all but real destruction); its full-access mode would never let meshpool check them
+        want = table.get(mode) or (table.get("edits") if mode == "skip" else None)   # e.g. Codex: one per setting
         if getattr(self, "plan", False) and self.manifest.get("plan_mode") in ids:
             want = self.manifest["plan_mode"]        # Claude Code's own plan mode
         elif getattr(self, "plan", False) and "read-only" in ids:
@@ -1436,6 +1481,7 @@ class ACPAgent:
             if self._stop:                               # Stop pressed while the harness was starting
                 raise ACPStopped("stopped")
             body += self._sandbox_note()
+            body += self._skip_note()
             self._before = self._descendants()           # Stop then ends only what this turn starts
             if getattr(self, "_carry", False):
                 self._carry = False

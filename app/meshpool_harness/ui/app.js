@@ -491,9 +491,9 @@ const S = {
   collapsed: new Set(store("collapsed") || []),
 };
 // What a chat may do without asking. The keys are what the server stores; the words are for people.
-const MODES = {ask: ["Asks before changes", "Works in your folder. Checks with you before it deletes files, installs anything or runs a command that needs the internet. Web searches run without asking."], edits: ["Edits files freely", "Changes files in your folder without asking. Still checks before anything riskier."], auto: ["Works on its own", "Keeps going until the task is done. Still asks before a delete it cannot undo, and wherever your saved rules say to ask."]};
+const MODES = {ask: ["Asks before changes", "Works in your folder. Checks with you before it deletes files, installs anything or runs a command that needs the internet. Web searches run without asking."], edits: ["Edits files freely", "Changes files in your folder without asking. Still checks before anything riskier."], auto: ["Works on its own", "Keeps going until the task is done. Still asks before a delete it cannot undo, and wherever your saved rules say to ask."], skip: ["Skip permissions", "Dangerous: never asks, except before deleting databases and other real destruction."]};
 // Earlier spellings of the three levels still read as these three.
-const MODE_ALIAS = {manual: "ask", supervised: "ask", ask: "ask", edits: "edits", "accept edits": "edits", "accept-edits": "edits", "auto-accept edits": "edits", full: "auto", "full access": "auto", "full-access": "auto", auto: "auto"};
+const MODE_ALIAS = {manual: "ask", supervised: "ask", ask: "ask", edits: "edits", "accept edits": "edits", "accept-edits": "edits", "auto-accept edits": "edits", full: "auto", "full access": "auto", "full-access": "auto", auto: "auto", skip: "skip", "skip permissions": "skip", "skip-permissions": "skip", "skip_permissions": "skip"};
 function normMode(v) { return MODE_ALIAS[String(v || "").trim().toLowerCase()] || "ask"; }
 // New chats start from the saved setting (Settings, Capabilities). Changing the access for one chat never changes it.
 function defaultMode() { return normMode(get0("MH_AGENT_PERMISSIONS")); }
@@ -809,7 +809,7 @@ const HOME_FULL_WARN = "meshpool is set to work on its own in your whole home fo
 const samePath = (a, b) => !!a && !!b && String(a).replace(/[\\/]+$/, "").toLowerCase() === String(b).replace(/[\\/]+$/, "").toLowerCase();
 // homeScoped(root): that folder is the home folder. homeScoped(): the home folder is one of the folders meshpool works in.
 function homeScoped(root) { const h = S.settings?.user_home; return root === undefined ? (S.projects || []).some(p => samePath(p.path, h)) : samePath(root, h); }
-function homeFullRisk() { return cfg().mode === "auto" && homeScoped(curRoot()); }
+function homeFullRisk() { return ["auto", "skip"].includes(cfg().mode) && homeScoped(curRoot()); }
 async function chooseDraftFolder() {
   const path = await browseFolder(S.draft.project || "");
   if (!path) return;
@@ -825,11 +825,20 @@ async function setEffort(e) {
   else S.draft.effort = e;
   renderBar();
 }
+const SKIP_ASK = {title: "Turn on Skip permissions?", text: "meshpool will run commands, edit and delete files, install software, use the internet and work outside the folder without asking. It still asks once before deleting a database, rm -rf outside the folder, a force push to a shared branch, losing uncommitted work, formatting a disk or deleting cloud resources. Use it only on a computer or folder you can restore.", ok: "Skip permissions", danger: true};
 async function setMode(m) {
+  // Skip permissions is picked once and then stays: it becomes the mode new chats start in (MH_AGENT_PERMISSIONS),
+  // so a new chat does not fall back to asking. Picking another mode while it is the default puts that one back.
+  const wasDefault = defaultMode();
+  if (m === "skip" && cfg().mode !== "skip" && !await ask(SKIP_ASK)) return;
   if (S.cur) { try { await post(`/api/agent/${S.cur.id}/mode`, {mode: m, since: 1e9}); S.cur.view.mode = m; } catch (e) { return toast(e.message); } }
   else S.draft.mode = m;                       // this draft only: the default for later chats is the saved setting
+  if (m === "skip" || wasDefault === "skip") {
+    try { await post("/api/settings", {values: {MH_AGENT_PERMISSIONS: m}}); await loadSettings(); }
+    catch (e) { toast(e.message, 5000); }
+  }
   renderBar();
-  if (m === "auto" && homeScoped(curRoot())) toast(HOME_FULL_WARN, 7000);
+  if (["auto", "skip"].includes(m) && homeScoped(curRoot())) toast(HOME_FULL_WARN, 7000);
 }
 async function setModel(id) {
   if (S.cur) { try { await post(`/api/agent/${S.cur.id}/model`, {model: id, since: 1e9}); S.cur.view.model = id; } catch (e) { return toast(e.message); } }
@@ -4040,7 +4049,7 @@ async function renderSection(sec) {
         <h3 style="font-size:16px;margin:4px 0 4px">When meshpool asks you</h3>
         <p class="lead">${fullOn ? "New chats start in Full access: meshpool works on its own until the task is done, including using the internet and installing. It stops only to ask you a question, or before deleting something Undo cannot bring back." : autoOn ? "meshpool reads, runs and writes files in the chat's folder on its own (Undo keeps every change). It asks before it deletes files, uses the internet, installs something, or goes outside the folder." : "meshpool asks before every command and every file change."}</p>
         <div class="row" style="gap:8px;margin-bottom:4px"><select class="sr-sel" id="permAuto" aria-label="When meshpool asks you"><option value="1" ${!fullOn && autoOn ? "selected" : ""}>Only for risky actions (recommended)</option><option value="0" ${!fullOn && !autoOn ? "selected" : ""}>Before every command and change</option><option value="full" ${fullOn ? "selected" : ""}>Never (Full access)</option></select><span class="res" id="permAutoRes"></span></div>
-        <label class="chk" style="margin:8px 0 4px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="permSkipAll" ${["1", "true", "yes", "on"].includes(String(get0("MH_DANGEROUSLY_SKIP_PERMISSIONS") ?? "0").toLowerCase()) ? "checked" : ""}><span><b>Do not ask me (not recommended)</b><br><small>Deletes, the internet, installs and work outside the folder will run without a question. This cannot be fully undone. For long unattended tasks on a computer you can restore.</small></span></label>
+        <label class="chk" style="margin:8px 0 4px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="permSkipAll" ${["1", "true", "yes", "on"].includes(String(get0("MH_DANGEROUSLY_SKIP_PERMISSIONS") ?? "0").toLowerCase()) ? "checked" : ""}><span><b>Skip permissions in every chat (dangerous)</b><br><small>Commands, edits, installs, the internet and work outside the folder run without a question. It still asks once before deleting a database, rm -rf outside the folder, a force push to a shared branch, losing uncommitted work, formatting a disk or deleting cloud resources. For long unattended tasks on a computer you can restore.</small></span></label>
         ${fullOn && homeScoped() ? `<div class="riskbox" id="permRisk" role="alert">${ICON.warn}<span>${esc(HOME_FULL_WARN)} <button class="linkbtn" id="permRiskAsk">Ask only for risky actions</button></span></div>` : ""}
         <p class="lead">${esc(r.note || "")} meshpool works only in the folders you add.${r.platform === "darwin" ? " When an agent opens a protected folder such as Desktop, Documents or Downloads for the first time, your Mac asks you to allow it." : ""}</p>
         ${r.platform === "darwin" ? `<button class="btn primary" id="permAll" style="margin-bottom:8px">Allow all</button>` : ""}
@@ -4063,8 +4072,8 @@ async function renderSection(sec) {
       };
       $("#permSkipAll", b).onchange = async e => {
         const on = e.target.checked;
-        if (on && !await ask({title: "Stop asking before risky actions?", text: "Agents will never ask before deleting, using the internet, installing software or working outside the folder. Use it only for work you can restore.", ok: "Stop asking"})) { e.target.checked = false; return; }
-        try { await post("/api/settings", {values: {MH_DANGEROUSLY_SKIP_PERMISSIONS: on ? "1" : "0"}}); await loadSettings(); toast(on ? "Agents no longer ask before anything." : "Agents ask again before risky actions."); }
+        if (on && !await ask({...SKIP_ASK, title: "Skip permissions in every chat?"})) { e.target.checked = false; return; }
+        try { await post("/api/settings", {values: {MH_DANGEROUSLY_SKIP_PERMISSIONS: on ? "1" : "0"}}); await loadSettings(); toast(on ? "Every chat now runs in Skip permissions. It asks only before real destruction." : "Chats use their own access mode again."); }
         catch (err) { e.target.checked = !on; toast(err.message, 5000); }
       };
       $("#permAll")?.addEventListener("click", () => draw({id: "all"}));
@@ -4123,7 +4132,7 @@ async function renderSection(sec) {
     $("#ofForget").onclick = async () => { try { paired(await post("/api/office/pairs", {action: "forget"})); } catch (e) { toast(e.message); } };
     api("/api/office/pairs").then(paired).catch(() => {});
   } else if (sec === "advanced") {
-    const CH = {MH_AGENT_PERMISSIONS: [["ask", "Ask"], ["edits", "Accept edits"], ["auto", "Full access"]], MH_AUTO_SUBSCRIPTIONS: [["0", "Off"], ["1", "On"]], MH_SUBAGENTS: [["1", "On"], ["0", "Off"]], MH_SUBAGENT_ACCESS: [["inherit", "Same as the chat"], ["edit", "Read and edit files, no commands"], ["read", "Read and research"]], MH_SUBAGENT_AUTO_APPROVE: [["0", "Off"], ["1", "On"]], MH_SUBAGENT_DEPTH: [["1", "1"], ["2", "2"], ["3", "3"]], MH_PRE_CI_REVIEW: [["1", "On"], ["0", "Off"]], MH_CI_WAIT: [["1", "On"], ["0", "Off"]]};
+    const CH = {MH_AGENT_PERMISSIONS: [["ask", "Ask"], ["edits", "Accept edits"], ["auto", "Full access"], ["skip", "Skip permissions"]], MH_AUTO_SUBSCRIPTIONS: [["0", "Off"], ["1", "On"]], MH_SUBAGENTS: [["1", "On"], ["0", "Off"]], MH_SUBAGENT_ACCESS: [["inherit", "Same as the chat"], ["edit", "Read and edit files, no commands"], ["read", "Read and research"]], MH_SUBAGENT_AUTO_APPROVE: [["0", "Off"], ["1", "On"]], MH_SUBAGENT_DEPTH: [["1", "1"], ["2", "2"], ["3", "3"]], MH_PRE_CI_REVIEW: [["1", "On"], ["0", "Off"]], MH_CI_WAIT: [["1", "On"], ["0", "Off"]]};
     // Search keys and the GitHub token have their own pages (Web search, Connectors).
     const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY", "MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB", "MH_BUDGET_USD"].includes(x.key));   // the spending limit is on Plan and billing   // the last two live in Your data, where setting them asks first
     b.innerHTML = `${close}<h3>Advanced</h3><p class="lead">Most people never need to change these.</p>

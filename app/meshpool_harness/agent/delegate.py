@@ -476,7 +476,7 @@ class Delegation:
                 if getattr(top, "plan", False) and name not in K.PLAN_TOOLS and \
                         name.replace("-", "_") not in K.PLAN_MCP:   # what the chat itself may do in plan mode
                     return False, "the chat is in plan mode now: nothing may change"
-                if name == "office_task" and self.mode != "auto" and "office_task" not in self.always:
+                if name == "office_task" and self.mode not in ("auto", "skip") and "office_task" not in self.always:
                     # its engines run model-written code: for a sub-agent that is a command, so it needs approval
                     decision, note = self.approve("bash", "Run an office engine job?",
                                                   json.dumps(args, ensure_ascii=False)[:3000])

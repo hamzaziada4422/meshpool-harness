@@ -2159,7 +2159,7 @@ def _resume_access(term, s, mode: str | None, model: str | None) -> None:
         s.set_model(model)
 
 
-_MODE_NAMES = {"ask": "Ask", "edits": "Accept edits", "auto": "Full access"}       # config.MODE_INFO's names
+_MODE_NAMES = {"ask": "Ask", "edits": "Accept edits", "auto": "Full access", "skip": "Skip permissions"}       # config.MODE_INFO's names
 
 
 def _resume_target(wd: str, session: str | None) -> str | None:

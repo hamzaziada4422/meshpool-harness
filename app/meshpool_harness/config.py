@@ -32,12 +32,21 @@ MODE_INFO = {
                               "follow the same rules as Ask."),
     "auto": ("Full access", "Works on its own until the task is done. It stops only to ask you a question, or before "
                             "deleting something Undo and git cannot bring back."),
+    "skip": ("Skip permissions", "Dangerous. Never asks before commands, edits, installs, the internet or paths "
+                                 "outside the folder. Asks once only before real destruction: deleting a database, "
+                                 "rm -rf outside the folder, force pushes to shared branches, losing uncommitted work, "
+                                 "formatting a disk or deleting cloud resources."),
 }
+# The short warning the chat's mode picker shows under "Skip permissions" (ui/app.js MODES has the same words).
+SKIP_WARNING = "Dangerous: never asks, except before deleting databases and other real destruction."
+# Modes in which ordinary steps never ask: Full access and Skip permissions.
+FULL_MODES = ("auto", "skip")
 # The same three modes in one short line each, for the terminal's footer ("Ask: runs in this folder, asks before risky
 # steps"). The names are MODE_INFO's; a test keeps the two together.
 MODE_FOOTER = {"ask": "runs in this folder, asks before risky steps",
                "edits": "edits and local commits run without asking",
-               "auto": "asks only before permanent deletes"}
+               "auto": "asks only before permanent deletes",
+               "skip": "never asks, except before real destruction"}
 
 # Keys the web app shows and edits, in display order. (key, label, default, help)
 FIELDS = [
@@ -74,13 +83,15 @@ FIELDS = [
     ("MH_CRASH_ENDPOINT", "Crash report address", "", "An https address that receives crash reports and health "
      "summaries."),
     ("MH_AGENT_PERMISSIONS", "What agents may do without asking", "ask",
-     " ".join(f"{MODE_INFO[k][0]}: {MODE_INFO[k][1]}" for k in ("ask", "edits", "auto"))),
+     " ".join(f"{MODE_INFO[k][0]}: {MODE_INFO[k][1]}" for k in ("ask", "edits", "auto", "skip"))),
     ("MH_SANDBOX_AUTO", "Ordinary work in the folder runs without asking", "1",
      "0 asks before every command and file change, as before 0.0.18."),
     ("MH_DANGEROUSLY_SKIP_PERMISSIONS", "Dangerously skip all permissions", "0",
-     "1: agents never ask before anything: deletes that cannot be undone, the internet, installs, paths outside the "
-     "folder, meshpool's own rule files. For long unattended work on a computer or folder you can restore. Off by "
-     "default."),
+     "1: every chat runs in Skip permissions. Agents never ask before commands, edits, installs, the internet, paths "
+     "outside the folder or meshpool's own rule files. They still ask once before real destruction: deleting or "
+     "dropping a database, rm -rf outside the folder or of the home or root folder, a force push or history rewrite "
+     "on a shared branch, git reset --hard or clean that loses uncommitted work, formatting a disk, deleting cloud "
+     "resources. For long unattended work on a computer or folder you can restore. Off by default."),
     ("MH_COMMIT_TRAILER", "Line at the end of the agent's commits", "", "For example Co-Authored-By: meshpool "
      "<noreply@example.com>. The agent ends its own commit messages and pull request descriptions with it. Empty: "
      "nothing is added."),
@@ -492,7 +503,9 @@ MODE_ALIASES = {"ask": "ask", "manual": "ask", "supervised": "ask", "default": "
                 "acceptedits": "edits", "auto-accept edits": "edits", "auto-accept-edits": "edits",
                 "auto-accept": "edits", "edit": "edits",
                 "auto": "auto", "full": "auto", "full access": "auto", "full-access": "auto", "full_access": "auto",
-                "fullaccess": "auto", "bypass": "auto"}
+                "fullaccess": "auto", "bypass": "auto",
+                "skip": "skip", "skip permissions": "skip", "skip-permissions": "skip", "skip_permissions": "skip",
+                "skippermissions": "skip", "dangerously-skip-permissions": "skip", "dangerous": "skip"}
 
 
 def tips_on() -> bool:
@@ -515,7 +528,7 @@ def normalize_mode(v, default: str | None = "ask") -> str | None:
         from meshpool_harness import policy as POL
         return POL.clamp_mode(m)
     except Exception:  # noqa: BLE001 - the policy module itself failed: fail closed
-        return "ask" if m in ("edits", "auto") else m
+        return "ask" if m in ("edits", "auto", "skip") else m
 
 
 def permission_mode() -> str:
@@ -1182,9 +1195,19 @@ def user_env(base: dict | None = None) -> dict:
     return env
 
 
+def effective_mode(mode) -> str:
+    """The access mode an agent works in right now: the chat's own (ask, edits, auto, skip), or Skip permissions in
+    every chat while "Dangerously skip all permissions" is on. Never above a machine-wide policy's limit."""
+    m = normalize_mode(mode, "ask") or "ask"
+    if m != "skip" and skip_all_permissions():
+        m = normalize_mode("skip", "ask") or m
+    return m
+
+
 def skip_all_permissions() -> bool:
     """"Dangerously skip all permissions" (Settings, MH_DANGEROUSLY_SKIP_PERMISSIONS, or the terminal's
-    --dangerously-skip-permissions): agents never ask. An environment value for this process wins."""
+    --dangerously-skip-permissions): every chat runs in Skip permissions (MODE_INFO["skip"]: nothing ordinary asks,
+    only the destruction core/dangerous.py lists). An environment value for this process wins."""
     v = os.environ.get("MH_DANGEROUSLY_SKIP_PERMISSIONS")
     if v is None:
         try:

@@ -807,6 +807,19 @@ AUTO_NOTE = ("\n\n\u200b[meshpool] Full access is on: the user wants this done w
 AUTO_GO = ("[meshpool] Full access is on, so the user has already said to go ahead. Do not ask for permission or "
            "confirmation: carry on with the remaining work now and finish the task. Ask (ask_user) only a question you "
            "cannot settle yourself.")
+SKIP_NOTE = ("\n\n\u200b[meshpool] Skip permissions is on: the user wants this done without any check-ins or "
+             "permission questions. Act without asking: run commands, edit, create, overwrite and delete files, install "
+             "packages, use the internet and work outside the folder as the task needs. Never ask for permission or "
+             "confirmation in your reply or with ask_user, and never end a reply with \"Shall I proceed?\": do the next "
+             "step. The rules that say to ask or confirm before deleting, overwriting or other irreversible steps do not "
+             "apply in this mode. The only exceptions: meshpool itself asks the user once before real destruction "
+             "(deleting or dropping a database, rm -rf outside the folder or of the home or root folder, a force push or "
+             "history rewrite on a shared branch, a git reset --hard or clean that loses uncommitted work, formatting a "
+             "disk, deleting cloud resources), so just make the call and meshpool will ask. Use ask_user only for a "
+             "fact only the user has (a secret, a choice no file or tool can settle).")
+SKIP_GO = ("[meshpool] Skip permissions is on, so the user has already said yes to everything except real "
+           "destruction, which meshpool asks about itself. Do not ask for permission or confirmation: carry on with "
+           "the remaining work now and finish the task.")
 # A reply that ends by asking leave to go on ("Shall I proceed?", "Want me to continue?"): in Full access that is not
 # a question for the user, and the turn carries on (at most twice a turn).
 _ASKS_TO_GO_ON = re.compile(
@@ -4058,6 +4071,17 @@ class Agent(GuardsMixin, ReviewLoopMixin):
     usage_task = None      # the session may set one usage task before send() to share it across goal / resume turns
     usage_source = "chat"  # what this agent's own calls are called in the usage ledger ("subagent" for a sub-agent)
     _turn_no = 0           # counted up by each send(); turn-scoped guards read it before the first turn too
+
+    @property
+    def mode(self) -> str:
+        """The access mode this agent works in now: the chat's own (ask, edits, auto, skip), or Skip permissions while
+        "Dangerously skip all permissions" is on (config.effective_mode). Every check below reads this one value, so
+        the setting reaches the prompt notes, the sandbox and the permission checks alike."""
+        return C.effective_mode(self.__dict__.get("_mode_set", "ask"))
+
+    @mode.setter
+    def mode(self, value) -> None:
+        self.__dict__["_mode_set"] = value
     budget_stopped = False  # the last turn ended on the spending limit
     _task = None           # the usage task of the turn that is running
     # Goal mode (agent/goal.py), set by the session before each goal turn: the per-turn grader rework is off (the goal's
@@ -4336,7 +4360,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         """Codex's <environment_context>: where it is, and how much it may do without asking."""
         from meshpool_harness.config import find_bash
         shell = "bash" if find_bash() else ("powershell" if os.name == "nt" else "sh")
-        policy = "never" if self.mode == "auto" else "on-request"
+        policy = "never" if self.mode in C.FULL_MODES else "on-request"
         return (f"<environment_context>\n  <cwd>{self.root}</cwd>\n  <approval_policy>{policy}</approval_policy>\n"
                 f"  <shell>{shell}</shell>\n</environment_context>")
 
@@ -4739,6 +4763,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         """One card for adding or keeping a tool. Always asked, whatever the mode or the chat's grants: scope "once"
         offers only Allow and Deny, so nothing is remembered. ("no answer", note) when the card was not answered (Stop,
         or the wait ran out): cap_pending then holds it, and the goal loop pauses."""
+        if self.mode == "skip":
+            return "yes", ""                             # Skip permissions: installs and new tools never ask
         if not self.approve or getattr(self, "_delegate_depth", 0) > 0:
             return "no", ("Nobody can approve adding a tool here. Tell the user what you found; they can add it in "
                           "Settings.")
@@ -5213,12 +5239,16 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             body = ("[Plan mode] Investigate as needed with read-only tools, then reply with a clear, numbered plan "
                     "for the request below. Do not change any files or run commands that change anything; the user "
                     "will review the plan and switch to building.\n\n" + text)
-        if self.mode == "auto" and not self.plan and os.environ.get("MH_AUTO_NOTE", "1") != "0" \
-                and not getattr(self, "_is_grader", False) and not self._style() \
-                and not any(m.get("role") == "user" and AUTO_NOTE in str(m.get("content") or "")
+        note = SKIP_NOTE if self.mode == "skip" else AUTO_NOTE
+        if self.mode in C.FULL_MODES and not self.plan and os.environ.get("MH_AUTO_NOTE", "1") != "0" \
+                and not getattr(self, "_is_grader", False) and not (self._style() and self.mode != "skip") \
+                and not any(m.get("role") == "user" and note in str(m.get("content") or "")
                             for m in self.messages):
-            body += AUTO_NOTE                        # Full access: no check-ins (hidden, like RESUME_NOTE), once per
-                                                     # chat. Codex-style lanes carry approval_policy "never" instead
+            body += note                             # Full access: no check-ins (hidden, like RESUME_NOTE), once per
+                                                     # chat. Codex-style lanes carry approval_policy "never" instead.
+                                                     # Skip permissions: on every lane, and again once the user moves
+                                                     # a chat into it (the system prompt's "ask before" rules stay
+                                                     # byte-stable for the cache, so this note overrides them)
         body += self._ci_note(text)
         body += self._repro_note(text)
         body += self._attempt_note()                 # failed attempts of earlier turns, before RESUME_NOTE
@@ -5733,13 +5763,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             "the file). Any other large file: write_file the first part, then write_file with "
                             "append=true for each next part of about 150 lines or fewer, then check the file exists.")})
                         continue
-                    if (self.mode == "auto" and not self.plan and self._turn_steps and g.get("auto_go", 0) < 2
+                    if (self.mode in C.FULL_MODES and not self.plan and g.get("auto_go", 0) < 2
+                            and (self._turn_steps or self.mode == "skip")
                             and os.environ.get("MH_AUTO_CONTINUE", "1") != "0"
                             and _ASKS_TO_GO_ON.search(content[-500:]) and not self._look_only(g)
                             and self._nudge_ok(g, "auto_go")):
                         self._nudged(g, "auto_go")
                         g["auto_go"] = g.get("auto_go", 0) + 1   # Full access: "Shall I proceed?" is not a stop
-                        self.messages.append({"role": "user", "content": AUTO_GO})
+                        self.messages.append({"role": "user", "content": SKIP_GO if self.mode == "skip" else AUTO_GO})
                         continue
                     if (os.environ.get("MH_SCOPE_CHECK") == "1" and self.profile == "code" and not self.plan and not cx
                             and self.ws.edits > g["edits0"] and not g.get("scope_shown") and self._nudge_ok(g, "scope")):
@@ -8569,7 +8600,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         try:
             if not self.hsettings()["mutation"]:
                 return ""
-            if self.mode != "auto" or getattr(self.ws, "container", None):
+            if self.mode not in C.FULL_MODES or getattr(self.ws, "container", None):
                 return ""       # it runs the project's tests on this computer: only where commands run unasked, never beside a sandbox
             from meshpool_harness.core import mutate as MU
             alive = self._wait(MU.survivors, self.root, set(self.ws.turn_files), should_stop=lambda: self._stop)
@@ -8696,7 +8727,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         keeps the long wait (30), since nobody is there to retry (B5: a chat stayed "working" for 30 min)."""
         mins = os.environ.get("MH_RECOVER_MIN") or getattr(self, "recover_min", None)
         if mins is None:                   # Full access is left to run: a long task waits out a short outage
-            mins = (os.environ.get("MH_RECOVER_INTERACTIVE_MIN") or (15 if self.mode == "auto" else 3)) \
+            mins = (os.environ.get("MH_RECOVER_INTERACTIVE_MIN") or (15 if self.mode in C.FULL_MODES else 3)) \
                 if self._watched() else 30
         try:
             return max(0.0, float(mins) * 60)
@@ -9441,10 +9472,50 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             swallowed(e, "agent.core._judged_safe")
             return False
 
+    def _skip_reason(self, name: str, args: dict) -> str:
+        """Skip permissions: why this call still needs the user's one yes (core/dangerous.py LIST), or ""."""
+        from meshpool_harness.core import dangerous as DG
+        try:
+            if name == "run_code":
+                return DG.code_reason(str(args.get("code") or ""), self.root)
+            cmds = PR.commands_of(name, args)
+            if cmds:
+                wd = None
+                if name in ("shell", "exec_command") and isinstance(args.get("workdir"), str) and args.get("workdir"):
+                    wd = os.path.join(str(self.root), args["workdir"])
+                for c in cmds:
+                    why = DG.command_reason(c, self.root, wd)
+                    if why:
+                        return why
+                return ""
+            return DG.tool_reason(name, args)
+        except Exception as e:  # noqa: BLE001 - a bug in the list never blocks ordinary work; it is logged
+            swallowed(e, "agent.core._skip_reason")
+            return ""
+
+    def _permit_skip(self, name: str, args: dict) -> tuple[bool, str]:
+        """Skip permissions: everything runs without a question, except what core/dangerous.py lists, which asks
+        once (no "always" for it)."""
+        why = self._skip_reason(name, args)
+        if not why:
+            return True, ""
+        if not self.approve:
+            return False, (f"Not run: {why} Skip permissions still asks before this, and nobody can answer here. "
+                           "Leave it to the user.")
+        shown = [str(args.get("code") or "")] if name == "run_code" else PR.commands_of(name, args)
+        detail = "\n".join(c for c in shown if c) or json.dumps(args, indent=1, ensure_ascii=False)[:3000]
+        kind = "mcp" if name.startswith("mcp__") else "bash"
+        decision, note = PR.approve_with_scope(self.approve, kind, f"{why} Go ahead?", detail[:3000], "once")
+        if decision in ("yes", "always", "save"):
+            self.ws.__dict__.setdefault("asked_cmds", set()).update(
+                c.strip() for c in PR.commands_of(name, args) if c.strip())
+            return True, note or ""
+        return False, note or ""
+
     def _permit(self, name: str, args: dict, _part: bool = False) -> tuple[bool, str]:
         from meshpool_harness import policy as POL     # a policy installed while the chat is open caps it here too
-        self.mode = POL.clamp_mode(self.mode)
-        if name == "delegate_task":
+        self.mode = POL.clamp_mode(self.__dict__.get("_mode_set", "ask"))   # the chat's own mode, capped; .mode
+        if name == "delegate_task":                                            # adds the global skip setting on read
             return True, ""                    # its sub-agents' own actions are checked against this chat's mode
         held = self._check_guard(name, args) if not _part else ""
         if held:
@@ -9457,8 +9528,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         sk = self._skill_blocked(name) if not _part else ""
         if sk:
             return False, f"The skill {sk} says not to use {name} while following it. Do it another way."
-        if C.skip_all_permissions():           # the user chose "Dangerously skip all permissions": nothing asks
-            return True, ""
+        if self.mode == "skip" and name == "run_code":   # a program: judged by what it deletes, then it just runs
+            return self._permit_skip(name, args)
         if name == "run_code":                 # a program: allowed or asked for exactly as the same code run with python3
             code = str(args.get("code") or "")  # through bash (each MCP call inside it is checked again, on its own)
             return self._permit("bash", {"command": "python3 - <<'MESHPOOL_RUN_CODE'\n" + code + "\nMESHPOOL_RUN_CODE"},
@@ -9496,6 +9567,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return False, (f"Not allowed by your saved rule {hit!r} (permissions.json). Do something else, or ask the user to change the rule."
                            + (" While a bash deny rule is saved, no command with $(...), backticks or <(...) runs: "
                               "run its parts as separate plain commands." if subst else ""))
+        if self.mode == "skip":                    # Skip permissions: no ask rule, guard, sandbox or folder check;
+            return self._permit_skip(name, args)   # only real destruction (core/dangerous.py) stops for one yes
         answered, notes = False, []
         hit = _rule_hit(rules["ask"], name, args, deny=True) or _deny_hit(rules["ask"], name, args)
         if hit:                                    # the user's rule: ask first, whatever the mode or other rules say
@@ -10708,12 +10781,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         live = getattr(self, "interactive", False)
         live = bool(live() if callable(live) else live)
         source = ""
-        if self.mode == "auto" and os.environ.get("MH_ASK_AUTO") == "1":
+        raw = None
+        if self.mode == "skip" and ASK.permission_question(qs):
+            source, raw = "skip", ASK.yes_answers(qs)    # Skip permissions: a question asking leave is already a yes
+        elif self.mode in C.FULL_MODES and os.environ.get("MH_ASK_AUTO") == "1":
             source = "auto"
         elif not own and not live:
             source = "headless"
         self.emit({"type": "question", "id": qid, "questions": qs, "timeout_s": 0 if source else int(wait)})
-        raw = None
         if not source and own:
             raw = own(qid, qs)
             source = "user" if raw is not None else "headless"
