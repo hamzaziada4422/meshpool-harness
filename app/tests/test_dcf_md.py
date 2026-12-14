@@ -568,3 +568,34 @@ def test_a_value_that_could_not_be_recalculated_is_a_review_not_a_fail(full_mode
         pytest.skip("recalculated anyway")
     for k in ("shares_sourced", "terminal_reconcile", "rf_consistent"):
         assert st.get(k) in ("review", "pass", "n/a"), (k, dcf_md.report(res))
+
+
+def test_a_hand_built_layout_is_read_titles_and_prose_do_not_hide_the_values(tmp_path):
+    """0.0.35 live run (Hermes, Edita): the "WACC" tab title came first and the value sat in column C, so no WACC was
+    read; a sentence of the valuation note matched the grid pattern before the grids titled "WACC against terminal
+    growth", so live grids read as typed numbers."""
+    from openpyxl import Workbook
+    from engines.valuation import dcf_md as MD
+    wb = Workbook()
+    v = wb.active
+    v.title = "Valuation"
+    v["A1"] = "The value per share is 7.73 against a price of 21.30; the exit multiple and the WACC drive the growth gap."
+    w = wb.create_sheet("WACC")
+    w["A1"] = "WACC"
+    w["A22"], w["C22"] = "WACC", 0.288
+    s = wb.create_sheet("Sensitivity")
+    for top, what in ((3, "terminal growth"), (12, "exit multiple")):
+        s.cell(top, 1, f"Value per share: WACC against {what}")
+        s.cell(top + 2, 2, "WACC")
+        for c in range(3, 8):
+            s.cell(top + 2, c, f"=0.05+{c}*0.01")
+        for r in range(top + 3, top + 8):
+            s.cell(r, 2, f"=WACC!$C$22+{r - top - 5}*0.01")
+            for c in range(3, 8):
+                s.cell(r, c, f"=1/(B{r}-C${top + 2})")
+    p = tmp_path / "h.xlsx"
+    wb.save(p)
+    bk = MD._Book(str(p), values=wb)
+    assert bk.first_value(r"^wacc\b") == 0.288
+    got = {it["key"]: it["status"] for it in MD._grids(bk)}
+    assert got == {"sens_wacc_g": "pass", "sens_wacc_exit": "pass"}

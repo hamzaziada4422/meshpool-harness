@@ -52,12 +52,15 @@ Cover, Inputs, Historicals, Revenue build, Costs, Fixed assets, Working capital,
 - The terminal year is a steady state: capex close to depreciation grown at the terminal growth, working capital growing with revenue at the terminal growth. Never carry a capex well above depreciation into the terminal value.
 - Show the terminal value share of enterprise value; say so on the Cover if it is above 75%.
 - Bridge to equity at the latest balance sheet: enterprise value, less borrowings and lease liabilities, plus cash and cash-like investments, less minorities, plus associates at book, equals equity value; divided by shares outstanding net of treasury shares, equals value per share; against the current price, upside or downside.
+- Scenarios: base, bull and bear rows on the Valuation tab (labelled "Bull case" and "Bear case"), each a formula over the same cash flows with its own WACC and growth.
+- Workbook names on the single answer cells, which `check_workbook` reads: dcf_wacc, dcf_g, dcf_rf, exit_multiple, dcf_tv_share, dcf_per_share, dcf_per_share_exit, mc_price, revenue_base (the last historical revenue). In openpyxl: `from openpyxl.workbook.defined_name import DefinedName; wb.defined_names["dcf_wacc"] = DefinedName("dcf_wacc", attr_text="WACC!$B$18")`.
 - Sensitivity: WACC against terminal growth, and WACC against exit multiple, five by five, each cell a formula over the free cash flow row; the base case in the centre matches the Valuation tab.
 
 ## 7. Checks and delivery
 
 - Checks tab: each statement total against the printed total, balance sheet balance, fixed asset roll-forward, debt roll-forward, the first period's cash flow equals the full-year figure times f, the sensitivity centre equals the Valuation result, no error cells. All zero; master check on the Cover.
 - `recalc_and_read` until clean; `excel_audit` with no hard-coded numbers in forecast rows.
+- `check_workbook` once the model is clean, and fix what it finds (typed numbers in formulas or on calculation tabs, a check that points at empty cells). A finding that a value "could not be read" means a workbook name above is missing: add it. Do not rebuild finished tabs or invent a split (segments, regions) to satisfy it; at most two rounds, then say in the reply what is left and why.
 - A value per share more than 50% from the price is not delivered as is: check the share count (bonus issues, par), the units, the signs of capex and working capital, and the implied EV/EBITDA against the market's; then say on the Cover in one line what drives the gap (the discount rate, the growth or the margins).
 - The Cover's "What drives the answer" is two or three lines written out with their numbers (the rate, the growth, the margins); never a "see" reference or a bare number.
 - Write the build script in parts, one function per tab in its own file of at most 300 lines, with one shared helper file for styles and row names; run it after each part. One huge file breaks the write and hides the error.

@@ -186,6 +186,16 @@ class _Book:
     def value(self, ws, r, col=2):
         return _num(self.v[ws.title].cell(row=r, column=col).value)
 
+    def first_value(self, pattern, exclude=None):
+        """The number on the first matching row that has one, in the first columns after the label (0.0.35: the
+        "WACC" title row came first and a workbook with its values in column C read as no WACC)."""
+        for ws, r, _lab in self.find(pattern, exclude=exclude):
+            for col in (2, 3, 4):
+                v = _num(self.v[ws.title].cell(row=r, column=col).value)
+                if v is not None:
+                    return v
+        return None
+
     def series_row(self, hit):
         """True when the row runs across several year columns (a schedule), with formulas in them."""
         if not hit:
@@ -477,16 +487,26 @@ def _per_share(bk):
 
 
 def _grids(bk):
-    g = bk.first(r"wacc.*(\\|x|by|vs).*(terminal )?growth|growth.*(\\|x|by|vs).*wacc")
-    x = bk.first(r"wacc.*(\\|x|by|vs).*exit|exit.*(\\|x|by|vs).*wacc")
+    def live_under(hit) -> int:
+        # the grid under its title, wherever its header row and label column fall (0.0.35: a Hermes grid with a header
+        # row of growth rates and the WACC in column B was read as typed numbers)
+        ws, r, _ = hit
+        cells = [bk.f[ws.title].cell(row=r + i, column=c).value for i in range(1, 9) for c in range(2, 11)]
+        return sum(1 for v in cells if isinstance(v, str) and v.startswith("="))
+
+    def best(rx):
+        # every title that names the grid, the one with the grid under it (0.0.35: a sentence of the Valuation note,
+        # "... against a price ...", matched first and the live grids on Sensitivity were never looked at)
+        hits = list(bk.find(rx))[:40]
+        return max(hits, key=live_under) if hits else None
+    g = best(r"wacc.*(\\|x|by|vs|against).*(terminal )?growth|growth.*(\\|x|by|vs|against).*wacc")
+    x = best(r"wacc.*(\\|x|by|vs|against).*exit|exit.*(\\|x|by|vs|against).*wacc")
     out = []
     for key, hit, what in (("sens_wacc_g", g, "WACC x terminal growth"), ("sens_wacc_exit", x, "WACC x exit multiple")):
         if not hit:
             out.append(_item(key, "fail", f"no {what} sensitivity table"))
             continue
-        ws, r, _ = hit
-        cells = [bk.f[ws.title].cell(row=r + i, column=c).value for i in range(1, 6) for c in range(2, 7)]
-        live = sum(1 for v in cells if isinstance(v, str) and v.startswith("="))
+        live = live_under(hit)
         if live < 15:
             out.append(_item(key, "fail", f"the {what} table is typed numbers or a data table that does not "
                              "recalculate here: make every cell a live formula", _where(hit)))
@@ -557,11 +577,9 @@ def _sanity(bk):
     if h:
         imp = bk.value(h[0], h[1])
     if w is None:
-        h = bk.first(r"^wacc\b|weighted average cost of capital")
-        w = bk.value(h[0], h[1]) if h else None
+        w = bk.first_value(r"^wacc\b|weighted average cost of capital")
     if g is None:
-        h = bk.first(r"^terminal growth|perpetu\w+ growth rate|long[- ]term growth")
-        g = bk.value(h[0], h[1]) if h else None
+        g = bk.first_value(r"^terminal growth|perpetu\w+ growth rate|long[- ]term growth")
     issues = []
     hi = 0.16 if rf is None or rf < 0.08 else rf + 0.12        # a high-rate currency (EGP, TRY) has its own range
     if w is not None and not 0.05 <= w <= hi:
