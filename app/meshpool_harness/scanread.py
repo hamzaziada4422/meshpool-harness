@@ -1127,10 +1127,12 @@ class DocRead:
         return out
 
 
-def _prepare(img, local_conf):
-    """Upright and straight. Returns the image and what was done."""
+def _prepare(img, local_conf, local_turn: bool = True):
+    """Upright and straight. Returns the image and what was done. `local_turn` False: the model reads the page and
+    says how it is turned (read_one turns it then), so the local reader's four-way look is skipped; it was 8 local
+    passes on every page, notes included, and held every reader thread (0.0.35: no page read in the first 8 minutes)."""
     done = []
-    if local_available():
+    if local_turn and local_available():
         try:
             from meshpool_harness import ocrtable
             d = PP.best_orientation(img, ocrtable.quick_score)
@@ -1168,7 +1170,7 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
     else:
         img = PP.render(path, index, crop=crop, doc=doc)
     pg = PageData(index=index, reasons=getattr(info, "reason", "") if info else "", part=part)
-    img, done = _prepare(img, None)
+    img, done = _prepare(img, None, local_turn=not opts.get("vision"))
     vis = None
     err = ""
     # the local reader (CPU, a few slots) and the model (network) read the page at the same time: one after the other,

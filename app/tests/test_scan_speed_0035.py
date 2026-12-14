@@ -374,3 +374,21 @@ def test_the_reply_names_the_segment_lines_on_the_revenue_breakdown_tab():
     class G:
         pages = []
     assert "no revenue or segment note table was read" in O._breakdown_said(G())
+
+
+def test_the_local_four_way_turn_check_runs_only_without_the_model(monkeypatch, tmp_path):
+    """0.0.35 cold run: every page went through the local reader four times (each way up) before the model saw it;
+    no page was read in the first eight minutes. The model says how a page is turned, so the local check is skipped."""
+    from PIL import Image
+    monkeypatch.setenv("MH_DOC_CACHE", "0")
+    monkeypatch.setattr(PP, "render", lambda *a, **k: Image.new("L", (100, 140), 255))
+    monkeypatch.setattr(PP, "jpeg_bytes", lambda *a, **k: b"")
+    monkeypatch.setattr(SR, "local_available", lambda: True)
+    looked = []
+    monkeypatch.setattr(PP, "best_orientation", lambda img, score: looked.append(1) or 0)
+    monkeypatch.setattr(SR, "_local", lambda img: None)
+    monkeypatch.setattr(SR.VR, "read_page", lambda b: {"rows": [], "text": "x", "rotation": 0})
+    SR.read_one(str(tmp_path / "r.pdf"), 0, None, {"vision": True, "local": True, "second": False}, "")
+    assert looked == []
+    SR.read_one(str(tmp_path / "r.pdf"), 1, None, {"vision": False, "local": True, "second": False}, "")
+    assert looked == [1]
