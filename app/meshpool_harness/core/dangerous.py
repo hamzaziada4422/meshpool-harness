@@ -203,9 +203,8 @@ def _rm_reason(prog: list[str], here: Path, root: Path | None, fed: bool, seg: s
     if fed:
         return "It deletes folders that xargs passes in, which the command does not name."
     if name == "find":
-        if any(a in ("-name", "-iname", "-path", "-ipath", "-regex", "-iregex", "-newer", "-mtime", "-mmin",
-                     "-size", "-empty", "-user") for a in low):
-            return ""                                     # a filtered find removes what matches, not the folder
+        filtered = any(a in ("-name", "-iname", "-path", "-ipath", "-regex", "-iregex", "-newer", "-mtime", "-mmin",
+                             "-size", "-empty", "-user") for a in low)
         paths = []
         for a in args:
             if a.startswith("-") or a in ("!", "(", ")"):
@@ -224,6 +223,8 @@ def _rm_reason(prog: list[str], here: Path, root: Path | None, fed: bool, seg: s
                 paths.append(a)
     for a in paths:
         why = _folder_reason(a, here, root)
+        if why and name == "find" and filtered and why == _folder_reason(".", root, root):
+            continue                                      # a filtered find in the working folder removes matches only
         if why:
             return why
     return ""
