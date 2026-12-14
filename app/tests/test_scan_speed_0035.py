@@ -287,3 +287,34 @@ def test_the_spread_has_a_notes_tab_and_the_reply_names_the_saved_reports(tmp_pa
     assert any("19 Borrowings" in str(r[0].value) and "page 61" in str(r[0].value) for r in wb["Notes"].iter_rows())
     fin.older_reports, fin.interim_report = [], None
     assert "Fictional Foods audited statements 2025.pdf" in O._saved_reports(fin)
+
+
+def test_pages_asked_for_later_keep_the_notes_reading_from_the_first_pass(monkeypatch, tmp_path):
+    """0.0.35 live run: the agent copied the report and asked for five notes pages fetch_financials had read; the local
+    reader read them again for five minutes. The title pass is kept with the page reads, by file content."""
+    import io
+    monkeypatch.setattr(SR, "default_opts", lambda: {"vision": True, "local": True, "second": True})
+    monkeypatch.setattr(PP, "file_hash", lambda p: "y" * 64)
+    monkeypatch.setattr(PP, "opened", lambda p: contextlib.nullcontext(None))
+    from PIL import Image
+    monkeypatch.setattr(PP, "render", lambda *a, **k: Image.new("L", (100, 140), 255))
+    monkeypatch.setattr(PP, "jpeg_bytes", lambda *a, **k: io.BytesIO().getvalue())
+    asked = []
+
+    def ask(img, prompt, need_rows=False):
+        asked.append(1)
+        return {"kind": "notes", "title": "Edita running header"} if len(asked) > 1 else {"kind": "income", "title": "Income statement"}
+    monkeypatch.setattr(SR.VR, "ask_json", ask)
+    infos = [PP.PageInfo(index=i, kind="scan", width=595, height=842) for i in range(3)]
+    first = SR.find_statement_pages(str(tmp_path / "report.pdf"), infos, SR.default_opts())
+    assert sorted(first.values()) == ["notes", "notes", "pl"] and len(asked) == 3
+    again = SR.find_statement_pages(str(tmp_path / "copy.pdf"), infos, SR.default_opts())
+    assert again == first and len(asked) == 3                              # no second look at the title strips
+
+    seen = {}
+    monkeypatch.setattr(SR, "read_one", lambda p, index, info, opts, *a, **k:
+                        seen.setdefault(index, dict(opts)) and SR.PageData(index=index, text="x" * 300))
+    SR.read_pdf(str(tmp_path / "copy.pdf"), infos=infos, want_pictures=False, explicit_pages=True)
+    pl = [i for i, k in first.items() if k == "pl"][0]
+    assert seen[pl]["local"]                                               # the statement: read and checked
+    assert not any(o["local"] for i, o in seen.items() if i != pl)         # notes: the reading already made

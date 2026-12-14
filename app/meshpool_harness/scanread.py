@@ -1433,8 +1433,16 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
     """{page index: kind} for scanned pages, from each page's title: pl, bs, cf, eq, notes or other. The title strip
     of each page goes to the model as a small picture (or is read locally where the local reader is installed)."""
     out: dict = {}
+    try:
+        fh = PP.file_hash(path)
+    except Exception:  # noqa: BLE001
+        fh = ""
 
     def one(info):
+        if opts.get("vision"):
+            known = _known_kinds(path, fh, [info])            # titles read before: no second look at the strip
+            if info.index in known:
+                return info.index, known[info.index], True
         img = PP.render(path, info.index, dpi=150, long_side=1600, doc=pdf)
         top = img.crop((0, 0, img.width, int(img.height * 0.42)))
         if opts.get("vision"):
@@ -1442,7 +1450,9 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
                 d = VR.ask_json(PP.jpeg_bytes(top, 80), VR.TITLE_PROMPT, need_rows=False)
                 k = {"income": "pl", "balance": "bs", "cashflow": "cf", "equity": "eq", "notes": "notes"}.get(str(d.get("kind")), "")
                 TITLES[(path, info.index)] = str(d.get("title") or "")
-                return info.index, kind_of_title(str(d.get("title") or "")) or k or "other", bool(d.get("table"))
+                kind = kind_of_title(str(d.get("title") or "")) or k or "other"
+                _save_kind(fh, info.index, kind, TITLES[(path, info.index)])
+                return info.index, kind, bool(d.get("table"))
             except RuntimeError:
                 pass
         try:
@@ -1458,6 +1468,39 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
             out[i] = k
             if n % 5 == 0 or n == len(todo):
                 say(f"Looked at the titles of {n} of {len(todo)} pages.")
+    return out
+
+
+def _kind_file(fhash: str, index: int) -> Path:
+    from meshpool_harness import config as C
+    return C.home() / "cache" / "scanread" / f"{fhash[:24]}-{index}-kind.json"
+
+
+def _save_kind(fhash: str, index: int, kind: str, title: str) -> None:
+    """The model's reading of a page's title, kept with the page reads: a later read of the same report (the agent
+    asking for pages, or a copy of the file under another name) knows which pages are notes."""
+    if not fhash:
+        return
+    try:
+        f = _kind_file(fhash, index)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"kind": kind, "title": title}, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _known_kinds(path: str, fhash: str, todo: list) -> dict:
+    """{page index: kind} for the pages whose titles were read before (any copy of this file)."""
+    out: dict = {}
+    if not fhash or os.environ.get("MH_DOC_CACHE", "1") == "0":
+        return out
+    for i in todo:
+        try:
+            d = json.loads(_kind_file(fhash, i.index).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        out[i.index] = str(d.get("kind") or "other")
+        TITLES.setdefault((path, i.index), str(d.get("title") or ""))
     return out
 
 
@@ -1492,7 +1535,9 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
         doc.notes.append(f"Pages were read without your model ({why_no_vision}), so numbers are less certain and Arabic pages "
                          "especially.")
     keep = [i for i in todo]
-    kinds: dict = {}
+    # pages read before as notes keep that reading (0.0.35: the agent asked for five notes pages fetch_financials had
+    # read, and the local reader read them again for five minutes)
+    kinds: dict = _known_kinds(path, fh, todo) if opts["vision"] else {}
     if len(todo) > FULL_LIMIT and not explicit_pages:
         say(f"This report has {len(todo)} scanned pages. Finding the financial statements first...")
         kinds = find_statement_pages(path, todo, opts)
