@@ -4565,6 +4565,7 @@ built by the engine: do not write them.""",
                     s_.pop(k, None)
 
     _last_v: dict = {}                      # what the last draw checked against, for the fit step's re-checks
+    _named = {"done": False}
 
     def draw():
         _stage("drawing and checking the slides")
@@ -4574,6 +4575,16 @@ built by the engine: do not write them.""",
         except Exception as _swx:  # noqa: BLE001 - a checker that cannot run changes nothing
             swallowed(_swx, "forge.build.draw")
         tidy()
+        if not _named["done"]:                # the sketch's nouns: every list item that takes an icon gets a concrete
+            _named["done"] = True             # one, in one call for the deck (engines/forge/sketch.py)
+            try:
+                from engines.forge import sketch as _SK
+                n_ = _SK.name_icons(slides, lambda sy, us: _call(client, MODEL, sy, us, f"{task_id}-icons", 2500)) \
+                    if client is not None else 0
+                if n_:
+                    grounded_log.append(f"Icons named for {n_} items")
+            except Exception as _swx:  # noqa: BLE001 - no nouns: the nearest icon in the engine
+                swallowed(_swx, "forge.build.icons")
         try:                                  # repeats and a thin summary, fixed in code (never left to a rewrite)
             grounded_log.extend(f"Fixed: {m_}" for m_ in cyclify(slides, brief) + trim_restated(slides) + fill_summary(slides))
         except Exception as _swx:  # noqa: BLE001 - a repair that cannot run changes nothing
@@ -4586,8 +4597,9 @@ built by the engine: do not write them.""",
         qbrief = {"slide_count": len(slides) if fixed else slides_wanted, **ends, "stamps": stamps_ok,
                   **({"brand": asked} if asked else {}), "corpus": GR.sources(brief, facts),
                   "request": GR.request_of(brief), "today": _today().isoformat()}
-        guarded = False
-        for _ in range(4):                    # a designed page that fails its checks is redrawn by its archetype
+        guarded, restored_ = 0, []
+        LP_ = None
+        for _ in range(6):                    # a designed page that fails its checks is redrawn by its archetype
             specs, view_ = designed()
             r = render(view_, str(pptx), carry=False, theme=theme, density=density, template=template,
                        brand=brand, notes_words=notes_words, strict=strict and firm_mode() == "strict",
@@ -4605,8 +4617,29 @@ built by the engine: do not write them.""",
                     res = validate(str(pptx), rules, brief=qbrief, provenance=prov, storyline={"nodes": nodes},
                                    render=True, density=density, follow=follow_)
             content_check(res, pptx)
+            if guarded == 1:                  # the native redraw no better (as empty, as many findings): the library
+                guarded = 2                   # layout goes back, and the rewrite fills it (library_pick.restore)
+                try:
+                    back_ = LP_.restore(res)
+                except Exception as _swx:  # noqa: BLE001 - the guard never breaks a deck
+                    swallowed(_swx, "forge.build.library_restore")
+                    back_ = []
+                if back_:
+                    for n_ in back_:
+                        slides[n_ - 1].pop("library", None)
+                    restored_ = back_
+                    grounded_log.append("Library layout kept, the native drawing was no fuller: slide"
+                                        + ("s " if len(back_) > 1 else " ") + ", ".join(map(str, back_)))
+                    continue
+            elif guarded == 2 and restored_:  # a restored layout that drew differently and broke a layout rule
+                guarded = 3
+                bad_ = LP_.hard_failed(res, restored_)
+                if bad_:
+                    for n_ in bad_:
+                        slides[n_ - 1]["library"] = False
+                    continue
             if not guarded:                   # a library layout that brought a layout finding: that slide is drawn
-                guarded = True                # natively and the deck checked again, before any rewrite is asked for
+                guarded = 1                   # natively and the deck checked again, before any rewrite is asked for
                 try:
                     from engines.forge import library_pick as LP_
                     bad_ = [n_ for n_ in LP_.regressed(res) if 0 < n_ <= len(slides)]

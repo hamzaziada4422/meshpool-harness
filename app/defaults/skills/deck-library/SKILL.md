@@ -23,6 +23,25 @@ natively and in the deck's theme. This skill says how that choice works, how to 
 Not for: charts with the deck's own numbers (they take a library chart style by kind, nothing else), tables and
 gantt charts (always native), and TAM, SAM and SOM funnels (always the native market sizing diagram).
 
+## Sketch first
+
+Before any search, each content slide is sketched (`engines/forge/sketch.py`, `MH_SKETCH=0` turns it off):
+
+1. **Zones.** The exhibit gets the body, and the slide's notes go to the right or, for a long row of five or more
+   parts, below.
+2. **Needs.** What the exhibit is (process, timeline, matrix, comparison, figures...), how many parts, one icon
+   noun per part where the structure takes icons, and the most words a part carries. Charts and tables are
+   drawn by the engine.
+3. **Search.** Every library (built-in, online, the user's) is searched for layouts labelled as that structure with
+   exactly that part count, words in every part, a plain look and no drawn pictures, ornaments or sample-data
+   marks (Harvey balls, a zigzag between columns, a list of bars inside each part). Each find is fit-checked
+   against the exhibit box.
+4. **Pick.** The fitting finds go first in the picker below, and a layout the user imported (not labelled yet)
+   still competes under the old checks.
+
+`python -m engines.forge.sketch slides.json out.png` draws the sketch, the needs and the top finds for a deck.
+In a build, one model call names a concrete icon for every list item that takes one.
+
 ## How a slide finds its asset
 
 Each slide gets a signature, and the registry tries these steps in order. The first step with a candidate that fits
@@ -45,7 +64,8 @@ The planner runs the item search first, then steps 1 to 3 for a slide the search
 grid slide, a process, timeline or figures part takes a library layout in its own box the same way: an item that
 fits as drawn, else a layout re-counted to the part and re-spaced to the box (`library_pick.pick_part`,
 `MH_LIBRARY_PARTS=0` turns it off). A slide or part from the library that fails a layout check is drawn natively
-on the build's second pass. Build a deck by hand from the scripts below whatever the setting.
+on the build's second pass. When the native drawing is no better (as empty, as many findings), the library
+layout goes back and the rewrite fills it (`library_pick.restore`, `MH_LIBRARY_RESTORE=0` keeps it native). Build a deck by hand from the scripts below whatever the setting.
 
 ## The signature
 
