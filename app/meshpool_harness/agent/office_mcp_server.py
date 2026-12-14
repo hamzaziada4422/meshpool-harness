@@ -768,6 +768,10 @@ def _valuation_scaffold(request: str, files: list | None) -> tuple[tuple | None,
 
 
 def make_spreadsheet(request: str, files: list | None = None, save_as: str | None = None):
+    from meshpool_harness import dcf_agent as DCFA
+    if os.environ.get(DCFA.ENGINE_ENV) == "off" and DCFA.asks(request):
+        return ("Not built here: you build this DCF yourself, as a workbook with live formulas, following skill "
+                "`dcf-model` (research_pack for the facts, recalc_and_read to check it)."), False
     ask = _peers_gate(request, files, "make_spreadsheet")
     if ask:
         return ask, False
@@ -5511,6 +5515,9 @@ def tools() -> dict:
         return d.replace(" (OCR for scans)", " (no OCR in this install: a scan's text is not read)") \
             if plain and k == "read_document" else d
     offered = {**TOOLS, **HELPERS} if only else TOOLS      # the edit helpers come with the edit set
+    from meshpool_harness import dcf_agent as DCFA
+    if os.environ.get(DCFA.ENGINE_ENV) == "off":       # an agent that builds DCFs itself (Hermes): not our engine
+        offered = {k: v for k, v in offered.items() if k not in DCFA.OWN_ENGINE_TOOLS}
     if os.environ.get("MH_DCF_RAW") == "1":          # bench arm A: the plain model with the plain Excel tools, no valuation engine
         offered = {k: v for k, v in offered.items() if k not in ("dcf_from_scanned", "ask_md", "research_pack")}
     return {k: Tool(_as_mcp(fn, p or {}), desc(k, d), p, r) for k, (fn, d, p, r) in offered.items()

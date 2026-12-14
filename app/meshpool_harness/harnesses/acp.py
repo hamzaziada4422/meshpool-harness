@@ -364,8 +364,9 @@ def mcp_servers_for_acp(roots: list[str], chat: str = "") -> list[dict]:
     return out
 
 
-def office_server(roots: list[str], edit_only: bool = False) -> dict:
-    """Meshpool Office MCP server (PowerPoint, Excel, Word, data analysis) for ACP harnesses."""
+def office_server(roots: list[str], edit_only: bool = False, dcf_engine: bool = True) -> dict:
+    """Meshpool Office MCP server (PowerPoint, Excel, Word, data analysis) for ACP harnesses. dcf_engine=False: without
+    Meshpool's DCF engine (the agent that builds DCFs itself, dcf_agent.py)."""
     env = {"PYTHONPATH": str(C.APP), "MESHPOOL_PROJECT": str(Path(roots[0]).resolve()) if roots else os.getcwd(),
            "MESHPOOL_HOME": str(C.home()), "MESHPOOL_CONFIG": str(C.config_path()), "PYTHONUTF8": "1",
            "PYTHONIOENCODING": "utf-8"}
@@ -375,6 +376,9 @@ def office_server(roots: list[str], edit_only: bool = False) -> dict:
             env[k] = os.environ[k]
     if edit_only:
         env["MH_OFFICE_TOOLS"] = "edit"                # read, edit, convert and check: no engines to build a file
+    if not dcf_engine:
+        from meshpool_harness import dcf_agent as DCFA
+        env[DCFA.ENGINE_ENV] = "off"
     from meshpool_harness import providers as PV
     base, key, _src = PV.endpoint_pair()               # a key goes only with the address it was set for
     if key:
@@ -1213,7 +1217,8 @@ class ACPAgent:
         if self.manifest.get("lean"):          # Codex: only what the chat needs (see lean_mcp)
             mcp = lean_mcp(mcp, office, str(self.root), allowed, bool(self.office_edit))
         elif allowed:
-            mcp.append(office_server([str(self.root)]))
+            from meshpool_harness import dcf_agent as DCFA
+            mcp.append(office_server([str(self.root)], dcf_engine=self.manifest.get("id") != DCFA.agent()))
             office = True
         self._session_office = self._office_kind() if office else ""
         self._mcp_names = sorted((str(x.get("name") or "") for x in mcp), key=len, reverse=True)
