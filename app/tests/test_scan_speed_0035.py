@@ -179,3 +179,44 @@ def test_the_spread_has_a_revenue_breakdown_tab_from_the_notes(tmp_path):
     assert rows["Cakes"] == [600, 500] and rows["Biscuits"] == [900, 700]
     assert "Rent" not in rows
     assert all(c.comment and "Page 41" in c.comment.text for r in ws.iter_rows() for c in r[1:3] if isinstance(c.value, int))
+
+
+def test_the_interim_is_read_with_the_annual_reports_and_gets_its_own_spread_tab(monkeypatch, tmp_path):
+    """0.0.35 live run: the interim was read after the annual reports, never spread, and the agent then spent nine
+    minutes (one five-minute timeout) reading it again page by page for its year to date."""
+    import openpyxl
+    from engines.sheets import scanned as SN
+    from engines.valuation import research_pack as RP
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.setattr(O, "_AUDITED", {})
+    docs = [{"kind": "annual", "scope": "consolidated", "url": f"https://x.example/{y}.pdf", "period": str(y)}
+            for y in (2025, 2023)]
+    docs.append({"kind": "interim", "scope": "consolidated", "url": "https://x.example/q3.pdf", "period": "2026-09-30"})
+    monkeypatch.setattr(RP, "ir_documents", lambda *a: docs)
+    monkeypatch.setattr(O, "_download", lambda url, name: tmp_path / name)
+    live, peak = [0], [0]
+    lock = threading.Lock()
+
+    def page(y0):
+        return SR.PageData(index=2, kind="pl", title="Statement of profit or loss", columns=[str(y0), str(y0 - 1)],
+                           rows=[SR.RowData("Revenue", [_c("1,500"), _c("1,200")]),
+                                 SR.RowData("Cost of sales", [_c("(900)"), _c("(700)")])])
+
+    def read(p, statements_only=False):
+        with lock:
+            live[0] += 1
+            peak[0] = max(peak[0], live[0])
+        time.sleep(0.3)
+        with lock:
+            live[0] -= 1
+        y = 2026 if "interim" in Path(str(p)).name else int(str(p).rsplit(" ", 1)[-1].split(".")[0])
+        return SN.financials_from_pages(str(p), [page(y)])
+    monkeypatch.setattr(SN, "read_financials", read)
+    monkeypatch.setattr(SN, "merge_financials", lambda a, b: a)
+    fin, urls = O._audited_statements("Example Foods", "EXF", "EG")
+    assert peak[0] == 3 and fin.interim_report is not None and fin.ytd["months"] == 9
+    dest = tmp_path / "s.xlsx"
+    SN.build_spread(fin, dest)
+    assert O._interim_spread(dest, fin.interim_report) == "Spread 9M2026"
+    ws = openpyxl.load_workbook(dest)["Spread 9M2026"]
+    assert [c.value for c in ws[3]][2:4] == ["2025 as printed", "2026 as printed"]
