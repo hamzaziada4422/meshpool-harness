@@ -57,3 +57,12 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .pair p { margin: 0 0 8px; }
 .pair .code { font: 600 26px/1.2 ui-monospace, Consolas, monospace; letter-spacing: 2px; margin: 10px 0; }
 body.unpaired #newChat, body.unpaired #ctx, body.unpaired #quick, body.unpaired #log, body.unpaired #status, body.unpaired #composer { display: none; }
+.changes { border-top: 1px solid var(--line); padding: 6px 10px; max-height: 30vh; overflow-y: auto; font-size: 12px; }
+.changes .head { display: flex; align-items: center; justify-content: space-between; color: var(--muted); margin-bottom: 4px; }
+.changes ol { margin: 0; padding-left: 18px; }
+.changes li { margin: 2px 0; }
+.changes li button { margin-left: 6px; }
+.changes a { color: var(--accent); text-decoration: none; }
+.acts button.on { outline: 2px solid var(--accent); }
+select#editMode { font: inherit; font-size: 12px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; max-width: 46%; }
+body.unpaired #changes { display: none; }

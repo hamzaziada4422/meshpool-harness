@@ -27,18 +27,29 @@
 </section>
 <section id="quick" class="quick"></section>
 <main id="log" aria-live="polite">
-  <div id="empty" class="empty">Ask about what you selected, or ask for something new. The answer stays here until you insert it.</div>
+  <div id="empty" class="empty">Ask meshpool to read, build or change this document. It works in the file itself, and every change it makes is listed below with Undo.</div>
 </main>
+<section id="changes" class="changes" hidden>
+  <div class="head"><span>Changes in this document</span><button type="button" id="undoAll" class="ghost small">Undo all</button></div>
+  <ol id="changeList"></ol>
+</section>
 <div id="status" class="status" hidden></div>
 <form id="composer">
   <textarea id="inp" rows="3" placeholder="Ask meshpool" aria-label="Message"></textarea>
   <div class="row">
+    <select id="editMode" title="When meshpool asks before it changes the document">
+      <option value="risky">Ask before deletes and code</option>
+      <option value="all">Ask before every change</option>
+      <option value="none">Don't ask</option>
+    </select>
     <span id="note" class="note"></span>
     <button type="button" id="stop" class="ghost" hidden>Stop</button>
     <button type="submit" id="send">Send</button>
   </div>
 </form>
 <script src="/office/compat.js"></script>
+<script src="/office/jszip.min.js"></script>
 <script src="/office/taskpane.js"></script>
+<script src="/office/tools.js"></script>
 </body>
 </html>

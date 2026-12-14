@@ -1643,6 +1643,14 @@ class Session:
                 if not getattr(self, "pendings", None):
                     self._set_state("working", token=self._turn_id, expect=("waiting",))
 
+    def office_result(self, op_id: str, payload: dict) -> None:
+        """The Office panel ran a document step the agent asked for (agent/office_live.py) and sends its result
+        (POST /api/agent/<id>/office)."""
+        self.touched = time.time()
+        if not hasattr(self.agent, "office_result"):
+            raise ValueError("This agent does not edit documents in Office.")
+        self.agent.office_result(str(op_id or ""), payload)
+
     def reply(self, question_id: str, answers) -> None:
         """The user answered an ask_user question (POST /api/agent/<id>/reply)."""
         self.touched = time.time()
@@ -4029,8 +4037,12 @@ class Session:
             oq = None
         with self.lock:
             open_ids = [k for k, p in self.pendings.items() if not p.get("closed")]
+        try:
+            ops = a.office_open_ops() if hasattr(a, "office_open_ops") else []
+        except Exception:  # noqa: BLE001
+            ops = []
         return {"id": self.id, "workdir": self.workdir, "state": self.state, "mode": a.mode,
-                "open": {"approvals": open_ids, "question": oq},
+                "open": {"approvals": open_ids, "question": oq, "office_ops": ops},
                 "turn_started": getattr(self, "t_turn", None) if self.state in ("working", "waiting") else None,
                 # True while a model request is made or waited on, False when none is; None when the harness cannot say
                 "model_inflight": (getattr(a, "model_req_at", None) is not None) if hasattr(a, "model_req_at") else None,

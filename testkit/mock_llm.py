@@ -185,6 +185,17 @@ def plan(messages, tools):
         return gd
     if "office table demo" in u:                          # the Office panel: a table to insert into a sheet
         return ("text", "Here is the table:\n\n| Region | Sales | Share |\n|---|---:|---|\n| North | 120 | =B2/SUM(B$2:B$3) |\n| South | 80 | =B3/SUM(B$2:B$3) |\n\nInsert it where you like.")
+    if "office live demo" in u:                           # 0.0.36: the panel's document tools, end to end
+        if "set_cell_range" not in names:
+            return ("text", "no document tools")
+        if step == 0:
+            return ("tool", "get_workbook_info", {})
+        if step == 1:
+            return ("tool", "set_cell_range", {"sheetId": 1, "range": "D1", "cells": [[{"value": "Total"}],
+                                                                                   [{"formula": "=B2*2"}]]})
+        if step == 2:
+            return ("tool", "modify_workbook_structure", {"operation": "create", "sheetName": "Summary"})
+        return ("text", "Added Total in D1:D2 and a Summary sheet. Last step: " + done[-1]["content"][:200])
     if "office slide demo" in u:
         return ("text", "Quarterly results\n- Sales grew **12%**\n- Costs held flat\n- Two new regions")
     if "office question demo" in u and not done:
