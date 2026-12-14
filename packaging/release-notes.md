@@ -11,6 +11,7 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 
 **New in 0.0.36**
 - **Slide masters and layouts in PowerPoint.** meshpool reads the deck's slide masters and layouts and changes what every slide shares in one place: a footer, logo text, a colour band, the title font or colour. It adds, changes and deletes shapes on a master or a layout, asks before deleting one, and Undo in the panel takes back what it added or changed.
+- **DCF summary fixes.** The summary PDF prints its title once, and a workbook whose valuation dates differ between tabs (a Cover date typed again) is sent back until every date links to the one valuation date cell.
 
 **Known issues**
 - Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.
