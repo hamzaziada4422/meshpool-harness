@@ -64,6 +64,8 @@ def test_the_same_date_written_two_ways_passes():
 def test_written_dates_are_read():
     assert S._date_of("31 Dec 2026") == dt.date(2026, 12, 31)
     assert S._date_of("2026-12-14") == dt.date(2026, 12, 14)
+    assert S._date_of("December 14, 2026") == dt.date(2026, 12, 14) == S._date_of("14th December 2026")
+    assert S._date_of("14-Dec-2026") == dt.date(2026, 12, 14) and S._date_of("not a date 2026") is None
     assert S._date_of(dt.datetime(2026, 12, 14, 0, 0)) == dt.date(2026, 12, 14)
     assert S._date_of("FY2026") is None and S._date_of("2026") is None and S._date_of(0.047) is None
 

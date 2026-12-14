@@ -331,11 +331,13 @@ def _date_of(v):
         return dt.date(int(m[1]), int(m[2]), int(m[3]))
     if not re.search(r"[A-Za-z]{3}", v) or not re.search(r"\b(19|20)\d\d\b", v):
         return None                                   # "2026" or "30/09" alone is not a whole date
-    try:
-        from dateutil import parser
-        return parser.parse(v.strip(), dayfirst=True, fuzzy=False).date()
-    except (ValueError, OverflowError):
-        return None
+    s = re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", re.sub(r"[,\s]+", " ", v.strip()))
+    for fmt in ("%d %b %Y", "%d %B %Y", "%b %d %Y", "%B %d %Y", "%d-%b-%Y"):
+        try:
+            return dt.datetime.strptime(s, fmt).date()
+        except ValueError:
+            continue
+    return None
 
 
 def _valuation_dates(bk):
