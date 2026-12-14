@@ -166,6 +166,7 @@ def test_the_published_apple_silicon_app_can_be_checked_on_apple_silicon_later()
     assert "mac-arm64-check" in on["workflow_dispatch"]["inputs"]["platforms"]["options"]
     job = wf["jobs"]["mac-arm64-check"]
     assert "inputs.platforms == 'mac-arm64-check'" in job["if"]
+    assert "github.ref == 'refs/heads/main'" in job["if"]           # a working branch cannot start it over and over
     assert set(job["strategy"]["matrix"]["runner"]) >= {"macos-15", "macos-26"}
     assert not any(r.endswith("-intel") for r in job["strategy"]["matrix"]["runner"])
     body = _run("mac-arm64-check")
