@@ -5732,7 +5732,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         # A reply may call a file made only if it is on disk (core/deliver.py). Twice the model is sent
                         # back to make it or correct itself; after that the reply gets a plain note instead.
                         from meshpool_harness.core import deliver as _DL
-                        gone = _DL.claims_missing(content, self.root, [])
+                        asked = next((str(m.get("content") or "") for m in reversed(self.messages) if m.get("role") == "user"
+                                      and not str(m.get("content") or "").startswith("[meshpool]")), "")
+                        gone = _DL.claims_missing(content, self.root, [], asked)
                         if gone and g.get("file_claim_nudges", 0) < 2:
                             g["file_claim_nudges"] = g.get("file_claim_nudges", 0) + 1
                             self.messages.append({"role": "user", "content": (

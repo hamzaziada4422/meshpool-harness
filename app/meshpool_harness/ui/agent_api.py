@@ -1297,7 +1297,8 @@ class Session:
             from meshpool_harness.ui import workbench as _WB
             good = [g for g in good if not (g["inside"] and _WB.is_build_file(g["path"]))]   # an engine's own build files are not output
             reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
-            missing = DL.claims_missing(reply, root, good)
+            asked = "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "user")
+            missing = DL.claims_missing(reply, root, good, asked)
             if good:
                 DL.register([g for g in good if not g["inside"]])
             if good or bad or missing:

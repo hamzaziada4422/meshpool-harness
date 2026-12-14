@@ -101,3 +101,18 @@ def test_the_audited_reports_are_read_side_by_side(monkeypatch, tmp_path):
     fin, urls = O._audited_statements("Example Foods", "EXF", "EG")
     assert peak[0] == 3 and time.time() - t0 < 0.8
     assert fin.y == 2025 and len(urls) == 3
+
+
+def test_working_files_and_saved_tool_results_are_never_reported_as_missing(tmp_path):
+    """The owner, 0.0.35: "I could not find a usable file for: out_001_mcp.txt (it does not exist), ..., Edita Food
+    Industries statements.json (it does not exist) ..." on turn after turn: nobody asked for those files."""
+    from meshpool_harness.core import deliver as DL
+    reply = ("I read the reports and saved the full output to out_001_mcp.txt, out_002_bash.txt and out_003_bash.txt. "
+             "Saved the parsed figures as Edita Food Industries statements.json. Built out_004_mcp.txt and "
+             "/Users/x/.meshpool/runs/7/out_005_mcp.txt. I made Edita DCF.xlsx.")
+    ask = "Build a DCF for Edita in Excel"
+    got = DL.claims_missing(reply, tmp_path, [], ask)
+    assert len(got) == 1 and got[0].endswith("DCF.xlsx")                     # the deliverable is still checked
+    assert DL.claims_missing("I saved the data as prices.json.", tmp_path, [], "export the prices as JSON") == ["prices.json"]
+    assert DL.claims_missing("I saved notes.txt.", tmp_path, [], "write it to notes.txt") == ["notes.txt"]
+    assert DL.claims_missing("I saved notes.txt.", tmp_path, [], "summarise the report") == []

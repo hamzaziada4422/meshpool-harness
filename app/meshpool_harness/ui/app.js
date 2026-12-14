@@ -2445,7 +2445,7 @@ function applyEvRaw(ev) {
       break; }
     case "files": {                                      // the server checked these on disk (core/deliver.py): each gets a card
       for (const f of ev.files || []) { if (f.inside) { if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); } else (cur.xfiles ||= []).push(f); }
-      const bad = [...(ev.broken || []).map(b => `${String(b.path).split(/[\\/]/).pop()} (${b.why})`), ...(ev.missing || []).map(n => `${String(n).split(/[\\/]/).pop()} (it does not exist)`)];
+      const bad = [...(ev.broken || []).map(b => `${String(b.path).split(/[\\/]/).pop()} (${b.why})`), ...(ev.missing || []).map(n => String(n).split(/[\\/]/).pop()).filter(n => !/^out_\d{3,}_[\w.-]+\.txt$/i.test(n)).map(n => `${n} (it does not exist)`)];   // the app's own saved tool results are never a file to deliver
       if (bad.length) add(esc(`I could not find a usable file for: ${bad.join(", ")}. Treat ${bad.length === 1 ? "it" : "them"} as not made, and ask me to make ${bad.length === 1 ? "it" : "them"} again.`), "note warn");
       if (cur.xfiles?.length) safe(() => pvExternalCards(add, cur.xfiles.splice(0)));
       break; }
