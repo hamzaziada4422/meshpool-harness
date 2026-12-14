@@ -17,7 +17,10 @@ Where it is. Two libraries are read together, the user's first:
      thumbnails and caches go to the data folder. When MESHPOOL_KB is set it is the only library, as before.
      MESHPOOL_BUILTIN_KB=off turns the built-in library off; another path replaces it (tests). With
      MH_LIBRARY_ASSET_URL set, a downloaded copy replaces it once installed (meshpool_harness/library_asset.py).
-Every item says where it comes from in its "origin" ("yours" or "built-in"). When no library holds an item, every call
+  3. the online library: layout skeletons fetched from their repo into <data folder>/online-library, in the
+     background, never inside the installer (library_online.py; MH_ONLINE_LIBRARY=0 turns it off).
+A company's shared library (MH_SHARED_LIBRARY) comes after the user's own.
+Every item says where it comes from in its "origin" ("yours", "shared", "built-in" or "online"). When no library holds an item, every call
 returns an empty result and Forge behaves exactly as without it; the log says once that the knowledge base is off.
 Items cut from the user's own uploads (group `examples_uploaded`) are left out of every result unless a call asks.
 
@@ -65,7 +68,8 @@ ARCH_CATEGORIES = {
 LIBRARY_DIR = "slide-library"          # the user's own library, inside the data folder (config.home())
 SHARED_DIR = "shared-library"          # where a downloaded shared library is kept, inside the data folder
 BUILTIN_DIR = Path(__file__).resolve().parent / "data" / "slide-library"     # ships with meshpool, read-only
-USER, SHARED, BUILTIN = "yours", "shared", "built-in"    # where an item comes from (its "origin")
+ONLINE_DIR = "online-library"         # the online slide library, fetched from its repo into the data folder
+USER, SHARED, BUILTIN, ONLINE = "yours", "shared", "built-in", "online"    # where an item comes from (its "origin")
 ITEMS_SCHEMA = ("CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY, grp TEXT, counted INT, scope TEXT, category "
                 "TEXT, subcategory TEXT, source TEXT, source_file TEXT, slide_no INT, title TEXT, text_sample TEXT, "
                 "n_nodes INT, presets TEXT, colors TEXT, fonts TEXT, w_in REAL, h_in REAL, area_pct REAL, slide_w INT, "
@@ -189,11 +193,39 @@ def shared_root() -> Path | None:
     return r
 
 
+def online_location() -> Path:
+    """Where the online slide library is kept once fetched: <data folder>/online-library."""
+    try:
+        from meshpool_harness import config as C
+        return C.home() / ONLINE_DIR
+    except Exception:                                      # noqa: BLE001 - the engine runs without the app too
+        return Path.home() / ".meshpool" / ONLINE_DIR
+
+
+def online_root() -> Path | None:
+    """The online slide library (library_online.py), or None when it is off, not fetched yet or empty. Asking for it
+    starts a fetch in the background when there is none or it is due a check; a deck never waits for it. Off with
+    MESHPOOL_KB set (that folder is then the only library) or MH_ONLINE_LIBRARY=0. Read-only."""
+    if os.environ.get("MESHPOOL_KB", "").strip():
+        return None
+    try:
+        from . import library_online as LO
+    except Exception:                                      # noqa: BLE001
+        return None
+    if not LO.on():
+        return None
+    LO.refresh_soon()
+    r = online_location()
+    return r if (r / "library" / "components.db").is_file() and _has_items(r) else None
+
+
 def guard_write(r: Path) -> None:
-    """Refuse to write into the shared or the built-in library. Call before any write to a library folder."""
+    """Refuse to write into the shared, the online or the built-in library. Call before any write to a library
+    folder."""
     try:
         me = Path(r).resolve()
-        locked = [Path(o).resolve() for o in (shared_location(), BUILTIN_DIR, builtin_root()) if o is not None]
+        locked = [Path(o).resolve() for o in (shared_location(), BUILTIN_DIR, builtin_root(), online_location())
+                  if o is not None]
     except OSError:
         return
     if me in locked:
@@ -201,7 +233,8 @@ def guard_write(r: Path) -> None:
 
 
 def roots() -> list[tuple[str, Path]]:
-    """Every library that holds items, as (origin, folder): the user's own, then the shared one, then the built-in."""
+    """Every library that holds items, as (origin, folder): the user's own, then the shared one, then the built-in,
+    then the online one."""
     out = []
     u = root()
     if u is not None:
@@ -212,6 +245,9 @@ def roots() -> list[tuple[str, Path]]:
     b = builtin_root()
     if b is not None:
         out.append((BUILTIN, b))
+    o = online_root()
+    if o is not None:
+        out.append((ONLINE, o))
     return out
 
 
@@ -262,8 +298,11 @@ def _labels_path(r: Path) -> Path:
 
 
 class _Con(sqlite3.Connection):
-    """A connection that knows the origin of its main library and of the (up to two) attached ones."""
-    origins = (USER, BUILTIN, BUILTIN)
+    """A connection that knows the origin of its main library and of the attached ones, in reading order."""
+    origins = (USER,)
+
+
+ATTACHED = (("bi_main", "bi"), ("s2_main", "s2"), ("s3_main", "s3"))    # schema names of the libraries after the first
 
 
 def _ro(path: Path) -> str:
@@ -272,9 +311,9 @@ def _ro(path: Path) -> str:
 
 def connect(write: bool = False) -> sqlite3.Connection | None:
     """The libraries' tables, read-only: components.db of the first library as main, its labels.sqlite attached as
-    `lab`; when the built-in library comes after the user's, it is attached as `bi_main` and `bi`. A write
-    connection is the user's library only (it also opens one that holds no item yet: an import adds the first
-    ones) and never touches the built-in one."""
+    `lab`; each later library (shared, built-in, online, in the order of roots()) is attached under the names in
+    ATTACHED. A write connection is the user's library only (it also opens one that holds no item yet: an import
+    adds the first ones) and never touches the others."""
     if write:
         r = root()
         if r is None and (location() / "library" / "components.db").is_file():
@@ -289,24 +328,18 @@ def connect(write: bool = False) -> sqlite3.Connection | None:
     (o0, r0), rest = layers[0], layers[1:]
     con = sqlite3.connect(_ro(r0 / "library" / "components.db"), uri=True, timeout=30, factory=_Con)
     con.row_factory = sqlite3.Row
-    con.origins = (o0, rest[0][0] if rest else BUILTIN, rest[1][0] if len(rest) > 1 else BUILTIN)
+    con.origins = (o0,) + tuple(o for o, _ in rest[:len(ATTACHED)])
     lp = _labels_path(r0)
     if o0 == USER:
         if write or lp.exists():
             con.execute("ATTACH DATABASE ? AS lab", (str(lp),))
             _ensure_labels(con)
-    elif lp.is_file():                                     # the built-in library as main: read-only, never written
+    elif lp.is_file():                                     # a read-only library as main: never written
         con.execute("ATTACH DATABASE ? AS lab", (_ro(lp),))
-    if rest:
-        rr = rest[0][1]
-        con.execute("ATTACH DATABASE ? AS bi_main", (_ro(rr / "library" / "components.db"),))
+    for (main, lab), (_, rr) in zip(ATTACHED, rest):       # the later libraries, each with its labels when present
+        con.execute(f"ATTACH DATABASE ? AS {main}", (_ro(rr / "library" / "components.db"),))
         if _labels_path(rr).is_file():
-            con.execute("ATTACH DATABASE ? AS bi", (_ro(_labels_path(rr)),))
-    if len(rest) > 1:                                      # a third library (the built-in one after the shared one)
-        r2 = rest[1][1]
-        con.execute("ATTACH DATABASE ? AS s2_main", (_ro(r2 / "library" / "components.db"),))
-        if _labels_path(r2).is_file():
-            con.execute("ATTACH DATABASE ? AS s2", (_ro(_labels_path(r2)),))
+            con.execute(f"ATTACH DATABASE ? AS {lab}", (_ro(_labels_path(rr)),))
     return con
 
 
@@ -331,7 +364,7 @@ _ITEM_COLS = ("id, grp, scope, category, subcategory, source, source_file, slide
 def _lit(origin: str) -> str:
     """An origin name as a quoted SQL string. Only the two known origins are accepted: nothing else is ever built into
     the query text."""
-    if origin not in (USER, SHARED, BUILTIN):
+    if origin not in (USER, SHARED, BUILTIN, ONLINE):
         raise ValueError("unknown library origin")
     return "'" + origin + "'"
 
@@ -340,14 +373,15 @@ def _items_sql(con) -> str:
     """All items: the original table plus ingested rows of every attached library, with labels and scores when
     present. Each row carries its "origin". An item of the built-in library with the id of one of the user's is hidden."""
     attached = {r[1] for r in con.execute("PRAGMA database_list")}
-    o0 = getattr(con, "origins", (USER, BUILTIN, BUILTIN))
-    u0, u1, u2 = _lit(o0[0]), _lit(o0[1]), _lit(o0[2])
+    o0 = getattr(con, "origins", (USER,))
+    u0 = _lit(o0[0])
     parts = [(f"SELECT rowid AS rid, {_ITEM_COLS}, {u0} AS origin FROM main.items", o0[0])]
     labs = []
     if "lab" in attached:
         parts.append((f"SELECT -rowid AS rid, {_ITEM_COLS}, {u0} AS origin FROM lab.ingested", o0[0]))
         labs.append("lab")
-    for main, lab, u, o in (("bi_main", "bi", u1, o0[1]), ("s2_main", "s2", u2, o0[2])):
+    for (main, lab), o in zip(ATTACHED, o0[1:]):
+        u = _lit(o)
         if main in attached:
             parts.append((f"SELECT rowid AS rid, {_ITEM_COLS}, {u} AS origin FROM {main}.items", o))
         if lab in attached:

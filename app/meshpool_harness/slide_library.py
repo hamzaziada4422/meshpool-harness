@@ -48,7 +48,13 @@ def view() -> dict:
         asset = LA.status()
     except Exception:                                      # noqa: BLE001
         asset = {"state": "off"}
-    return {"library": _lib().counts(), "job": job, "picker": picker, "sources": _lib().sources(), "asset": asset}
+    try:
+        from engines.forge import library_online as LO
+        online = LO.status()
+    except Exception:                                      # noqa: BLE001
+        online = {"on": False}
+    return {"library": _lib().counts(), "job": job, "picker": picker, "sources": _lib().sources(), "asset": asset,
+            "online": online}
 
 
 ALLOWED_EXT = (".pptx", ".potx", ".zip", ".svg", ".png", ".emf", ".json")
@@ -152,7 +158,8 @@ def api_view() -> dict:
 
 def api_action(body: dict) -> dict:
     """{"action": "add", "path"} | {"action": "pick"} | {"action": "cancel"} | {"action": "remove", "name"?} |
-    {"action": "download_asset"} (the built-in library as a download, library_asset.py). Built-in items are never
+    {"action": "download_asset"} (the built-in library as a download, library_asset.py) | {"action": "check_online"}
+    (fetch the online library now, in the background, library_online.py). Built-in items are never
     removed (ValueError with a plain message)."""
     act = (body or {}).get("action") or "add"
     if act == "add":
@@ -177,6 +184,12 @@ def api_action(body: dict) -> dict:
             LA.ensure()
         except LA.AssetError as e:
             raise ValueError(str(e)) from e
+        return view()
+    if act == "check_online":
+        from engines.forge import library_online as LO
+        if not LO.on():
+            raise ValueError("The online library is off. Unset MH_ONLINE_LIBRARY to turn it on.")
+        LO.check_now()
         return view()
     if act == "remove":
         with LOCK:

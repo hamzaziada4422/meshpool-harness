@@ -80,8 +80,8 @@ BUNDLED_LABELS = Path(__file__).resolve().parent / "library_labels.jsonl"
 
 
 def label_paths() -> list[Path]:
-    """The labels files that exist, strongest first: $MH_ASSET_LABELS, the cache's labels/library_labels.jsonl, and
-    the file shipped beside this module."""
+    """The labels files that exist, strongest first: $MH_ASSET_LABELS, the cache's labels/library_labels.jsonl, the
+    file shipped beside this module, then the library_labels.jsonl each library carries (kb.roots())."""
     out = []
     env = os.environ.get("MH_ASSET_LABELS")
     if env:
@@ -91,6 +91,10 @@ def label_paths() -> list[Path]:
     except Exception as e:                              # noqa: BLE001 - no data folder: the other files still count
         swallowed(e)
     out.append(BUNDLED_LABELS)
+    try:                                                # a library may carry its own labels (the online one does)
+        out += [r / "library" / "library_labels.jsonl" for _, r in kb.roots()]
+    except Exception as e:                              # noqa: BLE001
+        swallowed(e)
     seen, res = set(), []
     for p in out:
         if p.is_file() and str(p.resolve()) not in seen:
@@ -1697,8 +1701,9 @@ def _file_item(con, cid: str, item: str, meta: dict, vision: dict | None, feat) 
     lab = labels().get(item)
     if lab is not None and not lab["usable"]:
         return                                          # labelled unusable (blank, a cover, mostly a picture): not filed
-    lic = "think-cell, meshpool only (NOTICE.md)" if meta.get("origin") == "built-in" else \
-        ("house kit, meshpool" if meta.get("origin") == "house" else "user library, this user only")
+    lic = {"built-in": "think-cell, meshpool only (NOTICE.md)", "house": "house kit, meshpool",
+           "online": "online library skeleton, no original text, pictures or colours"}.get(
+        meta.get("origin") or "", "user library, this user only")
     text = " ".join(str(x) for x in (meta.get("category"), meta.get("subcategory"), meta.get("title"),
                                      meta.get("descr"), (vision or {}).get("purpose"), (vision or {}).get("visual"),
                                      (vision or {}).get("job")) if x)
