@@ -18,14 +18,28 @@ import statistics
 from typing import Callable
 
 PROMPT = """Name the 4 or 5 closest listed competitors or comparables of {subject} for a valuation comparison: same
-business model and end market, US-listed (a ticker the SEC knows), similar size where possible. Return JSON only:
+business model and end market, {listing}, similar size where possible. Return JSON only:
 {{"peers": [{{"name": str, "ticker": str, "why": str}}]}}"""
+US_LISTING = "US-listed (a ticker the SEC knows)"
+LOCAL_LISTING = ("listed on its home exchange or the region's (EGX, Tadawul, ADX, DFM, Boursa Kuwait, QSE and the like) "
+                 "or in the US; give each ticker as Yahoo Finance writes it, with its exchange suffix (.CA, .SR, .AD, .AE, "
+                 ".KW, .QA; none for a US listing)")
 
 
-def propose(subject: str, ask: Callable[[str, str], dict], market: str = "") -> list[dict]:
+def local_subject(market: str = "", ticker: str = "") -> bool:
+    """The subject is listed outside the US: its peers are asked for on its own and its region's exchanges too."""
+    m = str(market or "").strip().lower()
+    if ticker and "." in ticker and ticker.rsplit(".", 1)[1].upper() in {"CA", "SR", "AD", "AE", "DU", "KW", "QA", "BH", "OM"}:
+        return True
+    return bool(m) and not re.search(r"\b(us|u\.s\.|usa|united states|nyse|nasdaq|amex)\b", m)
+
+
+def propose(subject: str, ask: Callable[[str, str], dict], market: str = "", local: bool | None = None) -> list[dict]:
+    local = local_subject(market) if local is None else local
     try:
         got = ask("You are an equity research associate choosing a comparable-company set.",
-                  PROMPT.format(subject=subject) + (f"\nMarket: {market}" if market else ""))
+                  PROMPT.format(subject=subject, listing=LOCAL_LISTING if local else US_LISTING)
+                  + (f"\nMarket: {market}" if market else ""))
     except Exception:  # noqa: BLE001 - no peers is a smaller deck, never a failed one
         return []
     out = []
@@ -139,18 +153,29 @@ def comparison_facts(subject: str, facts: list[dict], no: int) -> list[dict]:
 
 
 def peer_facts(subject: str, facts: list[dict], ask: Callable[[str, str], dict], no: int, *, market: str = "",
-               xbrl=None, mkt=None, ticker_map: dict | None = None) -> tuple[list[dict], list[dict]]:
-    """(new facts, the peers used). xbrl/mkt default to the research module's functions (tests inject stubs)."""
+               xbrl=None, mkt=None, ticker_map: dict | None = None,
+               local: bool | None = None) -> tuple[list[dict], list[dict]]:
+    """(new facts, the peers used). xbrl/mkt default to the research module's functions (tests inject stubs). A subject
+    listed outside the US (local) is compared with its home and regional listings too: a peer with an exchange suffix
+    and no SEC filings is kept with its quote only (its price is a cited fact; nothing else is made up) and marked so."""
     from engines.forge import research as RS
+    from engines.sheets.peers import regional_exchange
     xbrl = xbrl or RS.xbrl_facts
     mkt = mkt or RS.market_facts
+    local = local_subject(market) if local is None else local
     new: list[dict] = []
     used: list[dict] = []
-    for p in propose(subject, ask, market):
+    for p in propose(subject, ask, market, local=local):
         if subject.lower() in (p["name"].lower(), p["ticker"].lower()):
             continue
         kw = {"ticker_map": ticker_map} if ticker_map else {}
-        got = xbrl([p["ticker"]], no + len(new), **kw)
+        got = [] if regional_exchange(p["ticker"]) else xbrl([p["ticker"]], no + len(new), **kw)
+        if not got and local and regional_exchange(p["ticker"]):
+            quote = mkt([(p["name"], p["ticker"])], no + len(new), rates=False)
+            if quote:                                    # a listed regional peer: its quote, no invented figures
+                new += quote
+                used.append(dict(p, company=p["name"], quote_only=True, exchange=regional_exchange(p["ticker"])))
+            continue
         if not got:                                      # not an SEC filer, or an invented ticker: not a peer
             continue
         new += got

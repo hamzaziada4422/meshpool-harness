@@ -36,7 +36,7 @@ if kill -0 $PID 2>/dev/null; then
 fi
 wait $PID; echo "installer exit code: $?"
 for f in Meshpool.exe "Uninstall Meshpool.exe" runtime/python.exe node/node.exe app/meshpool_harness/__init__.py \
-         app/vendor/libreoffice/program/soffice.exe app/vendor/whisper/base/model.bin bin/meshpool.cmd; do
+         app/vendor/libreoffice/program/soffice.exe bin/meshpool.cmd; do
   [ -e "$D/$f" ] || { echo "missing after install: $f"; exit 1; }
 done
 ls "$D/app/vendor" | head -20

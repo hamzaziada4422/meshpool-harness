@@ -55,14 +55,23 @@ def _wacc(a: AssumptionSet) -> float | None:
 
 def _wacc_terminal(a: AssumptionSet) -> float | None:
     """The terminal WACC, as the sheet computes it: WACC less the step from today's risk-free rate to the long-run one,
-    on equity and on debt after tax. Equals the WACC when there is no terminal rate."""
+    on equity and on debt after tax, less the country risk premium's fade (equity) and its default spread's (debt).
+    Equals the WACC when there is neither."""
     w = _wacc(a)
-    rt, rf = a.get("terminal_risk_free"), a.get("risk_free")
-    if w is None or rt is None or rf is None or Status.MISSING in (rt.status, rf.status):
+    if w is None:
         return w
+    rt, rf = a.get("terminal_risk_free"), a.get("risk_free")
     dw = a["debt_weight"].at(0) if a.get("debt_weight") and a["debt_weight"].status != Status.MISSING else 0.0
     t = a["tax_rate"].at(0) if a.get("tax_rate") and a["tax_rate"].status != Status.MISSING else 0.0
-    return w - ((1 - dw) + dw * (1 - t)) * (rf.at(0) - min(rt.at(0), rf.at(0)))
+    out = w
+    if rt is not None and rf is not None and Status.MISSING not in (rt.status, rf.status):
+        out -= ((1 - dw) + dw * (1 - t)) * (rf.at(0) - min(rt.at(0), rf.at(0)))
+    c, ct = a.get("country_risk_premium"), a.get("terminal_country_risk_premium")
+    if c is not None and ct is not None and Status.MISSING not in (c.status, ct.status) \
+            and isinstance(c.at(0), (int, float)) and isinstance(ct.at(0), (int, float)) and ct.at(0) < c.at(0):
+        f = c.at(0) - ct.at(0)                   # the premium's fade: on equity, and its default spread on debt
+        out -= (1 - dw) * f + dw * (1 - t) * f * float(getattr(ct, "_debt_share", 0.0) or 0.0)
+    return out
 
 
 RULE_CODES = {"tg_above_gdp", "tg_above_rf", "wacc_below_tg", "wacc_tg_spread", "growth_not_faded", "capex_below_da",

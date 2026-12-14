@@ -53,7 +53,8 @@ SOFT = [
     "Step one is done. Shall I proceed with step two?",                      # auto_go
     "Now I'll run the checks on it.",                                         # promise
     "The tool I need isn't available in this session.",                       # tools
-    "Say the word and I will adjust the layout.",                             # offer
+    "Now I'll adjust the layout.",                                            # promise (an offer to the user now
+                                                                              # ends the turn: test_review_loop.py)
     "Next I'll go through the remaining files one by one.",                   # promise again
     "Shall I proceed with the rest?",                                         # auto_go again
 ]

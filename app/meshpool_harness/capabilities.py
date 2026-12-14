@@ -27,7 +27,9 @@ _STRONG = {
     "presentation": r"power ?points?|pptx?s?|keynotes?|google slides|slide ?decks?|pitch ?decks?|slideshows?",
     # "docx" alone, not "doc" or "docs": in a code chat "docs" means documentation (docs/, "update the docs")
     "document": r"word (?:docs?|documents?|files?)|docxs?|google docs?",
-    "spreadsheet": r"excel(?: (?:files?|workbooks?|sheets?|models?))?|xlsx?s?|google sheets?",
+    # 0.0.34: "make me a DCF for Edita" names no file type; a DCF or a valuation model is a workbook all the same
+    "spreadsheet": r"excel(?: (?:files?|workbooks?|sheets?|models?))?|xlsx?s?|google sheets?|dcfs?|"
+                   r"discounted cash ?flows?|valuation models?|three[- ]statement models?|lbo models?",
     "pdf": r"pdfs?",
 }
 # A general word: counts when the message asks for something to be made.

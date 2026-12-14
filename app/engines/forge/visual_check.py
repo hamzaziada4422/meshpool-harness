@@ -486,12 +486,13 @@ def _extent_raw(sh, faces: dict):
         anchor = str(tf.vertical_anchor or "").upper()
     except Exception:  # noqa: BLE001
         anchor = ""
-    if "BOTTOM" in anchor:
-        return (r[0], r[3] - h, r[2], r[3])
-    if "MIDDLE" in anchor:
+    x0, x1 = r[0] + ml, max(r[0] + ml + 0.1, r[2] - mr)   # 0.0.33: the text sits between the side insets (a label
+    if "BOTTOM" in anchor:                                 # merged into a wheel segment is placed by its insets;
+        return (x0, r[3] - h, x1, r[3])                    # the whole wedge counted as its text, and the wheel's
+    if "MIDDLE" in anchor:                                 # labels "overlapped")
         c = (r[1] + r[3]) / 2
-        return (r[0], c - h / 2, r[2], c + h / 2)
-    return (r[0], r[1], r[2], r[1] + h)
+        return (x0, c - h / 2, x1, c + h / 2)
+    return (x0, r[1], x1, r[1] + h)
 
 
 def _faces(path) -> dict:
@@ -973,6 +974,14 @@ def _layout_findings(path: str) -> list[str]:
             for b, rb in texts[i + 1:]:
                 ix, iy = _inter(ra, rb)
                 if ix > 0.05 and iy > 0.05:
+                    try:                                  # 0.0.33: and where the words really are (a short label
+                        ka, kb_ = _ink(a, faces), _ink(b, faces)   # centred in a wide wedge leaves its corners
+                    except Exception:  # noqa: BLE001     # free for the next wedge's label or a number badge)
+                        ka = kb_ = None
+                    if ka is not None and kb_ is not None:
+                        jx, jy = _inter(ka, kb_)
+                        if not (jx > 0.03 and jy > 0.03):
+                            continue
                     hits.append(f"\"{a.text_frame.text.strip()[:30]}\" overlaps \"{b.text_frame.text.strip()[:30]}\"")
         if over.get(n):
             out.append(f"Slide {n}: text does not fit: " + "; ".join(over[n][:3]) + ". Cut words or make the box "

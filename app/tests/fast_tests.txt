@@ -20,6 +20,7 @@ test_connector_readonly.py
 test_connectors.py
 test_context_import.py
 test_custom_connectors.py
+test_deck_icons_pictures.py
 test_engine_model.py
 test_files_projects_cluster.py
 test_firstrun_away.py
@@ -102,3 +103,5 @@ test_tester_findings_dec7.py
 test_tester_findings_dec7b.py
 test_tester_findings_dec7c.py
 test_tester_findings_dec7d.py
+test_label_collision.py
+test_deck_library_skill.py

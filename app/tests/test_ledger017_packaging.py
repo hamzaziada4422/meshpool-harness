@@ -107,7 +107,7 @@ def test_an_engine_started_for_a_chat_records_into_that_chats_turn(ck_home, monk
     other.join(10)
     try:
         assert os.environ.get("MH_CHECK_RUN") == "chatB:200"         # the process-wide fallback is the latest turn
-        assert CK.env_for("chatA") == {"MH_CHECK_RUN": "chatA:100"}
+        assert CK.env_for("chatA") == {"MH_CHECK_CHAT": "chatA", "MH_CHECK_RUN": "chatA:100"}   # 0.0.32: and its chat
         seen = {}
 
         def fake_popen(cmd, **kw):

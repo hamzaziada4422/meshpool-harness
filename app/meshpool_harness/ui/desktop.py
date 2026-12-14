@@ -259,6 +259,12 @@ def _bundled_tools() -> None:
     from meshpool_harness import bundled
     bundled.use_bundled_tools()
     bundled.keep_bytecode_out_of_the_app()            # helpers on the app's Python never write into it (B1)
+    bundled.keep_libreoffice_off_screen()             # no LibreOffice a child starts ever opens on screen
+    try:                                              # every PDFium call holds one lock (two threads in it crashed
+        from meshpool_harness import pdfium_lock      # the app); before anything opens a PDF
+        pdfium_lock.guard_every_call()
+    except Exception:  # noqa: BLE001, S110 - no pypdfium2: no PDF is opened in-process
+        pass
     os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(bundled.browsers_dir() if bundled.packaged() else C.home() / "browsers"))
 
 

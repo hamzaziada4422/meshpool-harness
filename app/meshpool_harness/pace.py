@@ -68,6 +68,11 @@ _FOLLOW_UP = re.compile(r"^\s*(?:so\s+)?(?:where(?:'s| is| are)\s+(?:it|they|the
                         re.I)
 
 
+_MAKE = re.compile(r"\b(make|build|create|prepare|draft|write|produce|put together|run|do)\b.{0,80}?\b(dcf|lbo|"
+                   r"(?:financial |valuation |three[- ]statement |3[- ]statement )?model|memo(?:randum)?|deck|"
+                   r"presentation|slides|report|paper|workbook|spreadsheet|valuation|teaser|one[- ]pager)\b", re.I | re.S)
+
+
 def classify(text: str, has_files: bool = False, goal: bool = False) -> str:
     """quick, normal or deep. A turn under goal mode (agent/goal.py) is always deep work: it never gets the quick
     budget or the quick wrap, whatever its words."""
@@ -93,4 +98,8 @@ def classify(text: str, has_files: bool = False, goal: bool = False) -> str:
                                               # was answered with "I can't")
     if re.search(r"\b(fix|implement|refactor|debug|deploy|install|commit|merge)\b", t, re.I):
         return "normal"
+    if _MAKE.search(t):
+        return "normal"                       # "Can you make a DCF model ... Make the DCF model please" asks for a
+                                              # file without naming a format: the quick wrap cut it at 30 s with no
+                                              # workbook (Edita real-model run, Dec 2026)
     return "quick" if _ASK.search(t) else "normal"

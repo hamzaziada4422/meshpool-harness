@@ -49,7 +49,7 @@ ITEMS = [
     ("M9", "beta_source", "Beta and capital structure are sourced (peer set or published industry data, with date)",
      "major"),
     ("M10", "tv_gordon", "Terminal value by Gordon growth", "blocking"),
-    ("M11", "tv_exit", "Terminal value by exit multiple", "blocking"),
+    ("M11", "tv_exit", "Terminal value by exit multiple, when the user asks for one", "blocking"),
     ("M12", "tv_crosscheck", "The two terminal values are cross-checked: implied exit multiple of the Gordon value "
      "and implied growth of the exit value, gap explained", "blocking"),
     ("M13", "mid_year", "Mid-year discounting convention (or year-end stated and justified)", "blocking"),
@@ -241,11 +241,16 @@ DRIVERS = re.compile(r"units?|volume|price|customer|subscriber|users?|arpu|capac
                      r"transactions?|take rate|gmv|volume", re.I)
 
 
+_XSHEET = re.compile(r"(?:'[^']+'|[A-Za-z_][\w.]*)!\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?")
+_LINK = re.compile(r"=\s*'?([^'!]+?)'?!\$?[A-Z]{1,3}\$?(\d+)")
+
+
 def _driver_rows(bk, ws, r, f):
     """The other rows a formula reads on its own sheet (row numbers), and whether it is the row's own last year
     grown at one rate (prev x (1 + g))."""
-    other = {row for col, row in _refs(f) if row != r}
-    own_prev = any(row == r for _, row in _refs(f))
+    own = _XSHEET.sub(" ", f or "")                 # a reference into another tab is not a row of this one
+    other = {row for col, row in _refs(own) if row != r}
+    own_prev = any(row == r for _, row in _refs(own))
     return other, own_prev
 
 
@@ -257,6 +262,10 @@ def _built(bk, ws, r, depth=0) -> tuple[bool, str]:
     if len(fs) < 2 or depth > 4:
         return False, "revenue is typed, not a formula across the forecast years"
     f = fs[min(2, len(fs) - 1)][1]                                  # a later year: the first one is often a link
+    link = _LINK.fullmatch((f or "").strip())
+    if link and link.group(1) in bk.f.sheetnames and bk.f[link.group(1)] is not ws:
+        # 0.0.34: a three-statement tab's revenue only links the DCF's; grade the row it links to
+        return _built(bk, bk.f[link.group(1)], int(link.group(2)), depth + 1)
     other, own_prev = _driver_rows(bk, ws, r, f)
     labs = {row: _label(ws, row) for row in other}
     if "SUM(" in f.upper() and len(other) >= 1 or len(other) >= 2 and not own_prev:
@@ -406,10 +415,16 @@ def _tv(bk):
                      _where(g)))
     x = bk.first(r"terminal value.*(exit|multiple)|exit multiple.*terminal|ev.*exit multiple",
                  exclude=r"pv|present|discount period|share|implied|grid|\\")
-    out.append(_item("tv_exit", "pass" if x else "fail", x[2][:80] if x else "no exit-multiple terminal value",
-                     _where(x)))
     im = bk.first(r"implied (exit )?(ev ?/ ?ebitda )?multiple")
     ig = bk.first(r"implied (perpetu\w+ |terminal )?growth")
+    if not x and g:                    # 0.0.33: the exit method is used only when the user asks for it; a Gordon value
+        out.append(_item("tv_exit", "pass", "Gordon growth only (no exit-multiple method asked for)", _where(g)))
+        out.append(_item("tv_crosscheck", "pass" if im else "fail",
+                         "the Gordon value's implied EV/EBITDA multiple is shown" if im else
+                         "show the EV/EBITDA multiple the Gordon value implies, as its sanity check", _where(im or g)))
+        return out
+    out.append(_item("tv_exit", "pass" if x else "fail", x[2][:80] if x else "no exit-multiple terminal value",
+                     _where(x)))
     ps, px = _num(bk.name("dcf_per_share")), _num(bk.name("dcf_per_share_exit"))
     if not (im or ig):
         out.append(_item("tv_crosscheck", "fail", "no cross-check between the two terminal values: show the implied "
@@ -873,3 +888,47 @@ def brief() -> str:
     except Exception:  # noqa: BLE001
         les = ""
     return BRIEF + " " + HOUSE_RULES + (" Lessons from earlier reviews: " + " ".join(x.lstrip("- ") for x in les.splitlines()[-8:]) if les else "")
+
+
+BUILDER_ITEMS = ("M23", "M35", "M36", "M40")     # rubric items first builds miss most (units, stale data, structure, depth)
+PLAYBOOK_TOP = 5                                 # the MD playbook's most frequent demands
+
+
+def _playbook_top(n: int = PLAYBOOK_TOP) -> list[str]:
+    """The first n numbered rules of docs/dcf/MD_PLAYBOOK.md (ranked by how often reviews raised them), first sentence."""
+    import re
+    from pathlib import Path
+    book = Path(__file__).parents[2] / "docs" / "dcf" / "MD_PLAYBOOK.md"
+    try:
+        text = book.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    out = []
+    for m in re.finditer(r"(?m)^\d+\.\s+(.+?)(?:\s+\(raised in [^)]*\))?$", text):
+        first = re.split(r"(?<=[.;])\s", m.group(1).strip(), maxsplit=1)[0].rstrip(";")
+        out.append(first if first.endswith(".") else first + ".")
+        if len(out) >= n:
+            break
+    return out
+
+
+def builder_brief() -> str:
+    """The short brief every DCF builder gets on its first dcf_from_scanned call, whatever that call returns: the MD
+    playbook's top rules, the release gate's bands (read from gate.py, so the brief and the gate never disagree) and the
+    rubric items first builds miss most. The engine also checks the assumptions against the same bands before it writes
+    the workbook (engines/valuation/prebuild.py)."""
+    from engines.valuation import gate as GT
+    rules = _playbook_top()
+    items = {k: what for k, _, what, _ in ITEMS if k in BUILDER_ITEMS}
+    bands = (f"the multiple the Gordon value implies within {GT.EXIT_MULTIPLE[0]:g}x to "
+             f"{GT.EXIT_MULTIPLE[1]:g}x EBITDA (outside {GT.EXIT_REVIEW[0]:g}x to {GT.EXIT_REVIEW[1]:g}x, or half to one "
+             f"and a half times the sector's, needs a written reason); an exit-multiple value only when the user asks "
+             f"for one, then within {GT.METHODS_REVIEW:.0%} of the Gordon value; return on new capital in perpetuity "
+             f"{GT.RONIC[0]:g}x to {GT.RONIC[1]:g}x the terminal WACC; terminal value {GT.TV_SHARE[0]:.0%} to "
+             f"{GT.TV_SHARE[1]:.0%} of EV; terminal growth below the terminal risk-free rate and the cost of debt above "
+             "the risk-free rate, one value of each rate on every tab; debt and cash in the bridge tie to the latest "
+             "balance sheet")
+    return ("BUILDER BRIEF (read before the first build). The MD's top demands: "
+            + " ".join(f"({i}) {r}" for i, r in enumerate(rules, 1))
+            + f" The release gate's bands: {bands}."
+            + " Rubric points first builds miss: " + " ".join(f"{k}: {v}." for k, v in items.items()))

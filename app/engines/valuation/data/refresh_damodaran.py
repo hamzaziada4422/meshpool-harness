@@ -9,6 +9,7 @@ What it keeps, each with the page it came from and the date he stamps on it:
   regions       GDP-weighted regional averages of the same (ctryprem.xlsx, Regional Weighted Averages), and a global
                 average weighted by the regions' GDP: the premium for revenue a segment note gives only by region
   ratings       interest coverage to synthetic rating to default spread, large non-financial firms and financial firms
+  crp_history   each country's premium in every January edition since 2012 (--history DIR, from his archive files)
   em_industries Emerging Markets industry averages: beta, D/E, unlevered beta (and cash-corrected), D/(D+E), cost of
                 debt, EBITDA and operating margins, capex/D&A, net capex/sales, sales/invested capital, non-cash WC/sales,
                 EV/EBITDA (positive EBITDA firms)
@@ -31,7 +32,9 @@ FILES = {"ctryprem.html": f"{BASE}/New_Home_Page/datafile/ctryprem.html",
          "betaemerg.xls": f"{BASE}/pc/datasets/betaemerg.xls", "vebitdaemerg.xls": f"{BASE}/pc/datasets/vebitdaemerg.xls",
          "marginemerg.xls": f"{BASE}/pc/datasets/marginemerg.xls", "capexemerg.xls": f"{BASE}/pc/datasets/capexemerg.xls",
          "wcdataemerg.xls": f"{BASE}/pc/datasets/wcdataemerg.xls", "waccemerg.xls": f"{BASE}/pc/datasets/waccemerg.xls",
-         "ctryprem.xlsx": f"{BASE}/pc/datasets/ctryprem.xlsx"}
+         "ctryprem.xlsx": f"{BASE}/pc/datasets/ctryprem.xlsx",
+         "betas.xls": f"{BASE}/pc/datasets/betas.xls", "wacc.xls": f"{BASE}/pc/datasets/wacc.xls",
+         "betaGlobal.xls": f"{BASE}/pc/datasets/betaGlobal.xls", "waccGlobal.xls": f"{BASE}/pc/datasets/waccGlobal.xls"}
 OUT = Path(__file__).with_name("damodaran.json")
 
 
@@ -120,6 +123,25 @@ def parse_em(d: Path) -> tuple:
     return out, max(dates)
 
 
+def parse_dm(d: Path, beta_file: str, wacc_file: str) -> tuple:
+    """A developed-market industry table (US, or Global): unlevered beta (and cash-corrected), D/E, D/(D+E), cost of
+    debt. A developed-market company takes these, never the Emerging Markets ones (audit M46)."""
+    out: dict = {}
+    dates = set()
+    for fname, mapping in ((beta_file, {"firms": (("Number of firms",), 0), "beta": (("Beta",), 0),
+                                        "de": (("D/E Ratio",), 0), "bu": (("Unlevered beta",), 0),
+                                        "bu_cash": (("Unlevered beta corrected",), 0)}),
+                           (wacc_file, {"dv": (("D/(D+E)",), 0), "kd": (("Cost of Debt",), 0)})):
+        names, rows, as_of = _sheet(d / fname)
+        dates.add(as_of)
+        for ind, row in rows.items():
+            rec = out.setdefault(ind, {})
+            for key, (labels, nth) in mapping.items():
+                v = row[_col(names, *labels, nth=nth)]
+                rec[key] = round(float(v), 6) if isinstance(v, float) else None
+    return out, max(dates)
+
+
 def parse_regions(path: Path) -> dict:
     """{region: {gdp_m, default_spread, erp, crp, tax}} from the GDP-weighted totals, plus 'Global'."""
     import openpyxl
@@ -139,6 +161,15 @@ def parse_regions(path: Path) -> dict:
     return out
 
 
+def dm_tables(d: Path) -> dict:
+    """us_industries (US firms) and global_industries (all firms): the developed-market betas and debt weights."""
+    out = {}
+    for key, bf, wf in (("us_industries", "betas.xls", "wacc.xls"), ("global_industries", "betaGlobal.xls", "waccGlobal.xls")):
+        rows, as_of = parse_dm(d, bf, wf)
+        out[key] = {"as_of": as_of, "url": FILES[bf], "files": {bf: FILES[bf], wf: FILES[wf]}, "rows": rows}
+    return out
+
+
 def build(d: Path) -> dict:
     countries, c_date = parse_countries((d / "ctryprem.html").read_text(encoding="utf-8", errors="replace"))
     em, em_date = parse_em(d)
@@ -148,12 +179,74 @@ def build(d: Path) -> dict:
             "ratings": {"as_of": em_date, "url": FILES["ratings.html"],
                         **parse_ratings((d / "ratings.html").read_text(encoding="utf-8", errors="replace"))},
             "em_industries": {"as_of": em_date, "url": f"{BASE}/New_Home_Page/datacurrent.html",
-                              "files": {k: v for k, v in FILES.items() if k.endswith(".xls")}, "rows": em},
+                              "files": {k: v for k, v in FILES.items() if k.endswith("emerg.xls")}, "rows": em},
+            **dm_tables(d),
             "regions": {"retrieved": dt.date.today().isoformat(), "url": FILES["ctryprem.xlsx"],
                         "sheet": "Regional Weighted Averages", "rows": parse_regions(d / "ctryprem.xlsx")}}
 
 
+ARCHIVE = f"{BASE}/pc/archives/ctryprem{{yy}}.{{ext}}"     # his yearly files: ctryprem20.xls is the January 2021 edition
+HISTORY_YEARS = range(11, 26)                            # files 11 to 25: the January 2012 to January 2026 editions
+
+
+def _archive_rows(path: Path) -> list:
+    if path.suffix == ".xls":
+        import xlrd
+        book = xlrd.open_workbook(str(path))
+        sh = book.sheet_by_name("ERPs by country" if "ERPs by country" in book.sheet_names() else "Country premiums")
+        return [sh.row_values(i) for i in range(sh.nrows)]
+    import openpyxl
+    wb = openpyxl.load_workbook(str(path), read_only=True, data_only=True)
+    return [list(r) for r in wb["ERPs by country"].iter_rows(values_only=True)]
+
+
+def parse_archive(path: Path) -> dict:
+    """One archived edition: country -> (rating-based country risk premium, Moody's rating, region)."""
+    rs = _archive_rows(path)
+    hi = next(i for i, r in enumerate(rs) if str(r[0] or "").strip() == "Country")
+    head = [str(x or "") for x in rs[hi]]
+    ci = next(i for i, x in enumerate(head) if re.search(r"(?i)country risk premium", x))
+    ri = next((i for i, x in enumerate(head) if re.search(r"(?i)rating", x) and "spread" not in x.lower()), None)
+    out = {}
+    for r in rs[hi + 1:]:
+        name = str(r[0] or "").strip()
+        if not name or name.lower().startswith(("average", "total", "global")):
+            continue
+        try:
+            v = float(r[ci])
+        except (TypeError, ValueError):
+            continue
+        out[name] = [round(v, 6), str(r[ri] or "").strip() if ri is not None else "", str(r[1] or "").strip()]
+    return out
+
+
+def build_history(d: Path) -> dict:
+    """Each country's premium in every January edition from 2012 (file 11) to 2026 (file 25), from files already in
+    d (ctryprem11.xls ... ctryprem25.xlsx): the terminal premium fades to the country's own through-cycle level."""
+    rows, eds = {}, []
+    for yy in HISTORY_YEARS:
+        f = next((d / f"ctryprem{yy:02d}.{e}" for e in ("xlsx", "xls") if (d / f"ctryprem{yy:02d}.{e}").exists()), None)
+        if f is None:
+            continue
+        ed = str(2000 + yy + 1)
+        eds.append(ed)
+        for name, (crp, rating, region) in parse_archive(f).items():
+            rows.setdefault(name, {})[ed] = [crp, rating]
+            if region:
+                rows[name]["region"] = region
+    return {"editions": eds, "rows": rows, "url": f"{BASE}/New_Home_Page/dataarchived.html",
+            "note": "Rating-based country risk premium, Damodaran's January edition of each year (2015's file is "
+                    "his July 2016 update)", "retrieved": dt.date.today().isoformat()}
+
+
 def main(argv: list) -> None:
+    if argv[:1] == ["--history"]:                # python -m ... refresh_damodaran --history DIR (files already there)
+        data = json.loads(OUT.read_text(encoding="utf-8"))
+        data["crp_history"] = build_history(Path(argv[1]))
+        OUT.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+        print(f"wrote {OUT}: history for {len(data['crp_history']['rows'])} countries, "
+              f"editions {data['crp_history']['editions'][0]} to {data['crp_history']['editions'][-1]}")
+        return
     if argv:
         d = Path(argv[0])
     else:
@@ -167,6 +260,10 @@ def main(argv: list) -> None:
             with urllib.request.urlopen(req, timeout=60) as r:
                 (d / name).write_bytes(r.read())
     data = build(d)
+    try:                                         # the yearly history is kept from the last refresh (--history adds it)
+        data["crp_history"] = json.loads(OUT.read_text(encoding="utf-8")).get("crp_history") or {}
+    except (OSError, ValueError):
+        pass
     OUT.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
     print(f"wrote {OUT}: {len(data['countries']['rows'])} countries, {len(data['em_industries']['rows'])} industries")
 

@@ -1,0 +1,10 @@
+{
+ "density": "balanced",
+ "slides_wanted": 10,
+ "wanted_diagrams": {
+  "s4": "waterfall (EBITDA bridge budget to actual)",
+  "s8": "cycle (four-step reforecast cycle)",
+  "s9": "text blocks (three actions side by side)"
+ },
+ "has_data": true
+}

@@ -1,0 +1,65 @@
+"""0.0.33 e2e (water deck): a deck that failed checks that must pass could not be revised in the same turn, so it
+shipped with titles running past their boxes; and a cycle step the model numbered itself read "1  1 Evaporation"."""
+import re
+
+from meshpool_harness.agent import office_mcp_server as S
+
+
+def _jobs(monkeypatch, jobs, asked="make a deck on the water cycle"):
+    monkeypatch.setattr(S.OJ, "JOBS", {str(i): j for i, j in enumerate(jobs)})
+    monkeypatch.setattr(S, "_scope", lambda: "c1")
+    monkeypatch.setattr(S._CALL, "asked", asked, raising=False)
+    monkeypatch.delenv("MH_REVISE_GUARD", raising=False)
+    return asked
+
+
+def _job(asked, result, request="water cycle deck"):
+    return {"scope": "c1", "engine": "slides", "asked": asked, "request": request, "done": True, "result": result}
+
+
+def test_a_not_ready_deck_gets_one_revision(monkeypatch):
+    a = "make a deck on the water cycle"
+    _jobs(monkeypatch, [_job(a, "NOT READY TO SEND: this deck failed checks that must pass")])
+    assert S._revise_unasked("water-cycle.pptx") == ""
+
+
+def test_a_second_revision_is_refused(monkeypatch):
+    a = "make a deck on the water cycle"
+    _jobs(monkeypatch, [_job(a, "NOT READY TO SEND: failed"),
+                        _job(a, "NOT READY TO SEND: failed", "[revise deck: water-cycle.pptx] fix titles")])
+    assert S._revise_unasked("water-cycle.pptx").startswith("Not revised")
+
+
+def test_a_deck_that_passed_is_not_revised_unasked(monkeypatch):
+    a = "make a deck on the water cycle"
+    _jobs(monkeypatch, [_job(a, "The deck is ready: 8 slides.")])
+    assert S._revise_unasked("water-cycle.pptx").startswith("Not revised")
+
+
+def test_a_self_numbered_cycle_step_is_not_numbered_twice():
+    src = open(S.__file__.replace("meshpool_harness/agent/office_mcp_server.py",
+                                  "engines/forge/diagrams/radial.py"), encoding="utf-8").read()
+    assert 'own = [re.sub(rf"^\\s*{j + 1}' in src
+    strip = lambda j, t: re.sub(rf"^\s*{j + 1}\s*[.):\-]?\s+", "", t)
+    assert [strip(j, t) for j, t in enumerate(["1 Evaporation", "2. Transpiration", "Condensation", "40% runoff"])] \
+        == ["Evaporation", "Transpiration", "Condensation", "40% runoff"]
+
+
+def test_a_deck_whose_checks_flagged_items_gets_one_revision(monkeypatch):
+    a = "make a deck on the water cycle"
+    _jobs(monkeypatch, [_job(a, "Built deck.pptx: 10 slides. Checks that did not fully pass: nothing overlaps (3 items).")])
+    assert S._revise_unasked("water-cycle.pptx") == ""
+    _jobs(monkeypatch, [_job(a, "Built deck.pptx: 10 slides. Checks that did not fully pass: none.")])
+    assert S._revise_unasked("water-cycle.pptx").startswith("Not revised")
+
+
+def test_a_library_template_too_big_for_its_words_is_not_used():
+    src = open(S.__file__.replace("meshpool_harness/agent/office_mcp_server.py",
+                                  "engines/forge/library_pick.py"), encoding="utf-8").read()
+    assert "tall.append(need < 0.2 * ih)" in src and "MH_LIBRARY_MIN_FILL" in src
+
+
+def test_two_slides_with_the_same_figures_are_one_point():
+    from engines.forge import validate_pptx as V
+    import inspect
+    assert "repeated_figures" in inspect.getsource(V)

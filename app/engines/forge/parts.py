@@ -26,6 +26,8 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
+from meshpool_harness.core.swallowed import swallowed
+
 from . import render as R
 
 GAP = 0.25                     # between regions
@@ -47,6 +49,10 @@ LOOKS = {
               "tab_size": 12, "tab_h": 0.32, "border": TC.ACCENT_5},
 }
 DEFAULT_LOOK = "panel"
+# 0.0.34: cards are drawn open, as white space: no grey fill, no border, and a heading in dark type over a rule in
+# place of the filled band. Layout and type sizes are those of the card, so every fit and check is unchanged (the
+# user prefers white space to grey boxes; the filled card was a trial). MH_PANEL_BOXES=1 draws the filled cards.
+OPEN_CARDS = os.environ.get("MH_PANEL_BOXES", "0") != "1"
 FRAMELESS = ("insights", "impact_flow")   # parts that draw their own box and title: no card, no band
 NOCARD = ("callout", "stats")             # a callout is its own box; its heading (if any) still sits above it.
 # Figures are set as type with hairlines between them, never as tiles in a card: a stack of boxed big numbers
@@ -216,7 +222,10 @@ def _frame(ctx, sl, n, part, box, look, i, s):
         return box, None
     if L["card"] and part.get("type") not in NOCARD:
         card = R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"Card{i}")
-        if L.get("border") is not None:                      # panel: a thin border round the whole panel
+        if OPEN_CARDS:                                       # kept as the part's frame, drawn as white space
+            card.fill.background()
+            card.line.fill.background()
+        elif L.get("border") is not None:                    # panel: a thin border round the whole panel
             card.line.color.theme_color = L["border"]
             card.line.width = Pt(0.75)
     if L["inset"]:                                   # vertical air only: a narrower part would end off the grid (P7)
@@ -229,11 +238,17 @@ def _frame(ctx, sl, n, part, box, look, i, s):
     if head:
         if style == "tab":
             tsz, tmin = R.bump(L.get("tab_size", 13)), L.get("tab_h", 0.36)
-            bl = [{"text": head, "size": tsz, "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
+            bl = [{"text": head, "size": tsz, "bold": True, "numbers": False,
+                   "color": TC.TEXT_1 if OPEN_CARDS else TC.BACKGROUND_1}]
             bl, ok = R._fit(bl, w - 0.24, 0.62, 11)
             th = max(tmin, R._need(bl, w - 0.24) + 0.1)
             tab = R._fill(sl, x, y, w, th, L["tab"], f"Tab{i}")
-            _in_shape(tab, bl, ctx, n, (0.12, 0.03, 0.12, 0.03), MSO_ANCHOR.MIDDLE)
+            if OPEN_CARDS:                                   # the heading over a rule, on white
+                tab.fill.background()
+                _in_shape(tab, bl, ctx, n, (0.0, 0.03, 0.12, 0.03), MSO_ANCHOR.MIDDLE)
+                R._rule(sl, x, y + th, w, TC.TEXT_1, 0.75, f"HeadingRule{i}")
+            else:
+                _in_shape(tab, bl, ctx, n, (0.12, 0.03, 0.12, 0.03), MSO_ANCHOR.MIDDLE)
             if not ok:
                 ctx.miss(n, f"the heading of part {i}", 3)
             used = th
@@ -250,18 +265,125 @@ def _frame(ctx, sl, n, part, box, look, i, s):
                 used += 0.03
         used += L["after"]
     pad = L["pad"] if card is not None else 0.0
+    px = 0.0 if OPEN_CARDS else pad                  # no visible card: content on the grid (P7), heights as boxed
     if card is not None and head:
-        inner = (x + pad, y + used, w - 2 * pad, h - used - pad)
+        inner = (x + px, y + used, w - 2 * px, h - used - pad)
     else:
-        inner = (x + pad, y + used + pad, w - 2 * pad, h - used - 2 * pad)
+        inner = (x + px, y + used + pad, w - 2 * px, h - used - 2 * pad)
     return inner, card
 
 
 # ------------------------------------------------------------------ parts
+# ------------------------------------------------------------------ concept visuals (0.0.34)
+# Shares of one whole are drawn as the idea they carry, not as one more chart: one share that is nearly all of it as
+# a 100-square waffle (the 1% that is left stands out), a whole beside a sliver as two squares sized by area (97% of
+# the water against 2.5%), three or more parts as a doughnut. The form follows the data, so slides that hold
+# different ideas look different (the user's water deck: three charts in a row read as "the same slide").
+def concept_form(c: dict):
+    """("waffle" | "area", items) for a share chart the idea of which is a picture, or None. items: [{"value",
+    "label", "share", "main"}], the main part first."""
+    if not isinstance(c, dict) or os.environ.get("MH_CONCEPT_VISUALS", "1") == "0":
+        return None
+    pw = R.part_whole(c)
+    if not pw:
+        return None
+    cats, vals = pw["categories"], pw["series"][0]["values"]
+    if len(cats) != 2:
+        return None
+    dec = c.get("decimals") if isinstance(c.get("decimals"), int) else 1
+    fmt = lambda v: (f"{v:.{dec}f}".rstrip("0").rstrip(".") if v != int(v) else f"{int(v)}") + "%"   # noqa: E731
+    rest = cats[-1] == "Rest"
+    order = sorted(range(2), key=lambda j: -vals[j])
+    big, small = order
+    if min(vals) / max(vals) > 0.12:
+        return None
+    sname = R._txt((c.get("series") or [{}])[0].get("name")) if c.get("series") else ""
+    def lab(j):
+        if cats[j] == "Rest":
+            return "The rest"
+        return sname if rest and sname else re.sub(r"\s*\([^)]*\)", "", str(cats[j])).strip()
+    dsc = list(c.get("descriptors") or []) if not rest else []
+    items = [{"value": fmt(vals[j]), "label": lab(j), "share": vals[j] / 100, "main": j == big,
+              "desc": R._txt(dsc[j]) if j < len(dsc) else ""} for j in (big, small)]
+    return ("waffle" if rest else "area"), items
+
+
+def concept_h(form: str) -> tuple:
+    return 2.2, 3.0, 99.0
+
+
+def _p_concept(ctx, sl, n, form, items, box, i):
+    x, y, w, h = box
+    lw = min(0.42 * w, 3.4)
+    big = R.bump(30)
+
+    def legend(lx, ly, lwid, it, color, ink=None):
+        lab = {"text": it["label"], "size": R.bump(12), "numbers": False, "space_before": 2}
+        if ink is not None:
+            lab["color"] = ink
+        blocks = [{"text": it["value"], "size": big, "bold": True, "heading": True, "numbers": False,
+                   "color": color}, lab]
+        hh = R._need(blocks, lwid) + 0.1
+        R._write(R._box(sl, lx, ly, lwid, hh, f"ov_role_numeral_Concept{i}_{it['value']}"), blocks, ctx, n)
+        return hh
+
+    if form == "waffle":
+        g = max(1.2, min(h, w - lw - 0.4))
+        cell = g / 10
+        gap = cell * 0.14
+        gx, gy = x, y + (h - g) / 2
+        k = round(items[0]["share"] * 100)
+        for j in range(100):
+            r_, c_ = divmod(j, 10)
+            _shape(sl, MSO_SHAPE.RECTANGLE, gx + c_ * cell, gy + r_ * cell, cell - gap, cell - gap,
+                   f"ov_Waffle{i}_{j + 1}", fill=TC.ACCENT_1 if j < k else TC.TEXT_2)
+        lx = gx + g + 0.4
+        ly = gy + 0.05
+        for it, col in zip(items, (TC.ACCENT_1, TC.TEXT_2)):
+            _shape(sl, MSO_SHAPE.RECTANGLE, lx, ly + 0.18, 0.18, 0.18, f"ov_WaffleKey{i}_{it['value']}", fill=col)
+            ly += legend(lx + 0.3, ly, x + w - lx - 0.3, it, col) + 0.25
+        return
+    # area: squares whose areas are the two shares, set on one baseline
+    lw2 = min(0.36 * w, 3.0)
+    S = max(1.0, min(h, w - lw2 - 0.6))
+    s2 = max(0.12, S * (items[1]["share"] / max(1e-9, items[0]["share"])) ** 0.5)
+    by = y + (h + S) / 2
+    big_sq = _shape(sl, MSO_SHAPE.RECTANGLE, x, by - S, S, S, f"ov_AreaBig{i}", fill=TC.TEXT_2)
+    bl0 = [{"text": items[0]["value"], "size": big, "bold": True, "heading": True, "numbers": False,
+            "color": TC.BACKGROUND_1}, {"text": items[0]["label"], "size": R.bump(12), "numbers": False,
+                                        "space_before": 2, "color": TC.BACKGROUND_1}]
+    R._shape_text(big_sq, bl0, ctx, n, (x + 0.2, by - S + 0.15, S - 0.4, S - 0.3), MSO_ANCHOR.TOP)   # in the
+    # square itself (P17: a text box laid over a shape does not move with it)
+    sx = x + S + 0.3
+    _shape(sl, MSO_SHAPE.RECTANGLE, sx, by - s2, s2, s2, f"ov_AreaSmall{i}", fill=TC.ACCENT_1)
+    lx = sx + s2 + 0.2
+    lh = R._need([{"text": items[1]["value"], "size": big, "bold": True}, {"text": items[1]["label"],
+                  "size": R.bump(12)}], x + w - lx) + 0.15
+    legend(lx, max(by - S, by - lh), x + w - lx, items[1], TC.ACCENT_1)
+    desc = [d for d in (items[1].get("desc"), items[0].get("desc")) if d]
+    if desc and by - S + 0.1 < by - lh - 1.0:              # the column above the sliver: what each part is, so the
+        dw = x + w - sx                                    # space over the small square says something (P20)
+        bl = []
+        for it, d in zip((items[1], items[0]), (items[1].get("desc"), items[0].get("desc"))):
+            if d:
+                bl += [{"text": f"{it['value']} {it['label'].lower()}", "size": R.bump(13), "bold": True,
+                        "numbers": False, "space_before": 10 if bl else 0},
+                       {"text": d, "size": R.bump(13), "numbers": False, "space_before": 2}]
+        bl, _ok = R._fit(bl, dw, by - lh - (by - S) - 0.4, 10)
+        R._write(R._box(sl, sx, by - S, dw, by - lh - (by - S) - 0.3, f"ov_AreaNotes{i}"), bl, ctx, n)
+    R._rule(sl, x, by + 0.04, S + 0.3 + s2, TC.ACCENT_5, 0.5, f"ov_AreaBase{i}")
+
+
 def p_chart(ctx, sl, n, part, box, look, i, s, card):
     x, y, w, h = box
-    c = part.get("chart") if isinstance(part.get("chart"), dict) else {k: v for k, v in part.items()
-                                                                        if k not in ("type", "heading")}
+    c0 = part.get("chart") if isinstance(part.get("chart"), dict) else part
+    cf = concept_form(c0)
+    if cf:                                                 # 0.0.34: the idea drawn (waffle, areas), not a chart
+        return _p_concept(ctx, sl, n, cf[0], cf[1], box, i)
+    c = _chart_of(part)
+    sb = R.share_bars(c)
+    if sb:                                                 # 0.0.34: shares of different wholes on 0-100% tracks
+        return p_stats(ctx, sl, n, {"items": sb, "style": "progress"}, box, look, i, s, card)
     if c.get("kind") not in ("stats", "bubble"):
         probs = R.chart_problems(c)
         if probs:
@@ -286,16 +408,27 @@ def p_table(ctx, sl, n, part, box, look, i, s, card):
     if part.get("_bump"):                                   # the composition's type step (measure() uses the same)
         t["size"] = R.T["cell"] + int(part["_bump"])
     t["columns"] = [R._txt(c) for c in t.get("columns") or []]
-    rows = [[R._cell(c) for c in (r if isinstance(r, list) else [r])] for r in t.get("rows") or []]
+    rows = [[R._cell(c) for c in R._row_list(r, t["columns"])] for r in t.get("rows") or []]
+    from .table_check import is_total_label, limits
+    t["_max_rows"] = limits()["rows"]                       # P40: a region holds no more rows than a slide
     dropped = []
+
+    def drop_one():
+        """The last row goes; in a table with a total the total goes first (a total over rows that are not all
+        shown does not add up: P38), and is named in the notes with the rows."""
+        if len(rows) > 2 and (t.get("total_row") or is_total_label(rows[-1][0] if rows[-1] else "")):
+            t["total_row"] = False
+            _note(s, f"part {i}: the total row was left out with the rows that did not fit (it would not add up to "
+                     f"the rows shown): {' | '.join(map(str, rows[-1]))}")
+            return " | ".join(map(str, rows.pop()))
+        return " | ".join(map(str, rows.pop()))
     while True:
         ctx.carry_rows = None
         need = R._table(ctx, sl, n, dict(t, rows=rows), x, y, w, h, dry=True)
         ctx.carry_rows = None
         if (need != float("inf") and need <= h + 0.01) or len(rows) <= 1:
             break
-        k = len(rows) - (2 if t.get("total_row") and len(rows) > 2 else 1)   # a total row stays the last row
-        dropped.insert(0, " | ".join(map(str, rows.pop(k))))
+        dropped.insert(0, drop_one())
     if dropped:
         _note(s, f"part {i}: table rows that did not fit and were left out: " + "; ".join(dropped))
         t["highlight_rows"] = [r for r in t.get("highlight_rows") or [] if r < len(rows)]
@@ -303,8 +436,7 @@ def p_table(ctx, sl, n, part, box, look, i, s, card):
     ctx.carry_rows = None
     while gf.height / 914400 > h + 0.02 and len(rows) > 1:   # drawn taller than measured (a wrapped header): never
         gf._element.getparent().remove(gf._element)        # let it run into the next part (P8); drop rows instead
-        k = len(rows) - (2 if t.get("total_row") and len(rows) > 2 else 1)
-        dropped.insert(0, " | ".join(map(str, rows.pop(k))))
+        dropped.insert(0, drop_one())
         _note(s, f"part {i}: table rows that did not fit and were left out: {dropped[0]}")
         gf = R._table(ctx, sl, n, dict(t, rows=rows), x, y, w, h)
         ctx.carry_rows = None
@@ -439,7 +571,8 @@ def _p_stats_visual(ctx, sl, n, part, box, i, s, style):
             R._write(tb, [{"text": val, "size": R.bump(16), "bold": True, "numbers": False, "color": TC.ACCENT_1,
                            "align": PP_ALIGN.RIGHT, "prov": it.get("prov")}], ctx, n)
             by = ry + 0.4
-            _shape(sl, MSO_SHAPE.RECTANGLE, x, by, w, 0.16, f"ov_ProgressTrack{i}_{j + 1}", fill=TC.BACKGROUND_2)
+            _shape(sl, MSO_SHAPE.RECTANGLE, x, by, w, 0.16, f"ov_ProgressTrack{i}_{j + 1}",
+                   fill=TC.ACCENT_5)                        # 0.0.34: the light fill vanished on a shaded card
             sh_ = _share(it)
             if sh_ > 0:
                 _shape(sl, MSO_SHAPE.RECTANGLE, x, by, w * sh_, 0.16, f"ov_ProgressFill{i}_{j + 1}",
@@ -506,11 +639,24 @@ def p_stats(ctx, sl, n, part, box, look, i, s, card):
     used = rows * th + gap * (rows - 1)
     y += max(0.0, (h - used) / 2) if card is None else 0.0
     top_pad = (th - P["th"]) / 2 + 0.08                   # every figure in a row starts on the same line
+    ICON_D = 0.5                                          # 0.0.34: each figure's icon over it, when all have one
+    any_icon = os.environ.get("MH_STAT_ICONS", "1") != "0" and all(str(it.get("icon") or "").strip() for it in items)
+    with_icon = P["style"] == "stack" and any_icon and th >= P["th"] + ICON_D + 0.15
+    side_icon = P["style"] != "stack" and any_icon and th >= 0.45 and tw - P["vw"] > 2.0
+    if side_icon:                                         # figure rows: the icon leads each row
+        ICON_D = min(0.5, th - 0.1)
+    if with_icon:
+        top_pad = max(0.08, (th - P["th"] - ICON_D - 0.1) / 2 + 0.08) + ICON_D + 0.1
     for j, it in enumerate(items):
         r_, c_ = divmod(j, cols)
         tx, ty = x + c_ * (tw + gap), y + r_ * (th + gap)
         tile = _shape(sl, MSO_SHAPE.RECTANGLE, tx, ty, tw, th, f"ov_role_numeral_Stat{i}_{j + 1}",
                       fill=TC.BACKGROUND_1 if boxed else None)
+        if with_icon:
+            R._icon(sl, str(it["icon"]), tx + pad - 0.05, ty + top_pad - ICON_D - 0.1, ICON_D, _txt(it.get("label")))
+        ip = ICON_D + 0.15 if side_icon else 0.0
+        if side_icon:
+            R._icon(sl, str(it["icon"]), tx + pad - 0.05, ty + (th - ICON_D) / 2, ICON_D, _txt(it.get("label")))
         val = [{"text": _plain(it.get("value", "")), "size": P["vsize"], "bold": True, "heading": True, "numbers": False,
                 "color": TC.ACCENT_1, "line_spacing": 1.0, "prov": it.get("prov")}]
         rest = _stat_rest(it, P["label"])
@@ -519,10 +665,10 @@ def p_stats(ctx, sl, n, part, box, look, i, s, card):
             rest, ok = R._fit(rest, iw, th - 0.1 - R._pitch(P["vsize"], 1.0) / 72, FLOOR)
             _in_shape(tile, val + rest, ctx, n, (pad, top_pad, pad, 0.04), MSO_ANCHOR.TOP)
         else:                                             # figure left, its label right, both centred on the row
-            _in_shape(tile, val, ctx, n, (pad, 0.04, tw - pad - P["vw"], 0.04), MSO_ANCHOR.MIDDLE)
-            iw = tw - 2 * pad - P["vw"]
+            _in_shape(tile, val, ctx, n, (pad + ip, 0.04, max(0.0, tw - pad - ip - P["vw"]), 0.04), MSO_ANCHOR.MIDDLE)
+            iw = tw - 2 * pad - P["vw"] - ip
             rest, ok = R._fit(rest, iw, th - 0.12, FLOOR)
-            R._write(R._box(sl, tx + pad + P["vw"], ty + 0.04, iw, th - 0.08, f"ov_StatLabel{i}_{j + 1}",
+            R._write(R._box(sl, tx + pad + ip + P["vw"], ty + 0.04, iw, th - 0.08, f"ov_StatLabel{i}_{j + 1}",
                             MSO_ANCHOR.MIDDLE), rest, ctx, n)
         if not ok:
             ctx.miss(n, f"figure {j + 1} of part {i}", 3)
@@ -561,7 +707,9 @@ def p_text(ctx, sl, n, part, box, look, i, s, card):
             and not any(int(b.get("level", 0) or 0) for b in bullets)):
         lead = _txt(part.get("lead") or part.get("title") or "")   # a tall column of points: designed points (icon
         pts = [{"text": lead, "bullets": [dict(b, text=_txt(b)) for b in bullets], "prov": part.get("prov")}]
-        if R.draw_points(ctx, s, sl, n, x, y, w, h, pts, card=TC.BACKGROUND_2):   # cards), not a bullet list
+        if R.draw_points(ctx, s, sl, n, x, y, w, h, pts,                        # cards), not a bullet list
+                         card=TC.BACKGROUND_1 if part.get("_layout") == "stack" else TC.BACKGROUND_2,
+                         layout=part.get("_layout") or "auto"):
             return
     room = max(0, MAX_BUMP.get(R.DENSITY["mode"], 3) - int(part.get("_bump") or 0))   # never past the mode's limit
     bl = _fit_trim(R._grow(bl, w, h, min(room, 6 if R.DENSITY["mode"] == "present" else 2)), w, h, s,
@@ -1155,9 +1303,40 @@ def p_evidence(ctx, sl, n, part, box, look, i, s, card):
             ry += gap
 
 
+def p_ring(ctx, sl, n, part, box, look, i, s, card):
+    from . import ringviz
+    ringviz.draw(ctx, sl, n, part, box, i)
+
+
+def p_focus(ctx, sl, n, part, box, look, i, s, card):
+    from . import ringviz
+    ringviz.draw_focus(ctx, sl, n, part, box, i)
+
+
+def p_breakdown(ctx, sl, n, part, box, look, i, s, card):
+    from . import ringviz
+    ringviz.draw_breakdown(ctx, sl, n, part, box, i)
+
+
+def p_area(ctx, sl, n, part, box, look, i, s, card):
+    from . import ringviz
+    ringviz.draw_area(ctx, sl, n, part, box, i)
+
+
+def p_duo(ctx, sl, n, part, box, look, i, s, card):
+    from . import ringviz
+    ringviz.draw_duo(ctx, sl, n, part, box, i)
+
+
 DRAW = {"chart": p_chart, "table": p_table, "stats": p_stats, "text": p_text, "callout": p_callout,
         "process": p_process, "timeline": p_timeline, "matrix2x2": p_matrix2x2, "harvey": p_harvey, "quote": p_quote,
-        "shift": p_shift, "evidence": p_evidence}
+        "shift": p_shift, "evidence": p_evidence, "ring": p_ring, "focus": p_focus, "breakdown": p_breakdown,
+        "area": p_area, "duo": p_duo}
+
+
+_NOT_WORDS = ("type", "heading", "prov", "kind", "highlight", "values", "scores", "unit", "decimals",
+              "style", "icon", "section_icon", "look", "layout", "color", "colour", "tone", "shape", "id", "node",
+              "align", "mark")    # settings, never words: a badge list left without items showed "icon" as its text
 
 
 def _strings(v, out):
@@ -1166,12 +1345,59 @@ def _strings(v, out):
             out.append(v.strip())
     elif isinstance(v, dict):
         for k, x in v.items():
-            if k not in ("type", "heading", "prov", "kind", "highlight", "values", "scores", "unit", "decimals"):
+            if k not in _NOT_WORDS and k != "alternatives" and not str(k).startswith("_"):   # never the build's notes
                 _strings(x, out)
     elif isinstance(v, list):
         for x in v:
             _strings(x, out)
     return out
+
+
+def _library_part(ctx, sl, n, part, box, s) -> bool:
+    """A library shape drawn in this part's box (library_pick.pick_part), in the deck's colours, with the part's own
+    words. False, with nothing left on the slide, when none fits or the shape spills out of the box or leaves most of
+    it empty: the native part is drawn instead."""
+    try:
+        from . import component as CP
+        from . import library_pick as LP
+        got = LP.pick_part(part, box, s)
+    except Exception as _swx:                              # noqa: BLE001 - the library never breaks a slide
+        swallowed(_swx, "forge.parts.library_part")
+        return False
+    if not got:
+        return False
+    item, slots, extra = got
+    tree = sl.shapes._spTree
+    before = len(tree)
+    ids0 = {sh.shape_id for sh in sl.shapes}
+    ok = False
+    try:
+        ok = CP.place(sl, item, box, slots, dict(extra or {}), ctx, n)
+        new = [sh for sh in sl.shapes if sh.shape_id not in ids0] if ok else []
+        if ok and new:
+            emu = 914400
+            x0 = min(sh.left for sh in new) / emu
+            y0 = min(sh.top for sh in new) / emu
+            x1 = max(sh.left + sh.width for sh in new) / emu
+            y1 = max(sh.top + sh.height for sh in new) / emu
+            bx, by, bw, bh = box
+            pad = 0.04
+            ok = (x0 >= bx - pad * bw and y0 >= by - pad * bh and x1 <= bx + bw * (1 + pad)
+                  and y1 <= by + bh * (1 + pad) and (x1 - x0) * (y1 - y0) >= 0.5 * bw * bh)
+        else:
+            ok = False
+    except Exception as _swx:                              # noqa: BLE001
+        swallowed(_swx, "forge.parts.library_part.place")
+        ok = False
+    if not ok:
+        for el in list(tree)[before:]:
+            if el.tag != qn("p:extLst"):
+                tree.remove(el)
+        return False
+    LP.PART_USED.add(item)
+    if isinstance(n, int):
+        LP.CHOSEN.setdefault(n, item)                      # the layout guard checks this slide like a library slide
+    return True
 
 
 def render_part(ctx, sl, n, part, box, look="editorial", idx=1, s=None):
@@ -1182,6 +1408,8 @@ def render_part(ctx, sl, n, part, box, look="editorial", idx=1, s=None):
     kind = part.get("type")
     before = len(sl.shapes._spTree)
     inner, card = _frame(ctx, sl, n, part, box, look, idx, s)
+    if kind in ("process", "timeline", "stats") and _library_part(ctx, sl, n, part, inner, s):
+        return
     fn = DRAW.get(kind)
     try:
         if fn is None:
@@ -1246,8 +1474,8 @@ COLUMNS = {
     "stack_main": [((0, 11), [0, 1]), ((12, 23), [2])],
 }
 TABLE_AIR = 0.08                                            # row air a table is measured with (its natural height)
-FLEX = ("chart", "process", "timeline", "matrix2x2")        # exhibits that take the height they are given
-MIN_H = {"chart": 2.0, "process": 1.3, "timeline": 1.4, "matrix2x2": 2.6}
+FLEX = ("chart", "process", "timeline", "matrix2x2", "ring", "focus", "breakdown", "area", "duo")        # exhibits that take the height they are given
+MIN_H = {"chart": 2.0, "process": 1.3, "timeline": 1.4, "matrix2x2": 2.6, "ring": 2.6, "focus": 3.0, "breakdown": 2.6, "area": 3.0, "duo": 2.8}
 MAX_PARTS = 4
 MEASURE = {"label_rows": 1, "kpi_tiles": 1, "chevrons": 1, "badge_list": 1, "insights": 1, "benchmark_cards": 1,
            "impact_flow": 1}                                  # panels.py measures these (panels.MEASURE)
@@ -1283,8 +1511,9 @@ def _overhead(part, w, look) -> tuple[float, float]:
 
 
 def _chart_of(part):
-    return part.get("chart") if isinstance(part.get("chart"), dict) else {k: v for k, v in part.items()
-                                                                         if k not in ("type", "heading")}
+    c = part.get("chart") if isinstance(part.get("chart"), dict) else {k: v for k, v in part.items()
+                                                                      if k not in ("type", "heading")}
+    return R.part_whole(c) or c                            # 0.0.34: shares of one whole as a doughnut
 
 
 def measure(part, w, look, bump=0) -> tuple[float, float, float]:
@@ -1297,6 +1526,12 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
     t = part.get("type")
     if t == "chart":
         c = _chart_of(part)
+        if concept_form(part.get("chart") if isinstance(part.get("chart"), dict) else part):
+            lo, nat, hi = concept_h("")
+            return oh + lo, oh + nat, hi
+        if R.share_bars(c):
+            return measure({"type": "stats", "heading": part.get("heading"), "items": R.share_bars(c),
+                            "style": "progress"}, w, look)
         if c.get("kind") not in ("stats", "bubble") and R.chart_problems(c):
             st = R.stat_stack(c)
             if st["items"]:
@@ -1304,7 +1539,12 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
         unit = (R._need([{"text": part["unit"], "size": R.bump(11)}], iw) + 0.06) if part.get("unit") else 0
         nat = R.chart_natural_h(c, iw)
         if nat:
-            return oh + unit + nat, oh + unit + nat, oh + unit + nat
+            # 0 keeps horizontal bar charts at the height their bars set instead of letting them fill their column
+            grow_ok = os.environ.get("MH_BAR_GROW", "1") != "0"
+            # 0.0.34: horizontal bars may take up to 2 in more (wider gaps, bars stay slim), so a short bar chart
+            # beside a taller part fills its column instead of leaving an empty block under it (P20)
+            grow = 2.0 if grow_ok and c.get("kind", "column") in ("bar", "stacked_bar", "pct_stacked_bar") else 0.0
+            return oh + unit + nat, oh + unit + nat, oh + unit + nat + grow
         if c.get("kind") == "marimekko":             # its totals, names and legend sit inside the frame: at the
             return oh + unit + 3.4, oh + unit + 3.8, 99.0   # chart minimum the plot was 0.8 in tall (p3 battery)
         return oh + unit + MIN_H["chart"], oh + unit + 3.2, 99.0
@@ -1326,7 +1566,12 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
         return oh + nat, oh + nat, oh + nat * 1.4
     if t == "stats":
         P = stats_plan(_stat_items(part), iw, LOOKS[look]["card"], up=bump)
-        return oh + P["total"], oh + P["total"], oh + P["total"] * (STAT_GROW if LOOKS[look]["card"] else 3.0)
+        ic = 0.0
+        if P["style"] == "stack" and os.environ.get("MH_STAT_ICONS", "1") != "0" and \
+                all(str(it.get("icon") or "").strip() for it in _stat_items(part) if isinstance(it, dict)):
+            ic = 0.65                                      # 0.0.34: room for each figure's icon (p_stats)
+        tot = P["total"] + ic
+        return oh + tot, oh + tot, oh + tot * (STAT_GROW if LOOKS[look]["card"] else 3.0)
     mw = 0.94 if bump else 1.0                           # grown type is measured a little narrower: the renderer's
                                                          # face sets wider than measured, and large text wraps sooner
     if t == "text":
@@ -1339,9 +1584,11 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
     if t == "table":
         tb = dict(part.get("table") if isinstance(part.get("table"), dict) else part)
         tb["columns"] = [R._txt(c) for c in tb.get("columns") or []]
-        tb["rows"] = [[R._cell(c) for c in (r if isinstance(r, list) else [r])] for r in tb.get("rows") or []]
+        tb["rows"] = [[R._cell(c) for c in R._row_list(r, tb["columns"])] for r in tb.get("rows") or []]
         if bump:
             tb["size"] = R.T["cell"] + bump
+        from .table_check import limits
+        tb["rows"] = tb["rows"][:limits()["rows"]]          # p_table draws no more (P40): measured as drawn
         from types import SimpleNamespace
         ctx = SimpleNamespace(carry_rows=None)
         # measured as it sets in a box its own size: in the 20 in box the "short table in a tall box" step-up and
@@ -1671,6 +1918,11 @@ def a_grid(ctx, s, sl, n):
     R._header(ctx, s, sl, n)
     parts = [matrix_as_table(p) for p in s.get("parts") or [] if isinstance(p, dict)]
     parts = R.cite_parts(s, parts)                      # each exhibit's source: a numbered mark on its heading
+    from . import ringviz
+    ring = ringviz.as_composed(parts)                   # 0.0.34: one composition that fills the body
+    if ring is not parts:
+        parts = ring
+        s["layout"] = "full"
     _share_scale(parts)
     look = s.get("look") or DEFAULT_LOOK
     if look not in LOOKS:
@@ -1800,7 +2052,8 @@ def _mirrored(parts, lay):
 _NEEDS = {"chart": ("chart", "categories"), "table": ("table", "rows"), "stats": ("items",), "text": ("lead", "text", "bullets"),
           "callout": ("text", "bullets", "lead"), "process": ("steps",), "timeline": ("milestones", "items"),
           "matrix2x2": ("quadrants",), "harvey": ("rows",), "quote": ("text", "quote"), "shift": ("rows",),
-          "evidence": ("items",)}
+          "evidence": ("items",), "ring": ("items",), "focus": ("share",), "breakdown": ("rows",), "area": ("items",),
+          "duo": ("rows",)}
 
 
 def part_errors(p, i) -> list[str]:
@@ -1815,6 +2068,7 @@ def part_errors(p, i) -> list[str]:
     errs = []
     if t == "chart":
         c = p.get("chart") if isinstance(p.get("chart"), dict) else p
+        c = R.part_whole(c) or c                           # 0.0.34: drawn as a doughnut (_chart_of), checked so
         if c.get("kind") not in ("stats", "bubble") and (not c.get("categories") or not c.get("series")):
             errs.append(f"part {i} (chart): needs 'categories' and 'series' [{{name, values}}]")
         elif c.get("kind") not in ("stats", "bubble"):

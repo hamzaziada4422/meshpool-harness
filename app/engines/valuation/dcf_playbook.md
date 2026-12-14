@@ -308,8 +308,8 @@ TV_N = \frac{UFCF_{N+1}}{WACC - g}
 TV_N = \frac{NOPAT_{N+1} \times \left(1 - \frac{g}{RONIC}\right)}{WACC - g}
 ```
 
-9. Exit multiple terminal value: TV = EBITDA in year N x a peer EV / EBITDA multiple. Discount it at full year N, since it represents a sale at a point in time. With the mid-year convention, discount the Gordon value at N - 0.5.
-10. Cross-check the two methods: the implied exit multiple of the Gordon value, and the implied growth rate of the exit multiple value.
+9. Exit multiple terminal value (only when the user asks for it; by default the value is the present value of the free cash flow, Gordon growth terminal value): TV = EBITDA in year N x a peer EV / EBITDA multiple. Discount it at full year N, since it represents a sale at a point in time. With the mid-year convention, discount the Gordon value at N - 0.5.
+10. Sanity-check the Gordon value: its implied EV / EBITDA against the sector. When an exit multiple was asked for, also show the implied growth rate of the exit-multiple value.
 11. Check the terminal value share of EV. 60 to 80% is common. Above 85%, the forecast period is probably too short or the near-term years too thin.
 
 ## Phase 13: WACC build
@@ -381,7 +381,7 @@ Sensitivities show which inputs move the value most. Scenarios show coherent alt
 
 1. Two-way data tables (Excel Data, What-If Analysis, Data Table). The row and column inputs must sit on the same sheet as the table:
    - WACC (plus or minus 1.0% in 0.5% steps) against terminal growth (plus or minus 1.0%).
-   - WACC against exit multiple.
+   - WACC against exit multiple (only when the exit-multiple method was asked for).
    - Revenue growth against EBITDA margin.
    - Selling price against key input cost.
    - FX rate against export share, for exporters.

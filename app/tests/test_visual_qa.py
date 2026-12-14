@@ -83,6 +83,14 @@ def test_line_drawn_through_a_label_is_found_on_the_page(tmp_path):
     assert any(f["check"] in ("render_line_through_label", "render_ink_through_text") for f in got), got
 
 
+def test_a_label_read_back_as_glyph_codes_is_unreadable():
+    """The bundled LibreOffice on a Mac exports some fonts without a text map: PDFium reads '!\\x10\\x08"' for a
+    label. It cannot be matched to the master's words, so the line-through check skips it (the sample deck failed
+    falsely on a Mac; proved there with test_brand)."""
+    assert RQ.unreadable('!\x10\x08"\x15\x16#$\x17')
+    assert not RQ.unreadable("Revenue 2025") and not RQ.unreadable("Q1\tQ2") and not RQ.unreadable("")
+
+
 @needs_office
 def test_a_clean_slide_has_no_findings(tmp_path):
     from engines.forge.common import soffice_convert

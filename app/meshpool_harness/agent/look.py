@@ -1512,6 +1512,9 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         if kind == "doc" and not st.get("rounds") and _conversion_only(target, request_of(agent, g)):
             st["done"] = True                          # a PDF or picture made from a file: it exists and opens, that is all
             return False, _close(agent, final, opens_line(target["files"]))
+        if kind == "doc" and not st.get("rounds") and _engine_built(target, getattr(agent, "_turn_started", 0)):
+            st["done"] = True                          # the valuation engine's own gate and MD rubric judged it
+            return False, _close(agent, final, opens_line(target["files"]))
         if target.get("none"):
             st["done"] = True
             line = f"Checked: could not look at the page: {target['none']}."
@@ -1646,6 +1649,20 @@ def _conversion_only(target: dict, request: str) -> bool:
     work: the look checks that the output exists and opens, and nothing more."""
     files = [Path(f) for f in target.get("files") or []]
     return bool(files) and all(f.suffix.lower() in OUT_EXT for f in files) and request_scope(request) == "convert"
+
+
+def _engine_built(target: dict, since: float = 0.0) -> bool:
+    """True when the main file is a workbook the valuation engine built in this turn: its provenance sidecar was
+    written since the turn started (or, with no start known, is no older than the workbook). The engine already ran its release gate and MD rubric on it, and a second review
+    here sent the live Apple DCF back for a round (Dec 2026): the agent then hand-edited the engine's workbook,
+    which emptied its calculated values, and wrote a stray noop.docx."""
+    try:
+        f = Path(target.get("file") or "")
+        side = Path(str(f) + ".provenance.json")
+        fresh = side.stat().st_mtime >= (float(since) - 1.0 if since else f.stat().st_mtime - 60)
+        return f.suffix.lower() in (".xlsx", ".xlsm") and side.is_file() and fresh
+    except (OSError, TypeError):
+        return False
 
 
 def output_opens(path) -> bool:

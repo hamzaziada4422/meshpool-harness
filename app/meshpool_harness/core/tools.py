@@ -70,6 +70,8 @@ def _quiet_close(f) -> None:
         swallowed(_e, "core.tools._quiet_close")
 
 
+_SPILL_NAME = re.compile(r"out_\d{3,}_[\w-]+\.txt")   # a truncated tool output saved in the run folder
+
 class _Capped:
     """A command's output kept as its first and last characters only, so a runaway producer cannot fill memory."""
 
@@ -725,9 +727,15 @@ def exit_cleanly_on_sigterm() -> None:
     import threading
     if os.name == "nt" or threading.current_thread() is not threading.main_thread():
         return
+    def bye(*_):
+        _kill_all_background()
+        __import__("sys").exit(143)
     try:
         if signal.getsignal(signal.SIGTERM) in (signal.SIG_DFL, None):
-            signal.signal(signal.SIGTERM, lambda *_: (_kill_all_background(), __import__("sys").exit(143)))
+            signal.signal(signal.SIGTERM, bye)
+        else:                                   # lo_run's handler came first: this one goes beneath it
+            from meshpool_harness import lo_run
+            lo_run.add_beneath(signal.SIGTERM, bye)
     except (ValueError, OSError):
         pass
 
@@ -779,7 +787,9 @@ SCHEMAS = {
                 []),
     "write_file": _fn("write_file", "Create or overwrite a file. Set append=true to add to the end (for large files written in parts).",
                       {"path": S, "content": S, "append": {"type": "boolean"}}, ["path", "content"]),
-    "bash": _fn("bash", "Run a shell command in the workdir. Output is capped; full output is saved to a file.",
+    "bash": _fn("bash", "Run a shell command in the workdir. Output is capped; full output is saved to a file. "
+                        "`soffice` is meshpool's own LibreOffice: to recalculate a workbook use recalc_and_read when "
+                        "offered, or `soffice --convert-to xlsx --outdir <folder> <file>`.",
                 {"command": S, "timeout_s": I}, ["command"]),
     "bash_start": _fn("bash_start", "Start a long-running command in the background (a dev server, a watcher, a slow "
                                     "build) and return at once with an id. Read what it prints with bash_output and end "
@@ -1058,6 +1068,25 @@ def coerce_arg(v, t: str):
     return v
 
 
+def bad_args_error(name: str, args) -> str:
+    """The tool result for a call whose arguments the loop had to replace (loop._sanitize_calls), or "" for a normal
+    call. Built-in tools get it from validate(); connected (MCP) tools must get it too, before anything is sent to the
+    server: a sentinel passed on reads as an unknown argument there, and the model is told nothing useful."""
+    if not isinstance(args, dict):
+        return ""
+    if args.get("__truncated__") is True:
+        return (f"your {name} call was cut off before its arguments were complete (the text stops part-way, as when "
+                "the reply hits the output limit), so it did not run. Send it again in full; if it is long, send "
+                "shorter arguments.")
+    why = args.get("__invalid_json__")
+    if isinstance(why, str) and len(args) == 1:
+        return (f"your {name} call's arguments were not valid JSON ({why[:300]}), so it did not run and nothing was "
+                "sent. Send the call again with every argument written out in full as one JSON object: double-quoted "
+                "keys and strings, \\n for a line break inside a string, no trailing commas, no comments, no "
+                "placeholders such as \"same as before\".")
+    return ""
+
+
 def validate(name: str, raw_args, allowed: list[str]) -> dict:
     if name not in allowed:
         raise ToolError(f"unknown tool '{name}'. Available: {', '.join(allowed)}")
@@ -1070,9 +1099,9 @@ def validate(name: str, raw_args, allowed: list[str]) -> dict:
                         f"Send a single JSON object.")
     if not isinstance(args, dict):
         raise ToolError(f"arguments for {name} must be a JSON object")
-    if args.get("__truncated__") is True:
-        raise ToolError(f"your {name} call was cut off before its arguments were complete (the reply hit the output "
-                        f"limit). Send it again with shorter arguments.")
+    why = bad_args_error(name, args)
+    if why:
+        raise ToolError(why)
     if (name == "write_file" and isinstance(args.get("content"), (dict, list))
             and str(args.get("path", "")).lower().endswith(".json")):
         args["content"] = json.dumps(args["content"], indent=2, ensure_ascii=False) + "\n"   # models often send JSON as an object
@@ -1338,6 +1367,10 @@ class Workspace:
         if write and (bad := reserved_name(p)):
             raise ToolError(f"'{bad}' is a reserved device name on Windows and cannot be used as a file name")
         q = (self.root / p).resolve() if not os.path.isabs(p) else Path(p).resolve()
+        if not write and not q.exists() and _SPILL_NAME.fullmatch(q.name) and getattr(self, "run_dir", None):
+            spill = Path(self.run_dir) / q.name      # a truncated output, named alone or with its long path mistyped
+            if spill.is_file():
+                return spill
         scratch = self.__dict__.get("_scratch_dir")
         if write and scratch and Path(scratch).resolve() in q.parents:
             return q                          # the task's own private scratch folder ($TMPDIR): edits there are fine
@@ -1396,7 +1429,9 @@ class Workspace:
             f.write_text(text, encoding="utf-8", errors="replace")
         except OSError:
             return text[:head] + f"\n... [{cut} chars truncated{'.' + more if more else ''}] ...\n" + text[-tail:]
-        return (text[:head] + f"\n... [{cut} chars truncated; full output in {f}{'.' + more if more else ''}] ...\n"
+        # the path stays last before "]": sub-agents and reports cite the file by it ("full output in <path>]")
+        return (text[:head] + f"\n... [{cut} chars truncated; read_file path={f.name} reads it; full output in {f}"
+                f"{'.' + more if more else ''}] ...\n"
                 + text[-tail:])
 
     # -- container (unmounted) file access
@@ -2294,7 +2329,14 @@ class Workspace:
             else:
                 env = self._py_env(_C.scrub_env(dict(os.environ)))
             net_off = bool(self.net_off and self.net_off())
-            refused = self._net_refusal(command, env, local=not self.container) if net_off else ""
+            # a LibreOffice named by its full path (the user's own /Applications/LibreOffice.app) runs meshpool's
+            # `soffice` instead, which never shows in the Dock (core/sandbox.py says why); a script that would start
+            # one where the shell cannot change it is not run. The original command is still what was approved.
+            from meshpool_harness.core import sandbox as _SBX
+            run_cmd, swapped = (command, []) if self.container else _SBX.system_office_rewrite(
+                command, powershell=os.name == "nt" and not _bash())
+            refused = "" if self.container else _SBX.system_office_refusal(run_cmd, cwd=cwd or self.root)
+            refused = refused or (self._net_refusal(run_cmd, env, local=not self.container) if net_off else "")
             if refused:
                 r = subprocess.CompletedProcess(command, 1, refused, "")
             elif self.container and not command.lstrip().startswith("docker "):
@@ -2311,16 +2353,16 @@ class Workspace:
                     _C.msys_lang(env)                            # no "/usr/bin/locale: No such file" in every output
                     if _SB.requested(mode):
                         _SB.wrap(["x"], self.root, platform="win32")     # says once that it is not available here
-                    r = self._proc([bash, "-lc" if login else "-c", fix_nul_redirect(command)], env, timeout_s,
+                    r = self._proc([bash, "-lc" if login else "-c", fix_nul_redirect(run_cmd)], env, timeout_s,
                                    encoding="utf-8", cwd=cwd, **px)
                 elif bash:
                     offline = command.strip() in self.__dict__.get("sbx_offline", ())   # ran without a question
                     # LibreOffice conversions in the project only: outside the sandbox, where LibreOffice can start
                     # (on a Mac it cannot in a command that ran without a question); sandbox.office_only says why
-                    office = _SB.requested(mode) and _SB.office_only(command, self.root, cwd)
+                    office = _SB.requested(mode) and _SB.office_only(run_cmd, self.root, cwd)
                     if login and _C.packaged():
-                        command = _login_path_prefix() + command
-                    argv = [bash, "-lc" if login else "-c", command]
+                        run_cmd = _login_path_prefix() + run_cmd
+                    argv = [bash, "-lc" if login else "-c", run_cmd]
                     if office:
                         run = (_SB.net_cut(argv) or argv) if net_off else argv
                     else:
@@ -2328,14 +2370,17 @@ class Workspace:
                     r = self._proc(run, env, timeout_s, cwd=cwd, **px)
                 elif os.name == "nt":                            # no Git Bash: PowerShell, not cmd.exe
                     r = self._proc(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                                    "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + command],
+                                    "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + run_cmd],
                                    env, timeout_s, encoding="utf-8", cwd=cwd, **px)
                 else:
                     # Last resort: no bash and not Windows (a stripped-down Linux image). The text is the agent's own
                     # shell command, which the permission rules and the sandbox setting have already judged; it can
                     # use pipes and redirects, so it cannot be split into an argv list. Not for any other input.
-                    r = self._proc(command, env, timeout_s, shell=True, cwd=cwd, **px)
+                    r = self._proc(run_cmd, env, timeout_s, shell=True, cwd=cwd, **px)
             code, out = r.returncode, _C.redact_secrets(r.stdout + ("\n" + r.stderr if r.stderr else ""))   # OSS-29
+            if swapped and not raw:
+                out = (f"[meshpool ran its own `soffice` in place of {', '.join(swapped)}: the LibreOffice installed "
+                       "on this computer opens in the user's Dock. Use `soffice` by name.]\n" + out)
         except subprocess.TimeoutExpired as e:
             from meshpool_harness import config as _C
             code = 124                           # OSS-29: what a command printed before its timeout is redacted too
@@ -2392,6 +2437,11 @@ class Workspace:
         env.setdefault("PYTHONUTF8", "1")
         env["PYTHONUNBUFFERED"] = "1"
         self._scratch(env)
+        from meshpool_harness.core import sandbox as _SBX       # as in _run: never the user's own LibreOffice
+        command = _SBX.system_office_rewrite(command, powershell=os.name == "nt" and not _bash())[0]
+        held = _SBX.system_office_refusal(command, cwd=self.root)
+        if held:
+            raise ToolError(held)
         net_off = bool(self.net_off and self.net_off())
         if net_off:
             refused = self._net_refusal(command, env)

@@ -27,6 +27,7 @@ from pptx import Presentation
 from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_TICK_LABEL_POSITION
 from pptx.enum.dml import MSO_THEME_COLOR as TC
+from pptx.enum.dml import MSO_FILL
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
@@ -278,6 +279,154 @@ def _write(tb, blocks, ctx=None, n=None):
     return tb
 
 
+LINE_PRST = ("line", "straightConnector1", "bentConnector2", "bentConnector3", "bentConnector4", "bentConnector5",
+             "curvedConnector2", "curvedConnector3", "curvedConnector4", "curvedConnector5", "arc")
+
+
+def _no_line_shadow_el(el) -> None:
+    """One connector, line or arrow shape: no effect list, no 3-D, and a theme style that names no effect."""
+    sppr = el.find(qn("p:spPr"))
+    if sppr is not None:
+        for tag in ("a:effectLst", "a:effectDag", "a:scene3d", "a:sp3d"):
+            for e in sppr.findall(qn(tag)):
+                sppr.remove(e)
+    for er in el.iter(qn("a:effectRef")):
+        er.set("idx", "0")
+
+
+# 0.0.34: the page is white space, not grey boxes (the user's call; the boxed look was a trial). Background boxes keep
+# their place and size, so every fit and check is unchanged, but draw no fill. Grey that carries meaning (a timeline's
+# cards, gantt bars, a heat map, sized squares) is not a background box and keeps its fill. MH_PANEL_BOXES=1: boxes.
+OPEN_LOOK = os.environ.get("MH_PANEL_BOXES", "0") != "1"
+OPEN_BOX = re.compile(r"^(?:Card\d|Callout\d|ov_RowBand|ov_Panel|ov_StatementPanel|ov_MetricsPanel|ov_Current\d|"
+                      r"ov_Evidence\d|ov_HvBand|ov_BenchLabel|ov_BenchCard|ov_PointCard|ov_Flow_Strip|ov_ArgumentPanel)")
+
+
+def _open_boxes(prs) -> None:
+    """Every background box filled with the light theme grey (bg2) loses its fill and border."""
+    for sl in prs.slides:
+        for el in sl.shapes._spTree.iter(qn("p:sp")):
+            nv = el.find(".//" + qn("p:cNvPr"))
+            if nv is None or not OPEN_BOX.match(nv.get("name") or ""):
+                continue
+            sppr = el.find(qn("p:spPr"))
+            sf = sppr.find(qn("a:solidFill")) if sppr is not None else None
+            clr = sf.find(qn("a:schemeClr")) if sf is not None else None
+            if clr is None or clr.get("val") not in ("bg2", "lt2", "bg1", "lt1"):
+                continue                                    # a light box (grey, or white with a border)
+            sppr.replace(sf, sppr.makeelement(qn("a:noFill"), {}))
+            ln = sppr.find(qn("a:ln"))
+            if ln is not None:
+                for c in list(ln):
+                    if c.tag in (qn("a:solidFill"), qn("a:gradFill"), qn("a:pattFill")):
+                        ln.remove(c)
+                if ln.find(qn("a:noFill")) is None:
+                    ln.insert(0, ln.makeelement(qn("a:noFill"), {}))
+        # a column of point cards keeps its footprint as white space closed by a hairline under each point, so the
+        # column still runs to the foot of the body the way the grey cards did
+        cards = [sh for sh in sl.shapes if re.match(r"^ov_PointCard\d", sh.name or "")
+                 and sh.fill.type == MSO_FILL.BACKGROUND]
+        row = len({sh.top for sh in cards}) < len(cards)    # cards side by side: the rule heads each one, so it
+        drawn = [(Emu(r.left).inches, Emu(r.top).inches) for r in sl.shapes if re.match(r"^ov_PointRule\d", r.name or "")]
+        for sh in cards:                                    # parts the points from the exhibit above them
+            y = sh.top if row else sh.top + sh.height
+            yi, xi = Emu(y).inches, Emu(sh.left).inches
+            if any(abs(rx_ - xi) < 0.05 and (0 <= yi - ry_ <= 0.5 if row else 0 <= ry_ - yi <= 0.5)
+                   for rx_, ry_ in drawn):                  # the layout already parts these points: one line, not two
+                continue
+            _rule(sl, Emu(sh.left).inches, Emu(y).inches, Emu(sh.width).inches,
+                  name=f"PointRule{sh.name[len('ov_PointCard'):]}")
+
+
+def _no_line_shadows(prs) -> None:
+    """Arrows and lines never have shadows (the user's rule): every connector, every line-shaped preset and every
+    arrow preset on every slide, groups included, loses its effects, whatever drew it (a library item, a chart form,
+    a diagram)."""
+    for sl in prs.slides:
+        root = sl.shapes._spTree
+        for el in root.iter(qn("p:cxnSp")):
+            _no_line_shadow_el(el)
+        for el in root.iter(qn("p:sp")):
+            pg = el.find(".//" + qn("a:prstGeom"))
+            prst = pg.get("prst") if pg is not None else ""
+            if prst in LINE_PRST or "Arrow" in prst or "arrow" in prst.lower():
+                _no_line_shadow_el(el)
+
+
+GREY_TEXT = os.environ.get("MH_GREY_TEXT", "0") == "1"
+AXIS_TICKS = os.environ.get("MH_AXIS_TICKS", "0") == "1"
+_FILLS = tuple(qn(f"a:{t}") for t in ("noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"))
+
+
+def _grey_clr(c) -> bool:
+    """A grey text colour: the theme's grey slots, black or white tinted to grey, or an RGB grey of middle tone
+    (a light grey is left alone: it is text on a dark fill)."""
+    if c.tag == qn("a:schemeClr"):
+        v = c.get("val")
+        if v in ("accent5", "accent6"):
+            return True
+        mods = {m.tag.split("}")[1]: int(m.get("val", "100000")) for m in c}
+        if v in ("tx1", "dk1", "tx2", "dk2") and (mods.get("lumOff") or mods.get("lumMod", 100000) < 100000
+                                                  or mods.get("tint", 100000) < 100000):
+            return True
+        return v in ("bg1", "lt1") and mods.get("lumMod", 100000) <= 75000
+    if c.tag == qn("a:srgbClr"):
+        v = c.get("val") or ""
+        if len(v) != 6:
+            return False
+        r, g, b = (int(v[i:i + 2], 16) for i in (0, 2, 4))
+        return max(r, g, b) - min(r, g, b) <= 24 and 0x30 <= (r + g + b) / 3 <= 0xA8
+    return False
+
+
+def _black_text(root, fill_missing=False) -> None:
+    """Every run whose colour is grey becomes the text colour; with fill_missing (charts) a run with no colour gets
+    it too, so no reader falls back to its own grey default."""
+    for rp in list(root.iter(qn("a:rPr"))) + list(root.iter(qn("a:defRPr"))) + list(root.iter(qn("a:endParaRPr"))):
+        f = next((c for c in rp if c.tag in _FILLS), None)
+        if f is None:
+            if not fill_missing:
+                continue
+            f = rp.makeelement(qn("a:solidFill"), {})
+            ln = rp.find(qn("a:ln"))
+            rp.insert(list(rp).index(ln) + 1 if ln is not None else 0, f)
+        elif f.tag != qn("a:solidFill") or not len(f) or not _grey_clr(f[0]):
+            continue
+        for c in list(f):
+            f.remove(c)
+        f.append(f.makeelement(qn("a:schemeClr"), {"val": "tx1"}))
+
+
+def _chart_rules(prs) -> None:
+    """Text is black, never grey (the user's rule), and a chart's axes are a line only: no tick marks. Applied to every
+    slide, table, group and chart, whatever drew it."""
+    for sl in prs.slides:
+        if not GREY_TEXT:
+            _black_text(sl.shapes._spTree)
+        for gf in sl.shapes._spTree.iter(qn("p:graphicFrame")):
+            ch = gf.find(".//" + qn("c:chart"))
+            if ch is None:
+                continue
+            try:
+                cs = sl.part.related_part(ch.get(qn("r:id")))._element
+            except (KeyError, AttributeError):
+                continue
+            if not AXIS_TICKS:
+                for ax in [e for t in ("catAx", "valAx", "dateAx", "serAx") for e in cs.iter(qn(f"c:{t}"))]:
+                    for t in ("majorTickMark", "minorTickMark"):
+                        tm = ax.find(qn(f"c:{t}"))
+                        if tm is None:
+                            nxt = ax.find(qn("c:minorTickMark")) if t == "majorTickMark" else None
+                            nxt = nxt if nxt is not None else ax.find(qn("c:tickLblPos"))
+                            if nxt is None:
+                                continue
+                            tm = ax.makeelement(qn(f"c:{t}"), {})
+                            nxt.addprevious(tm)
+                        tm.set("val", "none")
+            if not GREY_TEXT:
+                _black_text(cs, fill_missing=True)
+
+
 def _strip_style(shape):
     st = shape._element.find(qn("p:style"))
     if st is not None:
@@ -395,6 +544,34 @@ ICON_ALIASES = {"money": "banknote", "revenue": "banknote", "cost": "receipt", "
                 "position": "compass", "options": "git-fork", "option": "git-fork", "case": "briefcase",
                 "approach": "route", "method": "route", "methodology": "route", "findings": "search-check",
                 "insights": "lightbulb", "context": "book-open", "background": "book-open"}
+
+
+# 0.0.33: subject words for science, nature and public-policy decks. The water cycle deck drew "circle-dot" for
+# Evaporation and Condensation and an ampersand for "Runoff and infiltration" (live run, 12 Dec 2026).
+ICON_MEANINGS.update({
+    "evaporation": "sun", "evaporate": "sun", "evaporates": "sun", "heat": "thermometer-sun", "sun": "sun",
+    "condensation": "cloud", "condense": "cloud", "clouds": "cloud", "cloud": "cloud", "vapor": "cloud-fog",
+    "vapour": "cloud-fog", "precipitation": "cloud-rain", "rain": "cloud-rain", "rainfall": "cloud-rain",
+    "snow": "cloud-snow", "storm": "cloud-lightning", "runoff": "waves", "river": "waves", "rivers": "waves",
+    "stream": "waves", "streams": "waves", "flood": "waves", "flooding": "waves", "ocean": "waves", "oceans": "waves",
+    "sea": "waves", "seas": "waves", "infiltration": "arrow-down-to-line", "groundwater": "layers",
+    "aquifer": "layers", "aquifers": "layers", "collection": "droplets", "storage": "droplets", "water": "droplet",
+    "fresh": "droplet", "drinking": "glass-water", "transpiration": "leaf", "plants": "leaf", "plant": "leaf",
+    "leaves": "leaf", "forest": "trees", "forests": "trees", "deforestation": "axe", "trees": "trees",
+    "ice": "snowflake", "glacier": "mountain-snow", "glaciers": "mountain-snow", "snowpack": "mountain-snow",
+    "climate": "thermometer", "warming": "thermometer-sun", "temperature": "thermometer", "drought": "sun-dim",
+    "soil": "sprout", "crops": "wheat", "farming": "tractor", "agriculture": "wheat", "irrigation": "sprout",
+    "urban": "building-2", "urbanisation": "building-2", "urbanization": "building-2", "city": "building-2",
+    "cities": "building-2", "paving": "construction", "pollution": "factory", "industry": "factory",
+    "wastewater": "recycle", "reuse": "recycle", "recycling": "recycle", "efficiency": "gauge",
+    "monitoring": "activity", "community": "users", "communities": "users", "ecosystem": "trees",
+    "ecosystems": "trees", "wildlife": "bird", "energy": "zap", "electricity": "zap", "solar": "sun",
+    "wind": "wind", "carbon": "factory", "emissions": "factory", "gravity": "arrow-down", "atmosphere": "cloud",
+    "air": "wind", "earth": "globe", "planet": "globe", "global": "globe", "education": "graduation-cap",
+    "students": "graduation-cap", "school": "school", "research": "microscope", "science": "flask-conical",
+})
+ICON_STOP = {"and", "the", "for", "with", "from", "into", "onto", "its", "their", "our", "your", "of", "to", "in",
+             "on", "at", "by", "or", "a", "an", "is", "are", "be", "then", "each", "one", "all", "more", "less"}
 
 
 def _has_lucide(name: str) -> bool:
@@ -521,12 +698,19 @@ _ICON_STOP = set("a an the of to in on for by with and or but is are was were be
             "up down out off again once per vs versus".split())
 
 
+_GREEN_PLANT = re.compile(r"transpir|photosynth|\bleaf|\bleaves|forest|\btrees?\b|crops?\b|vegetation|soil|"
+                          r"roots?\b|\bseeds?\b|flower|garden|botan|grow(?:s|ing)? (?:in|from)|wild plants?")
+
+
 def text_icon(text: str, words_max: int = 8) -> str | None:
     """The icon for a point from its own words, when one of its first words is a known concept: "Doctors spend two
     hours a day on notes" -> stethoscope. None when no early word is one (the point then keeps its number)."""
     t = re.sub(r"\*\*|\^\w+", "", str(text or "")).lower()
     words = [w for w in re.findall(r"[a-z][a-z&-]+", t) if w not in _ICON_STOP][:words_max]
+    green = bool(_GREEN_PLANT.search(t))
     for i, w in enumerate(words):                        # the first word that pictures the point wins
+        if green and w in ("plant", "plants"):           # 0.0.33: "Plants supply the other 10% through
+            return "leaf"                                # transpiration" drew a factory
         hit = _concept_word(w)
         if hit:
             return hit
@@ -553,7 +737,7 @@ def icon_name(key: str | None) -> str:
         return k
     if k in ICON_ALIASES:
         return ICON_ALIASES[k]
-    words = [w for w in re.split(r"[^a-z0-9]+", k) if len(w) > 2]
+    words = [w for w in re.split(r"[^a-z0-9]+", k) if len(w) > 2 and w not in ICON_STOP]
     for w in words:                                           # a meaning word anywhere in a phrase ("how rivals respond")
         for v in (w, w[:-1] if w.endswith("s") else w):
             if v in ICON_MEANINGS and _has_lucide(ICON_MEANINGS[v]):
@@ -564,7 +748,91 @@ def icon_name(key: str | None) -> str:
         hits = [n for n in names if n == w or n.startswith(w + "-")]
         if hits:
             return min(hits, key=len)
-    return _searched_icon(k) or "circle-dot"
+    return _searched_icon("-".join(words) or k) or "circle-dot"
+
+
+def icon_for_meaning(*texts) -> str | None:
+    """A Lucide icon that fits the meaning, or None: the first text (an icon key, a step title, then its text) whose
+    words name a subject the meaning tables or the icon search know. Never the "circle-dot" fallback and never a name
+    that merely starts with a stray word, so a list of steps either gets icons that mean something or none."""
+    for t in texts:
+        k = str(t or "").strip().lower()
+        if not k:
+            continue
+        if split_icon(k)[0]:
+            return str(t)
+        slug = k.replace("_", "-").replace(" ", "-")
+        if slug in _icon_names():
+            return slug
+        if slug in ICON_ALIASES:
+            return ICON_ALIASES[slug]
+        words = [w for w in re.split(r"[^a-z0-9]+", k) if len(w) > 2 and w not in ICON_STOP]
+        for w in words:
+            for v in dict.fromkeys((w, w[:-1] if w.endswith("s") else w)):
+                if v in ICON_MEANINGS and _has_lucide(ICON_MEANINGS[v]):
+                    return ICON_MEANINGS[v]
+                if v in ICON_ALIASES and _has_lucide(ICON_ALIASES[v]):
+                    return ICON_ALIASES[v]
+        hit = _searched_icon("-".join(words)) if words else None
+        if hit and hit != "circle-dot":
+            return hit
+    return None
+
+
+# concrete stand-ins for an item no icon names literally: one each, in order, never repeated on a slide (0.0.33:
+# icons are required on every parallel item, so a step with an abstract name gets the nearest object, not a blank)
+NEAREST_FALLBACK = ("target", "lightbulb", "flag", "compass", "layers", "puzzle", "rocket", "key", "map", "gem")
+
+
+@lru_cache(maxsize=512)
+def _loose_icon(k: str) -> str | None:
+    """The best icon search hit for a meaning at a looser score than _searched_icon (any real match)."""
+    if not k:
+        return None
+    try:
+        from engines import icons as IC
+        names = set(_icon_names())
+        for r in IC.search(k.replace("-", " "), set="lucide", limit=5):
+            if r["score"] >= 1.0 and r["name"] in names and r["name"] != "circle-dot":
+                return r["name"]
+    except Exception:                                      # noqa: BLE001, S110
+        pass
+    return None
+
+
+def nearest_icon(*texts, taken=()) -> str | None:
+    """The nearest concrete icon for a meaning: its own word's loose search hit, else the first stand-in not taken.
+    Never None while a stand-in is free, so a list of steps always gets an icon on every item."""
+    for t in texts:
+        words = [w for w in re.split(r"[^a-z0-9]+", str(t or "").lower()) if len(w) > 2 and w not in ICON_STOP]
+        for w in words:
+            hit = _loose_icon(w)
+            if hit and hit not in taken:
+                return hit
+    for f in NEAREST_FALLBACK:
+        if f not in taken and _has_lucide(f):
+            return f
+    return None
+
+
+def icons_for_items(items) -> list | None:
+    """One distinct, meaningful icon per item ((key, title, text) each), or None when any item has none: a group of
+    steps or cards is drawn with an icon on every item or on none (a half-iconed list reads as broken)."""
+    out = []
+    for parts in items:
+        parts = list(parts)
+        pick = None
+        for j in range(len(parts)):                    # the planned key first, then the title, then the text
+            cand = icon_for_meaning(parts[j])
+            if cand and cand not in out:
+                pick = cand
+                break
+        if not pick and os.environ.get("MH_ICONS_REQUIRED", "1") != "0":
+            pick = nearest_icon(*parts, taken=tuple(out))     # 0.0.33: required, so the nearest object
+        if not pick:
+            return None
+        out.append(pick)
+    return out
 
 
 @lru_cache(maxsize=512)
@@ -735,7 +1003,15 @@ def _library_icon(key) -> str | None:
         lucide = icon_name(key)
         from engines import icons as IC
         tags = next((r["tags"] for r in IC.index("lucide") if r["name"] == lucide), [])
-        return LIB.icon_svg(str(key or ""), [lucide.replace("-", " ")] + list(tags[:4]))
+        extra = [lucide.replace("-", " ")] + list(tags[:4])
+        row = LIB.icon_search(str(key or ""), extra)
+        if not row:
+            return None
+        said = {LIB._stem(w) for w in LIB._words(f"{key or ''} {lucide.replace('-', ' ')}")}
+        name_w = {LIB._stem(w) for w in str(row.get("words") or "").split()}
+        if name_w and not (name_w & said) and not re.fullmatch(r"(icon|shape|image)?\s*\d*", str(row.get("words") or "")):
+            return None                                   # 0.0.33: in a deck, a library icon named for something else
+        return LIB.icon_svg(str(key or ""), extra)        # ("globe" a building, "tree" a person) loses to the built-in
     except Exception:                                     # noqa: BLE001 - the built-in icons always work
         return None
 
@@ -923,6 +1199,40 @@ def _title_size(text: str, width: float, lines_max: int = 2):
     return None
 
 
+_TITLE_CUTS = (r"[:;]\s", r"\s[–—]\s", r",\s(?:so|and so|which|leaving|but|while|and)\s", r",\s")
+
+
+def _short_title(text: str, width: float) -> str:
+    """0.0.34: a title that does not fit two lines at full size, or runs past MH_TITLE_WORDS words, is cut to its lead
+    clause, so long as the clause still
+    states a takeaway (a verb, six words or more) and keeps the title's figure. "" when there is no such cut."""
+    from .common import wrap_lines
+    from engines.forge.validate_pptx import _has_verb
+    f = _font("head", True)
+    fits = lambda t: wrap_lines(t, width - 0.2, T["title"], f, 0.92) <= 2   # noqa: E731 - 8% narrower than
+    # _title_size measures: where the theme face is not installed (PowerPoint for Mac has no Segoe UI) its stand-in
+    # sets wider, and a measured two-liner showed on three
+    # a long sentence reads slowly even when it fits: past this many words it is cut too (consulting titles run ~15)
+    most = int(os.environ.get("MH_TITLE_WORDS", "16") or 16)
+    if fits(text) and len(text.split()) <= most:
+        return ""
+    best = ""
+    for pat in _TITLE_CUTS:
+        for m in re.finditer(pat, text):
+            head = text[:m.start()].rstrip(" ,;:")
+            if head.count("(") != head.count(")") or len(head.split()) < 6 or not _has_verb(head):
+                continue
+            if ", " in head and len(head.rsplit(", ", 1)[1].split()) <= 3:
+                continue                              # "driven by pricing" | ", mix and costs": a list cut in two
+            if re.search(r"\d", text) and not re.search(r"\d", head):
+                continue
+            if fits(head) and len(head.split()) <= max(most, 6) + 2 and len(head) > len(best):
+                best = head
+        if best:
+            return best
+    return best
+
+
 def _fit(blocks, w, h, floor):
     """Shrink every block by 0.5 pt steps (keeping relative sizes) until it fits or reaches `floor`.
     Returns (blocks, fits). The renderer never lets text run past its box silently: a miss is reported."""
@@ -946,6 +1256,7 @@ class Ctx:
         self.drawn = {}              # slide number -> the chart kinds really drawn (the visualization graph learns from it)
         self.pages = []               # (page, section) of every page drawn: the agenda's page ranges (chrome.py)
         self.agenda_slots = []        # agenda rows waiting for their page range
+        self.plan = {}                # slide number -> the cells its plan fills (plan_cells), for the check after
 
     def miss(self, n, where, words):
         self.overflow.append(f"slide {n}: {where} does not fit at the minimum size; cut about {words} words")
@@ -994,6 +1305,11 @@ def _header(ctx, s, sl, n, title_w=None):
     if not band:                                       # the title starts on the body's left edge, not inset from it
         tf.margin_left = 0                             # (the right inset stays: a wide face sets past it)
     title = re.sub(r"\*\*", "", str(s.get("title") or ""))
+    # 0 keeps a title that does not fit two lines at full size whole (shrunk) instead of cutting it to its lead clause
+    short = "" if band or os.environ.get("MH_TITLE_CUT", "1") == "0" else _short_title(title, title_w or (RIGHT - LEFT))
+    if short:                                          # the cut keeps the takeaway; the full sentence is noted
+        NT.qa(s, "title shortened to fit two lines; in full: " + title)
+        title = short
     tsize = _title_size(title, title_w or (RIGHT - LEFT))
     if tsize is None:
         ctx.miss(n, "the title", max(3, len(title.split()) // 4))
@@ -1277,9 +1593,9 @@ def _footer(ctx, s, sl, n):
     lc = getattr(ctx, "label_col_notes", None)
     ctx.label_col_notes = None
     if notes and lc:                                  # dense matrix: footnotes in the bottom of the label column
-        _write(_box(sl, lc[0], FOOT_RULE_Y - 0.06 - 0.14 * len(notes) - 0.05, 2.0, 0.14 * len(notes) + 0.05,
-                    "Footnotes", MSO_ANCHOR.BOTTOM),
-               [{"text": f"{i + 1}.  {t}", "size": T["note"], "numbers": False} for i, t in enumerate(notes)])
+        paras = [{"text": f"{i + 1}.  {t}", "size": T["note"], "numbers": False} for i, t in enumerate(notes)]
+        nh = max(0.14 * len(notes), _need(paras, lc[1])) + 0.05
+        _write(_box(sl, lc[0], FOOT_RULE_Y - 0.06 - nh, lc[1], nh, "Footnotes", MSO_ANCHOR.BOTTOM), paras)
     elif notes:
         top = getattr(ctx, "notes_top", None) or FOOTNOTE_Y
         ctx.notes_top = None
@@ -2490,7 +2806,8 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
     cat_h = 0.0
     if any(desc):                                         # what each category is, in a line or three under its name
         dz = max(9, T["label"] - 2)
-        dh = max(_need([{"text": d_, "size": dz}], w / k - 0.12) for d_ in desc if d_) + 0.06
+        dh = max(_need([{"text": d_, "size": dz}], min(w / k - 0.12, pw / k - 0.08)) for d_ in desc if d_) + 0.06
+        # measured at the width it is drawn at (the plot's band, narrower than the frame by the axis names)
         cat_h = max(_need([{"text": str(cv), "size": T["label"]}], w / k * 0.78) for cv in cats) + 0.06
         # measured narrower than the band: the chart engine wraps a category name sooner, and "Germany, downside
         # case" ran into its caption (blind review); the descriptor starts under the name, however many lines it takes
@@ -3033,14 +3350,15 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
             size_ += 1                                                     # page has no empty band
     t["size"] = size_
     hs = row_heights(size_, row_min(size_))
-    if sum(hs) + head_h(size_) > h + 0.01 and len(rows) > 3:     # still too tall: carry rows to a continuation
-        acc, fit = head_h(size_), 0
+    cap = t.get("_max_rows")                                      # P40: a slide holds so many rows, however small
+    if (sum(hs) + head_h(size_) > h + 0.01 and len(rows) > 3) or (cap and len(rows) > cap):
+        acc, fit = head_h(size_), 0                               # too tall or too long: carry rows to a continuation
         for hv in hs:
             if acc + hv > h - (0.25 if t.get("total_row") else 0):
                 break
             acc += hv
             fit += 1
-        fit = max(3, fit)
+        fit = min(max(3, fit), cap or len(rows))
         parts = -(-len(rows) // fit)                              # split evenly: never a stub continuation
         keep = max(3, -(-len(rows) // parts))
         ctx.carry_rows = rows[keep:] if not dry else ["dry"]
@@ -3130,7 +3448,9 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
         _borders(tbl.cell(0, 0))
     def _num_col(ci):                                  # a column of numbers aligns right, words align left
         body = [str(r[ci]) for r in rows if ci < len(r) and str(r[ci]).strip() and str(r[ci]).strip() != "n/a"]
-        return bool(body) and sum(1 for v_ in body if _NUMCELL.match(_plain(v_).replace("−", "-"))) >= 0.6 * len(body)
+        # an accounting negative "(97)" is a figure too (P41 reads it so: table_check.parse)
+        return bool(body) and sum(1 for v_ in body if _NUMCELL.match(re.sub(r"^\s*\((.*)\)\s*$", r"\1", _plain(v_))
+                                                                     .replace("−", "-"))) >= 0.6 * len(body)
     col_align = [PP_ALIGN.LEFT if ci == 0 or not _num_col(ci) else PP_ALIGN.RIGHT for ci in range(len(cols))]
     hl_col = next((j for j, c in enumerate(cols) if j > 0 and re.search(r"(?i)\brecommend", _plain(c))), None) \
         if not hl else None                               # options as columns: the recommended one is tinted
@@ -3214,6 +3534,12 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
             else:
                 _borders(cell, bottom=("tx1", 0.75) if last else ("accent5", 0.5))
             ctx.track(n, str(v), t.get("prov"))
+    if os.environ.get("MH_LIBRARY_TABLES", "1") != "0":        # the library's table look, colours as theme slots; the
+        try:                                                   # text, numbers, alignment and widths stay as drawn
+            from .library import style_table
+            style_table(gf, nrows, len(cols), header_rows=hdr)
+        except Exception as _swx:                              # noqa: BLE001
+            swallowed(_swx, "forge.render._table")
     _alt(gf, t.get("alt") or "Table")
     gf.rendered_h = sum(hs) + hh + gh
     return gf
@@ -3221,9 +3547,75 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
 
 # ------------------------------------------------------------------ schema gate (model output -> renderable)
 def _txt(v):
-    if isinstance(v, dict):
-        return str(v.get("text") or v.get("lead") or v.get("value") or "")
+    if isinstance(v, dict):                   # a value of 0 is a value: "or" read it as nothing and left the cell blank
+        return next((str(v[k]) for k in ("text", "lead", "value") if v.get(k) is not None and str(v[k]).strip()), "")
     return "" if v is None else str(v)
+
+
+def _row_list(r, cols: list) -> list:
+    """A table row as its cells in column order. A row written as a dict keyed by the column headings ({"Next step":
+    ..., "Owner": ...}) was read as one cell: _txt found no "text" in it and the whole row drew blank, every cell the
+    plan filled. Its values go under the headings they name, the rest in the order written; {"cells": [...]} and
+    {"label", "values": [...]} are read the same way."""
+    if isinstance(r, list):
+        return r
+    if not isinstance(r, dict) or "text" in r or "lead" in r or ("value" in r and len(r) <= 2):
+        return [r]                                   # one cell that is a dict ({"text", "prov"}), as before
+    for k in ("cells", "values"):
+        if isinstance(r.get(k), list):
+            lab = next((r[x] for x in ("label", "name", "row") if r.get(x) is not None), None)
+            return ([lab] if lab is not None else []) + list(r[k])
+    key = lambda x: re.sub(r"[^a-z0-9]+", "", _plain(_txt(x)).lower())   # noqa: E731
+    by = {key(k): v for k, v in r.items() if k != "prov"}
+    heads = [key(c) for c in cols]
+    gone = object()
+    out = [by.pop(h) if h in by else gone for h in heads]
+    rest = list(by.values())                         # keys that name no heading fill the headings no key named
+    out = [(rest.pop(0) if rest else "") if v is gone else ("" if v is None else v) for v in out]
+    return out + rest
+
+
+def _plan_value(v) -> str:
+    """A cell of the plan as plain text, read without the renderer's normalising (so the check after the draw sees
+    what the writer gave even when a reader here drops it): every text or number in it, prov ids left out."""
+    if v is None or isinstance(v, bool):
+        return ""
+    if isinstance(v, (int, float)):
+        return f"{v:g}"
+    if isinstance(v, dict):
+        return " ".join(x for k, y in v.items() if k not in ("prov", "id", "style", "color", "bold", "highlight")
+                        for x in [_plan_value(y)] if x)
+    if isinstance(v, list):
+        return "; ".join(x for x in (_plan_value(y) for y in v) if x)
+    return re.sub(r"\*\*", "", str(v)).strip()
+
+
+def plan_cells(s: dict) -> list[dict]:
+    """What the slide's plan puts in each cell of its tables and next steps, as written: [{"kind": "table" | "steps",
+    "columns", "rows"}]. Saved with the provenance map, so the check after rendering (validate_pptx.plan_cell_gaps)
+    fails a cell the page leaves blank where the plan has data, whatever path drew it."""
+    if not isinstance(s, dict):
+        return []
+    out = []
+    tabs = [s.get("table")] + [p.get("table") if isinstance(p.get("table"), dict) else p for p in s.get("parts") or []
+                               if isinstance(p, dict) and (p.get("type") == "table" or isinstance(p.get("table"), dict))]
+    for t in tabs:
+        if not isinstance(t, dict) or not isinstance(t.get("rows"), list):
+            continue
+        cols = [_plan_value(c) for c in t.get("columns") or []]
+        rows = [[_plan_value(c) for c in _row_list(r, t.get("columns") or [])] for r in t["rows"]]
+        if cols and rows:                                 # total_row: the check after the draw adds its last row up
+            out.append({"kind": "table", "columns": cols, "rows": rows, "total_row": bool(t.get("total_row"))})
+    steps = [st for st in s.get("steps") or [] if isinstance(st, dict)]
+    if steps and s.get("archetype") == "closing":
+        def who(st):
+            w_ = " · ".join(_plan_value(st.get(k)) for k in ("owner", "timing") if _plan_value(st.get(k)))
+            return "" if w_.lower() in ("owner to confirm", "to confirm", "tbc", "tbd") else w_
+        out.append({"kind": "steps", "columns": ["Next step", "What it involves", "Owner and timing"],
+                    "rows": [[_plan_value(st.get("action")),
+                              "; ".join(x for x in [_plan_value(st.get("detail")), _plan_value(st.get("milestones"))]
+                                        if x), who(st)] for st in steps]})
+    return out
 
 
 _META_CELL = re.compile(r"(?i)^\s*(?:(?:n/?a|nm)\s*[:\-–,(]\s*.*|.*\b(?:not stated|not (?:available|given|provided|"
@@ -3292,7 +3684,9 @@ def drop_gap_sentences(text: str, gaps: list | None = None) -> str:
 
 def _emptied(d: dict) -> bool:
     """A bullet or block whose text was all gap and that has nothing else to show."""
-    if not any(k in d for k in ("text", "lead")):
+    if "value" in d and not str(d.get("value") or "").strip() and not any(d.get(k) for k in ("text", "lead")):
+        return True                                        # a tile whose figure was the gap: its label alone says
+    if not any(k in d for k in ("text", "lead")):          # nothing ("European EV charging market estimate")
         return False
     words = "".join(str(d.get(k) or "") for k in ("text", "lead", "label", "value")).strip()
     return not words and not any(d.get(k) for k in ("bullets", "items", "chart", "table", "steps"))
@@ -3308,13 +3702,48 @@ def _is_na(c) -> bool:
     return bool(_NA.match(c)) or bool(_GAPCELL.search(c) and not _GAPCELL.sub("", c).strip())
 
 
+_ROLE_HEAD = re.compile(r"(?i)^\s*(?:owners?|owner and timing|responsib\w*|accountab\w*|who|lead|timing|when|by when|"
+                        r"due(?: date)?|deadline|target date|date)\s*$")
+
+
+def _role_columns(t: dict, s: dict) -> dict:
+    """An owner or timing column (an action table's "Owner", "Timing", "Due") is drawn only when every row fills it,
+    as on the next-steps page: grounding takes out the owners and dates the sources do not give, and a column blank in
+    rows 3 to 5 shipped (live run, Dec 2026, P24). A column with a hole goes; the values it had are footnoted, so
+    nothing sourced is lost and nothing is made up."""
+    cols, rows = list(t.get("columns") or []), [list(r) for r in t.get("rows") or [] if isinstance(r, list)]
+    if len(cols) < 3 or len(rows) < 2 or t.get("groups") or t.get("heat_grid"):
+        return t
+    empty = lambda c: not re.sub(r"\*\*", "", str(c or "")).strip() or _is_na(c) or bool(_NA_CELL.match(str(c)))  # noqa: E731
+    drop, feet = [], []
+    for ci in range(1, len(cols)):
+        col = [r[ci] if ci < len(r) else "" for r in rows]
+        if not _ROLE_HEAD.match(_plain(cols[ci])) or not any(empty(c) for c in col) or len(cols) - len(drop) <= 2:
+            continue
+        drop.append(ci)
+        have = [(re.sub(r"\*\*", "", str(r[0])), r[ci]) for r in rows if ci < len(r) and not empty(r[ci])]
+        if have:
+            feet.append(f"{_plain(cols[ci])}: " + "; ".join(f"{b} for {a}" for a, b in have[:3]))   # printed: a
+            # note that says what the sources lack is for the presenter only (_META_NOTE)
+    if not drop:
+        return t
+    NT.qa(s, "table columns left out, not filled in every row: " + ", ".join(_plain(cols[ci]) for ci in drop))
+    keepc = [ci for ci in range(len(cols)) if ci not in drop]
+    t = dict(t, columns=[cols[ci] for ci in keepc], rows=[[r[ci] for ci in keepc if ci < len(r)] for r in rows])
+    if t.get("col_widths") and len(t["col_widths"]) == len(cols):
+        t["col_widths"] = [t["col_widths"][ci] for ci in keepc]
+    if feet:
+        s["footnotes"] = list(s.get("footnotes") or []) + feet
+    return t
+
+
 def _table_gaps(t: dict, s: dict) -> dict:
     """A table's gaps, honestly: [GAP] cells are missing values; a row with no value at all goes (in a key-value table such as
     deal terms, a row whose Value is N/A goes: "Equity value: N/A" is not a term); a column that is mostly N/A goes,
     with a footnote that names the few values it had; so does a row most of whose values are missing; whatever is
     left missing reads as a dash, footnoted once (never "N/A" on a slide). What was dropped is
     recorded in the notes. Never invents a value."""
-    t = dict(t)
+    t = _role_columns(dict(t), s)
     cols, rows = list(t.get("columns") or []), [list(r) for r in t.get("rows") or []]
     gapped = any(_GAPCELL.search(c) for r in rows for c in r)
     if not rows or len(cols) < 2 or not any(_GAPCELL.search(c) or _is_na(c) for r in rows for c in r[1:]):
@@ -3391,9 +3820,38 @@ def _table_gaps(t: dict, s: dict) -> dict:
     return t
 
 
+DIAGRAM_ITEMS = {"funnel": "stages", "pyramid": "levels", "cycle": "steps", "hub_spoke": "spokes", "venn": "sets",
+                 "gantt": "rows", "risk_matrix": "items", "matrix_3x3": "items", "issue_tree": "branches",
+                 "market_sizing": "tiers", "tam_sam_som": "tiers"}
+
+
+def hoist_payload(s):
+    """A diagram's items nested under its archetype ({"archetype": "funnel", "funnel": {"stages": [...]}}, or the list
+    itself under that name) are lifted to where the renderer reads them; without this the diagram fell back to text
+    columns with its stages as loose lines (live water deck, 13 Dec)."""
+    if not isinstance(s, dict):
+        return s
+    a = s.get("archetype")
+    key = DIAGRAM_ITEMS.get(a)
+    inner = s.get(a) if key else None
+    if not key or s.get(key) or not isinstance(inner, (dict, list)):
+        return s
+    s = dict(s)
+    if isinstance(inner, list):
+        s[key] = inner
+    elif isinstance(inner.get(key), list):
+        for k, v in inner.items():
+            if k not in s or not s[k]:
+                s[k] = v
+    else:
+        return s
+    s.pop(a, None)
+    return s
+
+
 def normalize(s: dict) -> dict:
     """Coerce the shapes models commonly produce into the renderer's shapes (never invents content)."""
-    s = dict(s)
+    s = dict(hoist_payload(s))
     g_ = s.get("grid")
     if s.get("archetype") == "grid" and isinstance(g_, dict) and not s.get("parts") and g_.get("parts"):
         s["parts"] = g_["parts"]                          # parts nested in a "grid" object: the same parts
@@ -3419,7 +3877,7 @@ def normalize(s: dict) -> dict:
         if cell_prov:                                     # sources the model put on cells stay the table's sources
             t["prov"] = list(dict.fromkeys(list(t.get("prov") or []) + cell_prov))
         t["columns"] = [_txt(c) for c in t.get("columns") or []]
-        t["rows"] = [[_cell(c) for c in (r if isinstance(r, list) else [r])] for r in t.get("rows") or []]
+        t["rows"] = [[_cell(c) for c in _row_list(r, t["columns"])] for r in t.get("rows") or []]
         s["table"] = _table_gaps(t, s)
     if isinstance(s.get("parts"), list):                  # a grid's table parts get the same treatment
         ps = []
@@ -3428,7 +3886,7 @@ def normalize(s: dict) -> dict:
                 inner = isinstance(prt.get("table"), dict)
                 tb = dict(prt["table"] if inner else prt)
                 tb["columns"] = [_txt(c) for c in tb.get("columns") or []]
-                tb["rows"] = [[_cell(c) for c in (r if isinstance(r, list) else [r])] for r in tb.get("rows") or []]
+                tb["rows"] = [[_cell(c) for c in _row_list(r, tb["columns"])] for r in tb.get("rows") or []]
                 tb = _table_gaps(tb, s)
                 prt = dict(prt, table=tb) if inner else dict(prt, **tb)
             ps.append(prt)
@@ -3639,6 +4097,9 @@ def chart_problems(c: dict) -> list[str]:
                        "the same unit, subtotals equal to the running total, and an end total")
     if len(cats) < 2 and c.get("kind") != "waterfall":
         out.append("a chart with one bar shows nothing; give >= 3 comparable categories or use a stat stack")
+    elif (len(cats) == 2 and len(series) == 1 and c.get("kind", "column") in ("bar", "column")
+          and any(v == 0 for v in vals) and any(v for v in vals)):
+        out.append("one of two bars is zero, so the chart is half empty; show the figure as a stat instead")
     sunits = {bool(re.search(r"%|cagr|share|rate|growth", str(se.get("name", "")), re.I)) for se in series}
     if len(series) > 1 and len(sunits) > 1 and c.get("kind") != "combo":   # a combo puts the rate on its own axis
         out.append("the series mix a percentage with an absolute measure; one chart, one unit")
@@ -3668,11 +4129,69 @@ def _as_written(v: float, text: str) -> str | None:
     return None
 
 
+def part_whole(c: dict) -> dict | None:
+    """0.0.34: a single series of shares of one whole (a % unit or a "share" name, the parts adding to 60-100)
+    as a doughnut, its zero slices dropped and the rest of the whole as "Rest", or None. A 97% / 2.5% pair was
+    turned down as "mixed measures" (a ratio over 10) and shown as two bare numbers; one share on its own (99%)
+    became one figure on a half-empty slide. MH_PART_WHOLE=0: neither changes."""
+    if not isinstance(c, dict) or os.environ.get("MH_PART_WHOLE", "1") == "0":
+        return None
+    series = c.get("series") or []
+    if len(series) != 1 or c.get("kind", "column") not in ("bar", "column") or c.get("delta") or \
+            c.get("target") is not None:
+        return None                                        # a target line: the bar chart carries it
+    cats, vals = list(c.get("categories") or []), list(series[0].get("values") or [])
+    if len(cats) != len(vals) or not all(isinstance(v, (int, float)) and v >= 0 for v in vals):
+        return None
+    share = "%" in str(c.get("unit") or "") or re.search(r"share|percent", str(series[0].get("name") or ""), re.I)
+    if not share or re.search(r"growth|cagr|rate|margin|change|irr|return|yield", str(series[0].get("name") or "") + " " +
+                              str(c.get("unit") or ""), re.I):
+        return None
+    keep = [(str(k), float(v)) for k, v in zip(cats, vals) if v > 0]
+    tot = sum(v for _, v in keep)
+    if not 1 <= len(keep) <= 5 or tot > 100.5 or (len(keep) == 1 and tot < 80) or (len(keep) > 1 and tot < 90):
+        return None                                        # parts of one whole add up to (about) all of it
+    if len(keep) > 1 and not chart_problems(c):
+        return None                                        # a bar chart that reads well stays one
+    if tot <= 99.0:                                        # under a point short is rounding, not a slice
+        dec = c.get("decimals") if isinstance(c.get("decimals"), int) else 1
+        keep.append(("Rest", round(100 - tot, dec)))
+    out = {k: v for k, v in c.items() if k not in ("kind", "categories", "series", "highlight_categories",
+                                                   "descriptors", "callout", "auto")}
+    out.update({"kind": "doughnut", "categories": [k for k, _ in keep],
+                "series": [dict(series[0], values=[v for _, v in keep])], "unit": "%"})
+    return out
+
+
+def share_bars(c: dict) -> list | None:
+    """0.0.34: separate shares of different wholes in one bar chart ("48% of land had extreme drought", "37% of soils
+    dried": percentages, not adding to one whole) as progress bars on a 0-100% track, each with its figure: a
+    plain bar chart scaled them to the largest, so its longest bar read as "all of it" (the user's drought slide).
+    Stats items with "share", or None. MH_SHARE_BARS=0 keeps the bar chart."""
+    if not isinstance(c, dict) or os.environ.get("MH_SHARE_BARS", "1") == "0":
+        return None
+    series = c.get("series") or []
+    unit = str(c.get("unit") or "")
+    if len(series) != 1 or c.get("kind", "column") not in ("bar", "column") or not unit.startswith("%"):
+        return None
+    if c.get("deltas") or re.search(r"(?i)grow|change|increase|decrease|rate|cagr|yoy",
+                                    " ".join(str(c.get(k) or "") for k in ("title", "subtitle", "unit", "label"))):
+        return None                                        # growth rates or a drawn difference are compared on the
+    cats, vals = list(c.get("categories") or []), list(series[0].get("values") or [])
+    if not 2 <= len(cats) <= 6 or len(cats) != len(vals) or \
+            not all(isinstance(v, (int, float)) and 0 <= v <= 100 for v in vals) or sum(vals) <= 100.5:
+        return None
+    dec = c.get("decimals") if isinstance(c.get("decimals"), int) else 0
+    return [{"value": f"{v:.{dec}f}%", "label": str(k), "share": v / 100} for k, v in zip(cats, vals)]
+
+
 def stat_stack(c: dict, text: str = "") -> dict:
     """Unrelated headline numbers as big emphasised figures with labels (the consulting way). Each figure keeps its
     unit and precision, taken from how the slide's own text writes it when it does: $48.42/sh, $83.0bn, 35%."""
     items = []
     cunit = str(c.get("unit", "") or "").strip()
+    if re.match(r"%\s+\S", cunit):                       # "% of all water": the figure reads 97%, not
+        cunit = "%"                                        # "97 % of all water" (the heading names the whole)
     dec = c.get("decimals")
     # the chart's own unit: a ratio/percentage suffix, or a currency with an optional magnitude ($m, €bn, £)
     usfx = {"%": "", "x": "x", "pp": " pp"}.get(cunit.lower())
@@ -3711,6 +4230,10 @@ def stat_stack(c: dict, text: str = "") -> dict:
                 lab = f"{lab}: {se.get('name', '')}"
             written = _as_written(v, text)
             items.append({"value": written or f"{num}{mag}{'%' if pct else ''}{tail}", "label": lab})
+    if 1 < len(items) <= 2 and len(c.get("series") or []) == 1:   # "99% land plants | 0% oceans": the zero
+        nz = [it for it, v in zip(items, [v for v in (c["series"][0].get("values") or [])
+                                          if isinstance(v, (int, float))]) if v]
+        items = nz or items                             # says nothing a figure alone does not
     if len(items) > 6:                                  # keep the first and the last (start and end of a story)
         items = items[:5] + items[-1:]
     return {"kind": "stats", "items": items}
@@ -3868,8 +4391,10 @@ def fallback(s: dict) -> dict:
         t = s["table"]
         keep = [r for r in t.get("rows") or [] if isinstance(r, (list, tuple)) and r
                 and not any("[GAP" in str(c) for c in r[1:])]
+        said = [[f"{h} {v}" for h, v in zip(t["columns"][1:], r[1:]) if str(v).strip() and not _is_na(v)]
+                for r in keep[:6]]                     # a blank cell is left out, never "Owner ;" with nothing
         s["blocks"] = [{"text": (s.get("takeaway") or {}).get("text", ""), "bullets": [
-            {"text": f"**{r[0]}**: " + "; ".join(f"{h} {v}" for h, v in zip(t["columns"][1:], r[1:]))} for r in keep[:6]]}]
+            {"text": f"**{r[0]}**" + (": " + "; ".join(v_) if v_ else "")} for r, v_ in zip(keep[:6], said)]}]
         s["archetype"] = "argument_only"
         return s
     if s.get("archetype") == "challenge_matrix" and s.get("rows"):
@@ -3918,13 +4443,15 @@ def a_cover(ctx, s, sl, n):
     f = _font("head", True)
     size = next((z for z in ((52, 48, 44, 40, 36, 32, 28) if COVER_DARK and secs else
                              (44, 40, 36, 32, 28) if COVER_DARK else (36, 32, 28))
-                 if wrap_lines(clean(s["title"]), w - 0.2, z, f, 0.97) <= 3), 28)
-    lines = wrap_lines(clean(s["title"]), w - 0.2, size, f, 0.97)
+                 if wrap_lines(clean(s["title"]), 0.92 * (w - 0.2), z, f, 0.97) <= 3), 28)
+    # 0.0.34: measured 8% narrow, as the renderer's face runs wider: a title measured at three lines set four, grew
+    # up from its bottom anchor and ran into the accent bar (the user's water deck cover)
+    lines = wrap_lines(clean(s["title"]), 0.92 * (w - 0.2), size, f, 0.97)
     tw_ = w                                                # a last line of one word: narrow the box until the lines
     if lines > 1:                                          # even out at the same count ("... committing / further")
         for k_ in range(1, 16):
             cand = w - 0.2 * k_
-            if cand < 0.6 * w or wrap_lines(clean(s["title"]), cand - 0.6, size, f, 0.97) != lines:   # margin:
+            if cand < 0.6 * w or wrap_lines(clean(s["title"]), 0.92 * (cand - 0.6), size, f, 0.97) != lines:   # margin:
                 # the renderer's face runs wider than the metrics, and a narrowed title overflowed (P1)
                 break
             tw_ = cand
@@ -3985,18 +4512,27 @@ def a_cover(ctx, s, sl, n):
         sx = colx24(16)                                    # answers, in order; the 01, 02 marks on every later page
         sw = RIGHT - sx                                    # refer back to them
         rh = min(1.15, COVER_SPAN / len(secs))             # the list runs down the field, not a short stack in its
-        sy = max(0.6, COVER_MID - rh * len(secs) / 2)      # middle; centred where the title block is
+        stext = [clean(sec["title"]) for sec in secs]      # middle; centred where the title block is
+        pad = 0.14                                         # each row holds its text between its rules: the size
+        for sec_z in (16, 15, 14, 13, 12):                 # steps down until the longest fits, then rows share the
+            needs = [_need([{"text": t_, "size": sec_z}], sw - 0.7, 0.94) + pad for t_ in stext]   # span by need
+            if max(needs) <= rh or sum(max(nd, 0.5) for nd in needs) <= COVER_SPAN:
+                break
+        rows = [rh] * len(secs) if max(needs) <= rh else [max(nd, 0.5) for nd in needs]
+        sy = max(0.6, COVER_MID - sum(rows) / 2)
+        yy = sy
         for k, sec in enumerate(secs):
-            yy = sy + k * rh
-            _write(_box(sl, sx, yy, 0.62, rh, f"ov_CoverSecNo{k + 1}", MSO_ANCHOR.MIDDLE),
+            rk = rows[k]
+            _write(_box(sl, sx, yy, 0.62, rk, f"ov_CoverSecNo{k + 1}", MSO_ANCHOR.MIDDLE),
                    [{"text": f"{k + 1:02d}", "size": 20, "bold": True, "heading": True, "numbers": False,
                      "color": TC.ACCENT_1 if not dark else TC.ACCENT_2}])
-            _write(_box(sl, sx + 0.7, yy, sw - 0.7, rh, f"ov_CoverSec{k + 1}", MSO_ANCHOR.MIDDLE),
-                   [{"text": clean(sec["title"]), "size": 16, "numbers": False, "color": ink}])
+            _write(_box(sl, sx + 0.7, yy, sw - 0.7, rk, f"ov_CoverSec{k + 1}", MSO_ANCHOR.MIDDLE),
+                   [{"text": stext[k], "size": sec_z, "numbers": False, "color": ink}])
             if k < len(secs) - 1:
-                _rule(sl, sx, yy + rh, sw, TC.ACCENT_1 if dark else TC.ACCENT_5, 0.5, f"ov_CoverSecRule{k + 1}")
-        for nm, yy in (("ov_CoverSecRuleTop", sy), ("ov_CoverSecRuleEnd", sy + rh * len(secs))):   # the list framed
-            _rule(sl, sx, yy, sw, TC.ACCENT_1 if dark else TC.ACCENT_5, 0.5, nm)                   # top to foot
+                _rule(sl, sx, yy + rk, sw, TC.ACCENT_1 if dark else TC.ACCENT_5, 0.5, f"ov_CoverSecRule{k + 1}")
+            yy += rk
+        for nm, yy in (("ov_CoverSecRuleTop", sy), ("ov_CoverSecRuleEnd", sy + sum(rows))):   # the list framed
+            _rule(sl, sx, yy, sw, TC.ACCENT_1 if dark else TC.ACCENT_5, 0.5, nm)                # top to foot
     if mets:                                               # the cover's empty right half carries the decision's size
         mx = colx24(16) + 0.2
         mw, top, bot = RIGHT - mx, 1.55, 6.25
@@ -4056,7 +4592,18 @@ def a_closing(ctx, s, sl, n):
                           "prov": st.get("prov"), "foot": who})
         _as_columns(ctx, s, sl, n, items, "process")
         return
-    has_when = any(st.get("owner") or st.get("timing") for st in steps)
+    # a step the sources give no owner or timing for has none: never a name made up, and never a placeholder like
+    # "Owner to confirm" printed in front of a client
+    def ww_of(st) -> str:
+        w_ = " · ".join(str(v) for v in (st.get("owner"), st.get("timing")) if v)
+        return "" if w_.strip().lower() in ("owner to confirm", "to confirm", "tbc", "tbd") else w_
+    whos = [ww_of(st) for st in steps]
+    # the owner and timing column too is drawn only when every step fills it: grounding takes out the owners and
+    # dates the sources do not give, so most plans have them for some steps only, and a column with rows 3 to 5
+    # blank under "Owner and timing" shipped (live run, Dec 2026, P24). The steps that have one carry it under their
+    # action instead.
+    has_when = bool(whos) and all(whos)
+    when_under = any(whos) and not has_when
     # a column is drawn only when every step fills it: an empty "What it involves" column under its heading read as
     # unfinished (Daniel, 0.0.19: the density pass had moved every detail to the notes), and so did rows 3 and 4 left
     # blank under it while rows 1 and 2 had text (Daniel, round 2). Details some steps lack go under their action.
@@ -4097,11 +4644,10 @@ def a_closing(ctx, s, sl, n):
             a += [dict(b_, space_before=b_.get("space_before", 3), size=b_["size"] - (0 if b_.get("bullet") else 1))
                   for b_ in d]                                # under its action
             d = []
-        # a step the sources give no owner or timing for leaves the cell blank: never a name made up, and never a
-        # placeholder like "Owner to confirm" printed in front of a client
-        who_when = " · ".join(v for v in (st.get("owner"), st.get("timing")) if v)
-        who_when = "" if who_when.strip().lower() in ("owner to confirm", "to confirm", "tbc", "tbd") else who_when
+        who_when = ww_of(st)
         wh = [{"text": who_when, "size": size, "numbers": False, "color": TC.TEXT_2}] if has_when and who_when else []
+        if when_under and who_when:                           # no owner column: the step's own owner and timing
+            a.append({"text": who_when, "size": size - 1, "numbers": False, "color": TC.TEXT_2, "space_before": 3})
         return a, d, wh
     size = T["body"] + (2 if len(steps) <= 3 else 0)          # few steps: larger type before larger gaps
     keep_ms = 3
@@ -4199,12 +4745,15 @@ def a_challenge_matrix(ctx, s, sl, n):
         return bl
     top = y0 + 0.42
     avail = FOOT_RULE_Y - 0.06 - top                 # rows run to the source rule; footnotes sit in the label column
-    notes_len = len(" ".join(s.get("footnotes") or []))
-    if s.get("footnotes") and notes_len <= 90:
+    notes_ = [footnote_text(t) for t in s.get("footnotes") or [] if footnote_text(t)][:NOTE_MAX]
+    one_line = notes_ and all(_need([{"text": f"{i + 1}.  {t}", "size": T["note"], "numbers": False}], lw) <= 0.2
+                              for i, t in enumerate(notes_))
+    if one_line:                                     # a note of one line each fits the foot of the label column
         ctx.label_col_notes = (lx, lw)
-    elif s.get("footnotes"):                         # long notes take a full-width band above the source rule
-        avail -= 0.14 * (notes_len // 200 + 1) + 0.06
-        ctx.notes_top = FOOT_RULE_Y - 0.03 - (0.14 * (notes_len // 200 + 1) + 0.04)
+    elif notes_:                                     # longer notes take a full-width band above the source rule,
+        nh = _notes_h(notes_)                        # measured, never counted in characters
+        avail -= nh + 0.02
+        ctx.notes_top = FOOT_RULE_Y - 0.03 - nh
 
     def fit_rows(rs, size):
         out = []
@@ -4244,10 +4793,13 @@ def a_challenge_matrix(ctx, s, sl, n):
         mid = gap > 0.15                                      # a tall row centres its content
         lab_h = min(rh - 0.1, _need([{"text": r.get("label", ""), "size": size, "bold": True}], lw - 0.85) + 0.06)
         top_ = y + ((rh - max(lab_h, 0.5)) / 2 if mid else 0.0)
-        _write(_box(sl, lx, top_, 0.42, 0.5, f"role_numeral_{i + 1}"),
-               [{"text": str(first + i), "size": DENSE["num"], "bold": True, "heading": True, "numbers": False}])
+        iconed = any(r_.get("icon") for r_ in rows[:keep]) and os.environ.get("MH_ICON_NUMBERS", "0") != "1"
+        if not iconed:                                      # icons, or numbers, never both (user, 0.0.34)
+            _write(_box(sl, lx, top_, 0.42, 0.5, f"role_numeral_{i + 1}"),
+                   [{"text": str(first + i), "size": DENSE["num"], "bold": True, "heading": True, "numbers": False}])
         if r.get("icon"):
-            _icon(sl, r["icon"], lx + 0.36, top_ + 0.03, 0.36, re.sub(r"\*\*", "", r.get("label", "")))
+            _icon(sl, r["icon"], lx + (0.03 if iconed else 0.36), top_ + 0.03, 0.36,
+                  re.sub(r"\*\*", "", r.get("label", "")))
         _write(_box(sl, lx + 0.85, top_ + 0.04, lw - 0.85, lab_h, f"Label{i + 1}"),
                [{"text": r.get("label", ""), "size": size, "numbers": False}])
         anc = MSO_ANCHOR.MIDDLE if mid else MSO_ANCHOR.TOP
@@ -4280,7 +4832,8 @@ def a_exhibit_argument(ctx, s, sl, n):
                                                          # read as bleeding past the margin)
     _header(ctx, s, sl, n)                              # the standard frame: a full-width title, its rule and the
     rx, rw = span24(a1, 23)                             # section number, like every content slide
-    rw -= PANEL_PAD                                     # the text keeps an inset from the panel's right edge
+    if not OPEN_LOOK:                                   # the text keeps an inset from the grey panel's right edge;
+        rw -= PANEL_PAD                                 # open on white, it runs to the grid's right edge (P7)
     tr = s.get("title_right", "")
     pt_y = BODY_Y + 0.08                                # where the argument starts in the panel
     if tr:                                              # the panel's heading inside the panel, level with the
@@ -4520,7 +5073,7 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
                         MSO_ANCHOR.TOP)
             _point_marker(ctx, sl, n, j, icons[j], cx + POINT_PAD, y0 + POINT_PAD, d, plain(it["lead"])[:60])
         return h
-    if len(items) == 4 and short and w >= 4.2:                 # four short points: a 2x2 of boxes
+    if len(items) == 4 and short and w >= 4.2 and layout != "stack":   # four short points: a 2x2 of boxes
         cw, chh = (w - POINT_GAP) / 2, (room - POINT_GAP) / 2
         tw = cw - 2 * POINT_PAD
         for ls, ds in sizes:
@@ -4772,7 +5325,8 @@ def a_table_focus(ctx, s, sl, n):
     tk_h = 0.34 if tk.get("text") else 0
     bottom = FOOT_RULE_Y - 0.04 - notes_h - tk_h
     ctx.carry_rows = None
-    t = dict(t)
+    from .table_check import limits as _table_limits
+    t = dict(t, _max_rows=_table_limits()["rows"])         # past the P40 row limit the table continues overleaf
     bullets = [b if isinstance(b, dict) else {"text": b} for b in s.get("bullets") or []]
     natural = _table(ctx, sl, n, dict(t), LEFT, y, RIGHT - LEFT, bottom - y, dry=True)
     ctx.carry_rows = None
@@ -5116,6 +5670,9 @@ def _summary_panel(ctx, s, sl, n) -> bool:
 def a_executive_summary(ctx, s, sl, n):
     """Executive summary: the answer first. Numbered rows, each a bold claim on the left (the section's message) and
     its evidence on the right, hairlines between rows; an optional dark band at the foot with what to decide."""
+    from . import ringviz
+    if ringviz.flow_fits(s) and ringviz.draw_summary_flow(ctx, s, sl, n):
+        return                                            # 0.0.34: the claims written on a row of chevrons
     if SUMMARY_PANEL["on"] and not FRAME["band"] and _summary_panel(ctx, s, sl, n):
         return
     _header(ctx, s, sl, n)
@@ -5147,7 +5704,8 @@ def a_executive_summary(ctx, s, sl, n):
     def draw_mets(tops, claims):                                  # each figure level with a row (one table, not a panel
         mx, mw = span24(19, 23)                           # floating beside it); evenly spaced when rows are fewer
         _fill(sl, mx, top - 0.05, RIGHT - mx, bottom - top + 0.05, TC.BACKGROUND_2, "ov_MetricsPanel")   # on the
-        mx, mw = mx + 0.14, mw - 0.14                     # grid, a full gutter from the points; its figures inset
+        if not OPEN_LOOK:                                 # grid, a full gutter from the points; its figures inset
+            mx, mw = mx + 0.14, mw - 0.14                 # in the grey panel; open, they sit on the grid (P7)
         lh_max = max(_need([{"text": str(m.get("label") or ""), "size": T["body"], "numbers": False}], mw - 0.24)
                      for m in mets) + 0.06
         even = len(tops) < len(mets) or any(              # a row too short for its figure and label: even spacing
@@ -5213,11 +5771,14 @@ def a_executive_summary(ctx, s, sl, n):
         if icons[i] and not tracker:
             _icon(sl, icons[i], LEFT, y + 0.08, 0.42, re.sub(r"\*\*", "", pts[i].get("lead", ""))[:60])
         else:                                             # "01": the same mark as the section number on the slide
-            _write(_box(sl, LEFT, y + 0.06, 0.5, 0.5, f"role_numeral_{i + 1}"),    # that proves this point
+            nb_ = _box(sl, LEFT, y + 0.06, 0.5, 0.5, f"role_numeral_{i + 1}")    # that proves this point
+            nb_.text_frame.word_wrap = False             # 0.0.33: "01" broke to "0" over "1" in a heavy face
+            _write(nb_,
                    [{"text": f"{i + 1:02d}" if tracker else str(i + 1),
-                     "size": _one_line_size("00", T["num"], 0.5, 12), "bold": True,   # a wide face never breaks
+                     "size": _one_line_size("00", T["num"], 0.42, 12), "bold": True,  # a wide face never breaks
                      "heading": True, "numbers": False, "color": TC.ACCENT_1}])       # "01" into "0" over "1"
-        _write(_box(sl, lx, y + 0.08, lw, rh - 0.12, f"Claim{i + 1}"), a, ctx, n)
+        # 0.0.33: a point with no evidence (a closing line) runs across both columns, not beside an empty one
+        _write(_box(sl, lx, y + 0.08, lw if d else dx + dw - lx, rh - 0.12, f"Claim{i + 1}"), a, ctx, n)
         claims.append(y + 0.08)
         if d:
             _write(_box(sl, dx, y + 0.08, dw, rh - 0.12, f"Evidence{i + 1}"), d, ctx, n)
@@ -5983,7 +6544,7 @@ def plan_forms(slides: list) -> list:
     """No two slides in a row look alike (house style): a risk matrix or next-steps slide next to a table-like slide
     is drawn as columns (icon columns, a numbered process), banded rows are used once per deck at most, and runs of
     chart slides alternate their composition."""
-    slides = plan_chart_forms(slides)
+    slides = plan_chart_forms([hoist_payload(s) for s in slides])
     try:                                                  # a layout from the user's slide library where one fits the
         from .library_pick import prefer                  # slide (the slide as written is its fallback)
         slides = prefer(slides)
@@ -6200,6 +6761,11 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
             swallowed(_cx, "forge.render.claims")
         spec = s.pop("_design", None)                      # a design-first layout spec (design.py), if any
         n += 1
+        try:                                               # the cells as the writer filled them, before any reflow
+            if plan_cells(raw):
+                ctx.plan[str(n)] = plan_cells(raw)
+        except Exception as _px:                           # noqa: BLE001 - a record never costs the slide
+            swallowed(_px, "forge.render.plan_cells")
         ctx.carry = None
         try:
             serr = ([f"missing or malformed field: {bad}"] if bad else []) or (
@@ -6228,8 +6794,10 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
             _CF.THEME.set(_CO.target_theme(sl))
         except Exception as _swx:                      # noqa: BLE001 - the stock slots decide
             swallowed(_swx, "forge.render.render")
+        fb_ = s.get("fallback") if arch == "library" and isinstance(s.get("fallback"), dict) else {}
         sl._element.find(qn("p:cSld")).set("name", f"arch:{arch} node:{s.get('node', '')} density:{mode}"
-                                           + (" computed:1" if s.get("fixed") else ""))
+                                           + (" computed:1" if s.get("fixed") else "")
+                                           + (f" as:{fb_['archetype']}" if fb_.get("archetype") else ""))
         src_ = s.get("source") if isinstance(s.get("source"), dict) else {}
         chart_ = s.get("chart") if isinstance(s.get("chart"), dict) else {}
         ctx.slide_prov = chart_.get("prov") or s.get("title_prov") or src_.get("prov")   # what derived figures
@@ -6299,6 +6867,10 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     _drop_empty_placeholders(prs)                           # a firm master's body, tracker or source boxes the
     apply_rtl(prs)                                          # slide did not use ("Click to add text" in PowerPoint)
     _reading_order(prs)
+    _no_line_shadows(prs)                                   # arrows and lines never carry a shadow
+    _chart_rules(prs)                                       # black text, axes without tick marks
+    if OPEN_LOOK:
+        _open_boxes(prs)                                    # white space, not grey boxes
     try:                                                    # File > Info: the deck's title and the user, never
         from .docmeta import set_core                       # "generated using python-pptx" / "Steve Canny" (0.0.19)
         first = next((s0 for s0 in slides if isinstance(s0, dict) and s0.get("title")), {})
@@ -6312,7 +6884,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     except Exception as e:  # noqa: BLE001 - a QA pass never fails the render
         errors.append(f"type-scale pass skipped: {type(e).__name__}: {e}")
     prov_path = str(Path(out_path).with_suffix("")) + ".provenance.json"
-    Path(prov_path).write_text(json.dumps({"slides": ctx.prov}, indent=1))
+    Path(prov_path).write_text(json.dumps({"slides": ctx.prov, **({"plan": ctx.plan} if ctx.plan else {})}, indent=1))
     from .integrity import sign as _sign
     _sign(prov_path, out_path)                              # the checker only believes a provenance map we signed
     return {"slides": n, "errors": errors, "provenance": prov_path, "design": ctx.design, "remarks": remarks,

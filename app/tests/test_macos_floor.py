@@ -129,7 +129,7 @@ def test_runtime_and_pinned_lists_agree_with_the_install_list():
     cli = {n: p for n, p, _ in requirement_lines(ROOT / "packaging" / "requirements-cli.txt")}
     pinned = {n: p for n, p, _ in requirement_lines(ROOT / "packaging" / "requirements-pinned.txt")}
     runtime = {n for n, _, _ in requirement_lines(ROOT / "packaging" / "requirements-runtime.txt")}
-    for name in ("faster-whisper", "ctranslate2", "av", "onnxruntime", "nbformat", "nbclient", "nbconvert", "ipykernel",
+    for name in ("onnxruntime", "nbformat", "nbclient", "nbconvert", "ipykernel",
                  "debugpy", "pillow-heif", "matplotlib"):
         assert cli[name], f"{name} must be pinned with == in requirements-cli.txt"
         assert pinned.get(name) == cli[name], name
@@ -142,7 +142,7 @@ def test_native_packages_the_app_added_are_pinned_where_the_mac_build_reads_them
     cli = {n: p for n, p, _ in requirement_lines(ROOT / "packaging" / "requirements-cli.txt")}
     cons = {n: p for n, p, _ in requirement_lines(MAC / "constraints.txt")}
     pinned_somewhere = {**cons, **{n: p for n, p in cli.items() if p}}
-    for name in ("onnxruntime", "debugpy", "protobuf", "ctranslate2", "av", "tokenizers", "hf-xet", "pyzmq", "tornado",
+    for name in ("onnxruntime", "debugpy", "protobuf", "pyzmq", "tornado",
                  "psutil", "markupsafe", "rpds-py", "contourpy", "kiwisolver", "pillow-heif", "matplotlib", "pypdfium2"):
         want = pinned_somewhere.get(name)
         assert want, f"{name} has a macOS 12+ build in some version: pin the one that was read"

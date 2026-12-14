@@ -18,6 +18,7 @@ from pathlib import Path
 
 from meshpool_harness.core.swallowed import swallowed
 
+SIDECAR_DIR = (".meshpool", "sidecars")   # a deliverable's signed sidecars, kept beside it but out of the user's sight
 JOB_FILES = ("brief", "provenance", "recompute", "storyline", "facts", "qa", "slides")
 KEY_NAME = ".check-key"                    # also named in agent/core.py (_check_file) so the agent cannot touch it
 
@@ -127,6 +128,9 @@ def sidecar_path(deliverable: str | Path, name: str) -> Path | None:
     q = p.with_name(f"{p.stem}.{name}.json")
     if q.exists():
         return q
+    hidden = p.parent.joinpath(*SIDECAR_DIR, q.name)         # put out of the user's sight by the chat's tidy step
+    if hidden.exists():
+        return hidden
     if (p.parent / "storyline.json").exists() and (p.parent / f"{name}.json").exists():
         return p.parent / f"{name}.json"
     return None

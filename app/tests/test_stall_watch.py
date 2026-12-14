@@ -66,7 +66,7 @@ def test_a_quick_turn_and_a_turn_waiting_on_the_user_are_not_stalls(tmp_path, mo
 def test_a_lost_office_job_says_what_happened_and_what_to_do():
     from meshpool_harness.agent import office_mcp_server as O
     text, failed = O.office_job_status("deadbeef")
-    assert failed and "is gone" in text and "start the same request again" in text and "searching the folder" in text
+    assert failed and "is gone" in text and "once more with the same request" in text and "never loop" in text and "searching the folder" in text
 
 
 def test_the_working_line_is_never_cut_to_three_words():
@@ -103,7 +103,7 @@ def test_a_job_leaves_a_record_a_restarted_server_can_read(tmp_path, monkeypatch
     OJ.JOBS.clear()                                     # the server restarted: its table is empty
     assert OJ.disk_job("chat-x", jid=jid)[0] == "lost"
     text, failed = O.office_job_status(jid)
-    assert failed and "is gone" in text and "start the same request again" in text
+    assert failed and "is gone" in text and "once more with the same request" in text and "never loop" in text
     rec["done"] = time.time()
     done = tmp_path / "Deck.pptx"
     done.write_bytes(b"x")
@@ -113,6 +113,31 @@ def test_a_job_leaves_a_record_a_restarted_server_can_read(tmp_path, monkeypatch
     assert st == "finished" and got["delivered"] == [str(done)]
     text, failed = O.office_job_status(jid)
     assert not failed and "Deck.pptx" in text
+
+
+def test_a_finished_job_without_a_file_is_reported_as_it_ended_not_as_lost(tmp_path, monkeypatch):
+    """0.0.32 audit: a restarted server read every done job whose file was not there as "lost" and told the agent to
+    rebuild it; a failed build's reason, a question for the user and a Stop were all lost."""
+    OJ, O = _office(tmp_path, monkeypatch)
+    jid = OJ.new_job("sheets", "Three-statement model for Acme", [], tmp_path, scope="chat-x")
+    j = OJ.JOBS[jid]
+    rec_f = j["out"] / "job.json"
+    cases = [
+        ({"ok": False, "steps": [{"ok": False, "reason": "needs an answer", "answer": "Which fiscal year end?"}]}, {},
+         "Which fiscal year end?", False),
+        ({}, {"stopped": True}, "was stopped", False),
+        ({"ok": False, "steps": [{"ok": False, "reason": "the SEC did not answer", "answer": ""}]}, {},
+         "the SEC did not answer", True),
+    ]
+    for result, extra, want, failed_want in cases:
+        OJ.JOBS[jid] = dict(j, result=result, done=time.time(), **extra)
+        OJ._write_record(jid)
+        rec = json.loads(rec_f.read_text())
+        OJ.JOBS.clear()
+        st, got = OJ.disk_job("chat-x", jid=jid)
+        assert st == "ended", (st, rec)
+        text, failed = O.office_job_status(jid)
+        assert want in text and failed == failed_want and "is gone" not in text, text
 
 
 def test_continue_after_a_lost_build_says_so_and_a_finished_or_running_one_is_not_rebuilt(tmp_path, monkeypatch):
@@ -200,3 +225,80 @@ def test_two_companies_with_the_same_margin_series_are_flagged(tmp_path):
     bad = SC.audit(req, [xl])
     assert len(bad) == 1 and "copied" in bad[0] and "pirelli" in bad[0].lower()
     assert SC.audit("Ferrari EBITDA margin 26.3% 26.7% 27.2%\nPirelli EBITDA margin 14.7% 14.6% 14.7%", [xl]) == []
+
+
+def test_a_request_lost_twice_is_not_built_a_third_time(tmp_path, monkeypatch):
+    """Autodesk, Dec 2026: 7 silent rebuilds in 80 minutes, each lost the same way. The cap counted the in-memory
+    table, which every restart emptied; the job records on disk count across restarts."""
+    OJ, O = _office(tmp_path, monkeypatch)
+    started = []
+    monkeypatch.setattr(OJ, "start", lambda *a, **k: (started.append(a) or "zz", "done"))
+    monkeypatch.setattr(O, "_report", lambda jid, reused="": ("built it", False))
+    OJ.new_job("sheets", "Build a DCF valuation for Autodesk", [], tmp_path, scope="chat-x")
+    OJ.JOBS.clear()                                                    # lost once: one fresh build is fine
+    text, failed = O._engine("sheets", "Build a DCF valuation for Autodesk", None)
+    assert started and not failed and "lost when the office engine restarted" in text
+    started.clear()
+    time.sleep(0.01)
+    OJ.new_job("sheets", "Build a DCF valuation for Autodesk", [], tmp_path, scope="chat-x")
+    OJ.JOBS.clear()                                                    # lost again: stop, and say why
+    text, failed = O._engine("sheets", "Build a DCF valuation for Autodesk", None)
+    assert failed and not started and text.startswith("Not rebuilt") and "kept stopping" in text
+    text, failed = O._engine("sheets", "Please build the DCF valuation for Autodesk now", None)   # reworded: same
+    assert failed and not started and text.startswith("Not rebuilt")
+    text, failed = O._engine("sheets", "Make a sales pipeline tracker with stages and owners", None)  # other request
+    assert started and not failed
+
+
+def test_an_office_server_exit_is_recorded_once_with_its_cause(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    seen = []
+    monkeypatch.setattr(incidents, "record", lambda *a, **k: seen.append((a, k)))
+    monkeypatch.setattr(O, "_EXIT_NOTED", [])
+    monkeypatch.setattr(O, "JOBS", {"ab12cd34": {"engine": "sheets"}})
+    O._note_exit("stopped by SIGTERM (the app or the system ended this server)")
+    O._note_exit("its input closed: the app stopped this server (idle, chat closed or app quit)")
+    assert len(seen) == 1 and "SIGTERM" in seen[0][1]["msg"] and "ab12cd34:sheets" in seen[0][1]["msg"]
+
+
+def test_a_shell_sleep_while_an_office_build_runs_is_sent_to_office_job_status():
+    a = Agent.__new__(Agent)
+    g = {}
+    c = {"function": {"name": "bash", "arguments": json.dumps({"command": "sleep 180 && ls ~/Desktop"})}}
+    assert a._office_wait_guard("bash", c, g) == ""                    # no build running: a sleep is the user's business
+    g["office_job"] = "3f22250a"
+    why = a._office_wait_guard("bash", c, g)
+    assert why.startswith("[meshpool] Not run") and "office_job_status" in why and "3f22250a" in why
+    quick = {"function": {"name": "bash", "arguments": json.dumps({"command": "sleep 1; ls"})}}
+    assert a._office_wait_guard("bash", quick, g) == ""
+    assert a._office_wait_guard("read_file", c, g) == ""
+
+
+def test_the_running_build_is_tracked_from_tool_answers():
+    from meshpool_harness.agent.office_jobs import JOBS  # noqa: F401 - the module the answers come from
+    m = Agent._JOB_ID.search("Still working: the sheets job is building (1 min so far); nothing failed. Job id: 3f22250a.")
+    assert m and (m.group(1) or m.group(2)) == "3f22250a"
+    assert Agent._JOB_OVER.search("The job 3f22250a is gone: the office engine was restarted")
+    assert Agent._JOB_OVER.search("Not rebuilt: this request was built 2 times")
+    assert not Agent._JOB_OVER.search("Still working: the sheets job is building")
+
+
+def test_waiting_on_a_build_is_not_counted_as_going_round_in_circles():
+    """Status calls on a 30-minute build were counted as steps that changed nothing; after 6 of them and 360 s the
+    tools went off mid-build ("the last 6 steps changed nothing")."""
+    from types import SimpleNamespace
+    from meshpool_harness.agent import agent_guards as AG
+    a = Agent.__new__(Agent)
+    a.ws = SimpleNamespace(commands=[], edits=0)
+    g = {"edits0": 0}
+    call = {"function": {"name": "meshpool-office__office_job_status", "arguments": '{"job_id": "3f22250a"}'}}
+    for _ in range(12):
+        a._track_progress([call], ["Still working: the sheets job is building (4 min so far)."], g)
+    assert g["np_x"] == 0
+    assert a._budget_escalation(dict(g, t0=time.time() - 3600), {}) == ""
+    same = {"function": {"name": "read_file", "arguments": '{"path": "a.txt"}'}}
+    for _ in range(4):
+        a._track_progress([same], ["hello"], g)
+    assert g["np_x"] == 3                                              # a real repeat still counts
+    assert AG._waiting({"function": {"name": "make_spreadsheet", "arguments": "{}"}}, "Still working: x")
+    assert not AG._waiting({"function": {"name": "make_spreadsheet", "arguments": "{}"}}, "Saved as: x.xlsx")

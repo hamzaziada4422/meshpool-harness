@@ -149,24 +149,8 @@ WHEEL_PROGRAMS["uv"] = {
     },
 }
 # The Apple silicon ffmpeg needs macOS 12 (read from the file); the app promises 11, so it is exempt from the macOS 11
-# check up to 12.0 and the app says so on an older Mac (bundled.ffmpeg_needs_newer_macos). Nothing else depends on it:
-# speech to text decodes audio with PyAV, whose Apple silicon build needs 11.
+# check up to 12.0 and the app says so on an older Mac (bundled.ffmpeg_needs_newer_macos).
 FFMPEG_MAC_ARM64_NEEDS = "12.0"
-
-# ------------------------------------------------------------------------------------------------ Speech model (MIT)
-# OpenAI Whisper "base" (multilingual, 74 M parameters) converted for CTranslate2 by Systran; faster-whisper loads it
-# from a folder. The revision is a commit, the hashes are of the files at that commit, so the model cannot change under
-# a build. Size: 146 MB, which is what makes transcription work without a download.
-WHISPER_MODEL = "base"
-WHISPER_REPO = "Systran/faster-whisper-base"
-WHISPER_REVISION = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
-WHISPER_FILES = {                                           # name: (sha256, size)
-    "config.json": ("56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a", 2309),
-    "model.bin": ("d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9", 145217532),
-    "tokenizer.json": ("fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab", 2203239),
-    "vocabulary.txt": ("34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913", 459861),
-}
-
 
 def _say(msg: str, cb: Callable[[str], None] | None = None) -> None:
     print(f"[bundle] {msg}", file=sys.stderr, flush=True)
@@ -641,7 +625,7 @@ def fetch_mingit(cache: Path, dest: Path) -> Path:
     return dest
 
 
-# ------------------------------------------------------------------------------------------------ ffmpeg, pandoc, speech model
+# ------------------------------------------------------------------------------------------------ ffmpeg, pandoc
 def fetch_wheel_program(name: str, key: str, cache: Path, dest: Path) -> Path:
     """Download the pinned wheel (cached, SHA-256 checked), take its program out and put it in dest as ffmpeg, pandoc or
     uv (.exe on Windows, with uvx beside uv), executable, with MESHPOOL-<NAME>.json beside it. Returns the program's path."""
@@ -692,20 +676,3 @@ def fetch_ocr_models(cache: Path, dest: Path) -> Path:
             download_verified([OCR_MODEL_URL.format(n=fname)], got, sha, size, label=f"text reading model {fname}")
         shutil.copy2(got, dest / fname)
     return dest
-
-
-def fetch_whisper_model(cache: Path, dest: Path) -> Path:
-    """The pinned faster-whisper model into dest/<WHISPER_MODEL>/ (config.json, model.bin, tokenizer.json, vocabulary.txt)."""
-    out = dest / WHISPER_MODEL
-    shutil.rmtree(dest, ignore_errors=True)
-    out.mkdir(parents=True)
-    for fname, (sha, size) in WHISPER_FILES.items():
-        got = cache / f"whisper-{WHISPER_REVISION[:8]}-{fname}"
-        if not (got.exists() and sha256_of(got) == sha):
-            url = f"https://huggingface.co/{WHISPER_REPO}/resolve/{WHISPER_REVISION}/{fname}"
-            download_verified([url], got, sha, size, label=f"speech model {fname}")
-        shutil.copy2(got, out / fname)
-    (out / "MESHPOOL-WHISPER.json").write_text(
-        json.dumps({"model": "OpenAI Whisper base (multilingual)", "converted_by": WHISPER_REPO, "revision": WHISPER_REVISION,
-                    "license": "MIT", "sha256": {k: v[0] for k, v in WHISPER_FILES.items()}}, indent=1), encoding="utf-8")
-    return out

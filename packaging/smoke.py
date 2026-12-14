@@ -6,10 +6,10 @@ Checks what a user would hit first, with no network and no paid calls:
   1. the packages the app ships with import (PDF, Word, Excel, PowerPoint, browser),
   2. the app's version is the release's version,
   3. Word and PDF files can be made,
-  3a. Node, Git and Pi run from the app, the measuring fonts come from its LibreOffice, and on Windows python3 and
+  3a. Node and Git run from the app (Pi must not be in it), the measuring fonts come from its LibreOffice, and on Windows python3 and
       MinGit's programs folder are Meshpool's own (each found by the app's own lookup),
-  3b. the programs and packages the skills rely on work from the app alone: ffmpeg, pandoc, speech to text (the bundled
-      model, offline), a notebook run with the bundled kernel, a chart, HEIC support,
+  3b. the programs and packages the skills rely on work from the app alone: ffmpeg, pandoc (the speech model
+      must not be in it), a notebook run with the bundled kernel, a chart, HEIC support,
   3c. browser use: the app's own Chromium starts hidden (it ships without the headless shell) and the browser tool
       opens, reads, types into, clicks and screenshots a page served on 127.0.0.1; the look review's browser renders it,
   3d. the Terminal panel's shell: a pseudo-terminal (os.openpty on Mac and Linux, pywinpty on Windows) starts the
@@ -73,8 +73,8 @@ def run_version(name: str, cmd: list, want: str, env: dict | None = None) -> str
 def bundled_programs():
     """Node, Git, Pi, the measuring fonts and (Windows) python3 and MinGit's programs folder, each found by the app's
     own lookup and run once, offline. Their folder names come from upstream downloads (Node's latest 22.x, MinGit,
-    LibreOffice, Pi from npm, python-build-standalone): when one is renamed, as MinGit's mingw64 became ucrt64, the
-    release stops here instead of on a customer's computer. LibreOffice, ffmpeg, pandoc and the speech model have
+    LibreOffice, python-build-standalone): when one is renamed, as MinGit's mingw64 became ucrt64, the
+    release stops here instead of on a customer's computer. LibreOffice, ffmpeg and pandoc have
     their own steps; Chromium has the browser step."""
     from meshpool_harness import bundled, office_runtime
     from meshpool_harness.harnesses import pi_rpc
@@ -94,10 +94,8 @@ def bundled_programs():
             raise SystemExit("smoke: FAILED, MinGit's programs folder (ucrt64/bin, mingw64/bin) is not among the folders "
                              f"the app puts on PATH: {[str(d) for d in bundled.git_dirs()]}")
         step(f"MinGit programs folder on PATH: {progs[0]}")
-    cli = pi_rpc.pi_cli()
-    if not cli:
-        raise SystemExit("smoke: FAILED, Pi is not in the app (vendor/pi/.../dist/bundle/cli.js)")
-    step(f"Pi {run_version('Pi', [node, str(cli), '--version'], '.')[:40]}")
+    if pi_rpc.pi_cli():
+        raise SystemExit("smoke: FAILED, Pi is in the app (vendor/pi): it stopped shipping in 0.0.33")
     from engines.forge.common import font_file, _windows_office_face
     lo = office_runtime.bundled_dir().resolve()
     for face, metric in (("Calibri", "Carlito"), ("Arial", "Liberation Sans")):
@@ -123,11 +121,10 @@ def bundled_programs():
 
 
 def bundled_media(proj: Path):
-    """What the skills rely on (transcribe-audio, convert-files, notebooks, make-chart, image-tools) runs from the app alone."""
-    import wave
+    """What the skills rely on (convert-files, notebooks, make-chart, image-tools) runs from the app alone."""
     from meshpool_harness import bundled
     bundled.use_bundled_tools()
-    step("bundled ffmpeg, pandoc, speech to text, notebooks")
+    step("bundled ffmpeg, pandoc, notebooks")
     why = bundled.ffmpeg_needs_newer_macos()
     ff = bundled.bundled_ffmpeg()
     if not ff:
@@ -147,20 +144,8 @@ def bundled_media(proj: Path):
     r = subprocess.run([pd, str(src), "-o", str(proj / "smoke.html")], capture_output=True, text=True, timeout=60)
     if r.returncode or "<em>test</em>" not in (proj / "smoke.html").read_text(encoding="utf-8"):
         raise SystemExit(f"smoke: FAILED, the bundled pandoc does not convert: {r.stderr[-300:]!r}")
-    model = bundled.whisper_model_dir()
-    if not model:
-        raise SystemExit("smoke: FAILED, the speech model is not in the app (vendor/whisper)")
-    wav = proj / "silence.wav"
-    with wave.open(str(wav), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(16000)
-        w.writeframes(b"\0\0" * 16000 * 2)
-    os.environ["HF_HUB_OFFLINE"] = "1"
-    from faster_whisper import WhisperModel
-    segs, info = WhisperModel(str(model), device="cpu", compute_type="int8").transcribe(str(wav), vad_filter=False)
-    list(segs)
-    step(f"speech to text ran offline ({info.language})")
+    if (bundled.vendor_dir("whisper")).exists():
+        raise SystemExit("smoke: FAILED, the speech model is in the app (vendor/whisper): it stopped shipping in 0.0.33")
     import nbformat
     nb = nbformat.v4.new_notebook()
     nb.cells = [nbformat.v4.new_code_cell("x = 6 * 7\nprint(x)")]

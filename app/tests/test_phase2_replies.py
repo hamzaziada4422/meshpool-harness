@@ -86,17 +86,23 @@ def test_offer_detector():
     assert not core.offers_instead("Which brand colours should the deck use: yours or the default navy?") == "x"
 
 
-def test_a_reply_that_offers_instead_of_acting_is_sent_back_once(env, monkeypatch):
+def test_a_reply_that_offers_a_next_step_ends_the_turn(env, monkeypatch):
+    """EDITA_RUN_PLAN 1.4: the offer nudge ("do it now with the tools") made the agent take up its own offers. An
+    offer or a choice put to the user now ends the turn (agent/review_loop.hands_back); MH_OFFER_ENDS_TURN=0 restores
+    the nudge."""
     from tests.test_look_review import Model, agent, write
     reply = "I built notes.md with the TAM, SAM and SOM.\n\n" + OLD_END
     m = Model(monkeypatch, [write("notes.md", "TAM 10\n"), reply, reply, reply])
     a, ev = agent(env)
     a.send("Write notes.md with the TAM, SAM and SOM of SME lending in Egypt")
-    got = _nudges(a)
-    assert len(got) == 1, got
-    assert "Two things worth deciding" in got[0] and "do it now with the tools" in got[0]
-    assert "—" not in got[0] and got[0].startswith("[meshpool]")
-    assert len(m.bodies) <= 4, "the nudge is not repeated"
+    assert _nudges(a) == []
+    assert len(m.bodies) == 2, "the offer is the user's to take up"
+    monkeypatch.setenv("MH_OFFER_ENDS_TURN", "0")
+    m = Model(monkeypatch, [write("notes.md", "TAM 10\n"), reply, reply, reply])
+    b, _ = agent(env)
+    b.send("Write notes.md with the TAM, SAM and SOM of SME lending in Egypt")
+    got = _nudges(b)
+    assert len(got) == 1 and "do it now with the tools" in got[0]
 
 
 def test_no_offer_nudge_with_the_finish_checks_off_or_without_work(env, monkeypatch):

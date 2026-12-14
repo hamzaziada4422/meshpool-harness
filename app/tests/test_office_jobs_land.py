@@ -264,3 +264,151 @@ def test_a_revision_over_a_hand_edited_file_can_be_undone_to_the_hand_edited_byt
     assert book.read_bytes() != hand and not list(project.glob("region_summary (2)*"))
     cp.revert_to_before(1)
     assert book.read_bytes() == hand
+
+
+def test_a_build_outlives_its_server_and_the_next_server_delivers_it(project, fake_engine, monkeypatch):
+    """A server that crashed or was killed mid-build took the build with it (its engine wrote to the server's pipes
+    and ended when the server did). The engine now writes to files in its job folder and outlives the server; the
+    next server adopts the job and delivers the file."""
+    import os
+    import subprocess
+    monkeypatch.setenv("FAKE_SLEEP", "2")
+    monkeypatch.setattr(O, "_project", lambda: project)
+    monkeypatch.setattr(O, "_scope", lambda: "chat-adopt")
+    before = _tree(project)
+    jid = OJ.new_job("sheets", "Build region_summary.xlsx", [], project, scope="chat-adopt")
+    j = OJ.JOBS[jid]
+    out_f, err_f = OJ._out_files(j["out"])
+    with open(out_f, "wb") as fo, open(err_f, "wb") as fe:     # what run() starts, as a server that then died
+        proc = subprocess.Popen(j["cmd"], cwd=str(j["out"]), stdout=fo, stderr=fe, stdin=subprocess.DEVNULL)
+    threading.Thread(target=proc.wait, daemon=True).start()    # reaped as launchd would: no zombie after it ends
+    j["pid"] = proc.pid
+    OJ._write_record(jid)
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    rec_f = Path(j["out"]) / "job.json"
+    rec = json.loads(rec_f.read_text())
+    rec["server_pid"] = dead.pid                                 # its server is gone
+    rec_f.write_text(json.dumps(rec))
+    OJ.JOBS.clear()                                              # a new server: empty table
+    assert OJ.disk_job("chat-adopt", jid=jid)[0] == "running"
+    monkeypatch.setattr(O, "WAIT", 30)
+    text, failed = O.office_job_status(jid)                      # it takes the job over and waits for it
+    proc.wait(timeout=30)
+    assert not failed and "region_summary.xlsx" in text, text
+    assert _tree(project) - before == {"region_summary.xlsx"}
+    assert json.loads(rec_f.read_text())["done"]
+    assert OJ.lost_count("chat-adopt", "sheets", "Build region_summary.xlsx") == 0
+    assert os.environ.get("MH_JOB_PARENT") is None
+
+
+def test_a_build_that_finished_while_no_server_held_it_is_delivered_at_start(project, fake_engine, monkeypatch):
+    import subprocess
+    monkeypatch.setattr(O, "_project", lambda: project)
+    before = _tree(project)
+    jid = OJ.new_job("sheets", "Build region_summary.xlsx", [], project, scope="chat-adopt2")
+    j = OJ.JOBS[jid]
+    out_f, err_f = OJ._out_files(j["out"])
+    with open(out_f, "wb") as fo, open(err_f, "wb") as fe:
+        subprocess.run(j["cmd"], cwd=str(j["out"]), stdout=fo, stderr=fe, stdin=subprocess.DEVNULL, check=True)
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    rec_f = Path(j["out"]) / "job.json"
+    rec = json.loads(rec_f.read_text())
+    rec["server_pid"] = dead.pid
+    rec_f.write_text(json.dumps(rec))
+    OJ.JOBS.clear()
+    monkeypatch.setattr(OJ, "scratch_root", lambda scope="": Path(j["out"]).parent)
+    assert OJ.adopt(rec) == jid
+    assert OJ.JOBS[jid]["event"].wait(30)
+    assert _tree(project) - before == {"region_summary.xlsx"}
+
+
+def test_a_crashed_server_leaves_its_jobs_running(monkeypatch):
+    killed = []
+    monkeypatch.setattr(OJ, "_PROCS", {object()})
+    monkeypatch.setattr("meshpool_harness.agent.mcp.kill_tree", lambda p: killed.append(p))
+    monkeypatch.setattr(OJ, "KEEP_JOBS", [True])
+    OJ.kill_jobs()
+    assert not killed
+
+
+def test_the_engine_command_starts_python_whatever_the_app_was_started_with(monkeypatch):
+    """The Mac app runs as `<python> -m meshpool_harness app`; the engine command was cut from the relaunch command
+    (the launcher alone), which left nothing: office_task failed with "No such file or directory: 'run'"."""
+    import os
+    import subprocess
+    monkeypatch.setattr(sys, "argv", ["meshpool", "app", "--desktop"])
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr("meshpool_harness.updater.mac_launcher", lambda: "/Applications/meshpool.app/Contents/MacOS/meshpool",
+                        raising=False)
+    cmd = OJ._python_m()
+    assert cmd and Path(cmd[0]).name.startswith("python") and "run" not in cmd and "app" not in cmd
+    r = subprocess.run(cmd + ["--version"], capture_output=True, text=True, timeout=60,
+                       env=dict(os.environ, PYTHONPATH=str(OJ.APP)))
+    assert r.returncode == 0, r.stderr
+
+
+def test_stop_in_the_chat_ends_a_build_whose_call_returned_long_ago(project, fake_engine, monkeypatch):
+    """Stop reached only a call still in flight: a build left running after its call returned built on, and its file
+    landed after the user had stopped the chat."""
+    monkeypatch.setenv("FAKE_SLEEP", "30")
+    monkeypatch.setattr(OJ, "_STOP_AT", {})
+    jid, _ = OJ.start("sheets", "region summary workbook from sales_2025.csv", [str(project / "sales_2025.csv")],
+                      project, scope="chat-stop")
+    t = threading.Thread(target=OJ.run, args=(jid,), kwargs={"timeout": 60}, daemon=True)
+    t0 = time.time()
+    t.start()
+    time.sleep(1.5)
+    assert OJ.stop_scope("chat-other") == 0
+    assert OJ.stop_scope("chat-stop") == 1
+    t.join(20)
+    assert not t.is_alive() and time.time() - t0 < 20
+    assert OJ.JOBS[jid]["stopped"] and not (project / "region_summary.xlsx").exists()
+
+
+def test_a_build_started_after_stop_runs(project, fake_engine, monkeypatch):
+    monkeypatch.setattr(OJ, "_STOP_AT", {"chat-stop": time.time() - 5})
+    jid, _ = OJ.start("sheets", "region summary workbook from sales_2025.csv", [str(project / "sales_2025.csv")],
+                      project, scope="chat-stop")
+    OJ.run(jid, timeout=60)
+    assert not OJ.JOBS[jid].get("stopped") and (project / "region_summary.xlsx").exists()
+
+
+def test_stop_reaches_the_office_server_for_this_chat_only():
+    from meshpool_harness.agent import mcp as M
+    sent = []
+    s = M.Server.__new__(M.Server)
+    s.spec, s.status = {"chat_id": "chat-a"}, "connected"
+    s.t = type("T", (), {"notify": lambda self, m, p=None: sent.append((m, p))})()
+    assert s.stop_chat() and sent == [("meshpool/stop_chat", {"chat": "chat-a"})]
+    s.spec = {}                                              # a connector the user added: never sent meshpool's notice
+    assert not s.stop_chat() and len(sent) == 1
+
+
+def test_the_office_server_hears_the_stop_notice(monkeypatch):
+    import io
+    from meshpool_harness.agent import mcp_stdio as MS
+    got = []
+    monkeypatch.setitem(MS.NOTIFY, "meshpool/stop_chat", got.append)
+    lines = ['{"jsonrpc":"2.0","method":"meshpool/stop_chat","params":{"chat":"chat-a"}}\n',
+             '{"jsonrpc":"2.0","method":"meshpool/unknown","params":{}}\n']
+    monkeypatch.setattr(MS, "_protocol_streams", lambda: (iter(lines), io.StringIO()))
+    MS.serve("t", {})
+    assert got == [{"chat": "chat-a"}]
+
+
+def test_a_file_that_cannot_be_saved_is_said_and_leaves_no_part_file(project, fake_engine, monkeypatch):
+    import errno
+    import shutil
+
+    def full(src, dst, *a, **k):
+        Path(dst).write_bytes(b"half")
+        raise OSError(errno.ENOSPC, "No space left on device")
+    jid, _ = OJ.start("sheets", "region summary workbook from sales_2025.csv", [str(project / "sales_2025.csv")],
+                      project, scope="chat-full")
+    monkeypatch.setattr(shutil, "copy2", full)
+    OJ.run(jid, timeout=60)
+    text, failed = OJ.report(jid, rel_to=project)
+    assert failed and "NOT SAVED" in text and "the disk is full" in text
+    assert not list(project.glob(".*.part")) and not (project / "region_summary.xlsx").exists()

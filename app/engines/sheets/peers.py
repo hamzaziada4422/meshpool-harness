@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import time
 from datetime import date
 
@@ -468,6 +469,114 @@ def deregistration(filings: dict | None) -> str | None:
     return max(hits)[:4] if hits else None
 
 
+# ----------------------------------------------------------------------------------------------- listed outside the US
+# Yahoo's suffix for each regional exchange a non-US subject's peers are often listed on.
+REGIONAL = {"CA": "EGX (Egypt)", "SR": "Tadawul (Saudi Arabia)", "AD": "ADX (Abu Dhabi)", "AE": "DFM (Dubai)",
+            "DU": "DFM (Dubai)", "KW": "Boursa Kuwait", "QA": "QSE (Qatar)", "BH": "Bahrain Bourse", "OM": "MSX (Oman)",
+            "JO": "ASE (Jordan)", "MA": "Casablanca", "IS": "Borsa Istanbul", "L": "London", "PA": "Paris",
+            "DE": "Xetra", "AS": "Amsterdam", "SW": "SIX Swiss", "MI": "Milan", "HK": "Hong Kong", "T": "Tokyo",
+            "NS": "NSE (India)", "BO": "BSE (India)", "TO": "Toronto", "AX": "ASX", "SS": "Shanghai", "SZ": "Shenzhen",
+            "KS": "KRX (Korea)", "JK": "IDX (Indonesia)", "KL": "Bursa Malaysia", "SA": "B3 (Brazil)", "MX": "BMV (Mexico)",
+}
+_REG_TICKER = re.compile(r"^[A-Z0-9][A-Z0-9\-&]{0,14}\.([A-Z]{1,2})$", re.I)
+FULL = ("price", "shares", "debt", "cash", "revenue", "ebitda")
+_WHAT = {"price": "a share price", "shares": "a share count", "debt": "debt", "cash": "cash", "revenue": "revenue",
+         "ebitda": "EBITDA"}
+
+
+def regional_exchange(ticker: str) -> str:
+    """The exchange a Yahoo ticker with a suffix (JUFO.CA, 2280.SR, ADNOCDIST.AE) is listed on, or ""."""
+    m = _REG_TICKER.match(str(ticker or "").strip())
+    return REGIONAL.get(m.group(1).upper(), "") if m else ""
+
+
+def regional_row(name: str, label: str | None, fetch_price, figures: dict | None = None) -> dict | None:
+    """A comps row for a peer listed outside the US. Its price, currency and date come from Yahoo (the ticker with its
+    exchange suffix); its revenue, EBITDA, debt, cash and share count only from its own filings or a file the user
+    attached (`figures`: {"revenue", "ebitda", "debt", "cash", "shares" in millions, "currency", "source", "period"}).
+    Nothing is invented: what is not sourced is left blank (its multiples show NM) and the row says plainly what the
+    peer lacks. None when neither a price nor any figure could be had."""
+    tic = str(name or "").strip()
+    ex = regional_exchange(tic)
+    fig = dict(figures or {})
+    if not ex and not fig:
+        return None
+    shown = (label or tic)[:40]
+    price, day, pccy, psrc = None, "", None, ""
+    if ex:
+        try:
+            got = fetch_price(tic)
+        except Exception as e:  # noqa: BLE001 - said in the row's notes
+            got, psrc = None, f"No price: the quote feed did not answer ({type(e).__name__})"
+        if got and got[0]:
+            price, day = float(got[0]), str(got[1] or "")
+            pccy = (got[2] if len(got) > 2 else None) or None
+            psrc = f"Yahoo Finance close, unofficial and may be delayed ({pccy or 'currency unknown'}; {ex})"
+    ccy = str(fig.get("currency") or pccy or "").upper() or None
+    notes = []
+    if price is not None and fig.get("currency") and pccy and pccy.upper() != str(fig["currency"]).upper():
+        notes.append({"code": "foreign_currency", "text": f"{shown} reports in {fig['currency']}; the quote is in "
+                                                          f"{pccy}, so enter its price in {fig['currency']}."})
+        price, psrc = None, f"Enter price in {fig['currency']}: the free feed gave {pccy}"
+
+    def num(k):
+        v = fig.get(k)
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    row = {"name": shown, "ticker": tic, "ccy": ccy or "", "price": price, "price_date": day if price else "",
+           "price_src": psrc or "No price: paste it from your terminal", "shares": num("shares"), "debt": num("debt"),
+           "cash": num("cash"), "revenue": num("revenue"), "ebitda": num("ebitda"),
+           "basis": str(fig.get("period") or ""), "ebit_code": "", "notes": notes, "comments": {},
+           "source": f"{tic}: price from Yahoo Finance ({ex or 'exchange unknown'})"
+                     + (f"; figures: {str(fig['source'])[:200]}" if fig.get("source") else "; no filed figures"),
+           "illustrative": False, "regional": True}
+    lacks = [k for k in FULL if row.get(k) is None]
+    if price is None and not any(row.get(k) is not None for k in FULL):
+        return None
+    if lacks:
+        row["lacks"] = lacks
+        row["notes"].append({"code": "partial_peer", "text": f"{shown} ({ex or 'listed outside the US'}) lacks "
+                             + ", ".join(_WHAT[k] for k in lacks) + ": not in the SEC's data and not in a file "
+                             "attached, so those cells are blank and its multiples NM. Attach its annual report to fill "
+                             "them."})
+    return row
+
+
+def filed_figures(name: str, ticker: str = "") -> dict | None:
+    """A non-US peer's revenue, EBITDA, debt, cash and shares (millions) from its own annual report, found by the
+    filings finder (engines/valuation/filings.py) and read like any statements; None when none can be found or read.
+    Reading a report can take minutes, so this is used only with MH_PEER_FILINGS=1 and within the build's fetch
+    deadline."""
+    if os.environ.get("MH_PEER_FILINGS", "0") != "1":
+        return None
+    try:
+        from engines.sheets import scanned as SN
+        from engines.valuation import budget
+        from engines.valuation import filings as FL
+        budget.fetch_timeout(30)                         # nothing left of the deadline: not started
+        res = FL.locate(name, ticker=ticker.split(".")[0], country=FL.ticker_country(ticker) if ticker else "")
+        f = next((x for x in res.filings if x.kind == "annual" and x.url.lower().split("?")[0].endswith(".pdf")), None)
+        if f is None:
+            return None
+        import tempfile
+        path = FL.download(f.url, tempfile.mkdtemp(prefix="peer-"))
+        fin = SN.read_financials(path)
+        y = fin.years[-1]
+        sc = fin.scale / 1e6
+
+        def v(k):
+            x = fin.value(k, y)
+            return abs(x) * sc if isinstance(x, (int, float)) else None
+        ebitda = SN.ebitda_of(fin, y)
+        debt = sum(x for x in (v("short_debt"), v("long_debt")) if x is not None) or None
+        return {"revenue": v("revenue"), "ebitda": ebitda * sc if isinstance(ebitda, (int, float)) else None,
+                "debt": debt, "cash": v("cash"), "shares": v("shares"), "currency": fin.currency,
+                "source": f"{name} annual report FY{y} ({f.url})", "period": f"FY{y}"}
+    except Exception as e:  # noqa: BLE001 - the peer stays with what Yahoo gives; the row says what it lacks
+        from engines.valuation import budget
+        budget.note(f"The annual report of peer {name} could not be read ({type(e).__name__}).")
+        return None
+
+
 # ----------------------------------------------------------------------------------------------- one peer
 def _price_for(fig: dict, tic: str, name: str, fetch_price) -> tuple[float | None, str, str, dict | None]:
     """(price, date, source text, note) where a price is trusted only in the reporting currency of the figures."""
@@ -540,7 +649,8 @@ def yahoo_price(tic: str) -> tuple[float, str, str | None]:
 
 
 def peer_data(names: list[str], fetch_facts=None, fetch_price=None, tickers: dict | None = None,
-              labels: dict | None = None, as_of: str | None = None, fetch_filings=None) -> tuple[list, Peers]:
+              labels: dict | None = None, as_of: str | None = None, fetch_filings=None,
+              fetch_regional="default", figures_given: dict | None = None) -> tuple[list, Peers]:
     """Comps rows from filings and market prices, never from the model: for each peer its latest revenue and EBITDA
     (EBIT + D&A + stock comp, SEC XBRL, LTM when the quarterly reports give it), debt and cash at the latest balance
     sheet, shares outstanding and the last close where its currency matches. Returns (rows, names that could not be
@@ -556,14 +666,29 @@ def peer_data(names: list[str], fetch_facts=None, fetch_price=None, tickers: dic
         return [], failed
     rows = list(tick.values()) if isinstance(tick, dict) else list(tick)
     price_fn = fetch_price or yahoo_price
+    if fetch_regional == "default":                    # a peer listed outside the US: its quote, its own filings
+        given = {str(k).strip().upper(): v for k, v in (figures_given or {}).items() if isinstance(v, dict)}
+
+        def fetch_regional(name, label):
+            fig = given.get(name.strip().upper()) or given.get(str(label or "").strip().upper())
+            if fig is None and regional_exchange(name):
+                fig = filed_figures(label or name, name)
+            return regional_row(name, label, price_fn, fig)
     live = fetch_facts is None
+    pace = threading.Lock()
+    last = [0.0]
 
     def load(cik):
         if live:
-            time.sleep(0.12)                                   # SEC asks for under 10 requests a second
+            with pace:                                         # SEC asks for under 10 requests a second, all threads
+                wait = 0.12 - (time.monotonic() - last[0])
+                if wait > 0:
+                    time.sleep(wait)
+                last[0] = time.monotonic()
         return fetch_facts(cik) if fetch_facts else SP.fetch_companyfacts(cik)
 
-    for name in dict.fromkeys(n.strip() for n in names if n and n.strip()):
+    def one(name):
+        """(row or None, (code, text) or None) for one peer."""
         label = (labels or {}).get(name)
         shown = label or name
         try:
@@ -617,14 +742,30 @@ def peer_data(names: list[str], fetch_facts=None, fetch_price=None, tickers: dic
                                                 f"covers FY{fy}. Add current figures by hand.")
                 raise _Stop("stale_filing", f"The latest annual report found for {shown} is for FY{fy}, over 18 "
                                             "months old. Add current figures by hand.")
-            if any(g["ticker"] == tic for g in got):               # the same company asked for twice (name and ticker)
-                continue
             row = build_row(fig, tic, successor or str(hit["title"]), name, price_fn, label=label, successor=successor)
             if remark and hit is cands[0]:
                 row["notes"].insert(0, {"code": "name_match", "text": remark})
-            got.append(row)
+            return row, None
         except _Stop as s:
-            failed.add(name, s.code, s.text)
+            if s.code in ("not_sec_filer", "not_in_sec_index") and fetch_regional is not None:
+                reg = fetch_regional(name, label)            # a peer listed outside the US: Yahoo and its own filings
+                if reg is not None:
+                    return reg, None
+            return None, (s.code, s.text)
+
+    want = list(dict.fromkeys(n.strip() for n in names if n and n.strip()))
+    if len(want) > 1:                    # the peers at once (SEC paced above): one slow quote no longer holds the rest
+        from concurrent.futures import ThreadPoolExecutor
+        import contextvars
+        with ThreadPoolExecutor(max_workers=min(4, len(want))) as ex:
+            outs = list(ex.map(lambda n: contextvars.copy_context().run(one, n), want))
+    else:
+        outs = [one(n) for n in want]
+    for name, (row, why) in zip(want, outs):
+        if row is None:
+            failed.add(name, why[0], why[1])
+        elif not any(g["ticker"] == row["ticker"] for g in got):   # the same company asked for twice (name and ticker)
+            got.append(row)
     return got, failed
 
 

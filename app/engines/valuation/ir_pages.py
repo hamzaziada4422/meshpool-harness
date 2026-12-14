@@ -17,13 +17,9 @@ import datetime as dt
 import re
 import urllib.parse
 
-# Verified live on 8 Dec 2026 (page read, document links listed). A page that stops answering is a recorded failure,
-# never a reason to guess another address.
-SEEDS = {
-    "EFID": ["https://ir.edita.com.eg/en/results-center"],
-    "ORWE": ["https://orientalweavers.com/en/investors/results"],
-    "JUFO": ["https://www.juhayna.com/financial-statements/"],
-}
+# No company's address is written here: a results page found by discovery (profile page -> website -> investor pages)
+# is remembered on disk per listing (remember/remembered), so the next run for that company starts there. A remembered
+# page that stops answering is discovered again, never replaced by a guess.
 GUESS_PATHS = ("/en/results-center", "/en/investors/results", "/investors/results", "/financial-statements/",
                "/en/investor-relations/financial-results", "/investor-relations/financial-results")
 
@@ -35,12 +31,45 @@ SKIP_HOST = ("egx.com.eg/",)           # the exchange's home page is not a docum
 
 
 def ticker_base(ticker: str) -> str:
-    return (ticker or "").split(".")[0].upper()
+    """The bare symbol: "EFID" for "EFID.CA", "EGX:EFID" and "efid"."""
+    return (ticker or "").split(":")[-1].split(".")[0].strip().upper()
+
+
+def _memory_file():
+    from . import netcache
+    d = netcache._dir() if netcache.enabled() else None
+    return d.parent / "ir_pages.json" if d is not None else None
+
+
+def remembered(ticker: str) -> list:
+    """Results pages found for this listing in earlier runs (newest first)."""
+    import json
+    f = _memory_file()
+    try:
+        return list((json.loads(f.read_text(encoding="utf-8")) if f and f.exists() else {}).get(ticker_base(ticker), []))
+    except (OSError, ValueError):
+        return []
+
+
+def remember(ticker: str, url: str) -> None:
+    """Keep a results page that listed dated documents, for this listing's next run."""
+    import json
+    f = _memory_file()
+    if not f or not ticker_base(ticker) or not url:
+        return
+    try:
+        d = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+        d[ticker_base(ticker)] = list(dict.fromkeys([url] + d.get(ticker_base(ticker), [])))[:3]
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(d, indent=1), encoding="utf-8")
+    except (OSError, ValueError):
+        pass
 
 
 def seed_urls(ticker: str, website: str = "") -> list:
-    """Pages to read for a company: the verified address first, then the usual paths on its own website."""
-    out = list(SEEDS.get(ticker_base(ticker), []))
+    """Pages to read for a company: the results page remembered from an earlier run first, then the usual paths on its
+    own website."""
+    out = remembered(ticker)
     if website:
         base = website if "://" in website else "https://" + website
         p = urllib.parse.urlparse(base)
@@ -121,15 +150,36 @@ def latest(docs: list, kind: str, scope: str = "consolidated") -> dict | None:
 
 
 # ----------------------------------------------------------------------------- finding the page for an unseen company
-PROFILE = "https://stockanalysis.com/quote/egx/{base}/company/"
+PROFILE = "https://stockanalysis.com/quote/{market}/{base}/company/"
+PROFILE_US = "https://stockanalysis.com/stocks/{base}/company/"
 IR_WORDS = re.compile(r"(?i)investor|\bIR\b|shareholder|results[\s_-]*cent|financial[\s_-]*(?:information|results|statements|reports?)|"
                       r"quarterly[\s_-]*results|earnings|annual[\s_-]*reports?|financials|المستثمر|النتائج المالية|القوائم")
 RESULT_WORDS = re.compile(r"(?i)results|quarterly|financial|statements|earnings|annual|reports?|downloads?|filings")
 SECOND_LEVEL = {"com", "co", "org", "net", "gov", "edu"}
 
 
-def profile_url(ticker: str, exchange: str = "egx") -> str:
-    return PROFILE.format(base=ticker_base(ticker)).replace("/egx/", f"/{exchange}/")
+def profile_url(ticker: str, country: str = "") -> str:
+    """The company profile page for the listing (it names the company's website), or "" when the market has none."""
+    from . import markets as MK
+    m = MK.market(country)
+    if m["exchange"] == "US":
+        return PROFILE_US.format(base=ticker_base(ticker).lower())
+    return PROFILE.format(market=m["profile"], base=ticker_base(ticker)) if m["profile"] else ""
+
+
+def website_from_search(results: list, company: str) -> str:
+    """The company's own website from search results: the first result whose host starts with a distinctive word of
+    the company's name (or spells it), never an aggregator's page about it."""
+    from . import event_reader as ER
+    toks = ER.name_tokens(company)
+    squash = "".join(toks)
+    for r in results or []:
+        u = str((r or {}).get("url") or "") if isinstance(r, dict) else ""
+        host = urllib.parse.urlparse(u).netloc.lower().removeprefix("www.")
+        labels = host.split(".")[:-1]
+        if any((toks and lab.startswith(toks[0]) and len(toks[0]) >= 4) or (squash and lab.startswith(squash)) for lab in labels):
+            return f"https://{urllib.parse.urlparse(u).netloc}"
+    return ""
 
 
 def website_from_profile(text: str) -> str:
@@ -159,7 +209,7 @@ def candidate_pages(website: str) -> list:
     host = p.netloc.lower()
     dom = registrable(host)
     out = [f"https://ir.{dom}/en/", f"https://ir.{dom}/", f"https://{host}/investor-relations/", f"https://{host}/investors/"]
-    out += [f"https://{host}{g}" for g in GUESS_PATHS]
+    out += [f"https://{host}{g}" for g in GUESS_PATHS] + [f"https://ir.{dom}{g}" for g in GUESS_PATHS[:2]]
     return list(dict.fromkeys(out))
 
 

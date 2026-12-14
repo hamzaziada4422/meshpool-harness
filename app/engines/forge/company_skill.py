@@ -76,8 +76,8 @@ SLIDE_TYPES = {
     "cover": dict(role="cover", cats=[], kind=None, use="The first slide: deck title, subtitle, date.",
                   avoid="Anything with content.", icons="no", why="A cover carries the name and the date, nothing else."),
     "agenda": dict(role="agenda", cats=["agenda_toc"], kind="agenda", use="Three to seven sections, in order.",
-                   avoid="Fewer than three sections, or a deck under six slides.", icons="optional",
-                   why="Section numbers do the job; one icon per section only if every section has a clear symbol."),
+                   avoid="Fewer than three sections, or a deck under six slides.", icons="yes",
+                   why="One icon per section, beside its number."),
     "section": dict(role="section", cats=[], kind=None, use="A break between parts of a long deck.",
                     avoid="Decks under ten slides.", icons="no", why="A divider is a number and a name."),
     "exec_summary": dict(role="text", cats=["text_layout"], kind="text",
@@ -88,15 +88,15 @@ SLIDE_TYPES = {
                  avoid="A chart or a table would show it better.", icons="no", why="Dense reading text carries no icons."),
     "two_column": dict(role="twocol", cats=["text_layout"], kind="text",
                        use="Two things compared, or an argument beside its evidence.",
-                       avoid="More than two sides: use a text layout of three or four blocks.", icons="optional",
-                       why="One icon above each column only when the two sides are different kinds of thing."),
+                       avoid="More than two sides: use a text layout of three or four blocks.", icons="yes",
+                       why="One icon above each side."),
     "chart": dict(role="chart", cats=["chart"], kind=None, use="A message the numbers prove: the title states it, the chart shows it, a takeaway box says why it matters.",
                   avoid="Decoration, or fewer than three data points.", icons="no", why="The data is the picture."),
     "table": dict(role="table", cats=["table"], kind=None, use="Exact figures read across: comps, financials, scorecards.",
                   avoid="A trend a chart would show.", icons="no", why="Figures need alignment, not symbols."),
     "kpi": dict(role="kpi", cats=["chart"], kind=None, use="Three or four headline numbers, each with a one-line reading.",
-                avoid="More than four figures: use a table.", icons="optional",
-                why="One icon per KPI card when it names what the figure measures (people, cost, time), never as ornament."),
+                avoid="More than four figures: use a table.", icons="yes",
+                why="One icon per KPI card naming what the figure measures."),
     "picture": dict(role="picture", cats=[], kind=None, use="A product, place or person the argument needs to see.",
                     avoid="Stock imagery for atmosphere.", icons="no", why="The picture is the visual."),
     "quote": dict(role="quote", cats=[], kind=None, use="One sourced statement from a customer, expert or filing.",
@@ -107,16 +107,16 @@ SLIDE_TYPES = {
                     use="Three to six ordered steps where the order is the point.", avoid="Steps with no order.",
                     icons="yes", why="A step icon helps the eye find its place; each step needs a distinct concrete meaning."),
     "timeline": dict(role="text", cats=["timeline_roadmap"], kind="timeline",
-                     use="Dated milestones, three to six.", avoid="Undated steps: use a process.", icons="optional",
-                     why="Dates lead; an icon only for milestone types that differ (launch, deal, filing)."),
+                     use="Dated milestones, three to six.", avoid="Undated steps: use a process.", icons="yes",
+                     why="One icon per milestone, with its date."),
     "cycle": dict(role="text", cats=["cycle", "process_flow"], kind="cycle", use="A loop where the end feeds the start.",
-                  avoid="A sequence that stops.", icons="optional", why="Only if every stage has its own symbol."),
+                  avoid="A sequence that stops.", icons="yes", why="One icon per stage, inside or beside it."),
     "matrix": dict(role="text", cats=["matrix_framework"], kind="matrix", use="Four boxes: SWOT, 2x2 positioning.",
-                   avoid="More than four cells.", icons="no", why="Quadrant text is dense; labels carry meaning."),
+                   avoid="More than four cells.", icons="yes", why="One icon per quadrant, beside its label."),
     "funnel": dict(role="text", cats=["pyramid_funnel"], kind="funnel", use="A narrowing: pipeline, conversion, market sizing.",
-                   avoid="Stages that do not narrow.", icons="no", why="The shape is the symbol."),
+                   avoid="Stages that do not narrow.", icons="yes", why="One icon per stage, beside its label."),
     "pyramid": dict(role="text", cats=["pyramid_funnel"], kind="pyramid", use="Layers that build on each other.",
-                    avoid="Unordered lists.", icons="no", why="The shape is the symbol."),
+                    avoid="Unordered lists.", icons="yes", why="One icon per layer, beside its label."),
     "venn": dict(role="text", cats=["venn_overlap"], kind="venn", use="Two to four sets and what they share.",
                  avoid="Sets that do not overlap.", icons="no", why="The overlap is the message."),
     "gantt": dict(role="text", cats=["gantt"], kind=None, use="Workstreams against dates.",
@@ -160,15 +160,29 @@ _CHART_NOTE = ("Colours come from the master: series take the accents in the ord
 
 # ------------------------------------------------------------------ icons
 ICON_RULES = [
-    "Use an icon only when it names the idea beside it (a person for people, a clock for time); never as ornament.",
-    "Icons come in groups: three to six parallel items, every one with a distinct concrete symbol. If one has none, none gets one.",
+    "Icons are required, not optional: every step, stage, card, pillar, KPI, quadrant, section and option gets an icon.",
+    "Each icon is one concrete object that pictures the idea beside it (truck for delivery, shield for risk, coins for "
+    "cost, users for customers, clock for time), and no two icons on a slide are the same.",
+    "Find it by searching: skill.icon(meaning) asks the concept table, then the user's icon library, then the built-in "
+    "icon set; when nothing names the idea literally, use the nearest concrete object, never a blank.",
     "One style family on a deck (outline or solid), drawn in the first accent colour of the master.",
-    "Never put an icon on a chart, a table, a title, a source line, a quote or a cover.",
-    "No icon beside a conclusion sentence that is already dense with figures: the figures are the visual.",
-    "If the meaning has no icon in the library, leave the space out. A generic icon is worse than none.",
+    "Never put an icon on a chart, a table, a title, a source line, a quote or a cover: there the data or the words are "
+    "the picture.",
 ]
-MAX_ICONS = 6
-MIN_ICON_GROUP = 3
+SEARCH_GUIDE = [
+    "Slides: name the structure of the message first (process, cycle, timeline, 2x2 matrix, funnel, pyramid, cards, KPI "
+    "row, agenda) and count its parts. The shape index files every template by structure and part count (ring|5 is a "
+    "round diagram with five places for words, row|4 four slots side by side, col|3 three stacked, grid|4 a 2x2): "
+    "skill.templates(type, n) looks it up. Plan the slide with exactly that many parts, short enough for the slots.",
+    "Visuals: one exhibit per slide, chosen from the message (the slide types above), never text alone when a process, "
+    "cycle, matrix, cards or chart would show it.",
+    "Charts: use one only when numbers prove the title, with at least three data points; pick the kind with "
+    "skill.chart_for(series, points, intent) and read its use / not line. No chart for one or two numbers (use big "
+    "numbers), for exact figures read across (use a table), or for an idea without data (use a diagram).",
+    "Icons: skill.icon(meaning) for each part; required on every parallel item, never on charts, tables or covers.",
+]
+MAX_ICONS = 8
+MIN_ICON_GROUP = 2
 
 # ------------------------------------------------------------------ Hamza's deck rules
 STANDARDS = [
@@ -514,6 +528,13 @@ class Skill:
             row = None
         if row:
             return {"concept": k, "name": row.get("name") or row.get("file"), "source": "library", "file": row.get("file")}
+        try:                                               # 0.0.33: the built-in icon set, then the nearest object
+            from . import render as R
+            got = R.icon_for_meaning(k) or R.nearest_icon(k)
+        except Exception:                                  # noqa: BLE001
+            got = None
+        if got:
+            return {"concept": k, "name": got, "source": "builtin"}
         return None
 
     def icons_ok(self, slide_type, n_items: int = 0, meanings: list | None = None) -> tuple[bool, str]:
@@ -523,13 +544,9 @@ class Skill:
             return False, "Unknown slide type: no icons."
         if t["icons"] == "no":
             return False, t["why"]
-        if n_items and (n_items < self.d["icons"]["min_group"] or n_items > self.d["icons"]["max_per_slide"]):
-            return False, f"Icons go on groups of {self.d['icons']['min_group']} to {self.d['icons']['max_per_slide']} parallel items; this has {n_items}."
-        if meanings is not None:
-            missing = [m for m in meanings if not self.icon(m)]
-            if missing:
-                return False, "No honest icon for: " + ", ".join(str(m) for m in missing) + ". All or none."
-        return True, t["why"]
+        if n_items and n_items > self.d["icons"]["max_per_slide"]:
+            return False, f"More than {self.d['icons']['max_per_slide']} items: split the slide, then one icon each."
+        return True, t["why"]                              # 0.0.33: required; icon() always finds the nearest object
 
     # --- library
     def library(self, key, limit: int = 8) -> list:
@@ -548,6 +565,15 @@ class Skill:
                     swallowed(e, "company_skill.library_ids")
         return ids[:limit]
 
+    def templates(self, key, n: int, limit: int = 6) -> list:
+        """Template slides from the shape index that hold this slide type with n parts (one lookup per structure):
+        [{"id", "key", "category", "quality"}], best first. engines/forge/library_index.py."""
+        try:
+            from . import library_index as LX
+            return LX.search(key_of(key), int(n), limit)
+        except Exception:                                  # noqa: BLE001 - no library: no templates
+            return []
+
     # --- one slide
     def plan(self, spec: dict, rtl: bool = False) -> dict:
         """What to use for a slide: its type, layout, library candidates, chart advice and icon decision.
@@ -563,6 +589,8 @@ class Skill:
             warnings.append(f"The master has no layout for '{stype}'.")
         out = {"slide_type": stype, "layout": lay, "slots": self.slots(lay) if lay else {}, "use": t["use"], "avoid": t["avoid"],
                "library": self.library(stype), "library_kind": t["kind"]}
+        if spec.get("n_items"):
+            out["templates"] = [x["id"] for x in self.templates(stype, int(spec["n_items"]))]
         if stype in ("chart", "kpi") or spec.get("chart_kind"):
             ck = spec.get("chart_kind") or self.chart_for(int(spec.get("n_series") or 1), int(spec.get("n_points") or 0), str(spec.get("intent") or ""))
             c = self.chart(ck)
@@ -615,6 +643,7 @@ def describe(sk: dict) -> str:
     for k, ch in sk["charts"]["kinds"].items():
         L.append(f"- {k}: {ch['use']} Not: {ch['avoid']}")
     L += ["", "## Icons", *[f"- {r}" for r in sk["icons"]["rules"]], ""]
+    L += ["## How to search", *[f"- {r}" for r in SEARCH_GUIDE], ""]
     if sk.get("rules_text"):
         L += ["## The company's own rules", sk["rules_text"][:3000], ""]
     return "\n".join(L)

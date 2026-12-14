@@ -188,3 +188,13 @@ def test_the_switch_turns_it_off(tmp_path, monkeypatch):
     texts = _tool_texts(a)
     assert not any("is not installed here" in t for t in texts)
     assert any("This check failed the same way" in t for t in texts)
+
+
+def test_a_script_names_the_program_the_shell_could_not_find_not_its_first_word():
+    """A heredoc that wrote files with cat, then ran python on a Mac with only python3, was reported as "cat is not
+    installed here ... do not edit code for this" (Dec 2026, M4 Mac)."""
+    from meshpool_harness.agent import envfail as EF
+    got = EF.classify("cat > a.py <<'EOF'\nx = 1\nEOF\npython a.py", "/bin/bash: line 4: python: command not found",
+                      ".", 127)
+    assert got and got["name"] == "python"
+    assert EF.classify("nodez --version", "bash: nodez: command not found", ".", 127)["name"] == "nodez"

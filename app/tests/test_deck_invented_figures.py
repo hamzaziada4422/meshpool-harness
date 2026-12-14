@@ -42,3 +42,15 @@ def test_make_deck_refuses_and_tells_the_agent_to_ask(monkeypatch, tmp_path):
     clean = REQUEST.split("Financial case")[0] + "Structure: title slide; executive summary; the market."
     text, err = OMS.make_deck(clean, brief_ok=True)
     assert called and not err
+
+
+def test_a_public_market_sized_from_stated_assumptions_is_not_refused():
+    """"One slide that shows TAM, SAM and SOM for EV charging in Europe": sizing a public market from research, with
+    its assumptions stated, is the job, not the user's own figures. It was refused twice, which sent the agent back to
+    research for about five minutes (staging stress, Dec 2026). The user's own business is still protected."""
+    from meshpool_harness.agent.office_mcp_server import invented_figures
+    req = ("One slide on TAM, SAM and SOM for EV charging in Europe.\n"
+           "Sizing (illustrative assumptions):\n- SAM: 40% of the market is public fast charging, EUR 6.2bn\n"
+           "- SOM: a 5% share by 2030, EUR 310m")
+    assert invented_figures(req, "Latest message:\nOne slide that shows TAM, SAM and SOM for EV charging in Europe.") == []
+    assert invented_figures(req, "Latest message:\nOne slide with TAM, SAM and SOM for our EV charging startup.")

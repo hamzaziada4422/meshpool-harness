@@ -971,6 +971,10 @@ const SLASH = [
     if (!S.cur) return toast("Open a chat first.");
     try { const r = await post(`/api/agent/${S.cur.id}/run_report`, {}); const a = Object.assign(document.createElement("a"), {href: "data:application/zip;base64," + r.report.data, download: r.report.name}); document.body.appendChild(a); a.click(); a.remove(); toast("Saved the run report. Check your downloads."); } catch (e) { toast(e.message, 6000); }
   }],
+  ["/log", "Save the full log of this chat (every step, its time, tokens and cost, each check and why each turn ended) as Markdown", async () => {
+    if (!S.cur) return toast("Open a chat first.");
+    try { const r = await post(`/api/agent/${S.cur.id}/run_log`, {}); const a = Object.assign(document.createElement("a"), {href: "data:text/markdown;charset=utf-8," + encodeURIComponent(r.log.text), download: r.log.name}); document.body.appendChild(a); a.click(); a.remove(); toast("Saved the chat log. Check your downloads."); } catch (e) { toast(e.message, 6000); }
+  }],
   ["/diff", "Show what changed", () => togglePanel("diff", true)],
   ["/files", "Browse the project's files", () => togglePanel("files", true)],
   ["/terminal", "Open the terminal", () => togglePanel("term", true)],
@@ -2005,7 +2009,7 @@ function md(src) {
     const lines = esc(p).split("\n"); let out = "", list = null, para = [], table = [];
     const flushP = () => { if (para.length) { out += `<p>${inline(para.join("<br>"))}</p>`; para = []; } };
     const flushL = () => { if (list) { out += `<${list.t}${list.t === "ol" && list.start > 1 ? ` start="${list.start}"` : ""}>${list.items.map(x => `<li>${inline(x)}</li>`).join("")}</${list.t}>`; list = null; } };
-    const flushT = () => { if (table.length) { const rows = table.filter(r => !/^\s*\|?\s*:?-{2,}/.test(r)).map(r => r.replace(/^\s*\||\|\s*$/g, "").split("|").map(c => c.trim())); out += `<table>${rows.map((r, ri) => `<tr>${r.map(c => ri ? `<td>${inline(c)}</td>` : `<th>${inline(c)}</th>`).join("")}</tr>`).join("")}</table>`; table = []; } };
+    const flushT = () => { if (table.length) { const rows = table.filter(r => !/^\s*\|?\s*:?-{2,}/.test(r)).map(r => r.replace(/^\s*\||\|\s*$/g, "").split("|").map(c => c.trim())); out += `<div class="tblw"><table>${rows.map((r, ri) => `<tr>${r.map(c => ri ? `<td>${inline(c)}</td>` : `<th>${inline(c)}</th>`).join("")}</tr>`).join("")}</table></div>`; table = []; } };
     for (const ln of lines) {
       let m;
       if (/^\s*\|.*\|\s*$/.test(ln)) { flushP(); flushL(); table.push(ln); continue; } else flushT();

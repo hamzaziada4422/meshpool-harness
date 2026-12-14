@@ -1019,12 +1019,16 @@ def cmd_idmap(a):
     prs = Presentation(a.deck)
     W, H = prs.slide_width, prs.slide_height
     slide = prs.slides[a.slide - 1]
-    tmp = tempfile.mkdtemp()
+    tmp = tempfile.mkdtemp(prefix="meshpool-lo-idmap-")   # a meshpool profile folder (lo_run.meshpool_profile)
     soffice = kitenv.find_soffice()
     if not soffice:
         sys.exit("idmap needs LibreOffice: install it or set SOFFICE to the soffice program")
-    subprocess.run([soffice, "--headless", f"-env:UserInstallation=file://{tmp}/u", "--convert-to", "pdf", "--outdir", tmp, a.deck],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=240, env=os.environ.copy())   # clean already: tools.py starts this script with soffice_env()
+    cmd = [soffice, "--headless", f"-env:UserInstallation=file://{tmp}/u", "--convert-to", "pdf", "--outdir", tmp, a.deck]
+    try:                       # inside meshpool: the clean environment, the run cap and a crash retried (lo_run)
+        from meshpool_harness import lo_run
+        lo_run.run_soffice(cmd, 240)
+    except ImportError:        # the kit on its own: LibreOffice as it is installed
+        subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=240)
     pdf = os.path.join(tmp, os.path.splitext(os.path.basename(a.deck))[0] + ".pdf")
     subprocess.run(["pdftoppm", "-png", "-r", str(a.dpi), "-f", str(a.slide), "-l", str(a.slide), "-singlefile", pdf, os.path.join(tmp, "s")], check=True)
     im = Image.open(os.path.join(tmp, "s.png")).convert("RGB")

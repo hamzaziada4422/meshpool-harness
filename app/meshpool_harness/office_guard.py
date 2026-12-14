@@ -82,7 +82,7 @@ def convert(src: Path, fmt: str = "pdf", timeout: float = 240) -> tuple[Path | N
     if not exe:
         return None, "LibreOffice is not available here"
     src = Path(src)
-    with tempfile.TemporaryDirectory(prefix="mh_conv_") as tmp, tempfile.TemporaryDirectory(prefix="mh_lo_") as prof:
+    with tempfile.TemporaryDirectory(prefix="mh_conv_") as tmp, tempfile.TemporaryDirectory(prefix="meshpool-lo-guard-") as prof:
         made = None
         try:
             from meshpool_harness import lo_session

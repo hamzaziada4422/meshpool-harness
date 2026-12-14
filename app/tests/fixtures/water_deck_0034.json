@@ -1,0 +1,715 @@
+{
+ "slides": [
+  {
+   "id": "s0",
+   "node": "0",
+   "archetype": "cover",
+   "title": "The water cycle: how Earth's 4-billion-year loop works and why it is under pressure",
+   "title_prov": [
+    "F57"
+   ],
+   "subtitle": "Why only 2.5% of Earth's water is fresh and what is straining it",
+   "date": "December 2026",
+   "source": {
+    "text": "The water cycle, ESA Kids, 2021-04-16",
+    "prov": [
+     "F57"
+    ]
+   },
+   "footnotes": [],
+   "notes": "Welcome. Earth has been recycling the same water for over 4 billion years. Over the next eight slides we follow one loop, powered by the sun lifting water up and gravity bringing it back down. We then see where the water sits, how little of it is fresh and easy to reach, and how human water use and a warming climate are putting that loop under pressure.",
+   "section": "Cover",
+   "section_icon": "water",
+   "alternatives": []
+  },
+  {
+   "id": "s2",
+   "node": "1.1",
+   "archetype": "executive_summary",
+   "title": "Sun and gravity keep water moving, but only 2.5% is fresh, and people are already drawing down groundwater",
+   "title_prov": [
+    "F3",
+    "F8",
+    "F107"
+   ],
+   "points": [
+    {
+     "lead": "One loop: the sun lifts water, gravity returns it",
+     "icon": "sun",
+     "bullets": [
+      {
+       "text": "Sun evaporates water; gravity brings rain, snow and hail down",
+       "prov": [
+        "F4",
+        "F5"
+       ]
+      }
+     ],
+     "prov": [
+      "F4",
+      "F5"
+     ]
+    },
+    {
+     "lead": "Plants speed the loop",
+     "icon": "tree",
+     "bullets": [
+      {
+       "text": "99% of water a plant draws up returns to the air",
+       "prov": [
+        "F55"
+       ]
+      }
+     ],
+     "prov": [
+      "F55"
+     ]
+    },
+    {
+     "lead": "Fresh water is a sliver",
+     "icon": "droplet",
+     "bullets": [
+      {
+       "text": "97% ocean; 2.5% fresh",
+       "prov": [
+        "F43",
+        "F8"
+       ]
+      }
+     ],
+     "prov": [
+      "F43",
+      "F8"
+     ]
+    },
+    {
+     "lead": "People draw water faster than it refills",
+     "icon": "thermometer",
+     "bullets": [
+      {
+       "text": "Groundwater decline sped up in 30% of the regional aquifers studied",
+       "prov": [
+        "F107"
+       ]
+      }
+     ],
+     "prov": [
+      "F107"
+     ]
+    }
+   ],
+   "metrics": [
+    {
+     "value": "97%",
+     "label": "of Earth's water is ocean",
+     "prov": [
+      "F43"
+     ]
+    },
+    {
+     "value": "2.5%",
+     "label": "of Earth's water is fresh",
+     "prov": [
+      "F8"
+     ]
+    },
+    {
+     "value": "30%",
+     "label": "of regional aquifers studied, decline accelerating",
+     "prov": [
+      "F107"
+     ]
+    }
+   ],
+   "source": {
+    "text": "USGS Water Science School; NOAA, The water cycle; Nature, Rapid groundwater decline and some cases of recovery in aquifers globally (2024)",
+    "prov": [
+     "F3",
+     "F43",
+     "F8",
+     "F107"
+    ]
+   },
+   "footnotes": [
+    "Aquifer figure: 30% of the regional aquifers analysed, over the past four decades; it is not a global total."
+   ],
+   "notes": "Here is the whole story in one page. The sun lifts water into the air and gravity brings it back as rain, snow and hail, so water moves in one loop. Plants are part of that loop: of the water passing through a plant, 99% goes to the air. Of all the water on Earth, 97% is ocean and only 2.5% is fresh, so the water life depends on is a small share. People draw on that share. A 2024 study of regional aquifers found groundwater decline has accelerated over four decades in 30% of them. That is why protecting fresh water matters.",
+   "section": "One loop, powered by the sun and gravity, moves water through every stage",
+   "section_icon": "sun",
+   "alternatives": []
+  },
+  {
+   "id": "s3",
+   "node": "2.1",
+   "archetype": "cycle",
+   "title": "About half of the solar energy absorbed at the surface drives evaporation, and gravity returns the water",
+   "title_prov": [
+    "F58",
+    "F5",
+    "F3"
+   ],
+   "source": {
+    "text": "USGS Water Science School: Water cycle; How Much Water is There on Earth?; Potential for natural evaporation as a reliable renewable energy resource (PMC)",
+    "prov": [
+     "F3",
+     "F4",
+     "F5",
+     "F26",
+     "F58"
+    ]
+   },
+   "footnotes": [
+    "The 50% is the share of solar energy absorbed at the Earth's surface that drives evaporation. The 280 mi3 (1,170 km3) is the daily total for the whole planet."
+   ],
+   "notes": "The water cycle is one loop with two forces behind it. The sun supplies the energy: about half of the solar energy absorbed at the surface goes into evaporation. Gravity does the return trip, pulling rain, snow and hail out of clouds and drawing water downhill and into the ground. Every day about 280 cubic miles, or 1,170 cubic kilometres, of water evaporates or transpires into the air. Because the sun keeps lifting water and gravity keeps returning it, the loop repeats without end. Most of that evaporation comes from the oceans, which cover 70% of the Earth's surface.",
+   "section": "One loop, powered by the sun and gravity, moves water through every stage",
+   "section_icon": "sun",
+   "center": "Water cycle",
+   "steps": [
+    {
+     "title": "Evaporation",
+     "text": "The sun turns liquid water into vapor.",
+     "icon": "sun"
+    },
+    {
+     "title": "Condensation",
+     "text": "Rising vapor cools into clouds.",
+     "icon": "cloud"
+    },
+    {
+     "title": "Precipitation",
+     "text": "Gravity pulls rain, snow and hail down.",
+     "icon": "umbrella"
+    },
+    {
+     "title": "Runoff and infiltration",
+     "text": "Gravity moves water downhill and into the ground."
+    },
+    {
+     "title": "Collection",
+     "text": "Water gathers in oceans, lakes, rivers and aquifers."
+    }
+   ],
+   "takeaway": {
+    "text": "Each step is powered by the sun or by gravity, so the water keeps cycling",
+    "prov": [
+     "F3"
+    ]
+   },
+   "bullets": [
+    {
+     "text": "**50%** of absorbed surface solar energy drives evaporation, lifting water into the air",
+     "prov": [
+      "F58"
+     ]
+    },
+    {
+     "text": "**280 mi3** (1,170 km3) of water evaporates or transpires each day, planet-wide",
+     "prov": [
+      "F26"
+     ]
+    },
+    {
+     "text": "Gravity drives the return: rain, snow and hail fall, and water flows downhill",
+     "prov": [
+      "F5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "s4",
+   "node": "3.1",
+   "archetype": "grid",
+   "title": "Plants return 99% of the water they draw up to the air, so forests and crops shape the water cycle",
+   "title_prov": [
+    "F54",
+    "F55"
+   ],
+   "layout": "halves",
+   "parts": [
+    {
+     "type": "chart",
+     "heading": "Share of water passing through a plant that goes to the air (%)",
+     "chart": {
+      "kind": "column",
+      "categories": [
+       "Land plants",
+       "Oceans"
+      ],
+      "series": [
+       {
+        "name": "Share of transpired water released to the air",
+        "values": [
+         99,
+         0
+        ]
+       }
+      ],
+      "unit": "%",
+      "decimals": 0
+     },
+     "prov": [
+      "F54",
+      "F55"
+     ]
+    },
+    {
+     "type": "text",
+     "heading": "Why land cover matters",
+     "lead": "Plants pass **99%** of the water they draw up to the air; only **1%** stays in the plant for growth.",
+     "bullets": [
+      {
+       "text": "Plants add to that flow, so clearing forest changes how much water returns to the air",
+       "prov": [
+        "F55"
+       ]
+      },
+      {
+       "text": "Deforestation, farming and urbanisation have worsened drought in many regions",
+       "prov": [
+        "F10"
+       ]
+      }
+     ],
+     "icon": "leaf",
+     "prov": [
+      "F53",
+      "F54",
+      "F55",
+      "F10"
+     ]
+    }
+   ],
+   "source": {
+    "text": "NOAA, The Hydrologic Cycle (2023); USGS, Interactive Water Cycle Diagram for Kids; OECD, Towards a drier world: Global Drought Outlook (2025)",
+    "prov": [
+     "F53",
+     "F54",
+     "F55",
+     "F10"
+    ]
+   },
+   "footnotes": [
+    "Oceans cover 70% of Earth's surface and supply most evaporation"
+   ],
+   "notes": "Of the water passing through a plant, only 1% is used for growth and 99% goes into the atmosphere. Oceans still supply most evaporation because they cover 70% of the planet. Plants add to the flow of water back to the sky, so changes to land cover matter. The OECD links deforestation, agricultural practices and urbanisation to worse drought in many regions.",
+   "section": "Plants and oceans both send water back to the sky, so land cover is part of the cycle",
+   "section_icon": "leaf"
+  },
+  {
+   "id": "s4",
+   "node": "4.1",
+   "archetype": "grid",
+   "title": "Of all Earth's water, 97% is ocean and only 2.5% is fresh, so almost none is ready to drink",
+   "title_prov": [
+    "F43",
+    "F8"
+   ],
+   "layout": "main_side",
+   "parts": [
+    {
+     "type": "chart",
+     "heading": "Share of all Earth's water, %",
+     "chart": {
+      "kind": "bar",
+      "categories": [
+       "Ocean (salt water)",
+       "Fresh water"
+      ],
+      "series": [
+       {
+        "name": "Share of all water",
+        "values": [
+         97,
+         2.5
+        ]
+       }
+      ],
+      "unit": "% of all water",
+      "decimals": 1,
+      "highlight_categories": [
+       "Fresh water"
+      ],
+      "descriptors": [
+       "Stored in the ocean, too salty to drink or farm",
+       "What life needs to survive"
+      ],
+      "callout": {
+       "text": "Fresh water is a tiny slice of the total",
+       "category": "Fresh water"
+      },
+      "prov": [
+       "F43",
+       "F8"
+      ]
+     }
+    },
+    {
+     "type": "label_rows",
+     "heading": "What the chart means",
+     "rows": [
+      {
+       "label": "Mostly salt",
+       "text": "Nearly all water is ocean water, which people cannot drink or use for farming.",
+       "icon": "waves"
+      },
+      {
+       "label": "Mostly ice",
+       "text": "About 2.1% of all water is frozen in glaciers, so most fresh water is locked in ice.",
+       "icon": "snowflake"
+      },
+      {
+       "label": "So what",
+       "text": "Life depends on a thin sliver, so how we use it matters.",
+       "icon": "droplet"
+      }
+     ],
+     "prov": [
+      "F43",
+      "F8",
+      "F6"
+     ]
+    }
+   ],
+   "source": {
+    "text": "NOAA, The water cycle; USGS Water Science School, Earth's water distribution",
+    "prov": [
+     "F43",
+     "F8",
+     "F6"
+    ]
+   },
+   "footnotes": [
+    "The 2.1% frozen in glaciers is part of the 2.5% fresh water. Figures are rounded, and other USGS pages put the ocean at over 96%; this deck uses the NOAA figure of 97%."
+   ],
+   "notes": "Start with the big picture. Almost all of Earth's water, 97%, sits in the ocean as salt water. Only 2.5% is fresh, and that is the water life needs to survive. Glaciers hold about 2.1% of all water, which is part of that fresh share, so most fresh water is frozen. The planet has plenty of water in total, but the usable part is a small sliver. The figures are rounded, so they do not add to exactly 100. The next slide looks inside the fresh share.",
+   "section": "Of all Earth's water only a sliver is accessible freshwater",
+   "section_icon": "droplet",
+   "alternatives": [
+    {
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar"
+    },
+    {
+     "label": "Table with one row in focus",
+     "visual": "table_panel"
+    }
+   ]
+  },
+  {
+   "id": "s4_2",
+   "node": "4.2",
+   "archetype": "grid",
+   "layout": "main_side",
+   "title": "Ice holds 68% of fresh water and groundwater 30%, leaving only about 1.2% as surface water",
+   "title_prov": [
+    "F30",
+    "F31",
+    "F33",
+    "F44"
+   ],
+   "parts": [
+    {
+     "type": "chart",
+     "heading": "Where fresh water is stored, % of all fresh water",
+     "chart": {
+      "kind": "bar",
+      "categories": [
+       "Ice and glaciers",
+       "Groundwater",
+       "Surface water"
+      ],
+      "series": [
+       {
+        "name": "Share of fresh water",
+        "values": [
+         68,
+         30,
+         1.2
+        ]
+       }
+      ],
+      "unit": "% of fresh water",
+      "decimals": 1,
+      "highlight_categories": [
+       "Surface water"
+      ],
+      "descriptors": [
+       "Frozen in ice caps and glaciers",
+       "Held underground in aquifers",
+       "Lakes, rivers and wetlands"
+      ],
+      "prov": [
+       "F30",
+       "F31",
+       "F33"
+      ]
+     }
+    },
+    {
+     "type": "kpi_tiles",
+     "heading": "The same stores as a share of all water on Earth",
+     "items": [
+      {
+       "value": "1.7%",
+       "label": "Ice and glaciers, locked away"
+      },
+      {
+       "value": "0.75%",
+       "label": "Groundwater, held underground"
+      },
+      {
+       "value": "0.03%",
+       "label": "Surface water, which serves most of life's needs"
+      }
+     ],
+     "prov": [
+      "S6C2",
+      "S6C4",
+      "S6C1"
+     ]
+    }
+   ],
+   "calcs": [
+    {
+     "id": "S6C1",
+     "value": "0.03%",
+     "formula": "2.5 * 1.2 / 100",
+     "from": [
+      "F8",
+      "F33"
+     ]
+    },
+    {
+     "id": "S6C2",
+     "value": "1.7%",
+     "formula": "2.5 * 68 / 100",
+     "from": [
+      "F8",
+      "F30"
+     ]
+    },
+    {
+     "id": "S6C4",
+     "value": "0.75%",
+     "formula": "2.5 * 30 / 100",
+     "from": [
+      "F8",
+      "F31"
+     ]
+    }
+   ],
+   "source": {
+    "text": "USGS Water Science School, How Much Water is There on Earth? and Where is Earth's Water?",
+    "prov": [
+     "F30",
+     "F31",
+     "F33",
+     "F8"
+    ]
+   },
+   "footnotes": [
+    "Fresh water is 2.5% of all water. The source gives ice as over 68% and surface water as a little more than 1.2%; 68 and 1.2 are used here. The bars use the fresh-water basis; the tiles multiply each share by 2.5%."
+   ],
+   "notes": "Fresh water is only 2.5% of all water, and this slide shows where that share is stored. Ice and glaciers hold about 68% of it, groundwater holds 30%, and only about 1.2% sits in lakes, rivers and wetlands. The tiles restate the same stores against all the water on Earth: ice is about 1.7%, groundwater about 0.75%, and surface water, which serves most of life's needs, only about 0.03%. The water that life uses most directly is a very thin slice of the planet's total.",
+   "section": "Of all Earth's water only a sliver is accessible freshwater",
+   "section_icon": "droplet"
+  },
+  {
+   "id": "s5_1",
+   "node": "5.1",
+   "archetype": "grid",
+   "title": "Groundwater decline has accelerated in 30% of regional aquifers, and rapid drops are most common in dry regions with extensive croplands",
+   "title_prov": [
+    "F107",
+    "F106"
+   ],
+   "layout": "halves",
+   "parts": [
+    {
+     "type": "stats",
+     "heading": "What the largest well study found",
+     "items": [
+      {
+       "value": "30%",
+       "label": "of regional aquifers with faster decline over four decades",
+       "icon": "droplet"
+      },
+      {
+       "value": "170,000",
+       "label": "monitoring wells studied",
+       "icon": "gauge"
+      },
+      {
+       "value": "1,693",
+       "label": "aquifer systems checked",
+       "icon": "layers"
+      }
+     ],
+     "prov": [
+      "F107",
+      "F105"
+     ]
+    },
+    {
+     "type": "text",
+     "heading": "Why it matters: a regional squeeze",
+     "bullets": [
+      {
+       "text": "**Fast drops** (over 0.5 m a year) are widespread this century",
+       "prov": [
+        "F106"
+       ]
+      },
+      {
+       "text": "**Dry regions with extensive cropland** show the most rapid drops",
+       "prov": [
+        "F106"
+       ]
+      },
+      {
+       "text": "**Some aquifers recovered**, so decline can be reversed",
+       "prov": [
+        "F106"
+       ]
+      }
+     ],
+     "prov": [
+      "F106"
+     ]
+    }
+   ],
+   "source": {
+    "text": "Nature, Rapid groundwater decline and some cases of recovery in aquifers globally (2024)",
+    "prov": [
+     "F105",
+     "F106",
+     "F107"
+    ]
+   },
+   "footnotes": [
+    "The wells sit in countries with about 75% of global groundwater withdrawals; the study covers those countries, not every aquifer worldwide."
+   ],
+   "notes": "This is the largest global look at how groundwater is changing. Researchers analysed 170,000 monitoring wells across 1,693 aquifer systems, in countries that account for about 75% of global groundwater withdrawals. In 30% of regional aquifers the decline has sped up over four decades. Rapid drops of more than half a metre a year are most common in dry regions with extensive cropland. This is a regional pattern in the countries studied, not proof that the world as a whole takes out more than it recharges. Some aquifers have recovered, which shows the trend can be reversed.",
+   "section": "People and a warming climate are already changing the cycle",
+   "section_icon": "thermometer",
+   "alternatives": [
+    {
+     "label": "Key figures in tiles",
+     "visual": "layout:kpi_metrics"
+    },
+    {
+     "label": "Column chart across the full page",
+     "visual": "chart_full/column"
+    }
+   ]
+  },
+  {
+   "id": "s8",
+   "node": "5.2",
+   "archetype": "grid",
+   "title": "Warmer air makes droughts more likely: 48% of land had a month of extreme drought in 2023, so plan for supply swings",
+   "title_prov": [
+    "F101",
+    "F12"
+   ],
+   "source": {
+    "text": "OECD, Towards a drier world: Global Drought Outlook (2025); NOAA, The water cycle",
+    "prov": [
+     "F101",
+     "F102",
+     "F97",
+     "F94",
+     "F12",
+     "F14",
+     "F104",
+     "F96",
+     "F98"
+    ]
+   },
+   "footnotes": [
+    "Bars use different measures and periods and are not additive. Deaths cover 1970-2019; the 2022 cost is for one event."
+   ],
+   "notes": "Warmer air stores more water, and NOAA says that influences extreme events such as droughts, heavy rain and hurricanes. So the cycle can swing between too little and too much. Observed so far, nearly half of land, 48 percent, had at least one month of extreme drought in 2023. Around 40 percent of land saw both more droughts and stronger ones between 1950 to 2000 and 2000 to 2020. About 20 percent had at least twice as many extreme rainfall deficit events. Droughts were 6 percent of natural disasters between 1970 and 2019 but caused 34 percent of disaster deaths, and Europe's 2022 drought cost over 40 billion euros. The lesson: plan for water swings, protect groundwater and track drought monthly.",
+   "parts": [
+    {
+     "type": "chart",
+     "heading": "Share of global land hit by drought, observed (%)",
+     "chart": {
+      "kind": "bar",
+      "categories": [
+       "Month of extreme drought, 2023",
+       "More and stronger droughts, 2000-2020 vs 1950-2000",
+       "Soils with significant drying, 2000-2020",
+       "Twice as many rainfall deficit events, 2000-2020"
+      ],
+      "series": [
+       {
+        "name": "Share of global land (%)",
+        "values": [
+         48,
+         40,
+         37,
+         20
+        ]
+       }
+      ],
+      "unit": "% of global land",
+      "decimals": 0,
+      "highlight_categories": [
+       "Month of extreme drought, 2023"
+      ],
+      "auto": false
+     },
+     "prov": [
+      "F101",
+      "F102",
+      "F104",
+      "F14"
+     ]
+    },
+    {
+     "type": "stats",
+     "heading": "What drought has cost so far",
+     "items": [
+      {
+       "value": "34%",
+       "label": "Of disaster deaths came from droughts",
+       "prov": [
+        "F97"
+       ]
+      },
+      {
+       "value": "EUR 40bn+",
+       "label": "Cost of Europe's 2022 drought",
+       "prov": [
+        "F94"
+       ]
+      },
+      {
+       "value": "23 million",
+       "label": "People in severe hunger, Horn of Africa, 2023",
+       "prov": [
+        "F96"
+       ]
+      }
+     ]
+    }
+   ],
+   "layout": "main_side",
+   "section": "People and a warming climate are already changing the cycle",
+   "section_icon": "thermometer",
+   "alternatives": [
+    {
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar"
+    },
+    {
+     "label": "Column chart with a target line",
+     "visual": "chart_panel/column"
+    }
+   ]
+  }
+ ]
+}

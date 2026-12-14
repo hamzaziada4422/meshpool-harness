@@ -389,54 +389,12 @@ function renderHero() {
     return;
   }
   col.innerHTML = `<div class="hero"><h1><img class="mlogo-mark" src="/brand/mark.png" alt="" width="28" height="28">${esc(heroTitle())}</h1>${f ? `<p class="sub">${T('composer.working_in')}<button class="linkbtn" id="heroProj" data-tip="Change folder">${esc(projName(f))}</button>. <button class="linkbtn" id="heroNoProj">${T('composer.dont_use_a_folder')}</button></p>` : ""}
-    ${cardHTML}${dropZoneHTML()}<div class="starters">${STARTERS.map(([a, b]) => `<button data-s="${esc(b)}">${esc(a)}</button>`).join("")}</div></div>`;
+    ${cardHTML}<div class="starters"></div></div>`;   /* just the prompt bar: no company box, no preset buttons (owner, Dec 2026).
+    The empty .starters is filled only on a first run (home.js: the sample cards and starters from the user's files). */
   $("#heroProj")?.addEventListener("click", chooseDraftFolder);
   $("#heroNoProj")?.addEventListener("click", () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); });
   $("#cardGo")?.addEventListener("click", () => card.fn());
   $("#cardX")?.addEventListener("click", () => { store("cards_off", [...dismissed, card.id]); renderHero(); });
-  bindDropZone();
-  $$(".starters button").forEach(b => b.onclick = () => { const inp = $("#input"); S.suggSkip = b.dataset.s; inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); deckStarterHint(b.dataset.s); if (missingFile(b.dataset.s)) fileHint(b.dataset.s); else clearFileHint(); });
-}
-/* The home drop zone: files or a company name start the right build with sensible defaults and no form. Dropping is the
-   user's own explicit act, so it runs at once; with files we cannot place, one short question and nothing is sent. */
-function dropZoneHTML() {
-  if (S.mode === "code") return "";
-  return `<div class="dropzone" id="homeDrop" role="button" tabindex="0" aria-label="${esc(T("drop.title"))}"><b>${T("drop.title")}</b><span>${T("drop.sub")}</span>
-    <input type="file" id="dzFile" multiple hidden><label class="dzname"><span class="sr">${T("drop.name_label")}</span><input id="dzName" placeholder="${esc(T("drop.name_ph"))}" autocomplete="off"></label></div>`;
-}
-function dropPrompt(files) {
-  const ext = f => (f.name.split(".").pop() || "").toLowerCase();
-  const has = (...x) => files.some(f => x.includes(ext(f)));
-  if (has("pptx", "potx", "ppt")) return T("drop.prompt_deck");
-  if (has("pdf", "xlsx", "xlsm", "xls", "csv")) return T("starter.dcf_prompt");
-  if (has("docx", "doc", "txt", "md")) return T("starter.summary_prompt");
-  return "";
-}
-function bindDropZone() {
-  const z = $("#homeDrop"); if (!z) return;
-  const go = async files => {
-    files = [...files]; if (!files.length) return;
-    const p = dropPrompt(files);
-    await addAttachments(files);
-    const inp = $("#input");
-    if (!p) { toast(T("drop.what_to_do"), 6000); inp.focus(); return; }       // the one short question
-    inp.value = p; inp.dispatchEvent(new Event("input")); clearFileHint?.();
-    await sendNow(false);
-  };
-  z.addEventListener("dragover", e => { e.preventDefault(); e.stopPropagation(); z.classList.add("over"); });
-  z.addEventListener("dragleave", () => z.classList.remove("over"));
-  z.addEventListener("drop", e => { e.preventDefault(); e.stopPropagation(); z.classList.remove("over"); go(e.dataTransfer.files); });
-  const dz = $("#dzFile"), pick = () => dz.click();
-  dz.addEventListener("change", () => { const fs = [...dz.files]; dz.value = ""; go(fs); });
-  z.addEventListener("click", e => { if (e.target.closest(".dzname") || e.target.id === "dzFile") return; pick(); });
-  z.addEventListener("keydown", e => { if (e.target.id === "dzName") return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
-  const nm = $("#dzName", z);
-  nm.addEventListener("keydown", e => {
-    if (e.key !== "Enter") return;
-    const v = nm.value.trim(); if (!v) return;
-    e.preventDefault(); const inp = $("#input");
-    inp.value = T("drop.prompt_company").replace("{company}", v); inp.dispatchEvent(new Event("input")); sendNow(false);
-  });
 }
 /* M31: a starter that says "I attach" must not go out with nothing attached. A chosen folder counts as the files. */
 function needsFile(text) { return /\b(I attach|I have attached|I've attached|attached (file|report|statements?))\b/i.test(text || ""); }

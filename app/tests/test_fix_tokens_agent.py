@@ -620,6 +620,8 @@ def test_light_grader_is_one_call_without_tools_when_switched_on(tmp_path, monke
     a = _agent(tmp_path)
     info = {"files": [], "request": "x", "calls": 5, "todos": [], "research": 0, "final": "done", "root": str(tmp_path)}
     monkeypatch.delenv("MH_GRADER_LIGHT", raising=False)       # on by default
+    monkeypatch.setenv("MESHPOOL_API_KEY", "sk-test-placeholder")  # _post is stubbed: without any key the agent stopped
+                                                                  # at "No API key" before it (a machine with no key set)
     GR.run(a, info, [])
     assert 1 <= len(seen) <= 2 and all(b.get("tool_choice") == "none" for b in seen)   # a verdict (plus one repair at most), no tool loop
 

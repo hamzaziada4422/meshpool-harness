@@ -418,6 +418,389 @@ def office_only(script: str, root, cwd=None) -> bool:
     return seen
 
 
+# ---------------------------------------------------------------- the user's own LibreOffice, by its full path
+# The `soffice` first on the agent's PATH is meshpool's launcher (soffice_cli.py): meshpool's LibreOffice, which never
+# shows in the Dock, with a fresh profile, the clean environment, --headless, and lo_run's crash retry, memory slots,
+# timeout and orphan guard. A command that names a LibreOffice by its full path gets past all of that: the user's own
+# /Applications/LibreOffice.app showed in their Dock and crashed there (Edita, Dec 2026: the model found it with a
+# glob in Python, then ran it by path to recalculate a workbook). Such a call is rewritten to the launcher with the
+# same arguments; a script that would start it where the shell cannot rewrite it is refused before it runs.
+_LO_NAMES = {"soffice", "soffice.bin", "soffice.exe", "soffice.com", "soffice.bin.exe", "libreoffice",
+             "libreoffice.exe", "org.libreoffice.libreoffice"}
+# where a LibreOffice lives: a Mac app (the user's, ~/Applications, any LibreOffice*.app), an install's program
+# folder (Linux /usr/lib/libreoffice, /opt/libreoffice*, Windows Program Files), a system bin folder, snap or flatpak
+_LO_HOME = re.compile(r"\.app/contents/macos/[^/]+$|/program/[^/]+$|^(?:/usr(?:/local)?|/opt/homebrew|/snap|"
+                      r"/var/lib/flatpak/exports|.*/\.local/share/flatpak/exports)?/bin/[^/]+$")
+# a mention of one, in a script or a string: what the shell cannot rewrite
+_LO_MENTION = re.compile(
+    r"contents[/\\]+macos[/\\]+(?:soffice|libreoffice)|libreoffice[^/\\\s'\"]*\.app|program[/\\]+soffice(?:\.bin|\.exe|"
+    r"\.com)?\b|program files(?: \(x86\))?[/\\]+libreoffice|/(?:usr/lib(?:64)?|opt)/libreoffice|"
+    r"/(?:usr(?:/local)?|opt/homebrew|snap)/bin/(?:soffice|libreoffice)|org\.libreoffice\.libreoffice|"
+    r"\bopen\b[\s'\",]{1,6}-\w*a[\s'\",]{1,6}libreoffice|application\s+[\"']libreoffice", re.I)
+# what runs another program from inside a script (Python, Node, Perl, Ruby, AppleScript)
+_RUNS = re.compile(r"\b(?:subprocess|popen|os\.system|os\.exec\w*|os\.spawn\w*|check_output|check_call|child_process|"
+                   r"exec(?:file)?sync|spawn(?:sync)?|system|exec|do shell script|tell application|start-process)\b|`",
+                   re.I)
+# programs that run what follows them; their own options and values are skipped
+_WRAPPERS = {"env", "nohup", "exec", "time", "nice", "timeout", "gtimeout", "caffeinate", "arch", "stdbuf", "xargs",
+             "command"}
+_WRAPPER_VALUE = {"-I", "-n", "-P", "-L", "-s", "-d", "-E", "-u", "-k"}
+_SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "eval", "pwsh", "powershell", "cmd", "source", "."}
+_INTERP = re.compile(r"(?:python[\d.]*w?|node(?:js)?|perl|ruby|osascript|deno|bun|php|rscript|julia|swift|uv)$")
+_DECLARE = {"export", "declare", "local", "readonly", "typeset"}
+
+
+def office_binary(word: str) -> bool:
+    """`word` (a command's program, unquoted) is a LibreOffice by its path, not meshpool's `soffice` launcher: a bare
+    `soffice` is the launcher, found on PATH."""
+    w = str(word or "").replace("\\", "/").lower()
+    if "/" not in w:
+        return False
+    name = w.rsplit("/", 1)[1]
+    if name not in _LO_NAMES and not re.fullmatch(r"libreoffice[\d.]+", name):
+        return False
+    parent = w.rsplit("/", 1)[0].rstrip("/")
+    if parent.endswith("/office-bin"):                   # meshpool's launcher folder (config.office_launcher_dir)
+        return False
+    return bool(_LO_HOME.search(w)) or w.startswith(("/", "~", "$home", "${home}")) or bool(re.match(r"[a-z]:/", w))
+
+
+def _paren_end(text: str, i: int) -> int:
+    """The index of the `)` that closes a `$(` whose inside starts at i (len(text) when none)."""
+    depth, n = 1, len(text)
+    while i < n:
+        c = text[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c == "'":
+            j = text.find("'", i + 1)
+            i = n if j < 0 else j + 1
+            continue
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if not depth:
+                return i
+        i += 1
+    return n
+
+
+def _word_end(text: str, i: int, end: int, subs: list) -> int:
+    """The end of the shell word that starts at i; command substitutions inside it go into subs as (start, end)."""
+    while i < end:
+        c = text[i]
+        if c in " \t\n;&|()<>":
+            break
+        if c == "\\":
+            i += 2
+        elif c == "'":
+            j = text.find("'", i + 1, end)
+            i = end if j < 0 else j + 1
+        elif c == '"':
+            i += 1
+            while i < end and text[i] != '"':
+                if text[i] == "\\":
+                    i += 2
+                elif text.startswith("$(", i):
+                    e = _paren_end(text, i + 2)
+                    subs.append((i + 2, min(e, end)))
+                    i = e + 1
+                elif text[i] == "`":
+                    e = text.find("`", i + 1, end)
+                    e = end if e < 0 else e
+                    subs.append((i + 1, e))
+                    i = e + 1
+                else:
+                    i += 1
+            i += 1
+        elif text.startswith("$(", i):
+            e = _paren_end(text, i + 2)
+            subs.append((i + 2, min(e, end)))
+            i = e + 1
+        elif c == "`":
+            e = text.find("`", i + 1, end)
+            e = end if e < 0 else e
+            subs.append((i + 1, e))
+            i = e + 1
+        else:
+            i += 1
+    return min(i, end)
+
+
+def _unquote(w: str) -> str:
+    import shlex
+    try:
+        got = shlex.split(w, posix=True)
+    except ValueError:
+        return w
+    return got[0] if len(got) == 1 else w
+
+
+def _scan(text: str, start: int = 0, end: int | None = None, out: list | None = None) -> list:
+    """The simple commands of a shell script, each {"words": [(start, end, unquoted)], "here": [(start, end)]}: its
+    words (redirections left out) and the bodies of its heredocs. Comments are skipped; the commands inside $(...)
+    and backticks are commands of their own. Enough of bash for finding which program each command runs."""
+    end = len(text) if end is None else end
+    out = [] if out is None else out
+    cur = {"words": [], "here": []}
+    out.append(cur)
+    pending: list = []                                   # heredocs whose bodies start at the next newline
+    i = start
+    while i < end:
+        c = text[i]
+        if c in " \t":
+            i += 1
+            continue
+        if c == "\\" and text[i + 1:i + 2] == "\n":
+            i += 2
+            continue
+        if c in "\n;&|()":
+            if c == "\n" and pending:
+                i += 1
+                for delim, strip, owner in pending:      # each body, up to its delimiter line
+                    bs = i
+                    while i < end:
+                        nl = text.find("\n", i, end)
+                        line_end = end if nl < 0 else nl
+                        line = text[i:line_end]
+                        if (line.lstrip("\t") if strip else line) == delim:
+                            owner["here"].append((bs, i))
+                            i = line_end + 1
+                            break
+                        i = line_end + 1
+                    else:
+                        owner["here"].append((bs, end))
+                pending = []
+            else:
+                i += 2 if text[i:i + 2] in ("&&", "||", ";;", "|&") else 1
+            if cur["words"] or cur["here"]:
+                cur = {"words": [], "here": []}
+                out.append(cur)
+            continue
+        if c == "#":                                     # a comment, to the end of the line
+            nl = text.find("\n", i, end)
+            i = end if nl < 0 else nl
+            continue
+        m = re.match(r"\d*(<<<|<<-|<<|>>|>&|<&|&>|>\||<>|<|>)", text[i:end])
+        if m:
+            i += m.end()
+            while i < end and text[i] in " \t":
+                i += 1
+            ws = i
+            i = _word_end(text, i, end, [])
+            if m.group(1) in ("<<", "<<-") and i > ws:
+                pending.append((_unquote(text[ws:i]), m.group(1) == "<<-", cur))
+            continue
+        subs: list = []
+        ws = i
+        i = _word_end(text, i, end, subs)
+        if i == ws:
+            i += 1
+            continue
+        cur["words"].append((ws, i, _unquote(text[ws:i])))
+        for a, b in subs:
+            _scan(text, a, b, out)
+    return out
+
+
+def _program(words: list) -> int:
+    """The index of the word a simple command runs past its variable assignments and wrappers (`env`, `nohup`,
+    `timeout 60`, `xargs -I{}`), or len(words) when it runs none."""
+    k = 0
+    while k < len(words):
+        w = words[k][2]
+        if re.match(r"[A-Za-z_]\w*=", w):
+            k += 1
+            continue
+        name = os.path.basename(w.replace("\\", "/")).lower()
+        if name in _WRAPPERS and not (name == "command" and k + 1 < len(words) and words[k + 1][2] in ("-v", "-V")):
+            k += 1
+            while k < len(words):
+                w = words[k][2]
+                if w in _WRAPPER_VALUE:                  # an option and its value: xargs -I {}, nice -n 5
+                    k += 2
+                elif w.startswith("-") or re.match(r"[A-Za-z_]\w*=|[\d.]+[smhd]?$", w):
+                    k += 1                               # other options, VAR=value, timeout's duration
+                else:
+                    break
+            continue
+        return k
+    return len(words)
+
+
+def _launcher_word(word: str, launcher: str | None, powershell: bool) -> str:
+    """What runs meshpool's launcher in place of the LibreOffice `word`: the launcher by its full path when there is one,
+    so a LibreOffice further on PATH is never found instead, else plain `soffice`."""
+    name = "libreoffice" if os.path.basename(word.replace("\\", "/")).lower().startswith("libreoffice") else "soffice"
+    if not launcher:
+        return name
+    import shlex
+    if powershell:
+        return "'" + str(Path(launcher) / f"{name}.cmd").replace("'", "''") + "'"
+    return shlex.quote(str(Path(launcher) / name).replace("\\", "/"))
+
+
+def _default_launcher() -> str | None:
+    try:
+        from meshpool_harness import config as C
+        return C.office_launcher_dir() or None
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.sandbox._default_launcher")
+        return None
+
+
+def _lo_app(word: str) -> bool:
+    w = os.path.basename(str(word).replace("\\", "/").rstrip("/")).lower()
+    return w in ("libreoffice", "libreoffice.app") or w.startswith("org.libreoffice")
+
+
+def system_office_rewrite(command: str, launcher: str | None = "", powershell: bool = False) -> tuple[str, list]:
+    """(command, the LibreOffice paths it named): each plain call to a LibreOffice by its path (`/Applications/
+    LibreOffice.app/Contents/MacOS/soffice ...`, /usr/bin/soffice, Program Files, snap, flatpak, `open -a
+    LibreOffice`, a variable set to one) runs meshpool's `soffice` launcher instead, with the same arguments. The
+    launcher adds --headless and a profile of its own. Text that only names LibreOffice (echo, grep, comments, file
+    names, heredocs) is left as it is. launcher: the launcher's folder ("" finds it, None means plain `soffice`)."""
+    try:
+        return _office_rewrite(command, launcher, powershell)
+    except Exception as _e:  # noqa: BLE001 - a bug here must never stop the user's command; it runs as typed
+        swallowed(_e, "core.sandbox.system_office_rewrite")
+        return str(command or ""), []
+
+
+def _office_rewrite(command: str, launcher: str | None, powershell: bool) -> tuple[str, list]:
+    text = str(command or "")
+    if "office" not in text.lower():
+        return text, []
+    found = [launcher]
+
+    def lw(word: str) -> str:                          # the launcher is looked for only when a call is rewritten
+        if found[0] == "":
+            found[0] = _default_launcher()
+        return _launcher_word(word, found[0], powershell)
+
+    edits: list = []                                   # (start, end, new text)
+    named: list = []
+
+    for cmd in _scan(text):
+        words = cmd["words"]
+        if not words:
+            continue
+        for s, e, w in words:                          # VAR=/Applications/.../soffice before the program
+            if not re.match(r"[A-Za-z_]\w*=", w):
+                break
+            name, _, val = w.partition("=")
+            if office_binary(val):
+                edits.append((s, e, f"{name}={lw(val)}"))
+                named.append(val)
+        k = _program(words)
+        if k >= len(words):
+            continue
+        s, e, prog = words[k]
+        base = os.path.basename(prog.replace("\\", "/")).lower()
+        if office_binary(prog):
+            edits.append((s, e, lw(prog)))
+            named.append(prog)
+        elif base in _DECLARE:
+            for ds, de, w in words[k + 1:]:
+                name, eq, val = w.partition("=")
+                if eq and office_binary(val):
+                    edits.append((ds, de, f"{name}={lw(val)}"))
+                    named.append(val)
+        elif base == "open":                           # macOS: open -a LibreOffice [files] [--args args]
+            app, files, args, j = "", [], [], k + 1
+            while j < len(words):
+                w = words[j][2]
+                if w == "--args":
+                    args = words[j + 1:]
+                    break
+                if re.fullmatch(r"-[A-Za-z]*a", w) or w == "-b":
+                    app = words[j + 1][2] if j + 1 < len(words) else ""
+                    j += 2
+                    continue
+                if w in ("--env", "--stdin", "--stdout", "--stderr", "-u"):
+                    j += 2
+                    continue
+                if not w.startswith("-"):
+                    files.append(words[j])
+                j += 1
+            if app and _lo_app(app):
+                body = " ".join(text[a:b] for a, b, _ in args + files)
+                edits.append((s, words[-1][1], lw("soffice") + (" " + body if body else "")))
+                named.append(f"open -a {app}")
+        elif base == "flatpak" and len(words) > k + 1 and words[k + 1][2] == "run":
+            for j in range(k + 2, len(words)):
+                if words[j][2].lower() == "org.libreoffice.libreoffice":
+                    edits.append((s, words[j][1], lw("soffice")))
+                    named.append("flatpak run org.libreoffice.LibreOffice")
+                    break
+                if not words[j][2].startswith("-"):
+                    break
+        elif base == "snap" and len(words) > k + 2 and words[k + 1][2] == "run" and \
+                re.fullmatch(r"libreoffice(?:\.\w+)?", words[k + 2][2].lower()):
+            edits.append((s, words[k + 2][1], lw("libreoffice")))
+            named.append("snap run " + words[k + 2][2])
+    if not edits:
+        return text, []
+    for s, e, new in sorted(edits, reverse=True):
+        text = text[:s] + new + text[e:]
+    return text, list(dict.fromkeys(named))
+
+
+def _script_runs_office(body: str, shell: bool) -> bool:
+    """A script (a heredoc, a -c string, a script file) that would start a LibreOffice by its path: a shell script
+    that names one, or a Python, Node, Perl, Ruby or AppleScript one that names one and runs programs."""
+    return bool(_LO_MENTION.search(body)) and (shell or bool(_RUNS.search(body)))
+
+
+def system_office_refusal(command: str, recalc_tool: str = "", cwd=None) -> str:
+    """A plain refusal when the command would start a LibreOffice installed on the computer in a way
+    system_office_rewrite cannot change (a Python heredoc with subprocess and a LibreOffice.app path, `bash -c` with
+    one, a script file that does it), else "". Commands that only name LibreOffice in text are left alone."""
+    try:
+        return _office_refusal(command, recalc_tool, cwd)
+    except Exception as _e:  # noqa: BLE001 - a bug here must never stop the user's command
+        swallowed(_e, "core.sandbox.system_office_refusal")
+        return ""
+
+
+def _office_refusal(command: str, recalc_tool: str, cwd) -> str:
+    text = str(command or "")
+    if cwd is None and not _LO_MENTION.search(text):
+        return ""
+    for cmd in _scan(text):
+        words = cmd["words"]
+        k = _program(words)
+        if k >= len(words):
+            continue
+        base = os.path.basename(words[k][2].replace("\\", "/")).lower()
+        base = base[:-4] if base.endswith(".exe") else base
+        shell = base in _SHELLS
+        if not (shell or _INTERP.match(base)):
+            continue                                   # echo, grep, ls, cat > file: only text
+        hit = any(_script_runs_office(text[a:b], shell) for a, b in cmd["here"])
+        hit = hit or any(_script_runs_office(w, shell) for _, _, w in words[k + 1:])
+        if not hit and cwd is not None:                # `python3 find_soffice.py`: the script file itself
+            for _, _, w in words[k + 1:]:
+                if w.startswith("-"):
+                    continue
+                p = Path(cwd) / os.path.expanduser(w)
+                try:
+                    if p.is_file() and p.stat().st_size < 512_000:
+                        hit = _script_runs_office(p.read_text(encoding="utf-8", errors="replace"), shell)
+                except (OSError, ValueError):
+                    pass
+                break
+        if hit:
+            return ("Not run: this starts the LibreOffice installed on the user's computer, which opens in their "
+                    "Dock and can crash there. Use `soffice` instead (meshpool's own LibreOffice, already on PATH; "
+                    "for example `soffice --convert-to xlsx --outdir out book.xlsx` recalculates a workbook)"
+                    + (f", or {recalc_tool} to recalculate a workbook and read its values" if recalc_tool else
+                       ", or the recalc_and_read tool when it is offered") + ".")
+    return ""
+
+
 def _office_profile() -> str | None:
     """A LibreOffice user profile for sandboxed commands, kept in ~/.cache so it is made once, not per command.
     LibreOffice writes its profile at every start. The usual one (~/.config/libreoffice, ~/Library/Application

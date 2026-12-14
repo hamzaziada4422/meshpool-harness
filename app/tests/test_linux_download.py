@@ -42,7 +42,7 @@ def test_the_linux_libreoffice_is_pinned_like_the_others():
     assert d == "deb/x86_64" and name == f"LibreOffice_{BT.LO_BUILD}_Linux_x86-64_deb.tar.gz"
     assert len(sha) == 64 and size > 100_000_000
     assert BT.LO_EXE["linux-x64"] == "program/soffice"
-    assert BA.LO_KEY["linux"] == "linux-x64" and BA.PI_NATIVE["linux"] == "linux-x64"
+    assert BA.LO_KEY["linux"] == "linux-x64" and not hasattr(BA, "PI_NATIVE")
     assert {"linux"} <= set(BA.NODE) & set(BA.RT) & set(BA.PW_PLATFORM)
 
 

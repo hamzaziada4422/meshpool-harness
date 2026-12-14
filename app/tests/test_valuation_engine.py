@@ -477,7 +477,8 @@ def T_orwe():
     return T._orwe()
 
 
-def test_egyptian_tax_includes_the_employee_profit_share():
+def test_egyptian_tax_includes_the_employee_profit_share(monkeypatch):
+    monkeypatch.setenv("MH_EG_PROFIT_SHARE_TAX", "1")      # 0.0.34: off by default (an expense under IFRS)
     a = V.research_assumptions(_egp(), company="X", country="Egypt", industry="Apparel", fetchers=_offline(), today=TODAY)
     t = a["tax_rate"]
     assert t.value == pytest.approx(0.225 + 0.10 * (1 - 0.225))
@@ -625,3 +626,9 @@ def test_an_analyst_forecast_with_no_positive_cash_flow_is_reverted(tmp_path, mo
     assert a["checks"]["analyst"]["reverted"] is True
     assert "analyst_reverted" in [f["code"] for f in a["assumptions"]["ebitda_margin"]["flags"]]
     assert res["market"]["dcf_per_share"] == pytest.approx(base["market"]["dcf_per_share"], rel=1e-9)
+
+
+def test_egyptian_tax_is_the_statutory_rate_by_default(monkeypatch):
+    monkeypatch.delenv("MH_EG_PROFIT_SHARE_TAX", raising=False)
+    a = V.research_assumptions(_egp(), company="X", country="Egypt", industry="Apparel", fetchers=_offline(), today=TODAY)
+    assert a["tax_rate"].value == pytest.approx(0.225)

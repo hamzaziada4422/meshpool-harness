@@ -25,8 +25,8 @@ def test_a_long_job_answers_within_the_job_wait_with_a_progress_line(project, fa
         assert text.startswith("Still working") and "Progress:" in text and "elapsed" in text, text
         jid = text.split("Job id: ")[1].split(".")[0]
         t0 = time.time()
-        text, _ = O.office_job_status(jid)
-        assert time.time() - t0 < 5
+        text, _ = O.office_job_status(jid)            # waits up to the call budget: here the job ends first (6 s)
+        assert time.time() - t0 < 10
         assert any(r.get("kind") == "stage" and "still building" in r["label"] for r in CK._rows("run-fast"))
     finally:
         CK.end("run-fast")

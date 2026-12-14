@@ -1,0 +1,11 @@
+{
+ "density": "balanced",
+ "slides_wanted": 10,
+ "wanted_diagrams": {
+  "s4": "funnel (three spend stages)",
+  "s5": "matrix (2x2 Kraljic matrix in four boxes)",
+  "s7": "process (six sourcing steps)",
+  "s8": "timeline (three waves with resources)"
+ },
+ "has_data": true
+}

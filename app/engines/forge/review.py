@@ -401,7 +401,7 @@ def _usage(r: dict) -> dict:
 
 
 def review_deck(pptx_path: str, slides: list[dict] | None = None, client=None, model: str | None = None,
-                pages=None, batch: int = 3, workers: int = 4, timeout: float = 240.0, out_dir: str | None = None,
+                pages=None, batch: int = 3, workers: int = 4, timeout: float = 120.0, out_dir: str | None = None,
                 pngs: list[tuple[int, Path]] | None = None, task_id: str = "forge-review",
                 references: int = 0) -> dict:
     """Review the rendered deck. Returns

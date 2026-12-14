@@ -88,9 +88,14 @@ def local(el) -> str:
 
 # ------------------------------------------------------------------ loading
 _BYTES: dict = {}
+# asset ids the registry files outside the slide libraries (the house kit's cut slides and parts) -> their .pptx;
+# filled by assets/registry.py, read first, so one drawing path serves every source
+PATHS: dict = {}
 
 
 def _path(item_id):
+    if item_id and str(item_id) in PATHS:
+        return PATHS[str(item_id)]
     if not item_id or not kb.available():
         return None
     return kb.item_file(str(item_id))
@@ -730,8 +735,20 @@ def _scan(el):
                 raise Unusable("a relationship is left in the shape")
 
 
+def lib_floor() -> float:
+    """0.0.34: the smallest size a library layout's text may take: the deck's own floor less a point (what the
+    check allows), so a layout scaled down to fit is not refused for 10 pt text. MH_LIBRARY_LIFT=0: the old 10 pt."""
+    if os.environ.get("MH_LIBRARY_LIFT", "1") == "0":
+        return float(MIN_PT)
+    try:
+        from .libcheck import scale
+        return max(float(MIN_PT), scale()["floor"] - 1.0)
+    except Exception:                                      # noqa: BLE001
+        return float(MIN_PT)
+
+
 def _clamp_sz(v: float) -> int:
-    return int(round(max(MIN_PT, min(MAX_PT, v)) * 2)) * 50
+    return int(round(max(lib_floor(), min(MAX_PT, v)) * 2)) * 50
 
 
 def _scale_el(el, scale: float, top: bool = True):
@@ -807,10 +824,47 @@ def restyle(elements, scale: float = 1.0, theme: dict | None = None, finish: boo
     if finish:
         for k, el in out:
             _scale_el(el, scale)
+        for k, el in out:
             _contrast([el], theme)
             _scan(el)
     plain = bool(elements) and not isinstance(elements[0], tuple)
     return [e for _, e in out] if plain else out
+
+
+PALE_ROLES = ("bg2", "accent2", "accent5", "accent6")      # tints and greys: nearly invisible on white, or gray
+
+
+def _visible_marks(elements) -> None:
+    """0.0.34: a template's gray rims and pale dots, rules and connectors were mapped to the deck's panel tint or its
+    greys, so they barely showed (and the check refused the layout as 'leftover gray / a tint too pale to see').
+    A shape with no text of its own now draws in the deck's mid accent, unless it is a panel behind text, which stays
+    the light panel tint. Text colours are untouched."""
+    flat = []
+    for el in elements:
+        flat.extend(_flatten(el))
+    texts = [(x, y, w, h) for el, x, y, w, h in flat if local(el) in ("sp", "graphicFrame") and _text_of(el)]
+
+    def under_text(x, y, w, h):
+        return any(min(x + w, tx + tw) - max(x, tx) > 0 and min(y + h, ty + th) - max(y, ty) > 0
+                   for tx, ty, tw, th in texts)
+    for el, x, y, w, h in flat:
+        if local(el) not in ("sp", "cxnSp") or _text_of(el):
+            continue
+        sp = _spPr(el)
+        if sp is None:
+            continue
+        f = _fill_el(sp)
+        if f is not None and local(f) == "solidFill":
+            c = _first_color(f)
+            if c is not None and c.get("val") in PALE_ROLES:
+                big_panel = min(w, h) > 0.4 * EMU and under_text(x, y, w, h)
+                c.set("val", "bg2" if big_panel else "accent4")
+        ln = sp.find(a("ln"))
+        lf = ln.find(a("solidFill")) if ln is not None else None
+        if lf is not None:
+            c = _first_color(lf)
+            if c is not None and c.get("val") in PALE_ROLES:
+                c.set("val", "accent4")
 
 
 # ------------------------------------------------------------------ contrast
@@ -904,6 +958,17 @@ def _slot_map(slots) -> dict:
     return out
 
 
+def _no_space_after_last(el):
+    """A template's space after its last paragraph only pushes the text down its shape: dropped."""
+    for txb in el.iter(pn("txBody"), a("txBody")):
+        paras = txb.findall(a("p"))
+        if paras:
+            ppr = paras[-1].find(a("pPr"))
+            sa = ppr.find(a("spcAft")) if ppr is not None else None
+            if sa is not None:
+                ppr.remove(sa)
+
+
 def _clear_text(el):
     for txb in el.iter(pn("txBody"), a("txBody")):
         paras = txb.findall(a("p"))
@@ -943,7 +1008,9 @@ def _write_slot(el, text: str):
         r = p_.find(a("r"))
         rp = r.find(a("rPr")) if r is not None else None
         ppr_t.append((copy.deepcopy(pp) if pp is not None else None, copy.deepcopy(rp) if rp is not None else base))
-    lines = [ln for ln in re.sub(r"\*\*", "", text).replace("\r", "").split("\n")] or [""]
+    raw = text.replace("\r", "").split("\n") or [""]
+    leads = [ln.startswith("**") and ln.endswith("**") and len(ln) > 4 for ln in raw]
+    lines = [re.sub(r"\*\*", "", ln) for ln in raw]
     for p_ in paras:
         txb.remove(p_)
     for i, line in enumerate(lines):
@@ -952,7 +1019,12 @@ def _write_slot(el, text: str):
         if pp is not None:
             np_.append(copy.deepcopy(pp))
         r = etree.SubElement(np_, a("r"))
-        r.append(copy.deepcopy(rp))
+        rp = copy.deepcopy(rp)
+        if rp is not None:
+            rp.attrib.pop("cap", None)                     # 0.0.33: our words are never set in capitals
+            if any(leads):                                 # a lead in bold over its text in one shape
+                rp.set("b", "1" if leads[i] else "0")
+            r.append(rp)
         etree.SubElement(r, a("t")).text = line
     bp = txb.find(a("bodyPr"))
     if bp is not None:
@@ -1150,7 +1222,24 @@ def _fit_shape(el, k, s, ctx, n, mult=(1.0, 1.0)):
     iw, ih = room
     if iw <= 0.05 or ih <= 0.05:
         return
+    shrunk = False                                         # 0.0.33: a word wider than the shape is set smaller
+    for b in blocks:                                       # (down to the floor) rather than broken mid-word
+        while b["size"] > MIN_PT and any(1.08 * R._need_w(wd, b["size"], b["bold"]) > iw for wd in b["text"].split()):
+            b["size"] = max(MIN_PT, b["size"] - 0.5)
+            shrunk = True
+    # 0.0.34: text lifted to the deck's floor (lib_floor) that no longer fits a small shape (a "Step 1" in a
+    # chevron) goes back down, to the hard floor, before anything is cut
+    def _label_wraps():                                    # a label of up to three words meant for one line
+        return any(len(b["text"].split()) <= 3 and R._need([b], iw) <= 1.6 * b["size"] / 72 and
+                   1.3 * R._need_w(b["text"], b["size"], True) > iw and b["size"] > MIN_PT for b in blocks)
+    while (R._need(blocks, 0.92 * iw) > ih + 0.04 and any(b["size"] > MIN_PT for b in blocks)) or _label_wraps():
+        # 8% narrow: the renderer's stand-in fonts are wider (render._short_title measures titles the same way)
+        for b in blocks:
+            b["size"] = max(MIN_PT, b["size"] - 0.5)
+        shrunk = True
     if R._need(blocks, iw) <= ih + 0.04:
+        if shrunk:
+            _apply_blocks(el, [dict(b) for b in blocks], list(range(len(blocks))))
         return
     for i, b in enumerate(blocks):
         b["_i"] = i
@@ -1297,13 +1386,44 @@ def _lift(g, fill):
         yield c
 
 
+def _brand_ids(item_id) -> set:
+    """Shape ids the library labels mark as brand (a logo, a vendor name, a watermark): never drawn."""
+    try:
+        from .assets import registry as RG
+        f = getattr(RG, "brand_ids", None)
+        return set(f(str(item_id)) or ()) if f else set()
+    except Exception as _swx:                              # noqa: BLE001 - no labels: nothing to drop
+        swallowed(_swx, "forge.component.brand")
+        return set()
+
+
+def _drop_brand(item_id, pairs: list) -> list:
+    """The item's shapes without any the labels mark as brand, inside groups too; each kept shape keeps its k."""
+    bids = {str(i) for i in _brand_ids(item_id)}
+    if not bids:
+        return pairs
+    out = []
+    for k, el in pairs:
+        nv = el.find(".//" + pn("cNvPr"))
+        if nv is not None and nv.get("id") in bids and local(el) != "grpSp":
+            continue
+        for sub in list(el.iter(pn("sp"), pn("pic"), pn("cxnSp"), pn("grpSp"), pn("graphicFrame"))):
+            if sub is el:
+                continue
+            snv = sub.find(".//" + pn("cNvPr"))
+            if snv is not None and snv.get("id") in bids and sub.getparent() is not None:
+                sub.getparent().remove(sub)
+        out.append((k, el))
+    return out
+
+
 def _prepare(item_id, ctx_texts=None):
     """Load the item and restyle its shapes at scale 1: (prs, slide, [(k, element)], mapper pieces) or raise Unusable."""
     prs = load(item_id)
     if prs is None:
         raise Unusable("the item is not in the library")
     slide = prs.slides[0]
-    pairs = _ungroup(_bake_placeholders(slide, prs))
+    pairs = _drop_brand(item_id, _ungroup(_bake_placeholders(slide, prs)))
     src, cmap = source_theme(prs)
     kept = restyle(pairs, 1.0, None, finish=False, src_theme=src, clrmap=cmap)
     if not kept:
@@ -1400,6 +1520,37 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
     except Exception as e:  # noqa: BLE001
         return False, f"the item could not be read ({type(e).__name__})"
     W, H = _dims(prs)
+    reg = s.get("region") if isinstance(s, dict) else None
+    if reg and len(reg) == 4:                              # one diagram of a slide that holds several (the same wheel
+        rx, ry, rw, rh = (float(v) for v in reg)           # at 2 to 8 segments): only its own shapes are drawn
+        pad = 0.02 * max(rw, rh)
+
+        def _in(el):
+            r_ = _rect(el)
+            return r_ is not None and rx - pad <= r_[0] + r_[2] / 2 <= rx + rw + pad and \
+                ry - pad <= r_[1] + r_[3] / 2 <= ry + rh + pad
+        kept = [(k, el) for k, el in kept if _in(el)]
+        if not kept:
+            return False, "nothing of the item lies inside the chosen diagram"
+    ad = s.get("adapt") if isinstance(s.get("adapt"), dict) else None
+    units_after = None
+    if ad:                                              # part of a template, re-counted, re-spaced (assets/adapt.py)
+        import sys as _sys
+        from .assets import adapt as AD
+        rects = {k: _rect(el) for k, el in kept if _rect(el) is not None}
+        pl = AD.plan(rects, ad.get("units") or [], ad.get("kind") or "", ad.get("n"), ad.get("box_aspect"),
+                     ad.get("keep"))
+        if pl is None:
+            return False, "the layout cannot be adapted to this slide"
+        kept = AD.to_elements(kept, pl, _sys.modules[__name__])
+        units_after = pl["units"]
+        if not kept:
+            return False, "nothing of the layout is left after it is adapted"
+    nk = {str(k) for k in (s.get("nums") or [])}
+    if nk and os.environ.get("MH_ICON_NUMBERS", "0") != "1" and _iconed(kept, len(nk)):
+        slots = {k: v for k, v in _slot_map(slots).items() if str(k) not in nk}   # icons say which step: no numbers
+        kept = [(k, el) for k, el in kept if not (str(k) in nk and local(el) == "sp" and (r_ := _rect(el))
+                                                   and r_[2] <= 0.8 * EMU and r_[3] <= 0.8 * EMU)]   # a number badge goes
     smap = _slot_map(slots)
     theme = target_theme(sl)
     # 1. texts: slot text in, every other text cleared (group children included)
@@ -1446,6 +1597,17 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
         placed.append((k, el))
     if s.get("even"):
         _even(placed, s.get("even"))
+        if os.environ.get("MH_LIBRARY_EVEN_TWINS", "1") != "0":
+            _even_twins(placed)
+    if reg:
+        _even_segments(placed, len(s.get("steps") or []) or len([v for v in (slots or {}).values()]) // 2)
+        _ungray(placed)                                     # a wheel's tan rim; other layouts keep their gray (it loses)
+    if os.environ.get("MH_LIBRARY_VISIBLE_MARKS", "1") != "0":
+        _visible_marks([el for _, el in placed])        # 0.0.34: gray and ghost marks take the deck's mid accent
+    if isinstance(s.get("highlight"), int) and units_after:
+        import sys as _sys
+        from .assets import adapt as AD
+        AD.highlight(placed, units_after, s["highlight"], _sys.modules[__name__])
     _contrast([el for _, el in placed], theme)
     for k, el in placed:
         mult = (1.0, 1.0)
@@ -1456,10 +1618,12 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
                     int(xf.find(a("ext")).get("cy")) / max(1, int(ce.get("cy"))))
         for node in el.iter(pn("sp")) if local(el) == "grpSp" else [el]:
             if local(node) == "sp" and _has_text(node):
+                _no_space_after_last(node)                 # 0.0.34: it pushed a "1" in a chevron past its box
                 _grow_shape(node, mult)
                 _fit_shape(node, k, s, ctx, n, mult)
             elif _is_table(node):
                 _fit_table(node, k, s, ctx, n)
+    _same_size(placed, s.get("even"))
     for k, el in placed:                                    # the preparation mark never reaches the deck
         for bp in el.iter(a("bodyPr")):
             bp.attrib.pop(GROW, None)
@@ -1487,7 +1651,200 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
                 else:
                     g.getparent().remove(g)
         tree.insert_element_before(el, "p:extLst")
+    _own_icons(sl, placed, s)
+    if reg:                                                 # on the slide now: one group, words drawn last
+        _text_to_front(placed)
     return True, ""
+
+
+def _iconed(kept, n: int) -> bool:
+    """The layout draws an icon on each of its n steps (small wordless glyphs or pictures)."""
+    k = 0
+    for _, el in kept:
+        r = _rect(el)
+        if r is None or _has_text(el) or not (0.15 * EMU <= r[2] <= 0.8 * EMU and 0.15 * EMU <= r[3] <= 0.8 * EMU):
+            continue
+        if local(el) in ("grpSp", "pic") or el.find(f"{pn('spPr')}/{a('custGeom')}") is not None:
+            k += 1
+    return k >= n >= 2
+
+
+def _own_icons(sl, placed, s):
+    """A template draws the same sample icon on every step (a dart on each of three next steps): each becomes the
+    icon of its own step, at the same place and size, when every step has one (else the samples stay). 0.0.33."""
+    items = s.get("icon_items") if isinstance(s, dict) else None
+    if not items or os.environ.get("MH_LIBRARY_OWN_ICONS", "1") == "0":
+        return
+    icons = [el for _, el in placed if local(el) in ("grpSp", "sp") and not _has_text(el)
+             and (r := _rect(el)) and r[2] <= 0.8 * EMU and r[3] <= 0.8 * EMU and r[2] >= 0.2 * EMU
+             and (local(el) == "grpSp" or el.find(f"{pn('spPr')}/{a('custGeom')}") is not None)]
+    if len(icons) != len(items):
+        return
+    from . import render as R
+    keys = R.icons_for_items([tuple(x) for x in items])
+    if not keys:
+        return
+    from pptx.enum.dml import MSO_THEME_COLOR as TC
+    icons.sort(key=lambda el: (round(_rect(el)[1] / (0.3 * EMU)), _rect(el)[0]))   # reading order, as the steps
+    for key, el, it in zip(keys, icons, items):
+        x, y, w, h = (v / EMU for v in _rect(el))
+        d = min(w, h)
+        shp = R.draw_icon(sl, key, x + (w - d) / 2, y + (h - d) / 2, d, TC.ACCENT_1, meaning=str(it[1] or ""))
+        if shp is not None and el.getparent() is not None:
+            el.getparent().remove(el)
+
+
+def _same_size(placed, groups):
+    """The members of one series (a wheel's labels, a row of step names) are set in one type size, the smallest any
+    of them needed to fit: a word that had to shrink left one label smaller than its neighbours (0.0.33)."""
+    by_k = dict(placed)
+    for g in groups if isinstance(groups, list) else []:
+        runs = []
+        for k in g:
+            el = by_k.get(int(k)) if str(k).lstrip("-").isdigit() else None
+            if el is not None:
+                runs += [r_ for r_ in el.iter(a("rPr")) if r_.get("sz")] + [r_ for r_ in el.iter(a("endParaRPr"))
+                                                                              if r_.get("sz")]
+        sizes = [int(r_.get("sz")) for r_ in runs]
+        if len(set(sizes)) > 1:
+            m = min(sizes)
+            for r_ in runs:
+                r_.set("sz", str(m))
+
+
+def _ungray(placed):
+    """A template's neutral decoration (a tan or gray rim, a frame ring: the deck's gray slots accent5 and accent6)
+    takes a tint of the deck's accent: the checks reject leftover gray decoration, and the shapes library's muted tan
+    mapped to gray (0.0.33). Text shapes and the deck's own panels (bg2) keep their colour."""
+    for _, el in placed:
+        for node in el.iter(pn("sp")) if local(el) == "grpSp" else [el]:
+            if local(node) != "sp" or _has_text(node):
+                continue
+            sp = _spPr(node)
+            f = _fill_el(sp) if sp is not None else None
+            c = _first_color(f) if f is not None and local(f) == "solidFill" else None
+            if c is not None and local(c) == "schemeClr" and c.get("val") in ("accent5", "accent6"):
+                c.set("val", "accent1")
+                for m in list(c):
+                    c.remove(m)
+                etree.SubElement(c, a("lumMod"), val="40000")
+                etree.SubElement(c, a("lumOff"), val="60000")
+            ln = sp.find(a("ln")) if sp is not None else None
+            lc = _first_color(ln.find(a("solidFill"))) if ln is not None and ln.find(a("solidFill")) is not None \
+                else None
+            if lc is not None and local(lc) == "schemeClr" and lc.get("val") in ("accent5", "accent6"):
+                lc.set("val", "accent1")
+
+
+def _text_to_front(placed):
+    """A round diagram's shapes become one group, the shapes that carry words drawn last in it: a rim arc drawn after
+    a wedge laid its box over the wedge's label, and the deck's reading-order pass (a sort of the slide's shapes by
+    top edge) put the rim back over it. The sort leaves a group's own order alone. The parts do not overlap where
+    they are filled, so the look does not change (0.0.33)."""
+    els = [el for _, el in placed if el.getparent() is not None]
+    if len(els) < 2 or len({id(el.getparent()) for el in els}) != 1:
+        return
+    par = els[0].getparent()
+    rs = [r for r in (_rect(el) for el in els) if r]
+    if not rs:
+        return
+    x0, y0 = min(r[0] for r in rs), min(r[1] for r in rs)
+    x1, y1 = max(r[0] + r[2] for r in rs), max(r[1] + r[3] for r in rs)
+    grp = etree.Element(pn("grpSp"))
+    nv = etree.SubElement(grp, pn("nvGrpSpPr"))
+    ids = [int(c.get("id")) for c in par.getroottree().iter(pn("cNvPr")) if (c.get("id") or "").isdigit()]
+    etree.SubElement(nv, pn("cNvPr"), id=str(max(ids or [1]) + 1), name="ov_LibRing")
+    etree.SubElement(nv, pn("cNvGrpSpPr"))
+    etree.SubElement(nv, pn("nvPr"))
+    gp = etree.SubElement(grp, pn("grpSpPr"))
+    xf = etree.SubElement(gp, a("xfrm"))
+    for tag, (u, v) in (("off", (x0, y0)), ("ext", (x1 - x0, y1 - y0)), ("chOff", (x0, y0)), ("chExt", (x1 - x0, y1 - y0))):
+        etree.SubElement(xf, a(tag), **({"x": str(int(u)), "y": str(int(v))} if "Off" in tag or tag == "off"
+                                         else {"cx": str(int(u)), "cy": str(int(v))}))
+    par.insert(par.index(els[0]), grp)
+    for el in sorted(els, key=lambda e: _has_text(e)):      # stable: plain shapes first, worded ones after
+        par.remove(el)
+        grp.append(el)
+
+
+def _even_segments(placed, n: int):
+    """The segments of an n-step diagram take one fill: when one fill covers n - 1 of them, the odd segment (a
+    template's highlight nobody asked for: shapes library s022, one navy segment in a blue wheel) takes it. A diagram
+    drawn in layers (a rim of n arcs over n wedges) keeps each complete layer as it is (0.0.33)."""
+    if n < 3:
+        return
+    segs = []
+    for _, el in placed:
+        for node in el.iter(pn("sp")) if local(el) == "grpSp" else [el]:
+            sp = _spPr(node) if local(node) == "sp" else None
+            if sp is None or sp.find(a("custGeom")) is None:  # a segment may carry its label (merged into it)
+                continue
+            f = _fill_el(sp)
+            c = _first_color(f) if f is not None and local(f) == "solidFill" else None
+            if c is not None and local(c) == "schemeClr" and c.get("val") not in ("bg1", "bg2"):
+                segs.append(c)
+    roles = [c.get("val") for c in segs]
+    major = [r_ for r_ in set(roles) if roles.count(r_) == n - 1]
+    odd = [r_ for r_ in set(roles) if roles.count(r_) == 1]
+    if len(major) == 1 and len(odd) == 1:
+        for c in segs:
+            if c.get("val") == odd[0]:
+                c.set("val", major[0])
+                for m in list(c):
+                    c.remove(m)
+
+
+def _even_twins(placed):
+    """Wordless shapes of one size drawn as a series (the chevrons under a list's words, the rules between its rows)
+    look equal: when all but one share a fill, the odd one (a template's highlighted step) takes it."""
+    groups: dict = {}
+    for _, el in placed:
+        if local(el) not in ("sp", "cxnSp") or _has_text(el):
+            continue
+        r = _rect(el)
+        if r is None or r[2] < 0.3 * EMU:
+            continue
+        groups.setdefault((round(r[2] / (0.05 * EMU)), round(r[3] / (0.05 * EMU))), []).append(el)
+    for els in groups.values():
+        if len(els) < 3:
+            continue
+        roles = [_scheme_fill_role(el) or _line_role(el) for el in els]
+        known = [r_ for r_ in roles if r_]
+        if len(known) != len(els):
+            continue
+        common = max(set(known), key=known.count)
+        if known.count(common) != len(known) - 1:
+            continue
+        for el, r_ in zip(els, roles):
+            if r_ != common:
+                if _scheme_fill_role(el):
+                    _set_fill_role(el, common)
+                else:
+                    _set_line_role(el, common)
+
+
+def _scheme_fill_role(el):
+    sp = _spPr(el)
+    f = _fill_el(sp) if sp is not None else None
+    c = _first_color(f) if f is not None and local(f) == "solidFill" else None
+    return c.get("val") if c is not None and local(c) == "schemeClr" else None
+
+
+def _line_role(el):
+    sp = _spPr(el)
+    ln = sp.find(a("ln")) if sp is not None else None
+    f = ln.find(a("solidFill")) if ln is not None else None
+    c = _first_color(f) if f is not None else None
+    return c.get("val") if c is not None and local(c) == "schemeClr" else None
+
+
+def _set_line_role(el, role):
+    sp = _spPr(el)
+    ln = sp.find(a("ln")) if sp is not None else None
+    f = ln.find(a("solidFill")) if ln is not None else None
+    c = _first_color(f) if f is not None else None
+    if c is not None and local(c) == "schemeClr":
+        c.set("val", role)
 
 
 def _set_fill_role(el, role):
@@ -1527,13 +1884,186 @@ def _even(placed, groups):
                     _set_fill_role(other, common)
 
 
+def _match_layout(slide, box):
+    """box, its top and bottom moved to those of the library layout drawn on slide (shapes named ov_Lib...), when
+    the layout came out shorter than the body: the side text then ends where the layout ends (P20)."""
+    ys = [(sh.top, sh.top + sh.height) for sh in slide.shapes
+          if str(sh.name).startswith("ov_Lib") and sh.top is not None and sh.height]
+    if not ys:
+        return box
+    top, bot = min(a for a, _ in ys) / EMU, max(b for _, b in ys) / EMU
+    x, y, w, h = box
+    if bot - top < 0.5 * h or (top <= y + 0.05 and bot >= y + h - 0.05):
+        return box
+    return (x, max(y, top), w, min(y + h, bot) - max(y, top))
+
+
 def place(slide, item_id, box, slots, s, ctx, n) -> bool:
     """Draw the library item inside box (x, y, w, h inches) of `slide` with the slot texts. True on success; False
     when the item cannot be used (the reason is in s["_library_why"])."""
+    before = {sh.shape_id for sh in slide.shapes}
     ok, why = _place(slide, item_id, box, slots, s, ctx, n)
     if not ok:
         s["_library_why"] = why
+    elif s.get("shares"):
+        data_fill(slide, before, item_id, s["shares"], s.get("split") if s.get("text_place") == "split" else None,
+                  s.get("share_words"))
     return ok
+
+
+def data_fill(slide, before: set, item_id: str, shares: list, span: float | None = None,
+              words: list | None = None) -> bool:
+    """A 100-cell grid template drawn with the slide's own shares: in each grid the first round(share x cells) cells
+    in the accent colour, the rest a quiet tint; grids beyond the shares are removed with the words over them. A
+    template that kept its own filled dots (35 / 57 / 79) would show numbers the slide does not have."""
+    from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
+    from pptx.enum.dml import MSO_THEME_COLOR as TC
+    from .library_pick import DATA_GRIDS
+    spec = DATA_GRIDS.get(item_id)
+    if not spec:
+        return False
+    new = [sh for sh in slide.shapes if sh.shape_id not in before]
+    E = 914400
+
+    def small_dot(sh):
+        try:
+            return sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE and sh.auto_shape_type == MSO_SHAPE.OVAL \
+                and sh.width < 0.3 * E and sh.height < 0.3 * E
+        except Exception:                                  # noqa: BLE001 - not an autoshape
+            return False
+    cells = [sh for sh in new if small_dot(sh)]
+    k = spec["cols"]
+    if len(cells) < 20 * k:
+        return False
+    cells.sort(key=lambda sh: sh.left + sh.width / 2)
+    gaps = sorted(range(1, len(cells)), key=lambda j: -((cells[j].left) - (cells[j - 1].left)))[:k - 1]
+    cuts = sorted(gaps)
+    groups, start = [], 0
+    for c_ in cuts + [len(cells)]:
+        groups.append(cells[start:c_])
+        start = c_
+    import math
+    centers = [sum(sh.left + sh.width / 2 for sh in grp) / len(grp) for grp in groups]
+    col = {sh.shape_id: min(range(k), key=lambda j: abs(centers[j] - (sh.left + sh.width / 2))) for sh in new}
+    if len(shares) == k + 1 and words and len(words) == len(shares):
+        import copy                                        # one share more than grids: the last grid copied, with
+        tree = slide.shapes._spTree                        # its ring and label, and the new share's words written in
+        nid = max([int(e.get("id") or 0) for e in tree.iter(pn("cNvPr"))] + [0]) + 1
+        old_v, old_h = [str(x).strip() for x in words[k - 1]]
+        new_v, new_h = [str(x).strip() for x in words[k]]
+        src = [sh for sh in new if col[sh.shape_id] == k - 1]
+        before_ids = {sh.shape_id for sh in slide.shapes}
+        for sh in src:
+            el = copy.deepcopy(sh._element)
+            for e in el.iter(pn("cNvPr")):
+                e.set("id", str(nid))
+                nid += 1
+            tree.append(el)
+        clones = [sh for sh in slide.shapes if sh.shape_id not in before_ids]
+        for sh in clones:
+            if sh.has_text_frame:
+                t = re.sub(r"\s+", " ", sh.text_frame.text).strip()
+                rep = new_v if t == old_v else new_h if t == re.sub(r"\s+", " ", old_h) else None
+                if rep is not None:
+                    paras = sh.text_frame.paragraphs
+                    runs = paras[0].runs
+                    if runs:
+                        runs[0].text = rep
+                        for r_ in runs[1:]:
+                            r_._r.getparent().remove(r_._r)
+                    for para in paras[1:]:
+                        para._p.getparent().remove(para._p)
+            col[sh.shape_id] = k
+        new += clones
+        groups.append([sh for sh in clones if small_dot(sh)])
+        centers.append(centers[-1])
+    if len(shares) != k:                                   # fewer or more figures than grids: the grids, with the
+        m = len(shares)                                    # words and rings over them, spread over the body's width
+        lo_, hi_ = int(R.LEFT * E), int((R.LEFT + span if span else R.RIGHT) * E)
+        targets = [lo_ + (hi_ - lo_) * (j + 1) / (m + 1) for j in range(m)] if m < k else \
+            [lo_ + (hi_ - lo_) * (2 * j + 1) / (2 * m) for j in range(m)]   # evenly, gaps alike
+        for sh in new:
+            g = col[sh.shape_id]
+            if g < m:
+                sh.left = int(sh.left + targets[g] - centers[g])
+        if m > k:                                          # a label written into a copied box may need more lines
+            pitch_ = (hi_ - lo_) / m                       # than the one it copied: each label as wide as its column
+            labs = [sh for sh in new if col[sh.shape_id] < m and sh.has_text_frame and sh.text_frame.text.strip()
+                    and not (sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE and sh.auto_shape_type == MSO_SHAPE.OVAL)]
+            tall = max([sh.height for sh in labs] + [0])
+            for sh in labs:
+                if sh.width < 0.92 * pitch_:
+                    c_ = sh.left + sh.width / 2
+                    sh.width = int(0.92 * pitch_)
+                    sh.left = int(c_ - sh.width / 2)
+                sh.height = tall
+    for g, grp in enumerate(groups):
+        if g >= len(shares):                               # no figure for this grid: remove it and what sits over it
+            for sh in new:
+                if col[sh.shape_id] == g and sh._element.getparent() is not None:
+                    sh._element.getparent().remove(sh._element)
+            continue
+        if spec["order"] == "bottom_up":
+            grp.sort(key=lambda sh: (-round(sh.top / (0.02 * E)), sh.left))
+        else:
+            grp.sort(key=lambda sh: (round(sh.left / (0.02 * E)), sh.top))
+        on = int(math.floor(shares[g] * len(grp) + 0.5))   # half up: 2.5% of 100 cells is 3, not 2
+        if shares[g] > 0 and on == 0:
+            on = 1                                         # a share under one cell still shows as one
+        for j, sh in enumerate(grp):
+            sh.fill.solid()
+            sh.fill.fore_color.theme_color = TC.ACCENT_1
+            if j >= on:                                    # the rest a pale tint of the accent (a gray rest reads
+                sh.fill.fore_color.brightness = 0.78       # as leftover template decoration)
+            sh.line.fill.background()
+    if len(shares) != k:                                   # room freed by the dropped grid: the kept grids larger,
+        kept = [sh for sh in new if sh._element.getparent() is not None]   # centred in the body (a band of white
+        if kept:                                           # under a short layout is dead space, P20)
+            x0 = min(sh.left for sh in kept)
+            x1 = max(sh.left + sh.width for sh in kept)
+            y0 = min(sh.top for sh in kept)
+            y1 = max(sh.top + sh.height for sh in kept)
+            top, bot = (R.BODY_Y + 0.1) * E, (R.BODY_B - 0.05) * E
+            hf = 0.96
+            if not span and len(shares) > k:               # notes below the grids: the grids keep their own band
+                top, bot, hf = y0, y1, 1.0
+            lo_, hi_ = R.LEFT * E, (R.LEFT + span if span else R.RIGHT) * E
+            cap = 1.4 if len(shares) > 1 else 3.0          # one grid kept of three: drawn as large as the body allows
+            f_ = min(cap, hf * (bot - top) / max(1, y1 - y0), 0.96 * (hi_ - lo_) / max(1, x1 - x0))
+            if f_ > 1.02 or f_ < 0.98:                     # (a grid added: smaller, so all fit the body)
+                cx0, cy0 = (x0 + x1) / 2, (y0 + y1) / 2
+                cx1, cy1 = (lo_ + hi_) / 2, (top + bot) / 2
+                pitch = (hi_ - lo_) / max(1, len(shares))
+                for sh in kept:
+                    sx, sy = sh.left + sh.width / 2, sh.top + sh.height / 2
+                    w2, h2 = sh.width * f_, sh.height * f_
+                    words_ = sh.has_text_frame and sh.text_frame.text.strip() and not (
+                        sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE and sh.auto_shape_type == MSO_SHAPE.OVAL)
+                    if words_ and f_ < 1:                  # a label keeps its lines when the grids shrink: as wide
+                        w2 = max(w2, sh.width, 0.9 * pitch) if sh.width < 0.9 * pitch else w2   # as its column,
+                        h2 = sh.height                     # its height kept
+                    nx, ny = cx1 + (sx - cx0) * f_, cy1 + (sy - cy0) * f_
+                    sh.left, sh.top, sh.width, sh.height = int(nx - w2 / 2), int(ny - h2 / 2), int(w2), int(h2)
+                    if f_ > 1.02 and sh.has_text_frame:    # its number grows with the ring it sits in
+                        for para in sh.text_frame.paragraphs:
+                            for r_ in para.runs:
+                                if re.search(r"\d", r_.text) and len(shares) == 1:
+                                    r_.font.size = int(min((r_.font.size or 14 * 12700) * f_, 36 * 12700))
+    for sh in slide.shapes:                                # the figure rings and their numbers in the accent
+        if sh.shape_id in before:
+            continue
+        try:
+            ring = sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE and sh.auto_shape_type == MSO_SHAPE.OVAL \
+                and sh.width >= 0.3 * E
+        except Exception:                                  # noqa: BLE001
+            ring = False
+        if ring:
+            sh.line.color.theme_color = TC.ACCENT_1
+            if sh.has_text_frame:
+                for para in sh.text_frame.paragraphs:
+                    for r in para.runs:
+                        r.font.color.theme_color = TC.ACCENT_1
+    return True
 
 
 # ------------------------------------------------------------------ the archetype
@@ -1608,7 +2138,11 @@ def schema_errors(s: dict) -> list[str]:
     if ks and isinstance(item, str) and item.strip():
         info = analyse(item.strip())
         if info["ok"]:
-            bad = sorted(k for k in set(ks) if k not in info["slots"])
+            allowed = set(info["slots"])
+            if isinstance(s.get("adapt"), dict):        # a re-counted layout: clones of slot k are k + CLONE_BASE * j
+                from .assets import adapt as AD
+                allowed |= {k for k in ks if k >= AD.CLONE_BASE and k % AD.CLONE_BASE in info["slots"]}
+            bad = sorted(k for k in set(ks) if k not in allowed)
             if bad:
                 errs.append(f"slot {', '.join(map(str, bad))} {'is' if len(bad) == 1 else 'are'} not a slot of the "
                             f"layout; its slots are {info['slots']}")
@@ -1669,7 +2203,21 @@ def a_library(ctx, s, sl, n):
     if notes:
         ctx.notes_top = R.FOOT_RULE_Y - 0.03 - notes_h
     side = bool(tk.get("text") or bullets)
-    if side and s.get("text_place") == "below":         # a wide layout: full width, the takeaway and bullets under it
+    steps = s.get("steps") if s.get("text_place") == "steps" and isinstance(s.get("steps"), list) else None
+    if steps:                                           # a round diagram on the left, its numbered steps beside it
+        from .library_pick import steps_left
+        x0, y0, w0, h0 = P.regions("full", R.BODY_Y + 0.05, bottom)[0]
+        wl = steps_left(w0, h0, side)
+        boxes = [(x0, y0, wl, h0), (x0 + wl + 0.4, y0, w0 - wl - 0.4, h0)]
+        if side:                                        # 0.0.34: the slide's notes in a third column
+            rest = w0 - wl - 0.4 - P.GAP
+            boxes = [boxes[0], (x0 + wl + 0.4, y0, rest * 0.55, h0),
+                     (x0 + wl + 0.4 + rest * 0.55 + P.GAP, y0, rest * 0.45, h0)]
+    elif side and s.get("text_place") == "split" and s.get("split"):   # 0.0.34: a round layout at its own width
+        x0, y0, w0, h0 = P.regions("full", R.BODY_Y + 0.05, bottom)[0]
+        wl = max(0.3 * w0, min(float(s["split"]), w0 - 2.5))
+        boxes = [(x0, y0, wl, h0), (x0 + wl + P.GAP, y0, w0 - wl - P.GAP, h0)]
+    elif side and s.get("text_place") == "below":         # a wide layout: full width, the takeaway and bullets under it
         x0, y0, w0, h0 = P.regions("full", R.BODY_Y + 0.05, bottom)[0]
         band = below_band(tk.get("text", ""), bullets, w0, h0)
         boxes = [(x0, y0, w0, h0 - band - P.GAP), (x0, y0 + h0 - band, w0, band)]
@@ -1681,7 +2229,18 @@ def a_library(ctx, s, sl, n):
         _clear_body(sl)
         return _draw_fallback(ctx, s, sl, n, why)
     s.pop("_library_why", None)
+    if steps:
+        from .diagrams.radial import _slots
+        texts = [(f"{j + 1}  {st.get('title') or ''}".strip(), st.get("text") or "", st.get("prov"))
+                 for j, st in enumerate(steps)]
+        bx, by, bw, bh = boxes[1]
+        _slots(ctx, sl, n, s, bx, by, bw, bh, texts, None, "ov_LibSteps_", "step text")
     if side:
         part = {"type": "text", "lead": tk.get("text", ""), "prov": tk.get("prov"), "bullets": bullets}
-        P.p_text(ctx, sl, n, part, boxes[1], "editorial", 2, s, None)
+        if s.get("shares"):
+            part["_layout"] = "stack"                   # beside a dot grid the notes read down, never a 2x2 of boxes
+        sb = boxes[-1]
+        if not steps and s.get("text_place") != "below" and os.environ.get("MH_LIBRARY_SIDE_MATCH", "1") != "0":
+            sb = _match_layout(sl, sb)                  # 0.0.34: the notes beside a layout share its top and bottom
+        P.p_text(ctx, sl, n, part, sb, "editorial", 2, s, None)
     return None

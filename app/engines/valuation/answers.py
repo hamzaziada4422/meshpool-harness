@@ -12,11 +12,15 @@ import datetime as dt
 import re
 
 RATES = ("local_yield", "nwc_long_run", "capex_end", "fixed_long_run", "ebitda_margin_end", "terminal_growth")
-AMOUNTS = ("debt_m", "cash_m", "nci_m", "investments_m", "leases_m", "dividends_since_m", "year1_revenue_m")
+AMOUNTS = ("debt_m", "cash_m", "nci_m", "investments_m", "leases_m", "dividends_since_m", "year1_revenue_m",
+           "staff_obligations_m", "ytd_revenue_m", "ytd_revenue_prior_m")
 DATES = ("valuation_date",)
 READ = set(RATES) | set(AMOUNTS) | set(DATES) | {"shares_outstanding_m", "other_income_operating", "listed",
                                                  "market_price", "revenue_mix", "reason_market", "reason_methods", "industry",
-                                                 "confirm", "accept"}
+                                                 "confirm", "accept", "value_drivers", "deal",
+                                                 "corporate_events", "growth_checklist",
+                                                 # 0.0.34: the months reported this year anchor the first forecast year
+                                                 "ytd_months", "ytd_year", "ytd_source"}
 KNOWN = READ
 
 
@@ -95,14 +99,84 @@ def implied_shares_m(fin):
     return None
 
 
+# near-names a model writes for a key the build reads (Oriental Weavers, 11 Dec 2026: capex_pct_revenue 0.035 was
+# dropped as "not read" and a 5% placeholder shipped); each is read as its key, with its source, when the key is absent
+ALIASES = {"capex_pct_revenue": "capex_end", "capex_pct": "capex_end", "capex_to_revenue": "capex_end",
+           "capex_revenue": "capex_end", "capex_pct_of_revenue": "capex_end", "capex_percent_revenue": "capex_end",
+           "capex_to_sales": "capex_end", "capex_pct_sales": "capex_end", "capex_intensity": "capex_end",
+           "capex_pct_end": "capex_end", "capex_end_pct": "capex_end",
+           "nwc_pct_revenue": "nwc_long_run", "nwc_to_revenue": "nwc_long_run", "working_capital_pct_revenue": "nwc_long_run",
+           "ebitda_margin_long_run": "ebitda_margin_end",
+           "terminal_ebitda_margin": "ebitda_margin_end", "long_run_ebitda_margin": "ebitda_margin_end",
+           "fixed_assets_pct_revenue": "fixed_long_run", "fixed_to_revenue": "fixed_long_run",
+           "industry_detail": "industry", "industry_name": "industry", "damodaran_industry": "industry"}
+
+
+def _aliased(a: dict) -> dict:
+    out = dict(a)
+    for k, v in a.items():
+        base, src = (k[:-7], True) if k.endswith("_source") else (k, False)
+        to = ALIASES.get(base)
+        if not to:
+            continue
+        key = to + ("_source" if src else "")
+        if key not in out and (src or to not in a):
+            out[key] = v
+        out.pop(k, None)
+    return out
+
+
+def _capex_from_history(a: dict, fin) -> None:
+    """0.0.33: capex given by year ({"2023": 670, "2024": 3100}, Oriental Weavers rm12) becomes capex_end, the share
+    of revenue the build reads: the mean of capex over that year's revenue (both in millions), when the statements
+    hold the revenue and the share is a plausible 0-50%. The history itself is then consumed, not reported as unread."""
+    h = a.get("capex_history")
+    if not isinstance(h, dict) or "capex_end" in a or fin is None:
+        return
+    shares = []
+    for y, c in h.items():
+        m = re.search(r"(19|20)\d\d", str(y))
+        cv = _num(c)
+        if not m or cv is None:
+            continue
+        try:
+            rv = fin.value("revenue", int(m.group(0)))
+        except Exception:                                  # noqa: BLE001 - a year the statements do not hold
+            rv = None
+        if rv:
+            rm = abs(rv) * fin.scale / 1e6
+            if rm > 0:
+                shares.append(abs(cv) / rm)
+    if shares and 0 < sum(shares) / len(shares) <= 0.5:
+        a["capex_end"] = round(sum(shares) / len(shares), 4)
+        a.setdefault("capex_end_source", a.get("capex_history_source") or "the capex history given, over reported revenue")
+        a.pop("capex_history", None)
+        a.pop("capex_history_source", None)
+
+
 def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = None) -> tuple:
-    a = dict(answers or {})
+    a = _aliased(dict(answers or {}))
+    _capex_from_history(a, fin)
     out, issues = {}, []
 
     def drop(k, why):
         issues.append({"key": k, "given": a.get(k), "why": why})
 
     for k, v in a.items():
+        if k in ("value_drivers", "deal", "corporate_events", "growth_checklist"):   # checked by their own modules
+            from engines.valuation import corporate_events as _CE
+            from engines.valuation import growth_checklist as _GC
+            from engines.valuation import value_drivers as _VD
+            from engines.sheets import returns as _RT
+            got, why = {"value_drivers": _VD.clean, "deal": _RT.clean, "corporate_events": _CE.clean,
+                        "growth_checklist": _GC.clean}[k](v)
+            if got is None:
+                drop(k, why)
+            else:
+                out[k] = got
+                if why:
+                    issues.append({"key": k, "given": "(some items)", "why": why})
+            continue
         if k == "industry":
             if isinstance(v, str) and v.strip():
                 out[k] = v.strip()
@@ -144,8 +218,13 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
             tot = sum(vals.values())
             out[k] = {n: w / tot for n, w in vals.items() if w > 0}
             continue
-        if k == "accept":
-            out[k] = [v] if isinstance(v, str) else list(v or [])
+        if k == "accept":                         # names of findings the caller accepts, e.g. ["ronic"]
+            if isinstance(v, str) and v.strip():
+                out[k] = [v.strip()]
+            elif isinstance(v, (list, tuple)) and all(isinstance(x, str) for x in v):
+                out[k] = [x.strip() for x in v if x.strip()]
+            elif v not in (None, [], ""):          # seen: accept=true. A yes with no name accepts nothing
+                drop(k, 'accept takes the names of what you accept, for example ["ronic"]')
             continue
         if k == "_by_model" or k == "confirm":    # the model's record is checked by its signature; no other
             out[k] = v                            # underscore key is the caller's to set

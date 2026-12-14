@@ -34,10 +34,18 @@ def test_no_images_in_forge_data():
     assert not imgs, f"no images under app/engines/forge/data (numbers only): {imgs}"
 
 
+# Named exceptions only: two to three pages cut from Oriental Weavers' own public filings (an annual report spread and a
+# results release), the regression inputs for reading scanned statement spreads and EGX releases (test_scanned_spreads,
+# test_dcf_egx_rerun). Public company disclosures, not knowledge-base or licensed material; nothing else is allowed.
+PUBLIC_FILINGS = {"app/tests/fixtures/egx/orwe_4q2025_release_p3_p5.pdf",
+                  "app/tests/fixtures/egx/orwe_ar2023_p67_68_spread.pdf"}
+
+
 def test_no_decks_pdfs_or_thumbnails_in_fixtures():
     fx = ROOT / "app" / "tests" / "fixtures"
     bad = [str(p.relative_to(ROOT)) for p in _tracked()
-           if fx in p.parents and p.suffix.lower() in IMAGES | {".pptx", ".potx", ".pdf", ".ppt"}]
+           if fx in p.parents and p.suffix.lower() in IMAGES | {".pptx", ".potx", ".pdf", ".ppt"}
+           and str(p.relative_to(ROOT)) not in PUBLIC_FILINGS]
     assert not bad, f"test fixtures must be synthetic text or generated in the test, not files: {bad}"
 
 

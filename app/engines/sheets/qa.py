@@ -18,51 +18,71 @@ FINANCE_SHEETS = re.compile(r"comps|precedent|dcf|valuation", re.I)
 RECALC_TIMEOUT_S = 180
 
 
-def recalc(xlsx_path: str, out_dir: str) -> str:
+def recalc(xlsx_path: str, out_dir: str, timeout: float | None = None) -> str:
     """Round-trip through LibreOffice headless so every formula gets a computed cached value. The copy goes to out_dir,
     which the caller owns (recalc_values reads it and removes it at once), so a long-running app keeps no scratch
-    folder per call."""
-    from engines.forge.common import convert_cached, convert_keep, convert_key
+    folder per call.
+
+    Every attempt (the kept LibreOffice, then the one-off run, then one more one-off run with a fresh profile when
+    LibreOffice exits without writing the file, as it does when it is killed mid-save under load) shares ONE deadline,
+    `timeout` (RECALC_TIMEOUT_S by default): the attempts used to have 180 s each. Out of time: TimeoutExpired."""
+    from engines.forge.common import convert_cached, convert_keep
     from meshpool_harness.office_runtime import Unavailable, find_soffice
     soffice = find_soffice()
     if not soffice:
         raise Unavailable()                          # says why: not installed, or a system copy Meshpool does not use
+    total = float(timeout if timeout is not None else RECALC_TIMEOUT_S)
+    ends = time.monotonic() + total
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     dest = out / (Path(xlsx_path).stem + ".xlsx")             # converted to .xlsx, whatever it came in as (.xlsm)
-    # the finish gate and the review digest recalculate the same unchanged file: the same bytes are not run again
-    key = convert_key(xlsx_path, "xlsx:Calc MS Excel 2007 XML", soffice, "calc")
+    # the finish gate, the review digest and validate_xlsx recalculate the same unchanged file: the same bytes are not
+    # run again (one key for every caller)
+    key = recalc_key(xlsx_path, soffice)
     if convert_cached(key, dest):
         return str(dest)
     from meshpool_harness import lo_session                  # the kept LibreOffice: no new process per workbook
-    made = lo_session.convert(soffice, xlsx_path, "xlsx:Calc MS Excel 2007 XML", str(out), RECALC_TIMEOUT_S,
-                              recalc=True)
+    made = lo_session.convert(soffice, xlsx_path, "xlsx:Calc MS Excel 2007 XML", str(out), total, recalc=True)
     if made is not None and made.exists():
         convert_keep(key, made)
         return str(made)
-    t0 = time.time()
     from meshpool_harness.lo_run import RunFailed, run_soffice
-    with tempfile.TemporaryDirectory() as profile:
-        from meshpool_harness.xl_values import _recalc_profile
-        _recalc_profile(Path(profile))       # recalculate on load: else LibreOffice keeps the workbook's cached values
-        # its own process group, killed whole on a timeout (soffice.bin outlives a plain kill of soffice), in the
-        # clean environment, a slow first start tried once more
-        r = run_soffice([soffice, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--calc",
-                         "--norestore", "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", str(out), xlsx_path],
-                        RECALC_TIMEOUT_S)
-    if r.returncode:
-        raise RunFailed(r, soffice)
-    if not dest.exists():                                    # exit code 0 is not "the file is there"
-        import subprocess as _sp
-        miss = _sp.CompletedProcess(r.args, 1, r.stdout, (r.stderr or "") + "\nsource file could not be loaded"
-                                    if not (r.stderr or "").strip() else r.stderr)
-        e = RunFailed(miss, soffice)
-        e.reason = "LibreOffice exited without writing the recalculated workbook (" + \
-            ((r.stderr or r.stdout or "").strip()[:200] or "no output") + ")"
-        raise e
-    if dest.stat().st_mtime >= t0 - 2:                       # this run wrote it
-        convert_keep(key, dest)
-    return str(dest)
+    from meshpool_harness.xl_values import _recalc_profile
+    r = None
+    for attempt in range(2):
+        left = ends - time.monotonic()
+        if left < 5:
+            raise subprocess.TimeoutExpired([soffice, "--convert-to", "xlsx"], total)
+        t0 = time.time()
+        with tempfile.TemporaryDirectory(prefix="meshpool-lo-qa-") as profile:           # a fresh profile each attempt
+            _recalc_profile(Path(profile))   # recalculate on load: else LibreOffice keeps the workbook's cached values
+            # its own process group, killed whole on a timeout (soffice.bin outlives a plain kill of soffice), in the
+            # clean environment, a slow first start tried once more
+            r = run_soffice([soffice, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--calc",
+                             "--norestore", "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", str(out),
+                             xlsx_path], left)
+        if r.returncode:
+            raise RunFailed(r, soffice)
+        if dest.exists() and dest.stat().st_mtime >= t0 - 2:     # this run wrote it
+            convert_keep(key, dest)
+            return str(dest)
+        if dest.exists() and attempt:
+            return str(dest)
+        # exit code 0 is not "the file is there": killed mid-save ("SfxBaseModel::impl_store ... failed") it exits 0
+        # having written nothing. Once more with a fresh profile, within the same deadline.
+    import subprocess as _sp
+    miss = _sp.CompletedProcess(r.args, 1, r.stdout, (r.stderr or "") + "\nsource file could not be loaded"
+                                if not (r.stderr or "").strip() else r.stderr)
+    e = RunFailed(miss, soffice)
+    e.reason = "LibreOffice exited without writing the recalculated workbook (" + \
+        ((r.stderr or r.stdout or "").strip()[:200] or "no output") + ")"
+    raise e
+
+
+def recalc_key(xlsx_path: str, soffice: str) -> str:
+    """The one cache key for a recalculated copy of this file (qa.recalc, validate_xlsx, the finish gate)."""
+    from engines.forge.common import convert_key
+    return convert_key(xlsx_path, "xlsx:Calc MS Excel 2007 XML", soffice, "calc")
 
 
 def recalc_values(xlsx_path: str):
@@ -93,7 +113,9 @@ def values_or_why(xlsx_path: str):
 
 MAX_SCAN_ROWS = 20000
 PLACEHOLDER = re.compile(r"\{[A-Za-z_][A-Za-z0-9_]*\}")
-CHECK_SHEETS = re.compile(r"\bchecks?\b", re.I)          # Checks, Check, Error checks (not Checklist)
+# Checks, Check, Error checks (not Checklist). Not "Market check": it sets the model against prices the user types on
+# that tab, so reading its own input cells is the design (a live DCF was sent back 4 times for 16 such "failures")
+CHECK_SHEETS = re.compile(r"(?<!market )\bchecks?\b", re.I)
 FAILING = ("ERROR", "FAIL", "FAILED", "NOT OK", "MISMATCH", "DOES NOT TIE")
 _CELLREF = re.compile(r"^(\$?[A-Za-z]{1,3}\$?\d+(:\$?[A-Za-z]{1,3}\$?\d+)?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|"
                       r"\$?\d+:\$?\d+)$")

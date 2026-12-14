@@ -131,3 +131,19 @@ def test_network_ok_tries_every_research_host(monkeypatch):
     monkeypatch.setattr(RS, "_NET", {})
     monkeypatch.setattr(socket, "create_connection", lambda addr, timeout=None: (_ for _ in ()).throw(OSError()))
     assert RS.network_ok() is False
+
+
+def test_a_market_brief_never_becomes_a_company_named_by_a_common_word(monkeypatch):
+    """Live run: "One slide that shows TAM, SAM and SOM for EV charging in Europe" became a deck about POOL CORP and
+    Block, Inc. (the agent's brief said "a large pool"): six minutes of SEC research for one slide."""
+    rows = [{"title": "POOL CORP", "ticker": "POOL"}, {"title": "Block, Inc.", "ticker": "XYZ"}] + ROWS
+    brief = ("Create one slide titled 'Europe EV charging: a large pool, with a focused wedge to win'. Show a nested "
+             "TAM / SAM / SOM visual; block out the assumptions.\n\n[[the user's own words]]\nLatest message:\n"
+             "One slide that shows TAM, SAM and SOM for EV charging in Europe.\n[[end of the user's own words]]")
+    assert D.sec_guess(brief, rows) == []
+    assert D.sec_guess("deck on a large pool of buyers", rows) == []
+    monkeypatch.setattr(D, "_live", lambda c: True)
+    monkeypatch.setattr(D, "_chat_json", lambda *a, **k: {"companies": [], "market": {"name": "EV charging",
+                                                                                      "geography": "Europe"}})
+    monkeypatch.setattr(D, "sec_guess", lambda *a, **k: (_ for _ in ()).throw(AssertionError("guessed")))
+    assert D.identify(brief, object(), None)["companies"] == []

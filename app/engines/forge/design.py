@@ -62,7 +62,7 @@ DEFAULTS = {
     "size": "1536x864",                 # 16:9; the nearest size the API allows is tried next and cropped to 16:9
     "fallback_sizes": ["1536x1024", "1792x1024", "auto"],
     "max_images": 12,                   # image generations per deck (repairs that change a slide count again)
-    "time_budget_s": 900,               # wall clock for all design calls of one deck
+    "time_budget_s": 0,                 # 0 = no wall clock: max_images caps the design calls of one deck
     "image_timeout_s": 180,
     "vision_timeout_s": 240,
     "workers": 3,
@@ -1206,7 +1206,7 @@ def _reflow_tables(ctx, sl, n, shapes, texts, emap) -> None:
         part = emap[e["ref"]]["part"]
         t = dict(part.get("table") if isinstance(part.get("table"), dict) else part)
         t["columns"] = [R._txt(c) for c in t.get("columns") or []]
-        t["rows"] = [[R._cell(c) for c in (r if isinstance(r, list) else [r])] for r in t.get("rows") or []]
+        t["rows"] = [[R._cell(c) for c in R._row_list(r, t["columns"])] for r in t.get("rows") or []]
         t["_pad"] = TABLE_PAD
         x, y, w, h = e["box"]
         head = 0.5 if part.get("heading") else 0.0
@@ -1426,7 +1426,7 @@ class Designer:
     def budget_left(self) -> str | None:
         if self.used >= int(self.cfg["max_images"]):
             return f"image cap reached ({self.cfg['max_images']} per deck)"
-        if time.time() - self.t0 > float(self.cfg["time_budget_s"]):
+        if float(self.cfg["time_budget_s"] or 0) and time.time() - self.t0 > float(self.cfg["time_budget_s"]):
             return f"time budget spent ({self.cfg['time_budget_s']}s)"
         return None
 

@@ -16,9 +16,15 @@ def _agent(asked):
     return a
 
 
-def test_deck_written_in_code_is_not_refused():
+def test_new_deck_written_in_code_goes_to_the_engine(monkeypatch):
+    # owner, 10 Dec 2026: a one-slider built with python-pptx was "an absolute no"
     code = "from pptx import Presentation\nprs = Presentation()\nprs.slides.add_slide(prs.slide_layouts[6])"
+    assert "make_deck" in Agent._slide_by_hand(_agent("make a 5 slide deck on water"), code)
+    monkeypatch.setenv("MH_DECK_ENGINE_ONLY", "0")
     assert Agent._slide_by_hand(_agent("make a 5 slide deck on water"), code) == ""
+
+
+def test_workbook_written_in_code_is_not_refused():
     assert Agent._HANDMADE.search("wb = Workbook()") and not Agent._dcf_by_hand(_agent("dcf of Acme"), "wb = Workbook()")
 
 

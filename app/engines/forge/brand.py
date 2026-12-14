@@ -776,12 +776,35 @@ def store_dir(create: bool = True) -> Path:
     return d
 
 
+INDEX_PROBLEM: dict = {"why": None}     # why the saved company profiles could not be read (the reply says it)
+
+
 def _index() -> dict:
     p = store_dir(create=False) / "profiles.json"
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {"active": None, "profiles": {}}
+        ix = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(ix, dict) or not isinstance(ix.get("profiles", {}), dict):
+            raise ValueError("not a profiles index")
+        INDEX_PROBLEM["why"] = None
+        return ix
+    except FileNotFoundError:
+        INDEX_PROBLEM["why"] = None             # no company saved yet: nothing to report
+    except (OSError, ValueError) as e:          # a damaged file is not "no company": the build says it was not used
+        INDEX_PROBLEM["why"] = f"the saved company settings file could not be read ({type(e).__name__})"
+    return {"active": None, "profiles": {}}
+
+
+def index_problem() -> str | None:
+    """Why the saved company profiles were unreadable at the last read, or None."""
+    return INDEX_PROBLEM.get("why")
+
+
+def master_missing(prof: dict | None) -> str | None:
+    """The profile wants its company master and the file is gone: a plain reason, else None."""
+    if prof and prof.get("template_mode") == "master" and prof.get("template") \
+            and not Path(str(prof["template"])).exists():
+        return f"the company master file {Path(str(prof['template'])).name} is missing"
+    return None
 
 
 def _write_index(ix: dict) -> None:

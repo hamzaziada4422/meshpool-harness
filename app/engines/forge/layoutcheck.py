@@ -7,6 +7,7 @@ Each finding is (slide number, message) on the LATER page, so that page alone is
 from __future__ import annotations
 
 import collections
+import re
 import hashlib
 
 from meshpool_harness.core.swallowed import swallowed
@@ -65,6 +66,67 @@ def _lum_hex(h: str) -> float:
         v = int(v, 16) / 255
         return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
     return 0.2126 * ch(h[0:2]) + 0.7152 * ch(h[2:4]) + 0.0722 * ch(h[4:6])
+
+
+LABEL_GAP = 0.04                      # inches: two labels on one line closer than this read as one word
+
+
+def _label_ink(sh):
+    """(left, top, right, bottom, text) of the drawn text of a one-line label, in inches, or None. The width is
+    measured with the deck's body font metrics; a word that cannot wrap runs past its box, centred or aligned as the
+    paragraph says."""
+    try:
+        tf = sh.text_frame
+        paras = [p for p in tf.paragraphs if p.text.strip()]
+        if len(paras) != 1:
+            return None
+        text = paras[0].text.strip()
+        if not text or len(text) > 30:
+            return None
+        size, bold = 18.0, False
+        for r in paras[0].runs:
+            if r.font.size:
+                size = r.font.size.pt
+            bold = bold or bool(r.font.bold)
+        from .common import text_width_in
+        from .render import _font
+        ink = text_width_in(text, size, _font("body", bold))
+        x, y, w, h = _box(sh)
+        ml = (tf.margin_left if tf.margin_left is not None else 91440) / 914400
+        mr = (tf.margin_right if tf.margin_right is not None else 91440) / 914400
+        inner = max(0.0, w - ml - mr)
+        if " " in text and tf.word_wrap is not False and ink > inner:
+            return None                           # it wraps inside its box: one line no longer
+        al = paras[0].alignment
+        al = int(al) if al is not None else 1
+        if al == 2:                               # centre
+            c = x + ml + inner / 2
+            left = c - ink / 2
+        elif al == 3:                             # right
+            left = x + w - mr - ink
+        else:
+            left = x + ml
+        line = size * 1.2 / 72
+        anchor = tf.vertical_anchor
+        top = y + (h - line) / 2 if anchor is not None and int(anchor) == 3 else \
+            (y + h - line if anchor is not None and int(anchor) == 4 else y + (tf.margin_top or 45720) / 914400)
+        return left, top, left + ink, top + line, text
+    except Exception:  # noqa: BLE001 - a label that cannot be measured is not judged
+        return None
+
+
+def label_collision(shapes) -> tuple[str, str] | None:
+    """The first two one-line labels of a slide whose drawn text touches or overlaps, or None."""
+    inks = [i for i in (_label_ink(s) for s in shapes) if i]
+    for k, a_ in enumerate(inks):
+        for b_ in inks[k + 1:]:
+            vy = min(a_[3], b_[3]) - max(a_[1], b_[1])
+            if vy < 0.5 * min(a_[3] - a_[1], b_[3] - b_[1]):
+                continue                          # not on the same line
+            gap = max(b_[0] - a_[2], a_[0] - b_[2])
+            if gap < LABEL_GAP:
+                return a_[4], b_[4]
+    return None
 
 
 def contrast_findings(prs) -> list[tuple[int, str]]:
@@ -295,6 +357,13 @@ def findings(path, sources=None) -> list[tuple[int, str]]:
             else:
                 continue
             break
+        # 1g. short labels whose drawn text runs into each other (axis ticks wider than their spacing): the boxes may
+        # overlap only a little while the words themselves touch ("1,000,00010,000,000", water21 page 3)
+        hit = label_collision(texts)
+        if hit:
+            short = " (for example 1M, 10M)" if re.search(r"\d,\d{3},\d{3}", hit[0] + hit[1]) else ""
+            out.append((n, f"the labels '{hit[0]}' and '{hit[1]}' overlap where they are drawn: space them further "
+                           f"apart, show fewer of them or shorten them{short}"))
         # 1e. a chart frame with no drawn data (a chart that did not draw leaves half the page empty)
         for f in frames:
             try:

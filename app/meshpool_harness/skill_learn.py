@@ -11,7 +11,10 @@ whitelist; Meshpool runs it as one small helper-model call that returns JSON, an
 - never saves environment failures ("command not found"), negative claims about tools, or unresolved dead ends;
 - only skills the loop itself wrote (``learned: true`` in the front matter) are ever edited; a user's own skill is left
   alone and the suggestion is shown instead; a risky body (skills.risks) or a bad front matter is refused;
-- every change is logged (skills/.learned.jsonl, with the text before) so it can be undone, and shown in the chat.
+- every change is logged (skills/.learned.jsonl, with the text before) so it can be undone, and shown in the chat;
+- the curator (Hermes Agent's agent/curator.py, its deterministic part): a learned skill nobody has used for
+  ARCHIVE_AFTER_DAYS is moved to skills/.archive, never deleted, and comes back with undo; when MAX_LEARNED_SKILLS are
+  kept, the one used longest ago is archived to make room, so learning never stops at the limit.
 
 Runs in the background after the reply, never blocks or fails a turn, and is off with MH_SELF_LEARN=0 or memory off.
 Other engines call review() directly with their own digest (engines/review/memory uses the same stores).
@@ -42,6 +45,9 @@ MAX_LEARNED_SKILLS = 30
 MAX_BODY = 6000
 MAX_FACTS = 3
 MAX_SKILL_ACTIONS = 2
+
+ARCHIVE_AFTER_DAYS = 30     # Hermes: archive_after_days (its curator's default)
+CURATE_EVERY_S = 86400.0    # the inactivity check runs at most once a day
 
 _LOCK = threading.Lock()
 _STATE: dict[str, dict] = {}
@@ -252,7 +258,10 @@ def _apply_skill(s: dict, chat_id: str) -> str | None:
     if action == "update" and not existing:
         action = "create"
     if action == "create" and len(learned) >= MAX_LEARNED_SKILLS:
-        return None
+        seen = _last_active()
+        idle = sorted(learned, key=lambda k: seen.get(k, 0.0))
+        if not idle or not archive(idle[0], "room for a new skill"):
+            return None
     text = SK.front_matter(name=sid, description=desc, learned="true") + f"\n{body}\n"
     import tempfile
     from pathlib import Path
@@ -279,6 +288,7 @@ def review(chat_id: str, messages: list, client=None, model: str | None = None, 
     try:
         if not _on():
             return []
+        curate()
         dg = digest(messages)
         if "USER:" not in dg:
             return []
@@ -322,6 +332,92 @@ def review_async(chat_id: str, messages: list, user_text: str = "", on_learned=N
     return th
 
 
+# ---------- the curator: learned skills nobody uses are archived -----------------------------------------------------
+def _archive_dir():
+    from meshpool_harness import skills as SK
+    return SK.folder() / ".archive"
+
+
+def _last_active(only: str | None = None) -> dict:
+    """{skill id: the last time it was used, or written or changed by the loop}."""
+    from meshpool_harness import skills as SK
+    out: dict[str, float] = {}
+    for r in learned_log(2000):
+        if r.get("skill") and r.get("action") in ("create", "update", "undo") and (only is None or r["skill"] == only):
+            out[r["skill"]] = max(out.get(r["skill"], 0.0), float(r.get("at") or 0))
+    for sid, u in SK.usage().items():
+        if isinstance(u, dict) and (only is None or sid == only):
+            out[sid] = max(out.get(sid, 0.0), float(u.get("at") or 0))
+    return out
+
+
+def archive(sid: str, why: str) -> bool:
+    """Move a learned skill to skills/.archive/<id>-<time> (undo brings it back). Never a user's own skill."""
+    import shutil
+    from meshpool_harness import skills as SK
+    if sid not in {k["id"] for k in _learned_skills()}:
+        return False
+    src = SK.folder() / SK.slug(sid)
+    name = f"{src.name}-{int(time.time())}"
+    try:
+        _archive_dir().mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), str(_archive_dir() / name))
+    except OSError as e:
+        swallowed(e, "skill_learn.archive")
+        return False
+    _log({"action": "archive", "skill": sid, "why": why[:200], "archived": name, "before": None})
+    return True
+
+
+def restore(sid: str, name: str = "") -> None:
+    """Bring an archived learned skill back (the newest archive of it when name is not given)."""
+    import shutil
+    from meshpool_harness import skills as SK
+    arch = _archive_dir()
+    cands = sorted((d for d in arch.iterdir() if d.is_dir() and (d.name == name or (not name and d.name.rsplit("-", 1)[0]
+                                                                                    == SK.slug(sid))))
+                   if arch.is_dir() else [], key=lambda d: d.name)
+    if not cands:
+        raise ValueError("That skill is no longer in the archive.")
+    dst = SK.folder() / SK.slug(sid)
+    if dst.exists():
+        raise ValueError(f"A skill named {SK.slug(sid)} exists again; rename it first.")
+    shutil.move(str(cands[-1]), str(dst))
+
+
+def curate(now: float | None = None) -> list[str]:
+    """Archive every learned skill unused for ARCHIVE_AFTER_DAYS (MH_SKILL_ARCHIVE_DAYS; 0 turns this off). Runs at
+    most once every CURATE_EVERY_S. Returns the ids archived. Never raises."""
+    try:
+        days = float(os.environ.get("MH_SKILL_ARCHIVE_DAYS", ARCHIVE_AFTER_DAYS))   # learned skill unused: archived
+    except ValueError:
+        days = float(ARCHIVE_AFTER_DAYS)
+    if days <= 0:
+        return []
+    now = time.time() if now is None else now
+    try:
+        from meshpool_harness import skills as SK
+        mark = SK.folder() / ".curated"
+        try:
+            if now - mark.stat().st_mtime < CURATE_EVERY_S:
+                return []
+        except OSError:
+            pass
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.touch()
+        os.utime(mark, (now, now))
+        seen = _last_active()
+        gone = []
+        for k in _learned_skills():
+            last = seen.get(k["id"], 0.0)
+            if last and now - last > days * 86400 and archive(k["id"], f"not used for {int(days)} days"):
+                gone.append(k["id"])
+        return gone
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "skill_learn.curate")
+        return []
+
+
 # ---------- undo ---------------------------------------------------------------------------------------------------
 def learned_log(n: int = 50) -> list[dict]:
     try:
@@ -335,9 +431,13 @@ def undo(sid: str) -> str:
     """Take back the loop's last change to a skill: restore the text before it, or remove a skill it created."""
     from meshpool_harness import skills as SK
     rows = [r for r in learned_log(500) if r.get("skill") == sid]
-    if not rows or rows[-1].get("action") not in ("create", "update"):
+    if not rows or rows[-1].get("action") not in ("create", "update", "archive"):
         raise ValueError("The loop made no change to that skill, or it was already undone.")
     last = rows[-1]
+    if last.get("action") == "archive":
+        restore(sid, last.get("archived", ""))
+        _log({"action": "undo", "skill": sid, "before": None})
+        return "restored"
     if last.get("before"):
         SK.update(sid, last["before"])
         _log({"action": "undo", "skill": sid, "before": None})
@@ -359,7 +459,9 @@ def learned_view() -> dict:
         r = last.get(k["id"], {})
         skills.append({"id": k["id"], "description": k["description"], "preview": k["body"][:600],
                        "at": r.get("at"), "why": r.get("why", ""), "can_undo": r.get("action") in ("create", "update")})
+    archived = [{"id": r["skill"], "at": r.get("at"), "why": r.get("why", ""), "can_undo": True}
+                for sid, r in last.items() if r.get("action") == "archive"]
     skills.sort(key=lambda x: -(x["at"] or 0))
-    return {"skills": skills, "on": _on(),
+    return {"skills": skills, "archived": archived, "on": _on(),
             "log": [{"at": r.get("at"), "action": r.get("action"), "skill": r.get("skill"), "why": r.get("why", "")}
                     for r in reversed(log)][:50]}

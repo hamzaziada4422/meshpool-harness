@@ -1,7 +1,7 @@
 """The programs Meshpool ships inside its installers, and how the installed app finds them.
 
 Rule: in the packaged app (config.packaged(), or a frozen build) meshpool uses ONLY its own copy of Node.js, uv, Git, Pi,
-Chromium, LibreOffice (office_runtime.py), ffmpeg, pandoc and the speech-to-text model. It never falls back to PATH or
+Chromium, LibreOffice (office_runtime.py), ffmpeg and pandoc. It never falls back to PATH or
 a system npx. Codex and OpenCode install on first use with the bundled Node's npx, and OpenHands with the bundled uvx
 (harnesses.runner), each at a pinned version. In a source checkout or command-line install nothing changes: PATH and
 npx still work.
@@ -11,7 +11,7 @@ Layout (packaging/build_all.py), relative to config.APP.parent (macOS: Meshpool.
   uv/              uv and uvx (Windows: uv.exe, uvx.exe), pinned in packaging/bundled_tools.py: the uvx MCP servers
   git/             Windows: MinGit (cmd, ucrt64, usr/bin).  macOS: bin/git and libexec/git-core
   python/          Python (bin/python3). Windows: runtime/ (python.exe, pythonw.exe, and python3.exe, the name skills use)
-  app/vendor/      hermes, pi (with its node_modules), libreoffice, browsers, ffmpeg, pandoc, whisper (the speech model)
+  app/vendor/      hermes, libreoffice, browsers, ffmpeg, pandoc
 """
 from __future__ import annotations
 
@@ -195,6 +195,15 @@ def keep_bytecode_out_of_the_app() -> None:
         sys.dont_write_bytecode = True
 
 
+def keep_libreoffice_off_screen() -> None:
+    """Every program the packaged app starts (agents' shells, skills, kits) inherits SAL_USE_VCLPLUGIN=svp: a
+    LibreOffice one of them starts without --headless, or by its full path past meshpool's launcher, still draws
+    without the Mac's window system. 17 of the crashes in a 0.0.30 user's crash reports were such runs, on
+    LibreOffice's macOS GUI plugin, with a LibreOffice icon in the Dock. Only LibreOffice reads the variable."""
+    if packaged():
+        os.environ.setdefault("SAL_USE_VCLPLUGIN", "svp")
+
+
 _LO_GATE_STARTED = False
 
 
@@ -228,18 +237,13 @@ def use_bundled_tools() -> None:
     if sys.platform == "darwin":
         _clear_lo_quarantine_soon()
     # The agents' shell finds Meshpool's own Python through config.python_shim_dir (never the app's python/bin
-    # first: config.user_path); these name the rest. The speech model is a folder
-    # faster-whisper loads directly (the skill's transcribe.py also tells the model hub client never to go online; that is
-    # not set here, because the agent's shell is also the customer's own and their Hugging Face work must keep working).
+    # first: config.user_path); these name the rest.
     if browsers_dir().is_dir():
         # Every launch (browser use, page checks, a Playwright script the agent runs, the terminal command) finds the
         # Chromium inside the app and never downloads a second copy to ~/Library/Caches/ms-playwright (audit 0.0.23,
         # N4). Set, not defaulted: a value from the user's shell would send Playwright to its own cache again.
         os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(browsers_dir())
         os.environ["PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"] = "1"
-    model = whisper_model_dir()
-    if model:
-        os.environ.setdefault("MESHPOOL_WHISPER_MODEL", str(model))
     if sys.executable:
         os.environ.setdefault("MESHPOOL_PYTHON", sys.executable)
         if bundled_uv():                              # uvx uses the app's Python 3.12, never a downloaded one
@@ -262,15 +266,6 @@ def bundled_ffmpeg() -> str | None:
 
 def bundled_pandoc() -> str | None:
     return bundled_program("pandoc")
-
-
-def whisper_model_dir() -> Path | None:
-    """The speech-to-text model that ships in the app (a CTranslate2 folder faster-whisper loads offline), or None."""
-    d = vendor_dir("whisper")
-    for p in sorted(d.glob("*")) if d.is_dir() else ():
-        if (p / "model.bin").is_file() and (p / "config.json").is_file():
-            return p
-    return None
 
 
 CHROMIUM_NEEDS_MACOS = (13, 0)          # Playwright's Chromium 159 (the one in the app); packaging/mac/check_minos.py exempts it at 13
@@ -305,7 +300,7 @@ FFMPEG_ARM64_NEEDS_MACOS = (12, 0)      # the Apple silicon ffmpeg in the app (r
 
 def ffmpeg_needs_newer_macos() -> str:
     """The app opens on macOS 11, but the Apple silicon ffmpeg needs macOS 12: on such a Mac, why audio and video
-    conversion is not offered ("" everywhere else, including every Intel Mac). Speech to text does not use ffmpeg."""
+    conversion is not offered ("" everywhere else, including every Intel Mac)."""
     if sys.platform != "darwin" or not packaged() or platform.machine() != "arm64":
         return ""
     try:
@@ -315,7 +310,7 @@ def ffmpeg_needs_newer_macos() -> str:
     if len(v) < 2 or v >= FFMPEG_ARM64_NEEDS_MACOS:
         return ""
     return (f"Audio and video conversion needs macOS {FFMPEG_ARM64_NEEDS_MACOS[0]} or later on Apple silicon; this Mac runs "
-            f"macOS {v[0]}.{v[1]}. Speech to text, PDF, image, document and spreadsheet tools are not affected.")
+            f"macOS {v[0]}.{v[1]}. PDF, image, document and spreadsheet tools are not affected.")
 
 
 _VERSIONS: dict[tuple, str] = {}
@@ -374,31 +369,3 @@ def _program_version(exe: str, arg: str, key: tuple) -> str:
             except OSError:
                 pass
     return _VERSIONS[key]
-
-
-def speech_status() -> dict:
-    """{"ok", "detail", "fix"} for speech to text: the faster-whisper package and the model in the app."""
-    import importlib.util
-    model = whisper_model_dir()
-    try:
-        pkg = importlib.util.find_spec("faster_whisper") is not None
-    except (ImportError, ValueError):
-        pkg = False
-    if pkg and model:
-        ver = ""
-        try:
-            from importlib import metadata
-            ver = f"faster-whisper {metadata.version('faster-whisper')}, CTranslate2 {metadata.version('ctranslate2')}, "
-        except Exception as _e:  # noqa: BLE001
-            swallowed(_e, "bundled.speech_status")
-        return {"ok": True, "detail": f"{ver}model {model.name} ({model}), works offline", "fix": ""}
-    if packaged():
-        return {"ok": False, "detail": "missing from this install", "fix": "Missing from this install; reinstall meshpool."}
-    what = "the faster-whisper package" if not pkg else "the speech model"
-    if pkg:                # the package is installed: only the model weights are missing, so do not say to install it again
-        return {"ok": False, "detail": "the speech model is not here",
-                "fix": "faster-whisper is installed. Set MESHPOOL_WHISPER_MODEL to a faster-whisper model folder "
-                       "(Systran/faster-whisper-base), or use the desktop app, which includes the model."}
-    return {"ok": False, "detail": f"{what} is not here",
-            "fix": "The desktop app includes speech to text. In a terminal install: pip install faster-whisper, then set "
-                   "MESHPOOL_WHISPER_MODEL to a faster-whisper model folder (Systran/faster-whisper-base)."}

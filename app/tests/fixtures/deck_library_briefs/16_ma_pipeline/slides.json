@@ -1,0 +1,557 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Thornbury Group is ready to bid for two targets",
+  "subtitle": "M&A pipeline update",
+  "date": "Board of directors, December 2026",
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "Two priority targets fit the strategy and need board approval to bid",
+  "points": [
+   {
+    "lead": "The pipeline is deep",
+    "bullets": [
+     "140 targets screened and 6 in due diligence"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "Halcyon and Oakmere fit best at fair prices",
+    "bullets": [
+     "Both sit in the high fit, attractive value quadrant"
+    ],
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "lead": "We can afford both",
+    "bullets": [
+     "$298M together uses half of our $600M firepower"
+    ],
+    "prov": [
+     "F3",
+     "F6"
+    ]
+   },
+   {
+    "lead": "The deals add $27M of EBITDA",
+    "bullets": [
+     "Plus $7M of cost synergies by year 2"
+    ],
+    "prov": [
+     "F6"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve binding offers of up to $225M for Halcyon and $95M for Oakmere.",
+  "metrics": [
+   {
+    "value": "$298M",
+    "label": "combined enterprise value",
+    "prov": [
+     "F6"
+    ]
+   },
+   {
+    "value": "$27M",
+    "label": "combined EBITDA",
+    "prov": [
+     "F6"
+    ]
+   },
+   {
+    "value": "$600M",
+    "label": "firepower",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "funnel",
+  "title": "Six screening stages narrow 140 targets to 2 expected deals",
+  "stages": [
+   {
+    "label": "Screened",
+    "value": "140",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "label": "Approached",
+    "value": "38",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "label": "In discussion",
+    "value": "14",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "label": "Due diligence",
+    "value": "6",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "label": "Offers made",
+    "value": "3",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "label": "Expected to close",
+    "value": "2",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "Six targets are in due diligence today",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Offers are out on three targets",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Thornbury corporate development, 2026",
+   "prov": [
+    "F1"
+   ]
+  },
+  "title_prov": [
+   "F1"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "Halcyon and Oakmere are priced at the low end of the peer range",
+  "subtitle": "Priority targets, USD million",
+  "table": {
+   "columns": [
+    "Target",
+    "EV ($M)",
+    "Revenue ($M)",
+    "EBITDA ($M)",
+    "EV/EBITDA"
+   ],
+   "rows": [
+    [
+     "Rowan Metrics",
+     "60",
+     "24",
+     "6",
+     "10.0x"
+    ],
+    [
+     "Oakmere Data",
+     "88",
+     "30",
+     "8",
+     "11.0x"
+    ],
+    [
+     "Halcyon Labs",
+     "210",
+     "64",
+     "19",
+     "11.1x"
+    ],
+    [
+     "Verdin Systems",
+     "145",
+     "52",
+     "13",
+     "11.2x"
+    ],
+    [
+     "Pinecrest Analytics",
+     "320",
+     "95",
+     "26",
+     "12.3x"
+    ],
+    [
+     "Sable IoT",
+     "175",
+     "70",
+     "14",
+     "12.5x"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F2"
+   ],
+   "highlight_rows": [
+    1,
+    2
+   ]
+  },
+  "takeaway": {
+   "text": "Multiples range from 10.0x to 12.5x",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Oakmere and Halcyon trade at 11.0x and 11.1x",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "Pinecrest is the largest target at $320M",
+    "prov": [
+     "F2"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Thornbury corporate development; target information",
+   "prov": [
+    "F2"
+   ]
+  },
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Halcyon and Oakmere cost $298M together, half of our $600M firepower",
+  "subtitle": "Enterprise value by target, USD million",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Pinecrest Analytics",
+    "Halcyon Labs",
+    "Sable IoT",
+    "Verdin Systems",
+    "Oakmere Data",
+    "Rowan Metrics"
+   ],
+   "series": [
+    {
+     "name": "Enterprise value",
+     "values": [
+      320,
+      210,
+      175,
+      145,
+      88,
+      60
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0,
+   "highlight_categories": [
+    "Halcyon Labs",
+    "Oakmere Data"
+   ]
+  },
+  "takeaway": {
+   "text": "Both deals leave $302M of firepower for later",
+   "prov": [
+    "F3",
+    "F6"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Leverage stays below 3.0x",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "Pinecrest alone would use over half the budget",
+    "prov": [
+     "F2",
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Thornbury corporate development",
+   "prov": [
+    "F2",
+    "F3",
+    "F6"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F3",
+   "F6"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "grid",
+  "title": "The fit and value matrix puts Halcyon and Oakmere in the priority quadrant",
+  "layout": "quarters",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Priority",
+    "lead": "High fit, attractive value",
+    "bullets": [
+     "Halcyon Labs",
+     "Oakmere Data"
+    ],
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Wait for price",
+    "lead": "High fit, full price",
+    "bullets": [
+     "Pinecrest Analytics at 12.3x"
+    ],
+    "prov": [
+     "F2",
+     "F4"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Opportunistic",
+    "lead": "Low fit, attractive value",
+    "bullets": [
+     "Rowan Metrics at 10.0x"
+    ],
+    "prov": [
+     "F2",
+     "F4"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Pass",
+    "lead": "Low fit, full price",
+    "bullets": [
+     "Verdin Systems",
+     "Sable IoT"
+    ],
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Thornbury corporate development",
+   "prov": [
+    "F2",
+    "F4"
+   ]
+  },
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "grid",
+  "title": "A five-step process takes each deal from screening to integration",
+  "layout": "halves",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "process",
+    "heading": "Deal process",
+    "steps": [
+     {
+      "title": "Screen",
+      "text": "Score fit and value"
+     },
+     {
+      "title": "Approach",
+      "text": "Open talks with owners"
+     },
+     {
+      "title": "Diligence",
+      "text": "Test the business plan"
+     },
+     {
+      "title": "Offer",
+      "text": "Bid within approved limits"
+     },
+     {
+      "title": "Integrate",
+      "text": "Deliver the synergies"
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Where the two deals stand",
+    "lead": "Both are in due diligence",
+    "bullets": [
+     "Offers need board approval",
+     "Limits of $225M and $95M"
+    ],
+    "prov": [
+     "F1",
+     "F7"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Thornbury corporate development",
+   "prov": [
+    "F1",
+    "F5",
+    "F7"
+   ]
+  },
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "grid",
+  "title": "The two deals add $27M of EBITDA plus $7M of synergies",
+  "layout": "halves",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "stats",
+    "heading": "Halcyon and Oakmere together",
+    "items": [
+     {
+      "value": "$298M",
+      "label": "enterprise value",
+      "prov": [
+       "F6"
+      ]
+     },
+     {
+      "value": "$94M",
+      "label": "revenue",
+      "prov": [
+       "F6"
+      ]
+     },
+     {
+      "value": "$27M",
+      "label": "EBITDA",
+      "prov": [
+       "F6"
+      ]
+     },
+     {
+      "value": "$7M",
+      "label": "cost synergies by year 2",
+      "prov": [
+       "F6"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Why these two",
+    "lead": "Strong fit at fair prices",
+    "bullets": [
+     "Both in the priority quadrant",
+     "Multiples of 11.0x and 11.1x"
+    ],
+    "prov": [
+     "F2",
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Thornbury deal models",
+   "prov": [
+    "F2",
+    "F4",
+    "F6"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F4",
+   "F6"
+  ],
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve binding offers for Halcyon and Oakmere",
+  "steps": [
+   {
+    "action": "Approve the Halcyon offer",
+    "detail": "Bid up to $225M after due diligence.",
+    "milestones": [
+     "Board resolution today"
+    ],
+    "owner": "CEO",
+    "timing": "December 2026",
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "action": "Approve the Oakmere offer",
+    "detail": "Bid up to $95M after due diligence.",
+    "milestones": [
+     "Board resolution today"
+    ],
+    "owner": "CEO",
+    "timing": "December 2026",
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "action": "Plan the integration",
+    "detail": "Set up the team to deliver $7M of synergies.",
+    "milestones": [
+     "Plan ready at signing"
+    ],
+    "owner": "Integration lead",
+    "timing": "Q1 2027",
+    "prov": [
+     "F6"
+    ]
+   }
+  ],
+  "id": "s9",
+  "node": "n9"
+ }
+]

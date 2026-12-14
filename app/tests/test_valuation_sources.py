@@ -504,7 +504,7 @@ def test_the_terminal_year_is_made_a_steady_state_at_a_return_equal_to_the_cost_
     a = V.research_assumptions(TE._egp(), company="X", country="Egypt", industry="Apparel",
                                fetchers=F.default_fetchers(live=False), today=TODAY)
     ss = DV.steady_state(a, 5)
-    w, g = RU._wacc(a), a["terminal_growth"].value
+    w, g = RU._wacc_terminal(a), a["terminal_growth"].value      # the perpetuity's rate: any premium fade in
     m, da, t, nwc = a["ebitda_margin"].path[-1], a["da_pct_revenue"].value, a["tax_rate"].value, a["nwc_pct_revenue"].value
     need = g / w * (m - da) * (1 - t)
     assert ss is not None

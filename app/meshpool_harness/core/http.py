@@ -264,9 +264,20 @@ def use_system_trust() -> bool:
         return True
 
 
-def server_context() -> ssl.SSLContext:
+def plain_set(ctx: ssl.SSLContext, **attrs) -> ssl.SSLContext:
+    """Set verify_mode, check_hostname, minimum_version ... on a context of ssl's own class. Once truststore has replaced
+    ssl.SSLContext, ssl's own property setters call super(SSLContext, SSLContext), which then names truststore's class,
+    and recurse until RecursionError; the C base class's setters do not (EGX name-only real-model run)."""
+    import _ssl
+    for k, v in attrs.items():
+        getattr(_ssl._SSLContext, k).__set__(ctx, v)
+    return ctx
+
+
+def server_context(minimum_version=None) -> ssl.SSLContext:
     """A context for a local HTTPS listener (the Office panel): ssl's own class, never truststore's."""
-    return _PLAIN_SSLCONTEXT(ssl.PROTOCOL_TLS_SERVER)
+    ctx = _PLAIN_SSLCONTEXT(ssl.PROTOCOL_TLS_SERVER)
+    return plain_set(ctx, minimum_version=minimum_version) if minimum_version is not None else ctx
 
 
 def _load(ctx: ssl.SSLContext, path) -> bool:

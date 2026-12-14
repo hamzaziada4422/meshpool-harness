@@ -837,7 +837,7 @@ class PiAgent:
                     return
 
         try:
-            return OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None),
+            return OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
                           stopped=lambda: bool(self._stop or broke))
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return ""
@@ -864,7 +864,7 @@ class PiAgent:
             self.title = text.strip().splitlines()[0][:80] if text.strip() else "Session"  # first line only
         shown = text.split("\n\n\u200b")[0]          # attached skill text and image OCR go to the agent only
         self._turn_at = len(self.events)                 # the chat before this turn (earlier_context)
-        self._turn_t0 = time.time()                      # what this turn wrote (the office finish gate)
+        self._turn_t0, self._turn_text = time.time(), text                      # what this turn wrote (the office finish gate)
         if _show:
             self._emit({"type": "user", "text": shown, "images": [im.get("name", "image") for im in images or []],
                         "plan": self.plan})

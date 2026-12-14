@@ -25,11 +25,13 @@ What an import takes, from a folder or a .zip:
 Files already imported (same bytes) are skipped, so adding a folder again adds only what is new.
 
 Forge uses it while building: library_pick.py draws a slide from a fitting library layout, style_chart() styles a
-native chart after a preset (the deck's numbers are always the deck's own), icon_svg() gives a library icon for a
-meaning. Shape names, alt text and notes never carry a library file, item or icon name.
+native chart after a preset (the deck's numbers are always the deck's own), style_table() styles a native table after
+the look of a library table (header, bands, first column, rules, margins; the deck's text is always its own; off with
+MH_LIBRARY_TABLES=0), icon_svg() gives a library icon for a meaning. Shape names, alt text and notes never carry a library file, item or icon name.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import io
 import json
@@ -562,10 +564,11 @@ def icon_search(key: str, extra: list[str] | None = None) -> dict | None:
     q = {_stem(w) for w in _words(str(key or "").replace("-", " ")) + [w for e in extra or [] for w in _words(e)]}
     if not q:
         return None
+    core = {_stem(w) for w in _words(str(key or "").replace("-", " ")) + (_words(extra[0]) if extra else [])}
     best, best_k = None, 0
-    for row in _icon_rows():
-        ws = row["words"].split()
-        if ws and set(ws) <= q and len(ws) > best_k:
+    for row in _icon_rows():                           # 0.0.33: the name shares a word with the meaning or its
+        ws = row["words"].split()                      # Lucide icon, not only with that icon's tags ("sun" drew
+        if ws and set(ws) <= q and set(ws) & core and len(ws) > best_k:     # brightness-auto, a sun with an A)
             best, best_k = row, len(ws)
     if best is not None:
         return best
@@ -580,7 +583,8 @@ def icon_search(key: str, extra: list[str] | None = None) -> dict | None:
             freq[w] = freq.get(w, 0) + 1
     top, top_k = None, 0
     for row, tw in zip(rows, tagw):
-        have = {_stem(w) for w in row["words"].split()} | {w for w in tw if freq[w] <= 5}
+        name_w = {_stem(w) for w in row["words"].split()}
+        have = name_w | {w for w in tw if freq[w] <= 5}
         k = len(own & have)
         if k > top_k:
             top, top_k = row, k
@@ -907,6 +911,427 @@ def style_chart(sl, gf, kind: str, n_series: int, only: str | None = None) -> bo
     return True
 
 
+# ------------------------------------------------------------------ table presets
+# A table preset is the look of one native table (a:tbl) in a library slide, read once and kept per process:
+#   header     fill role, text role, bold, and the rule under it (role, weight in EMU)
+#   bands      banded body rows, the band fill role, and whether the first body row carries the band
+#   first_col  first-column emphasis: bold, and a fill role
+#   borders    "none", "horizontal" (rules between rows) or "all" (a grid), with a colour role and weight in EMU
+#   margins    cell margins in EMU (left, right, top, bottom)
+# Every colour is a theme slot (colour_role), never the source's RGB, and no text, logo or name of the source is kept.
+TABLE_MARGINS = (91440, 91440, 45720, 45720)          # the OOXML defaults when a cell names none
+TEXT_ROLES = ("tx1", "bg1", "accent1", "accent2", "accent3", "accent4")   # accent5 and accent6 are the grey slots
+_TABLE_CACHE: dict = {}
+
+
+def _a(t):
+    return f"{{{AN}}}{t}"
+
+
+def _mode(vals, default=None):
+    """The most common value (the first seen wins a tie), or default when there is none."""
+    vals = list(vals)
+    if not vals:
+        return default
+    return max(dict.fromkeys(vals), key=vals.count)
+
+
+def _cell_line(tcpr, side: str):
+    """(colour, weight EMU) of one side of a cell when it draws a line, else None."""
+    ln = tcpr.find(_a(side)) if tcpr is not None else None
+    if ln is None or ln.find(_a("noFill")) is not None:
+        return None
+    col = _colour_of(ln)
+    w = int(ln.get("w") or 12700) if (ln.get("w") or "12700").isdigit() else 12700
+    return (col, w) if col and w > 0 else None
+
+
+def _cell_info(tc) -> dict:
+    """What a cell of a library table shows: fill, text colour and boldness of its runs, lines, margins."""
+    pr = tc.find(_a("tcPr"))
+    runs = [r for r in tc.iter(_a("r")) if "".join(t_.text or "" for t_ in r.iter(_a("t"))).strip()]
+    rprs = [r.find(_a("rPr")) for r in runs]
+    cols = [_colour_of(p) for p in rprs if p is not None]
+    bold = [p is not None and p.get("b") in ("1", "true") for p in rprs]
+    mar = tuple(int(pr.get(k)) if pr is not None and (pr.get(k) or "").isdigit() else d
+                for k, d in zip(("marL", "marR", "marT", "marB"), TABLE_MARGINS))
+    lead = rprs[0] if rprs else None                       # a heading's colour is its first run's
+    return {"fill": _colour_of(pr) if pr is not None and pr.find(_a("solidFill")) is not None else None,
+            "text": _mode([c for c in cols if c]), "bold": bool(bold) and sum(bold) * 2 > len(bold),
+            "lead_text": _colour_of(lead), "any_bold": any(bold),
+            "has_text": bool(runs), "lines": {s: _cell_line(pr, s) for s in ("lnL", "lnR", "lnT", "lnB")},
+            "margins": mar}
+
+
+def preset_from_table(tbl) -> dict | None:
+    """A table preset from one a:tbl element, colours as theme slots, or None when it is no table to learn from
+    (under 2 rows or 2 columns, or no text in its header row and body: a grid of coloured cells)."""
+    trs = tbl.findall(_a("tr"))
+    grid = tbl.find(_a("tblGrid"))
+    n_cols = len(grid) if grid is not None else 0
+    if len(trs) < 2 or n_cols < 2:
+        return None
+    rows = [[_cell_info(tc) for tc in tr.findall(_a("tc")) if tc.get("hMerge") not in ("1", "true")
+             and tc.get("vMerge") not in ("1", "true")] for tr in trs]
+    head, body = rows[0], [r for r in rows[1:] if r]
+    if not head or not body or not any(c["has_text"] for c in head) or not any(c["has_text"] for r in body for c in r):
+        return None
+    role = colour_role
+    h_text = [c for c in head if c["has_text"]]
+    h_rule = _mode([c["lines"]["lnB"] for c in head if c["lines"]["lnB"]])
+    rest = [c for r in body for c in r[1:]]
+    first = [r[0] for r in body]
+    row_fill = [_mode([c["fill"] for c in r[1:]] or [r[0]["fill"]]) for r in body]
+    banded, band, band_first = False, None, False
+    if len(body) >= 3:
+        even, odd = set(row_fill[0::2]), set(row_fill[1::2])
+        if len(even) == 1 and len(odd) == 1 and even != odd:
+            e, o = next(iter(even)), next(iter(odd))
+            pick = o if role(e) in (None, "bg1") else e    # the band is the row that is not the page
+            banded, band, band_first = role(pick) not in (None, "bg1"), role(pick), pick == e
+    rest_fill = _mode([c["fill"] for c in rest])
+    f_fill = _mode([c["fill"] for c in first])
+    f_bold = sum(c["bold"] for c in first if c["has_text"]) * 2 > max(1, sum(c["has_text"] for c in first))
+    r_bold = sum(c["bold"] for c in rest if c["has_text"]) * 2 > max(1, sum(c["has_text"] for c in rest))
+    body_cells = [c for r in body for c in r]
+    horiz = [c["lines"][s] for c in body_cells for s in ("lnT", "lnB")]
+    vert = [c["lines"][s] for c in body_cells for s in ("lnL", "lnR")]
+    h_on = sum(1 for x in horiz if x) * 3 >= len(horiz)     # a third of the sides or more: the table draws them
+    v_on = sum(1 for x in vert if x) * 3 >= len(vert)
+    # Vertical rules alone (a plan's time grid) are not a way to read a table across: they count as none.
+    kind = "all" if h_on and v_on else "horizontal" if h_on else "none"
+    line = _mode([x for x in (horiz + vert if kind == "all" else horiz) if x]) if kind != "none" else None
+    return {"n_rows": len(trs), "n_cols": n_cols,
+            "header": {"fill": role(_mode([c["fill"] for c in head])),
+                       "text": role(_mode([c["lead_text"] for c in h_text if c["lead_text"]])),
+                       "bold": sum(c["any_bold"] for c in h_text) * 2 > len(h_text),
+                       "rule": [role(h_rule[0]), h_rule[1]] if h_rule and role(h_rule[0]) else None},
+            "bands": {"on": banded, "fill": band if banded else None, "first": band_first if banded else False},
+            "first_col": {"bold": bool(f_bold and not r_bold),
+                          "fill": role(f_fill) if f_fill != rest_fill and role(f_fill) not in (None, "bg1") else None},
+            "borders": {"kind": kind, "role": role(line[0]) if line else None, "w": line[1] if line else 0},
+            "margins": list(_mode([c["margins"] for c in body_cells + head], TABLE_MARGINS))}
+
+
+def presets_from_table_deck(data: bytes) -> list[dict]:
+    """Table presets from every a:tbl in the slides of a .pptx/.potx."""
+    out = []
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        return out
+    for n in sorted(z.namelist()):
+        if not re.fullmatch(r"ppt/slides/slide\d+\.xml", n):
+            continue
+        xml = z.read(n)
+        if b"<a:tbl>" not in xml and b"<a:tbl " not in xml:
+            continue
+        try:
+            root_ = etree.fromstring(xml)
+        except etree.XMLSyntaxError:
+            continue
+        out += [p for p in (preset_from_table(t) for t in root_.iter(_a("tbl"))) if p]
+    return out
+
+
+def _table_layer_presets(r: Path) -> list[dict]:
+    """Every table preset of one library: each ingested slide that holds a native table, whatever its category."""
+    con = _rdb(r)
+    if con is None:
+        return []
+    try:
+        items = [(x["id"], x["category"], x["file"]) for x in con.execute(
+            "SELECT id, category, file FROM ingested ORDER BY id")]
+    except sqlite3.Error:
+        items = []
+    finally:
+        con.close()
+    out = []
+    for iid, cat, f in items:
+        p = r / f if f else r / "library" / "ingested" / str(cat or "") / f"{iid}.pptx"
+        try:
+            data = p.read_bytes()
+        except OSError:
+            continue
+        out += presets_from_table_deck(data)
+    return out
+
+
+def table_presets(n_rows: int | None = None, n_cols: int | None = None) -> list[dict]:
+    """The library's table presets, one per distinct look, best first for a table of n_rows by n_cols: the closest
+    rows and columns, then a stable order. Read once per process, again when a library's labels.sqlite changes."""
+    if os.environ.get("MH_LIBRARY_TABLES", "1") == "0" or not kb.available():
+        return []
+    layers = kb.roots()
+    try:
+        key = tuple((str(r), (r / "library" / "labels.sqlite").stat().st_mtime_ns) for _, r in layers)
+    except OSError:
+        return []
+    if key not in _TABLE_CACHE:
+        seen, got = set(), []
+        for _, r in layers:
+            for pr in _table_layer_presets(r):
+                sig = json.dumps(pr, sort_keys=True)
+                if sig not in seen:
+                    seen.add(sig)
+                    got.append(pr)
+        _TABLE_CACHE.clear()
+        _TABLE_CACHE[key] = got
+    got = list(_TABLE_CACHE[key])
+    nr, nc = n_rows or 0, n_cols or 0
+    got.sort(key=lambda x: ((abs(x["n_rows"] - nr) + abs(x["n_cols"] - nc)) if nr and nc else 0,
+                            json.dumps(x, sort_keys=True)))
+    return got
+
+
+def table_preset(n_rows: int, n_cols: int) -> dict | None:
+    """The first of table_presets(), or None."""
+    got = table_presets(n_rows, n_cols)
+    return got[0] if got else None
+
+
+def _grey_hex(h: str) -> bool:
+    """A grey a reader would call grey text: low chroma and a middle tone (the release rule: text is never grey)."""
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return max(r, g, b) - min(r, g, b) <= 24 and 0x30 <= (r + g + b) / 3 <= 0xA8
+
+
+def _table_plan(pr: dict, theme: dict) -> dict | None:
+    """The preset as it reads in this deck's theme: every text on its fill at 4.5:1 or more and never grey, a fill
+    the text cannot read on dropped, rules that stand off the page. None when its rules cannot be seen here."""
+    from .component import _ratio
+    hexof = {"bg1": "lt1", "bg2": "lt2", "tx1": "dk1", "tx2": "dk2"}
+    hx = lambda r_: theme.get(hexof.get(r_, r_), "808080")    # noqa: E731
+    page = theme.get("lt1", "FFFFFF")
+
+    def text_on(fill, want=None):
+        """The text role that reads on a fill (None: the page): the preset's own when it reads, else tx1, else bg1."""
+        under = hx(fill) if fill else page
+        for t_ in [want, "tx1", "bg1"]:
+            if t_ in TEXT_ROLES and not (t_ != "tx1" and _grey_hex(hx(t_))) and _ratio(hx(t_), under) >= 4.5:
+                return t_
+        return None
+
+    def fill_ok(fill):
+        return fill if fill in SLOT_ROLES and fill != "bg1" else None
+    h = pr.get("header") or {}
+    hf = fill_ok(h.get("fill"))
+    ht = text_on(hf, h.get("text"))
+    if ht is None:                                         # no text reads on the header fill: the header is open
+        hf, ht = None, text_on(None, h.get("text"))
+    b = pr.get("borders") or {}
+    kind = b.get("kind") if b.get("kind") in ("none", "horizontal", "all") else "none"
+    line = None
+    if kind != "none":
+        lr = b.get("role")
+        if lr not in SLOT_ROLES or _ratio(hx(lr), page) < 1.3:
+            return None                                    # rules the page swallows: this preset does not fit here
+        line = (lr, max(3175, min(25400, int(b.get("w") or 9525))))
+    rule = h.get("rule")
+    rule = ((rule[0], max(6350, min(25400, int(rule[1] or 9525))))
+            if rule and rule[0] in SLOT_ROLES and _ratio(hx(rule[0]), page) >= 1.3 else None)
+    bd = pr.get("bands") or {}
+    band = fill_ok(bd.get("fill")) if bd.get("on") else None
+    if band and (band == hf or text_on(band, "tx1") != "tx1" or _ratio(hx(band), page) < 1.05):
+        band = None                                        # body text stays tx1: a band it cannot read on is dropped
+    fc = pr.get("first_col") or {}
+    ff = fill_ok(fc.get("fill"))
+    ft = text_on(ff, "tx1") if ff else "tx1"
+    if ft is None:
+        ff, ft = None, "tx1"
+    if os.environ.get("MH_PANEL_BOXES", "0") != "1":     # the open look: white space, never a light grey block
+        hf = None if hf in ("bg1", "bg2") else hf          # (a dark header stays: it is not a grey box)
+        band = None if band in ("bg1", "bg2") else band
+        if ff in ("bg1", "bg2"):
+            ff, ft = None, "tx1"
+        if ht in ("bg1", "bg2") and hf is None:
+            ht = "tx1"
+    m = [int(v) for v in (pr.get("margins") or TABLE_MARGINS)][:4]
+    return {"header_fill": hf, "header_text": ht or "tx1", "header_bold": bool(h.get("bold", True)),
+            "header_rule": rule, "kind": kind, "line": line, "band": band, "band_first": bool(bd.get("first")),
+            "first_fill": ff, "first_text": ft, "first_bold": bool(fc.get("bold")), "margins": m}
+
+
+def _tcpr(tc):
+    """A cell's a:tcPr, made after its text body when missing (the schema's order: txBody, tcPr, extLst)."""
+    pr = tc.find(_a("tcPr"))
+    if pr is None:
+        pr = tc.makeelement(_a("tcPr"), {})
+        body = tc.find(_a("txBody"))
+        if body is not None:
+            body.addnext(pr)
+        else:
+            tc.insert(0, pr)
+    return pr
+
+
+def _set_fill(tcpr, role: str | None) -> None:
+    """A cell's fill: a theme slot, or none. Kept after the lines, where the schema puts it."""
+    for t_ in ("noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"):
+        for el in tcpr.findall(_a(t_)):
+            tcpr.remove(el)
+    if role:
+        f = tcpr.makeelement(_a("solidFill"), {})
+        f.append(f.makeelement(_a("schemeClr"), {"val": role}))
+    else:
+        f = tcpr.makeelement(_a("noFill"), {})
+    after = [el for el in tcpr if etree.QName(el).localname in ("lnL", "lnR", "lnT", "lnB", "lnTlToBr", "lnBlToTr",
+                                                                "cell3D")]
+    if after:
+        after[-1].addnext(f)
+    else:
+        tcpr.insert(0, f)
+
+
+def _set_line(tcpr, side: str, spec) -> None:
+    """One side of a cell: (role, weight EMU), or no line. The four sides lead tcPr in schema order."""
+    old = tcpr.find(_a(side))
+    ln = tcpr.makeelement(_a(side), {"w": str(int(spec[1])) if spec else "0"})
+    if spec:
+        sf = ln.makeelement(_a("solidFill"), {})
+        sf.append(sf.makeelement(_a("schemeClr"), {"val": spec[0]}))
+        ln.append(sf)
+    else:
+        ln.append(ln.makeelement(_a("noFill"), {}))
+    if old is not None:
+        old.addprevious(ln)
+        tcpr.remove(old)
+        return
+    order = ("lnL", "lnR", "lnT", "lnB")
+    i = sum(1 for el in tcpr if etree.QName(el).localname in order[:order.index(side)])
+    tcpr.insert(i, ln)
+
+
+def _line_role(tcpr, side: str) -> str | None:
+    ln = tcpr.find(_a(side))
+    if ln is None or ln.find(_a("noFill")) is not None:
+        return None
+    c = ln.find(f"{_a('solidFill')}/{_a('schemeClr')}")
+    return c.get("val") if c is not None else "other"
+
+
+def _set_text(tc, role: str | None = None, bold: bool | None = None) -> None:
+    """The colour (a theme slot) and boldness of every run of a cell; the words stay as they are."""
+    for rp in list(tc.iter(_a("rPr"))) + list(tc.iter(_a("endParaRPr"))):
+        if bold is not None and etree.QName(rp).localname == "rPr":
+            rp.set("b", "1" if bold else "0")
+        if role is None:
+            continue
+        for t_ in ("noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"):
+            for el in rp.findall(_a(t_)):
+                rp.remove(el)
+        f = rp.makeelement(_a("solidFill"), {})
+        f.append(f.makeelement(_a("schemeClr"), {"val": role}))
+        ln = rp.find(_a("ln"))
+        rp.insert(list(rp).index(ln) + 1 if ln is not None else 0, f)
+
+
+def _bold_fits(tcs, width_emu: int) -> bool:
+    """Every cell of the first column wraps to as many lines bold as it does now: bold never grows a row."""
+    from .common import wrap_lines
+    from .render import _font
+    reg, bold = _font("body"), _font("body", True)
+    for tc in tcs:
+        pr = tc.find(_a("tcPr"))
+        mar = sum(int(pr.get(k)) if pr is not None and (pr.get(k) or "").isdigit() else d
+                  for k, d in (("marL", 91440), ("marR", 91440)))
+        room = max(0.3, (width_emu - mar) / 914400)
+        for p in tc.iter(_a("p")):
+            text = "".join(t_.text or "" for t_ in p.iter(_a("t")))
+            if not text.strip():
+                continue
+            rp = p.find(f"{_a('r')}/{_a('rPr')}")
+            sz = int(rp.get("sz")) / 100 if rp is not None and (rp.get("sz") or "").isdigit() else 12.0
+            if wrap_lines(text, room, sz, bold, 0.97) > wrap_lines(text, room, sz, reg, 0.97):
+                return False
+    return True
+
+
+def style_table(table_shape, n_rows: int, n_cols: int, header_rows: int = 1) -> bool:
+    """Style a native table Forge drew after the library's table preset that fits it best (table_presets): header
+    fill, text colour and weight, banded rows, first-column emphasis, rules and cell margins. Colours are theme slots
+    only, every text reads on its fill (4.5:1) and is never grey, and nothing casts a shadow. The deck's text, numbers,
+    alignment and column widths are never changed, margins never grow (the rows were sized to the text), and cells
+    Forge filled to mean something (the recommended row or column, a heat scale) keep their fill, text and rules.
+    True when a preset was applied."""
+    if os.environ.get("MH_LIBRARY_TABLES", "1") == "0":
+        return False
+    cands = table_presets(n_rows, n_cols)
+    if not cands:
+        return False
+    from .component import target_theme
+    theme = target_theme(table_shape.part.slide)
+    plan = next((pl for pl in (_table_plan(p_, theme) for p_ in cands) if pl), None)
+    if plan is None:
+        return False
+    live = table_shape.table._tbl
+    tbl = copy.deepcopy(live)                              # styled on a copy that replaces the table only when
+    trs = tbl.findall(_a("tr"))                            # done: a failure part way leaves the table as drawn
+    hdr = max(1, min(int(header_rows or 1), len(trs) - 1))
+    if len(trs) <= hdr:
+        return False
+    widths = [int(g.get("w") or 0) for g in tbl.find(_a("tblGrid"))]
+
+    def marked(tc):                                        # a cell Forge filled: its fill means something
+        pr = tc.find(_a("tcPr"))
+        return pr is not None and pr.find(_a("solidFill")) is not None
+
+    def margins(tc):
+        pr = _tcpr(tc)
+        for k, v, d in zip(("marL", "marR", "marT", "marB"), plan["margins"], TABLE_MARGINS):
+            cur = int(pr.get(k)) if (pr.get(k) or "").isdigit() else d
+            pr.set(k, str(max(0, min(int(v), cur))))
+    line, kind = plan["line"], plan["kind"]
+    body = trs[hdr:]
+    any_marked = any(marked(tc) for tr in body for tc in tr.findall(_a("tc")))
+    for tc in trs[hdr - 1].findall(_a("tc")):              # the column-header row
+        margins(tc)
+        if marked(tc):
+            continue
+        pr = _tcpr(tc)
+        if plan["header_fill"]:
+            _set_fill(pr, plan["header_fill"])
+        _set_text(tc, plan["header_text"], plan["header_bold"])
+        if plan["header_rule"]:
+            _set_line(pr, "lnB", plan["header_rule"])
+        if kind == "all":
+            _set_line(pr, "lnL", line)
+            _set_line(pr, "lnR", line)
+    for tr in trs[:hdr - 1]:                                # a group row over the headings: margins only
+        for tc in tr.findall(_a("tc")):
+            margins(tc)
+    first_bold = plan["first_bold"] and _bold_fits(
+        [tr.findall(_a("tc"))[0] for tr in body if tr.findall(_a("tc")) and not marked(tr.findall(_a("tc"))[0])],
+        widths[0] if widths else 0)
+    for r_i, tr in enumerate(body):
+        banded = plan["band"] and not any_marked and (r_i % 2 == 0) == plan["band_first"]
+        for ci, tc in enumerate(tr.findall(_a("tc"))):
+            margins(tc)
+            if marked(tc):
+                continue
+            pr = _tcpr(tc)
+            for side in ("lnT", "lnB"):                    # the row rules: Forge's hairlines become the preset's;
+                rl = _line_role(pr, side)                  # a dark rule (the table's end, a statistics block) stays
+                if rl in ("tx1", "dk1", "accent1", "other", "bg1"):
+                    continue
+                if rl is not None or (side == "lnB" and kind != "none"):
+                    _set_line(pr, side, line if kind != "none" else None)
+            if kind == "all":
+                _set_line(pr, "lnL", line)
+                _set_line(pr, "lnR", line)
+            if ci == 0 and plan["first_fill"] and not any_marked:
+                _set_fill(pr, plan["first_fill"])
+                _set_text(tc, plan["first_text"], True if first_bold else None)
+            elif banded:
+                _set_fill(pr, plan["band"])
+            if ci == 0 and first_bold and not (plan["first_fill"] and not any_marked):
+                _set_text(tc, None, True)
+    for el in list(tbl.iter(_a("effectLst"))) + list(tbl.iter(_a("effectRef"))):   # no shadows
+        el.getparent().remove(el)
+    live.getparent().replace(live, tbl)
+    return True
+
+
 # ------------------------------------------------------------------ the agent's index (READ-ME-FIRST)
 README = "00-READ-ME-FIRST.md"
 CATEGORY_WORDS = {"pyramid_funnel": "funnels and pyramids", "process_flow": "processes", "cycle": "cycles",
@@ -999,8 +1424,7 @@ def readme_text(r: Path | None = None, compact: bool = False) -> str:
     unused = "".join(f"\n  - {n} file{'s' if n != 1 else ''}: {w}." for w, n in sm["unused"].items()) or " none."
     return f"""# Slide library - READ ME FIRST
 
-You build slides for this user. This index is written by meshpool on every import, from what is in the library.
-Read it before you build. Nothing here is client data.
+meshpool writes this index on every import. Read it before you build. Nothing here is client data.
 
 ## What is here
 
@@ -1017,7 +1441,7 @@ Read it before you build. Nothing here is client data.
 
 ## Layouts by picker kind
 
-The picker draws a slide natively when its kind has a layout with the same number of items.
+A slide is drawn from a layout of its kind with the same number of items, or one the registry can re-count.
 
 {by_kind}
 
@@ -1029,20 +1453,25 @@ The picker draws a slide natively when its kind has a layout with the same numbe
 
 ## How to use each kind
 
-- Layouts: call `make_deck` (or `add_slides`) as usual. A funnel, pyramid, cycle or process slide whose number
-  of items matches a library layout is drawn from it natively in the deck's theme, with the slide's own words.
-  The slide as written is the fallback. Do not copy layouts or hand-draw slides.
-- Charts: give real numbers in the request or files. A library style of the same kind (stacked column, bar, line)
-  sets colours as theme slots and the gap; values, labels and number format are the deck's own.
-- Icons: steps, options and drivers get a one-word icon meaning. A library icon whose name matches is drawn as a
-  shape in a theme colour; otherwise a built-in icon (`find_icon` searches those). Library icons: {names or 'none'}.
+- Layouts: call `make_deck` (or `add_slides`) as usual. A slide whose structure a library layout shows is drawn
+  from it natively in the deck's theme, with the slide's own words; the slide as written is the fallback.
+- Charts: give real numbers. A library style of the same kind sets colours as theme slots and the gap; values,
+  labels and number format are the deck's own.
+- Icons: one set per deck. A library icon whose name matches is drawn as a shape in a theme colour; otherwise a
+  built-in icon (`find_icon` searches those). Library icons: {names or 'none'}.
+- Pictures: a picture slot is filled by the picture cascade, cheapest source first, at most 1 USD per deck.
 - Checks: `check_deck(path)` runs meshpool's deck rules on any .pptx.
+
+## Registry
+
+One index over every layout, part, chart style and icon finds each slide's best match. It lives in the cache
+folder, never here. Rebuild it after a big import: `cd app && python -m engines.forge.assets.registry build --force`.
+The `deck-library` skill says how to look up, adapt and fill.
 
 ## When you write the slide request
 
-- Say the structure and the item count, for example "a 5-step process" or "a 3-level pyramid".
-- Give real numbers from the user's files. Never use a library sample number.
-- Name one icon set for the whole deck, so the icons match.
+- Say the structure and the item count, for example "a 5-step process".
+- Give real numbers from the user's files, never a library sample.
 
 ## Review before you hand it over
 

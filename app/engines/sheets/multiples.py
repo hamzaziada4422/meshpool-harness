@@ -14,7 +14,57 @@ def _names(wb) -> set:
     return {k.lower() for k in wb.defined_names.keys()}
 
 
+_VAGUE = ("indicative", "illustrative", "assumed", "estimate", "generic", "typical", "sector average", "n/a")
+
+
+def clean_rows(rows: list, kind: str = "peer") -> tuple[list, list]:
+    """(rows kept, [why each other row was left out]). 0.0.34, the owner's Edita review: a peer's EV/revenue that was
+    its P/E shifted one column (Juhayna at 9.5x revenue), a peer from another market at 26x (Britannia) and one
+    unnamed "indicative" precedent carried the multiples value. Kept: a named row with a source that has a date or a
+    link, an EV/EBITDA, an EV/revenue under its EV/EBITDA (EBITDA is never above revenue), and a multiple within three
+    times the median of the others."""
+    import re as _re
+    keep, out = [], []
+    for p in rows or []:
+        if not isinstance(p, dict):
+            continue
+        name = str(p.get("name") or p.get("target") or "").strip()
+        src = str(p.get("source") or "")
+        ev = p.get("ev_ebitda")
+        if not name or any(w in name.lower() for w in _VAGUE) or any(w in src.lower() for w in _VAGUE[:4]):
+            out.append(f"{name or 'an unnamed row'}: not a named, sourced {kind}")
+            continue
+        if not (_re.search(r"(?:19|20)\d\d", src) or "http" in src):
+            out.append(f"{name}: its source has no date or link")
+            continue
+        if not isinstance(ev, (int, float)) or ev <= 0:
+            out.append(f"{name}: no EV/EBITDA")
+            continue
+        q = dict(p)
+        evr = q.get("ev_revenue")
+        if isinstance(evr, (int, float)) and evr >= ev:
+            q.pop("ev_revenue")
+            out.append(f"{name}: EV/revenue {evr:g}x is not below its EV/EBITDA {ev:g}x (a shifted column?), left blank")
+        keep.append(q)
+    if len(keep) >= 3:
+        import statistics as _st
+        good = []
+        for q in keep:
+            others = [x["ev_ebitda"] for x in keep if x is not q]
+            med = _st.median(others)
+            if q["ev_ebitda"] > 3 * med or q["ev_ebitda"] < med / 3:
+                out.append(f"{q.get('name') or q.get('target')}: EV/EBITDA {q['ev_ebitda']:g}x is over three times "
+                           f"from the others' median {med:.1f}x (another market or a one-off), left out")
+            else:
+                good.append(q)
+        keep = good
+    return keep, out
+
+
 def _method_tab(wb, title: str, heading: str, rows: list, prefix: str, label_col: str) -> bool:
+    rows, dropped = clean_rows(rows, "peer" if prefix == "mv" else "transaction")
+    if not rows:                           # a vague or unsourced row is left out above; none left: no tab
+        return False
     nm = _names(wb)
     ebitda_margin = "ebitda_margin_hist" if "ebitda_margin_hist" in nm else "ebitda_margin" if "ebitda_margin" in nm else None
     if not rows or not {"revenue_base", "dcf_ev", "dcf_equity", "dcf_per_share"} <= nm or ebitda_margin is None:
@@ -33,6 +83,9 @@ def _method_tab(wb, title: str, heading: str, rows: list, prefix: str, label_col
         ws.cell(row=r, column=5, value=str(p.get("source") or ""))
         r += 1
     first, last = 5, r - 1
+    for why in dropped:                                    # what was left out, and why, under the table
+        ws.cell(row=r, column=1, value="Left out: " + why)
+        r += 1
     r += 1
     B.section(ws, r, "Implied value per share on the DCF's own bridge", 5)
     r += 1
@@ -43,7 +96,10 @@ def _method_tab(wb, title: str, heading: str, rows: list, prefix: str, label_col
            ("Implied enterprise value at the median (m)", None, "int", f"{prefix}_ev"),
            ("Net claims from the DCF bridge (m): EV less equity value", "=dcf_ev-dcf_equity", "int", f"{prefix}_claims"),
            ("Implied equity value (m)", None, "int", f"{prefix}_equity"),
-           ("Shares (m): the DCF's equity value / value per share", "=dcf_equity/dcf_per_share", "num", f"{prefix}_shares"),
+           # 0.0.34: the share count itself; equity / value per share read 1,593 m for 2,094 m (Edita), as the value
+           # per share carries the equity rolled forward to the valuation date
+           ("Shares (m): the model's diluted share count", "=diluted_shares" if "diluted_shares" in nm
+            else "=dcf_equity/dcf_per_share", "num", f"{prefix}_shares"),
            ("Implied value per share", None, "usd2", f"{prefix}_per_share"),
            ("Implied value per share at the lowest multiple", None, "usd2", f"{prefix}_low"),
            ("Implied value per share at the highest multiple", None, "usd2", f"{prefix}_high")]
@@ -102,13 +158,16 @@ def write_triangulation(ws, wb, r: int, answers: dict) -> int:
     B.header(ws, r, ["Method", "Value per share", "Weight", "Weighted", "Source"])
     r += 1
     first = r
-    for lab, name, key in (("DCF (Gordon growth)", "dcf_per_share", "dcf"), ("Trading multiples of named peers", "mv_per_share", "multiples"),
-                           ("Precedent transactions", "pt_per_share", "precedents")):
-        if name not in nm:
-            continue
+    present = [(lab, name, key) for lab, name, key in (
+        ("DCF (Gordon growth)", "dcf_per_share", "dcf"), ("Trading multiples of named peers", "mv_per_share", "multiples"),
+        ("Precedent transactions", "pt_per_share", "precedents")) if name in nm]
+    # the weights of the methods the model has, scaled to 100%: with only the DCF built, its 60% default stood alone,
+    # and the sheet's own "Weights add to 100%" read FALSE on every such model (Edita DCF, Dec 2026)
+    tot = sum(w[k] for _l, _n, k in present)
+    for lab, name, key in present:
         ws.cell(row=r, column=1, value=lab)
         B._f(ws, f"B{r}", f"={name}", "usd2")
-        B.input_cell(ws, f"C{r}", w[key], "pct")
+        B.input_cell(ws, f"C{r}", round(w[key] / tot, 4) if tot > 0 else round(1 / len(present), 4), "pct")
         B._f(ws, f"D{r}", f"=B{r}*C{r}", "usd2")
         ws.cell(row=r, column=5, value="Judgement of the analyst (answers method_weights), not a researched figure; change it here"
                 if answers.get("method_weights") else "Default weights, a judgement: change them here and say why")

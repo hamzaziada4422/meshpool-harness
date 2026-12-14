@@ -40,13 +40,67 @@ def _hex_score(text: str) -> float:
     return sum(len(m.group(0)) for m in _HEXISH.finditer(text)) / len(text)
 
 
-def _withhold_latest_output(messages, limit=6) -> bool:
-    """Withhold one tool output after a content-tied rejection: the most hex-like output anywhere in the history
-    first (the trigger can be an old output; the filter is partly random), else the newest. At most `limit` per
-    conversation, so a rejection caused by something else still ends the run instead of erasing the history."""
+TAG = "[meshpool]"
+PLAIN_NOTE = ("Some automatic checks on your reply above could not be shown. Read your reply once more, correct any "
+              "figure you cannot source, and send it again in full.")
+
+
+def untag(text: str) -> str:
+    """The gateway's filter refuses a message holding a "[meshpool]" tag anywhere but at its very start (two notes
+    joined into one message, or a note after other text: Edita real-model run, HTTP 400 "rejected as invalid" on
+    every retry). A leading tag stays; every later one goes. Only the outgoing copy is changed."""
+    if not isinstance(text, str) or TAG not in text[1:]:
+        return text
+    head = TAG if text.startswith(TAG) else ""
+    return head + text[len(head):].replace(TAG + " ", "").replace(TAG, "")
+
+
+def _is_note(m) -> bool:
+    c = m.get("content")
+    return m.get("role") == "user" and isinstance(c, str) and c.lstrip("\u200b").startswith(TAG)
+
+
+def _trailing_notes(messages) -> list:
+    """The meshpool notes sent after the model's last message (a check sending a reply back, a nudge)."""
+    out = []
+    for m in reversed(messages):
+        if m.get("role") != "user":
+            break
+        if _is_note(m):
+            out.append(m)
+    return out
+
+
+def _plain_notes(notes: list) -> bool:
+    """Second step after a rejection tied to a note: strip every tag from the notes after the model's last message
+    (`notes`, from _trailing_notes before any change). True when something changed."""
+    changed = False
+    for m in notes:
+        c = m["content"].replace(TAG + " ", "").replace(TAG, "")
+        if c != m["content"]:
+            m["content"], changed = c, True
+    return changed
+
+
+def _replace_notes(notes: list) -> bool:
+    """Last step: the notes themselves are refused, so they are replaced by one short plain request. The turn goes
+    on (the reply is checked again when it comes back) instead of ending with an error."""
+    if not notes or all(m["content"] == PLAIN_NOTE for m in notes):
+        return False
+    for m in notes:
+        m["content"] = PLAIN_NOTE
+    return True
+
+
+def _withhold_latest_output(messages, limit=6, since: int = 0) -> bool:
+    """Withhold one tool output after a content-tied rejection: the most hex-like output first, else the newest.
+    Only outputs added since the last request that went through (`since`) are candidates: an output the gateway
+    already took is not the trigger, and withholding it only blinds the model (Edita run: four good recalc
+    results withheld for a rejection caused by a note). At most `limit` per conversation, so a rejection caused
+    by something else still ends the run instead of erasing the history."""
     if sum(1 for m in messages if m.get("content") == WITHHELD) >= limit:
         return False
-    tools = [m for m in messages if m.get("role") == "tool" and m.get("content") != WITHHELD]
+    tools = [m for m in messages[since:] if m.get("role") == "tool" and m.get("content") != WITHHELD]
     if not tools:
         return False
     worst = max(tools, key=lambda m: _hex_score(str(m.get("content") or "")))
@@ -237,7 +291,21 @@ class LiveClient:
             _PROVEN.add(key)
             return r
 
-    def _chat_send(self, *, model, messages, tools=None, task_id="", job_id="", role="worker", profile="deepseek",
+    def _chat_send(self, *, model, messages, role="worker", **kw):
+        """_send, with the call in the engine job's pulse and trace (heartbeat.py; nothing outside a job)."""
+        from meshpool_harness import heartbeat as HB
+        cid = HB.call_start(role, model)
+        if not cid:
+            return self._send(model=model, messages=messages, role=role, **kw)
+        try:
+            r = self._send(model=model, messages=messages, role=role, **kw)
+        except BaseException as e:
+            HB.call_end(cid, error=e)
+            raise
+        HB.call_end(cid, usage=(r or {}).get("usage") if isinstance(r, dict) else None)
+        return r
+
+    def _send(self, *, model, messages, tools=None, task_id="", job_id="", role="worker", profile="deepseek",
               max_tokens=8192, temperature=None, extra=None, attempts: int | None = None):
         allow = [m.strip() for m in os.environ.get("MH_MODEL_ALLOW", "").split(",") if m.strip()]
         if allow and model not in allow:                 # a cost cap: only these models may be called; a fallback
@@ -282,6 +350,19 @@ class LiveClient:
         max_tokens, temperature = self._apply_learned(model, ex, max_tokens, temperature)   # right the first time
         last = None
         side = (getattr(self, "phase", "phase_2_build") not in MAIN_PHASES) or role in ("router", "keepwarm")
+        offline_budget = OFFLINE_BUDGET_S
+        engine_wait = 0.0
+        if side and os.environ.get("MH_ENGINE_JOB") == "1" and role not in ("router", "keepwarm"):
+            # Inside an engine job every call is part of the file being built: the deck's storyline gave up on its first
+            # 429 or 502 (a 15 s side budget), and the whole deck failed. Wait like a main call, within a budget that
+            # leaves the job's own time limit room (MH_ENGINE_CALL_WAIT_S, 300 s).
+            try:
+                engine_wait = max(0.0, float(os.environ.get("MH_ENGINE_CALL_WAIT_S", "300")))
+            except ValueError:
+                engine_wait = 300.0
+            if engine_wait > 0:
+                side = False
+                offline_budget = min(OFFLINE_BUDGET_S, engine_wait)
         t_start, told = time.time(), False
         # The attempts (3 for a side call, 25 otherwise) are for failures that are not rate limits (sporadic 502s,
         # rejected requests). A 429 never uses one up: it is bounded by the per-call wait budget, so a long but
@@ -290,6 +371,8 @@ class LiveClient:
             rl_budget = max(0.0, float(os.environ.get("MH_RATE_LIMIT_WAIT_S", "1800")))
         except ValueError:
             rl_budget = 1800.0
+        if engine_wait:
+            rl_budget = min(rl_budget, engine_wait)
         waited, attempt, stripped_reasoning = 0.0, 0, False
         conn_n, t_down, said_down = 0, None, False         # connection losses in a row, since when, told the user yet
         while attempt < (attempts or (3 if side else 25)):
@@ -450,16 +533,17 @@ class LiveClient:
                     conn_n += 1
                     t_down = t_down or time.time()
                     wait = min(15, 2 ** min(conn_n, 4))         # 2, 4, 8, 15 s: quick to notice the connection is back
-                    if time.time() - t_down + wait > OFFLINE_BUDGET_S:
+                    if time.time() - t_down + wait > offline_budget:
                         raise                                   # still gone after the whole wait: say so
                     if not said_down:
                         said_down = True
                         (self.notify or _tell_retry)(f"Connection lost. Waiting for it to come back (up to "
-                                                     f"{int(OFFLINE_BUDGET_S // 60)} min), then resuming where it stopped.")
+                                                     f"{max(1, int(offline_budget // 60))} min), then resuming where it stopped.")
                     time.sleep(wait)
                     continue
                 wait = min(30, 2 ** (cur + 1))
-                budget = SIDE_BUDGET_S if side else CONNECT_BUDGET_S
+                # an engine job waits its whole budget out: a 503 that lasts two minutes failed the deck in a live run
+                budget = SIDE_BUDGET_S if side else (engine_wait if engine_wait else CONNECT_BUDGET_S)
                 if side and cur >= 1 or time.time() - t_start + wait > budget:
                     raise                                       # out of budget: the user sees the real error now
                 if not told and not side:

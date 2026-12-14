@@ -38,7 +38,8 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(C, "packaged", lambda: True)
     monkeypatch.setattr(C, "bundled_python_dirs", lambda: [str(own), str(Path(sys.executable).parent)])
     C._SHIM.clear()
-    return {"home": home, "own": own, "bundle": tmp_path / "bundle"}
+    # the user cache as the app picks it on this machine: ~/Library/Caches/meshpool on a Mac, ~/.cache/meshpool on Linux
+    return {"home": home, "own": own, "bundle": tmp_path / "bundle", "cache": C.cache_dir()}
 
 
 def test_the_cache_folders_are_the_users_never_the_apps():
@@ -52,14 +53,14 @@ def test_the_cache_folders_are_the_users_never_the_apps():
 @posix
 def test_the_agents_shell_keeps_bytecode_in_the_users_cache(app):
     env = C.user_env()
-    assert env["PYTHONPYCACHEPREFIX"] == str(app["home"] / ".cache" / "meshpool" / "pycache")
+    assert env["PYTHONPYCACHEPREFIX"] == str(app["cache"] / "pycache")
     assert "PYTHONDONTWRITEBYTECODE" not in env and "PYTHONHOME" not in env
 
 
 @posix
 def test_the_apps_python_folder_is_not_first_on_the_shells_path(app):
     path = C.user_env()["PATH"].split(os.pathsep)
-    shim = app["home"] / ".cache" / "meshpool" / "bin"
+    shim = app["cache"] / "bin"
     assert path[0] == str(shim)
     assert str(app["own"]) not in path and str(Path(sys.executable).parent) not in path
     text = (shim / "python3").read_text()
@@ -91,7 +92,7 @@ def test_python3_from_the_shell_writes_no_bytecode_into_the_app(app, tmp_path):
         out, code = ws._run(cmd, 60, "bash")
         assert code == 0, out
     assert not list(app["bundle"].rglob("*.pyc")) and not list(app["bundle"].rglob("__pycache__"))
-    cached = app["home"] / ".cache" / "meshpool" / "pycache" / str(lib).lstrip("/")
+    cached = app["cache"] / "pycache" / str(lib).lstrip("/")
     assert list(cached.glob("appmod.*.pyc"))
 
 
@@ -114,7 +115,7 @@ def test_the_login_shell_finds_the_apps_python_through_the_users_cache(app, tmp_
     proj = tmp_path / "proj"
     proj.mkdir()
     out = T.Workspace(str(proj), str(proj / ".run")).exec_command("command -v python3; echo path=$PATH")
-    shim = str(app["home"] / ".cache" / "meshpool" / "bin")
+    shim = str(app["cache"] / "bin")
     assert f"{shim}/python3" in out, out
     first = out.split("path=", 1)[1].split(":", 1)[0]
     assert first != str(app["own"]) and first != str(Path(sys.executable).parent), out

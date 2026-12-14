@@ -16,6 +16,9 @@ SAFE_MCP = frozenset({
     "mcp__meshpool_office__slide_layouts",
     # edit helpers that only measure or read back (recalc_values recalculates a copy in a temporary folder)
     "mcp__meshpool_office__fit_text", "mcp__meshpool_office__place_on_grid", "mcp__meshpool_office__recalc_values",
+    # recalculates a copy in a temporary folder; save=true only stores the computed results in formula cells that
+    # have none, as meshpool does itself at the end of every turn (xl_values.fill)
+    "mcp__meshpool_office__recalc_and_read",
     # they draw in their own headless browser and only write pictures into Meshpool outputs
     "mcp__browser__ui_audit", "mcp__browser__ui_smoke", "mcp__browser__view_output",
 })

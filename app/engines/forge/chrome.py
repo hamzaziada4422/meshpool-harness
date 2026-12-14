@@ -78,6 +78,9 @@ def _logo_paths() -> list[str]:
             try:
                 from . import logos
                 p = logos.fetch(str(_brand()[name]))
+                if not p:                                     # not in the icon libraries (CI Capital, a regional
+                    from . import site_logo                   # bank, a private client): from the company's own site
+                    p = site_logo.find(str(_brand()[name]))
             except Exception:                                 # noqa: BLE001 - a logo never breaks a deck
                 p = None
         if p and Path(str(p)).exists():
@@ -109,10 +112,37 @@ def chrome_look(task: str, options: dict | None = None) -> dict:
         out["dividers"] = True
     elif re.search(r"\b(?:no|without)\b[^.;]{0,16}\bdividers?\b", t):
         out["dividers"] = False
+    who = logo_asked(task)
+    if who and not o.get("client"):
+        out["client"] = who                                # its logo goes on the cover and the slide header
     for k in DEFAULTS:
         if k in o and o[k] not in (None, ""):
             out[k] = o[k]
     return out
+
+
+_NAME = r"(?P<n>(?:[A-Z0-9][\w&.\-]*|of|and|de|du|al|el)(?:\s+(?:[A-Z0-9][\w&.\-]*|of|and|de|du|al|el|&)){0,5})"
+_LOGO_ASKS = (
+    re.compile(r"\blogo\s+(?:of|for)\s+(?:the\s+)?" + _NAME),                       # "the logo of CI Capital"
+    re.compile(r"(?:^|[^\w])" + _NAME + r"(?:'s|\u2019s)?\s+logos?\b"),             # "with CI Capital's logo"
+)
+_NOT_A_NAME = re.compile(r"(?i)^(?:the|a|an|our|my|their|its|your|this|that|company|client|firm|bank|add|use|with|put|"
+                         r"include|insert|show|place|and|of|logo|a company|brand|new|same|official)$")
+
+
+def logo_asked(task: str) -> str:
+    """The company whose logo the request asks for ("add CI Capital's logo", "with the logo of EFG Hermes"), or ""."""
+    for rx in _LOGO_ASKS:
+        for m in rx.finditer(task or ""):
+            words = m.group("n").split()
+            while words and (_NOT_A_NAME.match(words[0]) or words[0][:1].islower()):
+                words = words[1:]                          # "with the CI Capital logo": the name starts at "CI"
+            while words and (words[-1][:1].islower() or words[-1].lower() in ("logo", "&")):
+                words = words[:-1]                         # "Commercial International Bank" keeps its "Bank"
+            name = " ".join(words).strip(" .,'")
+            if name and len(name) <= 60 and any(c.isupper() for c in name) and not _NOT_A_NAME.match(name):
+                return name
+    return ""
 
 
 # ------------------------------------------------------------------ small drawing helpers

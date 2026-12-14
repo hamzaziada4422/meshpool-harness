@@ -1,0 +1,549 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Redesigning the Brennan Logistics organisation",
+  "subtitle": "Organisation design recommendation",
+  "date": "Executive committee, December 2026",
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "Five layers and wider spans save $24M a year",
+  "points": [
+   {
+    "lead": "Spans are narrow in every function",
+    "bullets": [
+     "They run from 3.6 in HR to 6.8 in operations, against a target of 8"
+    ],
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "lead": "Five layers replace seven",
+    "bullets": [
+     "Manager numbers fall from 1,050 to 860"
+    ],
+    "prov": [
+     "F2",
+     "F9"
+    ]
+   },
+   {
+    "lead": "The saving is $24M a year",
+    "bullets": [
+     "Manager cost falls from $131M to $107M"
+    ],
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "lead": "Payback is quick",
+    "bullets": [
+     "$16M of one-time cost pays back in 8 months"
+    ],
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve the five-layer design and the two-division model.",
+  "metrics": [
+   {
+    "value": "$24M",
+    "label": "yearly saving",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "value": "860",
+    "label": "managers in the target",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "value": "8 months",
+    "label": "payback",
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F2",
+   "F3",
+   "F4",
+   "F8",
+   "F9"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Spans in every function are below the target of 8",
+  "subtitle": "Average span of control by function, direct reports",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Operations",
+    "Sales",
+    "IT",
+    "Finance",
+    "HR"
+   ],
+   "series": [
+    {
+     "name": "Average span",
+     "values": [
+      6.8,
+      4.9,
+      4.4,
+      4.1,
+      3.6
+     ],
+     "prov": [
+      "F3"
+     ]
+    }
+   ],
+   "unit": "reports",
+   "decimals": 1,
+   "highlight_categories": [
+    "HR"
+   ]
+  },
+  "takeaway": {
+   "text": "HR has less than half the target span",
+   "prov": [
+    "F3"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Operations is closest to target at 6.8",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "Narrow spans add layers and slow decisions",
+    "prov": [
+     "F1",
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brennan HR system, November 2026",
+   "prov": [
+    "F1",
+    "F3"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F3"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "pyramid",
+  "title": "The target structure has five layers and 860 managers",
+  "levels": [
+   {
+    "title": "Executive team",
+    "text": "8 roles"
+   },
+   {
+    "title": "Division heads",
+    "text": "24 roles"
+   },
+   {
+    "title": "Regional directors",
+    "text": "110 roles"
+   },
+   {
+    "title": "Site managers",
+    "text": "420 roles"
+   },
+   {
+    "title": "Shift leaders",
+    "text": "298 roles"
+   }
+  ],
+  "takeaway": {
+   "text": "Two of today's seven layers go",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Site managers are the largest layer at 420",
+    "prov": [
+     "F2"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brennan organisation design team",
+   "prov": [
+    "F2"
+   ]
+  },
+  "title_prov": [
+   "F2"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "grid",
+  "title": "Three design principles shape every structural choice",
+  "layout": "thirds",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Clear accountability",
+    "lead": "One point of accountability per site",
+    "bullets": [
+     "No shared site ownership",
+     "One manager signs off each site"
+    ],
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Wider spans",
+    "lead": "At least 8 direct reports",
+    "bullets": [
+     "Removes thin layers",
+     "Frees managers to coach"
+    ],
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Decisions close to work",
+    "lead": "Decide at the lowest level with the facts",
+    "bullets": [
+     "Site managers own daily decisions",
+     "Charter sets who decides what"
+    ],
+    "prov": [
+     "F5",
+     "F10"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brennan organisation design team",
+   "prov": [
+    "F5",
+    "F10"
+   ]
+  },
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "waterfall_bridge",
+  "title": "Wider spans deliver more than half of the $24M saving",
+  "subtitle": "Manager cost bridge, USD million a year",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "Current cost",
+    "Wider spans",
+    "Fewer layers",
+    "Duplicate roles",
+    "New capability roles",
+    "Target cost"
+   ],
+   "series": [
+    {
+     "name": "Manager cost",
+     "values": [
+      131,
+      -14,
+      -9,
+      -5,
+      4,
+      107
+     ],
+     "prov": [
+      "F4"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "Manager cost falls 18% to $107M",
+   "prov": [
+    "F4"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "$4M is reinvested in new capability roles",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "text": "190 manager roles go",
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brennan organisation design team",
+   "prov": [
+    "F4",
+    "F9"
+   ]
+  },
+  "title_prov": [
+   "F4",
+   "F9"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "grid",
+  "title": "Two divisions with shared functions replace three regional businesses",
+  "layout": "halves",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Today",
+    "lead": "Three regional businesses",
+    "bullets": [
+     "Each runs its own finance, HR and IT",
+     "Seven management layers"
+    ],
+    "prov": [
+     "F1",
+     "F6"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Target",
+    "lead": "Two divisions",
+    "bullets": [
+     "Contract logistics and freight",
+     "Shared finance, HR and IT",
+     "Five management layers"
+    ],
+    "prov": [
+     "F2",
+     "F6"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brennan organisation design team",
+   "prov": [
+    "F1",
+    "F2",
+    "F6"
+   ]
+  },
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "grid",
+  "title": "Site structures go live by the end of 2027",
+  "layout": "main_side",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "timeline",
+    "heading": "Roadmap",
+    "milestones": [
+     {
+      "date": "Q1 2027",
+      "label": "Design complete"
+     },
+     {
+      "date": "Q2 2027",
+      "label": "Top two layers appointed"
+     },
+     {
+      "date": "Q3 2027",
+      "label": "Regional roles appointed"
+     },
+     {
+      "date": "Q4 2027",
+      "label": "Site structures live"
+     },
+     {
+      "date": "Q1 2028",
+      "label": "Spans reviewed"
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "Cost and payback",
+    "items": [
+     {
+      "value": "$16M",
+      "label": "one-time cost",
+      "prov": [
+       "F8"
+      ]
+     },
+     {
+      "value": "8 months",
+      "label": "payback",
+      "prov": [
+       "F8"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brennan organisation design team",
+   "prov": [
+    "F7",
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F7",
+   "F8"
+  ],
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "grid",
+  "title": "Four enablers help 860 managers work in the new structure",
+  "layout": "full",
+  "look": "minimal",
+  "parts": [
+   {
+    "type": "badge_list",
+    "heading": "Change enablers",
+    "style": "icon",
+    "items": [
+     {
+      "title": "Leadership roadshows",
+      "text": "Visits to 60 sites",
+      "icon": "people",
+      "prov": [
+       "F10"
+      ]
+     },
+     {
+      "title": "Manager academy",
+      "text": "Training for all 860 managers",
+      "icon": "workforce",
+      "prov": [
+       "F10"
+      ]
+     },
+     {
+      "title": "Decision rights charter",
+      "text": "Who decides what at each layer",
+      "icon": "scope",
+      "prov": [
+       "F10"
+      ]
+     },
+     {
+      "title": "Monthly pulse survey",
+      "text": "Tracks how the change lands",
+      "icon": "time",
+      "prov": [
+       "F10"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brennan change plan",
+   "prov": [
+    "F10"
+   ]
+  },
+  "title_prov": [
+   "F10"
+  ],
+  "id": "s9",
+  "node": "n9"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the design and appoint the top two layers by mid-2027",
+  "steps": [
+   {
+    "action": "Approve the five-layer design",
+    "detail": "Adopt two divisions with shared functions.",
+    "milestones": [
+     "Committee approval today"
+    ],
+    "owner": "CEO",
+    "timing": "December 2026",
+    "prov": [
+     "F2",
+     "F6"
+    ]
+   },
+   {
+    "action": "Appoint the top two layers",
+    "detail": "Name the executive team and division heads.",
+    "milestones": [
+     "Appointments by Q2 2027"
+    ],
+    "owner": "Chief people officer",
+    "timing": "Q2 2027",
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "action": "Launch the manager academy",
+    "detail": "Prepare 860 managers for wider spans.",
+    "milestones": [
+     "First cohort in Q2 2027"
+    ],
+    "owner": "Head of learning",
+    "timing": "Q2 2027",
+    "prov": [
+     "F10"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F2",
+   "F6",
+   "F7",
+   "F10"
+  ],
+  "id": "s10",
+  "node": "n10"
+ }
+]

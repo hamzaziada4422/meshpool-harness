@@ -5,6 +5,27 @@ import sys
 import threading
 import time
 
+# The data folder for the whole run, under every test's own (the per-test folder below is undone when its test ends):
+# a chat thread, conversion job or background check that outlives its test then writes here, never into the real data
+# folder. Seen on a developer Mac (Dec 2026): a suite run left ~290 test chats in ~/Library/Application Support/Meshpool
+# and installed that branch's default skills into the app the developer was using.
+import tempfile  # noqa: E402
+os.environ["MESHPOOL_HOME"] = os.environ["MH_TEST_RUN_HOME"] = tempfile.mkdtemp(prefix="mh-test-home-")
+# The agent's shell in a test runs `python ...` and `python3 -m pytest ...` and expects this Python (pytest installed).
+# A stock Mac has no `python`, and its first `python3` (Homebrew, Xcode) is another one; the app gives its own shell
+# its own Python, and CI's images have this one first. Only for a name that is missing or is another Python: this
+# Python under that name, first on PATH.
+import shutil  # noqa: E402
+_need = [n for n in ("python", "python3")
+         if not shutil.which(n) or os.path.realpath(shutil.which(n)) != os.path.realpath(sys.executable)]
+if _need:
+    _py = tempfile.mkdtemp(prefix="mh-test-python-")
+    try:
+        for _n in _need:
+            os.symlink(sys.executable, os.path.join(_py, _n))
+        os.environ["PATH"] = _py + os.pathsep + os.environ.get("PATH", "")
+    except OSError:
+        pass
 os.environ.setdefault("MH_FAILURES_LOG", "off")
 os.environ.setdefault("MH_INCIDENTS", "off")      # the incident log has its own tests (test_incidents.py)
 os.environ.setdefault("MH_RECOVER_MIN", "0")        # an outage in a test fails at once instead of waiting 30 min
@@ -17,6 +38,7 @@ os.environ.setdefault("MH_VALUATION_ANALYST", "0")     # the analyst calls a mod
 os.environ.setdefault("MH_VALUATION_GUIDANCE", "0")    # guidance extraction calls a model: its own tests use a mock
 os.environ.setdefault("MH_VALUATION_TARGETS", "0")     # broker targets search the press: never in tests
 os.environ.setdefault("MH_VALUATION_AUTOPILOT", "0")   # the partner loop calls a model and the web: its own tests mock both
+os.environ.setdefault("MH_NETCACHE", "0")             # no page read in one test is served to the next: netcache tests opt in
 os.environ.setdefault("MH_VALUATION_SEGMENTS", "0")    # the segment note is read by a model: its own tests use a mock
 os.environ.setdefault("MESHPOOL_SYSTEM_TRUST", "0")   # truststore replaces ssl.SSLContext process-wide: test_system_trust.py
 os.environ.setdefault("MH_LOOK_REVIEW", "0")      # looking at pages it made has its own tests (test_look_review.py)
@@ -187,6 +209,10 @@ def _offline_gateway(monkeypatch, tmp_path):
     # A test that misses its mock must fail, never reach a real model: a module reload once let a patched Agent fall
     # through to the live endpoint (12 paid calls). Tests that run a mock server set their own URL after this.
     monkeypatch.setenv("MESHPOOL_BASE_URL", "http://127.0.0.1:9/v1")
+    # a placeholder key: the mock clients and fake _post need one, and the real data folder's settings (a developer's
+    # own key) are never read. Per test, not for the whole run: set at import, the key and the dead address reached the
+    # app servers the UI tests start in module fixtures and overrode their own (test_ui_xss, test_ws09_ui, ...)
+    monkeypatch.setenv("MESHPOOL_API_KEY", "sk-test-placeholder")
     monkeypatch.setenv("MH_FETCH_LOGOS", "0")           # logos.py never reaches the internet in tests
     monkeypatch.setenv("MH_AUTO_ROUTE", "0")            # unit tests drive a bare Agent; test_ws20_cli_route opts in
     monkeypatch.setenv("MH_CLASSIFY_TIMEOUT", "1")      # a routing hint against the dead URL above gives up fast

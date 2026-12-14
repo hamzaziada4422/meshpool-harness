@@ -113,7 +113,7 @@ def _note_problem(sid: str, path: str, reason: str, detail: str = "", loaded: bo
     if (path, detail) not in _LOGGED:
         _LOGGED.add((path, detail))
         import sys
-        print(f"  Skipped the skill {sid} ({path}): {reason}" + (f" [{detail}]" if detail else ""), file=sys.stderr)
+        print(f"  {'Read' if loaded else 'Skipped'} the skill {sid} ({path}): {reason}" + (f" [{detail}]" if detail else ""), file=sys.stderr)
 
 
 def problems() -> list[dict]:
@@ -137,8 +137,26 @@ def front_ok(text: str) -> tuple[bool, str]:
     except ImportError:
         return True, ""
     except Exception as e:  # noqa: BLE001 - any parser error: the caller decides
+        if _plain_lines_ok(text[3:end]):
+            return True, ""                           # 0.0.34: "description: a: b" on one line, read as Claude Code does
         return False, f"{type(e).__name__}: {str(e).splitlines()[0][:200] if str(e) else ''}"
     return True, ""
+
+
+def _plain_lines_ok(front: str) -> bool:
+    """True when the front matter is valid YAML once each one-line top-level value is quoted: the common
+    'description: Plan the day: what to do' that Claude Code reads as plain text."""
+    import yaml
+    out = []
+    for ln in front.split("\n"):
+        m = re.match(r"^([A-Za-z_][\w-]*):[ \t]+(\S.*?)\s*$", ln)
+        if m and m.group(2)[0] not in "'\"|>[{&*!#":
+            ln = f"{m.group(1)}: '" + m.group(2).replace("'", "''") + "'"
+        out.append(ln)
+    try:
+        return isinstance(yaml.load("\n".join(out), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)), dict)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def parse(text: str) -> tuple[dict, str]:
@@ -208,7 +226,7 @@ def front_matter(**kv) -> str:
 # app (docs/plan/0.0.11-bundled.md). An install that has the OLD default, byte for byte (the user never edited it), gets
 # the new one; an edited copy is left alone. {skill: SHA-256 of every earlier shipped SKILL.md}.
 REFRESHED_DEFAULTS = {
-    "transcribe-audio": {"3e9a05eb613a601a3209285f2713f169b8edcd8694fee67151699df706332dfb"},
+    "deck-design": {"d477ae9b43b8efbe76c17f0398c8b41ac631520ee8dcc6d1b3daf6b9f114e746"},   # 0.0.33 -> 0.0.34 title rule
     "convert-files": {"31921397babd7efde4b533297328b4835119c7e23820bf4f86aca81dd87bcc7d", "7208b2af222dc3274042665c9004888e0af0c86e21b9204606f7541085feda3d"},
     "pdf-tools": {"6bda4b25570556d043a9654ccf0df38ec61f90723de60e4a38d3907780737ff0"},
     "image-tools": {"221c5aa55b774d466a4c6b2274655dac71b792ee7d6328ea2272fe28904ef576"},
@@ -257,6 +275,25 @@ def _install_dir(src: Path, target: Path) -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+# Default skills the app no longer ships. An install that still has one as shipped, byte for byte, loses it; an edited copy
+# is the user's own and stays. transcribe-audio: speech to text left the desktop apps in 0.0.33 (a smaller download).
+RETIRED_DEFAULTS = {
+    "transcribe-audio": {"3e9a05eb613a601a3209285f2713f169b8edcd8694fee67151699df706332dfb",
+                         "e416d7cdee5144ef629982e32cc09a76223e8324da502e3361afdbb4bd0e2439"},
+}
+
+
+def _remove_unedited_retired(dst: Path) -> None:
+    import hashlib
+    for name, shipped in RETIRED_DEFAULTS.items():
+        have = dst / name / "SKILL.md"
+        try:
+            if have.is_file() and hashlib.sha256(have.read_bytes()).hexdigest() in shipped:
+                shutil.rmtree(dst / name)
+        except OSError:
+            pass                                      # a locked file: the next start tries again
+
+
 def _refresh_unedited_defaults(src: Path, dst: Path) -> None:
     import hashlib
     for name, old in REFRESHED_DEFAULTS.items():
@@ -293,6 +330,7 @@ def ensure_defaults():
             # 2.2 wrote "1" after installing its three defaults; anything newer is offered once
             done = set(v) if isinstance(v, list) else {"code-review", "pull-request", "research-brief"}
         _refresh_unedited_defaults(src, dst)
+        _remove_unedited_retired(dst)
         new = [d for d in src.iterdir() if d.is_dir() and d.name not in done and not junk_name(d.name)]
         for d in new:
             if not (dst / d.name).exists():
@@ -512,6 +550,7 @@ def instructions(name: str, arguments: str = "", by_user: bool = False) -> str:
             raise ValueError(f"The skill {s['name']} runs only when the user asks for it (${s['id']}). "
                              f"Other skills: {names}")
         raise ValueError(f"No skill named {name}. Available: {names}")
+    note_use(s["id"])
     text = _with_arguments(Path(s["path"]).read_text(encoding="utf-8", errors="replace"), arguments)
     extra = ""
     if s["files"]:
@@ -601,6 +640,35 @@ def _catalog(rows: list, task: str, searchable: bool) -> str:
     if hits:
         text += "\nLikely relevant to this chat:\n" + "\n".join(f"- {s['name']}: {_desc(s, 240)}" for s in hits)
     return text
+
+
+# ---------- when each skill was last used (skill_learn.curate archives learned skills nobody uses) -----------------
+def _usage_path() -> Path:
+    return folder() / ".usage.json"
+
+
+def usage() -> dict:
+    """{skill id: {"at": last time its instructions were loaded, "n": how many times}}."""
+    import json
+    try:
+        d = json.loads(_usage_path().read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def note_use(sid: str) -> None:
+    """Count one use of a skill. Never raises: a use that is not counted only makes the skill look idle sooner."""
+    import time
+    try:
+        from meshpool_harness import fsio
+        d = usage()
+        row = d.get(sid) if isinstance(d.get(sid), dict) else {}
+        d[sid] = {"at": time.time(), "n": int(row.get("n", 0) or 0) + 1}
+        fsio.atomic_write_json(_usage_path(), d, fsync=False)
+    except Exception as _e:  # noqa: BLE001
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(_e, "skills.note_use")
 
 
 # ---------- changes from the app ---------------------------------------------------------------------------------

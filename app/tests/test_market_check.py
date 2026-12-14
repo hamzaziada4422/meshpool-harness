@@ -15,6 +15,22 @@ from engines.sheets import market_check as MC, scanned as SN, qa  # noqa: E402
 from engines.valuation import gate as GT  # noqa: E402
 from meshpool_harness import visionread as VR  # noqa: E402
 
+
+@pytest.fixture(autouse=True)
+def _quotes_never_stale(monkeypatch):
+    """The fixtures carry fixed December 2026 quote dates; the freshness rule is tested on its own below."""
+    monkeypatch.setattr(MC, "STALE_DAYS", 10 ** 6)
+
+
+def test_a_stale_quote_is_refused(monkeypatch):
+    import time as _t
+    monkeypatch.setattr(MC, "STALE_DAYS", 14)
+    old = int(_t.time()) - 500 * 86400                 # a retired ticker keeps its last print for years
+    with pytest.raises(ValueError, match="stale"):
+        MC._yahoo_price("EFID.CA", lambda url: _chart(29.31, "EGP", old), "query1")
+    fresh = MC._yahoo_price("EFID.CA", lambda url: _chart(29.31, "EGP", int(_t.time()) - 86400), "query1")
+    assert fresh["price"] == 29.31
+
 ROOT = Path(__file__).resolve().parents[2]
 FIX = ROOT / "testkit" / "ocr" / "fixtures"
 ORWE = ROOT / "testkit" / "ocr" / "real" / "oriental_weavers"
@@ -706,7 +722,8 @@ def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
 
 
 
-def test_with_every_question_answered_unverified_levers_keep_a_draft_and_the_band_stands_on_the_given_rate(tmp_path):
+def test_with_every_question_answered_unverified_levers_keep_a_draft_and_the_band_stands_on_the_given_rate(tmp_path, monkeypatch):
+    monkeypatch.setattr(SN, "MARKET_DV_GAP", 1.0)    # 0.0.34: about the rate's basis, at the industry's debt weight
     answers = {"revenue_mix": {"Egypt": 0.36, "Europe": 0.64}, "nwc_long_run": 0.30, "local_yield": 0.21,
                "dividends_since_m": 1100.0, "shares_outstanding_m": 665.107268,
                "reason_methods": "a higher cost of capital than the sector's", "other_income_operating": False,
@@ -1399,7 +1416,8 @@ def test_a_loss_maker_can_answer_a_margin_no_higher_than_the_research(tmp_path):
 
 # round 24: an industry that raises the value cannot widen the stack; a missing industry is asked
 
-def test_a_raising_industry_does_not_widen_the_stack(tmp_path):
+def test_a_raising_industry_does_not_widen_the_stack(tmp_path, monkeypatch):
+    monkeypatch.setattr(SN, "MARKET_DV_GAP", 1.0)    # 0.0.34: the industry sets the debt weight here, as it did before
     r = _synth_run(tmp_path, industry="Engineering/Construction", shares_outstanding_m=440.0, nwc_long_run=0.12,
                    cash_m=1000.0)
     assert r["gate"]["status"] != "ready"
@@ -1678,7 +1696,9 @@ def test_a_raising_recognised_industry_does_not_multiply_with_the_lever_allowanc
 
 
 @pytest.mark.parametrize("price", [10.8, 11.0, 11.2])
-def test_a_walk_from_near_the_price_is_caught_with_no_dead_band(tmp_path, price):
+def test_a_walk_from_near_the_price_is_caught_with_no_dead_band(tmp_path, price, monkeypatch):
+    # the prices sit just under the no-fade value; the country premium fade (test_crp_fade) moves the value away
+    monkeypatch.setenv("MH_CRP_FADE", "0")
     r = _synth_run(tmp_path, price=price, nwc_long_run=0.10, investments_m=1500.0)
     assert r["gate"]["status"] != "ready"
 
@@ -1831,3 +1851,62 @@ def test_answers_for_several_missing_lines_do_not_stack(tmp_path):
         fin.cells.pop(k)
     r = _synth_run(tmp_path, fin=fin, price=14.0, nwc_long_run=0.0, debt_m=0.0)
     assert r["gate"]["status"] != "ready"
+
+
+def test_a_zero_ronic_spread_recomputes_with_the_value_driver(tmp_path):
+    """Live run 10 Dec 2026 (Apple): with the spread at 0 the recompute fell back to Gordon on the FCF row, missed the
+    workbook's value-driver terminal value by 0.14%, and X7 told the agent to rebuild the EV, equity and per-share
+    cells; it rebuilt the model eleven times. A spread of 0 is the value driver with RONIC = terminal WACC. This EGP
+    model also has a risk-free step-down (each year discounted at its own rate: a flat WACC missed the EV by 12%) and
+    minorities after an "Equity value before minorities" subtotal (read as the equity row, the minorities were
+    applied after the roll-forward)."""
+    from openpyxl import load_workbook
+    from engines.sheets import truth as T
+    res, wv = _build(tmp_path, fin=_orwe_full(), market=MKT, assumptions={"ronic_spread": 0.0})
+    wf = load_workbook(res["path"])
+    sh, ce = next(iter(wf.defined_names["ronic_spread"].destinations))
+    assert wv[sh][ce.replace("$", "")].value == 0
+    r = T.findings(wf, wv, path=res["path"], hardcodes=False)
+    assert r.get("compared", 0) >= 3
+    assert not [f for f in r.get("findings") or [] if f.get("rule") == "X7"], r.get("findings")
+
+
+# live Autodesk run (11 Dec 2026): {"capex_end": 70} for 0.7% built capex rising to 70% of revenue and halved the value
+
+def test_a_whole_number_capex_far_above_history_is_set_aside_in_one_line_and_the_build_goes_on(tmp_path):
+    fin = _orwe_full(fixed=True)
+    hmax = SN._history_ratio(fin, "capex")
+    assert hmax and hmax < 0.15
+    res, wb = _build(tmp_path, fin=fin, market={**MKT, "answers": _all_answered(capex_end=70)})
+    q = next(q for q in res["questions"] if q["key"] == "capex_end")
+    assert "70.0% of revenue" in q["ask"] and "was not used" in q["ask"] and "three times" in q["ask"]
+    assert "\n" not in q["ask"]
+    assert res["path"] and _named(wb, "capex_pct_end") < 0.2          # built, on the researched capex
+
+
+def test_the_capex_ceiling_follows_the_industry_and_the_history():
+    fin = _orwe_full(fixed=True)
+    hmax = SN._history_ratio(fin, "capex")
+    light = SN._capex_ceiling(fin, "Software")
+    heavy = SN._capex_ceiling(fin, "Electric Utilities")
+    assert light[0] == pytest.approx(max(3 * hmax, 0.15)) and heavy[0] == pytest.approx(max(3 * hmax, 0.40))
+    assert SN._ratio_ceiling(fin, "nwc")[0] >= 0.5
+
+
+def test_rates_given_as_whole_number_percents_are_read_as_percents():
+    out, bad = SN._clean_assumptions({"cost_of_debt": 5.5, "risk_free": "4.2%", "terminal_growth": 2.5})
+    assert not bad
+    assert out["cost_of_debt"] == pytest.approx(0.055) and out["risk_free"] == pytest.approx(0.042)
+    assert out["terminal_growth"] == pytest.approx(0.025)
+    from meshpool_harness.agent import office_mcp_server as O
+    assert O._sourced_value("cost_of_debt", 5.5) == pytest.approx(0.055)
+    assert O._sourced_value("debt_weight", "12%") == pytest.approx(0.12)
+    assert O._sourced_value("debt_m", 2970) == 2970.0
+
+
+@pytest.fixture(autouse=True)
+def _old_rate_policy(monkeypatch):
+    """These cases were calibrated on the yield-less-spread-plus-premium build; 0.0.34 made the published local yield
+    the default (tests/test_dcf_review_0034.py covers it). They keep checking the old build behind its switch."""
+    monkeypatch.setenv("MH_RF_POLICY", "damodaran")
+    monkeypatch.setenv("MH_EG_PROFIT_SHARE_TAX", "1")      # and the profit share folded into tax, as then

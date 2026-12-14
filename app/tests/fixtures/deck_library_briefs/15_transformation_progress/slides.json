@@ -1,0 +1,639 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Greystone Utilities reaches half its savings target",
+  "subtitle": "Programme update for the board",
+  "date": "Board of directors, December 2026",
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "The programme has banked $88M, half the target, with IT the main risk",
+  "points": [
+   {
+    "lead": "Savings are on track overall",
+    "bullets": [
+     "$88M of $180M run-rate is banked"
+    ],
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "lead": "Spend runs slightly ahead of savings",
+    "bullets": [
+     "57% of budget spent for 49% of savings"
+    ],
+    "prov": [
+     "F6"
+    ]
+   },
+   {
+    "lead": "IT holds three of seven red milestones",
+    "bullets": [
+     "Delays put $24M of savings at risk"
+    ],
+    "prov": [
+     "F3",
+     "F8"
+    ]
+   },
+   {
+    "lead": "Customers have not suffered",
+    "bullets": [
+     "Satisfaction rose from 71 to 75"
+    ],
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve $6M to bring the IT recovery forward.",
+  "metrics": [
+   {
+    "value": "$88M",
+    "label": "savings banked",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "value": "$180M",
+    "label": "target by end 2027",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "value": "$24M",
+    "label": "savings at risk",
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F5",
+   "F6",
+   "F8"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "column_trend",
+  "title": "Run-rate savings reached $88M, 49% of the $180M target",
+  "subtitle": "Cumulative run-rate savings, USD million, by quarter",
+  "chart": {
+   "kind": "column",
+   "categories": [
+    "Q3 2025",
+    "Q4 2025",
+    "Q1 2026",
+    "Q2 2026",
+    "Q3 2026"
+   ],
+   "series": [
+    {
+     "name": "Run-rate savings",
+     "values": [
+      18,
+      35,
+      52,
+      71,
+      88
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0,
+   "highlight_categories": [
+    "Q3 2026"
+   ]
+  },
+  "takeaway": {
+   "text": "Savings grow by about $17M a quarter",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "At this pace the target is reached in late 2027",
+    "prov": [
+     "F1",
+     "F2"
+    ]
+   },
+   {
+    "text": "Procurement and finance lead delivery",
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Greystone transformation office, Q3 2026",
+   "prov": [
+    "F1",
+    "F2",
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F2",
+   "F8"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "stacked_composition",
+  "title": "IT holds three of the seven red milestones",
+  "subtitle": "Milestones by status and workstream, number, Q3 2026",
+  "chart": {
+   "kind": "stacked_bar",
+   "categories": [
+    "Procurement",
+    "Field operations",
+    "Customer service",
+    "IT",
+    "Finance",
+    "Property"
+   ],
+   "series": [
+    {
+     "name": "Green",
+     "values": [
+      12,
+      9,
+      8,
+      6,
+      10,
+      7
+     ],
+     "prov": [
+      "F3"
+     ]
+    },
+    {
+     "name": "Amber",
+     "values": [
+      2,
+      4,
+      3,
+      5,
+      1,
+      2
+     ],
+     "prov": [
+      "F3"
+     ]
+    },
+    {
+     "name": "Red",
+     "values": [
+      0,
+      1,
+      2,
+      3,
+      0,
+      1
+     ],
+     "prov": [
+      "F3"
+     ]
+    }
+   ],
+   "unit": "milestones",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "52 of 76 milestones are green",
+   "prov": [
+    "F3"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "IT has 8 of its 14 milestones amber or red",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "Procurement and finance have no red milestones",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Greystone transformation office, Q3 2026",
+   "prov": [
+    "F3"
+   ]
+  },
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "funnel",
+  "title": "$68M of planned savings still has to be implemented",
+  "stages": [
+   {
+    "label": "Identified",
+    "value": "$240M",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Validated",
+    "value": "$205M",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Planned",
+    "value": "$180M",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Implemented",
+    "value": "$112M",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Banked",
+    "value": "$88M",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "highlight": 4,
+  "takeaway": {
+   "text": "Implemented savings of $112M are $24M ahead of banked",
+   "prov": [
+    "F4"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The $240M identified gives a buffer over the $180M target",
+    "prov": [
+     "F1",
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Greystone benefits tracker, Q3 2026",
+   "prov": [
+    "F4"
+   ]
+  },
+  "title_prov": [
+   "F4"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "grid",
+  "title": "Spend tracks delivery with 57% of budget used for 49% of savings",
+  "layout": "quarters",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "stats",
+    "heading": "Savings",
+    "items": [
+     {
+      "value": "$88M",
+      "label": "banked",
+      "prov": [
+       "F2"
+      ]
+     },
+     {
+      "value": "49%",
+      "label": "of target",
+      "prov": [
+       "F6"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "Spend",
+    "items": [
+     {
+      "value": "$54M",
+      "label": "one-time cost to date",
+      "prov": [
+       "F6"
+      ]
+     },
+     {
+      "value": "57%",
+      "label": "of budget",
+      "prov": [
+       "F6"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "Milestones",
+    "items": [
+     {
+      "value": "52",
+      "label": "green",
+      "prov": [
+       "F3"
+      ]
+     },
+     {
+      "value": "7",
+      "label": "red",
+      "prov": [
+       "F3"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "Customers",
+    "items": [
+     {
+      "value": "75",
+      "label": "satisfaction score",
+      "prov": [
+       "F5"
+      ]
+     },
+     {
+      "value": "+4",
+      "label": "points in a year",
+      "prov": [
+       "F5"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Greystone transformation office, Q3 2026",
+   "prov": [
+    "F2",
+    "F3",
+    "F5",
+    "F6"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F3",
+   "F5",
+   "F6"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "line_trend",
+  "title": "Customer satisfaction rose four points during the changes",
+  "subtitle": "Customer satisfaction score, by quarter",
+  "chart": {
+   "kind": "line",
+   "categories": [
+    "Q3 2025",
+    "Q4 2025",
+    "Q1 2026",
+    "Q2 2026",
+    "Q3 2026"
+   ],
+   "series": [
+    {
+     "name": "Satisfaction score",
+     "values": [
+      71,
+      72,
+      72,
+      74,
+      75
+     ],
+     "prov": [
+      "F5"
+     ]
+    }
+   ],
+   "unit": "score",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "Service held up while costs came out",
+   "prov": [
+    "F5"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The contact centre merger in Q2 2027 is the next test",
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "text": "The score has not fallen in any quarter",
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Greystone customer survey",
+   "prov": [
+    "F5",
+    "F7"
+   ]
+  },
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "grid",
+  "title": "Six milestones remain before the programme closes in early 2028",
+  "layout": "full",
+  "look": "minimal",
+  "parts": [
+   {
+    "type": "timeline",
+    "heading": "Remaining milestones",
+    "milestones": [
+     {
+      "date": "Q4 2026",
+      "label": "New field app live"
+     },
+     {
+      "date": "Q1 2027",
+      "label": "Billing system cutover"
+     },
+     {
+      "date": "Q2 2027",
+      "label": "Two contact centres merged"
+     },
+     {
+      "date": "Q3 2027",
+      "label": "Property exits complete"
+     },
+     {
+      "date": "Q4 2027",
+      "label": "$180M run-rate reached"
+     },
+     {
+      "date": "Q1 2028",
+      "label": "Programme closes"
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Greystone transformation plan",
+   "prov": [
+    "F7"
+   ]
+  },
+  "title_prov": [
+   "F7"
+  ],
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "grid",
+  "title": "Procurement and finance lead while IT needs help",
+  "layout": "thirds",
+  "look": "boxed",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "What is working",
+    "lead": "Two workstreams run ahead",
+    "bullets": [
+     "Procurement has 12 green milestones",
+     "Finance has no red milestones"
+    ],
+    "prov": [
+     "F3",
+     "F8"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "What is at risk",
+    "lead": "IT delays",
+    "bullets": [
+     "Three red milestones in IT",
+     "$24M of savings at risk"
+    ],
+    "prov": [
+     "F3",
+     "F8"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "What we ask",
+    "lead": "$6M for IT recovery",
+    "bullets": [
+     "Brings the billing cutover back on plan",
+     "Protects the $180M target"
+    ],
+    "prov": [
+     "F7",
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Greystone transformation office",
+   "prov": [
+    "F3",
+    "F7",
+    "F8"
+   ]
+  },
+  "id": "s9",
+  "node": "n9"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve $6M for the IT recovery and keep the end-2027 target",
+  "steps": [
+   {
+    "action": "Approve $6M for IT",
+    "detail": "Bring the IT recovery forward to protect $24M.",
+    "milestones": [
+     "Approval today"
+    ],
+    "owner": "CEO",
+    "timing": "December 2026",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "action": "Hold the billing cutover date",
+    "detail": "Keep the Q1 2027 cutover on plan.",
+    "milestones": [
+     "Cutover in Q1 2027"
+    ],
+    "owner": "Chief information officer",
+    "timing": "Q1 2027",
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "action": "Report progress each quarter",
+    "detail": "Track banked savings against $180M.",
+    "milestones": [
+     "Next report in March"
+    ],
+    "owner": "Transformation director",
+    "timing": "Q1 2027",
+    "prov": [
+     "F1",
+     "F2"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F2",
+   "F7",
+   "F8"
+  ],
+  "id": "s10",
+  "node": "n10"
+ }
+]

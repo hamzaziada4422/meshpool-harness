@@ -295,3 +295,33 @@ def test_the_mds_blocking_objection_joins_the_fails_the_author_fixes(tmp_path, m
     g = OF.Gate(tmp_path, 0, render=False)
     msg = g.step()
     assert "md:review" in msg and "No recommendation" in msg
+
+
+def test_a_sort_of_the_users_sheet_is_checked_for_breakage_not_held_to_the_model_rules(tmp_path):
+    """Stress run, Dec 2026: "Sort scores.xlsx by Score" came back with a title row, a Source column, an Assumptions tab
+    and a Checks tab: the model rules (typed inputs need a Source) and the MD's read sent the agent back twice."""
+    from openpyxl import Workbook
+    before = {"scores.xlsx"}
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Name", "Score"])
+    for r in [("Flo", 99), ("Bo", 93), ("Cy", 58)]:
+        ws.append(list(r))
+    wb.save(tmp_path / "scores.xlsx")
+    sort_ = OF.review(tmp_path, 0, request="Sort scores.xlsx by Score from highest to lowest.", before=before)
+    assert sort_["files"] and sort_["files"][0]["light"] and not sort_["files"][0]["fails"], sort_
+    # the same workbook, new and asked for as a model, still gets the deliverable rules
+    model = OF.review(tmp_path, 0, request="Build a 12-month budget model in Excel", before=set())
+    assert not model["files"][0]["light"]
+    assert OF.full_check("", "new.xlsx") and not OF.full_check("", "scores.xlsx", before)
+
+
+def test_a_light_check_still_fails_a_workbook_with_error_values(tmp_path):
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["a", "b", "ratio"])
+    ws.append([1, 0, "#DIV/0!"])
+    wb.save(tmp_path / "data.xlsx")
+    rep = OF.review(tmp_path, 0, request="Add a ratio column to data.xlsx", before={"data.xlsx"})
+    assert rep["files"][0]["light"] and any("error_literal" in f["rule"] for f in rep["files"][0]["fails"]), rep

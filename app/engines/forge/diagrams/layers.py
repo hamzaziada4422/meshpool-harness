@@ -225,7 +225,14 @@ def p_funnel(ctx, sl, n, part, box, look, i, s, card):
     big = (R.bump(13) + 3, R.bump(13) + 1) if bh >= 0.7 else ()       # tall bars: larger type when it fits
     sizes = big + (R.bump(13), R.bump(12), R.bump(11), 10)
     pick = None
+    def _words_fit(z_):                                      # 0.0.33: a word too wide for the narrowest bar broke
+        from engines.forge.common import text_width_in       # mid-word ("freshwate" over "r") and ran out
+        f_ = R._font("body", True)
+        return all(text_width_in(w_, z_ + 1, f_) * 1.08 <= wd - 0.3
+                   for v, lab, wd in zip(values, labels, widths) for w_ in f"{v} {lab}".split())
     for z in sizes:
+        if not _words_fit(z):
+            continue
         one_h = 0.05 + R._pitch(z) / 72
         lines1 = [[{"text": (f"**{v}**  " if v else "") + lab, "size": z, "numbers": False}]
                   for v, lab in zip(values, labels)]

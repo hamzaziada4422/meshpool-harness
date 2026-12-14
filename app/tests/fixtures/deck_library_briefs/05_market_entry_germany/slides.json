@@ -1,0 +1,587 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Ostra Coffee enters Germany through Berlin",
+  "subtitle": "Market entry recommendation",
+  "date": "Ostra leadership team, December 2026",
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "Enter Germany through Berlin in 2027 and grow to 40 stores by 2030",
+  "points": [
+   {
+    "lead": "Germany is a large and growing market",
+    "bullets": [
+     "Branded coffee shops sell $4.6B and grow 6.2% a year"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "Berlin is the best first city",
+    "bullets": [
+     "It is the largest city market with a 31% specialty share"
+    ],
+    "prov": [
+     "F2",
+     "F3"
+    ]
+   },
+   {
+    "lead": "German drinkers want what Ostra does best",
+    "bullets": [
+     "64% rank bean quality first and 48% sustainability"
+    ],
+    "prov": [
+     "F5",
+     "F6"
+    ]
+   },
+   {
+    "lead": "The entry is small and staged",
+    "bullets": [
+     "$14M funds 22 stores with break-even in month 22"
+    ],
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve $14M to open 12 stores in Berlin and 10 in Hamburg.",
+  "metrics": [
+   {
+    "value": "$48M",
+    "label": "revenue target in 2030",
+    "prov": [
+     "F10"
+    ]
+   },
+   {
+    "value": "40",
+    "label": "stores by 2030",
+    "prov": [
+     "F10"
+    ]
+   },
+   {
+    "value": "$14M",
+    "label": "capex for 22 stores",
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F5",
+   "F6",
+   "F7",
+   "F10"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Berlin is the largest city market at $610M",
+  "subtitle": "Branded coffee shop sales by city, USD million, 2025",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Berlin",
+    "Munich",
+    "Hamburg",
+    "Frankfurt",
+    "Cologne",
+    "Stuttgart"
+   ],
+   "series": [
+    {
+     "name": "2025 sales",
+     "values": [
+      610,
+      420,
+      380,
+      270,
+      250,
+      190
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0,
+   "highlight_categories": [
+    "Berlin"
+   ]
+  },
+  "takeaway": {
+   "text": "The six cities sell $2,120M, 46% of the national market",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Berlin alone is larger than Frankfurt and Cologne combined",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "Hamburg is the natural second city",
+    "prov": [
+     "F2",
+     "F7"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Ostra market model; city retail audits, 2025",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F2"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "Berlin offers the highest specialty share at moderate rent",
+  "subtitle": "Six-city comparison, 2025",
+  "table": {
+   "columns": [
+    "City",
+    "Market ($M)",
+    "Specialty share (%)",
+    "Prime rent ($/sqm)"
+   ],
+   "rows": [
+    [
+     "Berlin",
+     "610",
+     "31",
+     "42"
+    ],
+    [
+     "Hamburg",
+     "380",
+     "27",
+     "45"
+    ],
+    [
+     "Munich",
+     "420",
+     "24",
+     "58"
+    ],
+    [
+     "Frankfurt",
+     "270",
+     "22",
+     "52"
+    ],
+    [
+     "Stuttgart",
+     "190",
+     "20",
+     "40"
+    ],
+    [
+     "Cologne",
+     "250",
+     "19",
+     "36"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F2",
+    "F3"
+   ],
+   "highlight_rows": [
+    0
+   ],
+   "heat": {
+    "2": [
+     31,
+     27,
+     24,
+     22,
+     20,
+     19
+    ]
+   }
+  },
+  "takeaway": {
+   "text": "Berlin pairs the largest market with the most specialty buyers",
+   "prov": [
+    "F2",
+    "F3"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Munich is large but has the highest rent at $58",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "Hamburg ranks second on specialty share",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Ostra market model; city retail audits, 2025",
+   "prov": [
+    "F2",
+    "F3"
+   ]
+  },
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "funnel",
+  "title": "A $48M share of the specialty market is within reach by 2030",
+  "stages": [
+   {
+    "label": "Out-of-home coffee spend",
+    "value": "$11.8B",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Branded coffee shops",
+    "value": "$4.6B",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Specialty segment",
+    "value": "$1.3B",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Six target cities",
+    "value": "$620M",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Ostra reachable share",
+    "value": "$48M",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "highlight": 4,
+  "takeaway": {
+   "text": "Ostra needs under 8% of specialty sales in six cities",
+   "prov": [
+    "F4"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Specialty is $1.3B of the $4.6B branded market",
+    "prov": [
+     "F1",
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Ostra market model",
+   "prov": [
+    "F4"
+   ]
+  },
+  "title_prov": [
+   "F4"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "exhibit_argument",
+  "title": "German drinkers rank bean quality first",
+  "title_right": "Ostra's strengths match the top two needs",
+  "exhibit": {
+   "title": "Top needs of German coffee drinkers",
+   "unit": "% of respondents"
+  },
+  "chart": {
+   "kind": "column",
+   "categories": [
+    "Quality beans",
+    "Sustainability",
+    "Fast service",
+    "Seating",
+    "Low price"
+   ],
+   "series": [
+    {
+     "name": "Share of respondents",
+     "values": [
+      64,
+      48,
+      41,
+      33,
+      29
+     ],
+     "prov": [
+      "F5"
+     ]
+    }
+   ],
+   "unit": "%",
+   "decimals": 0,
+   "highlight_categories": [
+    "Quality beans",
+    "Sustainability"
+   ]
+  },
+  "blocks": [
+   {
+    "text": "**64%** put bean quality first",
+    "bullets": [
+     "Only **29%** choose on price"
+    ]
+   },
+   {
+    "text": "**48%** care about sustainability",
+    "bullets": [
+     "Ostra beans are **100%** traceable"
+    ]
+   }
+  ],
+  "callout": {
+   "bullets": [
+    "**Lead** with the light roast",
+    "**Show** where each bean comes from",
+    "**Avoid** price promotions"
+   ]
+  },
+  "source": {
+   "text": "Ostra survey of 1,200 German coffee drinkers, 2026",
+   "prov": [
+    "F5",
+    "F6"
+   ]
+  },
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "venn",
+  "title": "A traceable light roast is where Ostra meets German demand",
+  "sets": [
+   {
+    "title": "What German buyers want",
+    "text": "Quality beans and sustainability"
+   },
+   {
+    "title": "What Ostra does best",
+    "text": "Nordic light roast and traceable beans"
+   }
+  ],
+  "overlap": {
+   "title": "Traceable light roast",
+   "text": "The launch offer"
+  },
+  "takeaway": {
+   "text": "The overlap is the core of the German launch offer",
+   "prov": [
+    "F6"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "64% value quality and 48% sustainability",
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Ostra survey; brand audit, 2026",
+   "prov": [
+    "F5",
+    "F6"
+   ]
+  },
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "grid",
+  "title": "Five steps take Ostra from partner search to 12 Berlin stores",
+  "layout": "halves",
+  "look": "editorial",
+  "parts": [
+   {
+    "type": "process",
+    "heading": "Entry steps",
+    "steps": [
+     {
+      "title": "Partner roaster",
+      "text": "Secure local roasting capacity"
+     },
+     {
+      "title": "Flagship lease",
+      "text": "Sign a site in Berlin Mitte"
+     },
+     {
+      "title": "Hire",
+      "text": "Recruit and train 140 staff"
+     },
+     {
+      "title": "Open",
+      "text": "Open 12 Berlin stores"
+     },
+     {
+      "title": "Review",
+      "text": "Check results before Hamburg"
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "heading": "Investment",
+    "bullets": [
+     "**$14M** capex for 22 stores",
+     "**Month 22** store break-even",
+     "**18%** store EBITDA margin"
+    ],
+    "prov": [
+     "F7",
+     "F10"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Ostra entry plan",
+   "prov": [
+    "F7",
+    "F8",
+    "F10"
+   ]
+  },
+  "title_prov": [
+   "F7",
+   "F8",
+   "F10"
+  ],
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "grid",
+  "title": "A gate review in late 2028 decides the next cities",
+  "layout": "full",
+  "look": "minimal",
+  "parts": [
+   {
+    "type": "timeline",
+    "heading": "Entry roadmap",
+    "milestones": [
+     {
+      "date": "H1 2027",
+      "label": "Flagship opens in Berlin Mitte"
+     },
+     {
+      "date": "H2 2027",
+      "label": "12 stores in Berlin"
+     },
+     {
+      "date": "H1 2028",
+      "label": "Launch in Hamburg"
+     },
+     {
+      "date": "H2 2028",
+      "label": "22 stores and gate review"
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Ostra entry plan",
+   "prov": [
+    "F9"
+   ]
+  },
+  "title_prov": [
+   "F9"
+  ],
+  "id": "s9",
+  "node": "n9"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the Berlin entry and sign the partner roaster",
+  "steps": [
+   {
+    "action": "Approve $14M of capex",
+    "detail": "Fund 12 Berlin and 10 Hamburg stores.",
+    "milestones": [
+     "Approval today"
+    ],
+    "owner": "CEO",
+    "timing": "December 2026",
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "action": "Sign the partner roaster",
+    "detail": "Lock local roasting before the flagship opens.",
+    "milestones": [
+     "Contract by February"
+    ],
+    "owner": "COO",
+    "timing": "Q1 2027",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "action": "Open the Berlin flagship",
+    "detail": "Launch the traceable light roast offer in Mitte.",
+    "milestones": [
+     "Opening in H1 2027"
+    ],
+    "owner": "Country manager",
+    "timing": "H1 2027",
+    "prov": [
+     "F6",
+     "F9"
+    ]
+   }
+  ],
+  "id": "s10",
+  "node": "n10"
+ }
+]

@@ -7,7 +7,9 @@
 version: 1
 
 repair:
-  max_rounds: 4                 # content repair rounds before failures are frozen into the QA report
+  max_rounds: 1                 # content repair rounds before failures are frozen into the QA report (0.0.33: was 4;
+                                # the builder does the work: the water cycle deck spent 5 rounds rewriting the same 8
+                                # slides for layout flags no rewrite can fix; settle.py lays them out instead)
   flag_in_file: true            # unresolved failures go to qa.json and the answer; the speaker notes stay presenter prose
 
 pptx:
@@ -45,6 +47,11 @@ pptx:
   tables:                       # P3
     picture_name_hints: "(?i)table|grid|matrix"
     ocr_text_chars_max: 25      # an image with more OCR'd characters than this counts as text-in-image (when OCR is available)
+    max_rows: 15                # P40: body rows (header out, a total row in) on a 7.5in-tall slide, scaled by height;
+                                # the renderer continues a longer table_focus table on the next slide at this count
+    max_columns_wide: 8         # P40: columns, the label column in, on a 16:9 slide
+    max_columns_standard: 6     # P40: on a 4:3 slide
+    min_column_in: 0.7          # P40: a table's width over its columns: narrower reads as a spreadsheet
   fonts:                        # P4
     allowlist: []               # extra families beyond the theme major/minor fonts
     max_families: 2
@@ -379,6 +386,23 @@ design:                         # design-first pages (engines/forge/design.py): 
   workers: 3
   fallback_rules: [P0, P1, P5, P8, P17]   # a designed page failing one of these is redrawn by its archetype
 
+pictures:                       # the picture cascade (engines/forge/assets/pictures.py): none, cache, library, stock,
+                                # generated; the cheapest step that meets the picture anchor wins
+  cap_usd: 1.0                  # most a deck may spend on generated pictures
+  per_image_usd: 1.0            # most one picture may cost
+  models: [gpt-image-2]         # image models tried in order for the generated step (env MH_PICTURE_MODEL first)
+  prices:                       # USD per image at the size asked (about 1536 px); check your gateway's price list.
+    gpt-image-2: 0.25           # a model not listed costs `default`, so the budget always holds
+    gpt-image-1: 0.25
+    gpt-image-1-mini: 0.05
+    dall-e-3: 0.12
+    default: 0.25
+  stock: [pexels, unsplash]     # used only when PEXELS_API_KEY / UNSPLASH_ACCESS_KEY is set
+  cache_cosine: 0.9             # a stored query this close (text vector cosine) counts as a cache hit
+  max_px: 2400                  # longest side of a finished picture
+  timeout_s: 60                 # stock search and download
+  image_timeout_s: 180          # one generated picture
+
 review:
   # On by default since Dec 2026 (Hamza: every deck goes through the MD review, up to 10 rounds, until it signs off;
   # at the cap the deck ships with its open issues listed). It was off from 0.0.5 because it took a 5-slide deck from
@@ -391,8 +415,10 @@ review:
           calibration: {}}      # graded raw (the strict bar). {partner: 3.2, md: 2.3} would shift each reviewer so a
                                 # Goldman Sachs board book filed with the SEC scores 8 (it got partner ~4.8, MD ~5.7
                                 # raw; docs/stack/reviewer-calibration.md)
-    max_storyboard_rounds: 2    # storyboard reviews before any slide is written (review, research, re-plan, review)
-    max_review_rounds: 3        # deck reviews (review, fix, review, ...); stops early on sign-off, or after max_stall
+    max_storyboard_rounds: 1    # (0.0.33: was 2) storyboard reviews before any slide is written (review, research, re-plan, review)
+    max_review_rounds: 0        # deck reviews (review, fix, review, ...); stops early on sign-off, or after max_stall
+                                # 0.0.33: off by default (was 3; one round was 179 of 453 s on the water cycle deck and
+                                # its notes ended up printed on a slide). MH_REVIEW_ROUNDS=N turns it back on
     max_stall: 1                # rounds in a row without a better score (MH_REVIEW_ROUNDS overrides the cap)
     batch: 6                    # pages per reviewer message (vision models limit images per call)
     image_width: 1100           # page image width in pixels

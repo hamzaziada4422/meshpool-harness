@@ -43,16 +43,43 @@ MAX_TEXT = 12000
 PATH_KEYS = ("path", "template", "other", "style", "spec", "inputs", "component", "logo", "output", "baseline", "kb", "source")
 
 
+def _launcher() -> str:
+    """meshpool's own `soffice` (config.office_launcher_dir, run by soffice_cli.py), or "" outside the app, when SOFFICE
+    names a program already, or when meshpool has no LibreOffice of its own for the launcher to run."""
+    if os.environ.get("SOFFICE"):
+        return ""
+    try:
+        from meshpool_harness import config, office_runtime
+        if not office_runtime.find_soffice():
+            return ""
+        d = config.office_launcher_dir()
+    except Exception:  # noqa: BLE001 - not inside the app: the kit finds a LibreOffice itself
+        return ""
+    p = Path(d) / ("soffice.cmd" if os.name == "nt" else "soffice") if d else None
+    return str(p) if p and p.is_file() else ""
+
+
 def _soffice_env() -> dict:
+    """The kit script's environment. Its Python keeps the app's settings (it imports meshpool_harness), but every
+    LibreOffice it starts goes through meshpool's own `soffice` (soffice_cli.py), like the agents' shells: the clean
+    environment (no PYTHONHOME/PYTHONPATH from the Mac launcher), the shared LibreOffice for plain conversions, the
+    quarantine check, crash retry and timeouts. Before, the kits ran LibreOffice's program directly with this process's
+    environment, one fresh LibreOffice per call (a Dock icon each time on a Mac), outside all of that."""
     env = dict(os.environ)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    launcher = _launcher()
+    if launcher:
+        env["SOFFICE"] = launcher
+        env["PATH"] = str(Path(launcher).parent) + os.pathsep + env.get("PATH", "")
+        return env
     try:
         sys.path.insert(0, str(DECK / "tools"))
         import kitenv
         soffice = kitenv.find_soffice()
         if soffice:
             env["SOFFICE"] = soffice
-            env["PATH"] = str(Path(soffice).parent) + os.pathsep + env.get("PATH", "")
+            # appended: LibreOffice's program folder holds its own python, which must not shadow the kit's
+            env["PATH"] = env.get("PATH", "") + os.pathsep + str(Path(soffice).parent)
     except Exception as e:  # noqa: BLE001
         env["MH_KIT_NOTE"] = f"LibreOffice lookup failed: {e}"       # the child reports a missing LibreOffice itself
     finally:
@@ -561,7 +588,9 @@ TOOLS = {
                        "source slide numbers (\"1,2,5,5,11\"; a number twice is duplicated, unlisted slides are dropped). "
                        "Makes a new file.", {"path": S, "order": S, "output": S}, ["path", "order"]),
     "deck_fill": (deck_fill, "Write text, tables and chart data into existing shapes of a template deck by shape id, "
-                  "from a JSON spec; makes a new file and never changes the original.",
+                  "from a JSON spec; makes a new file and never changes the original. In the app, a deck this chat made "
+                  "(the slides engine's, or one this tool filled) is updated in place when `output` is left out or "
+                  "names the same file: no second copy.",
                   {"path": S, "spec": S, "output": S}, ["path", "spec"]),
     "deck_check": (deck_check, "Every kit check on a filled deck: text fit, sample text left over, theme/masters/layouts "
                    "unchanged, overlaps, numbers, OOXML validity. `template` is the file it was filled from; "

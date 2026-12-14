@@ -53,12 +53,15 @@ def test_past_the_budget_no_new_review_round_starts_and_the_cut_is_recorded(live
     assert (tmp_path / "slides.json").exists() and Path(res["pptx"]).exists()   # a file always comes out
 
 
-def test_the_estimate_matches_the_budget():
+def test_the_deck_card_promises_no_time_frame():
     js = (Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui" / "chat.js").read_text()
-    assert "usually 2 to 5 minutes, " not in js and f"{TLN.DEFAULT_BUDGET_S // 60} minutes at most" in js
+    assert "minutes at most" not in js and "usually" not in js.split("function deckDraw010")[1][:900]
+    assert TLN.DEFAULT_BUDGET_S == 0                  # rounds are capped by count, not by the clock
 
 
-def test_a_model_call_that_hangs_is_retried_once_then_fails_clearly():
+def test_a_model_call_that_hangs_is_sent_once_then_fails_clearly():
+    """No second call while the first can still answer: a hung call is abandoned once and the step fails clearly
+    (the old guard sent the same request again, so a slow answer was billed twice)."""
     import threading
     calls = []
 
@@ -67,21 +70,14 @@ def test_a_model_call_that_hangs_is_retried_once_then_fails_clearly():
             calls.append(1)
             threading.Event().wait(5)                                 # never answers within the limit
             return {}
+    TLN.begin(None)
     g = TLN.GuardedClient(Hang(), call_s=0.1)
     with pytest.raises(TLN.TimedOut, match="did not answer within"):
         g.chat(model="m", messages=[])
-    assert len(calls) == 2                                            # one retry, then the clear failure
-
-    class Ok:
-        n = 0
-
-        def chat(self, **kw):
-            Ok.n += 1
-            if Ok.n == 1:
-                threading.Event().wait(5)
-            return {"ok": 1}
-    assert TLN.GuardedClient(Ok(), call_s=0.1).chat(model="m") == {"ok": 1}     # the retry answers: no failure
-    with pytest.raises(ValueError):                                              # a real error passes through untouched
+    assert len(calls) == 1                                            # sent once, never again
+    rep = TLN.report()
+    assert len(rep["timeouts"]) == 1 and rep["orphans"] >= 1
+    with pytest.raises(ValueError):                                   # a real error passes through untouched
         class Bad:
             def chat(self, **kw):
                 raise ValueError("x")

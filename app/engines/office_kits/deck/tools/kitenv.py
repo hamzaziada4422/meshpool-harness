@@ -40,6 +40,22 @@ def _runs(path: str) -> bool:
     return bool(path) and os.path.isfile(path) and os.access(path, os.X_OK)
 
 
+def _inside_meshpool() -> bool:
+    """True when this kit runs inside the installed meshpool app (unless MH_ALLOW_SYSTEM_SOFFICE=1). A 0.0.30 user's Mac
+    had 9 crashes of their own /Applications/LibreOffice.app, started by meshpool's Python: this lookup fell back to it
+    when the app's copy was not found, and it ran in the user's own LibreOffice profile."""
+    if os.environ.get("MH_ALLOW_SYSTEM_SOFFICE") == "1":
+        return False
+    try:
+        from meshpool_harness import office_runtime
+        if office_runtime.is_packaged():
+            return True
+    except Exception:                      # noqa: S110 - meshpool_harness not on the path: judge by where this file is
+        pass
+    here = str(Path(__file__).resolve()).replace("\\", "/")
+    return ".app/Contents/" in here or "/programs/meshpool/" in here.lower()
+
+
 def find_soffice() -> str | None:
     for var in ("SOFFICE", "MH_SOFFICE"):
         p = os.environ.get(var)
@@ -52,6 +68,8 @@ def find_soffice() -> str | None:
             return p
     except Exception:                      # noqa: S110 - not inside the app (or no copy bundled): look on
         pass
+    if _inside_meshpool():                 # the app runs only its own LibreOffice, never the computer's
+        return None
     home = Path.home()
     fixed = [
         "/Applications/LibreOffice.app/Contents/MacOS/soffice",

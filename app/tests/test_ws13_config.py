@@ -88,7 +88,9 @@ def test_C_21_install_ps1_app_switch():
 OPTIONAL = {"AppKit", "Foundation", "Quartz", "objc", "PyObjCTools", "mss", "webview", "fastembed", "pbixray", "rapidocr", "pymupdf", "defusedxml",
             "certifi", "eval", "ddgs", "pillow_heif", "onnxruntime",
             "cv2",                                # cv2: OpenCV, Windows and Linux builds only (packaging/requirements-ocr.txt)
-            "zstandard", "compression"}           # slide library asset: zstd from the optional package or Python 3.14's stdlib
+            "zstandard", "compression",
+            "arabic_reshaper", "bidi",
+            "blake3", "msgpack", "sqlite_vec"}  # slide asset registry: faster hash, packing and vector search when installed          # right-to-left PDF text: used when installed, a built-in fallback otherwise           # slide library asset: zstd from the optional package or Python 3.14's stdlib
 DIST = {"PIL": "pillow", "docx": "python-docx", "pptx": "python-pptx", "yaml": "pyyaml", "pdfminer": "pdfminer.six",
         "cairosvg": "cairosvg", "lxml": "lxml", "openpyxl": "openpyxl", "pandas": "pandas", "playwright": "playwright",
         "psutil": "psutil", "pypdf": "pypdf", "pypdfium2": "pypdfium2", "reportlab": "reportlab", "tomli": "tomli",

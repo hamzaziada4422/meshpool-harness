@@ -41,7 +41,7 @@ def test_the_model_balances_ties_and_passes_the_workbook_rules(tmp_path):
 def test_a_company_the_sec_does_not_list_gets_one_question(tmp_path):
     with mock.patch.object(SF, "sec_spread", return_value=(None, "I could not find Acme among SEC filers.")):
         res = R.build("Acme", "", str(tmp_path / "a.xlsx"))
-    assert res == {"question": "I could not find Acme among SEC filers."}
+    assert res == {"question": "I could not find Acme among SEC filers.", "not_sec": True}   # rerouted (pipeline.Reroute)
 
 
 def test_make_spreadsheet_builds_the_model_in_code_without_the_engine(tmp_path, monkeypatch):

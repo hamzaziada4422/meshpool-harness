@@ -7,54 +7,26 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Long tasks, after OpenHands.** It writes a plan and follows it step by step, notices when a step starts looping or failing the same way and changes course, and keeps the plan, the files it changed and what went wrong early on as a long session is summarised.
 - **Coding and debugging, after Codex CLI.** Its coding engine follows Codex's open design: precise patches that apply all or nothing, no edit that would leave broken syntax behind, and the last check run again after each fix.
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
-- **Every agent in one place.** Pi, Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
+- **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
-**New in 0.0.30**
-- **Replies are not cut off.** The reply limit is raised (32,000 tokens for Claude, 16,384 for others), a reply that still ends cut off says so, an empty reply in the middle of tool work is asked again, and after a lost connection the chat carries on instead of starting over.
-- **A file you asked for is a file you get.** A file named as made but missing on disk sends the model back, and the reply says plainly when it could not confirm it. Cards always show, with Save to Downloads and Show in folder. An empty Word or PDF is refused instead of written blank.
-- **Steadier app.** The window opens once and whole, the app no longer quits after a laptop sleep, orphaned LibreOffice processes are cleaned up while it runs, very long chats use far less memory, and there is a low-memory mode for 4 GB and 8 GB laptops.
-- **Search works with no key.** Research reads rounds of sources until each question is answered, reads long PDFs and scanned pages, falls back to archived copies of blocked pages, weighs each number from two or three sources, and shows what it searched in a collapsible trail. Macro data for any country comes from the World Bank and IMF.
-- **DCFs always produce a workbook.** Gaps are listed in one message and flagged on a Checks tab instead of refusing the build. A sheet-by-sheet spec and a staged playbook drive the model, with stale-data, beta, cost of debt and exit multiple checks, and no input labelled "given by the user" unless you gave it.
-- **Excel has no error cells.** Every delivered workbook is scanned and recalculated, and every error value is fixed or named.
-- **Decks keep the 0.0.29 look and gain a library.** A bundled shapes-and-diagrams library (148 slides, 159 components) is picked from and recoloured to the deck palette; your template cover and closing are kept; text contrast, overlap, empty pages and repeated graphics are checked before delivery; pictures and logos are allowed. A faster one-call deck path and a code-deck mode are included but off by default.
-- **Office kits.** The agent has tools to read, fill and place content in your own PowerPoint templates and to build, check and audit Excel models, with the deck workflow steps (sentence case, no invented numbers, pre-render checks, a run log) served to the agent when it starts a deck.
-- **Chat for non-technical users.** Internal reviews and scores are hidden unless developer mode is on, only the meshpool agent is offered (OpenCode, Codex, Hermes and Pi appear in developer mode), the model pill shows the model name, and dropping a file or typing a company name on Home starts the right build.
-- **Safer by default.** A spend cap of $5 per task (type 0 for none), personal data scrubbed from requests, offline pricing for the spend estimate, and an uninstaller.
-- **Market-data connectors** for Capital IQ, FactSet, Daloopa, PitchBook and Bloomberg Terminal are included. They need your own vendor licence and are untested without one.
+**New in 0.0.34**
+- **Valuations of Egyptian-listed companies change: read this before comparing with 0.0.33.** The risk-free rate is now the local government yield as published, with no country premium added on top (it counted the country twice), and Egypt's tax rate is the 22.5% statutory rate (the staff profit share was counted twice). Expect a lower WACC and a different value per share for every EGX model. `MH_RF_POLICY=damodaran` and `MH_EG_PROFIT_SHARE_TAX=1` give the old build.
+- **DCFs start from the audited history.** For a listed company the build reads the audited annual reports and the latest interim statements, six years back. A results release given as "the statements" no longer replaces them. `MH_DCF_AUDITED=0` turns it off.
+- **A fuller DCF workbook.** New tabs: Three statements (tied to the DCF, the balance sheet ties by construction), Fixed assets by asset class, Debt schedule, Working capital, Cost structure, Segments (from the results release) and Notes with page references. The bridge takes off leases, minorities, staff obligations and dividends paid since the year end, and the debt weight follows the company's own market values when they differ from the industry average.
+- **Checks year by year.** Cash in the cash flow statement ties to the balance sheet after bank overdrafts in every year, and only a year that does not tie is marked. Share prices for Cairo and Gulf listings fall back to a second free source when the first is out of date.
+- **"Make me a DCF for ..."** in a chat goes to the spreadsheet tools, not a code reply.
+- **Decks without overlaps.** Cycle step badges sit clear of the arrows and inside the diagram, and a new check finds short labels that run into each other when drawn (axis ticks such as 1,000,000 and 10,000,000) so the page is fixed before it is sent. Complete phrases that end on a small word ("0.49% of that", "the water we draw on") are no longer reported as cut off, so a good deck is not marked not ready to send.
+- **White space, not grey boxes.** Panels, callouts and row bands are drawn open on white, with a rule under each heading; layout and type sizes are unchanged. Arrows and lines never have shadows, and a step or row that has an icon no longer gets a number beside it. A cover listing the deck's sections sizes each line to fit, so long section titles no longer run into each other. `MH_PANEL_BOXES=1` brings the grey boxes back and `MH_ICON_NUMBERS=1` the numbers.
+- **Black text, plain axes.** Text on slides and in charts is black, never grey, and chart axes are a line only, without tick marks. `MH_GREY_TEXT=1` and `MH_AXIS_TICKS=1` bring the old look back.
+- **Flow and matrix slides.** The text of a flow step is written into its chevron, so it moves and edits with the shape. A long footnote on a dense matrix no longer runs past its box.
+- **Fuller slides.** Each slide has one composition that fills its body, and a render check stops slides with dead space. Shares of one whole are drawn as a waffle, area squares or a doughnut; shares of different wholes as 0-100% tracks; figures keep their icons.
+- **More slides from your templates.** Every slide kind searches every template in every library by its structure; round and tall layouts are drawn at their own width with the words beside them; part-of-whole slides can use dot-grid templates with their own shares. Cycles, pyramids, funnels and other diagrams now come from the built-in slide library first, re-counted to your content and drawn in your theme's colours with the library's sample text, logos and colours left out. Library shapes are also used as parts inside your slides: a process, timeline or row of figures next to other content can be drawn with a library layout re-counted and re-spaced to its box, its steps evened out and with no step numbers where the steps carry icons. If a library slide or part fails a layout check (dead space, overlap, text past its box), that slide is drawn natively instead before the deck is sent. Tables take their header, banding and rule style from the library's table designs. A SWOT keeps a matrix layout, and titles longer than two lines are cut to their lead clause, keeping the figure. `MH_LIBRARY_DIAGRAMS=0` draws diagrams natively as in 0.0.33, and `MH_LIBRARY_PARTS=0` draws parts natively.
+- **A deck-library skill and one index over every slide asset.** Layouts, parts of layouts, chart styles and icons from every library are filed once in your data folder, so the agent can look up a layout by what a slide needs and re-count or re-space it. Decks built without the skill are drawn as before. The index is built in the background the first time it is needed. `MH_ASSET_REGISTRY=0` turns it off.
 
-**New in 0.0.28**
-- **Change your API key in one step.** In Settings, Models and providers, press Change, paste your meshpool key and press Save: the key is checked and saved together, with no test button, model list or key scheme to fill in. In a terminal, run `meshpool login` (or type `/login` in a session) and paste the key. A model, key header or scheme left by another model service no longer makes the right key look refused, and it is cleared when you switch back to meshpool.
-- **Save works for other model services again.** Saving a custom endpoint failed with "The key scheme must be bearer, basic, token or raw" after a test that had connected. Fixed.
-- **OpenRouter removed** from the providers meshpool offers.
-- **Clearer errors.** A refused key says where to change it: Settings, Models and providers, or `meshpool login` in a terminal.
-- **Chart labels.** A chart's target or hurdle label no longer prints over a bar's value.
-
-**New in 0.0.27**
-- **Decks held to a reference standard.** Every deck goes through a hard quality gate before you get it. Each figure has to trace to a fact you gave or a cited source, a figure that disagrees with its chart is sent back, and nothing the writer put on a slide disappears without a note. The rules also catch:
-  - a chart that adds nothing, such as two near-equal bars, a line that never changes or the same chart twice in a deck;
-  - a date shown as a big number;
-  - a range written in two units ("$1,106M to $1.3B");
-  - a sensitivity grid turned into a bar chart;
-  - a slide that is only a chart, with no argument beside it;
-  - a figure stated three or more times on one slide.
-  The story and the visual for each slide are planned first, then the one deck is improved in place: a rewrite that leaves a slide worse is undone and the writer told why, so a fix never makes the deck worse. The deck view shows which slides are ready.
-- **Held to your own reference decks.** Add the decks your work must look like (the deck view's quality bar). They stay on your computer, and the reviewers then hold every slide to the nearest pages from them and send back what falls short. Every exhibit comes with its argument beside it, and a figure is stated at most twice on a slide.
-- **Built on your master, in your colours.** Give meshpool one of your decks and it learns the master, the theme and the colours your slides actually use. It maps them to the deck's colour roles and checks contrast so text stays readable. A designed company master is followed exactly, layout by layout. Every shape the deck engine draws takes its colour from the theme, so a deck matches whatever template it is built on.
-- **Deck chrome.** Cover variants, numbered section dividers, an agenda with page ranges, header logos, confidential and draft marks, and tracker tabs. Arabic decks are supported.
-- **Charts that explain themselves.** Charts annotate themselves (CAGR arrows, callouts, reference lines). New kinds: diverging bars, histograms, dot plots and box summaries. The visual for each slide is chosen from the data and the deck's rhythm, with other ways to show it offered in the deck viewer.
-- **Research that keeps the right company.** News and filings about a different company with a similar name are dropped. A private company's listed namesake is caught by its ticker or its dividend news.
-- **Scanned statements to a DCF, Arabic included.** Scanned and photographed financial statements, in Arabic or English, are read and spread onto standard lines, with every total checked and doubtful cells cut rather than guessed. The DCF built from them now has a market check: it compares the result with the market price and consensus, runs a reverse DCF and checks each assumption.
-- **Windows out of the box, including older laptops.** The whole test suite runs on Windows. The app finds a company proxy, ties its helper processes to the app so they end with it, and gives plain messages when a policy blocks something. It starts lighter and keeps background work and OCR threads bounded on older business laptops.
-- **Plainer and safer.** Short, plain replies. A revision updates the same file. Questions come one at a time. A no-internet switch covers commands too, and check files are signed so a check cannot be faked. The web UI is hardened against script injection.
-
-**What it does for you**
-- **Code.** It reads your project, makes the change, runs the tests and shows every edit as a diff you can undo.
-- **Office work.** Real, editable Word, Excel (with live formulas), PowerPoint and PDF files. Decks are built with native charts and diagrams, can use your own slide library, and are checked for layout, contrast and numbers before you get them. Anything it could not check is shown as not checked.
-- **Research and data.** Web research with sources, and answers and charts from your own files.
-- **Any model.** The meshpool endpoint, or your own OpenAI-compatible key. The model chip names the model you are on, and Usage shows what you saved against provider list prices.
-- **On your computer.** Your files stay with you, it asks before anything risky, and LibreOffice, a browser, Python and Node come inside the app. meshpool is open source under the Apache 2.0 license.
-
-**Install**
+**Known issues**
+- Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.
+- Mac: in a long session LibreOffice can still, rarely, stop with an "uncaught exception". It was not seen in our 0.0.32 tests. meshpool retries once in a fresh LibreOffice and still delivers the file.
+- Mac: the deck checks measure text set in Segoe UI with a slightly wider font, so a deck can get a "text runs past its box" note that PowerPoint would not show. The deck itself is unchanged.
 
 | Computer | Download |
 |---|---|

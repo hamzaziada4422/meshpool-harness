@@ -80,6 +80,7 @@ def test_a_clean_text_layout_is_used_and_its_switch_turns_it_off(tmp_path, monke
 
 
 def test_a_text_layout_with_template_leftovers_keeps_the_native_slide(tmp_path, monkeypatch, isolated):
+    monkeypatch.setenv("MH_LIBRARY_VISIBLE_MARKS", "0")    # 0.0.34 recolours leftovers; with it off they still lose
     _library(tmp_path, monkeypatch, zz_blocks=_blocks_layout(3, rims=True))
     assert LP.prefer([_pillars(3)])[0]["archetype"] == "grid"
     assert any("gray" in w for _, it, why in LP.LAST if "zz_blocks" in it for w in why), LP.LAST

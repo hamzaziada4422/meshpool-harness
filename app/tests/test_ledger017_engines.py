@@ -715,12 +715,13 @@ def test_kb_thumbnails_profile_uri_is_escaped_for_spaces_and_non_ascii(tmp_path,
     deck = tmp_path / "one.pptx"
     deck.write_bytes(b"x")
     assert K.thumbnails([deck], tmp_path / "thumbs", timeout=1, single_timeout=1) == {}
+    cmds = [c for c in cmds if c[0] == "/usr/bin/soffice"]   # not lo_run's reaper guard, started with the first run
     assert cmds
     for cmd in cmds:
         prof = next(a for a in cmd if a.startswith("-env:UserInstallation="))[len("-env:UserInstallation="):]
         assert prof.startswith("file:///") and prof.endswith("/profile")
         assert " " not in prof and "é" not in prof                           # escaped, not raw
-        assert "Jos%C3%A9%20Smith%20tmp/kbthumb_" in prof
+        assert "Jos%C3%A9%20Smith%20tmp/meshpool-kbthumb-" in prof
         local = Path(unquote(prof[len("file://"):]))
         assert local.parent.parent == odd and prof == local.as_uri()
 

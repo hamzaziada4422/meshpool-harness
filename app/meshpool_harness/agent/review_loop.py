@@ -1,0 +1,664 @@
+"""The end-of-turn review loop of a deliverable turn, after the Edita run (docs/dev/EDITA_RUN_PLAN.md, phase 1).
+
+The owner's Edita DCF chat (Dec 11, 2026, $8.97) had a usable workbook at step 62 and patched it for 230 more steps:
+check_workbook stayed at "8 passed, 4 did not pass" across 25 rebuilds, the value per share never moved, the review
+rounds asked for hardcode cleanup, print layout and a cover while nothing asked whether the valuation made sense, the
+agent took up four of its own offers, and it reported "all checks pass" from a Checks sheet it wrote itself after the
+check budget ran out. This module holds the parts that stop that:
+
+- Review order (stage_of): every finding of a finish check has a stage, substance -> integrity -> hygiene ->
+  presentation. A later stage's findings are not sent back while an earlier stage fails (MH_REVIEW_ORDER=0 off).
+- Deliver first: once the deliverable opens, recalculates and passes substance and integrity, polish (hygiene,
+  presentation) gets MH_POLISH_ROUNDS send-backs per turn (default 1). Later polish findings go to the user with the
+  file, and a question whether to go on polishing: more polish is the user's call.
+- Loop breaker (note_rebuild, fingerprint): after each rebuild of a deliverable, its main output values and the last
+  checker pass count. When neither changed across MH_REBUILD_STALL rebuilds in a row (default 5; 0 off), building
+  stops and the model says what is blocked, with the file as it stands.
+- Consent (hands_back): a reply that asks the user to choose, or offers a next step, ends the turn. The nudges that
+  push a reply on do not fire on it, and a send-back for a real defect says not to take up the offer.
+- Honest checker reporting (checker_result, correct_claims): the last check_workbook / check_deck / check_document
+  result is stated as it is; "all checks pass" over a failing last run is corrected before the user sees it.
+
+ReviewLoopMixin is mixed into agent.core.Agent; the hooks in core.py are one line each."""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+from pathlib import Path
+
+from meshpool_harness.core.swallowed import swallowed
+
+STAGES = ("substance", "integrity", "hygiene", "presentation")
+POLISH = frozenset({"hygiene", "presentation"})
+CHECK_TOOLS = ("check_workbook", "check_deck", "check_document")
+_OFFICE = (".xlsx", ".xlsm", ".pptx", ".docx")
+
+
+def order_on() -> bool:
+    return os.environ.get("MH_REVIEW_ORDER", "1") != "0"
+
+
+def _int_env(key: str, default: int) -> int:
+    try:
+        return max(0, int(os.environ.get(key, str(default)) or 0))
+    except ValueError:
+        return default
+
+
+def polish_rounds() -> int:
+    """Polish send-backs (hygiene, presentation) a turn may make on its own once the deliverable works."""
+    return _int_env("MH_POLISH_ROUNDS", 1)
+
+
+def stall_after() -> int:
+    """Rebuilds in a row that change neither the main results nor the checker count before building stops; 0 off."""
+    return _int_env("MH_REBUILD_STALL", 5)
+
+
+# ---------- the review order --------------------------------------------------------------------------------------
+# forge's Excel rules (engines/forge/rules.yaml): errors, checks, circularity, balance, tie-outs, recomputation and signs
+# are integrity; typed numbers, literals, consistency, the diff and macros are hygiene; formatting is presentation
+_RULE_STAGE = {"X0": "integrity", "X3": "integrity", "X4": "integrity", "X5": "integrity", "X6": "integrity",
+               "X7": "integrity", "X12": "integrity", "X14": "integrity",
+               "X1": "hygiene", "X2": "hygiene", "X8": "hygiene", "X9": "hygiene", "X11": "hygiene", "X13": "hygiene",
+               "X10": "presentation", "P22": "integrity", "P13": "hygiene"}
+# engines/forge/ooxml_check: the file opens without a repair prompt
+_RULE_STAGE.update(dict.fromkeys(("opens", "zip", "xml_syntax", "schema", "content_type", "broken_relationship",
+                                  "duplicate_shape_id", "slide_ids", "table_grid", "office_value"), "integrity"))
+# the DCF MD rubric (engines/valuation/dcf_md.py ITEMS) by key: does the valuation make sense is substance
+_DCF_STAGE = {"errors": "integrity", "deck_ties": "integrity",
+              "sources": "hygiene", "beta_source": "hygiene", "live_formulas": "hygiene", "research_sourced": "hygiene",
+              "sens_wacc_g": "hygiene", "sens_wacc_exit": "hygiene", "scenarios": "hygiene",
+              "structure": "presentation", "football_complete": "presentation", "reference_depth": "presentation"}
+_SHEETS_HYGIENE = {"hardcoded_number"}
+_INTEGRITY = re.compile(
+    r"#(?:REF|VALUE|DIV/0|NAME|N/A|NUM|NULL)|\berror (?:values?|cells?)\b|\bformula errors?\b|\bcircular|"
+    r"\bdo(?:es)?(?: not|n.t) (?:tie|balance|open)\b|\bnot tying\b|\btie[- ]?outs?\b|\bchecks? (?:sheet|tab|rows?)\b|"
+    r"\bcan(?:not|.t) fail\b|\bplugs?\b|\brepair prompt|\bcorrupt|\bunreadable\b|\bno (?:cached )?values?\b|"
+    r"\bbroken (?:formula|link|reference)s?\b|\bsign errors?\b|\bplaceholders?\b", re.I)
+_HYGIENE = re.compile(
+    r"\bhard[- ]?cod|\btyped[- ]?in\b|\btyped (?:numbers?|values?|figures?|constants?)\b|\bliterals?\b|"
+    r"\bconstants? (?:inside|in) (?:a |the )?formula|\binput cells?\b|\bnamed (?:inputs?|ranges?|cells?)\b|"
+    r"\blabell?ed (?:inputs?|cells?)\b|\bsource column\b|\b(?:no|missing|without) (?:a )?sources?\b|\bunsourced\b|"
+    r"\blive formulas?\b|\bmacros?\b|\bblue (?:font|inputs?)\b|\bcolou?r convention\b|\binconsistent formulas?\b", re.I)
+_PRESENTATION = re.compile(
+    r"\bprint|\bpage (?:setup|layout|breaks?|edges?|width)\b|\bfit to (?:page|width)\b|\blayout|\bcover\b|\btitles?\b|"
+    r"\bbullets?\b|\bfonts?\b|\btypeface|\bcolou?rs?\b|\bnumber formats?\b|\bformatt|\bfrozen\b|\bfreez|"
+    r"\bcolumn widths?\b|\bwrap|\bcut off\b|\bwhitespace\b|\bspacing\b|\balign|\bstyl(?:e|ing)\b|\breadab|\bslides?\b|"
+    r"\bheader rows?\b|\bparenthes|\blegends?\b", re.I)
+_SUBSTANCE = re.compile(
+    r"\bmarket (?:price|gap|value|cap)\b|\bimplied\b|\bev ?/ ?ebitda\b|\bmultiples?\b|\bdiscount rate|\bwacc\b|"
+    r"\bcost of (?:equity|capital|debt)\b|\brisk[- ]free\b|\bcountry risk\b|\bterminal\b|\bgordon\b|\bper[- ]share\b|"
+    r"\bequity value\b|\benterprise value\b|\bfair value\b|\bvaluation\b|\bundervalu|\bovervalu|\bupside\b|"
+    r"\bdownside\b|\birr\b|\bmoney multiple\b|\bmoic\b|\brevenue\b|\b(?:ebitda|operating|gross|net) margins?\b|"
+    r"\bgrowth\b|\bsanity\b|\bimplausib|\bunrealistic\b|\bnot credible\b|\bdouble[- ]?count|\binflation\b|"
+    r"\bcurrenc|\bexchange rate\b|\bdevaluation\b|\bdilut|\bshare count\b|\bnet debt\b|\bbridge\b|\brecommend|"
+    r"\banswer", re.I)
+
+
+def stage_of(rule: str = "", text: str = "", default: str = "hygiene") -> str:
+    """The review stage of one finding: by its rule when the rule is known, else by its words. Words go integrity,
+    hygiene, presentation, then substance: "the cover must show the value per share" is about the cover, "hardcoded
+    WACC" about a typed number, and only a finding about the figures themselves is substance."""
+    r = str(rule or "").strip()
+    key = r.split(":", 1)[1] if ":" in r else r
+    if r in _RULE_STAGE:
+        return _RULE_STAGE[r]
+    if re.fullmatch(r"P\d+", r):
+        return "presentation"                     # the deck rules are layout and wording, P13 and P22 above aside
+    if r.lower().startswith("dcf:"):
+        return _DCF_STAGE.get(key, "substance")
+    if r.startswith("sheets:"):
+        return "hygiene" if key in _SHEETS_HYGIENE else _text_stage(text, "integrity")
+    if r == "md:source_missing":
+        return "hygiene"
+    return _text_stage(text, default)
+
+
+def _text_stage(text: str, default: str) -> str:
+    t = str(text or "")
+    for stage, rx in (("integrity", _INTEGRITY), ("hygiene", _HYGIENE), ("presentation", _PRESENTATION),
+                      ("substance", _SUBSTANCE)):
+        if rx.search(t):
+            return stage
+    return default
+
+
+def earliest(stages) -> str:
+    """The first stage in review order among `stages` ("" for none)."""
+    got = set(stages)
+    return next((s for s in STAGES if s in got), "")
+
+
+def finding_lines(text: str, limit: int = 8) -> list[str]:
+    """The finding lines of a send-back message ("- ..." items), else its first sentences."""
+    if isinstance(text, list):
+        text = " ".join(p.get("text", "") for p in text if isinstance(p, dict) and p.get("type") == "text")
+    t = str(text or "")
+    lines = [ln.strip()[2:].strip() for ln in t.splitlines() if ln.strip().startswith(("- ", "* "))]
+    if not lines:
+        lines = [s for s in re.split(r"(?<=[.!?])\s+", re.sub(r"\[[^\]]*\]\s*", "", t).strip()) if s][:2]
+    return [ln[:240] for ln in lines[:limit] if ln]
+
+
+def stage_of_lines(lines: list, default: str) -> str:
+    return earliest(stage_of("", ln, default) for ln in lines) or default
+
+
+# ---------- consent: a reply that hands the turn back to the user ------------------------------------------------------
+# "Shall I proceed?" alone asks leave to go on with the task the user gave (in Full access AUTO_GO answers it); a choice
+# ("Which do you want?") or an offer of more work ("Want me to add a second valuation case?") is the user's to answer.
+_GO_ON_ONLY = re.compile(r"(?i)^\W*(?:(?:shall|should|can|may) I|(?:do you )?want me to|would you like me to)\s+"
+                         r"(?:go ahead|proceed|continue|keep going|carry on|move on)(?: (?:with|to) [^?]{1,60})?\W*$")
+_CHOICE = re.compile(r"(?i)\bwhich\b|\bor\b|\beither\b|\bprefer\b|\brather\b")
+# a question that offers work or asks for a choice; "Can you ask me again in a moment?" is neither
+_OFFER_Q = re.compile(r"(?i)\b(?:(?:shall|should|can|could|may) (?:I|we)|(?:want|like) me to|would you like|do you want|"
+                      r"would you prefer|do you prefer|is that (?:ok|okay|fine|what you want)|ok(?:ay)? to)\b")
+
+
+def hands_back(final: str) -> str:
+    """The sentence of a reply's last two paragraphs that asks the user to choose or offers a next step ("Which do you
+    want?", "Want me to add a second valuation case ...?", "Say the word ..."), or "". Such a reply ends the turn."""
+    paras = [p for p in re.split(r"\n\s*\n", str(final or "").strip()) if p.strip()]
+    tail = " ".join(" ".join(re.sub(r"[*_`#>]", "", p).split()) for p in paras[-2:])
+    go_on = False
+    for sent in re.split(r"(?<=[.!?])\s+", tail):
+        s = sent.strip()
+        if not s.endswith(("?", "؟")):
+            continue
+        if _GO_ON_ONLY.search(s) and not _CHOICE.search(s):
+            go_on = True
+            continue
+        if _CHOICE.search(s) or _OFFER_Q.search(s):
+            return s[:200]
+    if go_on:
+        return ""
+    try:
+        from meshpool_harness.agent.core import offers_instead
+        return offers_instead(final)
+    except Exception as e:  # noqa: BLE001 - no offer found is the safe answer
+        swallowed(e, "agent.review_loop.hands_back")
+        return ""
+
+
+CONSENT_NOTE = ("\n\nYour reply above ended by asking the user to choose or by offering a next step. Fix only "
+                "what this note names. Do not pick an option for the user and do not start the work you offered: that "
+                "waits for their answer. End your reply with the same question or offer.")
+
+
+# ---------- checker results, as they are ------------------------------------------------------------------------------
+_RULE_STATUS = re.compile(r"\b([A-Z]{1,3}\d{1,2})=(pass|fail|warn|not_run)\b")
+_DOC_PROBLEMS = re.compile(r"found (\d+) problems? that could stop the file opening")
+
+
+def checker_result(tool: str, out: str, file: str = "") -> dict | None:
+    """{"tool", "file", "passed", "failed", "total", "failing": [rules], "first": [lines]} of one checker run, read
+    from its reply (the "X0=pass X1=fail ..." head line, or check_document's sentence); None when it did not run."""
+    text = str(out or "")
+    head = text.splitlines()[0] if text else ""
+    pairs = _RULE_STATUS.findall(head)
+    first = [ln.strip() for ln in text.splitlines()[1:] if re.match(r"\s*\[[A-Z]{1,3}\d", ln)][:3]
+    if pairs:
+        failing = [r for r, s in pairs if s == "fail"]
+        passed = sum(1 for _, s in pairs if s in ("pass", "warn"))
+        return {"tool": tool, "file": file, "passed": passed, "failed": len(failing),
+                "total": passed + len(failing), "failing": failing, "first": first}
+    m = _DOC_PROBLEMS.search(text)
+    if m:
+        n = int(m.group(1))
+        return {"tool": tool, "file": file, "passed": 0, "failed": n, "total": n, "failing": [f"{n} problems"],
+                "first": [ln.strip()[2:] for ln in text.splitlines() if ln.startswith("- ")][:3]}
+    if "No problems found" in text:
+        return {"tool": tool, "file": file, "passed": 1, "failed": 0, "total": 1, "failing": [], "first": []}
+    return None
+
+
+def result_words(res: dict) -> str:
+    """"check_workbook on model.xlsx: 8 of 12 checks pass, 4 fail (X1, X9, X10, X12)"."""
+    where = f" on {Path(str(res.get('file') or '')).name}" if res.get("file") else ""
+    if res["tool"] == "check_document" and res["failed"]:
+        return f"{res['tool']}{where}: {res['failed']} problem{'s' if res['failed'] != 1 else ''} found"
+    out = f"{res['tool']}{where}: {res['passed']} of {res['total']} checks pass"
+    if res["failed"]:
+        out += f", {res['failed']} fail ({', '.join(res['failing'][:8])})"
+    return out
+
+
+_ALL_PASS = re.compile(
+    r"(?i)\ball (?:of )?(?:the )?(?:\w+ )?(?:integrity |quality |workbook |model |deck |document )?checks?\b"
+    r"[^.!?\n]{0,30}?\b(?:pass|passed|passes|passing|clear|cleared|are green|tie)\b"
+    r"|\bpass(?:es|ed)? (?:all|every) (?:\w+ )?checks?\b|\bevery check (?:passes|passed)\b"
+    r"|\bno checks? (?:fail|failed|fails)\b")
+
+
+def correct_claims(final: str, last: dict | None) -> str:
+    """The reply with each sentence that says all checks pass replaced by the last checker run's result, when that
+    run failed. A Checks sheet the agent wrote itself is extra evidence, not a replacement for the checker."""
+    text = str(final or "")
+    if not last or not last.get("failed") or not _ALL_PASS.search(text):
+        return text
+    true = (f"meshpool's {result_words(last)} on its last run, so the checks do not all pass; a Checks sheet in the "
+            "file is extra evidence, not a replacement for it.")
+    out, done = text, False
+    for m in reversed(list(_ALL_PASS.finditer(text))):
+        a = max(text.rfind(ch, 0, m.start()) for ch in ".!?\n") + 1
+        ends = [i for i in (text.find(ch, m.end()) for ch in ".!?\n") if i >= 0]
+        b = (min(ends) + 1) if ends else len(text)
+        if text[b - 1:b] == "\n":
+            b -= 1
+        lead = " " if a and text[a - 1:a] in ".!?" else ""
+        out = out[:a] + lead + ("" if done else true) + out[b:]
+        done = True
+    return re.sub(r"[ \t]{2,}", " ", out).strip()
+
+
+def states_result(final: str, last: dict) -> bool:
+    """The reply already gives the last run's failing count ("4 of 12 checks fail", "4 checks did not pass")."""
+    n = last.get("failed", 0)
+    return bool(re.search(rf"\b{n}\b[^.!?\n]{{0,40}}\b(?:fail|failing|failed|did not pass|do not pass|problems?)\b",
+                          str(final or ""), re.I))
+
+
+# ---------- the loop breaker ------------------------------------------------------------------------------------------
+_KEY_LABEL = re.compile(r"(?i)value per share|per[- ]share value|equity value|enterprise value|\bev\b|implied (?:share )?"
+                        r"(?:price|value)|target price|fair value|intrinsic value|upside|downside|\birr\b|\bmoic\b|"
+                        r"money multiple|\bnpv\b|net present value|\bwacc\b|discount rate|terminal value|valuation")
+_SUMMARY_SHEET = re.compile(r"(?i)summary|cover|output|dashboard|result")
+
+
+def _rounded(v):
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return float(f"{float(v):.6g}")
+    if isinstance(v, str) and v.startswith("#"):
+        return v
+    return None
+
+
+def workbook_fingerprint(path, values=None) -> tuple[str | None, dict]:
+    """(digest, {label: value} of a few key results) of a workbook's main outputs: single-cell defined names, rows
+    labelled with a result (value per share, equity value, IRR, WACC ...) and the numbers on a Summary or Cover sheet,
+    else every number. Values are the stored results, with `values` ({(sheet, cell): value}, xl_values.values by
+    default) for formulas that have none. (None, {}) when it cannot be read."""
+    try:
+        import openpyxl
+        wb = openpyxl.load_workbook(str(path), data_only=True)
+    except Exception as e:  # noqa: BLE001 - an unreadable file has no fingerprint
+        swallowed(e, "agent.review_loop.fingerprint")
+        return None, {}
+    if values is None:
+        try:
+            from meshpool_harness import xl_values
+            values = xl_values.values(path) or {}
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "agent.review_loop.fingerprint")
+            values = {}
+
+    def val(ws, coord):
+        v = ws[coord].value
+        return values.get((ws.title, coord)) if v is None else v
+
+    keys, shown = [], {}
+    try:
+        for name, dn in list(wb.defined_names.items()):
+            for sheet, ref in dn.destinations:
+                ref = str(ref).replace("$", "")
+                if sheet in wb.sheetnames and ":" not in ref:
+                    v = _rounded(val(wb[sheet], ref))
+                    if v is not None:
+                        keys.append((f"name:{name}", v))
+        for ws in wb.worksheets:
+            summary = bool(_SUMMARY_SHEET.search(ws.title))
+            for row in ws.iter_rows(max_row=min(ws.max_row or 0, 80), max_col=min(ws.max_column or 0, 14)):
+                label = next((c.value for c in row[:3] if isinstance(c.value, str) and c.value.strip()), "")
+                hit = bool(label and _KEY_LABEL.search(label))
+                got = 0
+                for c in row:
+                    v = _rounded(val(ws, c.coordinate))
+                    if v is None or (isinstance(c.value, str) and not c.value.startswith("#")):
+                        continue
+                    if hit and got < 6:
+                        keys.append((f"{ws.title}!{label}", v))
+                        got += 1
+                        if len(shown) < 4 and label not in shown:
+                            shown[label.strip()[:40]] = v
+                    elif summary:
+                        keys.append((f"{ws.title}!{c.coordinate}", v))
+        if not keys:                              # no named or labelled result: every number stands for the output
+            for ws in wb.worksheets:
+                for row in ws.iter_rows(max_row=min(ws.max_row or 0, 400)):
+                    for c in row:
+                        v = _rounded(val(ws, c.coordinate))
+                        if v is not None:
+                            keys.append((f"{ws.title}!{c.coordinate}", v))
+    finally:
+        wb.close()
+    if not keys:
+        return None, {}
+    return hashlib.md5(repr(sorted(keys, key=repr)).encode()).hexdigest(), shown
+
+
+def document_fingerprint(path) -> tuple[str | None, dict]:
+    """(digest of the figures in the text, {}) for a deck or document: the numbers it states are its main output."""
+    try:
+        from meshpool_harness import docread
+        text = docread.extract(Path(path), max_chars=200_000)
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "agent.review_loop.fingerprint")
+        return None, {}
+    nums = re.findall(r"\d[\d,]*(?:\.\d+)?%?", str(text or ""))
+    return (hashlib.md5("|".join(nums).encode()).hexdigest() if nums else None), {}
+
+
+def fingerprint(path) -> tuple[str | None, dict]:
+    return (workbook_fingerprint(path) if str(path).lower().endswith((".xlsx", ".xlsm"))
+            else document_fingerprint(path))
+
+
+def note_rebuild(state: dict, file: str, fp, passes) -> int:
+    """Book one rebuild of `file`; the count of rebuilds in a row that changed neither its main results (fp) nor the
+    checker's pass count. A rebuild with neither known counts as a change: no evidence is not proof of no progress."""
+    prev = state.get(file)
+    known = fp is not None or passes is not None
+    same = prev["same"] + 1 if prev is not None and known and prev["fp"] == fp and prev["passes"] == passes else 0
+    state[file] = {"fp": fp, "passes": passes, "same": same}
+    return same
+
+
+STALL_NOTE = ("[meshpool] The last {n} rebuilds of {file} changed none of its main results{values} and the checker "
+              "result stayed {checker}. More patching is not converging, so building is off for the rest of this "
+              "reply. Do not call a tool. Answer now: say what is blocked (what you were trying to fix, and why the "
+              "rebuilds did not change it); give the file as it stands, with its main figures and the last checker "
+              "result exactly as it was; and say what the user can decide or send to get past it.")
+
+_WRITERS = frozenset({"shell", "bash", "bash_many", "exec_command", "run_code", "python", "edit_office_file",
+                      "dcf_from_scanned", "make_spreadsheet", "make_deck", "make_document", "revise_slides",
+                      "add_slides", "office_task", "office_job_status", "convert_document", "write_stdin"})
+
+
+def _sig(p) -> tuple | None:
+    try:
+        st = os.stat(p)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def _call_path(c: dict) -> str:
+    import json
+    try:
+        a = json.loads((c.get("function") or {}).get("arguments") or "{}")
+    except (ValueError, TypeError):
+        return ""
+    a = a if isinstance(a, dict) else {}
+    return str(a.get("path") or a.get("file") or a.get("file_path") or "")
+
+
+_ASK_POLISH = "Shall I keep polishing these?"
+
+
+def _said(line: str, reply: str) -> bool:
+    """A held finding the reply already carries: its words, or its file and rule (the office gate's answer note
+    "model.xlsx still fails 2 of meshpool's checks (X10, ...)")."""
+    m = re.match(r"(\S+): \[([^\]]+)\]", line)
+    if m:
+        return Path(m.group(1)).name in reply and m.group(2) in reply
+    return line[:60] in reply
+
+
+class ReviewLoopMixin:
+    """Mixed into agent.core.Agent (after GuardsMixin): the review order, the polish budget, the loop breaker, consent
+    and the honest checker line. `g` is the turn's state dict of Agent._turn_inner."""
+
+    # ---- review order and the polish budget -------------------------------------------------------------------------
+    def _review_allows(self, g: dict, stage: str, lines: list, by_stage: dict | None = None) -> bool:
+        """True: send these findings back now. False: they are held for the reply (an earlier stage still fails, or
+        the polish round of this turn is spent once the deliverable works). by_stage, from the office gate, replaces
+        what is known to fail."""
+        st = g.setdefault("review", {"fails": {}, "polish": 0, "held": []})
+        if by_stage is not None:
+            st["fails"] = {s: list(v) for s, v in by_stage.items() if v}
+        if not order_on():
+            return True
+        earlier = [s for s in STAGES[:STAGES.index(stage)] if st["fails"].get(s)] if stage in STAGES else []
+        if earlier or (stage in POLISH and st["polish"] >= polish_rounds()):
+            st["held"] += [(stage, ln) for ln in lines if (stage, ln) not in st["held"]]
+            self._trace_note("review", f"held {len(lines)} {stage} finding(s)"
+                             + (f": {earlier[0]} fails first" if earlier else ": polish is the user's call now"))
+            return False
+        if stage in POLISH:
+            st["polish"] += 1
+        return True
+
+    @staticmethod
+    def _office_deliverable(g: dict) -> bool:
+        """This turn wrote an office file the office gate checked: the look at it is presentation review, in order.
+        A web page's look checks that the page works and keeps its own two rounds (agent/look.py)."""
+        gate = g.get("office_gate")
+        return bool(gate is not None and (getattr(gate, "report", None) or {}).get("files"))
+
+    def _send_back_ok(self, g: dict, text: str, default: str) -> bool:
+        """A send-back message not yet sent: True when the review order lets it go now."""
+        lines = finding_lines(text)
+        return self._review_allows(g, stage_of_lines(lines, default), lines)
+
+    def _held_back(self, g: dict, stage: str, n0: int, default: str = "") -> bool:
+        """A gate just appended a send-back (messages[n0:]): kept when the review order allows it, else taken out (and
+        held for the reply). stage "" reads it from the message's finding lines."""
+        added = self.messages[n0:]
+        lines = [ln for m in added if m.get("role") == "user" for ln in finding_lines(m.get("content"))]
+        stage = stage or stage_of_lines(lines, default or "substance")
+        if self._review_allows(g, stage, lines):
+            return False
+        del self.messages[n0:]
+        return True
+
+    # ---- deliver first: what the review found, and the question ------------------------------------------------------
+    def _review_closing(self, g: dict, final: str) -> str:
+        """The reply's last words of a deliverable turn: the last checker result as it is (and any "all checks pass"
+        over a failing run corrected), then the review findings that were held, with the question whether to go on
+        polishing when the file works. Never raises."""
+        try:
+            out = str(final or "")
+            last = self._checker_now(g)
+            if last and last.get("failed"):
+                out = correct_claims(out, last)
+                if g.get("checker_last") and not states_result(out, last):     # a checker ran in this turn
+                    stale = _sig(last.get("path") or "") != last.get("sig") if last.get("path") else False
+                    out = (out.rstrip() + f"\n\nLast check: {result_words(last)}."
+                           + (" The file changed after that run and was not checked again." if stale else ""))
+            st = g.get("review") or {}
+            held_all = st.get("held") or []
+            held = [(s, ln) for s, ln in held_all if not _said(ln, out)]
+            works = not any(st.get("fails", {}).get(s) for s in ("substance", "integrity"))
+            lines = list(dict.fromkeys(ln for _, ln in held))[:6]
+            if works and any(s in POLISH for s, _ in held_all) and _ASK_POLISH not in out:
+                out = out.rstrip() + "\n\nThe file works and is saved as it stands. " + (
+                    ("The review also found these smaller points, not fixed yet:\n"
+                     + "\n".join(f"- {ln}" for ln in lines) + "\n\n") if lines
+                    else "The smaller points above are not fixed yet. ") + _ASK_POLISH
+            elif lines:
+                out = (out.rstrip() + "\n\nThe review also found these, held until the problems above are fixed:\n"
+                       + "\n".join(f"- {ln}" for ln in lines))
+            if out != str(final or ""):
+                self._set_reply(final, out)
+            return out
+        except Exception as e:  # noqa: BLE001 - the reply stands as written
+            swallowed(e, "agent.review_loop._review_closing")
+            return final
+
+    def _set_reply(self, final: str, out: str) -> None:
+        for m in reversed(self.messages):                  # the chat shows the reply as corrected
+            if m.get("role") == "assistant" and not m.get("tool_calls"):
+                if isinstance(m.get("content"), str) and m["content"].strip() == str(final or "").strip():
+                    m["content"] = out
+                break
+        self.emit({"type": "reply_trim", "text": out})
+
+    # ---- consent ------------------------------------------------------------------------------------------------------
+    def _note_hand_back(self, g: dict, final: str) -> None:
+        """At a final reply: does it hand the turn back to the user? (the go-on nudges then stay quiet, _nudge_ok)."""
+        if os.environ.get("MH_OFFER_ENDS_TURN", "1") == "0":
+            g["handed_back"] = ""
+            return
+        g["handed_back"] = hands_back(final)
+
+    def _keep_offer_pending(self) -> None:
+        """A send-back of a reply that asked the user to choose or offered a next step: say not to take the offer up."""
+        try:
+            prev, note = self.messages[-2], self.messages[-1]
+            if os.environ.get("MH_OFFER_ENDS_TURN", "1") == "0" or not hands_back(str(prev.get("content") or "")):
+                return
+            c = note.get("content")
+            if isinstance(c, str) and CONSENT_NOTE not in c:
+                note["content"] = c + CONSENT_NOTE
+            elif isinstance(c, list) and not any(CONSENT_NOTE.strip() in str(p.get("text", "")) for p in c
+                                                 if isinstance(p, dict)):
+                note["content"] = c + [{"type": "text", "text": CONSENT_NOTE.strip()}]
+        except (IndexError, AttributeError, TypeError):
+            pass
+
+    # ---- the check budget and the checker's result ----------------------------------------------------------------------
+    def _look_cap(self) -> int:
+        try:
+            return int(os.environ.get("MH_OFFICE_LOOK_CAP", "2") or 0)
+        except ValueError:
+            return 2
+
+    def _office_look_guard(self, short: str, c: dict, g: dict) -> str:
+        """Office looks per request on the office route: MH_OFFICE_LOOK_CAP runs of each (Office-7: check_deck 3-5
+        times a run), and for the three checkers one more after each rebuild that changed the file since its last
+        check (the loop breaker bounds the rebuilds). A refused run says what the last result was."""
+        if short not in self._OFFICE_LOOKS or not self._office_direct():
+            return ""
+        seen = g.setdefault("office_looks", {})
+        seen[short] = seen.get(short, 0) + 1
+        cap = self._look_cap()
+        if not cap or seen[short] <= cap:
+            return ""
+        path = self._abs(_call_path(c))
+        prev = (g.get("look_sig") or {}).get((short, path))
+        if short in CHECK_TOOLS and path and (prev is None or _sig(path) != prev):
+            return ""                              # rebuilt since its last check (or never checked): a re-check is allowed
+        g["rseq"] = g.get("rseq", 0) + 1           # a refusal like the others: the refused-streak guard counts it
+        last = g.get("checker_last")
+        said = f" Its last result: {result_words(last)}." if last and last.get("tool") == short else ""
+        return (f"[meshpool] Not run: {short} already ran {cap} times for this request and the file has not changed "
+                f"since its last check.{said} Fix what it reported and rebuild, then check again; or answer now and "
+                "report that last result as it is.")
+
+    def _abs(self, p: str) -> str:
+        if not p:
+            return ""
+        q = Path(os.path.expanduser(p))
+        return str(q if q.is_absolute() else Path(self.root) / q)
+
+    def _check_ran(self, short: str, c: dict, g: dict, out) -> str:
+        """After an office look: the checker's result kept as it is (for the reply's last check line and the loop
+        breaker), and on the office route the check budget as it stands now."""
+        try:
+            if short not in self._OFFICE_LOOKS:
+                return out
+            path = self._abs(_call_path(c))
+            if path:
+                g.setdefault("look_sig", {})[(short, path)] = _sig(path)
+            if short in CHECK_TOOLS:
+                res = checker_result(short, str(out or ""), path)
+                if res:
+                    res.update(path=path, sig=_sig(path) if path else None)
+                    g["checker_last"] = self._checker_last = res
+            cap = self._look_cap()
+            if self._office_direct() and cap and short in CHECK_TOOLS and not str(out).startswith("[meshpool] Not run"):
+                n = (g.get("office_looks") or {}).get(short, 0)
+                left = max(0, cap - n)
+                out = (str(out) + f"\n[meshpool] Check budget: {short} has run {n} time{'s' if n != 1 else ''} this "
+                       f"reply; {left} more run{'s' if left != 1 else ''} now, and one more after each rebuild that "
+                       "changes the file. Report its last result as it is in your answer.")
+        except Exception as e:  # noqa: BLE001 - the tool's own reply stands
+            swallowed(e, "agent.review_loop._check_ran")
+        return out
+
+    def _checker_now(self, g: dict) -> dict | None:
+        """The last checker result of this turn, else of an earlier turn while its file is unchanged since."""
+        last = g.get("checker_last")
+        if last:
+            return last
+        old = getattr(self, "_checker_last", None)
+        if old and old.get("path") and _sig(old["path"]) == old.get("sig"):
+            return old
+        return None
+
+    def _announce_check_budget(self, g: dict) -> None:
+        """At the start of a deliverable turn on the office route: the check budget, before the first check, not only
+        when it is spent (the Edita run learned it at the end and reported its own Checks sheet instead)."""
+        try:
+            cap = self._look_cap()
+            if not cap or not self._office_direct() or not self.messages or not (
+                    self._asks_styled_file() or self._valuation_chat()):
+                return
+            note = (f"\n\n​[meshpool] Check budget for this reply: check_workbook, check_deck and check_document "
+                    f"each run up to {cap} times, and once more after each rebuild that changes the file. In your "
+                    "answer, report the last check result as it is (for example \"4 of 12 checks fail: ...\"); a "
+                    "Checks sheet you wrote yourself does not replace it.")
+            last = self.messages[-1]
+            if last.get("role") != "user":
+                return
+            if isinstance(last.get("content"), str):
+                last["content"] += note
+            elif isinstance(last.get("content"), list):
+                last["content"] = last["content"] + [{"type": "text", "text": note.strip()}]
+        except Exception as e:  # noqa: BLE001 - a note never blocks a turn
+            swallowed(e, "agent.review_loop._announce_check_budget")
+
+    # ---- the loop breaker ------------------------------------------------------------------------------------------------
+    def _deliverables_changed(self, g: dict) -> list:
+        """Office files under the project written since the last look (the turn's start at first): one bounded walk.
+        Scratch copies (_recalc.xlsx), lock files and hidden folders are left out."""
+        from meshpool_harness.agent.core import _recent_files
+        seen = g.setdefault("rb_seen", {})
+        out = []
+        for p in _recent_files(self.root, float(g.get("t0", 0)) - 1, _OFFICE):
+            if p.name.startswith(("_", "~$", ".~lock")):
+                continue
+            s = _sig(p)
+            if s is not None and seen.get(str(p)) != s:
+                seen[str(p)] = s
+                out.append(p)
+        return out
+
+    def _watch_rebuilds(self, calls: list, g: dict) -> None:
+        """After a step that may have rewritten a deliverable: book each rebuild's main results and the last checker
+        pass count; past MH_REBUILD_STALL rebuilds in a row with neither changed, building stops (tools off) and the
+        model answers with what is blocked."""
+        n = stall_after()
+        if not n or g.get("build_stalled") or getattr(self, "_delegate_depth", 0) or getattr(self, "_is_grader", False):
+            return
+        names = {str((c.get("function") or {}).get("name") or "").rsplit("__", 1)[-1] for c in calls}
+        if not names & _WRITERS:
+            return
+        try:
+            state = g.setdefault("rebuilds", {})
+            last = g.get("checker_last") or {}
+            for p in self._deliverables_changed(g):
+                fp, shown = fingerprint(p)
+                same = note_rebuild(state, str(p), fp, last.get("passed"))
+                if same < n:
+                    continue
+                vals = ", ".join(f"{k} {v:,.4g}" if isinstance(v, float) else f"{k} {v}" for k, v in shown.items())
+                g["build_stalled"] = {"file": p.name, "rebuilds": same}
+                g["hard_wrap"] = True
+                self.emit({"type": "status", "text": f"The last {same} rebuilds of {p.name} changed nothing: "
+                                                     "stopping the build and reporting what is blocked."})
+                self._trace_note("loop_breaker", f"{p.name}: {same} rebuilds, no change")
+                self.messages.append({"role": "user", "content": STALL_NOTE.format(
+                    n=same, file=p.name, values=f" ({vals})" if vals else "",
+                    checker=f"at {result_words(last)}" if last else "the same (no checker ran)")})
+                return
+        except Exception as e:  # noqa: BLE001 - the breaker never breaks a turn
+            swallowed(e, "agent.review_loop._watch_rebuilds")
+
+    def _stalled_final(self, g: dict, final: str) -> str:
+        """The reply after the loop breaker stopped the build: no send-back, the checker's result stated as it is."""
+        return self._review_closing(g, self._claims_gate(g, final))

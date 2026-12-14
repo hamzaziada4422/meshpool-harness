@@ -359,6 +359,7 @@ def _measure(path: str, rules: dict, file_sha: str) -> dict:
         cname = slide._element.find(qn("p:cSld")).get("name") or ""
         rec = {"n": n, "slide_id": slide.slide_id, "layout": slide.slide_layout.name, "name": cname,
                "archetype": (tag_re.search(cname).group(1) if tag_re.search(cname) else None),
+               "stands_for": (re.search(r"\bas:(\S+)", cname).group(1) if re.search(r"\bas:(\S+)", cname) else None),
                "node": (node_re.search(cname).group(1) if node_re.search(cname) else None),
                "shapes": [], "charts": [], "tables": 0, "table_words": 0, "pictures": 0, "icons": [],
                "gradients": len(sx.findall(".//a:gradFill", NS)), "max_group_depth": 0, "decorative_lines": 0,

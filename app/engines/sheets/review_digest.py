@@ -172,7 +172,7 @@ def checks_section(wf, wv) -> list[str]:
     if "Checks" not in wf.sheetnames:
         return ["- no Checks tab"]
     ws, wsv = wf["Checks"], wv["Checks"]
-    out, bad = [], 0
+    out, bad, review = [], 0, 0
     for row in ws.iter_rows(max_row=min(ws.max_row, MAX_SCAN_ROWS)):
         for c in row:
             if c.value == "All checks" or (isinstance(c.value, str) and c.value.lower().startswith("all checks")):
@@ -188,9 +188,15 @@ def checks_section(wf, wv) -> list[str]:
         if status is None and not any(isinstance(v, (int, float)) for v in vals):
             continue
         diff = next((v for v in vals if isinstance(v, (int, float)) and not isinstance(v, bool)), None)
-        bad += str(status).upper() not in ("OK", "TRUE")
+        st_ = str(status).upper()
+        review += st_ == "REVIEW"
+        bad += st_ not in ("OK", "TRUE", "REVIEW")
         out.append(f"- {_fmt(lab)}: difference {_fmt(diff)}, status {_fmt(status)}")
-    out.insert(0, f"- {sum(1 for x in out if 'status' in x and 'Master' not in x)} checks, {bad} not OK")
+    # the master status proves the arithmetic; REVIEW rows are judgement calls the release gate weighs, not errors, so
+    # "3 not OK" beside a master "OK" is not a contradiction and is not counted as one
+    out.insert(0, f"- {sum(1 for x in out if 'status' in x and 'Master' not in x)} checks, {bad} failing"
+                  + (f", {review} to review (judgement, not arithmetic: the master status covers arithmetic only)"
+                     if review else ""))
     return out
 
 
@@ -288,6 +294,15 @@ def assumptions_section(wf, wv, names) -> list[str]:
                 hi = _fv(ws.cell(r, hdr["high"]), wsv.cell(r, hdr["high"]).value) if "high" in hdr else "?"
                 parts.append(f"range {lo} to {hi}")
             src = ws.cell(r, hdr["source"]).value if "source" in hdr else None
+            if not _fmt(src) and "source" in hdr:          # a research tab: the sources sit in the evidence rows below
+                ev = []
+                for r2 in range(r + 1, min(ws.max_row, r + 12) + 1):
+                    if ws.cell(r2, 1).value not in (None, ""):
+                        break
+                    s2 = _fmt(ws.cell(r2, hdr["source"] + 1).value) or _fmt(ws.cell(r2, hdr["source"]).value)
+                    if s2 and s2 not in ev:
+                        ev.append(s2)
+                src = "; ".join(ev) if ev else None
             parts.append(f"source: {_fmt(src) or 'MISSING'}")
             out.append("; ".join(parts))
         if hdr is None:                                  # an Inputs tab without an assumption book: label | value

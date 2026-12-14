@@ -62,3 +62,32 @@ def load(limit: int = 8) -> str:
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "forge.md_playbook")
     return text
+
+
+def top(k: int = 5, chars: int = 900) -> str:
+    """The MD's k most frequent demands, one short line each, for every storyline planner (the whole playbook goes only
+    to the MD-as-author path): the first sentence of each ranked item of the shipped base, then the learned ones seen
+    at least twice. "" when there is none."""
+    try:
+        base = BASE.read_text("utf-8")
+    except Exception:  # noqa: BLE001
+        base = ""
+    items = []
+    for m in re.finditer(r"(?m)^\s*\d+\.\s+(.+)$", base):
+        first = re.split(r"(?<=[.!?])\s", m.group(1).strip(), maxsplit=1)[0]
+        items.append(re.sub(r"\s*\(\d+ of \d+\)\s*$", "", first))
+    try:
+        path = _learned_path()
+        data = json.loads(path.read_text()) if path.exists() else {}
+        items += [str(e["text"]) for e in sorted((e for e in data.values() if e.get("n", 0) >= 2),
+                                                 key=lambda e: -e["n"])][:2]
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "forge.md_playbook.top")
+    out, n = [], 0
+    for it in items[:k]:
+        line = f"- {it if len(it) <= 160 else re.sub(r'[ ,(]+[^ ]*$', '', it[:160]) + '...'}"
+        if n + len(line) > chars:
+            break
+        out.append(line)
+        n += len(line) + 1
+    return ("\nWHAT THE MD ALWAYS DEMANDS (most frequent first; plan for it now):\n" + "\n".join(out)) if out else ""

@@ -52,6 +52,41 @@ def swallowed(exc, where):             # one debug-log line for an error carried
 
 LOCK = threading.RLock()     # reentrant: a helper can be called from inside another module's locked block
 
+
+def _locked(fn):
+    def call(*args):
+        with LOCK:
+            return fn(*args)
+    call.__name__ = getattr(fn, "__name__", "pdfium_call")
+    call.__wrapped__ = fn
+    return call
+
+
+def guard_every_call() -> bool:
+    """Every PDFium function holds LOCK while it runs, whoever calls it: a module that forgot the lock, pypdfium2's own
+    finalizers (a page or document freed by the garbage collector on any thread), another library on pypdfium2. The
+    app crashed twice (macOS crash reports, 0.0.30) with one thread in FPDF_LoadPage and another freeing a document in
+    FPDF_CloseDocument at the same moment: a segfault that takes the whole app down, not a Python error. pypdfium2
+    looks its functions up on pypdfium2.raw at each call, so wrapping them there covers every caller. Once per process;
+    False when pypdfium2 is not installed."""
+    try:
+        import ctypes
+        import pypdfium2.raw as raw
+    except Exception:  # noqa: BLE001 - no pypdfium2: nothing to guard
+        return False
+    if getattr(raw, "_meshpool_locked", False):
+        return True
+    with LOCK:
+        for name in list(vars(raw)):
+            fn = getattr(raw, name, None)
+            if isinstance(fn, ctypes._CFuncPtr):
+                setattr(raw, name, _locked(fn))
+        raw._meshpool_locked = True
+    return True
+
+
+guard_every_call()
+
 MAX_DOCS = 2                 # open files kept at once (1 on a low-memory laptop)
 MAX_BYTES = 96 * 1024 * 1024  # their bytes together (half on a low-memory laptop)
 MAX_FILE = 48 * 1024 * 1024   # a bigger file is not kept: opened and closed per call, as before
@@ -332,3 +367,19 @@ def render_pages(path: str | Path, pages=None, *, scale: float | None = None, wi
 def page_count(path: str | Path) -> int:
     with document(path) as doc:
         return len(doc)
+
+
+# ---------- page objects across pypdfium2 4 and 5 -------------------------------------------------------------------------
+# pypdfium2 5 named these get_bounds() / get_px_size(); 4 (the Mac app bundles 4.30.1) calls them get_pos() / get_size().
+# Calling the 5 names on 4 raised AttributeError, which the callers swallowed: every scanned PDF page was taken for a blank
+# page and a scanned annual report built nothing (Dec 2026, M4 Mac, 0.0.31).
+def obj_bounds(obj) -> tuple:
+    """(left, bottom, right, top) of a page object, in PDF points."""
+    f = getattr(obj, "get_bounds", None) or obj.get_pos
+    return tuple(f())
+
+
+def image_px(obj) -> tuple:
+    """(width, height) in pixels of an image object."""
+    f = getattr(obj, "get_px_size", None) or obj.get_size
+    return tuple(f())

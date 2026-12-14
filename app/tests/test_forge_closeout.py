@@ -35,6 +35,7 @@ def _late_step_breaks_slide_2(monkeypatch):
 
 
 def test_a_late_step_that_breaks_a_slide_is_sent_back_and_fixed(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_CLOSEOUT_ROUNDS", "2")   # off by default since 0.0.33; this test drives it
     _late_step_breaks_slide_2(monkeypatch)
     rules = load_rules()
     rules["repair"]["max_rounds"] = 0
@@ -142,6 +143,7 @@ def test_a_users_own_deck_is_left_alone_and_an_engine_deck_is_sent_back(tmp_path
 
 
 def test_a_close_out_rewrite_that_makes_the_deck_worse_is_undone(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_CLOSEOUT_ROUNDS", "2")   # off by default since 0.0.33; this test drives it
     """The rewrite fixes the long title by copying the next slide's, so two slides now make the same point: one error
     becomes another on a slide nobody rewrote. The round is undone and the deck keeps the version with fewer errors."""
     _late_step_breaks_slide_2(monkeypatch)

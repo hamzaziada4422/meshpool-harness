@@ -112,17 +112,18 @@ def env(tmp_path, monkeypatch):
     return proj
 
 
-def test_after_the_one_nudge_the_trailing_offer_goes_from_the_reply(env, monkeypatch):
-    """The model offers again after OFFER_NUDGE: the turn ends on the answer, the offer is dropped."""
+def test_a_trailing_offer_ends_the_turn_and_goes_from_the_reply(env, monkeypatch):
+    """An offer of more work ends the turn (EDITA_RUN_PLAN 1.4: no nudge to take it up); a statement that only offers
+    more work after a finished answer is dropped from what is shown."""
     from tests.test_look_review import Model, agent, text_of, write
     reply = ("I built notes.md with the TAM, SAM and SOM, each with its figure and source.\n\n"
              "Cutting the caption is a different kind of edit, one line back and I'll do it.")
-    Model(monkeypatch, [write("notes.md", "TAM 10\n"), reply, reply, reply])
+    m = Model(monkeypatch, [write("notes.md", "TAM 10\n"), reply, reply, reply])
     a, ev = agent(env)
     out = a.send("Write notes.md with the TAM, SAM and SOM of SME lending in Egypt")
     nudges = [text_of(m) for m in a.messages if m.get("role") == "user"
               and text_of(m).startswith("[meshpool] Your reply ends by offering")]
-    assert len(nudges) == 1
+    assert nudges == [] and len(m.bodies) == 2
     shown = out if isinstance(out, str) else str(out)
     assert "one line back" not in shown and shown.rstrip().endswith("each with its figure and source."), shown
     last = [m for m in a.messages if m.get("role") == "assistant" and not m.get("tool_calls")][-1]

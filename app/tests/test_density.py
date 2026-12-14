@@ -154,8 +154,11 @@ def test_condense_moves_detail_to_notes():
     assert pres[1]["archetype"] == "grid" and len(pres[1]["parts"]) == 4      # the matrix becomes short parts
     assert len(pres[0]["bullets"]) <= 3
     assert "the third rise in three years" in pres[0]["notes"]               # the cut detail is in the notes
-    assert len(pres[3]["table"]["rows"]) <= 6 and pres[3]["table"]["highlight_rows"] == [1]
-    assert pres[3]["table"]["rows"][-1][0] == "Total"                        # the total row stays last
+    assert pres[3]["table"]["rows"] == slides[3]["table"]["rows"]           # a total keeps every row it adds up (P38):
+    assert pres[3]["table"]["highlight_rows"] == [1]                          # the renderer continues the table instead
+    no_total = dict(slides[3], table=dict(slides[3]["table"], rows=slides[3]["table"]["rows"][:-1], total_row=False))
+    cut = condense(no_total, "present")["table"]                              # without a total, rows are still cut
+    assert len(cut["rows"]) <= 6 and cut["highlight_rows"] == [1]
     assert all(not st["milestones"] for st in pres[4]["steps"])
     assert "Training for 120 sales staff" in pres[4]["notes"]
     bal = [condense(s, "balanced") for s in slides]

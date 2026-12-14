@@ -1,0 +1,10 @@
+{
+ "density": "balanced",
+ "slides_wanted": 10,
+ "wanted_diagrams": {
+  "s5": "funnel (six stages from visits to repeat buyers)",
+  "s7": "cycle (four-step loyalty loop)",
+  "s9": "process (three rollout steps with guardrails)"
+ },
+ "has_data": true
+}

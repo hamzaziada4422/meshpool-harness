@@ -575,7 +575,12 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
     """chat(system, user, max_tokens) -> str. Returns {"pptx", "script", "issues", "calls"} or None when no run produced a
     file (the caller falls back to the other writers)."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    skill = "\n\n".join(x for x in (skill_notes(outline), skill) if x)
+    try:                                           # the deck guide (DECK_GUIDE.md), on every deck (0.0.33)
+        from engines.forge.build import deck_guide as _dg
+        guide = _dg()
+    except Exception:  # noqa: BLE001 - no guide: the kit alone
+        guide = ""
+    skill = "\n\n".join(x for x in (skill_notes(outline), skill, guide) if x)
     script, pptx = out_dir / "deck_script.py", out_dir / "deck.pptx"
     system = SYSTEM.replace("{kit}", KIT_API)
     canon, canon_block = {}, ""
@@ -601,7 +606,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
     fix_pages: dict = {}
     calls, best, best_issues, best_score, msgs, prev_code = 0, None, None, None, user, ""
     best_usage = {}
-    budget = float(os.environ.get("MH_DECK_CODE_BUDGET_S", "270") or 0)   # wall clock: a deck must finish in about 5 minutes
+    budget = float(os.environ.get("MH_DECK_CODE_BUDGET_S", "0") or 0)   # no wall clock: `rounds` caps the repair rounds
     t0 = time.monotonic()
     last = 0.0
     for k in range(rounds + 1):
@@ -725,8 +730,28 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         best_issues = _empty_pass(chat, system, user, outline, canon, pptx, script, out_dir, best_issues or [], log, facts)
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "forge.codedeck.empty_pass")
+    settle_deck(pptx, log)
     return {"pptx": str(pptx), "script": str(out_dir / "deck_best.py"), "issues": best_issues or [], "calls": calls,
             "score": best_score, "usage": {**best_usage, "skill_asks": skill.count("- page ")}}
+
+
+def settle_deck(pptx: Path, log=print) -> list[str]:
+    """The script's own coordinates put a two-line title over the chart's caption and bullets under the So-what bar
+    (MADS deck, Dec 2026): every deck this path writes is settled until the checks find no overlapping text."""
+    try:
+        from engines.forge import settle as ST
+        from engines.forge.common import load_rules
+        from engines.forge.validate_pptx import validate
+        R_ = load_rules()
+        chk = lambda: validate(str(pptx), R_, render=True)  # noqa: E731
+        done, _ = ST.settle_checked(str(pptx), chk, chk())
+        if done:
+            log("code deck: laid out so nothing overlaps: " + "; ".join(done[:8]))
+        return done
+    except Exception as e:  # noqa: BLE001 - said in the log; the deck stays as checked
+        swallowed(e, "forge.codedeck.settle")
+        log(f"code deck: the layout pass could not run ({type(e).__name__})")
+        return []
 
 
 def empty_pages(pptx: Path) -> list[int]:

@@ -596,6 +596,8 @@ def test_parallel_and_mojeek_are_off_by_default_and_exa_stays_on(monkeypatch):
     for k in ("MH_PARALLEL", "MH_MOJEEK"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("MH_SEARCH_CACHE_S", "0")
+    monkeypatch.setattr(W, "_COOL", {})                    # an engine rested by an earlier test in this worker
+    monkeypatch.setattr(S, "resting_until", lambda n: 0.0)
     called = []
 
     def eng(name):

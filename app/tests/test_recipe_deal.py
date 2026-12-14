@@ -152,10 +152,11 @@ def test_peer_data_comes_from_the_latest_filing_never_the_model():
     assert "FY to 2025-12-31" in r["source"] and not r["illustrative"]
 
 
-def test_too_few_sourced_peers_leaves_the_comps_out(monkeypatch):
+def test_too_few_sourced_peers_still_builds_the_comps_with_what_is_sourced(monkeypatch):
     monkeypatch.setattr(R, "peer_data", lambda names, **kw: ([{"name": "A"}], ["B", "C"]))
     s = R.source_peers({"peer_names": ["A", "B", "C"], "peers": [{"name": "x"}]})
-    assert s["peers"] == [] and s["peers_failed"] == ["B", "C"]
+    assert s["peers"] == [{"name": "A"}] and s["peers_failed"] == ["B", "C"] and s["peers_short"]
+    assert any("Only 1 of the peers have full data" in x for x in R.plain_notes(dict(s, peer_names=["A"], inputs={}), "x.xlsx", [], ["2027", "2031"]))
 
 
 def test_comps_requests_get_the_comps_recipe():

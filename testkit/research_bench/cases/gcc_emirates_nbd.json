@@ -1,0 +1,177 @@
+{
+ "market": "GCC (UAE), lender",
+ "company": "Emirates NBD",
+ "ticker": "DFM:EMIRATESNBD",
+ "country": "AE",
+ "currency": "AED",
+ "today": "2025-12-31",
+ "about": "Recorded-style fixture for the offline research benchmark. Event texts paraphrase the companies' public releases and press reports as we know them; dates and figures are as reported to our knowledge, and figures marked (illustrative) in 'caveats' are test data in the right shape. Noise pages (another listing, a namesake, a community post, a stale or undated page) are synthetic. The bench tests the research mechanism, not the facts.",
+ "caveats": [
+  "The 3.53% margin, 15% loan growth and the $1 billion bond are illustrative."
+ ],
+ "search": [
+  {
+   "when": [
+    "press release",
+    "investor relations",
+    "news release"
+   ],
+   "results": [
+    {
+     "url": "https://www.emiratesnbd.com/en/investor-relations/news",
+     "title": "Investor news | Emirates NBD",
+     "description": ""
+    }
+   ]
+  },
+  {
+   "when": [
+    "acquisition",
+    "acquire",
+    "stake"
+   ],
+   "results": [
+    {
+     "url": "https://www.reuters.com/business/finance/emirates-nbd-buy-60-stake-indias-rbl-bank-2025-10-18/",
+     "title": "Emirates NBD to buy up to 60% of India's RBL Bank for $3 bln",
+     "description": "Reuters, 18 October 2025"
+    },
+    {
+     "url": "https://www.reuters.com/article/emirates-nbd-denizbank-completes-2019-07-31/",
+     "title": "Emirates NBD completes DenizBank acquisition",
+     "description": "Reuters, 31 July 2019"
+    },
+    {
+     "url": "https://www.example-aviation.com/emirates-airline-orders-65-777-9",
+     "title": "Emirates Airline orders 65 Boeing 777-9s",
+     "description": "17 November 2025"
+    },
+    {
+     "url": "https://stockanalysis.com/stocks/enb/",
+     "title": "ENB stock: Enbridge stake acquisition",
+     "description": "ENB"
+    }
+   ]
+  },
+  {
+   "when": [
+    "bond",
+    "notes",
+    "financing",
+    "loan",
+    "sukuk"
+   ],
+   "results": [
+    {
+     "url": "https://www.emiratesnbd.com/en/investor-relations/news/2025/q3-2025-results",
+     "title": "Emirates NBD Q3 2025 results",
+     "description": "21 October 2025"
+    }
+   ]
+  },
+  {
+   "when": [
+    "guidance",
+    "outlook",
+    "results"
+   ],
+   "results": [
+    {
+     "url": "https://www.emiratesnbd.com/en/investor-relations/news/2025/q3-2025-results",
+     "title": "Emirates NBD Q3 2025 results",
+     "description": "21 October 2025"
+    }
+   ]
+  }
+ ],
+ "news": [],
+ "pages": {
+  "https://www.emiratesnbd.com/en/investor-relations/news": {
+   "text": "Investor news",
+   "links": [
+    [
+     "Emirates NBD to acquire majority stake in RBL Bank",
+     "https://www.emiratesnbd.com/en/investor-relations/news/2025/emirates-nbd-to-acquire-majority-stake-in-rbl-bank"
+    ],
+    [
+     "Emirates NBD Q3 2025 results",
+     "https://www.emiratesnbd.com/en/investor-relations/news/2025/q3-2025-results"
+    ]
+   ]
+  },
+  "https://www.emiratesnbd.com/en/investor-relations/news/2025/emirates-nbd-to-acquire-majority-stake-in-rbl-bank": {
+   "text": "Dubai, 18 October 2025. Emirates NBD has agreed to acquire up to 60% of RBL Bank, an Indian private sector bank, through a preferential issue and an open offer, for about $3.0 billion."
+  },
+  "https://www.emiratesnbd.com/en/investor-relations/news/2025/q3-2025-results": {
+   "text": "Dubai, 21 October 2025. Emirates NBD's net interest margin was 3.53% in the first nine months of 2025. Gross loans grew 15% in the first nine months. Emirates NBD issued a $1 billion bond in the quarter."
+  },
+  "https://www.reuters.com/business/finance/emirates-nbd-buy-60-stake-indias-rbl-bank-2025-10-18/": {
+   "text": "18 October 2025. Emirates NBD will acquire up to 60% of RBL Bank for about $3 billion."
+  },
+  "https://www.reuters.com/article/emirates-nbd-denizbank-completes-2019-07-31/": {
+   "text": "31 July 2019. Emirates NBD completed its acquisition of 99.85% of DenizBank."
+  },
+  "https://www.example-aviation.com/emirates-airline-orders-65-777-9": {
+   "text": "17 November 2025. Emirates Airline agreed to acquire 65 Boeing 777-9 aircraft. Emirates Airline holds a 100% stake in its cargo unit."
+  },
+  "https://stockanalysis.com/stocks/enb/": {
+   "text": "1 December 2025. Enbridge agreed to acquire a 10% stake in a pipeline from Emirates NBD clients."
+  }
+ },
+ "expected": [
+  {
+   "id": "rbl_60",
+   "cat": "acquisition / stake",
+   "channel": "events",
+   "types": [
+    "acquisition",
+    "subsidiary",
+    "minority_buyout"
+   ],
+   "entity_re": "RBL",
+   "date": "2025-10-18",
+   "issuer": true
+  },
+  {
+   "id": "bond_1bn",
+   "cat": "new debt",
+   "channel": "events",
+   "types": [
+    "financing"
+   ],
+   "entity_re": "bond|note|loan",
+   "date": "2025-10-21",
+   "issuer": true
+  },
+  {
+   "id": "nim",
+   "cat": "value driver: price (lender)",
+   "channel": "drivers",
+   "quote_re": "net interest margin",
+   "date": "2025-10-21",
+   "issuer": true
+  },
+  {
+   "id": "loan_growth",
+   "cat": "value driver: volume (lender)",
+   "channel": "drivers",
+   "quote_re": "loans grew",
+   "date": "2025-10-21",
+   "issuer": true
+  }
+ ],
+ "negatives": [
+  {
+   "what": "stale: DenizBank 2019",
+   "re": "DenizBank"
+  },
+  {
+   "what": "namesake: Emirates Airline",
+   "re": "777|Airline|cargo"
+  },
+  {
+   "what": "another listing: Enbridge",
+   "re": "Enbridge|pipeline"
+  }
+ ]
+}

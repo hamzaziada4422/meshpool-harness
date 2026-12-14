@@ -152,6 +152,14 @@ def _decide(text: str, files: list[str], workdir: str | None, kind: str) -> Rout
     elif lane == "chat" and spec in ("research", "docs", "data", "automation", "browser"):
         lane = "task"                 # a named deliverable or a sourced study is not a quick answer
 
+    if lane == "chat" and kind != "code" and _asks_deliverable(text):
+        # a deck, paper, memo or model asked for is never a quick chat answer: the chat lane has no office engines,
+        # so "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages ..." (pace "quick",
+        # three research words) came back as a chat reply with no file, run after run (staging stress, Dec 2026)
+        lane = "task"
+        if spec == "chat":
+            spec, fam = "docs", "docs"
+            why = "a named deliverable (deck, paper, memo or model)"
     n = len((text or "").split())
     difficulty = ("easy" if lane == "chat" or (n <= 25 and not files) else
                   "hard" if lane == "deep" or n > 250 or len(files) > 3 or len([v for v in fams.values() if v]) > 2
@@ -160,6 +168,14 @@ def _decide(text: str, files: list[str], workdir: str | None, kind: str) -> Rout
                  variant=var if fam == "code" else "",
                  language=language, lane=lane, difficulty=difficulty, base=get(spec).base, confidence=round(conf, 2),
                  reason=why, signals=sig)
+
+
+def _asks_deliverable(text: str) -> bool:
+    try:
+        from meshpool_harness.office_intent import styled_deliverable
+        return styled_deliverable(text or "")
+    except Exception:  # noqa: BLE001 - routing must never fail a task
+        return False
 
 
 def _ask_model(text: str, files: list[str], client, model: str) -> tuple[str, float] | None:

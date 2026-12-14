@@ -34,20 +34,18 @@ def test_the_default_path_reads_plainly_from_first_run_to_a_revision(app):
     with sync_api.sync_playwright() as pw:
         b, pg = new_page(pw, app, 1280, 800)
         pg.evaluate("() => { localStorage.removeItem('mp_dev'); }")
-        # 1. first run: four example buttons, nothing about models, folders or templates to decide
+        # 1. first run: nothing about models, folders or templates to decide
         pg.wait_for_timeout(1200)
         shot(pg, "audit-1-first-run")
         _clean(pg, "first run")
-        starters = pg.eval_on_selector_all(".starters button", "els => els.map(e => e.textContent)")
-        assert sum(1 for s in starters if "deck" in s or "Excel" in s or "DCF" in s or "Summarize" in s) == 4, starters
         pg.evaluate("() => store('firstrun_done', true)")
         pg.click("#newThread")
-        pg.wait_for_selector(".starters button[data-s*='pitch deck']", timeout=10000)
-        starters = pg.eval_on_selector_all(".starters button", "els => els.map(e => e.textContent)")
-        assert sum(1 for s in starters if "deck" in s or "Excel" in s or "DCF" in s or "Summarize" in s) == 4, starters
+        pg.wait_for_selector("#input", timeout=10000)
+        # after the first run, Home is the prompt bar: no company box, no preset buttons
+        assert pg.locator(".starters button").count() == 0 and pg.locator("#homeDrop").count() == 0
         assert "Auto" not in pg.inner_text("#selrow"), pg.inner_text("#selrow")
-        # 2. an example button fills the message box and waits for Send
-        pg.click(".starters button[data-s*='pitch deck']")
+        # 2. the user types the request and it waits for Send
+        pg.fill("#input", "Make a pitch deck from these files")
         assert "pitch deck" in pg.input_value("#input")
         shot(pg, "audit-2-example")
         # 3. a chat: the user's message, then two questions that must come one at a time, with buttons

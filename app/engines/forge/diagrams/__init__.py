@@ -93,7 +93,8 @@ def as_grid(s: dict) -> dict:
     kind = ARCHETYPES[s["archetype"]]
     part = {k: v for k, v in s.items() if k not in ("archetype", "title", "subtitle", "source", "notes", "node", "id",
                                                     "section", "density", "footnotes", "gaps", "tags", "title_prov",
-                                                    *ARGUMENT_KEYS, "layout", "look", "parts")}
+                                                    *ARGUMENT_KEYS, "layout", "look", "parts", "alternatives")
+            and not str(k).startswith("_")}       # not the build's notes (_qa, _viz): a failed part shows its words (0.0.33)
     part.update(type=kind, heading=s.get("exhibit_title") or s.get("subtitle") or "")
     part.pop("exhibit_title", None)
     tk = s.get("takeaway")

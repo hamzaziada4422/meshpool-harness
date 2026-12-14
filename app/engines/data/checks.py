@@ -90,6 +90,17 @@ def trace_numbers(answer: str, code_output: str, rel_tol: float = 0.006) -> list
     return missing
 
 
+_ANY_QUOTE = re.compile(r"[\"“«„]([^\"”»“\n]+)[\"”»]")
+
+
+def without_quotes(answer: str) -> str:
+    """The answer with its quoted passages replaced by a short stand-in, for the readability rule: a participant's
+    words are quoted exactly as said (check_quotes holds them to that), so their sentence length, grade and wording
+    are not the analyst's to fix. The answer was rejected for "long sentence" or "jargon" inside a verbatim quote, and
+    the only way through was to change the quote, which check_quotes then rejected."""
+    return _ANY_QUOTE.sub("a quote", answer)
+
+
 def _norm(s: str) -> str:
     s = unicodedata.normalize("NFKC", s)
     s = s.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"').replace("—", "-").replace("–", "-")

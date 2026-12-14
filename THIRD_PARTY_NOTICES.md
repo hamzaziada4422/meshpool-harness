@@ -7,7 +7,6 @@ meshpool desktop bundles the open-source software below. Each component stays un
 | Component | License | Source |
 |---|---|---|
 | Hermes Agent 0.21.2 (Nous Research) | MIT | https://github.com/NousResearch/hermes-agent (meshpool's small patches to acp_adapter/server.py, hermes_constants.py, tools/approval.py and tools/skill_manager_tool.py: `packaging/hermes-acp-server.patch`) |
-| Pi coding agent (Mario Zechner) | MIT | https://www.npmjs.com/package/@earendil-works/pi-coding-agent |
 | Ponytail skills (ponytail, ponytail-review), commit ebd8654 (Dietrich Gebert) | MIT | https://github.com/DietrichGebert/ponytail (app/defaults/skills/ponytail*) |
 | Node.js 22 | MIT and bundled licenses | https://nodejs.org |
 | uv 0.13.7 (Astral), `uv` and `uvx` taken unmodified from the official PyPI wheels, SHA-256 checked (`uv/` beside the app; pins in `packaging/bundled_tools.py`), runs the uvx MCP servers | MIT or Apache-2.0 | https://github.com/astral-sh/uv |
@@ -19,7 +18,6 @@ meshpool desktop bundles the open-source software below. Each component stays un
 | bubblewrap 0.11.0, built unmodified from the official source and linked statically with libcap 2.76 (Linux: `app/vendor/bwrap`; build script `packaging/linux/build_bwrap.sh`, licences `app/vendor/bwrap/COPYING-bubblewrap-LGPL-2.0.txt` and `LICENSE-libcap.txt`), the command sandbox | LGPL-2.0-or-later (libcap: BSD-3-Clause, one of its two licences) | Source: https://github.com/containers/bubblewrap/releases/download/v0.11.0/bubblewrap-0.11.0.tar.xz and https://mirrors.edge.kernel.org/pub/linux/libs/security/linux-privs/libcap2/libcap-2.76.tar.xz |
 | ffmpeg (static build taken unmodified from the imageio-ffmpeg 0.7.0 wheel, `app/vendor/ffmpeg`; FFmpeg 7.0 to 7.1 as configured by its builders, GPL because it includes libx264; build details in `ffmpeg -version`) | GPL-2.0-or-later (the wrapper package is BSD-2-Clause) | Source: https://ffmpeg.org/releases/ and https://github.com/imageio/imageio-binaries |
 | pandoc 2.19.2, unmodified, from the pypandoc_binary 1.13 wheel (`app/vendor/pandoc`) | GPL-2.0-or-later | Source: https://github.com/jgm/pandoc/releases/tag/2.19.2 |
-| OpenAI Whisper "base" speech model, converted to CTranslate2 format by Systran (`app/vendor/whisper/base`) | MIT | https://huggingface.co/Systran/faster-whisper-base (revision ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66) and https://github.com/openai/whisper |
 | PaddleOCR PP-OCRv5 and v6 models | Apache-2.0 | https://github.com/PaddlePaddle/PaddleOCR |
 | RapidOCR (Windows and Linux apps) | Apache-2.0 | https://github.com/RapidAI/RapidOCR |
 | OpenCV (opencv-python-headless, Windows and Linux apps) | Apache-2.0 | https://github.com/opencv/opencv-python |
@@ -94,9 +92,6 @@ names them and how they were worked out; `app/tests/test_fix_pass2_open_engines.
 |---|---|---|
 | courlan | 1.5.0 | Apache-2.0 |
 | dateparser | 1.5.1 | BSD-3-Clause |
-| faster-whisper | 1.2.1 | MIT |
-| ctranslate2 | 4.9.1 | MIT |
-| av (PyAV, with FFmpeg libraries inside its wheel) | 14.1.0 | BSD-3-Clause, with LGPL-2.1+ FFmpeg libraries |
 | htmldate | 1.11.0 | Apache-2.0 |
 | onnxruntime | 1.19.2 | MIT |
 | nbformat, nbclient, nbconvert, ipykernel | 5.11.1, 0.11.0, 7.17.2, 7.4.0 | BSD-3-Clause |
@@ -246,8 +241,6 @@ names them and how they were worked out; `app/tests/test_fix_pass2_open_engines.
 | fastjsonschema | 2.22.3 | BSD-3-Clause |
 | filelock | 4.3.0 | MIT |
 | fsspec | 2026.9.0 | BSD-3-Clause |
-| hf-xet | 1.8.0 | Apache-2.0 |
-| huggingface_hub | 2.4.0 | Apache-2.0 |
 | ipython | 9.19.1 | BSD-3-Clause |
 | ipython_pygments_lexers | 1.1.1 | BSD License |
 | jedi | 0.20.1 | MIT |
@@ -268,128 +261,6 @@ names them and how they were worked out; `app/tests/test_fix_pass2_open_engines.
 | ruff | 0.17.6 | MIT |
 | soupsieve | 4.1.3 | MIT |
 | stack-data | 0.6.3 | MIT |
-| tokenizers | 0.23.3 | Apache Software License |
 | tornado | 6.6.1 | Apache-2.0 |
 | traitlets | 5.16.1 | BSD License |
 
-## Node packages (Pi)
-
-| Package | Version | License |
-|---|---|---|
-| @anthropic-ai/sdk | 0.129.0 | MIT |
-| @aws-sdk/client-bedrock-runtime | 3.1127.0 | Apache-2.0 |
-| @aws-sdk/core | 3.981.0 | Apache-2.0 |
-| @aws-sdk/credential-provider-env | 3.972.84 | Apache-2.0 |
-| @aws-sdk/credential-provider-http | 3.972.86 | Apache-2.0 |
-| @aws-sdk/credential-provider-ini | 3.973.30 | Apache-2.0 |
-| @aws-sdk/credential-provider-login | 3.972.92 | Apache-2.0 |
-| @aws-sdk/credential-provider-node | 3.972.97 | Apache-2.0 |
-| @aws-sdk/credential-provider-process | 3.972.84 | Apache-2.0 |
-| @aws-sdk/credential-provider-sso | 3.973.28 | Apache-2.0 |
-| @aws-sdk/credential-provider-web-identity | 3.972.90 | Apache-2.0 |
-| @aws-sdk/eventstream-handler-node | 3.972.42 | Apache-2.0 |
-| @aws-sdk/middleware-eventstream | 3.972.38 | Apache-2.0 |
-| @aws-sdk/middleware-websocket | 3.972.66 | Apache-2.0 |
-| @aws-sdk/nested-clients | 3.998.3 | Apache-2.0 |
-| @aws-sdk/signature-v4-multi-region | 3.996.52 | Apache-2.0 |
-| @aws-sdk/token-providers | 3.1166.0 | Apache-2.0 |
-| @aws-sdk/types | 3.975.1 | Apache-2.0 |
-| @aws-sdk/xml-builder | 3.972.43 | Apache-2.0 |
-| @aws/lambda-invoke-store | 0.3.0 | Apache-2.0 |
-| @babel/runtime | 7.29.14 | MIT |
-| @earendil-works/pi-agent-core | 1.5.2 | MIT |
-| @earendil-works/pi-ai | 1.5.2 | MIT |
-| @earendil-works/pi-codemode | 1.5.2 | MIT |
-| @earendil-works/pi-coding-agent | 1.5.2 | MIT |
-| @earendil-works/pi-mcp | 1.5.2 | MIT |
-| @earendil-works/pi-schema | 1.5.2 | MIT |
-| @earendil-works/pi-telemetry | 1.5.2 | MIT |
-| @earendil-works/pi-tui | 1.5.2 | MIT |
-| @google/genai | 2.21.0 | Apache-2.0 |
-| @isaacs/nonrecursive-glob-match | 1.1.0 | BlueOak-1.0.0 |
-| @protobufjs/aspromise | 1.1.2 | BSD-3-Clause |
-| @protobufjs/base64 | 1.1.2 | BSD-3-Clause |
-| @protobufjs/codegen | 2.0.5 | BSD-3-Clause |
-| @protobufjs/eventemitter | 1.1.1 | BSD-3-Clause |
-| @protobufjs/fetch | 1.1.1 | BSD-3-Clause |
-| @protobufjs/float | 1.0.2 | BSD-3-Clause |
-| @protobufjs/path | 1.1.2 | BSD-3-Clause |
-| @protobufjs/pool | 1.1.0 | BSD-3-Clause |
-| @protobufjs/utf8 | 1.1.2 | BSD-3-Clause |
-| @silvia-odwyer/photon-node | 0.3.4 | Apache-2.0 |
-| @smithy/core | 3.40.0 | Apache-2.0 |
-| @smithy/credential-provider-imds | 4.5.2 | Apache-2.0 |
-| @smithy/fetch-http-handler | 5.8.1 | Apache-2.0 |
-| @smithy/node-http-handler | 4.12.1 | Apache-2.0 |
-| @smithy/signature-v4 | 5.7.5 | Apache-2.0 |
-| @smithy/types | 4.20.0 | Apache-2.0 |
-| @stablelib/base64 | 1.0.1 | MIT |
-| @types/node | 26.6.6 | MIT |
-| @types/retry | 0.12.0 | MIT |
-| agent-base | 7.1.4 | MIT |
-| balanced-match | 4.0.4 | MIT |
-| base64-js | 1.5.1 | MIT |
-| bignumber.js | 9.3.1 | MIT |
-| bowser | 2.15.0 | MIT |
-| brace-expansion | 5.0.12 | MIT |
-| buffer-equal-constant-time | 1.0.1 | BSD-3-Clause |
-| chalk | 6.0.0 | MIT |
-| cross-spawn | 7.0.6 | MIT |
-| data-uri-to-buffer | 4.0.1 | MIT |
-| debug | 4.4.3 | MIT |
-| diff | 8.0.4 | BSD-3-Clause |
-| ecdsa-sig-formatter | 1.0.11 | Apache-2.0 |
-| extend | 3.0.2 | MIT |
-| fast-sha256 | 1.3.0 | Unlicense |
-| fetch-blob | 3.2.0 | MIT |
-| formdata-polyfill | 4.0.10 | MIT |
-| gaxios | 7.3.1 | Apache-2.0 |
-| gcp-metadata | 8.1.2 | Apache-2.0 |
-| get-east-asian-width | 1.6.0 | MIT |
-| google-auth-library | 10.9.1 | Apache-2.0 |
-| google-logging-utils | 1.1.3 | Apache-2.0 |
-| graceful-fs | 4.2.11 | ISC |
-| highlight.js | 10.7.3 | BSD-3-Clause |
-| hosted-git-info | 9.0.3 | ISC |
-| http-proxy-agent | 9.1.0 | MIT |
-| https-proxy-agent | 7.0.6 | MIT |
-| ignore | 7.0.8 | MIT |
-| isexe | 2.0.0 | ISC |
-| jiti | 2.7.0 | MIT |
-| json-bigint | 1.0.0 | MIT |
-| json-schema-to-ts | 3.1.1 | MIT |
-| jwa | 2.0.1 | MIT |
-| jws | 4.0.1 | MIT |
-| long | 5.3.2 | Apache-2.0 |
-| lovely-mermaid | 0.3.3 | Apache-2.0 |
-| lru-cache | 11.5.3 | BlueOak-1.0.0 |
-| marked | 18.0.11 | MIT |
-| marked-cjk-friendly | 0.1.2 | MIT |
-| minimatch | 11.0.3 | BlueOak-1.0.0 |
-| ms | 2.1.3 | MIT |
-| node-domexception | 1.0.0 | MIT |
-| node-fetch | 3.3.2 | MIT |
-| openai | 7.19.0 | Apache-2.0 |
-| p-retry | 4.6.2 | MIT |
-| partial-json | 0.1.7 | MIT |
-| path-key | 3.1.1 | MIT |
-| proper-lockfile | 4.1.2 | MIT |
-| protobufjs | 7.6.6 | BSD-3-Clause |
-| proxy-agent-negotiate | 1.1.0 | MIT |
-| quickjs-wasi | 3.6.2 | MIT |
-| retry | 0.12.0 | MIT |
-| safe-buffer | 5.2.1 | MIT |
-| semver | 7.8.5 | ISC |
-| shebang-command | 2.0.0 | MIT |
-| shebang-regex | 3.0.0 | MIT |
-| signal-exit | 3.0.7 | ISC |
-| standardwebhooks | 1.1.1 | MIT |
-| ts-algebra | 2.0.0 | MIT |
-| tslib | 2.9.1 | 0BSD |
-| typebox | 1.3.27 | MIT |
-| undici | 8.12.3 | MIT |
-| undici-types | 8.9.0 | MIT |
-| web-streams-polyfill | 3.3.3 | MIT |
-| which | 2.0.2 | ISC |
-| ws | 8.22.2 | MIT |
-| yaml | 2.9.0 | ISC |

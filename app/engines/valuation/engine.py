@@ -18,6 +18,8 @@ engines/sheets/market.py. With no fetchers it runs fully offline.
 """
 from __future__ import annotations
 
+import os
+
 import datetime as _dt
 from dataclasses import dataclass, field
 from typing import Callable, Protocol, runtime_checkable
@@ -42,6 +44,9 @@ ASSUMPTION_KEYS = {          # in the order the derivers run: the discount rate 
                  "tax on operating profit; the statutory (marginal) rate"),
     "terminal_risk_free": ("pct", ("risk_free_usd", "inflation"),
                            "risk-free rate in perpetuity, on long-run inflation; discounts the terminal value"),
+    "terminal_country_risk_premium": ("pct", ("country_risk_premium",),
+                                      "country risk premium in perpetuity: today's moves to it by the last forecast "
+                                      "year; at most today's"),
     "terminal_growth": ("pct", ("real_gdp_growth", "inflation", "risk_free_local"),
                         "perpetual growth; at most nominal GDP growth and the risk-free rate"),
     "return_on_equity": ("pct", ("historical_financials",),
@@ -240,7 +245,6 @@ def research_assumptions(fin=None, company: str = "", country: str = "", currenc
     years/value/cell attributes), or None. given: values the user stated, by assumption key; they win and are still
     checked. live: read live sources (Treasury, CBE, Damodaran's monthly ERP) through the offline guard; default on,
     off when MH_VALUATION_LIVE=0. Never raises for missing research: a key nothing could set is MISSING with a reason."""
-    import os
     from . import fetchers as _F
     st = HistoricalStatements.from_financials(fin) if fin is not None and getattr(fin, "years", None) else None
     if st is not None and statements_url:
@@ -258,18 +262,43 @@ def research_assumptions(fin=None, company: str = "", country: str = "", currenc
     why = given.pop("_why", None) or {}                  # the source or reason that came with a given value
     known = {k: v for k, v in given.items() if k in ASSUMPTION_KEYS and v is not None}
     if live is None:
-        live = os.environ.get("MH_VALUATION_LIVE", "1") != "0"
+        from engines.valuation import knobs
+        live = knobs.on("MH_VALUATION_LIVE")
     fx = fetchers if fetchers is not None else _F.default_fetchers(live=live)
-    return ResearchEngine(fetchers=fx, today=today, years=years).research(profile, st, overrides=known, why=why)
+    if live:                       # every live source read at once, within the build's fetch deadline (budget.py)
+        _F.warm(fx, profile)
+    aset = ResearchEngine(fetchers=fx, today=today, years=years).research(profile, st, overrides=known, why=why)
+    _note_fallbacks(aset)
+    return aset
+
+
+def _note_fallbacks(aset: AssumptionSet) -> None:
+    """Each source that could not be read, and what stood in for it (a saved snapshot and its date), into the job's
+    notes, so the reply says it in plain words; the Assumption research tab lists them too."""
+    from . import budget
+    seen = set()
+    for key, sid, why in aset.unavailable:
+        if (key, sid) in seen:
+            continue
+        seen.add((key, sid))
+        a = aset.get({"risk_free_local": "risk_free", "risk_free_usd": "risk_free"}.get(key, key))
+        ev = [e for e in (a.evidence if a is not None else []) if e.source.source_id != sid]
+        used = ""
+        if ev:
+            e = ev[0]
+            saved = " (a saved copy)" if "saved copy" in (e.note or "") or "snapshot" in (e.note or "").lower() else ""
+            used = (f" Used instead: {e.source.publisher or e.source.source_id}{saved}, dated "
+                    f"{e.source.as_of or 'undated'}.")
+        budget.note(f"{sid.replace('_', ' ')} could not be read for {key.replace('_', ' ')} ({str(why)[:120]})." + used)
 
 
 def reference_us_rate(live: bool | None = None) -> Figure | None:
     """The 10-year US Treasury yield with its date (live feed, else the saved copy): the yardstick the market check
     builds its local-currency WACC band from."""
-    import os
     from . import fetchers as _F
     if live is None:
-        live = os.environ.get("MH_VALUATION_LIVE", "1") != "0"
+        from engines.valuation import knobs
+        live = knobs.on("MH_VALUATION_LIVE")
     for f in ([_F.TreasuryLive()] if live else []) + [_F.TreasurySnapshot()]:
         try:
             figs = f.fetch(FetchRequest("risk_free_usd", "us_treasury_par_curve", CompanyProfile("reference")))
@@ -280,6 +309,35 @@ def reference_us_rate(live: bool | None = None) -> Figure | None:
     return None
 
 
+def rate_policy() -> str:
+    """"local" (default from 0.0.34): a local-currency model is discounted at the local government yield as published,
+    with no country risk premium on top. "damodaran": the yield less the sovereign default spread plus the country
+    risk premium on equity, as before 0.0.34."""
+    return "damodaran" if os.environ.get("MH_RF_POLICY", "local").strip().lower() == "damodaran" else "local"
+
+
+def local_yield_basis(aset):
+    """(default spread today, default spread in perpetuity) when the risk-free rate is a local government yield less
+    the spread and the local policy is on: adding the spread back gives the yield as published. None otherwise (a
+    dollar model, a pegged currency, a rate from inflation, the Damodaran policy)."""
+    if rate_policy() != "local" or aset is None:
+        return None
+    rf = aset.get("risk_free")
+    if rf is None or getattr(rf, "method", "") != "local_bond_less_default_spread" or len(rf.evidence) < 3:
+        return None
+    ds = rf.evidence[2].value
+    if not isinstance(ds, (int, float)):
+        return None
+    crp, crp_t = aset.get("country_risk_premium"), aset.get("terminal_country_risk_premium")
+    ratio = 1.0
+    try:
+        if crp is not None and crp_t is not None and crp.value and crp_t.value is not None and crp_t.value < crp.value:
+            ratio = max(0.0, float(crp_t.value) / float(crp.value))
+    except (TypeError, ValueError):
+        ratio = 1.0
+    return float(ds), round(float(ds) * ratio, 6)
+
+
 def to_dcf_inputs(aset: AssumptionSet) -> dict:
     """The scalar inputs scanned.build_dcf(assumptions=...) accepts, from the usable assumptions. The workbook folds
     country risk into its risk-free input (market_check.country_defaults), so the adapter does the same. Per-year
@@ -287,8 +345,34 @@ def to_dcf_inputs(aset: AssumptionSet) -> dict:
     row and Params is updated with it."""
     v = aset.values()
     out = {DCF_NAMES[k]: v[k] for k in DCF_NAMES if k in v and not isinstance(v[k], list)}
+    ly = local_yield_basis(aset)
+    if ly is not None and "risk_free" in v:
+        # 0.0.34, the owner's policy: the local-currency government yield as published is the risk-free rate, and
+        # no country risk premium is added on top (Edita: 24.7% yield less 6.4% default spread plus a 9.7% premium
+        # gave 28.1%, counting Egypt's risk twice). In perpetuity the long-run rate plus the default spread left
+        # after its fade, never above today's yield.
+        ds, ds_t = ly
+        out["risk_free"] = round(v["risk_free"] + ds, 6)
+        if "terminal_risk_free" in v:
+            out["risk_free_terminal"] = round(min(v["terminal_risk_free"] + ds_t, out["risk_free"]), 6)
+        return out
+    rfa = aset.get("risk_free")
+    if rate_policy() == "local" and rfa is not None and getattr(rfa, "method", "") not in (
+            "us_treasury_10y", "usd_peg", "inflation_differential"):
+        # a local rate that is not built from the dollar (a yield given or researched): it carries the country's risk
+        for k in ("risk_free", "terminal_risk_free"):
+            if k in v:
+                out[DCF_NAMES.get(k, k) if k != "terminal_risk_free" else "risk_free_terminal"] = v[k]
+        if "risk_free_terminal" in out and "risk_free" in out:
+            out["risk_free_terminal"] = min(out["risk_free_terminal"], out["risk_free"])
+        return out
     if "risk_free" in v:
         out["risk_free"] = v["risk_free"] + (v.get("country_risk_premium") or 0.0)
-        if "terminal_risk_free" in v:          # the country risk stays in perpetuity; only inflation steps down
+        if "terminal_risk_free" in v:          # inflation steps down here; the premium's own fade is crp_fade below
             out["risk_free_terminal"] = min(v["terminal_risk_free"], v["risk_free"]) + (v.get("country_risk_premium") or 0.0)
+    crp, crp_t = v.get("country_risk_premium"), v.get("terminal_country_risk_premium")
+    if isinstance(crp, (int, float)) and isinstance(crp_t, (int, float)) and crp_t < crp:
+        a = aset.get("terminal_country_risk_premium")
+        out["crp_fade"] = round(crp - crp_t, 6)           # on the cost of equity
+        out["ds_fade"] = round((crp - crp_t) * float(getattr(a, "_debt_share", 0.0) or 0.0), 6)   # on the cost of debt
     return out

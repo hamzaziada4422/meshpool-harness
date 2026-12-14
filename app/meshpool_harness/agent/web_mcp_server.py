@@ -42,7 +42,8 @@ def web_research(question: str, queries: list | None = None, max_sources: int = 
         if check:
             return W.verify_numbers(check, ledger)
         if deep or subquestions:
-            return W.deep_research(question, subquestions, 3, max_sources if max_sources > 6 else 8, recency)
+            return W.deep_research(question, subquestions, 3, max_sources if max_sources > 6 else 8, recency,
+                                   queries=queries)
         return W.research(question, queries, max_sources, recency, site)
     except W.WebError as e:
         raise ToolFailed(str(e))
@@ -65,7 +66,7 @@ TOOLS = {
                          "so you can cite them. Give 2 to 5 varied queries for broad questions. For a company outside the US, add queries in its local language and name its country or exchange. Call it again with new "
                          "queries to fill gaps, and use web_fetch to read a source in full. For a report, set deep=true with 2 to 6 "
                          "subquestions: it keeps searching and reading PDFs (OCR for scans) and archived copies in several rounds "
-                         "until each is answered or shown unavailable (up to four minutes). Before sending a sourced answer, pass it as check= to list any figure that no collected passage contains.",
+                         "until each is answered or shown unavailable (up to two minutes). Before sending a sourced answer, pass it as check= to list any figure that no collected passage contains.",
                          {"question": {"type": "string"},
                           "queries": {"type": "array", "items": {"type": "string"}, "description": "Search queries to run"},
                           "max_sources": {"type": "integer", "description": "Pages to read, 2 to 12, default 6"},

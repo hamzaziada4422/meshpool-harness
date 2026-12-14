@@ -1,0 +1,202 @@
+{
+ "market": "EU (Denmark)",
+ "company": "Carlsberg",
+ "ticker": "CPH:CARL-B",
+ "country": "DK",
+ "currency": "DKK",
+ "today": "2025-06-30",
+ "about": "Recorded-style fixture for the offline research benchmark. Event texts paraphrase the companies' public releases and press reports as we know them; dates and figures are as reported to our knowledge, and figures marked (illustrative) in 'caveats' are test data in the right shape. Noise pages (another listing, a namesake, a community post, a stale or undated page) are synthetic. The bench tests the research mechanism, not the facts.",
+ "caveats": [
+  "The 1.4% volume decline, 2% price/mix and the aluminium cost figure are illustrative.",
+  "The EUR 2.5 billion bond is illustrative."
+ ],
+ "search": [
+  {
+   "when": [
+    "press release",
+    "investor relations",
+    "news release",
+    "company announcement"
+   ],
+   "results": [
+    {
+     "url": "https://www.carlsberggroup.com/newsroom/",
+     "title": "Newsroom | Carlsberg Group",
+     "description": ""
+    }
+   ]
+  },
+  {
+   "when": [
+    "acquisition",
+    "acquire",
+    "stake",
+    "takeover"
+   ],
+   "results": [
+    {
+     "url": "https://www.reuters.com/markets/deals/carlsberg-completes-britvic-takeover-2025-01-17/",
+     "title": "Carlsberg completes Britvic takeover",
+     "description": "Reuters, 17 January 2025"
+    },
+    {
+     "url": "https://www.reuters.com/carlsberg-baltika-2015-acquisition",
+     "title": "Carlsberg's Baltika buys brewery",
+     "description": "Reuters, 3 March 2015"
+    },
+    {
+     "url": "https://www.marketscreener.com/quote/stock/CARLSBERG-BYEN-12345/news/",
+     "title": "Carlsberg Byen property acquisition",
+     "description": "MarketScreener"
+    },
+    {
+     "url": "https://stocktwits.com/symbol/CABGY",
+     "title": "CABGY Britvic deal chatter",
+     "description": ""
+    }
+   ]
+  },
+  {
+   "when": [
+    "bond",
+    "notes",
+    "debt",
+    "financing",
+    "loan"
+   ],
+   "results": [
+    {
+     "url": "https://www.carlsberggroup.com/newsroom/2024/carlsberg-issues-eur-bonds",
+     "title": "Carlsberg issues EUR bonds",
+     "description": "9 October 2024"
+    }
+   ]
+  },
+  {
+   "when": [
+    "guidance",
+    "outlook",
+    "results"
+   ],
+   "results": [
+    {
+     "url": "https://www.carlsberggroup.com/newsroom/2025/fy-2024-results",
+     "title": "Carlsberg Group 2024 annual results",
+     "description": "6 February 2025"
+    }
+   ]
+  }
+ ],
+ "news": [],
+ "pages": {
+  "https://www.carlsberggroup.com/newsroom/": {
+   "text": "Newsroom",
+   "links": [
+    [
+     "Carlsberg completes the acquisition of Britvic",
+     "https://www.carlsberggroup.com/newsroom/2025/carlsberg-completes-acquisition-of-britvic"
+    ],
+    [
+     "Carlsberg issues EUR bonds",
+     "https://www.carlsberggroup.com/newsroom/2024/carlsberg-issues-eur-bonds"
+    ],
+    [
+     "Carlsberg Group 2024 annual results",
+     "https://www.carlsberggroup.com/newsroom/2025/fy-2024-results"
+    ]
+   ]
+  },
+  "https://www.carlsberggroup.com/newsroom/2025/carlsberg-completes-acquisition-of-britvic": {
+   "text": "Copenhagen, 17 January 2025. Carlsberg A/S has completed the acquisition of 100% of Britvic plc for £3.3 billion."
+  },
+  "https://www.carlsberggroup.com/newsroom/2024/carlsberg-issues-eur-bonds": {
+   "text": "Copenhagen, 9 October 2024. Carlsberg Breweries A/S issued EUR 2.5 billion of bonds to refinance the bridge loan for the Britvic acquisition."
+  },
+  "https://www.carlsberggroup.com/newsroom/2025/fy-2024-results": {
+   "text": "Copenhagen, 6 February 2025. Total beer volumes declined 1.4% organically. Revenue per hl grew 2% from price/mix. Higher aluminium can costs raised input costs by 4%. For 2025 Carlsberg expects organic operating profit growth of 3-7%."
+  },
+  "https://www.reuters.com/markets/deals/carlsberg-completes-britvic-takeover-2025-01-17/": {
+   "text": "17 January 2025. Carlsberg completed its £3.3 billion acquisition of Britvic."
+  },
+  "https://www.reuters.com/carlsberg-baltika-2015-acquisition": {
+   "text": "3 March 2015. Carlsberg's Baltika acquired a brewery in Russia."
+  },
+  "https://www.marketscreener.com/quote/stock/CARLSBERG-BYEN-12345/news/": {
+   "text": "2 May 2025. Carlsberg Byen P/S acquired a 50% stake in a Copenhagen office building."
+  },
+  "https://stocktwits.com/symbol/CABGY": {
+   "text": "3 February 2025. Carlsberg overpaid for Britvic, it should sell a 30% stake in Asia."
+  }
+ },
+ "expected": [
+  {
+   "id": "britvic_100",
+   "cat": "acquisition",
+   "channel": "events",
+   "types": [
+    "acquisition",
+    "subsidiary"
+   ],
+   "entity_re": "Britvic",
+   "date": "2025-01-17",
+   "issuer": true
+  },
+  {
+   "id": "eur_bonds",
+   "cat": "new debt",
+   "channel": "events",
+   "types": [
+    "financing"
+   ],
+   "entity_re": "bond|note",
+   "date": "2024-10-09",
+   "issuer": true
+  },
+  {
+   "id": "op_profit_guidance",
+   "cat": "guidance",
+   "channel": "guidance",
+   "quote_re": "3-7%|operating profit",
+   "date": "2025-02-06",
+   "issuer": true
+  },
+  {
+   "id": "beer_volume",
+   "cat": "value driver: volume",
+   "channel": "drivers",
+   "quote_re": "volumes declined",
+   "date": "2025-02-06",
+   "issuer": true
+  },
+  {
+   "id": "price_mix",
+   "cat": "value driver: price",
+   "channel": "drivers",
+   "quote_re": "price/mix",
+   "date": "2025-02-06",
+   "issuer": true
+  },
+  {
+   "id": "aluminium",
+   "cat": "value driver: input cost",
+   "channel": "drivers",
+   "quote_re": "aluminium",
+   "date": "2025-02-06",
+   "issuer": true
+  }
+ ],
+ "negatives": [
+  {
+   "what": "stale: Baltika 2015",
+   "re": "Baltika|Russia"
+  },
+  {
+   "what": "namesake: Carlsberg Byen",
+   "re": "Byen|office building"
+  },
+  {
+   "what": "community post",
+   "re": "overpaid|Asia"
+  }
+ ]
+}

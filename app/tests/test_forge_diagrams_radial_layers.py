@@ -18,6 +18,12 @@ from engines.forge import render as R  # noqa: E402
 from engines.forge.diagrams import layers, radial  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _native_diagrams(monkeypatch):
+    """These tests are about the native drawing: library layouts for cycles and pyramids (on by default) are off."""
+    monkeypatch.setenv("MH_LIBRARY_DIAGRAMS", "0")
+
+
 def _steps(k, text=True, words=7):
     base = ["Plan", "Build", "Run", "Learn", "Scale", "Retire"]
     body = " ".join(["detail"] * words)

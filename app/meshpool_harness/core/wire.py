@@ -113,9 +113,143 @@ def split_think(text: str) -> tuple[str, str]:
     return rest.strip(), "\n\n".join(f for f in found if f)
 
 
-def _json_objects(raw: str) -> list:
-    """Every JSON value in `raw`, one after another ('{"a":1}{"a":1}' is two); [] when it does not parse that way."""
-    dec, out, i = json.JSONDecoder(), [], 0
+_FENCE = re.compile(r"^```[\w-]*\s*\n?(.*?)\n?```\s*$", re.S)
+_PY_WORDS = {"True": "true", "False": "false", "None": "null"}
+
+
+def _lenient_text(raw: str) -> str:
+    """Arguments text with the slips models make in otherwise complete JSON put right, outside strings only: a code
+    fence around it, a comma before a closing bracket, Python's True/False/None, and closing brackets left over after
+    the object ended. Nothing is added: text that stops part-way stays incomplete."""
+    m = _FENCE.match(raw.strip())
+    s = m.group(1) if m else raw
+    out: list[str] = []
+    depth, in_str, esc, i, n = 0, False, False, 0, len(s)
+    while i < n:
+        ch = s[i]
+        if in_str:
+            out.append(ch)
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch in "{[":
+            depth += 1
+        elif ch in "}]":
+            if depth == 0:                       # a closer after the object ended: '{"a": 1}}'
+                i += 1
+                continue
+            depth -= 1
+            j = len(out) - 1                     # a comma before the closer: '{"a": 1,}'
+            while j >= 0 and out[j] in " \t\r\n":
+                j -= 1
+            if j >= 0 and out[j] == ",":
+                del out[j]
+        elif ch.isalpha():
+            j = i
+            while j < n and (s[j].isalnum() or s[j] == "_"):
+                j += 1
+            word = s[i:j]
+            out.append(_PY_WORDS.get(word, word))
+            i = j
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def repair_arguments(raw: str) -> dict | None:
+    """The object in tool-call arguments that are complete but not strict JSON: raw newlines or tabs inside strings
+    (DeepSeek writes a multi-line brief that way), a trailing comma, a code fence, Python literals, a stray closing
+    brace, or the same call twice. None when the text is not a complete object (a call cut off part-way is never
+    completed by guessing)."""
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    for text in (raw, _lenient_text(raw)):
+        vals = _json_objects(text, strict=False)
+        if vals and all(isinstance(v, dict) for v in vals):
+            merged: dict = {}
+            for v in vals:
+                merged.update(v)
+            return merged
+    return _closed_early(raw)
+
+
+def _closed_early(raw: str, depth: int = 0) -> dict | None:
+    """An object closed one brace too early, with the rest of its keys after it: '{"a": {"b": 1}}, "c": 2}'. Edita
+    real-model run: two long DCF calls were refused for "Extra data" ('..."price_growth_bear": 0.07}}, "market_file":
+    ...'), each costing a round. The keys after the early close are the same object's, so they are added to it; a
+    key already there is not overwritten."""
+    if depth > 3:
+        return None
+    for text in (raw, _lenient_text(raw)):
+        try:
+            obj, end = json.JSONDecoder(strict=False).raw_decode(text.strip())
+        except ValueError:
+            continue
+        rest = text.strip()[end:].strip()
+        if not isinstance(obj, dict) or not rest.startswith(","):
+            continue
+        more = repair_arguments("{" + rest[1:]) if depth == 0 else _closed_early("{" + rest[1:], depth + 1)
+        if more is None:
+            try:
+                more = json.loads("{" + rest[1:].rstrip().rstrip("}") + "}", strict=False)
+            except ValueError:
+                more = None
+        if isinstance(more, dict):
+            for k, v in more.items():
+                obj.setdefault(k, v)
+            return obj
+    return None
+
+
+def arguments_problem(raw) -> tuple[str, str]:
+    """(kind, detail) for tool-call arguments that are not a JSON object even after repair_arguments: kind "cut" when
+    the text stops part-way (an unclosed string, object or list: the reply was cut off), else "invalid" with the
+    parser's message and where it stopped. ("", "") when the arguments are fine."""
+    if raw is None or isinstance(raw, dict):
+        return "", ""
+    s = str(raw)
+    try:
+        if isinstance(json.loads(s or "{}"), dict):
+            return "", ""
+        return "invalid", "the arguments are not a JSON object"
+    except ValueError as e:
+        err = e
+    if repair_arguments(s) is not None:
+        return "", ""
+    depth, in_str, esc = 0, False, False
+    for ch in _lenient_text(s):
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+        elif ch in "{[":
+            depth += 1
+        elif ch in "}]":
+            depth -= 1
+    if in_str or depth > 0:
+        return "cut", "the text stops before its closing " + ("quote" if in_str else "bracket")
+    pos = getattr(err, "pos", None)
+    near = s[max(0, pos - 40): pos + 40].replace("\n", "\\n") if isinstance(pos, int) else ""
+    return "invalid", f"{getattr(err, 'msg', str(err))} at character {pos}" + (f", near: {near}" if near else "")
+
+
+def _json_objects(raw: str, strict: bool = True) -> list:
+    """Every JSON value in `raw`, one after another ('{"a":1}{"a":1}' is two); [] when it does not parse that way.
+    strict=False also takes control characters (a raw newline) inside strings."""
+    dec, out, i = json.JSONDecoder(strict=strict), [], 0
     raw = raw.strip()
     while i < len(raw):
         try:
@@ -145,7 +279,8 @@ def fix_arguments(a) -> str:
         return "{}"
     vals = _json_objects(raw)
     if not vals:
-        return a
+        fixed = repair_arguments(raw)              # complete but not strict JSON: the call still runs as sent
+        return a if fixed is None else json.dumps(fixed, ensure_ascii=False)
     for _ in range(2):                                   # a JSON string that holds the object
         if len(vals) == 1 and isinstance(vals[0], str):
             inner = _json_objects(vals[0])

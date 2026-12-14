@@ -294,12 +294,13 @@ def test_a_pasted_price_updates_the_multiple_and_no_price_gives_none(tmp_path, m
     assert isinstance(v2.cell(row=sap, column=evc).value, (int, float)) and v2.cell(row=sap, column=evc).value > 0
 
 
-def test_a_deal_model_without_three_priced_peers_leaves_the_comps_out_and_says_why(monkeypatch):
+def test_a_deal_model_without_three_priced_peers_keeps_what_is_sourced_and_says_why(monkeypatch):
     rows, failed = run(["AAPL", "MSFT", "SAP", "Siemens"], price=lambda t: (100.0, "2026-12-03", "USD"))
     four = run(["AAPL", "MSFT", "KO", "SAP"])[0]
     monkeypatch.setattr(R, "peer_data", lambda names, **kw: (rows, failed))
     s = R.source_peers({"peer_names": ["AAPL", "MSFT", "SAP", "Siemens"]})
-    assert s["peers"] == [] and "Siemens does not file with the SEC" in " ".join(s["peers_reasons"])
+    assert [r["ticker"] for r in s["peers"]] == [r["ticker"] for r in rows] and s["peers_short"]   # never an error
+    assert "Siemens does not file with the SEC" in " ".join(s["peers_reasons"])
     monkeypatch.setattr(R, "peer_data", lambda names, **kw: (four, failed))
     s = R.source_peers({"peer_names": ["AAPL", "MSFT", "KO", "SAP"]})
     assert len(s["peers"]) == 4 and s["peers"][-1]["price"] is None                     # kept, price still to enter

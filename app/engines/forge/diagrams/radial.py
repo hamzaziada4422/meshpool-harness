@@ -16,6 +16,8 @@ long; the step text goes beside the ring when it fits in an even slot, else insi
 from __future__ import annotations
 
 import math
+import os
+import re
 
 from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
@@ -25,6 +27,8 @@ from pptx.util import Inches, Pt
 from .. import parts as P
 from .. import render as R
 from . import label_box, register
+
+ICON_NUMBERS = os.environ.get("MH_ICON_NUMBERS", "0") == "1"   # 0.0.34: icons, or numbers, never both (user)
 
 CAP_D = 1.5            # largest circle diameter, in
 ARROW_GAP = 0.45       # shortest arrow between two nodes, in
@@ -165,19 +169,44 @@ def _glue(sl, a, ka, b, kb, name, color=TC.TEXT_2, weight=1.0, arrow=False):
     return c
 
 
+def _badge_angle(pts, j, d=0.0, bd=0.0, area=None):
+    """The angle (radians, y down) on node j's rim for its step badge: of eight compass points, never the upper three
+    (the node would cover a badge whose top is above its own), the one farthest from the arrows to the next and from
+    the previous node; ties go to the point facing out of the ring."""
+    k = len(pts)
+    cx, cy = pts[j]
+    ox, oy = sum(p[0] for p in pts) / k, sum(p[1] for p in pts) / k
+    away = [math.atan2(pts[(j + s) % k][1] - cy, pts[(j + s) % k][0] - cx) for s in (1, -1)] if k > 1 else []
+    out = math.atan2(cy - oy, cx - ox)
+
+    def gap(a, b):
+        return abs((a - b + math.pi) % (2 * math.pi) - math.pi)
+
+    cands = [m * math.pi / 4 for m in range(8) if math.sin(m * math.pi / 4) > -0.5]
+    if area:                                               # and inside the diagram's own box (P19: a badge left of
+        ax, ay, aw, ah = area                              # the ring crossed the deck's left margin)
+        inside = [a for a in cands if ax - 1e-6 <= cx + 0.5 * d * math.cos(a) - bd / 2 and
+                  cx + 0.5 * d * math.cos(a) + bd / 2 <= ax + aw + 1e-6 and
+                  cy + 0.5 * d * math.sin(a) + bd / 2 <= ay + ah + 1e-6]
+        cands = inside or cands
+    return max(cands, key=lambda a: (round(min([gap(a, w) for w in away] or [math.pi]), 3), -gap(a, out)))
+
+
 # ------------------------------------------------------------------ ring planning
 
 def _plan(titles, bodies, area, hub=None, inside=False):
-    """The plan at the comfortable arrow length, else (a short box) at shorter arrows down to 0.24 in."""
+    """The plan at the comfortable arrow length, else (a short box) at shorter arrows down to 0.24 in. Node widths
+    first with room for a wider face than the one measured (1.3x), then as measured when that does not fit."""
     plan = None
-    for gap, clear in ((ARROW_GAP, HUB_CLEAR), (0.32, 0.24), (0.24, 0.16)):
-        plan = _plan_at(titles, bodies, area, hub, inside, gap, clear)
-        if plan["ok"]:
-            break
+    for slack in (1.3, 1.0):
+        for gap, clear in ((ARROW_GAP, HUB_CLEAR), (0.32, 0.24), (0.24, 0.16)):
+            plan = _plan_at(titles, bodies, area, hub, inside, gap, clear, slack)
+            if plan["ok"]:
+                return plan
     return plan
 
 
-def _plan_at(titles, bodies, area, hub, inside, gap, clear=HUB_CLEAR):
+def _plan_at(titles, bodies, area, hub, inside, gap, clear=HUB_CLEAR, slack=1.0):
     """Node size and centres for k nodes on an ellipse that fits `area`: circles when every title fits inside one,
     else rounded rectangles (which also carry the step text when `inside`). The largest nodes at which neighbours
     keep `gap` between them, other nodes 0.1 in, and (with a hub) HUB_CLEAR to the hub. Returns a dict."""
@@ -253,9 +282,10 @@ def _plan_at(titles, bodies, area, hub, inside, gap, clear=HUB_CLEAR):
     last = None
     for step in range(0, 4):
         ts, bs = max(10, t_sz - step), max(10, b_sz - step)
-        one_line = max((R._need_w(tt, ts, True) for tt in titles), default=1.0) + 0.5   # titles alone: no wider than
+        # 1.3x: a computer without Segoe UI draws a wider bold face than the one measured (0.0.33: "Evaporatio n")
+        one_line = slack * max((R._need_w(tt, ts, True) for tt in titles), default=1.0) + 0.5   # titles alone: no wider than
         pw = min(cap_w, 0.42 * dw, one_line) if not inside else min(cap_w, 0.42 * dw)    # the longest title needs
-        while pw >= max(1.0, longest * 1.2 + 0.28):
+        while pw >= max(1.0, longest * 1.2 * slack + 0.28):
             iw = pw - 0.24
             blks = [[{"text": t, "size": ts, "bold": True}] + ([{"text": b, "size": bs, "space_before": 3}]
                                                              if (inside and b) else [])
@@ -397,20 +427,60 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
         if mode == "beside":
             x0 = x + (w - (dw + 0.4 + lw)) / 2
             area, lst = (x0, y, dw, h), (x0 + dw + 0.4, lw)
-    plan = _plan(titles, bodies, area, inside=(mode == "inside"))
+    # beside: the list carries each step's name, icon and text, so the ring's nodes carry the step numbers (round
+    # nodes, a clean circle); a long name in a narrow node broke mid-word ("Evaporatio n", 0.0.33)
+    ring_t = [str(j + 1) for j in range(k)] if mode == "beside" else titles
+    plan = _plan(ring_t, bodies, area, inside=(mode == "inside"))
+    if not plan["ok"] and ring_t is not titles:
+        ring_t = titles
+        plan = _plan(ring_t, bodies, area, inside=False)
     if not plan["ok"]:
         raise ValueError(f"the box ({w:.1f} x {h:.1f} in) is too small for a cycle of {k} steps")
     pts = plan["pts"]
     shapes = []
     carries = mode == "inside"
-    for j in range(k):
+    # 0.0.33: beside the list, the ring carries the meaning: each node holds its step's icon (white on the accent),
+    # with the step number on a small badge, and the arrows are drawn in the accent. The water deck's ring was five
+    # big navy circles holding only a number, with hairline arrows (user, 12 Dec 2026: "this is unacceptable").
+    ring_icons = (R.icons_for_items([(st.get("icon"), titles[j], bodies[j]) for j, st in enumerate(steps)])
+                  if mode == "beside" and plan["kind"] == "oval" else None)
+    if ring_icons:
+        d = min(plan["nw"], 1.0)
+        for j in range(k):
+            cx, cy = pts[j]
+            on = hl == j
+            shp = P._shape(sl, MSO_SHAPE.OVAL, cx - d / 2, cy - d / 2, d, d, f"ov_CycleNode{i}_{j + 1}",
+                           fill=TC.TEXT_2 if on else TC.ACCENT_1)
+            shapes.append(shp)
+        for j in range(k):
+            _glue(sl, shapes[j], "oval", shapes[(j + 1) % k], "oval", f"ov_CycleArrow{i}_{j + 1}",
+                  TC.ACCENT_1, 1.75, arrow=True)
+        for j in range(k):                                  # on top of the nodes and arrows, so none hides
+            cx, cy = pts[j]
+            ic = 0.5 * d
+            R.draw_icon(sl, ring_icons[j], cx - ic / 2, cy - ic / 2, ic, TC.BACKGROUND_1, meaning=titles[j],
+                        shape_name=f"ov_CycleIcon{i}_{j + 1}")
+            if not ICON_NUMBERS:                            # an icon names the step: no number beside it
+                continue
+            bd = max(0.26, 0.3 * d)
+            ang = _badge_angle(pts, j, d, bd, area)   # on the node's rim, clear of its two arrows (P37:
+            bx = cx + 0.5 * d * math.cos(ang) - bd / 2      # the water ring's first arrow ran through badge "1")
+            by = cy + 0.5 * d * math.sin(ang) - bd / 2      # never at the top: the deck sorts shapes by top, so
+            # a badge whose top is above its node's is drawn first and the node covers it
+            b = P._shape(sl, MSO_SHAPE.OVAL, bx, by, bd, bd, f"ov_CycleBadge{i}_{j + 1}", fill=TC.TEXT_2)
+            b.line.color.theme_color = TC.BACKGROUND_1
+            b.line.width = Pt(1.5)
+            fit_box(ctx, sl, n, s, b, [{"text": str(j + 1), "size": 10, "bold": True, "numbers": False,
+                                        "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}], bd, bd,
+                    f"step number {j + 1} of part {i}", MSO_ANCHOR.MIDDLE, (0, 0, 0, 0))
+    for j in range(0 if ring_icons else k):
         on = hl == j
         fill = TC.ACCENT_1 if on else (surf if carries else TC.TEXT_2)
         fg = TC.BACKGROUND_1 if (on or not carries) else TC.TEXT_2
         shapes.append(_node(ctx, sl, n, s, plan, j, pts[j][0], pts[j][1], f"ov_CycleNode{i}_{j + 1}", fill, fg,
-                            titles[j], bodies[j] if carries else "", f"step {j + 1} of part {i}",
+                            ring_t[j], bodies[j] if carries else "", f"step {j + 1} of part {i}",
                             sub_fg=TC.BACKGROUND_1 if on else TC.TEXT_1, prov=steps[j].get("prov")))
-    for j in range(k):
+    for j in range(0 if ring_icons else k):
         _glue(sl, shapes[j], plan["kind"], shapes[(j + 1) % k], plan["kind"], f"ov_CycleArrow{i}_{j + 1}",
               TC.TEXT_2, 1.0, arrow=True)
     if center:                                               # inside the ring, clear of the nodes and the arrows
@@ -425,7 +495,21 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
         else:
             P._note(s, f"part {i}: the centre label '{center}' did not fit inside the ring and was left out")
     if mode == "beside":
-        _slots(ctx, sl, n, s, lst[0], y, lst[1], h, [(t, b, st.get("prov")) for t, b, st in zip(titles, bodies, steps)],
+        lx, lw_ = lst
+        icons = None if ring_icons else R.icons_for_items([(st.get("icon"), titles[j], bodies[j])
+                                                           for j, st in enumerate(steps)])
+        if icons and lw_ >= 2.6:                            # 0.0.33: an icon that fits each step's meaning on every
+            d = min(0.36, 0.5 * h / k)                       # step, or none (the water deck drew a dot, a dot, an
+            for j, key in enumerate(icons):                  # umbrella, an ampersand and nothing)
+                R.draw_icon(sl, key, lx, y + j * h / k + (h / k - d) / 2, d, TC.ACCENT_1,
+                            meaning=titles[j], shape_name=f"ov_CycleIcon{i}_{j + 1}")
+            lx, lw_ = lx + d + 0.14, lw_ - d - 0.14
+        # 0.0.33: a title the model numbered itself ("1 Evaporation") is not numbered twice ("1  1 Evaporation")
+        own = [re.sub(rf"^\s*{j + 1}\s*[.):\-]?\s+", "", t) for j, t in enumerate(titles)]
+        names = [f"{j + 1}  {t}" for j, t in enumerate(own)] if ring_t is not titles else titles
+        if ring_icons and not ICON_NUMBERS:                  # the ring's icons carry the steps: titles unnumbered
+            names = own
+        _slots(ctx, sl, n, s, lx, y, lw_, h, [(t, b, st.get("prov")) for t, b, st in zip(names, bodies, steps)],
                hl, f"ov_CycleText{i}_", f"step text of part {i}")
 
 

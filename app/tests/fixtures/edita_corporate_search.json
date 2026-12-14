@@ -1,0 +1,109 @@
+{
+ "_about": "Search results and page texts for Edita Food Industries (EGX:EFID), Dec 2026, as the research pack's corporate-events search sees them. The three event pages carry the wording of the edita.com.eg release (3 Dec 2026), the Zawya report (7 Dec 2026), the just-food report on Tuama Jebur Abbas and the IFC loan report as recorded in tests/fixtures/edita_events.json; the page chrome around them is reduced to the date line. URLs are as the search results gave them. The 'noise' pages (another listing, a community post, an undated page, a 2023 item, another company) and the filing note are synthetic: they test the filters and the cross-check, and their figures are consistent with the releases (78.67% = 99.02% - 20.35%).",
+ "search": [
+  {
+   "when": [
+    "acquisition",
+    "increases ownership",
+    "EGX:EFID",
+    "press release"
+   ],
+   "results": [
+    {
+     "url": "https://www.edita.com.eg/en/media/press-releases/edita-increases-ownership-in-moroccan-subsidiary-to-99-02",
+     "title": "Edita Increases Ownership in Moroccan Subsidiary to 99.02%",
+     "description": "Press release, 3 December 2026"
+    },
+    {
+     "url": "https://www.zawya.com/en/business/food/egypts-edita-raises-stake-in-moroccan-unit-to-9902",
+     "title": "Egypt's Edita raises stake in Moroccan unit to 99.02%",
+     "description": "Zawya, 7 December 2026"
+    },
+    {
+     "url": "https://www.marketbeat.com/stocks/NYSE/ED/news/",
+     "title": "Consolidated Edison news: stake increase",
+     "description": "ED stock news"
+    },
+    {
+     "url": "https://simplywall.st/community/narratives/eg/food/efid/edita-acquisition-thesis",
+     "title": "Edita acquisition thesis - fair value EGP 40",
+     "description": "A community narrative"
+    },
+    {
+     "url": "https://www.edita.com.eg/en/about/our-story",
+     "title": "Edita - our story",
+     "description": "Edita acquired brands over the years"
+    },
+    {
+     "url": "https://www.edita.com.eg/en/media/press-releases/new-production-line-2023",
+     "title": "Edita inaugurates new production line",
+     "description": "Press release, 12 March 2023"
+    },
+    {
+     "url": "https://www.example-news.com/other-company-buys-stake",
+     "title": "Other Foods buys stake in rival",
+     "description": "Other Foods, 1 December 2026"
+    }
+   ]
+  },
+  {
+   "when": [
+    "joint venture",
+    "associate",
+    "new plant"
+   ],
+   "results": [
+    {
+     "url": "https://www.just-food.com/news/edita-starts-cake-production-in-iraq-with-tuama-jebur-abbas",
+     "title": "Edita starts cake production in Iraq with Tuama Jebur Abbas",
+     "description": "just-food, 15 March 2026"
+    }
+   ]
+  },
+  {
+   "when": [
+    "loan",
+    "financing"
+   ],
+   "results": [
+    {
+     "url": "https://app.dealroom.co/news/edita-takes-25m-ifc-loan-to-double-iraq-food-output",
+     "title": "Edita takes $25M IFC loan to double Iraq food output",
+     "description": "10 December 2026"
+    }
+   ]
+  }
+ ],
+ "news": [
+  {
+   "title": "Egypt's Edita raises stake in Moroccan unit to 99.02% - Zawya",
+   "url": "https://www.zawya.com/en/business/food/egypts-edita-raises-stake-in-moroccan-unit-to-9902",
+   "snippet": "Zawya, Mon, 07 Dec 2026 09:00",
+   "date": "Mon, 07 Dec 2026 09:00:00 GMT"
+  }
+ ],
+ "pages": {
+  "https://www.edita.com.eg/en/media/press-releases/edita-increases-ownership-in-moroccan-subsidiary-to-99-02": {
+   "text": "Cairo, 3 December 2026. Edita Food Industries increased its ownership in Edita Food Industries Morocco to 99.02% from about 78.7%. Through a subsidiary, Edita acquired Dislog Group's 20.35% stake in Edita Food Industries Morocco. Zilla Capital advised on the transaction."
+  },
+  "https://www.zawya.com/en/business/food/egypts-edita-raises-stake-in-moroccan-unit-to-9902": {
+   "text": "7 December 2026. Egypt's Edita Food Industries increased its ownership in Edita Food Industries Morocco to 99.02% from about 78.7%. Edita acquired Dislog Group's 20.35% stake in Edita Food Industries Morocco."
+  },
+  "https://www.just-food.com/news/edita-starts-cake-production-in-iraq-with-tuama-jebur-abbas": {
+   "text": "15 March 2026. Edita holds a 49% stake in Tuama Jebur Abbas, based in Baghdad. Local cake production started in Iraq in March 2026. Cake volumes in Iraq grew 12% in the first months of local production."
+  },
+  "https://app.dealroom.co/news/edita-takes-25m-ifc-loan-to-double-iraq-food-output": {
+   "text": "10 December 2026. Edita takes a $25M loan from IFC to double Iraq food output."
+  },
+  "https://www.edita.com.eg/en/about/our-story": {
+   "text": "Edita acquired the Hostess brands and holds a 100% stake in Edita Confectionery Industries, its own subsidiary."
+  },
+  "https://www.edita.com.eg/en/media/press-releases/new-production-line-2023": {
+   "text": "12 March 2023. Edita Food Industries inaugurated a new production line for bakery products."
+  },
+  "https://www.example-news.com/other-company-buys-stake": {
+   "text": "1 December 2026. Other Foods increased its ownership in Rival Snacks to 80% from 60%."
+  }
+ },
+ "filing_note": "Note 1. The consolidated financial statements include the subsidiaries listed below. Edita Food Industries Morocco (Morocco) 78.67% ownership. Edita Confectionery Industries (Egypt) 99.99%. Associates: Tuama Jebur Abbas (Iraq) 49%."
+}

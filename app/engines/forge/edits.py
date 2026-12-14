@@ -180,11 +180,16 @@ def add_table(pptx: str, slide: int, rows: list, left: float, top: float, width:
     while sum(heights(size)) > float(height) + 1e-6 and size - 0.5 >= floor:
         size -= 0.5
     hs = heights(size)
+    from pptx.enum.text import PP_ALIGN
+    from . import table_check as TC
     prs = Presentation(pptx)
     s = _slide(prs, slide)
     frame = s.shapes.add_table(len(grid_rows), ncol, *_box(left, top, width, sum(hs)))
     tbl = frame.table
     tbl.first_row = bool(header)
+    body = grid_rows[1:] if header else grid_rows
+    # a column of figures is right-aligned, its heading too, so the digits line up (P41); words stay left
+    figures = set(TC.Grid([f"c{j}" for j in range(ncol)], body).numeric_cols()) if body else set()
     for i, r in enumerate(grid_rows):
         tbl.rows[i].height = Inches(hs[i])
         for j, c in enumerate(r):
@@ -192,13 +197,25 @@ def add_table(pptx: str, slide: int, rows: list, left: float, top: float, width:
             cell.margin_left = cell.margin_right = Inches(side)
             cell.text = c
             for p in cell.text_frame.paragraphs:
+                p.alignment = PP_ALIGN.RIGHT if j in figures and j > 0 else PP_ALIGN.LEFT
                 for run in p.runs:
                     run.font.size, run.font.name = Pt(size), font
                     run.font.bold = bool(header and i == 0)
     frame.height = sum((row.height for row in tbl.rows), 0)
     prs.save(pptx)
+    # a body cell left blank (a short row is padded with blanks) is said, column by column: an "Owner" column blank
+    # in rows 3 to 5 shipped from the deck engine (live run, Dec 2026); the caller fills it or drops the column
+    blank = {}
+    for j in range(1 if header else 0, ncol):
+        gone = [i for i, r in enumerate(grid_rows) if (i or not header) and not r[j].strip() and any(c.strip() for c in r)]
+        if gone:
+            blank[(grid_rows[0][j].strip() if header else "") or f"column {j + 1}"] = gone
+    # what the table checks (P38-P40) will fail on this table, said now so the caller fixes the rows it gave
+    problems = TC.grid_problems(grid_rows, bool(header), prs.slide_width / 914400, prs.slide_height / 914400,
+                                float(width))
     return {"slide": int(slide), "shape": frame.name, "rows": len(grid_rows), "columns": ncol, "size_pt": size,
-            "height_in": round(sum(hs), 3), "fits": sum(hs) <= float(height) + 1e-6}
+            "height_in": round(sum(hs), 3), "fits": sum(hs) <= float(height) + 1e-6, "blank": blank,
+            "problems": problems}
 
 
 # ------------------------------------------------------------------------------------------------ workbook cells (X10)

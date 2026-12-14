@@ -34,7 +34,7 @@ COMMON = set("USD EUR GBP CEO CFO COO CTO CIO PDF API FAQ NDA SOP KPI ROI GDP VA
              "AND THE FOR NOT ALL TBD TBC TODO NOTE".split())
 KEY_NOUNS = r"(revenue|sales|ebitda|ebit|net income|profit|margin|headcount|employees|budget|cost|costs|price|valuation|market share|growth|churn|users|customers)"
 SECTION = {"summary": r"\b(executive summary|summary|bottom line|recommendation|key (?:points|findings|takeaways)|overview|purpose|decision|conclusion|abstract|in short|tl;?dr)\b",
-           "next": r"\b(next steps?|recommendations?|actions?|way forward|decisions? (?:needed|required)|proposed (?:actions?|plan)|conclusion|roadmap)\b"}
+           "next": r"\b(next steps?|recommendations?|actions?|way forward|decisions? (?:needed|required)|proposed (?:actions?|plan)|conclusion|roadmap|what happens next|what (?:you|we) (?:need|have) to do|what to do now)\b"}
 DEMANDING = {"proposal": "price", "memo": "recommendation"}
 LONG_PARA, WALL = 170, 650
 
@@ -90,6 +90,15 @@ def _sentences(t: str):
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+", t) if s.strip()]
 
 
+MEMO_LINE = re.compile(r"^\s*(?:to|from|date|subject|re|cc|bcc|attn|attention|memo(?:randum)?)\s*(?::|$)", re.I)
+# a memo or email that announces a decision opens with it: "We are moving to hybrid working: from 1 February...",
+# "Effective 1 March, ...", "Please agree your pattern by 16 January."
+ANNOUNCE = re.compile(r"\b(?:we are (?:moving|introducing|changing|launching|adopting|replacing|closing|opening|"
+                      r"starting|ending|updating)|we (?:will|have decided|have agreed)|effective (?:from |on )?\w|"
+                      r"(?:from|starting|as of|beginning) (?:\d|mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|"
+                      r"jul|aug|sep|oct|nov|dec|next|this)|please \w+(?: \w+){0,6} (?:by|before) )", re.I)
+
+
 def grade(path: str, kind: str | None = None, request: str = "") -> dict:
     """{"kind", "fails": [{"rule","message","fix"}], "notes": [str], "passed": bool, "stats": {...}}."""
     try:
@@ -123,12 +132,15 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
         fails.append(_fail("W3", f"Chat filler in a document: '{m.group(0)}'.", "Delete it; write as the author."))
     # W2 answer first
     if spec.get("answer_first") and not short and "no summary" not in req:
-        first = [b for _, b in paras if b[2].strip() and not _is_heading(b[1])][:3]
+        # a memo's routing lines (To:, From:, Date:, Subject:) are not its opening: the stress run "memo" was sent
+        # back twice for a memo whose first sentence was the decision and its date
+        first = [b for _, b in paras if b[2].strip() and not _is_heading(b[1]) and not MEMO_LINE.match(b[2])][:3]
         top_heads = [b[2] for _, b in paras if _is_heading(b[1]) and b[2].strip()][:3]
         lead = " ".join(b[2] for b in first)[:600]
         ok = (any(re.search(SECTION["summary"], h, re.I) for h in top_heads)
               or re.match(r"\s*(recommendation|bottom line|in short|summary|we recommend|i recommend|decision|purpose|the purpose|this (memo|report|proposal|letter|note) (recommends|proposes|asks|summari[sz]es|sets out|requests))", lead, re.I)
               or re.search(r"\b(recommend|propose|conclude|we (?:ask|request)|approve|decision)\b", lead, re.I)
+              or (kind in ("memo", "email", "letter") and ANNOUNCE.search(lead))
               or (kind == "letter" and lead))
         if not ok:
             fails.append(_fail("W2", "The answer does not come first: the opening neither states the conclusion nor the ask.",

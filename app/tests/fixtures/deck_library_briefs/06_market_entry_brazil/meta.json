@@ -1,0 +1,10 @@
+{
+ "density": "balanced",
+ "slides_wanted": 9,
+ "wanted_diagrams": {
+  "s5": "pyramid (three merchant segments)",
+  "s6": "matrix2x2 (entry modes by speed and control)",
+  "s8": "timeline (five dated milestones with the 2029 target)"
+ },
+ "has_data": true
+}
