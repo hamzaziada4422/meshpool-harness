@@ -94,7 +94,7 @@ def test_u_h4_same_titles_get_a_number_oldest_first_and_names_people_gave_are_le
     # QA report 7 Dec: the name the user gave is kept and counts as taken, so no other chat shows as "Ok" beside it
     assert got == {"a": "Ok (2)", "b": "ok (3)", "c": "Ok (4)", "d": "Ok", "e": "Invoice"}, got
     src = Path(A.__file__).read_text(encoding="utf-8")
-    assert "return dedupe_titles(sorted(rows.values()" in src        # the sidebar list is the one that is numbered
+    assert "return dedupe_titles(sorted(" in src        # the sidebar list is the one that is numbered (Office chats left out)
 
 
 class _Agent:
