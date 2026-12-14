@@ -606,6 +606,12 @@ def _p_stats_visual(ctx, sl, n, part, box, i, s, style):
             ctx.miss(n, f"figure {j + 1} of part {i}", 3)
 
 
+def _stat_icons(items) -> list | None:
+    """One icon per figure from its label's words (forge/auto_icons.py), or None."""
+    from . import auto_icons as AI
+    return AI.pick([(it.get("icon"), it.get("label"), "") for it in items])
+
+
 def p_stats(ctx, sl, n, part, box, look, i, s, card):
     """Figures as tiles sized to their content (at most STAT_GROW taller), figures aligned across a row; with
     "style": "ring" or "progress" (every figure a share), KPI rings or progress bars."""
@@ -640,6 +646,11 @@ def p_stats(ctx, sl, n, part, box, look, i, s, card):
     y += max(0.0, (h - used) / 2) if card is None else 0.0
     top_pad = (th - P["th"]) / 2 + 0.08                   # every figure in a row starts on the same line
     ICON_D = 0.5                                          # 0.0.34: each figure's icon over it, when all have one
+    if os.environ.get("MH_STAT_ICONS", "1") != "0" and not all(str(it.get("icon") or "").strip() for it in items):
+        from . import auto_icons as AI                    # not all given: each figure's icon from its label's words
+        keys = _stat_icons(items)
+        if keys and AI.room(sl, s, len(keys)):
+            items = [dict(it, icon=k_) for it, k_ in zip(items, keys)]
     any_icon = os.environ.get("MH_STAT_ICONS", "1") != "0" and all(str(it.get("icon") or "").strip() for it in items)
     with_icon = P["style"] == "stack" and any_icon and th >= P["th"] + ICON_D + 0.15
     side_icon = P["style"] != "stack" and any_icon and th >= 0.45 and tw - P["vw"] > 2.0
@@ -832,26 +843,54 @@ def _steps_plain(ctx, sl, n, steps, hl, x, y, w, h, i, s, bump):
     g = 0.25
     cw = (w - g * (k - 1)) / k
     words = [wd for st in steps for wd in re.findall(r"\S+", _txt(st.get("title")) + " " + _txt(st.get("text")))]
+    icons = _step_icons(sl, s, steps)                     # each step's own icon, when every step has one
     if w >= 1.5 * h and cw >= 1.2 and all(R._need_w(wd, R.bump(12), True) * 1.15 <= cw for wd in words):
         # side by side only in a wide region: in a near-square one short columns left most of it empty (P20)
+        top = 0.0
+        if icons:                                         # the icon over its step's rule, the text as large as
+            top = STEP_ICON + 0.14                        # what is left takes, never cut for the icon
+            if max(R._need(blocks(st, 0, False), cw) for st in steps) > h - top - 0.14:
+                icons, top = None, 0.0
+        hh = h - top
         z = next((z for z in (6, 5, 4, 3, 2, 1) if max(R._need(blocks(st, z, False), cw) for st in steps)
-                  <= 0.55 * (h - 0.14)), 0)               # one type size for every step, as large as the region takes
+                  <= 0.55 * (hh - 0.14)), 0)              # one type size for every step, as large as the region takes
         for j, st in enumerate(steps):
             sx = x + j * (cw + g)
             on = hl == j
-            R._rule(sl, sx, y, cw, TC.ACCENT_1 if on else TC.TEXT_2, 2.0 if on else 1.0, f"ov_StepRule{i}_{j + 1}")
-            bl = _fit_trim(blocks(st, z, on), cw, h - 0.14, s, f"step {j + 1} of part {i}", ctx, n)
-            R._write(R._box(sl, sx, y + 0.1, cw, h - 0.1, f"ov_Step{i}_{j + 1}"), bl, ctx, n)
+            if icons:
+                R.draw_icon(sl, icons[j], sx, y, STEP_ICON, TC.ACCENT_1, _txt(st.get("title"))[:60])   # ov_Icon_<key>
+            R._rule(sl, sx, y + top, cw, TC.ACCENT_1 if on else TC.TEXT_2, 2.0 if on else 1.0,
+                    f"ov_StepRule{i}_{j + 1}")
+            bl = _fit_trim(blocks(st, z, on), cw, hh - 0.14, s, f"step {j + 1} of part {i}", ctx, n)
+            R._write(R._box(sl, sx, y + top + 0.1, cw, hh - 0.1, f"ov_Step{i}_{j + 1}"), bl, ctx, n)
         return
     gap = 0.08
     rh = (h - gap * (k - 1)) / k
-    z = next((z for z in (4, 3, 2, 1) if max(R._need(blocks(st, z, False), w) for st in steps) <= 0.8 * rh), 0)
+    d = min(STEP_ICON, rh - 0.1)
+    lead = d + 0.16                                       # the icon leads each row, the text beside it
+    if icons and (d < 0.3 or any(R._need(blocks(st, 0, False), w - lead) > rh - 0.04 for st in steps)):
+        icons = None
+    tx, tw = (x + lead, w - lead) if icons else (x, w)
+    z = next((z for z in (4, 3, 2, 1) if max(R._need(blocks(st, z, False), tw) for st in steps) <= 0.8 * rh), 0)
     for j, st in enumerate(steps):
         ry = y + j * (rh + gap)
-        bl = _fit_trim(blocks(st, z, hl == j), w, rh - 0.04, s, f"step {j + 1} of part {i}", ctx, n)
-        R._write(R._box(sl, x, ry, w, rh, f"ov_Step{i}_{j + 1}", MSO_ANCHOR.MIDDLE), bl, ctx, n)
+        if icons:
+            R.draw_icon(sl, icons[j], x, ry + (rh - d) / 2, d, TC.ACCENT_1, _txt(st.get("title"))[:60])
+        bl = _fit_trim(blocks(st, z, hl == j), tw, rh - 0.04, s, f"step {j + 1} of part {i}", ctx, n)
+        R._write(R._box(sl, tx, ry, tw, rh, f"ov_Step{i}_{j + 1}", MSO_ANCHOR.MIDDLE), bl, ctx, n)
         if j < k - 1:
             R._rule(sl, x, ry + rh + gap / 2, w, TC.ACCENT_5, 0.5, f"ov_StepRule{i}_{j + 1}")
+
+
+STEP_ICON = 0.42                                        # a step's icon (render.POINT_MARK: one icon size per deck)
+
+
+def _step_icons(sl, s, steps) -> list | None:
+    """One icon per process step from its title and text (forge/auto_icons.py), or None: off, under 3 or over 6
+    steps, a step with no confident match, or no room under the slide's icon cap."""
+    from . import auto_icons as AI
+    icons = AI.pick([(st.get("icon"), st.get("title"), st.get("text")) for st in steps])
+    return icons if icons and AI.room(sl, s, len(icons)) else None
 
 
 TL_STEPS = (4, 2, 0)                                    # type steps a horizontal timeline takes, largest first
@@ -1567,8 +1606,9 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
     if t == "stats":
         P = stats_plan(_stat_items(part), iw, LOOKS[look]["card"], up=bump)
         ic = 0.0
+        its = [it for it in _stat_items(part) if isinstance(it, dict)]
         if P["style"] == "stack" and os.environ.get("MH_STAT_ICONS", "1") != "0" and \
-                all(str(it.get("icon") or "").strip() for it in _stat_items(part) if isinstance(it, dict)):
+                (all(str(it.get("icon") or "").strip() for it in its) or _stat_icons(its[:6])):
             ic = 0.65                                      # 0.0.34: room for each figure's icon (p_stats)
         tot = P["total"] + ic
         return oh + tot, oh + tot, oh + tot * (STAT_GROW if LOOKS[look]["card"] else 3.0)
