@@ -602,7 +602,7 @@ def split_icon(key) -> tuple[str | None, str]:
     k = str(key or "")
     if ":" in k:
         st, nm = k.split(":", 1)
-        if st in (EXTRA_SET,):
+        if st in (EXTRA_SET, "lucide"):                   # "lucide:scale": that exact icon, not the meaning "scale"
             return st, nm
     return None, k
 
@@ -832,7 +832,9 @@ def icons_for_items(items) -> list | None:
         if not pick:
             return None
         out.append(pick)
-    return out
+    # a found icon whose name is also a meaning of another icon ("scale", the balance, is the meaning "maximize") is
+    # passed on as that exact icon, so drawing it does not read the name as a meaning a second time
+    return [f"lucide:{k}" if ":" not in k and icon_name(k) != k else k for k in out]
 
 
 @lru_cache(maxsize=512)
@@ -889,6 +891,19 @@ def _set_icons(icon_set: str | None) -> str | None:
     return s
 
 
+# a state of the thing, not the thing: "phone" is a phone, never a missed call or a phone switched off
+ICON_STATES = {"missed", "off", "disabled", "cancel", "cancelled", "error", "paused", "forwarded", "locked", "alert",
+               "remove", "delete", "minus", "slash", "x", "warning", "question", "broken", "unavailable"}
+
+
+# the everyday objects other sets name differently, where the search would land on a variant (a missed call, a copy
+# icon): Lucide name -> that object's names in other sets, tried in order
+ICON_TWINS = {"phone": ("call", "phone"), "clipboard": ("content-paste", "assignment", "clipboard"),
+              "landmark": ("account-balance", "building-bank", "bank"), "gauge": ("speed", "gauge"),
+              "truck": ("local-shipping", "truck"), "users": ("group", "users"), "scale": ("balance", "scale"),
+              "shopping-cart": ("shopping-cart",), "factory": ("factory",), "warehouse": ("warehouse",)}
+
+
 @lru_cache(maxsize=512)
 def icon_ref(key: str | None, icon_set: str | None = None) -> tuple[str, str]:
     """(set, icon name) for a meaning in one set. Lucide: icon_name() (deck meanings, aliases, closest name). Other
@@ -902,14 +917,18 @@ def icon_ref(key: str | None, icon_set: str | None = None) -> tuple[str, str]:
         return xs, xn
     if xs:
         key = xn                                           # another set asked for: find the meaning there
-    lucide = icon_name(key)
+    lucide = xn if xs == "lucide" else icon_name(key)     # a named Lucide icon is that icon, never re-read as a meaning
     if s == "lucide":
         return "lucide", lucide
     from engines import icons as IC
     k = (key or "").strip().lower().replace("_", "-").replace(" ", "-")
+    for twin in ICON_TWINS.get(lucide, ()):               # the same object under the other set's own name
+        hit = IC._lookup(twin, s)
+        if hit:
+            return s, hit
     own = IC._lookup(k, s) if k else None
     tags = next((r["tags"] for r in IC.index("lucide") if r["name"] == lucide), [])
-    remapped = any(w in ICON_MEANINGS or w in ICON_ALIASES for w in k.split("-"))
+    remapped = xs != "lucide" and any(w in ICON_MEANINGS or w in ICON_ALIASES for w in k.split("-"))
     if own and (not remapped or k == lucide or k in tags):     # "money" -> the set's own "money" icon
         return s, own
     query = " ".join([k.replace("-", " "), lucide.replace("-", " ")] + list(tags[:6]))
@@ -919,7 +938,7 @@ def icon_ref(key: str | None, icon_set: str | None = None) -> tuple[str, str]:
     def fit(r):                                    # the icon's subject (first name word) should be in the query
         nw = IC._words(r["name"].replace("-", " "))
         return (r["score"] + (4 if nw and nw[0] in subject else 0) + (5 if r["name"] == lucide else 0)
-                - 2 * sum(1 for w in nw if w not in words))
+                - 2 * sum(1 for w in nw if w not in words) - 6 * sum(1 for w in nw if w in ICON_STATES))
     hits = IC.search(query, set=s, limit=10) or IC.search("circle dot", set=s, limit=1)
     return s, (max(hits, key=fit)["name"] if hits else (own or ""))
 
@@ -1097,7 +1116,7 @@ def draw_icon(sl, key, x, y, d, color, meaning="", shape_name=None, icon_set=Non
     text = icon_svg_text(nm, iset) if nm else None
     if not text:
         return None
-    label = (f"icon:lucide:{key}:{meaning or key}" if chosen is None and iset == "lucide"
+    label = (f"icon:lucide:{split_icon(key)[1]}:{meaning or key}" if chosen is None and iset == "lucide"
              else f"icon:{iset}:{nm}:{meaning or key}")
     return add_svg(sl, text, x, y, d, d, shape_name or f"ov_Icon_{key}", color, alt=label, stroke_scale=0.625)
 
@@ -6058,7 +6077,8 @@ def a_agenda(ctx, s, sl, n):
     _lw = max(len(x["title"].split()) for x in secs)
     name_sz = min(name_sz, 20 if _lw > 6 else 22, 18 if _lw > 9 else 22, 16 if _lw > 12 else 22)
     d = min(0.62, rh - 0.3)                                    # number disc
-    icons = len(secs) <= 4                                     # at most four icons on a page (P9); the discs number it
+    from .compose import MAX_ICONS as _MI
+    icons = len(secs) <= _MI                                   # the page's icon cap (P9); the discs number it
     ix = LEFT + d + 0.3
     from . import auto_icons as AI                              # each section's own icon in place of its number,
     own = (AI.pick([(x.get("icon"), x["title"], x.get("detail")) for x in secs])   # when every section has one

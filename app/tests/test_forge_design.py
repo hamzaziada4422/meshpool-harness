@@ -228,7 +228,7 @@ def test_normalize_clamps_maps_colours_and_drops_invented_text():
 
 def test_normalize_scales_pixels_and_caps_icons():
     v = D.view(SLIDE, "balanced")
-    raw = {"elements": [{"type": "icon", "bbox": [100 + 90 * i, 300, 60, 60], "meaning": "growth"} for i in range(6)]
+    raw = {"elements": [{"type": "icon", "bbox": [100 + 90 * i, 300, 60, 60], "meaning": "growth"} for i in range(8)]
            + [{"type": "chart", "bbox": [100, 200, 800, 500]}]}
     spec, probs = D.normalize_spec(raw, v, COLORS, (1536, 864))
     icons = [e for e in spec["elements"] if e["type"] == "icon"]

@@ -497,11 +497,11 @@ if __name__ == "__main__":  # pragma: no cover
 
 ITEM_KEYS = ("steps", "stages", "levels", "sets", "sections", "points", "items", "milestones", "cards", "pillars",
              "options", "rows")
-TEXT_KEYS = ("title", "label", "lead", "action", "head", "name", "text", "detail", "body")
+TEXT_KEYS = ("title", "heading", "label", "lead", "action", "head", "name", "text", "detail", "body")
 NOUNS_SYSTEM = """You plan the icons of a consulting deck. For every item listed, give one concrete noun that a simple line
 icon can picture (a thing you can draw: truck, coins, shield, factory, handshake, magnifier, calendar, users, rocket,
-target, scale, warehouse, phone, gauge, map, key, flag, lightbulb, chart, clipboard, gear, leaf, globe, bank, cart).
-Never an abstract word (growth, strategy, value, synergy), never a brand, a logo or a company, and never the same noun
+target, balance, warehouse, phone, gauge, map, key, flag, lightbulb, chart, clipboard, gear, leaf, globe, bank, cart).
+Never an abstract word (growth, strategy, value, synergy) or a word with two meanings (scale, spring, bar), never a brand, a logo or a company, and never the same noun
 twice on one slide. Return JSON only: {"icons": {"<id>": "<noun>", ...}} with every id listed."""
 
 
@@ -510,6 +510,10 @@ def _lists(s: dict):
         v = s.get(k)
         if isinstance(v, list) and len(v) >= 2 and all(isinstance(x, dict) for x in v):
             yield v
+    blocks = [p for p in s.get("parts") or [] if isinstance(p, dict) and isinstance(p.get("heading"), str)
+              and p["heading"].strip() and p.get("type") not in ("chart", "table")]
+    if len(blocks) >= 2:                                   # text blocks side by side, a matrix's quadrants: each a
+        yield blocks                                       # part with its own heading takes an icon beside it
     for p in s.get("parts") or []:
         if isinstance(p, dict) and p.get("type") in ("process", "stats", "timeline", "cards", "icon_list"):
             for k in ITEM_KEYS:

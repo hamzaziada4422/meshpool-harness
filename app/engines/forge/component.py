@@ -1655,6 +1655,7 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
         _even_segments(placed, len(s.get("steps") or []) or len([v for v in (slots or {}).values()]) // 2)
         _ungray(placed)                                     # a wheel's tan rim; other layouts keep their gray (it loses)
     _line_only(placed)                                      # gray decoration becomes thin accent line work
+    _open_panels(placed)                                    # panels open on white, as the native slides draw them
     if os.environ.get("MH_LIBRARY_VISIBLE_MARKS", "1") != "0":
         _visible_marks([el for _, el in placed])        # 0.0.34: gray and ghost marks take the deck's mid accent
     if isinstance(s.get("highlight"), int) and units_after:
@@ -1705,6 +1706,7 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
                     g.getparent().remove(g)
         tree.insert_element_before(el, "p:extLst")
     _own_icons(sl, placed, s)
+    _unit_icons(sl, placed, s)
     if reg:                                                 # on the slide now: one group, words drawn last
         _text_to_front(placed)
     return True, ""
@@ -1745,6 +1747,76 @@ def _own_icons(sl, placed, s):
         shp = R.draw_icon(sl, key, x + (w - d) / 2, y + (h - d) / 2, d, TC.ACCENT_1, meaning=str(it[1] or ""))
         if shp is not None and el.getparent() is not None:
             el.getparent().remove(el)
+
+
+def _unit_icons(sl, placed, s) -> int:
+    """A layout with no icons of its own: each part's heading gets its icon, hung at the heading's left with the text
+    indented past it (the user, 14 Dec: "all of these slides need more visuals, icons"). Only when every part has a
+    clear icon, the parts are 2 to the slide's icon limit (P9: 4) and nothing on the slide is an icon yet.
+    MH_LIBRARY_UNIT_ICONS=0 turns it off. Returns how many icons were drawn."""
+    items = s.get("icon_items") if isinstance(s, dict) else None
+    if not items or os.environ.get("MH_LIBRARY_UNIT_ICONS", "1") == "0":
+        return 0
+    if not 2 <= len(items) <= UNIT_ICONS_MAX:
+        return 0
+    tree = sl.shapes._spTree
+    if any(str(c.get("descr") or "").startswith("icon:") or str(c.get("name") or "").startswith("ov_Icon")
+           for c in tree.iter(pn("cNvPr"))):
+        return 0
+
+    def norm(t):
+        return re.sub(r"\W+", " ", str(t or "")).strip().lower()
+    nodes = []
+    for _, el in placed:
+        for node in el.iter(pn("sp")) if local(el) == "grpSp" else [el]:
+            if local(node) == "sp" and _has_text(node) and el.getparent() is not None:
+                p0 = node.find(f"{pn('txBody')}/{a('p')}")
+                nodes.append((node, norm("".join(t.text or "" for t in p0.iter(a("t")))) if p0 is not None else ""))
+    heads = []
+    for it in items:
+        h = norm(it[1])
+        m = next((nd for nd, t in nodes if h and t and (t == h or t.startswith(h) or h.startswith(t))
+                  and all(nd is not x for x in heads)), None)
+        if m is None:
+            return 0
+        heads.append(m)
+    from . import render as R
+    keys = R.icons_for_items([tuple(x) for x in items])
+    if not keys or len(set(keys)) != len(keys):
+        return 0
+    from pptx.enum.dml import MSO_THEME_COLOR as TC
+    d, gap = 0.42, 0.12
+    rects = [_rect(nd) for nd in heads]
+    if any(r is None or r[2] < 1.2 * EMU for r in rects):
+        return 0                                           # a narrow box has no room beside its words: no part gets
+    n = 0                                                  # an icon, never some parts with and some without
+    for key, node, it, r in zip(keys, heads, items, rects):
+        x, y = r[0] / EMU, r[1] / EMU
+        bp = node.find(f"{pn('txBody')}/{a('bodyPr')}")
+        lins = int(bp.get("lIns") or 91440) / EMU if bp is not None else 0.1
+        tins = int(bp.get("tIns") or 45720) / EMU if bp is not None else 0.05
+        shp = R.draw_icon(sl, key, x + lins, y + tins, d, TC.ACCENT_1,
+                          meaning=str(it[1] or ""))
+        if shp is None:
+            continue
+        if bp is not None:
+            bp.set("lIns", str(int((lins + d + gap) * EMU)))
+        n += 1
+    if n == len(items):                                    # the icons say which part: the layout's own numbers go
+        nums = [nd for nd, t in nodes if re.fullmatch(r"0?\d{1,2}[.)]?", t.replace(" ", ""))
+                and _full_text(nd).strip().rstrip(".)").lstrip("0").isdigit()]   # (the user: no numbers with icons)
+        if len(nums) == n:
+            for nd in nums:
+                if nd.getparent() is not None:
+                    nd.getparent().remove(nd)
+    return n
+
+
+def _full_text(node) -> str:
+    return "".join(t.text or "" for t in node.iter(a("t")))
+
+
+UNIT_ICONS_MAX = 6                                          # rules.yaml pptx.icons.max_per_slide (P9)
 
 
 def _same_size(placed, groups):
@@ -1820,6 +1892,26 @@ def _line_only(placed):
                 continue
             if lf is not None and _mid_gray(_first_color(lf)):
                 lf.getparent().replace(lf, _accent_fill())
+
+
+def _open_panels(placed):
+    """A template's panel fill (the deck's light panel slots bg2 and lt2) is dropped, as the native slides draw their
+    panels open (the user, 13 Dec: white space over grey boxes). A shape's outline and words stay. MH_PANEL_BOXES=1
+    keeps the fills."""
+    if os.environ.get("MH_PANEL_BOXES", "0") == "1":
+        return
+    for _, el in placed:
+        for node in el.iter(pn("sp")) if local(el) == "grpSp" else [el]:
+            if local(node) != "sp" or _is_icon_slot(node):
+                continue
+            r = _rect(node)
+            if not _has_text(node) and (r is None or max(r[2], r[3]) < EMU):
+                continue                                   # a small mark is not a panel (a pale dot is judged as one)
+            sp = _spPr(node)
+            f = sp.find(a("solidFill")) if sp is not None else None
+            c = _first_color(f) if f is not None else None
+            if c is not None and local(c) == "schemeClr" and c.get("val") in ("bg2", "lt2"):
+                f.getparent().replace(f, etree.Element(a("noFill")))
 
 
 def _accent_fill():

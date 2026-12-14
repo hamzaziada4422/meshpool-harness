@@ -4,8 +4,8 @@ A native layout with 3 to 6 parallel units (next-steps rows, process steps, a ro
 line icon per unit, chosen from the unit's own words, when every unit has a confident match: a key the writer gave,
 or a concept the unit's title (then its text) names early on (compose.meaning_icon, the lexicon the point cards use).
 One unit without a match leaves the whole layout without icons: never a stand-in icon, never a row half iconed. A
-layout draws its icons only when the slide stays within its icon cap (rules.yaml icons, P9: 4 a slide unless the
-archetype has its own), so a list of 5 or 6 units keeps its numbers under the default cap.
+layout draws its icons only when the slide stays within its icon cap (rules.yaml icons, P9: 6 a slide unless the
+archetype has its own), so a list past the cap keeps its numbers.
 
 A unit that carries an icon shows no step number ("if there are icons we dont need numbers"); MH_ICON_NUMBERS=1 keeps
 the numbers. MH_AUTO_ICONS=0 turns this off and gives the layouts as they were.
