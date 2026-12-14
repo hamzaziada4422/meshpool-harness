@@ -439,3 +439,11 @@ def test_full_access_is_unchanged(env, monkeypatch):
     a._permit("bash", {"command": f"rm -rf {d}"})          # its own rule: a delete nothing can bring back asks
     a._permit("bash", {"command": "git push --force origin feature/x"})   # and any force push, as before
     assert len(ap.calls) == 2 and "destructive" in ap.calls[0][1].lower()
+
+
+def test_filtered_find_delete_runs_without_asking(tmp_path):
+    from meshpool_harness.core import dangerous as D
+    for c in ('find . -name "*.pyc" -delete', 'find . -type d -name __pycache__ -exec rm -rf {} +'):
+        assert D.command_reason(c, root=tmp_path, cwd=tmp_path) == ""
+    assert D.command_reason("find . -delete", root=tmp_path, cwd=tmp_path)
+    assert D.command_reason("find . -name app.db -delete", root=tmp_path, cwd=tmp_path)
