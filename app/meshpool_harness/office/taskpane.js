@@ -1,6 +1,7 @@
 /* meshpool in Excel, PowerPoint and Word: the side panel. It reads the selection (only when "Include the selection"
-   is ticked), sends it with your request to a meshpool chat on this computer, shows the answer as it streams, and
-   puts the answer back into the document when you click Insert. Nothing is written to the document without a click. */
+   is ticked), sends it with your request to a meshpool chat on this computer and shows the answer as it streams.
+   Since 0.0.35 meshpool works in the open document itself: it calls document tools (agent/office_live.py), the panel
+   runs each one here (tools.js), lists every change with Undo, and asks first before a delete or code it wrote. */
 "use strict";
 
 // ------------------------------------------------------------------------------------------- pure helpers (tested)
@@ -131,12 +132,15 @@ function mdToHtml(md) {
   return out;
 }
 
+// Only for an agent without the document tools (another harness, MH_OFFICE_LIVE=0): then the answer is inserted on
+// a click. meshpool's own agent gets the document tools and its own guide (agent/office_live.py GUIDE).
 const GUIDE = {
-  Excel: "When the answer is data or formulas for the sheet, give it as one markdown table (a formula cell starts " +
-    "with =) or, for a single formula, just the formula in a code block. The panel inserts it at the active cell.",
-  Word: "Write the answer as the text to put in the document, in markdown (headings, lists, bold and tables are " +
-    "kept). No preamble.",
-  PowerPoint: "For slide text, give a short title on the first line, then a few bullet points. No preamble.",
+  Excel: "If you cannot change the workbook yourself, give data or formulas as one markdown table (a formula cell " +
+    "starts with =), or a single formula in a code block, so the panel can insert it at the active cell.",
+  Word: "If you cannot change the document yourself, write the text to put in it in markdown (headings, lists, bold " +
+    "and tables are kept), with no preamble.",
+  PowerPoint: "If you cannot change the deck yourself, give slide text as a short title on the first line, then a few " +
+    "bullet points, with no preamble.",
 };
 
 /** The message sent to meshpool: where the request comes from, the selection, the request. */
@@ -188,7 +192,11 @@ if (typeof document !== "undefined") (function () {
   window.__mpParsed = true;                          // compat.js: this file ran, so the Office version is new enough
   const $ = id => document.getElementById(id);
   const S = {id: null, since: 0, host: "", busy: false, bot: null, live: "", final: "", asking: false, gen: 0,
-             polling: false, ctxSeq: 0, pairing: false};
+             polling: false, ctxSeq: 0, pairing: false, ops: [], done: new Set(), ended: new Set(), edited: false, changes: [], question: null};
+  // How the panel runs meshpool's document steps: "risky" asks before anything is deleted (default; MPTools.risky),
+  // "all" before every change, "none" never. Kept on this computer only.
+  const MODE_KEY = "mp-edit-mode";
+  const editMode = () => { try { return localStorage.getItem(MODE_KEY) || "risky"; } catch (e) { return "risky"; } };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   // The page carries no token: anything on this computer can fetch it. The panel pairs instead (ui/office_pair.py):
   // the user allows its code in the meshpool app, and only then does the panel get a session token. The token is kept
@@ -482,7 +490,7 @@ if (typeof document !== "undefined") (function () {
     if (!on) S.asking = false;
   }
 
-  function actions(div, md) {
+  function actions(div, md, copyOnly) {
     const acts = document.createElement("div");
     acts.className = "acts";
     const undo = {state: null};                      // each answer has its own Undo
@@ -500,7 +508,9 @@ if (typeof document !== "undefined") (function () {
       acts.appendChild(b);
       return b;
     };
-    if (S.host === "Excel") {
+    if (copyOnly) {
+      /* the document was changed by meshpool itself: the change list has Undo */
+    } else if (S.host === "Excel") {
       btn("Insert at selection", async () => { const t = await excelInsert(md, false, undo); undoBtn.hidden = false; return t; },
           "Write the table or formula into the sheet, starting at the active cell");
       btn("Insert in a new sheet", async () => { const t = await excelInsert(md, true, undo); undoBtn.hidden = false; return t; });
@@ -538,29 +548,179 @@ if (typeof document !== "undefined") (function () {
           liveRender();
         }
         break;
-      case "tool_start": $("status").textContent = "Working: " + String(ev.name || "").replace(/^mcp__\w+__/, "").replace(/_/g, " ") + "…"; break;
-      case "approval": askCard(ev); break;
-      case "approval_done": {
-        const card = document.querySelector(`[data-ask="${Number(ev.id)}"]`);
+      case "tool_start": $("status").textContent = "Working: " + (ev.summary && /^[a-z_]+$/.test(String(ev.name || "")) ? ev.summary : String(ev.name || "").replace(/^mcp__\w+__/, "").replace(/_/g, " ")) + "…"; break;
+      case "office_op": if (!S.done.has(ev.id)) S.ops.push(ev); break;
+      case "office_op_done": {
+        S.done.add(ev.id);
+        S.ended.add(ev.id);                            // meshpool stopped waiting (an answer, Stop or its time limit)
+        const card = document.querySelector(`[data-op="${CSS.escape(String(ev.id))}"]`);
         if (card) card.querySelectorAll("button").forEach(x => { x.disabled = true; });
         break;
       }
-      case "question": {
-        const qs = (ev.questions || []).map(q => q.question || q.text || "").filter(Boolean);
-        add("ask", `<div class="t">meshpool asks</div>${qs.map(q => `<p>${esc(q)}</p>`).join("")}<p class="note">Type your answer below and press Send.</p>`);
-        S.asking = true;
-        $("send").disabled = false;
+      case "approval": askCard(ev); break;
+      case "approval_done": {
+        const card = document.querySelector(`[data-ask="${CSS.escape(String(ev.id))}"]`);
+        if (card) card.querySelectorAll("button").forEach(x => { x.disabled = true; });
         break;
       }
-      case "question_done": S.asking = false; $("send").disabled = S.busy; break;
+      case "question": questionCard(ev); break;
+      case "question_done": {
+        S.asking = false; S.question = null; $("send").disabled = S.busy;
+        const card = document.querySelector(`[data-q="${CSS.escape(String(ev.id))}"]`);
+        if (card) card.querySelectorAll("button").forEach(x => { x.disabled = true; });
+        break;
+      }
       case "error": note(ev.text || "The chat stopped on an error, and meshpool sent no details. Try again, or open this chat in the meshpool app to see what happened.", true); break;
       case "turn_end": endTurn(); break;
     }
   }
 
+  /** meshpool's question: one button per option (one question at a time), or type an answer and press Send. */
+  function questionCard(ev) {
+    const qs = (ev.questions || []).filter(q => q && (q.question || q.text));
+    const d = add("ask", `<div class="t">meshpool asks</div>`);
+    d.setAttribute("data-q", String(ev.id));
+    const picks = qs.map(() => null);
+    const reply = async answers => {
+      d.querySelectorAll("button").forEach(x => { x.disabled = true; });
+      S.asking = false; S.question = null;
+      try { await api("POST", `/api/agent/${S.id}/reply`, {question_id: ev.id, answers, since: 1e9}); }
+      catch (e) { note(e.message, true); }
+    };
+    qs.forEach((q, n) => {
+      const p = document.createElement("p");
+      p.textContent = q.question || q.text;
+      d.appendChild(p);
+      const row = document.createElement("div");
+      row.className = "acts";
+      for (const o of q.options || []) {
+        const b = document.createElement("button");
+        b.className = o.recommended ? "" : "ghost";
+        b.textContent = o.label + (o.recommended ? " (recommended)" : "");
+        if (o.description) b.title = o.description;
+        b.onclick = () => {
+          picks[n] = o.label;
+          row.querySelectorAll("button").forEach(x => { x.classList.toggle("on", x === b); });
+          if (picks.every(Boolean)) reply(picks.map(l => ({selected: [l]})));
+        };
+        row.appendChild(b);
+      }
+      d.appendChild(row);
+    });
+    d.insertAdjacentHTML("beforeend", '<p class="note">Pick an option, or type your own answer below and press Send.</p>');
+    S.asking = true;
+    S.question = ev.id;
+    $("send").disabled = false;
+  }
+
+  // ---- document steps: meshpool calls a tool, the panel runs it here and sends back what happened
+  function needsAsk(op) {
+    const m = editMode();
+    return m === "all" ? !MPTools.reads.has(op.tool) : m === "none" ? false : MPTools.risky(op.tool, op.args);
+  }
+
+  /** The confirm card for a step: resolves true (allowed) or false (declined, or the step ended). */
+  function confirmOp(op) {
+    return new Promise(res => {
+      const code = op.tool === "execute_office_js" ? `<pre>${esc(String((op.args || {}).code || "").slice(0, 1500))}</pre>` : "";
+      const d = add("ask", `<div class="t">meshpool wants to: ${esc(op.summary || op.tool)}</div>${code}`);
+      d.setAttribute("data-op", String(op.id));
+      const row = document.createElement("div");
+      row.className = "acts";
+      let watch = 0;
+      for (const [label, yes] of [["Allow", true], ["Don't allow", false]]) {
+        const b = document.createElement("button");
+        b.textContent = label;
+        if (!yes) b.className = "ghost";
+        b.onclick = () => { clearInterval(watch); row.querySelectorAll("button").forEach(x => { x.disabled = true; }); d.querySelector(".t").textContent += yes ? " (allowed)" : " (not allowed)"; res(yes); };
+        row.appendChild(b);
+      }
+      d.appendChild(row);
+      watch = setInterval(() => { if (S.ended.has(op.id) || !S.busy) { clearInterval(watch); res(false); } }, 500);
+    });
+  }
+
+  function changesList() {
+    const box = $("changes");
+    box.hidden = !S.changes.length;
+    const list = $("changeList");
+    list.innerHTML = "";
+    S.changes.slice().reverse().forEach(ch => {
+      const li = document.createElement("li");
+      const lab = document.createElement(ch.where ? "a" : "span");
+      lab.textContent = ch.label;
+      if (ch.where) { lab.href = "#"; lab.title = "Show it"; lab.onclick = e => { e.preventDefault(); MPTools.show(ch.where).catch(() => {}); }; }
+      li.appendChild(lab);
+      if (ch.undone) li.insertAdjacentHTML("beforeend", ' <span class="note">(undone)</span>');
+      else if (ch.undo) {
+        const b = document.createElement("button");
+        b.className = "ghost small";
+        b.textContent = "Undo";
+        b.onclick = () => undoChange(ch);
+        li.appendChild(b);
+      }
+      list.appendChild(li);
+    });
+    $("undoAll").hidden = !S.changes.some(c => c.undo && !c.undone);
+  }
+
+  async function undoChange(ch) {
+    if (ch.undone || !ch.undo) return;
+    const later = S.changes.filter(c => c.n > ch.n && c.undo && !c.undone);
+    if (later.length && !window.confirm(`${later.length} later change(s) touch the document after this one. Undo this one anyway?`)) return;
+    try { note(await ch.undo()); ch.undone = true; } catch (e) { note("Could not undo: " + (e.message || e), true); }
+    changesList();
+  }
+
+  async function undoAll() {
+    let failed = null;
+    for (const ch of S.changes.slice().reverse()) {
+      if (ch.undo && !ch.undone) {
+        try { await ch.undo(); ch.undone = true; } catch (e) { failed = `Could not undo ${ch.label}: ${e.message || e}. The changes before it are left as they are.`; break; }
+      }
+    }
+    const kept = S.changes.filter(c => !c.undo && !c.undone).length;
+    note(failed || ("Undid meshpool's changes in this panel." + (kept ? ` ${kept} change${kept === 1 ? "" : "s"} without Undo stay; use Office's own Undo for ${kept === 1 ? "it" : "them"}.` : "")), !!failed);
+    changesList();
+  }
+
+  async function runOp(op, gen) {
+    S.done.add(op.id);
+    let body;
+    if (needsAsk(op) && !(await confirmOp(op))) {
+      body = {op: op.id, ok: false, error: "The user did not allow this step in the panel, so nothing was changed. Do not retry it; ask the user or take another approach."};
+    } else {
+      $("status").textContent = (MPTools.reads.has(op.tool) ? "Reading: " : "Editing: ") + (op.summary || op.tool) + "…";
+      try {
+        const out = await MPTools.run(S.host, op.tool, op.args);
+        body = {op: op.id, ok: true, result: out.result};
+        if (out.change) {
+          S.edited = true;
+          S.changes.push(Object.assign({n: S.changes.length}, out.change));
+          changesList();
+        }
+      } catch (e) {
+        const msg = (e && (e.message || (e.debugInfo && e.debugInfo.message))) || String(e);
+        body = {op: op.id, ok: false, error: `${op.tool} failed in ${S.host}: ${msg}`};
+      }
+    }
+    if (gen !== S.gen) return;
+    try { apply(await api("POST", `/api/agent/${S.id}/office`, Object.assign(body, {since: S.since})), gen); }
+    catch (e) { note(e.message, true); }
+  }
+
+  /** Run the steps meshpool is waiting for, in order; a step's answer can bring the next one. */
+  async function runOps(gen) {
+    while (S.ops.length && gen === S.gen) {
+      const op = S.ops.shift();
+      if (S.done.has(op.id)) continue;
+      await runOp(op, gen);
+    }
+  }
+
   function askCard(ev) {
     const d = add("ask", `<div class="t">${esc(ev.title || "Allow this?")}</div>${ev.detail ? `<pre>${esc(String(ev.detail).slice(0, 1500))}</pre>` : ""}`);
-    d.setAttribute("data-ask", String(Number(ev.id)));
+    d.setAttribute("data-ask", String(ev.id));
     const row = document.createElement("div");
     row.className = "acts";
     const id = S.id;
@@ -579,7 +739,9 @@ if (typeof document !== "undefined") (function () {
   }
 
   function endTurn() {
-    if (S.bot && S.final.trim()) actions(S.bot, S.final);
+    if (S.bot && S.final.trim() && !S.edited) actions(S.bot, S.final);   // meshpool edited the document: nothing to insert
+    else if (S.bot && S.final.trim()) actions(S.bot, S.final, true);
+    S.ops = [];
     S.bot = null; S.live = ""; S.final = "";
     setBusy(false);
     $("inp").focus();
@@ -609,6 +771,7 @@ if (typeof document !== "undefined") (function () {
           return;
         }
         apply(v, gen);
+        await runOps(gen);                             // document steps meshpool is waiting for
         if (!S.busy || gen !== S.gen) return;
         quiet = ["working", "waiting", "starting"].includes(v.state) ? 0 : quiet + 1;
         if (quiet > 8) { if (S.bot || S.final) endTurn(); else setBusy(false); return; }   // ended without a turn_end
@@ -628,10 +791,15 @@ if (typeof document !== "undefined") (function () {
     if (answering) {
       S.asking = false;
       $("send").disabled = true;
-      try { await api("POST", `/api/agent/${S.id}/send`, {text, since: 1e9}); }   // the running poll reads what follows
-      catch (e) { note(e.message, true); }
+      const qid = S.question;
+      S.question = null;
+      try {                                          // typed instead of picked: the question's answer, in words
+        if (qid) await api("POST", `/api/agent/${S.id}/reply`, {question_id: qid, answers: text, since: 1e9});
+        else await api("POST", `/api/agent/${S.id}/send`, {text, since: 1e9});   // the running poll reads what follows
+      } catch (e) { note(e.message, true); }
       return;
     }
+    S.edited = false;
     const gen = S.gen;
     setBusy(true);
     const ctx = $("useSel").checked ? await readContext(false) : null;
@@ -660,24 +828,24 @@ if (typeof document !== "undefined") (function () {
   function newChat() {
     if (S.busy && S.id) api("POST", `/api/agent/${S.id}/stop`, {since: 1e9}).catch(() => {});   // nothing left waiting on the panel
     S.gen++;
-    S.id = null; S.since = 0; S.bot = null; S.live = ""; S.final = ""; S.polling = false;
+    S.id = null; S.since = 0; S.bot = null; S.live = ""; S.final = ""; S.polling = false; S.ops = []; S.question = null;
     setBusy(false);
     $("log").innerHTML = '<div id="empty" class="empty">New chat. Ask about what you selected, or ask for something new.</div>';
   }
 
   const QUICK = {
     Excel: [["Explain this", "Explain what this data or formula does, briefly."],
-            ["Write a formula", "Write a formula for this: "],
-            ["Clean this up", "Clean up this data (trim spaces, fix case, consistent dates and numbers) and give it back as a table."],
-            ["Summarize", "Summarize this data: totals, trends and anything unusual."]],
-    Word: [["Rewrite", "Rewrite this to be clearer and shorter, same meaning."],
+            ["Fix errors", "Find the error cells in this workbook, fix their formulas, and tell me what you changed."],
+            ["Clean this up", "Clean up this data in place (trim spaces, fix case, consistent dates and numbers)."],
+            ["Build", "Build in this workbook: "]],
+    Word: [["Rewrite", "Rewrite the selected text in place to be clearer and shorter, same meaning."],
+           ["Proofread", "Fix spelling and grammar in the document, in place, with tracked changes on."],
            ["Summarize", "Summarize this in a few bullet points."],
-           ["Proofread", "Fix spelling and grammar. Give back the corrected text only."],
-           ["Draft", "Draft: "]],
-    PowerPoint: [["Slide from this", "Turn this into one slide: a title and up to five short bullets."],
-                 ["Speaker notes", "Write short speaker notes for this."],
-                 ["Tighten", "Make this slide text shorter and punchier."],
-                 ["Outline a deck", "Outline a short deck about: "]],
+           ["Draft", "Draft in this document: "]],
+    PowerPoint: [["Slide from this", "Add a slide after the current one from this: a title and up to five short bullets."],
+                 ["Tighten", "Make the text on the selected slide shorter and punchier, in place."],
+                 ["Check the deck", "Check every slide for overflowing text, overlaps and empty placeholders, and fix them."],
+                 ["Build slides", "Add slides to this deck about: "]],
   };
 
   function outside() {
@@ -706,6 +874,10 @@ if (typeof document !== "undefined") (function () {
       Office.context.document.addHandlerAsync(Office.EventType.DocumentSelectionChanged, () => { clearTimeout(S.t); S.t = setTimeout(showContext, 300); });
     } catch (e) { /* not every host reports selection changes */ }
     $("pairAgain").onclick = pair;
+    $("undoAll").onclick = undoAll;
+    const em = $("editMode");
+    em.value = editMode();
+    em.onchange = () => { try { localStorage.setItem(MODE_KEY, em.value); } catch (e) { /* this session only */ } };
     showContext();
     if (TOKEN) ready();                              // a session from earlier in this pane: checked, else pair again
     else pair();

@@ -589,6 +589,42 @@ def show_in_folder(path: Path) -> None:
                          stderr=subprocess.DEVNULL)
 
 
+# The Office files "Open in Excel / PowerPoint / Word" may hand to the system, and the app each one belongs to. Nothing
+# else is opened this way: an executable, a script or a web page never reaches the system's default app from a card.
+OFFICE_APPS = {**dict.fromkeys(("xlsx", "xlsm", "xls", "xlsb", "csv"), "Excel"),
+               **dict.fromkeys(("docx", "docm", "doc", "dotx", "rtf"), "Word"),
+               **dict.fromkeys(("pptx", "pptm", "ppt", "ppsx", "pps", "potx"), "PowerPoint")}
+_MAC_APPS = {"Excel": "Microsoft Excel", "Word": "Microsoft Word", "PowerPoint": "Microsoft PowerPoint"}
+
+
+def office_app(name: str) -> str:
+    """Excel, Word or PowerPoint for a file name, "" for anything else."""
+    return OFFICE_APPS.get(Path(str(name)).suffix.lower().lstrip("."), "")
+
+
+def open_in_office(path: Path) -> str:
+    """Open an Office file in the person's own app, on their click. On a Mac it asks for Microsoft's app by name when
+    it is installed (a .xlsx would otherwise go to Numbers); elsewhere the system's app for the file type opens it.
+    Returns the app's name; ValueError for any other kind of file, or when no app can open it here."""
+    path = Path(path)
+    app = office_app(path.name)
+    if not app:
+        raise ValueError("Only Excel, PowerPoint and Word files open in Office from here.")
+    if not path.is_file():
+        raise ValueError("That file is gone.")
+    try:
+        if sys.platform == "darwin":
+            have = any(Path(d, _MAC_APPS[app] + ".app").exists() for d in ("/Applications", str(Path.home() / "Applications")))
+            subprocess.Popen(["open", "-a", _MAC_APPS[app], str(path)] if have else ["open", str(path)])
+        elif os.name == "nt":
+            os.startfile(str(path))  # noqa: S606  the app Windows has for .xlsx, .docx, .pptx
+        else:
+            subprocess.Popen(["xdg-open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as e:
+        raise ValueError(f"No app here opens {path.suffix} files ({e.strerror or e}). The file is at: {path}") from None
+    return app
+
+
 def reveal(path: Path) -> None:
     """Hand a path to the operating system. Nothing in the app calls this on a normal click any more: files and
     folders open inside Meshpool (ui/files_api.py). Kept for callers that explicitly want the system's own app."""

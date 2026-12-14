@@ -68,6 +68,11 @@ HELD_FOR_STEER = ("Not run: the user added a message after you asked for this ac
 # Run without asking, yet they write files into the chat's folder: the turn's checkpoint books them (office_task's
 # engine saves the finished deck or workbook there), so Undo of the turn takes those files back.
 WRITES_FILES = {"office_task"}
+# 0.0.35: the open document's tools (agent/office_live.py). Its reads are read-only; its writes change no file on disk
+# and never ask here (_permit): the panel asks before a delete or code, keeps every change in its list with Undo, and
+# refuses to overwrite cells unasked. They still count as changes (held for a steer, saved before they run).
+from meshpool_harness.agent.office_live import ALL as _OL_ALL, READS as _OL_READS  # noqa: E402
+READ_ONLY |= _OL_READS
 # MCP tools that change nothing: the only ones plan mode runs (SAFE_MCP, which skips the approval prompt, also has
 # tools that save or schedule things).
 PLAN_MCP = {"mcp__meshpool_web__web_search", "mcp__meshpool_web__web_fetch", "mcp__meshpool_web__web_research",
@@ -1417,6 +1422,9 @@ def _patch_step(script) -> str:
 
 
 def _summary_of(name: str, args: dict) -> str:
+    if name in _OL_ALL:
+        from meshpool_harness.agent import office_live as OL
+        return OL.summary(name, args)
     if name == "write_stdin":
         typed = str(args.get("chars") or "")
         return f"session {args.get('session_id', '')}" + (f": {typed[:80]!r}" if typed else " (poll)")
@@ -4499,7 +4507,62 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             from meshpool_harness import offline as OFF
             online = self._online_names()
             out = [x for x in out if not OFF.web_tool(x["function"]["name"], online)]
+        host = self._office_live_host()
+        if host:                             # 0.0.35: the open document's own tools, last, so the prefix stays cached
+            from meshpool_harness.agent import office_live as OL
+            # The work happens in the user's open Excel, Word or PowerPoint: no file builds, conversions, LibreOffice
+            # recalculations or renders of a copy on disk. The reader stays, for a file the user attaches.
+            out = [x for x in out if not OL.file_tool(x["function"]["name"])]
+            have = {x["function"]["name"] for x in out}
+            live = [x for x in OL.schemas(host) if x["function"]["name"] not in have]
+            if self.plan:                    # planning reads the document, never changes it
+                live = [x for x in live if x["function"]["name"] in OL.READS]
+            out = out + live
         return out
+
+    def _office_live_host(self) -> str:
+        """The Office app (Excel, Word, PowerPoint) whose open document this chat edits through the meshpool panel
+        (agent/office_live.py), else "". A panel chat says so in its first message; MH_OFFICE_LIVE=0 turns the
+        document tools off and the panel goes back to answers it inserts on a click."""
+        if os.environ.get("MH_OFFICE_LIVE", "1") == "0" or getattr(self, "_delegate_depth", 0) or \
+                getattr(self, "_is_grader", False):
+            return ""
+        h = getattr(self, "_ol_host", "")
+        if h:
+            return h
+        from meshpool_harness.agent import office_live as OL
+        for m in self.messages:
+            if m.get("role") != "user":
+                continue
+            c = m.get("content")
+            t = c if isinstance(c, str) else " ".join(str(x.get("text", "")) for x in c or [] if isinstance(x, dict))
+            h = OL.host_of(t)
+            if h:
+                self._ol_host = h
+                return h
+        return ""
+
+    def _office_live_allowed(self, name: str) -> list:
+        """[name] when it is one of the open document's tools this chat was offered (tool_schemas), else []. Kept out
+        of _tool_names, whose names must all be classic schemas (T.schemas)."""
+        if name not in _OL_ALL:
+            return []
+        host = self._office_live_host()
+        if not host:
+            return []
+        from meshpool_harness.agent import office_live as OL
+        if name not in OL.names(host) or (self.plan and name not in OL.READS):
+            return []
+        return [name]
+
+    def office_result(self, op_id: str, payload: dict) -> None:
+        """The panel's answer to a document step (POST /api/agent/<id>/office)."""
+        from meshpool_harness.agent import office_live as OL
+        OL.bridge(self).answer(op_id, payload)
+
+    def office_open_ops(self) -> list:
+        b = getattr(self, "_office_bridge", None)
+        return b.open_ids() if b else []
 
     def _tool_schemas(self) -> list:
         if self.plan:
@@ -5168,6 +5231,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         asked = text                                      # what the user asked, before hook notes and @file contents
         self._asked_text = text
         self._user_said = (list(getattr(self, "_user_said", None) or []) + [text])[-8:]   # the reply-language check
+        if isinstance(text, str) and not getattr(self, "_ol_guided", False):
+            from meshpool_harness.agent import office_live as OL
+            host = OL.host_of(text)
+            if host and os.environ.get("MH_OFFICE_LIVE", "1") != "0" and not self._office_live_host():
+                self._ol_guided = True       # the panel's first message: how to work in the open document, once
+                text = text + "\n\n\u200b" + OL.GUIDE[host]
         ignored = EX.untrusted_config(self.root)
         if ignored and not getattr(self, "_trust_noted", False):
             self._trust_noted = True
@@ -9524,7 +9593,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if not TRD.is_trusted(self.root):      # cargo check, dotnet build run the project's own build code
                 risky = "Run this folder's checks? Build checks run the project's own code, and the folder is not trusted."
         if not risky and (self.mode == "auto" and not (destr and self.approve) or name in READ_ONLY and not office_w
-                          or name.replace("-", "_") in SAFE_MCP):
+                          or name.replace("-", "_") in SAFE_MCP or name in _OL_ALL):
             return True, ""
         if not risky and name in ("bash", "shell") and not args.get("workdir") and \
                 T.git_read_only(T.shell_script(args.get("command")) if name == "shell" else str(args.get("command") or "")) \
@@ -10332,6 +10401,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         elif name == "run_code" and not self.plan and getattr(self, "_run_code_tools", None):
             if not isinstance(args.get("code"), str) or not args["code"].strip():   # its schema is made per chat
                 bad = ToolError("run_code needs code: the Python program to run.")
+        elif not is_mcp and self._office_live_allowed(name):   # the open document's tools (agent/office_live.py)
+            from meshpool_harness.agent import office_live as OL
+            try:
+                args = OL.parse(name, raw, self._office_live_host())
+            except ToolError as e:
+                bad = e
         elif not is_mcp:
             try:
                 args = validate(name, raw, self._tool_names() + (
@@ -10402,6 +10477,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         out += "\n[Hook]\n" + hn
                 except Exception as _swx:  # noqa: BLE001
                     swallowed(_swx, "agent.core._run_tool")
+            elif name in _OL_ALL and self._office_live_host():   # the open document, through the panel
+                from meshpool_harness.agent import office_live as OL
+                try:
+                    out = OL.run(self, name, args, self._office_live_host(), stopped=lambda: self._stop)
+                except ToolError:
+                    if self._stop:
+                        raise Interrupted()
+                    raise
             elif name == "delegate_task":
                 from meshpool_harness.agent import delegate as DL
                 out, ok = DL.run_tool(self, args)      # not _wait: on Stop it returns the finished reports

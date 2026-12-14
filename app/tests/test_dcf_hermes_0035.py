@@ -158,3 +158,45 @@ def test_a_deck_moves_to_hermes_and_stays_when_hermes_cannot_run(monkeypatch):
     assert not s.moved and not s.said
     assert AA.Session._excel_to_agent(s, "build an LBO", ["spreadsheet"]) is False
     assert s.said and "Hermes" in s.said[0]
+
+
+def test_an_office_panel_chat_stays_on_meshpool_to_edit_the_open_file(monkeypatch):
+    """The Office panel's chat edits the document open in Excel, Word or PowerPoint with the live document tools, which
+    only meshpool's own agent has: "I am in Excel" must not move it to Hermes, on its first message or any later one."""
+    from meshpool_harness import harness_router as HRT
+    from meshpool_harness.ui import agent_api as AA
+    monkeypatch.setenv("MH_DCF_AGENT", "hermes")
+    monkeypatch.setattr(HRT, "_ready", lambda kind: {"hermes": {"id": "hermes", "name": "Hermes"}})
+
+    class Agent:
+        def __init__(self, host):
+            self.host = host
+
+        def _office_live_host(self):
+            return self.host
+
+    class S:
+        kind = "cowork"
+        harness = {"id": "meshpool-work"}
+
+        def __init__(self, host=""):
+            self.agent, self.moved = Agent(host), []
+
+        def internet_off(self):
+            return False
+
+        def handoff(self, to, why):
+            self.moved.append(to)
+
+        def emit(self, ev):
+            pass
+
+    first = "[I am in Excel, using the meshpool panel. Answer in this chat.]\n\nbuild a DCF for this workbook"
+    s = S()
+    assert AA.Session._excel_to_agent(s, first, ["spreadsheet"]) is False and not s.moved
+    s = S("Excel")                                    # a later message: the chat is the panel's
+    assert AA.Session._excel_to_agent(s, "add a sensitivity table to the workbook", ["spreadsheet"]) is False
+    assert not s.moved
+    s = S()                                           # an ordinary chat still moves
+    assert AA.Session._excel_to_agent(s, "add a sensitivity table to the workbook", ["spreadsheet"]) is True
+    assert s.moved == ["hermes"]

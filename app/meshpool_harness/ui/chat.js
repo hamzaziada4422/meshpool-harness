@@ -632,7 +632,7 @@ function deckResult010(ev) {
   const thumbs = imgs.length ? `<div class="dr-strip" role="list">${imgs.map(th).join("")}${n > imgs.length ? `<span class="dr-more">+${n - imgs.length} more</span>` : ""}</div>`
     : `<p class="dr-note" title="${esc(ev.why || "")}">${T('file.pictures_of_the_slides_could')}</p>`;
   const nm = esc(ev.deck);
-  const act = can ? `<div class="dr-act"><button class="btn primary" type="button" data-dr="open">Open</button><button class="iconbtn" type="button" data-dr="dl" aria-label="Download ${nm}" data-tip="${T('file.download')}" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn" type="button" data-dr="show" aria-label="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip-pos="above">${ICON.ext}</button></div>` : "";
+  const act = can ? `<div class="dr-act"><button class="btn primary" type="button" data-dr="open">Open</button>${typeof pvOfficeLogo === "function" && pvOfficeApp(rel) ? `<button class="btn dr-native" type="button" data-dr="native" aria-label="Open ${nm} in PowerPoint">${pvOfficeLogo("PowerPoint", 16)}<span>Open in PowerPoint</span></button>` : ""}<button class="iconbtn" type="button" data-dr="dl" aria-label="Download ${nm}" data-tip="${T('file.download')}" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn" type="button" data-dr="show" aria-label="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip-pos="above">${ICON.ext}</button></div>` : "";
   // the build's own steps and permission lines (hidden under the progress card) are folded here, under T('file.details')
   const cards = Object.entries(cur.deckCards || {}).filter(([, c]) => (c.dataset.end === "ok" || c.dataset.bg) && c.isConnected);
   const hid = cards.flatMap(([, c]) => (c._hid || []).filter(x => x.isConnected));
@@ -641,6 +641,7 @@ function deckResult010(ev) {
   const html = `<div class="dr-head"><div class="dr-ttl"><b title="${nm}">${esc(title)}</b><span>${n ? `${n} slide${n === 1 ? "" : "s"}` : "Deck"}</span></div>${act}</div>${thumbs}<p class="dr-chk ${ck.ok ? "ok" : "warn"}">${ck.ok ? ICON.check2 : ICON.warn}<span>${esc(ck.text)}</span></p>${more}`;
   const d = under010(html, "deckres010"); if (!d) return;
   d.dataset.root = root; d.dataset.rel = rel; d.dataset.deck = String(ev.deck || ""); d._hid = hid;
+  if (can && typeof pvOfficeNote === "function" && pvOfficeApp(rel)) { const note = () => pvOfficeNote(d, [pvOfficeApp(rel)], note); note(); }
   $$(".chkwrap", d.parentElement).forEach(x => x.remove());     // its line is said here once, with the slides it is about
   for (const [k, c] of cards) { clearInterval(c._tick); c.remove(); delete cur.deckCards[k]; }   // the progress card has done its job: one card per deck
   deckCovered010(d);
@@ -672,6 +673,7 @@ document.addEventListener("click", async e => {
   const box = b.closest(".deckres010"), root = box.dataset.root, rel = box.dataset.rel; if (!root || !rel) return;
   if (b.dataset.dr === "show") { if (typeof edReveal === "function") edReveal(root, rel); return; }
   if (b.dataset.dr === "dl") { if (typeof pvDownload === "function") pvDownload(root, rel); return; }
+  if (b.dataset.dr === "native") { if (typeof pvOpenInOffice === "function") pvOpenInOffice(root, rel, b); return; }
   if (b.dataset.dr === "steps") {
     const on = b.getAttribute("aria-expanded") !== "true"; b.setAttribute("aria-expanded", String(on));
     b.textContent = on ? T('file.hide_the_steps_meshpool_took') : T('file.show_the_steps_meshpool_took');
