@@ -155,3 +155,22 @@ def test_the_smoke_status_reads_this_runs_legs(tmp_path, legs, want):
                        capture_output=True, text=True,
                        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"})
     assert r.returncode == 0 and r.stdout.strip() == want, r.stderr
+
+
+def test_the_published_apple_silicon_app_can_be_checked_on_apple_silicon_later():
+    """A release that went out with skip_arm64_smoke is checked afterwards: mac-arm64-check downloads the published
+    Meshpool.dmg, verifies it against SHA256SUMS.txt and runs the same smoke test on every Apple silicon pool. It
+    builds, attaches and publishes nothing."""
+    wf = _wf()
+    on = wf.get("on") or wf.get(True)
+    assert "mac-arm64-check" in on["workflow_dispatch"]["inputs"]["platforms"]["options"]
+    job = wf["jobs"]["mac-arm64-check"]
+    assert "inputs.platforms == 'mac-arm64-check'" in job["if"]
+    assert set(job["strategy"]["matrix"]["runner"]) >= {"macos-14", "macos-15", "macos-26"}
+    assert not any(r.endswith("-intel") for r in job["strategy"]["matrix"]["runner"])
+    body = _run("mac-arm64-check")
+    assert "uname -m)\" = arm64" in body and "shasum -a 256 -c" in body
+    assert "bash packaging/mac/smoke_dmg.sh pub/Meshpool.dmg" in body
+    assert "gh release upload" not in body and "gh release create" not in body and "gh release edit" not in body
+    assert job["steps"][1]["with"]["ref"] == "${{ steps.rel.outputs.tag }}"
+    assert "mac-arm64-check" in wf["concurrency"]["group"]          # never waits behind a release build
