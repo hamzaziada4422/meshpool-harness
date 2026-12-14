@@ -30,7 +30,7 @@ def web_search(query: str, max_results: int = 8, recency: str = "", site: str = 
 
 def web_fetch(url: str, start: int = 0, max_chars: int = 15000, links: bool = False) -> str:
     try:
-        return W.format_page(W.fetch(url), start, max(2000, min(int(max_chars or 15000), 60000)), links)
+        return W.format_page(W.fetch(url, ocr="never"), start, max(2000, min(int(max_chars or 15000), 60000)), links)
     except W.WebError as e:
         raise ToolFailed(str(e))
 

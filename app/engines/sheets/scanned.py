@@ -1043,7 +1043,27 @@ def _grouped_heads(p, cols: list) -> list:
     return [f"{names[i // width]} {c}" for i, c in enumerate(cols)]
 
 
-def write_breakdown(ws, fin: Financials, row: int = 3) -> int:
+NOTES_TAB = "Notes"
+
+
+def notes_pages(fin: Financials) -> list:
+    """The other notes pages read with a table of numbers (borrowings and their maturities, leases, fixed assets,
+    provisions, tax): the build takes them from here instead of reading the report again (0.0.35 live run: the agent
+    downloaded the report and read its debt notes again, about seven minutes)."""
+    rev = {id(p) for p in breakdown_pages(fin)}
+    return [p for p in sorted(getattr(fin, "pages", None) or [], key=lambda x: x.index)
+            if (p.kind == "notes" or getattr(p, "note_title", "")) and id(p) not in rev and p.rows
+            and any(c.pick and N.parse(c.pick) is not None for r in p.rows for c in r.cells)]
+
+
+def write_notes(ws, fin: Financials, row: int = 3) -> int:
+    """Notes tab: every other note table read, as printed, each under its heading and page."""
+    return write_breakdown(ws, fin, row, pages=notes_pages(fin),
+                           head="Notes to the statements, as printed (each table with its page). Blue: read from "
+                                "the page. Yellow: hard to read.")
+
+
+def write_breakdown(ws, fin: Financials, row: int = 3, pages: list | None = None, head: str = "") -> int:
     """Revenue breakdown tab: each revenue or segment note table as printed (by product, segment, market or customer),
     its own columns across, blue inputs with the page and the reading in a cell note, yellow when unsure. The model's
     revenue build links to these lines. Returns the next free row."""
@@ -1055,15 +1075,17 @@ def write_breakdown(ws, fin: Financials, row: int = 3) -> int:
     yellow = PatternFill("solid", fgColor="FFF2A8")
     unit = f"{fin.currency + ' ' if fin.currency else ''}{fin.unit_words or 'units'}"
     if row <= 3:
-        B.title(ws, "Revenue breakdown from the notes, as printed. Blue: read from the page. Yellow: hard to read.", 1)
+        B.title(ws, head or "Revenue breakdown from the notes, as printed. Blue: read from the page. Yellow: hard to "
+                "read.", 1)
     r = row
     widest = 2
-    for p in breakdown_pages(fin):
+    for p in (breakdown_pages(fin) if pages is None else pages):
         cols = list(p.columns) or [f"Column {i + 1}" for i in range(max(len(x.cells) for x in p.rows))]
         cols = _grouped_heads(p, [str(c) for c in cols])
         widest = max(widest, len(cols) + 2)
+        hd = (lambda t: REVENUE_NOTE.search(t)) if pages is None else (lambda t: re.match(r"\s*\d{1,2}\b", t))
         name = next((t for t in (getattr(p, "note_title", ""), p.title, p.rows[0].label if p.rows else "")
-                     if t and REVENUE_NOTE.search(t)), p.title)
+                     if t and hd(t)), getattr(p, "note_title", "") or p.title)
         B.section(ws, r, f"{name} ({Path(fin.path).name}, page {p.index + 1}; amounts in {p.units or unit})",
                   len(cols) + 2)
         r += 1
@@ -1437,6 +1459,8 @@ def build_spread(fin: Financials, out_path: str | Path, company: str = "") -> di
     hist = write_historicals(wb["Historicals"], fin, 3, spread)
     if breakdown_pages(fin):                          # the revenue and segment notes, next to the spread
         write_breakdown(wb.create_sheet(BREAKDOWN, wb.sheetnames.index("Spread") + 1), fin, 3)
+    if notes_pages(fin):                              # the other notes the model is built from, after the history
+        write_notes(wb.create_sheet(NOTES_TAB, wb.sheetnames.index("Historicals") + 1), fin, 3)
     _balance_checks(wb, fin, hist)
     how_to_read(wb, fin)
     from meshpool_harness import fsio as _FS

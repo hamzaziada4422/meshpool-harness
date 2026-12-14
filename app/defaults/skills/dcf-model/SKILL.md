@@ -11,7 +11,7 @@ You build the workbook yourself and follow skill `excel-model` for how every wor
 
 - `fetch_financials` first (company, ticker, country). It saves the audited statements as a spread workbook: one Spread tab per report, every printed line, years across, each with its source page. That workbook is the history.
 - Then `research_pack`: price, shares, beta, risk-free rate, guidance, broker targets, events, each with a source and date.
-- The `fetch_financials` workbook already holds the annual reports, the latest interim (its own Spread tab) and the revenue breakdown: do not read those PDFs again. Read only a note it does not carry (the debt maturity or lease note) and only those pages.
+- The `fetch_financials` workbook already holds the annual reports, the latest interim (its own Spread tab), the revenue breakdown and a Notes tab (borrowings and maturities, leases, fixed assets): do not read or download those reports again. For a note it does not carry, `read_document` the saved report in the chat folder with only those pages.
 - Read any other file the user attached (`read_document`, or `read_financials` for scanned or Arabic PDFs). The debt maturity note, the lease note and the share count come from the latest report.
 - Search the web only for what is still missing. Every figure goes on the Sources tab with its source and date.
 

@@ -1747,6 +1747,16 @@ def fetch_financials(company: str = "", ticker: str = "", country: str = "", fil
                  country=country or "", filename=filename)
 
 
+def _saved_reports(fin) -> str:
+    """The reports fetch_financials saved in the chat folder, so the agent never downloads one again (0.0.35 live run:
+    it fetched the 2025 report from the web, five minutes, while the same file sat in the folder)."""
+    names = [Path(str(f.path)).name for f in [fin] + list(getattr(fin, "older_reports", None) or [])
+             + [getattr(fin, "interim_report", None)] if f is not None and getattr(f, "path", "")]
+    names = list(dict.fromkeys(n for n in names if n.lower().endswith(".pdf")))
+    return (f"The reports are saved in the chat folder ({', '.join(names)}): for a note not on the Notes tab, "
+            "read_document that file with `pages`; never download a report again. ") if names else ""
+
+
 def _interim_spread(dest, fi) -> str:
     """A Spread tab for the latest interim statements as printed (Spread 9M2026): the year to date and its
     comparative, so the agent never reads the interim report again page by page. The tab's name, or "" when none."""
@@ -1836,7 +1846,11 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
                     "tab (when the notes print one): the revenue and segment notes as printed, for the revenue build. "
                     + (f"{itab} tab: the latest interim statements as printed (year to date and its comparative); "
                        "use it for the year to date and do not read the interim report again. " if itab else "")
+                    + "Notes tab (when the notes print tables): every other note table read, as printed with its page "
+                    "(borrowings and maturities, leases, fixed assets, provisions); take the debt and lease schedules "
+                    "from it. "
                     + "Checks tab: the balance sheet balances. Sources: " + "; ".join(urls[:6]) + ". "
+                    + _saved_reports(fin)
                     + (res.get("note") or "") + " Build the model on these lines: link to them, do not retype them."), False
     from engines.sheets import sec_financials as _SF
     sp, ask = _SF.sec_spread(company, ticker, cache_dir=str(_project() / "sec"), years=5)

@@ -20,7 +20,7 @@ import json
 import os
 import re
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -1169,9 +1169,17 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
         img = PP.render(path, index, crop=crop, doc=doc)
     pg = PageData(index=index, reasons=getattr(info, "reason", "") if info else "", part=part)
     img, done = _prepare(img, None)
-    loc = _local(img) if opts.get("local") else None
     vis = None
     err = ""
+    # the local reader (CPU, a few slots) and the model (network) read the page at the same time: one after the other,
+    # every reader thread queued for a local slot before it asked the model (0.0.35: no page finished for six minutes)
+    box: list = []
+    local_job = None
+    if opts.get("local") and opts.get("vision"):
+        local_job = threading.Thread(target=lambda im=img: box.append(_local(im)), daemon=True)
+        local_job.start()
+    loc = _local(img) if opts.get("local") and local_job is None else None
+    turned = False
     if opts.get("vision"):
         try:
             vis = VR.read_page(PP.jpeg_bytes(img))
@@ -1179,10 +1187,15 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
             if turn in (90, 180, 270) and not any("turned" in x for x in done):
                 img = PP.rotate_by(img, turn)
                 img, _ = PP.deskew(img)
+                turned = True
                 vis = VR.read_page(PP.jpeg_bytes(img))
-                loc = _local(img) if opts.get("local") else loc
         except RuntimeError as e:
             err = str(e)
+    if local_job is not None:
+        local_job.join()
+        loc = box[0] if box else None
+    if turned and opts.get("local"):
+        loc = _local(img)                # the model found the page turned: the local reader reads the turned page
     if vis is None and loc is None:
         pg.index, pg.error = index, err or "no reader was available for this page"
         return pg
@@ -1433,8 +1446,16 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
     """{page index: kind} for scanned pages, from each page's title: pl, bs, cf, eq, notes or other. The title strip
     of each page goes to the model as a small picture (or is read locally where the local reader is installed)."""
     out: dict = {}
+    try:
+        fh = PP.file_hash(path)
+    except Exception:  # noqa: BLE001
+        fh = ""
 
     def one(info):
+        if opts.get("vision"):
+            known = _known_kinds(path, fh, [info])            # titles read before: no second look at the strip
+            if info.index in known:
+                return info.index, known[info.index], True
         img = PP.render(path, info.index, dpi=150, long_side=1600, doc=pdf)
         top = img.crop((0, 0, img.width, int(img.height * 0.42)))
         if opts.get("vision"):
@@ -1442,7 +1463,9 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
                 d = VR.ask_json(PP.jpeg_bytes(top, 80), VR.TITLE_PROMPT, need_rows=False)
                 k = {"income": "pl", "balance": "bs", "cashflow": "cf", "equity": "eq", "notes": "notes"}.get(str(d.get("kind")), "")
                 TITLES[(path, info.index)] = str(d.get("title") or "")
-                return info.index, kind_of_title(str(d.get("title") or "")) or k or "other", bool(d.get("table"))
+                kind = kind_of_title(str(d.get("title") or "")) or k or "other"
+                _save_kind(fh, info.index, kind, TITLES[(path, info.index)])
+                return info.index, kind, bool(d.get("table"))
             except RuntimeError:
                 pass
         try:
@@ -1458,6 +1481,55 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
             out[i] = k
             if n % 5 == 0 or n == len(todo):
                 say(f"Looked at the titles of {n} of {len(todo)} pages.")
+    return out
+
+
+def _kind_file(fhash: str, index: int) -> Path:
+    from meshpool_harness import config as C
+    return C.home() / "cache" / "scanread" / f"{fhash[:24]}-{index}-kind.json"
+
+
+def _save_kind(fhash: str, index: int, kind: str, title: str) -> None:
+    """The model's reading of a page's title, kept with the page reads: a later read of the same report (the agent
+    asking for pages, or a copy of the file under another name) knows which pages are notes."""
+    if not fhash:
+        return
+    try:
+        f = _kind_file(fhash, index)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"kind": kind, "title": title}, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _known_kinds(path: str, fhash: str, todo: list) -> dict:
+    """{page index: kind} for the pages whose titles were read before (any copy of this file)."""
+    out: dict = {}
+    if not fhash or os.environ.get("MH_DOC_CACHE", "1") == "0":
+        return out
+    for i in todo:
+        try:
+            d = json.loads(_kind_file(fhash, i.index).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        out[i.index] = str(d.get("kind") or "other")
+        TITLES.setdefault((path, i.index), str(d.get("title") or ""))
+    return out
+
+
+def _submit_order(jobs: list, kinds: dict, opts: dict) -> list:
+    """Job indexes in the order to start them: a page the local reader also reads (one of a few CPU slots) after every
+    two the model reads alone, so the reader threads are never all waiting for a local slot while notes pages wait."""
+    if not opts.get("vision"):
+        return list(range(len(jobs)))
+    slow = [k for k, (i, _c, _p) in enumerate(jobs) if opts.get("local") and kinds.get(i.index) != "notes"]
+    quick = [k for k in range(len(jobs)) if k not in set(slow)]
+    out: list = []
+    while slow or quick:
+        if slow:
+            out.append(slow.pop(0))
+        out += quick[:2]
+        quick = quick[2:]
     return out
 
 
@@ -1492,7 +1564,9 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
         doc.notes.append(f"Pages were read without your model ({why_no_vision}), so numbers are less certain and Arabic pages "
                          "especially.")
     keep = [i for i in todo]
-    kinds: dict = {}
+    # pages read before as notes keep that reading (0.0.35: the agent asked for five notes pages fetch_financials had
+    # read, and the local reader read them again for five minutes)
+    kinds: dict = _known_kinds(path, fh, todo) if opts["vision"] else {}
     if len(todo) > FULL_LIMIT and not explicit_pages:
         say(f"This report has {len(todo)} scanned pages. Finding the financial statements first...")
         kinds = find_statement_pages(path, todo, opts)
@@ -1541,8 +1615,13 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
             # reporting"): the model often titles a notes page with the company's running header instead
         return info, crop, part, p
     with PP.opened(path) as pdf, ThreadPoolExecutor(max_workers=workers) as ex:     # the file opened once
-        for n, (info, crop, part, p) in enumerate(ex.map(run, jobs), 1):
+        futs = [None] * len(jobs)
+        for k in _submit_order(jobs, kinds, opts):
+            futs[k] = ex.submit(run, jobs[k])
+        for n, _f in enumerate(as_completed(futs), 1):
             say(f"Read {n} of {len(jobs)} statement pages.")
+        for f in futs:
+            info, crop, part, p = f.result()
             if part == "right":
                 doc.halves[info.index] = p
             elif part:

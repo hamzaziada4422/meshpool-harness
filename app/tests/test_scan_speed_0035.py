@@ -244,3 +244,109 @@ def test_repeated_year_columns_take_the_group_names_printed_above_them():
                                                      "Gross profit 2024", "Operating profit 2025", "Operating profit 2024"]
     plain = SR.PageData(index=1, kind="notes", columns=["2025", "2024"], rows=p.rows)
     assert SN._grouped_heads(plain, ["2025", "2024"]) == ["2025", "2024"]
+
+
+def test_web_fetch_does_not_read_a_scanned_pdf_page_by_page(monkeypatch, tmp_path):
+    """0.0.35 live run: web_fetch on the company's 85-page scanned report ran the page reader on every page, past the
+    five-minute tool limit, while fetch_financials had already saved and read the same file."""
+    from meshpool_harness import config, docread, web as W, web_store
+    monkeypatch.setattr(config, "home", lambda: tmp_path)
+    monkeypatch.setattr(W, "check_domain", lambda url: None)
+    monkeypatch.setattr(web_store, "get", lambda *a, **k: None)
+    monkeypatch.setattr(web_store, "put", lambda *a, **k: None)
+    monkeypatch.setattr(W, "_CACHE", {})
+    body = b"%PDF-1.3 scanned"
+    monkeypatch.setattr(W, "_load_page", lambda url: (200, {"content-type": "application/pdf"}, body, url, "plain"))
+    seen = []
+
+    def extract(fp, max_chars=0, ocr="auto", **k):
+        seen.append(ocr)
+        return "# r.pdf\n85 pages\n\n## Page 1\n\n## Page 2\n"
+    monkeypatch.setattr(docread, "extract", extract)
+    from meshpool_harness.agent import web_mcp_server as WM
+    out = WM.web_fetch("https://ir.example/annual-report.pdf")
+    assert seen == ["never"] and "scanned" in out and "fetch_financials" in out and "read_document" in out
+
+
+def test_the_spread_has_a_notes_tab_and_the_reply_names_the_saved_reports(tmp_path):
+    import openpyxl
+    from engines.sheets import scanned as SN
+    from meshpool_harness.agent import office_mcp_server as O
+    pl = SR.PageData(index=3, kind="pl", title="Statement of profit or loss", columns=["2025", "2024"],
+                     rows=[SR.RowData("Revenue", [_c("1,500"), _c("1,200")])])
+    debt = SR.PageData(index=60, kind="notes", title="Fictional Foods and its subsidiaries", columns=["2025", "2024"],
+                       rows=[SR.RowData("19 Borrowings", [_c(""), _c("")]), SR.RowData("Due within one year", [_c("300"), _c("250")]),
+                             SR.RowData("Due after one year", [_c("700"), _c("650")])])
+    words = SR.PageData(index=61, kind="notes", title="4 Accounting policies", columns=[], rows=[SR.RowData("Basis", [])])
+    fin = SN.financials_from_pages(str(tmp_path / "Fictional Foods audited statements 2025.pdf"), [pl, debt, words])
+    SN.build_spread(fin, tmp_path / "s.xlsx")
+    wb = openpyxl.load_workbook(tmp_path / "s.xlsx")
+    assert wb.sheetnames.index("Notes") == wb.sheetnames.index("Historicals") + 1
+    rows = {r[0].value: [c.value for c in r[1:3]] for r in wb["Notes"].iter_rows() if r[0].value}
+    assert rows["Due after one year"] == [700, 650] and "Basis" not in rows
+    assert any("19 Borrowings" in str(r[0].value) and "page 61" in str(r[0].value) for r in wb["Notes"].iter_rows())
+    fin.older_reports, fin.interim_report = [], None
+    assert "Fictional Foods audited statements 2025.pdf" in O._saved_reports(fin)
+
+
+def test_pages_asked_for_later_keep_the_notes_reading_from_the_first_pass(monkeypatch, tmp_path):
+    """0.0.35 live run: the agent copied the report and asked for five notes pages fetch_financials had read; the local
+    reader read them again for five minutes. The title pass is kept with the page reads, by file content."""
+    import io
+    monkeypatch.setattr(SR, "default_opts", lambda: {"vision": True, "local": True, "second": True})
+    monkeypatch.setattr(PP, "file_hash", lambda p: "y" * 64)
+    monkeypatch.setattr(PP, "opened", lambda p: contextlib.nullcontext(None))
+    from PIL import Image
+    monkeypatch.setattr(PP, "render", lambda *a, **k: Image.new("L", (100, 140), 255))
+    monkeypatch.setattr(PP, "jpeg_bytes", lambda *a, **k: io.BytesIO().getvalue())
+    asked = []
+
+    def ask(img, prompt, need_rows=False):
+        asked.append(1)
+        return {"kind": "notes", "title": "Edita running header"} if len(asked) > 1 else {"kind": "income", "title": "Income statement"}
+    monkeypatch.setattr(SR.VR, "ask_json", ask)
+    infos = [PP.PageInfo(index=i, kind="scan", width=595, height=842) for i in range(3)]
+    first = SR.find_statement_pages(str(tmp_path / "report.pdf"), infos, SR.default_opts())
+    assert sorted(first.values()) == ["notes", "notes", "pl"] and len(asked) == 3
+    again = SR.find_statement_pages(str(tmp_path / "copy.pdf"), infos, SR.default_opts())
+    assert again == first and len(asked) == 3                              # no second look at the title strips
+
+    seen = {}
+    monkeypatch.setattr(SR, "read_one", lambda p, index, info, opts, *a, **k:
+                        seen.setdefault(index, dict(opts)) and SR.PageData(index=index, text="x" * 300))
+    SR.read_pdf(str(tmp_path / "copy.pdf"), infos=infos, want_pictures=False, explicit_pages=True)
+    pl = [i for i, k in first.items() if k == "pl"][0]
+    assert seen[pl]["local"]                                               # the statement: read and checked
+    assert not any(o["local"] for i, o in seen.items() if i != pl)         # notes: the reading already made
+
+
+def test_the_local_reader_and_the_model_read_a_statement_page_at_the_same_time(monkeypatch, tmp_path):
+    """0.0.35 cold run: a statement page waited for a local slot before it asked the model, so for six minutes no page
+    finished. Both readers now start together."""
+    from PIL import Image
+    monkeypatch.setenv("MH_DOC_CACHE", "0")
+    monkeypatch.setattr(PP, "render", lambda *a, **k: Image.new("L", (100, 140), 255))
+    monkeypatch.setattr(PP, "jpeg_bytes", lambda *a, **k: b"")
+    both = threading.Barrier(2, timeout=5)                 # each reader waits for the other: sequential would time out
+
+    def local(img):
+        both.wait()
+        return None
+
+    def vision(b):
+        both.wait()
+        return {"rows": [], "text": "x", "rotation": 0}
+    monkeypatch.setattr(SR, "_local", local)
+    monkeypatch.setattr(SR.VR, "read_page", vision)
+    p = SR.read_one(str(tmp_path / "r.pdf"), 0, None, {"vision": True, "local": True, "second": False}, "")
+    assert not p.error
+
+
+def test_pages_for_the_local_reader_are_started_between_pages_the_model_reads_alone():
+    infos = [PP.PageInfo(index=i, kind="scan", width=595, height=842) for i in range(9)]
+    jobs = [(i, None, "") for i in infos]
+    kinds = {0: "bs", 1: "pl", 2: "cf", 3: "eq"} | {i: "notes" for i in range(4, 9)}
+    order = SR._submit_order(jobs, kinds, {"vision": True, "local": True})
+    assert sorted(order) == list(range(9))
+    assert order[:6] == [0, 4, 5, 1, 6, 7]
+    assert SR._submit_order(jobs, kinds, {"vision": False, "local": True}) == list(range(9))
