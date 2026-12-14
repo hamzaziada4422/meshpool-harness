@@ -11,7 +11,8 @@ You build the workbook yourself and follow skill `excel-model` for how every wor
 
 - `fetch_financials` first (company, ticker, country). It saves the audited statements as a spread workbook: one Spread tab per report, every printed line, years across, each with its source page. That workbook is the history.
 - Then `research_pack`: price, shares, beta, risk-free rate, guidance, broker targets, events, each with a source and date.
-- Read any file the user attached (`read_document`, or `read_financials` for scanned or Arabic PDFs). The debt maturity note, the lease note and the share count come from the latest report.
+- The `fetch_financials` workbook already holds the annual reports, the latest interim (its own Spread tab) and the revenue breakdown: do not read those PDFs again. Read only a note it does not carry (the debt maturity or lease note) and only those pages.
+- Read any other file the user attached (`read_document`, or `read_financials` for scanned or Arabic PDFs). The debt maturity note, the lease note and the share count come from the latest report.
 - Search the web only for what is still missing. Every figure goes on the Sources tab with its source and date.
 
 ## 2. Tabs
@@ -29,6 +30,8 @@ Cover, Inputs, Historicals, Revenue build, Costs, Fixed assets, Working capital,
 ## 4. Forecast
 
 - Revenue build from drivers (segment or product volume and price, or segment growth) tied to guidance where there is any. When the spread has a Revenue breakdown tab, link the base year segments or products to it and check they add up to reported revenue.
+- Margins start where the last full year (or the interim year to date) left them and move to a stated target; no step change in the first forecast year unless an input says why.
+- Five full forecast years after the current year's remainder when the user asks for five.
 - Each cost line forecast as a share of revenue or from its own driver; depreciation from the fixed asset schedule; tax at the effective or statutory rate on profit before tax.
 - Fixed assets: opening net book value, plus capex, less depreciation, less disposals, equals closing; opening equals last year's closing; the first opening links to the last historical year.
 - Working capital from days (receivables and inventory on revenue or cost of sales, payables on cost of sales); the change in working capital flows to free cash flow.
@@ -46,6 +49,7 @@ Cover, Inputs, Historicals, Revenue build, Costs, Fixed assets, Working capital,
 - Valuation date is today, typed on Inputs as a date (not TODAY(), which moves the answer every day).
 - First period is the rest of the current financial year: fraction f = (year end minus valuation date) / 365 as a formula; that year's cash flow times f, discounted at f/2. Following years at f + 0.5, f + 1.5, and so on (mid-year). A year already reported is not forecast.
 - Terminal value both ways: Gordon growth on the final year's cash flow (growth below WACC and near long-run nominal GDP), and an exit EV/EBITDA multiple from peers; show both, the implied multiple of the Gordon value and the implied growth of the exit value. Discount at the end of the final year.
+- The terminal year is a steady state: capex close to depreciation grown at the terminal growth, working capital growing with revenue at the terminal growth. Never carry a capex well above depreciation into the terminal value.
 - Show the terminal value share of enterprise value; say so on the Cover if it is above 75%.
 - Bridge to equity at the latest balance sheet: enterprise value, less borrowings and lease liabilities, plus cash and cash-like investments, less minorities, plus associates at book, equals equity value; divided by shares outstanding net of treasury shares, equals value per share; against the current price, upside or downside.
 - Sensitivity: WACC against terminal growth, and WACC against exit multiple, five by five, each cell a formula over the free cash flow row; the base case in the centre matches the Valuation tab.
@@ -54,6 +58,8 @@ Cover, Inputs, Historicals, Revenue build, Costs, Fixed assets, Working capital,
 
 - Checks tab: each statement total against the printed total, balance sheet balance, fixed asset roll-forward, debt roll-forward, the sensitivity centre equals the Valuation result, no error cells. All zero; master check on the Cover.
 - `recalc_and_read` until clean; `excel_audit` with no hard-coded numbers in forecast rows.
+- A value per share more than 50% from the price is not delivered as is: check the share count (bonus issues, par), the units, the signs of capex and working capital, and the implied EV/EBITDA against the market's; then say on the Cover in one line what drives the gap (the discount rate, the growth or the margins).
+- Write the build script in parts, one function per tab in its own file of at most 300 lines, with one shared helper file for styles and row names; run it after each part. One huge file breaks the write and hides the error.
 - Read the outputs back and judge them: WACC 8% to 25% for an emerging market, terminal growth below WACC, margins in line with history unless an input says why.
 - If the user asked for a PDF or summary, `make_pdf` from the recalculated numbers: value per share, upside, WACC, terminal growth, terminal value share, the football field if there is one, and the key assumptions.
 - Reply with the file name, value per share, upside or downside against the price, WACC, terminal growth, terminal value share and the main sources.
