@@ -112,7 +112,7 @@ def test_a_workbook_never_reaches_pdfium_as_a_report(tmp_path, monkeypatch):
     (tmp_path / "Apple_DCF.xlsx.provenance.json").write_text("{}")
     other = tmp_path / "sales.xlsx"
     openpyxl.Workbook().save(other)
-    assert S._not_a_report(book).startswith("Apple_DCF.xlsx is the DCF workbook")
+    assert S._not_a_report(book).startswith("Apple_DCF.xlsx is a DCF workbook")
     assert "spreadsheet" in S._not_a_report(other)
     (tmp_path / "r.pdf").write_bytes(b"%PDF-1.4\n")
     assert S._not_a_report(tmp_path / "r.pdf") == ""

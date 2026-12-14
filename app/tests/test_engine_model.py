@@ -180,7 +180,7 @@ def test_agent_office_passes_current_model(tmp_path, monkeypatch):
     monkeypatch.setattr(OJ, "JOBS", {"j1": {}})
     monkeypatch.setattr(OJ, "report", lambda *a, **k: ("done", False))
     a.emit = lambda e: None
-    a._office({"engine": "sheets", "request": "make a budget"})
+    a._office({"engine": "docs", "request": "make a budget memo"})
     assert seen.get("model") == "chatgpt:gpt-picked"
 
 
@@ -207,7 +207,7 @@ def test_agent_office_never_hands_the_fast_tier_to_an_engine(tmp_path, monkeypat
     monkeypatch.setattr(OJ, "JOBS", {"j1": {}})
     monkeypatch.setattr(OJ, "report", lambda *a, **k: ("done", False))
     a.emit = lambda e: None
-    a._office({"engine": "sheets", "request": "make a budget"})
+    a._office({"engine": "docs", "request": "make a budget memo"})
     assert seen.get("model") is None
 
 
