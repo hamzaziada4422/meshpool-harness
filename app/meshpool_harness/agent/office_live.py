@@ -31,6 +31,7 @@ import tempfile
 import threading
 import time
 import uuid
+from pathlib import Path
 
 from meshpool_harness.core import tools as T
 from meshpool_harness.core.tools import ToolError
@@ -52,6 +53,8 @@ WHY = {"type": "string", "description": "A few words on why, shown to the user i
 SHEET = {"type": "integer", "description": "The worksheet's 1-based position, as get_workbook_info lists it"}
 SLIDE = {"type": "integer", "description": "0-based slide index (the user's slide 1 is 0, slide 3 is 2)"}
 SHAPE = {"type": "string", "description": "The shape's id from list_slide_shapes (stable; never guess a name)"}
+PT = {"type": "number", "description": "Points (72 to an inch)"}
+IMG = {"type": "string", "description": "The picture file's path, relative to the chat's folder or absolute"}
 
 _STYLE = _o({
     "bold": B, "italic": B, "underline": B, "fontSize": N, "fontName": S,
@@ -100,6 +103,11 @@ EXCEL = {
         "wrong. Up to 5,000 cells; take the part that matters.",
         {"sheetId": SHEET, "range": {"type": "string", "description": "A1 range, e.g. 'A1:H30'"}, "explanation": WHY},
         ["sheetId", "range"]),
+    "insert_image": T._fn(
+        "insert_image", "Excel. Put a picture file (PNG, JPEG, GIF, BMP, WebP or TIFF on this computer) on a sheet, "
+        "its top-left corner at a cell. Without width and height it keeps its own size, at most 480 points wide.",
+        {"path": IMG, "sheetId": SHEET, "cell": {"type": "string", "description": "Top-left cell, e.g. 'E2' (default A1)"},
+         "width": PT, "height": PT, "name": S, "explanation": WHY}, ["path", "sheetId"]),
     "set_cell_range": T._fn(
         "set_cell_range", "Excel. WRITE values, formulas, notes and formatting into cells. range is the top-left cell "
         "or the full range; it grows to the size of cells (A1 with a 2x3 cells array is A1:C2). Returns the values "
@@ -215,6 +223,40 @@ POWERPOINT = {
         "screenshot_slide", "PowerPoint. A picture of a slide as PowerPoint draws it. Look after you add or lay out a "
         "slide, and fix overlaps, overflowing text and anything off the slide.",
         {"slide_index": SLIDE, "explanation": WHY}, ["slide_index"]),
+    "read_slide_charts": T._fn(
+        "read_slide_charts", "PowerPoint. The charts on one slide: shape id, position and size in points, chart type, "
+        "title, categories, each series' name, values and colour, legend and data labels. Read it before "
+        "edit_slide_chart.",
+        {"slide_index": SLIDE, "explanation": WHY}, ["slide_index"]),
+    "edit_slide_chart": T._fn(
+        "edit_slide_chart", "PowerPoint. Add a native PowerPoint chart to a slide, change one, or delete one. create "
+        "needs chart_type, categories and series; update changes only what you give (the rest is kept, its data "
+        "included) and needs shape_id from read_slide_charts; delete needs shape_id. The chart's data is stored in the "
+        "deck, so the user can open it with Edit Data. Position and size are in points; a new chart without them "
+        "fills the middle of the slide.",
+        {"slide_index": SLIDE,
+         "operation": {"type": "string", "enum": ["create", "update", "delete"]},
+         "shape_id": {"type": "string", "description": "update, delete: the chart's shape id from read_slide_charts"},
+         "chart_type": {"type": "string", "enum": ["column", "bar", "line", "pie", "doughnut", "area"],
+                        "description": "column: vertical bars; bar: horizontal bars"},
+         "title": {"type": "string", "description": "The chart title; '' removes it"},
+         "categories": {"type": "array", "items": S, "description": "The category labels (x axis, or pie slices)"},
+         "series": {"type": "array", "items": _o({
+             "name": S, "values": {"type": "array", "items": N, "description": "One per category"},
+             "color": {"type": "string", "description": "Hex, e.g. '#1F4E79' (default: the theme's colours)"}},
+             ["name", "values"]), "description": "One or more series; a pie or doughnut uses the first"},
+         "stacked": {"type": "boolean", "description": "column, bar, area: stack the series"},
+         "legend": {"type": "string", "enum": ["right", "bottom", "top", "left", "none"]},
+         "data_labels": {"type": "boolean", "description": "Show each value on the chart"},
+         "number_format": {"type": "string", "description": "Value format, e.g. '#,##0' or '0%'"},
+         "left": PT, "top": PT, "width": PT, "height": PT, "explanation": WHY},
+        ["slide_index", "operation"]),
+    "insert_image": T._fn(
+        "insert_image", "PowerPoint. Put a picture file (PNG, JPEG, GIF, BMP, WebP or TIFF on this computer) on a "
+        "slide. Position and size are in points; without them it is fitted in the middle of the slide at its own "
+        "shape. Give width or height alone to keep its shape.",
+        {"path": IMG, "slide_index": SLIDE, "left": PT, "top": PT, "width": PT, "height": PT, "name": S,
+         "explanation": WHY}, ["path", "slide_index"]),
     "verify_slides": T._fn(
         "verify_slides", "PowerPoint. Check slides for shapes off the slide, shapes that overlap, empty placeholders "
         "and text likely too long for its box. Run it after a batch of edits and fix what it finds.",
@@ -262,6 +304,13 @@ WORD = {
         "set_track_changes", "Word. Turn tracked changes on ('trackAll', 'trackMineOnly') or off ('off'). Turn it on "
         "before editing a contract or a document someone will review.",
         {"mode": {"type": "string", "enum": ["off", "trackAll", "trackMineOnly"]}, "explanation": WHY}, ["mode"]),
+    "insert_image": T._fn(
+        "insert_image", "Word. Put a picture file (PNG, JPEG, GIF, BMP, WebP or TIFF on this computer) in the "
+        "document as its own paragraph, after a paragraph (by index from get_document_text; default: at the end). "
+        "Without width it keeps its own size, at most the text width.",
+        {"path": IMG, "paragraph_index": {"type": "integer", "description": "The picture goes after this paragraph"},
+         "width": PT, "alt_text": {"type": "string", "description": "What the picture shows, for screen readers"},
+         "explanation": WHY}, ["path"]),
     "add_comment": T._fn(
         "add_comment", "Word. Add a comment on a paragraph, or on the first match of a phrase in it.",
         {"paragraph_index": I, "find": S, "comment": S, "explanation": WHY}, ["paragraph_index", "comment"]),
@@ -269,7 +318,7 @@ WORD = {
 
 EXEC = T._fn(
     "execute_office_js", "Run Office.js code in the open document when no other tool does the job (conditional "
-    "formatting, data validation, sorting, filters, headers and footers, images...). The code is the body of an async "
+    "formatting, data validation, sorting, filters, headers and footers...). The code is the body of an async "
     "function that gets `context` (Excel, Word or PowerPoint RequestContext, already inside the host's run). Load what "
     "you read, call `await context.sync()`, and return a JSON value. It cannot reach the network. Code that deletes, "
     "removes or clears anything is shown to the user to allow first; other code runs at once.",
@@ -279,6 +328,7 @@ BY_HOST = {"Excel": EXCEL, "PowerPoint": POWERPOINT, "Word": WORD}
 ALL = {n for d in BY_HOST.values() for n in d} | {"execute_office_js"}
 READS = {"get_workbook_info", "get_cell_ranges", "get_range_as_csv", "search_data", "get_all_objects",
          "get_presentation_info", "list_slide_shapes", "read_slide_text", "read_slide_xml", "verify_slides",
+         "read_slide_charts",
          "get_document_structure", "get_document_text", "get_paragraph_ooxml",
          "screenshot_range", "screenshot_slide", "screenshot_document"}
 SHOTS = {"screenshot_range": "Excel", "screenshot_slide": "PowerPoint", "screenshot_document": "Word"}
@@ -356,6 +406,8 @@ def _action(name: str, a: dict) -> str:
         return f"delete slide{'s' if len(ix) != 1 else ''} {', '.join(n(i) for i in ix[:12])}".strip()
     if name == "move_slide":
         return f"move slide {n(a.get('slide_index'))} to {n(a.get('to_index'))}"
+    if name == "edit_slide_chart" and op == "delete":
+        return f"delete chart {a.get('shape_id') or ''} on slide {n(a.get('slide_index'))}".replace("  ", " ")
     if name == "execute_office_js":
         return "run Office.js code it wrote"
     if name == "edit_paragraphs":
@@ -381,6 +433,9 @@ def summary(name: str, args: dict) -> str:
         where = f"page {a.get('page') or 1}"
     if "slide_index" in a:
         where = f"slide {int(a['slide_index']) + 1 if str(a['slide_index']).lstrip('-').isdigit() else a['slide_index']}"
+    if name == "insert_image":
+        pic = os.path.basename(str(a.get("path") or "").replace("\\", "/")) or "a picture"
+        where = f"{pic} on {where}" if "slide_index" in a else pic
     return f"{name.replace('_', ' ')}{(': ' + str(where)) if where else ''}"[:80]
 
 
@@ -430,11 +485,93 @@ def _check(name: str, args: dict) -> dict:
                             "copyToRange or more calls.")
     if name == "edit_slide_xml" and not (args.get("edits") or args.get("xml")):
         raise ToolError("edit_slide_xml: give edits (find and replace pairs) or xml (the whole slide).")
+    if name == "edit_slide_chart":
+        _check_chart(args)
+    if name == "insert_image" and not str(args.get("path") or "").strip():
+        raise ToolError("insert_image: give path, the picture file on this computer.")
     if name == "edit_paragraphs" and not isinstance(args.get("edits"), list):
         raise ToolError("edit_paragraphs: give edits, a list of {paragraph_index, action, text|markdown|ooxml}.")
     if name == "execute_office_js" and not str(args.get("code") or "").strip():
         raise ToolError("execute_office_js: code is empty.")
     return args
+
+
+def _check_chart(a: dict) -> None:
+    op = a.get("operation")
+    if op in ("update", "delete") and not str(a.get("shape_id") or "").strip():
+        raise ToolError(f"edit_slide_chart: {op} needs shape_id, the chart's id from read_slide_charts.")
+    if op == "create":
+        miss = [k for k in ("chart_type", "categories", "series") if not a.get(k)]
+        if miss:
+            raise ToolError(f"edit_slide_chart: create needs {', '.join(miss)}.")
+    cats, ser = a.get("categories"), a.get("series")
+    if cats is not None and (not isinstance(cats, list) or len(cats) > 500):
+        raise ToolError("edit_slide_chart: categories must be a list of up to 500 labels.")
+    if ser is not None:
+        if not isinstance(ser, list) or not ser or len(ser) > 50:
+            raise ToolError("edit_slide_chart: series must be a list of 1 to 50 series.")
+        for x in ser:
+            vals = x.get("values") if isinstance(x, dict) else None
+            if not isinstance(vals, list) or not all(v is None or (isinstance(v, (int, float)) and not isinstance(v, bool))
+                                                     for v in vals):
+                raise ToolError("edit_slide_chart: each series needs values, a list of numbers (null for a gap).")
+            if isinstance(cats, list) and cats and len(vals) != len(cats):
+                raise ToolError(f"edit_slide_chart: series '{x.get('name')}' has {len(vals)} values for "
+                                f"{len(cats)} categories; give one value per category.")
+            col = str(x.get("color") or "")
+            if col and not re.fullmatch(r"#?[0-9A-Fa-f]{6}", col):
+                raise ToolError(f"edit_slide_chart: color '{col}' is not a hex colour like '#1F4E79'.")
+
+
+IMG_TYPES = {"PNG": "image/png", "JPEG": "image/jpeg", "GIF": "image/gif", "BMP": "image/bmp"}
+MAX_IMG_FILE = 40 * 1024 * 1024          # bytes of a picture file insert_image reads
+MAX_IMG_SIDE = 2400                      # pixels: a larger picture is scaled down before it goes into the document
+
+
+def image(agent, path: str) -> dict:
+    """The picture file insert_image puts in the document, as the panel needs it: {b64, mime, w, h} (pixels). PNG and
+    JPEG go as they are; other kinds are drawn again as PNG (or JPEG for a photo), and a very large one is scaled
+    down. Raises ToolError with what to do."""
+    raw = str(path or "").strip().strip('"')
+    try:
+        p = agent.ws._path(raw) if getattr(agent, "ws", None) else Path(raw).expanduser().resolve()
+    except ToolError:
+        raise
+    except (OSError, ValueError) as e:
+        raise ToolError(f"insert_image: cannot read {raw}: {e}")
+    if not p.is_file():
+        raise ToolError(f"insert_image: there is no file {raw}. Give the path of a picture on this computer.")
+    if p.suffix.lower() in (".svg", ".svgz", ".emf", ".wmf", ".pdf", ".heic"):
+        raise ToolError(f"insert_image: {p.suffix} pictures cannot go in this way. Convert it to PNG first.")
+    if p.stat().st_size > MAX_IMG_FILE:
+        raise ToolError(f"insert_image: {p.name} is over {MAX_IMG_FILE // 2**20} MB. Make a smaller copy first.")
+    data = p.read_bytes()
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(data))
+        im.load()
+    except Exception:
+        raise ToolError(f"insert_image: {p.name} is not a picture meshpool can read (PNG, JPEG, GIF, BMP, WebP, "
+                        "TIFF).")
+    w, h, fmt = *im.size, im.format
+    keep = fmt in ("PNG", "JPEG") and max(w, h) <= MAX_IMG_SIDE and not getattr(im, "is_animated", False)
+    if keep:
+        return {"b64": base64.b64encode(data).decode("ascii"), "mime": IMG_TYPES[fmt], "w": w, "h": h}
+    if getattr(im, "is_animated", False):
+        im.seek(0)
+    alpha = im.mode in ("RGBA", "LA", "P") and (im.mode != "P" or "transparency" in im.info)
+    im = im.convert("RGBA" if alpha else "RGB")
+    if max(im.size) > MAX_IMG_SIDE:
+        im.thumbnail((MAX_IMG_SIDE, MAX_IMG_SIDE))
+    out = io.BytesIO()
+    photo = not alpha and (fmt == "JPEG" or p.suffix.lower() in (".jpg", ".jpeg", ".webp", ".tif", ".tiff"))
+    if photo:
+        im.save(out, "JPEG", quality=88)
+    else:
+        im.save(out, "PNG", optimize=True)
+    w, h = im.size
+    return {"b64": base64.b64encode(out.getvalue()).decode("ascii"), "mime": "image/jpeg" if photo else "image/png",
+            "w": w, "h": h}
 
 
 def _shape(payload: dict) -> str:
@@ -457,6 +594,14 @@ class Bridge:
     def __init__(self):
         self.lock = threading.Lock()
         self.ops: dict[str, dict] = {}
+        self.blobs: dict[str, dict] = {}      # op id -> the picture insert_image sends, fetched by the panel
+
+    def blob(self, op_id: str) -> dict:
+        with self.lock:
+            b = self.blobs.get(str(op_id or ""))
+        if not b:
+            raise KeyError(op_id)
+        return {"ok": True, "mime": b["mime"], "b64": b["b64"]}
 
     def open_ids(self) -> list[str]:
         with self.lock:
@@ -485,11 +630,16 @@ def run(agent, name: str, args: dict, host: str, stopped=lambda: False) -> str:
     args = _check(name, args)
     if name not in names(host):
         raise ToolError(f"{name} works in {', '.join(h for h in HOSTS if name in names(h))}, and this chat is in {host}.")
+    pic = image(agent, args["path"]) if name == "insert_image" else None
+    if pic:                              # the picture itself waits here for the panel; the event only names it
+        args = dict(args, image={"mime": pic["mime"], "w": pic["w"], "h": pic["h"]})
     b = bridge(agent)
     op_id = "op-" + uuid.uuid4().hex[:12]
     p = {"ev": threading.Event(), "payload": None, "t": time.time()}
     with b.lock:
         b.ops[op_id] = p
+        if pic:
+            b.blobs[op_id] = pic
     agent.emit({"type": "office_op", "id": op_id, "tool": name, "host": host, "args": args,
                 "summary": summary(name, args), "write": name not in READS})
     limit = timeout_s()
@@ -503,6 +653,7 @@ def run(agent, name: str, args: dict, host: str, stopped=lambda: False) -> str:
     finally:
         with b.lock:
             b.ops.pop(op_id, None)
+            b.blobs.pop(op_id, None)
     if not p["ev"].is_set():
         agent.emit({"type": "office_op_done", "id": op_id, "ok": False})
         if stopped():
@@ -593,7 +744,8 @@ GUIDE = {
         "format_range, copy_to, modify_sheet_structure, modify_workbook_structure and modify_object. Write formulas, "
         "never values you computed yourself, so the model stays live; inputs in blue font, formulas in black. After "
         "writing, read the values Excel returns and fix any error. After formatting or a chart, look at it with "
-        "screenshot_range. Make the change in the workbook; do not answer "
+        "screenshot_range. Put a picture file on a sheet with insert_image. Make the change in the workbook; do not "
+        "answer "
         "with a table for the user to paste. Do not ask the user before a change: edit anything in the workbook; the "
         "panel asks the user itself before a delete, and every change has Undo. Do not build, convert, recalculate "
         "or render a copy of the file (no LibreOffice): Excel calculates. Say in one or two lines what you changed, "
@@ -602,7 +754,8 @@ GUIDE = {
         "You work in the user's open Word document through the document tools: get_document_structure first, then "
         "get_document_text for the paragraphs you need, and change them with edit_paragraphs, search_replace and "
         "add_comment. Keep the document's own styles; after layout edits, look at the page with "
-        "screenshot_document. For a contract or anything under review, turn on tracked "
+        "screenshot_document. Put a picture file in with insert_image. For a contract or anything under review, "
+        "turn on tracked "
         "changes (set_track_changes) before editing. Make the change in the document; do not answer with text for "
         "the user to paste. Do not ask the user before a change; the panel asks them itself before a delete. Say in "
         "one or two lines what you changed."),
@@ -610,8 +763,11 @@ GUIDE = {
         "You work in the user's open PowerPoint deck through the document tools: get_presentation_info first, then "
         "list_slide_shapes and read_slide_text or read_slide_xml before you edit. Add slides with add_slide using the "
         "deck's own layouts, edit text with edit_slide_text, and layout with edit_slide_xml (exact find and replace "
-        "on the slide XML). Keep the deck's fonts, colours and template. Run verify_slides after a batch of edits and "
-        "look at the slide with screenshot_slide, then fix what you find. Make the change in the deck; do not answer with text for the user to paste. Do not ask "
+        "on the slide XML). Make charts with edit_slide_chart (native charts whose data the user can edit; "
+        "read_slide_charts first to change one), never as a picture or drawn shapes, and put picture files on a slide "
+        "with insert_image. Keep the deck's fonts, colours and template. Run verify_slides after a batch of edits and "
+        "look at the slide with screenshot_slide, then fix what you find. Make the change in the deck; do not answer "
+        "with text for the user to paste. Do not ask "
         "the user before a change; the panel asks them itself before a delete. Say in one or two lines what you "
         "changed, by slide number."),
 }

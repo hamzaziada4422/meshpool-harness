@@ -4561,6 +4561,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         from meshpool_harness.agent import office_live as OL
         OL.bridge(self).answer(op_id, payload)
 
+    def office_blob(self, op_id: str) -> dict:
+        """The picture an insert_image step sends, for the panel to fetch (GET /api/agent/<id>/office/<op>)."""
+        from meshpool_harness.agent import office_live as OL
+        return OL.bridge(self).blob(op_id)
+
     def office_open_ops(self) -> list:
         b = getattr(self, "_office_bridge", None)
         return b.open_ids() if b else []

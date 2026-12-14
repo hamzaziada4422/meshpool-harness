@@ -694,7 +694,12 @@ if (typeof document !== "undefined") (function () {
     } else {
       $("status").textContent = (MPTools.reads.has(op.tool) ? "Reading: " : "Editing: ") + (op.summary || op.tool) + "…";
       try {
-        const out = await MPTools.run(S.host, op.tool, op.args);
+        let args = op.args;
+        if (args && args.image && !args.image.b64) {    // insert_image: the picture waits in meshpool, not in the chat
+          const pic = await api("GET", `/api/agent/${S.id}/office/${op.id}`);
+          args = Object.assign({}, args, {image: Object.assign({}, args.image, {b64: pic.b64, mime: pic.mime || args.image.mime})});
+        }
+        const out = await MPTools.run(S.host, op.tool, args);
         body = {op: op.id, ok: true, result: out.result};
         if (out.change) {
           S.edited = true;
