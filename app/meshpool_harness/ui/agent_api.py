@@ -1652,6 +1652,13 @@ class Session:
             raise ValueError("This agent does not edit documents in Office.")
         self.agent.office_result(str(op_id or ""), payload)
 
+    def office_blob(self, op_id: str) -> dict:
+        """The picture a waiting insert_image step sends to the panel (GET /api/agent/<id>/office/<op>)."""
+        self.touched = time.time()
+        if not hasattr(self.agent, "office_blob"):
+            raise KeyError(op_id)
+        return self.agent.office_blob(str(op_id or ""))
+
     def reply(self, question_id: str, answers) -> None:
         """The user answered an ask_user question (POST /api/agent/<id>/reply)."""
         self.touched = time.time()

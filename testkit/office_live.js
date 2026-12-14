@@ -103,6 +103,16 @@ const fake = (page, fn) => page.evaluate(fn);
   x = await fake(page, () => ({now: __fake.state(), was: __fake.original}));
   ok(same(x.now, x.was), "Excel: Undo all puts the workbook back exactly (cells, formats, rows, freeze, sheets)", x.now);
   ok(await page.locator("#undoAll").isHidden(), "Excel: nothing left to undo");
+  // a picture file on a sheet: meshpool reads it, the panel fetches it and Excel places it at a cell
+  await turn(page, "live xl image demo", /\(end\)/);
+  const replyXi = await page.innerText("#log");
+  ok(/Picture placed: Logo at E2 160x80\./.test(replyXi), "Excel: insert_image put the PNG at E2, 160 points wide with its own shape", replyXi.slice(-300));
+  x = await fake(page, () => (__fake.sheets.Sales.shapes || []).map(p => ({name: p.name, left: p.left, top: p.top, width: p.width, height: p.height, bytes: p.bytes})));
+  ok(x.length === 1 && x[0].name === "Logo" && x[0].left === 4 * 48 && x[0].top === 15 && x[0].width === 160 && x[0].height === 80 && x[0].bytes > 1000,
+     "Excel: the picture is in the sheet with its bytes, at the cell, sized", x);
+  await page.click("#changeList li:first-child button");
+  await page.waitForFunction(() => (__fake.sheets.Sales.shapes || []).length === 0, null, {timeout: 10000});
+  ok(true, "Excel: Undo removes the picture");
 
   // ============================================================================ PowerPoint
   await page.goto(BASE + "/office/taskpane.html?host=PowerPoint");
@@ -133,6 +143,26 @@ const fake = (page, fn) => page.evaluate(fn);
   await page.waitForFunction(() => /Undid meshpool's changes|Could not undo/.test(document.body.innerText), null, {timeout: 20000});
   d = await fake(page, () => ({now: __fake.state(), was: __fake.original}));
   ok(same(d.now, d.was), "PowerPoint: Undo all puts the deck back exactly", d.now);
+  // native charts: create, read back, update (data kept where not given), a picture file, and a delete it asks about
+  const askedC = await turn(page, "live ppt chart demo", /\(end\)|the new chart did not read back|no chart tools/, ["allow"]);
+  const replyC = await page.innerText("#log");
+  ok(/Chart column 'Revenue and cost' over Q1,Q2,Q3,Q4: Revenue=120,135,150,170 #1F4E79; Cost=80,85,90,95 #C00000; legend bottom, labels true\./.test(replyC),
+     "PowerPoint: read_slide_charts reads the updated chart back: type, title, categories kept, both series with colours, legend, labels", replyC.slice(-500));
+  ok(askedC.length === 1 && /delete chart/i.test(askedC[0]), "PowerPoint: the panel asked before deleting a chart, and only then", askedC);
+  let o = await fake(page, () => __fake.objects());
+  const ch = o[1] && o[1].charts[0];
+  ok(o[1] && o[1].charts.length === 1 && ch.type === "column" && ch.title === "Revenue and cost" && ch.legend === "b" && ch.labels &&
+     same(ch.series.map(z => [z.name, z.values, z.color]), [["Revenue", [120, 135, 150, 170], "1F4E79"], ["Cost", [80, 85, 90, 95], "C00000"]]) && ch.workbook > 500,
+     "PowerPoint: slide 2 holds one native chart part with its data and an embedded workbook, and the package went back in whole", o[1]);
+  ok(o[2] && o[2].charts.length === 0, "PowerPoint: the doughnut chart on slide 3 was deleted", o[2]);
+  const pc = o[0] && o[0].pics[0];
+  ok(o[0] && o[0].pics.length === 1 && /\.png$/.test(pc.media) && pc.bytes > 500 && pc.width === 120 && pc.height === 60 && pc.left === 800 && pc.top === 20,
+     "PowerPoint: the BMP went in as a PNG picture on slide 1, 120 x 60 points where asked", pc);
+  ok(/Picture 120x60 at 800,20\. Slide 3 charts after delete: 0\./.test(replyC), "PowerPoint: the model got the picture's place and saw the chart gone", replyC.slice(-200));
+  await page.click("#undoAll");
+  await page.waitForFunction(() => __fake.objects().every(z => !z.charts.length && !z.pics.length), null, {timeout: 20000});
+  d = await fake(page, () => ({now: __fake.state(), was: __fake.original}));
+  ok(same(d.now, d.was), "PowerPoint: Undo all removes the chart and the picture and leaves the deck as it was", d.now);
   // An older PowerPoint (no PowerPointApi 1.8): the slide edit says what it needs, and the deck is not touched.
   await page.evaluate(() => { sessionStorage.fakeApi = JSON.stringify({PowerPointApi: "1.4"}); });
   await page.reload();
@@ -170,12 +200,23 @@ const fake = (page, fn) => page.evaluate(fn);
   await page.waitForFunction(() => /Undid meshpool's changes|Could not undo/.test(document.body.innerText), null, {timeout: 15000});
   w = await fake(page, () => ({now: __fake.state(), was: __fake.original}));
   ok(same(w.now, w.was), "Word: Undo all puts the text, styles and tracking back exactly", w.now);
+  await turn(page, "live word image demo", /\(end\)/);
+  const replyWi = await page.innerText("#log");
+  ok(/Picture in: paragraph 2 200x100\./.test(replyWi), "Word: insert_image put the picture after paragraph 1, 200 points wide", replyWi.slice(-300));
+  ok(/Missing file:.*no file/i.test(replyWi), "Word: a picture path that is not there gets a plain reason", replyWi.slice(-200));
+  w = await fake(page, () => __fake.paras.map(p => [p.style, p.text, p.pic ? [p.pic.width, p.pic.height, p.pic.alt, p.pic.bytes > 1000] : null]));
+  ok(w.length === 7 && same(w[2], ["Normal", "", [200, 100, "Team logo", true]]) && w[1][1] === "Goals",
+     "Word: the picture is its own Normal paragraph after the Goals heading, with its alt text", w);
+  await page.click("#changeList li:first-child button");
+  await page.waitForFunction(() => __fake.paras.every(p => !p.pic), null, {timeout: 10000});
+  w = await fake(page, () => ({now: __fake.state(), was: __fake.original}));
+  ok(same(w.now, w.was), "Word: Undo removes the picture paragraph", w.now);
 
   if (APP) {                                         // the panel's chats live in the panel, not in the app's chat list
     const B = new URL(APP).origin, key = new URL(APP).searchParams.get("k") || "";
     const TOK = (await (await fetch(B + "/?k=" + key)).text()).match(/token: "([^"]+)"/)[1];
     const rows = (await (await fetch(B + "/api/agent", {headers: {"X-Meshpool-Token": TOK}})).json()).sessions || [];
-    const mine = rows.filter(r => (r.created || 0) >= T0 && /live (xl|ppt|word) demo/.test(r.title || ""));
+    const mine = rows.filter(r => (r.created || 0) >= T0 && /live (xl|ppt|word)( \w+)? demo/.test(r.title || ""));
     ok(rows.length > 0 && mine.length === 0, "the panel's chats are not listed in the app", mine.map(r => r.title));
   }
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));

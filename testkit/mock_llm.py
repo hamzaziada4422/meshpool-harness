@@ -134,6 +134,88 @@ def _pictures(messages, after):
     return n, label
 
 
+def _demo_pictures() -> dict:
+    """Picture files the image demos put in documents: a PNG with transparency and a BMP (which meshpool turns into
+    a PNG on the way), both 640 x 320."""
+    import tempfile
+    from PIL import Image, ImageDraw
+    d = Path(tempfile.gettempdir()) / "mp_mock_office"
+    d.mkdir(exist_ok=True)
+    out = {"png": d / "logo.png", "bmp": d / "photo.bmp"}
+    if not out["png"].exists():
+        im = Image.new("RGBA", (640, 320), (0, 0, 0, 0))
+        ImageDraw.Draw(im).ellipse((20, 20, 300, 300), fill=(31, 78, 121, 255))
+        im.save(out["png"])
+    if not out["bmp"].exists():
+        im = Image.new("RGB", (640, 320), (200, 220, 240))
+        ImageDraw.Draw(im).rectangle((40, 40, 600, 280), fill=(192, 0, 0))
+        im.save(out["bmp"])
+    return {k: str(v) for k, v in out.items()}
+
+
+def _office_media(u, names, done):
+    """The chart and picture demos: native charts on slides (create, read, update, delete) and picture files in
+    PowerPoint, Excel and Word."""
+    step = len(done)
+    last = done[-1]["content"] if done else ""
+    pic = _demo_pictures()
+
+    def js(i=-1):
+        try:
+            return json.loads(done[i]["content"])
+        except (ValueError, IndexError, TypeError):
+            return {}
+    if "live ppt chart demo" in u:
+        if "edit_slide_chart" not in names:
+            return ("text", "no chart tools")
+        if step == 0:
+            return ("tool", "edit_slide_chart", {"slide_index": 1, "operation": "create", "chart_type": "column",
+                                                 "title": "Revenue by quarter", "categories": ["Q1", "Q2", "Q3", "Q4"],
+                                                 "series": [{"name": "Revenue", "values": [120, 135, 150, 170], "color": "#1F4E79"}],
+                                                 "data_labels": True, "left": 480, "top": 140, "width": 440, "height": 340})
+        if step == 1:
+            return ("tool", "read_slide_charts", {"slide_index": 1})
+        if step == 2:
+            ch = (js().get("charts") or [{}])[0]
+            if ch.get("title") != "Revenue by quarter" or ch.get("series", [{}])[0].get("values") != [120, 135, 150, 170]:
+                return ("text", "the new chart did not read back: " + last[:400])
+            return ("tool", "edit_slide_chart", {"slide_index": 1, "operation": "update", "shape_id": ch["shape_id"],
+                                                 "title": "Revenue and cost", "legend": "bottom",
+                                                 "series": [{"name": "Revenue", "values": [120, 135, 150, 170], "color": "#1F4E79"},
+                                                            {"name": "Cost", "values": [80, 85, 90, 95], "color": "#C00000"}]})
+        if step == 3:
+            return ("tool", "read_slide_charts", {"slide_index": 1})
+        if step == 4:
+            return ("tool", "insert_image", {"path": pic["bmp"], "slide_index": 0, "left": 800, "top": 20, "width": 120})
+        if step == 5:
+            return ("tool", "edit_slide_chart", {"slide_index": 2, "operation": "create", "chart_type": "doughnut",
+                                                 "categories": ["Hire", "Ship"], "series": [{"name": "Effort", "values": [3, 7]}]})
+        if step == 6:
+            return ("tool", "edit_slide_chart", {"slide_index": 2, "operation": "delete", "shape_id": str(js().get("created"))})
+        if step == 7:
+            return ("tool", "read_slide_charts", {"slide_index": 2})
+        ch = (js(3).get("charts") or [{}])[0]
+        sers = "; ".join(f"{x.get('name')}={','.join(map(str, x.get('values') or []))} {x.get('color')}" for x in ch.get("series", []))
+        p = js(4)
+        return ("text", f"Charts done. Chart {ch.get('chart_type')} '{ch.get('title')}' over {','.join(ch.get('categories') or [])}: {sers}; "
+                        f"legend {ch.get('legend')}, labels {str(ch.get('data_labels')).lower()}. Picture {p.get('width')}x{p.get('height')} "
+                        f"at {p.get('left')},{p.get('top')}. Slide 3 charts after delete: {len(js().get('charts', []))}. (end)")
+    if "live xl image demo" in u:
+        if step == 0:
+            return ("tool", "insert_image", {"path": pic["png"], "sheetId": 1, "cell": "E2", "width": 160, "name": "Logo"})
+        r = js()
+        return ("text", f"Picture placed: {r.get('picture')} at {r.get('cell')} {r.get('width')}x{r.get('height')}. (end)"
+                if r else "That failed: " + last[:300] + " (end)")
+    if "live word image demo" in u:
+        if step == 0:
+            return ("tool", "insert_image", {"path": pic["png"], "paragraph_index": 1, "width": 200, "alt_text": "Team logo"})
+        if step == 1:
+            return ("tool", "insert_image", {"path": pic["png"] + ".missing"})
+        return ("text", f"Picture in: paragraph {js(0).get('paragraph_index')} {js(0).get('width')}x{js(0).get('height')}. "
+                        f"Missing file: {last[:160]} (end)")
+    return ("text", "unknown media demo")
+
+
 def _office_live(u, names, done, utext="", pics=(0, "")):
     """Scripted turns for the live Office E2E: each step is one document tool, chosen from what the earlier steps
     returned, the way a model works in the panel (reads first, fixes its own errors, retries refused writes, looks at
@@ -149,6 +231,8 @@ def _office_live(u, names, done, utext="", pics=(0, "")):
             return json.loads(done[i]["content"])
         except (ValueError, IndexError, TypeError):
             return {}
+    if re.search(r"live (ppt chart|xl image|word image) demo", u):
+        return _office_media(u, names, done)
     if "live xl demo" in u:
         if "set_cell_range" not in names:
             return ("text", "no document tools")
@@ -381,7 +465,7 @@ def plan(messages, tools):
     ru = max(i for i, m in enumerate(messages) if m["role"] == "user" and not _injected(m))
     rc = messages[ru]["content"]
     rtext = rc if isinstance(rc, str) else " ".join(x.get("text", "") for x in rc if isinstance(x, dict))
-    if re.search(r"live (xl|ppt|word) demo", rtext.lower()):    # the live E2E (testkit/office_live.js); a screenshot's
+    if re.search(r"live (xl|ppt|word)( \w+)? demo", rtext.lower()):    # the live E2E (testkit/office_live.js); a screenshot's
         return _office_live(rtext.lower(), names, [m for m in messages[ru + 1:] if m["role"] == "tool"],   # image
                             rtext, _pictures(messages, ru))                                             # is not the user's
     if "office slide demo" in u:

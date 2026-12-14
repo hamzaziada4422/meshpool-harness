@@ -1238,6 +1238,9 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 return self._send(200, PT.read(m.group(1), int(q.get("since", "0") or 0),
                                                min(1.0, max(0.0, float(q.get("wait", "0") or 0)))))
+            m = re.fullmatch(r"/api/agent/([\w-]+)/office/(op-[0-9a-f]{12})", u.path)   # insert_image's picture
+            if m:
+                return self._send(200, A.get(m.group(1)).office_blob(m.group(2)))
             m = re.fullmatch(r"/api/agent/([\w-]+)/diff", u.path)
             if m:
                 s_ = A.get(m.group(1))
@@ -2135,7 +2138,7 @@ class OfficeHandler(Handler):
     ANSWER_405 = False                                # only the panel's few routes exist here: the rest stay 404
     _FILES = re.compile(r"/office/(taskpane\.html|taskpane\.js|taskpane\.css|tools\.js|jszip\.min\.js|compat\.js|"
                         r"commands\.html|help\.html|icon-(16|32|64|80)\.png)")
-    _GET = re.compile(r"/api/agent/[\w-]+|/api/settings")
+    _GET = re.compile(r"/api/agent/[\w-]+(/office/op-[0-9a-f]{12})?|/api/settings")
     _POST = re.compile(r"/api/agent(/[\w-]+/(send|stop|answer|reply|office))?")
     MAX_RESULT = 18 * 1024 * 1024                     # one document step's result, as the panel sends it (a Word
                                                       # document as a PDF for screenshot_document: up to 12 MB, base64)

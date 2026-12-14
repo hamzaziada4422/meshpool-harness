@@ -166,6 +166,7 @@ const SHAPE_XML = /<p:(?:sp|pic|graphicFrame|grpSp|cxnSp)\b/;
 function risky(tool, args) {
   const a = args || {};
   if (tool === "delete_slides") return true;
+  if (tool === "edit_slide_chart") return a.operation === "delete";
   if (tool === "execute_office_js") return DELETES_IN_CODE.test(String(a.code || ""));
   if (["modify_workbook_structure", "modify_sheet_structure", "modify_object"].includes(tool)) return a.operation === "delete";
   if (tool === "clear_cell_range") return a.clearType !== "formats";
@@ -179,14 +180,213 @@ function risky(tool, args) {
   return false;
 }
 
+// ------------------------------------------------------------------------------------------- charts and pictures
+// A native chart on a slide is a chart part (ppt/charts/chartN.xml) with its data in an embedded workbook, shown by a
+// <p:graphicFrame>. edit_slide_chart writes both from a plain spec, so the chart is PowerPoint's own and Edit Data works.
+const OX_A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+const OX_P = "http://schemas.openxmlformats.org/presentationml/2006/main";
+const NS_C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+const NS_R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+const CT_CHART = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
+const CT_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const CHART_TYPES = ["column", "bar", "line", "pie", "doughnut", "area"];
+const EMU = 12700;                                  // EMU in a point
+
+function xmlEsc(v) {
+  return String(v == null ? "" : v).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+}
+
+function hex6(c) {                                  // "#1f4e79" -> "1F4E79"; anything else -> ""
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(c || "").trim());
+  return m ? m[1].toUpperCase() : "";
+}
+
+/** A chart spec with the defaults filled in and checked: {type, title, categories, series, stacked, legend,
+    dataLabels, numberFormat}. */
+function chartSpec(s) {
+  const o = Object.assign({}, s || {});
+  if (!CHART_TYPES.includes(o.type)) throw new Error(`chart_type must be one of ${CHART_TYPES.join(", ")}.`);
+  o.categories = (o.categories || []).map(x => String(x == null ? "" : x));
+  o.series = (o.series || []).map((x, j) => ({name: String(x && x.name != null ? x.name : `Series ${j + 1}`),
+    values: (x && x.values || []).map(v => (v == null || v === "" || !isFinite(Number(v)) ? null : Number(v))), color: hex6(x && x.color)}));
+  if (!o.series.length) throw new Error("A chart needs at least one series.");
+  const n = Math.max(o.categories.length, ...o.series.map(x => x.values.length));
+  while (o.categories.length < n) o.categories.push(String(o.categories.length + 1));
+  for (const x of o.series) while (x.values.length < n) x.values.push(null);
+  if (o.type === "pie" || o.type === "doughnut") o.series = o.series.slice(0, 1);
+  o.legend = ["right", "bottom", "top", "left", "none"].includes(o.legend) ? o.legend : (o.series.length > 1 || o.type === "pie" || o.type === "doughnut" ? "right" : "none");
+  o.title = o.title == null ? "" : String(o.title);
+  o.stacked = !!o.stacked && ["column", "bar", "area"].includes(o.type);
+  o.dataLabels = !!o.dataLabels;
+  o.numberFormat = o.numberFormat ? String(o.numberFormat) : "";
+  return o;
+}
+
+/** The chart part's XML (c:chartSpace) for a spec. keep: XML of the old chart's own c:spPr and c:txPr (its frame and
+    font), kept on an update. The data refers to Sheet1 of the embedded workbook (rId1 in the chart's rels). */
+function chartXml(spec, keep) {
+  const s = chartSpec(spec);
+  const n = s.categories.length;
+  const sheet = (col, r0, r1) => `Sheet1!$${col}$${r0}` + (r1 != null ? `:$${col}$${r1}` : "");
+  const fill = col => `<a:solidFill><a:srgbClr val="${col}"/></a:solidFill>`;
+  const strCache = list => `<c:strCache><c:ptCount val="${list.length}"/>${list.map((v, i) => `<c:pt idx="${i}"><c:v>${xmlEsc(v)}</c:v></c:pt>`).join("")}</c:strCache>`;
+  const numCache = list => `<c:numCache><c:formatCode>${xmlEsc(s.numberFormat || "General")}</c:formatCode><c:ptCount val="${list.length}"/>` +
+    list.map((v, i) => (v == null ? "" : `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`)).join("") + "</c:numCache>";
+  const flags = on => `<c:showLegendKey val="0"/><c:showVal val="${on ? 1 : 0}"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>`;
+  const dLbls = s.dataLabels ? `<c:dLbls>${s.numberFormat ? `<c:numFmt formatCode="${xmlEsc(s.numberFormat)}" sourceLinked="0"/>` : ""}${flags(true)}</c:dLbls>` : "";
+  const ser = (x, j) => {
+    const col = colName(j + 2);
+    const sp = !x.color ? "" : s.type === "line" ? `<c:spPr><a:ln w="28575" cap="rnd">${fill(x.color)}<a:round/></a:ln></c:spPr>` : `<c:spPr>${fill(x.color)}</c:spPr>`;
+    const head = `<c:idx val="${j}"/><c:order val="${j}"/><c:tx><c:strRef><c:f>${sheet(col, 1)}</c:f>${strCache([x.name])}</c:strRef></c:tx>${sp}`;
+    const data = `<c:cat><c:strRef><c:f>${sheet("A", 2, n + 1)}</c:f>${strCache(s.categories)}</c:strRef></c:cat>` +
+      `<c:val><c:numRef><c:f>${sheet(col, 2, n + 1)}</c:f>${numCache(x.values)}</c:numRef></c:val>`;
+    if (s.type === "column" || s.type === "bar") return `<c:ser>${head}<c:invertIfNegative val="0"/>${data}</c:ser>`;
+    if (s.type === "line") return `<c:ser>${head}<c:marker><c:symbol val="none"/></c:marker>${data}<c:smooth val="0"/></c:ser>`;
+    return `<c:ser>${head}${data}</c:ser>`;
+  };
+  const sers = s.series.map(ser).join("");
+  const ax = `<c:axId val="111"/><c:axId val="222"/>`;
+  let plot;
+  if (s.type === "column" || s.type === "bar") {
+    plot = `<c:barChart><c:barDir val="${s.type === "bar" ? "bar" : "col"}"/><c:grouping val="${s.stacked ? "stacked" : "clustered"}"/><c:varyColors val="0"/>${sers}${dLbls}<c:gapWidth val="${s.stacked ? 60 : 150}"/>${s.stacked ? '<c:overlap val="100"/>' : ""}${ax}</c:barChart>`;
+  } else if (s.type === "line") {
+    plot = `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}${dLbls}<c:marker val="1"/>${ax}</c:lineChart>`;
+  } else if (s.type === "area") {
+    plot = `<c:areaChart><c:grouping val="${s.stacked ? "stacked" : "standard"}"/><c:varyColors val="0"/>${sers}${dLbls}${ax}</c:areaChart>`;
+  } else if (s.type === "pie") {
+    plot = `<c:pieChart><c:varyColors val="1"/>${sers}${dLbls}<c:firstSliceAng val="0"/></c:pieChart>`;
+  } else {
+    plot = `<c:doughnutChart><c:varyColors val="1"/>${sers}${dLbls}<c:firstSliceAng val="0"/><c:holeSize val="50"/></c:doughnutChart>`;
+  }
+  const axes = s.type === "pie" || s.type === "doughnut" ? "" : (() => {
+    const across = s.type === "bar";
+    const tail = `<c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>`;
+    return `<c:catAx><c:axId val="111"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${across ? "l" : "b"}"/>` +
+      `<c:numFmt formatCode="General" sourceLinked="1"/>${tail}<c:crossAx val="222"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>` +
+      `<c:valAx><c:axId val="222"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${across ? "b" : "l"}"/><c:majorGridlines/>` +
+      `<c:numFmt formatCode="${xmlEsc(s.numberFormat || "General")}" sourceLinked="${s.numberFormat ? 0 : 1}"/>${tail}<c:crossAx val="111"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`;
+  })();
+  const title = s.title ? `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>${xmlEsc(s.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>` : `<c:autoTitleDeleted val="1"/>`;
+  const legend = s.legend === "none" ? "" : `<c:legend><c:legendPos val="${s.legend[0]}"/><c:overlay val="0"/></c:legend>`;
+  const k = keep || {};
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="${NS_C}" xmlns:a="${OX_A}" xmlns:r="${NS_R}">` +
+    `<c:date1904 val="0"/><c:roundedCorners val="0"/><c:chart>${title}<c:plotArea><c:layout/>${plot}${axes}</c:plotArea>${legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>` +
+    `${k.spPr || ""}${k.txPr || ""}<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData></c:chartSpace>`;
+}
+
+/** The files of the chart's embedded workbook (categories in column A, one series a column from B), for JSZip. */
+function chartWorkbook(spec) {
+  const s = chartSpec(spec);
+  const NS_S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const str = (ref, v) => `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
+  const rows = [`<row r="1">${s.series.map((x, j) => str(colName(j + 2) + "1", x.name)).join("")}</row>`];
+  s.categories.forEach((cat, i) => {
+    const r = i + 2;
+    rows.push(`<row r="${r}">${str("A" + r, cat)}${s.series.map((x, j) => (x.values[i] == null ? "" : `<c r="${colName(j + 2)}${r}"><v>${x.values[i]}</v></c>`)).join("")}</row>`);
+  });
+  return {
+    "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
+    "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="${NS_S}" xmlns:r="${NS_R}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+    "xl/worksheets/sheet1.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${NS_S}"><sheetData>${rows.join("")}</sheetData></worksheet>`,
+  };
+}
+
+/** A relationships part with one more relationship: {xml, id}. */
+function addRel(relsXml, type, target) {
+  const base = String(relsXml || "") || `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>`;
+  let top = 0;
+  base.replace(/\bId="rId(\d+)"/g, (_, d) => { top = Math.max(top, Number(d)); return _; });
+  const id = `rId${top + 1}`;
+  return {id, xml: base.replace(/<\/Relationships>\s*$/, `<Relationship Id="${id}" Type="${REL}${type}" Target="${xmlEsc(target)}"/></Relationships>`)};
+}
+
+function relOf(relsXml, id) {                       // {type, target} of one relationship, or null
+  const re = /<Relationship\b[^>]*>/g;
+  let m;
+  while ((m = re.exec(String(relsXml || "")))) {
+    const at = k => { const x = new RegExp(`\\b${k}="([^"]*)"`).exec(m[0]); return x ? x[1] : ""; };
+    if (at("Id") === id) return {type: at("Type"), target: at("Target")};
+  }
+  return null;
+}
+
+function dropRel(relsXml, id) {
+  return String(relsXml || "").replace(new RegExp(`<Relationship\\b[^>]*\\bId="${id}"[^>]*/>`), "");
+}
+
+function relsPathOf(part) {                         // ppt/charts/chart1.xml -> ppt/charts/_rels/chart1.xml.rels
+  const i = part.lastIndexOf("/");
+  return `${part.slice(0, i)}/_rels/${part.slice(i + 1)}.rels`;
+}
+
+function partPath(fromPart, target) {               // ("ppt/slides/slide1.xml", "../charts/chart2.xml") -> "ppt/charts/chart2.xml"
+  if (target.startsWith("/")) return target.slice(1);
+  const out = fromPart.split("/").slice(0, -1);
+  for (const x of target.split("/")) { if (x === "..") out.pop(); else if (x && x !== ".") out.push(x); }
+  return out.join("/");
+}
+
+/** [Content_Types].xml with an Override for a part, or a Default for an extension, when missing. */
+function withContentType(ctXml, opt) {
+  let x = String(ctXml || "");
+  if (opt.part && !x.includes(`PartName="/${opt.part}"`)) x = x.replace(/<\/Types>\s*$/, `<Override PartName="/${opt.part}" ContentType="${opt.type}"/></Types>`);
+  if (opt.ext && !new RegExp(`Extension="${opt.ext}"`, "i").test(x)) x = x.replace(/<\/Types>\s*$/, `<Default Extension="${opt.ext}" ContentType="${opt.type}"/></Types>`);
+  return x;
+}
+
+function freePart(names, dir, stem, ext) {          // the first ppt/charts/chartN.xml (etc.) not in the package
+  for (let k = 1; ; k++) { const p = `${dir}/${stem}${k}.${ext}`; if (!names.includes(p)) return p; }
+}
+
+/** Where a new chart or picture goes on the slide, in EMU. box: what the model gave (points); natural: the picture's
+    own size in points, or null for a chart; slide: the slide's size in points. */
+function placeBox(box, natural, slide) {
+  const b = box || {};
+  const num = v => (v == null || v === "" || !isFinite(Number(v)) ? null : Number(v));
+  let w = num(b.width), h = num(b.height);
+  if (natural) {
+    const r = natural.height / natural.width;
+    if (w == null && h == null) {
+      const fit = Math.min(1, (slide.width * 0.8) / natural.width, (slide.height * 0.8) / natural.height);
+      w = natural.width * fit; h = natural.height * fit;
+    } else if (w == null) w = h / r;
+    else if (h == null) h = w * r;
+  } else {
+    if (w == null) w = slide.width * 0.8;
+    if (h == null) h = slide.height * 0.7;
+  }
+  let x = num(b.left), y = num(b.top);
+  if (x == null) x = (slide.width - w) / 2;
+  if (y == null) y = natural ? (slide.height - h) / 2 : Math.max(0, slide.height - h - slide.height * 0.08);
+  const e = v => Math.round(v * EMU);
+  return {x: e(x), y: e(y), cx: Math.max(EMU, e(w)), cy: Math.max(EMU, e(h))};
+}
+
+function chartFrameXml(id, name, rid, box) {
+  return `<p:graphicFrame xmlns:p="${OX_P}" xmlns:a="${OX_A}"><p:nvGraphicFramePr><p:cNvPr id="${id}" name="${xmlEsc(name)}"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
+    `<p:xfrm><a:off x="${box.x}" y="${box.y}"/><a:ext cx="${box.cx}" cy="${box.cy}"/></p:xfrm><a:graphic><a:graphicData uri="${NS_C}">` +
+    `<c:chart xmlns:c="${NS_C}" xmlns:r="${NS_R}" r:id="${rid}"/></a:graphicData></a:graphic></p:graphicFrame>`;
+}
+
+function picXml(id, name, descr, rid, box) {
+  return `<p:pic xmlns:p="${OX_P}" xmlns:a="${OX_A}" xmlns:r="${NS_R}"><p:nvPicPr><p:cNvPr id="${id}" name="${xmlEsc(name)}" descr="${xmlEsc(descr)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>` +
+    `<p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
+    `<p:spPr><a:xfrm><a:off x="${box.x}" y="${box.y}"/><a:ext cx="${box.cx}" cy="${box.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+}
+
 const MPT_READS = new Set(["get_workbook_info", "get_cell_ranges", "get_range_as_csv", "search_data", "get_all_objects",
-  "get_presentation_info", "list_slide_shapes", "read_slide_text", "read_slide_xml", "verify_slides",
+  "get_presentation_info", "list_slide_shapes", "read_slide_text", "read_slide_xml", "verify_slides", "read_slide_charts",
   "get_document_structure", "get_document_text", "get_paragraph_ooxml",
   "screenshot_range", "screenshot_slide", "screenshot_document"]);
 
 if (typeof module !== "undefined") {
   module.exports = {colNum, colName, a1, bareAddress, parseRange, cellInput, padRows, guardFormulas, csvCell, applyEdits,
-    fixAmpersands, externalTargets, wordPackage, wordBody, overlapArea, textHeight, risky, MPT_READS};
+    fixAmpersands, externalTargets, wordPackage, wordBody, overlapArea, textHeight, risky, MPT_READS,
+    xmlEsc, hex6, chartSpec, chartXml, chartWorkbook, addRel, relOf, dropRel, relsPathOf, partPath, withContentType, freePart,
+    placeBox, chartFrameXml, picXml, CHART_TYPES};
 }
 
 // ------------------------------------------------------------------------------------------- the tools
@@ -415,6 +615,35 @@ const MPTools = (function () {
           } catch (e) { data = img.value; }
         }
         return {sheet: sh.name, range: bareAddress(r.address), image: {mime: "image/png", data}};
+      });
+    },
+
+    async insert_image(a) {
+      const pic = pictureOf(a);
+      if (!hasApi("ExcelApi", "1.9")) fail("This Excel cannot add pictures from the panel (it needs ExcelApi 1.9: Microsoft 365 or Excel 2021).");
+      return Excel.run(async c => {
+        const sh = await sheetById(c, a.sheetId);
+        const at = sh.getRange(bareAddress(S(a.cell || "A1")));
+        at.load("left,top,address");
+        await c.sync();
+        let w = a.width != null ? Number(a.width) : null, h = a.height != null ? Number(a.height) : null;
+        const r = pic.h / pic.w;
+        if (w == null && h == null) { w = Math.min(480, pic.w * 0.75); h = w * r; } else if (w == null) w = h / r; else if (h == null) h = w * r;
+        const shp = sh.shapes.addImage(pic.b64);
+        shp.left = at.left; shp.top = at.top;
+        shp.lockAspectRatio = false;
+        shp.width = w; shp.height = h;
+        shp.lockAspectRatio = true;
+        if (a.name) shp.name = S(a.name);
+        shp.load("id,name");
+        await c.sync();
+        const id = shp.id, nm = shp.name;
+        return {result: {sheet: sh.name, picture: nm, id, cell: bareAddress(at.address), width: Math.round(w), height: Math.round(h), next: "Look at it with screenshot_range."},
+                change: {label: `Picture ${nm} on ${sh.name}`, where: {sheet: sh.name, address: bareAddress(at.address)}, undo: () => Excel.run(async c2 => {
+                  c2.workbook.worksheets.getItem(sh.name).shapes.getItem(id).delete();
+                  await c2.sync();
+                  return `Removed the picture ${nm}.`;
+                })}};
       });
     },
 
@@ -851,8 +1080,13 @@ const MPTools = (function () {
     return out;
   }
 
+  // A slide put back in place gets a new id. The ids an earlier change kept (for its Undo) follow it here, so two
+  // edits of one slide undo in turn.
+  const MOVED = new Map();
+
   /** Put a slide package (base64) where the slide with id `id` is, and remove that slide. Returns the new slide's id. */
   async function swapSlide(c, id, b64) {
+    for (let k = 0; MOVED.has(id) && k < 1000; k++) id = MOVED.get(id);
     const slides = await slideIds(c);
     const ids = slides.items.map(s => s.id);
     const at = ids.indexOf(id);
@@ -863,6 +1097,7 @@ const MPTools = (function () {
     const fresh = now.items.find(s => !ids.includes(s.id));
     now.items.find(s => s.id === id).delete();
     await c.sync();
+    if (fresh) MOVED.set(id, fresh.id);
     if (fresh) {
       const after = await slideIds(c);
       const k = after.items.findIndex(s => s.id === fresh.id);
@@ -883,6 +1118,7 @@ const MPTools = (function () {
     info.zip.file(info.path, fixed);
     const was = externalTargets(info.relsBefore || []);
     for (const t of externalTargets(await rels(info.zip))) if (!was.has(t)) fail(`Not changed: the edit adds a link to ${t}. Slides may not gain new outside links here.`);
+    for (const p of Object.keys(info.zip.files)) if (info.zip.files[p].dir) delete info.zip.files[p];   // parts only, no folder entries
     const b64 = await info.zip.generateAsync({type: "base64"});
     const newId = await swapSlide(c, info.id, b64);
     const old = info.b64;
@@ -945,6 +1181,150 @@ const MPTools = (function () {
   }
 
   const strip = list => list.map(({_shape, ...rest}) => rest);   // eslint-disable-line no-unused-vars
+
+  // charts: read a chart part back into a spec (the panel's DOMParser), and the slide's charts
+  const CHART_KIND = {barChart: "bar", bar3DChart: "bar", lineChart: "line", line3DChart: "line", pieChart: "pie", pie3DChart: "pie",
+    doughnutChart: "doughnut", areaChart: "area", area3DChart: "area"};
+  const kids = (el, name) => (el ? Array.from(el.childNodes).filter(n => n.nodeType === 1 && (!name || n.localName === name)) : []);
+  const kid = (el, name) => kids(el, name)[0] || null;
+  const val = el => (el ? el.getAttribute("val") : null);
+  const texts = el => (el ? Array.from(el.getElementsByTagNameNS(NS_A, "t")).map(t => t.textContent).join("") : "");
+
+  function cachePts(ref) {                          // the cached points of a strRef / numRef / strLit / numLit, by idx
+    if (!ref) return [];
+    const cache = kid(ref, "strCache") || kid(ref, "numCache") || ref;
+    const n = Number(val(kid(cache, "ptCount")) || 0);
+    const out = new Array(n).fill(null);
+    for (const pt of kids(cache, "pt")) out[Number(pt.getAttribute("idx"))] = kid(pt, "v") ? kid(pt, "v").textContent : null;
+    return out;
+  }
+
+  function serColor(ser) {
+    const sp = kid(ser, "spPr");
+    const solid = sp ? (kid(sp, "solidFill") || kid(kid(sp, "ln"), "solidFill")) : null;
+    const rgb = solid ? kid(solid, "srgbClr") : null;
+    return rgb ? "#" + rgb.getAttribute("val") : undefined;
+  }
+
+  /** A chart part's XML as {spec, unsupported}: unsupported says why edit_slide_chart cannot rebuild it. */
+  function readChart(xml) {
+    const doc = new G.DOMParser().parseFromString(xml, "application/xml");
+    const chart = doc.getElementsByTagNameNS(NS_C, "chart")[0];
+    const plot = kid(chart, "plotArea");
+    const groups = kids(plot).filter(n => /Chart$/.test(n.localName));
+    const g = groups[0];
+    const kind = g ? (g.localName === "barChart" || g.localName === "bar3DChart" ? (val(kid(g, "barDir")) === "bar" ? "bar" : "column") : CHART_KIND[g.localName]) : null;
+    const sers = g ? kids(g, "ser") : [];
+    const title = kid(chart, "title");
+    const legend = kid(chart, "legend");
+    const dl = g ? kid(g, "dLbls") : null;
+    const valAx = kid(plot, "valAx");
+    const fmt = valAx ? kid(valAx, "numFmt") : null;
+    const spec = {
+      type: kind || (g ? g.localName.replace(/Chart$/, "") : "unknown"),
+      title: title ? texts(kid(title, "tx")) : "",
+      categories: sers.length ? cachePts(kid(kid(sers[0], "cat"), "strRef") || kid(kid(sers[0], "cat"), "numRef") || kid(kid(sers[0], "cat"), "strLit") || kid(kid(sers[0], "cat"), "numLit")).map(v => (v == null ? "" : v)) : [],
+      series: sers.map((s, j) => {
+        const tx = kid(s, "tx");
+        const name = tx ? (cachePts(kid(tx, "strRef"))[0] || (kid(tx, "v") ? kid(tx, "v").textContent : "")) : `Series ${j + 1}`;
+        const v = kid(s, "val");
+        const vals = cachePts(v ? (kid(v, "numRef") || kid(v, "numLit")) : null).map(x => (x == null || x === "" ? null : Number(x)));
+        return {name, values: vals, color: serColor(s)};
+      }),
+      stacked: /stacked/i.test(S(val(kid(g, "grouping")))),
+      legend: legend ? ({r: "right", b: "bottom", t: "top", l: "left", tr: "right"}[val(kid(legend, "legendPos")) || "r"] || "right") : "none",
+      dataLabels: val(kid(dl, "showVal")) === "1" || sers.some(s => val(kid(kid(s, "dLbls"), "showVal")) === "1"),
+      numberFormat: fmt && fmt.getAttribute("sourceLinked") === "0" ? fmt.getAttribute("formatCode") : "",
+    };
+    const n = Math.max(spec.categories.length, ...spec.series.map(s => s.values.length), 0);
+    while (spec.categories.length < n) spec.categories.push(String(spec.categories.length + 1));
+    let unsupported = "";
+    if (!g) unsupported = "it has no plot";
+    else if (groups.length > 1) unsupported = "it is a combo chart (more than one chart type)";
+    else if (!kind) unsupported = `it is a ${spec.type} chart`;
+    else if (/3D/.test(g.localName)) unsupported = "it is a 3-D chart";
+    const ser = new G.XMLSerializer();
+    const space = doc.documentElement;
+    const keep = {spPr: kid(space, "spPr") ? ser.serializeToString(kid(space, "spPr")) : "", txPr: kid(space, "txPr") ? ser.serializeToString(kid(space, "txPr")) : ""};
+    return {spec, unsupported, keep};
+  }
+
+  /** The charts on an exported slide: [{frame, id, name, rid, part, box (points)}]. */
+  async function slideCharts(info, doc) {
+    const relsPath = relsPathOf(info.path);
+    const relsXml = info.zip.file(relsPath) ? await info.zip.file(relsPath).async("string") : "";
+    const out = [];
+    for (const fr of Array.from(doc.getElementsByTagNameNS(NS_P, "graphicFrame"))) {
+      const c = fr.getElementsByTagNameNS(NS_C, "chart")[0];
+      if (!c) continue;
+      const rid = c.getAttributeNS(NS_R, "id") || c.getAttribute("r:id");
+      const rel = relOf(relsXml, rid);
+      const pr = fr.getElementsByTagNameNS(NS_P, "cNvPr")[0];
+      const xf = kid(fr, "xfrm");
+      const off = xf ? kid(xf, "off") : null, ext = xf ? kid(xf, "ext") : null;
+      const pt = v => Math.round(Number(v || 0) / EMU);
+      out.push({frame: fr, id: pr ? pr.getAttribute("id") : "", name: pr ? pr.getAttribute("name") : "", rid,
+                part: rel ? partPath(info.path, rel.target) : "",
+                box: {left: pt(off && off.getAttribute("x")), top: pt(off && off.getAttribute("y")), width: pt(ext && ext.getAttribute("cx")), height: pt(ext && ext.getAttribute("cy"))}});
+    }
+    return {charts: out, relsPath, relsXml};
+  }
+
+  function nextShapeId(doc) {
+    let top = 1;
+    for (const el of Array.from(doc.getElementsByTagNameNS(NS_P, "cNvPr"))) top = Math.max(top, Number(el.getAttribute("id")) || 0);
+    return top + 1;
+  }
+
+  function appendToTree(doc, xml) {
+    const frag = new G.DOMParser().parseFromString(xml, "application/xml");
+    const tree = doc.getElementsByTagNameNS(NS_P, "spTree")[0];
+    if (!tree) fail("The slide has no shape tree.");
+    const ext = kid(tree, "extLst");
+    const el = doc.importNode(frag.documentElement, true);
+    if (ext) tree.insertBefore(el, ext); else tree.appendChild(el);
+  }
+
+  /** Write a chart's part, its rels and its embedded workbook into the slide package. */
+  async function putChart(zip, part, spec, keep) {
+    const relsPath = relsPathOf(part);
+    let relsXml = zip.file(relsPath) ? await zip.file(relsPath).async("string") : "";
+    let pkg = null;
+    for (const m of relsXml.match(/<Relationship\b[^>]*>/g) || []) {
+      if (/relationships\/package"/.test(m)) { const t = /Target="([^"]*)"/.exec(m); if (t) pkg = partPath(part, t[1]); }
+    }
+    let xml = chartXml(spec, keep);
+    if (!pkg) {
+      pkg = freePart(Object.keys(zip.files), "ppt/embeddings", "Microsoft_Excel_Worksheet", "xlsx");
+      const r = addRel(relsXml, "package", "../embeddings/" + pkg.split("/").pop());
+      relsXml = r.xml;
+      xml = xml.replace('r:id="rId1"', `r:id="${r.id}"`);
+    } else {
+      const id = /<Relationship\b[^>]*relationships\/package"[^>]*>/.exec(relsXml);
+      const rid = id && /Id="([^"]*)"/.exec(id[0]);
+      if (rid) xml = xml.replace('r:id="rId1"', `r:id="${rid[1]}"`);
+    }
+    const book = new G.JSZip();
+    for (const [p, t] of Object.entries(chartWorkbook(spec))) book.file(p, t, {createFolders: false});
+    zip.file(pkg, await book.generateAsync({type: "uint8array"}), {createFolders: false});
+    zip.file(part, xml, {createFolders: false});
+    zip.file(relsPath, relsXml, {createFolders: false});
+    const ct = zip.file("[Content_Types].xml");
+    if (ct) zip.file("[Content_Types].xml", withContentType(withContentType(await ct.async("string"), {part, type: CT_CHART}), {ext: "xlsx", type: CT_XLSX}));
+  }
+
+  async function slideDoc(info) {
+    const xml = await info.zip.file(info.path).async("string");
+    return new G.DOMParser().parseFromString(xml, "application/xml");
+  }
+
+  /** The picture insert_image sends: its base64 and size, or a plain reason. */
+  function pictureOf(a) {
+    const im = a.image || {};
+    if (!im.b64) fail("The picture did not reach the panel. Ask again.");
+    if (!/^image\/(png|jpeg)$/.test(S(im.mime))) fail(`The picture is ${im.mime}; only PNG and JPEG go into the document.`);
+    return {b64: S(im.b64), mime: S(im.mime), ext: im.mime === "image/png" ? "png" : "jpeg", w: Number(im.w) || 400, h: Number(im.h) || 300};
+  }
 
   const powerpoint = {
     async get_presentation_info() {
@@ -1150,6 +1530,103 @@ const MPTools = (function () {
         const img = slideAt(slides, a.slide_index).getImageAsBase64({width: 1280});
         await c.sync();
         return {slide_index: Number(a.slide_index), image: {mime: "image/png", data: img.value}};
+      });
+    },
+
+    async read_slide_charts(a) {
+      return PowerPoint.run(async c => {
+        const info = await exportSlide(c, a.slide_index);
+        const doc = await slideDoc(info);
+        const {charts} = await slideCharts(info, doc);
+        const out = [];
+        for (const ch of charts) {
+          const f = ch.part && info.zip.file(ch.part);
+          if (!f) { out.push({shape_id: ch.id, name: ch.name, ...ch.box, note: "Its chart part is missing."}); continue; }
+          const {spec, unsupported} = readChart(await f.async("string"));
+          out.push({shape_id: ch.id, name: ch.name, ...ch.box, chart_type: spec.type, title: spec.title, categories: spec.categories.slice(0, 200),
+                    series: spec.series.slice(0, 30).map(s => ({name: s.name, values: s.values.slice(0, 200), color: s.color})),
+                    stacked: spec.stacked || undefined, legend: spec.legend, data_labels: spec.dataLabels, number_format: spec.numberFormat || undefined,
+                    editable: unsupported ? `no: ${unsupported}. Change it with edit_slide_xml or ask the user.` : undefined});
+        }
+        return {slide_index: Number(a.slide_index), charts: out, note: out.length ? undefined : "No charts on this slide."};
+      });
+    },
+
+    async edit_slide_chart(a) {
+      return PowerPoint.run(async c => {
+        const info = await exportSlide(c, a.slide_index);
+        info.relsBefore = await rels(info.zip);
+        const doc = await slideDoc(info);
+        const found = await slideCharts(info, doc);
+        let relsXml = found.relsXml;
+        const label = `Chart on slide ${Number(a.slide_index) + 1}`;
+        const given = {};
+        if (a.chart_type != null) given.type = a.chart_type;
+        for (const [k, to] of [["title", "title"], ["categories", "categories"], ["series", "series"], ["stacked", "stacked"], ["legend", "legend"], ["data_labels", "dataLabels"], ["number_format", "numberFormat"]]) if (a[k] != null) given[to] = a[k];
+        let result;
+        if (a.operation === "create") {
+          const spec = chartSpec(given);
+          const part = freePart(Object.keys(info.zip.files), "ppt/charts", "chart", "xml");
+          await putChart(info.zip, part, spec, null);
+          const r = addRel(relsXml, "chart", "../charts/" + part.split("/").pop());
+          relsXml = r.xml;
+          const id = nextShapeId(doc);
+          const box = placeBox(a, null, await slideSize(c));
+          appendToTree(doc, chartFrameXml(id, `Chart ${id}`, r.id, box));
+          result = {created: String(id), chart_type: spec.type, series: spec.series.length, categories: spec.categories.length};
+        } else {
+          const ch = found.charts.find(x => x.id === S(a.shape_id) || x.name === S(a.shape_id));
+          if (!ch) fail(`No chart ${a.shape_id} on slide ${Number(a.slide_index) + 1}: read_slide_charts lists ${found.charts.length ? found.charts.map(x => x.id).join(", ") : "none"}.`);
+          if (a.operation === "delete") {
+            ch.frame.parentNode.removeChild(ch.frame);
+            relsXml = dropRel(relsXml, ch.rid);
+            result = {deleted: ch.id};
+          } else {
+            const f = ch.part && info.zip.file(ch.part);
+            if (!f) fail("The chart's data part is missing from the slide, so it cannot be changed here.");
+            const old = readChart(await f.async("string"));
+            const data = Object.keys(given).length > 0;
+            if (data && old.unsupported) fail(`This chart cannot be rebuilt here: ${old.unsupported}. Move or resize it with left, top, width and height, change it with execute_office_js, or delete it and create a new one.`);
+            const spec = data ? chartSpec(Object.assign({}, old.spec, given)) : old.spec;
+            if (data) await putChart(info.zip, ch.part, spec, old.keep);
+            const xf = kid(ch.frame, "xfrm");
+            if (xf && ["left", "top", "width", "height"].some(k => a[k] != null)) {
+              const b = placeBox({left: a.left ?? ch.box.left, top: a.top ?? ch.box.top, width: a.width ?? ch.box.width, height: a.height ?? ch.box.height}, null, {width: 960, height: 540});
+              kid(xf, "off").setAttribute("x", b.x); kid(xf, "off").setAttribute("y", b.y);
+              kid(xf, "ext").setAttribute("cx", b.cx); kid(xf, "ext").setAttribute("cy", b.cy);
+            }
+            result = {updated: ch.id, chart_type: spec.type, series: spec.series.length, categories: spec.categories.length};
+          }
+        }
+        info.zip.file(found.relsPath, relsXml);
+        info.zip.file(info.path, new G.XMLSerializer().serializeToString(doc));
+        const done = await commitSlide(c, info, a.slide_index, label);
+        return {result: Object.assign({slide_index: Number(a.slide_index)}, result, {next: "Look at it with screenshot_slide."}), change: done.change};
+      });
+    },
+
+    async insert_image(a) {
+      const pic = pictureOf(a);
+      return PowerPoint.run(async c => {
+        const info = await exportSlide(c, a.slide_index);
+        info.relsBefore = await rels(info.zip);
+        const doc = await slideDoc(info);
+        const relsPath = relsPathOf(info.path);
+        const media = freePart(Object.keys(info.zip.files), "ppt/media", "mp_image", pic.ext);
+        info.zip.file(media, pic.b64, {base64: true, createFolders: false});
+        const ct = info.zip.file("[Content_Types].xml");
+        if (ct) info.zip.file("[Content_Types].xml", withContentType(await ct.async("string"), {ext: pic.ext, type: pic.mime}));
+        const r = addRel(info.zip.file(relsPath) ? await info.zip.file(relsPath).async("string") : "", "image", "../media/" + media.split("/").pop());
+        info.zip.file(relsPath, r.xml);
+        const id = nextShapeId(doc);
+        const box = placeBox(a, {width: pic.w * 0.75, height: pic.h * 0.75}, await slideSize(c));
+        const name = S(a.name) || `Picture ${id}`;
+        appendToTree(doc, picXml(id, name, S(a.path).split(/[\\/]/).pop(), r.id, box));
+        info.zip.file(info.path, new G.XMLSerializer().serializeToString(doc));
+        const done = await commitSlide(c, info, a.slide_index, `Picture on slide ${Number(a.slide_index) + 1}`);
+        return {result: {slide_index: Number(a.slide_index), shape_id: String(id), name,
+                         left: Math.round(box.x / EMU), top: Math.round(box.y / EMU), width: Math.round(box.cx / EMU), height: Math.round(box.cy / EMU),
+                         next: "Look at it with screenshot_slide."}, change: done.change};
       });
     },
 
@@ -1359,6 +1836,27 @@ const MPTools = (function () {
         await c.sync();
         return {result: {trackChanges: mode, was},
                 change: {label: `Tracked changes ${mode === "Off" ? "off" : "on"}`, undo: () => Word.run(async c2 => { c2.document.changeTrackingMode = was; await c2.sync(); return "Put tracked changes back as they were."; })}};
+      });
+    },
+
+    async insert_image(a) {
+      const pic = pictureOf(a);
+      return Word.run(async c => {
+        const ps = await paragraphs(c, "items/style");
+        const i = a.paragraph_index == null ? ps.length - 1 : Number(a.paragraph_index);
+        if (!(i >= 0 && i < ps.length)) fail(`There is no paragraph ${a.paragraph_index} (0 to ${ps.length - 1}).`);
+        const snapXml = await bodySnap(c);
+        const np = ps[i].insertParagraph("", "After");
+        if (/^(heading|title|subtitle)/i.test(S(ps[i].style))) np.styleBuiltIn = "Normal";
+        const img = np.insertInlinePictureFromBase64(pic.b64, "Start");
+        const r = pic.h / pic.w;
+        const w = a.width != null ? Number(a.width) : Math.min(450, pic.w * 0.75);
+        img.width = w;
+        img.height = w * r;
+        if (a.alt_text) img.altTextDescription = S(a.alt_text);
+        await c.sync();
+        return {result: {paragraph_index: i + 1, width: Math.round(w), height: Math.round(w * r), next: "Indices after it have moved by one. Look at the page with screenshot_document."},
+                change: bodyUndo(snapXml, `Picture after paragraph ${i}`)};
       });
     },
 

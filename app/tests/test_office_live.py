@@ -64,7 +64,7 @@ def test_each_host_gets_its_own_tools_and_names_do_not_clash():
     assert {"set_cell_range", "modify_workbook_structure", "modify_sheet_structure", "get_cell_ranges"} <= xl
     assert {"edit_slide_xml", "add_slide", "delete_slides", "duplicate_slide", "verify_slides"} <= pp
     assert {"edit_paragraphs", "search_replace", "set_track_changes", "get_paragraph_ooxml"} <= wd
-    assert (xl & pp) == (xl & wd) == (pp & wd) == {"execute_office_js"}
+    assert (xl & pp) == (xl & wd) == (pp & wd) == {"execute_office_js", "insert_image"}   # one name, per-host schema
     assert all("execute_office_js" in s for s in (xl, pp, wd))
     assert not (OL.ALL & set(T.SCHEMAS))                                    # never shadows a classic tool
     assert OL.READS < OL.ALL and "set_cell_range" not in OL.READS and "get_cell_ranges" in OL.READS

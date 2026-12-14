@@ -198,6 +198,8 @@
       constructor(sheet, r, c, rows, cols) { Object.assign(this, {sheet, r, c, rows, cols}); this.isNullObject = false; }
       load() { return this; }
       get sh() { const s = book.sheets[this.sheet]; if (!s) throw officeError("ItemNotFound", "The sheet is gone."); return s; }
+      get left() { return this.c * 48; }               // points: 48 a column, 15 a row in the stand-in sheet
+      get top() { return this.r * 15; }
       get address() {
         const q = /^[A-Za-z_]\w*$/.test(this.sheet) ? this.sheet : `'${this.sheet}'`;
         if (this.cols === MAXC) return `${q}!${this.r + 1}:${this.r + this.rows}`;
@@ -356,6 +358,21 @@
             getItem(n) { const ch = list.find(x => x.name === n); if (!ch) throw officeError("ItemNotFound", "No chart " + n); return chart(ch); }};
         },
         pivotTables: loadable({items: []}),
+        get shapes() {                                  // pictures (ExcelApi 1.9): addImage, getItem, delete
+          const list = book.sheets[name].shapes = book.sheets[name].shapes || [];
+          const shape = sp => ({get id() { return sp.id; }, get name() { return sp.name; }, set name(v) { sp.name = v; },
+            get left() { return sp.left; }, set left(v) { sp.left = v; }, get top() { return sp.top; }, set top(v) { sp.top = v; },
+            get width() { return sp.width; }, set width(v) { sp.width = v; }, get height() { return sp.height; }, set height(v) { sp.height = v; },
+            set lockAspectRatio(v) { sp.locked = v; }, load() { return this; }, delete() { list.splice(list.indexOf(sp), 1); }});
+          return {load() { return this; }, get items() { return list.map(shape); },
+            addImage(b64) {
+              if (!/^(iVBORw0KGgo|\/9j\/)/.test(String(b64))) throw officeError("InvalidArgument", "addImage takes a PNG or JPEG as base64.");
+              const sp = {id: "{P" + book.nextChart++ + "}", name: "Picture " + (list.length + 1), left: 0, top: 0, width: 100, height: 100, bytes: atob(b64).length};
+              list.push(sp);
+              return shape(sp);
+            },
+            getItem(id) { const sp = list.find(x => x.id === id || x.name === id); if (!sp) throw officeError("ItemNotFound", "No shape " + id); return shape(sp); }};
+        },
       };
       return ws;
     }
@@ -425,6 +442,40 @@
           bold: Array.from(sp.getElementsByTagNameNS(NS_A, "rPr")).filter(r => r.getAttribute("b") === "1").length}))};
     });
     deck.text = () => deck.read().map(s => s.shapes.map(x => x.paras.join("\n")));
+    /** The charts and pictures on each slide, from its own package parts (what a test checks after edit_slide_chart
+        and insert_image): charts with their type, title, series and the workbook kept with them; pictures with their
+        bytes. */
+    deck.objects = () => deck.slides.map(s => {
+      const d = parseXml(s.xml), parts = s.parts || {};
+      const rel = id => { const m = new RegExp(`<Relationship\\b[^>]*\\bId="${id}"[^>]*>`).exec(s.rels || ""); const t = m && /Target="([^"]*)"/.exec(m[0]); return t ? "ppt/" + t[1].replace(/^\.\.\//, "") : ""; };
+      const charts = Array.from(d.getElementsByTagNameNS(NS_P, "graphicFrame")).map(fr => {
+        const nv = fr.getElementsByTagNameNS(NS_P, "cNvPr")[0];
+        const c = fr.getElementsByTagNameNS("http://schemas.openxmlformats.org/drawingml/2006/chart", "chart")[0];
+        const part = c ? rel(c.getAttributeNS(NS_R, "id")) : "";
+        const x = parts[part] ? new TextDecoder().decode(parts[part]) : "";
+        const kind = (/<c:(\w+?)Chart>/.exec(x) || [])[1] || "";
+        const dir = (/<c:barDir val="(\w+)"/.exec(x) || [])[1];
+        const sers = (x.match(/<c:ser>[\s\S]*?<\/c:ser>/g) || []).map(t => ({
+          name: (/<c:tx>[\s\S]*?<c:v>([^<]*)<\/c:v>/.exec(t) || [])[1],
+          values: ((/<c:val>[\s\S]*?<\/c:val>/.exec(t) || [""])[0].match(/<c:v>([^<]*)<\/c:v>/g) || []).map(v => Number(v.replace(/<[^>]+>/g, ""))),
+          color: (/<c:spPr>[\s\S]*?srgbClr val="(\w+)"/.exec(t) || [])[1]}));
+        const relsPart = part.replace(/charts\/(chart\d+\.xml)$/, "charts/_rels/$1.rels");
+        const pk = parts[relsPart] ? /Target="\.\.\/([^"]*)"/.exec(new TextDecoder().decode(parts[relsPart])) : null;
+        return {id: nv.getAttribute("id"), name: nv.getAttribute("name"), part, type: kind === "bar" ? (dir === "bar" ? "bar" : "column") : kind,
+                title: (/<c:title>[\s\S]*?<a:t>([^<]*)<\/a:t>/.exec(x) || [])[1] || "", series: sers,
+                legend: (/<c:legendPos val="(\w+)"/.exec(x) || [])[1] || "none", labels: /<c:showVal val="1"/.test(x),
+                workbook: pk && parts["ppt/" + pk[1]] ? parts["ppt/" + pk[1]].length : 0};
+      });
+      const pics = Array.from(d.getElementsByTagNameNS(NS_P, "pic")).map(pc => {
+        const nv = pc.getElementsByTagNameNS(NS_P, "cNvPr")[0];
+        const b = pc.getElementsByTagNameNS(NS_A, "blip")[0];
+        const media = b ? rel(b.getAttributeNS(NS_R, "embed")) : "";
+        const off = pc.getElementsByTagNameNS(NS_A, "off")[0], ext = pc.getElementsByTagNameNS(NS_A, "ext")[0];
+        return {id: nv.getAttribute("id"), name: nv.getAttribute("name"), media, bytes: parts[media] ? parts[media].length : 0,
+                left: +off.getAttribute("x") / EMU, top: +off.getAttribute("y") / EMU, width: +ext.getAttribute("cx") / EMU, height: +ext.getAttribute("cy") / EMU};
+      });
+      return {charts, pics};
+    });
 
     function shapeProxy(slide, el, ctx) {
       const nv = el.getElementsByTagNameNS(NS_P, "cNvPr")[0];
@@ -477,7 +528,8 @@
           const out = {value: null};
           ctx.later((async () => {
             const z = new window.JSZip();
-            z.file("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
+            z.file("[Content_Types].xml", s.ct || '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>');
+            for (const [p, bytes] of Object.entries(s.parts || {})) z.file(p, bytes);
             z.file("ppt/presentation.xml", `<p:presentation xmlns:p="${NS_P}"><p:sldSz cx="${deck.size.cx}" cy="${deck.size.cy}"/></p:presentation>`);
             z.file("ppt/slides/slide1.xml", s.xml);
             z.file("ppt/slides/_rels/slide1.xml.rels", s.rels || `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout${s.layout}.xml"/></Relationships>`);
@@ -519,7 +571,30 @@
             const relsF = z.file(path.replace(/slides\/(slide\d+\.xml)$/, "slides/_rels/$1.rels"));
             const rels = relsF ? await relsF.async("string") : "";
             const lay = /slideLayout(\d+)\.xml/.exec(rels);
-            const s = {id: String(deck.nextId++), layout: lay ? lay[1] : LAYOUTS[1].id, xml, rels};
+            // the slide's other parts (charts, their workbooks, pictures) come with it, as PowerPoint takes them in:
+            // a relationship to a part the package lacks, or a part with no content type, is a damaged package
+            const ctF = z.file("[Content_Types].xml");
+            const ct = ctF ? await ctF.async("string") : "";
+            const parts = {};
+            for (const p of Object.keys(z.files)) {
+              if (z.files[p].dir || p === path || p === "[Content_Types].xml" || p === "ppt/presentation.xml" || /^ppt\/slides\/_rels\//.test(p)) continue;
+              parts[p] = await z.file(p).async("uint8array");
+            }
+            const typed = p => new RegExp(`PartName="/${p.replace(/[.[\]]/g, "\\$&")}"`).test(ct) || new RegExp(`Extension="${p.split(".").pop()}"`, "i").test(ct) || /\.(rels|xml)$/.test(p) && !/^ppt\/charts\/chart\d+\.xml$/.test(p);
+            const check = (relsText, from) => {
+              for (const m of relsText.match(/<Relationship\b[^>]*>/g) || []) {
+                if (/TargetMode="External"/.test(m) || /slideLayout/.test(m)) continue;
+                const t = /Target="([^"]*)"/.exec(m)[1];
+                const dir = from.split("/").slice(0, -1);
+                for (const x of t.split("/")) { if (x === "..") dir.pop(); else dir.push(x); }
+                const target = dir.join("/");
+                if (!parts[target]) throw officeError("InvalidArgument", `The slide package is damaged: ${target} is missing.`);
+                if (!typed(target)) throw officeError("InvalidArgument", `The slide package is damaged: ${target} has no content type.`);
+              }
+            };
+            check(rels, path);
+            for (const p of Object.keys(parts)) if (/\/_rels\/.+\.rels$/.test(p)) check(new TextDecoder().decode(parts[p]), p.replace(/_rels\/(.+)\.rels$/, "$1"));
+            const s = {id: String(deck.nextId++), layout: lay ? lay[1] : LAYOUTS[1].id, xml, rels, parts, ct};
             const at = o && o.targetSlideId ? deck.slides.indexOf(findSlide(o.targetSlideId)) + 1 : 0;
             deck.slides.splice(at, 0, s);
           })());
@@ -544,7 +619,8 @@
     const STYLE_ID = {"Heading 1": "Heading1", "Heading 2": "Heading2", "Heading 3": "Heading3", "List Paragraph": "ListParagraph"};
     const STYLE_NAME = Object.fromEntries(Object.entries(STYLE_ID).map(([k, v]) => [v, k]));
     const idx = rec => { const i = doc.paras.indexOf(rec); if (i < 0) throw officeError("ItemNotFound", "The paragraph is gone."); return i; };
-    const pXml = p => `<w:p><w:pPr>${p.style !== "Normal" ? `<w:pStyle w:val="${STYLE_ID[p.style] || p.style}"/>` : ""}${p.list ? '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' : ""}</w:pPr><w:r><w:t xml:space="preserve">${esc(p.text)}</w:t></w:r></w:p>`;
+    const picXml = p => (p.pic ? `<w:r><w:drawing bytes="${p.pic.bytes}" width="${p.pic.width}" height="${p.pic.height}" alt="${esc(p.pic.alt || "")}"/></w:r>` : "");
+    const pXml = p => `<w:p><w:pPr>${p.style !== "Normal" ? `<w:pStyle w:val="${STYLE_ID[p.style] || p.style}"/>` : ""}${p.list ? '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' : ""}</w:pPr>${picXml(p)}<w:r><w:t xml:space="preserve">${esc(p.text)}</w:t></w:r></w:p>`;
     const pkg = list => `<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/xmlPackage"><pkg:part pkg:name="/word/document.xml"><pkg:xmlData><w:document xmlns:w="${NS_W}"><w:body>${list.map(pXml).join("")}<w:sectPr/></w:body></w:document></pkg:xmlData></pkg:part></pkg:package>`;
     function fromOoxml(xml) {
       const d = new DOMParser().parseFromString(xml, "application/xml");
@@ -552,8 +628,11 @@
       return Array.from(d.getElementsByTagNameNS(NS_W, "p")).map(p => {
         const st = p.getElementsByTagNameNS(NS_W, "pStyle")[0];
         const id = st ? st.getAttributeNS(NS_W, "val") || st.getAttribute("w:val") : "";
-        return P(Array.from(p.getElementsByTagNameNS(NS_W, "t")).map(t => t.textContent).join(""), id ? (STYLE_NAME[id] || id) : "Normal",
-                 p.getElementsByTagNameNS(NS_W, "numPr").length > 0 || id === "ListParagraph");
+        const rec = P(Array.from(p.getElementsByTagNameNS(NS_W, "t")).map(t => t.textContent).join(""), id ? (STYLE_NAME[id] || id) : "Normal",
+                      p.getElementsByTagNameNS(NS_W, "numPr").length > 0 || id === "ListParagraph");
+        const dr = p.getElementsByTagNameNS(NS_W, "drawing")[0];
+        if (dr && dr.getAttribute("bytes")) rec.pic = {bytes: +dr.getAttribute("bytes"), width: +dr.getAttribute("width"), height: +dr.getAttribute("height"), alt: dr.getAttribute("alt") || ""};
+        return rec;
       });
     }
     function fromHtml(html) {
@@ -637,6 +716,13 @@
         get outlineLevel() { const m = /^Heading (\d)/.exec(rec.style); return m ? +m[1] : 10; },
         insertText(t, loc) { touched(); if (loc === "Replace") rec.text = t; else if (loc === "Start") rec.text = t + rec.text; else rec.text += t; return rangeOf([rec]); },
         insertParagraph(t, loc) { return para(place(rec, [P(t, rec.style, rec.list)], loc)); },     // the new one takes this one's style, as Word does
+        insertInlinePictureFromBase64(b64, loc) {
+          if (!/^(iVBORw0KGgo|\/9j\/)/.test(String(b64))) throw officeError("InvalidArgument", "The picture is not a PNG or JPEG.");
+          if (loc !== "Start" && loc !== "End" && loc !== "Replace") throw officeError("InvalidArgument", "Start, End or Replace.");
+          touched();
+          const pic = rec.pic = {bytes: atob(b64).length, width: 100, height: 100, alt: ""};
+          return {set width(v) { pic.width = v; }, set height(v) { pic.height = v; }, set altTextDescription(v) { pic.alt = v; }, load() { return this; }};
+        },
         insertHtml(html, loc) { return place(rec, fromHtml(html), loc); },
         insertOoxml(xml, loc) { return place(rec, fromOoxml(xml), loc); },
         delete() { touched(); doc.paras.splice(idx(rec), 1); },
