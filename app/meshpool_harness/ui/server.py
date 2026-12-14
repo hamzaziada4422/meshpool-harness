@@ -1914,21 +1914,24 @@ RUNNABLE = {".py", ".pyw", ".js", ".jse", ".vbs", ".vbe", ".wsf", ".wsh", ".bat"
 
 
 def _open_web(url: str) -> bool:
-    """Open a sign-in page. The address comes from the app's server metadata: only ever a web page.
-    It opens inside Meshpool, in the Browser panel (True: the page shows it). Only on a computer where Meshpool's
-    own browser cannot start does it use the system browser (False). The terminal sign-in (agent/connect_cli.py) has
-    no panel and keeps printing the link and trying the system browser."""
+    """Open a web page the user asked for (a sign-in page, a link, a preview's address) in the computer's default
+    browser, where the user's own logins and passwords are (False). Meshpool's own Chromium is for the agent; the
+    Browser panel shows a page only on a computer with no default browser (True: the page shows it). The terminal
+    sign-in (agent/connect_cli.py) keeps printing the link and trying the system browser."""
     if not re.match(r"https?://", url or "", re.I):
-        raise ValueError("That app's sign-in address is not a web page, so meshpool did not open it.")
+        raise ValueError("That address is not a web page, so meshpool did not open it.")
+    try:
+        if webbrowser.open(url):
+            return False
+    except Exception as e:  # noqa: BLE001 - no default browser here: the Browser panel shows the page
+        print(f"  The default browser could not open the page ({type(e).__name__}); showing it in meshpool.")
     try:
         from meshpool_harness.ui import browser_api as BA
         BA.open_signin(url)
         return True
-    except Exception as e:  # noqa: BLE001 - no browser engine here: the last resort is the system browser
+    except Exception as e:  # noqa: BLE001
         from meshpool_harness import browser_use as BU
-        print(f"  The in-app browser could not start ({BU.plain_error(e)}); opening the sign-in page in the system "
-              "browser.")
-    webbrowser.open(url)
+        print(f"  No browser could open the page ({BU.plain_error(e)}). Open it by hand: {url}")
     return False
 
 

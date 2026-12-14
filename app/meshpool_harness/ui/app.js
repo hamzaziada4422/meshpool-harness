@@ -428,6 +428,18 @@ async function reportPrivately(what = "") {
 // A link that is not a web address never opens, whatever put it on the page. The page's Content-Security-Policy
 // refuses such addresses too; this keeps the click from doing anything at all.
 document.addEventListener("click", e => { const a = e.target.closest?.("a[href]"); if (a && /^\s*(javascript|data|vbscript):/i.test(a.getAttribute("href") || "")) { e.preventDefault(); e.stopPropagation(); } }, true);
+// A web link the user clicks opens in the computer's default browser (0.0.35): in the Chromium app window (the Linux
+// download, older Macs) a target=_blank link would otherwise open in meshpool's own Chromium, which is the agent's.
+document.addEventListener("click", e => {
+  if (e.defaultPrevented || e.button !== 0) return;
+  const a = e.target.closest?.("a[href]");
+  if (!a || a.hasAttribute("download") || a.dataset.inapp !== undefined) return;
+  let u;
+  try { u = new URL(a.getAttribute("href"), location.href); } catch { return; }
+  if (!/^https?:$/.test(u.protocol) || u.origin === location.origin) return;
+  e.preventDefault(); e.stopPropagation();
+  openExternal(u.href);
+}, true);
 function openExternal(url) { post("/api/open-url", {url}).catch(() => { if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener"); }); }
 /* An Office panel asking to connect (ui/office_pair.py). The panel shows a code; the user allows the request with the
    same code here. Only this window can answer (its launch key), so a process that fetched the panel page gets nothing
