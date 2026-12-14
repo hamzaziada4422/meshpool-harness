@@ -1499,8 +1499,10 @@ def _load_page(url: str) -> tuple[int, dict, bytes, str, str]:
     return (*got, "plain")
 
 
-def fetch(url: str, refresh: bool = False) -> dict:
-    """Fetch a URL and return {url, status, type, title, date, description, text, links}. Cached for 15 minutes."""
+def fetch(url: str, refresh: bool = False, ocr: str = "auto") -> dict:
+    """Fetch a URL and return {url, status, type, title, date, description, text, links}. Cached for 15 minutes.
+    ocr="never": a scanned PDF is not read page by page here (an 85-page scan took over five minutes and the tool call
+    timed out, 0.0.35); the text says so and where the file was saved."""
     url = (url or "").strip()
     if not re.match(r"https?://", url, re.I):
         url = "https://" + url if re.match(r"[\w.-]+\.[a-z]{2,}(/|$)", url, re.I) else url
@@ -1508,7 +1510,7 @@ def fetch(url: str, refresh: bool = False) -> dict:
         raise WebError("url must start with http:// or https://")
     check_domain(url)                                 # before the cache: a site blocked since is never served
     with _LOCK:
-        hit = _CACHE.get(url)
+        hit = _CACHE.get(url if ocr == "auto" else f"{url}\u0000{ocr}")
     if hit and not refresh and time.time() - hit[0] < 900:
         return hit[1]
     from meshpool_harness import web_store
@@ -1540,11 +1542,17 @@ def fetch(url: str, refresh: bool = False) -> dict:
         fp = _keep_file(body, ext)                      # kept, so deep research can come back for the right pages
         try:
             from meshpool_harness import docread
-            res["text"] = docread.extract(fp, max_chars=400_000)
+            res["text"] = docread.extract(fp, max_chars=400_000, ocr=ocr)
         except Exception as e:                         # noqa: BLE001 - report any reader failure to the agent
             raise WebError(f"could not read the {ext} file at {url}: {e}")
         if ext == ".pdf":
             res["pdf_path"] = fp
+            if ocr == "never" and len(re.sub(r"(?m)^#.*$|\s+", "", res["text"])) < 400:
+                res["text"] = (f"This PDF is scanned: its pages are pictures, so they were not read here (reading "
+                               f"every page of a long scan takes many minutes). It was saved as {fp}. A company's "
+                               "audited statements and their notes are read by fetch_financials, which saves them "
+                               "in the chat folder; for another scanned PDF, save it in the chat folder and read the "
+                               "pages you need with read_document and `pages`.\n\n" + res["text"][:1500])
         res["title"] = os.path.basename(path)
     elif "json" in ctype:
         txt = _decode(body, ctype)
@@ -1588,8 +1596,8 @@ def fetch(url: str, refresh: bool = False) -> dict:
     with _LOCK:
         if len(_CACHE) > 200:
             _CACHE.pop(next(iter(_CACHE)))
-        _CACHE[url] = (time.time(), res)
-    if len(res.get("text", "")) >= 250 and "sec.gov/cgi-bin" not in url:    # a thin or failed read is not worth keeping
+        _CACHE[url if ocr == "auto" else f"{url}\u0000{ocr}"] = (time.time(), res)
+    if len(res.get("text", "")) >= 250 and "sec.gov/cgi-bin" not in url and ocr == "auto":    # a thin or failed read is not worth keeping
         web_store.put("page", url, res)
     return res
 

@@ -244,3 +244,46 @@ def test_repeated_year_columns_take_the_group_names_printed_above_them():
                                                      "Gross profit 2024", "Operating profit 2025", "Operating profit 2024"]
     plain = SR.PageData(index=1, kind="notes", columns=["2025", "2024"], rows=p.rows)
     assert SN._grouped_heads(plain, ["2025", "2024"]) == ["2025", "2024"]
+
+
+def test_web_fetch_does_not_read_a_scanned_pdf_page_by_page(monkeypatch, tmp_path):
+    """0.0.35 live run: web_fetch on the company's 85-page scanned report ran the page reader on every page, past the
+    five-minute tool limit, while fetch_financials had already saved and read the same file."""
+    from meshpool_harness import config, docread, web as W, web_store
+    monkeypatch.setattr(config, "home", lambda: tmp_path)
+    monkeypatch.setattr(W, "check_domain", lambda url: None)
+    monkeypatch.setattr(web_store, "get", lambda *a, **k: None)
+    monkeypatch.setattr(web_store, "put", lambda *a, **k: None)
+    monkeypatch.setattr(W, "_CACHE", {})
+    body = b"%PDF-1.3 scanned"
+    monkeypatch.setattr(W, "_load_page", lambda url: (200, {"content-type": "application/pdf"}, body, url, "plain"))
+    seen = []
+
+    def extract(fp, max_chars=0, ocr="auto", **k):
+        seen.append(ocr)
+        return "# r.pdf\n85 pages\n\n## Page 1\n\n## Page 2\n"
+    monkeypatch.setattr(docread, "extract", extract)
+    from meshpool_harness.agent import web_mcp_server as WM
+    out = WM.web_fetch("https://ir.example/annual-report.pdf")
+    assert seen == ["never"] and "scanned" in out and "fetch_financials" in out and "read_document" in out
+
+
+def test_the_spread_has_a_notes_tab_and_the_reply_names_the_saved_reports(tmp_path):
+    import openpyxl
+    from engines.sheets import scanned as SN
+    from meshpool_harness.agent import office_mcp_server as O
+    pl = SR.PageData(index=3, kind="pl", title="Statement of profit or loss", columns=["2025", "2024"],
+                     rows=[SR.RowData("Revenue", [_c("1,500"), _c("1,200")])])
+    debt = SR.PageData(index=60, kind="notes", title="Fictional Foods and its subsidiaries", columns=["2025", "2024"],
+                       rows=[SR.RowData("19 Borrowings", [_c(""), _c("")]), SR.RowData("Due within one year", [_c("300"), _c("250")]),
+                             SR.RowData("Due after one year", [_c("700"), _c("650")])])
+    words = SR.PageData(index=61, kind="notes", title="4 Accounting policies", columns=[], rows=[SR.RowData("Basis", [])])
+    fin = SN.financials_from_pages(str(tmp_path / "Fictional Foods audited statements 2025.pdf"), [pl, debt, words])
+    SN.build_spread(fin, tmp_path / "s.xlsx")
+    wb = openpyxl.load_workbook(tmp_path / "s.xlsx")
+    assert wb.sheetnames.index("Notes") == wb.sheetnames.index("Historicals") + 1
+    rows = {r[0].value: [c.value for c in r[1:3]] for r in wb["Notes"].iter_rows() if r[0].value}
+    assert rows["Due after one year"] == [700, 650] and "Basis" not in rows
+    assert any("19 Borrowings" in str(r[0].value) and "page 61" in str(r[0].value) for r in wb["Notes"].iter_rows())
+    fin.older_reports, fin.interim_report = [], None
+    assert "Fictional Foods audited statements 2025.pdf" in O._saved_reports(fin)
