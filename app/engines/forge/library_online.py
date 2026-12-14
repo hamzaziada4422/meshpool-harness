@@ -1,8 +1,8 @@
 """The online slide library: layout skeletons kept in their own repository and fetched into the data folder.
 
 Nothing of it is in the installer. The first time a deck asks for the libraries (kb.roots()), a background thread
-fetches the latest library archive from the repository's releases, checks it against its published SHA-256 and the
-manifest inside it (library_share._unpack), and keeps it as <data folder>/online-library. From then on it is read like
+fetches the library archive from the repository (dist/meshpool-slide-library.zip), checks it against its published
+SHA-256 and the manifest inside it (library_share._unpack), and keeps it as <data folder>/online-library. From then on it is read like
 the built-in library: read-only, searched with every other library as one, its caches in kb.cache_dir(). It is checked
 for a newer version at most once a day; a failed check or a machine with no network keeps the copy it has, and a
 deck never waits for a download.
@@ -30,7 +30,7 @@ from . import kb
 
 log = logging.getLogger("forge.library_online")
 REPO = "hamzaziada4422/meshpool-slide-library"
-DEFAULT_URL = f"https://github.com/{REPO}/releases/latest/download/meshpool-slide-library.zip"
+DEFAULT_URL = f"https://raw.githubusercontent.com/{REPO}/main/dist/meshpool-slide-library.zip"
 CHECK_EVERY = 24 * 3600                       # seconds between two checks for a newer version
 MAX_BYTES = 1024 ** 3                         # an archive over 1 GB is refused
 STATE = ".online-state.json"                  # beside the library folder: when it was last checked, and the checksum

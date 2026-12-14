@@ -48,7 +48,7 @@ def test_off_in_tests_and_with_zero(monkeypatch):
 
 def test_default_address_is_the_public_repo(monkeypatch):
     monkeypatch.delenv("MH_ONLINE_LIBRARY", raising=False)
-    assert LO.url() == LO.DEFAULT_URL and LO.DEFAULT_URL.startswith("https://github.com/")
+    assert LO.url() == LO.DEFAULT_URL and LO.DEFAULT_URL.startswith("https://raw.githubusercontent.com/")
     assert "meshpool-slide-library" in LO.DEFAULT_URL
 
 
