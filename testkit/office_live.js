@@ -163,6 +163,25 @@ const fake = (page, fn) => page.evaluate(fn);
   await page.waitForFunction(() => __fake.objects().every(z => !z.charts.length && !z.pics.length), null, {timeout: 20000});
   d = await fake(page, () => ({now: __fake.state(), was: __fake.original}));
   ok(same(d.now, d.was), "PowerPoint: Undo all removes the chart and the picture and leaves the deck as it was", d.now);
+  // the slide master and a layout: what every slide shares changes once
+  const mastersWere = await fake(page, () => __fake.masterState());
+  const askedM = await turn(page, "live ppt master demo", /\(end\)/, ["allow"]);
+  const replyM = await page.innerText("#log");
+  ok(/Masters done\. Title #1F4E79 Georgia bold true\. Band #1F4E79 960x12 line none on Title and Content\. Footer after delete: 0\./.test(replyM),
+     "PowerPoint: read_slide_masters reads back the master title's new font, the layout's band and the footer gone", replyM.slice(-400));
+  ok(askedM.length === 1 && /delet/i.test(askedM[0]) && /master/i.test(askedM[0]), "PowerPoint: the panel asked before deleting a master shape, and only then", askedM);
+  let ms = await fake(page, () => __fake.masterState());
+  const mt = ms[0].shapes.find(z => z.ph === "Title"), band = ms[0].layouts.find(l => l.name === "Title and Content").shapes.find(z => z.name === "Top band");
+  ok(mt.font.color === "#1F4E79" && mt.font.name === "Georgia" && mt.font.bold === true && mt.text === mastersWere[0].shapes[0].text,
+     "PowerPoint: the master's title placeholder has the new font and colour, its prompt text kept", mt);
+  ok(band && band.fill === "#1F4E79" && band.line === "none" && band.width === 960 && band.height === 12 && band.top === 0,
+     "PowerPoint: the Title and Content layout has a 960 x 12 band in the deck colour, no outline", band);
+  ok(ms[0].shapes.length === 3 && ms[0].layouts.filter(l => l.name !== "Title and Content").every((l, i) => same(l, mastersWere[0].layouts.filter(z => z.name !== "Title and Content")[i])),
+     "PowerPoint: the footer text box is gone again and the other layouts are untouched", ms[0].shapes.map(z => z.name));
+  await page.click("#undoAll");
+  await page.waitForFunction(was => JSON.stringify(__fake.masterState()) === was, JSON.stringify(mastersWere), {timeout: 20000}).catch(() => null);
+  ms = await fake(page, () => __fake.masterState());
+  ok(same(ms, mastersWere), "PowerPoint: Undo all puts the master and the layout back exactly", ms);
   // An older PowerPoint (no PowerPointApi 1.8): the slide edit says what it needs, and the deck is not touched.
   await page.evaluate(() => { sessionStorage.fakeApi = JSON.stringify({PowerPointApi: "1.4"}); });
   await page.reload();
@@ -176,7 +195,7 @@ const fake = (page, fn) => page.evaluate(fn);
   // ============================================================================ Word
   await page.goto(BASE + "/office/taskpane.html?host=Word");
   await page.waitForSelector("#composer", {timeout: 15000});
-  const askedW = await turn(page, "live word demo", /budget has a comment/);
+  const askedW = await turn(page, "live word demo", /tracking \w+\. \(end\)/);
   ok(askedW.length === 0, "Word: no confirm cards for ordinary edits", askedW);
   const replyW = await page.innerText("#log");
   ok(/Picture: 1 seen \(Word, page 1 of 1\)/.test(replyW) && await fake(page, () => __fake.exports === 1),

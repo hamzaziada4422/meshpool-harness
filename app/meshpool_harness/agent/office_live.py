@@ -257,6 +257,31 @@ POWERPOINT = {
         "shape. Give width or height alone to keep its shape.",
         {"path": IMG, "slide_index": SLIDE, "left": PT, "top": PT, "width": PT, "height": PT, "name": S,
          "explanation": WHY}, ["path", "slide_index"]),
+    "read_slide_masters": T._fn(
+        "read_slide_masters", "PowerPoint. The deck's slide masters and their layouts, with each one's shapes: id, "
+        "name, type, placeholder type, position and size in points, text, fill and font. Read it before "
+        "edit_slide_master.",
+        {"master_id": {"type": "string", "description": "Only this master (default: every master)"},
+         "explanation": WHY}, []),
+    "edit_slide_master": T._fn(
+        "edit_slide_master", "PowerPoint. Change a slide master, or one of its layouts, so every slide that uses it "
+        "changes: add, update or delete its shapes (a logo text, footer, a colour band, the title placeholder's font, "
+        "size and place). Use it for what the slides share, never slide by slide. Ids come from read_slide_masters.",
+        {"master_id": {"type": "string", "description": "The master's id from read_slide_masters"},
+         "layout_id": {"type": "string", "description": "Edit this layout of the master instead of the master"},
+         "edits": {"type": "array", "items": _o({
+             "action": {"type": "string", "enum": ["add", "update", "delete"]},
+             "shape_id": {"type": "string", "description": "update, delete: the shape's id"},
+             "shape_type": {"type": "string", "enum": ["textBox", "rectangle", "roundRectangle", "ellipse", "line"],
+                            "description": "add: what to add (default textBox)"},
+             "name": S, "text": S, "left": PT, "top": PT, "width": PT, "height": PT,
+             "fill": {"type": "string", "description": "Hex fill, e.g. '#1F4E79'; 'none' clears it"},
+             "line_color": {"type": "string", "description": "Hex outline colour; 'none' hides the outline"},
+             "line_weight": PT,
+             "font_color": {"type": "string", "description": "Hex, e.g. '#FFFFFF'"},
+             "font_size": N, "font_name": S, "bold": B, "italic": B}, ["action"]),
+             "description": "Applied in order"},
+         "explanation": WHY}, ["master_id", "edits"]),
     "verify_slides": T._fn(
         "verify_slides", "PowerPoint. Check slides for shapes off the slide, shapes that overlap, empty placeholders "
         "and text likely too long for its box. Run it after a batch of edits and fix what it finds.",
@@ -328,7 +353,7 @@ BY_HOST = {"Excel": EXCEL, "PowerPoint": POWERPOINT, "Word": WORD}
 ALL = {n for d in BY_HOST.values() for n in d} | {"execute_office_js"}
 READS = {"get_workbook_info", "get_cell_ranges", "get_range_as_csv", "search_data", "get_all_objects",
          "get_presentation_info", "list_slide_shapes", "read_slide_text", "read_slide_xml", "verify_slides",
-         "read_slide_charts",
+         "read_slide_charts", "read_slide_masters",
          "get_document_structure", "get_document_text", "get_paragraph_ooxml",
          "screenshot_range", "screenshot_slide", "screenshot_document"}
 SHOTS = {"screenshot_range": "Excel", "screenshot_slide": "PowerPoint", "screenshot_document": "Word"}
@@ -408,6 +433,11 @@ def _action(name: str, a: dict) -> str:
         return f"move slide {n(a.get('slide_index'))} to {n(a.get('to_index'))}"
     if name == "edit_slide_chart" and op == "delete":
         return f"delete chart {a.get('shape_id') or ''} on slide {n(a.get('slide_index'))}".replace("  ", " ")
+    if name == "edit_slide_master":
+        ed = [e for e in (a.get("edits") if isinstance(a.get("edits"), list) else []) if isinstance(e, dict)]
+        dels = sum(1 for e in ed if e.get("action") == "delete")
+        what = f"layout {a['layout_id']}" if a.get("layout_id") else f"master {a.get('master_id') or ''}".strip()
+        return f"edit {what}: {len(ed)} change{'s' if len(ed) != 1 else ''}" + (f", deleting {dels} shape{'s' if dels != 1 else ''}" if dels else "")
     if name == "execute_office_js":
         return "run Office.js code it wrote"
     if name == "edit_paragraphs":
@@ -487,6 +517,19 @@ def _check(name: str, args: dict) -> dict:
         raise ToolError("edit_slide_xml: give edits (find and replace pairs) or xml (the whole slide).")
     if name == "edit_slide_chart":
         _check_chart(args)
+    if name == "edit_slide_master":
+        ed = args.get("edits")
+        if not isinstance(ed, list) or not ed or len(ed) > 100:
+            raise ToolError("edit_slide_master: give edits, a list of 1 to 100 {action, shape_id, ...}.")
+        for i, e in enumerate(ed, 1):
+            if not isinstance(e, dict) or e.get("action") not in ("add", "update", "delete"):
+                raise ToolError(f"edit_slide_master: edit {i} needs action add, update or delete.")
+            if e.get("action") in ("update", "delete") and not str(e.get("shape_id") or "").strip():
+                raise ToolError(f"edit_slide_master: edit {i} ({e.get('action')}) needs shape_id from read_slide_masters.")
+            for k in ("fill", "line_color", "font_color"):
+                v = str(e.get(k) or "")
+                if v and v.lower() != "none" and not re.fullmatch(r"#?[0-9A-Fa-f]{6}", v):
+                    raise ToolError(f"edit_slide_master: edit {i}: {k} '{v}' is not a hex colour like '#1F4E79'.")
     if name == "insert_image" and not str(args.get("path") or "").strip():
         raise ToolError("insert_image: give path, the picture file on this computer.")
     if name == "edit_paragraphs" and not isinstance(args.get("edits"), list):
@@ -765,7 +808,8 @@ GUIDE = {
         "deck's own layouts, edit text with edit_slide_text, and layout with edit_slide_xml (exact find and replace "
         "on the slide XML). Make charts with edit_slide_chart (native charts whose data the user can edit; "
         "read_slide_charts first to change one), never as a picture or drawn shapes, and put picture files on a slide "
-        "with insert_image. Keep the deck's fonts, colours and template. Run verify_slides after a batch of edits and "
+        "with insert_image. Change what every slide shares (footer, logo text, colour band, title font) once, on the "
+        "slide master or a layout, with read_slide_masters and edit_slide_master. Keep the deck's fonts, colours and template. Run verify_slides after a batch of edits and "
         "look at the slide with screenshot_slide, then fix what you find. Make the change in the deck; do not answer "
         "with text for the user to paste. Do not ask "
         "the user before a change; the panel asks them itself before a delete. Say in one or two lines what you "

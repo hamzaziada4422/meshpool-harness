@@ -167,6 +167,7 @@ function risky(tool, args) {
   const a = args || {};
   if (tool === "delete_slides") return true;
   if (tool === "edit_slide_chart") return a.operation === "delete";
+  if (tool === "edit_slide_master") return (a.edits || []).some(e => e && e.action === "delete");
   if (tool === "execute_office_js") return DELETES_IN_CODE.test(String(a.code || ""));
   if (["modify_workbook_structure", "modify_sheet_structure", "modify_object"].includes(tool)) return a.operation === "delete";
   if (tool === "clear_cell_range") return a.clearType !== "formats";
@@ -378,7 +379,7 @@ function picXml(id, name, descr, rid, box) {
 }
 
 const MPT_READS = new Set(["get_workbook_info", "get_cell_ranges", "get_range_as_csv", "search_data", "get_all_objects",
-  "get_presentation_info", "list_slide_shapes", "read_slide_text", "read_slide_xml", "verify_slides", "read_slide_charts",
+  "get_presentation_info", "list_slide_shapes", "read_slide_text", "read_slide_xml", "verify_slides", "read_slide_charts", "read_slide_masters",
   "get_document_structure", "get_document_text", "get_paragraph_ooxml",
   "screenshot_range", "screenshot_slide", "screenshot_document"]);
 
@@ -1318,6 +1319,81 @@ const MPTools = (function () {
     return new G.DOMParser().parseFromString(xml, "application/xml");
   }
 
+  // slide masters and layouts: their shapes, through Office.js (PowerPointApi 1.4), so a change reaches every slide
+  const GEO = {rectangle: "Rectangle", roundRectangle: "RoundRectangle", ellipse: "Ellipse"};
+  const hexOf = v => { const h = hex6(v); return h ? "#" + h : null; };
+
+  async function masterTarget(c, a) {
+    const masters = c.presentation.slideMasters;
+    masters.load("items/id,items/name");
+    await c.sync();
+    const m = masters.items.find(x => x.id === S(a.master_id) || x.name === S(a.master_id));
+    if (!m) fail(`No slide master ${a.master_id}: read_slide_masters lists ${masters.items.map(x => x.id).join(", ") || "none"}.`);
+    if (!a.layout_id) return {holder: m, kind: "master", id: m.id, name: m.name};
+    const ls = m.layouts;
+    ls.load("items/id,items/name");
+    await c.sync();
+    const l = ls.items.find(x => x.id === S(a.layout_id) || x.name === S(a.layout_id));
+    if (!l) fail(`No layout ${a.layout_id} in master ${m.name}: read_slide_masters lists its layouts.`);
+    return {holder: l, kind: "layout", id: l.id, name: l.name, master: m.id};
+  }
+
+  /** One shape's look as it is now (what an update may change), each part read on its own: a line has no text. */
+  async function shapeLook(c, x) {
+    const o = {id: x.id, name: x.name, type: x.type, left: Math.round(x.left), top: Math.round(x.top), width: Math.round(x.width), height: Math.round(x.height)};
+    const tryLoad = async fn => { try { const v = fn(); await c.sync(); return v; } catch (e) { return null; } };
+    const tr = await tryLoad(() => { const t = x.textFrame.textRange; t.load("text"); t.font.load("name,size,color,bold,italic"); return t; });
+    if (tr) Object.assign(o, {text: S(tr.text), font: {name: tr.font.name, size: tr.font.size, color: tr.font.color, bold: tr.font.bold, italic: tr.font.italic}});
+    const f = await tryLoad(() => { const v = x.fill; v.load("type,foregroundColor"); return v; });
+    if (f) o.fill = f.type === "NoFill" || !f.type ? "none" : (f.foregroundColor || f.type);
+    const ln = await tryLoad(() => { const v = x.lineFormat; v.load("color,weight,visible"); return v; });
+    if (ln) o.line = ln.visible === false ? "none" : {color: ln.color, weight: ln.weight};
+    if (x.type === "Placeholder") {
+      const ph = await tryLoad(() => { const v = x.placeholderFormat; v.load("type"); return v; });
+      if (ph) o.placeholder = ph.type;
+    }
+    return o;
+  }
+
+  async function looksOf(c, holder) {
+    const sh = holder.shapes;
+    sh.load("items/id,items/name,items/type,items/left,items/top,items/width,items/height");
+    await c.sync();
+    const out = [];
+    for (const x of sh.items.slice(0, 60)) out.push(await shapeLook(c, x));
+    return out;
+  }
+
+  /** Set what an edit gives on a shape (or put a shape's earlier look back: the same keys). */
+  function setLook(x, e, isLine) {
+    if (e.name != null) x.name = S(e.name);
+    for (const k of ["left", "top", "width", "height"]) if (e[k] != null && isFinite(Number(e[k]))) x[k] = Number(e[k]);
+    if (!isLine && (e.text != null || e.font_color || e.font_size || e.font_name || e.bold != null || e.italic != null)) {
+      const t = x.textFrame.textRange;
+      if (e.text != null) t.text = S(e.text);
+      if (hexOf(e.font_color)) t.font.color = hexOf(e.font_color);
+      if (e.font_size) t.font.size = Number(e.font_size);
+      if (e.font_name) t.font.name = S(e.font_name);
+      if (e.bold != null) t.font.bold = !!e.bold;
+      if (e.italic != null) t.font.italic = !!e.italic;
+    }
+    if (e.fill && !isLine) { if (S(e.fill).toLowerCase() === "none") x.fill.clear(); else if (hexOf(e.fill)) x.fill.setSolidColor(hexOf(e.fill)); }
+    if (e.line_color) {
+      if (S(e.line_color).toLowerCase() === "none") x.lineFormat.visible = false;
+      else if (hexOf(e.line_color)) { x.lineFormat.visible = true; x.lineFormat.color = hexOf(e.line_color); }
+    }
+    if (e.line_weight != null) x.lineFormat.weight = Number(e.line_weight);
+  }
+
+  function lookAsEdit(o) {                         // a shapeLook as the edit that puts it back
+    const e = {name: o.name, left: o.left, top: o.top, width: o.width, height: o.height};
+    if (o.text != null) Object.assign(e, {text: o.text, font_color: o.font && o.font.color, font_size: o.font && o.font.size,
+      font_name: o.font && o.font.name, bold: o.font && o.font.bold, italic: o.font && o.font.italic});
+    if (o.fill) e.fill = o.fill === "none" ? "none" : o.fill;
+    if (o.line) Object.assign(e, o.line === "none" ? {line_color: "none"} : {line_color: o.line.color, line_weight: o.line.weight});
+    return e;
+  }
+
   /** The picture insert_image sends: its base64 and size, or a plain reason. */
   function pictureOf(a) {
     const im = a.image || {};
@@ -1627,6 +1703,77 @@ const MPTools = (function () {
         return {result: {slide_index: Number(a.slide_index), shape_id: String(id), name,
                          left: Math.round(box.x / EMU), top: Math.round(box.y / EMU), width: Math.round(box.cx / EMU), height: Math.round(box.cy / EMU),
                          next: "Look at it with screenshot_slide."}, change: done.change};
+      });
+    },
+
+    async read_slide_masters(a) {
+      if (!hasApi("PowerPointApi", "1.3")) fail("This PowerPoint cannot read slide masters (it needs PowerPointApi 1.3).");
+      return PowerPoint.run(async c => {
+        const masters = c.presentation.slideMasters;
+        masters.load("items/id,items/name");
+        await c.sync();
+        const pick = masters.items.filter(m => !a.master_id || m.id === S(a.master_id) || m.name === S(a.master_id));
+        if (!pick.length) fail(`No slide master ${a.master_id}: the deck has ${masters.items.map(m => m.id).join(", ")}.`);
+        const out = [];
+        for (const m of pick) {
+          const ls = m.layouts;
+          ls.load("items/id,items/name");
+          await c.sync();
+          const layouts = [];
+          for (const l of ls.items.slice(0, 40)) layouts.push({id: l.id, name: l.name, shapes: await looksOf(c, l)});
+          out.push({id: m.id, name: m.name, shapes: await looksOf(c, m), layouts});
+        }
+        return {masters: out, note: "A change to a master reaches every layout and slide under it; a change to a layout, the slides that use it."};
+      });
+    },
+
+    async edit_slide_master(a) {
+      if (!hasApi("PowerPointApi", "1.4")) fail("This PowerPoint cannot change slide masters from the panel (it needs PowerPointApi 1.4: Microsoft 365 or PowerPoint 2021).");
+      return PowerPoint.run(async c => {
+        const t = await masterTarget(c, a);
+        const shapes = t.holder.shapes;
+        shapes.load("items/id,items/name,items/type");
+        await c.sync();
+        const added = [], before = [], deleted = [], done = [];
+        for (const [n, e] of (a.edits || []).entries()) {
+          const at = `Edit ${n + 1}`;
+          if (e.action === "add") {
+            const kind = e.shape_type || "textBox";
+            const box = {left: e.left != null ? Number(e.left) : 72, top: e.top != null ? Number(e.top) : 72,
+                         width: e.width != null ? Number(e.width) : 240, height: e.height != null ? Number(e.height) : (kind === "line" ? 0 : 40)};
+            const x = kind === "textBox" ? shapes.addTextBox(S(e.text || ""), box) : kind === "line" ? shapes.addLine("Straight", box) : shapes.addGeometricShape(GEO[kind] || fail(`${at}: unknown shape_type ${kind}.`), box);
+            setLook(x, Object.assign({}, e, kind === "textBox" ? {text: undefined} : {}), kind === "line");
+            x.load("id,name");
+            await c.sync();
+            added.push(x.id);
+            done.push(`added ${kind} ${x.id}`);
+            continue;
+          }
+          const x = shapes.items.find(s => s.id === S(e.shape_id) || s.name === S(e.shape_id));
+          if (!x) fail(`${at}: no shape ${e.shape_id} on ${t.kind} ${t.name}: read_slide_masters lists its shapes.`);
+          if (e.action === "delete") { deleted.push(x.name); x.delete(); done.push(`deleted ${x.id}`); continue; }
+          if (e.action !== "update") fail(`${at}: action must be add, update or delete.`);
+          x.load("id,name,type,left,top,width,height");
+          await c.sync();
+          before.push({id: x.id, look: lookAsEdit(await shapeLook(c, x)), line: x.type === "Line"});
+          setLook(x, e, x.type === "Line");
+          done.push(`updated ${x.id}`);
+        }
+        await c.sync();
+        const label = `${t.kind === "master" ? "Slide master" : "Layout"} ${t.name}`;
+        const undo = () => PowerPoint.run(async c2 => {
+          const t2 = await masterTarget(c2, a);
+          const sh = t2.holder.shapes;
+          sh.load("items/id");
+          await c2.sync();
+          for (const id of added) { const x = sh.items.find(s => s.id === id); if (x) x.delete(); }
+          for (const b of before.reverse()) { const x = sh.items.find(s => s.id === b.id); if (x) setLook(x, b.look, b.line); }
+          await c2.sync();
+          return `Put ${label.toLowerCase()} back` + (deleted.length ? `, except the deleted ${deleted.join(", ")} (use PowerPoint's Undo for ${deleted.length === 1 ? "it" : "them"}).` : ".");
+        });
+        return {result: {target: `${t.kind} ${t.id} (${t.name})`, applied: done, added: added.length ? added : undefined,
+                         next: "Every slide that uses it changed: look at one with screenshot_slide."},
+                change: {label: label + (deleted.length ? ` (deleted shapes come back only with PowerPoint's Undo)` : ""), undo}};
       });
     },
 
