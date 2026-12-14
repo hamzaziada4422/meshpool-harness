@@ -318,3 +318,35 @@ def test_pages_asked_for_later_keep_the_notes_reading_from_the_first_pass(monkey
     pl = [i for i, k in first.items() if k == "pl"][0]
     assert seen[pl]["local"]                                               # the statement: read and checked
     assert not any(o["local"] for i, o in seen.items() if i != pl)         # notes: the reading already made
+
+
+def test_the_local_reader_and_the_model_read_a_statement_page_at_the_same_time(monkeypatch, tmp_path):
+    """0.0.35 cold run: a statement page waited for a local slot before it asked the model, so for six minutes no page
+    finished. Both readers now start together."""
+    from PIL import Image
+    monkeypatch.setenv("MH_DOC_CACHE", "0")
+    monkeypatch.setattr(PP, "render", lambda *a, **k: Image.new("L", (100, 140), 255))
+    monkeypatch.setattr(PP, "jpeg_bytes", lambda *a, **k: b"")
+    both = threading.Barrier(2, timeout=5)                 # each reader waits for the other: sequential would time out
+
+    def local(img):
+        both.wait()
+        return None
+
+    def vision(b):
+        both.wait()
+        return {"rows": [], "text": "x", "rotation": 0}
+    monkeypatch.setattr(SR, "_local", local)
+    monkeypatch.setattr(SR.VR, "read_page", vision)
+    p = SR.read_one(str(tmp_path / "r.pdf"), 0, None, {"vision": True, "local": True, "second": False}, "")
+    assert not p.error
+
+
+def test_pages_for_the_local_reader_are_started_between_pages_the_model_reads_alone():
+    infos = [PP.PageInfo(index=i, kind="scan", width=595, height=842) for i in range(9)]
+    jobs = [(i, None, "") for i in infos]
+    kinds = {0: "bs", 1: "pl", 2: "cf", 3: "eq"} | {i: "notes" for i in range(4, 9)}
+    order = SR._submit_order(jobs, kinds, {"vision": True, "local": True})
+    assert sorted(order) == list(range(9))
+    assert order[:6] == [0, 4, 5, 1, 6, 7]
+    assert SR._submit_order(jobs, kinds, {"vision": False, "local": True}) == list(range(9))

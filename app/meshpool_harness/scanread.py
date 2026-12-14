@@ -20,7 +20,7 @@ import json
 import os
 import re
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -1169,9 +1169,17 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
         img = PP.render(path, index, crop=crop, doc=doc)
     pg = PageData(index=index, reasons=getattr(info, "reason", "") if info else "", part=part)
     img, done = _prepare(img, None)
-    loc = _local(img) if opts.get("local") else None
     vis = None
     err = ""
+    # the local reader (CPU, a few slots) and the model (network) read the page at the same time: one after the other,
+    # every reader thread queued for a local slot before it asked the model (0.0.35: no page finished for six minutes)
+    box: list = []
+    local_job = None
+    if opts.get("local") and opts.get("vision"):
+        local_job = threading.Thread(target=lambda im=img: box.append(_local(im)), daemon=True)
+        local_job.start()
+    loc = _local(img) if opts.get("local") and local_job is None else None
+    turned = False
     if opts.get("vision"):
         try:
             vis = VR.read_page(PP.jpeg_bytes(img))
@@ -1179,10 +1187,15 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
             if turn in (90, 180, 270) and not any("turned" in x for x in done):
                 img = PP.rotate_by(img, turn)
                 img, _ = PP.deskew(img)
+                turned = True
                 vis = VR.read_page(PP.jpeg_bytes(img))
-                loc = _local(img) if opts.get("local") else loc
         except RuntimeError as e:
             err = str(e)
+    if local_job is not None:
+        local_job.join()
+        loc = box[0] if box else None
+    if turned and opts.get("local"):
+        loc = _local(img)                # the model found the page turned: the local reader reads the turned page
     if vis is None and loc is None:
         pg.index, pg.error = index, err or "no reader was available for this page"
         return pg
@@ -1504,6 +1517,22 @@ def _known_kinds(path: str, fhash: str, todo: list) -> dict:
     return out
 
 
+def _submit_order(jobs: list, kinds: dict, opts: dict) -> list:
+    """Job indexes in the order to start them: a page the local reader also reads (one of a few CPU slots) after every
+    two the model reads alone, so the reader threads are never all waiting for a local slot while notes pages wait."""
+    if not opts.get("vision"):
+        return list(range(len(jobs)))
+    slow = [k for k, (i, _c, _p) in enumerate(jobs) if opts.get("local") and kinds.get(i.index) != "notes"]
+    quick = [k for k in range(len(jobs)) if k not in set(slow)]
+    out: list = []
+    while slow or quick:
+        if slow:
+            out.append(slow.pop(0))
+        out += quick[:2]
+        quick = quick[2:]
+    return out
+
+
 def _workers() -> int:
     """Pages read side by side with the model: 6 by default (MH_SCAN_WORKERS, 1 to 12). 0.0.34: an 85-page audited
     report took 37 minutes at 4."""
@@ -1586,8 +1615,13 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
             # reporting"): the model often titles a notes page with the company's running header instead
         return info, crop, part, p
     with PP.opened(path) as pdf, ThreadPoolExecutor(max_workers=workers) as ex:     # the file opened once
-        for n, (info, crop, part, p) in enumerate(ex.map(run, jobs), 1):
+        futs = [None] * len(jobs)
+        for k in _submit_order(jobs, kinds, opts):
+            futs[k] = ex.submit(run, jobs[k])
+        for n, _f in enumerate(as_completed(futs), 1):
             say(f"Read {n} of {len(jobs)} statement pages.")
+        for f in futs:
+            info, crop, part, p = f.result()
             if part == "right":
                 doc.halves[info.index] = p
             elif part:
