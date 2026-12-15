@@ -721,6 +721,20 @@ def slide_asks(task: str, which: list[int]) -> dict[int, str]:
     return out
 
 
+def _slides_since_built(run: Path, deck: Path):
+    """(slides in the run's plan, slides in the deck now) when they differ, else None. The 0.0.36 review: revising one
+    of a built deck's own slides after slides were added rebuilt the whole deck from its old plan and lost them."""
+    import json as _json
+    try:
+        plan = _json.loads((run / "slides.json").read_text())
+        plan = plan.get("slides", plan) if isinstance(plan, dict) else plan
+        from pptx import Presentation
+        now = len(Presentation(str(deck)).slides)
+    except Exception:  # noqa: BLE001 - no plan or an unreadable deck: the usual path says so
+        return None
+    return (len(plan), now) if isinstance(plan, list) and plan and now != len(plan) else None
+
+
 def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None, files: list[str] | None = None,
                 model: str | None = None, density: str | None = None, root: str | None = None,
                 slides_given: str = "") -> dict:
@@ -755,6 +769,12 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
                 "answer": (f"{src.name} was not built by meshpool's slides engine in this chat, so it cannot be "
                            "rebuilt from its plan. Use add_slides with the same request to build the slide again in "
                            "the deck's look, then remove the old slide.")}
+    drift = _slides_since_built(run, user_deck if user_deck.is_file() else src)
+    if drift:                                       # slides were added or removed since the engine built it: a rebuild
+        return {"ok": False, "artifacts": [], "evidence": [], "turns": 0, "reason": "error",   # from the plan drops them
+                "answer": (f"{src.name} now has {drift[1]} slides but meshpool's plan for it has {drift[0]}, so "
+                           "rebuilding it from that plan would lose the slides added since. Use add_slides to build "
+                           "the changed slide again in the deck's look, then remove the old one.")}
     if (run / "deck_best.py").is_file() and client is not None:      # a code-mode deck: edit its script in place
         from engines.forge import codedeck as CDK
 

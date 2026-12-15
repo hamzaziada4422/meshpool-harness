@@ -88,3 +88,23 @@ def test_a_theme_used_in_charts_tables_or_tints_is_the_brand():
     assert stock_theme(theme, unused, Counter({"accent2": 3}), slides=12) is False   # a chart or table style uses it
     assert stock_theme(theme, Counter({"B68BC2": 20, "051C2C": 90}), slides=12) is False   # a tint of accent1
     assert stock_theme(theme, unused, slides=1) is False                         # one slide is too little to judge
+
+
+def test_revising_a_built_deck_that_later_had_slides_added_never_drops_them(tmp_path):
+    import json
+    from pptx import Presentation
+    from engines.forge import engine as E
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "slides.json").write_text(json.dumps([{"title": "a"}, {"title": "b"}]))
+    prs = Presentation()
+    for _ in range(3):
+        prs.slides.add_slide(prs.slide_layouts[6])
+    deck = tmp_path / "d.pptx"
+    prs.save(deck)
+    assert E._slides_since_built(run, deck) == (2, 3)
+    prs2 = Presentation()
+    for _ in range(2):
+        prs2.slides.add_slide(prs2.slide_layouts[6])
+    prs2.save(deck)
+    assert E._slides_since_built(run, deck) is None
