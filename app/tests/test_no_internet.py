@@ -254,3 +254,24 @@ def test_without_a_cut_a_command_that_goes_online_is_not_run(tmp_path, monkeypat
     out = ws.bash("curl -sS https://example.com; echo RAN")
     assert "internet is off" in out and "RAN" not in out.replace("[meshpool]", "")
     assert "local" in ws.bash("echo local")
+
+
+def test_a_missing_page_or_a_resting_search_is_an_answer_not_a_failed_call(monkeypatch):
+    """0.0.36 gate (Egyptian DCF): 404s and rate-limited searches came back as failed calls, Hermes paused the whole
+    web server after three, and the agent slept a minute four times. A wrong call still fails."""
+    import pytest
+    from meshpool_harness import web as W
+    from meshpool_harness.agent import web_mcp_server as M
+    from meshpool_harness.agent.mcp_stdio import ToolFailed
+
+    def no(msg):
+        def f(*a, **k):
+            raise W.WebError(msg)
+        return f
+    monkeypatch.setattr(W, "fetch", no("HTTP 404 from https://example.com/x"))
+    assert "Could not read" in M.web_fetch("https://example.com/x") and "another source" in M.web_fetch("https://e.com")
+    monkeypatch.setattr(W, "search", no("search failed: Exa: Exa is resting after a rate limit"))
+    assert "Do not wait" in M.web_search("egypt 10 year yield")
+    monkeypatch.setattr(W, "search", no("query is empty"))
+    with pytest.raises(ToolFailed):
+        M.web_search("")
