@@ -195,3 +195,31 @@ def test_fetch_financials_keeps_its_sec_cache_out_of_the_users_folder():
     from pathlib import Path
     src = (Path(__file__).resolve().parents[1] / "meshpool_harness" / "agent" / "office_mcp_server.py").read_text()
     assert 'cache_dir=str(_project() / ".meshpool" / "sec")' in src and 'cache_dir=str(_project() / "sec")' not in src
+
+
+def test_a_monthly_input_row_and_a_basis_header_carry_their_source(tmp_path):
+    """0.0.36 stress (budget): check_workbook passed, then the end-of-turn check sent the workbook back twice: it read
+    neither a "Basis, source or note" header nor a note after a row of twelve monthly inputs. check_workbook now names
+    the same finding."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    from engines.sheets.qa import missing_sources
+    from engines.forge.tools import _source_note
+    blue = Font(color="FF0000FF")
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Inputs"
+    ws["A4"], ws["C4"], ws["D4"] = "Input", "Value", "Basis, source or note"
+    ws["A5"], ws["C5"], ws["D5"] = "Rent per month", 4500, "Signed lease, Jan 2027"
+    ws["C5"].font = blue
+    ws["A7"] = "Seasonality index"
+    for i in range(12):
+        ws.cell(row=8, column=3 + i, value=1 + i / 100).font = blue
+    ws.cell(row=8, column=16, value="From the owner's 2026 till data, by month")
+    p = tmp_path / "budget.xlsx"
+    wb.save(p)
+    assert missing_sources(str(p)) == [] and _source_note(str(p)) == ""
+    ws.cell(row=8, column=16, value=None)
+    ws["D5"] = None
+    wb.save(p)
+    assert missing_sources(str(p)) and "Source" in _source_note(str(p))

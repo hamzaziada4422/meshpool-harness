@@ -153,7 +153,7 @@ def test_a_tall_picture_is_scaled_to_the_page(proj):
 def test_the_md_gate_stops_after_two_rounds(proj, monkeypatch):
     monkeypatch.setenv("MH_DOC_MD", "1")
     from engines.review import doc_md
-    monkeypatch.setattr(doc_md, "grade", lambda p: {"fails": [{"rule": "W5"}]})
+    monkeypatch.setattr(doc_md, "grade", lambda p, **k: {"fails": [{"rule": "W5"}]})
     monkeypatch.setattr(doc_md, "fix_text", lambda res: "- W5: give a source for 12%")
     monkeypatch.setattr(O._CALL, "asked", "write the memo", raising=False)
     monkeypatch.setattr(O, "_MD_ROUNDS", {})
