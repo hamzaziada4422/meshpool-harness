@@ -155,3 +155,16 @@ def test_repeat_calls_off_with_zero(monkeypatch):
     monkeypatch.setenv("MH_DOOM", "0")
     g = G.Guards({"task_id": "t"}, None, require_check=False)
     assert g.repeat_calls(_same()) is None
+
+
+def test_after_one_unanswered_card_the_next_ones_in_the_turn_wait_two_minutes_not_thirty(monkeypatch):
+    """0.0.35 DCF run: five cards in one turn each waited out the full 30 minutes, 3 h 50 of a 7-hour run."""
+    monkeypatch.setenv("MH_APPROVAL_TIMEOUT_S", "0.5")
+    s = _session()
+    monkeypatch.delenv("MH_APPROVAL_TIMEOUT_S")
+    assert s._approval_limit(s._turn_id) == 1800
+    monkeypatch.setenv("MH_APPROVAL_TIMEOUT_S", "0.5")
+    assert s.approve("bash", "Run it?", "ls")[0] == "no"
+    monkeypatch.delenv("MH_APPROVAL_TIMEOUT_S")
+    assert s._approval_limit(s._turn_id) == 120                      # the user is away: 2 minutes from now on
+    assert s._approval_limit(s._turn_id + 1) == 1800                 # a new turn (the user is back) waits in full

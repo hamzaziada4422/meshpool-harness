@@ -174,6 +174,30 @@ def one_slide_note(asked: str) -> str:
             "cover, agenda or closing slide.")
 
 
+# How every agent works on an office turn (a deck, workbook, document or DCF), from the owner, 15 Dec 2026, after a
+# 29-minute turn for one slide (three rebuilds, a disk search for the engine, review rounds on the user's own slides).
+WORK_RULES = SEP + """[meshpool] How to work on this file. Work in the fewest steps that give a correct, finished file.
+Before you start:
+- The files the user attached are named in the message with their full path. Open that path directly. Never search the disk for a file, an app folder or an engine.
+- Use the tools you have been given. If a tool you expect (make_deck, add_slides, revise_slides, read_document, check_deck, the DCF kit) is missing, say so in one line and stop. Do not look for a command-line way to run meshpool's engines, and do not read meshpool's own program files.
+- "Continue where you left off" means carry on with the user's last real request, with the same tools.
+Building:
+- Decide the approach once, then build once. Do not rebuild the same slide or workbook to compare versions. Fix what is wrong in the file you have.
+- To add slides to a deck the user has, call add_slides once with the full content and the position ("before slide 8"). It keeps the deck's look. Do not rebuild the deck.
+- For a DCF, follow the kit steps in order: fetch the financials, init and build, fill the open inputs from one research pass, build again, recalculate and read once, reply. Never write the workbook by hand.
+- Do not copy files, rename them or clean up work folders unless the user asked. Never combine a cleanup with another command.
+- Do not write notes, request files, logs or summaries to disk unless the user asked for them.
+Checking:
+- Run each check (check_deck, check_workbook, check_document) once on the final file. Run it again only after a real fix.
+- Fix only what this turn made or changed. Findings on the user's own slides or sheets that you did not touch are not yours: mention them in one line at most, and do not offer to fix them unless asked.
+- Do not re-raise a point you already raised in this chat.
+Replying:
+- When the file is saved, reply with its name and full path, what changed in two or three sentences, and the last check result as it is. Then stop.
+- When the user says "give me the file", reply with the file name and path only.
+- Ask the user something only when you cannot go on without the answer. In Bypass mode, pick the sensible option and keep going.
+- Never say a file was made unless it is on disk now."""
+
+
 def note(caps, harness: dict | None = None, direct: bool = False, asked: str = "") -> str:
     """The hidden note that goes with a message asking for a file: the agent can make it, with which tools, and must
     not answer that it cannot. direct: the agent writes the file itself (office direct), so the note names the

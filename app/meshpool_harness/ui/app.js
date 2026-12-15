@@ -851,6 +851,12 @@ async function setModel(id) {
   else { S.draft.model = id; store("model", id); }
   renderBar();
 }
+// pywebview sends the real paths of files dropped on the window (desktop.py _drop_paths), before or after the drop
+// handler below reads them: each path joins the attachment of the same name.
+window.mhDropPaths = paths => {
+  S.dropPaths ||= {};
+  for (const p of paths || []) { const n = String(p).split(/[\\/]/).pop(); S.dropPaths[n] = p; const a = (S.attachments || []).find(x => x.name === n && !x.orig); if (a) a.orig = p; }
+};
 async function addAttachments(files) {
   for (const f of files) {
     if (f.size > 150 * 1024 * 1024) { toast(`${f.name} is larger than 150 MB. Put it in the project folder instead.`); continue; }
@@ -858,7 +864,7 @@ async function addAttachments(files) {
     // Any file goes (the Hermes way, see attach_notes.py): pictures as pictures, everything else saved for the agent
     // with a note saying what it is; a video shows its first frame here.
     const video = /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(f.name), audio = /^audio\//.test(f.type);
-    S.attachments.push({name: f.name, mime: f.type || "application/octet-stream", data, size: f.size, video, audio,
+    S.attachments.push({name: f.name, orig: (S.dropPaths || {})[f.name] || "", mime: f.type || "application/octet-stream", data, size: f.size, video, audio,
       url: video ? URL.createObjectURL(f) : "", image: /^image\/(png|jpe?g|gif|webp)$/.test(f.type)});
   }
   renderAttach();
@@ -933,7 +939,7 @@ async function sendNow(interrupt) {
     const refs = atts.filter(a => a.ref);         // files already in the folder (a message put back by Undo): named as before
     for (const w of [...new Set(refs.map(a => a.where || "in this chat's folder"))])     // one line per place, as sent
       text = (text ? text + "\n\n" : "") + `Attached files (${w}): ${refs.filter(a => (a.where || "in this chat's folder") === w).map(a => a.path).join(", ")}`;
-    const files = atts.filter(a => !a.image && !a.pasted && !a.ref).map(a => ({name: a.name, data: a.data}));   // saved by the server, in the chat's own folder
+    const files = atts.filter(a => !a.image && !a.pasted && !a.ref).map(a => ({name: a.name, data: a.data, ...(a.orig ? {orig: a.orig} : {})}));   // saved by the server, in the chat's own folder
     const images = atts.filter(a => a.image).map(a => ({name: a.name, mime: a.mime, data: a.data}));
     const wasStopping = S.stopping;               // Stop is still finishing: stopNow's wait loop owns the flag
     if (interrupt) { S.stopping = true; renderBar(); }

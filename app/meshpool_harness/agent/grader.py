@@ -13,7 +13,7 @@ This module holds the pure parts (when to run, what the grader sees, reading its
 read-only grader agent. The hook that calls it is Agent._grade_gate in agent/core.py.
 
 Turn it off: MH_GRADER=0, or the Settings switch "Independent check on big tasks". Limits: MH_GRADER_STEPS (15),
-MH_GRADER_SECONDS (240), MH_GRADER_TOKENS (150000), MH_GRADER_ROUNDS (2 rework rounds), MH_GRADER_MODEL (else
+MH_GRADER_SECONDS (240), MH_GRADER_TOKENS (0 = no limit), MH_GRADER_ROUNDS (2 rework rounds), MH_GRADER_MODEL (else
 MH_MODEL_FAST, else the chat's model).
 """
 from __future__ import annotations
@@ -39,7 +39,7 @@ def swallowed(exc, where):                 # one debug-log line for an error car
 ROUNDS = 2
 STEPS = 15
 SECONDS = 240
-TOKENS = 150000
+TOKENS = 0                 # no token limit (owner, Dec 2026); MH_GRADER_TOKENS sets one
 BIG_STEPS = 12
 LONG_ANSWER = 1800            # characters: a long written answer after some work
 RESEARCH_CALLS = 4
@@ -119,7 +119,7 @@ def _num(key: str, default: int, lo: int, hi: int) -> int:
 
 def limits() -> dict:
     return {"steps": _num("MH_GRADER_STEPS", STEPS, 2, 60), "seconds": _num("MH_GRADER_SECONDS", SECONDS, 10, 1800),
-            "tokens": _num("MH_GRADER_TOKENS", TOKENS, 5000, 2000000), "rounds": _num("MH_GRADER_ROUNDS", ROUNDS, 0, 4)}
+            "tokens": _num("MH_GRADER_TOKENS", TOKENS, 0, 2000000), "rounds": _num("MH_GRADER_ROUNDS", ROUNDS, 0, 4)}
 
 
 # ---------- what the turn looked like ---------------------------------------------------------------------------------------
@@ -839,7 +839,7 @@ def run(parent, info: dict, commands: list, *, on_event=None, rubric: list | Non
         if ev.get("type") == "usage":
             for k in used:
                 used[k] += int(ev.get(k) or 0)
-            if used["in"] + used["out"] > lim["tokens"]:
+            if lim["tokens"] and used["in"] + used["out"] > lim["tokens"]:
                 flags["over"] = True
                 if holder.get("a"):
                     holder["a"].stop()
@@ -890,7 +890,7 @@ def run(parent, info: dict, commands: list, *, on_event=None, rubric: list | Non
             a.max_steps, a._no_tools = 1, True
             a.messages.append({"role": "user", "content": ("You are out of budget: no more tool calls. " if (
                 flags["steps"] or stopped_hard) else "") + REPAIR})
-            if not flags["over"] or used["in"] + used["out"] <= lim["tokens"] * 1.3:
+            if not flags["over"] or not lim["tokens"] or used["in"] + used["out"] <= lim["tokens"] * 1.3:
                 reply = a._turn() or ""
                 res = norm(parse(reply))
         if parent_stop():

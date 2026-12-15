@@ -46,12 +46,11 @@ def _norm(i, o, cached=0, cw=0, **kw):
 # ------------------------------------------------------------------------------------------ M05: the default cap
 
 def test_the_cap_is_five_dollars_unless_a_person_types_zero(monkeypatch):
-    assert U.default_budget() == 5.0 and U.start_task("c").budget == 5.0
-    for raw in ("", "   ", "abc", "-1", "nan", "inf"):
+    """0.0.36 (owner): no USD limit unless a person types an amount."""
+    assert U.default_budget() == 0.0 and U.start_task("c").budget == 0.0
+    for raw in ("", "   ", "abc", "-1", "nan", "inf", "0"):
         monkeypatch.setenv("MH_BUDGET_USD", raw)
-        assert U.default_budget() == 5.0, raw
-    monkeypatch.setenv("MH_BUDGET_USD", "0")
-    assert U.default_budget() == 0.0 and U.start_task("c").budget == 0.0        # the deliberate "no limit"
+        assert U.default_budget() == 0.0, raw
     monkeypatch.setenv("MH_BUDGET_USD", "2.5")
     assert U.start_task("c").budget == 2.5
 
@@ -60,8 +59,8 @@ def test_the_shipped_config_and_the_field_agree_on_the_default():
     from meshpool_harness import config as C
     row = next(r for r in C.FIELDS if r[0] == "MH_BUDGET_USD")
     shipped = (APP / "defaults" / "meshpool.config").read_text(encoding="utf-8")
-    assert row[2] == "5" and re.search(r"^MH_BUDGET_USD=5$", shipped, re.M)
-    assert "0 means no limit" not in row[3]
+    assert row[2] == "0" and re.search(r"^MH_BUDGET_USD=$", shipped, re.M)    # 0.0.36: no limit by default
+    assert "no spending limit" in row[3]
 
 
 # ------------------------------------------------------------------------------------------ M06: the cap holds

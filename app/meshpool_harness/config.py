@@ -128,10 +128,9 @@ FIELDS = [
     ("MH_FETCH_ALLOW", "Web pages: only these sites", "", "Comma-separated domains (example.com covers its subdomains). "
      "When set, agents read web pages only from these sites. Empty: any public site."),
     ("MH_FETCH_DENY", "Web pages: never these sites", "", "Comma-separated domains agents never read, even when allowed above."),
-    ("MH_BUDGET_USD", "Spending limit per task (USD)", "5", "Each message you send is one task, and a task stops at "
-     "this amount (a check you run with /grade and helpers it starts share the task's money). The default is 5. "
-     "Blank, text or a negative number also mean 5. Type 0 only if you want no limit at all. A call that could take "
-     "the task past the limit is not sent."),
+    ("MH_BUDGET_USD", "Spending limit per task (USD)", "0", "Empty or 0 (the default): no spending limit. Type an "
+     "amount to set one: each message you send is one task, and a task stops at that amount (a check you run with "
+     "/grade and helpers it starts share the task's money). A call that could take the task past it is not sent."),
     ("MH_SCRUB_PERSONAL", "Hide personal data from the model", "", "Empty (the default) or 1: email addresses, phone "
      "numbers, social security numbers, card numbers and the user name in home folder paths are replaced with [email], "
      "[phone], [SSN], [card] and ~ in every request before it leaves this computer, so the model never sees them (and "
@@ -358,12 +357,30 @@ def ensure_home() -> Path:
             dst.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
     runs_dir().mkdir(parents=True, exist_ok=True)
     _upgrade_mcp(h / "mcp.json")
+    _upgrade_budget(h / "meshpool.config")
     try:
         from meshpool_harness.harnesses import ensure_defaults
         ensure_defaults()
     except Exception as _e:
         swallowed(_e, "config.ensure_home")
     return h
+
+
+_OLD_BUDGET = ("# Spending limit per task in US dollars. Each message you send is one task. 5 is the default; 0 turns the "
+               "limit off.\nMH_BUDGET_USD=5\n")
+_NEW_BUDGET = "# Spending limit per task in US dollars. Each message you send is one task. Empty or 0 (the default): no limit.\nMH_BUDGET_USD=\n"
+
+
+def _upgrade_budget(path: Path) -> None:
+    """0.0.36: no spending limit by default (owner, Dec 2026: "remove any USD limit or any token limit for any run").
+    A settings file still holding the shipped $5 lines word for word gets the new ones; a limit someone typed (any
+    other value, or the line edited) is kept."""
+    try:
+        s = path.read_text(encoding="utf-8")
+        if _OLD_BUDGET in s:
+            path.write_text(s.replace(_OLD_BUDGET, _NEW_BUDGET), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def _upgrade_mcp(path: Path) -> None:

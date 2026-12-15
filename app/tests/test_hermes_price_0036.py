@@ -25,7 +25,7 @@ def test_the_gate_turn_counts_cents_against_the_limit_not_dollars(monkeypatch):
     monkeypatch.delenv("MH_BUDGET_PRICES", raising=False)
     spent = U.budget_cost("custom:deepseek-v4.1-flash", TURN)
     assert spent == U.budget_cost("deepseek-v4.1-flash", TURN)
-    assert spent < 1.0 < U.DEFAULT_BUDGET_USD
+    assert spent < 1.0                                # cents, not the $681 the dearest table price gave
 
 
 def test_an_unknown_model_still_counts_at_the_dearest_price(monkeypatch):

@@ -28,10 +28,12 @@ def _usage(monkeypatch, tmp_path):
 
 
 def test_default_task_budget_is_about_five_dollars(monkeypatch, tmp_path):
-    """A new install must start with a small cap, about $5, not with the cap off."""
+    """Owner, Dec 2026 (0.0.36): "remove any USD limit or any token limit for any run". A new install has no cap; an
+    amount typed in Settings is one."""
     U = _usage(monkeypatch, tmp_path)
-    task = U.start_task(chat="fresh-user")
-    assert task.budget == pytest.approx(5.0)
+    assert U.start_task(chat="fresh-user").budget == 0
+    monkeypatch.setenv("MH_BUDGET_USD", "5")
+    assert U.start_task(chat="fresh-user").budget == pytest.approx(5.0)
 
 
 def test_reserve_refuses_a_call_whose_estimate_already_exceeds_the_cap(monkeypatch, tmp_path):

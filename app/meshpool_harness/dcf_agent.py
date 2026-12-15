@@ -131,55 +131,25 @@ def note(text: str) -> str:
     return f"""
 
 [meshpool DCF instructions, not shown to the user]
-You are meshpool's Excel engine: build this DCF yourself as a real .xlsx with live formulas. First open skills
-`dcf-model` and `excel-model` with skill_view and follow them. The essentials, none optional:
-1. Facts: call fetch_financials (company, ticker, country) first. It saves the audited statements as a spread
-   workbook, every printed line with its source page, one Spread tab per report, the latest interim on its own Spread
-   tab, the revenue breakdown and a Notes tab (debt, leases, fixed assets): do not read or download those reports
-   again. Then research_pack for price, shares,
-   beta, rates, guidance and targets. The latest report's notes give debt maturities, leases and the share count. The
-   web only for what is still missing; every figure on the Sources tab with source and date.
-2. Build with meshpool's DCF kit, never from a blank script: it writes the whole model (Cover, Summary, Inputs,
-   Historicals, Revenue build, Operating model, WACC, DCF, Sensitivity, Reverse DCF, Comps, Precedents, Checks,
-   Sources), every forecast cell a live formula, in seconds:
+Build this DCF as a real .xlsx with meshpool's DCF kit. Keep it simple: five steps, no detours.
+1. fetch_financials (company, ticker, country): it saves the audited statements as a workbook with
+   every income statement and balance sheet line as printed, each with its source page. Do not read the reports.
+2. Build at once, so a file exists in minutes:
      {py} "{kit}" init "<the fetch_financials workbook>" .meshpool/build/inputs.json
-     (fill .meshpool/build/inputs.json: every value whose source starts "TO RESEARCH", with its source and date)
      {py} "{kit}" build .meshpool/build/inputs.json "<Company> DCF.xlsx"
-   Build once right after init, before any research, so a file exists from the first minutes; then fill and build
-   again. More segments, peers or precedents go in inputs.json. If fetch_financials fails, do not read the reports
-   for hours: init from a history file ({{"company", "currency", "unit", "years", "history": {{"revenue": [...],
-   ...}}}}) with the lines you have, or init - and type the history on Historicals. If .meshpool/build/ already holds
-   a "DCF inputs.json" from an earlier turn, fill that one and build again.
-3. Historicals: the kit copies the statements workbook's Spread tabs into the model, so
-   every income statement and balance sheet line as printed is there with its source page. Depth only where it changes the answer: a debt
-   schedule per facility (opening, drawdowns, repayments from the maturity note, closing) as a tab next to the
-   kit's output, never a model rebuilt by hand. Never a flat debt line.
-4. Research in one pass: research_pack, then the web for what is still open. A value you cannot find stays an open
-   point; the model is still delivered with it listed on the Cover.
-5. The kit already does the mechanics: CAPM WACC (free cash flow to the firm discounted at the WACC,
-   never at the cost of equity alone; a cost of equity the user gives goes in as an input), stub period and
-   mid-year discounting from valuation_date (Valuation date is today),
-   Gordon and exit terminal values each with the other's implied figure, the bridge on diluted shares, scenarios,
-   both sensitivity grids, comps, precedents and the football field. Your judgement goes in inputs.json, each with a
-   source and a reason: the drivers (growth, margins, capex, working capital days), beta, the premia, the cost of
-   debt and weights, and the currency's code (dcf_currency). Terminal growth is your judgement: long-run inflation
-   plus real growth in the model's currency, below the WACC, with the reason beside it; the WACC x growth grid is
-   centred on dcf_g. research_pack gives meshpool's reference for the currency; say why if yours is more than 1.5
-   points from it.
-6. Debt, leases, cash and minorities come from the latest balance sheet; the share count from the latest report.
-7. Use the company's own revenue lines as segments when the Revenue breakdown tab has them.
-8. House look: white background, black titles, no grey fills or grey text, thin lines, sentence case, no em dashes.
-9. recalc_and_read until there are no error cells and every check holds; then check_workbook. Judge the outputs: WACC
-   8-25% for an emerging market, terminal growth below WACC and argued, margins in line with history unless an input
-   says why, terminal capex near depreciation. A value per share more than 50% from the price: check the share count, units and
-   signs, then say on the Cover what drives the gap.
-10. If the user asked for a PDF or summary, make_pdf from the recalculated numbers.
-11. Reply with the file name, value per share, upside against the price, WACC, terminal growth, terminal value share
-   and the main sources; name any check still open, never call it clean otherwise.
-Never invent a figure: each input comes from the statements, the research pack or a cited source.
-Do not call dcf_from_scanned or make_spreadsheet.
-Never end the turn without the workbook: a model with open points listed on its Cover is a deliverable, no file is
-not. Keep working until the file is finished and every check holds."""
+   If fetch_financials fails, init from the history you have ({{"company", "currency", "unit", "years", "history":
+   {{"revenue": [...], ...}}}}) or init - and carry on. If .meshpool/build/ already holds a "DCF inputs.json", use it.
+3. research_pack once for price, shares, beta, rates and targets, then fill every "TO RESEARCH" value in inputs.json
+   with its source and date. A value you cannot find stays an open point on the Cover; do not hunt for it for long.
+   Your judgement goes in inputs.json with a reason: growth, margins, capex, working capital, beta, the premia, the
+   cost of debt, the currency's code (dcf_currency). Terminal growth is your judgement: long-run inflation plus real
+   growth in the model's currency, below the WACC; the grid is centred on dcf_g. The kit discounts free cash flow at
+   the WACC, never at the cost of equity alone. Valuation date is today. Debt per facility from the maturity note in
+   inputs.json: Never a flat debt line.
+4. Build again, then recalc_and_read once: fix any error cell or failed check in inputs.json and build again.
+5. Reply with the file name, value per share, upside to the price, WACC and terminal growth, and any open point.
+Never invent a figure. Do not call dcf_from_scanned or make_spreadsheet, and never write the workbook by hand.
+Never end the turn without the workbook: a model with open points on its Cover is a deliverable, no file is not."""
 
 
 def word_note(text: str) -> str:

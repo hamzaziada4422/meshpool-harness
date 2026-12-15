@@ -1608,10 +1608,7 @@ class Session:
                    "folder_name": os.path.basename(str(getattr(self, "workdir", "") or "").rstrip("/\\")) if folder else ""})
         if time.time() - getattr(self, "t_turn", time.time()) > 60:
             _notify(f"{self.agent.title or 'A task'} needs your approval", title)
-        try:
-            limit = float(os.environ.get("MH_APPROVAL_TIMEOUT_S", "1800"))
-        except ValueError:
-            limit = 1800.0
+        limit = self._approval_limit(tok)
         t_end = time.time() + limit if limit > 0 else None
         timed_out = False
         while not p["ev"].wait(0.5 if t_end is None else max(0.01, min(0.5, t_end - time.time()))):
@@ -1621,6 +1618,7 @@ class Session:
                 timed_out = True
                 break
         if timed_out and not p.get("answered"):
+            self._away_turn = tok
             mins = max(1, round(limit / 60))
             p["note"] = (f"No answer within {mins} minute{'s' if mins != 1 else ''}, so this was not done. "
                          "Ask again when you are back.")
@@ -1639,6 +1637,18 @@ class Session:
                 swallowed(_e, "ui.agent_api.Session.approve")
         self.emit({"type": "approval_done", "id": aid, "decision": shown})
         return p["decision"], p["note"]
+
+    def _approval_limit(self, tok) -> float:
+        """Seconds a card waits (MH_APPROVAL_TIMEOUT_S, 30 min; 0 = for ever). After a card in this turn went
+        unanswered the user is away, so the next ones wait 2 minutes, not 30 (0.0.35 DCF run: five cards in a row
+        waited out 30 min each, 3 h 50 of a 7-hour run)."""
+        try:
+            limit = float(os.environ.get("MH_APPROVAL_TIMEOUT_S", "1800"))
+        except ValueError:
+            limit = 1800.0
+        if getattr(self, "_away_turn", None) == tok and limit > 0:
+            limit = min(limit, 120.0)
+        return limit
 
     def answer(self, aid, decision: str, note: str = ""):
         p = self.pendings.get(str(aid))
@@ -1901,7 +1911,7 @@ class Session:
         from meshpool_harness.ui import workbench as W
         if not self.workdir:
             raise ValueError("This chat has no folder to save files in.")
-        here, kept, notes, items = [], [], [], []
+        here, kept, notes, items, origs = [], [], [], [], []
         for f in files:
             f = f if isinstance(f, dict) else {}
             try:
@@ -1909,6 +1919,12 @@ class Session:
             except (ValueError, TypeError):
                 raise ValueError(f"Couldn't read {f.get('name') or 'the file'}.")
             name = Path(str(f.get("name") or "file")).name
+            orig = str(f.get("orig") or "")
+            try:                                     # the user's own file, dropped on the window: same name and size
+                if orig and Path(orig).is_file() and Path(orig).name == name and Path(orig).stat().st_size == len(data):
+                    origs.append(orig)
+            except OSError:
+                pass
             same = W.find_same(Path(self.workdir), Path(name).name, data)
             if same:
                 here.append(same)
@@ -1929,6 +1945,9 @@ class Session:
             out += f"\n\nAttached files (in {where}): {', '.join(here)}"
         if kept:
             out += f"\n\nAttached files (in meshpool's attachments for this chat): {', '.join(kept)}"
+        if origs:
+            out += (f"\n\nThe user's own file{'s are' if len(origs) > 1 else ' is'} at: {', '.join(origs)}. Read the "
+                    "attached copy; do not search for it.")
         self._file_images = []
         said = []
         for name, path, data in items:
@@ -2014,6 +2033,7 @@ class Session:
         pick among those that can; only when none can does it say so. Returns the capabilities the message needs,
         for the hidden note (empty when no agent can make them)."""
         from meshpool_harness import capabilities as CAP
+        text = self._ask_behind(text)
         self._office_to_own(text)
         try:
             caps = CAP.needs(text)
@@ -2024,6 +2044,10 @@ class Session:
             return caps
         if not caps:
             if CAP.edits(text):                      # a file the user has: edit_office_file, no engine to build one
+                from meshpool_harness.office_intent import adds_slides
+                if adds_slides(text):                # new slides for the user's deck: add_slides, which keeps its look
+                    self._office_ready()
+                    return ["edit"]
                 self._office_ready(edit_only=True)
                 return ["edit"]
             return []
@@ -2052,6 +2076,26 @@ class Session:
                        **({"detail": raw} if raw else {})})
         self._office_ready()
         return caps
+
+    def _ask_behind(self, text: str) -> str:
+        """The request a follow-up message carries on: for "Continue where you left off." (Try again, a resume), the
+        goal's next step and meshpool's own follow-ups (file_net, dcf_net), the user's last real message, so the turn
+        gets the same tools. The owner, 15 Dec 2026: a deck request failed on the account's credit, "Continue" started
+        Codex without the office tools, and it spent 13 minutes looking for a way to build the slide."""
+        from meshpool_harness import file_net as FN
+        from meshpool_harness import dcf_net as NET
+        t = str(text or "").strip()
+        follow = (RESUME_NEXT, GOAL_NEXT)
+        if t not in follow and not t.startswith((FN.WRITE_NEXT[:40], FN.GO_ON[:40], NET.FILL_TAG)):
+            return text
+        with self.lock:
+            evs = list(self.events)
+        for e in reversed(evs):
+            s = str(e.get("text") or "") if e.get("type") == "user" else ""
+            st = s.strip()
+            if st and st not in follow and not st.startswith((FN.WRITE_NEXT[:40], FN.GO_ON[:40], NET.FILL_TAG)):
+                return s
+        return text
 
     def _excel_to_agent(self, text: str, caps: list) -> bool:
         """Anything Excel, Word or a deck (a DCF, a workbook, document or deck to make, reading or changing one) runs
@@ -2659,6 +2703,9 @@ class Session:
                     body += CAP.note(caps, self.harness, direct=self._office_direct(text), asked=text)
                 if agent_own:                           # hidden: the DCF, deck, Word or Excel checklist for Hermes
                     body += "\n\n\u200b" + DCFA.hidden_note(text, caps or []).strip()
+                if caps:                                # every agent, every office turn: the owner's working rules
+                    from meshpool_harness import capabilities as CAP
+                    body += CAP.WORK_RULES
                 from meshpool_harness import pace as PACE
                 quick = (not self.plan and not self.scheduled and not self.goal
                          and PACE.classify(text, bool(images), goal=goal_on) == "quick")   # goal turns: deep work

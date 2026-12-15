@@ -247,7 +247,7 @@ DEFAULT_OUTAGE_S = 300
 # MH_DECK_MAX_TOKENS (0 = no cap) and MH_DECK_MAX_USD (3.0, under the chat's own $5 MH_BUDGET_USD so a build ends its
 # rounds cleanly instead of being stopped mid-round by the chat's limit). At 1.5 times a limit no new call is sent.
 DEFAULT_MAX_CALLS = 300
-DEFAULT_MAX_USD = 3.0
+DEFAULT_MAX_USD = 0.0               # no USD limit (owner, Dec 2026); MH_DECK_MAX_USD sets one
 HARD_FACTOR = 1.5
 
 _wait = time.sleep                    # tests make the outage waits instant

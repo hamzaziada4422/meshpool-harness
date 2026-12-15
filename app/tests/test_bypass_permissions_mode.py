@@ -234,3 +234,19 @@ def test_ask_user_never_waits_in_bypass(env):
                                               "options": [{"label": "2025 (Recommended)"}, {"label": "2024"}]}]}))
     assert source == "auto" and not typed
     assert not any(e.get("timeout_s") for e in seen if e.get("type") == "question")
+
+
+def test_a_report_the_agent_downloaded_to_its_scratch_folder_is_readable_in_every_mode(env, monkeypatch):
+    """0.0.35 DCF run, step 26: read_document refused .../T/meshpool-scratch-xyg1s6li/acme/fy2025.pdf, a file the
+    agent itself had downloaded, as outside the project."""
+    import tempfile
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(env.proj))
+    monkeypatch.setenv("MH_CHAT_ID", _chat_meta("ask", "chat-ask-1"))
+    d = Path(tempfile.mkdtemp(prefix="meshpool-scratch-")) / "acme"
+    d.mkdir()
+    (d / "fy2025.csv").write_text("a\n1\n")
+    assert O._readable(d / "fy2025.csv")
+    other = Path(tempfile.mkdtemp(prefix="somebody-else-")) / "x.csv"
+    other.write_text("a\n")
+    assert not O._readable(other)

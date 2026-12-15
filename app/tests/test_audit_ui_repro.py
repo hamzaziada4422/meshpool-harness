@@ -18,13 +18,10 @@ ONBOARD_PY = REPO / "app" / "meshpool_harness" / "agent" / "onboard.py"
 
 
 def test_default_task_spend_cap_is_small_and_on():
-    """A new install must stop a task at a small default, not run with no limit."""
+    """0.0.36 (owner, Dec 2026): "remove any USD limit or any token limit for any run". No cap by default; the field
+    says so and how to set one."""
     row = next(r for r in C.FIELDS if r[0] == "MH_BUDGET_USD")
-    default = float(row[2])
-    assert 0 < default <= 5, (
-        f"MH_BUDGET_USD default is {row[2]!r} ({row[3][:80]}). "
-        "A finance user never sees a cap, and 0 means the task does not stop."
-    )
+    assert float(row[2]) == 0 and "no spending limit" in row[3] and "Type an amount" in row[3]
 
 
 def test_web_onboarding_opens_the_folder_step_it_counts():

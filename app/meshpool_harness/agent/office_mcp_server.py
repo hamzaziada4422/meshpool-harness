@@ -168,6 +168,11 @@ def _readable(p: Path) -> bool:
         return True
     try:
         q = p.resolve()
+        import tempfile
+        tmp = Path(tempfile.gettempdir()).resolve()
+        if any(a.name.startswith("meshpool-scratch-") and a.parent == tmp for a in q.parents):
+            return True       # the agent's own scratch folder (core/tools.py): 0.0.35 DCF run, a report it downloaded
+                              # there was refused as "outside the project" and had to be copied around
         from meshpool_harness import config as C
         chat = getattr(_CALL, "chat", None) or os.environ.get("MH_CHAT_ID")      # only this chat's attached files
         ok = [_project().resolve(), *C.upload_roots(chat)]
@@ -2376,7 +2381,15 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     done.append(f"notes set on slide {i + 1}")
                 else:
                     errors.append(f"unknown op {op!r} (replace_text, set_notes)")
+            n_before = len(prs.slides)
             prs.save(str(part))
+            # A text or notes edit never changes how many slides the deck has: a saved copy with fewer is not kept
+            # (owner's Copilot deck, 15 Dec 2026: after a set_notes call the delivered deck showed one slide less).
+            n_after = len(Presentation(str(part)).slides)
+            if n_after != n_before:
+                part.unlink(missing_ok=True)
+                return (f"Did not change {p.name}: the saved copy had {n_after} slides instead of {n_before}, so it "
+                        "was not kept and the deck is unchanged."), True
         if errors and not done:                              # nothing was done: no file is written, none is claimed
             part.unlink(missing_ok=True)
             return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(errors), True

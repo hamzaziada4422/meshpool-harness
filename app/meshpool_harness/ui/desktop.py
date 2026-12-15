@@ -295,6 +295,7 @@ def _native_window(url: str) -> bool:
         win = webview.create_window("meshpool", url, background_color="#141415" if dark else "#FBFBFB",
                                     text_select=True, **window_size(webview))
         WINDOW[0] = win
+        _drop_paths(win)
         kw = {"gui": gui, "private_mode": False, "storage_path": str(C.runs_dir() / "webview")}
         ico = C.APP.parent / "Meshpool.ico"
         if os.name == "nt" and ico.exists():
@@ -314,6 +315,35 @@ def _native_window(url: str) -> bool:
         WINDOW[0] = None
         print(f"Native window failed ({type(e).__name__}: {e}); using a browser window.")
         return False
+
+
+def _drop_paths(win) -> None:
+    """A file dropped on the window: the page gets its real path (pywebview's pywebviewFullPath), so the message names
+    the user's own file, not only meshpool's copy. The owner, 15 Dec 2026: "the file should come with its path when
+    dragged and dropped". A pywebview without DOM events: the drop works as before, with the copy only."""
+    try:
+        from webview.dom import DOMEventHandler
+    except Exception:  # noqa: BLE001
+        return
+
+    def on_drop(e):
+        try:
+            files = ((e or {}).get("dataTransfer") or {}).get("files") or []
+            paths = [str(f.get("pywebviewFullPath")) for f in files if isinstance(f, dict) and f.get("pywebviewFullPath")]
+            if paths:
+                win.evaluate_js("window.mhDropPaths && window.mhDropPaths(" + json.dumps(paths) + ")")
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.desktop._drop_paths")
+
+    def on_loaded():
+        try:
+            win.dom.document.events.drop += DOMEventHandler(on_drop, False, False)
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.desktop._drop_paths.loaded")
+    try:
+        win.events.loaded += on_loaded
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.desktop._drop_paths.events")
 
 
 SETUP_GUIDE = "https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/SETUP.md"

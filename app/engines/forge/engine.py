@@ -498,6 +498,16 @@ def add_to_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
             added = insert(str(src), res["pptx"], str(part), at)
         else:
             added = append(str(src), res["pptx"], str(part))
+        try:                                              # the deck's own title size on the added slides
+            from engines.forge.merge import carry_chrome, deck_title_pt, match_title_size
+            from pptx import Presentation
+            first = at or (len(Presentation(str(part)).slides) - added + 1)
+            mine = list(range(first, first + added))
+            if not _forge_look(str(src)):                 # a deck this engine did not build: its logo, background,
+                carry_chrome(str(part), mine)             # rule and slide number, where its slides have them
+            match_title_size(str(part), mine, deck_title_pt(str(src)))
+        except Exception as _e:  # noqa: BLE001 - the slides stand as built
+            swallowed(_e, "forge.engine.add_to_deck.title_size")
         asked, out = out, put_deck(part, out)
     finally:
         if part.exists():

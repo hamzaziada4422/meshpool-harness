@@ -376,3 +376,175 @@ def renumber(prs) -> None:
     for i, sl in enumerate(prs.slides, 1):
         for el in sl.shapes._spTree.iterchildren():
             _renumber(el, i)
+
+
+def _title_shape(slide):
+    """The slide's title: its title placeholder, else the topmost text in the top fifth of the slide at 18pt or more."""
+    from pptx.util import Pt
+    for sh in slide.shapes:
+        if sh.is_placeholder and sh.placeholder_format.type in (1, 3) and sh.has_text_frame and sh.text_frame.text.strip():
+            return sh
+    best = None
+    for sh in slide.shapes:
+        if not sh.has_text_frame or not sh.text_frame.text.strip() or sh.top is None:
+            continue
+        sizes = [r.font.size for p in sh.text_frame.paragraphs for r in p.runs if r.font.size]
+        if sizes and max(sizes) >= Pt(18) and (best is None or sh.top < best.top):
+            best = sh
+    return best
+
+
+def deck_title_pt(path: str) -> float | None:
+    """The title size most of a deck's content slides use (not the cover or the last slide), or None."""
+    from collections import Counter
+    prs = Presentation(path)
+    sl = list(prs.slides)[1:-1] or list(prs.slides)
+    got = Counter()
+    for s in sl:
+        t = _title_shape(s)
+        sizes = [r.font.size.pt for p in (t.text_frame.paragraphs if t else []) for r in p.runs if r.font.size]
+        if sizes:
+            got[max(sizes)] += 1
+    return got.most_common(1)[0][0] if got else None
+
+
+def match_title_size(path: str, slides: list[int], pt: float | None) -> int:
+    """Give the added slides (1-based) the deck's own title size, when it is within 4pt of theirs: a check (P19)
+    flags titles that differ, and the owner's added slide had 25pt beside the deck's 24pt. Returns slides changed."""
+    from pptx.util import Pt
+    if not pt:
+        return 0
+    prs = Presentation(path)
+    n = 0
+    for i in slides:
+        if not 1 <= i <= len(prs.slides):
+            continue
+        t = _title_shape(prs.slides[i - 1])
+        runs = [r for p in (t.text_frame.paragraphs if t else []) for r in p.runs]
+        cur = max((r.font.size.pt for r in runs if r.font.size), default=None)
+        if cur is None or cur == pt or abs(cur - pt) > 4:
+            continue
+        for r in runs:
+            if r.font.size and r.font.size.pt == cur:
+                r.font.size = Pt(pt)
+        n += 1
+    if n:
+        prs.save(path)
+    return n
+
+
+_P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+
+
+def _geo(el):
+    """(x, y, w, h) of a shape element in EMU, or None."""
+    off, ext = el.find(f".//{_A}xfrm/{_A}off"), el.find(f".//{_A}xfrm/{_A}ext")
+    if off is None or ext is None:
+        return None
+    return int(off.get("x", 0)), int(off.get("y", 0)), int(ext.get("cx", 0)), int(ext.get("cy", 0))
+
+
+def _key(g, step=45720):                                  # 0.05 in
+    return tuple(round(v / step) for v in g)
+
+
+def _text(el) -> str:
+    return "".join(t.text or "" for t in el.iter(f"{_A}t")).strip()
+
+
+def _chrome_kind(el, sw, sh):
+    """'bg' (fills most of the slide), 'pic', 'shape' (no text), 'num' (a slide number), else None."""
+    tag = el.tag.rsplit("}", 1)[-1]
+    g = _geo(el)
+    if g is None or tag not in ("pic", "sp", "cxnSp"):
+        return None
+    t = _text(el)
+    if tag == "sp" and t:
+        return "num" if t.isdigit() and g[1] > sh * 0.85 else None
+    if g[2] * g[3] >= sw * sh * 0.8:
+        return "bg"
+    band = g[1] + g[3] <= sh * 0.22 or g[1] >= sh * 0.85      # the top band (logo, rule) or the bottom one
+    if tag == "pic":
+        return "pic" if band else None
+    if tag == "sp" and el.find(f"{_P}txBody") is not None and el.find(f".//{_A}solidFill") is None \
+            and el.find(f".//{_A}blipFill") is None:
+        return None                                       # an empty text box
+    thin = min(g[2], g[3]) <= 45720                       # a rule: a line, or a box 0.05 in thin
+    return "shape" if thin or (tag == "cxnSp") else None
+
+
+def carry_chrome(path: str, slides: list[int]) -> int:
+    """The deck's own repeated pieces on the added slides (1-based): a background, a logo, a rule, the slide number,
+    each where most of the deck's content slides have it. A deck made from a PDF (or saved by LibreOffice) keeps
+    these on every slide, not on a master, so the added slides came without the logo and background (the owner's
+    meshpool deck, 15 Dec 2026). A piece the added slide already has at that spot is not added twice. Returns the
+    number of pieces added."""
+    from collections import Counter
+    prs = Presentation(path)
+    sw, sh = prs.slide_width, prs.slide_height
+    allsl = list(prs.slides)
+    content = [s for i, s in enumerate(allsl, 1) if i not in slides][1:-1]
+    if len(content) < 2:
+        return 0
+    first, counts = {}, Counter()
+    for s in content:
+        keys = set()
+        for el in s.shapes._spTree.iterchildren():
+            kind = _chrome_kind(el, sw, sh)
+            if kind:
+                k = (kind, _key(_geo(el)))
+                keys.add(k)
+                first.setdefault(k, (s, el))
+        counts.update(keys)
+    need = max(2, int(len(content) * 0.6 + 0.999))
+    chrome = [k for k, n in counts.items() if n >= need]
+    if not chrome:
+        return 0
+    order = {"bg": 0, "shape": 1, "pic": 2, "num": 3}
+    chrome.sort(key=lambda k: order[k[0]])
+    added = 0
+    for i in slides:
+        if not 1 <= i <= len(allsl):
+            continue
+        new = allsl[i - 1]
+        tree = new.shapes._spTree
+        have = {(_chrome_kind(el, sw, sh), _key(_geo(el))) for el in tree.iterchildren() if _chrome_kind(el, sw, sh)}
+        nums = {k for k in chrome if k[0] == "num"}
+        if nums:                                        # the deck's slide number replaces the engine's own
+            for el in list(tree.iterchildren()):
+                if _chrome_kind(el, sw, sh) == "num" and ("num", _key(_geo(el))) not in nums:
+                    tree.remove(el)
+            have = {k for k in have if k[0] != "num" or k in nums}
+        at = 2                                           # after nvGrpSpPr and grpSpPr: behind the content
+        for k in chrome:
+            if k in have:
+                continue
+            src, el = first[k]
+            el = copy.deepcopy(el)
+            for node in el.iter():
+                for att, v in list(node.attrib.items()):
+                    if att.startswith(_R) and v in src.part.rels:
+                        rel = src.part.rels[v]
+                        if rel.reltype == RT.IMAGE:
+                            _, rid = new.part.get_or_add_image_part(io.BytesIO(rel.target_part.blob))
+                            node.set(att, rid)
+            if k[0] == "num":
+                for t in el.iter(f"{_A}t"):
+                    t.text = ""
+                ts = list(el.iter(f"{_A}t"))
+                if ts:
+                    ts[0].text = str(i)
+                tree.append(el)
+            elif k[0] == "pic":
+                tree.append(el)                          # a logo sits on top
+            else:
+                tree.insert(at, el)
+                at += 1
+            top = max((int(c.get("id", 0)) for c in tree.iter(f"{_P}cNvPr") if str(c.get("id", "")).isdigit()), default=1)
+            for c in el.iter(f"{_P}cNvPr"):              # a fresh id: PowerPoint repairs a deck with two the same
+                top += 1
+                c.set("id", str(top))
+            added += 1
+    if added:
+        prs.save(path)
+    return added

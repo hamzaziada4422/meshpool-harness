@@ -44,7 +44,18 @@ NS = {"a": A, "p": P, "r": R}
 EMU = 914400
 WIDE = (12192000, 6858000)                       # 13.333 x 7.5 in, the size the forge grid is drawn for
 OFFICE_ACCENTS = {"4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47", "4F81BD", "C0504D", "9BBB59",
-                  "8064A2", "4BACC6", "F79646", "156082", "E97132", "196B24", "0F9ED5", "A02B93", "4EA72E"}
+                  "8064A2", "4BACC6", "F79646", "156082", "E97132", "196B24", "0F9ED5", "A02B93", "4EA72E",
+                  # LibreOffice's own default scheme: every deck LibreOffice writes (a PDF imported into Impress) has
+                  # it, whatever its slides use. The owner's meshpool deck, 15 Dec 2026: its added slide came out green
+                  # (18A303) on black Arial, where the slides are navy 051C2C and blue 2251FF in Inter.
+                  "18A303", "0369A3", "A33E03", "8E03A3", "C99C00", "C9211E", "729FCF"}
+STOCK_FONTS = {"arial", "calibri", "calibri light", "aptos", "aptos display", "liberation sans", "liberation serif",
+               "times new roman", "dejavu sans", ""}
+
+
+def stock_theme(theme: dict) -> bool:
+    """A theme the deck's maker never chose: PowerPoint's or LibreOffice's default colours."""
+    return sum(1 for k in ("accent1", "accent2", "accent3") if theme.get(k) in OFFICE_ACCENTS) >= 2
 ROLES = [("dk1", "Text", "Body text and titles"),
          ("dk2", "Brand dark", "Callout boxes and bands with white text; the darkest heat-map cell"),
          ("accent1", "Emphasis", "Numbers in text, accent bars, the main chart series"),
@@ -187,7 +198,11 @@ def _usage(zf, theme: dict, cmap: dict, slide_parts: list[str]) -> Counter:
         x = etree.fromstring(zf.read(part))
         for sf in x.iter(f"{{{A}}}solidFill"):
             par = etree.QName(sf.getparent()).localname
+            if par == "endParaRPr" or (par == "rPr" and not _run_text(sf.getparent())):
+                continue                                  # an empty paragraph's style is not a colour anyone sees
             w = 3 if par in ("spPr", "tcPr", "bgPr") else 1 if par in ("ln", "rPr", "defRPr", "endParaRPr") else 2
+            if par == "rPr":                              # text colour as seen: by how much text wears it
+                w += len(_run_text(sf.getparent())) // 20
             for c in sf:
                 h = _resolve(c, theme, cmap)
                 if h:
@@ -281,13 +296,34 @@ def _ct(zf, part: str) -> str:
     return ""
 
 
+def _run_text(rpr) -> str:
+    """The text of the run an a:rPr belongs to ("" for an empty run, or a style that is not a run's)."""
+    r = rpr.getparent()
+    if r is None or etree.QName(r).localname not in ("r", "fld"):
+        return ""
+    t = r.find(f"{{{A}}}t")
+    return (t.text or "").strip() if t is not None else ""
+
+
+_FACE_STYLE = re.compile(r"[-,](?:Regular|Bold|Italic|BoldItalic|Medium|Light|SemiBold|Semibold|Black|Book|Roman)$")
+
+
 def _fonts_used(zf, slide_parts) -> Counter:
+    """Font faces of the text the slides show, by characters. A PDF imported into Impress names a face per weight
+    ("Inter-Bold") and gives each empty paragraph Times New Roman: neither is the deck's font."""
     c = Counter()
     for part in slide_parts:
         x = etree.fromstring(zf.read(part))
         for lat in x.iter(f"{{{A}}}latin"):
-            tf = lat.get("typeface") or ""
-            if tf and not tf.startswith("+"):
+            tf = _FACE_STYLE.sub("", lat.get("typeface") or "")
+            par = lat.getparent()
+            if not tf or tf.startswith("+") or par is None:
+                continue
+            if etree.QName(par).localname == "rPr":
+                n = len(_run_text(par))
+                if n:
+                    c[tf] += n
+            elif etree.QName(par).localname == "defRPr":
                 c[tf] += 1
     return c
 
@@ -350,6 +386,9 @@ def map_roles(theme: dict, usage: Counter) -> dict:
         dk2 = mix(a1, "000000", 0.35)
     # highlight: a second hue, light enough for dark text (dk1 at 4.5:1)
     dk1 = theme.get("dk1") if theme.get("dk1") and contrast(theme["dk1"], white) >= 12 else "111111"
+    if stock:                                           # the text colour the slides use (an ink navy), not stock black
+        inks = [h for h, _ in usage.most_common() if contrast(h, white) >= 12]
+        dk1 = inks[0] if inks else dk1
     others = [h for h in order[1:] if _hue_gap(h, a1) > 35]
     base2 = others[0] if others else _hex(colorsys.hls_to_rgb((_hls(a1)[0] + 0.5) % 1, 0.6, 0.75))
     a2 = _until(base2, white, lambda c: contrast(c, dk1) >= 4.5 and _hls(c)[1] >= 0.62)
@@ -689,6 +728,9 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
         top, n = used.most_common(1)[0]
         if n >= sum(used.values()) * 0.6:
             fonts["minor"] = fonts["minor"] if fonts["minor"] == top else top
+            if str(fonts.get("major") or "").lower() in STOCK_FONTS:   # a stock heading font the slides never use
+                fonts["major"] = top
+    stock = stock_theme(theme)
     fonts = {k: v or {"major": "Georgia", "minor": "Arial"}[k] for k, v in fonts.items()}
     for k, v in fonts.items():
         if not _installed(v) and v.lower() not in SAFE_FONTS:
@@ -726,7 +768,9 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
         if ok:
             template, tdeck = str(tp), dd
             break
-    if strict:
+    # A stock theme is not the look (a PDF imported into Impress or PowerPoint): the slides' own colours and fonts are,
+    # as learned above, and the master is still followed for its layouts and pictures.
+    if strict and not stock:
         # the template's own theme is the look: the profile shows its real colours and fonts, and nothing rewrites them
         colors = {**colors, **{k: theme[k] for k in colors if k in theme}}
         colors["hlink"], colors["folHlink"] = colors.get("accent1", colors["hlink"]), colors.get("accent6", colors["folHlink"])
