@@ -103,7 +103,7 @@ def proj(tmp_path, monkeypatch):
     monkeypatch.setattr(O._CALL, "project", str(p), raising=False)
     monkeypatch.setattr(O, "_MEMO", {})
     monkeypatch.setattr(O, "_SLOW", {})
-    monkeypatch.setattr(O, "_read_ahead_beside", lambda p: None)
+    monkeypatch.setattr(O, "_read_ahead_beside", lambda p, **kw: None)
     yield p
 
 

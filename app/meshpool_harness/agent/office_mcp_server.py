@@ -1621,7 +1621,7 @@ def _fetched(path: str):
             return None, (f"{u} is a web page, not a report: read it with fetch_url, or give the link to the PDF of "
                           "the statements (or call fetch_financials with the company and country: it finds and reads "
                           "them).")
-        return None, f"Could not download {u}: {str(e)[:160]}"
+        return None, _err(e, "read_financials", f"Could not download {u}: ")
     except (OSError, ValueError) as e:              # urllib's URLError and HTTPError are OSErrors
         return None, f"Could not download {u}: {str(e)[:160]}"
 
