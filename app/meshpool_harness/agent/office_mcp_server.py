@@ -2641,12 +2641,12 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     if ext not in (".docx", ".xlsx", ".pptx"):
         return "This edits .docx, .xlsx and .pptx files.", True
     if not isinstance(operations, list) or not operations:
-        return ("Give `operations`: a list of {op, ...} steps. Word: replace_text{find,replace}, "
+        return ("Give `operations`: a list of {op, ...} steps. Word: replace_text{find,replace,whole_word?}, "
                 "tracked_replace{find,replace}, tracked_delete{find}, tracked_insert_after{find,text}, "
                 "append_paragraph{text}, add_comment{find,text}. Excel: set_cell{sheet,cell,value or =formula}, "
                 "add_row{values}, add_comment{sheet,cell,text}, clear_cell{sheet,cell or range}, set_range{sheet,start,values[[...]]}, "
                 "delete_rows{sheet,row,count}, add_sheet{name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
-                "set_column_width{sheet,column,width}. PowerPoint: replace_text{find,replace}, "
+                "set_column_width{sheet,column,width}. PowerPoint: replace_text{find,replace,whole_word?}, "
                 "set_notes{slide,text}."), True
     out = p if in_place else (_resolve(output, find=False) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
     lost = _xlsx_lost_parts(p) if ext == ".xlsx" else []
@@ -2674,6 +2674,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 if op == "replace_text" and o.get("tracked") in (True, "true", "yes", 1):
                     op = "tracked_replace"                  # replace_text{tracked: true} asks for a tracked change
                 if op == "replace_text":
+                    cut = "" if o.get("whole_word") in (False, "false", 0) else _inside_words(_docx_paragraphs(doc), o.get("find", ""))
+                    if cut:
+                        errors.append(f"replace_text {o.get('find', '')[:30]!r} not run: it sits inside the longer word "
+                                      f"{cut!r}. Use the whole word, or whole_word=false to change part of a word")
+                        continue
                     n = _replace_in_paragraphs(_docx_paragraphs(doc), o.get("find", ""), o.get("replace", ""))
                     (done if n else errors).append(f"replace_text {o.get('find', '')[:30]!r}: {n} place(s)" if n else f"text not found: {o.get('find', '')[:40]!r}")
                 elif op in ("tracked_replace", "tracked_delete", "tracked_insert_after"):
@@ -2836,6 +2841,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 op = {"replace": "replace_text", "find_replace": "replace_text"}.get(o.get("op"), o.get("op"))
                 if op == "replace_text":
                     paras = [pp for sl in prs.slides for pp in _pptx_paragraphs(sl.shapes)]
+                    cut = "" if o.get("whole_word") in (False, "false", 0) else _inside_words(paras, o.get("find", ""))
+                    if cut:
+                        errors.append(f"replace_text {o.get('find', '')[:30]!r} not run: it sits inside the longer word "
+                                      f"{cut!r}. Use the whole word, or whole_word=false to change part of a word")
+                        continue
                     n = _replace_in_paragraphs(paras, o.get("find", ""), o.get("replace", ""))
                     (done if n else errors).append(f"replace_text {o.get('find', '')[:30]!r}: {n} place(s)" if n else f"text not found: {o.get('find', '')[:40]!r}")
                 elif op == "set_notes":
@@ -3364,6 +3374,30 @@ def _para_runs(pp) -> list:
     if isinstance(pp, Paragraph):
         return [Run(r, pp) for r in pp._p.xpath("./w:r | ./w:hyperlink/w:r")]
     return list(pp.runs)                                     # PowerPoint: a:r runs (a:br and a:fld hold no run)
+
+
+def _inside_words(paragraphs, find: str) -> str:
+    """Edita, 0.0.29: replace_text 'EBITD' -> 'EBITA' changed 'EBITDA' in 43 places and cost a 15-minute rebuild.
+    A find that starts or ends inside a longer word is refused unless the operation says whole_word=false: returns the
+    longer word it would cut, or ''."""
+    if not find or not (find[0].isalnum() or find[-1].isalnum()):
+        return ""
+    for pp in paragraphs:
+        t = "".join(r.text for r in _para_runs(pp))
+        i = t.find(find)
+        while i >= 0:
+            a, b = i, i + len(find)
+            cut_l = find[0].isalnum() and a > 0 and t[a - 1].isalnum()
+            cut_r = find[-1].isalnum() and b < len(t) and t[b].isalnum()
+            if cut_l or cut_r:
+                lo, hi = a, b
+                while lo > 0 and t[lo - 1].isalnum():
+                    lo -= 1
+                while hi < len(t) and t[hi].isalnum():
+                    hi += 1
+                return t[lo:hi]
+            i = t.find(find, i + 1)
+    return ""
 
 
 def _replace_in_paragraphs(paragraphs, find: str, replace: str) -> int:
