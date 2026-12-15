@@ -635,8 +635,12 @@ def _revise_unasked(deck: str) -> str:
     for j in jobs:
         if "[revise deck:" not in str(j.get("request", "")) and j.get("done") and j.get("result"):
             r_ = str(j.get("result"))
-            if not revised and ("NOT READY" in r_ or re.search(r"Checks that did not fully pass: (?!none)", r_)):
-                return ""                        # 0.0.33: a deck its checks flagged gets one revision to fix them
+            # 0.0.33: a deck its checks flagged gets one revision to fix them. 0.0.36 gate: the result said "Not ready
+            # to send" and "Open in the file (1)"; only "NOT READY" counted, so four revisions were refused and the
+            # agent rebuilt the slide from scratch
+            if not revised and re.search(r"(?i)\bnot ready\b|Open in the file \(\d|Checks that did not fully pass: "
+                                         r"(?!none)", r_):
+                return ""
             return ("Not revised: this deck was built for the request above a moment ago and the engine already ran "
                     "its own checks. Do not rebuild or revise it unless the user asks for a change. Tell the user "
                     "where the deck is and what it contains.")

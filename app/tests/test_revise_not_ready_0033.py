@@ -104,3 +104,14 @@ def test_a_long_deck_check_deck_failed_is_not_revised_unasked(monkeypatch, tmp_p
     _jobs(monkeypatch, [_job(a, "The deck is ready: 12 slides.")], asked=a)
     S._note_deck_check(deck, ("P1=pass P10=fail\n[P10/content] Slide 2: 130 words of body text", False))
     assert S._revise_unasked("adsk.pptx").startswith("Not revised")
+
+
+def test_a_deck_its_result_calls_not_ready_in_sentence_case_gets_one_revision(monkeypatch):
+    """0.0.36 gate: "Not ready to send: 1 slide not ready" and "Open in the file (1)" were not read as flagged."""
+    a = "One slide that shows TAM, SAM and SOM for EV charging in Europe."
+    r = ("The slides engine finished; its quality checks passed. Open in the file (1): slide 1: the text 'SAM' is cut "
+         "off. Not ready to send: 1 slide not ready: slide 1 (a figure on the page has no source).")
+    _jobs(monkeypatch, [_job(a, r)], asked=a)
+    assert S._revise_unasked("ev.pptx") == ""
+    _jobs(monkeypatch, [_job(a, r), _job(a, "done", "[revise deck: ev.pptx] fix it")], asked=a)
+    assert S._revise_unasked("ev.pptx").startswith("Not revised")
