@@ -4,7 +4,7 @@ description: "A quick two-stage free-cash-flow-to-equity DCF check on a listed t
 disable-model-invocation: true
 ---
 
-> **Meshpool overrides.** Not for a client-ready DCF: one growth rate and an FCFe base fail the MD rubric (revenue from drivers, sourced inputs, bridge from the statements). Follow skill `dcf-model` for that. Data: use Meshpool's search and filings tools instead of the Massive/AlphaVantage MCPs named below if those are not connected. Every figure still carries its source. Terminal growth is meshpool's rule (the value `research_pack` gives), not the 2-4% estimate below.
+> **Meshpool overrides.** Not for a client-ready DCF: one growth rate and an FCFe base fail the MD rubric (revenue from drivers, sourced inputs, bridge from the statements). Follow skill `dcf-model` for that. Data: use Meshpool's search and filings tools instead of the Massive/AlphaVantage MCPs named below if those are not connected. Every figure still carries its source. Terminal growth is a stated judgement checked against meshpool's reference from `research_pack`, with a WACC x growth grid around it.
 
 # DCF Skill — Discounted Cash Flow Valuation
 

@@ -97,9 +97,8 @@ ITEMS = [
      "lines, WACC build, comps, precedents, summary), not a thinner version of it", "major"),
     ("M41", "one_date", "Every valuation date in the workbook is the same date: the Cover and the other tabs link to the one "
      "valuation date cell, never a date typed again", "blocking"),
-    ("M42", "terminal_rule", "Terminal growth is meshpool's rule for the model currency, the same every run: 2.5% in a "
-     "developed-market currency; in an emerging-market local currency at most 5%, at most long-run nominal GDP growth "
-     "and at least one point below the discount rate", "blocking"),
+    ("M42", "terminal_growth", "Terminal growth is a reasoned judgement below the WACC: the rate and why on the Cover, the "
+     "WACC x terminal growth grid around it, and a rate far from meshpool's reference for the currency explained", "blocking"),
     ("M43", "text_reference", "No cell holds the text of a cell reference (Valuation!$B$58) where a formula belongs: every "
      "linked answer shows its number", "blocking"),
 ]

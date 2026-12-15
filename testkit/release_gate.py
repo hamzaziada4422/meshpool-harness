@@ -7,8 +7,8 @@
 DCF engines and LibreOffice run side by side. "client": the client-style run, a CI Capital deck with the firm's logo
 and one DCF of an Egyptian company. A deck passes when the .pptx opens with the slides asked for (and, for the logo
 case, a picture on the title slide). A DCF passes when the workbook is a live model with no error values, its terminal
-growth is meshpool's rule for its currency (M42) and the rubric finds no blocking miss. Everything app_stress checks
-as well: no error shown, no stray files, no unrecovered incident, no lost office job, the turn ended in time.
+growth is argued with its sensitivity (M42 not failed) and the rubric finds no blocking miss. Everything app_stress
+checks as well: no error shown, no stray files, no unrecovered incident, no lost office job, the turn ended in time.
 """
 from __future__ import annotations
 
@@ -55,8 +55,8 @@ def chk_dcf(work, t0, ans):
     res = dcf_md.grade(str(fs[0]))
     if not res.get("applicable"):
         return why + [f"{fs[0].name} is not read as a DCF by the rubric"]
-    tr = next((i for i in res["items"] if i.get("key") == "terminal_rule"), None)
-    if not tr or tr["status"] != "pass":
+    tr = next((i for i in res["items"] if i.get("key") == "terminal_growth"), None)
+    if not tr or tr["status"] == "fail":
         why.append(f"terminal growth: {(tr or {}).get('status')} {(tr or {}).get('detail', '')}"[:300])
     if res.get("blocking"):
         why += [f"blocking {i['id']}: {i.get('detail', '')}"[:200] for i in res["items"]

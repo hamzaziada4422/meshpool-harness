@@ -1967,17 +1967,19 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
     except OSError as e:
         swallowed(e, "office_mcp_server.research_pack.handoff")
     msg = [r["gate"], r["brief"]]
-    if r["dcf_args"]:
+    args_ = dict(r["dcf_args"] or {})
+    ref = {k: args_.pop(k) for k in ("terminal_growth_reference", "terminal_growth_market",
+                                     "terminal_growth_reference_basis") if k in args_}
+    if args_:
         msg.append("The researched inputs, each with its source (type them on the Inputs tab with the source beside "
-                   "each): " + json.dumps(r["dcf_args"]))
-    if (r["dcf_args"] or {}).get("terminal_growth") is not None:
-        a = r["dcf_args"]
-        msg.append(f"Terminal growth is set by meshpool's rule, not by you: type {a['terminal_growth']:.1%} on Inputs "
-                   "(name the cell dcf_g) with the rule's reason as its source, and name the cell holding the model's "
-                   "currency code dcf_currency."
-                   + (" Emerging market in local currency: if your terminal WACC is less than one point above it, "
-                      "use the WACC less one point and say so." if a.get("terminal_growth_market") == "emerging" else "")
-                   + " State the rate and the reason on the Cover and in your reply.")
+                   "each): " + json.dumps(args_))
+    if ref.get("terminal_growth_reference") is not None:
+        msg.append(f"Terminal growth is your judgement, not a number to copy: argue it from long-run inflation and real "
+                   f"growth in the model's currency, below the WACC. meshpool's reference is "
+                   f"{ref['terminal_growth_reference']:.1%} ({ref.get('terminal_growth_reference_basis', '')}) Type your "
+                   "rate on Inputs (name the cell dcf_g) with your reason beside it, name the cell holding the model's "
+                   "currency code dcf_currency, put the rate and the reason on the Cover, and show the WACC x terminal "
+                   "growth grid around it. Far from the reference: say on the Cover why.")
     found = dict(r.get("answers") or {})
     ev_, vd_ = found.pop("corporate_events", None), found.pop("value_drivers", None)
     if found.pop("growth_checklist", None):

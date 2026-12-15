@@ -2947,6 +2947,10 @@ class Session:
             if p.suffix.lower() != ".xlsx" or p.name.startswith("~$") or not p.is_file():
                 continue
             with self.cp.own_write(p):
+                try:                            # a reference typed as text ('Valuation!$B$58') becomes its formula first
+                    xl_values.link_text_refs(p)
+                except Exception as _e:  # noqa: BLE001 - the fill still runs
+                    swallowed(_e, "ui.agent_api.Session._finish_values.link")
                 n += xl_values.fill(p)
         return n
 

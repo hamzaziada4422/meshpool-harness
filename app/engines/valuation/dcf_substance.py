@@ -538,54 +538,101 @@ def _model_currency(bk) -> str:
     return ""
 
 
-def _terminal_rule(bk):
-    """Owner, 15 Dec 2026: terminal growth is deterministic, never chosen per run (two runs of one company gave
-    different rates). The workbook's dcf_g must be the rule's value for its currency and discount rate."""
+GROWTH_GRID = r"wacc.*(\\|x|by|vs|against).*(terminal )?growth|growth.*(\\|x|by|vs|against).*wacc"
+REF_GAP = 0.015             # a rate this far from meshpool's reference is flagged so the Cover says why
+
+
+def _axes(bk, ws, r):
+    """The two axes of the grid titled on row r: the numbers across one header row and down one label column (rates
+    as fractions), [] for each it cannot find."""
+    v = bk.v[ws.title]
+
+    def rate(x):
+        x = _num(x)
+        return None if x is None else (x / 100 if 1 < abs(x) < 60 else x)
+    across, down = [], []
+    for rr in range(r + 1, r + 5):
+        row = [rate(v.cell(row=rr, column=c).value) for c in range(2, 13)]
+        row = [x for x in row if x is not None and -0.05 < x < 0.6]
+        if len(row) >= 3:
+            across = row
+            for cc in range(1, 4):
+                col = [rate(v.cell(row=k, column=cc).value) for k in range(rr + 1, rr + 12)]
+                col = [x for x in col if x is not None and -0.05 < x < 0.6]
+                if len(col) >= 3:
+                    down = col
+                    break
+            break
+    return across, down
+
+
+def _terminal_growth(bk):
+    """Owner, 15 Dec 2026: terminal growth is the modeller's judgement, argued and shown with its sensitivity (WACC x
+    terminal growth around the base rate). meshpool's reference for the currency (terminal_rule) is a benchmark: a rate
+    far from it is flagged for the Cover to explain, never replaced."""
     from . import terminal_rule as TR
-    g = _num(bk.name("dcf_g")) or _num(bk.name("terminal_growth"))
+    g = _num(bk.name("dcf_g"))
     if g is None:
-        return _item("terminal_rule", "n/a", "no cell named dcf_g")
-    cur = _model_currency(bk)
-    if not cur:
-        return _item("terminal_rule", "review", f"terminal growth {g:.1%}: name the cell holding the model currency's "
-                     "code dcf_currency so meshpool's terminal growth rule can be checked")
+        g = _num(bk.name("terminal_growth"))
+    if g is None:
+        g = bk.first_value(r"^terminal growth|perpetu\w+ growth rate|long[- ]term growth")
+    if g is None:
+        return _item("terminal_growth", "fail", "no terminal growth could be read: name the Inputs cell dcf_g")
+    g = g / 100 if abs(g) > 1 else g
     w = _num(bk.name("dcf_wacc_t")) or _num(bk.name("dcf_wacc"))
-    ok, r = TR.check(g, cur, "", w)
+    where = "{}!{}".format(*bk.names["dcf_g"]) if "dcf_g" in bk.names else ""
+    if w is not None and g >= w:
+        return _item("terminal_growth", "fail", f"terminal growth {g:.1%} is not below the {w:.1%} WACC", where)
+    inp = _inp(bk, r"^(terminal|long[- ]term|perpetu\w*) growth")
+    reason = " ".join(x for x in (inp[1], inp[2]) if x and x != "None").strip() if inp else ""
     covers = [ws for ws in bk.v.worksheets if re.search(r"^(cover|summary)\b", ws.title.strip(), re.I)]
-    if ok and covers and not any(isinstance(c.value, str) and re.search(r"terminal growth", c.value, re.I)
-                                 and re.search(r"\brule\b", c.value, re.I)
-                                 for ws in covers for row in ws.iter_rows(max_row=min(ws.max_row, 120),
-                                                                          max_col=min(ws.max_column, 12)) for c in row):
-        return _item("terminal_rule", "fail", f"terminal growth {g:.1%} is the rule's for {cur}, but the Cover does not "
-                     f"state it with its reason: put the rule's reason on the Cover ({r['reason']})")
-    if ok:
-        return _item("terminal_rule", "pass", f"terminal growth {g:.1%} is the rule's for {cur}")
-    return _item("terminal_rule", "fail", f"terminal growth is {g:.1%}; meshpool's rule gives {r['value']:.1%}: "
-                 f"{r['reason']} Type {r['value']:.1%} in dcf_g with that reason as its source, and say it on the Cover")
-
-
-REF_TEXT = re.compile(r"^'?[A-Za-z][\w .&()-]{0,40}'?!\$?[A-Z]{1,3}\$?\d{1,6}$")
+    said = [c.value for ws in covers for row in ws.iter_rows(max_row=min(ws.max_row, 150), max_col=min(ws.max_column, 12))
+            for c in row if isinstance(c.value, str) and re.search(r"terminal growth|perpetu\w* growth|long[- ]term growth",
+                                                                    c.value, re.I) and len(c.value.split()) >= 6]
+    if len(reason) < 15 and not said:
+        return _item("terminal_growth", "fail", f"terminal growth {g:.1%} has no reason: write the argument (long-run "
+                     "inflation and real growth in the model's currency) beside dcf_g and on the Cover", where)
+    note = "" if said or not covers else "; the Cover does not give the rate and why yet"
+    hits = list(bk.find(GROWTH_GRID))[:20]
+    axis = None
+    for ws, r, _lab in hits:
+        across, down = _axes(bk, ws, r)
+        cand = [x for x in (across, down) if x]
+        if not cand:
+            continue
+        no_w = [x for x in cand if w is None or not any(abs(y - w) < 0.0006 for y in x)]
+        axis = min(no_w or cand, key=lambda x: sum(x) / len(x))     # growth sits below the WACC
+        break
+    if axis is not None and not (min(axis) - 0.0005 <= g <= max(axis) + 0.0005):
+        return _item("terminal_growth", "fail", f"the WACC x terminal growth grid runs {min(axis):.1%} to {max(axis):.1%} "
+                     f"and does not bracket the base {g:.1%}: centre it on dcf_g", where)
+    grid = f", the grid runs {min(axis):.1%} to {max(axis):.1%}" if axis else ""
+    cur = _model_currency(bk)
+    if cur:
+        r = TR.rule(cur, "", w)
+        if abs(g - r["value"]) > REF_GAP:
+            return _item("terminal_growth", "review", f"terminal growth {g:.1%} is a judgement{grid}; meshpool's reference "
+                         f"for {cur} is {r['value']:.1%} ({r['reason']}) The Cover should say why the rate differs by "
+                         f"{abs(g - r['value']) * 100:.1f} points" + note, where)
+        if note:
+            return _item("terminal_growth", "review", f"terminal growth {g:.1%}, argued{grid}" + note, where)
+        return _item("terminal_growth", "pass", f"terminal growth {g:.1%}, argued{grid}; near meshpool's {cur} reference "
+                     f"of {r['value']:.1%}", where)
+    return _item("terminal_growth", "review" if note else "pass", f"terminal growth {g:.1%}, argued{grid} (no "
+                 "dcf_currency, so no reference to compare)" + note, where)
 
 
 def _text_reference(bk):
-    """0.0.35 live DCF: the Cover's "Value per share (exit multiple)" held the text 'Valuation!$B$58' and showed no number."""
-    hits = []
-    for ws in bk.f.worksheets:
-        if re.search(r"source|check|audit|note|log|map|index|content", ws.title, re.I):
-            continue                                 # a tab that lists where things are may name a cell as text
-        for row in ws.iter_rows(max_row=min(ws.max_row, 3000), max_col=min(ws.max_column, 60)):
-            lab = next((str(c.value) for c in row[:3] if isinstance(c.value, str) and c.value.strip()), "")
-            if re.search(r"source|\bcell\b|\bref|location|where|link to|reads from", lab, re.I):
-                continue
-            for c in row:
-                if isinstance(c.value, str) and REF_TEXT.match(c.value.strip()):
-                    hits.append((f"{ws.title}!{c.coordinate}", c.value.strip()))
+    """0.0.35 live DCF: the Cover's "Value per share (exit multiple)" held the text 'Valuation!$B$58' and showed no number.
+    meshpool now turns such a cell into its formula at the end of the turn (xl_values.link_text_refs); this catches a
+    workbook that never went through that step."""
+    from meshpool_harness import xl_cells as XC
+    hits = XC.text_refs(bk.f)
     if hits:
-        return _item("text_reference", "fail", "; ".join(f"{w} reads '{t}'" for w, t in hits[:5]) +
-                     f": make each a formula (={hits[0][1]}) so the cell shows the number", hits[0][0])
+        return _item("text_reference", "fail", "; ".join(f"{s}!{c} reads '{t}'" for s, c, t, _f in hits[:5]) +
+                     f": make each a formula ({hits[0][3]}) so the cell shows the number", f"{hits[0][0]}!{hits[0][1]}")
     return _item("text_reference", "pass", "every linked cell is a formula")
-
 
 CHECKS = (_bridge_ties, _shares_sourced, _terminal_reconcile, _exit_peers, _rf_consistent, _research_sourced, _own_gates,
           _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure, _primary_method, _football_complete, _wacc_build, _reference_depth, _one_date,
-          _terminal_rule, _text_reference)
+          _terminal_growth, _text_reference)

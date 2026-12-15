@@ -1,14 +1,15 @@
-"""Terminal growth by rule, never chosen by the model per run (owner, 15 Dec 2026: "deterministic, never model-chosen per
-run ... Same inputs, same value every run. State the rate and reason in the output").
+"""meshpool's reference terminal growth for a currency: a benchmark, not an imposed rate (owner, 15 Dec 2026: "keep
+terminal growth a judgement with sensitivity").
 
-- Cash flows in a developed-market currency (USD, EUR, GBP, JPY, ...), whatever the company's country: 2.5%, and any
-  given value is held to 2.0% to 3.0%.
+The modeller chooses terminal growth and argues it; the workbook shows the WACC x terminal growth grid around it; the
+MD rubric (dcf_substance._terminal_growth, M42) asks for the reason and the grid, and flags a rate far from this
+reference so the Cover says why. The reference itself is deterministic:
+
+- Cash flows in a developed-market currency (USD, EUR, GBP, JPY, ...), whatever the company's country: 2.5%; most
+  developed-market models sit between 2.0% and 3.0%.
 - Cash flows in an emerging-market local currency (EGP, SAR, INR, ...): long-run nominal GDP growth of that currency's
-  country (IMF WEO, the table the research engine already ships), at most 5%, and always at least one point below the
+  country (IMF WEO, the table the research engine already ships), at most 5%, and at least one point below the
   discount rate. No GDP figure for the country: 5% (still one point below the discount rate), and the reason says so.
-
-The same (currency, country, discount rate) always gives the same value. research_pack hands the value and its reason
-to the DCF build; the MD rubric (dcf_substance._terminal_rule, M42) fails a workbook whose terminal growth differs.
 """
 from __future__ import annotations
 
@@ -68,9 +69,9 @@ def rule(currency: str = "", country: str = "", discount_rate: float | None = No
     cur = (currency or "").upper().strip() or _local_currency(country)
     if not cur or cur in DM_CURRENCIES:
         v = DM_DEFAULT
-        why = (f"{cur or 'a developed-market currency'} cash flows: meshpool's fixed developed-market terminal growth of "
-               f"{_pc(v)} (the rule holds every developed-market model between {_pc(DM_LOW)} and {_pc(DM_HIGH)}), "
-               "the same every run")
+        why = (f"{cur or 'a developed-market currency'} cash flows: meshpool's developed-market reference of {_pc(v)} "
+               f"(long-run inflation near 2% plus thin real growth; most developed-market models sit between "
+               f"{_pc(DM_LOW)} and {_pc(DM_HIGH)})")
         return {"value": v, "reason": why + ".", "market": "developed", "currency": cur or "", "nominal_gdp": None,
                 "cap": DM_HIGH}
     name, row = _country_row(cur, country)
@@ -89,9 +90,9 @@ def rule(currency: str = "", country: str = "", discount_rate: float | None = No
         v = max(0.0, discount_rate - EM_GAP)
         parts.append(f"lowered to one point below the {_pc(discount_rate)} discount rate")
     v = round(v, 4)
-    why = (f"{cur} cash flows (emerging market, local currency): terminal growth {_pc(v)}, set by meshpool's rule, "
-           f"not chosen per run: " + "; ".join(parts) + ". The rule: at most 5%, at most long-run nominal GDP growth, "
-           "at least one point below the discount rate.")
+    why = (f"{cur} cash flows (emerging market, local currency): meshpool's reference is {_pc(v)}: " + "; ".join(parts)
+           + ". The reference: at most 5%, at most long-run nominal GDP growth, at least one point below the discount "
+           "rate.")
     return {"value": v, "reason": why, "market": "emerging", "currency": cur, "nominal_gdp": ng, "cap": EM_CAP}
 
 
