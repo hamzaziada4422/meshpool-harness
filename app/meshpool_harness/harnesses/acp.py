@@ -924,8 +924,8 @@ class ACPAgent:
             held = ""
         mode = C.effective_mode(self.mode)
         stop = ""
-        if mode == "skip" and allow:               # Skip permissions: only real destruction comes to a card
-            stop = _skip_reason(tc, cmd, self.root)
+        if mode in C.SKIP_MODES and allow:         # Skip permissions: only real destruction comes to a card;
+            stop = "" if mode == "bypass" else _skip_reason(tc, cmd, self.root)   # Bypass permissions: nothing does
             if not stop:
                 return {"outcome": "selected", "optionId": allow["optionId"]}
             held = ""
@@ -1117,7 +1117,7 @@ class ACPAgent:
         src, fmt = req
         title = OG.convert_title(src, fmt)
         dst_name = src.with_suffix("." + fmt).name
-        if C.effective_mode(self.mode) not in ("auto", "edits", "skip"):
+        if C.effective_mode(self.mode) not in ("auto", "edits", "skip", "bypass"):
             if not self.approve:
                 return None
             body = (f"Makes {dst_name} from {src.name}, in the same folder.\n"
@@ -1180,7 +1180,7 @@ class ACPAgent:
     def _skip_note(self) -> str:
         """Skip permissions: the engine is told once per session to act without asking (its own instructions may say
         to confirm first); meshpool still stops real destruction at the permission request."""
-        if self.plan or C.effective_mode(self.mode) != "skip":
+        if self.plan or C.effective_mode(self.mode) not in C.SKIP_MODES:
             return ""
         key = (getattr(self, "acp_session", None), "skip")
         if getattr(self, "_skip_noted", None) == key:
@@ -1195,7 +1195,7 @@ class ACPAgent:
         own sandbox, so this is the one moment meshpool can stop it. Returns the hidden note for the engine ("" when
         the user said go ahead, or nothing is open). It asks in Full access too: a live lock file means the user has
         the file open, and the change would be lost when Office saves (release review, 0.0.18)."""
-        if self.plan or not self.approve or C.effective_mode(self.mode) == "skip":
+        if self.plan or not self.approve or C.effective_mode(self.mode) in C.SKIP_MODES:
             return ""                                  # Skip permissions: never a card for this
         from meshpool_harness import office_guard as OG
         try:
@@ -1349,7 +1349,7 @@ class ACPAgent:
         mode, table = C.effective_mode(self.mode), (self.manifest.get("modes") or {})
         # Skip permissions: the harness's own Accept-edits mode, so its commands and deletes still come to meshpool
         # (which says yes to all but real destruction); its full-access mode would never let meshpool check them
-        want = table.get(mode) or (table.get("edits") if mode == "skip" else None)   # e.g. Codex: one per setting
+        want = table.get(mode) or (table.get("edits") if mode in C.SKIP_MODES else None)   # e.g. Codex: one per setting
         if getattr(self, "plan", False) and self.manifest.get("plan_mode") in ids:
             want = self.manifest["plan_mode"]        # Claude Code's own plan mode
         elif getattr(self, "plan", False) and "read-only" in ids:

@@ -418,7 +418,7 @@ def _replay_question(cid, raw_args, out: str) -> list:
              "text": "Stopped before you answered." if stopped else ASK.replay_text(out)}]
 
 
-MODES = ("ask", "edits", "auto", "skip")
+MODES = ("ask", "edits", "auto", "skip", "bypass")
 
 
 def _meta_path(sid: str) -> Path:

@@ -493,9 +493,9 @@ const S = {
   collapsed: new Set(store("collapsed") || []),
 };
 // What a chat may do without asking. The keys are what the server stores; the words are for people.
-const MODES = {ask: ["Asks before changes", "Works in your folder. Checks with you before it deletes files, installs anything or runs a command that needs the internet. Web searches run without asking."], edits: ["Edits files freely", "Changes files in your folder without asking. Still checks before anything riskier."], auto: ["Works on its own", "Keeps going until the task is done. Still asks before a delete it cannot undo, and wherever your saved rules say to ask."], skip: ["Skip permissions", "Dangerous: never asks, except before deleting databases and other real destruction."]};
+const MODES = {ask: ["Asks before changes", "Works in your folder. Checks with you before it deletes files, installs anything or runs a command that needs the internet. Web searches run without asking."], edits: ["Edits files freely", "Changes files in your folder without asking. Still checks before anything riskier."], auto: ["Works on its own", "Keeps going until the task is done. Still asks before a delete it cannot undo, and wherever your saved rules say to ask."], skip: ["Skip permissions", "Dangerous: never asks, except before deleting databases and other real destruction."], bypass: ["Bypass permissions", "Extremely dangerous: never asks anything, not even before deleting databases or wiping files."]};
 // Earlier spellings of the three levels still read as these three.
-const MODE_ALIAS = {manual: "ask", supervised: "ask", ask: "ask", edits: "edits", "accept edits": "edits", "accept-edits": "edits", "auto-accept edits": "edits", full: "auto", "full access": "auto", "full-access": "auto", auto: "auto", skip: "skip", "skip permissions": "skip", "skip-permissions": "skip", "skip_permissions": "skip"};
+const MODE_ALIAS = {manual: "ask", supervised: "ask", ask: "ask", edits: "edits", "accept edits": "edits", "accept-edits": "edits", "auto-accept edits": "edits", full: "auto", "full access": "auto", "full-access": "auto", auto: "auto", skip: "skip", "skip permissions": "skip", "skip-permissions": "skip", "skip_permissions": "skip", bypass: "bypass", "bypass permissions": "bypass", "bypass-permissions": "bypass", "bypass_permissions": "bypass"};
 function normMode(v) { return MODE_ALIAS[String(v || "").trim().toLowerCase()] || "ask"; }
 // New chats start from the saved setting (Settings, Capabilities). Changing the access for one chat never changes it.
 function defaultMode() { return normMode(get0("MH_AGENT_PERMISSIONS")); }
@@ -811,7 +811,7 @@ const HOME_FULL_WARN = "meshpool is set to work on its own in your whole home fo
 const samePath = (a, b) => !!a && !!b && String(a).replace(/[\\/]+$/, "").toLowerCase() === String(b).replace(/[\\/]+$/, "").toLowerCase();
 // homeScoped(root): that folder is the home folder. homeScoped(): the home folder is one of the folders meshpool works in.
 function homeScoped(root) { const h = S.settings?.user_home; return root === undefined ? (S.projects || []).some(p => samePath(p.path, h)) : samePath(root, h); }
-function homeFullRisk() { return ["auto", "skip"].includes(cfg().mode) && homeScoped(curRoot()); }
+function homeFullRisk() { return ["auto", "skip", "bypass"].includes(cfg().mode) && homeScoped(curRoot()); }
 async function chooseDraftFolder() {
   const path = await browseFolder(S.draft.project || "");
   if (!path) return;
@@ -828,19 +828,23 @@ async function setEffort(e) {
   renderBar();
 }
 const SKIP_ASK = {title: "Turn on Skip permissions?", text: "meshpool will run commands, edit and delete files, install software, use the internet and work outside the folder without asking. It still asks once before deleting a database, rm -rf outside the folder, a force push to a shared branch, losing uncommitted work, formatting a disk or deleting cloud resources. Use it only on a computer or folder you can restore.", ok: "Skip permissions", danger: true};
+// Bypass permissions: nothing asks, ever. Two confirmations, the second naming what can be lost.
+const BYPASS_ASK = {title: "Turn on Bypass permissions?", text: "This is extremely dangerous. meshpool will never ask you anything: not before running commands, editing or deleting files, installing software, using the internet or working outside the folder, and not even before deleting a database, rm -rf anywhere on this computer, a force push to main, losing uncommitted work, formatting a disk or deleting cloud resources. A wrong step by the model can destroy files, repositories, databases or cloud accounts with no way back. Only your never-allow rules still stop it. Use it only on a computer, folder and accounts you can afford to lose or fully restore.", ok: "I understand, continue", danger: true};
+const BYPASS_ASK2 = {title: "Last check: bypass every permission?", text: "Nothing will stop for your yes until you switch back. New chats will also start in Bypass permissions. You can switch back any time from the access menu next to the send button.", ok: "Bypass permissions", danger: true};
 async function setMode(m) {
   // Skip permissions is picked once and then stays: it becomes the mode new chats start in (MH_AGENT_PERMISSIONS),
   // so a new chat does not fall back to asking. Picking another mode while it is the default puts that one back.
   const wasDefault = defaultMode();
   if (m === "skip" && cfg().mode !== "skip" && !await ask(SKIP_ASK)) return;
+  if (m === "bypass" && cfg().mode !== "bypass" && !(await ask(BYPASS_ASK) && await ask(BYPASS_ASK2))) return;
   if (S.cur) { try { await post(`/api/agent/${S.cur.id}/mode`, {mode: m, since: 1e9}); S.cur.view.mode = m; } catch (e) { return toast(e.message); } }
   else S.draft.mode = m;                       // this draft only: the default for later chats is the saved setting
-  if (m === "skip" || wasDefault === "skip") {
+  if (["skip", "bypass"].includes(m) || ["skip", "bypass"].includes(wasDefault)) {
     try { await post("/api/settings", {values: {MH_AGENT_PERMISSIONS: m}}); await loadSettings(); }
     catch (e) { toast(e.message, 5000); }
   }
   renderBar();
-  if (["auto", "skip"].includes(m) && homeScoped(curRoot())) toast(HOME_FULL_WARN, 7000);
+  if (["auto", "skip", "bypass"].includes(m) && homeScoped(curRoot())) toast(HOME_FULL_WARN, 7000);
 }
 async function setModel(id) {
   if (S.cur) { try { await post(`/api/agent/${S.cur.id}/model`, {model: id, since: 1e9}); S.cur.view.model = id; } catch (e) { return toast(e.message); } }
@@ -4171,14 +4175,15 @@ async function renderSection(sec) {
     $("#ofForget").onclick = async () => { try { paired(await post("/api/office/pairs", {action: "forget"})); } catch (e) { toast(e.message); } };
     api("/api/office/pairs").then(paired).catch(() => {});
   } else if (sec === "advanced") {
-    const CH = {MH_AGENT_PERMISSIONS: [["ask", "Ask"], ["edits", "Accept edits"], ["auto", "Full access"], ["skip", "Skip permissions"]], MH_AUTO_SUBSCRIPTIONS: [["0", "Off"], ["1", "On"]], MH_SUBAGENTS: [["1", "On"], ["0", "Off"]], MH_SUBAGENT_ACCESS: [["inherit", "Same as the chat"], ["edit", "Read and edit files, no commands"], ["read", "Read and research"]], MH_SUBAGENT_AUTO_APPROVE: [["0", "Off"], ["1", "On"]], MH_SUBAGENT_DEPTH: [["1", "1"], ["2", "2"], ["3", "3"]], MH_PRE_CI_REVIEW: [["1", "On"], ["0", "Off"]], MH_CI_WAIT: [["1", "On"], ["0", "Off"]]};
+    const CH = {MH_AGENT_PERMISSIONS: [["ask", "Ask"], ["edits", "Accept edits"], ["auto", "Full access"], ["skip", "Skip permissions"], ["bypass", "Bypass permissions (extremely dangerous)"]], MH_AUTO_SUBSCRIPTIONS: [["0", "Off"], ["1", "On"]], MH_SUBAGENTS: [["1", "On"], ["0", "Off"]], MH_SUBAGENT_ACCESS: [["inherit", "Same as the chat"], ["edit", "Read and edit files, no commands"], ["read", "Read and research"]], MH_SUBAGENT_AUTO_APPROVE: [["0", "Off"], ["1", "On"]], MH_SUBAGENT_DEPTH: [["1", "1"], ["2", "2"], ["3", "3"]], MH_PRE_CI_REVIEW: [["1", "On"], ["0", "Off"]], MH_CI_WAIT: [["1", "On"], ["0", "Off"]]};
     // Search keys and the GitHub token have their own pages (Web search, Connectors).
     const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY", "MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB", "MH_BUDGET_USD"].includes(x.key));   // the spending limit is on Plan and billing   // the last two live in Your data, where setting them asks first
     b.innerHTML = `${close}<h3>Advanced</h3><p class="lead">Most people never need to change these.</p>
       ${keys.map(x => CH[x.key] ? `<label class="field"><span>${esc(x.label)}</span><select id="ad_${x.key}">${CH[x.key].map(([v, l]) => `<option value="${esc(v)}" ${(x.value || x.default) === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><small>${esc(x.help)}</small></label>`
         : `<label class="field"><span>${esc(x.label)}</span><input id="ad_${x.key}" ${x.key === "GITHUB_TOKEN" ? `type="password" placeholder="${x.set ? "Saved, " + esc(x.hint) : "ghp_... or github_pat_..."}"` : `value="${esc(x.value)}" placeholder="${esc(x.default)}"`} spellcheck="false"><small>${esc(x.help)}</small></label>`).join("")}
       <div style="display:flex;gap:8px"><button class="btn primary" id="adSave">Save</button><button class="btn" id="adData">Browse the data folder</button></div><div class="res" id="adRes"></div>`;
-    $("#adSave").onclick = async () => { const values = {}; keys.forEach(x => { values[x.key] = $("#ad_" + x.key).value; }); try { await post("/api/settings", {values}); RES("adRes").className = "res ok"; RES("adRes").textContent = "Saved."; } catch (e) { RES("adRes").className = "res bad"; RES("adRes").textContent = e.message; } };
+    $("#adSave").onclick = async () => { const values = {}; keys.forEach(x => { values[x.key] = $("#ad_" + x.key).value; });
+      if (values.MH_AGENT_PERMISSIONS === "bypass" && normMode(get0("MH_AGENT_PERMISSIONS")) !== "bypass" && !(await ask(BYPASS_ASK) && await ask(BYPASS_ASK2))) return; try { await post("/api/settings", {values}); RES("adRes").className = "res ok"; RES("adRes").textContent = "Saved."; } catch (e) { RES("adRes").className = "res bad"; RES("adRes").textContent = e.message; } };
     $("#adData").onclick = () => openHomeFolder("");
   }
   done();

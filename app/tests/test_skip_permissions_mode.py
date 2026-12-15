@@ -89,8 +89,8 @@ def test_the_chat_layout_mode_picker_offers_it_with_a_warning():
     # teams profile (plain labels) leaves it out, unless the chat already runs in it
     helper = composer[composer.index("function modeItems(c)"):]
     helper = helper[:helper.index("\n}\n")]
-    assert 'danger: k === "skip"' in helper and "Object.entries(MODES)" in helper
-    assert 'k !== "skip" || !prof().plain_permission_labels || c.mode === "skip"' in helper
+    assert 'danger: ["skip", "bypass"].includes(k)' in helper and "Object.entries(MODES)" in helper
+    assert '!["skip", "bypass"].includes(k) || !prof().plain_permission_labels || c.mode === k' in helper
     assert composer.count("...modeItems(c)") == 2
     assert 'skip: "Skip permissions"' in composer
     # picking it saves it as the mode new chats start in, so a new chat does not fall back to asking
