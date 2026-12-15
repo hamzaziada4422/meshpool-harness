@@ -275,3 +275,14 @@ def test_a_missing_page_or_a_resting_search_is_an_answer_not_a_failed_call(monke
     monkeypatch.setattr(W, "search", no("query is empty"))
     with pytest.raises(ToolFailed):
         M.web_search("")
+
+
+def test_a_link_with_arabic_letters_is_fetched_in_ascii():
+    """0.0.36 gate (dcf-egp): fetch_financials failed on a report link with Arabic letters in its path ("'ascii'
+    codec can't encode ... ordinal not in range(128)"). The link is sent percent-encoded, and an Arabic host in IDNA."""
+    from meshpool_harness import web as W
+    u = W.ascii_url("https://easternegypt.com/files/القوائم المالية 2023.pdf?y=٢٠٢٣#ص")
+    assert u.isascii() and u.startswith("https://easternegypt.com/files/%D8%A7") and "%20" in u and "?y=%D9" in u
+    assert W.ascii_url("https://مثال.مصر/x").startswith("https://xn--")
+    done = "https://easternegypt.com/files/a%20b.pdf?q=1&r=2"
+    assert W.ascii_url(done) == done and W.ascii_url("") == ""

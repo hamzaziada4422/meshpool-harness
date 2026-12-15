@@ -2081,6 +2081,9 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
             + _dcf_first(dest, company)), False
 
 
+_DCF_FIRST_DONE: set = set()
+
+
 def _dcf_first(spread, company: str) -> str:
     """On a DCF ask, the DCF kit's first build straight after the statements are saved, so the workbook exists before
     the model does anything else (the owner, Dec 2026: "there are too many detours, make it easier for the model").
@@ -2091,6 +2094,9 @@ def _dcf_first(spread, company: str) -> str:
     from meshpool_harness import dcf_net as NET
     asked = str(getattr(_CALL, "asked", None) or "")
     if os.environ.get("MH_DCF_FIRST", "1") == "0" or not DCFA.asks(asked) or not Path(str(spread)).is_file():
+        return ""
+    key = (str(_project()), _scope(), asked.strip())  # once per message: a second report spread for sourcing built a second
+    if key in _DCF_FIRST_DONE:               # DCF beside the first (0.0.36 gate: "Eastern Company FY2023 DCF.xlsx")
         return ""
     build = _project() / ".meshpool" / "build"
     inputs = build / "inputs.json"
@@ -2118,6 +2124,7 @@ def _dcf_first(spread, company: str) -> str:
     except (OSError, subprocess.SubprocessError, ValueError) as e:
         swallowed(e, "office_mcp_server._dcf_first")
         return ""
+    _DCF_FIRST_DONE.add(key)
     said = (r.stdout or "").strip().splitlines()[-1:] or [""]
     target = ("to the same file name" if company else
               "to \"<the company's name> DCF.xlsx\" in the chat folder (the draft stays in .meshpool/build)")

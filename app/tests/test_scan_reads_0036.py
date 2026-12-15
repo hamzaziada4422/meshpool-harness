@@ -167,6 +167,22 @@ def test_the_first_dcf_workbook_is_built_with_the_statements(tmp_path, monkeypat
     assert (tmp_path / ".meshpool" / "build" / "inputs.json").read_text() == inputs
 
 
+def test_a_second_spread_in_the_same_message_builds_no_second_dcf(tmp_path, monkeypatch):
+    """0.0.36 gate (dcf-egp): a second report read for sourcing auto-built "Eastern Company FY2023 DCF.xlsx" beside
+    "Eastern Company DCF.xlsx". The first DCF is built once per message; later builds are the model's."""
+    from test_dcf_kit import statements
+    first = statements(tmp_path / "Harbor 2024.xlsx")
+    second = statements(tmp_path / "Harbor 2023.xlsx")
+    monkeypatch.setattr(O, "_DCF_FIRST_DONE", set())
+    monkeypatch.setattr(O._CALL, "project", str(tmp_path), raising=False)
+    monkeypatch.setattr(O._CALL, "asked", "Build a DCF of Harbor Biscuit Co from its reports", raising=False)
+    assert "first DCF workbook is already built" in O._dcf_first(first, "Harbor Biscuit Co")
+    assert O._dcf_first(second, "Harbor Biscuit Co FY2023") == ""
+    assert [f.name for f in tmp_path.glob("*DCF.xlsx")] == ["Harbor Biscuit Co DCF.xlsx"]
+    monkeypatch.setattr(O._CALL, "asked", "Now value Harbor Biscuit Co with a DCF using 2023 too", raising=False)
+    assert "first DCF workbook is already built" in O._dcf_first(second, "Harbor Biscuit Co")   # a new message
+
+
 def test_no_dcf_workbook_when_the_message_is_not_a_dcf(tmp_path, monkeypatch):
     from test_dcf_kit import statements
     spread = statements(tmp_path / "s.xlsx")
