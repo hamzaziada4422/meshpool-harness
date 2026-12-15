@@ -501,31 +501,44 @@ def before_turn(agent) -> list:
     return agent.events[:getattr(agent, "_turn_at", len(agent.events))]
 
 
-def earlier_context(events: list, limit: int = 40000) -> str:
-    """The chat so far as plain text for a harness that starts a fresh session on an old chat: the latest turns
-    first to fit `limit` characters, written oldest first. Hidden in the chat (after \u200b)."""
-    rows = []
+EARLIER_TURNS = 4            # the last few exchanges a fresh session is told about
+EARLIER_CHARS = 6000         # and at most this much of them
+
+
+def earlier_context(events: list, limit: int = EARLIER_CHARS, turns: int = EARLIER_TURNS) -> str:
+    """The chat so far as plain text for a harness that starts a fresh session on an old chat: the last `turns` user
+    messages and the final reply to each, newest first to fit `limit` characters, cut at a message boundary and
+    written oldest first. No reasoning, no step-by-step narration, no tool calls: 0.0.36, the preamble carried earlier
+    sessions' working and reached 41,000 characters. Hidden in the chat (after \u200b)."""
+    pairs: list = []                                     # [user text, final reply] per turn
     for e in events:
         t = e.get("type")
         if t == "user" and e.get("text"):
-            rows.append("User: " + e["text"].split("\u200b")[0].strip())
-        elif t == "assistant" and e.get("text"):
-            rows.append("You: " + e["text"].strip())
-        elif t == "tool_start" and e.get("name"):
-            rows.append(f"(you used {e['name']}" + (f": {str(e.get('title') or '')[:120]}" if e.get("title") else "")
-                        + ")")
+            u = str(e["text"]).split("\u200b")[0].strip()
+            if u:
+                pairs.append([u, ""])
+        elif t == "assistant" and e.get("text") and pairs:
+            pairs[-1][1] = str(e["text"]).split("\u200b")[0].strip()   # the last text of the turn is its reply
+    dropped = max(0, len(pairs) - max(1, turns))
+    rows = []
+    for u, a in pairs[dropped:]:
+        rows.append("User: " + u)
+        if a:
+            rows.append("You: " + a)
+    each = max(400, limit // 3)                          # one long message never crowds out the rest
     out, size = [], 0
     for r in reversed(rows):
-        r = r if len(r) <= 4000 else r[:2000] + " [...] " + r[-1500:]
+        r = r if len(r) <= each else r[:each * 2 // 3] + " [...] " + r[-(each // 3 - 7):]
         if size + len(r) > limit:
-            out.append("[earlier messages left out]")
             break
         out.append(r)
         size += len(r) + 1
     if not out:
         return ""
-    return ("\u200b[meshpool] This chat started earlier, in a session you no longer have. The conversation so far, "
-            "for context (do not redo finished work; continue from where it stopped):\n\n"
+    left_out = bool(dropped) or len(out) < len(rows)
+    return ("\u200b[meshpool] This chat started earlier, in a session you no longer have. The last messages, for "
+            "context (do not redo finished work; continue from where it stopped):\n\n"
+            + ("[earlier messages left out]\n" if left_out else "")
             + "\n".join(reversed(out)) + "\n\n[The user's new message follows.]\n\n")
 
 

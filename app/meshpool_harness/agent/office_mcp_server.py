@@ -1388,14 +1388,117 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
         except KeyError as e:                            # xlsx_range words a missing sheet itself: this is a fault
             return _err(e, "read_document", f"Could not read {ref} in {p.name}: "), True
         return _with_pending((_capped(text, p, ref), False), p)
+    key = _memo_key("read_document", p, sheet=sheet, pages=pages, language=language, ocr=ocr)
+    hit = _memo_get(key)
+    if hit is not None:
+        return hit, False
     if p.suffix.lower() == ".pdf":
         _read_ahead_beside(p)
     if p.suffix.lower() == ".pdf" or p.suffix.lower() in docread.IMAGE_EXT:
         # A scanned report can take longer than the client waits (330 s): the 0.0.35 DCF run lost five calls of 5.5
         # minutes each to that and asked again from the start. The read runs on in this server; the same call again
         # waits on it, never a second read.
-        return _slow("read_document", _read_document_now, str(p), sheet=sheet, pages=pages, language=language, ocr=ocr)
-    return _read_document_now(str(p), sheet=sheet, pages=pages, language=language, ocr=ocr)
+        out = _slow("read_document", _read_document_now, str(p), sheet=sheet, pages=pages, language=language, ocr=ocr)
+    else:
+        out = _read_document_now(str(p), sheet=sheet, pages=pages, language=language, ocr=ocr)
+    _memo_put(key, out)
+    return out
+
+
+# 0.0.36 live run: the same PDF was read about ten times in one session, each read a full tool result in the context.
+# A read of a file that has not changed since (same path, time, size, pages and mode) is answered from what the first
+# read returned, with a short note, and costs no reading and no model or vision call. Kept in memory and in the
+# chat's read cache (.meshpool/reads/), so a restarted server remembers it too. Workbooks are never kept: their
+# stored values change after a turn without the file's text changing (xl_values.PENDING_NOTE).
+SAME_READ = "(same as your earlier read)"
+_MEMO: dict = {}
+_MEMO_LOCK = threading.Lock()
+_MEMO_MAX = 200
+_NOT_MEMO = (".xlsx", ".xlsm", ".xls", ".xltx", ".csv", ".ods")
+
+
+def _memo_key(tool: str, p: Path, **mode):
+    """What makes two reads the same: the tool, the resolved file, its time and size, the pages and the mode. None
+    when the read is not kept (a workbook, a file that cannot be stat'ed, or MH_DOC_CACHE=0)."""
+    if os.environ.get("MH_DOC_CACHE", "1") == "0" or p.suffix.lower() in _NOT_MEMO:
+        return None
+    try:
+        r = p.resolve()
+        st = r.stat()
+        proj = str(_project())
+    except (OSError, ValueError, RuntimeError):
+        return None
+    if not r.is_file():
+        return None
+    return (tool, str(r), st.st_mtime_ns, st.st_size,
+            tuple(sorted((k, str(v)) for k, v in mode.items() if v not in (None, ""))), proj)
+
+
+def _memo_file(key) -> Path | None:
+    """Where a kept read is saved: the chat's read cache (.meshpool/reads/_same/), only when that cache exists (a
+    folder meshpool never read into gets no new folder)."""
+    import hashlib
+    reads = Path(key[5]) / ".meshpool" / "reads"
+    if not reads.is_dir():
+        return None
+    h = hashlib.sha1(repr(key[:5]).encode("utf-8")).hexdigest()[:24]
+    return reads / "_same" / f"{key[0]}-{h}.txt"
+
+
+def _memo_valid(text: str) -> bool:
+    """A kept read that points at its whole text in the read cache is good only while that file is still there."""
+    for f in re.findall(r"in this chat's folder \(([^()\n]+?\.md)\)", text):
+        if not Path(f).exists():
+            return False
+    return True
+
+
+def _memo_get(key) -> str | None:
+    """The text an earlier identical read returned, with SAME_READ in front; None when there was none."""
+    if key is None:
+        return None
+    with _MEMO_LOCK:
+        text = _MEMO.get(key)
+    if text is None:
+        f = _memo_file(key)
+        try:
+            text = f.read_text(encoding="utf-8") if f is not None else None
+        except (OSError, ValueError):
+            text = None
+        if text is None:
+            return None
+    if not _memo_valid(text):
+        with _MEMO_LOCK:
+            _MEMO.pop(key, None)
+        return None
+    with _MEMO_LOCK:
+        _MEMO[key] = text
+    return f"{SAME_READ}\n{text}"
+
+
+def _memo_put(key, out) -> None:
+    """Keep a finished, successful read (never an error, a "still reading" answer or a stop)."""
+    if key is None or not (isinstance(out, tuple) and len(out) == 2) or out[1] or not isinstance(out[0], str):
+        return
+    text = out[0]
+    if not text.strip() or text.startswith((STILL_READING, "Stop polling", "File not found", "Could not",
+                                            "meshpool cannot read", "[meshpool] ", "[Meshpool] ")) \
+            or "OCR did not run" in text:             # a failure or a partial read is tried again, not kept
+        return
+    with _MEMO_LOCK:
+        if len(_MEMO) >= _MEMO_MAX:
+            _MEMO.pop(next(iter(_MEMO)))
+        _MEMO[key] = text
+    f = _memo_file(key)
+    if f is None:
+        return
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, f)
+    except OSError as e:                              # memory still has it
+        swallowed(e, "agent.office_mcp_server._memo_put")
 
 
 def _read_ahead_beside(p: Path) -> None:
@@ -1847,12 +1950,25 @@ def _slow(tool: str, fn, path: str, **kw):
 
 
 def read_financials(path: str, pages: str | None = None):
+    key = None
+    try:
+        if not re.match(r"(?i)https?://", str(path or "").strip()):
+            p = _resolve(path)
+            if p.exists() and _readable(p):
+                key = _memo_key("read_financials", p, pages=pages)
+    except (OSError, ValueError) as e:
+        swallowed(e, "agent.office_mcp_server.read_financials")
+    hit = _memo_get(key)
+    if hit is not None:
+        return hit, False
     try:
         if str(path or "").lower().endswith(".pdf"):
             _read_ahead_beside(_resolve(path))
     except (OSError, ValueError) as e:
         swallowed(e, "agent.office_mcp_server.read_financials")
-    return _slow("read_financials", _read_financials_now, path, pages=pages)
+    out = _slow("read_financials", _read_financials_now, path, pages=pages)
+    _memo_put(key, out)
+    return out
 
 
 def fetch_financials(company: str = "", ticker: str = "", country: str = "", filename: str | None = None,

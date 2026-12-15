@@ -99,7 +99,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_API_VERSION` | empty | `agent/onboard.py`, `config.py`, `provider_setup.py` and 2 more | Back to the Meshpool key from another provider: its address and model do not apply any more. |
 | `MH_API_WIRE` |  | `agent/onboard.py`, `config.py`, `provider_setup.py` and 2 more | The endpoint names exactly as the user's own shell had them, kept apart from what load_into_env copies in from the file, so a key and the address it was set... |
 | `MH_APPEND_PROMPT` | empty | `agent/core.py`, `cli.py` | Text added to the end of the agent's system prompt. Set by --append-system-prompt and --append-system-prompt-file. |
-| `MH_APPROVAL_TIMEOUT_S` | `1800` | `ui/agent_api.py` | Seconds an approval card waits for an answer (default 1800). After that the action is not done. 0 waits forever. |
+| `MH_APPROVAL_TIMEOUT_S` | `300` | `ui/agent_api.py` | Seconds an approval card waits for an answer (default 300). After that the action is not done and the user counts as away: later cards wait 20 s until they... |
 | `MH_ARCHIVE_FETCH` | `1` | `web.py` | 1 reads an archived copy of a page that refuses scripts (deep research). |
 | `MH_ASK` | empty | `agent/core.py` | always ask, any mode |
 | `MH_ASK_AUTO` |  | `agent/ask.py`, `agent/core.py`, `agent/office_mcp_server.py` and 1 more | 1: in Full access, questions the agent asks are answered with its recommended options, and office briefs build with the defaults. |
@@ -184,7 +184,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_DELETE_GRACE_S` | `8` | `ui/agent_api.py` | MH_DELETE_GRACE_S=0: no Undo window, gone at once |
 | `MH_DELIVER_AFTER` | `2` | `agent/core.py` | 0.0.33 (the water cycle chat): the deck was built and saved at 14:39, then the agent checked it, asked for a revision that was refused, read it three times... |
 | `MH_DENY` | empty | `agent/core.py`, `cli.py` | Comma-separated tools the agent may not use. Set by --disallowed-tools. |
-| `MH_DOC_CACHE` | `1` | `docread.py`, `scanread.py`, `visionread.py` | 0 turns off the cache of document and scanned page reads. |
+| `MH_DOC_CACHE` | `1` | `agent/office_mcp_server.py`, `docread.py`, `scanread.py` and 1 more | 0 turns off the cache of document and scanned page reads. |
 | `MH_DOC_FIGURES` | `1` | `agent/core.py` | 0: when a message names a chart or figure, the document pages with figures are not sent to the model as pictures. |
 | `MH_DOC_MD` | `1` | `agent/office_mcp_server.py`, `office_finish.py` | 0 turns off the MD's checks on Word documents and workbook sources at the end of a turn |
 | `MH_DOOM` |  | `cli.py`, `core/guards.py`, `engines/sheets/engine.py` | 0 turns off the reminder after 3 identical tool calls in a row or a repeated 2 to 3 call pattern. |

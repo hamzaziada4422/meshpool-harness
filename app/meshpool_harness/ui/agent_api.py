@@ -797,6 +797,7 @@ class Session:
     _turn_id = 0               # the token of the current turn (see _claim_turn / _end_turn)
     _stop_req = False          # Stop was pressed for the current turn
     _interrupting = None       # the token of the turn a "send now" message is stopping
+    _away = False              # an approval card went unanswered: the user is away until they answer or type again
     _after_stop = None         # messages sent once Stop was pressed: they run as their own turn (list, made lazily)
     _retry_open = False        # a retry notice is showing: the next good model event resolves it
     _undo_token = None         # the turn an Undo / Rewind holds: a message sent meanwhile waits in the queue
@@ -1575,6 +1576,10 @@ class Session:
     def approve(self, kind, title, detail, options=None, scope=""):
         sid = getattr(self, "id", None)
         gone = bool(getattr(self, "deleted", False) or getattr(getattr(self, "agent", None), "deleted", False) or (sid and sid in DELETED))
+        if not gone:                          # Bypass permissions: no card in any case, an unattended run too
+            auto = self._bypass_pick(options)
+            if auto:
+                return auto, ""
         if os.environ.get("MESHPOOL_HEADLESS") == "1" or getattr(self, "scheduled", False) or gone:
             # `meshpool run-due` with the app closed, an unattended scheduled run, or a chat nobody can open any more:
             # no one can answer, so it fails fast instead of waiting for ever.
@@ -1619,10 +1624,11 @@ class Session:
                 timed_out = True
                 break
         if timed_out and not p.get("answered"):
-            self._away_turn = tok
+            self._away = True                 # until they answer a card or type: later cards, any turn, wait briefly
             mins = max(1, round(limit / 60))
-            p["note"] = (f"No answer within {mins} minute{'s' if mins != 1 else ''}, so this was not done. "
-                         "Ask again when you are back.")
+            within = (f"{mins} minute{'s' if mins != 1 else ''}" if limit >= 60 else
+                      f"{max(1, round(limit))} seconds, as the user is away")
+            p["note"] = f"No answer within {within}, so this was not done. Ask again when you are back."
         with self.lock:
             self.pendings.pop(aid, None)
             others = any(q.get("in_turn") and q.get("token") == tok for q in self.pendings.values())
@@ -1639,16 +1645,19 @@ class Session:
         self.emit({"type": "approval_done", "id": aid, "decision": shown})
         return p["decision"], p["note"]
 
-    def _approval_limit(self, tok) -> float:
-        """Seconds a card waits (MH_APPROVAL_TIMEOUT_S, 30 min; 0 = for ever). After a card in this turn went
-        unanswered the user is away, so the next ones wait 2 minutes, not 30 (0.0.35 DCF run: five cards in a row
-        waited out 30 min each, 3 h 50 of a 7-hour run)."""
+    _AWAY_WAIT_S = 20.0           # a card shown while the user is away: long enough to catch someone just back
+
+    def _approval_limit(self, tok=None) -> float:
+        """Seconds a card waits (MH_APPROVAL_TIMEOUT_S, 5 min; 0 = for ever). Once a card went unanswered the user
+        is away, and every later card, in this turn or a later one, waits only a few seconds, until the user answers
+        a card or sends a message (0.0.35 DCF run: five cards in a row waited out 30 min each, 3 h 50 of a 7-hour
+        run; 0.0.36: the first card of a turn waited 30 min again)."""
         try:
-            limit = float(os.environ.get("MH_APPROVAL_TIMEOUT_S", "1800"))
+            limit = float(os.environ.get("MH_APPROVAL_TIMEOUT_S", "300"))
         except ValueError:
-            limit = 1800.0
-        if getattr(self, "_away_turn", None) == tok and limit > 0:
-            limit = min(limit, 120.0)
+            limit = 300.0
+        if getattr(self, "_away", False) and limit > 0:
+            limit = min(limit, self._AWAY_WAIT_S)
         return limit
 
     def answer(self, aid, decision: str, note: str = ""):
@@ -1659,6 +1668,7 @@ class Session:
         p["decision"] = decision if decision in allowed else "no"
         p["note"] = note
         p["answered"] = True
+        self._away = False                    # the user is back
         p["ev"].set()
 
     def _question_state(self, ev: dict):
@@ -1694,6 +1704,7 @@ class Session:
         self.touched = time.time()
         if not hasattr(self.agent, "reply"):
             raise ValueError("This agent does not ask questions.")
+        self._away = False                    # the user is back
         self.agent.reply(str(question_id or ""), answers)
 
     def _deck_followup(self, text: str) -> str:
@@ -1783,6 +1794,8 @@ class Session:
             raise ValueError(OFF.harness_refusal(self.harness))
         if self.scheduled and not getattr(self, "_system_send", False):           # the person has taken over: someone is here now (M18-06)
             self.scheduled = None
+        if not getattr(self, "_system_send", False):
+            self._away = False                       # the user typed: back, so cards wait in full again
         typed = text                                 # what the user wrote, before attachments are added (auto goals)
         if images:                                   # the composer's pictures: kept with the chat and named
             images = [im for im in images if isinstance(im, dict)]

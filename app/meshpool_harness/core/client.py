@@ -219,6 +219,24 @@ except ValueError:
     OFFLINE_BUDGET_S = 1800.0
 
 
+TRANSIENT_RETRIES = 2                        # a call that got no answer at all (HTTP 0, a timeout) is tried again twice
+OUT_OF_CREDIT = ("The model provider refused the request: out of credit or budget. Top up or switch model in "
+                 "Settings.")
+
+
+class OutOfCredit(RuntimeError):
+    """HTTP 402 (or the provider's words for a spent budget): the turn stops at once, nothing is retried."""
+
+
+def is_network_down(msg: str) -> bool:
+    """True when this computer has no network at all (no name lookup, no route): that is waited out (OFFLINE_BUDGET_S),
+    as the line comes back by itself. A silent endpoint (a timeout, a dropped reply) is not: it is tried twice more."""
+    import re
+    return bool(re.search(r"Name or service not known|nodename nor servname|getaddrinfo|Network is unreachable|"
+                          r"No route to host|Temporary failure in name resolution|network is down|"
+                          r"Errno -[23]\b|Errno 101\b|Errno 51\b|Errno 65\b", msg or "", re.I))
+
+
 def is_connection_loss(msg: str) -> bool:
     """True when a failed call means the network (not the service) is gone: the request never reached the endpoint or
     its reply was cut off. Such a call is resent, with backoff, until the connection is back (OFFLINE_BUDGET_S)."""
@@ -296,13 +314,35 @@ class LiveClient:
         from meshpool_harness import heartbeat as HB
         cid = HB.call_start(role, model)
         if not cid:
-            return self._send(model=model, messages=messages, role=role, **kw)
+            return self._send_whole(model=model, messages=messages, role=role, **kw)
         try:
-            r = self._send(model=model, messages=messages, role=role, **kw)
+            r = self._send_whole(model=model, messages=messages, role=role, **kw)
         except BaseException as e:
             HB.call_end(cid, error=e)
             raise
         HB.call_end(cid, usage=(r or {}).get("usage") if isinstance(r, dict) else None)
+        return r
+
+    CONTINUES = 2                            # a reply cut at the output limit is continued this many times at most
+    CONTINUE_NOTE = ("[meshpool] Your reply was cut off at the output limit. Continue exactly where it stopped, "
+                     "without repeating anything.")
+
+    def _send_whole(self, *, model, messages, max_tokens=8192, **kw):
+        """_send, and a reply that stopped at the output limit (finish_reason "length", stop_reason "max_tokens") is
+        continued: the model is asked to go on from where it stopped, at most CONTINUES times, and the parts are joined
+        into one reply. 0.0.36: long replies were cut at 8,192 tokens. A caller that asked for a small reply on purpose
+        (a label, a route, under 1,000 tokens) gets it as it came."""
+        r = self._send(model=model, messages=messages, max_tokens=max_tokens, **kw)
+        if not max_tokens or int(max_tokens) < 1000:
+            return r
+        parts, n, last = [], 0, r
+        while n < self.CONTINUES and _cut_text(last):
+            n += 1
+            parts.append(last["choices"][0]["message"]["content"])      # only what this part added
+            more = list(messages) + [{"role": "assistant", "content": "".join(parts)},
+                                     {"role": "user", "content": self.CONTINUE_NOTE}]
+            last = self._send(model=model, messages=more, max_tokens=max_tokens, **kw)
+            r = _joined(parts, r, last)
         return r
 
     def _send(self, *, model, messages, tools=None, task_id="", job_id="", role="worker", profile="deepseek",
@@ -313,7 +353,7 @@ class LiveClient:
         from meshpool_harness.profiles import apply, for_model
         prof = for_model(model, os.environ.get("MH_PROFILE"))
         if max_tokens == 8192:        # the default asked for no size: a model that writes more (Claude: 32,000) is not cut at 8,192
-            max_tokens = max(8192, int((prof.get("limits") or {}).get("max_output_tokens", 8192)))
+            max_tokens = max(8192, output_limit(model, prof))
         if prof["family"] != "deepseek":
             _b = {"max_tokens": max_tokens} if max_tokens else {}
             if temperature is not None:
@@ -375,6 +415,7 @@ class LiveClient:
             rl_budget = min(rl_budget, engine_wait)
         waited, attempt, stripped_reasoning = 0.0, 0, False
         conn_n, t_down, said_down = 0, None, False         # connection losses in a row, since when, told the user yet
+        silent_n = 0                                       # calls that got no answer at all (HTTP 0, a timeout)
         while attempt < (attempts or (3 if side else 25)):
             try:
                 send, sent_tools, out_tok = CTX.fit(messages, ex.get("tools"), win, max_tokens, tighten)
@@ -417,8 +458,23 @@ class LiveClient:
                 if isinstance(getattr(e, "body", None), dict):     # the service's structured error (param, code)
                     msg += " " + EP.redact_key(json.dumps(e.body)[:2000], k)
                 kind = classify_error(msg)
+                if kind == "quota":                                # 402: out of credit; a retry or a wait cannot help
+                    raise OutOfCredit(f"{OUT_OF_CREDIT} ({msg[:300]})") from e
                 cur = attempt
                 conn = kind == "transient" and not side and is_connection_loss(msg)
+                if conn and not is_network_down(msg):
+                    # 0.0.36 live run: an endpoint that answered nothing (HTTP 0, no first byte) held the turn for
+                    # half an hour of retries. The network is up, the endpoint is silent: two more tries, then say so.
+                    silent_n += 1
+                    if silent_n > TRANSIENT_RETRIES:
+                        raise RuntimeError(f"The model did not answer after {silent_n} tries, so this step was "
+                                           f"stopped. Send the message again, or pick another model. ({msg[:200]})") from e
+                    if not told:
+                        told = True
+                        from meshpool_harness.core import errtext as ET
+                        (self.notify or _tell_retry)(f"The model did not answer ({ET.reason(msg)}). Trying again.")
+                    time.sleep(2.0 * 2 ** (silent_n - 1))           # 2 s, then 4 s
+                    continue
                 if kind != "rate_limit" and not conn:             # a lost connection is bounded by its wait budget
                     attempt += 1
                 if kind == "bad_request" and "reasoning_content" in msg and not stripped_reasoning:
@@ -620,6 +676,50 @@ class LiveClient:
     def spent(self) -> float | None:
         st = getattr(self.ledger, "state", None)          # SimpleLedger (stand-alone install) has no spend state
         return getattr(st, "since_start", None) if st is not None else None
+
+
+def output_limit(model: str, prof: dict | None = None) -> int:
+    """The longest reply to ask a model for: its profile's limit, else its own limit in defaults/model_hints.json
+    (max_output), else 8,192."""
+    lim = int(((prof or {}).get("limits") or {}).get("max_output_tokens") or 0)
+    if lim > 0:
+        return lim
+    try:
+        from meshpool_harness.core import modelcaps as MC
+        return int(MC.hint_max_output(model) or 8192)
+    except Exception as _e:  # noqa: BLE001 - the plain default
+        swallowed(_e, "core.client.output_limit")
+        return 8192
+
+
+def _cut_text(r) -> bool:
+    """A text reply that stopped at the output limit (no tool call in it)."""
+    try:
+        ch = r["choices"][0]
+        m = ch.get("message") or {}
+        return (str(ch.get("finish_reason") or "") in ("length", "max_tokens") and not m.get("tool_calls")
+                and isinstance(m.get("content"), str) and bool(m["content"].strip()))
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return False
+
+
+def _joined(parts: list, first: dict, nxt: dict) -> dict:
+    """The continued reply: the parts so far and the new one as one message, the usage of every part added up."""
+    out = dict(nxt)
+    try:
+        ch = dict(nxt["choices"][0])
+        m = dict(ch.get("message") or {})
+        m["content"] = "".join(parts) + (m.get("content") or "")
+        ch["message"] = m
+        out["choices"] = [ch] + list(nxt["choices"][1:])
+    except (KeyError, IndexError, TypeError):
+        return first
+    u1, u2 = first.get("usage") or {}, nxt.get("usage") or {}
+    if isinstance(u1, dict) and isinstance(u2, dict) and (u1 or u2):
+        out["usage"] = {k: (u1.get(k, 0) + u2.get(k, 0)) if isinstance(u1.get(k, 0), (int, float))
+                        and isinstance(u2.get(k, 0), (int, float)) else u2.get(k, u1.get(k))
+                        for k in set(u1) | set(u2)}
+    return out
 
 
 def _log_event(task_id: str, role: str, model: str, resp: dict) -> None:

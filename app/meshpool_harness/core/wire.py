@@ -46,7 +46,9 @@ def to_responses(body: dict) -> dict:
             f = c.get("function", {})
             items.append({"type": "function_call", "call_id": c.get("id", ""), "name": f.get("name", ""),
                           "arguments": f.get("arguments", "{}")})
-    out = {"model": body["model"], "input": items, "max_output_tokens": body.get("max_tokens", 8192)}
+    # a model that takes max_completion_tokens (the openai profile) was sent 8,192 here whatever it asked for
+    out = {"model": body["model"], "input": items,
+           "max_output_tokens": body.get("max_tokens") or body.get("max_completion_tokens") or 8192}
     if body.get("prompt_cache_key"):
         out["prompt_cache_key"] = body["prompt_cache_key"]
     if body.get("temperature") is not None:

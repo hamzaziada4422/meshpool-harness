@@ -157,14 +157,15 @@ def test_repeat_calls_off_with_zero(monkeypatch):
     assert g.repeat_calls(_same()) is None
 
 
-def test_after_one_unanswered_card_the_next_ones_in_the_turn_wait_two_minutes_not_thirty(monkeypatch):
-    """0.0.35 DCF run: five cards in one turn each waited out the full 30 minutes, 3 h 50 of a 7-hour run."""
+def test_after_one_unanswered_card_the_next_ones_wait_seconds_not_minutes(monkeypatch):
+    """0.0.35 DCF run: five cards in one turn each waited out the full 30 minutes, 3 h 50 of a 7-hour run. 0.0.36:
+    the first card waits 5 minutes, and the away state outlives the turn (test_turn_speed_0036 covers the rest)."""
     monkeypatch.setenv("MH_APPROVAL_TIMEOUT_S", "0.5")
     s = _session()
     monkeypatch.delenv("MH_APPROVAL_TIMEOUT_S")
-    assert s._approval_limit(s._turn_id) == 1800
+    assert s._approval_limit(s._turn_id) == 300
     monkeypatch.setenv("MH_APPROVAL_TIMEOUT_S", "0.5")
     assert s.approve("bash", "Run it?", "ls")[0] == "no"
     monkeypatch.delenv("MH_APPROVAL_TIMEOUT_S")
-    assert s._approval_limit(s._turn_id) == 120                      # the user is away: 2 minutes from now on
-    assert s._approval_limit(s._turn_id + 1) == 1800                 # a new turn (the user is back) waits in full
+    assert s._approval_limit(s._turn_id) == 20                       # the user is away: seconds from now on
+    assert s._approval_limit(s._turn_id + 1) == 20                   # a later turn too, until the user is back
