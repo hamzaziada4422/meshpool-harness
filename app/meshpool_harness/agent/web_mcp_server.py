@@ -27,10 +27,18 @@ RECENCY = {"type": "string", "enum": ["", "day", "week", "month", "year"],
 # failures, three in a row made Hermes pause the whole web server for up to a minute, and the agent ran "sleep 60" to
 # wait it out (0.0.36 gate, Egyptian DCF: four pauses, about four minutes). A wrong call (no query, a bad URL) still fails.
 _SOFT = re.compile(r"(?i)\bHTTP [45]\d\d\b|resting after a rate limit|blocks automated|no results|timed? ?out|"
-                   r"not found|forbidden|too many requests")
+                   r"not found|forbidden|too many requests|could not reach|connection reset|bad gateway")
+
+
+# The caller's own mistake (no query, a link that is not a web address) or a site the user's settings refuse: worded
+# for the agent, and no incident, since nothing in meshpool failed (0.0.36 gate, dcf-egp: one web_fetch of a link
+# without http(s) was logged as an unrecovered tool error and failed the run)
+_WRONG = re.compile(r"(?i)^url must start|^query is empty|^refused ")
 
 
 def _soft(e: Exception, what: str) -> str:
+    if _WRONG.search(str(e)):
+        raise ToolFailed(f"{e}. Pass a full public web address (https://...) or a non-empty query.") from None
     if not _SOFT.search(str(e)):
         raise ToolFailed(str(e))
     tail = (" Do not wait for the engines: read pages you already know with web_fetch, or go on with what you have "
