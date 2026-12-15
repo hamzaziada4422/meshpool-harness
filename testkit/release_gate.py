@@ -48,10 +48,14 @@ def chk_deck(slides: int | None = None, logo: bool = False):
 
 def chk_dcf(work, t0, ans):
     why = AS.chk_model_xlsx(work, t0, ans)
+    for tr in (work.parent / "home" / "runs").glob("sessions/*/transcript.jsonl"):
+        if "Hermes agent, which is not available" in tr.read_text(encoding="utf-8", errors="replace"):
+            why.append("the DCF did not run on Hermes, as it does in the app")
+    from engines.valuation import dcf_md
     fs = AS._newest(work, ".xlsx", t0)
+    fs = [f for f in fs if dcf_md.is_dcf(str(f))] or fs      # the DCF, not a financials workbook saved beside it
     if not fs:
         return why
-    from engines.valuation import dcf_md
     res = dcf_md.grade(str(fs[0]))
     if not res.get("applicable"):
         return why + [f"{fs[0].name} is not read as a DCF by the rubric"]
@@ -108,6 +112,9 @@ def main():
     os.environ.setdefault("MH_ALLOW_SYSTEM_SOFFICE", "1")
     a.config = f"MESHPOOL_BASE_URL={a.base_url}\nMESHPOOL_API_KEY=proxy-injected\nMH_MODEL={a.model}\n"
     cases = [c for c in SETS[a.set] if not a.only or c["name"] in a.only.split(",")]
+    hermes = Path(os.environ["DECK_MATRIX_APP"]) / "vendor" / "hermes" / "acp_adapter"
+    if any(c["check"] is chk_dcf for c in cases) and not hermes.is_dir():
+        sys.exit(f"DCFs run on the bundled Hermes in the app; it is not at {hermes.parent} (clone it as release.yml does)")
     s0 = DM.spend(a.base_url, a.model)
     guard, lock, results = {}, threading.Lock(), []
 

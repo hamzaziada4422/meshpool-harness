@@ -31,6 +31,9 @@ TIMEOUT_S = 8
 MAX_PAGE = 2_500_000
 MAX_IMG = 3_000_000
 MISS_DAYS = 7
+# A miss remembered before the fetcher followed missing intermediate certificates (0.0.36) may have been that fault, so
+# it is not trusted: the site is asked again once.
+MISS_AFTER = 1797292800          # 15 Dec 2026 00:00 UTC
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
 
 # hosts that are about a company, never its own site
@@ -75,17 +78,16 @@ def _words(name: str) -> list[str]:
 
 
 def _get(url: str, limit: int) -> tuple[bytes | None, str]:
-    """(body, content type) of a GET, or (None, "")."""
-    import urllib.request
+    """(body, content type) of a GET, or (None, ""). Through the app's web fetcher (meshpool_harness/web.py), which
+    does what a browser does for a site that sends its certificate without the intermediate: cicapital.com (Dec 2026)
+    did, so a plain download failed verification and the company had "no logo" (0.0.36 client run)."""
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/html,image/*,*/*;q=0.8"})
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
-            if r.status != 200:
-                return None, ""
-            body = r.read(limit + 1)
-            if len(body) > limit:
-                return None, ""
-            return body, str(r.headers.get("Content-Type") or "").lower()
+        from meshpool_harness import web as _W
+        st, hdr, body, _final = _W._get(url, headers={"User-Agent": UA, "Accept": "text/html,image/*,*/*;q=0.8"},
+                                        timeout=TIMEOUT_S, limit=limit + 1)
+        if st != 200 or len(body) > limit:
+            return None, ""
+        return body, str(hdr.get("content-type") or "").lower()
     except Exception:  # noqa: BLE001 - offline, refused, slow, 404: no logo
         return None, ""
 
@@ -263,7 +265,8 @@ def _save(kind: str, ref: str, dest_stem: Path) -> Path | None:
 def _missed(stem: Path) -> bool:
     m = stem.with_suffix(".none")
     try:
-        return m.is_file() and time.time() - m.stat().st_mtime < MISS_DAYS * 86400
+        t = m.stat().st_mtime if m.is_file() else 0
+        return t >= MISS_AFTER and time.time() - t < MISS_DAYS * 86400
     except OSError:
         return False
 
