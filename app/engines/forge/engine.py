@@ -589,6 +589,35 @@ def revise_slides_asked(task: str, n_slides: int, slides: list, given: str = "")
     return hits or list(range(1, n_slides + 1))
 
 
+_SLIDE_HEAD = re.compile(r"(?i)^[\s*#>-]*slides?\s+(\d{1,2}(?:\s*(?:,|and|&|-|to)\s*\d{1,2})*)\b")
+
+
+def slide_asks(task: str, which: list[int]) -> dict[int, str]:
+    """{slide: what the request asks of it}. A request written slide by slide ("Slide 1 (cover): ...", "Slide 2: ...")
+    gives each slide its own part plus the lines that name no slide; otherwise every slide gets the whole request.
+    Each revised slide used to get the whole request: in the 0.0.36 gate, slide 2 of a five-slide deck read the cover's
+    instructions first and came back as a second cover."""
+    general, parts, cur = [], {}, None
+    for line in str(task or "").splitlines():
+        m = _SLIDE_HEAD.match(line)
+        if m:
+            nums = [int(x) for x in re.findall(r"\d{1,2}", m.group(1))]
+            if re.search(r"(?i)\d\s*(?:-|to)\s*\d", m.group(1)) and len(nums) == 2 and nums[0] < nums[1]:
+                nums = list(range(nums[0], nums[1] + 1))
+            cur = nums
+        if cur is None:
+            general.append(line)
+        else:
+            for n in cur:
+                parts.setdefault(n, []).append(line)
+    head = "\n".join(general).strip()
+    out = {}
+    for n in which:
+        own = "\n".join(parts.get(n, [])).strip()
+        out[n] = ((head + "\n\n" + own).strip() if own else task) if parts else task
+    return out
+
+
 def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None, files: list[str] | None = None,
                 model: str | None = None, density: str | None = None, root: str | None = None,
                 slides_given: str = "") -> dict:
@@ -672,7 +701,7 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     os.environ["FORGE_START_FROM"] = str(start)
     try:
         res = build(brief, workdir, len(slides), client=client, task_id=task_id,
-                    density=density_from(task, None, density), revise={n: task for n in which}, **look)
+                    density=density_from(task, None, density), revise=slide_asks(task, which), **look)
     finally:
         if old is None:
             os.environ.pop("FORGE_START_FROM", None)

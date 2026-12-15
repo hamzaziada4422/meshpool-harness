@@ -146,6 +146,9 @@ def headline(text: str, max_words: int) -> str:
         return t
     if spare:                                           # "... the only one the plan controls" over "... 35% of AUM…"
         return _balance(spare)
+    if len(words) <= 2 * max_words:                     # still whole: a cut one read "records that these coffee…" on a
+        return t                                        # timeline with room for all 21 words (0.0.36 gate); the layout
+    #                                                     fits a whole sentence or moves it to the notes
     return _balance(" ".join(words[:max_words])) + "…"
 
 

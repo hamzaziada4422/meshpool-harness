@@ -4770,11 +4770,18 @@ slide JSON.
                               r"show it as|instead of the)\s+(?:a |an |the )?(?:\w+ ){0,2}?(?:chart|table|bars?|"
                               r"columns?|funnel|pyramid|circles?|venn|matrix|timeline|process|steps|waterfall|map|"
                               r"grid|cards?|quadrants?)\b|\binstead\b", ask)
-            if isinstance(got, dict) and got.get("archetype") != slides[n - 1].get("archetype") and not named:
+            # a slide never turns into a cover, divider or closing page it was not (0.0.36 gate: slide 2 came back
+            # as a second cover while "a clean timeline" counted as naming another form)
+            frame_ = isinstance(got, dict) and got.get("archetype") != slides[n - 1].get("archetype") and \
+                got.get("archetype") in ("cover", "end", "agenda", "section_divider", "closing", "next_steps")
+            if isinstance(got, dict) and got.get("archetype") != slides[n - 1].get("archetype") and (not named or frame_):
                 n_, again = one_((n, ask), strict=True)      # the layout family stays unless the user names another
                 calls += 1
                 got = again if isinstance(again, dict) and again.get("archetype") == slides[n - 1].get("archetype") \
-                    else got
+                    else (None if frame_ else got)
+                if got is None:
+                    TLN.lost(f"The revision of slide {n} you asked for",
+                             "it came back as a different kind of page, so the slide was kept as it was")
             if isinstance(got, dict) and got.get("archetype") in ARCHETYPES:
                 for k in ("node", "section", "section_icon"):
                     if slides[n - 1].get(k) and not got.get(k):
