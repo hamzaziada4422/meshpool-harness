@@ -507,11 +507,12 @@ def add_to_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
             added = insert(str(src), res["pptx"], str(part), at)
         else:
             added = append(str(src), res["pptx"], str(part))
+        from pptx import Presentation
+        total = len(Presentation(str(part)).slides)
+        first = min(at, total - added + 1) if at else total - added + 1   # insert() puts them no later than the end
+        mine = list(range(first, first + added))
         try:                                              # the deck's own title size on the added slides
             from engines.forge.merge import carry_chrome, deck_title_bold, deck_title_pt, match_title_size
-            from pptx import Presentation
-            first = at or (len(Presentation(str(part)).slides) - added + 1)
-            mine = list(range(first, first + added))
             if not _forge_look(str(src)):                 # a deck this engine did not build: its logo, background,
                 carry_chrome(str(part), mine)             # rule and slide number, where its slides have them
             match_title_size(str(part), mine, deck_title_pt(str(src)), deck_title_bold(str(src)))
@@ -521,6 +522,11 @@ def add_to_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     finally:
         if part.exists():
             part.unlink()
+    # The checks ran on the new slides built on their own (slide 1, 2 ...): their findings are told by where the
+    # slides sit in the user's deck (0.0.36 run: "slide 1" was flagged for a slide that went in as slide 13)
+    res["unresolved"] = merged_findings(res.get("unresolved") or {}, first, added)
+    _renumber_qa(Path(workdir) / "qa.json", first, added)
+    _note_added(workdir, out, mine, total)
     left = sum(len(v) for v in (res.get("unresolved") or {}).values())
     where = " in this chat's folder" if root and out.parent != (home / src.name).parent else ""
     if out != asked:                                      # open in another app after all: saved beside it
@@ -532,11 +538,86 @@ def add_to_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
              f" and saved it as {out.name}{where}, as asked; {src.name} is unchanged" if why == "save_as" else
              f" and saved them in a copy, {out.name}{where}: {src.name} is outside this chat's folder, where Undo "
              "could not put it back, so it was not changed")
+    flagged = sorted({int(k) for k in res["unresolved"] if str(k).isdigit()})
     return {"ok": out.exists(), "artifacts": [str(out)], "evidence": [], "turns": res.get("calls"), "reason": None,
-            "answer": (f"Added {added} slide{'s' if added != 1 else ''} to {src.name}"
-                       + (f" at slide {at}" if at else "") + saved +
+            "added_slides": mine, "deck_slides": total,
+            "answer": (f"Added {added} slide{'s' if added != 1 else ''} to {src.name} as "
+                       + slides_phrase(mine) + saved +
                        ". They follow the deck's look and were " + checked_phrase(res).rstrip(". ")
-                       + (f"; {left} items are still flagged by the checks (listed in qa.json)." if left else "."))}
+                       + (f"; {left} items are still flagged by the checks"
+                          + (f" on {slides_phrase(flagged)}" if flagged else "") + " (listed in qa.json)."
+                          if left else "."))}
+
+
+def slides_phrase(nums: list[int]) -> str:
+    """"slide 13", "slides 13-14", "slides 3, 7": where slides sit in a deck, numbered as the deck numbers them."""
+    nums = sorted({int(n) for n in nums or []})
+    if not nums:
+        return "slides"
+    if len(nums) == 1:
+        return f"slide {nums[0]}"
+    if nums == list(range(nums[0], nums[-1] + 1)):
+        return f"slides {nums[0]}-{nums[-1]}"
+    return "slides " + ", ".join(map(str, nums))
+
+
+_SLIDE_NO = re.compile(r"(?i)\b(slides?\s+)(\d{1,3})\b")
+
+
+def merged_findings(unresolved: dict, first: int, count: int) -> dict:
+    """The checks' findings on slides built on their own, keyed and worded by where those slides sit in the deck they
+    were added to: standalone slide k is slide first + k - 1 there. A key or a "slide N" that is not one of the new
+    slides is left as it is."""
+    off = int(first or 1) - 1
+
+    def num(n: int) -> int:
+        return n + off if 0 < n <= int(count or 0) else n
+
+    def text(t):
+        return _SLIDE_NO.sub(lambda m: m.group(1) + str(num(int(m.group(2)))), t) if isinstance(t, str) else t
+    out: dict = {}
+    for k, msgs in (unresolved or {}).items():
+        if isinstance(k, int):
+            key = num(k)
+        else:
+            key = re.sub(r"\d+", lambda m: str(num(int(m.group(0)))), str(k), count=1)
+        out.setdefault(key, [])
+        out[key] += [text(m) for m in (msgs if isinstance(msgs, list) else [msgs])]
+    return out
+
+
+def _renumber_qa(qa: Path, first: int, count: int) -> None:
+    """The build's qa.json, with its open findings numbered by where the new slides sit in the user's deck."""
+    try:
+        data = json.loads(qa.read_text())
+        if isinstance(data, dict) and isinstance(data.get("unresolved"), dict):
+            data["unresolved"] = merged_findings(data["unresolved"], first, count)
+            data["added_at"] = int(first)
+            qa.write_text(json.dumps(data, indent=1, default=str))
+    except (OSError, ValueError) as _e:
+        swallowed(_e, "forge.engine.renumber_qa")
+
+
+ADDED_FILE = "added.json"
+
+
+def _note_added(workdir, deck: Path, slides: list[int], total: int) -> None:
+    """Which slides of which deck this run added, in the run's own folder (meshpool's data, never the user's): a
+    later revise_slides of one of them replaces just that slide (revise_deck), and the look shows those pages."""
+    try:
+        (Path(workdir) / ADDED_FILE).write_text(json.dumps({"deck": str(Path(deck).resolve()), "slides": list(slides),
+                                                            "total": int(total)}))
+    except OSError as _e:
+        swallowed(_e, "forge.engine.note_added")
+
+
+def added_record(run: Path | None) -> dict | None:
+    """What add_to_deck recorded for a run ({"deck", "slides", "total"}), or None for a run that built a whole deck."""
+    try:
+        d = json.loads((Path(run) / ADDED_FILE).read_text()) if run else None
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) and d.get("slides") else None
 
 
 REVISE_RE = re.compile(r"^\[revise deck: ([^\]]+)\]\s*(?:\[slides: ([\d, ]*)\]\s*)?", re.S)
@@ -550,10 +631,11 @@ def _sha(p: Path) -> str:
         return ""
 
 
-def source_run(deck: str | Path, jobs: str | Path | None) -> Path | None:
+def source_run(deck: str | Path, jobs: str | Path | None, skip_added: bool = False) -> Path | None:
     """The engine run that made this deck, newest first: a job folder of this chat (jobs: the chat's office-jobs
     folder) with slides.json, facts.json and storyline.json whose delivered.json names the deck, or whose own deck is
-    the same file. None for a deck this engine did not build (or whose run is gone)."""
+    the same file. None for a deck this engine did not build (or whose run is gone). skip_added: not a run that only
+    added slides to the deck (add_to_deck): its plan is those slides, not the deck."""
     if not jobs or not Path(jobs).is_dir():
         return None
     want = str(Path(deck).resolve())
@@ -562,6 +644,8 @@ def source_run(deck: str | Path, jobs: str | Path | None) -> Path | None:
     kids = sorted((x for x in Path(jobs).iterdir() if x.is_dir()), key=lambda x: x.name, reverse=True)
     for d in kids + [Path(jobs)]:                    # `meshpool run --out X` builds into X itself, again and again
         if not ((d / "slides.json").is_file() and (d / "facts.json").is_file() and (d / "storyline.json").is_file()):
+            continue
+        if skip_added and (d / ADDED_FILE).is_file():
             continue
         try:
             named = _json.loads((d / "delivered.json").read_text()).get("files") or []
@@ -655,9 +739,17 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     orig = src.parent.parent.parent / src.name
     home = orig.parent if src.parent.parent.name == "Meshpool outputs" and orig.is_file() else src.parent
     user_deck = home / src.name
-    run = next((r for r in (source_run(d, j) for j in (Path(workdir).parent, Path(workdir)) for d in (user_deck, src))
-                if r is not None), None)
     root = root or os.environ.get("MH_CHECKPOINT_ROOT") or None
+    jobs_dirs = (Path(workdir).parent, Path(workdir))
+    added = next((a for a in (added_run(d, j) for j in jobs_dirs for d in (user_deck, src)) if a is not None), None)
+    if added is not None:                           # slides add_slides put into this deck: revised in their place
+        which_deck = _asked_slides(task, slides_given, added[1]["slides"])
+        if which_deck and set(which_deck) <= set(added[1]["slides"]):
+            return _revise_added(task, user_deck if user_deck.is_file() else src, added[0], added[1], which_deck,
+                                 workdir=workdir, task_id=task_id, client=client, model=model, density=density,
+                                 root=root)
+    run = next((r for r in (_whole_deck_run(d, j) for j in jobs_dirs for d in (user_deck, src)) if r is not None),
+               None)
     if run is None:
         return {"ok": False, "artifacts": [], "evidence": [], "turns": 0, "reason": "error",
                 "answer": (f"{src.name} was not built by meshpool's slides engine in this chat, so it cannot be "
@@ -740,6 +832,118 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
             "answer": (f"Rebuilt slide{'s' if len(which) != 1 else ''} {nums} of {user_deck.name} with the slides "
                        f"engine, as asked, in the same layout family ({', '.join(fam) or 'as before'}), and "
                        f"{saved}. It was " + checked_phrase(res).rstrip(". ")
+                       + (f"; {left} items are still flagged by the checks (listed in qa.json)." if left else ".")
+                       + figures_sentence(res))}
+
+
+def _whole_deck_run(deck, jobs) -> Path | None:
+    """source_run, never a run that only added slides to the deck: its plan is those slides, and rebuilding the deck
+    from it would put them in place of the whole deck."""
+    r = source_run(deck, jobs)
+    if r is not None and (Path(r) / ADDED_FILE).is_file():
+        r = source_run(deck, jobs, skip_added=True)
+    return r
+
+
+def added_run(deck: str | Path, jobs: str | Path | None) -> tuple[Path, dict] | None:
+    """(the run, its record) of the newest add_to_deck run of this chat that added slides to this very deck, else
+    None. The record names the deck as saved (in place, or the copy) and where the new slides went."""
+    if not jobs or not Path(jobs).is_dir():
+        return None
+    want = os.path.normcase(str(Path(deck).resolve()))
+    kids = sorted((x for x in Path(jobs).iterdir() if x.is_dir()), key=lambda x: x.name, reverse=True)
+    for d in kids + [Path(jobs)]:
+        rec = added_record(d)
+        if rec and (d / "slides.json").is_file() and os.path.normcase(str(Path(rec["deck"]).resolve())) == want:
+            return d, rec
+    return None
+
+
+def _asked_slides(task: str, given: str, added: list[int]) -> list[int]:
+    """The deck's slide numbers a revision names (the numbers given, else "slide 13" in the request), else the slides
+    that were added."""
+    nums = [int(x) for x in re.findall(r"\d+", given or "") if int(x) > 0]
+    if not nums:
+        nums = [int(x) for x in re.findall(r"(?i)\bslides?\s*(\d{1,3})\b", task or "") if int(x) > 0]
+    return sorted(set(nums)) or sorted(set(added))
+
+
+def _revise_added(task: str, deck: Path, run: Path, rec: dict, which: list[int], *, workdir: str, task_id: str,
+                  client=None, model: str | None = None, density: str | None = None, root=None) -> dict:
+    """A revision of slides add_to_deck put into the user's deck: the add run's own plan is revised (build with
+    FORGE_START_FROM and revise=, as revise_deck does for a whole deck), then each revised slide replaces the old one at
+    its place in the deck (merge.replace). Every other slide of the deck stays exactly as it was."""
+    import json as _json
+    import shutil
+    from engines.forge.build import build
+    from engines.forge.merge import replace
+    from pptx import Presentation
+    deck = Path(deck)
+    placed = [int(n) for n in rec["slides"]]
+    now = len(Presentation(str(deck)).slides)
+    if now != int(rec.get("total") or now):          # slides were added or taken out since: the places moved
+        return {"ok": False, "artifacts": [], "evidence": [], "turns": 0, "reason": "error",
+                "answer": (f"{deck.name} has changed since slide{'s' if len(placed) != 1 else ''} "
+                           f"{', '.join(map(str, placed))} were added, so they cannot be swapped in place. Use "
+                           "add_slides with the same request to build the slide again in the deck's look, then "
+                           "remove the old slide.")}
+    first = placed[0]
+    local = [n - first + 1 for n in which]           # the add run built the new slides on their own, from 1
+    slides = _json.loads((run / "slides.json").read_text())
+    slides = slides.get("slides", slides) if isinstance(slides, dict) else slides
+    from engines.forge.notes import QA_KEY
+    slides = [{k: v for k, v in s.items() if k != QA_KEY} if isinstance(s, dict) else s for s in slides]
+    _learn_comment(task, client, model, str(deck))
+    start = Path(workdir) / ".revise-from"
+    start.mkdir(parents=True, exist_ok=True)
+    for name in ("facts.json", "storyline.json"):
+        if (run / name).is_file():
+            shutil.copy2(run / name, start / name)
+    (start / "slides.json").write_text(_json.dumps(slides, indent=1))
+    look = {} if _plain_office(str(deck)) else (_forge_look(str(deck)) or {})
+    from engines.forge import requested as RQ
+    look = RQ.merge(look, RQ.parse(task))
+    brief = task + ("\n\nOne slide only: no cover slide and no closing slide." if len(slides) == 1 else "")
+    if model:
+        os.environ.setdefault("FORGE_MODEL", model)
+    old = os.environ.get("FORGE_START_FROM")
+    os.environ["FORGE_START_FROM"] = str(start)
+    try:
+        res = build(brief, workdir, len(slides), client=client, task_id=task_id, density=density_from(task, None, density),
+                    insert=True, revise=slide_asks(task, local), **look)
+    finally:
+        if old is None:
+            os.environ.pop("FORGE_START_FROM", None)
+        else:
+            os.environ["FORGE_START_FROM"] = old
+    out, why = deck_target(deck, task, root)
+    part = out.with_name(f".{out.stem}.{os.getpid()}.part{out.suffix}")
+    try:
+        replace(str(deck), res["pptx"], str(part), {n: k for n, k in zip(which, local)})
+        try:                                          # the deck's own title size on the new versions, as add_to_deck
+            from engines.forge.merge import carry_chrome, deck_title_bold, deck_title_pt, match_title_size
+            if not _forge_look(str(deck)):
+                carry_chrome(str(part), which)
+            match_title_size(str(part), which, deck_title_pt(str(deck)), deck_title_bold(str(deck)))
+        except Exception as _e:  # noqa: BLE001 - the slides stand as built
+            swallowed(_e, "forge.engine.revise_added.title_size")
+        asked, out = out, put_deck(part, out)
+    finally:
+        if part.exists():
+            part.unlink()
+    res["unresolved"] = {k: v for k, v in merged_findings(res.get("unresolved") or {}, first, len(placed)).items()
+                         if not str(k).isdigit() or int(k) in placed}
+    _renumber_qa(Path(workdir) / "qa.json", first, len(placed))
+    _note_added(workdir, out, placed, now)
+    left = sum(len(v) for v in res["unresolved"].values())
+    saved = (f"saved in place as {out.name} (Undo puts the earlier version back)" if why == "in_place" and out == asked
+             else f"saved as {out.name}; {deck.name} is unchanged"
+             + (" because it is open in another app" if out != asked else ""))
+    return {"ok": out.exists(), "artifacts": [str(out)], "evidence": [], "turns": res.get("calls"), "reason": None,
+            "added_slides": placed, "deck_slides": now,
+            "answer": (f"Rebuilt {slides_phrase(which)} of {deck.name} with the slides engine, as asked, and put "
+                       f"{'it' if len(which) == 1 else 'them'} back in the same place; every other slide is "
+                       f"untouched. The deck was {saved}. It was " + checked_phrase(res).rstrip(". ")
                        + (f"; {left} items are still flagged by the checks (listed in qa.json)." if left else ".")
                        + figures_sentence(res))}
 
@@ -1498,7 +1702,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         if deck:
             from meshpool_harness.office_intent import deck_followup
             if deck_followup(task, deck):
-                if source_run(deck, Path(workdir).parent) or source_run(deck, workdir):
+                if (source_run(deck, Path(workdir).parent) or source_run(deck, workdir)
+                        or added_run(deck, Path(workdir).parent) or added_run(deck, workdir)):
                     return revise_deck(task, deck, workdir=workdir, task_id=task_id, client=client, files=files,
                                        model=model, density=density)
                 edited = edit_slide_title(task, deck, workdir=workdir)     # the user's own deck: edit it in place

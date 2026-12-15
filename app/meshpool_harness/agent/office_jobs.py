@@ -1748,8 +1748,9 @@ def _qa(j: dict) -> str:
 
 DECK_REPLY = ("Your reply about a deck or workbook that is ready is two to four short plain sentences: what was made, one "
               "line on what was checked, and only what needs the user's decision, as a question they can answer with "
-              "a click. No headings, no lists of what is in the file, no folder paths (the result card under your "
-              "reply shows the file), nothing about how it was built. If meshpool can fix a problem itself, fix it "
+              "a click. Ask at most one question, and only when the task is blocked without the answer; when it is "
+              "not blocked, ask none. No headings, no lists of what is in the file, no folder paths (the result card "
+              "under your reply shows the file), nothing about how it was built. If meshpool can fix a problem itself, fix it "
               "instead of telling the user to. A revision changes the same file; never offer to rename or move it.")
 
 

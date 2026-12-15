@@ -351,6 +351,35 @@ def insert(target: str, source: str, out: str, at: int) -> int:
     return added
 
 
+def replace(target: str, source: str, out: str, pairs: dict) -> int:
+    """Write `out`: `target` with some of its slides swapped for slides of `source`, each in the same place.
+    pairs: {target slide number: source slide number} (1-based). Every other slide of `target` stays exactly as it was;
+    the new slides take the target's look as in append(), and forge page numbers are renumbered. A revision of a slide
+    that add_slides put into the user's deck goes back into that place (engine.revise_deck). Returns how many slides
+    were replaced."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        tmp = str(Path(d) / "appended.pptx")
+        n_target = len(Presentation(target).slides)
+        added = append(target, source, tmp)
+        prs = Presentation(tmp)
+        lst = prs.slides._sldIdLst
+        ids = list(lst)
+        old, new = ids[:n_target], ids[n_target:]
+        use = {int(t): int(k) for t, k in (pairs or {}).items() if 0 < int(t) <= n_target and 0 < int(k) <= added}
+        for el in ids:
+            lst.remove(el)
+        keep = [new[use[i] - 1] if i in use else el for i, el in enumerate(old, 1)]
+        for el in keep:
+            lst.append(el)
+        for el in ids:                                           # the slides left out: their parts go with them
+            if el not in keep:
+                prs.part.drop_rel(el.get(_R + "id"))
+        renumber(prs)
+        prs.save(out)
+    return len(use)
+
+
 def consolidate(decks: list[str], out: str) -> int:
     """Write `out`: the first deck, then each other deck's slides in order, all in the first deck's look, page numbers
     renumbered. Returns the total slide count."""
