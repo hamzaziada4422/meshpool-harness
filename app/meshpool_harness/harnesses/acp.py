@@ -1677,6 +1677,7 @@ class ACPAgent:
 
         try:
             note = OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
+                          scope=str(getattr(self, "id", "") or ""),
                           stopped=lambda: bool(self._stop or broke))
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return final

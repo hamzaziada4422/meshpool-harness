@@ -641,6 +641,10 @@ def _revise_unasked(deck: str) -> str:
             if not revised and re.search(r"(?i)\bnot ready\b|Open in the file \(\d|Checks that did not fully pass: "
                                          r"(?!none)", r_):
                 return ""
+            if revised:                          # 0.0.36 gate: told only "not revised", the agent tried deck_fill
+                return ("Not revised: this deck already had its one revision in this turn, and further rounds are not "  # and
+                        "run. Do not edit it another way (deck_fill, scripts, a copy). Finish now: tell the user where "  # copies
+                        "the deck is, what it contains, and name each check still open so they can ask for a change.")
             return ("Not revised: this deck was built for the request above a moment ago and the engine already ran "
                     "its own checks. Do not rebuild or revise it unless the user asks for a change. Tell the user "
                     "where the deck is and what it contains.")

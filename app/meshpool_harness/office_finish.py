@@ -411,12 +411,14 @@ class Gate:
 
 
 def run(root, since: float, ask, session_dir=None, render: bool | None = None, stopped=lambda: False,
-        request: str = "", before: set | None = None) -> str:
+        request: str = "", before: set | None = None, scope: str = "") -> str:
     """The whole gate for a harness that sends a message and waits for the agent's reply: ask(message) sends the fix
-    instructions and returns when the agent's turn on them is over. Returns the note for the answer."""
+    instructions and returns when the agent's turn on them is over. Returns the note for the answer. scope: the chat id
+    the harness gave its office server (MH_CHAT_ID is set only in that child's env, so without it a deck the engine
+    built this turn was sent back and the model fought the revise guard; 0.0.36 gate: a minute of refused fixes)."""
     if not enabled():
         return ""
-    g = Gate(root, since, session_dir, render, request, before, staged=False)
+    g = Gate(root, since, session_dir, render, request, before, scope=scope, staged=False)
     while True:
         msg = g.step()
         if not msg or stopped():

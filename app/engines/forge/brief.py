@@ -174,6 +174,13 @@ def recommend(request: str, files=None, fields: dict | None = None) -> dict:
     return {"audience": aud, "density": dens, "slides": max(1, min(int(slides), 60)), "theme": theme}
 
 
+def _named_audience(request: str, files=None, fields: dict | None = None) -> bool:
+    """An audience the request or a field names, other than a class: a teaching deck may be presented, so it is asked."""
+    t = _text(request, files)
+    named = str(_given(fields, "audience") or "") or next((n for n, rx, _ in AUDIENCES if re.search(rx, t, re.I)), "")
+    return bool(named) and not re.search(r"(?i)student|training|class|lecture|teach", named + " " + t)
+
+
 def _opt(label, desc, rec):
     return {"label": label, "description": desc, "recommended": bool(rec)}
 
@@ -185,7 +192,9 @@ def questions(request: str, files=None, fields: dict | None = None) -> list[dict
     if not have["audience"]:
         qs.append({"header": "Audience", "question": "Who is the deck for, and what should it do for them?",
                    "multi": False, "options": [_opt(n, d, n == rec["audience"]) for n, _, d in AUDIENCES]})
-    if not have["density"]:
+    # a named audience settles the density by the house rule in recommend() (boards, committees, investors and clients
+    # read the deck): asking it alone left "Deck on Autodesk for our investment committee" with no deck (0.0.36 gate)
+    if not have["density"] and not (have["audience"] and _named_audience(request, files, fields)):
         qs.append({"header": "Density", "question": "Will you present it live, or will people read it on their own?",
                    "multi": False, "options": [
                        _opt("present", "Visual: one message per slide, few words, big type; detail in the speaker "

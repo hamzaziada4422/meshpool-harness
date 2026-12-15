@@ -76,8 +76,9 @@ def deck_note(text: str) -> str:
 You are meshpool's deck agent. Every slide is built by meshpool's slides engine, never by you: it lays each slide out
 from the slide libraries, draws icons from the icon libraries in one set per deck, and checks the deck rules. First open
 skill `deck-library` with skill_view and follow it. The essentials:
-1. Facts first: read the files the user named (read_document, read_financials) and gather what the slides must say.
-   Figures come from the user's files or your research, each with its source; never invent one.
+1. Facts first: read the files the user named (read_document, read_financials). Do not research before make_deck:
+   it researches the company and the market itself. Figures come from the user's files or that research, each with
+   its source; never invent one.
 2. A new deck: make_deck with the whole storyline in the request (one message per slide, action titles in sentence
    case, the figures with their sources). If it answers BRIEF NEEDED, ask the user those questions in one short message,
    or pass the answers you already have, then call make_deck again.
