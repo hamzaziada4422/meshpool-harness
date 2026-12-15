@@ -233,7 +233,8 @@ def test_brief_recommendations_follow_the_request():
     rec = BR.recommend("A deck for the board meeting on the budget")
     assert rec["audience"] == "Leadership or board" and rec["density"] == "read"
     assert BR.recommend("A pre-read for the steering committee")["density"] == "read"
-    d = next(q for q in BR.questions("A deck for the board") if q["header"] == "Density")
+    assert "Density" not in [q["header"] for q in BR.questions("A deck for the board")]  # the board reads: not asked
+    d = next(q for q in BR.questions("A deck on our Q3 results") if q["header"] == "Density")
     assert next(o["label"] for o in d["options"] if o["recommended"]) == "read"
     assert "Audience" not in [q["header"] for q in BR.questions("A deck for the board")]
 
@@ -281,3 +282,13 @@ def test_office_task_asks_the_brief(tmp_path, monkeypatch):
     assert "density: read" in req and "5 slides" in req and "forest theme" in req and "audience: My team" in req
     b = Agent(str(tmp_path), mode="ask", profile="work")                      # headless: recommendations
     assert "navy theme" in b._deck_brief({"engine": "slides", "request": "Deck on the Q3 results"})
+
+
+def test_a_named_audience_settles_the_density():
+    """0.0.36 gate: "Deck on Autodesk for our investment committee" came back with one question, present or read, and
+    no deck. A named audience settles it by the house rule (committees read); a class is still asked."""
+    from engines.forge import brief as B
+    heads = lambda r: [q["header"] for q in B.questions(r, None, {"slides": 12, "theme": "navy"})]
+    assert heads("Deck on Autodesk for our investment committee: should we own the stock?") == []
+    assert "Density" in heads("A deck for my students on photosynthesis")
+    assert "Density" in heads("A deck on coffee shops")
