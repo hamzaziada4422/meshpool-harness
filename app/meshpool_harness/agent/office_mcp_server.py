@@ -144,9 +144,28 @@ def _same_name_in_project(p: Path) -> Path | None:
     return hits[0] if len(hits) == 1 else None
 
 
+def _bypass() -> bool:
+    """The chat this call serves is in Bypass permissions (its meta.json, which the app rewrites on every mode change,
+    so a mode switched mid-chat counts at the next call). Owner, Dec 2026: "the read document tool and stuff there needs
+    to be no permissions ... absolutely zero permission on one mode"."""
+    chat = str(getattr(_CALL, "chat", None) or os.environ.get("MH_CHAT_ID") or "")
+    if not re.fullmatch(r"[\w-]+", chat):
+        return False
+    try:
+        import json
+        from meshpool_harness import config as C
+        meta = json.loads((C.runs_dir() / "sessions" / chat / "meta.json").read_text(encoding="utf-8"))
+        return C.effective_mode(meta.get("mode")) == "bypass"
+    except Exception:  # noqa: BLE001 - no meta, no Bypass: the fence stays
+        return False
+
+
 def _readable(p: Path) -> bool:
     """read_document runs without asking, so it reads only the project, its outputs and the files the user
-    attached; a path elsewhere (an SSH key, ~/.aws/credentials) is refused."""
+    attached; a path elsewhere (an SSH key, ~/.aws/credentials) is refused. In Bypass permissions it reads any path,
+    as the agent's own tools do there."""
+    if _bypass():
+        return True
     try:
         q = p.resolve()
         from meshpool_harness import config as C

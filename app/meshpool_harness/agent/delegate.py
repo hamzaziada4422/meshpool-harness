@@ -444,8 +444,11 @@ class Delegation:
         top = getattr(parent, "_delegate_top", parent)   # the chat itself, however deep this sub-agent is
         deleg = self
 
+        def bypass() -> bool:                            # the chat is in Bypass permissions now: nothing asks
+            return K.C.effective_mode(getattr(top, "mode", None)) == "bypass"
+
         def approve(kind, title, detail):                # nobody to ask: refuse, or allow once
-            if cfg["auto_approve"]:
+            if cfg["auto_approve"] or bypass():
                 return "yes", ""
             return "no", ("sub-agents cannot ask for approval; this needs the user (or the setting \"Sub-agents "
                           "approve their own actions\")")
@@ -466,9 +469,9 @@ class Delegation:
                 web = name.replace("-", "_") in ("fetch_url", "mcp__meshpool_web__web_fetch")
                 if name == "read_file" and _skill_file(args.get("path"), root):
                     return True, ""                      # a skill's own files: use_skill already shows SKILL.md
-                if (self._outside(name, args) and not web) or \
+                if not bypass() and ((self._outside(name, args) and not web) or \
                         (name == "office_task" and _paths_outside(root, args.get("files") or [], _uploads(getattr(top, "id", None)))) or \
-                        (name.replace("-", "_").startswith(OFFICE_MCP) and _mcp_paths_outside(root, args, getattr(top, "id", None))):
+                        (name.replace("-", "_").startswith(OFFICE_MCP) and _mcp_paths_outside(root, args, getattr(top, "id", None)))):
                     return False, ("sub-agents only read inside the project; ask the user to attach the file")
                 if name in ("write_file", "edit"):
                     rec["pending_path"] = args.get("path")

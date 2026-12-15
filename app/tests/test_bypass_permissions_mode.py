@@ -175,3 +175,62 @@ def test_outside_agents_run_in_their_own_full_mode_with_no_sandbox_and_any_folde
         target = env.tmp / f"outside-{mode}.txt"
         a._serve_request({"id": 1, "method": "fs/write_text_file", "params": {"path": str(target), "content": "x"}})
         assert target.exists() is ok and (got[-1] is None) is ok, mode
+
+
+def _chat_meta(mode, chat="chat-bypass-1"):
+    d = C.runs_dir() / "sessions" / chat
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "meta.json").write_text(json.dumps({"mode": mode}), encoding="utf-8")
+    return chat
+
+
+def test_read_document_and_the_office_tools_read_any_folder_only_in_bypass(env, monkeypatch):
+    """Owner: "the read document tool and stuff there needs to be no permissions". The office tools' fence follows the
+    chat's mode as saved in its meta.json, so a mode switched mid-chat counts at the next call."""
+    from meshpool_harness.agent import office_mcp_server as O
+    elsewhere = env.home / "Downloads" / "notes.csv"
+    elsewhere.parent.mkdir()
+    elsewhere.write_text("a,b\n1,2\n")
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(env.proj))
+    monkeypatch.setenv("MH_CHAT_ID", _chat_meta("auto"))
+    assert not O._readable(elsewhere)
+    text, err = O.read_document(str(elsewhere))
+    assert err and "outside the project" in text
+    _chat_meta("bypass")
+    assert O._readable(elsewhere)
+    text, err = O.read_document(str(elsewhere))
+    assert not err and "1" in text and "outside the project" not in text
+    monkeypatch.setenv("MH_CHAT_ID", "../../etc")                  # never a path for a chat id
+    assert not O._readable(elsewhere)
+
+
+def test_no_agent_ever_brings_an_approval_card_in_bypass(env):
+    """Every outside agent's ask (Codex, Claude Code, Hermes, OpenCode, Pi, a sub-agent) goes through Session.approve:
+    in Bypass it is answered with the agent's own allow option, never a card."""
+    from meshpool_harness.ui import agent_api as AA
+
+    class S:
+        _bypass_pick = AA.Session._bypass_pick
+
+        def __init__(self, mode):
+            self.mode, self.agent = mode, types.SimpleNamespace(mode=mode)
+
+    acp = [{"id": "rej", "kind": "reject_once"}, {"id": "always", "kind": "allow_always"},
+           {"id": "once", "kind": "allow_once"}]
+    assert S("bypass")._bypass_pick(acp) == "once"
+    assert S("bypass")._bypass_pick([{"id": "rej", "kind": "reject_once"}, {"id": "ok", "kind": "allow_always"}]) == "ok"
+    assert S("bypass")._bypass_pick([{"id": "a"}, {"id": "b"}]) == "a"         # a choice: the first, as offered
+    assert S("bypass")._bypass_pick(None) == "yes"
+    for mode in ("ask", "edits", "auto", "skip"):
+        assert S(mode)._bypass_pick(acp) is None
+
+
+def test_ask_user_never_waits_in_bypass(env):
+    a, _ = _agent(env, "bypass")
+    seen = []
+    a.emit = seen.append
+    from meshpool_harness.agent import ask as ASKM
+    answers, source, result, typed = a._ask(ASKM.normalize({"questions": [{"question": "Which year should the model start from?",
+                                              "options": [{"label": "2025 (Recommended)"}, {"label": "2024"}]}]}))
+    assert source == "auto" and not typed
+    assert not any(e.get("timeout_s") for e in seen if e.get("type") == "question")

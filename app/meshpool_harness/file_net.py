@@ -69,6 +69,11 @@ def written_since(folder: Path, since: float) -> list[str]:
     return out
 
 
+GO_ON = ("Go ahead, do not wait for me. This chat is in Bypass permissions: do not ask me to confirm or choose. Pick "
+         "the sensible option, say in one line what you assumed, and finish the whole task, files included.")
+GO_ON_MAX = 2                                     # go-aheads in a row for one message; then the question is the user's
+
+
 def asks_back(reply: str) -> bool:
     """The reply ends on a question to the user: the agent is waiting for an answer, not done."""
     tail = str(reply or "").strip()[-400:]

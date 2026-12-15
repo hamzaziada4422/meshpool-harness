@@ -10848,8 +10848,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         raw = None
         if self.mode in C.SKIP_MODES and ASK.permission_question(qs):
             source, raw = "skip", ASK.yes_answers(qs)    # Skip permissions: a question asking leave is already a yes
-        elif self.mode in C.FULL_MODES and os.environ.get("MH_ASK_AUTO") == "1":
-            source = "auto"
+        elif self.mode == "bypass" or (self.mode in C.FULL_MODES and os.environ.get("MH_ASK_AUTO") == "1"):
+            source = "auto"                              # Bypass permissions never waits: the recommended options
         elif not own and not live:
             source = "headless"
         self.emit({"type": "question", "id": qid, "questions": qs, "timeout_s": 0 if source else int(wait)})

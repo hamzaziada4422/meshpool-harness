@@ -1501,6 +1501,25 @@ class Session:
             return "acp:" + str(kind)
         return "acp:" + str(kind) + ":" + str(title or "").strip()[:200]
 
+    def _bypass_pick(self, options):
+        """Bypass permissions: no card ever, for any agent (Codex, Claude Code, Hermes, OpenCode, Pi, a sub-agent). The
+        answer is the agent's own allow option (allow once first), else the first choice it offered, else yes. Deny
+        rules are the agents' own and meshpool's (core._permit) and run before any ask. Owner, Dec 2026: "absolutely
+        zero permission on one mode". None in every other mode."""
+        try:
+            if C.effective_mode(getattr(getattr(self, "agent", None), "mode", None) or getattr(self, "mode", None)) \
+                    != "bypass":
+                return None
+        except Exception:  # noqa: BLE001 - when in doubt, ask
+            return None
+        opts = [o for o in (options or []) if isinstance(o, dict) and o.get("id")]
+        if not opts:
+            return "yes"
+        pick = (next((o for o in opts if o.get("kind") == "allow_once"), None)
+                or next((o for o in opts if str(o.get("kind") or "").startswith("allow")), None)
+                or next((o for o in opts if not str(o.get("kind") or "").startswith("reject")), None))
+        return pick["id"] if pick else None
+
     def _acp_always_pick(self, kind, detail, options, title=""):
         """"Allow always" chosen once on an ACP harness's card for this kind of request (saved in meta.json): the
         next ask of that kind is answered with its allow option, without a card. Never for a destructive command."""
@@ -1566,7 +1585,7 @@ class Session:
                            "options": options, "scope": scope, **_approval_view(kind, title, detail)})
                 self.emit({"type": "approval_done", "id": aid, "decision": "no", "reason": note})
             return "no", note
-        auto = self._acp_always_pick(kind, detail, options, title)
+        auto = self._bypass_pick(options) or self._acp_always_pick(kind, detail, options, title)
         if auto:
             return auto, ""
         with self.lock:
@@ -2820,8 +2839,10 @@ class Session:
                 return fn(*a)
             except Exception:  # noqa: BLE001
                 return None
-        guard(self._dcf_net, ev0)                    # a DCF asked for and no workbook written: meshpool builds it
-        again = guard(self._file_net, ev0)          # a file asked for and none saved: once more, then meshpool saves it
+        again = guard(self._dcf_net, ev0) or None    # a DCF asked for and no workbook written: meshpool builds it,
+        # then the agent gets one short turn to research the open inputs and rebuild (dcf_net.fill_next)
+        again = again or guard(self._file_net, ev0)  # a file asked for and none saved: once more, then meshpool saves it
+        again = again or guard(self._bypass_go, ev0)    # Bypass: a turn that stops to ask for a go-ahead carries on
         guard(self._finish_values)                   # before the checkpoint closes: the write is booked to this turn
         guard(self._turn_finish)
         with _ACTIVE_LOCK:
@@ -2983,12 +3004,37 @@ class Session:
                                                 "or switch the model or agent and send it again."})
         return None
 
-    def _dcf_net(self, ev0: int) -> str:
+    def _bypass_go(self, ev0: int):
+        """Bypass permissions means nothing waits for the user: a turn that ends asking "shall I go ahead?" or for a
+        choice is told to carry on with the sensible option (file_net.GO_ON), at most GO_ON_MAX times in a row for one
+        message. Any other mode, a goal (it has its own next turn), Stop, an interrupted or failed turn: None."""
+        from meshpool_harness import file_net as FN
+        if C.effective_mode(getattr(self.agent, "mode", None) or self.mode) != "bypass":
+            return None
+        if getattr(self.agent, "_stop", False) or self._stop_req or self.goal or (
+                self.gs is not None and self.gs.get("status") in ("working", "checking")):
+            return None
+        with self.lock:
+            evs = list(self.events[ev0:])
+        out = _turn_outcome(evs)
+        if out["interrupted"] or out["error"]:
+            return None
+        said = next((str(e.get("text") or "") for e in evs if e.get("type") == "user"), "").split("\u200b")[0].strip()
+        if said not in (FN.GO_ON, FN.WRITE_NEXT):
+            self._go_count = 0                       # a message of the user's own: the count starts again
+        if not FN.asks_back(out["reply"]) or getattr(self, "_go_count", 0) >= FN.GO_ON_MAX:
+            return None
+        self._go_count = getattr(self, "_go_count", 0) + 1
+        self.emit({"type": "status", "text": "Bypass permissions: the agent stopped to ask, so meshpool told it to go "
+                                             "ahead with the sensible option."})
+        return (FN.GO_ON, None)
+
+    def _dcf_net(self, ev0: int):
         """A turn that asked for a DCF and ended without a DCF workbook gets one built by meshpool with the DCF kit
-        (dcf_net.py), booked to this turn. 0.0.35: a 2h45 run ended with "So no file exists yet." Returns the path,
-        or ""."""
+        (dcf_net.py), booked to this turn. 0.0.35: a 2h45 run ended with "So no file exists yet." Returns the follow-up
+        turn that fills its open points (message, None), once per request, or None."""
         if getattr(self.agent, "_stop", False) or self._stop_req:
-            return ""
+            return None
         from meshpool_harness import dcf_agent as DCFA
         from meshpool_harness import dcf_net as NET
         with self.lock:
@@ -3009,7 +3055,11 @@ class Session:
                        **({"detail": raw} if raw else {})})
             return ""
         self.emit({"type": "status", "text": NET.message(res)})
-        return res["path"]
+        if ask.strip().startswith(NET.FILL_TAG) or self.goal or (
+                self.gs is not None and self.gs.get("status") in ("working", "checking")):
+            return None                               # once per request; a goal has its own next turn
+        nxt = NET.fill_next(res)
+        return (nxt, None) if nxt else None
 
     def _finish_values(self) -> int:
         """meshpool's finish hook for every harness: workbooks this turn wrote whose formulas have no stored results

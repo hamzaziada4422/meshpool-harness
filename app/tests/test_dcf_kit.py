@@ -159,15 +159,23 @@ def test_the_session_builds_the_model_when_the_turn_ends_without_one(tmp_path):
             self.agent, self._stop_req, self.cp, self.workdir = object(), False, None, str(tmp_path)
             self.t_turn = time.time()
             self.out = []
+            self.goal, self.gs = None, None
 
         def emit(self, ev):
             self.out.append(ev)
 
     s = Stub()
-    path = s._dcf_net(0)
-    assert path and Path(path).is_file()
-    assert any("meshpool built" in str(e.get("text")) for e in s.out)
-    assert s._dcf_net(0) == ""                                        # once a model exists, never again
+    nxt = s._dcf_net(0)                                               # built, then one turn to fill the open points
+    built = sorted(tmp_path.glob("*DCF.xlsx"))
+    assert len(built) == 1 and any("meshpool built" in str(e.get("text")) for e in s.out)
+    msg, images = nxt
+    assert msg.startswith(NET.FILL_TAG) and images is None
+    assert str(NET.KIT) in msg and " build " in msg and str(built[0]) in msg and "inputs.json" in msg
+    assert "Never write the workbook by hand" in msg
+    assert not s._dcf_net(0)                                          # once a model exists, never again
+    built[0].unlink()                                                 # the fill turn itself never asks for another
+    s.events = [{"type": "user", "text": msg}]
+    assert s._dcf_net(0) is None and len(list(tmp_path.glob("*DCF*.xlsx"))) == 1
 
 
 def test_the_dcf_note_builds_with_the_kit():

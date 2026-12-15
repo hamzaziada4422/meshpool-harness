@@ -143,3 +143,23 @@ def message(res: dict) -> str:
             "\"fill the open points\" to research them and rebuild." if n else " Every input is sourced.")
     return (f"The agent ended without writing the model, so meshpool built {name} itself {src}, with live formulas "
             f"and its checks.{tail}")
+
+
+FILL_TAG = "[meshpool: fill the DCF open points]"
+
+
+def fill_next(res: dict) -> str:
+    """The one follow-up turn after meshpool built the model itself: a short, concrete job (research the open inputs,
+    one command to rebuild) instead of the whole build the turn failed at. Empty when nothing is open."""
+    if not res.get("open_points"):
+        return ""
+    import sys
+    py = sys.executable or "python3"
+    pts = "; ".join(str(p) for p in res["open_points"][:20])
+    return (f"{FILL_TAG} meshpool built {Path(res['path']).name} with the DCF kit, with live formulas and checks, but "
+            f"{len(res['open_points'])} inputs are still open points: {pts}. Research each one now (the statements "
+            f"workbook and research_pack first, the web only for what is still missing) and write its value, source "
+            f"and date into \"{res['inputs']}\". Then rebuild the workbook in place with one command:\n"
+            f"  {py} \"{KIT}\" build \"{res['inputs']}\" \"{res['path']}\"\n"
+            "Never write the workbook by hand. When the master check on the Checks tab is TRUE, reply with the value "
+            "per share, the WACC, the terminal growth and its reasoning, in a few lines.")
