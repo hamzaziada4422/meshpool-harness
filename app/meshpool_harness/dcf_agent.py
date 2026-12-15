@@ -30,9 +30,55 @@ def agent() -> str:
     return "" if v in ("", "0", "off", "meshpool", "none") else v
 
 
+# A request, not a mention: a making verb shortly before the DCF, the valuation or the model, in the same sentence. A
+# pasted block of working rules ("Do not rebuild the deck. For a DCF, follow the kit steps") names a DCF without asking
+# for one.
+_ASK_VERB = re.compile(r"(?i)\b(?:make|making|build|building|create|creating|do|doing|run|prepare|put together|draft|"
+                       r"produce|generate|need|want|give me|send me|redo|update|finish|complete|set up|work on|start|"
+                       r"value)\b(?!\s+not\b)[^.!?\n;:]{0,80}?\b(?:DCFs?\b|discounted[- ]cash[- ]flows?|valuations?\b|"
+                       r"models?\b|intrinsic value)")
+_MAKE_VERB = re.compile(r"(?i)\b(?:make|build|create|prepare|put together|draft|produce|generate|need|want|give me|"
+                        r"do|run|set up)\b")
+# What a DCF is made of. Two of them with a making verb are a DCF, however it is spelled ("make an acme def with
+# historical financial statements, projections and debt schedules").
+_SHAPE = (r"three[- ]statements?|3[- ]statements?|(?:historical )?financial statements|income statements?|"
+          r"balance sheets?|cash ?flow statements?",
+          r"projections?|forecasts?|projected",
+          r"wacc|cost of capital",
+          r"valuations?",
+          r"debt schedules?",
+          r"terminal values?|terminal growth|exit multiples?",
+          r"free cash ?flows?|fcff?")
+_SHAPE_RX = [re.compile(r"(?i)\b(?:" + w + r")\b") for w in _SHAPE]
+_NOT_DCF = re.compile(r"(?i)\bLBOs?\b|\bbudgets?\b|\bmemos?\b|\breports?\b")
+_SHORT = 240
+
+
+def _latest(t: str) -> str:
+    """The user's latest message out of a "Latest message: / Earlier messages:" text (all of it when not labelled)."""
+    if not t.startswith("Latest message:\n"):
+        return t
+    return t[len("Latest message:\n"):].split("\n\nEarlier messages:\n", 1)[0]
+
+
+def _shaped(t: str) -> bool:
+    """A DCF asked for by its parts, with a making verb, and no other deliverable named."""
+    if not _MAKE_VERB.search(t) or _NOT_DCF.search(t) or _DECK.search(t) or _WORD.search(t):
+        return False
+    return sum(bool(rx.search(t)) for rx in _SHAPE_RX) >= 2
+
+
 def asks(text: str) -> bool:
-    """A message that asks for a DCF or valuation model (the request itself, not quoted files or notes)."""
-    return bool(ASK.search(str(text or "")[:4000]))
+    """A message that asks for a DCF or valuation model (the request itself, not quoted files or notes): a making verb
+    near the DCF, valuation or model; a short latest message that names one; or a DCF asked for by its parts."""
+    t = str(text or "")[:4000]
+    latest = _latest(t).split("\n\n\u200b")[0]
+    if ASK.search(t):
+        if len(latest.strip()) <= _SHORT and ASK.search(latest):
+            return True
+        if _ASK_VERB.search(t):
+            return True
+    return _shaped(latest[:4000])
 
 
 _DECK = re.compile(r"(?i)\.(?:pptx?|key)\b|\bpower ?points?\b|\b(?:slide ?)?decks?\b|\bslides?\b|\bpresentations?\b|"
