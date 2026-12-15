@@ -587,6 +587,33 @@ def add_slides(deck: str, request: str, slides: int = 1, files: list | None = No
                    [deck] + [f for f in files or [] if f != deck])
 
 
+_DECK_CHECK_FAILED: set = set()                  # (scope, asked, deck path) that check_deck failed in this turn
+
+
+def _slide_count(p: Path) -> int:
+    """The number of slides in a .pptx, read from its parts list; 0 when it cannot be read."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(p) as z:
+            return sum(1 for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n))
+    except (OSError, zipfile.BadZipFile):
+        return 0
+
+
+def _note_deck_check(p: Path, out) -> None:
+    """Remember a check_deck that found failures (its head line has a rule "=fail"), for _revise_unasked. Only a deck of
+    up to five slides: a revision redraws and rechecks the whole deck, minutes on a long one, and a long deck's checks
+    nearly always list some content finding (0.0.36 gate: three revisions added 15 minutes to a 12-slide deck)."""
+    try:
+        text = out[0] if isinstance(out, tuple) else out
+        if "=fail" in str(text).split("\n", 1)[0] and 0 < _slide_count(p) <= 5:
+            asked = str(getattr(_CALL, "asked", None) or "").strip()
+            if asked:
+                _DECK_CHECK_FAILED.add((_scope(), asked, str(p)))
+    except Exception as _e:  # noqa: BLE001 - bookkeeping only
+        swallowed(_e, "office_mcp_server.note_deck_check")
+
+
 def _revise_unasked(deck: str) -> str:
     """B8: the model called revise_slides on a deck it had just built, unasked, and one deck cost 1.6 builds of time.
     A deck built for this very message is not revised in the same turn: the engine already ran its own checks. Only a
@@ -599,6 +626,12 @@ def _revise_unasked(deck: str) -> str:
     jobs = [j for j in list(OJ.JOBS.values()) if j.get("scope", "") == scope and j.get("engine") == "slides"
             and j.get("asked") == asked]
     revised = any("[revise deck:" in str(j.get("request", "")) for j in jobs)
+    try:                                         # check_deck failed this deck in this turn: one revision fixes it
+        key = (scope, asked, str(_resolve(deck)))  # (0.0.36 gate: refused four times, so the agent rebuilt the slide)
+    except (OSError, ValueError):
+        key = None
+    if key is not None and key in _DECK_CHECK_FAILED and not revised:
+        return ""
     for j in jobs:
         if "[revise deck:" not in str(j.get("request", "")) and j.get("done") and j.get("result"):
             r_ = str(j.get("result"))
@@ -1092,7 +1125,8 @@ def _md_note(path, request: str = "") -> str:
         if str(APP) not in sys.path:
             sys.path.insert(0, str(APP))
         from engines.review import doc_md
-        res = doc_md.grade(str(path))
+        from engines.forge.units import latest_of                # the user's words decide the kind (memo, not agreement)
+        res = doc_md.grade(str(path), request=latest_of(str(getattr(_CALL, "asked", None) or "")))
         fix = doc_md.fix_text(res)
         key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip(), str(Path(path).resolve()))
         if not fix:
@@ -1535,14 +1569,19 @@ def _download(url: str, name: str) -> Path:
     old = seen.get(url)
     if old and (_project() / old).is_file():
         return _project() / old
-    p = FL.download(url, _project(), name=name)
+    # working material, not a deliverable: the chat's .meshpool folder, not beside the user's files (0.0.36 release
+    # gate, Juhayna DCF: the downloaded annual report sat in the folder next to the model and its statements)
+    p = FL.download(url, _project() / ".meshpool" / "downloads", name=name)
     with _DOWNLOADS_LOCK:                       # reports are fetched side by side: one writer of the record at a time
         try:
             seen = json.loads(rec.read_text(encoding="utf-8")) if rec.exists() else {}
         except (OSError, ValueError):
             seen = {}
         try:
-            seen[url] = p.name
+            try:
+                seen[url] = p.resolve().relative_to(_project().resolve()).as_posix()
+            except ValueError:
+                seen[url] = p.name
             rec.parent.mkdir(parents=True, exist_ok=True)
             rec.write_text(json.dumps(seen, indent=1), encoding="utf-8")
         except OSError as e:
@@ -1818,7 +1857,13 @@ def fetch_financials(company: str = "", ticker: str = "", country: str = "", fil
 def _saved_reports(fin) -> str:
     """The reports fetch_financials saved in the chat folder, so the agent never downloads one again (0.0.35 live run:
     it fetched the 2025 report from the web, five minutes, while the same file sat in the folder)."""
-    names = [Path(str(f.path)).name for f in [fin] + list(getattr(fin, "older_reports", None) or [])
+    def shown(f) -> str:
+        q = Path(str(f.path))
+        try:
+            return q.resolve().relative_to(_project().resolve()).as_posix()
+        except (ValueError, OSError):
+            return q.name
+    names = [shown(f) for f in [fin] + list(getattr(fin, "older_reports", None) or [])
              + [getattr(fin, "interim_report", None)] if f is not None and getattr(f, "path", "")]
     names = list(dict.fromkeys(n for n in names if n.lower().endswith(".pdf")))
     return (f"The reports are saved in the chat folder ({', '.join(names)}): for a note not on the Notes tab, "
@@ -1970,6 +2015,14 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
                     + _saved_reports(fin)
                     + (res.get("note") or "") + " Build the model on these lines: link to them, do not retype them."
                     + _dcf_first(res.get("path") or dest, company)), False
+        # an Egypt or Gulf company whose results page could not be read: the SEC has nothing for it, and its answer
+        # ("which exchange and country?") sent the agent to a data site's quarterly figures (0.0.36 gate, Juhayna
+        # JUFO.CA: score 10.0 from the audited report, 7.3 from the data site)
+        return (f"Could not fetch {company}'s annual reports from its own results page (the site may block automated "
+                f"reading). Find the link to the PDF of its audited financial statements (research_pack, or a web "
+                f"search for \"{company} audited financial statements pdf\"), then call fetch_financials with path "
+                "set to that link: it downloads, reads and spreads the report. Build the history from the audited "
+                "report, not from a data site's quarterly figures."), True
     from engines.sheets import sec_financials as _SF
     sp, ask = _SF.sec_spread(company, ticker, cache_dir=str(_project() / ".meshpool" / "sec"),   # not the user's folder
                             years=5)                       # (0.0.36 gate: a 5 MB sec/ beside the DCF)
@@ -3849,8 +3902,9 @@ TOOLS = {
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
-                  "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. Pass found figures with"
-                  " sources, the user's figures in their own units. TAM, SAM, SOM nest, in one unit. 2-6 min.",
+                  "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. It researches the facts "
+                  "itself: call it first, without searching beforehand. Pass the user's figures in their own units. "
+                  "TAM, SAM, SOM nest, in one unit. 2-6 min.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"}, "theme": S, "icon_set": S, "opening": S, "closing": S,
@@ -3877,8 +3931,8 @@ TOOLS = {
                          "page, US filers from the SEC). Run first for a DCF or model. A report the user has (scanned "
                          "or PDF, English or Arabic): give its `path`; unclear numbers are flagged, never guessed.",
                          {"company": S, "ticker": S, "country": S, "filename": S, "path": S, "pages": S}, []),
-    "research_pack": (research_pack, "Run before a DCF, comps or deck: filings, guidance, broker targets, news, each with "
-                      "source and date. Returns anchors and what was not found.",
+    "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with "
+                      "source and date. Returns anchors and what was not found. Not before make_deck: it researches itself.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
     "edit_office_file": (edit_office_file, "Edit a .docx, .xlsx or .pptx (in_place=false: a copy). operations: [{op,...}]. "
                          "Word: replace_text, tracked_replace, tracked_delete, tracked_insert_after, "
@@ -3972,7 +4026,10 @@ def _forge_tool(name):
             if not all(_readable(f) for f in df):
                 return "A data file is outside the project. Ask the user to attach it and check from there.", True
             kw["data_files"] = [str(f) for f in df]
-        return _with_pending(fn(str(p), **kw), p)
+        out = fn(str(p), **kw)
+        if name == "check_deck":
+            _note_deck_check(p, out)
+        return _with_pending(out, p)
     return call
 
 

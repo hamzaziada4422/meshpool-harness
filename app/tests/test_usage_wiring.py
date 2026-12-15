@@ -47,20 +47,27 @@ class Srv:
                     n = srv.chats
                     srv.running += 1
                     srv.max_running = max(srv.max_running, srv.running)
+                done = False
                 try:
                     time.sleep(srv.delay)
                     data = json.dumps({"id": "x", "choices": [{"index": 0, "finish_reason": "stop",
                                                                "message": srv.reply(n, body)}],
                                        "usage": {"prompt_tokens": srv.prompt, "completion_tokens": srv.completion}}
                                       ).encode()
+                    # counted as finished before the reply goes out: once the client has the reply it frees its slot
+                    # and may start the next call before this thread runs again (CI: max_running read 3 with a cap of 2)
+                    with srv.lock:
+                        srv.running -= 1
+                        done = True
                     self.send_response(200)
                     self.send_header("Content-Type", "application/json")
                     self.send_header("Content-Length", str(len(data)))
                     self.end_headers()
                     self.wfile.write(data)
                 finally:
-                    with srv.lock:
-                        srv.running -= 1
+                    if not done:
+                        with srv.lock:
+                            srv.running -= 1
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
         self.httpd.daemon_threads = True

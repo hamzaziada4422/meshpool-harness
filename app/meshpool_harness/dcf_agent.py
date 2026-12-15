@@ -140,10 +140,12 @@ beyond research_pack, no reading report pages yourself, no scripts of your own.
    Only if the reply names no DCF workbook, build it yourself:
      {py} "{kit}" init "<the statements workbook>" .meshpool/build/inputs.json
      {py} "{kit}" build .meshpool/build/inputs.json "<Company> DCF.xlsx"
-   (no statements at all: init from the history you have, {{"company", "currency", "unit", "years", "history":
-   {{"revenue": [...], ...}}}}, or init -). If .meshpool/build/ already holds a "DCF inputs.json", use it.
+   If fetch_financials fails, init from .meshpool/build/history.json ({{"company", "currency", "unit", "years",
+   "history": {{"revenue": [...], ...}}}}) or init - and carry on. Scratch files go under .meshpool/build/, never
+   beside the model. If .meshpool/build/ already holds a "DCF inputs.json", use it.
 2. research_pack once for price, shares, beta, rates and targets, then fill every "TO RESEARCH" value in
-   .meshpool/build/inputs.json with its source and date. A value you cannot find stays an open point on the Cover.
+   .meshpool/build/inputs.json with its source and date. A value you cannot find stays an open point on the Cover; do
+   not hunt for it for long.
    Your judgement goes in inputs.json with a reason: growth, margins, capex, working capital, beta, the premia, the
    cost of debt, the currency's code (dcf_currency). Terminal growth is your judgement: long-run inflation plus real
    growth in the model's currency, below the WACC; the grid is centred on dcf_g. The kit discounts free cash flow at

@@ -63,3 +63,44 @@ def test_two_slides_with_the_same_figures_are_one_point():
     from engines.forge import validate_pptx as V
     import inspect
     assert "repeated_figures" in inspect.getsource(V)
+
+
+def test_a_deck_check_deck_failed_this_turn_gets_one_revision(monkeypatch, tmp_path):
+    """0.0.36 gate (one slide): the engine's checks passed, check_deck then found the title's arithmetic wrong, and
+    revise_slides was refused four times, so the agent rebuilt the whole slide. One revision now goes through."""
+    a = "One slide that shows TAM, SAM and SOM for EV charging in Europe."
+    monkeypatch.setattr(S, "_DECK_CHECK_FAILED", set())
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    from pptx import Presentation
+    deck = tmp_path / "ev.pptx"
+    pr = Presentation()
+    pr.slides.add_slide(pr.slide_layouts[6])
+    pr.save(deck)
+    _jobs(monkeypatch, [_job(a, "The deck is ready: 1 slide.")], asked=a)
+    assert S._revise_unasked("ev.pptx").startswith("Not revised")
+    S._note_deck_check(deck, ("P1=pass P20=fail\n[P20/content] the title's 10% of US$28.8bn is not US$1.8bn", False))
+    assert S._revise_unasked("ev.pptx") == ""
+    _jobs(monkeypatch, [_job(a, "The deck is ready: 1 slide."),
+                        _job(a, "done", "[revise deck: ev.pptx] fix the title")], asked=a)
+    assert S._revise_unasked("ev.pptx").startswith("Not revised")          # once, not a loop
+    S._DECK_CHECK_FAILED.clear()
+    S._note_deck_check(deck, ("P1=pass P20=pass\n", False))                 # a passing check opens nothing
+    _jobs(monkeypatch, [_job(a, "The deck is ready: 1 slide.")], asked=a)
+    assert S._revise_unasked("ev.pptx").startswith("Not revised")
+
+
+def test_a_long_deck_check_deck_failed_is_not_revised_unasked(monkeypatch, tmp_path):
+    """A revision redraws the whole deck: on a 12-slide deck a check_deck content finding does not open one."""
+    from pptx import Presentation
+    a = "Deck on Autodesk for our investment committee: should we own the stock?"
+    monkeypatch.setattr(S, "_DECK_CHECK_FAILED", set())
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    deck = tmp_path / "adsk.pptx"
+    pr = Presentation()
+    for _ in range(12):
+        pr.slides.add_slide(pr.slide_layouts[6])
+    pr.save(deck)
+    assert S._slide_count(deck) == 12
+    _jobs(monkeypatch, [_job(a, "The deck is ready: 12 slides.")], asked=a)
+    S._note_deck_check(deck, ("P1=pass P10=fail\n[P10/content] Slide 2: 130 words of body text", False))
+    assert S._revise_unasked("adsk.pptx").startswith("Not revised")

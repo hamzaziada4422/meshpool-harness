@@ -65,10 +65,10 @@ folder's meshpool.config, in the environment (`MH_MODEL=... meshpool`), or, for 
 | `MH_SUBAGENT_ACCESS` | What sub-agents may do | inherit | Same as the chat: the chat's tools and permission mode; anything that would need your yes is refused (they cannot ask), unless they may approve their own actions below. Read and edit files: no commands. Read and research: files and the web only. They work inside the chat's turn, so Undo covers what they change and Stop stops them. Sub-agents started from Hermes, Codex or Pi only read. |
 | `MH_SUBAGENT_AUTO_APPROVE` | Sub-agents approve their own actions | 0 | On: what would need your yes in the chat (a command in Ask, say) is allowed once for a sub-agent. Off: it is refused and the sub-agent reports it. |
 | `MH_SUBAGENT_DEPTH` | Sub-agent levels | 1 | 1: sub-agents do their part themselves. 2 or 3: they may hand parts on to sub-agents of their own. |
-| `MH_SUBAGENT_MINUTES` | Sub-agent time limit (minutes) | 30 | All sub-agents of one job stop at this and report what they have (up to 240). 0: no limit. Sub-agents started from Hermes, Codex or Pi stop at 25 minutes at most, also with 0. |
+| `MH_SUBAGENT_MINUTES` | Sub-agent time limit (minutes) | 0 | 0 (the default): no limit. A number stops all sub-agents of one job at that many minutes, with what they have (up to 240). Sub-agents started from Hermes, Codex or Pi stop at 25 minutes at most, also with 0. |
 | `MH_SUBAGENT_MODEL` | Sub-agent model | empty | The model sub-agents run on. Empty: the same model as the chat that starts them. |
 | `MH_SUBAGENT_PARALLEL` | Sub-agents at the same time | 4 | 1 to 10. Sub-agents started from Hermes, Codex or Pi: 6 at most. |
-| `MH_SUBAGENT_STEPS` | Steps per sub-agent | 50 | The most tool steps one sub-agent takes before it reports (5 to 250; 200 at most for sub-agents started from Hermes, Codex or Pi). |
+| `MH_SUBAGENT_STEPS` | Steps per sub-agent | 0 | 0 (the default): no limit. A number caps the tool steps one sub-agent takes before it reports (5 to 250; 200 at most for sub-agents started from Hermes, Codex or Pi). |
 | `MH_SUPPORT_ENDPOINT` | Private support address | empty | Optional. An https address your organization gave you. When set, Report this sends a private report there (after you see and confirm everything in it) instead of opening a public GitHub issue. Empty: GitHub, as before. |
 | `MH_TEAMS_BEST_MODEL` | Teams: the Best model | empty | Only with MH_PROFILE=teams. The model behind Best in the model menu. Empty: the default model. |
 | `MH_TEAMS_FAST_MODEL` | Teams: the Fast model | empty | Only with MH_PROFILE=teams. The model behind Fast in the model menu. Empty: deepseek-v4.1-flash, or the default model when the endpoint does not serve it. |
@@ -429,7 +429,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_REQ_NOTE` | `1` | `agent/core.py` | check printed the regressed line without it noticing |
 | `MH_REREAD_NOTE` | `1` | `core/tools.py` | 0: a cat of a file the model already has unchanged is run in full instead of answered with a note. |
 | `MH_RESEARCH_S` | `15` | `web.py` | Read pages in parallel, but never wait on stragglers: stop once enough good pages are in or the time budget is |
-| `MH_RESEARCH_SEARCH_S` | `45` | `web.py` | seconds deep research waits for its parallel web searches before it goes on with what came back (45) |
+| `MH_RESEARCH_SEARCH_S` | `30` | `web.py` | seconds research waits for its parallel web searches before it goes on with what came back (30) |
 | `MH_RESEARCH_TURN_S` | `300` | `agent/core.py`, `engines/valuation/research_pack.py` | Seconds of web research one turn may spend (default 300, at least 30), so research leaves time for the deliverables. |
 | `MH_RESUME` |  | `agent/office_jobs.py`, `checkpoint.py`, `core/loop.py` and 3 more | the engine reads its finished steps back (meshpool_harness/checkpoint.py) |
 | `MH_RETRY_RESUMES` | `1` | `ui/agent_api.py` | 0: Try again after an error rewinds and resends the message. Default 1: it continues the turn from the last finished step. |

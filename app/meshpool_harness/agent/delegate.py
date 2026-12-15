@@ -76,13 +76,20 @@ def settings() -> dict:
             return max(lo, min(hi, int(float(get(key, default)))))
         except (ValueError, OverflowError):              # "inf", "nan": the default
             return default
+    def steps_or_none(hi):
+        """0 (the default), blank or text: no step limit (0.0.36, the owner: "no limits at all"); a number caps it."""
+        try:
+            n = int(float(get("MH_SUBAGENT_STEPS", "0") or 0))
+        except (ValueError, OverflowError):              # "inf", "nan": the default, no limit
+            return 0
+        return 0 if n <= 0 else max(5, min(hi, n))
     access = str(get("MH_SUBAGENT_ACCESS", "inherit")).strip().lower()
     s.update(auto_approve=flag("MH_SUBAGENT_AUTO_APPROVE", "0"),
              depth=num("MH_SUBAGENT_DEPTH", 1, 1, 3),
              summary_chars=num("MH_SUBAGENT_SUMMARY_CHARS", 24000, 2000, 200000),
              # in-process sub-agents have no MCP call timeout to stay under: Hermes-sized limits
              parallel=num("MH_SUBAGENT_PARALLEL", 4, 1, 10), max_tasks=12,
-             steps=num("MH_SUBAGENT_STEPS", 50, 5, 250), minutes=num("MH_SUBAGENT_MINUTES", 30, 0, 240),
+             steps=steps_or_none(250), minutes=num("MH_SUBAGENT_MINUTES", 0, 0, 240),
              access=access if access in ("read", "edit") else "inherit")
     return s
 
@@ -588,9 +595,9 @@ class Delegation:
                 rec["schema_retries"] = 0
                 errs = self._check(reply, row["schema"])
                 used = sum(1 for m in a.messages if m.get("role") == "assistant")
-                if errs and used < cfg_steps0:            # one bounded correction, as in Hermes, within the budget
+                if errs and (not cfg_steps0 or used < cfg_steps0):   # one correction, as in Hermes, within the budget
                     rec["schema_retries"] = 1
-                    a.max_steps = cfg_steps0 - used
+                    a.max_steps = cfg_steps0 - used if cfg_steps0 else 0
                     reply = a.send("Your reply does not match the output schema: " + "; ".join(errs) +
                                    ". Reply again with only the JSON.") or reply
                     stopped = bool(a._stop or rec["stop"])
@@ -686,8 +693,8 @@ class Delegation:
         passed, out = self._run_check(a, row["done_when"], rec)
         runs = 0 if out.startswith("not run") else 1
         used = sum(1 for m in a.messages if m.get("role") == "assistant")
-        if passed is False and used < steps0 and not self._halted(a, rec):
-            a.max_steps = steps0 - used
+        if passed is False and (not steps0 or used < steps0) and not self._halted(a, rec):
+            a.max_steps = steps0 - used if steps0 else 0
             fixed = a.send("The done check for this task failed. Command: " + row["done_when"] + "\nOutput:\n"
                            + out[-3000:] + "\nFix it so the command exits 0, then report again."
                            + (" Your reply must still be only JSON matching the output schema." if row["schema"]
@@ -1050,7 +1057,7 @@ def run_readonly(parent, goal: str, context: str = "", steps: int = 15, minutes:
     depth = getattr(parent, "_delegate_depth", 0)
     if not cfg["on"] or depth >= cfg["depth"]:
         return ""
-    cfg = {**cfg, "access": "read", "parallel": 1, "steps": min(cfg["steps"], steps), "deny": DIAG_DENY,
+    cfg = {**cfg, "access": "read", "parallel": 1, "steps": min(cfg["steps"], steps) if cfg["steps"] else steps, "deny": DIAG_DENY,
            "minutes": min(cfg["minutes"], minutes) if cfg["minutes"] else minutes, "auto_approve": False}
     try:
         rows = check_goals([{"goal": goal, "context": context, "title": "Diagnose a failing check"}])

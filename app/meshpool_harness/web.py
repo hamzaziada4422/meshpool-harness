@@ -1827,12 +1827,13 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
         qs += _worldwide_queries(question, qs)[: 5 - len(qs)]
     # the searches are waited for up to MH_RESEARCH_SEARCH_S: one engine cooling down after a rate limit held a live
     # one-slide brief for 170 s before the deck was even started
+    t0 = time.time()                   # 0.0.36 stress: a 45 s search wait, a names search and two 15 s reads: 90 s
     ex = ThreadPoolExecutor(min(len(qs), 4))
     try:
         futs = [ex.submit(search, q, 8, recency, "", site) for q in qs]
         try:
-            # seconds deep research waits for its parallel web searches before it goes on with what came back (45)
-            for f in as_completed(futs, timeout=float(os.environ.get("MH_RESEARCH_SEARCH_S", "45"))):
+            # seconds research waits for its parallel web searches before it goes on with what came back (30)
+            for f in as_completed(futs, timeout=float(os.environ.get("MH_RESEARCH_SEARCH_S", "30"))):
                 try:
                     results.append(f.result())
                 except WebError as e:
@@ -1841,7 +1842,8 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
             errors.append("some searches were still running when the time for searching ran out")
     finally:
         ex.shutdown(wait=False, cancel_futures=True)
-    if not queries and sum(len(r) for r in results) < max_sources:     # the engines gave little: ask again with the names
+    if not queries and sum(len(r) for r in results) < max_sources and time.time() - t0 < 15:   # little back, quickly:
+        # ask again with the names (not after slow searches: the engines are resting, and another search waits too)
         alt = _names_query(question)
         if alt and alt not in qs:
             qs.append(alt)
