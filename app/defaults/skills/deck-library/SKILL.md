@@ -1,6 +1,6 @@
 ---
 name: deck-library
-description: Build deck slides from the slide asset registry, one index over every layout, part, chart style and icon in the built-in, shared and user slide libraries and the house template kit. Use when a pptx deck should take a proven layout or visual instead of a native drawing, when you need to find a library layout for a slide (a process, cycle, pyramid, timeline, matrix, agenda or text blocks), fit the slide's words into its anchors, adapt it (re-count, take a part, compose parts), pick one icon set for the deck, or fill a picture or image slot through the picture cascade with its 1 USD cap. Also use to rebuild or inspect the registry, or to see why a slide was drawn natively.
+description: Build deck slides from the slide asset registry, one index over every layout, part, chart style and icon in the built-in, shared and user slide libraries and the house template kit. Use when a pptx deck should take a proven layout or visual instead of a native drawing, when you need to find a library layout for a slide (a process, cycle, pyramid, timeline, matrix, agenda or text blocks), fit the slide's words into its anchors, adapt it (re-count, take a part, compose parts), pick one icon set for the deck, or fill a picture or image slot through the picture cascade. Also use to rebuild or inspect the registry, or to see why a slide was drawn natively.
 ---
 
 # Decks from the slide library
@@ -142,8 +142,8 @@ that set:
 
 ## Pictures
 
-Pictures can be used. A picture anchor is filled by the picture cascade, cheapest first, and the deck's spend is
-capped at 1 USD in all (one `pictures.Budget` per deck, `cap_usd=1.0`):
+Pictures can be used. A picture anchor is filled by the picture cascade, cheapest first. There is no spending cap;
+use one `pictures.Budget()` per deck so its spend is counted:
 
 - `pictures.get(query, w_in, h_in, budget=..., steps=(1, 2, 3, 4), library_paths=None)` gives
   `{"path", "source", "step", "license", "cost_usd", "credit"}` or None.
@@ -180,7 +180,7 @@ Run them from any folder with the app's Python; each one prints JSON or paths an
 | `scripts/lookup.py SIGNATURE` or `--slide slide.json` | candidates in lookup order, with step, op, reason, anchors |
 | `scripts/adapt_place.py ASSET_ID [--n N] [--units units.json]` | the adaptation plan, and whether the words fit |
 | `scripts/icon_get.py QUERY --words "deck subject"` | one icon from the deck's set |
-| `scripts/picture_get.py QUERY --w-in 4 --h-in 3` | a picture through the cascade, within the cap |
+| `scripts/picture_get.py QUERY --w-in 4 --h-in 3` | a picture through the cascade, cheapest first |
 | `scripts/deck_check_look.py deck.pptx` | renders every slide to PNG and runs the deck checks |
 
 The registry rebuild from the app folder is also `cd app && python -m engines.forge.assets.registry build --force`.

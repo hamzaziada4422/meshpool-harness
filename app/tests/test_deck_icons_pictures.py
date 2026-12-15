@@ -126,6 +126,18 @@ def test_budget_refuses_over_cap():
     assert [e["what"] for e in b.log] == ["one", "two"]
 
 
+def test_budget_has_no_cap_by_default():
+    """Owner decision for 0.0.36: no dollar limit on pictures. 0 means no limit; the spend is still counted."""
+    b = P.Budget()
+    assert P.DEFAULTS["cap_usd"] == 0 and P.DEFAULTS["per_image_usd"] == 0
+    assert P.settings()["cap_usd"] == 0 and P.settings()["per_image_usd"] == 0       # rules.yaml says the same
+    for i in range(20):
+        assert b.can(2.5)
+        b.add(2.5, f"p{i}")
+    assert b.spent == pytest.approx(50.0) and not b.can(-1)
+    assert P.Budget(cap_usd=0, per_image_usd=0.6).can(0.5) and not P.Budget(per_image_usd=0.6).can(0.7)
+
+
 class _FakeClient:
     calls: list = []
 
