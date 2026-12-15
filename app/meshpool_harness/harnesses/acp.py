@@ -1522,11 +1522,12 @@ class ACPAgent:
         if self.manifest.get("engine_line"):     # the user sees meshpool, and which engine does the work
             self._emit({"type": "status", "text": self.manifest["engine_line"]})
         self.save()                                       # the thread survives a restart mid-turn
-        body = text
+        from meshpool_harness.core import runtrace as RT
+        body = RT.log_note(self, text)                    # "all the logs of this chat": the app's log, not one made by hand
         if self.plan:
             body = ("[Plan mode] Investigate as needed, then reply with a clear, numbered plan for the request below. "
                     "Do not change any files or run commands that change anything; the user will review the plan "
-                    "first.\n\n" + text)
+                    "first.\n\n" + body)
         self._text = []
         final = ""
         self.usage["calls"] += 1
