@@ -53,9 +53,16 @@ STOCK_FONTS = {"arial", "calibri", "calibri light", "aptos", "aptos display", "l
                "times new roman", "dejavu sans", ""}
 
 
-def stock_theme(theme: dict) -> bool:
-    """A theme the deck's maker never chose: PowerPoint's or LibreOffice's default colours."""
-    return sum(1 for k in ("accent1", "accent2", "accent3") if theme.get(k) in OFFICE_ACCENTS) >= 2
+def stock_theme(theme: dict, usage: Counter | None = None) -> bool:
+    """A theme the deck's maker never chose: PowerPoint's or LibreOffice's default colours, or (given the colours the
+    slides use) a theme whose first three accents appear nowhere on the slides or layouts. The owner, 15 Dec 2026:
+    "it keeps defaulting to green, it needs to be based on the template and what it sees"."""
+    if sum(1 for k in ("accent1", "accent2", "accent3") if theme.get(k) in OFFICE_ACCENTS) >= 2:
+        return True
+    if not usage:
+        return False
+    acc = {str(theme.get(f"accent{i}") or "").upper() for i in (1, 2, 3)} - {""}
+    return bool(acc) and sum(usage.values()) > 0 and not any(usage.get(h, 0) for h in acc)
 ROLES = [("dk1", "Text", "Body text and titles"),
          ("dk2", "Brand dark", "Callout boxes and bands with white text; the darkest heat-map cell"),
          ("accent1", "Emphasis", "Numbers in text, accent bars, the main chart series"),
@@ -366,7 +373,7 @@ def read_deck(path: str) -> dict:
 def map_roles(theme: dict, usage: Counter) -> dict:
     """The forge colour roles from a deck's theme and the colours it uses (see the module docstring)."""
     white = "FFFFFF"
-    stock = sum(1 for k in ("accent1", "accent2", "accent3") if theme.get(k) in OFFICE_ACCENTS) >= 2
+    stock = stock_theme(theme, usage)
     chrom = [(h, n) for h, n in usage.most_common() if chroma(h) > 0.18 and 0.08 < _hls(h)[1] < 0.92]
     used_theme = [theme.get(f"accent{i}") for i in range(1, 7) if theme.get(f"accent{i}")]
     # candidates by weight; theme accents count as used, ahead of unused ones, unless the theme is stock Office
@@ -514,22 +521,36 @@ def _decoration(prs) -> tuple[bool, str, float | None]:
 
 def find_layout(prs, name: str):
     """A layout by name, else by what it holds: 'Title Only' = a title and nothing but date / footer / number;
-    'Title Slide' = a centred title (ctrTitle). Raises KeyError when neither is there."""
-    lays = list(prs.slide_masters[0].slide_layouts)
-    for lay in lays:
-        if lay.name.lower() == name.lower():
-            return lay
-
+    'Title Slide' = a centred title (ctrTitle). A layout without a title is never the answer: a deck converted from
+    PDF (LibreOffice) has one master per slide and no title placeholder in the first master's layouts (the owner's
+    deck, 15 Dec 2026: adding a slide failed with "no layout like 'Title Only'"). The other masters are looked at
+    then, and with no titled layout anywhere the barest layout gets a title placeholder (the renderer sets its place
+    and type). Raises KeyError when there is no layout at all."""
     def kinds(lay):
         return {(ph._element.find(f".//{{{P}}}ph").get("type") or "body") for ph in lay.placeholders}
+
+    def titled(lay):
+        return bool(kinds(lay) & {"title", "ctrTitle"})
+    lays = list(prs.slide_masters[0].slide_layouts)
+    if not any(titled(lay) for lay in lays):
+        lays = lays + [lay for m in list(prs.slide_masters)[1:] for lay in m.slide_layouts]
+    if not any(titled(lay) for lay in lays):
+        first = list(prs.slide_masters[0].slide_layouts)
+        if not first:
+            raise KeyError(f"template has no layout like {name!r}")
+        named = [lay for lay in first if lay.name.lower() == name.lower()]
+        return _with_title((named or sorted(first, key=lambda lay: (len(lay.placeholders), sum(1 for _ in lay.shapes))))[0])
+    for lay in lays:
+        if lay.name.lower() == name.lower() and titled(lay):
+            return lay
     minor = {"dt", "ftr", "sldNum"}
     if name.lower() == "title only":
         hit = [lay for lay in lays if "title" in kinds(lay) and kinds(lay) - minor == {"title"}]
         if not hit:      # a designed master with no bare title layout: the titled layout with the fewest other
             # placeholders; the renderer removes the ones it leaves empty (empty_placeholders below)
-            titled = [lay for lay in lays if "title" in kinds(lay) and lay._element.get("show") != "0"]
-            hit = sorted(titled, key=lambda lay: (sum(not sh.is_placeholder for sh in lay.shapes),
-                                                  len(lay.placeholders)))[:1]
+            titled_ = [lay for lay in lays if "title" in kinds(lay) and lay._element.get("show") != "0"]
+            hit = sorted(titled_, key=lambda lay: (sum(not sh.is_placeholder for sh in lay.shapes),
+                                                   len(lay.placeholders)))[:1]
     elif name.lower() == "title slide":
         hit = [lay for lay in lays if "ctrTitle" in kinds(lay)] or [lay for lay in lays if "title" in kinds(lay)]
     else:
@@ -537,6 +558,20 @@ def find_layout(prs, name: str):
     if not hit:
         raise KeyError(f"template has no layout like {name!r}")
     return hit[0]
+
+
+def _with_title(lay):
+    """The layout with a title placeholder added (an empty one: it takes its look from the slide and the theme)."""
+    from pptx.oxml import parse_xml                     # python-pptx's own element classes: a placeholder it knows
+    tree = lay._element.find(f"{{{P}}}cSld/{{{P}}}spTree")
+    ids = [int(c.get("id")) for c in tree.iter(f"{{{P}}}cNvPr") if str(c.get("id", "")).isdigit()]
+    sp = parse_xml(
+        f'<p:sp xmlns:p="{P}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+        f'<p:nvSpPr><p:cNvPr id="{max(ids, default=1) + 1}" name="Title 1"/><p:cNvSpPr><a:spLocks noGrp="1"/>'
+        '</p:cNvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/>'
+        '<p:txBody><a:bodyPr/><a:lstStyle/><a:p/></p:txBody></p:sp>')
+    tree.append(sp)
+    return lay
 
 
 def _freeze_colors(prs, theme: dict, cmap: dict) -> None:
@@ -719,6 +754,7 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
         theme_votes[json.dumps(d["theme"], sort_keys=True)] += max(1, d["slides"])
     theme = json.loads(theme_votes.most_common(1)[0][0])
     colors = map_roles(theme, usage)
+    stock = stock_theme(theme, usage)
     # fonts: the theme's, unless the slides overrule it with one face most of the time
     fonts = dict(next((d["fonts"] for d in decks if d["fonts"].get("major")), {"major": "Georgia", "minor": "Arial"}))
     used = Counter()
@@ -728,9 +764,8 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
         top, n = used.most_common(1)[0]
         if n >= sum(used.values()) * 0.6:
             fonts["minor"] = fonts["minor"] if fonts["minor"] == top else top
-            if str(fonts.get("major") or "").lower() in STOCK_FONTS:   # a stock heading font the slides never use
+            if stock or str(fonts.get("major") or "").lower() in STOCK_FONTS:   # a heading font the slides never use
                 fonts["major"] = top
-    stock = stock_theme(theme)
     fonts = {k: v or {"major": "Georgia", "minor": "Arial"}[k] for k, v in fonts.items()}
     for k, v in fonts.items():
         if not _installed(v) and v.lower() not in SAFE_FONTS:
@@ -754,7 +789,10 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
     # master: the deck with the most slides that can serve as the template
     template, why, tdeck, corner = None, "", None, None
     strict = False
-    for dd in sorted(decks, key=lambda x: -x["slides"]):             # a designed master is followed exactly
+    # A stock theme (a PDF imported into Impress or PowerPoint) is not a designed master: following it exactly kept its
+    # green, black and Arial on the added slides (the owner's deck, 15 Dec 2026). Its colours and fonts come from the
+    # slides instead, and the deck's own logo, rules and page number are carried onto the added slides (merge.py).
+    for dd in ([] if stock else sorted(decks, key=lambda x: -x["slides"])):   # a designed master is followed exactly
         tp = out / "master.pptx"
         try:
             if make_strict_master(dd["path"], str(tp)):

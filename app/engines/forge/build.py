@@ -5225,8 +5225,10 @@ slide JSON.
             swallowed(_lx, "forge.build.memory_learn")
             TLN.lost("Saving what this review taught for the next deck", type(_lx).__name__)
         save_state("review:end")
-    elif _review_on(client, rules):
-        # the single generic partner review (review.personas.enabled false): content complaints go back to the
+    elif _review_on(client, rules) and not (insert and os.environ.get("MH_REVIEW", "").strip() != "1"):
+        # Slides added to the user's own deck skip it: the rule checks and the layout pass still run (the owner, 15 Dec
+        # 2026: "too many reviews that all sucked", and an added slide "needs to be super super super quick").
+        # The single generic partner review (review.personas.enabled false): content complaints go back to the
         # writer once, then the deck is reviewed again for the verdict (engines/forge/review.py)
         from engines.forge import review as RV
         ref_on, ref_k = RV.references_on(rules)             # golden library pictures beside each slide (off)

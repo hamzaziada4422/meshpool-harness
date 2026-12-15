@@ -408,11 +408,60 @@ def deck_title_pt(path: str) -> float | None:
     return got.most_common(1)[0][0] if got else None
 
 
-def match_title_size(path: str, slides: list[int], pt: float | None) -> int:
-    """Give the added slides (1-based) the deck's own title size, when it is within 4pt of theirs: a check (P19)
-    flags titles that differ, and the owner's added slide had 25pt beside the deck's 24pt. Returns slides changed."""
-    from pptx.util import Pt
+def deck_body_pt(path: str) -> float | None:
+    """The body text size of a deck's content slides (not the cover or the last slide): the size most of its body
+    characters are set in, leaving out the titles, footnotes and page numbers (under 10pt) and big numbers and headings
+    (20pt and up). None when the deck sets no sizes on its text."""
+    from collections import Counter
+    prs = Presentation(path)
+    sl = list(prs.slides)[1:-1] or list(prs.slides)
+    got = Counter()
+    for s in sl:
+        title = _title_shape(s)
+        for sh in s.shapes:
+            if sh is title or not getattr(sh, "has_text_frame", False) or not sh.has_text_frame:
+                continue
+            for para in sh.text_frame.paragraphs:
+                for r in para.runs:
+                    if r.font.size is None or not r.text.strip():
+                        continue
+                    pt = round(r.font.size.pt * 2) / 2
+                    if 10 <= pt < 20:
+                        got[pt] += len(r.text.strip())
+    return got.most_common(1)[0][0] if got else None
+
+
+def density_for_body(pt: float | None) -> str | None:
+    """The engine's type scale (engines/forge/density.py) whose body size is the deck's: 16pt present, 14pt
+    balanced; None for 12pt and under (the default reading scale) or no size."""
     if not pt:
+        return None
+    if pt >= 15.5:
+        return "present"
+    if pt >= 13.5:
+        return "balanced"
+    return None
+
+
+def deck_title_bold(path: str) -> bool | None:
+    """Whether most of a deck's content-slide titles are set bold (True), regular (False), or it cannot tell (None)."""
+    from collections import Counter
+    prs = Presentation(path)
+    got = Counter()
+    for s in list(prs.slides)[1:-1] or list(prs.slides):
+        t = _title_shape(s)
+        runs = [r for p in (t.text_frame.paragraphs if t else []) for r in p.runs if r.text.strip()]
+        if runs and all(r.font.bold is not None for r in runs):
+            got[all(r.font.bold for r in runs)] += 1
+    return got.most_common(1)[0][0] if got else None
+
+
+def match_title_size(path: str, slides: list[int], pt: float | None, bold: bool | None = None) -> int:
+    """Give the added slides (1-based) the deck's own title size, when it is within 4pt of theirs, and its title
+    weight (`bold`: the deck's, None to leave it): a check (P19) flags titles that differ, and the owner's added slide
+    had a 25pt bold title beside the deck's 24pt regular ones. Returns slides changed."""
+    from pptx.util import Pt
+    if not pt and bold is None:
         return 0
     prs = Presentation(path)
     n = 0
@@ -422,12 +471,17 @@ def match_title_size(path: str, slides: list[int], pt: float | None) -> int:
         t = _title_shape(prs.slides[i - 1])
         runs = [r for p in (t.text_frame.paragraphs if t else []) for r in p.runs]
         cur = max((r.font.size.pt for r in runs if r.font.size), default=None)
-        if cur is None or cur == pt or abs(cur - pt) > 4:
-            continue
-        for r in runs:
-            if r.font.size and r.font.size.pt == cur:
-                r.font.size = Pt(pt)
-        n += 1
+        changed = False
+        if pt and cur is not None and cur != pt and abs(cur - pt) <= 4:
+            for r in runs:
+                if r.font.size and r.font.size.pt == cur:
+                    r.font.size = Pt(pt)
+            changed = True
+        if bold is not None and runs and any(bool(r.font.bold) != bold for r in runs):
+            for r in runs:
+                r.font.bold = bold
+            changed = True
+        n += changed
     if n:
         prs.save(path)
     return n
@@ -545,6 +599,38 @@ def carry_chrome(path: str, slides: list[int]) -> int:
                 top += 1
                 c.set("id", str(top))
             added += 1
+        _drop_second_logo(new, [k for k in chrome if k[0] == "pic"], first, sw, sh)
     if added:
         prs.save(path)
     return added
+
+
+def _blob_of(slide, pic_el):
+    """The image bytes a picture element shows, or None."""
+    for node in pic_el.iter():
+        for att, v in node.attrib.items():
+            if att.startswith(_R) and v in slide.part.rels and slide.part.rels[v].reltype == RT.IMAGE:
+                return slide.part.rels[v].target_part.blob
+    return None
+
+
+def _drop_second_logo(new, pics: list, first: dict, sw, sh) -> None:
+    """The engine puts the deck's logo in its own spot as well (bottom right): with the deck's logo carried to where
+    the deck has it, that second copy goes (it sat on the page number, the owner's deck)."""
+    import hashlib
+    keep = {k[1] for k in pics}
+    carried = set()
+    for k in pics:
+        src, el = first[k]
+        b = _blob_of(src, el)
+        if b:
+            carried.add(hashlib.sha1(b).hexdigest())
+    if not carried:
+        return
+    tree = new.shapes._spTree
+    for el in list(tree.iterchildren()):
+        if el.tag != f"{_P}pic" or _key(_geo(el)) in keep:
+            continue
+        b = _blob_of(new, el)
+        if b and hashlib.sha1(b).hexdigest() in carried:
+            tree.remove(el)
