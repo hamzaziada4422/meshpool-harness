@@ -130,7 +130,8 @@ def build(folder: Path, statements: Path | None, text: str = "", own=None) -> di
         inputs.write_text(json.dumps(cfg, indent=1, default=str), encoding="utf-8")
         res = K.build(cfg, str(out))
     return {"path": str(out), "inputs": str(inputs), "open_points": list(res.get("open_points") or []),
-            "statements": str(statements) if statements else ""}
+            "statements": str(statements) if statements else "", "errors": list(res.get("errors") or []),
+            "warnings": list(res.get("warnings") or [])}
 
 
 def message(res: dict) -> str:
@@ -141,8 +142,10 @@ def message(res: dict) -> str:
            else "with an empty history, since no statements were read")
     tail = (f" {n} inputs are still open points, listed in red on the Cover and failing the master check: send "
             "\"fill the open points\" to research them and rebuild." if n else " Every input is sourced.")
+    judge = "".join(f" Error: {e}." for e in res.get("errors") or []) + \
+        "".join(f" To explain: {w}." for w in res.get("warnings") or [])
     return (f"The agent ended without writing the model, so meshpool built {name} itself {src}, with live formulas "
-            f"and its checks.{tail}")
+            f"and its checks.{tail}{judge}")
 
 
 FILL_TAG = "[meshpool: fill the DCF open points]"

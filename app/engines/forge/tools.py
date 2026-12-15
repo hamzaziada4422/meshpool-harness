@@ -105,13 +105,25 @@ def _unchecked_note(res: dict, tool: str) -> str:
 _CHECKS: dict[str, list[float]] = {}
 
 
-def _count_check(p: Path) -> int:
-    """How many times this file was checked in the last 30 minutes, this call included."""
+def _count_check(p: Path, tool: str = "") -> int:
+    """How many times this file was checked in the last 30 minutes, this call included. `tool` counts one checker on
+    its own (recalc_and_read, excel_audit); check_workbook keeps the plain count."""
     import time as _t
-    key, now = str(p.resolve()), _t.time()
+    key, now = (f"{tool}:" if tool else "") + str(p.resolve()), _t.time()
     seen = [t for t in _CHECKS.get(key, []) if now - t < 1800] + [now]
     _CHECKS[key] = seen
     return len(seen)
+
+
+def rounds_note(p, tool: str = "") -> str:
+    """The note on the third check of one file in 30 minutes, or "": stop checking, deliver and list what is open. The
+    call itself still runs. check_workbook, recalc_and_read and excel_audit each keep their own count (0.0.36 DCF run:
+    recalc_and_read 31 times and excel_audit again and again on one workbook). MH_CHECK_ROUNDS=0 turns it off."""
+    n = _count_check(Path(p), tool)
+    if n >= 3 and os.environ.get("MH_CHECK_ROUNDS", "1") != "0":
+        return (f"\nThis is check {n} of this file. Stop checking now: deliver the file and list in the reply what is "
+                "still open. Do not change figures or add lines to raise the score.")
+    return ""
 
 
 def check_workbook(path: str) -> tuple[str, bool]:
@@ -126,11 +138,8 @@ def check_workbook(path: str) -> tuple[str, bool]:
     # Deere in the app (Dec 2026): the model called the remaining errors "style preferences" and delivered
     must = ("\nEvery /content/error above is a defect a reviewer sends back, not a style preference: fix each, then "
             "check again before you deliver." if errs else "")
-    n = _count_check(p)
-    if n >= 3 and os.environ.get("MH_CHECK_ROUNDS", "1") != "0":
-        # 0.0.36 DCF: check_workbook four times and three rebuilds of a tab, solving for a score (14 minutes)
-        must = (f"\nThis is check {n} of this file. Stop checking now: deliver the file and list in the reply what is "
-                "still open. Do not change figures or add lines to raise the score.")
+    # 0.0.36 DCF: check_workbook four times and three rebuilds of a tab, solving for a score (14 minutes)
+    must = rounds_note(p) or must
     return (report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_workbook") + must
             + _dcf_note(str(p)) + _assumption_note(str(p)) + _source_note(str(p))), False
 

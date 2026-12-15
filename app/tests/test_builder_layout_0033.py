@@ -393,8 +393,10 @@ def test_a_report_link_is_downloaded_not_taken_for_a_file_name(tmp_path, monkeyp
     from meshpool_harness.agent import office_mcp_server as O
     got = {}
 
-    def fake(url, name):
+    def fake(url, name):                      # as filings.download: a page that is not a PDF is refused
         got["url"], got["name"] = url, name
+        if url.endswith("/results"):
+            raise RuntimeError(f"{url} is not a PDF")
         p = tmp_path / name
         p.write_bytes(b"%PDF-1.4")
         return p

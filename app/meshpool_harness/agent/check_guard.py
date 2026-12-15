@@ -213,6 +213,48 @@ def _tamper(low: str, profile: str, content: bool = False) -> bool:
     return False
 
 
+# A DCF workbook written in code instead of with the DCF kit (0.0.36 run: hours of a hand-built openpyxl DCF, 31
+# recalculations and claims that were not true). A script that makes or saves a workbook, and names a DCF.
+_XL_WRITE = re.compile(r"\bWorkbook\(\s*\)|\bxlsxwriter\b|\bto_excel\(|\bExcelWriter\(|"
+                       r"\bload_workbook\([\s\S]*?\.save\(", re.I)
+_XL_TARGET = re.compile(r"\.xls[xm]\b|\bWorkbook\(\s*\)|\bxlsxwriter\b|\bto_excel\(|\bExcelWriter\(", re.I)
+_DCF_WORDS = re.compile(r"(?i)(?<![a-z])DCF(?![a-z])|\bWACC\b|\bUFCF\b|discounted[ _-]?cash|"
+                        r"terminal[ _-]?(?:value|growth)|free[ _-]?cash[ _-]?flow")
+_DCF_KIT = re.compile(r"dcf_kit(?:\.py)?\b", re.I)
+_CODE_ASKED = re.compile(r"(?i)\bopenpyxl\b|\bxlsxwriter\b|\bby hand\b|\bwith (?:a )?(?:python )?(?:script|code)\b|"
+                         r"\bwithout the (?:dcf )?kit\b")
+NOT_RUN_DCF = ("Not run: a DCF workbook is built with the DCF kit, not written with openpyxl or xlsxwriter. Put your "
+               "inputs and their sources in .meshpool/build/inputs.json and run `dcf_kit.py build` with it "
+               "(python dcf_kit.py build .meshpool/build/inputs.json \"<Company> DCF.xlsx\"); to change the model, "
+               "change inputs.json and build again.")
+
+
+def dcf_by_hand(name: str, args: dict, asked: str = "") -> str:
+    """NOT_RUN_DCF when a turn that asks for a DCF writes a DCF .xlsx itself (a shell command, a Python run or a script
+    file that makes or saves a workbook and names a DCF), not through dcf_kit.py; "" otherwise. Reading a workbook
+    (load_workbook with no save), a spreadsheet that is not a DCF and a turn that asks for no DCF pass. The user asking
+    for code (openpyxl, a script) passes too. MH_DCF_KIT_ONLY=0 turns it off."""
+    import os
+    if os.environ.get("MH_DCF_KIT_ONLY", "1") == "0" or not isinstance(args, dict):
+        return ""
+    if name not in _SHELL and name not in _FILE_TOOLS and not str(name).endswith(("write_file", "edit_file")):
+        return ""
+    try:
+        from meshpool_harness import dcf_agent as DCFA
+        if not DCFA.asks(asked) or _CODE_ASKED.search(str(asked or "")):
+            return ""
+    except Exception:  # noqa: BLE001 - no DCF marker: nothing to hold
+        return ""
+    body = " ".join(_texts(name, args) + _paths(args))
+    return NOT_RUN_DCF if writes_dcf_by_hand(body) else ""
+
+
+def writes_dcf_by_hand(body: str) -> bool:
+    """The text makes or saves a workbook, names a DCF, and does not go through the kit."""
+    t = str(body or "")
+    return bool(_XL_WRITE.search(t) and _XL_TARGET.search(t) and _DCF_WORDS.search(t) and not _DCF_KIT.search(t))
+
+
 def flag(name: str, args: dict, messages: list, asked: str = "") -> str:
     """A reason the file this turn cannot be called verified, from a call that is allowed to run. "" when none.
     Removing slides, rows or sheets right after a check failed, when the user did not ask for it."""

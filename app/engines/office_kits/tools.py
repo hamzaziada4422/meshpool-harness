@@ -547,9 +547,22 @@ def excel_audit(path: str, style: str | None = None, strict: bool = True) -> tup
         args.append("--strict")
     with _Copy(path) as c:
         t, rc = _run(MODELAUDIT, [c.files[0], *args])
+    from engines.forge.tools import rounds_note
+    more = rounds_note(path, "excel_audit")       # 0.0.36 DCF run: the audit again and again on one workbook
+    if re.search(r"recalculation did not run", str(t)):
+        # 0.0.36: "the audit itself ran fine" over a recalculation that never ran, and the agent reworked a sound
+        # workbook to clear it. The machine could not recalculate; the workbook is not at fault.
+        rest = re.sub(r"(?m)^\s*recalculation did not run:.*\n?", "", str(t))
+        rest = re.sub(r"(?m)^ERRORS\s+1\s*$", "ERRORS       not checked (no recalculation on this machine)", rest)
+        return ("The recalculation could not run on this machine, so the formulas were not recalculated and their "
+                "values and error cells (#REF!, #DIV/0!, #NAME?) were not checked. This is not a problem with the "
+                "workbook: do not change the workbook for it, and say in the reply that the formulas were not "
+                "recalculated. The findings read from the file itself (broken rows, hardcodes, colours, links) "
+                "follow:\n" + rest + more), False
     if rc != 0 and re.search(r"^ERRORS\s+\d+", str(t), re.M):     # the audit ran and lists what to fix
-        return "Audit findings to fix (the audit itself ran fine):\n" + str(t), False
-    return _result(t, rc)
+        return "Audit findings to fix (the audit itself ran fine):\n" + str(t) + more, False
+    out, bad = _result(t, rc)
+    return (out + more if not bad else out), bad
 
 
 def _recalc(path: str) -> str:

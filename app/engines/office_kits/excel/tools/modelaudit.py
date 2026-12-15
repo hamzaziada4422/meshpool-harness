@@ -13,6 +13,8 @@ Checks, per sheet:
   VOLATILE     OFFSET, INDIRECT, NOW, TODAY, RAND (slow, hard to audit)
   UNSUPPORTED  XLOOKUP, FILTER, SORT, UNIQUE, SEQUENCE, LET, LAMBDA (fail in LibreOffice-based checks)
   CHECKS       a sheet named Checks whose overall flag is not 1
+  PLUG         a row labelled plug, balancing figure, unclassified, other adjustment, rounding difference or tolerance
+               holding a typed number other than zero, or a difference that forces a check to zero
 Exit code 1 with --strict when anything above (except FORMAT and VOLATILE) is found.
 """
 import argparse, json, os, re, shutil, subprocess, sys, tempfile
@@ -80,6 +82,51 @@ def run_recalc(path, script):
     return p, res
 
 
+PLUG_LABEL = re.compile(r"(?i)\bplug(?:s|ged)?\b|\bbalancing\s+(?:figure|item|amount|line)s?\b|\bunclassified\b|"
+                        r"\bother\s+adjustments?\b|\brounding\s+differences?\b|\btolerance\b|\bfudge\b")
+# Lines a filed statement prints under these words: a typed figure with its page (a cell note), or on a tab of the
+# statements as printed (Spread, Notes), is the report's own line, not a plug.
+PRINTED_LABEL = re.compile(r"(?i)\bunclassified\b|\bother\s+adjustments?\b")
+PRINTED_TAB = re.compile(r"(?i)^(?:spread|notes?\b)")
+_DIFF = re.compile(r"(?:\$?[A-Z]{1,3}\$?\d+|\b[A-Za-z_][\w.]*)\s*\)?\s*-\s*\(?\s*(?:'[^']+'!|[A-Za-z_][\w.]*!)?"
+                   r"(?:\$?[A-Z]{1,3}\$?\d+|[A-Za-z_][\w.]*)", re.I)
+
+
+def _plug_rows(wb, vals, sheets):
+    """PLUG findings: a row labelled as a plug or a fudge (plug, balancing figure, unclassified, other adjustment,
+    rounding difference, tolerance) that holds a typed number other than zero, or a formula that takes one total from
+    another (the difference that forces a check to zero). A plug formula whose computed value is zero is left alone.
+    0.0.36: a hand-built DCF carried an "Other adjustment (plug)" row that made its balance check pass."""
+    out = []
+    for name in sheets:
+        if name not in wb.sheetnames:
+            continue
+        ws = wb[name]
+        for row in ws.iter_rows():
+            label = " ".join(str(c.value) for c in row[:3] if isinstance(c.value, str) and not c.value.startswith("="))
+            if not label or not PLUG_LABEL.search(label):
+                continue
+            printed = PRINTED_LABEL.search(label) and not PLUG_LABEL.search(PRINTED_LABEL.sub("", label))
+            if printed and PRINTED_TAB.match(name.strip()):
+                continue
+            for c in row:
+                v = c.value
+                if printed and c.comment is not None:
+                    continue
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and v != 0:
+                    out.append(f"{name}!{c.coordinate}: typed {v} on a row labelled {label[:50]!r}: a plug, not a "
+                               "figure from a source")
+                    break
+                if isinstance(v, str) and v.startswith("=") and _DIFF.search(strip_strings(v)[1:]):
+                    got = vals[name][c.coordinate].value if vals is not None and name in vals.sheetnames else None
+                    if isinstance(got, (int, float)) and not isinstance(got, bool) and got == 0:
+                        continue
+                    out.append(f"{name}!{c.coordinate}: {v[:60]} on a row labelled {label[:50]!r}: a difference that "
+                               "forces a check to zero")
+                    break
+    return out
+
+
 def audit(path, a):
     findings = defaultdict(list)
     vals = None
@@ -94,6 +141,7 @@ def audit(path, a):
             vals = load_workbook(rp, data_only=True)
     wb = load_workbook(path)
     sheets = a.sheets.split(",") if a.sheets else wb.sheetnames
+    findings["PLUG"].extend(_plug_rows(wb, vals, sheets))
     for name in sheets:
         ws = wb[name]
         rows = defaultdict(list)
@@ -247,7 +295,7 @@ def main():
     if a.link_color:
         GREEN.clear(); GREEN.update({a.link_color.upper(), "FF" + a.link_color.upper(), "00" + a.link_color.upper()})
     fnd = audit(a.xlsx, a)
-    order = ["ERRORS", "CHECKS", "BROKEN ROW", "HARDCODE", "LINK", "UNSUPPORTED", "COLOR", "FORMAT", "VOLATILE"]
+    order = ["ERRORS", "CHECKS", "PLUG", "BROKEN ROW", "HARDCODE", "LINK", "UNSUPPORTED", "COLOR", "FORMAT", "VOLATILE"]
     for k in order:
         items = fnd.get(k, [])
         print(f"{k:<12} {len(items)}")
