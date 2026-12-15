@@ -427,7 +427,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_REQ_NOTE` | `1` | `agent/core.py` | check printed the regressed line without it noticing |
 | `MH_REREAD_NOTE` | `1` | `core/tools.py` | 0: a cat of a file the model already has unchanged is run in full instead of answered with a note. |
 | `MH_RESEARCH_S` | `15` | `web.py` | Read pages in parallel, but never wait on stragglers: stop once enough good pages are in or the time budget is |
-| `MH_RESEARCH_SEARCH_S` | `45` | `web.py` | seconds deep research waits for its parallel web searches before it goes on with what came back (45) |
+| `MH_RESEARCH_SEARCH_S` | `30` | `web.py` | seconds research waits for its parallel web searches before it goes on with what came back (30) |
 | `MH_RESEARCH_TURN_S` | `300` | `agent/core.py`, `engines/valuation/research_pack.py` | Seconds of web research one turn may spend (default 300, at least 30), so research leaves time for the deliverables. |
 | `MH_RESUME` |  | `agent/office_jobs.py`, `checkpoint.py`, `core/loop.py` and 3 more | the engine reads its finished steps back (meshpool_harness/checkpoint.py) |
 | `MH_RETRY_RESUMES` | `1` | `ui/agent_api.py` | 0: Try again after an error rewinds and resends the message. Default 1: it continues the turn from the last finished step. |

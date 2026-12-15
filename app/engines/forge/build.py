@@ -3456,13 +3456,15 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                 TLN.lost("Outside research", why_)
         if ok_:
             from engines.research.dossier import build_dossier
-            # research sized to the deck: one slide spent 6 of its 12 minutes here (live run, Dec 2026)
+            # research sized to the deck: one slide spent 6 of its 12 minutes here (live run, Dec 2026), a 12-slide
+            # deck 330 s of a 20-minute build (release gate, 0.0.36). The stage is named, so the user sees it.
             _few = slides_wanted <= 2
+            _stage("researching the company")
             dossier = build_dossier(brief, facts, client=client,
                                     models=_CR.text_models(_CR.settings(rules)) or [MODEL], out_dir=str(out),
                                     rules=rules, task_id=f"{task_id}-dossier",
-                                    max_questions=6 if _few else 10 if slides_wanted <= 5 else None,
-                                    time_budget_s=120 if _few else 240 if slides_wanted <= 5 else None)
+                                    max_questions=6 if _few else 10 if slides_wanted <= 5 else 12,
+                                    time_budget_s=90 if _few else 180 if slides_wanted <= 5 else 270)
             facts.extend(dossier["facts"])
             _dfail = [f for f in dossier.get("failures") or [] if isinstance(f, str)]   # its own steps, not a blocked page
             if _dfail:

@@ -43,7 +43,7 @@ _WEAK = {
     "pdf": r"",
 }
 _MAKE = re.compile(r"\b(make|makes|making|create|creating|build|building|generate|produce|prepare|put together|draft|"
-                   r"write|design|turn (?:this|it|that|these|them) into|convert|export|save (?:it )?as|need|want|"
+                   r"write|design|turn (?:this|it|that|these|them|[\w().-]+(?: [\w().-]+){0,3}) into|convert|export|save (?:it )?as|need|want|"
                    r"give me|send me|can you do|could you do|help me (?:make|build|create|with))\b", re.I)
 _READ_ONLY = re.compile(r"\b(read|open|summari[sz]e|what(?:'s| is) in|explain|review|look at|check) (?:this|the|my|"
                         r"attached|that)\b", re.I)
@@ -92,13 +92,29 @@ _HAVE = re.compile(r"\b(?:the|this|that|my|attached|your|their|our)\s+(?:attache
                    + r")\b(?=\s+(?:in|on|from|attached|here|above|below|you|i|they|she|he|we|that|which)\b)", re.I)
 
 
+# A file the user names by its name is one they have: "Which region in orders.xlsx sells most?" asks a question and
+# "Write a Word report on orders.xlsx" asks for a document, not a workbook (0.0.36 stress: the first got a workbook it
+# did not want, the second a false "No workbook was saved"). A bare ".xlsx" or "an xlsx" still names a type to make.
+_NAMED = re.compile(r"\w[\w()-]*\.(?:xlsx?|xlsm|docx?|pptx?|pdf|csv)(?![\w])", re.I)
+_INPUT_NAMED = re.compile(r"\b(?:on|from|of|about|using|based on|for|summari[sz]ing|analy[sz]ing|convert|turn|export)\s+(?:the\s+|my\s+|this\s+|"
+                          r"that\s+|attached\s+)?(?:file\s+)?\w[\w()-]*\.(?:xlsx?|xlsm|docx?|pptx?|pdf|csv)(?![\w])", re.I)
+# "a deck from the attached pdf", "a memo based on my Excel file": the type of a file the user has, not one to make
+_INPUT_TYPE = re.compile(r"\b(?:on|from|of|about|using|based on|summari[sz]ing|analy[sz]ing)\s+(?:the|this|that|my|attached|"
+                         r"your|their|our)\s+(?:attached\s+)?(?:" + "|".join(_STRONG.values()) + r")\b", re.I)
+# "Just tell me, don't make a file": an answer in the chat, whatever else the message names
+_NO_FILE = re.compile(r"\b(?:do not|don'?t|dont|no need to|without)\s+(?:make|making|create|creating|build|building|write|"
+                      r"writing|save|saving|produce|producing|generate|generating)\s+(?:me\s+)?(?:a\s+|an\s+|any\s+)?"
+                      r"(?:new\s+)?(?:files?|workbooks?|documents?|spreadsheets?|decks?|excel|word)\b|\bno files?\b", re.I)
+
+
 def needs(text: str) -> list[str]:
     """The capabilities a message asks for, in CAPS order. Empty for a question about a file the user already has
     ("summarize this pdf", "it's the PDF in this folder") unless it also asks to make one."""
     t = str(text or "").split(SEP)[0]
-    if not t.strip() or edits(t):
+    if not t.strip() or edits(t) or _NO_FILE.search(t):
         return []
     make = bool(_MAKE.search(t))
+    t = _INPUT_TYPE.sub(" ", _INPUT_NAMED.sub(" ", t)) if make else _NAMED.sub(" ", t)
     if not make:
         t = _HAVE.sub(" ", t)
     if _QUESTION.search(t) or (_SUMMARY.search(t) and not _DO_MAKE.search(t)):
@@ -183,6 +199,7 @@ Before you start:
 - "Continue where you left off" means carry on with the user's last real request, with the same tools.
 Building:
 - Decide the approach once, then build once. Do not rebuild the same slide or workbook to compare versions. Fix what is wrong in the file you have.
+- For a new deck, call make_deck straight away with the user's request. make_deck researches the company and the facts itself: do not run web_research, research_pack or web searches before it. research_pack is for a DCF only.
 - To add slides to a deck the user has, call add_slides once with the full content and the position ("before slide 8"). It keeps the deck's look. Do not rebuild the deck.
 - For a DCF, follow the kit steps in order: fetch the financials, init and build, fill the open inputs from one research pass, build again, recalculate and read once, reply. Never write the workbook by hand.
 - Do not copy files, rename them or clean up work folders unless the user asked. Never combine a cleanup with another command.

@@ -338,8 +338,12 @@ class Gate:
     replies again), or "" when the turn may end; note is then what to add to the answer."""
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
-                 before: set | None = None, scope: str = "", allow=None):
+                 before: set | None = None, scope: str = "", allow=None, staged: bool = True):
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
+        # staged: one review stage per round (meshpool's own agent, which carries on in the same turn). An outside agent
+        # gets every finding in one message: each round is a new prompt for it (0.0.36 stress: a one-page memo took
+        # two rounds and 35 s more for two findings that one round fixes)
+        self.staged = staged
         self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
         self.allow = allow       # allow(stage, lines, by_stage) -> bool: the agent's review order and polish budget
         self.rounds = 0
@@ -390,7 +394,7 @@ class Gate:
             first = next(iter(stages), "")              # by_stage keeps review order: the earliest failing stage
             if first and (self.allow is None or self.allow(first, stages[first], stages)):
                 from meshpool_harness.agent.review_loop import order_on
-                msg = fix_message(self.report, self.rounds + 1, stage=first if order_on() else "")
+                msg = fix_message(self.report, self.rounds + 1, stage=first if order_on() and self.staged else "")
                 if msg:
                     self.rounds += 1
                     return msg
@@ -409,7 +413,7 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
     instructions and returns when the agent's turn on them is over. Returns the note for the answer."""
     if not enabled():
         return ""
-    g = Gate(root, since, session_dir, render, request, before)
+    g = Gate(root, since, session_dir, render, request, before, staged=False)
     while True:
         msg = g.step()
         if not msg or stopped():

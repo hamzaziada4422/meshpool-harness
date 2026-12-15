@@ -590,11 +590,23 @@ def add_slides(deck: str, request: str, slides: int = 1, files: list | None = No
 _DECK_CHECK_FAILED: set = set()                  # (scope, asked, deck path) that check_deck failed in this turn
 
 
+def _slide_count(p: Path) -> int:
+    """The number of slides in a .pptx, read from its parts list; 0 when it cannot be read."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(p) as z:
+            return sum(1 for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n))
+    except (OSError, zipfile.BadZipFile):
+        return 0
+
+
 def _note_deck_check(p: Path, out) -> None:
-    """Remember a check_deck that found failures (its head line has a rule "=fail"), for _revise_unasked."""
+    """Remember a check_deck that found failures (its head line has a rule "=fail"), for _revise_unasked. Only a deck of
+    up to five slides: a revision redraws and rechecks the whole deck, minutes on a long one, and a long deck's checks
+    nearly always list some content finding (0.0.36 gate: three revisions added 15 minutes to a 12-slide deck)."""
     try:
         text = out[0] if isinstance(out, tuple) else out
-        if "=fail" in str(text).split("\n", 1)[0]:
+        if "=fail" in str(text).split("\n", 1)[0] and 0 < _slide_count(p) <= 5:
             asked = str(getattr(_CALL, "asked", None) or "").strip()
             if asked:
                 _DECK_CHECK_FAILED.add((_scope(), asked, str(p)))
@@ -3815,8 +3827,9 @@ TOOLS = {
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
-                  "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. Pass found figures with"
-                  " sources, the user's figures in their own units. TAM, SAM, SOM nest, in one unit. 2-6 min.",
+                  "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. It researches the facts "
+                  "itself: call it first, without searching beforehand. Pass the user's figures in their own units. "
+                  "TAM, SAM, SOM nest, in one unit. 2-6 min.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"}, "theme": S, "icon_set": S, "opening": S, "closing": S,
