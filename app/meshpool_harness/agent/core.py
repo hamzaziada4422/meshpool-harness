@@ -7892,7 +7892,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         model = self.current_model()
         self._body_model = model                  # the model this request is for: what its errors teach is about it (MP-00)
         prof = for_model(model, os.environ.get("MH_PROFILE"))
-        lim = int((prof.get("limits") or {}).get("max_output_tokens", 8192))
+        from meshpool_harness.core.client import output_limit
+        lim = output_limit(model, prof)               # the profile's, else the model's own (model_hints.json), else 8,192
         c171 = self._c171()
         if (self.profile == "code" and os.environ.get("MH_STEP_MAX_TOKENS", "0") not in ("", "0")
                 and not getattr(self, "_need_more", False) and not c171):   # c171: Codex writes whole files, uncapped
@@ -8174,11 +8175,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                      idle=int(os.environ.get("MH_AGENT_IDLE_S", "120"))))
                 elif wire == "responses":
                     from meshpool_harness.core.wire import SimpleLedger
-                    extra = {k: v for k, v in body.items() if k not in ("model", "messages", "max_tokens", "temperature")}
+                    extra = {k: v for k, v in body.items()
+                             if k not in ("model", "messages", "max_tokens", "max_completion_tokens", "temperature")}
                     if "reasoning_effort" in extra:      # the Responses API names it reasoning.effort
                         extra["reasoning"] = {"effort": extra.pop("reasoning_effort")}
                     resp = self._wait(SimpleLedger("agent").chat, model=body["model"], messages=body["messages"],
-                                      max_tokens=body.get("max_tokens", 8192),
+                                      max_tokens=body.get("max_tokens") or body.get("max_completion_tokens") or 8192,
                                       temperature=body.get("temperature"), extra=extra, retries=0)
                 else:
                     h = GW.health(base, key, body["model"])

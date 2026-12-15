@@ -11,7 +11,7 @@
   "MH_ALLOW_SYSTEM_SOFFICE": "1: a source checkout may use the LibreOffice installed on the system. Never used in the packaged app.",
   "MH_ANTHROPIC_CACHE": "0 turns off prompt cache marks on requests sent in the Anthropic Messages format.",
   "MH_APPEND_PROMPT": "Text added to the end of the agent's system prompt. Set by --append-system-prompt and --append-system-prompt-file.",
-  "MH_APPROVAL_TIMEOUT_S": "Seconds an approval card waits for an answer (default 1800). After that the action is not done. 0 waits forever.",
+  "MH_APPROVAL_TIMEOUT_S": "Seconds an approval card waits for an answer (default 300). After that the action is not done and the user counts as away: later cards wait 20 s until they answer a card or send a message. 0 waits forever.",
   "MH_ARCHIVE_FETCH": "1 reads an archived copy of a page that refuses scripts (deep research).",
   "MH_ASK_AUTO": "1: in Full access, questions the agent asks are answered with its recommended options, and office briefs build with the defaults.",
   "MH_ASK_TIMEOUT_S": "Seconds the agent's questions wait for answers before it goes on (default 900).",
