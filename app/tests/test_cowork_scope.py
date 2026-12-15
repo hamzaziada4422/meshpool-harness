@@ -32,7 +32,7 @@ def test_work_prompt_says_do_the_asked_thing_at_the_size_asked():
 def test_changed_skills_are_plain_and_refresh_old_installs(name):
     t = (APP / "defaults/skills" / name / "SKILL.md").read_text(encoding="utf-8")
     assert "—" not in t and "–" not in t, name
-    assert name in SK.REFRESHED_DEFAULTS and len(SK.REFRESHED_DEFAULTS[name]) == 1
+    assert name in SK.REFRESHED_DEFAULTS and len(SK.REFRESHED_DEFAULTS[name]) >= 1   # 0.0.36 adds later releases
     import hashlib
     assert hashlib.sha256(t.encode()).hexdigest() not in SK.REFRESHED_DEFAULTS[name]   # the old text, not this one
 
