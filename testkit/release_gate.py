@@ -104,7 +104,7 @@ def main():
     a = ap.parse_args()
     out = Path(a.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    os.environ["DECK_MATRIX_APP"] = str(DM.APP)
+    os.environ.setdefault("DECK_MATRIX_APP", str(DM.APP))   # set it to run an older release's app
     os.environ.setdefault("MH_ALLOW_SYSTEM_SOFFICE", "1")
     a.config = f"MESHPOOL_BASE_URL={a.base_url}\nMESHPOOL_API_KEY=proxy-injected\nMH_MODEL={a.model}\n"
     cases = [c for c in SETS[a.set] if not a.only or c["name"] in a.only.split(",")]

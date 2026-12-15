@@ -1,4 +1,5 @@
 {
+  "MH_400_COMPACT": "0 turns off the last recovery from a gateway 400 that rewording notes and withholding the newest output did not clear: summarising older tool outputs once and sending again.",
   "MH_400_WITHHOLD": "1: when the gateway rejects a request because of its content, the newest tool output is withheld and the model told, instead of the run failing.",
   "MH_429_BACKOFF": "1: after a rate limit with no stated wait, back off 3, 6, 12 up to 60 seconds instead of waiting 65 seconds each time.",
   "MH_ACP_MCP": "all: outside ACP agents get every meshpool MCP server. Default: only the ones the chat needs, plus servers the user added.",
