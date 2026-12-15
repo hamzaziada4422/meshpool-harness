@@ -8072,6 +8072,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self._ctx_tighten = 1.0
         attempt, recoveries, swapped, auth_tries = -1, 0, False, 0
         notes = None                                       # the meshpool notes a gateway 400 may be refusing
+        gw_compacted = False                               # a gateway 400 the note and output fixes did not clear
         self._down_spent = 0.0                             # time this call spent waiting out an outage (all recoveries)
         # Rate limits are waited out on their own clock, not counted as failed attempts: a long task that hits the
         # key's limit carries on when the limit resets instead of ending the turn after a few minutes.
@@ -8356,6 +8357,18 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         if fix != "output":
                             self.emit({"type": "status", "text": "The gateway refused meshpool's own check note, "
                                                                  "so it was reworded and sent again."})
+                        body = self._body()
+                        body["model"] = PV.split(body["model"])[1]
+                        continue
+                    if not gw_compacted and os.environ.get("MH_400_COMPACT", "1") != "0":
+                        # Nothing new to take back, and the gateway still refuses: a long session's history as a
+                        # whole (0.0.36 gate, Eastern Company DCF in EGP: 405 messages went through, any 406th was
+                        # refused on every retry, and no single message was to blame). Older tool outputs are
+                        # summarised once, as when a context is full, and the request is sent again.
+                        gw_compacted = True
+                        _shrink_context(self.messages, 0, hard=True)
+                        self.emit({"type": "status", "text": "The gateway kept refusing this long session, so "
+                                                             "meshpool shortened the older tool outputs and carried on."})
                         body = self._body()
                         body["model"] = PV.split(body["model"])[1]
                         continue

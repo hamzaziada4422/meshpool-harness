@@ -75,3 +75,44 @@ def test_the_dcf_instructions_keep_it_a_judgement():
     assert "never your choice" not in n and "—" not in n
     assert ("M42", "terminal_growth") in {(i[0], i[1]) for i in dcf_md.ITEMS}
     assert dcf_substance._terminal_growth in dcf_substance.CHECKS
+
+
+def _hand_book(tmp_path, g, unit="EGP m", cover_reason=None):
+    """A DCF built by hand, as in the 0.0.36 gate runs: no names, a labelled growth row, the currency only in units."""
+    import openpyxl
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Inputs"
+    for i, (k, v) in enumerate([("Revenue", 100), ("Unit", unit), ("Terminal growth rate (g)", g)], 1):
+        ws.cell(i, 1, k)
+        ws.cell(i, 2, v)
+    if cover_reason is not None:
+        cv = wb.create_sheet("Summary")
+        cv.cell(1, 1, "Terminal growth (g)")
+        cv.cell(1, 2, g)
+        cv.cell(1, 3, cover_reason)
+    p = tmp_path / "hand.xlsx"
+    wb.save(p)
+    return dcf_md._Book(str(p), values=openpyxl.load_workbook(p, data_only=True))
+
+
+def test_a_hand_built_dcf_is_read_by_its_labelled_growth_row_and_unit_currency(tmp_path):
+    usd = dcf_substance._terminal_growth(_hand_book(tmp_path, 0.025, "USD bn", "USD cash flows: inflation near 2% plus "
+                                                                                "thin real growth"))
+    assert usd["status"] == "pass" and "USD reference of 2.5%" in usd["detail"]
+    far = dcf_substance._terminal_growth(_hand_book(tmp_path, 0.06, "USD bn", "the company's long-run growth of its "
+                                                                              "home market"))
+    assert far["status"] == "review" and "reference for USD is 2.5%" in far["detail"]
+
+
+def test_two_currencies_in_the_labels_give_no_reference(tmp_path):
+    it = dcf_substance._terminal_growth(_hand_book(tmp_path, 0.05, "EGP m, USD at 50.2", "Egypt's long-run inflation "
+                                                                                          "plus real growth"))
+    assert it["status"] == "pass" and "no reference" in it["detail"]
+
+
+def test_the_cover_reason_may_sit_across_the_row(tmp_path):
+    ok = _hand_book(tmp_path, 0.05, "EGP m", cover_reason="Egypt's long-run inflation near 7% plus real growth")
+    assert dcf_substance._terminal_growth(ok)["status"] == "pass"
+    bare = _hand_book(tmp_path, 0.05, "EGP m", cover_reason="")
+    assert dcf_substance._terminal_growth(bare)["status"] == "fail"           # no reason anywhere

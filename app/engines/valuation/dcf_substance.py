@@ -535,7 +535,49 @@ def _model_currency(bk) -> str:
                         m = re.search(r"\b([A-Z]{3})\b", str(x.value or ""))
                         if m:
                             return m.group(1)
-    return ""
+    return _currency_in_labels(bk)
+
+
+_CODES = ("USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "EGP", "SAR", "AED", "KWD", "QAR", "NGN", "KES", "MAD", "ZAR",
+          "INR", "CNY", "BRL", "MXN", "TRY", "IDR", "PKR")
+
+
+def _currency_in_labels(bk) -> str:
+    """No currency cell: the one currency the labels speak of ("EGP m", "Revenue (USD bn)", "Value per share ($)"),
+    when exactly one does. Two (a USD model of an Egyptian company quoting EGP prices) is no answer."""
+    seen = set()
+    for ws in bk.v.worksheets[:12]:
+        for row in ws.iter_rows(max_row=min(ws.max_row, 150), max_col=min(ws.max_column, 8)):
+            for c in row:
+                if isinstance(c.value, str) and len(c.value) < 120:
+                    seen.update(re.findall(r"\b(" + "|".join(_CODES) + r")\b", c.value))
+                    if re.search(r"\(\$\)|\$ ?(?:m|bn|mn|millions?|billions?)\b|US\$", c.value):
+                        seen.add("USD")
+    return seen.pop() if len(seen) == 1 else ""
+
+
+_TG = re.compile(r"^\s*(?:terminal|perpetu\w*|long[- ]term) growth(?: rate)?(?: \(g\))?\s*$", re.I)
+
+
+def _labelled_growth(bk):
+    """No cell named dcf_g: the value beside a row labelled "Terminal growth rate" on the Inputs (or DCF) tab."""
+    tabs = sorted(bk.v.worksheets, key=lambda ws: 0 if re.match(r"inputs?\b", ws.title, re.I) else 1)
+    for ws in tabs:
+        for row in ws.iter_rows(max_row=min(ws.max_row, 200), max_col=min(ws.max_column, 8)):
+            for i, c in enumerate(row[:3]):
+                if isinstance(c.value, str) and _TG.match(c.value):
+                    for x in row[i + 1:i + 5]:
+                        v = _num(x.value)
+                        if v is not None and 0 <= v < 0.2:
+                            return v
+    return None
+
+
+def _states_growth(row) -> bool:
+    """A Cover row that gives terminal growth with its reason, in one cell or across the row ("Terminal growth (g)" |
+    5.0% | "Egypt's long-run inflation near 7% plus 3% real growth"): the growth named and six words or more of text."""
+    text = " ".join(str(c.value) for c in row if isinstance(c.value, str))
+    return bool(re.search(r"terminal growth|perpetu\w* growth|long[- ]term growth", text, re.I)) and len(text.split()) >= 6
 
 
 GROWTH_GRID = r"wacc.*(\\|x|by|vs|against).*(terminal )?growth|growth.*(\\|x|by|vs|against).*wacc"
@@ -575,7 +617,7 @@ def _terminal_growth(bk):
     if g is None:
         g = _num(bk.name("terminal_growth"))
     if g is None:
-        g = bk.first_value(r"^terminal growth|perpetu\w+ growth rate|long[- ]term growth")
+        g = _labelled_growth(bk)                  # a DCF built by hand: the labelled row (0.0.36 gate runs)
     if g is None:
         return _item("terminal_growth", "fail", "no terminal growth could be read: name the Inputs cell dcf_g")
     g = g / 100 if abs(g) > 1 else g
@@ -586,9 +628,8 @@ def _terminal_growth(bk):
     inp = _inp(bk, r"^(terminal|long[- ]term|perpetu\w*) growth")
     reason = " ".join(x for x in (inp[1], inp[2]) if x and x != "None").strip() if inp else ""
     covers = [ws for ws in bk.v.worksheets if re.search(r"^(cover|summary)\b", ws.title.strip(), re.I)]
-    said = [c.value for ws in covers for row in ws.iter_rows(max_row=min(ws.max_row, 150), max_col=min(ws.max_column, 12))
-            for c in row if isinstance(c.value, str) and re.search(r"terminal growth|perpetu\w* growth|long[- ]term growth",
-                                                                    c.value, re.I) and len(c.value.split()) >= 6]
+    said = [row for ws in covers for row in ws.iter_rows(max_row=min(ws.max_row, 150), max_col=min(ws.max_column, 12))
+            if _states_growth(row)]
     if len(reason) < 15 and not said:
         return _item("terminal_growth", "fail", f"terminal growth {g:.1%} has no reason: write the argument (long-run "
                      "inflation and real growth in the model's currency) beside dcf_g and on the Cover", where)
