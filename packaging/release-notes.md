@@ -19,6 +19,7 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **No leftover browser process.** If the browser meshpool uses crashes, its helper process now exits and cleans up after itself instead of keeping a CPU core busy.
 
 **Known issues**
+- A full DCF on the default model can cost close to the $5 per-task spending limit, and some runs stop there before the model is finished. Raise the limit in Settings > Plan if you build DCFs often, or send "carry on" to finish the same model.
 - Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.
 - Mac: in a long session LibreOffice can still, rarely, stop with an "uncaught exception". It was not seen in our 0.0.32 tests. meshpool retries once in a fresh LibreOffice and still delivers the file.
 - Mac: the deck checks measure text set in Segoe UI with a slightly wider font, so a deck can get a "text runs past its box" note that PowerPoint would not show. The deck itself is unchanged.
