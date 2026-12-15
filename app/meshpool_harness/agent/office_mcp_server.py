@@ -1948,6 +1948,14 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
                     + "Checks tab: the balance sheet balances. Sources: " + "; ".join(urls[:6]) + ". "
                     + _saved_reports(fin)
                     + (res.get("note") or "") + " Build the model on these lines: link to them, do not retype them."), False
+        # an Egypt or Gulf company whose results page could not be read: the SEC has nothing for it, and its answer
+        # ("which exchange and country?") sent the agent to a data site's quarterly figures (0.0.36 gate, Juhayna
+        # JUFO.CA: score 10.0 from the audited report, 7.3 from the data site)
+        return (f"Could not fetch {company}'s annual reports from its own results page (the site may block automated "
+                f"reading). Find the link to the PDF of its audited financial statements (research_pack, or a web "
+                f"search for \"{company} audited financial statements pdf\"), then call fetch_financials with path "
+                "set to that link: it downloads, reads and spreads the report. Build the history from the audited "
+                "report, not from a data site's quarterly figures."), True
     from engines.sheets import sec_financials as _SF
     sp, ask = _SF.sec_spread(company, ticker, cache_dir=str(_project() / ".meshpool" / "sec"),   # not the user's folder
                             years=5)                       # (0.0.36 gate: a 5 MB sec/ beside the DCF)
