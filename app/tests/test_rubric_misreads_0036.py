@@ -136,3 +136,62 @@ def test_a_blended_market_view_on_its_own_rows_drives_growth(tmp_path):
 def test_history_alone_still_fails_the_market_view(tmp_path):
     bk = _book(tmp_path, lambda wb: _inputs(wb, [["Revenue growth", "%", 0.2, "Company history, 2020 to 2025"]]))
     assert S._market_driven(bk)["status"] == "fail"
+
+
+# ---- Apple, final gate: an Inputs tab with no header row, each source in column D, forecast series noted once ----
+def _noted(tmp_path, rows):
+    from openpyxl.styles import Font
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Inputs"
+    ws["A1"] = "Inputs"
+    ws["A3"] = "Every number is typed here, in blue. Column D gives the source or the reason."
+    for i, (label, value, note) in enumerate(rows, start=5):
+        ws.cell(i, 1, label)
+        ws.cell(i, 2, value).font = Font(color="FF0000FF")
+        if note:
+            ws.cell(i, 4, note)
+    p = tmp_path / "inputs.xlsx"
+    wb.save(p)
+    return str(p)
+
+
+def test_a_source_beside_the_figure_needs_no_source_header(tmp_path):
+    from engines.sheets.qa import missing_sources
+    p = _noted(tmp_path, [("Share price", 338.65, "Nasdaq previous close, 11 Dec 2026 (stockanalysis.com)"),
+                           ("Equity beta", 1.07, "5-year beta, stockanalysis.com statistics, 14 Dec 2026")])
+    assert missing_sources(p) == []
+
+
+def test_a_series_noted_on_its_first_row_is_sourced(tmp_path):
+    from engines.sheets.qa import missing_sources
+    p = _noted(tmp_path, [("Services growth, FY2027", 0.12, "Services grew 14% in FY2026, less the search headwind"),
+                           ("Services growth, FY2028", 0.11, None), ("Services growth, FY2029", 0.10, None),
+                           ("Second period offset", 0, "The exponent of the second forecast year"),
+                           ("Third period offset", 1, None),
+                           ("Bull case, WACC movement", -0.009, "The bull case lowers the WACC by 0.9 point"),
+                           ("Bull case, terminal growth movement", 0.005, None)])
+    assert missing_sources(p) == []
+
+
+def test_an_input_with_no_source_anywhere_still_fails(tmp_path):
+    from engines.sheets.qa import missing_sources
+    p = _noted(tmp_path, [("Share price", 338.65, "Nasdaq previous close, 11 Dec 2026"),
+                           ("Equity beta", 1.07, None), ("Exit multiple", 20, None),
+                           ("Products growth, FY2027", 0.05, None), ("Products growth, FY2028", 0.04, None)])
+    got = " ".join(missing_sources(p))
+    assert "Equity beta" in got and "Exit multiple" in got and "Products growth, FY2028" in got
+
+
+def test_diluted_weighted_average_shares_is_the_diluted_count(tmp_path):
+    def b(wb):
+        ws = wb.create_sheet("Valuation")
+        ws["A47"], ws["C47"] = "Diluted weighted average shares, m", 14700
+        ws["A49"], ws["C49"] = "Value per share, Gordon growth alone", "=C40/C47"
+    assert D._per_share(_book(tmp_path, b))["status"] == "pass"
+
+
+def test_fetch_financials_keeps_its_sec_cache_out_of_the_users_folder():
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "meshpool_harness" / "agent" / "office_mcp_server.py").read_text()
+    assert 'cache_dir=str(_project() / ".meshpool" / "sec")' in src and 'cache_dir=str(_project() / "sec")' not in src

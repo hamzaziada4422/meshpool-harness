@@ -1885,7 +1885,8 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
                     + _saved_reports(fin)
                     + (res.get("note") or "") + " Build the model on these lines: link to them, do not retype them."), False
     from engines.sheets import sec_financials as _SF
-    sp, ask = _SF.sec_spread(company, ticker, cache_dir=str(_project() / "sec"), years=5)
+    sp, ask = _SF.sec_spread(company, ticker, cache_dir=str(_project() / ".meshpool" / "sec"),   # not the user's folder
+                            years=5)                       # (0.0.36 gate: a 5 MB sec/ beside the DCF)
     if sp is None:
         return (f"No audited statements could be fetched for {company} ({ask}) Find the annual reports with "
                 "research_pack or the web, then read them with read_financials."), True
