@@ -155,6 +155,7 @@ def _turn_outcome(evs: list) -> dict:
 # pressing Stop takes over at once. A chat someone is in stops at the error, which has Try again (audit 0.0.23, N2: the
 # "did not answer for 3 min" error was followed by 5 more tries on its own, and the chat stayed busy).
 RESUME_NEXT = "Continue where you left off."
+_TYPED_RESUME = re.compile(r"(?i)(?:ok(?:ay)?[, ]+)?(?:please\s+)?(?:resume|continue|carry on|go on|keep going|proceed|go ahead|try again|retry)(?:\s+(?:please|pls|where you left off|from where you (?:left off|stopped)))?[.! ]*")
 
 
 def outage_words(text: str) -> str:
@@ -2097,16 +2098,19 @@ class Session:
         Codex without the office tools, and it spent 13 minutes looking for a way to build the slide."""
         from meshpool_harness import file_net as FN
         from meshpool_harness import dcf_net as NET
-        t = str(text or "").strip()
         follow = (RESUME_NEXT, GOAL_NEXT)
-        if t not in follow and not t.startswith((FN.WRITE_NEXT[:40], FN.GO_ON[:40], NET.FILL_TAG)):
+
+        def _follow(st: str) -> bool:                   # a typed "resume" or "go on" is a follow-up too (0.0.36 DCF:
+            return (st in follow or bool(_TYPED_RESUME.fullmatch(st))   # "resume" lost the DCF note and the net)
+                    or st.startswith((FN.WRITE_NEXT[:40], FN.GO_ON[:40], NET.FILL_TAG)))
+        if not _follow(str(text or "").strip()):
             return text
         with self.lock:
             evs = list(self.events)
         for e in reversed(evs):
             s = str(e.get("text") or "") if e.get("type") == "user" else ""
             st = s.strip()
-            if st and st not in follow and not st.startswith((FN.WRITE_NEXT[:40], FN.GO_ON[:40], NET.FILL_TAG)):
+            if st and not _follow(st):
                 return s
         return text
 
@@ -2711,12 +2715,13 @@ class Session:
                 body += self._deck_followup(text)       # phase 2: "fix the funnel" on a built deck: revise_slides
                 codex_office = self._codex_office(text)   # Codex's own request: no Meshpool office notes on it
                 from meshpool_harness import dcf_agent as DCFA
-                agent_own = self.harness.get("id") == DCFA.agent() and DCFA.wants(text, caps or [])
+                asked_for = self._ask_behind(text)      # "resume" keeps the request's own notes
+                agent_own = self.harness.get("id") == DCFA.agent() and DCFA.wants(asked_for, caps or [])
                 if caps and not codex_office and not agent_own:   # a file the agent can make: say so, with the tools
                     from meshpool_harness import capabilities as CAP
                     body += CAP.note(caps, self.harness, direct=self._office_direct(text), asked=text)
                 if agent_own:                           # hidden: the DCF, deck, Word or Excel checklist for Hermes
-                    body += "\n\n\u200b" + DCFA.hidden_note(text, caps or []).strip()
+                    body += "\n\n\u200b" + DCFA.hidden_note(asked_for, caps or []).strip()
                 if caps:                                # every agent, every office turn: the owner's working rules
                     from meshpool_harness import capabilities as CAP
                     body += CAP.WORK_RULES
@@ -3101,8 +3106,13 @@ class Session:
         with self.lock:
             evs = list(self.events[ev0:])
         ask = next((str(e.get("text") or "") for e in evs if e.get("type") == "user"), "").split("\u200b")[0]
+        behind = getattr(self, "_ask_behind", None)
+        ask = behind(ask) if behind else ask            # a typed "resume" carries the DCF request on
         folder = Path(self.cp.root if self.cp else self.workdir)
-        need = NET.needed(folder, DCFA.asks(ask), time.time() - getattr(self, "t_turn", time.time()))
+        took = time.time() - getattr(self, "t_turn", time.time())
+        if not any(e.get("type") == "assistant" and str(e.get("text") or "").strip() for e in evs):
+            took = max(took, NET.LONG_TURN)             # it ended in silence: failed, however short (0.0.36 DCF)
+        need = NET.needed(folder, DCFA.asks(ask), took)
         if need is False:
             return ""
         self.emit({"type": "status", "text": "No model file was written: meshpool is building the DCF workbook."})
