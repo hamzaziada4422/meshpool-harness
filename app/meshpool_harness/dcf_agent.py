@@ -131,23 +131,27 @@ def note(text: str) -> str:
     return f"""
 
 [meshpool DCF instructions, not shown to the user]
-Build this DCF as a real .xlsx with meshpool's DCF kit. Keep it simple: five steps, no detours.
-1. fetch_financials (company, ticker, country): it saves the audited statements as a workbook with
-   every income statement and balance sheet line as printed, each with its source page. Do not read the reports.
-2. Build at once, so a file exists in minutes:
-     {py} "{kit}" init "<the fetch_financials workbook>" .meshpool/build/inputs.json
+Build this DCF as a real .xlsx with meshpool's DCF kit. Four steps, no detours: no disk searches, no web browsing
+beyond research_pack, no reading report pages yourself, no scripts of your own.
+1. fetch_financials: with `path` for each report the user attached or that is in the folder (its full path is in
+   the message), else with the company, ticker and country. It saves the statements as a workbook with
+   every income statement and balance sheet line as printed, each with its source page, and builds the first DCF
+   workbook from them; its reply names the file.
+   Only if the reply names no DCF workbook, build it yourself:
+     {py} "{kit}" init "<the statements workbook>" .meshpool/build/inputs.json
      {py} "{kit}" build .meshpool/build/inputs.json "<Company> DCF.xlsx"
-   If fetch_financials fails, init from the history you have ({{"company", "currency", "unit", "years", "history":
-   {{"revenue": [...], ...}}}}) or init - and carry on. If .meshpool/build/ already holds a "DCF inputs.json", use it.
-3. research_pack once for price, shares, beta, rates and targets, then fill every "TO RESEARCH" value in inputs.json
-   with its source and date. A value you cannot find stays an open point on the Cover; do not hunt for it for long.
+   (no statements at all: init from the history you have, {{"company", "currency", "unit", "years", "history":
+   {{"revenue": [...], ...}}}}, or init -). If .meshpool/build/ already holds a "DCF inputs.json", use it.
+2. research_pack once for price, shares, beta, rates and targets, then fill every "TO RESEARCH" value in
+   .meshpool/build/inputs.json with its source and date. A value you cannot find stays an open point on the Cover.
    Your judgement goes in inputs.json with a reason: growth, margins, capex, working capital, beta, the premia, the
    cost of debt, the currency's code (dcf_currency). Terminal growth is your judgement: long-run inflation plus real
    growth in the model's currency, below the WACC; the grid is centred on dcf_g. The kit discounts free cash flow at
    the WACC, never at the cost of equity alone. Valuation date is today. Debt per facility from the maturity note in
-   inputs.json: Never a flat debt line.
-4. Build again, then recalc_and_read once: fix any error cell or failed check in inputs.json and build again.
-5. Reply with the file name, value per share, upside to the price, WACC and terminal growth, and any open point.
+   inputs.json. Never a flat debt line.
+3. Build again to the same file name ({py} "{kit}" build .meshpool/build/inputs.json "<Company> DCF.xlsx"), then
+   recalc_and_read once: fix any error cell or failed check in inputs.json and build again.
+4. Reply with the file name, value per share, upside to the price, WACC and terminal growth, and any open point.
 Never invent a figure. Do not call dcf_from_scanned or make_spreadsheet, and never write the workbook by hand.
 Never end the turn without the workbook: a model with open points on its Cover is a deliverable, no file is not."""
 

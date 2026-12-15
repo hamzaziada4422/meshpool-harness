@@ -1346,6 +1346,31 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
         except KeyError as e:                            # xlsx_range words a missing sheet itself: this is a fault
             return _err(e, "read_document", f"Could not read {ref} in {p.name}: "), True
         return _with_pending((_capped(text, p, ref), False), p)
+    if p.suffix.lower() == ".pdf":
+        _read_ahead_beside(p)
+    if p.suffix.lower() == ".pdf" or p.suffix.lower() in docread.IMAGE_EXT:
+        # A scanned report can take longer than the client waits (330 s): the 0.0.35 DCF run lost five calls of 5.5
+        # minutes each to that and asked again from the start. The read runs on in this server; the same call again
+        # waits on it, never a second read.
+        return _slow("read_document", _read_document_now, str(p), sheet=sheet, pages=pages, language=language, ocr=ocr)
+    return _read_document_now(str(p), sheet=sheet, pages=pages, language=language, ocr=ocr)
+
+
+def _read_ahead_beside(p: Path) -> None:
+    """The other reports in the folder of the one the agent opened start reading in the background (prewarm.py): in the
+    0.0.35 DCF run the agent read fy2025, fy2024, fy2023 and fy2022 from one folder one after another, minutes each."""
+    try:
+        from meshpool_harness import prewarm as PW
+        if PW.on():
+            PW.start([x for x in PW.candidates([], p.parent) if x != p])
+    except Exception as e:  # noqa: BLE001 - reading ahead never breaks a read
+        swallowed(e, "agent.office_mcp_server._read_ahead_beside")
+
+
+def _read_document_now(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
+                       ocr: str | None = None):
+    from meshpool_harness import docread
+    p = Path(path)
     text = docread.extract(p, sheet=sheet, pages=pages, lang=language or "auto", ocr=ocr or "auto")
     if sheet and len(text) > READ_CHARS and p.suffix.lower() in (".xlsx", ".xlsm"):
         try:                    # a long sheet: its file holds one formula a line, and the result names its sections
@@ -1494,6 +1519,7 @@ def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str 
            "subtotals and totals, margins, growth and the balance check are formulas, and the Checks tab compares every total "
            "with the printed one.")
     out += _PLAIN_REPLY.format(note=res["note"] or "Nothing needs checking.")
+    out += _dcf_first(res.get("path") or dest, company or getattr(fin, "company", "") or "")
     return out, False
 
 
@@ -1762,13 +1788,19 @@ def _slow(tool: str, fn, path: str, **kw):
         return (f"Stop polling {tool}: {why} and nothing has been saved yet. Tell the user plainly that the build is "
                 "still running in the background and will land in their folder, and deliver what else exists; do not "
                 "call it again this turn."), False
+    what = "the text" if tool == "read_document" else "the statements"
     return (f"{STILL_READING} ({mins} min so far; a report of dozens of pages takes ten to twenty). " + changed
             + (f"Progress: {j['progress']} " if j.get("progress") else "")
             + f"Call {tool} again with exactly the same arguments to wait for it: nothing is lost and it does not start over. "
-            "Keep calling it until it returns the statements. Do not read the pages yourself meanwhile.", False)
+            f"Keep calling it until it returns {what}. Do not read the pages yourself meanwhile.", False)
 
 
 def read_financials(path: str, pages: str | None = None):
+    try:
+        if str(path or "").lower().endswith(".pdf"):
+            _read_ahead_beside(_resolve(path))
+    except (OSError, ValueError) as e:
+        swallowed(e, "agent.office_mcp_server.read_financials")
     return _slow("read_financials", _read_financials_now, path, pages=pages)
 
 
@@ -1936,7 +1968,8 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
                     "from it. "
                     + "Checks tab: the balance sheet balances. Sources: " + "; ".join(urls[:6]) + ". "
                     + _saved_reports(fin)
-                    + (res.get("note") or "") + " Build the model on these lines: link to them, do not retype them."), False
+                    + (res.get("note") or "") + " Build the model on these lines: link to them, do not retype them."
+                    + _dcf_first(res.get("path") or dest, company)), False
     from engines.sheets import sec_financials as _SF
     sp, ask = _SF.sec_spread(company, ticker, cache_dir=str(_project() / ".meshpool" / "sec"),   # not the user's folder
                             years=5)                       # (0.0.36 gate: a 5 MB sec/ beside the DCF)
@@ -1957,7 +1990,48 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
         return _err(e, "fetch_financials", f"Read {company}'s SEC filings but could not write the spread: "), True
     return (f"Saved {company}'s statements from its SEC filings: {dest}. Lines are the XBRL-tagged standard lines; for "
             "the full line-by-line breakdown read the 10-K's statements as well (read_document on the filing) and add "
-            "any line missing here. Build the model on these lines: link to them, do not retype them."), False
+            "any line missing here. Build the model on these lines: link to them, do not retype them."
+            + _dcf_first(dest, company)), False
+
+
+def _dcf_first(spread, company: str) -> str:
+    """On a DCF ask, the DCF kit's first build straight after the statements are saved, so the workbook exists before
+    the model does anything else (the owner, Dec 2026: "there are too many detours, make it easier for the model").
+    The kit's own two steps (init from the spread, build) ran as shell commands the model wrote, and in the 0.0.35 run
+    it took detours on the way. The model now only researches, fills inputs.json and builds again. "" when the message
+    is not a DCF ask or the kit cannot start from this spread (the model then runs the kit as the note says)."""
+    from meshpool_harness import dcf_agent as DCFA
+    from meshpool_harness import dcf_net as NET
+    asked = str(getattr(_CALL, "asked", None) or "")
+    if os.environ.get("MH_DCF_FIRST", "1") == "0" or not DCFA.asks(asked) or not Path(str(spread)).is_file():
+        return ""
+    build = _project() / ".meshpool" / "build"
+    inputs = build / "inputs.json"
+    out = _project() / _safe_name(f"{company or 'Company'} DCF.xlsx", "DCF.xlsx", ".xlsx")
+    py = sys.executable or "python3"
+
+    def run(*args):
+        return subprocess.run([py, str(NET.KIT), *args], capture_output=True, text=True, timeout=180,
+                              cwd=str(_project()))
+    try:
+        build.mkdir(parents=True, exist_ok=True)
+        if not inputs.exists():
+            r = run("init", str(spread), str(inputs))
+            if r.returncode:
+                swallowed(RuntimeError((r.stderr or r.stdout)[-400:]), "office_mcp_server._dcf_first.init")
+                return ""
+        r = run("build", str(inputs), str(out))
+        if r.returncode or not out.is_file():
+            swallowed(RuntimeError((r.stderr or r.stdout)[-400:]), "office_mcp_server._dcf_first.build")
+            return ""
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        swallowed(e, "office_mcp_server._dcf_first")
+        return ""
+    said = (r.stdout or "").strip().splitlines()[-1:] or [""]
+    return (f" The first DCF workbook is already built from these statements: {out.name} ({said[0]}). Its inputs are in "
+            ".meshpool/build/inputs.json; do not run init again. What is left: research_pack once, fill every TO "
+            "RESEARCH value in inputs.json with its source, build again with the kit to the same file name, "
+            "recalc_and_read once, reply.")
 
 
 def company_logo(company: str, website: str = ""):

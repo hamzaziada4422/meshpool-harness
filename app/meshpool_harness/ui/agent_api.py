@@ -2077,6 +2077,19 @@ class Session:
         self._office_ready()
         return caps
 
+    def _read_ahead(self, text: str) -> None:
+        """A message that reads financial statements: the scanned reports attached to it, and those in the chat's
+        folder, start reading in the background now, while the agent plans (prewarm.py)."""
+        try:
+            from meshpool_harness import prewarm as PW
+            asked = self._ask_behind(text)
+            if not PW.on() or not PW.wants(asked):
+                return
+            att = [str(n.get("path") or "") for n in (getattr(self, "_attached", None) or []) if isinstance(n, dict)]
+            PW.start(PW.candidates(att, self.workdir))
+        except Exception as e:  # noqa: BLE001 - reading ahead never holds a message up
+            swallowed(e, "ui.agent_api.Session._read_ahead")
+
     def _ask_behind(self, text: str) -> str:
         """The request a follow-up message carries on: for "Continue where you left off." (Try again, a resume), the
         goal's next step and meshpool's own follow-ups (file_net, dcf_net), the user's last real message, so the turn
@@ -2669,6 +2682,7 @@ class Session:
                     synthetic = True
                     return
                 caps = self._capability_turn(text)
+                self._read_ahead(text)
                 self._wait_mcp(token)
                 if stopped_before_start():
                     synthetic = True

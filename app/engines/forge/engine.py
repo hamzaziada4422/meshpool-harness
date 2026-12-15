@@ -482,8 +482,17 @@ def add_to_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     look = {} if _plain_office(deck) else (_forge_look(deck) or brand_from("same style as the attached deck", [deck])[0])
     from engines.forge import requested as RQ               # colours, fonts, footer the request spells out win
     look = RQ.merge(look, RQ.parse(task))
+    mode = density_from(task, None, density)
+    if density is None and mode == "read":
+        # the deck's own body size (the owner's deck: 14pt body, the added slide came out at 12pt): the type scale
+        # whose body matches, so the engine lays the slide out and fits it at that size
+        try:
+            from engines.forge.merge import deck_body_pt, density_for_body
+            mode = density_for_body(deck_body_pt(str(deck))) or mode
+        except Exception as e:  # noqa: BLE001 - the default scale stands
+            swallowed(e, "forge.engine.add_to_deck.body_size")
     res = build(_brief(task, workdir, files), workdir, n, client=client, task_id=task_id,
-                density=density_from(task, None, density), insert=True, **look)
+                density=mode, insert=True, **look)
     src = Path(deck)
     # the job works on a copy in "Meshpool outputs/<job>/": save next to the user's own deck when it is there
     orig = src.parent.parent.parent / src.name
@@ -499,13 +508,13 @@ def add_to_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
         else:
             added = append(str(src), res["pptx"], str(part))
         try:                                              # the deck's own title size on the added slides
-            from engines.forge.merge import carry_chrome, deck_title_pt, match_title_size
+            from engines.forge.merge import carry_chrome, deck_title_bold, deck_title_pt, match_title_size
             from pptx import Presentation
             first = at or (len(Presentation(str(part)).slides) - added + 1)
             mine = list(range(first, first + added))
             if not _forge_look(str(src)):                 # a deck this engine did not build: its logo, background,
                 carry_chrome(str(part), mine)             # rule and slide number, where its slides have them
-            match_title_size(str(part), mine, deck_title_pt(str(src)))
+            match_title_size(str(part), mine, deck_title_pt(str(src)), deck_title_bold(str(src)))
         except Exception as _e:  # noqa: BLE001 - the slides stand as built
             swallowed(_e, "forge.engine.add_to_deck.title_size")
         asked, out = out, put_deck(part, out)

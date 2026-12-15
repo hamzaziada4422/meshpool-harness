@@ -8,6 +8,8 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 
+import pytest
+
 from meshpool_harness.agent.review_loop import other_slides_only
 from meshpool_harness.core import deliver as DL
 from meshpool_harness.office_intent import adds_slides
@@ -201,3 +203,113 @@ def test_added_slides_carry_the_decks_logo_rule_and_slide_number(tmp_path):
     assert carry_chrome(str(tmp_path / "out.pptx"), [3]) == 0                # never twice
     ids = [sh.shape_id for sh in new.shapes]
     assert len(ids) == len(set(ids))
+
+
+def test_added_slides_are_laid_out_at_the_decks_body_size(tmp_path, monkeypatch):
+    """The owner's deck sets its body text at 14pt; the added slide came out at 12pt (the engine's reading scale).
+    The engine now builds at the type scale whose body is the deck's."""
+    from engines.forge import engine as E
+    from engines.forge.merge import deck_body_pt, density_for_body
+    d = tmp_path / "deck.pptx"
+    _stock_theme_deck(d)
+    assert deck_body_pt(str(d)) == 14.0 and density_for_body(14.0) == "balanced"
+    assert density_for_body(16) == "present" and density_for_body(12) is None and density_for_body(None) is None
+    seen = {}
+
+    class Stop(Exception):
+        pass
+
+    def build(*a, **k):
+        seen["density"] = k.get("density")
+        raise Stop
+    monkeypatch.setattr("engines.forge.build.build", build)
+    (tmp_path / "w").mkdir()
+    for task, want in (("Add one slide on the pilot results", "balanced"),
+                       ("Add one slide on the pilot results, density: present", "present")):
+        with pytest.raises(Stop):
+            E.add_to_deck(task, str(d), workdir=str(tmp_path / "w"), task_id="t")
+        assert seen["density"] == want
+
+
+def test_a_stock_theme_master_is_not_followed_exactly(tmp_path):
+    """Following a PDF import's stock master exactly kept its green, black and Arial on the added slide."""
+    from engines.forge import brand as B
+    d = tmp_path / "imported.pptx"
+    _stock_theme_deck(d)
+    prof = B.learn([str(d)], folder=str(tmp_path / "look"))
+    assert not prof["strict_master"] and B.render_kwargs(prof).get("strict") is not True
+    assert B.render_kwargs(prof)["theme"]["accent1"] == "2251FF"
+
+
+def test_added_titles_take_the_decks_weight(tmp_path):
+    from pptx import Presentation
+    from engines.forge.merge import _title_shape, deck_title_bold, match_title_size
+    d = tmp_path / "deck.pptx"
+    _stock_theme_deck(d)
+    prs = Presentation(str(d))
+    for s in list(prs.slides)[:3]:
+        for p in _title_shape(s).text_frame.paragraphs:
+            for r in p.runs:
+                r.font.bold = False
+    for r in [r for p in _title_shape(prs.slides[3]).text_frame.paragraphs for r in p.runs]:
+        r.font.bold = True
+    prs.save(str(d))
+    assert deck_title_bold(str(d)) is False
+    assert match_title_size(str(d), [4], 24.0, False) == 1
+    assert not any(r.font.bold for p in _title_shape(Presentation(str(d)).slides[3]).text_frame.paragraphs for r in p.runs)
+
+
+def test_the_engines_own_copy_of_the_logo_goes_when_the_decks_is_carried(tmp_path):
+    import io
+    from PIL import Image
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge.merge import carry_chrome
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 20), (34, 81, 255)).save(buf, "PNG")
+    d = tmp_path / "deck.pptx"
+    _stock_theme_deck(d)
+    prs = Presentation(str(d))
+    for s in prs.slides:
+        s.shapes.add_picture(io.BytesIO(buf.getvalue()), Inches(11.3), Inches(0.3), Inches(1.2), Inches(0.6))
+    new = prs.slides.add_slide(prs.slide_layouts[6])               # the engine's slide: its logo at the bottom right
+    new.shapes.add_picture(io.BytesIO(buf.getvalue()), Inches(12.2), Inches(7.0), Inches(0.6), Inches(0.3))
+    prs.save(str(d))
+    assert carry_chrome(str(d), [5]) >= 1
+    pics = [sh for sh in Presentation(str(d)).slides[4].shapes if sh.shape_type == 13]
+    assert len(pics) == 1 and round(pics[0].left / 914400, 1) == 11.3
+
+
+def test_a_master_with_no_title_layout_still_takes_an_added_slide():
+    """A deck converted from PDF has one master per slide and no layout with a title: adding a slide failed with
+    "template has no layout like 'Title Only'"."""
+    from pptx import Presentation
+    from engines.forge.brand import P, find_layout
+    prs = Presentation()
+    for lay in prs.slide_masters[0].slide_layouts:
+        for ph in list(lay.placeholders):
+            if (ph._element.find(f".//{{{P}}}ph").get("type") or "body") in ("title", "ctrTitle"):
+                ph._element.getparent().remove(ph._element)
+    for name in ("Title Only", "Title Slide"):
+        lay = find_layout(prs, name)
+        assert prs.slides.add_slide(lay).shapes.title is not None
+
+
+def test_a_theme_the_slides_never_use_is_not_the_look():
+    """A custom theme whose accents appear nowhere on the slides is the converter's or a default, not the brand; a
+    theme whose accents the slides use is the brand."""
+    from collections import Counter
+    from engines.forge.brand import stock_theme
+    theme = {"accent1": "7A2E8C", "accent2": "2E8C6A", "accent3": "8C6A2E"}
+    assert stock_theme(theme, Counter({"2251FF": 40, "051C2C": 90})) is True
+    assert stock_theme(theme, Counter({"7A2E8C": 12, "051C2C": 90})) is False
+    assert stock_theme(theme) is False
+
+
+def test_slides_added_to_a_deck_skip_the_partner_review(tmp_path, monkeypatch):
+    """Adding a slide or two must be quick: the partner review does not run on slides added to a deck (MH_REVIEW=1
+    still turns it on)."""
+    import inspect
+    from engines.forge import build as B
+    src = inspect.getsource(B.build)
+    assert 'elif _review_on(client, rules) and not (insert and os.environ.get("MH_REVIEW", "").strip() != "1"):' in src
