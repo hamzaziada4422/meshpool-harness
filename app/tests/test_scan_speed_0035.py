@@ -404,3 +404,21 @@ def test_a_dcfs_scanned_spread_is_working_material(tmp_path, monkeypatch):
     assert ".meshpool" in d.parts and d.name == "Eastern Company spread.xlsx"
     monkeypatch.setattr(S._CALL, "asked", "Put the statements in this scanned report into Excel", raising=False)
     assert ".meshpool" not in S._scanned_spread_dest(None, "Eastern Company").parts
+
+
+def test_a_name_the_agent_chose_for_a_dcfs_spread_is_still_working_material(tmp_path, monkeypatch):
+    """0.0.36 client gate: the agent named the spread "Juhayna Consolidated FS FY2025.xlsx" and it was left beside the
+    DCF. Only a name the user typed puts it in their folder."""
+    from meshpool_harness.agent import office_mcp_server as S
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    monkeypatch.setattr(S._CALL, "asked", "Build a DCF of Juhayna Food Industries in Excel", raising=False)
+    d = S._scanned_spread_dest("Juhayna Consolidated FS FY2025.xlsx", "")
+    assert ".meshpool" in d.parts and d.name == "Juhayna Consolidated FS FY2025.xlsx"
+
+
+def test_the_first_dcf_takes_the_company_from_the_message(tmp_path, monkeypatch):
+    """0.0.36 client gate: with no company name the first build was "Company DCF.xlsx", left beside the model the agent
+    then built under the real name."""
+    from meshpool_harness.agent import office_mcp_server as S
+    assert S._company_in("Build a DCF of Juhayna Food Industries in Excel, in Egyptian pounds") == "Juhayna Food Industries"
+    assert S._company_in("Build a DCF") == ""

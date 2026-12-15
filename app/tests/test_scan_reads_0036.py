@@ -183,3 +183,13 @@ def test_the_dcf_note_is_four_steps_without_detours():
     n = DCFA.note("Build a DCF")
     assert "Four steps, no detours" in n and "no disk searches" in n and "5." not in n
     assert "builds the first DCF" in n and "Only if the reply names no DCF workbook" in n
+
+
+def test_a_first_dcf_with_no_company_name_stays_in_the_working_folder(tmp_path, monkeypatch):
+    from test_dcf_kit import statements
+    spread = statements(tmp_path / "statements.xlsx")
+    monkeypatch.setattr(O._CALL, "project", str(tmp_path), raising=False)
+    monkeypatch.setattr(O._CALL, "asked", "Build a DCF from these statements", raising=False)
+    said = O._dcf_first(spread, "")
+    assert not list(tmp_path.glob("*DCF.xlsx")) and (tmp_path / ".meshpool" / "build" / "first DCF.xlsx").is_file()
+    assert "the company's name> DCF.xlsx" in said

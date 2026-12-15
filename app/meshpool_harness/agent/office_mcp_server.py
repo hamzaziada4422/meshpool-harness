@@ -1543,7 +1543,9 @@ def _scanned_spread_dest(filename: str | None, company: str) -> Path:
     message asks for a DCF, a deck or a Word document and not for the statements in Excel. 0.0.36 gate (Egyptian DCF):
     the agent spread two scanned reports and left "spread.xlsx" and "spread v2.xlsx" beside the model."""
     asked = str(getattr(_CALL, "asked", None) or "")
-    if not str(filename or "").strip() and asked.strip():
+    given = str(filename or "").strip()
+    typed = bool(given) and Path(given).name.lower() in asked.lower()      # a name the user typed is theirs
+    if not typed and asked.strip():          # a name the agent chose ("Juhayna Consolidated FS FY2025.xlsx") is not
         from meshpool_harness import dcf_agent as DCFA
         statements = re.search(r"(?i)\b(?:spread|statements?|financials)\b[^.?!]{0,40}\b(?:excel|xlsx|workbook|"
                                r"spreadsheet)|\b(?:excel|xlsx|workbook|spreadsheet)\b[^.?!]{0,40}\b(?:spread|"
@@ -1551,7 +1553,8 @@ def _scanned_spread_dest(filename: str | None, company: str) -> Path:
         if (DCFA.asks(asked) or _support_only(asked)) and not statements:
             work = _project() / ".meshpool" / "work"
             work.mkdir(parents=True, exist_ok=True)
-            base = _safe_name("", f"{company} spread.xlsx" if company else "spread.xlsx", ".xlsx")
+            base = _safe_name(Path(given).name if given else "", f"{company} spread.xlsx" if company else "spread.xlsx",
+                              ".xlsx")
             return _free(work / base)
     return _dest(filename, "spread.xlsx", ".xlsx", subject=company, hint="spread")
 
@@ -2091,7 +2094,11 @@ def _dcf_first(spread, company: str) -> str:
         return ""
     build = _project() / ".meshpool" / "build"
     inputs = build / "inputs.json"
-    out = _project() / _safe_name(f"{company or 'Company'} DCF.xlsx", "DCF.xlsx", ".xlsx")
+    company = str(company or "").strip() or _company_in(asked)
+    # no name: the draft stays in the working folder (0.0.36 client gate: "Company DCF.xlsx" was left beside the
+    # model the agent then built under the company's name)
+    out = (_project() / _safe_name(f"{company} DCF.xlsx", "DCF.xlsx", ".xlsx") if company
+           else build / "first DCF.xlsx")
     py = sys.executable or "python3"
 
     def run(*args):
@@ -2112,10 +2119,22 @@ def _dcf_first(spread, company: str) -> str:
         swallowed(e, "office_mcp_server._dcf_first")
         return ""
     said = (r.stdout or "").strip().splitlines()[-1:] or [""]
+    target = ("to the same file name" if company else
+              "to \"<the company's name> DCF.xlsx\" in the chat folder (the draft stays in .meshpool/build)")
     return (f" The first DCF workbook is already built from these statements: {out.name} ({said[0]}). Its inputs are in "
             ".meshpool/build/inputs.json; do not run init again. What is left: research_pack once, fill every TO "
-            "RESEARCH value in inputs.json with its source, build again with the kit to the same file name, "
+            f"RESEARCH value in inputs.json with its source, build again with the kit {target}, "
             "recalc_and_read once, reply.")
+
+
+def _company_in(asked: str) -> str:
+    """The company a DCF message names ("Build a DCF of Juhayna Food Industries in Excel" -> "Juhayna Food
+    Industries"), or ""."""
+    m = re.search(r"\b(?:DCF|valuation|value)\b(?: model| valuation| workbook)? (?:of|for|on) (?:the )?"
+                  r"((?:[A-Z][\w&.'-]*)(?: (?:[A-Z][\w&.'-]*|&|of|and))*)", str(asked or ""))
+    name = (m.group(1) if m else "").strip()
+    name = re.sub(r"(?: (?:of|and|&))+$", "", name)
+    return "" if name.upper() in ("DCF", "I", "A") else name
 
 
 def company_logo(company: str, website: str = ""):
