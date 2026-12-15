@@ -1588,11 +1588,16 @@ class ACPAgent:
                 if (final.strip() or self._stop or r.get("stopReason", "end_turn") != "end_turn"
                         or not getattr(self, "_turn_tools", 0)):
                     break
+                if self._stop:                          # Stop pressed while the last call ended: no new call
+                    break
                 self._text = []
                 self._emit({"type": "status", "text": "It stopped without finishing; asking it to carry on."})
-                r = self._prompt_call([{"type": "text", "text": (
-                    "You stopped after a tool result without finishing or replying. Carry on with my request from "
-                    "where you are, and end with the reply (the file and its path, if one was asked for).")}])
+                nudge = ("You stopped after a tool result without finishing or replying. Carry on with my request "
+                         "from where you are, and end with the reply (the file and its path, if one was asked for).")
+                if self.plan:                           # plan mode holds on the carry-on too
+                    nudge = ("[Plan mode] Do not change any files or run commands that change anything. "
+                             "You stopped without replying: reply now with the numbered plan for my request.")
+                r = self._prompt_call([{"type": "text", "text": nudge}])
                 final = "".join(self._text)
             if final.strip() and not self._stop and getattr(self, "_turn_tools", 0) == 0 and _engine_error(final):
                 # Codex writes a failed model call as its reply ("unexpected status 404 Not Found: ..., url: ..."):

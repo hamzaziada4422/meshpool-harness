@@ -116,8 +116,8 @@ def _checks_book(path: Path, master):
 def test_the_audit_reads_the_master_check_not_the_kits_limits(tmp_path):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines" / "office_kits" / "excel" / "tools"))
     import modelaudit as MA
-    assert MA._master_flag(*_checks_book(tmp_path / "ok.xlsx", True)) == ("Checks!B4", True)
-    assert MA._master_flag(*_checks_book(tmp_path / "bad.xlsx", False)) == ("Checks!B4", False)
+    assert MA._master_flag(*_checks_book(tmp_path / "ok.xlsx", True))[:2] == ("Checks!B4", True)
+    assert MA._master_flag(*_checks_book(tmp_path / "bad.xlsx", False))[:2] == ("Checks!B4", False)
 
 
 def test_the_third_workbook_check_says_stop_and_deliver(tmp_path, monkeypatch):
@@ -205,3 +205,96 @@ def test_a_date_row_is_not_asked_for_negatives_in_parentheses(tmp_path):
 def test_the_balance_message_uses_the_sheets_own_units():
     from engines.sheets import truth as TR
     assert TR._as_shown(12_219_850_543) == "12,219,850,543" and "$" not in TR._as_shown(-6_955_282_984)
+
+
+def _audit_wb(tmp_path, build):
+    import importlib, sys
+    from openpyxl import Workbook
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines" / "office_kits" / "excel" / "tools"))
+    ma = importlib.import_module("modelaudit")
+    wb = Workbook(); build(wb)
+    p = tmp_path / "m.xlsx"; wb.save(p)
+    from openpyxl import load_workbook
+    return ma, ma._master_flag(load_workbook(p), load_workbook(p, data_only=True))
+
+
+def test_a_sum_master_where_zero_means_pass_is_not_flagged(tmp_path):
+    from openpyxl.workbook.defined_name import DefinedName
+    def build(wb):
+        ws = wb.active; ws.title = "Checks"
+        ws["A1"] = "Master check"; ws["B1"] = "=SUM(B3:B4)"
+        wb.defined_names["master_check"] = DefinedName("master_check", attr_text="Checks!$B$1")
+    ma, flag = _audit_wb(tmp_path, build)
+    assert flag is not None and flag[2] is True
+    def build2(wb):
+        ws = wb.active; ws.title = "Checks"
+        ws["A1"] = "Master check (should be 0)"; ws["B1"] = 0
+    ma, flag = _audit_wb(tmp_path, build2)
+    assert flag and flag[2] is True and ma._master_passes(flag[1], flag[2]) is True
+    assert ma._master_passes(0, flag[2]) is True and ma._master_passes(3, flag[2]) is False
+
+
+def test_a_master_on_the_cover_labelled_overall_is_found_and_text_ok_passes(tmp_path):
+    def build(wb):
+        ws = wb.active; ws.title = "Cover"
+        ws["A5"] = "Overall status"; ws["B5"] = "OK"
+    ma, flag = _audit_wb(tmp_path, build)
+    assert flag and flag[0] == "Cover!B5" and ma._master_passes(flag[1], flag[2]) is True
+    assert ma._master_passes("FAIL", False) is False and ma._master_passes(None, False) is None
+
+
+def test_limits_in_column_c_are_not_a_flag_but_a_last_true_false_is(tmp_path):
+    def build(wb):
+        ws = wb.active; ws.title = "Checks"
+        ws["A1"] = "Balance"; ws["C1"] = 0.005
+        ws["A2"] = "Cash"; ws["C2"] = 1e-06
+    ma, flag = _audit_wb(tmp_path, build)
+    assert flag is None
+    def build2(wb):
+        ws = wb.active; ws.title = "Checks"
+        ws["A1"] = "Balance"; ws["C1"] = 0.005; ws["C2"] = False
+    ma, flag = _audit_wb(tmp_path, build2)
+    assert flag and ma._master_passes(flag[1], flag[2]) is False
+
+
+def _sess(events):
+    from meshpool_harness.ui.agent_api import Session
+    s = Session.__new__(Session)
+    s.lock = threading.Lock()
+    s.events = events
+    return s
+
+
+def test_continue_after_a_finished_answer_is_a_message_of_its_own():
+    evs = [{"type": "user", "text": "Build an Acme DCF"}, {"type": "assistant", "text": "Done: Acme DCF.xlsx"}]
+    assert _sess(evs)._ask_behind("continue") == "continue"
+    assert _sess(evs)._ask_behind("go ahead") == "go ahead"
+    assert _sess(evs)._ask_behind("resume where you left off") == "Build an Acme DCF"
+
+
+def test_continue_after_an_error_or_silence_carries_the_request_on():
+    evs = [{"type": "user", "text": "Build an Acme DCF"}, {"type": "error", "text": "HTTP 0"}]
+    assert _sess(evs)._ask_behind("continue") == "Build an Acme DCF"
+    evs = [{"type": "user", "text": "Build an Acme DCF"}, {"type": "tool_end"}]
+    assert _sess(evs)._ask_behind("try again") == "Build an Acme DCF"
+
+
+def test_the_net_stays_out_of_failed_and_plan_mode_turns(tmp_path, monkeypatch):
+    from meshpool_harness import dcf_net as NET
+    called = []
+    monkeypatch.setattr(NET, "needed", lambda *a: called.append(a) or False)
+    s = _sess([{"type": "user", "text": "Build an Acme DCF"}, {"type": "error", "text": "out of credit"}])
+    s.agent = type("A", (), {"_stop": False})(); s._stop_req = False; s.cp = None; s.workdir = str(tmp_path)
+    s.goal = None; s.gs = None; s.plan = False
+    assert s._dcf_net(0) is None and not called
+    s.events = [{"type": "user", "text": "Build an Acme DCF"}]
+    s.plan = True
+    assert s._dcf_net(0) is None and not called
+
+
+def test_the_carry_on_keeps_plan_mode(silent):
+    a, log = silent
+    a.plan = True
+    a.send("Build the Acme DCF")
+    prompts = [json.loads(x) for x in log.read_text().splitlines()]
+    assert len(prompts) >= 2 and all(p.startswith("[Plan mode]") for p in prompts)

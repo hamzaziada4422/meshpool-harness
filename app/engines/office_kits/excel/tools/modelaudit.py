@@ -153,19 +153,25 @@ def audit(path, a):
                     findings["COLOR"].append(f"{name}!{c.coordinate}: typed number {c.value} not in blue")
     if vals is not None:
         flag = _master_flag(wb, vals)
-        if flag is not None and flag[1] is not None and flag[1] is not True and flag[1] != 1:   # None: not calculated
+        if flag is not None and _master_passes(flag[1], flag[2]) is False:   # None: not calculated
             findings["CHECKS"].append(f"{flag[0]}: the master check is {flag[1]} (a check fails)")
     return findings
 
 
-_MASTER = re.compile(r"(?i)\b(?:master|overall|all)\s+checks?\b|\bchecks?\s+(?:pass|ok)\b")
+_MASTER = re.compile(r"(?i)\b(?:master|overall|all)\s+(?:checks?|status|result)\b|\bchecks?\s+(?:pass|ok|status|summary)\b|^\s*overall\s*$")
 
 
 def _master_flag(wb, vals):
-    """(where, value) of the workbook's master check: a defined name such as master_check, else a Checks row labelled
-    master, overall or all checks. None when there is none. The last number in a Checks sheet's column C is not one:
-    the DCF kit keeps its limits there (0.005, 1e-06), and a run that read 1e-06 as "a check fails" fudged audited
-    figures for 20 minutes (0.0.36)."""
+    """(where, value, zero_passes) of the workbook's master check: a defined name such as master_check, else a row
+    labelled master, overall or all checks on a Checks or Cover sheet, else a Checks sheet's last 0/1/TRUE/FALSE in
+    column C. None when there is none. Other numbers in column C are not a flag: the DCF kit keeps its limits there
+    (0.005, 1e-06), and a run that read 1e-06 as "a check fails" fudged audited figures for 20 minutes (0.0.36).
+    zero_passes is True for a sum-of-differences master (SUM or ABS formula, or a label saying it should be 0)."""
+    def zero_ok(ws_f, coord, label=""):
+        f = ws_f[coord].value if ws_f is not None else None
+        return bool(re.search(r"(?i)\b(?:sum|abs|sumproduct)\(", f) if isinstance(f, str) and f.startswith("=") else False) \
+            or bool(re.search(r"(?i)\b(?:should|must)\s+be\s+(?:zero|0)\b|=\s*0\b|\b0\s+(?:when|if)\s+(?:ok|right|correct)|"
+                              r"\bdifferences?\b", label))
     try:
         names = dict(wb.defined_names.items())
     except Exception:                                       # noqa: BLE001 - an odd name table: fall back to rows
@@ -176,18 +182,53 @@ def _master_flag(wb, vals):
             continue
         for sheet, ref in dn.destinations:
             if sheet in vals.sheetnames:
-                v = vals[sheet][ref.replace("$", "").split(":")[0]].value
-                return (f"{sheet}!{ref.replace('$', '')}", v)
+                coord = ref.replace("$", "").split(":")[0]
+                ws_f = wb[sheet] if sheet in wb.sheetnames else None
+                return (f"{sheet}!{coord}", vals[sheet][coord].value, zero_ok(ws_f, coord))
+    sheets = [ws for ws in vals.worksheets if re.search(r"(?i)check|cover|summary", ws.title)]
+    for ws in sorted(sheets, key=lambda w: "check" not in w.title.lower()):
+        ws_f = wb[ws.title] if ws.title in wb.sheetnames else None
+        for row in ws.iter_rows():
+            label = " ".join(str(c.value) for c in row[:3] if isinstance(c.value, str))
+            if _MASTER.search(label):
+                cell = next((c for c in row[1:] if isinstance(c.value, (bool, int, float))
+                             or (isinstance(c.value, str) and _FLAGWORD.fullmatch(c.value.strip()))), None)
+                if cell is not None:
+                    return (f"{ws.title}!{cell.coordinate}", cell.value, zero_ok(ws_f, cell.coordinate, label))
     for ws in vals.worksheets:
         if "check" not in ws.title.lower():
             continue
-        for row in ws.iter_rows():
-            label = " ".join(str(c.value) for c in row[:2] if isinstance(c.value, str))
-            if _MASTER.search(label):
-                v = next((c.value for c in row[1:] if isinstance(c.value, (bool, int, float))), None)
-                if v is not None:
-                    return (f"{ws.title} row {row[0].row}", v)
+        last = None
+        for row in ws.iter_rows(min_col=3, max_col=3):
+            v = row[0].value
+            if isinstance(v, bool) or (isinstance(v, (int, float)) and v in (0, 1)):
+                last = row[0]
+        if last is not None:
+            return (f"{ws.title}!{last.coordinate}", last.value, False)
     return None
+
+
+_FLAGWORD = re.compile(r"(?i)ok|pass(?:ed)?|true|fail(?:ed)?|false|error|✓|✗")
+
+
+def _master_passes(value, zero_passes) -> bool | None:
+    """True when the master check passes, False when it fails, None when it was not calculated."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        v = value.strip().lower()
+        if v in ("ok", "pass", "passed", "true", "✓"):
+            return True
+        if v in ("fail", "failed", "false", "error", "✗"):
+            return False
+        return None
+    if value is True:
+        return True
+    if value is False:
+        return False
+    if zero_passes:
+        return abs(value) < 1e-9
+    return value == 1
 
 
 def main():

@@ -155,7 +155,10 @@ def _turn_outcome(evs: list) -> dict:
 # pressing Stop takes over at once. A chat someone is in stops at the error, which has Try again (audit 0.0.23, N2: the
 # "did not answer for 3 min" error was followed by 5 more tries on its own, and the chat stayed busy).
 RESUME_NEXT = "Continue where you left off."
-_TYPED_RESUME = re.compile(r"(?i)(?:ok(?:ay)?[, ]+)?(?:please\s+)?(?:resume|continue|carry on|go on|keep going|proceed|go ahead|try again|retry)(?:\s+(?:please|pls|where you left off|from where you (?:left off|stopped)))?[.! ]*")
+_TYPED_RESUME = re.compile(r"(?i)(?:ok(?:ay)?[, ]+)?(?:please\s+)?(?:resume|continue|carry on|go on|keep going|try again|retry)(?:\s+(?:please|pls|where you left off|from where you (?:left off|stopped)))?[.! ]*")
+# Says outright that it picks the last request up, whatever the last turn did. A bare "continue" or "try again" counts
+# only after a turn that did not finish (an error, a stop, or no reply): after a finished answer it is a new message.
+_RESUME_OUTRIGHT = re.compile(r"(?i).*\b(?:resume|where you left off|from where you (?:left off|stopped))\b.*")
 
 
 def outage_words(text: str) -> str:
@@ -2103,10 +2106,17 @@ class Session:
         def _follow(st: str) -> bool:                   # a typed "resume" or "go on" is a follow-up too (0.0.36 DCF:
             return (st in follow or bool(_TYPED_RESUME.fullmatch(st))   # "resume" lost the DCF note and the net)
                     or st.startswith((FN.WRITE_NEXT[:40], FN.GO_ON[:40], NET.FILL_TAG)))
-        if not _follow(str(text or "").strip()):
+        t0 = str(text or "").strip()
+        if not _follow(t0):
             return text
         with self.lock:
             evs = list(self.events)
+        if _TYPED_RESUME.fullmatch(t0) and not _RESUME_OUTRIGHT.fullmatch(t0):
+            last = max((i for i, e in enumerate(evs) if e.get("type") == "user"
+                        and str(e.get("text") or "").strip() != t0), default=-1)
+            o = _turn_outcome(evs[last + 1:]) if last >= 0 else None
+            if o is not None and not (o["error"] or o["interrupted"] or not str(o["reply"]).strip()):
+                return text                              # the last turn finished: "continue" is a message of its own
         for e in reversed(evs):
             s = str(e.get("text") or "") if e.get("type") == "user" else ""
             st = s.strip()
@@ -3105,12 +3115,18 @@ class Session:
         from meshpool_harness import dcf_net as NET
         with self.lock:
             evs = list(self.events[ev0:])
-        ask = next((str(e.get("text") or "") for e in evs if e.get("type") == "user"), "").split("\u200b")[0]
+        raw = next((str(e.get("text") or "") for e in evs if e.get("type") == "user"), "").split("\u200b")[0]
+        if getattr(self, "plan", False):
+            return None                                 # plan mode writes nothing, the net included
+        out = _turn_outcome(evs)
+        if out["error"] is not None and not out["reply"].strip():
+            return None                                 # the turn failed (credit, outage): the error says so, no net
         behind = getattr(self, "_ask_behind", None)
-        ask = behind(ask) if behind else ask            # a typed "resume" carries the DCF request on
+        ask = behind(raw) if behind else raw            # a typed "resume" carries the DCF request on
         folder = Path(self.cp.root if self.cp else self.workdir)
         took = time.time() - getattr(self, "t_turn", time.time())
-        if not any(e.get("type") == "assistant" and str(e.get("text") or "").strip() for e in evs):
+        if not out["reply"].strip() and not any(
+                e.get("type") == "assistant" and str(e.get("text") or "").strip() for e in evs):
             took = max(took, NET.LONG_TURN)             # it ended in silence: failed, however short (0.0.36 DCF)
         need = NET.needed(folder, DCFA.asks(ask), took)
         if need is False:
@@ -3126,7 +3142,7 @@ class Session:
                        **({"detail": raw} if raw else {})})
             return ""
         self.emit({"type": "status", "text": NET.message(res)})
-        if ask.strip().startswith(NET.FILL_TAG) or self.goal or (
+        if raw.strip().startswith(NET.FILL_TAG) or self.goal or (
                 self.gs is not None and self.gs.get("status") in ("working", "checking")):
             return None                               # once per request; a goal has its own next turn
         nxt = NET.fill_next(res)

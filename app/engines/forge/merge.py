@@ -556,7 +556,7 @@ def carry_chrome(path: str, slides: list[int]) -> int:
         return 0
     order = {"bg": 0, "shape": 1, "pic": 2, "num": 3}
     chrome.sort(key=lambda k: order[k[0]])
-    added = 0
+    added = removed = 0
     for i in slides:
         if not 1 <= i <= len(allsl):
             continue
@@ -568,6 +568,7 @@ def carry_chrome(path: str, slides: list[int]) -> int:
             for el in list(tree.iterchildren()):
                 if _chrome_kind(el, sw, sh) == "num" and ("num", _key(_geo(el))) not in nums:
                     tree.remove(el)
+                    removed += 1
             have = {k for k in have if k[0] != "num" or k in nums}
         at = 2                                           # after nvGrpSpPr and grpSpPr: behind the content
         for k in chrome:
@@ -599,8 +600,8 @@ def carry_chrome(path: str, slides: list[int]) -> int:
                 top += 1
                 c.set("id", str(top))
             added += 1
-        _drop_second_logo(new, [k for k in chrome if k[0] == "pic"], first, sw, sh)
-    if added:
+        removed += _drop_second_logo(new, [k for k in chrome if k[0] == "pic"], first, sw, sh)
+    if added or removed:                                # a removal alone is a change too (0.0.36 review)
         prs.save(path)
     return added
 
@@ -614,7 +615,7 @@ def _blob_of(slide, pic_el):
     return None
 
 
-def _drop_second_logo(new, pics: list, first: dict, sw, sh) -> None:
+def _drop_second_logo(new, pics: list, first: dict, sw, sh) -> int:
     """The engine puts the deck's logo in its own spot as well (bottom right): with the deck's logo carried to where
     the deck has it, that second copy goes (it sat on the page number, the owner's deck)."""
     import hashlib
@@ -626,11 +627,13 @@ def _drop_second_logo(new, pics: list, first: dict, sw, sh) -> None:
         if b:
             carried.add(hashlib.sha1(b).hexdigest())
     if not carried:
-        return
-    tree = new.shapes._spTree
+        return 0
+    tree, n = new.shapes._spTree, 0
     for el in list(tree.iterchildren()):
         if el.tag != f"{_P}pic" or _key(_geo(el)) in keep:
             continue
         b = _blob_of(new, el)
         if b and hashlib.sha1(b).hexdigest() in carried:
             tree.remove(el)
+            n += 1
+    return n

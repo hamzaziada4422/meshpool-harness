@@ -21,6 +21,7 @@ import json
 import os
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1175,12 +1176,15 @@ def _cached_page(cf: Path, part: str):
         return None
 
 
+PAGE_LOCK_WAIT = 600.0     # seconds a reader waits for another reading the same page
+
+
 @contextlib.contextmanager
 def _page_lock(cf: Path):
     """An exclusive lock on one page's reading, across processes (the app reads attached reports ahead while the
     agent's office server reads them too: prewarm.py). The second reader waits and then takes the first one's
     reading from the cache. No lock where the platform has none; a lock that cannot be taken never stops a read."""
-    f = None
+    f, locked = None, False
     try:
         cf.parent.mkdir(parents=True, exist_ok=True)
         f = open(str(cf) + ".lock", "a+b")
@@ -1190,26 +1194,39 @@ def _page_lock(cf: Path):
             for _ in range(60):          # LK_LOCK gives up after 10 s: wait up to 10 minutes for the other reader
                 try:
                     msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+                    locked = True
                     break
                 except OSError:
                     continue
         else:
             import fcntl
-            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+            end = time.monotonic() + PAGE_LOCK_WAIT      # a reader that hangs never holds the others for good
+            while True:
+                try:
+                    fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    locked = True
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= end:
+                        break                            # read it ourselves: a second reading costs less than a hang
+                    time.sleep(0.25)
     except Exception as e:  # noqa: BLE001
         swallowed(e, "scanread._page_lock")
     try:
         yield
     finally:
         if f is not None:
-            try:
-                if os.name == "nt":
+            if locked and os.name == "nt":
+                try:
                     import msvcrt
                     f.seek(0)
                     msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+                except Exception as e:  # noqa: BLE001
+                    swallowed(e, "scanread._page_lock.unlock")
+            try:
                 f.close()                 # closing releases a flock
             except Exception as e:  # noqa: BLE001
-                swallowed(e, "scanread._page_lock")
+                swallowed(e, "scanread._page_lock.close")
 
 
 def _read_one_now(path: str, index: int, info, opts: dict, cf, image, crop, doc, part: str) -> PageData:

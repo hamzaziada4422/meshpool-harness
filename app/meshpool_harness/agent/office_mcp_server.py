@@ -1398,12 +1398,17 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
     return _read_document_now(str(p), sheet=sheet, pages=pages, language=language, ocr=ocr)
 
 
-def _read_ahead_beside(p: Path) -> None:
+def _read_ahead_beside(p: Path, financial: bool = False) -> None:
     """The other reports in the folder of the one the agent opened start reading in the background (prewarm.py): in the
-    0.0.35 DCF run the agent read fy2025, fy2024, fy2023 and fy2022 from one folder one after another, minutes each."""
+    0.0.35 DCF run the agent read fy2025, fy2024, fy2023 and fy2022 from one folder one after another, minutes each.
+    Only for financial work (read_financials, or a request or file name about reports): a contract PDF read for a memo
+    never starts reading the rest of the folder."""
     try:
         from meshpool_harness import prewarm as PW
-        if PW.on():
+        if not financial:
+            from engines.forge.units import latest_of
+            financial = PW.wants(latest_of(str(getattr(_CALL, "asked", "") or ""))) or bool(PW.REPORT_NAME.search(p.name))
+        if financial and PW.on():
             PW.start([x for x in PW.candidates([], p.parent) if x != p])
     except Exception as e:  # noqa: BLE001 - reading ahead never breaks a read
         swallowed(e, "agent.office_mcp_server._read_ahead_beside")
@@ -1849,7 +1854,7 @@ def _slow(tool: str, fn, path: str, **kw):
 def read_financials(path: str, pages: str | None = None):
     try:
         if str(path or "").lower().endswith(".pdf"):
-            _read_ahead_beside(_resolve(path))
+            _read_ahead_beside(_resolve(path), financial=True)
     except (OSError, ValueError) as e:
         swallowed(e, "agent.office_mcp_server.read_financials")
     return _slow("read_financials", _read_financials_now, path, pages=pages)

@@ -53,16 +53,27 @@ STOCK_FONTS = {"arial", "calibri", "calibri light", "aptos", "aptos display", "l
                "times new roman", "dejavu sans", ""}
 
 
-def stock_theme(theme: dict, usage: Counter | None = None) -> bool:
+def stock_theme(theme: dict, usage: Counter | None = None, slots: Counter | None = None,
+                slides: int | None = None) -> bool:
     """A theme the deck's maker never chose: PowerPoint's or LibreOffice's default colours, or (given the colours the
-    slides use) a theme whose first three accents appear nowhere on the slides or layouts. The owner, 15 Dec 2026:
-    "it keeps defaulting to green, it needs to be based on the template and what it sees"."""
+    slides use) a theme whose first three accents appear nowhere: not on the slides, layouts or master, not in a chart
+    or table style (slots: accent references by name), and not as a tint or shade of one (same hue). The owner, 15 Dec
+    2026: "it keeps defaulting to green, it needs to be based on the template and what it sees". The 0.0.36 review
+    found the first version flipped designed templates whose accents live in charts, tables and tints."""
     if sum(1 for k in ("accent1", "accent2", "accent3") if theme.get(k) in OFFICE_ACCENTS) >= 2:
         return True
-    if not usage:
+    if not usage or (slides is not None and slides < 3):
+        return False                                # one or two slides are too few to overrule the theme
+    if slots and any(slots.get(f"accent{i}", 0) for i in (1, 2, 3)):
         return False
     acc = {str(theme.get(f"accent{i}") or "").upper() for i in (1, 2, 3)} - {""}
-    return bool(acc) and sum(usage.values()) > 0 and not any(usage.get(h, 0) for h in acc)
+    if not acc or sum(usage.values()) <= 0 or any(usage.get(h, 0) for h in acc):
+        return False
+    vivid = [h for h in acc if chroma(h) > 0.18]
+    for h, n in usage.items():                      # a tint or shade of an accent is that accent in use
+        if n and chroma(h) > 0.12 and any(_hue_gap(h, a) <= 8 for a in vivid):
+            return False
+    return True
 ROLES = [("dk1", "Text", "Body text and titles"),
          ("dk2", "Brand dark", "Callout boxes and bands with white text; the darkest heat-map cell"),
          ("accent1", "Emphasis", "Numbers in text, accent bars, the main chart series"),
@@ -217,6 +228,26 @@ def _usage(zf, theme: dict, cmap: dict, slide_parts: list[str]) -> Counter:
     return use
 
 
+def _slots(zf, parts: list[str]) -> Counter:
+    """Theme colours referenced by name (accent1 ...) on the slides, layouts and master, in charts and in the table
+    styles. A chart with no colour of its own draws its series in accent1, accent2 ... so it counts them too."""
+    names = zf.namelist()
+    use = Counter()
+    for part in list(parts) + [n for n in names if re.fullmatch(r"ppt/charts/chart\d+\.xml", n)] + (
+            ["ppt/tableStyles.xml"] if "ppt/tableStyles.xml" in names else []):
+        try:
+            x = etree.fromstring(zf.read(part))
+        except (KeyError, etree.XMLSyntaxError):
+            continue
+        for c in x.iter(f"{{{A}}}schemeClr"):
+            v = c.get("val") or ""
+            if v.startswith("accent") and not any(etree.QName(a).localname == "style" for a in c.iterancestors()):
+                use[v] += 1                         # a shape's default style (p:style) is no one's choice
+        if part.startswith("ppt/charts/") and not any(True for _ in x.iter(f"{{{A}}}srgbClr")):
+            use.update({"accent1": 1, "accent2": 1, "accent3": 1})
+    return use
+
+
 def _rels(zf, part: str) -> dict:
     folder, name = posixpath.split(part)                  # zip member names always use '/', on Windows too
     rp = posixpath.join(folder, "_rels", name + ".rels")
@@ -365,15 +396,16 @@ def read_deck(path: str) -> dict:
                 images[p] = (_ct(zf, p), hashlib.sha1(zf.read(p)).hexdigest())
         return {"path": str(path), "name": Path(path).name, "size": size, "theme": theme, "fonts": fonts,
                 "cmap": cmap, "usage": _usage(zf, theme, cmap, slides + layouts), "slides": len(slides),
+                "slots": _slots(zf, slides + layouts),
                 "fonts_used": _fonts_used(zf, slides), "pics_master": pics_master, "pics_slides": dict(pics_slides),
                 "footer": foot, "company": company, "images": images, "h_in": h_in, "w_in": size[0] / EMU}
 
 
 # ------------------------------------------------------------------ colour roles
-def map_roles(theme: dict, usage: Counter) -> dict:
+def map_roles(theme: dict, usage: Counter, slots: Counter | None = None, slides: int | None = None) -> dict:
     """The forge colour roles from a deck's theme and the colours it uses (see the module docstring)."""
     white = "FFFFFF"
-    stock = stock_theme(theme, usage)
+    stock = stock_theme(theme, usage, slots, slides)
     chrom = [(h, n) for h, n in usage.most_common() if chroma(h) > 0.18 and 0.08 < _hls(h)[1] < 0.92]
     used_theme = [theme.get(f"accent{i}") for i in range(1, 7) if theme.get(f"accent{i}")]
     # candidates by weight; theme accents count as used, ahead of unused ones, unless the theme is stock Office
@@ -748,13 +780,15 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
     pid = uuid.uuid4().hex[:10]
     out = Path(folder) if folder else store_dir() / pid
     out.mkdir(parents=True, exist_ok=True)
-    usage, theme_votes = Counter(), Counter()
+    usage, theme_votes, slots = Counter(), Counter(), Counter()
     for d in decks:
         usage.update(d["usage"])
+        slots.update(d.get("slots") or {})
         theme_votes[json.dumps(d["theme"], sort_keys=True)] += max(1, d["slides"])
     theme = json.loads(theme_votes.most_common(1)[0][0])
-    colors = map_roles(theme, usage)
-    stock = stock_theme(theme, usage)
+    nslides = sum(int(d.get("slides") or 0) for d in decks)
+    colors = map_roles(theme, usage, slots, nslides)
+    stock = stock_theme(theme, usage, slots, nslides)
     # fonts: the theme's, unless the slides overrule it with one face most of the time
     fonts = dict(next((d["fonts"] for d in decks if d["fonts"].get("major")), {"major": "Georgia", "minor": "Arial"}))
     used = Counter()
