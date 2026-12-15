@@ -1067,6 +1067,19 @@ def _wiki_on() -> bool:
     return os.environ.get("MH_WIKIPEDIA", "0") == "1"
 
 
+def soonest_free() -> float:
+    """When the first search engine that is resting may be asked again (now or earlier: one is free). A caller that
+    waits for "every engine resting" waits only when that is close: a rest lasts five minutes or more."""
+    from meshpool_harness import web_store
+    if _api_backends():
+        return time.time()                       # a configured search API is never rested here
+    names = [x for tier in KEYLESS_TIERS for x in tier if _engine_on(x) and x != "Wikipedia"]
+    try:
+        return min((max(_COOL.get(x, 0), web_store.resting_until(x)) for x in names), default=time.time())
+    except Exception:  # noqa: BLE001 - unknown: treated as free
+        return time.time()
+
+
 def search(query: str, n: int = 8, recency: str = "", region: str = "", site: str = "") -> list[dict]:
     """Merged results from the configured API (if any) and the keyless engines, best first, without duplicates."""
     query = (query or "").strip()
