@@ -3815,11 +3815,38 @@ HELPERS = {
                       {"path": S, "refs": {"type": "array", "items": S}}, ["path", "refs"]),
 }
 
+_FORGE_HINT = {"slide_layouts": " slide_layouts suggests layouts for a slide's message; to read the masters and layouts "
+                                 "a deck already has, use measure_office_file on the deck."}
+
+
+def _forge_misfit(fn, name: str, args: tuple, kw: dict) -> str:
+    """'' when the call fits the engine function, else the model's mistake in words. The wrapper takes any arguments,
+    so _as_mcp's own check never sees a forge tool's signature (0.0.36 gate: slide_layouts called with a deck path and
+    no message crashed as an engine failure instead of telling the model what it takes)."""
+    import inspect
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return ""
+    try:
+        sig.bind(*args, **kw)
+    except TypeError:
+        ps = [q for q in sig.parameters.values() if q.kind in (q.POSITIONAL_OR_KEYWORD, q.KEYWORD_ONLY)]
+        need = [q.name for q in ps if q.default is q.empty and q.name not in kw][len(args):]
+        return (f"Bad arguments: {name} takes {', '.join(q.name for q in ps)}"
+                + (f" and needs {', '.join(need)}" if need else "") + f".{_FORGE_HINT.get(name, '')}")
+    return ""
+
+
 def _forge_tool(name):
     def call(path: str | None = None, **kw):
         from engines.forge import tools as FT
+        fn = getattr(FT, name)
+        bad = _forge_misfit(fn, name, () if path is None else (str(path),), kw)
+        if bad:
+            return bad, True
         if path is None:                        # tools that take no file (slide_layouts: message, kind)
-            return getattr(FT, name)(**kw)
+            return fn(**kw)
         p = _resolve(path)
         if not _readable(p):                    # they run without asking too: the same fence as read_document
             return (f"{path} is outside the project. Ask the user to attach it (or open the folder it is in as "
@@ -3829,7 +3856,7 @@ def _forge_tool(name):
             if not all(_readable(f) for f in df):
                 return "A data file is outside the project. Ask the user to attach it and check from there.", True
             kw["data_files"] = [str(f) for f in df]
-        return _with_pending(getattr(FT, name)(str(p), **kw), p)
+        return _with_pending(fn(str(p), **kw), p)
     return call
 
 
