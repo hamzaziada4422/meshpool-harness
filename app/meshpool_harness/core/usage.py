@@ -267,7 +267,10 @@ def estimate(request_chars: int, reply_chars: int) -> dict:
 
 _TABLE_FILE = C.APP / "defaults" / "prices.json"
 _TABLE_CACHE: dict[str, Any] = {}
-_PROVIDER_HEADS = ("chatgpt", "key", "claude", "anthropic", "google", "gemini", "openai")
+# "custom": Hermes names a model on an OpenAI-compatible endpoint (meshpool's gateway) "custom:<model>". Unstripped,
+# it had no price and the spending limit counted it at the dearest table price: a 6-slide deck that cost $0.30 was
+# stopped at the $5 limit as $11.15 (0.0.36 release gate).
+_PROVIDER_HEADS = ("chatgpt", "key", "claude", "anthropic", "google", "gemini", "openai", "custom")
 
 
 def _bare(model: str) -> str:
