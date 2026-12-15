@@ -364,8 +364,11 @@ def mcp_servers_for_acp(roots: list[str], chat: str = "") -> list[dict]:
     return out
 
 
-def office_server(roots: list[str], edit_only: bool = False) -> dict:
-    """Meshpool Office MCP server (PowerPoint, Excel, Word, data analysis) for ACP harnesses."""
+def office_server(roots: list[str], edit_only: bool = False, chat: str = "") -> dict:
+    """Meshpool Office MCP server (PowerPoint, Excel, Word, data analysis) for ACP harnesses. With `chat`, the server
+    knows the chat it serves: the user's own words (asked_file) reach the slides engine and the tools that follow the
+    request, Stop reaches its jobs, and the chat's mode is read for Bypass permissions. 0.0.36 release gate: the office
+    server started for Hermes had none of these, so an Autodesk deck saw no request at all."""
     env = {"PYTHONPATH": str(C.APP), "MESHPOOL_PROJECT": str(Path(roots[0]).resolve()) if roots else os.getcwd(),
            "MESHPOOL_HOME": str(C.home()), "MESHPOOL_CONFIG": str(C.config_path()), "PYTHONUTF8": "1",
            "PYTHONIOENCODING": "utf-8"}
@@ -381,6 +384,10 @@ def office_server(roots: list[str], edit_only: bool = False) -> dict:
         env["MESHPOOL_API_KEY"], env["MESHPOOL_BASE_URL"] = key, base
     if not os.environ.get("PYTHONPYCACHEPREFIX"):
         env["PYTHONDONTWRITEBYTECODE"] = "1"
+    if chat:
+        env["MH_CHAT_ID"] = chat
+        env["MESHPOOL_STOP_FILE"] = str(stop_file(chat))
+        env["MESHPOOL_ASKED_FILE"] = str(asked_file(chat))
     return {"name": "meshpool-office", "command": sys.executable, "args": ["-m", "meshpool_harness.agent.office_mcp_server"],
             "env": [{"name": k, "value": v} for k, v in env.items()]}
 
@@ -406,7 +413,8 @@ def is_own_server(spec: dict) -> bool:
     return any(_OWN_RX.search(str(a)) for a in spec.get("args") or [])
 
 
-def lean_mcp(servers: list[dict], office: bool, root: str, allowed: bool = True, edit_only: bool = False) -> list[dict]:
+def lean_mcp(servers: list[dict], office: bool, root: str, allowed: bool = True, edit_only: bool = False,
+             chat: str = "") -> list[dict]:
     """The MCP servers an outside agent is given at session start. Each server's tool schemas ride in every request of
     the chat (Codex: 46 tools, 5.5k tokens), so Meshpool's own servers are passed only when the chat needs them: the
     office server for a chat that asks for an office file (`office`; `allowed` is the manifest's office switch), and
@@ -414,7 +422,7 @@ def lean_mcp(servers: list[dict], office: bool, root: str, allowed: bool = True,
     every = os.environ.get("MH_ACP_MCP", "").lower() == "all"
     out = list(servers) if every else [s for s in servers if not is_own_server(s)]
     if allowed and (office or every):
-        out.append(office_server([root], edit_only and not every))
+        out.append(office_server([root], edit_only and not every, chat=chat))
     return out
 
 
@@ -1265,9 +1273,9 @@ class ACPAgent:
         office = bool(self.office_on and allowed)
         mcp = mcp_servers_for_acp([str(self.root)], self.id) if self.manifest.get("share_mcp", True) else []
         if self.manifest.get("lean"):          # Codex: only what the chat needs (see lean_mcp)
-            mcp = lean_mcp(mcp, office, str(self.root), allowed, bool(self.office_edit))
+            mcp = lean_mcp(mcp, office, str(self.root), allowed, bool(self.office_edit), chat=self.id)
         elif allowed:
-            mcp.append(office_server([str(self.root)]))
+            mcp.append(office_server([str(self.root)], chat=self.id))
             office = True
         self._session_office = self._office_kind() if office else ""
         self._mcp_names = sorted((str(x.get("name") or "") for x in mcp), key=len, reverse=True)
