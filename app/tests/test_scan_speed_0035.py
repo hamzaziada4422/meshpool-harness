@@ -392,3 +392,15 @@ def test_the_local_four_way_turn_check_runs_only_without_the_model(monkeypatch, 
     assert looked == []
     SR.read_one(str(tmp_path / "r.pdf"), 1, None, {"vision": False, "local": True, "second": False}, "")
     assert looked == [1]
+
+
+def test_a_dcfs_scanned_spread_is_working_material(tmp_path, monkeypatch):
+    """0.0.36 gate (Egyptian DCF): two scanned reports were spread into the user's folder beside the model ("spread.xlsx"
+    and "spread v2.xlsx"). For a DCF they go to the working folder; asked for in Excel, they stay the user's file."""
+    from meshpool_harness.agent import office_mcp_server as S
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    monkeypatch.setattr(S._CALL, "asked", "Build a DCF of Eastern Company from its annual reports", raising=False)
+    d = S._scanned_spread_dest(None, "Eastern Company")
+    assert ".meshpool" in d.parts and d.name == "Eastern Company spread.xlsx"
+    monkeypatch.setattr(S._CALL, "asked", "Put the statements in this scanned report into Excel", raising=False)
+    assert ".meshpool" not in S._scanned_spread_dest(None, "Eastern Company").parts

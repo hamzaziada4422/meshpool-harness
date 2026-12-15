@@ -1538,6 +1538,24 @@ _PLAIN_REPLY = ("\nWhat to tell the user: {note} Your whole reply is one or two 
                 "do not open or re-check the file yourself, and never pick between two readings yourself.")
 
 
+def _scanned_spread_dest(filename: str | None, company: str) -> Path:
+    """Where the spread of one scanned report goes: the chat folder, or its working folder (.meshpool/work) when the
+    message asks for a DCF, a deck or a Word document and not for the statements in Excel. 0.0.36 gate (Egyptian DCF):
+    the agent spread two scanned reports and left "spread.xlsx" and "spread v2.xlsx" beside the model."""
+    asked = str(getattr(_CALL, "asked", None) or "")
+    if not str(filename or "").strip() and asked.strip():
+        from meshpool_harness import dcf_agent as DCFA
+        statements = re.search(r"(?i)\b(?:spread|statements?|financials)\b[^.?!]{0,40}\b(?:excel|xlsx|workbook|"
+                               r"spreadsheet)|\b(?:excel|xlsx|workbook|spreadsheet)\b[^.?!]{0,40}\b(?:spread|"
+                               r"statements?|financials)\b", asked)
+        if (DCFA.asks(asked) or _support_only(asked)) and not statements:
+            work = _project() / ".meshpool" / "work"
+            work.mkdir(parents=True, exist_ok=True)
+            base = _safe_name("", f"{company} spread.xlsx" if company else "spread.xlsx", ".xlsx")
+            return _free(work / base)
+    return _dest(filename, "spread.xlsx", ".xlsx", subject=company, hint="spread")
+
+
 def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
     """A spread workbook (statements by year, live formulas) from a scanned or picture financial report."""
     path, why = _fetched(path)
@@ -1553,14 +1571,19 @@ def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str 
     try:
         from engines.sheets import scanned
         fin = scanned.read_financials(p, pages=pages)
-        dest = _dest(filename, "spread.xlsx", ".xlsx", subject=company or "", hint="spread")
+        dest = _scanned_spread_dest(filename, company or "")
         res = scanned.build_spread(fin, dest, company=company or "")
     except Exception as e:  # noqa: BLE001
         return _err(e, "build_spread", f"Could not build the spread from {p.name}: "), True
     out = (f"Saved the spread: {res['path']}. Each number read from the pages is a blue input with its page in a cell note; "
            "subtotals and totals, margins, growth and the balance check are formulas, and the Checks tab compares every total "
            "with the printed one.")
-    out += _PLAIN_REPLY.format(note=res["note"] or "Nothing needs checking.")
+    if ".meshpool" in Path(str(res.get("path") or dest)).parts:     # working material for the model, not a deliverable
+        out += (" It is working material in the chat's working folder, not a file for the user: build on it, and do "
+                "not copy it into their folder or name it in your reply." + (f" Numbers to check: {res['note']}"
+                                                                           if res.get("note") else ""))
+    else:
+        out += _PLAIN_REPLY.format(note=res["note"] or "Nothing needs checking.")
     out += _dcf_first(res.get("path") or dest, company or getattr(fin, "company", "") or "")
     return out, False
 
