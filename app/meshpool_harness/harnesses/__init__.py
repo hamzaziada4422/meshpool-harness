@@ -379,6 +379,13 @@ HERMES_ENV = {"base_url": "MESHPOOL_HERMES_BASE_URL", "default": "MESHPOOL_HERME
               "api_key": "MESHPOOL_HERMES_API_KEY", "api_mode": "MESHPOOL_HERMES_API_MODE"}
 
 
+def _env_int(name: str, default: int) -> int:
+    try:
+        return max(0, int(os.environ.get(name, str(default)) or 0))
+    except ValueError:
+        return default
+
+
 def prepare_hermes(model: str | None = None) -> dict:
     """Point the bundled Hermes at the thread's provider (the key endpoint or the ChatGPT relay), model and key.
     Every chat runs its own Hermes on one HERMES_HOME (its memory is shared across chats), and Hermes re-reads
@@ -421,6 +428,20 @@ def prepare_hermes(model: str | None = None) -> dict:
     ap = cfg.get("approvals") if isinstance(cfg.get("approvals"), dict) else {}
     ap["mode"] = "manual"                       # every command comes to Meshpool, which applies the user's setting;
     cfg["approvals"] = ap                       # Hermes's own "smart" mode auto-approved deletes
+    cp = cfg.get("compression") if isinstance(cfg.get("compression"), dict) else {}
+    # Hermes compacts at half the model's window: 500k tokens on deepseek-v4.1-flash, so a DCF never compacted and
+    # its context grew to 470k. Every call re-sent it (58-94M input tokens a DCF, 250-330 calls): about 4 s a call
+    # here on a warm cache, many times that from a desktop (the owner, 0.0.35: "it took 3 hours"). Old tool output
+    # is pruned without a model call past MH_HERMES_PRUNE_TOKENS, and the history compacts past
+    # MH_HERMES_CONTEXT_TOKENS; files stay on disk, so the agent reads again what it needs.
+    # MH_HERMES_CONTEXT_TOKENS: Hermes compacts its history past this many tokens (default 160000; 0 = Hermes's own)
+    cp["threshold_tokens"] = _env_int("MH_HERMES_CONTEXT_TOKENS", 160000)
+    # MH_HERMES_PRUNE_TOKENS: old tool output is pruned, without a model call, past this many (default 64000; 0 = off)
+    cp["proactive_prune_tokens"] = _env_int("MH_HERMES_PRUNE_TOKENS", 64000)
+    for k in ("threshold_tokens", "proactive_prune_tokens"):
+        if not cp[k]:
+            cp.pop(k)                              # 0: Hermes's own default
+    cfg["compression"] = cp
     db = cfg.get("database") if isinstance(cfg.get("database"), dict) else {}
     # Each chat runs its own Hermes process on the same state.db. In WAL mode one process closing retired the
     # write-ahead log the others still held, and Hermes then refused to open the database for every chat.
