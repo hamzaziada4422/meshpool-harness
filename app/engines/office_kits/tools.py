@@ -394,7 +394,7 @@ def deck_check(path: str, template: str | None = None, baseline: str | None = No
     if bad:
         body = ("deck_check ran and found problems (the tool worked; this is the report). Fix the /content ones in the "
                 "deck, run deck_fill or the edit again on the same file, then deck_check once more; at most twice.\n\n" + body)
-    return body, bad
+    return body, False                  # a report, not a failed call (Hermes pauses a server after three failed calls)
 
 
 def deck_search(text: str = "", category: str | None = None, scope: str | None = None,
