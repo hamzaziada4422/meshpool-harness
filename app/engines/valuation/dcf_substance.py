@@ -332,9 +332,13 @@ def _spread_filled(bk):
         ok = False
         for ws in sheets:
             for r in range(1, min(ws.max_row, 300) + 1):
-                lc, lab = _label_at(ws, r)                 # labels in column B or C too (0.0.36 gate)
-                if not (lab and re.search(rx, lab, re.I)):
+                # any label in the first columns: a scanned spread prints the line as filed (Arabic) in A and the
+                # standard line in B (0.0.36 gate, dcf-egp: "Revenue" in B with both years beside it read as empty)
+                hit = [c for c in range(1, 4) if isinstance(ws.cell(r, c).value, str)
+                       and re.search(rx, ws.cell(r, c).value.strip(), re.I)]
+                if not hit:
                     continue
+                lc = hit[0]
                 vals = [ws.cell(r, c).value for c in range(lc + 1, min(ws.max_column, lc + 11) + 1)]
                 nums = [v for v in vals if isinstance(v, (int, float)) and not isinstance(v, bool)]
                 if len(nums) >= 2 and sum(1 for v in nums if v) >= 2:

@@ -622,3 +622,26 @@ def test_an_exit_multiple_kept_as_a_written_cross_check_reconciles(monkeypatch):
     monkeypatch.setattr(DS, "_inp", lambda bk, rx: (9.07, "Peer median EV/EBITDA, Edita and Domty, Dec 2026", "", "Inputs!C30"))
     r = DS._terminal_reconcile(Bk())
     assert r["status"] == "fail" and "cross-check" in r["detail"]
+
+
+def test_a_scanned_spread_with_the_filed_line_first_carries_its_history(tmp_path):
+    """0.0.36 gate (dcf-egp): the scanned spread prints the line as filed (Arabic) in column A and the standard line
+    in column B, with both years beside it. M33 read only the Arabic label and called every core line empty."""
+    from openpyxl import Workbook
+    from engines.valuation import dcf_md as MD
+    from engines.valuation.dcf_substance import _spread_filled
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Spread"
+    ws.append(["Line as printed", "Standard line", "FY2024A", "FY2025A"])
+    for ar, std, a, b in (("المبيعات (بالصافي)", "Revenue", 18455275, 22567191),
+                          ("نتائج الأنشطة التشغيل", "Operating profit", 5170956, 7644255),
+                          ("الإهلاك والاستهلاك", "Depreciation and amortisation", 210000, 259342),
+                          ("مدفوعات لاقتناء أصول ثابتة", "Capital expenditure", -108008, -152968),
+                          ("العملاء", "Trade receivables", 900000, 1100000)):
+        ws.append([ar, std, a, b])
+    p = tmp_path / "s.xlsx"
+    wb.save(p)
+    assert _spread_filled(MD._Book(str(p), values=wb))["status"] == "pass"
+    ws["D2"] = None                                        # one year only: still a fail
+    assert _spread_filled(MD._Book(str(p), values=wb))["status"] == "fail"
