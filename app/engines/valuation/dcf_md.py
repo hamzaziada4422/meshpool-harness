@@ -109,12 +109,22 @@ def _num(v):
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
-def _label(ws, r: int, upto: int = 3) -> str:
+def _label_at(ws, r: int, upto: int = 3) -> tuple[int, str]:
+    """(column, text) of a row's label: the first text in its first columns. A margin note that spells out the row as
+    an equation ("Revenue = prior year x (1 + volume growth)") gives way to a plain label beside it (0.0.36 gate: the
+    revenue row read as its note, and a model with labels in column B and values in C failed M1, M25 and M28)."""
+    found = []
     for c in range(1, upto + 1):
         v = ws.cell(row=r, column=c).value
         if isinstance(v, str) and v.strip() and not v.startswith("="):
-            return v.strip()
-    return ""
+            found.append((c, v.strip()))
+    if not found:
+        return 0, ""
+    return next(((c, t) for c, t in found if not re.search(r"\s=\s", t)), found[0])
+
+
+def _label(ws, r: int, upto: int = 3) -> str:
+    return _label_at(ws, r, upto)[1]
 
 
 class _Book:
@@ -385,6 +395,20 @@ WACC_PARTS = {"risk-free rate": r"risk[- ]free", "beta": r"\bbeta\b", "equity ri
               "WACC": r"^wacc\b|weighted average cost of capital|^wacc \("}
 
 
+RELEVERED = r"relevered beta|levered beta|\bbeta\b[^a-z]{0,4}\(?(?:re-?)?levered|re-?levered\b"
+
+
+def _any_sheet(bk, rx):
+    """The first row on any sheet (Inputs included) whose label matches."""
+    pat = re.compile(rx, re.I)
+    for ws in bk.f.worksheets:
+        for r in range(1, min(ws.max_row, 400) + 1):
+            lab = _label(ws, r)
+            if lab and pat.search(lab):
+                return ws, r, lab
+    return None
+
+
 def _wacc(bk):
     miss, where = [], ""
     for part, rx in WACC_PARTS.items():
@@ -393,7 +417,7 @@ def _wacc(bk):
             miss.append(part)
         elif part == "WACC":
             where = _where(h)
-    relev = bk.first(r"relevered beta|levered beta")
+    relev = bk.first(RELEVERED) or _any_sheet(bk, RELEVERED)    # often on the Inputs tab, as "Beta (relevered)"
     if not relev and "beta" not in miss:
         miss.append("relevered beta")
     if miss:

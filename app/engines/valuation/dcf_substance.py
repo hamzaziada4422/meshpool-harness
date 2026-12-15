@@ -10,16 +10,18 @@ from __future__ import annotations
 
 import re
 
-from .dcf_md import _item, _num
+from openpyxl.utils import get_column_letter
+
+from .dcf_md import _item, _label, _label_at, _num
 
 
 def _rows(bk, sheet_rx):
     for ws in bk.v.worksheets:
         if re.search(sheet_rx, ws.title, re.I):
             for r in range(1, min(ws.max_row, 400) + 1):
-                lab = ws.cell(r, 1).value
-                if isinstance(lab, str) and lab.strip():
-                    yield ws, r, lab.strip()
+                lab = _label(ws, r)                    # labels in column B or C too (0.0.36 gate)
+                if lab:
+                    yield ws, r, lab
 
 
 def _cols(ws):
@@ -43,8 +45,12 @@ def _inp(bk, label_rx):
     for ws, r, lab in _rows(bk, r"^inputs?$"):
         if rx.search(lab):
             sc, wc = _cols(ws)
-            return (_num(ws.cell(r, 2).value), str(ws.cell(r, sc).value or ""), str(ws.cell(r, wc).value or ""),
-                    f"{ws.title}!B{r}")
+            lc = max(1, _label_at(ws, r)[0])
+            col = next((c for c in range(lc + 1, lc + 4) if _num(ws.cell(r, c).value) is not None), lc + 1)
+            if sc <= lc:                                   # a header row named the columns, else they follow the value
+                sc, wc = col + 1, col + 2
+            return (_num(ws.cell(r, col).value), str(ws.cell(r, sc).value or ""), str(ws.cell(r, wc).value or ""),
+                    f"{ws.title}!{get_column_letter(col)}{r}")
     return None
 
 
@@ -53,7 +59,8 @@ def _hist(bk, label_rx):
     rx = re.compile(label_rx, re.I)
     for ws, r, lab in _rows(bk, r"^historicals?$"):
         if rx.search(lab):
-            vals = [_num(ws.cell(r, c).value) for c in range(2, 8)]
+            lc = max(1, _label_at(ws, r)[0])
+            vals = [_num(ws.cell(r, c).value) for c in range(lc + 1, lc + 7)]
             vals = [v for v in vals if v is not None]
             return vals[-1] if vals else None
     return None
@@ -103,7 +110,7 @@ def _recalculated(bk) -> bool:
 
 
 def _shares_sourced(bk):
-    s = _inp(bk, r"^diluted shares|^shares \(")
+    s = _inp(bk, r"^diluted shares|^shares \(|^(?:diluted |basic )?shares outstanding|^share count|^number of shares")
     if s and s[0] is None and not _recalculated(bk):
         return _item("shares_sourced", "review", "the share count is a formula and could not be read " + _NOT_RECALC)
     if not s or s[0] is None:
@@ -268,10 +275,10 @@ def _spread_filled(bk):
         ok = False
         for ws in sheets:
             for r in range(1, min(ws.max_row, 300) + 1):
-                lab = ws.cell(r, 1).value
-                if not (isinstance(lab, str) and re.search(rx, lab.strip(), re.I)):
+                lc, lab = _label_at(ws, r)                 # labels in column B or C too (0.0.36 gate)
+                if not (lab and re.search(rx, lab, re.I)):
                     continue
-                vals = [ws.cell(r, c).value for c in range(2, min(ws.max_column, 12) + 1)]
+                vals = [ws.cell(r, c).value for c in range(lc + 1, min(ws.max_column, lc + 11) + 1)]
                 nums = [v for v in vals if isinstance(v, (int, float)) and not isinstance(v, bool)]
                 if len(nums) >= 2 and sum(1 for v in nums if v) >= 2:
                     ok = True
@@ -466,21 +473,22 @@ def _wacc_build(bk):
     taxes: list = []                       # every tax rate the workbook shows: the cost of debt uses the marginal one
     for ws in bk.v.worksheets:
         for r in range(1, min(ws.max_row, 400) + 1):
-            lab = ws.cell(r, 1).value
-            if not isinstance(lab, str):
+            lc, lab = _label_at(ws, r)                     # labels in column B or C too (0.0.36 gate)
+            if not lab:
                 continue
+            lc = max(lc, 1)
             if re.search(want["tax"], lab.strip(), re.I) and not re.search(r"\bon\b.*\bebit\b|\bmay differ\b", lab, re.I):
-                tv = _num(ws.cell(r, 2).value)
+                tv = next((x for x in (_num(ws.cell(r, c).value) for c in range(lc + 1, lc + 4)) if x is not None), None)
                 if tv is not None and 0 < (tv / 100 if abs(tv) > 1.5 else tv) < 1:
                     taxes.append(tv / 100 if abs(tv) > 1.5 else tv)
             name = re.sub(r"\s*\((?:%|x|m|usd|eur|egp|[a-z]{3}(?: m)?|pct|percent)\)\s*:?\s*$", "", lab.strip(), flags=re.I).strip(" :")
             for k, rx in want.items():
                 if k in got or not re.search(rx, name, re.I):
                     continue
-                for c in range(2, 6):
+                for c in range(lc + 1, lc + 5):
                     v = _num(ws.cell(r, c).value)
                     if v is not None:
-                        got[k] = (v / 100 if abs(v) > 1.5 else v, f"{ws.title}!A{r}")
+                        got[k] = (v / 100 if abs(v) > 1.5 else v, f"{ws.title}!{get_column_letter(lc)}{r}")
                         break
     g = {k: v[0] for k, v in got.items()}
     bad = []
