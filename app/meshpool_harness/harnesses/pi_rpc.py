@@ -166,7 +166,7 @@ def _mcp_for_pi(root: Path, chat: str = "", office: bool = False, task: str = ""
     convert_document and the check_* tools of the office server."""
     from meshpool_harness.harnesses.acp import mcp_servers_for_acp, office_server
     servers = {}
-    rows = mcp_servers_for_acp([str(root)], chat) + [office_server([str(root)])]
+    rows = mcp_servers_for_acp([str(root)], chat) + [office_server([str(root)], chat=chat)]
     every = pi_mcp_direct()
     for s in rows:
         name = s["name"]
