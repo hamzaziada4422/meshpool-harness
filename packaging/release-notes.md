@@ -16,10 +16,10 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **DCF checks.** The summary PDF prints its title once. A workbook whose valuation dates differ between tabs is sent back until every date links to the one valuation date cell. A cell that shows a reference typed as text (such as `Valuation!$B$58`) instead of a value is sent back too.
 - **You can see what meshpool is doing.** While it works, a moving status line sits at the top of the reply and names the step: reading your file, searching the web, pulling company data, building the model, drafting 6 slides. It appears the same way in the Excel, Word and PowerPoint panels. Settings > Motion > Reduce now stills every animation in the app.
 - **Faster one-slide decks.** One- and two-slide decks skip the full analysis stage and, unless you ask for a comparison, the peer set.
+- **Long builds finish inside the spending limit.** When a task has used most of its limit, meshpool finishes the file it has, runs one last check and answers with what is done and what is open, instead of stopping mid-build with "Spending limit reached". Send "carry on" to finish the rest.
 - **No leftover browser process.** If the browser meshpool uses crashes, its helper process now exits and cleans up after itself instead of keeping a CPU core busy.
 
 **Known issues**
-- A full DCF on the default model can cost close to the $5 per-task spending limit, and some runs stop there before the model is finished. Raise the limit in Settings > Plan if you build DCFs often, or send "carry on" to finish the same model.
 - Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.
 - Mac: in a long session LibreOffice can still, rarely, stop with an "uncaught exception". It was not seen in our 0.0.32 tests. meshpool retries once in a fresh LibreOffice and still delivers the file.
 - Mac: the deck checks measure text set in Segoe UI with a slightly wider font, so a deck can get a "text runs past its box" note that PowerPoint would not show. The deck itself is unchanged.

@@ -5623,6 +5623,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "done and what is not, then end with GOAL: READY or GOAL: CONTINUE.")})
                 if g.get("goal_wrapped"):
                     self._no_tools = True
+                self._budget_wrap(g)                    # near the spending limit: finish, then answer (no hard stop)
                 if step:
                     self._turn_limit_step(g)
                 if g.get("turn_out"):
@@ -6675,7 +6676,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         what still fails or was not checked added to the answer, and the result in the session's qa.json."""
         from meshpool_harness import office_finish as OF
         try:
-            if (not OF.enabled() or self.plan or tools_off or getattr(self, "_delegate_depth", 0)
+            if (not OF.enabled() or self.plan or tools_off or g.get("budget_wrap") or getattr(self, "_delegate_depth", 0)
                     or getattr(self, "reports_to_agent", False)):
                 return False, final
             gate = g.get("office_gate")
@@ -7704,6 +7705,50 @@ class Agent(GuardsMixin, ReviewLoopMixin):
     def _check_stop(self):
         if self._stop:
             raise Interrupted()
+
+    BUDGET_SOON, BUDGET_LAST = 0.8, 0.93
+
+    def _budget_frac(self) -> float:
+        """The largest share of a spending limit used on this turn's task chain (0 with no limit)."""
+        t = getattr(self, "_task", None)
+        f = 0.0
+        for x in (t.chain() if t is not None else []):
+            if x.budget > 0:
+                f = max(f, x.spent() / x.budget)
+        return f
+
+    def _budget_wrap(self, g: dict) -> None:
+        """A long build ran into the spending limit and stopped mid-file (0.0.36 gate: three DCFs out of four stopped at
+        the $5 limit, on 0.0.35 too). At 80% of the limit the model is told to finish with what it has; at 93% the
+        tools go off and it answers, saying what is done and what is left, so the turn ends with a file and a reply
+        rather than "Spending limit reached". MH_BUDGET_WRAP=0 off."""
+        if os.environ.get("MH_BUDGET_WRAP", "1") == "0":
+            return
+        stage = g.get("budget_wrap", 0)
+        if stage >= 2:
+            self._no_tools = True
+            return
+        try:
+            f = self._budget_frac()
+        except Exception as e:  # noqa: BLE001 - the hard limit still stands
+            swallowed(e, "agent.core._budget_wrap")
+            return
+        inc, g["budget_f"] = max(0.0, f - g.get("budget_f", f)), f     # what the last step cost, as a share
+        if f >= self.BUDGET_LAST or (f >= self.BUDGET_SOON and f + 2 * inc >= 1.0):   # the answer must still fit
+            g["budget_wrap"] = 2
+            self.messages.append({"role": "user", "content": (
+                "[meshpool] This task has almost reached its spending limit. Do not call more tools. Reply now: what "
+                "is done, where the file is, what is still open, and that sending \"carry on\" finishes it.")})
+            self.emit({"type": "status", "text": "Close to this task's spending limit, so meshpool is wrapping up."})
+            self._no_tools = True
+        elif f >= self.BUDGET_SOON and stage < 1:
+            g["budget_wrap"] = 1
+            self.messages.append({"role": "user", "content": (
+                f"[meshpool] This task has used {f:.0%} of its spending limit. Finish with what you have: save the file "
+                "as it stands, fix only what stops it opening or calculating, run at most one check, then reply with "
+                "what is done and what is open. Do not start a rebuild or add new sections.")})
+            self.emit({"type": "status", "text": "Most of this task's spending limit is used, so meshpool is "
+                                                 "finishing what it has."})
 
     def _maybe_compact(self):
         # Long runs re-sent their whole history on every call (the 50-60-call runs were most of the dev A/B's cost).

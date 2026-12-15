@@ -31,6 +31,7 @@
   "MH_BROWSER_LEAN": "0 turns off the memory-saving Chromium flags (no GPU process, no extensions) that a low-memory computer gets for a hidden browser.",
   "MH_BROWSER_PREFETCH": "Browser engine: 1 (default) adds a snapshot of the current page to the task up front. 0 turns it off.",
   "MH_BUDGET_PRICES": "\"in,cached,out\" in USD per million tokens. When set, spending limits use these prices for every model.",
+  "MH_BUDGET_WRAP": "0 turns off the wrap-up near a task's spending limit: at 80% the model is told to finish with what it has, and at 93% (or when the next step would pass the limit) the tools go off and it answers.",
   "MH_BUSY_DIR": "Set by meshpool for an MCP server it starts: the folder where the server marks that it is still building, so the reaper leaves it running.",
   "MH_CAPS": "JSON of model capability fields that override what meshpool learned or ships for the model.",
   "MH_CAPS_LEARNED": "Path of the file where learned model facts are kept (default model_caps_learned.json in the data folder). off: not saved.",
