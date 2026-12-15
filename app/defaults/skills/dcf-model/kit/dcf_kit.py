@@ -1051,11 +1051,14 @@ class Model:
             t.put(r, 3, gr, size=9)
             r += 2
         t.put(r, 1, "Open points", bold=True)
-        t.put(r, 2, len(self.open_points), fmt="0", color=RED if self.open_points else BLACK, align="right")
+        none = "None: every input is researched and sourced."
+        last = r + max(1, len(self.open_points))     # a count of the list below, not a typed number: the audit read a
+        t.put(r, 2, f'=COUNTIF(A{r + 1}:A{last},"<>{none}")', fmt="0",       # typed 36 as an input not in blue
+              color=RED if self.open_points else BLACK, align="right")
         self.name("open_point_count", t, 2, r)
         r += 1
         if not self.open_points:
-            t.put(r, 1, "None: every input is researched and sourced.", size=9)
+            t.put(r, 1, none, size=9)
         for p in self.open_points:
             t.put(r, 1, p, size=9, color=RED)
             r += 1

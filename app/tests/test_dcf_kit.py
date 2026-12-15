@@ -97,7 +97,10 @@ def test_an_unresearched_model_is_still_a_file_with_its_open_points_on_the_cover
     cov = load_workbook(out)["Cover"]
     text = [str(c.value) for row in cov.iter_rows() for c in row if c.value is not None]
     assert any("Risk-free rate" in t for t in text)
-    assert len(res["open_points"]) in [c.value for row in cov.iter_rows() for c in row]
+    import re                                    # the count is a formula over the listed points (not a typed number)
+    f = next(c.value for row in cov.iter_rows() for c in row if str(c.value).startswith("=COUNTIF("))
+    a, b = map(int, re.findall(r"A(\d+)", f)[:2])
+    assert b - a + 1 == len(res["open_points"])
 
 
 def test_no_statements_still_builds_and_says_the_history_is_missing(tmp_path):

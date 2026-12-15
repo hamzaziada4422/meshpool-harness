@@ -1560,8 +1560,12 @@ def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str 
     out = (f"Saved the spread: {res['path']}. Each number read from the pages is a blue input with its page in a cell note; "
            "subtotals and totals, margins, growth and the balance check are formulas, and the Checks tab compares every total "
            "with the printed one.")
-    out += _PLAIN_REPLY.format(note=res["note"] or "Nothing needs checking.")
-    out += _dcf_first(res.get("path") or dest, company or getattr(fin, "company", "") or "")
+    dcf = _dcf_first(res.get("path") or dest, company or getattr(fin, "company", "") or "")
+    if dcf:      # a DCF goes on: the statements-only "one or two sentences, do not open the file" would contradict it
+        out += (" Numbers to check: " + (res["note"] or "none.") + " Say that in your final reply, in one sentence; "
+                "never pick between two readings yourself." + dcf)
+    else:
+        out += _PLAIN_REPLY.format(note=res["note"] or "Nothing needs checking.")
     return out, False
 
 
@@ -2055,44 +2059,83 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
             + _dcf_first(dest, company)), False
 
 
+_DCF_FIRST_LOCKS: dict = {}
+_DCF_FIRST_GUARD = threading.Lock()
+
+
 def _dcf_first(spread, company: str) -> str:
     """On a DCF ask, the DCF kit's first build straight after the statements are saved, so the workbook exists before
     the model does anything else (the owner, Dec 2026: "there are too many detours, make it easier for the model").
     The kit's own two steps (init from the spread, build) ran as shell commands the model wrote, and in the 0.0.35 run
-    it took detours on the way. The model now only researches, fills inputs.json and builds again. "" when the message
-    is not a DCF ask or the kit cannot start from this spread (the model then runs the kit as the note says)."""
+    it took detours on the way. The model now only researches, fills the inputs and builds again. "" when the latest
+    message is not a DCF ask or the kit cannot start from this spread (the model then runs the kit as the note says).
+
+    Per company: its own "<Company> DCF inputs.json", made again from a newer spread until the model has edited it (a
+    DCF on another company in the same folder never starts from the first one's inputs). A workbook of that name that
+    this did not write (the user's own, or one the model extended) is never replaced: the build goes to a free name.
+    One build at a time per folder (several reports read at once)."""
+    from engines.forge.units import latest_of
     from meshpool_harness import dcf_agent as DCFA
     from meshpool_harness import dcf_net as NET
-    asked = str(getattr(_CALL, "asked", None) or "")
+    asked = latest_of(str(getattr(_CALL, "asked", None) or ""))
     if os.environ.get("MH_DCF_FIRST", "1") == "0" or not DCFA.asks(asked) or not Path(str(spread)).is_file():
         return ""
-    build = _project() / ".meshpool" / "build"
-    inputs = build / "inputs.json"
-    out = _project() / _safe_name(f"{company or 'Company'} DCF.xlsx", "DCF.xlsx", ".xlsx")
+    proj = _project()
+    with _DCF_FIRST_GUARD:
+        lock = _DCF_FIRST_LOCKS.setdefault(str(proj.resolve()), threading.Lock())
+    with lock:
+        return _dcf_first_locked(proj, Path(str(spread)), company or "Company", NET)
+
+
+def _dcf_first_locked(proj: Path, spread: Path, company: str, NET) -> str:
+    import hashlib
+    build = proj / ".meshpool" / "build"
+    inputs = build / _safe_name(f"{company} DCF inputs.json", "DCF inputs.json", ".json")
+    record = build / (inputs.name + ".auto")        # what this wrote: {"inputs": sha, "spread": path, "out": {name: sha}}
     py = sys.executable or "python3"
 
+    def sha(p: Path) -> str:
+        try:
+            return hashlib.sha256(p.read_bytes()).hexdigest()
+        except OSError:
+            return ""
+
     def run(*args):
-        return subprocess.run([py, str(NET.KIT), *args], capture_output=True, text=True, timeout=180,
-                              cwd=str(_project()))
+        return subprocess.run([py, str(NET.KIT), *args], capture_output=True, text=True, timeout=180, cwd=str(proj))
     try:
         build.mkdir(parents=True, exist_ok=True)
-        if not inputs.exists():
+        try:
+            rec = json.loads(record.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            rec = {}
+        mine = inputs.is_file() and rec.get("inputs") == sha(inputs)          # not edited since this made it
+        if not inputs.is_file() or (mine and rec.get("spread") != str(spread.resolve())):
             r = run("init", str(spread), str(inputs))
             if r.returncode:
                 swallowed(RuntimeError((r.stderr or r.stdout)[-400:]), "office_mcp_server._dcf_first.init")
                 return ""
+            rec.update(inputs=sha(inputs), spread=str(spread.resolve()))
+        outs = rec.setdefault("out", {})
+        out = proj / _safe_name(f"{company} DCF.xlsx", "DCF.xlsx", ".xlsx")
+        n = 2
+        while out.exists() and outs.get(out.name) != sha(out):              # someone else's file of that name
+            out = proj / f"{Path(_safe_name(f'{company} DCF.xlsx', 'DCF.xlsx', '.xlsx')).stem} ({n}).xlsx"
+            n += 1
         r = run("build", str(inputs), str(out))
         if r.returncode or not out.is_file():
             swallowed(RuntimeError((r.stderr or r.stdout)[-400:]), "office_mcp_server._dcf_first.build")
             return ""
+        outs[out.name] = sha(out)
+        record.write_text(json.dumps(rec), encoding="utf-8")
     except (OSError, subprocess.SubprocessError, ValueError) as e:
         swallowed(e, "office_mcp_server._dcf_first")
         return ""
     said = (r.stdout or "").strip().splitlines()[-1:] or [""]
+    rel = f".meshpool/build/{inputs.name}"
     return (f" The first DCF workbook is already built from these statements: {out.name} ({said[0]}). Its inputs are in "
-            ".meshpool/build/inputs.json; do not run init again. What is left: research_pack once, fill every TO "
-            "RESEARCH value in inputs.json with its source, build again with the kit to the same file name, "
-            "recalc_and_read once, reply.")
+            f"{rel}; do not run init again. What is left: research_pack once, fill every TO RESEARCH value in that "
+            f"file with its source, build again with the kit ({sys.executable or 'python3'} \"{NET.KIT}\" build "
+            f"\"{rel}\" \"{out.name}\"), recalc_and_read once, reply.")
 
 
 def company_logo(company: str, website: str = ""):

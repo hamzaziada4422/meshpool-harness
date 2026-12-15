@@ -516,7 +516,9 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                                   fix_scope="renderer"))
             fmt = fm.most_common(1)[0][0]
             if Fm["require_paren_negatives"] and role in ("calc", "output") and fmt not in ("General", "@") \
-                    and "%" not in fmt and not re.search(r";\s*[^;]*\(", fmt):
+                    and "%" not in fmt and not re.search(r";\s*[^;]*\(", fmt) \
+                    and not (re.search(r"(?i)\b(?:d{1,4}|m{1,5}|y{2,4})\b", fmt) and not re.search(r"[0#]", fmt)):
+                # a date row ('d mmm yyyy') has no negatives to show (0.0.36 e2e: the kit's fiscal year ends)
                 failures.append(F("X10", "negatives_format", f"{ws.title} row {r}: number format '{fmt}' does not show "
                                   "negatives in parentheses.", sheet=ws.title, cell=f"A{r}", fix_scope="renderer",
                                   severity="warning"))

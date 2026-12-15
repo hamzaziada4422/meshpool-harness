@@ -160,11 +160,47 @@ def test_the_first_dcf_workbook_is_built_with_the_statements(tmp_path, monkeypat
     monkeypatch.setattr(O._CALL, "asked", "Build a DCF of Harbor Biscuit Co from its statements", raising=False)
     said = O._dcf_first(spread, "Harbor Biscuit Co")
     out = tmp_path / "Harbor Biscuit Co DCF.xlsx"
-    assert out.is_file() and (tmp_path / ".meshpool" / "build" / "inputs.json").is_file()
+    inp = tmp_path / ".meshpool" / "build" / "Harbor Biscuit Co DCF inputs.json"
+    assert out.is_file() and inp.is_file()
     assert "first DCF workbook is already built" in said and out.name in said and "do not run init again" in said
-    inputs = (tmp_path / ".meshpool" / "build" / "inputs.json").read_text()
-    O._dcf_first(spread, "Harbor Biscuit Co")              # built again: the inputs the model filled are kept
-    assert (tmp_path / ".meshpool" / "build" / "inputs.json").read_text() == inputs
+    assert inp.name in said
+    edited = inp.read_text().replace("TO RESEARCH", "Researched")          # the model filled its inputs
+    inp.write_text(edited)
+    spread2 = statements(tmp_path / "Harbor Biscuit Co statements 2.xlsx")
+    O._dcf_first(spread2, "Harbor Biscuit Co")             # a newer spread never wipes the model's research
+    assert inp.read_text() == edited
+
+
+def test_the_first_dcf_workbook_never_replaces_a_file_it_did_not_write(tmp_path, monkeypatch):
+    from test_dcf_kit import statements
+    spread = statements(tmp_path / "s.xlsx")
+    monkeypatch.setattr(O._CALL, "project", str(tmp_path), raising=False)
+    monkeypatch.setattr(O._CALL, "asked", "Build a DCF of Harbor Biscuit Co", raising=False)
+    (tmp_path / "Harbor Biscuit Co DCF.xlsx").write_bytes(b"the user's own model")
+    said = O._dcf_first(spread, "Harbor Biscuit Co")
+    assert (tmp_path / "Harbor Biscuit Co DCF.xlsx").read_bytes() == b"the user's own model"
+    assert (tmp_path / "Harbor Biscuit Co DCF (2).xlsx").is_file() and "Harbor Biscuit Co DCF (2).xlsx" in said
+    O._dcf_first(spread, "Harbor Biscuit Co")              # its own file is rebuilt in place, not a (3)
+    assert not (tmp_path / "Harbor Biscuit Co DCF (3).xlsx").exists()
+
+
+def test_a_dcf_on_a_second_company_starts_from_its_own_inputs(tmp_path, monkeypatch):
+    from test_dcf_kit import statements
+    monkeypatch.setattr(O._CALL, "project", str(tmp_path), raising=False)
+    monkeypatch.setattr(O._CALL, "asked", "Build a DCF of Harbor Biscuit Co", raising=False)
+    O._dcf_first(statements(tmp_path / "a.xlsx"), "Harbor Biscuit Co")
+    monkeypatch.setattr(O._CALL, "asked", "Now a DCF of Bayview Mills", raising=False)
+    O._dcf_first(statements(tmp_path / "b.xlsx"), "Bayview Mills")
+    b = tmp_path / ".meshpool" / "build"
+    assert (b / "Harbor Biscuit Co DCF inputs.json").is_file() and (b / "Bayview Mills DCF inputs.json").is_file()
+
+
+def test_only_the_latest_message_asks_for_the_first_dcf_workbook(tmp_path, monkeypatch):
+    from test_dcf_kit import statements
+    monkeypatch.setattr(O._CALL, "project", str(tmp_path), raising=False)
+    monkeypatch.setattr(O._CALL, "asked", "Latest message:\nfetch the financials of Bayview Mills for comps\n\n"
+                        "Earlier messages:\nBuild a DCF of Harbor Biscuit Co", raising=False)
+    assert O._dcf_first(statements(tmp_path / "b.xlsx"), "Bayview Mills") == ""
 
 
 def test_no_dcf_workbook_when_the_message_is_not_a_dcf(tmp_path, monkeypatch):

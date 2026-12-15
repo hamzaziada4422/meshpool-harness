@@ -148,3 +148,60 @@ def test_a_dcf_turn_that_ended_in_silence_gets_the_safety_net(tmp_path, monkeypa
     s.events = [{"type": "user", "text": ASK}, {"type": "assistant", "text": ""}]
     s._dcf_net(0)
     assert seen["took"] >= NET.LONG_TURN
+
+
+# ---- found by the live end-to-end run of 0.0.36 (a scanned report, the first DCF workbook, the audit, the check) ----
+
+def test_a_scanned_report_that_goes_on_to_a_dcf_gets_no_one_sentence_rule(tmp_path, monkeypatch):
+    """The reply said "your whole reply is one or two plain sentences ... do not open the file" and then listed the DCF
+    steps still to do: two opposite instructions in one tool reply."""
+    from types import SimpleNamespace
+    from engines.sheets import scanned
+    from meshpool_harness.agent import office_mcp_server as O
+    (tmp_path / "report.pdf").write_bytes(b"%PDF-1.4\n")
+    monkeypatch.setattr(O, "_project", lambda: tmp_path)
+    monkeypatch.setattr(O, "_not_a_report", lambda p: "")
+    monkeypatch.setattr(scanned, "read_financials", lambda p, pages=None: SimpleNamespace(company="Acme"))
+    monkeypatch.setattr(scanned, "build_spread", lambda fin, dest, company="": {
+        "path": str(dest), "note": "3 numbers were hard to read; check page 4."})
+    monkeypatch.setattr(O, "_dcf_first", lambda spread, company: " The first DCF workbook is already built: Acme DCF.xlsx.")
+    out, err = O._spread_from_scanned_now(str(tmp_path / "report.pdf"), company="Acme")
+    assert not err and "one or two plain sentences" not in out and "do not open" not in out
+    assert "3 numbers were hard to read" in out and "Acme DCF.xlsx" in out
+    monkeypatch.setattr(O, "_dcf_first", lambda spread, company: "")
+    out, _ = O._spread_from_scanned_now(str(tmp_path / "report.pdf"), company="Acme")
+    assert "one or two plain sentences" in out                    # a statements-only ask keeps the short reply
+
+
+def test_the_kits_open_point_count_is_a_formula_not_a_typed_number(tmp_path):
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import test_dcf_kit as T
+    from openpyxl import load_workbook
+    from meshpool_harness import dcf_net as NET
+    out = tmp_path / "Acme DCF.xlsx"
+    NET.kit().build(T._filled(), str(out))
+    wb = load_workbook(out)
+    dest = next(iter(wb.defined_names["open_point_count"].destinations))
+    v = wb[dest[0]][dest[1].replace("$", "")].value
+    assert isinstance(v, str) and v.startswith("=COUNTIF(")
+
+
+def test_a_date_row_is_not_asked_for_negatives_in_parentheses(tmp_path):
+    from openpyxl import Workbook
+    from engines.forge import validate_xlsx as V
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "DCF"
+    ws["A1"] = "Fiscal year end (date)"
+    for c in "BCDEF":
+        ws[f"{c}1"] = "=DATE(2026,12,31)"
+        ws[f"{c}1"].number_format = "d mmm yyyy"
+    p = tmp_path / "d.xlsx"
+    wb.save(p)
+    res = V.validate(str(p))
+    assert not [f for f in res["failures"] if "negatives in parentheses" in str(f.get("message"))]
+
+
+def test_the_balance_message_uses_the_sheets_own_units():
+    from engines.sheets import truth as TR
+    assert TR._as_shown(12_219_850_543) == "12,219,850,543" and "$" not in TR._as_shown(-6_955_282_984)
