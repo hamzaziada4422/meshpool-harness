@@ -36,3 +36,16 @@ def test_hermes_reads_the_caps(tmp_path):
         pytest.skip("Hermes is not vendored here")
     text = src.read_text(encoding="utf-8")
     assert 'cfg.get("threshold_tokens")' in text and 'cfg.get("proactive_prune_tokens"' in text
+
+
+def test_a_provider_blip_is_waited_out_not_the_end_of_the_turn(tmp_path, monkeypatch):
+    """0.0.36 gates: Hermes tried a call 3 times over about 8 s, so one "502: Upstream did not respond" stopped a
+    deck and a DCF mid-way. It now gets 8 tries (about 3 to 4 minutes of backoff); 0 leaves Hermes's own."""
+    from pathlib import Path
+    monkeypatch.delenv("MH_HERMES_API_RETRIES", raising=False)
+    assert _cfg(tmp_path, monkeypatch)["agent"]["api_max_retries"] == 8
+    monkeypatch.setenv("MH_HERMES_API_RETRIES", "0")
+    assert "api_max_retries" not in _cfg(tmp_path, monkeypatch).get("agent", {})
+    src = Path(__file__).resolve().parents[1] / "vendor" / "hermes" / "agent" / "agent_init.py"
+    if src.exists():                                       # the key the vendored Hermes reads
+        assert '_agent_section.get("api_max_retries"' in src.read_text(encoding="utf-8")

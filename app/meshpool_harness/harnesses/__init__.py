@@ -442,6 +442,16 @@ def prepare_hermes(model: str | None = None) -> dict:
         if not cp[k]:
             cp.pop(k)                              # 0: Hermes's own default
     cfg["compression"] = cp
+    ag = cfg.get("agent") if isinstance(cfg.get("agent"), dict) else {}
+    # Hermes tried a failed model call 3 times over about 8 s, then stopped the turn: one provider blip ("502:
+    # Upstream did not respond") ended a deck and a DCF mid-way in the 0.0.36 gates. Only temporary errors (5xx,
+    # 429, timeouts) are retried, with backoff 2, 4, 8 ... 60 s, so 8 tries wait about 3 to 4 minutes; a refused key
+    # or budget still stops at once.
+    # MH_HERMES_API_RETRIES: tries for a model call that fails with a temporary error (default 8; 0 = Hermes's own)
+    ag["api_max_retries"] = _env_int("MH_HERMES_API_RETRIES", 8)
+    if not ag["api_max_retries"]:
+        ag.pop("api_max_retries")
+    cfg["agent"] = ag
     db = cfg.get("database") if isinstance(cfg.get("database"), dict) else {}
     # Each chat runs its own Hermes process on the same state.db. In WAL mode one process closing retired the
     # write-ahead log the others still held, and Hermes then refused to open the database for every chat.
