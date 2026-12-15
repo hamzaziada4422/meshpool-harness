@@ -2820,6 +2820,7 @@ class Session:
                 return fn(*a)
             except Exception:  # noqa: BLE001
                 return None
+        guard(self._dcf_net, ev0)                    # a DCF asked for and no workbook written: meshpool builds it
         guard(self._finish_values)                   # before the checkpoint closes: the write is booked to this turn
         guard(self._turn_finish)
         with _ACTIVE_LOCK:
@@ -2928,6 +2929,34 @@ class Session:
                         + (self.agent.title or "task")[:60], last.strip()[:200])
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api.Session._turn_done_notice")
+
+    def _dcf_net(self, ev0: int) -> str:
+        """A turn that asked for a DCF and ended without a DCF workbook gets one built by meshpool with the DCF kit
+        (dcf_net.py), booked to this turn. 0.0.35: a 2h45 run ended with "So no file exists yet." Returns the path,
+        or ""."""
+        if getattr(self.agent, "_stop", False) or self._stop_req:
+            return ""
+        from meshpool_harness import dcf_agent as DCFA
+        from meshpool_harness import dcf_net as NET
+        with self.lock:
+            evs = list(self.events[ev0:])
+        ask = next((str(e.get("text") or "") for e in evs if e.get("type") == "user"), "").split("\u200b")[0]
+        folder = Path(self.cp.root if self.cp else self.workdir)
+        need = NET.needed(folder, DCFA.asks(ask), time.time() - getattr(self, "t_turn", time.time()))
+        if need is False:
+            return ""
+        self.emit({"type": "status", "text": "No model file was written: meshpool is building the DCF workbook."})
+        try:
+            res = NET.build(folder, need if isinstance(need, Path) else None, ask,
+                            own=self.cp.own_write if self.cp else None)
+        except Exception as e:  # noqa: BLE001 - said, never a stuck turn
+            from meshpool_harness.core import errtext as ET
+            plain, raw = ET.outside(str(e)[:2000])
+            self.emit({"type": "error", "text": f"meshpool could not build the DCF workbook either: {plain or e}",
+                       **({"detail": raw} if raw else {})})
+            return ""
+        self.emit({"type": "status", "text": NET.message(res)})
+        return res["path"]
 
     def _finish_values(self) -> int:
         """meshpool's finish hook for every harness: workbooks this turn wrote whose formulas have no stored results

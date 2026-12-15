@@ -7,6 +7,19 @@ description: Build a DCF valuation model in Excel yourself, with live formulas, 
 
 You build the workbook yourself and follow skill `excel-model` for how every workbook is built, styled and checked. This skill is what a DCF must contain. Do not hand the job to another engine.
 
+## 0. Build with the kit
+
+`kit/dcf_kit.py` in this skill's folder writes the whole model in seconds: Cover, Summary (football field and weighted triangulation), Inputs (value, source and rationale on every row), Historicals, Revenue build (volume x price per segment), Operating model, WACC, DCF (stub and mid-year discounting, Gordon and exit terminal values cross-checked, bridge on diluted shares), Sensitivity, Reverse DCF, Comps, Precedents, Checks and Sources, every forecast cell a live formula. It passes `check_workbook` and the MD rubric when its inputs are researched.
+
+1. `python dcf_kit.py init "<Company> financials.xlsx" .meshpool/build/inputs.json` reads the history from the `fetch_financials` workbook and sets the drivers from it. Every market input it cannot know is marked with a source starting "TO RESEARCH".
+2. `python dcf_kit.py build .meshpool/build/inputs.json "<Company> DCF.xlsx"` at once, so a file exists from the first minutes.
+3. Research and fill inputs.json (value, source with date, rationale), then build again. A value you cannot find stays an open point: it is listed in red on the Cover and fails the master check, and the file is still delivered.
+4. No statements workbook: `init history.json ...` with `{"company", "currency", "unit", "years", "history": {"revenue": [...], ...}}`, or `init - ...` and type the history on Historicals. Never spend hours reading reports by hand.
+
+The sections below are what the model must hold; the kit already does the mechanics. Add depth (a debt schedule per facility, every printed line) as extra tabs only where it changes the answer.
+
+A turn that asked for a DCF and ends without a model file gets one anyway: meshpool builds it with this kit and lists what is open.
+
 ## 1. Facts
 
 - `fetch_financials` first (company, ticker, country). It saves the audited statements as a spread workbook: one Spread tab per report, every printed line, years across, each with its source page. That workbook is the history.
@@ -17,7 +30,7 @@ You build the workbook yourself and follow skill `excel-model` for how every wor
 
 ## 2. Tabs
 
-Cover, Inputs, Historicals, Revenue build, Costs, Fixed assets, Working capital, Debt, Free cash flow, WACC, Valuation, Sensitivity, Checks, Sources. Five historical years then five forecast years, in the same columns on every tab. The house look from `excel-model`: white background, black titles, thin lines, sentence case. No em dashes.
+The kit's tabs (section 0); add Fixed assets or Debt tabs beside them only when the company needs them. Five historical years then five forecast years, in the same columns on every tab. The house look from `excel-model`: white background, black titles, thin lines, sentence case. No em dashes.
 
 ## 3. Historicals: every printed line
 
@@ -66,7 +79,7 @@ Cover, Inputs, Historicals, Revenue build, Costs, Fixed assets, Working capital,
 - Every label on the Cover has its value beside it (company, ticker and exchange, currency and units, the valuation date as `=valuation_date`, base year, forecast years); no label is left blank.
 - The Cover's "What drives the answer" is two or three lines written out with their numbers (the rate, the growth, the margins); never a "see" reference or a bare number.
 - A Cover answer that comes from another tab is a formula (`=Valuation!B58`), never the text of a reference: a cell that reads `Valuation!$B$58` shows no number, and `check_workbook` fails it.
-- Write the build script in parts, one function per tab in its own file of at most 300 lines, with one shared helper file for styles and row names; run it after each part. One huge file breaks the write and hides the error.
+- Change the model through inputs.json and the kit, and build again; an extra tab goes in its own short script that opens the kit's workbook. One huge hand-written build script breaks the write and hides the error.
 - Read the outputs back and judge them: WACC 8% to 25% for an emerging market, terminal growth below WACC, margins in line with history unless an input says why.
 - If the user asked for a PDF or summary, `make_pdf` from the recalculated numbers: value per share, upside, WACC, terminal growth, terminal value share, the football field if there is one, and the key assumptions. A one-page summary is one page: cut words until `make_pdf` reports one page, never deliver a second page. Every table has a real header row ("Measure", "Value"), never an empty one. The title goes in once (the `title` argument or a `#` heading, not both), and the PDF's valuation date is the workbook's.
 - Reply with the file name, value per share, upside or downside against the price, WACC, terminal growth, terminal value share and the main sources.
