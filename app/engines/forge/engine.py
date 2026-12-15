@@ -368,6 +368,29 @@ _WORDN = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven
           "ten": 10, "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5}
 
 
+# What the request asked of the deck's chrome (the client whose logo goes on the cover, the cover style, a draft tag),
+# kept in the run so a revision keeps it: revise_slides rebuilt the cover of "with the CI Capital logo on the title
+# slide" without the logo, and on another cover design (0.0.36 client run).
+CHROME_FILE = "chrome.json"
+
+
+def _keep_chrome(workdir, cl: dict) -> None:
+    try:
+        Path(workdir).mkdir(parents=True, exist_ok=True)
+        (Path(workdir) / CHROME_FILE).write_text(json.dumps({k: v for k, v in cl.items() if isinstance(
+            v, (str, int, float, bool)) or v is None}))
+    except OSError as e:
+        swallowed(e, "forge.engine.keep_chrome")
+
+
+def _kept_chrome(run) -> dict:
+    try:
+        d = json.loads((Path(run) / CHROME_FILE).read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def _forge_look(deck: str) -> dict | None:
     """A deck this engine made carries its look in its theme: the added slides take those colours and fonts as they
     are, and its footer line. Learning the look from the slides instead made the most used colour (navy) the accent,
@@ -639,6 +662,11 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     look = _forge_look(str(user_deck if user_deck.is_file() else src)) or {}
     from engines.forge import requested as RQ               # the chat's style rules ride on the request
     look = RQ.merge(look, RQ.parse(task))
+    from engines.forge.chrome import chrome_look
+    cl = {**_kept_chrome(run), **chrome_look(task, None)}    # what the first request asked for (its logo, cover), plus
+    if cl:                                                   # anything this request asks for
+        look = {**look, "brand": {**cl, **(look.get("brand") or {})}}
+        _keep_chrome(workdir, cl)
     brief = task + ("\n\nOne slide only: no cover slide and no closing slide." if len(slides) == 1 else "")
     old = os.environ.get("FORGE_START_FROM")
     os.environ["FORGE_START_FROM"] = str(start)
@@ -1496,6 +1524,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     cl = chrome_look(task, options)                            # what the request or the options ask for
     if cl:
         look = {**look, "brand": {**(look.get("brand") or {}), **cl}}
+        _keep_chrome(workdir, cl)                              # a revision of this deck keeps them (CHROME_FILE)
     if prof and prof.get("template") and Path(str(prof["template"])).is_file():     # the fast path builds on the client's own master even
         _src = prof.get("source_deck")
         look = {**look, "brand": {**(look.get("brand") or {}), "template_file": str(_src if _src and Path(str(_src)).is_file() else prof["template"])}}   # when the look is applied as colours

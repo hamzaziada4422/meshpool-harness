@@ -85,8 +85,11 @@ skill `deck-library` with skill_view and follow it. The essentials:
    find_icon when the user names an icon or a set. Never write or edit a .pptx with python-pptx or any script of your
    own, and never draw shapes by hand: the engine's layouts and checks are the point.
 4. Check: check_deck on the file. Fix the failures in one revise_slides call that names every slide to change, then
-   check again; at most two rounds, then stop and name what is still open. Each slide makes its own point: two slides
-   that say the same thing become one.
+   check again; at most two rounds, then stop and name what is still open. Each slide makes its own point: when two
+   slides repeat each other, rewrite one to say something new. The number of slides the user asked for is fixed: never
+   merge, drop or add slides to clear a check.
+   A logo the user asks for: get it with company_logo, then name it in the make_deck request ("with the CI Capital logo
+   on the cover"); the engine places it and keeps it when slides are revised. Never place it yourself.
 5. The look: white space over grey boxes, black titles, no grey text, lines and arrows without shadows, no numbers
    beside icons, sentence case, no em dashes. Never put a library file, item id or name on a slide, never the sample
    text or numbers of a library item, and never a company's logo, colours or content from a library.

@@ -70,7 +70,7 @@ def chk_dcf(work, t0, ans):
     return why
 
 
-DECK_ALLOW = r"\.(pptx|pdf)$"
+DECK_ALLOW = r"\.(pptx|pdf)$| logo\.(png|svg|jpe?g)$"         # company_logo saves the logo beside the deck
 DCF_ALLOW = r"\.(xlsx|docx|pdf|md)$"
 SETS = {
     "parallel": [

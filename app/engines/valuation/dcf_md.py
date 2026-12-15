@@ -287,7 +287,8 @@ def _built(bk, ws, r, depth=0) -> tuple[bool, str]:
     fs = bk.formulas(ws, r)
     if len(fs) < 2 or depth > 4:
         return False, "revenue is typed, not a formula across the forecast years"
-    f = fs[min(2, len(fs) - 1)][1]                                  # a later year: the first one is often a link
+    f = fs[-1][1]          # the last forecast year: the first ones are often links to the reported years (Apple, 0.0.36:
+                           # "=Historicals!E7" in 2024 read as typed revenue while 2027-2031 summed two segments)
     link = _LINK.fullmatch((f or "").strip())
     if link and link.group(1) in bk.f.sheetnames and bk.f[link.group(1)] is not ws:
         # 0.0.34: a three-statement tab's revenue only links the DCF's; grade the row it links to
@@ -307,7 +308,10 @@ def _built(bk, ws, r, depth=0) -> tuple[bool, str]:
         return _built(bk, ws, row, depth + 1)
     if own_prev:
         g = [lb for lb in labs.values() if re.search(r"growth|%", lb or "", re.I)] or ["a growth rate"]
-        if not any(DRIVERS.search(lb or "") for lb in labs.values()):
+        drv = sorted({lb for lb in labs.values() if DRIVERS.search(lb or "")})
+        if len(drv) >= 2:          # last year x (1 + volume growth) x (1 + price growth): volume and price, each its own row
+            return True, " x ".join(lb[:30] for lb in drv)
+        if not drv:
             return False, f"revenue is last year's grown at {g[0][:40]}: one rate, no operating drivers"
     return False, "revenue does not read operating drivers"
 
@@ -366,6 +370,24 @@ def _schedule(bk, key, pattern, exclude=None, what=""):
     return _item(key, "pass", hit[2][:80], _where(hit))
 
 
+def _through_links(bk, ws, r, fs, depth=0):
+    """The row a series only points at: "='Free cash flow'!L18" on the Valuation tab, then "=L17", then "=L15", the row
+    that adds the parts (Apple, 0.0.36: the walk was read on the linking row and "missing tax, capex, nwc")."""
+    f = (fs[-1][1] if fs else "").strip()
+    link = _LINK.fullmatch(f)
+    nxt = None
+    if link and link.group(1) in bk.f.sheetnames:
+        nxt = bk.f[link.group(1)], int(link.group(2))
+    else:
+        m = re.fullmatch(r"=\s*\$?[A-Z]{1,3}\$?(\d+)(?:\s*\*\s*\$?[A-Z]{1,3}\$?\d+)?", f)  # =L17, or =H17*$C$23
+        if m and int(m.group(1)) != r:
+            nxt = ws, int(m.group(1))
+    if nxt is None or depth > 4:
+        return ws, r, fs
+    nfs = bk.formulas(*nxt)
+    return _through_links(bk, nxt[0], nxt[1], nfs, depth + 1) if len(nfs) >= 2 else (ws, r, fs)
+
+
 def _ufcf(bk):
     hit = bk.first(r"unlevered free cash flow|free cash flow to (the )?firm|\bufcf\b|^free cash flow\b",
                    exclude=r"pv|present|discount|%|margin|yield|per share|terminal|final", series=True)
@@ -376,7 +398,8 @@ def _ufcf(bk):
     if len(fs) < 2:
         return _item("ufcf", "fail", "unlevered free cash flow is not a formula across the forecast years",
                      _where(hit))
-    parts = {row for _, row in _refs(fs[-1][1]) if row != r}
+    ws, r, fs = _through_links(bk, ws, r, fs)
+    parts = {row for _, row in _refs(_XSHEET.sub(" ", fs[-1][1])) if row != r}
     labs = " | ".join(_label(ws, p) for p in parts).lower()
     need = {"tax": r"tax|nopat", "capex": r"capex|capital expend", "nwc": r"working capital|nwc"}
     miss = [k for k, rx in need.items() if not re.search(rx, labs)]
@@ -436,14 +459,19 @@ def _beta_source(bk):
                 if isinstance(c.value, str) and c.value.strip().lower().startswith("source"):
                     src_col = c.column
             lab = row[0].value
-            if src_col and isinstance(lab, str) and re.search(r"\bbeta\b", lab, re.I):
-                s = str(ws.cell(row=row[0].row, column=src_col).value or "") + " " + str(
-                    ws.cell(row=row[0].row, column=src_col + 1).value or "")      # the source, and the reasoning beside it
+            if isinstance(lab, str) and re.search(r"\bbeta\b", lab, re.I):
+                if src_col:
+                    s = str(ws.cell(row=row[0].row, column=src_col).value or "") + " " + str(
+                        ws.cell(row=row[0].row, column=src_col + 1).value or "")  # the source, and the reasoning beside it
+                else:              # no header: the text cells after the value (label | unit | value | source)
+                    s = " ".join(c.value for c in row[1:8] if isinstance(c.value, str))
                 if re.search(r"peer|damodaran|bloomberg|capital iq|factset|refinitiv|regression|barra|industry|"
-                             r"yahoo|median", s, re.I):
+                             r"yahoo|median|tradingview|reuters|stockanalysis|marketscreener|investing\.com|"
+                             r"(?:five|two|three|5|2|3)[- ]year beta|observed beta|published", s, re.I):
                     return _item("beta_source", "pass", s[:120], f"{ws.title}!A{row[0].row}")
-                return _item("beta_source", "fail", f"beta source does not name a peer set or published data: "
-                             f"'{s[:80]}'", f"{ws.title}!A{row[0].row}")
+                if src_col or s.strip():
+                    return _item("beta_source", "fail", f"beta source does not name a peer set or published data: "
+                                 f"'{s[:80]}'", f"{ws.title}!A{row[0].row}")
     return _item("beta_source", "fail", "no sourced beta input on an inputs tab")
 
 
@@ -507,7 +535,12 @@ def _bridge(bk):
 
 def _per_share(bk):
     ps = bk.first(r"(value|price) per share|per[- ]share value", exclude=r"\\|grid|sensitivity")
-    sh = bk.first(r"diluted shares|shares outstanding.*diluted|fully diluted")
+    sh = bk.first(r"diluted shares|shares outstanding.*diluted|fully diluted|dilutive")
+    if not sh:                     # "Shares outstanding | m | 14,720 | FY2026 diluted weighted average shares, 10-K"
+        sh = next(((ws, r, _label(ws, r)) for ws in bk.f.worksheets for r in range(1, min(ws.max_row, 400) + 1)
+                   if re.search(r"^shares|share count|number of shares", _label(ws, r) or "", re.I)
+                   and any(isinstance(ws.cell(r, c).value, str) and re.search(r"\bdiluted\b", ws.cell(r, c).value, re.I)
+                           for c in range(2, 8))), None)
     if not ps:
         return _item("per_share", "fail", "no value per share")
     if not sh:

@@ -3938,15 +3938,22 @@ def _kit_tool(name):
                 (not kw.get("output") or Path(kw["output"]).resolve() == Path(src).resolve()):
             return _in_place(fn, kw)
         if "output" in KT.TOOLS[name][2] and not kw.get("output"):        # default name, in the project
-            if src and _project().resolve() not in Path(src).resolve().parents:     # an attachment: write in the project
-                ext = {"deck_profile": ".json", "excel_style": ".json", "deck_idmap": ".png"}.get(name, Path(src).suffix)
-                kw["output"] = str(_project() / (Path(src).stem + "_" + name.split("_", 1)[1] + ext))
+            ext = _KIT_WORKING.get(name)
+            if src and ext:            # a working file the agent reads (a profile, an id map): kept out of the user's
+                d = _project() / ".meshpool" / "kits"      # folder (0.0.36 client run left "..._profile.json" beside the deck)
+                d.mkdir(parents=True, exist_ok=True)
+                kw["output"] = str(d / (Path(src).stem + "_" + name.split("_", 1)[1] + ext))
+            elif src and _project().resolve() not in Path(src).resolve().parents:   # an attachment: write in the project
+                kw["output"] = str(_project() / (Path(src).stem + "_" + name.split("_", 1)[1] + Path(src).suffix))
         text, failed = fn(**kw)
         out = kw.get("output")
         if not failed and out and Path(out).suffix.lower() == ".pptx":   # a deck this chat now made
             _CHAT_WROTE.setdefault(str(getattr(_CALL, "chat", "") or ""), set()).add(str(Path(out).resolve()))
         return text, failed
     return call
+
+
+_KIT_WORKING = {"deck_profile": ".json", "excel_style": ".json", "deck_idmap": ".png"}
 
 
 try:                                        # the office kits: deck template fill, house template, Excel model tools

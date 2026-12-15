@@ -26,7 +26,7 @@ def _rows(bk, sheet_rx):
 
 def _cols(ws):
     """(source column, rationale column) from the sheet's header row; the assumption book's layout when none says."""
-    src, why = 3, 4
+    src, why, note = 3, 4, None
     for r in range(1, min(ws.max_row, 12) + 1):
         for c in range(1, min(ws.max_column, 12) + 1):
             v = ws.cell(r, c).value
@@ -36,6 +36,10 @@ def _cols(ws):
                     src = c
                 elif t.startswith(("evidence", "rationale", "why")):
                     why = c
+                elif t in ("note", "notes", "basis", "comment", "comments") and note is None:
+                    note = c                     # "Item | Unit | Value | Note" (Eastern Company, 0.0.36)
+    if note and src == 3:
+        src, why = note, (why if why != 4 else note + 1)
     return src, why
 
 
@@ -47,11 +51,40 @@ def _inp(bk, label_rx):
             sc, wc = _cols(ws)
             lc = max(1, _label_at(ws, r)[0])
             col = next((c for c in range(lc + 1, lc + 4) if _num(ws.cell(r, c).value) is not None), lc + 1)
-            if sc <= lc:                                   # a header row named the columns, else they follow the value
-                sc, wc = col + 1, col + 2
+            if sc <= col:          # no header named a source column after the value: the text follows the value
+                sc, wc = col + 1, col + 2      # (Apple, 0.0.36: label | unit | value | source read the value as the source)
             return (_num(ws.cell(r, col).value), str(ws.cell(r, sc).value or ""), str(ws.cell(r, wc).value or ""),
                     f"{ws.title}!{get_column_letter(col)}{r}")
     return None
+
+
+def _comps_peers(bk) -> int:
+    """Peers on a comps tab with an EV/EBITDA cell (a number or a formula) under an "EV/EBITDA" header."""
+    for ws in bk.f.worksheets:
+        if not re.search(r"comps|peers|multiples|comparables", ws.title, re.I):
+            continue
+        for r in range(1, min(ws.max_row, 40) + 1):
+            col = next((c for c in range(1, min(ws.max_column, 20) + 1) if isinstance(ws.cell(r, c).value, str)
+                        and re.fullmatch(r"\s*ev\s*/\s*ebitda.*", ws.cell(r, c).value, re.I)), None)
+            if col:
+                n = 0
+                for rr in range(r + 1, min(ws.max_row, r + 30) + 1):
+                    lab, v = ws.cell(rr, 1).value, ws.cell(rr, col).value
+                    if isinstance(lab, str) and not re.search(r"average|median|mean|implied|note", lab, re.I) and (
+                            _num(v) is not None or isinstance(v, str) and v.startswith("=")):
+                        n += 1
+                return n
+    return 0
+
+
+def _cell_text(bk, where: str) -> str:
+    """The text in a cell named 'Sheet!C12' (a source typed in the value column itself)."""
+    try:
+        sh, ref = where.split("!")
+        v = bk.f[sh][ref].value
+        return v if isinstance(v, str) else ""
+    except (ValueError, KeyError):
+        return ""
 
 
 def _hist(bk, label_rx):
@@ -116,21 +149,30 @@ def _shares_sourced(bk):
     if not s or s[0] is None:
         return _item("shares_sourced", "fail", "no share count on the inputs tab")
     wa = _hist(bk, r"weighted average shares|diluted shares")
-    if _sourced(s[1], s[2]) or re.search(r"statements|issued capital|historicals", s[1], re.I):
+    published = re.search(r"s&p|refinitiv|lseg|bloomberg|factset|capital iq|tradingview|reuters|exchange|egx|tadawul|"
+                          r"nasdaq|nyse|lse\b|marketscreener", f"{s[1]} {s[2]}", re.I) and \
+        re.search(r"(19|20)\d\d", f"{s[1]} {s[2]}") and re.search(r"basic|diluted|dilution", f"{s[1]} {s[2]}", re.I)
+    if _sourced(s[1], s[2]) or published or re.search(r"statements|issued capital|historicals", s[1], re.I):
         return _item("shares_sourced", "pass", f"{s[0]:,.1f}m, {s[1][:60]}", s[3])
     return _item("shares_sourced", "fail", f"{s[0]:,.1f}m shares is '{s[1][:50]}': source it (filing, date, basic plus "
                  "dilution) or tie it to the statements' count" + (f" ({wa:,.0f}m)" if wa else ""), s[3])
 
 
+EXIT_RX = r"^exit (ev ?/ ?ebitda )?multiple(?!.*(?:grid|step|width|range|weight|sensitiv|source))"
+
+
 def _terminal_reconcile(bk):
     imp = None
-    h = bk.first(r"implied exit multiple|implied (ev ?/ ?ebitda )?multiple")
+    h = bk.first(r"implied (exit )?(ev ?/ ?ebitda|multiple)", exclude=r"exit value|at the exit|growth")
     if h:
         imp = bk.value(h[0], h[1])
     em = _num(bk.name("exit_multiple"))
+    if not em:                                    # "Exit EV/EBITDA multiple | x | 7" (Juhayna, 0.0.36)
+        e_ = _inp(bk, EXIT_RX)
+        em = e_[0] if e_ else None
     if (imp is None or not em) and h and not _recalculated(bk):
         return _item("terminal_reconcile", "review", "the implied multiple could not be read " + _NOT_RECALC)
-    if not em and not _inp(bk, r"^exit multiple"):           # 0.0.33: no exit method (only when the user asks for one)
+    if not em and not _inp(bk, EXIT_RX):                     # 0.0.33: no exit method (only when the user asks for one)
         if imp is None and h:
             return _item("terminal_reconcile", "review", "the implied multiple could not be read")
         return _item("terminal_reconcile", "pass", "Gordon growth only (no exit-multiple method asked for)"
@@ -145,16 +187,22 @@ def _terminal_reconcile(bk):
 
 
 def _exit_peers(bk):
-    e = _inp(bk, r"^exit multiple")
+    e = _inp(bk, EXIT_RX)
     if not e:                                               # 0.0.33: the exit method is used only when asked for
         return _item("exit_peers", "pass", "no exit-multiple method: the terminal value is Gordon growth")
     t = f"{e[1]} {e[2]}"
+    es = _inp(bk, r"^exit multiple source|^exit_multiple_source")      # the peer set is often on its own row
+    if es:
+        t += f" {es[1]} {es[2]} " + str(_cell_text(bk, es[3]))
     for ws, r, lab in _rows(bk, r"research"):          # the research tab carries the reason a peer set was given in
         if re.match(r"exit multiple", lab, re.I):
             t += " " + str(ws.cell(r, 4).value or "")
-    named = re.findall(r"\b[A-Z][A-Za-z.&]{1,}\s*(?:\(\w+\)\s*)?[:=]?\s*\d{1,2}(?:\.\d)?\s?x\b", t)
+    named = re.findall(r"\b[A-Z][A-Za-z.&]{1,}\s*(?:\(\w+\)\s*)?[:=]?\s*\d{1,2}(?:\.\d{1,2})?\s?x\b", t)
     if len(named) >= 2 or re.search(r"peer (set|median|group)[^.]{0,80}\b[A-Z]{2,5}\b", t):
         return _item("exit_peers", "pass", f"{len(named)} peers named", e[3])
+    comps = _comps_peers(bk)
+    if comps >= 2 and re.search(r"peer|comps|median|average", t, re.I):
+        return _item("exit_peers", "pass", f"{comps} peers with their EV/EBITDA on the comps tab", e[3])
     return _item("exit_peers", "fail", f"exit multiple '{e[1][:60]}' names no peer set: give each peer's EV/EBITDA and the "
                  "date (answer exit_multiple_source)", e[3])
 
@@ -315,6 +363,12 @@ def _market_driven(bk):
     txt = f"{g[1]} {g[2]}"
     if re.search(_MARKET_WORDS, txt, re.I) and _sourced(g[1], g[2]):
         return _item("market_driven", "pass", "revenue growth starts from a sourced market view (" + g[3] + ")")
+    mk = _inp(bk, r"^market (cagr|growth)|^blended market|^market_cagr")     # the market view the growth is set against
+    src = _inp(bk, r"^market (cagr |growth )?source|^market_cagr_source")
+    tri = _inp(bk, r"^market triangulation|^market_triangulation")
+    if mk and (src or tri) and re.search(_MARKET_WORDS + r"|weight|blend|imf|industry|research", " ".join(
+            x for t in (mk, src, tri) if t for x in (t[1], t[2])), re.I):
+        return _item("market_driven", "pass", "revenue growth is set against a blended market view (" + mk[3] + ")")
     return _item("market_driven", "fail", f"revenue growth at {g[3]} comes from the company's own history, not a sourced "
                  "market view: give market_cagr (blended third-party market growth, consensus and guidance, weights shown) "
                  "with market_cagr_source, revenue_method (why this build for this business) and market_triangulation, "
