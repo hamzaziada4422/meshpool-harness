@@ -369,6 +369,50 @@ def _blue(c) -> bool:
     return bool(col is not None and col.type == "rgb" and str(col.rgb).upper().endswith("0000FF"))
 
 
+def _row_note(ws, r: int, col: int) -> bool:
+    """A source written beside a typed figure, in a table with no Source header: text of a dozen characters or more in
+    one of the four cells to its right (Hermes, 0.0.36 gate: Inputs rows of label, value, blank, source, under a line
+    that says "Column D gives the source or the reason")."""
+    for k in range(col + 1, col + 5):
+        v = ws.cell(row=r, column=k).value
+        if isinstance(v, str) and not v.startswith("=") and len(v.strip()) >= 12:
+            return True
+    return False
+
+
+_YEAR_TAIL = re.compile(r"[,;:\s-]*\(?(?:FY|CY)?\s?'?\d{2,4}[AEFB]?\)?\s*$", re.I)
+
+
+_ORDINAL = re.compile(r"^(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+", re.I)
+
+
+def _stem(label) -> str:
+    """The series a row belongs to: its label less a trailing year ("Services growth, FY2029"), a leading ordinal
+    ("Third period offset") or what follows the first comma ("Bull case, terminal growth movement"); "" for a row
+    that is not one of a series."""
+    t = str(label or "").strip()
+    out = _ORDINAL.sub("", _YEAR_TAIL.sub("", t)).strip()
+    if out == t and "," in t:
+        out = t.split(",", 1)[0].strip()
+    return out.lower() if out and out != t else ""
+
+
+def _series_note(ws, r: int, col: int) -> bool:
+    """A year of a forecast series ("Services growth, FY2029") under the series' first year, which carries the note
+    ("Services growth, FY2027 | 12% | | Services grew 14% in FY2026 ...", then FY2028 to FY2031 with none)."""
+    stem = _stem(ws.cell(row=r, column=1).value)
+    if not stem:
+        return False                                       # not part of a series
+    k = r - 1
+    while k >= 1:
+        if _stem(ws.cell(row=k, column=1).value) != stem:
+            return False
+        if _row_note(ws, k, col):
+            return True
+        k -= 1
+    return False
+
+
 def missing_sources(xlsx_path: str) -> list[str]:
     """Valuation workbooks (a Comps, Precedents, DCF or Valuation tab): every typed input (blue number) must carry a
     Source in its table's Source column (the assumption book on Inputs; the peer/deal rows on Comps/Precedents).
@@ -398,6 +442,9 @@ def missing_sources(xlsx_path: str) -> list[str]:
                 label = ws.cell(row=c.row, column=1).value or ""
                 above = [h for h in headers if h < c.row]
                 sc = headers[max(above)] if above else None
+                if sc is None and (_row_note(ws, c.row, c.column) or _series_note(ws, c.row, c.column)):
+                    done.add(c.row)                           # no Source header: the note beside the figure says it
+                    continue                                  # ("Share price | 338.65 | | Nasdaq close, 11 Dec 2026")
                 if sc is None:
                     if is_inputs:
                         out.append(f"{ws.title} row {c.row} ({label}): no Source column; use B.assumption_book")

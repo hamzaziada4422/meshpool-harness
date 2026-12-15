@@ -535,7 +535,7 @@ def _bridge(bk):
 
 def _per_share(bk):
     ps = bk.first(r"(value|price) per share|per[- ]share value", exclude=r"\\|grid|sensitivity")
-    sh = bk.first(r"diluted shares|shares outstanding.*diluted|fully diluted|dilutive")
+    sh = bk.first(r"diluted\b.{0,30}\bshares|shares outstanding.*diluted|fully diluted|dilutive")   # "Diluted weighted average shares"
     if not sh:                     # "Shares outstanding | m | 14,720 | FY2026 diluted weighted average shares, 10-K"
         sh = next(((ws, r, _label(ws, r)) for ws in bk.f.worksheets for r in range(1, min(ws.max_row, 400) + 1)
                    if re.search(r"^shares|share count|number of shares", _label(ws, r) or "", re.I)
