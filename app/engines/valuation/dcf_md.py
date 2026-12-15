@@ -97,6 +97,9 @@ ITEMS = [
      "lines, WACC build, comps, precedents, summary), not a thinner version of it", "major"),
     ("M41", "one_date", "Every valuation date in the workbook is the same date: the Cover and the other tabs link to the one "
      "valuation date cell, never a date typed again", "blocking"),
+    ("M42", "terminal_rule", "Terminal growth is meshpool's rule for the model currency, the same every run: 2.5% in a "
+     "developed-market currency; in an emerging-market local currency at most 5%, at most long-run nominal GDP growth "
+     "and at least one point below the discount rate", "blocking"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 

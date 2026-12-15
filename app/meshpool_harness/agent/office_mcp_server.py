@@ -1970,6 +1970,14 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
     if r["dcf_args"]:
         msg.append("The researched inputs, each with its source (type them on the Inputs tab with the source beside "
                    "each): " + json.dumps(r["dcf_args"]))
+    if (r["dcf_args"] or {}).get("terminal_growth") is not None:
+        a = r["dcf_args"]
+        msg.append(f"Terminal growth is set by meshpool's rule, not by you: type {a['terminal_growth']:.1%} on Inputs "
+                   "(name the cell dcf_g) with the rule's reason as its source, and name the cell holding the model's "
+                   "currency code dcf_currency."
+                   + (" Emerging market in local currency: if your terminal WACC is less than one point above it, "
+                      "use the WACC less one point and say so." if a.get("terminal_growth_market") == "emerging" else "")
+                   + " State the rate and the reason on the Cover and in your reply.")
     found = dict(r.get("answers") or {})
     ev_, vd_ = found.pop("corporate_events", None), found.pop("value_drivers", None)
     if found.pop("growth_checklist", None):

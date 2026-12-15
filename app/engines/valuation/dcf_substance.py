@@ -517,5 +517,46 @@ def _reference_depth(bk):
     return _item("reference_depth", "review", "; ".join(f"{t} ({role}) lacks {', '.join(m)}" for t, role, m in gaps[:6]))
 
 
+CUR = re.compile(r"^(?:model |reporting |valuation |presentation )?currency\b", re.I)
+
+
+def _model_currency(bk) -> str:
+    """The model currency's ISO code: the cell named dcf_currency, else an Inputs or Cover row labelled currency."""
+    v = bk.name("dcf_currency")
+    if isinstance(v, str) and re.fullmatch(r"\s*[A-Za-z]{3}\s*", v):
+        return v.strip().upper()
+    for ws in bk.v.worksheets:
+        if not re.search(r"^(inputs?|cover)$", ws.title, re.I):
+            continue
+        for row in ws.iter_rows(max_row=min(ws.max_row, 120), max_col=min(ws.max_column, 6)):
+            for i, c in enumerate(row[:3]):
+                if isinstance(c.value, str) and CUR.match(c.value.strip()):
+                    for x in row[i + 1:i + 5]:
+                        m = re.search(r"\b([A-Z]{3})\b", str(x.value or ""))
+                        if m:
+                            return m.group(1)
+    return ""
+
+
+def _terminal_rule(bk):
+    """Owner, 15 Dec 2026: terminal growth is deterministic, never chosen per run (two runs of one company gave
+    different rates). The workbook's dcf_g must be the rule's value for its currency and discount rate."""
+    from . import terminal_rule as TR
+    g = _num(bk.name("dcf_g")) or _num(bk.name("terminal_growth"))
+    if g is None:
+        return _item("terminal_rule", "n/a", "no cell named dcf_g")
+    cur = _model_currency(bk)
+    if not cur:
+        return _item("terminal_rule", "review", f"terminal growth {g:.1%}: name the cell holding the model currency's "
+                     "code dcf_currency so meshpool's terminal growth rule can be checked")
+    w = _num(bk.name("dcf_wacc_t")) or _num(bk.name("dcf_wacc"))
+    ok, r = TR.check(g, cur, "", w)
+    if ok:
+        return _item("terminal_rule", "pass", f"terminal growth {g:.1%} is the rule's for {cur}")
+    return _item("terminal_rule", "fail", f"terminal growth is {g:.1%}; meshpool's rule gives {r['value']:.1%}: "
+                 f"{r['reason']} Type {r['value']:.1%} in dcf_g with that reason as its source, and say it on the Cover")
+
+
 CHECKS = (_bridge_ties, _shares_sourced, _terminal_reconcile, _exit_peers, _rf_consistent, _research_sourced, _own_gates,
-          _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure, _primary_method, _football_complete, _wacc_build, _reference_depth, _one_date)
+          _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure, _primary_method, _football_complete, _wacc_build, _reference_depth, _one_date,
+          _terminal_rule)
