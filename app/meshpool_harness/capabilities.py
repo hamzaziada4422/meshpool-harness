@@ -95,7 +95,9 @@ _HAVE = re.compile(r"\b(?:the|this|that|my|attached|your|their|our)\s+(?:attache
 # A file the user names by its name is one they have: "Which region in orders.xlsx sells most?" asks a question and
 # "Write a Word report on orders.xlsx" asks for a document, not a workbook (0.0.36 stress: the first got a workbook it
 # did not want, the second a false "No workbook was saved"). A bare ".xlsx" or "an xlsx" still names a type to make.
-_NAMED = re.compile(r"\w[\w()-]*\.(?:xlsx?|xlsm|docx?|pptx?|pdf|csv)(?![\w])", re.I)
+# Starts only where a run of name characters starts: tried at every letter of a pasted 300,000-character token it
+# took minutes (0.0.36 CI). The same names match: a later start in one run reaches the same end.
+_NAMED = re.compile(r"(?<![\w()-])([()-]*)\w[\w()-]*\.(?:xlsx?|xlsm|docx?|pptx?|pdf|csv)(?![\w])", re.I)
 _INPUT_NAMED = re.compile(r"\b(?:on|from|of|about|using|based on|for|summari[sz]ing|analy[sz]ing|convert|turn|export)\s+(?:the\s+|my\s+|this\s+|"
                           r"that\s+|attached\s+)?(?:file\s+)?\w[\w()-]*\.(?:xlsx?|xlsm|docx?|pptx?|pdf|csv)(?![\w])", re.I)
 # "a deck from the attached pdf", "a memo based on my Excel file": the type of a file the user has, not one to make
@@ -114,7 +116,7 @@ def needs(text: str) -> list[str]:
     if not t.strip() or edits(t) or _NO_FILE.search(t):
         return []
     make = bool(_MAKE.search(t))
-    t = _INPUT_TYPE.sub(" ", _INPUT_NAMED.sub(" ", t)) if make else _NAMED.sub(" ", t)
+    t = _INPUT_TYPE.sub(" ", _INPUT_NAMED.sub(" ", t)) if make else _NAMED.sub(r"\1 ", t)
     if not make:
         t = _HAVE.sub(" ", t)
     if _QUESTION.search(t) or (_SUMMARY.search(t) and not _DO_MAKE.search(t)):
