@@ -954,13 +954,19 @@ def _tracked_texts(path: Path) -> list[str]:
     return list(dict.fromkeys(out))[:40]
 
 
-def changed_pages(path, texts: list[str], request: str = "", limit: int = MAX_LOOK_PAGES) -> list[int]:
-    """1-based pages to look at: the ones the change touched (a Word file's tracked changes), else the ones the request
-    names ("section 3", "slide 4", a quoted phrase), else the first two. Sara: the look drew pages 1 and 2 of a policy
-    whose section 3 had changed and said "found nothing to fix"."""
+def changed_pages(path, texts: list[str], request: str = "", limit: int = MAX_LOOK_PAGES,
+                  added: list[int] | None = None) -> list[int]:
+    """1-based pages to look at: the slides the turn added to a deck (added: where add_slides put them, from its
+    result), else the ones the change touched (a Word file's tracked changes), else the ones the request names
+    ("section 3", "slide 4", a quoted phrase), else the first two. Sara: the look drew pages 1 and 2 of a policy whose
+    section 3 had changed and said "found nothing to fix". 0.0.36 run: one slide added as slide 13 of a deck, and the
+    reviewer looked at slides 1 and 2."""
     n = len(texts)
     if not n:
         return []
+    put = sorted({int(x) for x in added or [] if 0 < int(x) <= n})
+    if put:
+        return put[:limit]
     pages = [_norm(t) for t in texts]
     score = [0] * n
     for snip in _tracked_texts(Path(path)):
@@ -1029,10 +1035,11 @@ def shown_pages(res: dict) -> str:
     return "its first pages"
 
 
-def render_doc(path: str, out_dir, tag: str = "r1", request: str = "") -> dict:
+def render_doc(path: str, out_dir, tag: str = "r1", request: str = "", added: list[int] | None = None) -> dict:
     """Pages of a document, deck, sheet, PDF or image as pictures (view.render, through the kept LibreOffice for
     Office files), with what can be measured from their text. For a document or PDF, the pages the change touched
-    (changed_pages), up to MAX_LOOK_PAGES; "pages" says which were shown out of how many."""
+    (changed_pages; added: the slides the turn added to a deck), up to MAX_LOOK_PAGES; "pages" says which were shown
+    out of how many."""
     from meshpool_harness import view as V
     t = time.time()
     pages = None
@@ -1050,7 +1057,7 @@ def render_doc(path: str, out_dir, tag: str = "r1", request: str = "") -> dict:
                     from engines.forge.common import soffice_convert
                     pdf = Path(soffice_convert(str(path), "pdf", tmp))
                 texts = _pdf_texts(pdf)
-                pick = changed_pages(path, texts, request)
+                pick = changed_pages(path, texts, request, added=added)
                 r = V.render(str(pdf), pages=",".join(map(str, pick)) or "1-2", out_dir=out)
                 pages = {"shown": pick, "total": len(texts)}
         else:
@@ -1409,6 +1416,72 @@ def gate(agent, g: dict, final: str, **kw) -> tuple[bool, str]:
     return False, final
 
 
+# The user wants the file as it is, now: "give me the file now", "just send it", "stop reviewing", "deliver now".
+_HAND_OVER = re.compile(
+    r"\b(?:give|send|hand|share|pass)\s+(?:me\s+|us\s+|it\s+over\s+)?(?:it|that|this|the\s+\w+|my\s+\w+|what\s+you\s+have)"
+    r"(?:\s+(?:file|deck|over|already|as\s+(?:it\s+)?is))*\s+(?:now|already|right\s+(?:now|away)|as\s+(?:it\s+)?is|asap|"
+    r"immediately)\b|"
+    r"\bjust\s+(?:send|give|deliver|share|hand)\s+(?:me\s+|us\s+)?(?:it|that|this|what\s+you\s+have|the\s+(?:file|deck|"
+    r"slides?|workbook|document|pptx|xlsx|docx))\b|"
+    r"\b(?:stop|quit|no\s+more|skip(?:\s+the)?|enough)\s+(?:the\s+)?(?:review(?:ing|s)?|check(?:ing|s)?|polish(?:ing)?|"
+    r"iterat(?:ing|ions?)|tweak(?:ing|s)?|rounds?)\b|"
+    r"\bdeliver\s+(?:it\s+|the\s+\w+\s+)?(?:now|right\s+away|as\s+(?:it\s+)?is)\b|"
+    r"\b(?:i\s+need|i\s+want)\s+(?:it|the\s+(?:file|deck))\s+(?:now|right\s+now|asap)\b|"
+    r"\b(?:that'?s|it'?s)\s+good\s+enough\b", re.I)
+
+
+def hand_over_now(agent, g: dict) -> bool:
+    """The user's latest message asks for the file as it is, now: further review rounds are skipped. The latest
+    message is the last one the user typed in this chat (a message sent while the turn ran counts), else the turn's
+    request; a request that carries "Earlier messages:" is read for its latest message only (units.latest_of)."""
+    latest = ""
+    try:
+        from meshpool_harness.agent import claims as CL
+        own = CL.user_texts(getattr(agent, "messages", []) or [])
+        latest = own[-1] if own else ""
+    except Exception as _e:  # noqa: BLE001 - the request below still says it
+        swallowed(_e, "agent.look.hand_over_now")
+    if not latest:
+        latest = request_of(agent, g)
+    try:
+        from engines.forge.units import latest_of
+        latest = latest_of(latest)
+    except ImportError:
+        pass
+    return bool(_HAND_OVER.search(str(latest or "")[:2000]))
+
+
+_ADDED_AS = re.compile(r"Added \d+ slides? to (.+?\.(?:pptx|pptm|potx)) as slides? (\d+(?:\s*-\s*\d+|(?:,\s*\d+)*))|"
+                       r"Rebuilt slides? (\d+(?:\s*-\s*\d+|(?:,\s*\d+)*)) of (.+?\.(?:pptx|pptm|potx))\b")
+
+
+def _nums(spec: str) -> list[int]:
+    m = re.fullmatch(r"\s*(\d+)\s*-\s*(\d+)\s*", spec or "")
+    if m and int(m.group(1)) <= int(m.group(2)) <= int(m.group(1)) + 50:
+        return list(range(int(m.group(1)), int(m.group(2)) + 1))
+    return [int(x) for x in re.findall(r"\d+", spec or "")]
+
+
+def added_pages(agent, g: dict, path) -> list[int]:
+    """The slides this turn's add_slides (or a revision of those slides) put into the deck at `path`, as its result
+    said ("Added 1 slide to Board.pptx as slide 13"), newest result first. [] when the turn added none to it."""
+    name = Path(str(path or "")).name
+    if not name:
+        return []
+    for m in reversed(list(getattr(agent, "messages", []) or [])[g.get("msg0", 0):]):
+        if not isinstance(m, dict) or m.get("role") != "tool":
+            continue
+        c = m.get("content")
+        text = c if isinstance(c, str) else " ".join(str(p.get("text", "")) for p in c or [] if isinstance(p, dict))
+        if name not in text:
+            continue
+        hits = list(_ADDED_AS.finditer(text))
+        if hits:
+            h = hits[-1]
+            return _nums(h.group(2) if h.group(2) is not None else h.group(3))
+    return []
+
+
 def _added(agent) -> list[Path]:
     """Files this turn added (not changed) in the project folder, from the chat's checkpoint journal."""
     cp = getattr(agent, "checkpoint", None)
@@ -1425,24 +1498,47 @@ def _added(agent) -> list[Path]:
 
 
 def _tidy_scratch(agent, final: str) -> list[Path]:
-    """Move the check pictures the turn left in the user's folder (claims.scratch_pictures) to the chat's own look
-    folder in meshpool's data folder. They are the agent's, made this turn; the deliverable stays."""
+    """Move what the turn left in the user's folder only on the way to the deliverable to the chat's own look folder
+    in meshpool's data: its check and review pictures (claims.scratch_pictures), earlier saves of the file under
+    variant names ("(updated)", "-final") and mh_out*/ run folders (claims.stray_files). They are the agent's, made
+    this turn; the deliverable stays. Moved, never deleted."""
     import shutil
     from meshpool_harness.agent import claims as CL
     if not (final or "").strip():
         return []
+    added = _added(agent)
+    try:
+        changed = _changed(agent, {})
+    except Exception:  # noqa: BLE001
+        changed = []
+    root = Path(getattr(agent, "root", "."))
     moved = []
-    for p in CL.scratch_pictures(_added(agent), final):
-        dest = out_dir(agent) / "scratch"
+    dest = out_dir(agent) / "scratch"
+    stamp = int(time.time())
+    picked = list(dict.fromkeys(CL.scratch_pictures(added, final, changed) + CL.stray_files(added, final, root)))
+    for p in picked:
         try:
-            dest.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(p), str(dest / f"{int(time.time())}-{p.name}"))
+            rel = Path(p).resolve().relative_to(root.resolve())
+        except (OSError, ValueError):
+            rel = Path(Path(p).name)
+        to = dest / (f"{stamp}-{p.name}" if len(rel.parts) == 1 else Path(f"{stamp}-{rel.parts[0]}", *rel.parts[1:]))
+        try:
+            to.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(p), str(to))
             moved.append(p)
         except OSError:
             continue
+    for p in moved:                                     # a run folder left empty goes too (never the project itself)
+        d = Path(p).parent
+        while d != root and root in d.parents:
+            try:
+                d.rmdir()
+            except OSError:
+                break
+            d = d.parent
     if moved:
         try:
-            agent._trace_note("look", "moved check pictures out of the project: " + ", ".join(p.name for p in moved))
+            agent._trace_note("look", "moved work files out of the project: " + ", ".join(p.name for p in moved))
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "agent.look._tidy_scratch")
     return moved
@@ -1509,6 +1605,16 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
                 st["done"] = True
                 return False, final
         kind, target = st["kind"], st["target"]
+        if hand_over_now(agent, g):                   # "give me the file now": no more review rounds, it is delivered
+            st["done"] = True
+            g["claims_done"] = True
+            if st.get("rounds"):
+                line = summary_line(kind, st)
+            elif target.get("files"):
+                line = opens_line(target["files"])
+            else:
+                line = "Checked: not looked at, as you asked to have it now."
+            return False, _close(agent, final, line)
         if kind == "doc" and not st.get("rounds") and _conversion_only(target, request_of(agent, g)):
             st["done"] = True                          # a PDF or picture made from a file: it exists and opens, that is all
             return False, _close(agent, final, opens_line(target["files"]))
@@ -1549,10 +1655,14 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             fn = render_doc_fn or render_doc
             try:                                       # the request picks the pages (changed_pages), where it is taken
                 import inspect
-                takes = "request" in inspect.signature(fn).parameters
+                params = inspect.signature(fn).parameters
             except (TypeError, ValueError):
-                takes = False
-            res = fn(target["file"], out_dir(agent), tag, **({"request": req} if takes else {}))
+                params = {}
+            kw = {"request": req} if "request" in params else {}
+            put = added_pages(agent, g, target["file"]) if "added" in params else []
+            if put:                                    # the slides add_slides put in the deck: those are looked at
+                kw["added"] = put
+            res = fn(target["file"], out_dir(agent), tag, **kw)
             if not res.get("error"):
                 try:
                     _measured_extra(agent, g, target, res)

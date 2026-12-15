@@ -158,25 +158,75 @@ def nudge(pairs: list[tuple[str, str]]) -> str:
 
 # A picture the agent made only to look at its own work: a crop, a zoom, a half, a preview, a check render.
 _SCRATCH_NAME = re.compile(r"(?:^|[_\-. ])(?:check|checks|crop|cropped|zoom|zoomed|preview|debug|test|tmp|temp|scratch|"
-                           r"half|left|right|top|bottom|detail|closeup|close-up|inspect|verify|look)(?:[_\-. \d]|$)",
-                           re.I)
+                           r"half|left|right|top|bottom|detail|closeup|close-up|inspect|verify|look|review|reviewed|"
+                           r"render|rendered|snapshot|qa)(?:[_\-. \d]|$)", re.I)
+OFFICE = {".pptx", ".pptm", ".xlsx", ".xlsm", ".docx", ".pdf"}
 
 
-def scratch_pictures(added, reply: str) -> list[Path]:
+def scratch_pictures(added, reply: str, changed=()) -> list[Path]:
     """Pictures this turn added to the project folder only to check its own work: not named in the reply, while
-    another file made this turn is (that one is the deliverable), and named as a check (crop, zoom, preview, check,
-    left, right ...). Release report, Nov 2026: crops of the slide were left in the user's folder."""
+    another file made this turn is (that one is the deliverable), or the turn made or changed a deck, workbook or
+    document (changed: the turn's other files), and named as a check (crop, zoom, preview, check, review, render,
+    left, right ...). Release report, Nov 2026: crops of the slide were left in the user's folder; 0.0.36: review
+    pictures of an added slide were left next to the deck."""
     pics = [Path(f) for f in added or [] if Path(f).suffix.lower() in IMG and Path(f).is_file()]
     if not pics:
         return []
     text = str(reply or "")
     named = {Path(f).name for f in added or [] if Path(f).name in text}
+    office = {Path(f).name for f in list(added or []) + list(changed or []) if Path(f).suffix.lower() in OFFICE}
     out = []
     for p in pics:
         if p.name in text:
             continue
-        if (named - {p.name}) and _SCRATCH_NAME.search(p.stem):
+        if ((named - {p.name}) or office) and _SCRATCH_NAME.search(p.stem):
             out.append(p)
+    return out
+
+
+# A deck, workbook or document saved again under a variant of its own name: "Board (updated).pptx", "Board-final.pptx"
+_VARIANT = re.compile(r"^(?P<base>.+?)(?:\s*\(updated(?:\s+\d+)?\)|[\s_\-]+(?:final|draft|tmp|temp|v\d+)"
+                      r"(?:[\s_\-]*\d+)?)+$", re.I)
+_RUN_DIR = re.compile(r"^mh_out", re.I)
+
+
+def stray_files(added, reply: str, root) -> list[Path]:
+    """Files this turn added to the project folder that are not the deliverable: an earlier save of the same file
+    under a variant name ("Board (updated).pptx" beside "Board-final.pptx") when the reply names another of them (else
+    the newest is the deliverable), and what `meshpool run` left in mh_out*/ . The user's own files (not added this
+    turn) are never in the list. 0.0.36: "1 slide added to my deck" left "(updated)", "-final" and mh_out files."""
+    root = Path(root)
+    text = str(reply or "")
+    files = [Path(f) for f in added or [] if Path(f).is_file()]
+    out = []
+    for f in files:
+        try:
+            rel = f.resolve().relative_to(root.resolve())
+        except (OSError, ValueError):
+            continue
+        if len(rel.parts) > 1 and _RUN_DIR.match(rel.parts[0]):
+            out.append(f)
+    groups: dict = {}
+    for f in files:
+        if f in out or f.suffix.lower() not in OFFICE:
+            continue
+        m = _VARIANT.match(f.stem)
+        base = (m.group("base") if m else f.stem).strip().lower()
+        groups.setdefault((str(f.parent), base, f.suffix.lower()), []).append(f)
+    for (folder, base, suf), made in groups.items():
+        family = list(made)
+        for g in Path(folder).glob(f"*{suf}"):                 # the user's own file of that name is in the family
+            m = _VARIANT.match(g.stem)
+            if g not in family and (m.group("base") if m else g.stem).strip().lower() == base:
+                family.append(g)
+        if len(family) < 2:
+            continue
+        said = [f for f in family if f.name in text]
+        try:
+            keep = said or [max(family, key=lambda x: x.stat().st_mtime)]
+        except OSError:
+            continue
+        out += [f for f in made if f not in keep]
     return out
 
 

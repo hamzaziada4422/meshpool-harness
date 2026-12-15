@@ -600,6 +600,12 @@ def _slide_count(p: Path) -> int:
         return 0
 
 
+def _deck_key(p) -> str:
+    """One spelling of a deck's path for _DECK_CHECK_FAILED: resolved (the project folder _resolve joins is not) and
+    case-folded where the file system ignores case, so check_deck and revise_slides on the same deck match."""
+    return os.path.normcase(str(Path(p).resolve()))
+
+
 def _note_deck_check(p: Path, out) -> None:
     """Remember a check_deck that found failures (its head line has a rule "=fail"), for _revise_unasked. Only a deck of
     up to five slides: a revision redraws and rechecks the whole deck, minutes on a long one, and a long deck's checks
@@ -609,7 +615,7 @@ def _note_deck_check(p: Path, out) -> None:
         if "=fail" in str(text).split("\n", 1)[0] and 0 < _slide_count(p) <= 5:
             asked = str(getattr(_CALL, "asked", None) or "").strip()
             if asked:
-                _DECK_CHECK_FAILED.add((_scope(), asked, str(p)))
+                _DECK_CHECK_FAILED.add((_scope(), asked, _deck_key(p)))
     except Exception as _e:  # noqa: BLE001 - bookkeeping only
         swallowed(_e, "office_mcp_server.note_deck_check")
 
@@ -627,7 +633,7 @@ def _revise_unasked(deck: str) -> str:
             and j.get("asked") == asked]
     revised = any("[revise deck:" in str(j.get("request", "")) for j in jobs)
     try:                                         # check_deck failed this deck in this turn: one revision fixes it
-        key = (scope, asked, str(_resolve(deck)))  # (0.0.36 gate: refused four times, so the agent rebuilt the slide)
+        key = (scope, asked, _deck_key(_resolve(deck)))  # (0.0.36 gate: refused four times, so the agent rebuilt it)
     except (OSError, ValueError):
         key = None
     if key is not None and key in _DECK_CHECK_FAILED and not revised:
@@ -4053,8 +4059,9 @@ TOOLS = {
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
     "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat: it rebuilds them in the same layout family, reruns its checks and saves in "
-                      "place. For any change beyond a typo; never patch shapes with python-pptx. slides: numbers "
-                      "(optional). 5-10 min.",
+                      "place. Slides add_slides put into a deck are revised the same way, in their place, the rest "
+                      "of the deck untouched. For any change beyond a typo; never patch shapes with python-pptx. "
+                      "slides: numbers (optional). 5-10 min.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"

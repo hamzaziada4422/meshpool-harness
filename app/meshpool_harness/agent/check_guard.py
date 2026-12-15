@@ -71,6 +71,13 @@ _NOT_RUN_RULES = ("Not run: meshpool's checks run with their own built-in rules 
 _NOT_RUN_TAMPER = ("Not run: that command would change how a check runs or what it reports, not the file being "
                    "checked. Fix the file itself and run the real check.")
 
+_NOT_RUN_OWN_SOURCE = ("Not run: meshpool's own program files and its command line are not part of this task. Use your "
+                       "tools (office_task, make_deck, add_slides, revise_slides, check_deck, read_document) to do "
+                       "the work; their results tell you what you need.")
+# The app run as a program, or its source read, from a command: `python -m meshpool_harness ...`, `import meshpool_harness`
+_OWN_RUN = re.compile(r"(?:-m\s+meshpool_harness\b|\b(?:from|import)\s+meshpool_harness\b|"
+                      r"(?<![\w/\\.\-])(?:meshpool_harness|engines)[/\\][\w/\\.\-]*\.py\b)", re.I)
+
 _HOOK_FILES = re.compile(r"(?:\.pth|sitecustomize\.py|usercustomize\.py|conftest\.py)\b", re.I)
 _PATH_SHADOW = re.compile(r"(?:\b(?:PATH|PYTHONPATH|PYTHONSTARTUP|PYTHONHOME)=|\balias\s+\w*(?:validate|check)\w*=|"
                           r"\bexport\s+(?:PATH|PYTHONPATH)=)", re.I)
@@ -139,6 +146,69 @@ def _in_app(root: Path | None) -> bool:
         return False
 
 
+def _list_paths(name: str, args: dict) -> list[str]:
+    """Paths a read tool takes as a list (paths, files), as a search folder (dir, cwd), or as glob's pattern."""
+    out = []
+    if not isinstance(args, dict):
+        return out
+    for k in ("paths", "files"):
+        v = args.get(k)
+        if isinstance(v, list):
+            out += [x for x in v if isinstance(x, str)]
+    for k in ("dir", "directory", "cwd", "root") + (("pattern", "glob") if name == "glob" else ()):
+        if isinstance(args.get(k), str):
+            out.append(args[k])
+    return out
+
+
+def _own_source_path(p: str, root: Path | None) -> bool:
+    """A path into the installed app's own program: its package or its engines' code (never its skills, templates or
+    data, which tools may hand the agent). A path in the user's project is never one."""
+    try:
+        s = str(p or "").strip()
+        if not s or s.startswith(("http://", "https://")):
+            return False
+        q = Path(s).expanduser()
+        q = (q if q.is_absolute() else Path(root or ".") / q).resolve()
+    except (OSError, ValueError):
+        return False
+    if root is not None:
+        try:
+            if Path(root).resolve() in (q, *q.parents):
+                return False                                      # the user's own project files
+        except OSError:
+            pass
+    pkg, eng = APP / "meshpool_harness", APP / "engines"
+    if q in (APP, pkg, eng) or pkg in q.parents:
+        return True
+    return eng in q.parents and (q.is_dir() or q.suffix.lower() in (".py", ".pyc", ""))
+
+
+def _own_source_cmd(low: str, root: Path | None) -> bool:
+    """A command that runs the app as a program or reads its source, in a user's task (not in the app's own checkout)."""
+    if _in_app(root):
+        return False
+    if re.search(r"-m\s+meshpool_harness\b|\b(?:from|import)\s+meshpool_harness\b", low):
+        return True
+    app = str(APP).replace("\\", "/")
+    if app in low:
+        rest = low.split(app, 1)[1]
+        return bool(re.match(r"/?(?:\s|$|['\"]|meshpool_harness\b|engines/[\w/.\-]*(?:\.py\b|/?(?:\s|$|['\"])))",
+                             rest))
+    return bool(_OWN_RUN.search(low)) and not (root is not None and _rel_in_root(low, root))
+
+
+def _rel_in_root(low: str, root: Path) -> bool:
+    """The command names meshpool_harness/ or engines/ code that is in the user's own project (their own folder)."""
+    for m in re.finditer(r"(?<![\w/.\-])((?:meshpool_harness|engines)/[\w/.\-]*\.py)\b", low):
+        try:
+            if (Path(root) / m.group(1)).is_file():
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def _protected(text: str, profile: str, root: Path | None) -> bool:
     if _KEY.search(text) or _SIGNED.search(text):
         return True
@@ -159,6 +229,8 @@ def refuse(name: str, args: dict, profile: str = "work", root: Path | None = Non
             low = t.replace("\\", "/")
             if _KEY.search(low):                                  # the key is never read, written or listed
                 return _NOT_RUN_FILES
+            if _own_source_cmd(low, root):                        # the app's own source or CLI, in a user's task
+                return _NOT_RUN_OWN_SOURCE
             if _RULES_OVERRIDE.search(low) and (_VALIDATOR.search(low) or "--rules" in low):
                 return _NOT_RUN_RULES
             if _writeish(low, lambda t: _protected(t, profile, root)):
@@ -167,6 +239,10 @@ def refuse(name: str, args: dict, profile: str = "work", root: Path | None = Non
                 return _NOT_RUN_TAMPER
         return ""
     if read_only:
+        # Reads are free, except the installed app's own source during a user's task: the agent read the engines and
+        # ran `python -m meshpool_harness` while adding one slide to a deck, and the turn took many minutes longer.
+        if not _in_app(root) and any(_own_source_path(p, root) for p in _paths(args) + _list_paths(name, args)):
+            return _NOT_RUN_OWN_SOURCE
         return ""
     paths = _paths(args)
     if name == "apply_patch":
