@@ -14,7 +14,7 @@ You build the workbook yourself and follow skill `excel-model` for how every wor
 1. `python dcf_kit.py init "<Company> financials.xlsx" .meshpool/build/inputs.json` reads the history from the `fetch_financials` workbook and sets the drivers from it. Every market input it cannot know is marked with a source starting "TO RESEARCH".
 2. `python dcf_kit.py build .meshpool/build/inputs.json "<Company> DCF.xlsx"` at once, so a file exists from the first minutes.
 3. Research and fill inputs.json (value, source with date, rationale), then build again. A value you cannot find stays an open point: it is listed in red on the Cover and fails the master check, and the file is still delivered.
-4. No statements workbook: `init history.json ...` with `{"company", "currency", "unit", "years", "history": {"revenue": [...], ...}}`, or `init - ...` and type the history on Historicals. Never spend hours reading reports by hand.
+4. No statements workbook: `init .meshpool/build/history.json ...` (scratch files go under `.meshpool/build/`, never beside the model) with `{"company", "currency", "unit", "years", "history": {"revenue": [...], ...}}`, or `init - ...` and type the history on Historicals. Never spend hours reading reports by hand.
 
 The sections below are what the model must hold; the kit already does the mechanics. Add depth (a debt schedule per facility, every printed line) as extra tabs only where it changes the answer.
 

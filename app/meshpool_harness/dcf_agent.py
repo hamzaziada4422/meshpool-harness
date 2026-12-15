@@ -137,8 +137,9 @@ Build this DCF as a real .xlsx with meshpool's DCF kit. Keep it simple: five ste
 2. Build at once, so a file exists in minutes:
      {py} "{kit}" init "<the fetch_financials workbook>" .meshpool/build/inputs.json
      {py} "{kit}" build .meshpool/build/inputs.json "<Company> DCF.xlsx"
-   If fetch_financials fails, init from the history you have ({{"company", "currency", "unit", "years", "history":
-   {{"revenue": [...], ...}}}}) or init - and carry on. If .meshpool/build/ already holds a "DCF inputs.json", use it.
+   If fetch_financials fails, init from .meshpool/build/history.json ({{"company", "currency", "unit", "years",
+   "history": {{"revenue": [...], ...}}}}) or init - and carry on. Scratch files go under .meshpool/build/, never
+   beside the model. If .meshpool/build/ already holds a "DCF inputs.json", use it.
 3. research_pack once for price, shares, beta, rates and targets, then fill every "TO RESEARCH" value in inputs.json
    with its source and date. A value you cannot find stays an open point on the Cover; do not hunt for it for long.
    Your judgement goes in inputs.json with a reason: growth, margins, capex, working capital, beta, the premia, the
