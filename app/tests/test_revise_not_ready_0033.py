@@ -115,3 +115,31 @@ def test_a_deck_its_result_calls_not_ready_in_sentence_case_gets_one_revision(mo
     assert S._revise_unasked("ev.pptx") == ""
     _jobs(monkeypatch, [_job(a, r), _job(a, "done", "[revise deck: ev.pptx] fix it")], asked=a)
     assert S._revise_unasked("ev.pptx").startswith("Not revised")
+
+
+def test_a_second_revision_refusal_tells_the_agent_to_finish(monkeypatch):
+    """0.0.36 gate (Autodesk): told only "not revised" after its one revision, the agent tried deck_fill and copies of
+    the deck for a minute. The refusal now says to stop and report what is still open."""
+    a = "make a deck on the water cycle"
+    _jobs(monkeypatch, [_job(a, "NOT READY TO SEND: failed"),
+                        _job(a, "NOT READY TO SEND: failed", "[revise deck: water-cycle.pptx] fix titles")])
+    why = S._revise_unasked("water-cycle.pptx")
+    assert "already had its one revision" in why and "deck_fill" in why and "still open" in why
+
+
+def test_the_finish_gate_knows_the_chat_of_an_outside_harness(tmp_path, monkeypatch):
+    """0.0.36 gate (Autodesk): MH_CHAT_ID is set only in the office server's env, so OF.run did not know the chat, took
+    the engine's deck for the agent's own and sent it back to fix what revise_slides then refused."""
+    from meshpool_harness import office_finish as OF
+    seen = []
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
+    monkeypatch.delenv("MH_CHAT_ID", raising=False)
+    monkeypatch.setattr(OF, "review", lambda *a, **k: seen.append(a[-1] if len(a) > 5 else k.get("scope")) or
+                        {"files": []})
+    monkeypatch.setattr(OF.Gate, "_md", lambda self: None)
+    monkeypatch.setattr(OF, "answer_note", lambda r: "")
+    OF.run(tmp_path, 0, lambda m: None, scope="20261215-143343-4183")
+    assert seen == ["20261215-143343-4183"]
+    for f in ("meshpool_harness/harnesses/acp.py", "meshpool_harness/harnesses/pi_rpc.py"):
+        src = open(S.__file__.replace("meshpool_harness/agent/office_mcp_server.py", f), encoding="utf-8").read()
+        assert 'scope=str(getattr(self, "id", "") or "")' in src
