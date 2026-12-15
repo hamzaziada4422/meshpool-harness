@@ -132,7 +132,28 @@ def check_workbook(path: str) -> tuple[str, bool]:
         must = (f"\nThis is check {n} of this file. Stop checking now: deliver the file and list in the reply what is "
                 "still open. Do not change figures or add lines to raise the score.")
     return (report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_workbook") + must
-            + _dcf_note(str(p)) + _assumption_note(str(p))), False
+            + _dcf_note(str(p)) + _assumption_note(str(p)) + _source_note(str(p))), False
+
+
+def _source_note(path: str) -> str:
+    """Typed inputs with no Source, the same finding meshpool's end-of-turn check (office_finish, md:source_missing)
+    sends a new workbook back for. 0.0.36 stress (budget): check_workbook passed, the end check then failed it twice
+    and the agent spent two rounds finding out what it wanted."""
+    # MH_DOC_MD=0 leaves out the MD's checks, this Source check among them
+    if os.environ.get("MH_DOC_MD", "1") == "0":
+        return ""
+    try:
+        from engines.sheets.qa import missing_sources
+        gaps = missing_sources(path)
+    except Exception as e:  # noqa: BLE001 - the source check never stops the workbook check
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "forge.tools.source_note")
+        return ""
+    if not gaps:
+        return ""
+    return ("\nSources: for a workbook you built in this turn, meshpool's end-of-turn check needs a Source for every "
+            f"typed input, and {len(gaps)} have none: " + "; ".join(gaps[:5]) + ". Put a column headed Source beside "
+            "the inputs (where each figure comes from, or 'assumption' and why), with a note on every typed row.")
 
 
 def _assumption_note(path: str) -> str:
