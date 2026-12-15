@@ -575,7 +575,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     } else if (sec === "caps") {
       const [feat, st] = await Promise.all([api("/api/capabilities"), loadSettings()]);
       // A machine-wide policy (policy.py) can fix settings: they show "Set by your organization" and cannot be changed here.
-      const pol = S.settings?.policy || {}, rank = {ask: 0, edits: 1, auto: 2, skip: 3}, over = k => !!pol.max_mode && rank[k] > rank[pol.max_mode];
+      const pol = S.settings?.policy || {}, rank = {ask: 0, edits: 1, auto: 2, skip: 3, bypass: 4}, over = k => !!pol.max_mode && rank[k] > rank[pol.max_mode];
       const lockNote = `<small class="why lockd">Set by your organization</small>`;
       let mode = normMode(get0("MH_AGENT_PERMISSIONS")); if (over(mode)) mode = pol.max_mode;
       const bu = (feat.features.find(f => f.id === "browser") || {}).browser_use;

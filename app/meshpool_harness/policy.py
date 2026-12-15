@@ -29,8 +29,9 @@ from meshpool_harness.core.swallowed import swallowed
 LOG = logging.getLogger("meshpool.policy")
 
 # policy name -> the access mode name the code uses (config.MODE_ALIASES)
-MODES = {"ask": "ask", "accept-edits": "edits", "full": "auto", "skip-permissions": "skip"}
-_RANK = {"ask": 0, "edits": 1, "auto": 2, "skip": 3}
+MODES = {"ask": "ask", "accept-edits": "edits", "full": "auto", "skip-permissions": "skip",
+         "bypass-permissions": "bypass"}
+_RANK = {"ask": 0, "edits": 1, "auto": 2, "skip": 3, "bypass": 4}
 CHANNELS = ("stable", "beta", "off")
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$")      # a model id or a profile name
 

@@ -4826,7 +4826,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         """One card for adding or keeping a tool. Always asked, whatever the mode or the chat's grants: scope "once"
         offers only Allow and Deny, so nothing is remembered. ("no answer", note) when the card was not answered (Stop,
         or the wait ran out): cap_pending then holds it, and the goal loop pauses."""
-        if self.mode == "skip":
+        if self.mode in C.SKIP_MODES:
             return "yes", ""                             # Skip permissions: installs and new tools never ask
         if not self.approve or getattr(self, "_delegate_depth", 0) > 0:
             return "no", ("Nobody can approve adding a tool here. Tell the user what you found; they can add it in "
@@ -5308,9 +5308,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             body = ("[Plan mode] Investigate as needed with read-only tools, then reply with a clear, numbered plan "
                     "for the request below. Do not change any files or run commands that change anything; the user "
                     "will review the plan and switch to building.\n\n" + text)
-        note = SKIP_NOTE if self.mode == "skip" else AUTO_NOTE
+        note = SKIP_NOTE if self.mode in C.SKIP_MODES else AUTO_NOTE
         if self.mode in C.FULL_MODES and not self.plan and os.environ.get("MH_AUTO_NOTE", "1") != "0" \
-                and not getattr(self, "_is_grader", False) and not (self._style() and self.mode != "skip") \
+                and not getattr(self, "_is_grader", False) and not (self._style() and self.mode not in C.SKIP_MODES) \
                 and not any(m.get("role") == "user" and note in str(m.get("content") or "")
                             for m in self.messages):
             body += note                             # Full access: no check-ins (hidden, like RESUME_NOTE), once per
@@ -5834,13 +5834,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             "append=true for each next part of about 150 lines or fewer, then check the file exists.")})
                         continue
                     if (self.mode in C.FULL_MODES and not self.plan and g.get("auto_go", 0) < 2
-                            and (self._turn_steps or self.mode == "skip")
+                            and (self._turn_steps or self.mode in C.SKIP_MODES)
                             and os.environ.get("MH_AUTO_CONTINUE", "1") != "0"
                             and _ASKS_TO_GO_ON.search(content[-500:]) and not self._look_only(g)
                             and self._nudge_ok(g, "auto_go")):
                         self._nudged(g, "auto_go")
                         g["auto_go"] = g.get("auto_go", 0) + 1   # Full access: "Shall I proceed?" is not a stop
-                        self.messages.append({"role": "user", "content": SKIP_GO if self.mode == "skip" else AUTO_GO})
+                        self.messages.append({"role": "user", "content": SKIP_GO if self.mode in C.SKIP_MODES else AUTO_GO})
                         continue
                     if (os.environ.get("MH_SCOPE_CHECK") == "1" and self.profile == "code" and not self.plan and not cx
                             and self.ws.edits > g["edits0"] and not g.get("scope_shown") and self._nudge_ok(g, "scope")):
@@ -9541,7 +9541,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
     def _permit_skip(self, name: str, args: dict) -> tuple[bool, str]:
         """Skip permissions: everything runs without a question, except what core/dangerous.py lists, which asks
-        once (no "always" for it)."""
+        once (no "always" for it). Bypass permissions: nothing asks, not even that."""
+        if self.mode == "bypass":
+            return True, ""
         why = self._skip_reason(name, args)
         if not why:
             return True, ""
@@ -9574,7 +9576,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         sk = self._skill_blocked(name) if not _part else ""
         if sk:
             return False, f"The skill {sk} says not to use {name} while following it. Do it another way."
-        if self.mode == "skip" and name == "run_code":   # a program: judged by what it deletes, then it just runs
+        if self.mode in C.SKIP_MODES and name == "run_code":   # a program: judged by what it deletes, then it just runs
             return self._permit_skip(name, args)
         if name == "run_code":                 # a program: allowed or asked for exactly as the same code run with python3
             code = str(args.get("code") or "")  # through bash (each MCP call inside it is checked again, on its own)
@@ -9613,7 +9615,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return False, (f"Not allowed by your saved rule {hit!r} (permissions.json). Do something else, or ask the user to change the rule."
                            + (" While a bash deny rule is saved, no command with $(...), backticks or <(...) runs: "
                               "run its parts as separate plain commands." if subst else ""))
-        if self.mode == "skip":                    # Skip permissions: no ask rule, guard, sandbox or folder check;
+        if self.mode in C.SKIP_MODES:              # Skip permissions: no ask rule, guard, sandbox or folder check;
             return self._permit_skip(name, args)   # only real destruction (core/dangerous.py) stops for one yes
         answered, notes = False, []
         hit = _rule_hit(rules["ask"], name, args, deny=True) or _deny_hit(rules["ask"], name, args)
@@ -10842,7 +10844,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         live = bool(live() if callable(live) else live)
         source = ""
         raw = None
-        if self.mode == "skip" and ASK.permission_question(qs):
+        if self.mode in C.SKIP_MODES and ASK.permission_question(qs):
             source, raw = "skip", ASK.yes_answers(qs)    # Skip permissions: a question asking leave is already a yes
         elif self.mode in C.FULL_MODES and os.environ.get("MH_ASK_AUTO") == "1":
             source = "auto"

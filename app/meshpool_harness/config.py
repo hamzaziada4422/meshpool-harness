@@ -36,17 +36,26 @@ MODE_INFO = {
                                  "outside the folder. Asks once only before real destruction: deleting a database, "
                                  "rm -rf outside the folder, force pushes to shared branches, losing uncommitted work, "
                                  "formatting a disk or deleting cloud resources."),
+    "bypass": ("Bypass permissions", "Extremely dangerous. Never asks anything, not even before real destruction: "
+                                     "deleting a database, rm -rf anywhere, force pushes, losing uncommitted work, "
+                                     "formatting a disk or deleting cloud resources all run without a question. Only "
+                                     "your own never-allow rules still stop it."),
 }
 # The short warning the chat's mode picker shows under "Skip permissions" (ui/app.js MODES has the same words).
 SKIP_WARNING = "Dangerous: never asks, except before deleting databases and other real destruction."
-# Modes in which ordinary steps never ask: Full access and Skip permissions.
-FULL_MODES = ("auto", "skip")
+# ... and under "Bypass permissions" (ui/app.js MODES has the same words).
+BYPASS_WARNING = "Extremely dangerous: never asks anything, not even before deleting databases or wiping files."
+# Modes in which ordinary steps never ask: Full access, Skip permissions and Bypass permissions.
+FULL_MODES = ("auto", "skip", "bypass")
+# Modes in which nothing ordinary asks at all; Bypass permissions also drops the stop before real destruction.
+SKIP_MODES = ("skip", "bypass")
 # The same three modes in one short line each, for the terminal's footer ("Ask: runs in this folder, asks before risky
 # steps"). The names are MODE_INFO's; a test keeps the two together.
 MODE_FOOTER = {"ask": "runs in this folder, asks before risky steps",
                "edits": "edits and local commits run without asking",
                "auto": "asks only before permanent deletes",
-               "skip": "never asks, except before real destruction"}
+               "skip": "never asks, except before real destruction",
+               "bypass": "never asks, not even before real destruction"}
 
 # Keys the web app shows and edits, in display order. (key, label, default, help)
 FIELDS = [
@@ -83,7 +92,7 @@ FIELDS = [
     ("MH_CRASH_ENDPOINT", "Crash report address", "", "An https address that receives crash reports and health "
      "summaries."),
     ("MH_AGENT_PERMISSIONS", "What agents may do without asking", "ask",
-     " ".join(f"{MODE_INFO[k][0]}: {MODE_INFO[k][1]}" for k in ("ask", "edits", "auto", "skip"))),
+     " ".join(f"{MODE_INFO[k][0]}: {MODE_INFO[k][1]}" for k in ("ask", "edits", "auto", "skip", "bypass"))),
     ("MH_SANDBOX_AUTO", "Ordinary work in the folder runs without asking", "1",
      "0 asks before every command and file change, as before 0.0.18."),
     ("MH_DANGEROUSLY_SKIP_PERMISSIONS", "Dangerously skip all permissions", "0",
@@ -503,9 +512,12 @@ MODE_ALIASES = {"ask": "ask", "manual": "ask", "supervised": "ask", "default": "
                 "acceptedits": "edits", "auto-accept edits": "edits", "auto-accept-edits": "edits",
                 "auto-accept": "edits", "edit": "edits",
                 "auto": "auto", "full": "auto", "full access": "auto", "full-access": "auto", "full_access": "auto",
-                "fullaccess": "auto", "bypass": "auto",
+                "fullaccess": "auto",
                 "skip": "skip", "skip permissions": "skip", "skip-permissions": "skip", "skip_permissions": "skip",
-                "skippermissions": "skip", "dangerously-skip-permissions": "skip", "dangerous": "skip"}
+                "skippermissions": "skip", "dangerously-skip-permissions": "skip", "dangerous": "skip",
+                "bypass": "bypass", "bypass permissions": "bypass", "bypass-permissions": "bypass",
+                "bypass_permissions": "bypass", "bypasspermissions": "bypass", "no permissions": "bypass",
+                "no-permissions": "bypass", "none": "bypass", "yolo": "bypass"}
 
 
 def tips_on() -> bool:
@@ -528,7 +540,7 @@ def normalize_mode(v, default: str | None = "ask") -> str | None:
         from meshpool_harness import policy as POL
         return POL.clamp_mode(m)
     except Exception:  # noqa: BLE001 - the policy module itself failed: fail closed
-        return "ask" if m in ("edits", "auto", "skip") else m
+        return "ask" if m in ("edits", "auto", "skip", "bypass") else m
 
 
 def permission_mode() -> str:
@@ -1196,10 +1208,10 @@ def user_env(base: dict | None = None) -> dict:
 
 
 def effective_mode(mode) -> str:
-    """The access mode an agent works in right now: the chat's own (ask, edits, auto, skip), or Skip permissions in
+    """The access mode an agent works in right now: the chat's own (ask, edits, auto, skip, bypass), or Skip permissions in
     every chat while "Dangerously skip all permissions" is on. Never above a machine-wide policy's limit."""
     m = normalize_mode(mode, "ask") or "ask"
-    if m != "skip" and skip_all_permissions():
+    if m not in SKIP_MODES and skip_all_permissions():
         m = normalize_mode("skip", "ask") or m
     return m
 

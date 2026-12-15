@@ -298,7 +298,8 @@ def test_F_19_one_set_of_permission_names():
         s = f.read_text(encoding="utf-8")
         assert "Supervised" not in s.replace('"supervised"', "") and "Auto-accept edits changes" not in s
     from meshpool_harness.agent import tui_render as R
-    assert R.MODE_NAMES == {"ask": "ask", "edits": "accept edits", "auto": "full access", "skip": "skip permissions"}
+    assert R.MODE_NAMES == {"ask": "ask", "edits": "accept edits", "auto": "full access", "skip": "skip permissions",
+                            "bypass": "bypass permissions"}
     for alias in ("Manual", "supervised", "Auto-accept edits", "accept-edits", "full-access", "FULL ACCESS", "edits", "auto"):
         assert C.normalize_mode(alias) in ("ask", "edits", "auto")
     assert [C.normalize_mode(x) for x in ("manual", "Supervised", "auto-accept edits", "accept edits", "full-access")] == \

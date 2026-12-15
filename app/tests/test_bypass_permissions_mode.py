@@ -1,0 +1,138 @@
+"""Bypass permissions: the fifth access mode. Nothing asks in it, not even the destruction core/dangerous.py lists
+(Skip permissions still asks once there). Turning it on in the app takes two danger confirmations; a never-allow rule
+still refuses; a machine policy still caps it. No model calls: every check runs the permission code directly."""
+import json
+import re
+import sys
+import types
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_skip_permissions_mode as SK  # noqa: E402
+from test_skip_permissions_mode import C, CORE, POL, SBX, UI, Asked, env, _agent  # noqa: E402,F401
+
+DESTRUCTIVE = [("bash", {"command": "terraform destroy -auto-approve"}),
+               ("bash", {"command": "git push --force origin main"}),
+               ("bash", {"command": "psql -c 'DROP DATABASE prod'"}),
+               ("bash", {"command": "mkfs.ext4 /dev/sdb1"}),
+               ("mcp__supabase__execute_sql", {"query": "drop table users;"})]
+
+
+def test_the_mode_has_a_name_a_strong_warning_and_its_spellings(env):
+    assert C.MODE_INFO["bypass"][0] == "Bypass permissions"
+    assert C.MODE_INFO["bypass"][1].startswith("Extremely dangerous")
+    assert set(C.MODE_FOOTER) == set(C.MODE_INFO)
+    for v in ("bypass", "Bypass permissions", "bypass-permissions", "no permissions", "yolo"):
+        assert C.normalize_mode(v) == "bypass", v
+    assert C.normalize_mode("skip") == "skip" and C.normalize_mode("full access") == "auto"
+    assert "bypass" in C.FULL_MODES and "bypass" in C.SKIP_MODES
+    help_text = next(f[3] for f in C.FIELDS if f[0] == "MH_AGENT_PERMISSIONS")
+    assert C.MODE_INFO["bypass"][1] in help_text
+    for text in (C.MODE_INFO["bypass"][1], C.BYPASS_WARNING):
+        assert "—" not in text
+
+
+def test_destruction_runs_without_a_card_and_without_anyone_to_answer(env):
+    for name, args in DESTRUCTIVE:
+        a, ap = _agent(env, "bypass", answer="no")
+        assert a._permit(name, dict(args))[0], (name, args)
+        assert ap.calls == []
+        b = CORE.Agent(str(env.proj), mode="bypass", approve=None, sessions_dir=str(env.tmp / "s"))
+        assert b._permit(name, dict(args))[0]
+    a, ap = _agent(env, "bypass")
+    for name, args in (("bash", {"command": "pip install requests"}), ("bash", {"command": "curl https://x.org"}),
+                       ("write_file", {"path": "/tmp/elsewhere.txt", "content": "x"})):
+        assert a._permit(name, dict(args))[0] and ap.calls == []
+    s, sp = _agent(env, "skip", answer="no")                       # Skip permissions is unchanged: it still asks
+    assert not s._permit("bash", {"command": "terraform destroy"})[0] and len(sp.calls) == 1
+
+
+def test_a_never_allow_rule_still_refuses(env, monkeypatch):
+    rules = env.proj / ".meshpool" / "permissions.json"
+    rules.parent.mkdir()
+    rules.write_text(json.dumps({"deny": ["bash:terraform destroy*"]}))
+    from meshpool_harness import trust as TR
+    monkeypatch.setattr(TR, "is_trusted", lambda root: True)
+    a, ap = _agent(env, "bypass")
+    assert not a._permit("bash", {"command": "terraform destroy"})[0] and ap.calls == []
+    assert a._permit("bash", {"command": "terraform plan"})[0]
+
+
+def test_the_sandbox_is_off_tools_install_and_codex_lanes_are_told_never(env):
+    assert SBX.requested("bypass") is False
+    a, _ = _agent(env, "bypass")
+    assert a.mode == "bypass"
+    assert "<approval_policy>never</approval_policy>" in a._codex_env()
+    assert a._cap_ask("Add a tool?", "x")[0] == "yes"
+
+
+def test_a_policy_limit_still_caps_it(env, monkeypatch):
+    monkeypatch.setattr(POL, "max_mode", lambda: "skip")
+    assert POL.clamp_mode("bypass") == "skip" and C.normalize_mode("bypass") == "skip"
+    monkeypatch.setattr(POL, "max_mode", lambda: None)
+    assert POL.MODES["bypass-permissions"] == "bypass"
+
+
+def test_the_global_skip_setting_never_lowers_bypass(env, monkeypatch):
+    monkeypatch.setenv("MH_DANGEROUSLY_SKIP_PERMISSIONS", "1")
+    assert C.effective_mode("bypass") == "bypass" and C.effective_mode("ask") == "skip"
+
+
+def test_the_mode_is_persisted_for_new_chats_and_for_the_chat(env, monkeypatch):
+    C.write({"MH_AGENT_PERMISSIONS": "bypass"})
+    assert C.permission_mode() == "bypass"
+    from meshpool_harness.ui import agent_api as API
+    assert "bypass" in API.MODES
+    monkeypatch.setattr(API, "SESSIONS", env.tmp / "chats")
+    sid = "c-bypass1"
+    (env.tmp / "chats" / sid).mkdir(parents=True)
+    s = API.Session.__new__(API.Session)
+    s.id, s.agent = sid, types.SimpleNamespace(mode="ask")
+    API.Session.set_mode(s, "bypass")
+    assert s.agent.mode == "bypass" and API.read_meta(sid)["mode"] == "bypass"
+
+
+def test_an_outside_agent_never_brings_a_card(env, monkeypatch):
+    monkeypatch.setenv("MH_SLIDE_GUARD", "0")
+    ap = Asked("no")
+    a = SK._acp(env, "bypass", ap)
+    for cmd in ("npm install", "terraform destroy", "git push --force origin main", "rm -rf /"):
+        out = a._permission_for(SK.ALLOW_REJECT, {"kind": "execute", "rawInput": {"command": cmd}, "title": cmd})
+        assert out == {"outcome": "selected", "optionId": "y"}, cmd
+    assert ap.calls == []
+    a.acp_session = "s1"
+    assert a._skip_note() == CORE.SKIP_NOTE                     # the engine is told to act without asking
+
+
+def test_pi_never_brings_a_card(env):
+    from meshpool_harness.harnesses import pi_rpc as PI
+    ap = Asked("no")
+    p = PI.PiAgent.__new__(PI.PiAgent)
+    p.mode, p.plan, p.root, p.approve, p._stop, p._always, p._denied = "bypass", False, str(env.proj), ap, False, set(), set()
+    p._tell = lambda note: None
+    msg = {"title": "meshpool:bash", "message": json.dumps({"name": "bash", "input": {"command": "git push --force origin main"}, "id": "t"})}
+    assert p._gate(msg) and ap.calls == []
+
+
+def test_the_app_offers_it_in_red_behind_two_danger_confirmations():
+    app = (UI / "app.js").read_text(encoding="utf-8")
+    composer = (UI / "composer.js").read_text(encoding="utf-8")
+    line = next(x for x in app.splitlines() if x.startswith("const MODES = "))
+    m = re.search(r'bypass: \["([^"]+)", "([^"]+)"\]', line)
+    assert m and m.group(1) == "Bypass permissions" and m.group(2) == C.BYPASS_WARNING
+    assert "BYPASS_ASK = {" in app and "BYPASS_ASK2 = {" in app and "danger: true" in app
+    body = app[app.index("async function setMode(m)"):]
+    body = body[:body.index("\n}\n")]
+    assert 'm === "bypass"' in body and "await ask(BYPASS_ASK) && await ask(BYPASS_ASK2)" in body
+    assert 'MH_AGENT_PERMISSIONS: m' in body
+    assert '["bypass", "Bypass permissions (extremely dangerous)"]' in app
+    assert 'values.MH_AGENT_PERMISSIONS === "bypass"' in app       # the Settings route asks too
+    assert 'bypass: "Bypass permissions"' in composer
+    for t in re.findall(r'BYPASS_ASK2? = \{[^}]+\}', app):
+        assert "—" not in t
+
+
+def test_the_terminal_takes_the_flag_and_the_mode(env, monkeypatch):
+    from meshpool_harness import cli
+    src = Path(cli.__file__).read_text(encoding="utf-8")
+    assert "--dangerously-bypass-permissions" in src and '"bypass", "plan"' in src
