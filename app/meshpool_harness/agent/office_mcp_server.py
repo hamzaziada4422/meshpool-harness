@@ -587,6 +587,21 @@ def add_slides(deck: str, request: str, slides: int = 1, files: list | None = No
                    [deck] + [f for f in files or [] if f != deck])
 
 
+_DECK_CHECK_FAILED: set = set()                  # (scope, asked, deck path) that check_deck failed in this turn
+
+
+def _note_deck_check(p: Path, out) -> None:
+    """Remember a check_deck that found failures (its head line has a rule "=fail"), for _revise_unasked."""
+    try:
+        text = out[0] if isinstance(out, tuple) else out
+        if "=fail" in str(text).split("\n", 1)[0]:
+            asked = str(getattr(_CALL, "asked", None) or "").strip()
+            if asked:
+                _DECK_CHECK_FAILED.add((_scope(), asked, str(p)))
+    except Exception as _e:  # noqa: BLE001 - bookkeeping only
+        swallowed(_e, "office_mcp_server.note_deck_check")
+
+
 def _revise_unasked(deck: str) -> str:
     """B8: the model called revise_slides on a deck it had just built, unasked, and one deck cost 1.6 builds of time.
     A deck built for this very message is not revised in the same turn: the engine already ran its own checks. Only a
@@ -599,6 +614,12 @@ def _revise_unasked(deck: str) -> str:
     jobs = [j for j in list(OJ.JOBS.values()) if j.get("scope", "") == scope and j.get("engine") == "slides"
             and j.get("asked") == asked]
     revised = any("[revise deck:" in str(j.get("request", "")) for j in jobs)
+    try:                                         # check_deck failed this deck in this turn: one revision fixes it
+        key = (scope, asked, str(_resolve(deck)))  # (0.0.36 gate: refused four times, so the agent rebuilt the slide)
+    except (OSError, ValueError):
+        key = None
+    if key is not None and key in _DECK_CHECK_FAILED and not revised:
+        return ""
     for j in jobs:
         if "[revise deck:" not in str(j.get("request", "")) and j.get("done") and j.get("result"):
             r_ = str(j.get("result"))
@@ -3917,7 +3938,10 @@ def _forge_tool(name):
             if not all(_readable(f) for f in df):
                 return "A data file is outside the project. Ask the user to attach it and check from there.", True
             kw["data_files"] = [str(f) for f in df]
-        return _with_pending(fn(str(p), **kw), p)
+        out = fn(str(p), **kw)
+        if name == "check_deck":
+            _note_deck_check(p, out)
+        return _with_pending(out, p)
     return call
 
 

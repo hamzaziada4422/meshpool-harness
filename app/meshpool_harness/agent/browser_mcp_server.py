@@ -720,13 +720,10 @@ def browser_screenshot(full_page: bool = False) -> list:
         B.settle()
         B._check_where()                                  # never a picture of a site the lists do not allow
         png = B.page.screenshot(full_page=bool(full_page), type="png")
-        proj = Path(os.environ.get("MESHPOOL_PROJECT") or os.getcwd())     # U1: lowercase, an older folder kept
-        out = (proj / "Meshpool outputs" if (proj / "Meshpool outputs").is_dir() else proj / "meshpool outputs") / "screenshots"
-        try:
-            out.mkdir(parents=True, exist_ok=True)
-            f = out / f"browser-{time.strftime('%Y%m%d-%H%M%S')}.png"
+        try:                        # outside the user's folder: a working picture is not a file they asked for
+            f = _outputs_dir("screenshots") / f"browser-{time.strftime('%Y%m%d-%H%M%S')}.png"
             f.write_bytes(png)
-            where = f"Saved to {f}."
+            where = f"Saved to {f} (outside the project; copy it there only if the user asked for the picture)."
         except OSError:
             where = ""
         return [text(f"Screenshot of {B.page.url}. {where}"), image_png(png)]

@@ -2,6 +2,7 @@
 every browser tool is exercised against a small multi-page site on localhost, in a real (headless) Chromium.
 Skipped when this computer has no Chromium that launches."""
 import base64
+import re
 import os
 import sys
 import time
@@ -126,8 +127,9 @@ def test_screenshot_is_a_png(srv, site, dirs):
     assert not failed and "Screenshot of" in text
     png = base64.b64decode(srv.call_with_images("browser_screenshot", {"full_page": True})[1][0]["data"])
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 2000
-    shots = list((dirs[1] / "meshpool outputs" / "screenshots").glob("browser-*.png"))   # U1: lowercase
-    assert shots and shots[0].stat().st_size > 2000          # saved in the project, where the user finds it
+    shot = Path(re.search(r"Saved to (.+?\.png)", text).group(1))
+    assert shot.stat().st_size > 2000                        # saved for the agent, outside the user's folder
+    assert not (dirs[1] / "meshpool outputs").exists() and not (dirs[1] / "Meshpool outputs").exists()
 
 
 def test_new_tab_and_tabs(srv, site):
