@@ -816,9 +816,9 @@ class ACPAgent:
                 return self._respond(rid, {"outcome": self._permission(p)})
             if m == "fs/read_text_file":
                 path = Path(p["path"]).resolve()
-                from meshpool_harness import config as C
                 ups = C.upload_roots(self.id)                 # this chat's attached files, never another chat's
-                if not any(path == r or r in path.parents for r in (self.root, *ups)):
+                if C.effective_mode(self.mode) != "bypass" and \
+                        not any(path == r or r in path.parents for r in (self.root, *ups)):
                     return self._respond(rid, error={"code": -32602, "message": "reads through meshpool are limited "
                                                      "to the project folder and attached files"})
                 from meshpool_harness.core.tools import read_src, shown
@@ -828,9 +828,10 @@ class ACPAgent:
                 return self._respond(rid, {"content": "".join(lines[start:start + int(lim)] if lim else lines[start:])})
             if m == "fs/write_text_file":
                 path = Path(p["path"]).resolve()
-                if self.root not in path.parents and path != self.root:
+                inside = self.root in path.parents or path == self.root
+                if not inside and C.effective_mode(self.mode) != "bypass":
                     return self._respond(rid, error={"code": -32602, "message": "writes are limited to the project folder"})
-                if ".git" in path.relative_to(self.root).parts:
+                if inside and ".git" in path.relative_to(self.root).parts:
                     return self._respond(rid, error={"code": -32602, "message": "writes inside .git are not allowed"})
                 path.parent.mkdir(parents=True, exist_ok=True)
                 from meshpool_harness.core.tools import read_src, write_src
@@ -1334,8 +1335,8 @@ class ACPAgent:
         claude-agent-acp 0.109.0 new-session-meta.d.ts): on, refusing to start rather than run commands unsandboxed, no
         command outside it, and writes only inside the chat's folder. Sandboxed commands still ask, so Meshpool's Ask,
         Accept edits and Full access apply to them as to every agent. {} for any other harness."""
-        if not self.manifest.get("claude_sandbox"):
-            return {}
+        if not self.manifest.get("claude_sandbox") or C.effective_mode(self.mode) == "bypass":
+            return {}                                # Bypass permissions: no sandbox refusing a write or a command
         return {"_meta": {"claudeCode": {"options": {"sandbox": {
             "enabled": True, "failIfUnavailable": True, "autoAllowBashIfSandboxed": False,
             "allowUnsandboxedCommands": False, "filesystem": {"allowWrite": [str(self.root)]}}}}}}
@@ -1349,7 +1350,9 @@ class ACPAgent:
         mode, table = C.effective_mode(self.mode), (self.manifest.get("modes") or {})
         # Skip permissions: the harness's own Accept-edits mode, so its commands and deletes still come to meshpool
         # (which says yes to all but real destruction); its full-access mode would never let meshpool check them
-        want = table.get(mode) or (table.get("edits") if mode in C.SKIP_MODES else None)   # e.g. Codex: one per setting
+        # Bypass permissions: the harness's own full-access mode (no sandbox of its own, nothing asked)
+        want = table.get(mode) or (table.get("auto") if mode == "bypass" else None) or \
+            (table.get("edits") if mode in C.SKIP_MODES else None)   # e.g. Codex: one per setting
         if getattr(self, "plan", False) and self.manifest.get("plan_mode") in ids:
             want = self.manifest["plan_mode"]        # Claude Code's own plan mode
         elif getattr(self, "plan", False) and "read-only" in ids:

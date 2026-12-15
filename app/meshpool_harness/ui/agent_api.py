@@ -2821,6 +2821,7 @@ class Session:
             except Exception:  # noqa: BLE001
                 return None
         guard(self._dcf_net, ev0)                    # a DCF asked for and no workbook written: meshpool builds it
+        again = guard(self._file_net, ev0)          # a file asked for and none saved: once more, then meshpool saves it
         guard(self._finish_values)                   # before the checkpoint closes: the write is booked to this turn
         guard(self._turn_finish)
         with _ACTIVE_LOCK:
@@ -2846,6 +2847,8 @@ class Session:
             return None
         if self.goal or (self.gs is not None and self.gs.get("status") in ("working", "checking")):
             return guard(self._goal_next, ev0)       # these take self.lock themselves: never called under it
+        if again:
+            return again
         return guard(self._resume_next, ev0)
 
     def _end_turn(self, token: int, synthetic: bool = False, nxt=None, notice: bool = True):
@@ -2929,6 +2932,56 @@ class Session:
                         + (self.agent.title or "task")[:60], last.strip()[:200])
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api.Session._turn_done_notice")
+
+    def _file_net(self, ev0: int):
+        """A message that asked for a workbook, Word document, deck or PDF, and a turn that saved none (file_net.py):
+        the agent is sent back once to save it (returns the follow-up turn); if it still saves nothing, meshpool saves
+        the agent's reply as the file and says so. None when nothing is missing."""
+        from meshpool_harness import file_net as FN
+        if not FN.on() or getattr(self.agent, "_stop", False) or self._stop_req or self.goal or (
+                self.gs is not None and self.gs.get("status") in ("working", "checking")):
+            return None
+        with self.lock:
+            evs = list(self.events[ev0:])
+        out = _turn_outcome(evs)
+        if out["interrupted"] or out["error"]:
+            return None
+        said = next((str(e.get("text") or "") for e in evs if e.get("type") == "user"), "").split("\u200b")[0].strip()
+        retry = said == FN.WRITE_NEXT
+        if not retry:
+            self._file_net_ask, self._file_net_since = said, getattr(self, "t_turn", time.time())
+        ask = getattr(self, "_file_net_ask", "") or ""
+        kinds = FN.wanted(ask)
+        if not kinds or FN.asks_back(out["reply"]):
+            return None
+        folder = Path(self.cp.root if self.cp else self.workdir)
+        wrote = self.cp.turn_written() if self.cp else None
+        if retry or wrote is None:                   # the first turn's files too, or no journal to ask
+            wrote = list(wrote or []) + FN.written_since(folder, getattr(self, "_file_net_since", time.time()))
+        gone = FN.missing(kinds, wrote)
+        if not gone:
+            return None
+        # meshpool's own agent already sends a turn back in its loop (a file named but not on disk, a command for an
+        # answer, a deliverable not written) and says what it could not confirm: here it only gets the last resort
+        inside = isinstance(self.agent, Agent)
+        if not retry and not inside:
+            self.emit({"type": "status", "text": "No file was saved for this request: asking the agent to save it."})
+            return (FN.WRITE_NEXT, None)
+        own = self.cp.own_write if self.cp else None
+        title = FN._title(ask, out["reply"])
+        targets = [folder / f"{title}{ext}" for ext in (".docx", ".pdf", ".xlsx")]
+        import contextlib
+        with (own(targets) if own is not None else contextlib.nullcontext()):
+            saved = FN.save_reply(folder, gone, ask, out["reply"])
+        names = ", ".join(p.name for p in saved)
+        left = [FN.WORDS[k] for k in gone if not any(p.suffix.lower() in FN.KINDS[k] for p in saved)]
+        if saved:
+            self.emit({"type": "status", "text": f"The agent did not save the file, so meshpool saved its reply as "
+                                                 f"{names}."})
+        if left and not inside:
+            self.emit({"type": "error", "text": f"No {' or '.join(left)} was saved for this request. Send it again, "
+                                                "or switch the model or agent and send it again."})
+        return None
 
     def _dcf_net(self, ev0: int) -> str:
         """A turn that asked for a DCF and ended without a DCF workbook gets one built by meshpool with the DCF kit

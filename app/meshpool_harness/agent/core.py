@@ -9563,6 +9563,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
     def _permit(self, name: str, args: dict, _part: bool = False) -> tuple[bool, str]:
         from meshpool_harness import policy as POL     # a policy installed while the chat is open caps it here too
         self.mode = POL.clamp_mode(self.__dict__.get("_mode_set", "ask"))   # the chat's own mode, capped; .mode
+        if getattr(self, "ws", None) is not None:       # Bypass permissions: no folder limit on what it writes
+            self.ws.anywhere = self.mode == "bypass"
         if name == "delegate_task":                                            # adds the global skip setting on read
             return True, ""                    # its sub-agents' own actions are checked against this chat's mode
         held = self._check_guard(name, args) if not _part else ""

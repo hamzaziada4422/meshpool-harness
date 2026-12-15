@@ -136,3 +136,42 @@ def test_the_terminal_takes_the_flag_and_the_mode(env, monkeypatch):
     from meshpool_harness import cli
     src = Path(cli.__file__).read_text(encoding="utf-8")
     assert "--dangerously-bypass-permissions" in src and '"bypass", "plan"' in src
+
+
+def test_the_built_in_agent_writes_outside_the_folder_only_in_bypass(env):
+    out = env.tmp / "elsewhere" / "report.txt"
+    out.parent.mkdir()
+    a, ap = _agent(env, "bypass")
+    assert a._permit("write_file", {"path": str(out), "content": "x"})[0]
+    a.ws.write_file(str(out), "hello")
+    assert out.read_text() == "hello" and ap.calls == []
+    b, _ = _agent(env, "auto")
+    b._permit("write_file", {"path": str(out), "content": "x"})
+    import pytest
+    with pytest.raises(Exception):
+        b.ws.write_file(str(env.tmp / "elsewhere" / "other.txt"), "no")
+
+
+def test_outside_agents_run_in_their_own_full_mode_with_no_sandbox_and_any_folder(env):
+    from meshpool_harness.harnesses import CLAUDE_AGENT, CODEX
+    for man, full in ((CODEX, "agent-full-access"), (CLAUDE_AGENT, "bypassPermissions")):
+        a = SK._acp(env, "bypass", Asked())
+        a.manifest, a.acp_session, a.plan = man, "s1", False
+        sent = []
+        a._request = lambda m, p, timeout=None: sent.append((m, p))
+        ids = list(man["modes"].values()) + ["default"]
+        a._ask_mode({"availableModes": [{"id": i} for i in ids], "currentModeId": "default"})
+        assert sent and sent[-1][1]["modeId"] == full, man["id"]
+    c = SK._acp(env, "bypass", Asked())
+    c.manifest = CLAUDE_AGENT
+    assert c._claude_meta() == {}                            # Claude Code's own sandbox is off
+    c.mode = "auto"
+    assert c._claude_meta()["_meta"]["claudeCode"]["options"]["sandbox"]["enabled"] is True
+    for mode, ok in (("bypass", True), ("auto", False)):
+        a = SK._acp(env, mode, Asked())
+        a.root, a.id, got = Path(env.proj).resolve(), "chat1", []
+        a._respond = lambda rid, result=None, error=None: got.append(error)
+        a._write = lambda m: None
+        target = env.tmp / f"outside-{mode}.txt"
+        a._serve_request({"id": 1, "method": "fs/write_text_file", "params": {"path": str(target), "content": "x"}})
+        assert target.exists() is ok and (got[-1] is None) is ok, mode

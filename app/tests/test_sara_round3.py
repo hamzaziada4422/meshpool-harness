@@ -237,7 +237,7 @@ def test_codex_is_told_to_convert_and_render_with_meshpool_s_office_tools(fake):
     himself. In the modes where Codex sandboxes its commands, a chat with the office tools tells it once how to make a
     PDF or page pictures: meshpool-office convert_document, which runs outside the sandbox."""
     from meshpool_harness import harnesses as HR
-    assert HR.CODEX["no_soffice_in"] == ["ask", "edits"]
+    assert HR.CODEX["no_soffice_in"] == ["ask", "edits", "skip"]          # skip runs Codex in workspace-write too
     make, calls, proj = fake
     a = make(mode="ask")
     a.manifest.update(office=True, no_soffice_in=["ask", "edits"])

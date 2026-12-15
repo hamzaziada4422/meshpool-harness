@@ -54,7 +54,7 @@ CODEX = {"id": "codex", "name": "Codex", "mode": "code", "type": "acp", "models"
          "command": "npx", "args": ["-y", CODEX_ACP], "share_mcp": True, "lean": True, "install": NODE_NOTE,
          # the modes Codex runs commands in its own sandbox, which refuses the local socket LibreOffice needs
          # (acp.ACPAgent._sandbox_note: office conversions and page pictures go through meshpool's office tools)
-         "no_soffice_in": ["ask", "edits"],
+         "no_soffice_in": ["ask", "edits", "skip"],
          "tagline": "Terminal and command-line work, on GPT models",
          "description": ("Best for terminal and command-line work. OpenAI's open-source Codex agent, on your meshpool "
                          "key, another API key or your ChatGPT sign-in. It edits files in your project without "
@@ -105,7 +105,7 @@ CLAUDE_AGENT = {"id": "claude-agent", "name": "Claude Code", "mode": "code", "ty
                 # Claude Code's own command sandbox (session/new _meta, acp.ACPAgent._claude_meta): on, fails to start
                 # rather than run unsandboxed, writes only inside the chat's folder. Its sandbox refuses the local socket
                 # LibreOffice needs, so office conversions go through meshpool's office tools (_sandbox_note).
-                "claude_sandbox": True, "no_soffice_in": ["ask", "edits", "auto"],
+                "claude_sandbox": True, "no_soffice_in": ["ask", "edits", "auto", "skip"],
                 # The client name the adapter reports to Claude Code: Meshpool's own, not the CLI's entry point.
                 "env": {"CLAUDE_AGENT_SDK_CLIENT_APP": "meshpool-harness"},
                 "tagline": "Anthropic's coding agent, on your own Claude Code sign-in",

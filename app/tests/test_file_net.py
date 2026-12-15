@@ -1,0 +1,92 @@
+"""A request for a file ends with the file (file_net.py): the agent is sent back once, then meshpool saves its reply.
+Fictional content only."""
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+
+from meshpool_harness import file_net as FN
+from meshpool_harness.ui import agent_api as AA
+
+REPLY = ("# Water use in Harbor town\n\nThe town used 12% less water in 2026.\n\n| Month | Use (m3) | Change |\n"
+         "|---|---|---|\n| Jan | 1,200 | 5% |\n| Feb | 1,100 | (8%) |\n\n- Leaks fixed\n- Meters installed")
+
+
+def test_what_counts_as_asking_for_a_file():
+    assert FN.wanted("make me an excel of sales by month") == ["spreadsheet"]
+    assert FN.wanted("write a word memo on the merger") == ["document"]
+    assert FN.wanted("build a deck on Q3") == ["presentation"]
+    assert FN.wanted("what does row 5 in this excel say") == []
+    assert FN.wanted("summarise report.pdf") == []
+    assert FN.missing(["spreadsheet", "document"], ["out/Sales.xlsx"]) == ["document"]
+    assert FN.missing(["document"], ["Memo.pdf"]) == []
+
+
+def test_a_reply_that_asks_the_user_is_waiting_not_done():
+    assert FN.asks_back("Which quarter should the deck cover?")
+    assert FN.asks_back("I have the numbers. Do you want me to split it by region first")
+    assert not FN.asks_back(REPLY)
+
+
+def test_the_reply_is_saved_as_the_files_asked_for(tmp_path):
+    saved = FN.save_reply(tmp_path, ["document", "pdf", "spreadsheet", "presentation"], "write a report on water",
+                          REPLY)
+    assert sorted(p.suffix for p in saved) == [".docx", ".pdf", ".xlsx"]
+    from openpyxl import load_workbook
+    ws = load_workbook(next(p for p in saved if p.suffix == ".xlsx")).active
+    assert [c.value for c in ws[1]] == ["Month", "Use (m3)", "Change"]
+    assert ws["B2"].value == 1200 and abs(ws["C3"].value + 0.08) < 1e-9
+    assert FN.save_reply(tmp_path, ["spreadsheet"], "x", "No table here.") == []
+
+
+class Stub:
+    _file_net = AA.Session._file_net
+
+    def __init__(self, folder, said, reply, wrote=()):
+        self.lock = threading.Lock()
+        self.events = [{"type": "user", "text": said}, {"type": "assistant", "text": reply}]
+        self.agent, self._stop_req, self.cp, self.workdir = object(), False, None, str(folder)
+        self.goal, self.gs, self.t_turn, self.out = None, None, time.time(), []
+        for w in wrote:
+            (Path(folder) / w).write_text("x")
+
+    def emit(self, ev):
+        self.out.append(ev)
+
+
+def test_the_agent_is_sent_back_once_then_meshpool_saves_the_reply(tmp_path):
+    s = Stub(tmp_path, "Write me a two page Word report on water use", REPLY)
+    assert s._file_net(0) == (FN.WRITE_NEXT, None)
+    s.events = [{"type": "user", "text": FN.WRITE_NEXT}, {"type": "assistant", "text": REPLY}]
+    assert s._file_net(0) is None
+    assert (tmp_path / "Water use in Harbor town.docx").is_file()
+    assert any("meshpool saved its reply" in str(e.get("text")) for e in s.out)
+
+
+def test_nothing_happens_when_the_file_was_saved_or_the_agent_asked_back(tmp_path):
+    assert Stub(tmp_path, "make me an excel of sales by month", "Saved Sales.xlsx.", ["Sales.xlsx"])._file_net(0) is None
+    assert Stub(tmp_path, "build a deck on Q3", "Which quarter's numbers should I use?")._file_net(0) is None
+    assert Stub(tmp_path, "what does row 5 in this excel say", "It says 12.")._file_net(0) is None
+    s = Stub(tmp_path, "write a word memo", REPLY)
+    s.events.append({"type": "interrupted"})
+    assert s._file_net(0) is None
+
+
+def test_a_deck_is_never_faked_from_a_reply(tmp_path):
+    s = Stub(tmp_path, "build a deck on Q3", REPLY)
+    assert s._file_net(0) == (FN.WRITE_NEXT, None)
+    s.events = [{"type": "user", "text": FN.WRITE_NEXT}, {"type": "assistant", "text": REPLY}]
+    assert s._file_net(0) is None
+    assert not list(tmp_path.glob("*.pptx"))
+    assert any(e.get("type") == "error" and "No deck was saved" in e["text"] for e in s.out)
+
+
+def test_a_line_about_the_file_is_never_saved_as_the_file(tmp_path):
+    from meshpool_harness import file_net as FN
+    for reply in ("I saved it as Board memo.docx.", "Done. I created Budget.xlsx with all the figures.", ""):
+        assert not FN.substance(reply)
+        assert FN.save_reply(tmp_path, ["document", "spreadsheet", "pdf"], "write the board memo", reply) == []
+    assert FN.substance("| a | b |\n|---|---|\n| 1 | 2 |")
+    assert FN.substance("# Memo\n\n- one\n- two\n- three")
+    assert list(tmp_path.iterdir()) == []
