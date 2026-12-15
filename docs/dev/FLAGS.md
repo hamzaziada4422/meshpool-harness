@@ -289,7 +289,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_LEAN_WORK` | `1` | `agent/core.py` | 0: Work chats run the full Cowork lane instead of the lean core. |
 | `MH_LEARN` | `1` | `engines/review/memory/__init__.py`, `learn.py`, `memstore.py` and 3 more | 0 turns off model-written chat summaries and memory learning. |
 | `MH_LIBRARY_ASSET_SHA256` |  | `library_asset.py` | The SHA-256 of the slide library archive in MH_LIBRARY_ASSET_URL. Unset: read from <url>.sha256. |
-| `MH_LIBRARY_ASSET_URL` |  | `engines/forge/kb.py`, `library_asset.py`, `slide_library.py` | An https address of a slide library archive to fetch once. Unset: off, unless the build ships library_asset.defaults.json. |
+| `MH_LIBRARY_ASSET_URL` | empty | `engines/forge/kb.py`, `library_asset.py`, `slide_library.py` | An https address of a slide library archive to fetch once. Unset: off, unless the build ships library_asset.defaults.json. |
 | `MH_LITE_CHAT_TOOLS` | `1` | `agent/core.py` | 0: a quick chat gets the full tool set from the start instead of a smaller one. |
 | `MH_LITE_WORK_TOOLS` | `0` | `agent/core.py` | 1: a Work chat gets a smaller set of tools for document and data jobs. Off by default. |
 | `MH_LLM_TRACE` | empty | `core/client.py`, `core/llm_trace.py` | every prompt and reply, for tracing a run (local file) |

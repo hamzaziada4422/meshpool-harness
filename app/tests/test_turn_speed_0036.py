@@ -306,3 +306,28 @@ def test_a_huge_message_is_shortened_and_the_total_stays_capped():
     evs = [{"type": "user", "text": "Q " + "x" * 50000}, {"type": "assistant", "text": "A " + "y" * 50000}]
     out = earlier_context(evs)
     assert 0 < len(out) <= 6500 and "User: Q" in out and "You: A" in out and "[...]" in out
+
+
+def test_library_lookups_are_kept_for_a_moment_and_a_write_drops_them(tmp_path, monkeypatch):
+    """0.0.36 gate (deck-autodesk, 1318 s): one deck draw looked up library items about 15,000 times, each listing the
+    libraries again and opening a new connection: most of a 143 s render. The list and the items are kept for a
+    moment for the same settings; a write through kb drops them at once."""
+    from engines.forge import kb
+    calls = {"roots": 0}
+    real = kb._roots
+
+    def counted():
+        calls["roots"] += 1
+        return real()
+    monkeypatch.setattr(kb, "_roots", counted)
+    kb.forget()
+    for _ in range(50):
+        kb.roots()
+    assert calls["roots"] == 1
+    monkeypatch.setenv("MESHPOOL_KB", str(tmp_path / "other"))   # other settings: listed again
+    kb.roots()
+    assert calls["roots"] == 2
+    lib = kb.create(tmp_path / "other")                            # a write drops what was kept
+    assert lib.exists()
+    kb.roots()
+    assert calls["roots"] == 3

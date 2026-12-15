@@ -118,6 +118,7 @@ def sync(force: bool = False) -> dict:
             shutil.rmtree(tmp, ignore_errors=True)
         _save_state(checked=time.time(), sha256=want, files=n)
         kb._EMPTY.clear()
+        kb.forget()
         return {"synced": True, "path": str(dest), "files": n}
 
 
@@ -126,6 +127,13 @@ def _run() -> None:
         r = sync()
         if r.get("synced"):
             log.info("online slide library fetched: %s files", r.get("files"))
+            # the shape index of every library is built here, in the background, not in the next deck's first draw
+            # (about 30 s; the 0.0.36 gate's deck built it in the middle of drawing). Cached on disk after.
+            try:
+                from . import library_index as LI
+                LI.index()
+            except Exception as e:                         # noqa: BLE001 - the deck builds it when it needs it
+                log.info("slide library index not built ahead: %s", e)
     except Exception as e:                                 # noqa: BLE001 - no network or a bad archive never stops a deck
         _save_state(checked=time.time(), error=str(e)[:200])
         log.info("online slide library not fetched: %s", e)

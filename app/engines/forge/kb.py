@@ -36,6 +36,8 @@ import math
 import os
 import re
 import sqlite3
+import threading
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -232,9 +234,66 @@ def guard_write(r: Path) -> None:
         raise PermissionError("That slide library is read-only. Only your own library can be changed.")
 
 
+# One deck draw looked up library items about 15,000 times, and each lookup listed the libraries again (about ten file
+# checks), opened a new connection with every library attached and ran a query: about 120 s of a 143 s render, five to
+# ten draws a deck (0.0.36 gate, deck-autodesk: 1318 s). The libraries and their items are now kept for a moment, for
+# the same settings; any write through this module (create, connect(write=True)) drops them at once.
+_MEMO_LOCK = threading.Lock()
+_MEMO: dict = {"gen": 0, "roots": None, "items": {}}
+ROOTS_TTL_S, ITEMS_TTL_S = 2.0, 5.0
+
+
+def _settings() -> tuple:
+    """What the kept libraries depend on: the settings, and each place a library can be read from with the change
+    time of its catalogue and labels (a few file checks, against the ten-odd and a connection of a full listing).
+    An import, a download or a relabel by any route changes it."""
+    try:
+        from meshpool_harness import config as C
+        home = str(C.home())
+    except Exception:                                      # noqa: BLE001 - the engine runs without the app too
+        home = ""
+    v = os.environ.get("MESHPOOL_BUILTIN_KB", "").strip()
+    places = [location(), shared_location(), Path(v).expanduser() if v and v.lower() not in ("off", "0", "no", "none")
+              else (_asset_root() or BUILTIN_DIR), online_location()]
+    marks = []
+    for r in places:
+        if r is None:
+            marks.append(None)
+            continue
+        for f in (Path(r) / "library" / "components.db", Path(r) / "library" / "labels.sqlite"):
+            try:
+                st = f.stat()
+                marks.append((str(f), st.st_mtime_ns, st.st_size, st.st_ino))
+            except OSError:
+                marks.append((str(f), 0))
+    return (home, os.environ.get("MESHPOOL_KB", ""), v, os.environ.get("MH_SHARED_LIBRARY", ""),
+            os.environ.get("MH_ONLINE_LIBRARY", ""), os.environ.get("MH_LIBRARY_ASSET_URL", ""), _MEMO["gen"],
+            tuple(marks))
+
+
+def forget() -> None:
+    """Drop the kept library list and items (after a write, or when a library folder changed under this process)."""
+    with _MEMO_LOCK:
+        _MEMO["gen"] += 1
+        _MEMO["roots"] = None
+        _MEMO["items"] = {}
+
+
 def roots() -> list[tuple[str, Path]]:
     """Every library that holds items, as (origin, folder): the user's own, then the shared one, then the built-in,
-    then the online one."""
+    then the online one. Kept for ROOTS_TTL_S for the same settings."""
+    key, now = _settings(), time.monotonic()
+    got = _MEMO["roots"]
+    if got is not None and got[0] == key and now - got[1] < ROOTS_TTL_S:
+        return list(got[2])
+    out = _roots()
+    with _MEMO_LOCK:
+        if _settings() == key:
+            _MEMO["roots"] = (key, now, tuple(out))
+    return out
+
+
+def _roots() -> list[tuple[str, Path]]:
     out = []
     u = root()
     if u is not None:
@@ -270,6 +329,7 @@ def cache_dir() -> Path:
 
 def create(r: Path | None = None) -> Path:
     """Make an empty library at r (default: location()) with the items table the reader expects. Returns r."""
+    forget()
     r = Path(r or location())
     (r / "library").mkdir(parents=True, exist_ok=True)
     (r / "thumbs").mkdir(exist_ok=True)
@@ -315,6 +375,7 @@ def connect(write: bool = False) -> sqlite3.Connection | None:
     ATTACHED. A write connection is the user's library only (it also opens one that holds no item yet: an import
     adds the first ones) and never touches the others."""
     if write:
+        forget()                                           # what this connection writes is read fresh after it
         r = root()
         if r is None and (location() / "library" / "components.db").is_file():
             r = location()
@@ -473,14 +534,24 @@ def search(category: str | None = None, scope: str | None = None, text: str | No
 
 
 def item(item_id: str) -> dict | None:
+    """One item by id. Kept for ITEMS_TTL_S for the same settings and libraries (each caller gets its own copy)."""
     if not available():
         return None
+    key, now = (_settings(), str(item_id)), time.monotonic()
+    got = _MEMO["items"].get(key)
+    if got is not None and now - got[0] < ITEMS_TTL_S:
+        return dict(got[1]) if got[1] is not None else None
     con = connect()
     try:
         r = con.execute(f"SELECT * FROM ({_items_sql(con)}) WHERE id = ?", (item_id,)).fetchone()
-        return _row(r) if r else None
+        res = _row(r) if r else None
     finally:
         con.close()
+    with _MEMO_LOCK:
+        if len(_MEMO["items"]) > 20000:
+            _MEMO["items"] = {}
+        _MEMO["items"][key] = (now, dict(res) if res is not None else None)
+    return res
 
 
 def thumbnail(item_id: str) -> Path | None:
