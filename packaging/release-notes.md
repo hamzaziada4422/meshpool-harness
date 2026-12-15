@@ -17,6 +17,8 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **You can see what meshpool is doing.** While it works, a moving status line sits at the top of the reply and names the step: reading your file, searching the web, pulling company data, building the model, drafting 6 slides. It appears the same way in the Excel, Word and PowerPoint panels. Settings > Motion > Reduce now stills every animation in the app.
 - **Faster one-slide decks.** One- and two-slide decks skip the full analysis stage and, unless you ask for a comparison, the peer set.
 - **Long builds finish inside the spending limit.** When a task has used most of its limit, meshpool finishes the file it has, runs one last check and answers with what is done and what is open, instead of stopping mid-build with "Spending limit reached". Send "carry on" to finish the rest.
+- **Company logos from sites with an incomplete certificate.** Some company websites (CI Capital's, for one) leave out part of their security certificate. Browsers fill the gap; meshpool's logo finder now does too, so "with the CI Capital logo" puts the logo on the deck instead of saying none was found.
+- **Long chats the model service refuses carry on.** When the model service keeps refusing a very long session, meshpool shortens the older tool outputs once and continues, instead of stopping the task.
 - **No leftover browser process.** If the browser meshpool uses crashes, its helper process now exits and cleans up after itself instead of keeping a CPU core busy.
 
 **Known issues**
