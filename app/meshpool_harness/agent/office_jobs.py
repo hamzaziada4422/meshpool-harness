@@ -796,7 +796,10 @@ def _described(j: dict, f: Path, home: Path) -> Path:
         pp = Path(p)
         if pp.suffix.lower() == f.suffix.lower() and pp.exists() and not outname.is_generic(pp.name) and pp.parent == home:
             return pp
-    path, _note = outname.choose(home, f.name, f.suffix, str(j.get("request") or ""))
+    # the user's own words name the file, not the brief the agent expanded them into (0.0.36 gate: "An investment
+    # committee deck answering one.pptx" for "Deck on Autodesk for our investment committee: should we own the stock?")
+    said = str(j.get("asked") or "").strip()
+    path, _note = outname.choose(home, f.name, f.suffix, said if outname.subject_of(said) else str(j.get("request") or ""))
     outname.remember(path)
     return path
 
