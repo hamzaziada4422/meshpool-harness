@@ -1730,7 +1730,7 @@ function frame() {
 // scrolls with it smoothly instead of stepping a whole line at a time.
 const EASE = new Set();
 // With reduced motion asked for, the reply simply grows: no eased height, and no frames spent easing it (UX audit 0.0.18).
-const lessMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const lessMotion = () => document.documentElement.dataset.motion === "reduce" || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 function easeStart(node) { wakeFrame(); if (!node || EASE.has(node) || lessMotion()) return; node.classList.add("rv"); if (!node.style.height) node.style.height = Math.round(node.firstElementChild?.offsetHeight || 0) + "px"; EASE.add(node); }
 function easeEnd(node) { if (node) node.dataset.done = "1"; }
 function easeAll() {
@@ -1741,15 +1741,48 @@ function easeAll() {
     else if (done) { n.style.height = ""; n.classList.remove("rv"); EASE.delete(n); }
   }
 }
-// ---- the "working" status: one slot under the composer, always the same size, updated in place
+// ---- the "working" status: one line at the top of the reply being built (owner, 15 Dec 2026: "up top ... more of a
+// moving part, not just a pulsating circle"), right under this turn's message: a small turning mark and the step in
+// words with a soft shimmer. The words follow the step the engine reports (statusWords); "Thinking" only when no step
+// is known. Gone on finish, Stop and error (workTick clears it when the chat stops working). Reduced motion: still.
 function setWorking(text, secs) {
-  const slot = $("#statusSlot"); if (!slot) return;
-  let wk = $("#working", slot);
+  const col = colEl(); if (!col) return;
+  let wk = document.getElementById("working");
   if (text == null) { wk?.remove(); return; }
-  if (!wk) { wk = document.createElement("span"); wk.id = "working"; wk.className = "working"; wk.setAttribute("role", "status"); wk.innerHTML = `<span class="dot run"></span><span class="wt"></span><span class="el" aria-hidden="true"></span>`; slot.appendChild(wk); }
+  if (!wk) { wk = document.createElement("div"); wk.id = "working"; wk.className = "working wtop"; wk.setAttribute("role", "status"); wk.setAttribute("aria-live", "polite"); wk.innerHTML = `<span class="wk-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="wt"></span><span class="el" aria-hidden="true"></span>`; }
+  const mu = [...col.querySelectorAll(":scope > .msg-user")].pop();        // the top of this turn's reply
+  if (mu) { if (wk.previousElementSibling !== mu || wk.parentNode !== col) mu.after(wk); }
+  else if (wk.parentNode !== col) col.prepend(wk);
   const wt = $(".wt", wk), el = $(".el", wk);
   if (wt.textContent !== text) wt.textContent = text;
   const e = secs == null ? "" : fmtDur(secs); if (el.textContent !== e) el.textContent = e;
+}
+// What the engine is doing, in a client's words. Each entry is a step the engine reports (a tool by name, a deck
+// stage line); a step not listed keeps its own label; nothing known is "Thinking".
+const STATUS_TOOL = [
+  [/^(read_document|read_file|read_financials|excel_map|read_pdf|read_spreadsheet|docread|view_output|read_range)$/, "Reading your file"],
+  [/^(web_search|search_web)$|web_search$/, "Searching the web"], [/(^|_)(web_fetch|fetch_url|browser_open)$/, "Reading a page"],
+  [/^(web_research)$|web_research$/, "Researching"],
+  [/^(fetch_financials|research_pack|market_data|peers|get_quote)$/, "Pulling company data"],
+  [/^(recalc_and_read|excel_audit|check_workbook|excel_whatif|excel_diff)$/, "Checking the numbers"],
+  [/^(check_deck|deck_check)$/, "Checking the slides"], [/^(check_document)$/, "Checking the document"],
+  [/^(make_deck)$/, "Drafting slides"], [/^(add_slides|revise_slides)$/, "Updating the slides"], [/^find_icon$/, "Choosing icons"],
+  [/^(make_pdf)$/, "Making the PDF"], [/^(make_document|word_edit)$/, "Writing the document"],
+  [/^(use_skill|skill_view)$/, "Getting ready"], [/^(todo_write)$/, "Planning the work"], [/^(delegate_task)$/, "Handing off to sub-agents"]];
+const STATUS_DECK = [[/research/i, "Researching"], [/what the facts mean/i, "Working out the story"], [/storyline|planning/i, "Planning the story"],
+  [/writing (\d+) slides?/i, m => `Drafting ${m[1]} slide${m[1] === "1" ? "" : "s"}`], [/writing the deck/i, "Drafting slides"],
+  [/drawing|laying|overlap|labels and lines/i, "Laying out the slides"], [/fitting the text/i, "Fitting the text"],
+  [/fixing (\d+) flagged/i, m => `Fixing ${m[1]} slide${m[1] === "1" ? "" : "s"}`], [/revising (\d+)/i, m => `Revising ${m[1]} slide${m[1] === "1" ? "" : "s"}`],
+  [/review|reads clearly|how the slides are laid out/i, "Checking every slide"], [/rendering|render/i, "Rendering the deck"]];
+function statusWords(cur) {
+  const js = String(cur.jobStage || "");
+  if (js) { const raw = String(cur.jobStageRaw || js).replace(/^Deck:\s*/i, ""); for (const [rx, w] of STATUS_DECK) { const m = raw.match(rx); if (m) return typeof w === "function" ? w(m) : w; } return workWords(typeof deckPlain010 === "function" ? deckPlain010(js) : js); }
+  const t = String(cur.activityTool || ""), a = String(cur.activity || "");
+  if (t && cur.activity && cur.activity !== "Thinking") {
+    if (/^(bash|bash_many|python|run_python|terminal|execute_code|exec_command|shell)$/.test(t) && /\.meshpool\/build|\.xlsx\b|openpyxl/i.test(a)) return "Building the model";
+    for (const [rx, w] of STATUS_TOOL) if (rx.test(t)) return w;
+  }
+  return a ? workWords(a) : "Thinking";
 }
 // The working line names the current step in full: the tool's label and the start of what it works on, cut at a word
 // with an ellipsis, never at three words ("Working on the" for 31 minutes, Edita, 0.0.29).
@@ -1764,8 +1797,8 @@ function workTick(cur) {
   const g = cur.group; if (g && g.isConnected && !g.dataset.done && g._t0) { const el = $(".gel", g), s = fmtDur((Date.now() - g._t0) / 1000); if (el && el.textContent !== s) el.textContent = s; }
   const waiting = cur.view?.state === "waiting";   // the server says what it waits on; a stale card in the column must not hide Working
   const pd = cur.working ? planData() : null;
-  if (cur.working && !waiting && cur.deckBuilding && !cur.down) setWorking(null);   // a deck build has its own progress card with its own time
-  else if (cur.working && !waiting) setWorking((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the model service" : cur.jobStage && !cur.live ? cur.jobStage : pd ? planLine(pd) : cur.live ? "Writing" : workWords(cur.activity), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
+  if (cur.working && !waiting && cur.deckBuilding && !cur.down) setWorking(cur.jobStage ? statusWords(cur) : "Drafting slides");   // the deck card keeps its own time
+  else if (cur.working && !waiting) setWorking((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the model service" : cur.jobStage && !cur.live ? statusWords(cur) : pd ? planLine(pd) : cur.live ? "Writing the answer" : statusWords(cur), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
   else if (cur.view?.state !== "starting" && Date.now() > (S.sendHold || 0)) setWorking(null);
   // A long wait on the model (no reply text, no step running) gets a line in the chat after 20 s, with Stop. It is
   // drawn by this same tick, so it costs no timer of its own.
@@ -2226,16 +2259,16 @@ function applyEvRaw(ev) {
     case "steer_read": { col.querySelectorAll(".msg-user.steer [data-takeback]").forEach(x => x.remove()); break; }
     case "user": {
       if (!ev.steer) { cur.turnPlan = !!ev.plan; for (const x of col.querySelectorAll(".buildplan")) x.remove(); }   // the card belongs to a turn sent in plan mode
-      if (String(ev.text).trim() === RESUME_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; add(`${ICON.bolt}<span>Picking up where it left off</span>`, "goalturn"); break; }
-      if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); break; }
+      if (String(ev.text).trim() === RESUME_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Picking up where it left off</span>`, "goalturn"); break; }
+      if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); break; }
       if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${esc(ev.text)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); break; }
       cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = null;   // "Starting the office tools..." was the wait before this message
-      closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.tpaths = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
+      closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; cur.tpaths = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
       { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? "just now" : ""}</span><button class="iconbtn" data-ma="edit" data-tip="Edit and send again" data-tip-pos="below" aria-label="Edit and send again">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="Copy" data-tip-pos="below" aria-label="Copy">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="Rewind to here" data-tip-pos="below" aria-label="Rewind to here">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="Fork from here" data-tip-pos="below" aria-label="Fork from here">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
       break; }
     case "text_delta":
       if (!cur.live) { closeGroup(); cur.live = add("", "msg-ai"); cur.liveText = ""; mdRoot(cur.live); if (!cur.stage) easeStart(cur.live); }
-      cur.liveText += ev.text; cur.liveDirty = true; cur.activity = "Writing"; break;
+      cur.liveText += ev.text; cur.liveDirty = true; cur.activity = "Writing"; cur.activityTool = ""; break;
     // The half reply of a call that failed stays on screen, dimmed, while the next attempt catches up with it.
     case "stream_reset": if (cur.live) { if (cur.held == null || cur.liveText.length > cur.held.length) cur.held = cur.liveText; cur.liveText = ""; cur.liveDirty = false; cur.live.classList.add("held"); } break;
     case "retry_ok": if (cur.held == null) clearRetry(); break;   // a held reply keeps the line until the new attempt catches up: no jump between attempts
@@ -2280,7 +2313,7 @@ function applyEvRaw(ev) {
       d.innerHTML = `<summary><span class="ic">${TOOL_ICON(name)}</span><span class="tn"${ev.mcp ? ` title="${esc(name.replace(/_/g, " "))}"` : ""}>${esc(label)}</span><span class="ts">${esc(st0.title)}</span><span class="st run"></span></summary>${st0.full ? `<pre class="script">${esc(st0.full)}</pre>` : ""}${ev.diff ? `<pre>${diffLines(ev.diff)}</pre>` : ""}`;
       $(".rows", g).appendChild(d); cur.tools[ev.id] = d; bumpGroup(g);
       if (/(^|__|[.:])browser_open$/.test(raw) && cur.ready && typeof browserAutoOpen === "function") browserAutoOpen(cur);
-      { const sm = pl ? "" : stepSummary(name, ev); cur.activity = `${label}${sm ? " " + sm : ""}`; } break; }
+      { const sm = pl ? "" : stepSummary(name, ev); cur.activity = `${label}${sm ? " " + sm : ""}`; cur.activityTool = name; } break; }
     case "tool_output": {                               // a command's output while it runs (live only, not saved)
       const d = cur.tools[ev.id] || document.getElementById("tool-" + ev.id); if (!d || d.dataset.done) break;
       let pre = $("pre.live", d);
@@ -2289,7 +2322,7 @@ function applyEvRaw(ev) {
       pre.scrollTop = pre.scrollHeight;
       break; }
     case "tool_end": {
-      cur.jobStage = "";                                // the engine job (if any) has answered
+      cur.jobStage = ""; cur.jobStageRaw = "";           // the engine job (if any) has answered
       if (ev.output) for (const m of String(ev.output).matchAll(OUT_RX)) (cur.tpaths ||= []).push(relPath(m[1]));   // this turn's files, for the cards under the reply
       const d = cur.tools[ev.id] || document.getElementById("tool-" + ev.id); if (!d) break;
       d.dataset.done = "1"; $("pre.live", d)?.remove(); if (d.dataset.autoOpen) { d.open = false; delete d.dataset.autoOpen; }
@@ -2356,7 +2389,7 @@ function applyEvRaw(ev) {
       // whole chat for every streamed piece of reasoning.
       const td = $("div", cur.thought), tn = td.lastChild;
       if (tn && tn.nodeType === 3) tn.appendData(ev.text); else td.appendChild(document.createTextNode(ev.text));
-      cur.thoughtScroll = td; cur.activity = "Thinking"; break; }
+      cur.thoughtScroll = td; cur.activity = "Thinking"; cur.activityTool = ""; break; }
     case "plan": { cur.planEv = ev; planSoon(); break; }       // shown in the Session panel and as one line above the composer
     case "subagent": {      // delegate_task progress: one row per sub-agent, live (agent/delegate.py)
       cur.subs = cur.subs || {};
@@ -2369,11 +2402,11 @@ function applyEvRaw(ev) {
       const tl = ev.tool ? (TOOL_RUN[ev.tool] || TOOL_LABEL[ev.tool] || String(ev.tool).replace(/_/g, " ")) : "";
       if (ev.kind === "tool") $(".sn", li).textContent = "· " + tl + (ev.text ? " " + ev.text : "");
       if (ev.kind === "done") { $(".sn", li).textContent = "· " + (ev.text || ev.status || ""); li.className = ev.status === "completed" ? "completed" : (ev.status === "interrupted" || ev.status === "skipped") ? "stopped" : "failed"; }
-      cur.activity = "Sub-agents working";
+      cur.activity = "Sub-agents working"; cur.activityTool = "";
       break; }
     case "stall": { cur.stalled = true; const idle = Math.max(60, +ev.idle || 180); waitNote(idle, true, true, String(ev.text || "No activity for a while. Stop it, or try again.")); break; }   // the server's watchdog: no activity for 3 min, naming the step
     case "context": if (cur.view) cur.view.context = {used: ev.used, size: ev.size}; break;
-    case "job_stage": cur.jobStage = (typeof deckPlain010 === "function" ? deckPlain010(ev.text) : String(ev.text || "")).slice(0, 90); break;   // a long engine job's stage: the working line
+    case "job_stage": cur.jobStageRaw = String(ev.text || "").slice(0, 120); cur.jobStage = (typeof deckPlain010 === "function" ? deckPlain010(ev.text) : String(ev.text || "")).slice(0, 90); break;   // a long engine job's stage: the working line
     case "review": { closeGroup(); window.reviewCard010?.(ev, add); break; }   // the independent check (chat.js)
     case "goal": { if (cur.view && !cur.stage) { cur.view.goal_state = ev.state; window.renderGoal010?.(cur); } break; }   // live: the goal card (goal.js)
     case "goal_check": { closeGroup(); window.goalCheckLine010?.(ev, add); break; }   // one line per goal check; the card has the detail
@@ -2422,7 +2455,7 @@ function applyEvRaw(ev) {
       // A model call that is being tried again is one line, updated in place at each attempt (it stacked a new line per
       // attempt, five deep, while the footer still said "Writing"). The line goes once the call goes through.
       if (ev.retry || RETRY_RX.test(ev.text || "")) {
-        cur.activity = "Reconnecting";
+        cur.activity = "Reconnecting"; cur.activityTool = "";
         const rl = cur.retryEl && inCol(cur.retryEl) ? cur.retryEl : null;
         if (rl) { retryLine(rl, plainStatus(ev.text), ev); colEl().appendChild(rl); markStopped(cur); break; }
       }
@@ -2475,8 +2508,8 @@ function applyEvRaw(ev) {
     case "turn_end": {
       S.sendHold = 0;                                 // the turn is over: "Writing" must not outlast the reply (motion audit)
       endLook(cur, "");
-      if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = "";      // the check is over: the status line does not keep its words
-      cur.gateEl?.remove(); cur.gateEl = null; cur.jobStage = ""; cur.down = false; cur.downEl = null;
+      if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = ""; cur.activityTool = "";      // the check is over: the status line does not keep its words
+      cur.gateEl?.remove(); cur.gateEl = null; cur.jobStage = ""; cur.jobStageRaw = ""; cur.down = false; cur.downEl = null;
       settleSteps("");
       closeGroup();
       $$(".work[data-done]", col).forEach(g => bumpGroup(g));      // the reply is in: count the problems it reports
@@ -2500,7 +2533,7 @@ function applyEvRaw(ev) {
 // Answers go to POST /api/agent/<id>/reply {question_id, answers: [{selected: [labels], other: text}]}.
 function questionEv(ev, add) {
   if ((ev.type === "tool_start" || ev.type === "tool_end") && ev.name === "ask_user") return true;   // the card shows it
-  if (ev.type === "question") { closeGroup(); questionCard(ev, add); S.cur.activity = "Waiting for your answer"; return true; }
+  if (ev.type === "question") { closeGroup(); questionCard(ev, add); S.cur.activity = "Waiting for your answer"; cur.activityTool = ""; return true; }
   if (ev.type === "question_done") { questionDone(ev); return true; }
   return false;
 }

@@ -263,3 +263,53 @@ def test_stale_card_does_not_hide_working(page, app):
     page.evaluate("() => { S.cur.working = false; S.cur.view.state = 'waiting'; workTick(S.cur); }")
     assert not page.evaluate("!!document.querySelector('#working')")
     assert page.errors == [], page.errors
+
+
+def test_the_working_line_sits_at_the_top_of_the_reply_and_names_the_step(page, app):
+    """Owner, 15 Dec 2026: the working indicator goes to the top of the reply being built, as a moving mark and a status
+    line whose words follow the engine's steps; Thinking only when no step is known; gone on finish, Stop and error."""
+    cid = _make_chat(app, "Say ok")
+    _open(page, cid)
+    ap = lambda ev: page.evaluate("ev => applyEv(ev)", ev)  # noqa: E731
+    tick = lambda: page.evaluate("() => { S.sendHold = 0; S.cur.working = true; S.cur.view.state = 'working'; workTick(S.cur); }")  # noqa: E731
+    label = lambda: page.inner_text("#working .wt")  # noqa: E731
+    ap({"type": "user", "text": "Value Oriental Weavers", "i": 900})
+    tick()
+    assert label() == "Thinking"
+    assert page.evaluate("document.querySelector('#working').previousElementSibling === [...colEl().querySelectorAll(':scope > .msg-user')].pop()")
+    assert page.evaluate("!!document.querySelector('#working .wk-mark') && !document.querySelector('#statusSlot #working')")
+    for name, summary, want in (("mcp__meshpool_office__read_document", "report.pdf", "Reading your file"),
+                                ("web_search", "Oriental Weavers guidance", "Searching the web"),
+                                ("mcp__meshpool_office__fetch_financials", "Oriental Weavers", "Pulling company data"),
+                                ("bash", "python3 .meshpool/build/inputs.py", "Building the model"),
+                                ("mcp__meshpool_office__recalc_and_read", "dcf.xlsx", "Checking the numbers"),
+                                ("mcp__meshpool_office__some_new_tool", "x", None)):
+        ap({"type": "tool_start", "id": "w-" + str(want), "name": name, "mcp": name.startswith("mcp__"), "summary": summary})
+        tick()
+        if want is None:                                  # a step not listed keeps its own label, never a made-up one
+            assert label() not in ("Thinking", "Checking the numbers"), label()
+            continue
+        tick()
+        assert label() == want, (name, label())
+    # the line stays at the top while the reply grows under it
+    ap({"type": "tool_end", "id": "w-None", "ok": True, "output": "ok"})
+    tick()
+    assert page.evaluate("document.querySelector('#working').previousElementSibling.classList.contains('msg-user')")
+    # finish, Stop and error: the line goes with the working state
+    for ev in ({"type": "turn_end"}, {"type": "stopped"}, {"type": "error", "text": "The model did not answer."}):
+        tick()
+        assert page.evaluate("!!document.querySelector('#working')")
+        ap(ev)
+        page.evaluate("() => { S.cur.working = false; S.cur.view.state = 'idle'; S.sendHold = 0; workTick(S.cur); }")
+        assert not page.evaluate("!!document.querySelector('#working')"), ev
+    assert page.errors == [], page.errors
+
+
+def test_reduce_motion_in_settings_stills_the_working_line(page, app):
+    cid = _make_chat(app, "Say ok")
+    _open(page, cid)
+    page.evaluate("() => { document.documentElement.dataset.motion = 'reduce'; S.sendHold = 0; S.cur.working = true; S.cur.view.state = 'working'; workTick(S.cur); }")
+    anim = page.evaluate("getComputedStyle(document.querySelector('#working .wk-mark')).animationName")
+    assert anim == "none", anim
+    page.evaluate("() => { delete document.documentElement.dataset.motion; }")
+    assert page.errors == [], page.errors

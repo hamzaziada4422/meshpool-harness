@@ -219,7 +219,10 @@ def test_the_steps_of_a_deck_build_sit_under_details(page, app, viewer):  # noqa
     assert hid, "the 1 step group is not shown under the progress card"
     assert page.evaluate("S.cur.deckBuilding") == 1
     page.evaluate("""() => { S.cur.working = true; workTick(S.cur); }""")
-    assert page.evaluate("!document.querySelector('#working')"), "no Working line under a deck build"
+    # the status line sits at the top of the reply (under the user's message) and names the deck step; the progress
+    # card below keeps the time, so the line carries none
+    assert page.evaluate("document.querySelector('#working')?.previousElementSibling?.classList.contains('msg-user')")
+    assert page.inner_text("#working .wt") == "Drafting slides" and page.inner_text("#working .el") == ""
 
 
 def test_source_of_reads_files_pages_cells_and_web_pages():

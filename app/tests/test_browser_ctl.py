@@ -153,3 +153,49 @@ def test_ctl_run_as_a_file_does_not_take_its_own_windows_job(monkeypatch):
             "print('NOJOB=' + os.environ.get('MH_NO_JOB', ''))")
     r = subprocess.run([sys.executable, "-c", code, str(ctl_py)], env=env, capture_output=True, text=True, timeout=60)
     assert "NOJOB=1" in r.stdout, r.stdout + r.stderr
+
+
+def test_the_daemon_ends_when_its_chromium_dies(monkeypatch):
+    """0.0.36: after a browser crash the daemon stayed up for ever with Playwright's driver and the dead browser's
+    helpers, one of them keeping a CPU core busy. It now ends itself, and its processes with it."""
+    psutil = pytest.importorskip("psutil")
+    import time
+    _env(monkeypatch)
+    import importlib
+    from engines.browser import ctl
+    importlib.reload(ctl)
+    assert ctl.main(["start"]) == 0
+    pid = ctl._read_state()["pid"]
+    d = psutil.Process(pid)
+    chrome = [p for p in d.children(recursive=True) if "chrom" in p.name().lower() or "headless_shell" in p.name().lower()]
+    assert chrome, [p.name() for p in d.children(recursive=True)]
+    for p in chrome:                                   # the crash
+        try:
+            p.kill()
+        except psutil.NoSuchProcess:
+            pass
+    end = time.time() + 40
+    while time.time() < end and d.is_running() and d.status() != psutil.STATUS_ZOMBIE:
+        time.sleep(0.5)
+    assert not d.is_running() or d.status() == psutil.STATUS_ZOMBIE, "the daemon outlived its browser"
+    assert ctl.main(["start"]) == 0                    # the next start brings a new one
+    ctl.call("stop")
+
+
+def test_an_idle_daemon_ends_itself(monkeypatch):
+    psutil = pytest.importorskip("psutil")
+    import time
+    _env(monkeypatch)
+    monkeypatch.setenv("MH_BROWSER_DAEMON_IDLE_S", "6")
+    import importlib
+    from engines.browser import ctl
+    importlib.reload(ctl)
+    assert ctl.main(["start"]) == 0
+    d = psutil.Process(ctl._read_state()["pid"])
+    kids = d.children(recursive=True)
+    end = time.time() + 40
+    while time.time() < end and d.is_running() and d.status() != psutil.STATUS_ZOMBIE:
+        time.sleep(0.5)
+    assert not d.is_running() or d.status() == psutil.STATUS_ZOMBIE
+    time.sleep(1)
+    assert not [k for k in kids if k.is_running() and k.status() != psutil.STATUS_ZOMBIE], "children left behind"

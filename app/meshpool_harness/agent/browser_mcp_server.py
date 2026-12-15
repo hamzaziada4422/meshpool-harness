@@ -287,8 +287,18 @@ class Browser:
             if self.page is None or self.page.is_closed():
                 self.page = (self.ctx.pages[-1] if self.ctx.pages and self.cdp is None else self.ctx.new_page())
             return True
-        except Exception:  # noqa: BLE001  the window was closed by the user: start again
+        except Exception:  # noqa: BLE001  the window was closed by the user, or the browser crashed: start again
+            ctx, own = self.ctx, self.cdp is None     # attached to the user's own browser: never close it
             self.ctx = self.page = self.cdp = None
+            try:                                   # a crashed browser's context still holds its processes
+                if ctx is not None and own:
+                    ctx.close()
+            except Exception as e:  # noqa: BLE001 - already gone
+                swallowed(e, "browser_mcp_server.alive.close")
+            try:                                   # and its orphaned helpers (0.0.36: one kept a CPU core busy)
+                BU.reap_orphans()
+            except Exception as e:  # noqa: BLE001 - nothing to reap
+                swallowed(e, "browser_mcp_server.alive.reap")
             return False
 
     def ensure(self):

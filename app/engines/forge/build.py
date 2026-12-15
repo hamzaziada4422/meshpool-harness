@@ -3127,6 +3127,15 @@ Return ONLY JSON: {{"slides": [the full slide JSON for every slide, in order]}}.
     return changed
 
 
+def _small_deck(n) -> bool:
+    """A deck of one or two slides: the build skips the analysis stage (synthesis and the MD consult) and, unless asked
+    for, the peer set, so it takes minutes rather than the 8 a one-slide deck took in 0.0.35. MH_DECK_SMALL_FAST=0 off."""
+    try:
+        return 0 < int(n or 0) <= 2 and os.environ.get("MH_DECK_SMALL_FAST", "1") != "0"
+    except (TypeError, ValueError):
+        return False
+
+
 def _stage(text: str) -> None:
     """What the deck build is doing now, for the chat's working line (checks.stage; a no-op outside a chat)."""
     try:
@@ -3468,7 +3477,10 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             if ok_ and isinstance(dossier, dict) else []
         _mkt = str(((dossier.get("identity") or {}).get("market") or {}).get("name") or "") if _ids else ""
         _local = not subjects and len(_ids) == 1 and _PEL.local_subject(_mkt, str(_ids[0].get("ticker") or ""))
-        if (len(subjects) == 1 or _local) and os.environ.get("MH_PEERS", "1") != "0":
+        # a one- or two-slide deck skips the peer set unless the request is about a comparison: the peer call and its SEC
+        # checks were part of the fixed minutes a one-slide deck spent (about 8 minutes live, 0.0.35)
+        _peers_asked = re.search(r"(?i)\bpeers?\b|compar|competit|multiples?\b|valuation|versus|\bvs\.?\b", brief.split("\n--- ", 1)[0])
+        if (len(subjects) == 1 or _local) and os.environ.get("MH_PEERS", "1") != "0" and (not _small_deck(slides_wanted) or _peers_asked):
             from engines.forge import peers as _PE
             from engines.forge.research import next_fact_no as _nf
             try:
@@ -3621,7 +3633,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     # the question, the governing thought, 3-5 arguments with evidence, reasoning and implication, the drivers,
     # causes, risks, scenarios and surprises, the counter-argument and the recommendation
     from engines.forge import synthesis as SY
-    synthesis_on = SY.on(client) and not insert
+    synthesis_on = SY.on(client) and not insert and not _small_deck(slides_wanted)   # a one-pager is planned from the facts
     syn: dict = {}
     kept = cp.get("synthesis") if synthesis_on and not start else None
     if isinstance(kept, dict):                   # resumed: the analysis the first run worked out
