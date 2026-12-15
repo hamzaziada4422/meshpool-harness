@@ -11,7 +11,11 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 
 **New in 0.0.36**
 - **Slide masters and layouts in PowerPoint.** meshpool reads the deck's slide masters and layouts and changes what every slide shares in one place: a footer, logo text, a colour band, the title font or colour. It adds, changes and deletes shapes on a master or a layout, asks before deleting one, and Undo in the panel takes back what it added or changed.
-- **DCF summary fixes.** The summary PDF prints its title once, and a workbook whose valuation dates differ between tabs (a Cover date typed again) is sent back until every date links to the one valuation date cell.
+- **Terminal growth by rule, the same every run.** A DCF's terminal growth is no longer picked by the model. Developed-market currencies get 2.5%. An emerging market in its local currency (Egypt in pounds, for example) gets up to 5%, never above long-run nominal GDP and always at least one point below the discount rate. The Cover states the rate and the reason.
+- **DCF checks.** The summary PDF prints its title once. A workbook whose valuation dates differ between tabs is sent back until every date links to the one valuation date cell. A cell that shows a reference typed as text (such as `Valuation!$B$58`) instead of a value is sent back too.
+- **You can see what meshpool is doing.** While it works, a moving status line sits at the top of the reply and names the step: reading your file, searching the web, pulling company data, building the model, drafting 6 slides. It appears the same way in the Excel, Word and PowerPoint panels. Settings > Motion > Reduce now stills every animation in the app.
+- **Faster one-slide decks.** One- and two-slide decks skip the full analysis stage and, unless you ask for a comparison, the peer set.
+- **No leftover browser process.** If the browser meshpool uses crashes, its helper process now exits and cleans up after itself instead of keeping a CPU core busy.
 
 **Known issues**
 - Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.
