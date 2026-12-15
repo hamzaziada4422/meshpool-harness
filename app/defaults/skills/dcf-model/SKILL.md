@@ -1,11 +1,11 @@
 ---
 name: dcf-model
-description: Build a DCF valuation model in Excel yourself, with live formulas, full line-item historicals from the audited financial statements, a driver-based forecast, a debt schedule, WACC, terminal value, sensitivities and checks. Use for any DCF, discounted cash flow or valuation model request.
+description: Build a DCF valuation model in Excel with meshpool's DCF kit (kit/dcf_kit.py), with live formulas, historicals from the audited statements, a driver-based forecast, WACC, terminal value, sensitivities and checks. Use for any DCF, discounted cash flow or valuation model request.
 ---
 
 # DCF model
 
-You build the workbook yourself and follow skill `excel-model` for how every workbook is built, styled and checked. This skill is what a DCF must contain. Do not hand the job to another engine.
+You build the workbook with the kit below, never by hand: no build script of your own, no tab-by-tab Python. Change the model through inputs.json and build again. This skill is what a DCF must contain; the kit already does it.
 
 ## 0. Build with the kit
 
@@ -34,7 +34,7 @@ The kit's tabs (section 0); add Fixed assets or Debt tabs beside them only when 
 
 ## 3. Historicals: every printed line
 
-- Load the `fetch_financials` workbook with openpyxl and copy its lines into Historicals, or keep its Spread tabs in the model and link to them. Every line of the income statement and the balance sheet as printed, in the printed order and with the printed names: each revenue line, each cost of sales item, selling and distribution, general and administrative, other income and expense, finance income, finance cost, share of associates, tax, minorities; each cash, receivable, inventory, prepayment, fixed asset, right-of-use asset, investment, payable, accrual, provision, borrowing, overdraft, lease liability, deferred and current tax, reserve and equity line.
+- The `fetch_financials` workbook is the line-by-line record, every printed line with its source page; the kit's Historicals is built from it. Do not retype it or rebuild it by hand. What follows is what that record holds. Every line of the income statement and the balance sheet as printed, in the printed order and with the printed names: each revenue line, each cost of sales item, selling and distribution, general and administrative, other income and expense, finance income, finance cost, share of associates, tax, minorities; each cash, receivable, inventory, prepayment, fixed asset, right-of-use asset, investment, payable, accrual, provision, borrowing, overdraft, lease liability, deferred and current tax, reserve and equity line.
 - Lines are numbers. Every subtotal and total is a formula over its lines. Never type a total.
 - Under each statement: a row with the printed total for each year (typed, with the source page) and a check row, your total minus the printed total, zero in every year. A balance check: total assets minus total liabilities and equity, zero in every year.
 - A year where the report changed a line (restated or reclassified): use the latest report's figure and note it. A year with only totals: say so on the tab; never invent a breakdown.
@@ -80,6 +80,8 @@ The kit's tabs (section 0); add Fixed assets or Debt tabs beside them only when 
 - The Cover's "What drives the answer" is two or three lines written out with their numbers (the rate, the growth, the margins); never a "see" reference or a bare number.
 - A Cover answer that comes from another tab is a formula (`=Valuation!B58`), never the text of a reference: a cell that reads `Valuation!$B$58` shows no number, and `check_workbook` fails it.
 - Change the model through inputs.json and the kit, and build again; an extra tab goes in its own short script that opens the kit's workbook. One huge hand-written build script breaks the write and hides the error.
+- Never change a figure typed from the audited statements to make a check pass. A rounding difference of up to one unit on a printed line is rounding: leave it, and say so on the Checks tab. Never add a plug line (an "adjustment" or "residual") to close a gap.
+- Run `check_workbook` and `excel_audit` at most twice each. Then deliver and list in the reply what is still open.
 - Read the outputs back and judge them: WACC 8% to 25% for an emerging market, terminal growth below WACC, margins in line with history unless an input says why.
 - If the user asked for a PDF or summary, `make_pdf` from the recalculated numbers: value per share, upside, WACC, terminal growth, terminal value share, the football field if there is one, and the key assumptions. A one-page summary is one page: cut words until `make_pdf` reports one page, never deliver a second page. Every table has a real header row ("Measure", "Value"), never an empty one. The title goes in once (the `title` argument or a `#` heading, not both), and the PDF's valuation date is the workbook's.
 - Reply with the file name, value per share, upside or downside against the price, WACC, terminal growth, terminal value share and the main sources.

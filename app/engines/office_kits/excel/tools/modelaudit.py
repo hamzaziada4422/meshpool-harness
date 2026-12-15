@@ -151,12 +151,43 @@ def audit(path, a):
                 col = color_of(c)
                 if col not in BLUE and c.column > 1:
                     findings["COLOR"].append(f"{name}!{c.coordinate}: typed number {c.value} not in blue")
-        if name.lower() == "checks" and vals is not None:
-            flags = [vals[name].cell(row=r, column=3).value for r in rows]
-            flags = [x for x in flags if isinstance(x, (int, float))]
-            if flags and flags[-1] != 1:
-                findings["CHECKS"].append(f"{name}: overall flag is {flags[-1]} (a check fails)")
+    if vals is not None:
+        flag = _master_flag(wb, vals)
+        if flag is not None and flag[1] is not None and flag[1] is not True and flag[1] != 1:   # None: not calculated
+            findings["CHECKS"].append(f"{flag[0]}: the master check is {flag[1]} (a check fails)")
     return findings
+
+
+_MASTER = re.compile(r"(?i)\b(?:master|overall|all)\s+checks?\b|\bchecks?\s+(?:pass|ok)\b")
+
+
+def _master_flag(wb, vals):
+    """(where, value) of the workbook's master check: a defined name such as master_check, else a Checks row labelled
+    master, overall or all checks. None when there is none. The last number in a Checks sheet's column C is not one:
+    the DCF kit keeps its limits there (0.005, 1e-06), and a run that read 1e-06 as "a check fails" fudged audited
+    figures for 20 minutes (0.0.36)."""
+    try:
+        names = dict(wb.defined_names.items())
+    except Exception:                                       # noqa: BLE001 - an odd name table: fall back to rows
+        names = {}
+    for key in ("master_check", "checks_ok", "all_checks", "checks_pass", "overall_check"):
+        dn = next((v for k, v in names.items() if k.lower() == key), None)
+        if dn is None:
+            continue
+        for sheet, ref in dn.destinations:
+            if sheet in vals.sheetnames:
+                v = vals[sheet][ref.replace("$", "").split(":")[0]].value
+                return (f"{sheet}!{ref.replace('$', '')}", v)
+    for ws in vals.worksheets:
+        if "check" not in ws.title.lower():
+            continue
+        for row in ws.iter_rows():
+            label = " ".join(str(c.value) for c in row[:2] if isinstance(c.value, str))
+            if _MASTER.search(label):
+                v = next((c.value for c in row[1:] if isinstance(c.value, (bool, int, float))), None)
+                if v is not None:
+                    return (f"{ws.title} row {row[0].row}", v)
+    return None
 
 
 def main():

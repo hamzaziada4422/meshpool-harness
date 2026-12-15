@@ -1582,6 +1582,18 @@ class ACPAgent:
                 if not final.strip() and not self._stop and getattr(self, "_turn_tools", 0) == 0:
                     self._emit({"type": "status", "text": f"{self.manifest.get('name', 'The harness')} didn't "
                                                           "answer. Try sending your message again."})
+            for _ in range(2 if os.environ.get("MH_CARRY_ON", "1") != "0" else 0):
+                # It stopped after a tool result with no reply: the 0.0.36 DCF ran two tool calls, ended its turn in
+                # silence and sat for 90 minutes until the user typed "resume". Tell it to carry on, twice at most.
+                if (final.strip() or self._stop or r.get("stopReason", "end_turn") != "end_turn"
+                        or not getattr(self, "_turn_tools", 0)):
+                    break
+                self._text = []
+                self._emit({"type": "status", "text": "It stopped without finishing; asking it to carry on."})
+                r = self._prompt_call([{"type": "text", "text": (
+                    "You stopped after a tool result without finishing or replying. Carry on with my request from "
+                    "where you are, and end with the reply (the file and its path, if one was asked for).")}])
+                final = "".join(self._text)
             if final.strip() and not self._stop and getattr(self, "_turn_tools", 0) == 0 and _engine_error(final):
                 # Codex writes a failed model call as its reply ("unexpected status 404 Not Found: ..., url: ..."):
                 # an error, not an answer. Session.emit says it in plain words; Session may run it on meshpool's agent.

@@ -102,6 +102,18 @@ def _unchecked_note(res: dict, tool: str) -> str:
             "not say the file was fully checked, and do not tell the user to ignore it.")
 
 
+_CHECKS: dict[str, list[float]] = {}
+
+
+def _count_check(p: Path) -> int:
+    """How many times this file was checked in the last 30 minutes, this call included."""
+    import time as _t
+    key, now = str(p.resolve()), _t.time()
+    seen = [t for t in _CHECKS.get(key, []) if now - t < 1800] + [now]
+    _CHECKS[key] = seen
+    return len(seen)
+
+
 def check_workbook(path: str) -> tuple[str, bool]:
     from .validate_xlsx import report_text, validate
     p = Path(path)
@@ -114,6 +126,11 @@ def check_workbook(path: str) -> tuple[str, bool]:
     # Deere in the app (Dec 2026): the model called the remaining errors "style preferences" and delivered
     must = ("\nEvery /content/error above is a defect a reviewer sends back, not a style preference: fix each, then "
             "check again before you deliver." if errs else "")
+    n = _count_check(p)
+    if n >= 3 and os.environ.get("MH_CHECK_ROUNDS", "1") != "0":
+        # 0.0.36 DCF: check_workbook four times and three rebuilds of a tab, solving for a score (14 minutes)
+        must = (f"\nThis is check {n} of this file. Stop checking now: deliver the file and list in the reply what is "
+                "still open. Do not change figures or add lines to raise the score.")
     return (report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_workbook") + must
             + _dcf_note(str(p)) + _assumption_note(str(p)) + _source_note(str(p))), False
 
