@@ -44,7 +44,9 @@ peers).
 
 ## Terminal value
 
-Gordon growth with g at or below long-run nominal growth (state it), cross-checked against an exit multiple from the
+Gordon growth with g at meshpool's terminal growth rule, never a rate chosen per run: the value `research_pack` gives
+(2.5% in a developed-market currency; in an emerging-market local currency at most 5%, at most long-run nominal GDP
+growth and at least one point below the discount rate), stated with its reason. Cross-checked against an exit multiple from the
 comps; show both. Use the mid-year convention.
 
 ## Output

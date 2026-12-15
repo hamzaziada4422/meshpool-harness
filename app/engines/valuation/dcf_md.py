@@ -100,6 +100,8 @@ ITEMS = [
     ("M42", "terminal_rule", "Terminal growth is meshpool's rule for the model currency, the same every run: 2.5% in a "
      "developed-market currency; in an emerging-market local currency at most 5%, at most long-run nominal GDP growth "
      "and at least one point below the discount rate", "blocking"),
+    ("M43", "text_reference", "No cell holds the text of a cell reference (Valuation!$B$58) where a formula belongs: every "
+     "linked answer shows its number", "blocking"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 

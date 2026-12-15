@@ -551,12 +551,41 @@ def _terminal_rule(bk):
                      "code dcf_currency so meshpool's terminal growth rule can be checked")
     w = _num(bk.name("dcf_wacc_t")) or _num(bk.name("dcf_wacc"))
     ok, r = TR.check(g, cur, "", w)
+    covers = [ws for ws in bk.v.worksheets if re.search(r"^(cover|summary)\b", ws.title.strip(), re.I)]
+    if ok and covers and not any(isinstance(c.value, str) and re.search(r"terminal growth", c.value, re.I)
+                                 and re.search(r"\brule\b", c.value, re.I)
+                                 for ws in covers for row in ws.iter_rows(max_row=min(ws.max_row, 120),
+                                                                          max_col=min(ws.max_column, 12)) for c in row):
+        return _item("terminal_rule", "fail", f"terminal growth {g:.1%} is the rule's for {cur}, but the Cover does not "
+                     f"state it with its reason: put the rule's reason on the Cover ({r['reason']})")
     if ok:
         return _item("terminal_rule", "pass", f"terminal growth {g:.1%} is the rule's for {cur}")
     return _item("terminal_rule", "fail", f"terminal growth is {g:.1%}; meshpool's rule gives {r['value']:.1%}: "
                  f"{r['reason']} Type {r['value']:.1%} in dcf_g with that reason as its source, and say it on the Cover")
 
 
+REF_TEXT = re.compile(r"^'?[A-Za-z][\w .&()-]{0,40}'?!\$?[A-Z]{1,3}\$?\d{1,6}$")
+
+
+def _text_reference(bk):
+    """0.0.35 live DCF: the Cover's "Value per share (exit multiple)" held the text 'Valuation!$B$58' and showed no number."""
+    hits = []
+    for ws in bk.f.worksheets:
+        if re.search(r"source|check|audit|note|log|map|index|content", ws.title, re.I):
+            continue                                 # a tab that lists where things are may name a cell as text
+        for row in ws.iter_rows(max_row=min(ws.max_row, 3000), max_col=min(ws.max_column, 60)):
+            lab = next((str(c.value) for c in row[:3] if isinstance(c.value, str) and c.value.strip()), "")
+            if re.search(r"source|\bcell\b|\bref|location|where|link to|reads from", lab, re.I):
+                continue
+            for c in row:
+                if isinstance(c.value, str) and REF_TEXT.match(c.value.strip()):
+                    hits.append((f"{ws.title}!{c.coordinate}", c.value.strip()))
+    if hits:
+        return _item("text_reference", "fail", "; ".join(f"{w} reads '{t}'" for w, t in hits[:5]) +
+                     f": make each a formula (={hits[0][1]}) so the cell shows the number", hits[0][0])
+    return _item("text_reference", "pass", "every linked cell is a formula")
+
+
 CHECKS = (_bridge_ties, _shares_sourced, _terminal_reconcile, _exit_peers, _rf_consistent, _research_sourced, _own_gates,
           _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure, _primary_method, _football_complete, _wacc_build, _reference_depth, _one_date,
-          _terminal_rule)
+          _terminal_rule, _text_reference)
