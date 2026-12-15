@@ -43,8 +43,9 @@ def _country_row(currency: str, country: str):
             from .registry import country_code
             from .fetchers import COUNTRY_NAMES
             c = COUNTRY_NAMES.get(country_code(c), c).lower()
-        except Exception:  # noqa: BLE001 - the name as given
-            pass
+        except Exception as e:  # noqa: BLE001 - the name as given
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "terminal_rule.country_name")
         if c in rows:
             return c, rows[c]
     return (c or cur), None
