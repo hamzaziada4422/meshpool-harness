@@ -111,6 +111,7 @@ def test_the_same_filing_is_saved_once(tmp_path, monkeypatch):
 
     def fake_download(url, d, name=None):
         fetched.append(url)
+        Path(d).mkdir(parents=True, exist_ok=True)              # as FL.download does
         (Path(d) / name).write_bytes(body)
         return Path(d) / name
     monkeypatch.setattr(FL, "download", fake_download)

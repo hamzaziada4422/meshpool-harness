@@ -1509,14 +1509,19 @@ def _download(url: str, name: str) -> Path:
     old = seen.get(url)
     if old and (_project() / old).is_file():
         return _project() / old
-    p = FL.download(url, _project(), name=name)
+    # working material, not a deliverable: the chat's .meshpool folder, not beside the user's files (0.0.36 release
+    # gate, Juhayna DCF: the downloaded annual report sat in the folder next to the model and its statements)
+    p = FL.download(url, _project() / ".meshpool" / "downloads", name=name)
     with _DOWNLOADS_LOCK:                       # reports are fetched side by side: one writer of the record at a time
         try:
             seen = json.loads(rec.read_text(encoding="utf-8")) if rec.exists() else {}
         except (OSError, ValueError):
             seen = {}
         try:
-            seen[url] = p.name
+            try:
+                seen[url] = p.resolve().relative_to(_project().resolve()).as_posix()
+            except ValueError:
+                seen[url] = p.name
             rec.parent.mkdir(parents=True, exist_ok=True)
             rec.write_text(json.dumps(seen, indent=1), encoding="utf-8")
         except OSError as e:
@@ -1786,7 +1791,13 @@ def fetch_financials(company: str = "", ticker: str = "", country: str = "", fil
 def _saved_reports(fin) -> str:
     """The reports fetch_financials saved in the chat folder, so the agent never downloads one again (0.0.35 live run:
     it fetched the 2025 report from the web, five minutes, while the same file sat in the folder)."""
-    names = [Path(str(f.path)).name for f in [fin] + list(getattr(fin, "older_reports", None) or [])
+    def shown(f) -> str:
+        q = Path(str(f.path))
+        try:
+            return q.resolve().relative_to(_project().resolve()).as_posix()
+        except (ValueError, OSError):
+            return q.name
+    names = [shown(f) for f in [fin] + list(getattr(fin, "older_reports", None) or [])
              + [getattr(fin, "interim_report", None)] if f is not None and getattr(f, "path", "")]
     names = list(dict.fromkeys(n for n in names if n.lower().endswith(".pdf")))
     return (f"The reports are saved in the chat folder ({', '.join(names)}): for a note not on the Notes tab, "
