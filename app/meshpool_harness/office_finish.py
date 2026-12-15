@@ -103,7 +103,7 @@ def _light(p: Path, ext: str, out: dict) -> None:
                 out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
 
 
-def check_file(root, rel: str, render: bool | None = None, light: bool = False) -> dict:
+def check_file(root, rel: str, render: bool | None = None, light: bool = False, request: str = "") -> dict:
     """{"file", "tool", "fails": [{"rule", "message", "scope"}], "unchecked": [str], "error": str, "light": bool} for one
     file. light: an edit or derivation, checked for breakage only (full_check)."""
     _engines()
@@ -156,7 +156,9 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False) 
             # 0 turns off the MD's checks on Word documents and workbook sources at the end of a turn
             if not out["fails"] and os.environ.get("MH_DOC_MD", "1") != "0":
                 from engines.review import doc_md
-                g = doc_md.grade(str(p))
+                # the user's words decide the kind: from the text alone a staff memo on a policy was graded as an
+                # agreement and sent back for parties and a signature (0.0.36 stress)
+                g = doc_md.grade(str(p), request=str(request or "").split("\n\n\u200b")[0])
                 for x in g["fails"]:
                     out["fails"].append(_fail(f"md:{x['rule']}", f"{x['message']} {x['fix']}"))
                 if g.get("unchecked"):
@@ -206,7 +208,8 @@ def review(root, since: float, render: bool | None = None, request: str = "", be
            scope: str = "") -> dict:
     """{"at", "files": [check_file...]} for the office files changed since `since`. A deck the slides engine built in
     this turn is checked and reported, never sent back (engine_built: its own review rounds just ran on it)."""
-    files = [check_file(root, rel, render, light=not full_check(request, rel, before)) for rel in changed(root, since)]
+    files = [check_file(root, rel, render, light=not full_check(request, rel, before), request=request)
+             for rel in changed(root, since)]
     for f in files:
         if str(f["file"]).lower().endswith(".pptx") and _engine_built(root, f["file"], scope, since):
             f["engine_built"] = True

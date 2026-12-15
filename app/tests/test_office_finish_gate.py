@@ -325,3 +325,18 @@ def test_a_light_check_still_fails_a_workbook_with_error_values(tmp_path):
     wb.save(tmp_path / "data.xlsx")
     rep = OF.review(tmp_path, 0, request="Add a ratio column to data.xlsx", before={"data.xlsx"})
     assert rep["files"][0]["light"] and any("error_literal" in f["rule"] for f in rep["files"][0]["fails"]), rep
+
+
+def test_the_users_request_decides_the_document_kind(tmp_path):
+    """0.0.36 stress: a staff memo on a hybrid work policy whose text spoke of an agreement was graded as a contract
+    and sent back for parties and a signature. The user asked for a memo, so it is graded as a memo."""
+    import docx
+    d = docx.Document()
+    d.add_heading("Hybrid work agreement", 0)
+    d.add_paragraph("From 1 February 2027 everyone works three days a week in the office, Tuesday to Thursday.")
+    d.save(tmp_path / "memo.docx")
+    from engines.review import doc_md
+    assert doc_md.grade(str(tmp_path / "memo.docx"))["kind"] == "contract"          # the text alone misleads
+    f = OF.check_file(tmp_path, "memo.docx", render=False,
+                      request="Write a one-page memo to staff announcing our new hybrid work policy, as a Word document.")
+    assert not any("agreement" in x["message"] for x in f["fails"])

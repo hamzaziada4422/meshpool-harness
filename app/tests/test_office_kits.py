@@ -365,3 +365,15 @@ def test_deck_search_without_a_match_says_how_to_search(monkeypatch):
     monkeypatch.setattr(KT, "_run", lambda *a, **k: ("(no output)", 0))
     text, failed = KT.deck_search("revenue growth")
     assert not failed and "category" in text
+
+
+def test_audit_findings_are_an_answer_not_a_failed_call(monkeypatch, tmp_path):
+    """Hermes pauses a server for a minute after three failed calls in a row: findings must not count as failures."""
+    p = tmp_path / "b.xlsx"
+    p.write_bytes(b"x")
+    monkeypatch.setattr(KT, "_exists", lambda *a: "")
+    monkeypatch.setattr(KT, "_run", lambda *a, **k: ("ERRORS       0\nCOLOR        2\n   Opex!C6: pure link", 1))
+    out, failed = KT.excel_audit(str(p))
+    assert not failed and "COLOR" in out
+    monkeypatch.setattr(KT, "_run", lambda *a, **k: ("Traceback: cannot open", 1))
+    assert KT.excel_audit(str(p))[1]                                               # an audit that did not run is

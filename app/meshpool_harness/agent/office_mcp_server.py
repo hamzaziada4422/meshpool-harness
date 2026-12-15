@@ -1125,7 +1125,8 @@ def _md_note(path, request: str = "") -> str:
         if str(APP) not in sys.path:
             sys.path.insert(0, str(APP))
         from engines.review import doc_md
-        res = doc_md.grade(str(path))
+        from engines.forge.units import latest_of                # the user's words decide the kind (memo, not agreement)
+        res = doc_md.grade(str(path), request=latest_of(str(getattr(_CALL, "asked", None) or "")))
         fix = doc_md.fix_text(res)
         key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip(), str(Path(path).resolve()))
         if not fix:
@@ -3856,8 +3857,8 @@ TOOLS = {
                          "page, US filers from the SEC). Run first for a DCF or model. A report the user has (scanned "
                          "or PDF, English or Arabic): give its `path`; unclear numbers are flagged, never guessed.",
                          {"company": S, "ticker": S, "country": S, "filename": S, "path": S, "pages": S}, []),
-    "research_pack": (research_pack, "Run before a DCF, comps or deck: filings, guidance, broker targets, news, each with "
-                      "source and date. Returns anchors and what was not found.",
+    "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with "
+                      "source and date. Returns anchors and what was not found. Not before make_deck: it researches itself.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
     "edit_office_file": (edit_office_file, "Edit a .docx, .xlsx or .pptx (in_place=false: a copy). operations: [{op,...}]. "
                          "Word: replace_text, tracked_replace, tracked_delete, tracked_insert_after, "

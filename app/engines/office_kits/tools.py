@@ -13,6 +13,7 @@ text being what the model can act on. Rules every wrapper keeps:
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -527,7 +528,9 @@ def excel_restyle(path: str, style: str, output: str | None = None) -> tuple[str
 
 def excel_audit(path: str, style: str | None = None, strict: bool = True) -> tuple[str, bool]:
     """The kit's audit after a recalculation. With `style` (from excel_style) it checks the company's own input and
-    link colours instead of blue and green. Fails when a problem is found."""
+    link colours instead of blue and green. Findings are the audit's answer, not a failed call: a tool that errors three
+    times in a row is paused for a minute by Hermes (0.0.36 stress: a budget lost two minutes to colour findings). Only
+    an audit that could not run is an error."""
     if (e := _exists(path, style)):
         return e, True
     args = []
@@ -544,6 +547,8 @@ def excel_audit(path: str, style: str | None = None, strict: bool = True) -> tup
         args.append("--strict")
     with _Copy(path) as c:
         t, rc = _run(MODELAUDIT, [c.files[0], *args])
+    if rc != 0 and re.search(r"^ERRORS\s+\d+", str(t), re.M):     # the audit ran and lists what to fix
+        return "Audit findings to fix (the audit itself ran fine):\n" + str(t), False
     return _result(t, rc)
 
 
