@@ -1657,6 +1657,27 @@ _PLAIN_REPLY = ("\nWhat to tell the user: {note} Your whole reply is one or two 
                 "do not open or re-check the file yourself, and never pick between two readings yourself.")
 
 
+def _scanned_spread_dest(filename: str | None, company: str) -> Path:
+    """Where the spread of one scanned report goes: the chat folder, or its working folder (.meshpool/work) when the
+    message asks for a DCF, a deck or a Word document and not for the statements in Excel. 0.0.36 gate (Egyptian DCF):
+    the agent spread two scanned reports and left "spread.xlsx" and "spread v2.xlsx" beside the model."""
+    asked = str(getattr(_CALL, "asked", None) or "")
+    given = str(filename or "").strip()
+    typed = bool(given) and Path(given).name.lower() in asked.lower()      # a name the user typed is theirs
+    if not typed and asked.strip():          # a name the agent chose ("Juhayna Consolidated FS FY2025.xlsx") is not
+        from meshpool_harness import dcf_agent as DCFA
+        statements = re.search(r"(?i)\b(?:spread|statements?|financials)\b[^.?!]{0,40}\b(?:excel|xlsx|workbook|"
+                               r"spreadsheet)|\b(?:excel|xlsx|workbook|spreadsheet)\b[^.?!]{0,40}\b(?:spread|"
+                               r"statements?|financials)\b", asked)
+        if (DCFA.asks(asked) or _support_only(asked)) and not statements:
+            work = _project() / ".meshpool" / "work"
+            work.mkdir(parents=True, exist_ok=True)
+            base = _safe_name(Path(given).name if given else "", f"{company} spread.xlsx" if company else "spread.xlsx",
+                              ".xlsx")
+            return _free(work / base)
+    return _dest(filename, "spread.xlsx", ".xlsx", subject=company, hint="spread")
+
+
 def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
     """A spread workbook (statements by year, live formulas) from a scanned or picture financial report."""
     path, why = _fetched(path)
@@ -1672,7 +1693,7 @@ def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str 
     try:
         from engines.sheets import scanned
         fin = scanned.read_financials(p, pages=pages)
-        dest = _dest(filename, "spread.xlsx", ".xlsx", subject=company or "", hint="spread")
+        dest = _scanned_spread_dest(filename, company or "")
         res = scanned.build_spread(fin, dest, company=company or "")
     except Exception as e:  # noqa: BLE001
         return _err(e, "build_spread", f"Could not build the spread from {p.name}: "), True
@@ -1680,11 +1701,16 @@ def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str 
            "subtotals and totals, margins, growth and the balance check are formulas, and the Checks tab compares every total "
            "with the printed one.")
     dcf = _dcf_first(res.get("path") or dest, company or getattr(fin, "company", "") or "")
-    if dcf:      # a DCF goes on: the statements-only "one or two sentences, do not open the file" would contradict it
+    if ".meshpool" in Path(str(res.get("path") or dest)).parts:     # working material for the model, not a deliverable
+        out += (" It is working material in the chat's working folder, not a file for the user: build on it, and do "
+                "not copy it into their folder or name it in your reply." + (f" Numbers to check: {res['note']}"
+                                                                           if res.get("note") else ""))
+    elif dcf:    # a DCF goes on: the statements-only "one or two sentences, do not open the file" would contradict it
         out += (" Numbers to check: " + (res["note"] or "none.") + " Say that in your final reply, in one sentence; "
-                "never pick between two readings yourself." + dcf)
+                "never pick between two readings yourself.")
     else:
         out += _PLAIN_REPLY.format(note=res["note"] or "Nothing needs checking.")
+    out += dcf
     return out, False
 
 
@@ -2244,6 +2270,7 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
 
 _DCF_FIRST_LOCKS: dict = {}
 _DCF_FIRST_GUARD = threading.Lock()
+_DCF_FIRST_DONE: set = set()
 
 
 def _dcf_first(spread, company: str) -> str:
@@ -2264,17 +2291,29 @@ def _dcf_first(spread, company: str) -> str:
     if os.environ.get("MH_DCF_FIRST", "1") == "0" or not DCFA.asks(asked) or not Path(str(spread)).is_file():
         return ""
     proj = _project()
+    key = (str(proj), _scope(), asked.strip())  # once per message: a second report spread for sourcing built a second
+    company = str(company or "").strip() or _company_in(asked)   # DCF beside the first (0.0.36 gate)
     with _DCF_FIRST_GUARD:
         lock = _DCF_FIRST_LOCKS.setdefault(str(proj.resolve()), threading.Lock())
     with lock:
-        return _dcf_first_locked(proj, Path(str(spread)), company or "Company", NET)
+        if key in _DCF_FIRST_DONE:
+            return ""
+        said = _dcf_first_locked(proj, Path(str(spread)), company, NET)
+        if said:
+            _DCF_FIRST_DONE.add(key)
+        return said
 
 
 def _dcf_first_locked(proj: Path, spread: Path, company: str, NET) -> str:
+    """company "": the draft stays in the working folder (0.0.36 client gate: "Company DCF.xlsx" was left beside the
+    model the agent then built under the company's name)."""
     import hashlib
     build = proj / ".meshpool" / "build"
-    inputs = build / _safe_name(f"{company} DCF inputs.json", "DCF inputs.json", ".json")
+    inputs = build / _safe_name(f"{company} DCF inputs.json" if company else "DCF inputs.json", "DCF inputs.json",
+                                ".json")
     record = build / (inputs.name + ".auto")        # what this wrote: {"inputs": sha, "spread": path, "out": {name: sha}}
+    home = proj if company else build
+    base = _safe_name(f"{company} DCF.xlsx", "DCF.xlsx", ".xlsx") if company else "first DCF.xlsx"
     py = sys.executable or "python3"
 
     def sha(p: Path) -> str:
@@ -2299,10 +2338,10 @@ def _dcf_first_locked(proj: Path, spread: Path, company: str, NET) -> str:
                 return ""
             rec.update(inputs=sha(inputs), spread=str(spread.resolve()))
         outs = rec.setdefault("out", {})
-        out = proj / _safe_name(f"{company} DCF.xlsx", "DCF.xlsx", ".xlsx")
+        out = home / base
         n = 2
         while out.exists() and outs.get(out.name) != sha(out):              # someone else's file of that name
-            out = proj / f"{Path(_safe_name(f'{company} DCF.xlsx', 'DCF.xlsx', '.xlsx')).stem} ({n}).xlsx"
+            out = home / f"{Path(base).stem} ({n}).xlsx"
             n += 1
         r = run("build", str(inputs), str(out))
         if r.returncode or not out.is_file():
@@ -2315,10 +2354,23 @@ def _dcf_first_locked(proj: Path, spread: Path, company: str, NET) -> str:
         return ""
     said = (r.stdout or "").strip().splitlines()[-1:] or [""]
     rel = f".meshpool/build/{inputs.name}"
+    kit = f"{sys.executable or 'python3'} \"{NET.KIT}\" build \"{rel}\""
+    target = (f"to the same file name ({kit} \"{out.name}\")" if company else
+              f"to \"<the company's name> DCF.xlsx\" in the chat folder ({kit} \"<the company's name> DCF.xlsx\"; the "
+              "draft stays in .meshpool/build)")
     return (f" The first DCF workbook is already built from these statements: {out.name} ({said[0]}). Its inputs are in "
             f"{rel}; do not run init again. What is left: research_pack once, fill every TO RESEARCH value in that "
-            f"file with its source, build again with the kit ({sys.executable or 'python3'} \"{NET.KIT}\" build "
-            f"\"{rel}\" \"{out.name}\"), recalc_and_read once, reply.")
+            f"file with its source, build again with the kit {target}, recalc_and_read once, reply.")
+
+
+def _company_in(asked: str) -> str:
+    """The company a DCF message names ("Build a DCF of Juhayna Food Industries in Excel" -> "Juhayna Food
+    Industries"), or ""."""
+    m = re.search(r"\b(?:DCF|valuation|value)\b(?: model| valuation| workbook)? (?:of|for|on) (?:the )?"
+                  r"((?:[A-Z][\w&.'-]*)(?: (?:[A-Z][\w&.'-]*|&|of|and))*)", str(asked or ""))
+    name = (m.group(1) if m else "").strip()
+    name = re.sub(r"(?: (?:of|and|&))+$", "", name)
+    return "" if name.upper() in ("DCF", "I", "A") else name
 
 
 def company_logo(company: str, website: str = ""):

@@ -203,6 +203,22 @@ def test_only_the_latest_message_asks_for_the_first_dcf_workbook(tmp_path, monke
     assert O._dcf_first(statements(tmp_path / "b.xlsx"), "Bayview Mills") == ""
 
 
+def test_a_second_spread_in_the_same_message_builds_no_second_dcf(tmp_path, monkeypatch):
+    """0.0.36 gate (dcf-egp): a second report read for sourcing auto-built "Eastern Company FY2023 DCF.xlsx" beside
+    "Eastern Company DCF.xlsx". The first DCF is built once per message; later builds are the model's."""
+    from test_dcf_kit import statements
+    first = statements(tmp_path / "Harbor 2024.xlsx")
+    second = statements(tmp_path / "Harbor 2023.xlsx")
+    monkeypatch.setattr(O, "_DCF_FIRST_DONE", set())
+    monkeypatch.setattr(O._CALL, "project", str(tmp_path), raising=False)
+    monkeypatch.setattr(O._CALL, "asked", "Build a DCF of Harbor Biscuit Co from its reports", raising=False)
+    assert "first DCF workbook is already built" in O._dcf_first(first, "Harbor Biscuit Co")
+    assert O._dcf_first(second, "Harbor Biscuit Co FY2023") == ""
+    assert [f.name for f in tmp_path.glob("*DCF.xlsx")] == ["Harbor Biscuit Co DCF.xlsx"]
+    monkeypatch.setattr(O._CALL, "asked", "Now value Harbor Biscuit Co with a DCF using 2023 too", raising=False)
+    assert "first DCF workbook is already built" in O._dcf_first(second, "Harbor Biscuit Co")   # a new message
+
+
 def test_no_dcf_workbook_when_the_message_is_not_a_dcf(tmp_path, monkeypatch):
     from test_dcf_kit import statements
     spread = statements(tmp_path / "s.xlsx")
@@ -219,3 +235,13 @@ def test_the_dcf_note_is_four_steps_without_detours():
     n = DCFA.note("Build a DCF")
     assert "Four steps, no detours" in n and "no disk searches" in n and "5." not in n
     assert "builds the first DCF" in n and "Only if the reply names no DCF workbook" in n
+
+
+def test_a_first_dcf_with_no_company_name_stays_in_the_working_folder(tmp_path, monkeypatch):
+    from test_dcf_kit import statements
+    spread = statements(tmp_path / "statements.xlsx")
+    monkeypatch.setattr(O._CALL, "project", str(tmp_path), raising=False)
+    monkeypatch.setattr(O._CALL, "asked", "Build a DCF from these statements", raising=False)
+    said = O._dcf_first(spread, "")
+    assert not list(tmp_path.glob("*DCF.xlsx")) and (tmp_path / ".meshpool" / "build" / "first DCF.xlsx").is_file()
+    assert "the company's name> DCF.xlsx" in said

@@ -599,3 +599,26 @@ def test_a_hand_built_layout_is_read_titles_and_prose_do_not_hide_the_values(tmp
     assert bk.first_value(r"^wacc\b") == 0.288
     got = {it["key"]: it["status"] for it in MD._grids(bk)}
     assert got == {"sens_wacc_g": "pass", "sens_wacc_exit": "pass"}
+
+
+def test_an_exit_multiple_kept_as_a_written_cross_check_reconciles(monkeypatch):
+    """0.0.36 client gate (Juhayna): the exit multiple's row said it was a cross-check the DCF cannot reconcile, which
+    M26 allows ("one is chosen and the other rejected in writing"), and the check still failed it every round."""
+    from engines.valuation import dcf_substance as DS
+
+    class Bk:
+        def first(self, *a, **k):
+            return ("DCF", 28)
+
+        def value(self, *a):
+            return 4.1
+
+        def name(self, n):
+            return 9.07 if n == "exit_multiple" else None
+    note = ("Peer median EV/EBITDA: Edita 9.07, Domty 8.76 (stockanalysis.com, 14 Dec 2026). Used as the exit-multiple "
+            "cross-check only: at an EGP WACC of 21.8% the value rests on the Gordon growth value.")
+    monkeypatch.setattr(DS, "_inp", lambda bk, rx: (9.07, note, "", "Inputs!C30"))
+    assert DS._terminal_reconcile(Bk())["status"] == "pass"
+    monkeypatch.setattr(DS, "_inp", lambda bk, rx: (9.07, "Peer median EV/EBITDA, Edita and Domty, Dec 2026", "", "Inputs!C30"))
+    r = DS._terminal_reconcile(Bk())
+    assert r["status"] == "fail" and "cross-check" in r["detail"]

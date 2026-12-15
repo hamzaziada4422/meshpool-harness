@@ -440,11 +440,33 @@ def _aia_context(host: str, port: int, timeout: float) -> ssl.SSLContext | None:
     return ctx
 
 
+def ascii_url(url: str) -> str:
+    """The address as HTTP sends it: a non-ASCII host in IDNA, a non-ASCII path or query percent-encoded. 0.0.36 gate
+    (Eastern Company): the company's results page links its reports under Arabic file names, and every fetch of
+    them failed with "ordinal not in range(128)"."""
+    u = str(url or "")
+    if u.isascii():
+        return u
+    try:
+        p = urllib.parse.urlsplit(u)
+        host = p.hostname or ""
+        if host and not host.isascii():
+            host = host.encode("idna").decode("ascii")
+        netloc = p.netloc if (p.hostname or "").isascii() else p.netloc.replace(p.hostname or "", host)
+        safe = "/%:@!$&'()*+,;=-._~"
+        return urllib.parse.urlunsplit((p.scheme, netloc, urllib.parse.quote(p.path, safe=safe),
+                                        urllib.parse.quote(p.query, safe=safe + "?"),
+                                        urllib.parse.quote(p.fragment, safe=safe + "?")))
+    except (UnicodeError, ValueError):
+        return u
+
+
 def _get_once(url: str, data: bytes | None = None, headers: dict | None = None, timeout: float = 20,
               limit: int = 8_000_000, public_only: bool = False,
               context: ssl.SSLContext | None = None) -> tuple[int, dict, bytes, str]:
     from meshpool_harness import offline as _OFF, web_store
     _OFF.require()                                   # the internet is off: nothing is sent
+    url = ascii_url(url)
     try:
         web_store.polite(urllib.parse.urlparse(url).netloc)     # SEC, Wikipedia, arXiv: one shared polite rate
     except OverflowError as e:

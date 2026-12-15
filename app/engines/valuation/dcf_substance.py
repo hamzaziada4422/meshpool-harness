@@ -180,9 +180,18 @@ def _terminal_reconcile(bk):
     if imp is None or not em:
         return _item("terminal_reconcile", "fail", "the Gordon value's implied multiple or the exit multiple is missing")
     gap = abs(imp - em) / em
+    e_ = _inp(bk, EXIT_RX)
+    why = f"{e_[1]} {e_[2]}" if e_ else ""
+    # the rule allows one value chosen and the other rejected in writing (dcf_md M26); 0.0.36 client gate (Juhayna):
+    # the exit multiple's row said it was a cross-check the DCF cannot reconcile, and the check still failed it
+    if gap > 0.5 and len(why) >= 60 and re.search(r"(?i)cross[- ]?check|not (?:relied|used|the basis)|reject|"
+                                                  r"rests on|reference only|for comparison", why):
+        return _item("terminal_reconcile", "pass", f"Gordon implies {imp:.1f}x against a {em:.1f}x exit multiple "
+                     f"({gap:.0%} apart); the exit multiple is kept as a cross-check, with the reason in writing")
     if gap > 0.5:
         return _item("terminal_reconcile", "fail", f"Gordon implies {imp:.1f}x against a {em:.1f}x exit multiple "
-                     f"({gap:.0%} apart): reconcile them or say which one the value rests on and why")
+                     f"({gap:.0%} apart): reconcile them, or write on the exit multiple's row that it is a cross-check the "
+                     "value does not rest on, and why")
     return _item("terminal_reconcile", "pass", f"Gordon implies {imp:.1f}x against {em:.1f}x ({gap:.0%} apart)")
 
 
