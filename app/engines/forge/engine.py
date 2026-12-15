@@ -838,18 +838,35 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
             os.environ.pop("FORGE_START_FROM", None)
         else:
             os.environ["FORGE_START_FROM"] = old
-    out, why = deck_target(user_deck, task, root)
+    fl = qa_after(Path(res["pptx"]).parent / "qa.json", None)
+    failing = ({f.get("rule") for f in fl if f.get("rule")} if fl is not None
+               else {k for k, v in (res.get("rules") or {}).items() if v == "fail"})
+    hard = sorted(r for r in failing if r in HARD_RULES)
+    named = user_deck if user_deck.is_file() else src
+    clean = named.with_name(named.name.replace(DRAFT_TAG, "")) if DRAFT_TAG in named.stem else None
+    # 0.0.36 gate: the revision of a draft was saved over "deck (DRAFT, failed checks).pptx" and reported as done
+    # whether it passed or not. A revision that passes takes the deck's own name back; one that still fails a hard
+    # check stays the draft and says so first.
+    out, why = deck_target(clean if clean is not None and not hard else user_deck, task, root)
     part = out.with_name(f".{out.stem}.{os.getpid()}.part{out.suffix}")
     shutil.copy2(res["pptx"], part)
     asked, out = out, put_deck(part, out)
+    if clean is not None and not hard and out == asked and named.is_file() and named != out:
+        named.unlink(missing_ok=True)               # the draft became the deck (the chat's Undo keeps the draft)
     left = sum(len(v) for v in (res.get("unresolved") or {}).values())
     fam = sorted({str(slides[n - 1].get("archetype") or "") for n in which if 0 < n <= len(slides)} - {""})
     nums = ", ".join(map(str, which))
-    saved = (f"saved in place as {out.name} (Undo puts the earlier version back)" if why == "in_place" and out == asked
+    saved = (f"saved as {out.name} in place of the draft {named.name}, now that it passes its checks"
+             if clean is not None and not hard and out == asked and not named.exists() else
+             f"saved in place as {out.name} (Undo puts the earlier version back)" if why == "in_place" and out == asked
              else f"saved as {out.name}; {user_deck.name} is unchanged"
              + (" because it is open in another app" if out != asked else ""))
-    return {"ok": out.exists(), "artifacts": [str(out)], "evidence": [], "turns": res.get("calls"), "reason": None,
-            "answer": (f"Rebuilt slide{'s' if len(which) != 1 else ''} {nums} of {user_deck.name} with the slides "
+    lead = (f"NOT READY TO SEND: the revised deck still fails checks that must pass "
+            f"({'; '.join(HARD_RULES[r] for r in hard)}). It is saved as {out.name} for you to look at, not as the "
+            "finished deck; the details are in qa.json. " if hard else "")
+    return {"ok": out.exists() and not hard, "artifacts": [str(out)], "evidence": [], "turns": res.get("calls"),
+            "reason": None,
+            "answer": lead + (f"Rebuilt slide{'s' if len(which) != 1 else ''} {nums} of {user_deck.name} with the slides "
                        f"engine, as asked, in the same layout family ({', '.join(fam) or 'as before'}), and "
                        f"{saved}. It was " + checked_phrase(res).rstrip(". ")
                        + (f"; {left} items are still flagged by the checks (listed in qa.json)." if left else ".")
@@ -1627,6 +1644,7 @@ def edit_slide_title(task: str, deck: str, *, workdir: str) -> dict | None:
 
 SOFT_NOTES = {"P16": "the slide count is not the one asked for"}      # said in the answer; the deck is still the deck
 HARD_RULES = {"P14": "a title or sentence states a figure its chart does not show"}
+DRAFT_TAG = " (DRAFT, failed checks)"
 
 
 def mark_draft(pptx: str, failing: list, made: int, wanted: int, answer: str, task: str = "") -> tuple[str, str, list]:
@@ -1647,7 +1665,7 @@ def mark_draft(pptx: str, failing: list, made: int, wanted: int, answer: str, ta
             answer = f"Note: the deck has {made} slides, not the {wanted} asked for. " + answer
         return pptx, answer, []
     src = Path(pptx)
-    dst = src.with_name(f"{src.stem} (DRAFT, failed checks){src.suffix}")
+    dst = src.with_name(f"{src.stem}{DRAFT_TAG}{src.suffix}")
     try:
         os.replace(src, dst)
         pptx = str(dst)

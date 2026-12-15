@@ -134,6 +134,49 @@ def test_revise_deck_rebuilds_in_the_same_layout_family_with_the_rule(tmp_path, 
     assert (second / "slides.json").is_file() and (second / "storyline.json").is_file(), "the next follow-up's plan"
 
 
+def _draft_deck(tmp_path, w):
+    """A deck the engine built and marked as a draft (it failed a hard check), as the chat holds it."""
+    from engines.forge.engine import solve
+    proj, jobs = tmp_path / "proj", tmp_path / "chat" / "office-jobs"
+    proj.mkdir()
+    first = jobs / "20261130-100000-slides-aaaa1111"
+    first.mkdir(parents=True)
+    built = Path(solve(ASK + FACTS, workdir=str(first), task_id="t1", client=w, files=[])["artifacts"][0])
+    deck = proj / "egypt_sme_lending (DRAFT, failed checks).pptx"
+    shutil.copy2(built, deck)
+    (first / "delivered.json").write_text(json.dumps({"files": [str(deck)]}))
+    second = jobs / "20261130-100500-slides-bbbb2222"
+    second.mkdir()
+    return proj, deck, second
+
+
+def test_a_revised_draft_that_passes_takes_the_decks_own_name_back(tmp_path, offline, monkeypatch):
+    """0.0.36 gate: the revision of a draft was saved over 'deck (DRAFT, failed checks).pptx' and reported as done,
+    so a deck that now passed was still handed over under the draft's name."""
+    from engines.forge.engine import solve
+    w = Writer()
+    proj, deck, second = _draft_deck(tmp_path, w)
+    monkeypatch.setenv("MH_CHECKPOINT_ROOT", str(proj))
+    got = solve(f"[revise deck: {deck}] [slides: ] {FOLLOW}", workdir=str(second), task_id="t2", client=w,
+                files=[str(deck)])
+    assert got["ok"] and got["artifacts"] == [str(proj / "egypt_sme_lending.pptx")], got
+    assert sorted(p.name for p in proj.iterdir()) == ["egypt_sme_lending.pptx"], "the draft became the deck"
+    assert "in place of the draft" in got["answer"] and not got["answer"].startswith("NOT READY")
+
+
+def test_a_revised_draft_that_still_fails_stays_a_draft_and_says_so_first(tmp_path, offline, monkeypatch):
+    from engines.forge import engine as E
+    w = Writer()
+    proj, deck, second = _draft_deck(tmp_path, w)
+    monkeypatch.setenv("MH_CHECKPOINT_ROOT", str(proj))
+    monkeypatch.setattr(E, "qa_after", lambda path, kept: [{"rule": "P14", "slide": 1, "message": "x"}])
+    got = E.solve(f"[revise deck: {deck}] [slides: ] {FOLLOW}", workdir=str(second), task_id="t2", client=w,
+                  files=[str(deck)])
+    assert not got["ok"] and got["artifacts"] == [str(deck)], got
+    assert sorted(p.name for p in proj.iterdir()) == [deck.name]
+    assert got["answer"].startswith("NOT READY TO SEND: the revised deck still fails")
+
+
 def test_a_deck_the_engine_did_not_build_is_not_patched(tmp_path, offline):
     from engines.forge.engine import solve
     proj = tmp_path / "proj"
