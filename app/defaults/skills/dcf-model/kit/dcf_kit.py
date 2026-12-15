@@ -289,6 +289,158 @@ def defaults_from(fin: dict, valuation_date: str | None = None) -> dict:
     }
 
 
+# ------------------------------------------------------------------------------------------------------------ hard checks
+WACC_LOW, WACC_HIGH = 0.08, 0.25          # outside: a judgement to explain, never a block
+PRICE_LOW, PRICE_HIGH = 0.2, 5.0          # value per share against the market price: outside, a judgement to explain
+
+
+class _NoEstimate(Exception):
+    pass
+
+
+def _v(item):
+    """An input's number as the workbook takes it (blank is zero); a formula or text cannot be estimated here."""
+    v = item.get("value") if isinstance(item, dict) else item
+    if v is None:
+        return 0.0
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise _NoEstimate(str(v)[:40])
+    return float(v)
+
+
+def _edate(d: dt.date, months: int) -> dt.date:
+    y, m = divmod(d.month - 1 + months, 12)
+    y, m = d.year + y, m + 1
+    nxt = dt.date(y + (m == 12), m % 12 + 1, 1)
+    return dt.date(y, m, min(d.day, (nxt - dt.timedelta(days=1)).day))
+
+
+def estimate(cfg: dict) -> dict | None:
+    """The model's WACC, Gordon terminal value and value per share worked out in Python from inputs.json, with the same
+    arithmetic as the workbook's formulas (so the build can say what is wrong before anyone opens the file). None when
+    an input is a formula or text."""
+    try:
+        n = int(cfg.get("forecast_years") or 5)
+        hy = list(cfg["hist_years"])
+        h = cfg.get("history") or {}
+        last = lambda k: float((h.get(k) or [None] * len(hy))[len(hy) - 1] or 0)  # noqa: E731
+        sc = int(cfg.get("scenario", 1) or 1)
+        S = cfg.get("scenarios") or {}
+        vadj = (0.0, _v(S.get("volume_growth_adj_bull")), _v(S.get("volume_growth_adj_bear")))[sc - 1]
+        madj = (0.0, _v(S.get("ebitda_margin_adj_bull")), _v(S.get("ebitda_margin_adj_bear")))[sc - 1]
+        fw = [1.0 if n <= 1 else t / (n - 1) for t in range(n)]
+        rev = [0.0] * n
+        for s in cfg["segments"]:
+            vol, rv = _v(s["volume_last"]), _v(s["revenue_last"])
+            price = rv / vol if vol else 0.0
+            vg1, vg2 = _v(s["volume_growth_first"]), _v(s["volume_growth_last"])
+            pg1, pg2 = _v(s["price_growth_first"]), _v(s["price_growth_last"])
+            for t in range(n):
+                vol *= 1 + vg1 + (vg2 - vg1) * fw[t] + vadj
+                price *= 1 + pg1 + (pg2 - pg1) * fw[t]
+                rev[t] += vol * price
+        d = {k: _v(x) for k, x in (cfg.get("drivers") or {}).items()}
+        fade = lambda a, b, t: d[a] + (d[b] - d[a]) * fw[t]  # noqa: E731
+        nwc0 = last("receivables") + last("inventory") - last("payables")
+        ufcf, ebitda = [], []
+        for t in range(n):
+            e = rev[t] * (fade("ebitda_margin_first", "ebitda_margin_last", t) + madj)
+            ebit = e - rev[t] * fade("da_pct_first", "da_pct_last", t)
+            nwc = rev[t] * (d["receivable_days"] + d["inventory_days"] - d["payable_days"]) / 365
+            ufcf.append(e - max(0.0, ebit * d["tax_rate"]) - rev[t] * fade("capex_pct_first", "capex_pct_last", t)
+                        - (nwc - nwc0))
+            ebitda.append(e)
+            nwc0 = nwc
+        w = cfg["wacc"]
+        rf, tax = _v(w["risk_free"]), d["tax_rate"]
+        kd = w["pre_tax_cost_of_debt"]
+        kd = rf + 0.02 if (kd.get("value") if isinstance(kd, dict) else kd) is None and \
+            _num((w["risk_free"] or {}).get("value")) is not None else _v(kd)
+        dw = _v(w["target_debt_weight"])
+        ew = 1 - dw
+        beta = _v(w["beta_unlevered"]) * (1 + (1 - tax) * (dw / ew if ew else 0))
+        ke = rf + beta * _v(w["equity_risk_premium"]) + _v(w["country_risk_premium"]) + _v(w["size_premium"])
+        wacc = ew * ke + dw * kd * (1 - tax)
+        g = _v(cfg["terminal"]["growth"])
+        vd = dt.date.fromisoformat(str(cfg["valuation_date"])[:10])
+        fye = dt.date.fromisoformat(str(cfg["fiscal_year_end"])[:10])
+        frac = [max(0.0, min(1.0, (_edate(fye, 12 * (t + 1)) - vd).days / 365)) for t in range(n)]
+        per = []
+        for t in range(n):
+            per.append(frac[0] / 2 if t == 0 else per[-1] + (frac[t - 1] + frac[t]) / 2)
+        tv = ufcf[-1] * (1 + g) / (wacc - g) if wacc != g else float("-inf")
+        pv = sum(u * f / (1 + wacc) ** p for u, f, p in zip(ufcf, frac, per)) if wacc > -1 else 0.0
+        ev = pv + (tv / (1 + wacc) ** (per[-1] + frac[-1] / 2) if wacc > -1 and tv != float("-inf") else 0.0)
+        eq = ev - last("total_debt") - last("lease_liab") - last("nci") + last("cash")
+        m = cfg.get("market") or {}
+        sh = _v(m.get("diluted_shares_m"))
+        ps = eq * float(cfg.get("unit_multiplier", 1000) or 1) / (sh * 1e6) if sh else None
+        return {"wacc": wacc, "g": g, "tv": tv, "ev": ev, "per_share": ps, "price": _v(m.get("price"))}
+    except (_NoEstimate, KeyError, TypeError, ValueError, IndexError, ZeroDivisionError, OverflowError):
+        return None
+
+
+def hard_checks(cfg: dict) -> tuple[list, list]:
+    """(errors, warnings) the build prints and writes into the workbook. Error: a negative terminal value. Warnings
+    (judgements to explain, never a block): a WACC outside 8% to 25%; a value per share more than 5x or under 0.2x the
+    market price; none on an input still marked TO RESEARCH. Terminal growth is the modeller's judgement and is never
+    capped here."""
+    e = estimate(cfg)
+    if e is None:
+        return [], []
+    errors, warnings = [], []
+    if e["wacc"] <= e["g"] or e["tv"] < 0:
+        errors.append(f"Terminal value is negative ({e['tv']:,.0f}): the last forecast year's free cash flow is "
+                      f"negative or terminal growth ({e['g']:.1%}) is not below the WACC ({e['wacc']:.1%}); fix the "
+                      "forecast or the inputs, never the formula" if e["tv"] != float("-inf") else
+                      f"Terminal value cannot be computed: terminal growth ({e['g']:.1%}) is not below the WACC "
+                      f"({e['wacc']:.1%})")
+    todo = lambda *items: any(isinstance(i, dict) and str(i.get("source", "")).upper().startswith(TODO)  # noqa: E731
+                              for i in items)
+    w, m = cfg.get("wacc") or {}, cfg.get("market") or {}
+    # a warning on a placeholder says nothing: the open point for that input is already on the Cover
+    if not WACC_LOW <= e["wacc"] <= WACC_HIGH and not todo(*w.values()):
+        warnings.append(f"WACC {e['wacc']:.1%} is outside {WACC_LOW:.0%} to {WACC_HIGH:.0%}: a judgement to explain on "
+                        "the Cover and in the reply (the risk-free rate, beta and premia behind it), not an error")
+    ps, px = e["per_share"], e["price"]
+    if ps is not None and px and px > 0 and not PRICE_LOW <= ps / px <= PRICE_HIGH and \
+            not todo(m.get("price"), m.get("diluted_shares_m")):
+        warnings.append(f"Value per share {ps:,.2f} is {ps / px:.2f}x the market price {px:,.2f} (outside "
+                        f"{PRICE_LOW:g}x to {PRICE_HIGH:g}x): check the units, the share count and the bridge, then "
+                        "explain the gap in the reply")
+    return errors, warnings
+
+
+def missing_refs(wb, tabs=("Cover",)) -> list:
+    """Every sheet a formula on `tabs` names that the workbook does not have, and every defined name it uses that is
+    missing or points at a missing sheet, as "Cover!B7: =..." lines. Excel shows these as #NAME? or #REF!."""
+    sheets = set(wb.sheetnames)
+    names = {}
+    for k, dn in wb.defined_names.items():
+        names[k.lower()] = str(dn.attr_text).rpartition("!")[0].strip("'") if "!" in str(dn.attr_text) else ""
+    out = []
+    for ws in [wb[t] for t in tabs if t in sheets]:
+        for row in ws.iter_rows():
+            for c in row:
+                f = c.value
+                if not (isinstance(f, str) and f.startswith("=")):
+                    continue
+                body = re.sub(r'"[^"]*"', '""', f)
+                bad = [q or u for q, u in re.findall(r"'((?:[^']|'')+)'!|([A-Za-z_][\w.]*)!", body)
+                       if (q or u).replace("''", "'") not in sheets]
+                rest = re.sub(r"'(?:[^']|'')+'!|[A-Za-z_][\w.]*!", "", body)
+                for tok in re.findall(r"(?<![\w.$])([A-Za-z_][\w.]*)(?![\w.(!$])", rest):
+                    if re.fullmatch(r"\$?[A-Za-z]{1,3}\$?\d+", tok) or tok.upper() in ("TRUE", "FALSE"):
+                        continue
+                    if tok.lower() not in names:
+                        bad.append(f"name {tok}")
+                    elif names[tok.lower()] not in sheets:
+                        bad.append(f"name {tok} on sheet {names[tok.lower()]!r}")
+                if bad:
+                    out.append(f"{ws.title}!{c.coordinate}: {f[:60]} (missing: {', '.join(dict.fromkeys(bad))})")
+    return out
+
+
 # ------------------------------------------------------------------------------------------------------------------ build
 class Tab:
     def __init__(self, wb, title, widths=(46, 12)):
@@ -331,6 +483,8 @@ class Model:
         self.wb.remove(self.wb.active)
         self.names = {}
         self.open_points = [str(w) for w in cfg.get("history_warnings") or []]
+        self.errors, self.warnings = hard_checks(cfg)
+        self.open_points += [f"Error: {e}" for e in self.errors]
         self.n = int(cfg.get("forecast_years") or 5)
         self.hy = list(cfg["hist_years"])
         self.fy = [self.hy[-1] + i for i in range(1, self.n + 1)]
@@ -983,6 +1137,7 @@ class Model:
                  f"=ABS({rb}!C{self.r_rev}-{rb}!C{self.r_rev_check})<=C{{r}}*MAX(1,ABS({rb}!C{self.r_rev_check}))",
                  0.005, F_PCT),
                 ("Terminal growth is below the WACC", "=dcf_g<dcf_wacc", None, None),
+                ("Terminal value (Gordon growth) is not negative", f"=DCF!B{D['tv_g']}>=0", None, None),
                 ("Terminal value share of enterprise value is at most the limit", "=dcf_tv_share<=C{r}", 0.85, F_PCT),
                 ("The two terminal values are within the limit of each other (share)",
                  f"=ABS(DCF!B{D['gap']})<=C{{r}}", 0.5, F_PCT),
@@ -1002,6 +1157,22 @@ class Model:
         t.put(last + 2, 1, "Master check", bold=True, border="top")
         t.put(last + 2, 2, f"=AND(B5:B{last})", bold=True, border="top", align="right")
         self.name("master_check", t, 2, last + 2)
+        # judgements, outside the master check: each FALSE one is explained on the Cover and in the reply
+        j = last + 4
+        t.put(j, 1, "Judgement flags (not in the master check: explain each FALSE one)", bold=True, border="bottom")
+        t.put(j, 3, "Low", bold=True, border="bottom", align="right")
+        t.put(j, 4, "High", bold=True, border="bottom", align="right")
+        t.ws.column_dimensions["D"].width = 12
+        for k, (lab, f, lo, hi, lf) in enumerate((
+                ("WACC is within the usual range", "=AND(dcf_wacc>=C{r},dcf_wacc<=D{r})", WACC_LOW, WACC_HIGH, F_PCT),
+                ("Value per share is within the range of the market price (x the price)",
+                 "=OR(mc_price<=0,AND(dcf_per_share>=C{r}*mc_price,dcf_per_share<=D{r}*mc_price))", PRICE_LOW,
+                 PRICE_HIGH, F_X)), 1):
+            r = j + k
+            t.put(r, 1, lab)
+            t.put(r, 2, f.replace("{r}", str(r)), color=GREEN, align="right")
+            t.put(r, 3, lo, fmt=lf, color=BLUE)
+            t.put(r, 4, hi, fmt=lf, color=BLUE)
 
     def sources(self):
         t = Tab(self.wb, "Sources", (60, 90))
@@ -1059,9 +1230,16 @@ class Model:
         r += 1
         if not self.open_points:
             t.put(r, 1, none, size=9)
+            r += 1
         for p in self.open_points:
             t.put(r, 1, p, size=9, color=RED)
             r += 1
+        if self.warnings:                       # judgements, not open points: they do not fail the master check
+            r += 1
+            t.put(r, 1, "Judgements to explain (not errors)", bold=True)
+            for w in self.warnings:
+                r += 1
+                t.put(r, 1, w, size=9, color=RED)
 
     def spreads(self) -> list:
         """The statements workbook's Spread tabs (every line as printed, with its source page), copied in after
@@ -1120,6 +1298,11 @@ class Model:
         sp = self.spreads()
         order = ["Cover", "Summary", "Inputs", "Historicals", *sp, "Revenue build", "Operating model", "WACC", "DCF",
                  "Sensitivity", "Reverse DCF", "Comps", "Precedents", "Checks", "Sources"]
+        broken = [f"sheet {n} is not built" for n in order if n not in self.wb.sheetnames] + missing_refs(self.wb)
+        if broken:                              # never a workbook that opens on #NAME? (a tab the Cover reads is gone)
+            raise ValueError("Not written: the workbook would show #NAME? or #REF!, because a formula names a sheet "
+                             "or name that is not there. " + "; ".join(broken[:8]) + (" ..." if len(broken) > 8 else "")
+                             + ". Build every tab the Cover and the other tabs read, or take the reference out.")
         self.wb._sheets = [self.wb[n] for n in order]
         self._finish(order)
         self.wb.active = 0
@@ -1170,7 +1353,7 @@ def _finish_tabs(model, order):
 def build(cfg: dict, out: str) -> dict:
     m = Model(cfg)
     m.build(out)
-    return {"path": out, "open_points": m.open_points}
+    return {"path": out, "open_points": m.open_points, "errors": m.errors, "warnings": m.warnings}
 
 
 def main(argv=None) -> int:
@@ -1190,10 +1373,23 @@ def main(argv=None) -> int:
         return 0
     if len(a) >= 3 and a[0] == "build":
         cfg = json.loads(Path(a[1]).read_text(encoding="utf-8"))
-        res = build(cfg, a[2])
-        print(f"Built {res['path']}." + (f" {len(res['open_points'])} open points (listed on the Cover): "
-                                         + "; ".join(res["open_points"][:8]) if res["open_points"] else
-                                         " No open points."))
+        try:
+            res = build(cfg, a[2])
+        except ValueError as e:
+            print(str(e))
+            return 1
+        if res["errors"]:                    # the workbook is written; its Checks and Cover carry these too
+            print("ERRORS (fix them in the inputs and build again; report any left in your reply): "
+                  + "; ".join(res["errors"]))
+        if res["warnings"]:
+            print("WARNINGS (judgements: report each in your reply, with why): " + "; ".join(res["warnings"]))
+        said = f"Built {res['path']}." + (f" {len(res['open_points'])} open points (listed on the Cover): "
+                                          + "; ".join(res["open_points"][:8]) if res["open_points"] else
+                                          " No open points.")
+        if res["errors"] or res["warnings"]:
+            said = (said.rstrip(".") + f". {len(res['errors'])} error(s) and {len(res['warnings'])} warning(s) "
+                    "printed above: report them.")
+        print(said)
         return 0
     print(__doc__)
     return 2

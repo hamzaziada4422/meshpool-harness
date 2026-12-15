@@ -926,6 +926,13 @@ class ACPAgent:
                 self._emit({"type": "status", "text": "Not run: a slide is made with the deck tools (make_deck, "
                                                       "revise_slides), not drawn as a picture."})
                 return {"outcome": "selected", "optionId": reject["optionId"]}
+        if tc.get("kind") in ("execute", "edit") and reject:
+            from meshpool_harness.agent import check_guard as CG
+            body = cmd + " " + (_diff_of(tc.get("content")) or _text_of(tc.get("content")) or json.dumps(raw or ""))
+            if CG.dcf_by_hand("bash", {"command": body}, getattr(self, "_asked_text", "")):
+                # a DCF workbook is built by the DCF kit, never written by hand with openpyxl or xlsxwriter
+                self._emit({"type": "status", "text": CG.NOT_RUN_DCF})
+                return {"outcome": "selected", "optionId": reject["optionId"]}
         from meshpool_harness.core import permrules as PR
         try:                                   # a command that would write over a file open in Office always asks
             held = PR.open_office_write(cmd, self.root, self.root) if tc.get("kind") == "execute" else ""

@@ -1497,12 +1497,17 @@ def _fetched(path: str):
     u = str(path or "").strip()
     if not re.match(r"(?i)https?://", u):
         return path, None
-    if not re.search(r"(?i)\.pdf(?:$|[?#])", u):
-        return None, (f"{u} is a web page, not a report: read it with fetch_url, or give the link to the PDF of the "
-                      "statements (or call fetch_financials with the company and country: it finds and reads them).")
+    # IR sites serve their reports from links with no extension (/documents/12345): the file is downloaded and kept
+    # only when it starts with %PDF- (FL.download checks); a page that is not a PDF is refused after the download
+    stem = re.sub(r"(?i)\.pdf$", "", re.sub(r"[?#].*$", "", u).rstrip("/").rsplit("/", 1)[-1])
     try:
-        name = _safe_name(re.sub(r"[?#].*$", "", u).rsplit("/", 1)[-1][:-4] or "report", "report", ".pdf")
-        return str(_download(u, name)), None
+        return str(_download(u, _safe_name(stem or "report", "report", ".pdf"))), None
+    except RuntimeError as e:                       # FL.download: not a PDF, an HTTP error, a cut file
+        if "is not a PDF" in str(e):
+            return None, (f"{u} is a web page, not a report: read it with fetch_url, or give the link to the PDF of "
+                          "the statements (or call fetch_financials with the company and country: it finds and reads "
+                          "them).")
+        return None, f"Could not download {u}: {str(e)[:160]}"
     except (OSError, ValueError) as e:              # urllib's URLError and HTTPError are OSErrors
         return None, f"Could not download {u}: {str(e)[:160]}"
 
@@ -1725,6 +1730,50 @@ def _local_filings(country, ticker) -> bool:
         return True
     return c in ("eg", "egypt", "sa", "saudi arabia", "ae", "uae", "united arab emirates", "kw", "kuwait",
                  "qa", "qatar")        # a blank country is not Egypt (audit M45)
+
+
+# The market a company is listed on, from words in its name, its ticker or the user's request (fetch_financials with a
+# blank country went to the SEC for an Egyptian company). The markets the filings finder covers, then the US.
+_MARKET_WORDS = (
+    ("EG", r"\begypt(?:ian)?\b|\bEGX\b|\bcairo\b|\bS\.?A\.?E\b|\bEGP\b|\bmisr\b"),
+    ("SA", r"\bsaudi\b|\bKSA\b|\btadawul\b|\briyadh\b|\bSAR\b"),
+    ("AE", r"\bUAE\b|\bemirat(?:es|i)\b|\bADX\b|\bDFM\b|\babu dhabi\b|\bdubai\b|\bPJSC\b|\bAED\b"),
+    ("KW", r"\bkuwait(?:i)?\b|\bboursa\b|\bKSCP?\b|\bKWD\b"),
+    ("QA", r"\bqatar(?:i)?\b|\bQSE\b|\bdoha\b|\bQ\.?P\.?S\.?C\b|\bQSC\b|\bQAR\b"),
+    ("US", r"(?i:\bNYSE\b|\bnasdaq\b|\b10-K\b|\bunited states\b|\bamerican\b)|\bSEC\b|\bU\.S\.|\bUSA?\b"),
+)
+_EXCHANGE_PREFIX = {"EGX": "EG", "TADAWUL": "SA", "ADX": "AE", "DFM": "AE", "KSE": "KW", "BOURSA": "KW", "QSE": "QA",
+                    "NYSE": "US", "NASDAQ": "US", "AMEX": "US"}
+# A legal form or script that says the company is not a US filer.
+_NOT_US = re.compile(r"(?i)\b(?:PLC|AG|SE|S\.?A\.?|S\.?p\.?A|GmbH|N\.?V|B\.?V|AB|ASA|Oyj|K\.?K|Bhd|Tbk|SAOG|BSC|"
+                     r"Ltd\.?|Limited)\b|[^\x00-\x7f]")
+
+
+def _market_of(company: str, ticker: str = "", asked: str = "") -> str:
+    """The country code of the market a company is listed on (EG, SA, AE, KW, QA, US), from the ticker's exchange
+    suffix or prefix, then the company's name, then the user's request; "" when none says."""
+    from engines.valuation import filings as FL
+    t = str(ticker or "").strip().upper()
+    c = FL.ticker_country(t)
+    if c:
+        return c
+    pre = re.match(r"^([A-Z]+)\s*:", t)
+    if pre and pre.group(1) in _EXCHANGE_PREFIX:
+        return _EXCHANGE_PREFIX[pre.group(1)]
+    for text in (company, asked):
+        for code, rx in _MARKET_WORDS:
+            if re.search(rx if code == "US" else f"(?i:{rx})", str(text or "")[:4000]):
+                return code
+    return ""
+
+
+def _looks_us(company: str, ticker: str = "") -> bool:
+    """A name and ticker the SEC may know: no foreign legal form or script in the name, and a ticker (if any) of plain
+    letters with no exchange suffix."""
+    t = str(ticker or "").strip()
+    if t and not re.fullmatch(r"[A-Za-z]{1,5}(?:[.-][A-Za-z])?", t):
+        return False
+    return not _NOT_US.search(str(company or ""))
 
 
 _ENGINE_OUT: dict = {}                           # (project, company) -> the workbook the DCF engine last built for it
@@ -1998,6 +2047,13 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
     if _OFF.blocked():
         return "Fetching statements needs the internet and it is off for this chat. Ask the user for the reports.", True
     dest = _financials_dest(filename, company)
+    if not str(country or "").strip():          # a blank country is inferred, never taken as the US
+        from engines.forge.units import latest_of
+        country = _market_of(company, ticker, latest_of(str(getattr(_CALL, "asked", None) or "")))
+        if not country and not _looks_us(company, ticker):
+            return (f"Could not tell which market {company} is listed on, and it does not look like a US filer. Call "
+                    "fetch_financials again with its country and ticker (Egypt: ABCD.CA; Saudi Arabia: 1234.SR; UAE: "
+                    "ABCD.AD or ABCD.DU), or with path set to the link or file of its audited report."), True
     if _local_filings(country, ticker):
         fin, urls = _audited_statements(company, ticker, country)
         if fin is not None and fin.years:
@@ -2175,12 +2231,38 @@ def company_logo(company: str, website: str = ""):
             "user where it came from."), False
 
 
+_INDUSTRY_SAID = (
+    re.compile(r"(?i)\b(?:industry|sector)\s*[:=]\s*([^\n,.;()]{3,60})"),
+    re.compile(r"(?i)\b(?:in|of) the ([a-z][a-z &/-]{2,50}?) (?:industry|sector|market|business)\b"),
+    re.compile(r"(?i)\b(?:an?|the) ([a-z][a-z &/-]{2,50}?) (?:company|maker|manufacturer|producer|retailer|bank|insurer|"
+               r"operator|developer|distributor|chain|brand|group|firm)\b"),
+)
+_NOT_INDUSTRY = re.compile(r"(?i)\b(?:dcf|valuation|model|listed|public|private|holding|small|large|big|leading|same|"
+                           r"other|new|this|that|my|our|their)\b")
+
+
+def _industry_from(text: str) -> str:
+    """The industry the user's request names ("industry: dairy", "in the cement sector", "a biscuit maker"), or ""."""
+    t = str(text or "")[:4000]
+    for rx in _INDUSTRY_SAID:
+        for m in rx.finditer(t):
+            got = re.sub(r"\s+", " ", m.group(1)).strip(" -/&")
+            if got and not _NOT_INDUSTRY.search(got) and len(got.split()) <= 5:
+                return got
+    return ""
+
+
 def research_pack(company: str, ticker: str = "", country: str = "", currency: str = "", industry: str = ""):
     """The pre-DCF research: filings, earnings releases and calls, guidance, street targets and consensus, news and
-    events, every fact with its source and date. Saved beside the work; the reply is what the DCF stages read."""
+    events, every fact with its source and date. Saved beside the work; the reply is what the DCF stages read. No
+    `industry` given: the one the user's request names (the market view searches by it)."""
     from engines.valuation import research_pack as RPK
     if os.environ.get("MH_NO_INTERNET") == "1":
         return "Research needs the internet and it is off; say so on the Summary and do not invent guidance, consensus or targets.", True
+    industry, said = str(industry or "").strip(), "given"
+    if not industry:
+        from engines.forge.units import latest_of
+        industry, said = _industry_from(latest_of(str(getattr(_CALL, "asked", None) or ""))), "from the request"
     out = _project() / ".meshpool" / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", ticker or company)[:40]
     from engines.valuation import growth_checklist as _GC
     ck_client = ck_models = None
@@ -2199,6 +2281,10 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
     except OSError as e:
         swallowed(e, "office_mcp_server.research_pack.handoff")
     msg = [r["gate"], r["brief"]]
+    ind = str(industry or "").strip()
+    msg.append(f"Industry researched: {ind} ({said})." if ind else
+               "No industry was given or named in the request: if the market view below is missing, call research_pack "
+               "again with industry set to the company's industry, or research the market yourself and cite it.")
     args_ = dict(r["dcf_args"] or {})
     ref = {k: args_.pop(k) for k in ("terminal_growth_reference", "terminal_growth_market",
                                      "terminal_growth_reference_basis") if k in args_}
@@ -3843,6 +3929,20 @@ def _key_rows(fws, vws, cap: int = 15) -> list[str]:
 
 
 def recalc_and_read(path: str, cells: list | str | None = None, sheet: str | None = None, save: bool = False):
+    """_recalc_and_read, with the stop-checking note from the third call on one workbook in 30 minutes (0.0.36 DCF
+    run: recalc_and_read 31 times on one file). The call itself always runs."""
+    text, bad = _recalc_and_read(path, cells, sheet, save)
+    if bad:
+        return text, bad
+    try:
+        from engines.forge.tools import rounds_note
+        text += rounds_note(_resolve(path), "recalc_and_read")
+    except Exception as e:  # noqa: BLE001 - the count never stops the read
+        swallowed(e, "office_mcp_server.recalc_rounds")
+    return text, bad
+
+
+def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | None = None, save: bool = False):
     """Recalculate a workbook in LibreOffice (a copy in a temporary folder: the user's file is not changed) and
     read back computed values: `cells` ("'Sheet'!B4", ranges, defined names), or a whole `sheet`, or with neither
     the defined names and the labelled key outputs. Every recalculation also lists every error cell and every

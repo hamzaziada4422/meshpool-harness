@@ -610,24 +610,74 @@ def _live(bk):
     return _item("live_formulas", "pass", "every forecast and valuation cell is a live formula")
 
 
+_SCALES = ((1e9, re.compile(r"(?i:\bbillions?\b|\bbn\b)|(?:\b[A-Z]{3}|[$€£])\s?b\b")),
+           (1e6, re.compile(r"(?i:\bmillions?\b|\bmn\b|\bmm\b|\bmio\b|\(m\))|(?:\b[A-Z]{3}|[$€£])\s?m\b")),
+           (1e3, re.compile(r"(?i:\bthousands?\b|'000s?|\b000s\b|\(k\))|(?:\b[A-Z]{3}|[$€£])\s?k\b")))
+
+
+def _scale_in(text: str) -> float | None:
+    """The amount unit a text states (thousands 1e3, millions 1e6, billions 1e9): the first one it names."""
+    hits = [(m.start(), mult) for mult, rx in _SCALES for m in [rx.search(str(text or ""))] if m]
+    return min(hits)[1] if hits else None
+
+
+def _scale_of(ws, r: int) -> float | None:
+    """The unit a row's amounts are stated in: its own label and unit cells first, then the sheet's title lines."""
+    if ws is None:
+        return None
+    own = " ".join(str(ws.cell(row=r, column=c).value) for c in range(1, 4)
+                   if isinstance(ws.cell(row=r, column=c).value, str) and not ws.cell(row=r, column=c).value.startswith("="))
+    for text in (own, " ".join(str(ws.cell(row=rr, column=c).value) for rr in range(1, 4) for c in range(1, 4)
+                               if isinstance(ws.cell(row=rr, column=c).value, str))):
+        got = _scale_in(text)
+        if got:
+            return got
+    return None
+
+
+def _row_number(bk, ws, r):
+    """The first number on a row after its label (a unit or a note may sit in column B)."""
+    for c in range(2, min(ws.max_column, 14) + 1):
+        v = _num(bk.v[ws.title].cell(row=r, column=c).value)
+        if v is not None:
+            return v
+    return None
+
+
 def _units(bk):
     ps = _num(bk.name("dcf_per_share")) or _num(bk.name("dcf_per_share_exit"))
     if ps is None:
         h = bk.first(r"(value|price) per share|per[- ]share value", exclude=r"\\|grid|sensitivity|market|current|target")
-        ps = bk.value(h[0], h[1]) if h else None
+        ps = _row_number(bk, h[0], h[1]) if h else None
     px = _num(bk.name("mc_price"))
     if ps and px and px > 0 and not 0.01 <= abs(ps) / px <= 100:
         return _item("units", "fail", f"value per share {ps:,.4g} against a market price of {px:,.4g}: a scale factor is "
                      "wrong (statements read in the wrong unit, or a conversion applied twice)")
     ev = bk.first(r"^(implied |base )?enterprise value", exclude=r"pv|present|/|multiple|per share")
-    evv = _num(bk.value(ev[0], ev[1])) if ev else None
+    evv = _num(bk.name("dcf_ev"))
+    ev_ws, ev_r = None, 0
+    if evv is not None and "dcf_ev" in bk.names and bk.names["dcf_ev"][0] in bk.f.sheetnames:
+        ev_ws = bk.f[bk.names["dcf_ev"][0]]
+        ev_r = int(re.sub(r"\D", "", bk.names["dcf_ev"][1]) or 0)
+    elif ev:
+        ev_ws, ev_r = ev[0], ev[1]
+        evv = _row_number(bk, ev[0], ev[1])
     rvv = _num(bk.name("revenue_base"))
+    rv_ws, rv_r = None, 0
+    if rvv is not None and bk.names["revenue_base"][0] in bk.f.sheetnames:
+        rv_ws = bk.f[bk.names["revenue_base"][0]]
+        rv_r = int(re.sub(r"\D", "", bk.names["revenue_base"][1]) or 0)
     if ps is not None and ps <= 0:
         return _item("units", "fail", f"value per share is {ps:,.4g}: not positive; check the statement unit and the bridge",
                      _where(ev))
-    if evv and rvv and not 0.02 <= abs(evv / rvv) <= 400:
-        return _item("units", "fail", f"enterprise value {evv:,.4g} is {abs(evv / rvv):.3g}x revenue {rvv:,.4g}: the "
-                     "statements are in the wrong unit, or a scale factor is applied twice", _where(ev))
+    # like with like: each amount in the unit its row or sheet states (a DCF tab in millions over statements in
+    # thousands is one scale, not a scale factor applied twice)
+    s_ev, s_rv = _scale_of(ev_ws, ev_r), _scale_of(rv_ws, rv_r)
+    ratio = abs(evv * (s_ev or s_rv or 1.0) / (rvv * (s_rv or s_ev or 1.0))) if evv and rvv else None
+    if ratio is not None and not 0.02 <= ratio <= 400:
+        return _item("units", "fail", f"enterprise value {evv:,.4g} is {ratio:.3g}x revenue {rvv:,.4g} (each in the "
+                     "unit its sheet states): the statements are in the wrong unit, or a scale factor is applied twice",
+                     _where(ev))
     return _item("units", "pass" if evv and rvv else "review",
                  "enterprise value and revenue are on one scale" if evv and rvv else "could not compare EV with revenue")
 

@@ -9330,6 +9330,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             held = CG.refuse(name, args, self.profile, self.root, read_only=name in READ_ONLY)
             if held:
                 return held
+            held = CG.dcf_by_hand(name, args, getattr(self, "_asked_text", ""))   # a DCF goes through dcf_kit.py
+            if held:
+                return held
             why = CG.flag(name, args, self.messages, getattr(self, "_asked_text", ""))
             if why and why not in self.__dict__.setdefault("_tamper_flags", []):
                 self._tamper_flags.append(why)
@@ -10307,8 +10310,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             # rules; a `sed` reading it asked "Change .meshpool? It decides what runs without asking." with no
             # change to show, and the chat waited 9 minutes on it. Only that folder is left out, and not when the
             # path climbs out of it (..) or names a rule file.
+            # Review 2 (finding 4): the downloaded reports (.meshpool/downloads/) and the DCF kit's scratch folder
+            # (.meshpool/build/) hold no rules either; `cat .meshpool/downloads/x.pdf` and the kit's own commands asked
+            # for approval in Full access. The rule files (.meshpool/hooks.json, permissions.json, mcp.json) still ask.
             if ".." not in low:
-                low = re.sub(r"\.meshpool/reads/[^\s'\"]*", " ", low)
+                low = re.sub(r"\.meshpool/(?:reads|downloads|build)/[^\s'\"]*",
+                             lambda m: m.group(0) if re.search(r"(?:hooks|permissions|mcp|trusted-folders)\.json",
+                                                               m.group(0)) else " ", low)
             return next((f for f in (".meshpool", ".mcp", "hooks.json", "permissions.json", "mcp.json",
                                      "trusted-folders.json") if f in low), "")   # globs and writers included
         if name not in ("edit", "write_file", "apply_patch", "notebook_edit"):
