@@ -155,3 +155,17 @@ def test_settings_shows_it_and_check_now_fetches(tmp_path, monkeypatch, server):
     monkeypatch.setenv("MH_ONLINE_LIBRARY", "0")
     with pytest.raises(ValueError, match="off"):
         SLB.api_action({"action": "check_online"})
+
+
+def test_the_index_after_a_fetch_is_built_in_a_child_and_not_kept_in_the_apps_memory(tmp_path, monkeypatch, server):
+    """0.0.36: built in the app's own process, the index stayed in its memory, 300 MB to 1.5 GB per app after its
+    first library fetch. The child writes the cache file a deck reads, then exits."""
+    from engines.forge import library_index as LI
+    web, base = server
+    _publish(tmp_path, monkeypatch, web, ["o1", "o2"])
+    monkeypatch.setenv("MH_ONLINE_LIBRARY", base + "/online.zip")
+    monkeypatch.setattr(LI, "_MEM", {})
+    LO._run()
+    assert LO.installed() and LI._MEM == {}                              # nothing held in this process
+    assert LI._path(LI._signature()).is_file()                           # the child wrote the cache
+    assert LI.index() is not None and len(LI._MEM) == 1                  # a deck reads it from the file

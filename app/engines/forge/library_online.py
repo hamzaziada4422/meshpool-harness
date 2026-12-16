@@ -129,14 +129,35 @@ def _run() -> None:
             log.info("online slide library fetched: %s files", r.get("files"))
             # the shape index of every library is built here, in the background, not in the next deck's first draw
             # (about 30 s; the 0.0.36 gate's deck built it in the middle of drawing). Cached on disk after.
-            try:
-                from . import library_index as LI
-                LI.index()
-            except Exception as e:                         # noqa: BLE001 - the deck builds it when it needs it
-                log.info("slide library index not built ahead: %s", e)
+            _index_ahead()
     except Exception as e:                                 # noqa: BLE001 - no network or a bad archive never stops a deck
         _save_state(checked=time.time(), error=str(e)[:200])
         log.info("online slide library not fetched: %s", e)
+
+
+def _index_ahead() -> None:
+    """Build the library's shape index in a child process that writes the disk cache and exits. Built in the app's
+    own process, the index stayed in its memory: 300 MB to 1.5 GB more in every app after its first library fetch
+    (the 0.0.36 full test run ran out of memory on it). A deck reads the cache file; the deck builds it itself
+    when this did not finish. Never raises."""
+    import subprocess
+    import sys
+    code = ("import sys; sys.path[:0] = %r\n"
+            "from engines.forge import library_index as LI\n"
+            "LI.index()\n") % [x for x in sys.path if x]
+    try:
+        p = subprocess.Popen([sys.executable or "python3", "-c", code], cwd=str(Path.home()),
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        try:
+            _, err = p.communicate(timeout=900)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.communicate()
+            raise
+        if p.returncode:
+            log.info("slide library index not built ahead: %s", (err or b"").decode("utf-8", "replace")[-300:])
+    except Exception as e:                                 # noqa: BLE001 - the deck builds it when it needs it
+        log.info("slide library index not built ahead: %s", e)
 
 
 def refresh_soon() -> None:
