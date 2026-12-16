@@ -138,7 +138,7 @@ skill `deck-library` with skill_view and follow it. The essentials:
    A logo the user asks for: get it with company_logo, then name it in the make_deck request ("with the <company> logo
    on the cover"); the engine places it and keeps it when slides are revised. Never place it yourself.
    Never put a firm, bank, broker, client or advisor name or logo on a deliverable (cover, footer, "prepared by",
-   notes) unless the user named it in this chat or set it in Settings > Company; never take one from memory or an
+   notes) unless the user named it in this chat or set it in Settings, Company; never take one from memory or an
    earlier chat. A sell-side or research deck with no firm named carries no firm name.
 5. The look: white space over grey boxes, black titles, no grey text, lines and arrows without shadows, no numbers
    beside icons, sentence case, no em dashes. Never put a library file, item id or name on a slide, never the sample

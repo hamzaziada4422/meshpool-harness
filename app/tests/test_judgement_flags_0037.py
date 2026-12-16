@@ -36,11 +36,25 @@ def test_master_cells_are_what_its_formula_reads():
     assert ("Checks", "B17") not in cells and ("Checks", "B14") not in cells
 
 
-def test_master_on_another_sheet_reads_no_cells_here(tmp_path: Path):
+def test_a_cover_master_that_mirrors_the_checks_one_reads_its_cells(tmp_path: Path):
     wb, _ = _wb()
     cov = wb.create_sheet("Cover")
     cov["B3"] = "=Checks!B14"
-    assert V._master_cells(wb, ("Cover", "B3")) == set()
+    cells = V._master_cells(wb, ("Cover", "B3"))
+    assert ("Checks", "B5") in cells and ("Checks", "B12") in cells and ("Checks", "B17") not in cells
+
+
+def test_a_cover_master_over_a_range_on_the_checks_sheet():
+    wb, _ = _wb()
+    cov = wb.create_sheet("Cover")
+    cov["B2"] = "=AND(Checks!B5:B6)"
+    assert V._master_cells(wb, ("Cover", "B2")) == {("Checks", "B5"), ("Checks", "B6")}
+
+
+def test_a_typed_master_reads_no_cells():
+    wb, _ = _wb()
+    wb["Checks"]["B14"] = True
+    assert V._master_cells(wb, ("Checks", "B14")) == set()
 
 
 # ---- merged history on one unit: a misread unit header no longer leaves two years 1,000x the rest -------------------
