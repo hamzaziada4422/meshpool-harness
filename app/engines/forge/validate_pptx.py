@@ -221,9 +221,59 @@ def _benchmark(text: str, raw: str) -> bool:
     return False
 
 
+_RANGE_LOW = re.compile(r"(?i)^(?:low|lower|min|minimum|start|from|offset|base)\b")
+_RANGE_SPAN = re.compile(r"(?i)^(?:range|spread|span|high|upper|max|width)\b")
+
+
+def _ranges(charts: list) -> list[tuple]:
+    """The spans a range chart (football field) draws: an invisible "Low" bar with a "Range" bar stacked on it. A
+    figure inside a span is on the chart (the base value of EGP 40.78 sits in the 37.85-44.12 DCF bar). 0.0.37: the
+    Edita deck was held as a draft for quoting the DCF base value beside the range it brackets."""
+    out = []
+    for c in charts:
+        se = [x for x in c.get("series") or [] if x.get("values")]
+        if len(se) != 2 or not (_RANGE_LOW.match(se[0].get("name") or "") or _RANGE_SPAN.match(se[1].get("name") or "")):
+            continue
+        for lo, w in zip(se[0]["values"], se[1]["values"]):
+            if isinstance(lo, (int, float)) and isinstance(w, (int, float)) and w >= 0:
+                out.append((lo, lo + w))
+    return out
+
+
+_MEASURES = ("revenue", "sales", "margin", "ebitda", "ebit", "profit", "income", "earnings", "eps", "price", "cost",
+             "capex", "debt", "cash", "volume", "users", "customers", "employees", "headcount", "dividend", "yield",
+             "inflation", "rate", "share", "valuation", "multiple", "return", "orders", "units", "assets")
+
+
+def _measures(text: str) -> set:
+    w = set(re.findall(r"[a-z]+", text.lower()))
+    return {m for m in _MEASURES if m in w or m + "s" in w}
+
+
+def _clause(text: str, raw: str) -> str:
+    i = text.find(raw)
+    if i < 0:
+        return text
+    a = max(text.rfind(ch, 0, i) for ch in ".;\n/") + 1
+    ends = [j for j in (text.find(ch, i + len(raw)) for ch in ".;\n/") if j >= 0]
+    return text[a:min(ends) if ends else len(text)]
+
+
+def _names_other_measure(charts: list, text: str, raw: str) -> bool:
+    """The figure's clause names a measure the chart does not plot ("reported revenue grew 32.6%" beside a chart of
+    volume growth by segment): context, not a quote of the chart. Only when the chart's own labels name a measure,
+    so a chart labelled "Series 1" is still held to its title."""
+    lab = " ".join(str(x) for c in charts for x in [*(se.get("name") or "" for se in c.get("series") or []),
+                                                     *(c.get("categories") or [])])
+    have = _measures(lab)
+    said = _measures(_clause(text, raw))
+    return bool(have) and bool(said) and not (said & have)
+
+
 def unplotted_figures(charts: list, texts: list, ignore=None, agreement: dict | None = None) -> list[tuple]:
     """unplotted() as (figure as written, value, unit), so a message can set each beside the chart's own values."""
     A = agreement or {}
+    spans = _ranges(charts)
     derived, kinds = _chart_holds(charts, A.get("allow_derived", True), ignore)
     tol = A.get("rel_tolerance", 0.006)
 
@@ -238,7 +288,10 @@ def unplotted_figures(charts: list, texts: list, ignore=None, agreement: dict | 
         return _close(c, d, tol) or _rounded(raw, u, c, d)
     allq = [(str(t or ""), q) for t in texts for q in _numbers(str(t or ""), ignore)]
     bench = {q[0] for t, q in allq if _benchmark(t, q[0])}        # the price named once is the price on every line
-    quoted = [q for _, q in allq if q[0] not in bench]
+    other = {q[0] for t, q in allq if _names_other_measure(charts, t, q[0])}
+    inside = {q[0] for _, q in allq if any(lo - 1e-9 <= c <= hi + 1e-9 for lo, hi in spans
+                                           for c in _candidates(abs(q[1]), q[2]))}
+    quoted = [q for _, q in allq if q[0] not in bench | other | inside]
     held = {abs(x) for x in derived}
     return [(raw, v, u) for raw, v, u in quoted if not other_measure(raw, u)
             and not any(agree(raw, abs(v), u, c, d) for c in _candidates(abs(v), u) for d in held)]

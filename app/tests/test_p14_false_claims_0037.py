@@ -1,0 +1,29 @@
+"""0.0.37: the Edita deck was held as a draft by two P14 claims that were false: a DCF base value quoted inside the
+range bar that brackets it, and reported revenue growth quoted in a card beside a chart of volume growth."""
+from engines.forge import validate_pptx as V
+
+FF = [{"series": [{"name": "Low", "values": [18.1, 15.6, 37.85]}, {"name": "Range", "values": [14.6, 7.69, 6.27]}],
+       "categories": ["Broker target range", "52-week trading range", "DCF range"], "formats": []}]
+VG = [{"series": [{"name": "Volume growth, first forecast year", "values": [13, 12, 14, 15, 12]}],
+       "categories": ["Cake", "Croissants", "Rusks", "Wafer", "Candy"], "formats": ["0%"]}]
+
+
+def test_a_value_inside_a_range_bar_is_on_the_chart():
+    assert V.unplotted(FF, ["The DCF range EGP 37.85-44.12 brackets the base value of EGP 40.78"]) == []
+
+
+def test_a_value_outside_every_range_bar_is_still_flagged():
+    assert V.unplotted(FF, ["The DCF puts Edita at EGP 55.0 a share"]) == ["55.0"]
+
+
+def test_a_figure_of_another_named_measure_is_context():
+    assert V.unplotted(VG, ["Reported 9M2026 revenue grew 32.6% year on year"]) == []
+
+
+def test_a_wrong_figure_of_the_charted_measure_is_still_flagged():
+    assert V.unplotted(VG, ["Volume grows 32% in cake"]) == ["32%"]
+
+
+def test_an_unlabelled_chart_is_still_held_to_its_text():
+    plain = [{"series": [{"name": "Series 1", "values": [13, 12]}], "categories": ["A", "B"], "formats": ["0%"]}]
+    assert V.unplotted(plain, ["Revenue grew 32.6%"]) == ["32.6%"]
