@@ -84,7 +84,10 @@ def test_the_guard_forgets_browsers_that_closed_normally(tmp_path, monkeypatch):
         os.killpg(fake.pid, signal.SIGKILL)
         fake.wait(5)
         BU.guard_browsers()
-        assert BU._GUARD["pgids"] - others == set()
+        # the ended group is gone and every group still listed runs (a browser that another part of the run started
+        # meanwhile may be listed: the full run under load failed on one, pgid 4823)
+        assert fake.pid not in BU._GUARD["pgids"], BU._GUARD["pgids"]
+        assert all(BU._group_alive(pg) for pg in BU._GUARD["pgids"]), BU._GUARD["pgids"]
     finally:
         try:
             os.killpg(fake.pid, signal.SIGKILL)

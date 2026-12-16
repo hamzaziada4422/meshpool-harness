@@ -159,7 +159,8 @@ def test_continue_after_a_lost_build_says_so_and_a_finished_or_running_one_is_no
     rec_f.write_text(json.dumps(rec))
     text, failed = O._engine("slides", "Make a CIM deck", None)        # finished: not built again
     assert not started and "Already built" in text and "Deck.pptx" in text
-    rec.update(done=0, delivered=[], server_pid=__import__("os").getppid())
+    ppid = __import__("os").getppid()                 # its own start time too: under xdist the parent started earlier
+    rec.update(done=0, delivered=[], server_pid=ppid, server_ctime=OJ._ctime(ppid))
     rec_f.write_text(json.dumps(rec))
     text, failed = O._engine("slides", "Make a CIM deck", None)        # running under another process: not built again
     assert not started and "already being built" in text
