@@ -204,6 +204,23 @@ def unplotted(charts: list, texts: list, ignore=None, agreement: dict | None = N
     return [raw for raw, _v, _u in unplotted_figures(charts, texts, ignore, agreement)]
 
 
+_BENCH = re.compile(r"(?i)\b(?:market|share|current|last|closing|traded|trading|spot|offer)\s+price\b|\bprice\s+of\b|"
+                    r"\btrades?\s+at\b|\bmarket\s+value\b")
+
+
+def _benchmark(text: str, raw: str) -> bool:
+    """The figure is the share or market price the chart is measured against ("above the EGP 21.20 market price"),
+    not a value the chart should plot. 0.0.37: the Edita deck's valuation page was held as a draft for quoting the
+    market price beside its football field, and the agent then rebuilt 14 of 15 slides to clear it."""
+    for m in re.finditer(re.escape(raw), text):
+        win = text[max(0, m.start() - 40):m.end() + 40]
+        cut = re.split(r"[.;:\n]", win[:m.start() - max(0, m.start() - 40)])[-1] + raw + \
+            re.split(r"[.;:\n]", win[m.start() - max(0, m.start() - 40) + len(raw):])[0]
+        if _BENCH.search(cut):
+            return True
+    return False
+
+
 def unplotted_figures(charts: list, texts: list, ignore=None, agreement: dict | None = None) -> list[tuple]:
     """unplotted() as (figure as written, value, unit), so a message can set each beside the chart's own values."""
     A = agreement or {}
@@ -219,7 +236,9 @@ def unplotted_figures(charts: list, texts: list, ignore=None, agreement: dict | 
         if u not in ("%", "pp") and c != v:    # written: "$282.3M" read as 0.2823bn is not "close" to a 0.26
             return c == d or abs(c - d) <= tol * max(abs(c), abs(d))   # ratio of two bars (live run, Dec 2026)
         return _close(c, d, tol) or _rounded(raw, u, c, d)
-    quoted = [q for t in texts for q in _numbers(str(t or ""), ignore)]
+    allq = [(str(t or ""), q) for t in texts for q in _numbers(str(t or ""), ignore)]
+    bench = {q[0] for t, q in allq if _benchmark(t, q[0])}        # the price named once is the price on every line
+    quoted = [q for _, q in allq if q[0] not in bench]
     held = {abs(x) for x in derived}
     return [(raw, v, u) for raw, v, u in quoted if not other_measure(raw, u)
             and not any(agree(raw, abs(v), u, c, d) for c in _candidates(abs(v), u) for d in held)]

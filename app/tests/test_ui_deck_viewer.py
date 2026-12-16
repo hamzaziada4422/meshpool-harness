@@ -210,19 +210,17 @@ def test_one_card_per_deck(page, app, viewer):  # noqa: F811
     assert page.errors == []
 
 
-def test_the_steps_of_a_deck_build_sit_under_details(page, app, viewer):  # noqa: F811
+def test_a_deck_build_is_a_plain_step_with_its_time(page, app, viewer):  # noqa: F811
+    # 0.0.37 (owner): no progress card; the step stays in the chat and the working line keeps the time
     _fake_chat(page, "t-dv-steps")
     page.evaluate("""() => { S.cur.ready = true;
         [{type: 'user', text: 'make a deck', i: 0},
          {type: 'tool_start', id: 'tk1', name: 'mcp__meshpool-office__make_deck', mcp: true, i: 1, input: {request: 'x'}}].forEach(applyEv); }""")
-    hid = page.evaluate("""() => { const g = document.querySelector('#col .work'); return !!g && getComputedStyle(g).display === 'none'; }""")
-    assert hid, "the 1 step group is not shown under the progress card"
-    assert page.evaluate("S.cur.deckBuilding") == 1
-    page.evaluate("""() => { S.cur.working = true; workTick(S.cur); }""")
-    # the status line sits at the top of the reply (under the user's message) and names the deck step; the progress
-    # card below keeps the time, so the line carries none
+    assert page.evaluate("document.querySelectorAll('#col .deckprog010').length") == 0
+    assert not page.evaluate("S.cur.deckBuilding")
+    page.evaluate("""() => { S.cur.working = true; S.cur.since = Date.now() - 65000; workTick(S.cur); }""")
     assert page.evaluate("document.querySelector('#working')?.previousElementSibling?.classList.contains('msg-user')")
-    assert page.inner_text("#working .wt") == "Drafting slides" and page.inner_text("#working .el") == ""
+    assert page.inner_text("#working .wt") == "Drafting slides" and page.inner_text("#working .el") != ""   # with its time
 
 
 def test_source_of_reads_files_pages_cells_and_web_pages():

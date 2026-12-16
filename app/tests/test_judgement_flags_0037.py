@@ -81,3 +81,13 @@ def test_real_growth_is_left_alone():
     old = _fin("b.pdf", {"revenue": {2023: 4_000_000.0}}, scale=1e3, words="thousands")       # 4x growth, not a slip
     m = SN.merge_financials(new, [old])
     assert m.scale == 1e6 and m.value("revenue", 2023) == pytest.approx(4_000.0)
+
+
+# ---- P14: the market price a chart is measured against is not a figure the chart must plot ----------------------------
+def test_market_price_beside_a_valuation_chart_is_not_unplotted():
+    from engines.forge.validate_pptx import unplotted_figures
+    charts = [{"series": [{"values": [41.13, 37.85, 40.57]}], "formats": [""]}]
+    texts = ["Every method and every sensitivity point sits above the EGP 21.20 market price", "21.20 EGP",
+             "Revenue reached EGP 55.10 a share"]
+    got = [raw for raw, _, _ in unplotted_figures(charts, texts)]
+    assert "21.20" not in " ".join(got) and any("55.1" in r for r in got)

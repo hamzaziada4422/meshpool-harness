@@ -590,6 +590,15 @@ def add_slides(deck: str, request: str, slides: int = 1, files: list | None = No
 
 
 _DECK_CHECK_FAILED: set = set()                  # (scope, asked, deck path) that check_deck failed in this turn
+_DECK_FLAGS: dict = {}                           # the same key -> the slide numbers check_deck flagged
+
+
+def _flagged_slides(text: str) -> set:
+    """The slide numbers a check or build result names ("Slide 14: ...", "Slides 7 and 10 show ...", "slides 2, 5")."""
+    out = set()
+    for m in re.finditer(r"(?i)\bslides?\s+(\d+(?:\s*(?:,|and|&)\s*\d+)*)", str(text or "")):
+        out |= {int(n) for n in re.findall(r"\d+", m.group(1)) if 0 < int(n) < 500}
+    return out
 
 
 def _slide_count(p: Path) -> int:
@@ -614,6 +623,11 @@ def _note_deck_check(p: Path, out) -> None:
     nearly always list some content finding (0.0.36 gate: three revisions added 15 minutes to a 12-slide deck)."""
     try:
         text = out[0] if isinstance(out, tuple) else out
+        flagged = _flagged_slides(str(text))
+        if flagged and "=fail" in str(text).split("\n", 1)[0]:
+            asked = str(getattr(_CALL, "asked", None) or "").strip()
+            if asked:
+                _DECK_FLAGS[(_scope(), asked, _deck_key(p))] = flagged
         if "=fail" in str(text).split("\n", 1)[0] and 0 < _slide_count(p) <= 5:
             asked = str(getattr(_CALL, "asked", None) or "").strip()
             if asked:
@@ -646,8 +660,13 @@ def _revise_unasked(deck: str) -> str:
             # 0.0.33: a deck its checks flagged gets one revision to fix them. 0.0.36 gate: the result said "Not ready
             # to send" and "Open in the file (1)"; only "NOT READY" counted, so four revisions were refused and the
             # agent rebuilt the slide from scratch
-            if not revised and re.search(r"(?i)\bnot ready\b|Open in the file \(\d|Checks that did not fully pass: "
-                                         r"(?!none)", r_):
+            # 0.0.37 (owner: "it gave me the deck created way too many times"): style findings on a finished deck are
+            # named to the user, not rebuilt; a deck that is not ready to send, or whose open checks are defects a
+            # reader sees (overlaps, text off its box, cut-off sentences, empty boxes), gets its one revision
+            open_ = r_.split("Checks that did not fully pass:", 1)[1][:400] if "Checks that did not fully pass:" in r_ else ""
+            if not revised and (re.search(r"(?i)\bnot ready\b", r_) or re.search(
+                    r"(?i)^(?!\s*none)[^.]*?(overlap|runs off|fits its box|collides|clear of the bars|empty box|cut off|"
+                    r"opens and follows)", open_)):
                 return ""
             if revised:                          # 0.0.36 gate: told only "not revised", the agent tried deck_fill
                 return ("Not revised: this deck already had its one revision in this turn, and further rounds are not "  # and
@@ -657,6 +676,26 @@ def _revise_unasked(deck: str) -> str:
                     "its own checks. Do not rebuild or revise it unless the user asks for a change. Tell the user "
                     "where the deck is and what it contains.")
     return ""
+
+
+def _self_fix_slides(deck: str) -> set:
+    """The slides flagged on a deck built for this very message (by its check_deck or its build result), when the agent
+    revises it in the same turn; empty when the user asked for this revision in a message of their own."""
+    asked = str(getattr(_CALL, "asked", None) or "").strip()
+    if not asked:
+        return set()
+    scope = _scope()
+    jobs = [j for j in list(OJ.JOBS.values()) if j.get("scope", "") == scope and j.get("engine") == "slides"
+            and j.get("asked") == asked and "[revise deck:" not in str(j.get("request", ""))]
+    if not jobs:
+        return set()
+    try:
+        got = set(_DECK_FLAGS.get((scope, asked, _deck_key(_resolve(deck))), set()))
+    except (OSError, ValueError):
+        got = set()
+    for j in jobs:
+        got |= _flagged_slides(str(j.get("result") or ""))
+    return got
 
 
 def revise_slides(deck: str, request: str, slides: list | None = None, files: list | None = None):
@@ -672,6 +711,10 @@ def revise_slides(deck: str, request: str, slides: list | None = None, files: li
     again = _revise_unasked(deck)
     if again:
         return again, False
+    fix = _self_fix_slides(deck)
+    if fix:                                      # the agent fixing its own deck in the same turn: only the flagged
+        given = [int(n) for n in nums.split(",") if n]   # slides are redrawn (0.0.37: 14 of 15 slides were rebuilt,
+        nums = ",".join(str(n) for n in ([n for n in given if n in fix] or sorted(fix)))   # ten minutes, for 4 findings)
     return _engine("slides", f"[revise deck: {deck}] [slides: {nums}] {request}",
                    [deck] + [f for f in files or [] if f != deck])
 

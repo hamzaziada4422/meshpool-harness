@@ -1304,6 +1304,13 @@ class Session:
             reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
             asked = "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "user")
             missing = DL.claims_missing(reply, root, good, asked)
+            try:                                     # owner, Dec 2026: no firm name or logo the user did not ask for, on
+                from engines.forge import brand_guard as _BG     # every deck and Word file, from any agent
+                said = "\n".join(str(e.get("text") or "") for e in evs if e.get("type") == "user")
+                for g in good:
+                    _BG.scrub(str(g.get("abs") or g["path"]), said)
+            except Exception as _e:  # noqa: BLE001 - the guard never breaks a turn
+                swallowed(_e, "ui.agent_api.Session._deliver_files.brand_guard")
             if good:
                 DL.register([g for g in good if not g["inside"]])
             if good or bad or missing:
