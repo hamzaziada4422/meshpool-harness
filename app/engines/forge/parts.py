@@ -295,8 +295,8 @@ def concept_form(c: dict):
     rest = cats[-1] == "Rest"
     order = sorted(range(2), key=lambda j: -vals[j])
     big, small = order
-    if min(vals) / max(vals) > 0.12:
-        return None
+    if min(vals) <= 0 or min(vals) / max(vals) > 0.12:    # 0.0.37: 100% against 0% is a statement, not a picture
+        return None                                       # (the Edita deck drew a full 100-square waffle for "100%")
     sname = R._txt((c.get("series") or [{}])[0].get("name")) if c.get("series") else ""
     def lab(j):
         if cats[j] == "Rest":

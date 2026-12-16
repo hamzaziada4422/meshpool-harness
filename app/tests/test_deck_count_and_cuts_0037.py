@@ -34,3 +34,9 @@ def test_a_comma_inside_a_noun_phrase_is_not_a_break():
 def test_a_comma_before_a_new_clause_is_still_a_break():
     t = "The plan adds new stores across the north, while the south holds flat because rents rose sharply."
     assert shorten(t, 10) == "The plan adds new stores across the north"
+
+
+def test_a_hundred_percent_against_nothing_is_no_waffle():
+    from engines.forge.parts import concept_form
+    c = {"kind": "pie", "categories": ["DCF", "Rest"], "series": [{"name": "Weight", "values": [100, 0]}], "unit": "%"}
+    assert concept_form(c) is None
