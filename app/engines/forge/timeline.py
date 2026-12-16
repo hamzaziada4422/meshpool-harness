@@ -17,7 +17,7 @@ DEFAULT_BUDGET_S = 0          # no wall clock: rounds are capped by count, a stu
 # tracing rounds after the first full draw at 6.5). Past this many seconds no new review, repair or tracing round
 # starts; the round under way finishes and the rest is done by code. It never shortens a model call (call_cap reads
 # only the hard budget above). 0 = rounds capped by count alone.
-DEFAULT_ROUNDS_S = 420
+DEFAULT_ROUNDS_S = 360
 
 _T: dict = {}
 _LOCK = threading.RLock()

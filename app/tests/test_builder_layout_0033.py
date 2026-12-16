@@ -180,8 +180,8 @@ def test_decks_and_office_jobs_have_no_wall_clock_by_default(monkeypatch):
     for k in ("MH_DECK_BUDGET_S", "MH_DECK_FALLBACK_S", "MH_DECK_CODE_BUDGET_S", "OFFICE_JOB_TIMEOUT_S"):
         monkeypatch.delenv(k, raising=False)
     from engines.forge import timeline as TLN
-    TLN.begin(None)                                  # 0.0.37: rounds stop starting after MH_DECK_ROUNDS_S (420 s);
-    assert TLN._T["soft"] == 420 and TLN._T["budget"] == 0   # nothing is cut short and no call loses time
+    TLN.begin(None)                                  # 0.0.37: rounds stop starting after MH_DECK_ROUNDS_S (360 s);
+    assert TLN._T["soft"] == 360 and TLN._T["budget"] == 0   # nothing is cut short and no call loses time
     TLN.cap_fallback()
     assert not TLN.over_budget("a review round")
     assert TLN.call_cap(600) == 600                  # a stuck call still has its hang guard
