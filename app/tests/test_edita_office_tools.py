@@ -87,11 +87,12 @@ def test_a_range_given_as_the_sheet_is_read_as_a_range(proj):
     assert not failed and "B29: =" in out and "'2. Inputs'!$B$43" in out
 
 
-def test_a_range_on_a_document_that_is_not_a_workbook_is_an_error(proj):
+def test_a_range_on_a_document_that_is_not_a_workbook_reads_the_document(proj):
+    # 0.0.37: a range on the DCF inputs JSON came back as an error and cost the agent a round
     from meshpool_harness.agent import office_mcp_server as O
     (proj / "n.txt").write_text("hello", encoding="utf-8")
     out, failed = O.read_document("n.txt", range="A1:B2")
-    assert failed and "not one" in out
+    assert not failed and "hello" in out
 
 
 def test_a_long_sheet_is_written_whole_into_the_chat_folder_not_cut(proj, monkeypatch):

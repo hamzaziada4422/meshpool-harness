@@ -1429,9 +1429,11 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
     ref = str(range or "").strip()
     if not ref and sheet and "!" in str(sheet):          # "'5. Sensitivities'!A17:F24" given as the sheet
         ref, sheet = str(sheet), None
+    if ref and p.suffix.lower() not in (".xlsx", ".xlsm"):
+        # 0.0.37: a cell range on the inputs JSON came back as an error and cost the agent a round; the file is read
+        # whole instead (a range only means something in a workbook)
+        ref = ""
     if ref:
-        if p.suffix.lower() not in (".xlsx", ".xlsm"):
-            return (f"A cell range reads an .xlsx or .xlsm workbook; {p.name} is not one. Read it without `range`."), True
         try:
             text = docread.xlsx_range(p, ref, sheet)
         except ValueError as e:                          # a range it cannot parse: the model's to fix
