@@ -3471,7 +3471,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                                     models=_CR.text_models(_CR.settings(rules)) or [MODEL], out_dir=str(out),
                                     rules=rules, task_id=f"{task_id}-dossier",
                                     max_questions=6 if _few else 10 if slides_wanted <= 5 else 12,
-                                    time_budget_s=90 if _few else 150)          # 0.0.37: 270 s held the Edita deck
+                                    time_budget_s=90 if _few else 120)          # 0.0.37: 270 s held the Edita deck
             facts.extend(dossier["facts"])
             _dfail = [f for f in dossier.get("failures") or [] if isinstance(f, str)]   # its own steps, not a blocked page
             if _dfail:
@@ -5328,8 +5328,11 @@ slide JSON.
     from engines.forge import trace as TR                    # every figure traces to a source, or the deck is not done
 
     def trace_research(qs_):
+        # 0.0.37: tracing ran 108 s of web lookups six minutes into the Edita build; it gets 45 s (MH_TRACE_RESEARCH_S)
+        rv = dict((rules or {}).get("review") or {})
+        rv["research"] = dict(rv.get("research") or {}, time_budget_s=float(os.environ.get("MH_TRACE_RESEARCH_S") or 45))
         got = RS.investigate(qs_, facts, client=client, models=critics.text_models(critics.settings(rules)),
-                             out_dir=str(out), rules=rules, task_id=f"{task_id}-research-trace",
+                             out_dir=str(out), rules=dict(rules or {}, review=rv), task_id=f"{task_id}-research-trace",
                              names=subjects if dossier is not None else None)
         research_log.append(dict(got, step="figure tracing"))
         return got["facts"]

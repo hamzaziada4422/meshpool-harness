@@ -88,3 +88,20 @@ def test_deck_without_ask_has_no_icons(tmp_path):
 def test_deck_with_ask_has_icons(tmp_path):
     UN.set_user_words("Build the deck with icons")
     assert _deck(tmp_path) > 0
+
+
+def test_an_agenda_draws_no_icons_unless_asked(tmp_path):
+    """The agenda fell back to one icon per row whatever the user said (live Edita deck, slide 3)."""
+    from pptx import Presentation
+    from engines.forge.render import render
+    secs = [("Revenue growth", "Sales rose 9% a year"), ("Customers", "Who buys and why"),
+            ("Cost savings", "Where $40M comes from"), ("Hiring plan", "Twelve new managers"),
+            ("Valuation", "What the shares are worth")]
+    ag = {"archetype": "agenda", "title": "The plan answers five questions",
+          "sections": [{"no": str(i + 1), "title": t, "detail": d} for i, (t, d) in enumerate(secs)]}
+    UN.set_user_words("Build a McKinsey style deck on Edita from my DCF")
+    out = tmp_path / "a.pptx"
+    render([ag], str(out), fix_labels=False)
+    names = [sh.name for sl in Presentation(str(out)).slides for sh in sl.shapes]
+    assert not [n for n in names if "Icon" in n]
+    assert [n for n in names if n.startswith("ov_AgendaNo")]

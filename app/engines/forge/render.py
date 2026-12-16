@@ -6086,9 +6086,9 @@ def a_agenda(ctx, s, sl, n):
     name_sz = min(name_sz, 20 if _lw > 6 else 22, 18 if _lw > 9 else 22, 16 if _lw > 12 else 22)
     d = min(0.62, rh - 0.3)                                    # number disc
     from .compose import MAX_ICONS as _MI
-    icons = len(secs) <= _MI                                   # the page's icon cap (P9); the discs number it
-    ix = LEFT + d + 0.3
     from . import auto_icons as AI                              # each section's own icon in place of its number,
+    icons = len(secs) <= _MI and AI.wanted()                   # the page's icon cap (P9); the discs number it.
+    ix = LEFT + d + 0.3                                        # 0.0.37: none unless asked (consulting default)
     own = (AI.pick([(x.get("icon"), x["title"], x.get("detail")) for x in secs])   # when every section has one
            if not AI.numbers() else None)
     if own and AI.room(sl, s, len(own)):
