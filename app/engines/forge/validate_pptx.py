@@ -197,6 +197,28 @@ def _chart_holds(charts: list, allow_derived: bool, ignore=None) -> tuple[set, s
     return derived, kinds
 
 
+def _in_chart_column(s: dict, sh: dict) -> bool:
+    """The text sits in a chart's column (above, beside within, or under it), not in a panel of its own beside the
+    chart. 0.0.37: a "What the market already prices" panel (market price, 52-week range, broker targets) next to a
+    chart of value by method held the Edita deck as a draft."""
+    frames = [x for x in s["shapes"] if x.get("role") == "chart" and x.get("w")]
+    if not frames or sh.get("x") is None or not sh.get("w"):
+        return True
+    for f in frames:
+        lo, hi = max(f["x"], sh["x"]), min(f["x"] + f["w"], sh["x"] + sh["w"])
+        if hi - lo >= 0.5 * sh["w"]:
+            return True
+    # beside the chart: commentary on it, unless its column opens with a heading of its own (a second exhibit)
+    for hd in s["shapes"]:
+        if not re.match(r"(?:Tab|Heading)\d+$", str(hd.get("name") or "")) or hd.get("x") is None or not hd.get("w"):
+            continue
+        lo, hi = max(hd["x"], sh["x"]), min(hd["x"] + hd["w"], sh["x"] + sh["w"])
+        if hi - lo >= 0.5 * sh["w"] and hd["y"] <= sh.get("y", 0) and not any(
+                max(hd["x"], f["x"]) < min(hd["x"] + hd["w"], f["x"] + f["w"]) for f in frames):
+            return False
+    return True
+
+
 _AMOUNT_LABEL = re.compile(r"(?i)(?:[$€£]|\b(?:EGP|USD|EUR|GBP|SAR|AED|per share|value per share|price)\b)")
 
 
@@ -1285,7 +1307,8 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         # ---------------- P14 text agrees with chart (pages computed from a model are traced cell by cell instead)
         if s["charts"] and "computed:1" not in (s.get("name") or ""):
             quoted = [sh["text"] for sh in s["shapes"]
-                      if sh["role"] in ("title", "title_inferred", "body", "subtitle") and sh["text"]]
+                      if sh["role"] in ("title", "title_inferred", "body", "subtitle") and sh["text"]
+                      and (sh["role"] in ("title", "title_inferred") or _in_chart_column(s, sh))]
             mismatch = unplotted_figures(_with_unit(s), quoted, ignore, R["agreement"])
             if mismatch:
                 # each figure beside the chart value nearest to it, and what the chart plots: "Slide 5: 25M" alone did

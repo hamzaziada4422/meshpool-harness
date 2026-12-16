@@ -35,3 +35,13 @@ def test_a_share_of_value_beside_a_chart_in_egp_per_share_is_another_measure():
     s = {"charts": [tor], "shapes": [{"name": "role_subtitle_Subtitle", "text": "Value per share, EGP, low and high case"}]}
     assert V.unplotted(V._with_unit(s), ["The terminal value carries 48.3% of enterprise value"]) == []
     assert V.unplotted(V._with_unit(s), ["The WACC case reaches EGP 52.10"]) == ["52.10"]
+
+
+def test_a_panel_beside_the_chart_is_not_held_to_it():
+    chart = {"role": "chart", "name": "Chart1", "x": 0.6, "y": 2.0, "w": 8.0, "h": 2.3, "text": ""}
+    side = {"role": "body", "name": "RowText", "x": 10.1, "y": 2.0, "w": 2.6, "h": 0.8, "text": "EGP 15.60 to EGP 23.29"}
+    under = {"role": "body", "name": "Card", "x": 0.6, "y": 4.7, "w": 8.0, "h": 2.0, "text": "EGP 66.10 a share"}
+    head = {"role": "body", "name": "Tab2", "x": 8.8, "y": 1.55, "w": 3.9, "h": 0.33, "text": "What the market prices"}
+    assert V._in_chart_column({"shapes": [chart, side, under]}, side)        # commentary beside the chart
+    assert not V._in_chart_column({"shapes": [chart, head, side, under]}, side)   # a panel with its own heading
+    assert V._in_chart_column({"shapes": [chart, head, side, under]}, under)
