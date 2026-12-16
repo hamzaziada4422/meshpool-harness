@@ -3212,6 +3212,7 @@ def drop_mislabelled_stats(slides: list, facts: list) -> list[str]:
 
 
 VALUATION_ARCHETYPES = {"football_field", "benchmark", "waterfall_bridge"}
+_VALUE_BRIDGE = re.compile(r"(?i)\b(?:valu\w*|enterprise|equity|per share|EV|DCF|worth|price)\b")
 
 
 # how a planned slide on a topic the user named reads (engine.EXHIBITS labels)
@@ -3419,7 +3420,13 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                    + ". No other slide: no cover, no executive summary, no agenda, "
                    "no closing slide of its own; ")
         closing = ""
-    if required_topics and fixed and not insert:
+    _room0 = narrative_n - (0 if bare else 1)
+    if required_topics and fixed and not insert and len(required_topics) < max(2, _room0 - 1):
+        # 0.0.37: one or two named exhibits in a longer deck are slides the deck must hold, not the whole deck (an
+        # Edita "about 15 slides ... from my DCF workbook" came back as 4 slides)
+        fixed_txt += ("\nThe deck must hold one slide on each of these, among the others: "
+                      + "; ".join(str(t) for t in required_topics) + ".")
+    elif required_topics and fixed and not insert:
         # the user listed the deck's contents (owner, Dec 2026: "include: situation overview, comps, football field,
         # LBO returns and key risks" came back with an executive summary and next steps instead of the overview and
         # the risks): the computed pages cover some, these slides the rest, and nothing else is planned
@@ -3974,8 +3981,9 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
     # asked, and the bookends add one; the agenda and the executive summary fit inside the count, never on top.
     if fixed:                                    # the model's pages are the only valuation exhibits (final review: a
         for x in plan:                           # writer-planned football field drew $900m-$900m bars and a hurdle
-            if x.get("archetype") in VALUATION_ARCHETYPES:   # claim the model contradicts)
-                x["archetype"] = "argument_only"
+            if x.get("archetype") in VALUATION_ARCHETYPES and not (   # claim the model contradicts)
+                    x.get("archetype") == "waterfall_bridge" and not _VALUE_BRIDGE.search(str(x.get("title") or ""))):
+                x["archetype"] = "argument_only"          # 0.0.37: a net debt or cash bridge stays a waterfall
     from engines.forge import chrome as CH            # section dividers (chrome.py): inside the asked slide count
     div_k = CH.divider_count(plan) if not insert and CH.want_dividers(brief, slides_wanted, brand) else 0
     plan, cut = fit_count(plan, narrative_n - div_k)

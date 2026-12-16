@@ -116,6 +116,8 @@ def meaning_icon(text: str, taken=()) -> str | None:
 def item_icons(items) -> list[str | None]:
     """One distinct icon per item: chosen by its lead first, then by its detail."""
     out: list[str | None] = []
+    if not AI.wanted():                                   # 0.0.37: a consulting page numbers its points
+        return [None] * len(list(items))
     for it in items:
         ic = R.icon_concept(it.get("icon")) if it.get("icon") else None   # the writer's concept for the point
         if not ic or ic in out:

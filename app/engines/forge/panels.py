@@ -143,12 +143,13 @@ def p_label_rows(ctx, sl, n, part, box, look, i, s, card):
     dashed = bool(part.get("dashed"))
     hl = part.get("highlight")
     from .compose import meaning_icon
+    from .auto_icons import wanted as AI_on
     taken: list = []
     icos = []
     for r in rows:                                           # an icon for each row's label where the cell has room
         ic = (R.icon_concept(r.get("icon")) if r.get("icon") else None) or meaning_icon(
             P._txt(r.get("label") or r.get("title")), taken)
-        icos.append(ic if ic and ic not in taken and R.POINTS["on"] else None)
+        icos.append(ic if ic and ic not in taken and R.POINTS["on"] and AI_on() else None)
         taken.append(ic)
     icon_w = 0.5 if (k <= 5 and lw >= 2.1 and min(heights) >= 0.62 and all(icos)) else 0
     lz = R.bump(12) + z                                      # one size for every label cell: the one that fits all

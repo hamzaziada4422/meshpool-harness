@@ -6357,6 +6357,8 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
     except Exception:                                      # noqa: BLE001 - unreadable rules: the strict default
         PICTURES["allow"] = False
     slides = normalise_currency(slides)
+    from . import auto_icons as _AI                          # 0.0.37: no icons unless the user asked
+    slides = _AI.strip(slides)
     _set_icons(icon_set or (theme.get("icon_set") if isinstance(theme, dict) else None))
     BRAND.update({**BRAND_OFF, **{k: v for k, v in (brand or {}).items() if k in BRAND}})
     if template:                                           # the firm's master prints its own tag and logo

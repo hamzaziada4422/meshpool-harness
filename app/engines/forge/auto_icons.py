@@ -9,16 +9,60 @@ archetype has its own), so a list past the cap keeps its numbers.
 
 A unit that carries an icon shows no step number ("if there are icons we dont need numbers"); MH_ICON_NUMBERS=1 keeps
 the numbers. MH_AUTO_ICONS=0 turns this off and gives the layouts as they were.
+
+0.0.37: icons are decoration, and a consulting page carries none unless asked. When the user's own words are known
+(units.user_words) the deck draws icons only if those words ask for them ("with icons"); otherwise every layout keeps
+its numbers, and an icon the writer gave is dropped (strip). MH_AUTO_ICONS=1 forces icons on, =0 off. With no user
+words (a test, an old caller) the layouts behave as before.
 """
 from __future__ import annotations
 
 import os
+import re
 
 MIN_UNITS, MAX_UNITS = 3, 6
 
 
+_ASK = re.compile(r"\b(?:icons?|iconography|pictograms?|glyphs?)\b|\u0623\u064a\u0642\u0648\u0646", re.I)
+_NO = re.compile(r"\b(?:no|without|remove|drop|skip|lose|fewer|less)\s+(?:the\s+|any\s+)?(?:icons?|pictograms?)\b"
+                 r"|\bicons?\s+(?:off|removed)\b|\bnot?\s+(?:use|add|want|need)\s+(?:any\s+)?icons?\b", re.I)
+
+
+def wanted() -> bool:
+    """Icons on this deck: forced by MH_AUTO_ICONS, else only when the user's own words ask for them."""
+    v = os.environ.get("MH_AUTO_ICONS", "").strip()
+    if v == "0":
+        return False
+    if v == "1":
+        return True
+    from .units import user_words
+    w = str(user_words() or "").strip()
+    if not w:                                             # no user words known: the layouts as before
+        return True
+    return bool(_ASK.search(w)) and not _NO.search(w)
+
+
 def on() -> bool:
-    return os.environ.get("MH_AUTO_ICONS", "1") != "0"
+    return wanted()
+
+
+def strip(obj):
+    """The slides with every writer-given icon key dropped, when the deck draws no icons (a copy; the input is left
+    as it is). A layout with no icons numbers its points."""
+    if wanted():
+        return obj
+    if isinstance(obj, list):
+        return [strip(x) for x in obj]
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            if k == "icon" and isinstance(v, str):
+                continue
+            if k == "style" and v == "icon":              # a badge list drawn as icons: its numbered badges instead
+                continue
+            out[k] = strip(v)
+        return out
+    return obj
 
 
 def numbers() -> bool:

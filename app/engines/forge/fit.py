@@ -80,18 +80,37 @@ def shorten(text: str, n: int, floor: int | None = None) -> str:
                 break
             got = cand
         return got
+    def ok(g):                                    # a comma inside a noun phrase ("and a mature, defended
+        if not g or len(g.split()) < floor:      # category") is no break (0.0.37)
+            return False
+        rest = text.strip()[len(g):].split() if text.strip().startswith(g) else []
+        return not (_open_phrase(g) and rest and rest[0].lower().strip(",;:'\"") not in _STARTS)
     got = fill(re.split(r"(?<=[.!?])\s+", text.strip()))
-    if not got or len(got.split()) < floor:
+    if not ok(got):
         got = fill(_CLAUSE.split(text.strip()))
-    if not got or len(got.split()) < floor:                     # a weaker break: before "and", "as", "with"
+    if not ok(got):                                             # a weaker break: before "and", "as", "with"
         got = fill(re.split(r"\s+(?=(?:and|as|with|after|before|so|since|while|because|but|whereas)\s)", text.strip(), flags=re.I))
-    if not got or len(got.split()) < floor:
+    if not ok(got):
         got = " ".join(words[:n])
     ws = got.split()
     while len(ws) > 1 and ws[-1].lower().strip(",;:-") in _TAIL:
         ws.pop()
     out = " ".join(ws).rstrip(",;:- ")
     return _whole_or(out, text, floor)
+
+
+_DETS = set("a an the its their our his her my your this that these those each every no some any more most less"
+            " many few several".split())
+
+
+_STARTS = _DETS | _TAIL | set("while whereas because but which although though despite unless we it they he she i "
+                               "there who whose".split())
+
+
+def _open_phrase(t: str) -> bool:
+    """A cut that ends one word after an article or determiner ("... and a mature"): the noun is missing."""
+    ws = re.sub(r"[*_]", "", str(t or "")).split()
+    return len(ws) >= 3 and ws[-2].lower().strip("'\"(") in _DETS and not re.search(r"[.!?)%]$", ws[-1])
 
 
 def _whole_or(out: str, text: str, floor: int) -> str:
