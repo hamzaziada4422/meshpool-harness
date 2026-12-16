@@ -5415,6 +5415,15 @@ slide JSON.
             r, res = draw()
             fails2 = collect(r, res)
         n_after = sum(_slide_score(v)[0] for n, v in fails2.items() if 0 < n <= len(slides) and not is_fixed(n - 1))
+        if n_after > n_before:                               # worse overall (a figure now differs between slides): undo it
+            slides[:] = _copy.deepcopy(before)               # all. The Autodesk gate deck went from 22 blockers to 41
+            r, res = draw()                                  # and was handed over as a draft (0.0.36)
+            fails2 = collect(r, res)
+            n_after = sum(_slide_score(v)[0] for n, v in fails2.items() if 0 < n <= len(slides) and not is_fixed(n - 1))
+            bl_hist.append({"round": k + 1, "before": n_before, "after": n_after, "undone": True})
+            rounds.append({"round": f"blockers{k}", "rules": res["rules"], "blockers": n_after, "before": n_before})
+            fails = fails2
+            break
         bl_hist.append({"round": k + 1, "before": n_before, "after": n_after})
         rounds.append({"round": f"blockers{k}", "rules": res["rules"], "blockers": n_after, "before": n_before})
         fails = fails2
