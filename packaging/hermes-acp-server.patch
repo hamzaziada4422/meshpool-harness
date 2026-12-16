@@ -201,3 +201,29 @@ index 00a7ce8c0b..c1314b1027 100644
                                  "never absolute. write_file/remove_file: "
                                  "required; first segment references/, "
                                  "templates/, scripts/, or assets/. patch: "
+diff --git a/acp_adapter/events.py b/acp_adapter/events.py
+index f63c57feb1..7798f674cd 100644
+--- a/acp_adapter/events.py
++++ b/acp_adapter/events.py
+@@ -173,6 +173,21 @@ def make_step_cb(
+                 _send_update(conn, session_id, loop, plan_update)
+             if not queue:
+                 tool_call_ids.pop(tool_name, None)
++        # Meshpool patch: a new iteration means every tool started so far has returned. A call the round above did
++        # not match by name stayed "in progress" for good, and the client closed it as unfinished at the end of the
++        # turn although it had run (read_file, patch and MCP reads in a 0.0.36 DCF chat): complete every one left.
++        for tool_name in list(tool_call_ids):
++            queue = _upgrade_queue(tool_call_ids, tool_name)
++            while queue:
++                tc_id = queue.popleft()
++                meta = tool_call_meta.pop(tc_id, {})
++                try:
++                    update = build_tool_complete(tc_id, tool_name, result=None, function_args=meta.get("args"),
++                                                 snapshot=meta.get("snapshot"))
++                except Exception:
++                    update = acp.update_tool_call(tc_id, status="completed")
++                _send_update(conn, session_id, loop, update)
++            tool_call_ids.pop(tool_name, None)
+ 
+     return _step
+ 

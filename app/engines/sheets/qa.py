@@ -226,6 +226,24 @@ def hollow_checks(wb) -> list[dict]:
     return out
 
 
+JUDGEMENT_HEAD = re.compile(r"(?i)\bjudgement flags?\b|\bnot in the master check\b|\bjudgement[s]? to explain\b")
+
+
+def judgement_rows(ws) -> set[int]:
+    """Rows of a checks sheet under a "Judgement flags (not in the master check: explain each FALSE one)" heading: a
+    FALSE there is a judgement the Cover explains (a WACC above a mature-market band), not a check that fails to tie.
+    The checker reported such a flag as "does not tie" and its master check as wrong (0.0.36 Edita DCF)."""
+    start = None
+    for row in ws.iter_rows(max_row=min(ws.max_row or 0, 400), max_col=3):
+        for c in row:
+            if isinstance(c.value, str) and JUDGEMENT_HEAD.search(c.value):
+                start = c.row
+                break
+        if start:
+            break
+    return set(range(start + 1, (ws.max_row or start) + 1)) if start else set()
+
+
 def _row_label(ws, c) -> str:
     """The plain-words label of a check cell: the nearest text to its left that is not a status word."""
     for col in range(c.column - 1, 0, -1):
@@ -272,6 +290,7 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
             wv = wb_v[ws.title] if ws.title in wb_v.sheetnames else wb_v.worksheets[si]
         is_calc = bool(CALC_SHEETS.search(ws.title)) and not INPUT_SHEETS.search(ws.title)
         is_checks = bool(CHECK_SHEETS.search(ws.title))
+        judged = judgement_rows(ws) if is_checks else set()
         for row in ws.iter_rows(max_row=min(ws.max_row, MAX_SCAN_ROWS)):   # huge data tabs are sampled
             for c in row:
                 v = c.value
@@ -295,7 +314,7 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
                     if isinstance(cv, str) and cv.startswith(ERRORS):
                         kind = "circular_ref" if "522" in cv or "523" in cv else "formula_error"
                         issues.append({"check": kind, "cell": f"{ws.title}!{c.coordinate}", "detail": f"{cv} <- {v[:80]}"})
-                    elif is_checks and _failing(cv):        # read from the recalculated copy, never the cached value
+                    elif is_checks and _failing(cv) and c.row not in judged:   # the recalculated copy, never the cache
                         issues.append({"check": "check_not_tying", "cell": f"{ws.title}!{c.coordinate}",
                                        "detail": f"'{_row_label(ws, c)}' shows {cv} after recalculation: the figures "
                                                  f"it compares do not tie ({v[:80]})"})

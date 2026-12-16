@@ -129,6 +129,9 @@ def review_one(client, persona: str, target: str, material, models: list[str], *
         last = r
         if _is_auth(err):                       # the gateway refuses the key: every model would be refused
             break
+        if re.search(r"timed? ?out|no answer in", err, re.I):
+            break                               # the wait is spent: another model would add the full timeout again
+            #                                     (a deck build sat through reviewer timeouts model after model, 0.0.36)
     out = dict(last or {"persona": persona, "target": target, "issues": [], "research_requests": [], "scores": {}},
                status="not_run", verdict=None, overall=None, errors=errors)
     out["error"] = errors[-1] if errors else "skipped: no reviewer model on this endpoint"

@@ -3811,6 +3811,9 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
             entry = {"round": rnd, "storyline": story, "panel": pn, "score": critics.score(pn),
                      "signed_off": pn["signed_off"]}
             sb["rounds"].append(entry)
+            if len(pn["not_run"]) == len(pn["reviews"]):
+                sb["reviewers_down"] = critics.why_not_run(pn)   # the deck panel of this build does not wait again
+                sb["_down_errors"] = {r.get("persona"): r.get("error") for r in pn["reviews"]}
             if pn["signed_off"] or len(pn["not_run"]) == len(pn["reviews"]) or rnd == max_sb:
                 break
             new: list[dict] = []
@@ -5152,6 +5155,17 @@ slide JSON.
         if at_rank[0] == 2:                               # resumed inside the review: the rounds so far are kept
             best, stall = at_state[1].get("best"), int(at_state[1].get("stall") or 0)
             rv0 = max_rv + 1 if at_state[1].get("review_done") else at_rank[1] + 1
+        if sb.get("reviewers_down") and max_rv:          # nobody answered the storyboard review in this build: the
+            who_ = list(cfg.get("who") or ["partner", "md"])     # deck panel would sit through the same wait
+            deck_hist.append({"round": rv0, "score": None, "signed_off": False,
+                              "panel": {"target": "deck", "signed_off": False, "issues": [], "research_requests": [],
+                                        "scores": {w: None for w in who_}, "not_run": who_,
+                                        "reviews": [{"persona": w, "target": "deck", "status": "not_run",
+                                                     "verdict": None, "overall": None, "scores": {}, "issues": [],
+                                                     "error": str((sb.get("_down_errors") or {}).get(w)
+                                                                  or sb["reviewers_down"])} for w in who_]},
+                              "note": "reviewers did not run: " + str(sb["reviewers_down"])})
+            max_rv = 0
         for rnd in range(rv0, max_rv + 1):
             if rnd > 1 and TLN.over_budget("deck review"):
                 break

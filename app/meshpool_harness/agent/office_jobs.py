@@ -1724,7 +1724,10 @@ def still_running(jid: str) -> str:
                 f"Job id: {jid}. Call office_job_status with this id to wait for it; do not call the build tool again.")
     if stage.split(":", 1)[-1].strip().startswith("still building"):
         stage = ""                               # the server's own wait line, not the engine's step
-    prog = f"Progress: {j.get('waiting') or stage or 'starting'} ({sec // 60}:{sec % 60:02d} elapsed). "
+    # the engine's own step from its pulse ("still building (2:15), writing the slides, waiting 95 s on the model"):
+    # the wait line hid it, and a 9-minute deck read "Progress: starting" on every call (0.0.36 Edita deck)
+    step = re.sub(r"^still building \([\d:]+\),?\s*", "", pulse) if pulse.startswith("still building") else ""
+    prog = f"Progress: {j.get('waiting') or stage or step or 'starting'} ({sec // 60}:{sec % 60:02d} elapsed). "
     return (f"Still working: the {j['engine']} job is building ({mins} min so far); nothing failed. {prog}Job id: {jid}. "
             f"Call office_job_status with this id to wait for it; it needs no approval. Do not call the build "
             f"tool again for this request: that starts no new build and only asks the user again. The file lands "

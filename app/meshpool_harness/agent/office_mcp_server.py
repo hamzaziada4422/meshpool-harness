@@ -314,7 +314,9 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
     why = OJ.check_request(engine, request)
     if why:                                      # before the job folder: nothing is built
         return f"Refused, nothing was built: {why}", True
-    asked = str(getattr(_CALL, "asked", None) or "").strip()
+    # an outside harness (Hermes, Pi, Codex) sends no _asked: the user's words come from the chat's asked file, so the
+    # engine can tell the user's own words from the agent's (a firm the agent took from memory is not put on a deck)
+    asked = str(getattr(_CALL, "asked", None) or "").strip() or _asked_file().strip()
     if asked and engine == "slides":             # the user's own words ride along: the engine keeps a unit on the
         from engines.forge.units import with_user_words   # user's figures only when the user gave it (p3 battery:
         request = with_user_words(request, asked)          # "£m" on a bridge the user gave without units)

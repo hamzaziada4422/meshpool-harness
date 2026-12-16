@@ -113,7 +113,7 @@ def chrome_look(task: str, options: dict | None = None) -> dict:
     elif re.search(r"\b(?:no|without)\b[^.;]{0,16}\bdividers?\b", t):
         out["dividers"] = False
     who = logo_asked(task)
-    if who and not o.get("client"):
+    if who and not o.get("client") and user_named(who):
         out["client"] = who                                # its logo goes on the cover and the slide header
     for k in DEFAULTS:
         if k in o and o[k] not in (None, ""):
@@ -128,6 +128,47 @@ _LOGO_ASKS = (
 )
 _NOT_A_NAME = re.compile(r"(?i)^(?:the|a|an|our|my|their|its|your|this|that|company|client|firm|bank|add|use|with|put|"
                          r"include|insert|show|place|and|of|logo|a company|brand|new|same|official)$")
+
+
+_GENERIC = {"the", "and", "of", "capital", "bank", "group", "holding", "holdings", "company", "co", "inc", "ltd", "llc",
+            "plc", "sae", "industries", "partners", "securities", "investments", "investment", "international", "global",
+            "financial", "finance", "food", "foods", "advisors", "advisory", "asset", "management", "corp", "corporation"}
+
+
+def _norm_words(t: str) -> str:
+    return " " + re.sub(r"[^a-z0-9]+", " ", str(t or "").lower()).strip() + " "
+
+
+def user_named(name: str, words: str | None = None) -> bool:
+    """True when the user themselves named this company: in their own words of this chat (units.user_words) or in the
+    active company profile (Settings > Company). A firm the agent took from its memory or an earlier chat never lands
+    on a deck: a sell-side deck for Edita carried CI Capital's logo and name on its cover, which no message of that
+    chat had named (Dec 2026). With no user words known (the request is the user's own, e.g. `meshpool run`), True."""
+    if words is None:
+        try:
+            from .units import user_words
+            words = user_words()
+        except Exception:  # noqa: BLE001 - no words known: the request is the user's own
+            words = ""
+    pool = str(words or "")
+    try:
+        from . import brand as B
+        prof = B.active() or {}
+        pool += " " + " ".join(str(prof.get(k) or "") for k in ("name", "footer", "client", "advisor"))
+    except Exception:  # noqa: BLE001 - a broken profile store adds nothing
+        pass
+    if not str(words or "").strip():
+        return True
+    hay, nm = _norm_words(pool), _norm_words(name).strip()
+    if not nm:
+        return False
+    if f" {nm} " in hay:
+        return True
+    toks = nm.split()
+    acro = "".join(w[0] for w in toks if w not in ("of", "and", "the"))
+    if len(acro) >= 2 and f" {acro} " in hay:                 # "CIB" for Commercial International Bank
+        return True
+    return any(len(w) >= 3 and w not in _GENERIC and f" {w} " in hay for w in toks)
 
 
 def logo_asked(task: str) -> str:
