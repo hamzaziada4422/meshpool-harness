@@ -27,3 +27,11 @@ def test_a_wrong_figure_of_the_charted_measure_is_still_flagged():
 def test_an_unlabelled_chart_is_still_held_to_its_text():
     plain = [{"series": [{"name": "Series 1", "values": [13, 12]}], "categories": ["A", "B"], "formats": ["0%"]}]
     assert V.unplotted(plain, ["Revenue grew 32.6%"]) == ["32.6%"]
+
+
+def test_a_share_of_value_beside_a_chart_in_egp_per_share_is_another_measure():
+    tor = {"series": [{"name": "Low case", "values": [35.25, 37.85]}, {"name": "High case", "values": [47.96, 44.12]}],
+           "categories": ["WACC", "Terminal growth"], "formats": []}
+    s = {"charts": [tor], "shapes": [{"name": "role_subtitle_Subtitle", "text": "Value per share, EGP, low and high case"}]}
+    assert V.unplotted(V._with_unit(s), ["The terminal value carries 48.3% of enterprise value"]) == []
+    assert V.unplotted(V._with_unit(s), ["The WACC case reaches EGP 52.10"]) == ["52.10"]

@@ -2079,6 +2079,26 @@ figures support. Do not flag different quantities that merely look alike. Return
 _NUMTOK = re.compile(r"^[$€£]?-?\d[\d,]*(?:\.\d+)?\s?(?:%|pp|x|bn|[BMK])?$")
 
 
+def _same_figure(a: str, b: str, rel: float = 0.03) -> bool:
+    """Two tokens that can be one figure written two ways: the same unit and within 3% ($6.92B and $6.93B, 1.88% and
+    1.9%). 0.0.37: the checker called a 12-15% volume forecast and a 6.9% reported quarter one quantity, and the
+    replace wrote "12-6.9%" on the Edita deck; values that far apart are a finding for the writer, never a swap."""
+    def parts(t):
+        m = re.search(r"-?\d[\d,]*(?:\.\d+)?", t)
+        if not m:
+            return None, ""
+        try:
+            v = float(m.group(0).replace(",", ""))
+        except ValueError:
+            return None, ""
+        return v, re.sub(r"[\d,.\s-]", "", t).lower()
+    va, ua = parts(a)
+    vb, ub = parts(b)
+    if va is None or vb is None or (ua != ub and ua and ub):   # a bare "3.4" may take the unit of "$3.4B"
+        return False
+    return abs(va - vb) <= rel * max(abs(va), abs(vb), 1e-9)
+
+
 def unify_figures(slides, client, models: list[str], task_id: str = "consistency") -> list[str]:
     """Apply the checker's mechanical fixes before a render: where it names the one value to use and the others are
     plain figures ($6.92B for $6.93B, 1.9% for 1.88%), those exact tokens are replaced on the slides it names, in
@@ -2090,7 +2110,8 @@ def unify_figures(slides, client, models: list[str], task_id: str = "consistency
         use = str(c.get("use") or "").strip() if isinstance(c, dict) else ""
         if not _NUMTOK.match(use):
             continue
-        olds = [str(v).strip() for v in c.get("values") or [] if _NUMTOK.match(str(v).strip()) and str(v).strip() != use]
+        olds = [str(v).strip() for v in c.get("values") or [] if _NUMTOK.match(str(v).strip()) and str(v).strip() != use
+                and _same_figure(str(v).strip(), use)]
         ns = {int(x) for x in c.get("slides") or [] if str(x).isdigit() and 1 <= int(x) <= len(slides)}
         for v in olds:
             at = use.find(v)                                       # "52" -> "52%", "3.4" -> "$3.4B": never again

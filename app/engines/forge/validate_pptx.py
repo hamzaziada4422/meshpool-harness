@@ -197,6 +197,22 @@ def _chart_holds(charts: list, allow_derived: bool, ignore=None) -> tuple[set, s
     return derived, kinds
 
 
+_AMOUNT_LABEL = re.compile(r"(?i)(?:[$€£]|\b(?:EGP|USD|EUR|GBP|SAR|AED|per share|value per share|price)\b)")
+
+
+def _with_unit(s: dict) -> list:
+    """The slide's charts, each with the unit its subtitle names when the chart carries no number format ("Value per
+    share, EGP"): a 48.3% share of enterprise value in the title is then another measure, not a misquote of a chart
+    in EGP. 0.0.37: the Edita deck was held as a draft for it."""
+    sub = " ".join(sh["text"] for sh in s["shapes"] if sh.get("text") and "subtitle" in str(sh.get("name") or "").lower())
+    out = []
+    for c in s["charts"]:
+        if not (c.get("formats") or []) and sub and "%" not in sub and _AMOUNT_LABEL.search(sub):
+            c = dict(c, formats=['"$"#,##0'])
+        out.append(c)
+    return out
+
+
 def unplotted(charts: list, texts: list, ignore=None, agreement: dict | None = None) -> list[str]:
     """The figures quoted in texts (a slide's title and body) that its charts do not hold (P14): not a value, not a
     figure read off the chart (_chart_holds), and not a quote of another measure (a "+$3.4B" beside a chart of shares is not a
@@ -1264,7 +1280,7 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         if s["charts"] and "computed:1" not in (s.get("name") or ""):
             quoted = [sh["text"] for sh in s["shapes"]
                       if sh["role"] in ("title", "title_inferred", "body", "subtitle") and sh["text"]]
-            mismatch = unplotted_figures(s["charts"], quoted, ignore, R["agreement"])
+            mismatch = unplotted_figures(_with_unit(s), quoted, ignore, R["agreement"])
             if mismatch:
                 # each figure beside the chart value nearest to it, and what the chart plots: "Slide 5: 25M" alone did
                 # not say the chart counted companies (15, 13, 10) while the text quoted funding (live run, Dec 2026)
