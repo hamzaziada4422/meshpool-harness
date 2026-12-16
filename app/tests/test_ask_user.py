@@ -292,3 +292,15 @@ def test_a_named_audience_settles_the_density():
     assert heads("Deck on Autodesk for our investment committee: should we own the stock?") == []
     assert "Density" in heads("A deck for my students on photosynthesis")
     assert "Density" in heads("A deck on coffee shops")
+
+
+def test_the_look_alone_does_not_stop_a_deck():
+    """0.0.36 gate: "One slide that shows TAM, SAM and SOM for EV charging in Europe." settled everything but the
+    theme, and the turn ended with a colour question and no slide. The recommended theme is used instead."""
+    from engines.forge import brief as BR
+    req = "One slide that shows TAM, SAM and SOM for EV charging in Europe."
+    fields = {"audience": "an investor reading on their own", "density": "read"}      # what the agent passed
+    assert BR.questions(req, None, fields) == []
+    assert BR.recommend(req, None, fields)["theme"] == "navy"
+    # with another open question, the look is still asked next to it
+    assert "Look" in [q["header"] for q in BR.questions("A deck on EV charging in Europe")]

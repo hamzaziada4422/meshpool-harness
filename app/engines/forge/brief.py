@@ -214,6 +214,10 @@ def questions(request: str, files=None, fields: dict | None = None) -> list[dict
                 "mono": "Black and white with one blue accent"}
         qs.append({"header": "Look", "question": "Which colour theme?", "multi": False,
                    "options": [_opt(x, desc.get(x, ""), x == rec["theme"]) for x in order[:5]]})
+    # the look alone is not worth a stop: the deck is built in the recommended theme, and a theme is changed after.
+    # Asked alone, it ended "One slide that shows TAM, SAM and SOM..." with a question and no slide (0.0.36 gate)
+    if [q["header"] for q in qs] == ["Look"]:
+        return []
     return qs
 
 
