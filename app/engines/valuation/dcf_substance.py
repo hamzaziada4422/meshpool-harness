@@ -283,8 +283,13 @@ def _own_gates(bk):
 def _history_tie(bk):
     out = []
     da, dh = _inp(bk, r"^depreciation and amortisation / revenue$"), _inp(bk, r"^depreciation and amortisation / revenue, last")
-    if da and dh and da[0] and dh[0] and abs(da[0] - dh[0]) / dh[0] > 0.35 and not re.search(r"step.?down|because|as the|rolls? off", da[2], re.I):
-        out.append(f"D&A {da[0]:.1%} of revenue against {dh[0]:.1%} last year, unexplained ({da[3]})")
+    # the reason for a fade can sit on either row: the Juhayna model said why D&A rises on the last-year row ("as the
+    # new assets are commissioned") and was failed for an unexplained fade (0.0.36 client gate)
+    why_da = " ".join([da[1], da[2], dh[1], dh[2]]) if da and dh else ""
+    if da and dh and da[0] and dh[0] and abs(da[0] - dh[0]) / dh[0] > 0.35 and not re.search(
+            r"step.?down|because|as the|rolls? off|commission|asset base", why_da, re.I):
+        out.append(f"D&A {da[0]:.1%} of revenue in the first forecast year against {dh[0]:.1%} in the last, "
+                   f"unexplained ({da[3]})")
     ce, dd = _inp(bk, r"^capital expenditure / revenue, last forecast"), _inp(bk, r"^depreciation and amortisation / revenue$")
     ch = _inp(bk, r"^capital expenditure / revenue, last hist")
     split = _inp(bk, r"^terminal capex, growth part")

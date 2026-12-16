@@ -223,3 +223,18 @@ def test_a_monthly_input_row_and_a_basis_header_carry_their_source(tmp_path):
     ws["D5"] = None
     wb.save(p)
     assert missing_sources(str(p)) and "Source" in _source_note(str(p))
+
+
+def test_a_d_and_a_fade_explained_on_its_last_year_row_is_explained(tmp_path):
+    """Juhayna (0.0.36 client gate): D&A 1.7% of revenue now, 5.0% in the last forecast year, with the reason on the
+    last-year row ("as the new assets are commissioned"). It was failed as unexplained; with no reason on either row
+    it still fails, and the finding names the two forecast years."""
+    first = ["Depreciation and amortisation / revenue", "%", 0.017, "FY2025 D&A / revenue = 1.63% (FS p.9)",
+             "the current D&A base"]
+    last = ["Depreciation and amortisation / revenue, last forecast year", "%", 0.05,
+            "Judgement: D&A rises as the new assets are commissioned", "ties D&A to the growing asset base"]
+    bk = _book(tmp_path, lambda wb: _inputs(wb, [first, last]))
+    assert S._history_tie(bk)["status"] == "pass"
+    bare = ["Depreciation and amortisation / revenue, last forecast year", "%", 0.05, "Judgement", "terminal"]
+    got = S._history_tie(_book(tmp_path, lambda wb: _inputs(wb, [first, bare])))
+    assert got["status"] == "fail" and "in the last" in str(got), got
