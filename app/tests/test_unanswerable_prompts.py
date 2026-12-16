@@ -169,3 +169,23 @@ def test_after_one_unanswered_card_the_next_ones_wait_seconds_not_minutes(monkey
     monkeypatch.delenv("MH_APPROVAL_TIMEOUT_S")
     assert s._approval_limit(s._turn_id) == 20                       # the user is away: seconds from now on
     assert s._approval_limit(s._turn_id + 1) == 20                   # a later turn too, until the user is back
+
+
+def test_hermes_step_the_model_went_on_after_closes_as_done(tmp_path, monkeypatch):
+    """0.0.37: Hermes completes a step only by matching its tool name at the next model call, and missed some: a DCF
+    chat showed 14 read_file, patch and read_document steps as "Not finished" (failed) although each had run. A Hermes
+    step the model wrote after has returned and closes as done; the step the turn ended in stays unfinished."""
+    a = _acp(tmp_path, monkeypatch)
+    a.manifest = dict(a.manifest, id="hermes")
+    try:
+        def up(**u):
+            a._notification({"method": "session/update", "params": {"update": u}})
+        up(sessionUpdate="tool_call", toolCallId="r1", title="read_file", kind="read", status="in_progress")
+        up(sessionUpdate="agent_message_chunk", content={"type": "text", "text": "I have the spread."})
+        up(sessionUpdate="tool_call", toolCallId="r2", title="patch", kind="edit", status="in_progress")
+        a._close_open_tools()
+        ends = {e["id"]: e for e in a.events if e["type"] == "tool_end"}
+        assert ends["r1"]["ok"] is True and "Not finished" not in ends["r1"]["output"]
+        assert ends["r2"]["ok"] is False and ends["r2"]["output"] == "Not finished: the turn ended."
+    finally:
+        a.close()

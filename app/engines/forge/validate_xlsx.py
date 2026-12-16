@@ -317,6 +317,37 @@ def _opens_cleanly(path, failures):
                           severity="info", fix_scope="renderer"))
 
 
+def _master_cells(wb, loc, depth: int = 0) -> set:
+    """The (sheet, cell) pairs the master flag's own formula reads (=AND(B5:B12), =AND(Checks!B2:B3)), or an empty
+    set when its formula names none (a typed value, a name): the caller then takes every flag but the judgement ones."""
+    from openpyxl.utils import range_boundaries, get_column_letter
+    sh, coord = loc
+    try:
+        f = wb[sh][coord].value
+    except (KeyError, ValueError):
+        return set()
+    if not (isinstance(f, str) and f.startswith("=")):
+        return set()
+    out = set()
+    pat = (r"(?<![\w$.'])(?:'((?:[^']|'')+)'!|([A-Za-z_][\w.]*)!)?"
+           r"(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)(?![\w(!])")
+    for q, bare, ref in re.findall(pat, f):
+        tab = (q.replace("''", "'") if q else bare) or sh
+        try:
+            c1, r1, c2, r2 = range_boundaries(ref.replace("$", ""))
+        except ValueError:
+            continue
+        if (c2 - c1 + 1) * (r2 - r1 + 1) > 2000:
+            continue
+        out |= {(tab, f"{get_column_letter(c)}{r}") for c in range(c1, c2 + 1) for r in range(r1, r2 + 1)}
+    out.discard((sh, coord))
+    if len(out) == 1 and depth < 3:                 # =Checks!B14: a master that mirrors another one reads what it reads
+        nxt = _master_cells(wb, next(iter(out)), depth + 1)
+        if nxt:
+            return nxt
+    return out
+
+
 def validate(path: str, rules: dict | None = None, recompute: dict | None = None, before: str | None = None,
              do_recalc: bool | None = None) -> dict:
     rules = rules or load_rules()
@@ -830,6 +861,19 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             failures.append(F("X12", "no_master_flag", f"No master check flag (define one of "
                               f"{', '.join(R['checks']['master_flag_names'])}).", fix_scope="renderer"))
         else:
+            # the checks the master itself covers: the cells its formula reads (=AND(B5:B12)), never the judgement
+            # flags below it, which are FALSE by design and explained on the Cover (0.0.36: "Master flag is True but
+            # the AND of 10 checks is False" on a workbook whose eight checks all held)
+            covered = _master_cells(wb, master[0])
+            judged: set = set()
+            try:
+                from engines.sheets.qa import judgement_rows
+                judged = {(s, f"{c_}{r_}") for s in chk_sheets for r_ in judgement_rows(vals[s])
+                          for c_ in "ABCDEFGHIJ"}
+            except Exception as _swx:  # noqa: BLE001 - the guard must never stop the other workbook rules
+                swallowed(_swx, "forge.validate_xlsx.judgement_rows")
+            flags = [(loc, val) for loc, val in flags if (loc in covered if covered else loc not in judged)
+                     or loc == master[0]]
             others = [val for loc, val in flags if loc != master[0]]
             expect = all(others) if others else None
             mv = master[1]

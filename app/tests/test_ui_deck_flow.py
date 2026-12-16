@@ -1,5 +1,5 @@
 """Making a deck in the desktop app (Chromium, the real page; no model is called, events are replayed):
-- one calm progress card with plain stages while the slides engine works, no internal names on screen;
+- no progress card (0.0.37): the build is a plain step and the working line says its stage, no internal names;
 - a result card with the slide strip, the deck's name and slide count, Open and Show buttons, one plain line on checks;
 - "Other ways to show this" in the preview: hidden without alternatives in slides.json, up to two with them, and a
   choice asks the agent to redo that slide;
@@ -8,7 +8,6 @@ MH_DECK_SHOTS=<folder> saves screenshots of each state (light and dark). Skipped
 from __future__ import annotations
 
 import base64
-import re
 import json
 import os
 from pathlib import Path
@@ -53,50 +52,19 @@ def _card(page):
                 bar: c.querySelector('.dk-bar i').style.width, group: document.querySelector('#col .work')?.nextElementSibling === null}; }""")
 
 
-def test_one_calm_progress_card_with_plain_stages(page):  # noqa: F811
+def test_no_progress_card_the_working_line_says_the_stage(page):  # noqa: F811
+    # 0.0.37 (owner): no animated "Making your deck" card; the build is a plain step and the working line says its stage
     _start(page)
-    c = _card(page)
-    assert c and c["n"] == 1 and c["title"] == "Making your deck", c
-    assert c["steps"][0].startswith("now:") and all(s.startswith("todo:") for s in c["steps"][1:]), c
-    assert c["steps"][2] == "todo:Drawing 9 slides", c                       # the number the person asked for
-    assert re.fullmatch(r"just started|.*\d.* so far", c["time"]), c       # 0.0.33: elapsed time, no estimate
-    _shot(page, "1-progress-start")
-    for t, want in [("Deck: planning the storyline", ["done", "now", "todo", "todo"]),
-                    ("Deck: reviewers read the storyline (round 2)", ["done", "now", "todo", "todo"]),
-                    ("Deck: writing 7 slides", ["done", "done", "now", "todo"]),
-                    ("Deck: checking that every line reads clearly", ["done", "done", "now", "todo"]),
-                    ("Deck: drawing and checking the slides", ["done", "done", "done", "now"]),
-                    ("Deck: reviewers read the deck (round 1)", ["done", "done", "done", "now"]),
-                    ("Deck: planning the storyline", ["done", "done", "done", "now"])]:   # a stage never goes back
+    assert _card(page) is None
+    for t, want in [("Deck: planning the storyline", "Planning the story"),
+                    ("Deck: writing 7 slides", "Drawing the slides"),
+                    ("Deck: fixing 1 flagged slide", "Checking every slide")]:
         _stage(page, t)
-        c = _card(page)
-        assert [s.split(":")[0] for s in c["steps"]] == want, (t, c)
-    assert c["steps"][2] == "done:Drawing 7 slides", c                       # the engine's own count wins
-    _shot(page, "2-progress-checking")
+        assert page.evaluate("S.cur.jobStage") == want, t
     for bad in INTERNAL:
-        assert bad not in c["text"], (bad, c["text"])
-    # the working line under the composer says the plain stage, not the engine's
-    page.evaluate("applyEv({type: 'job_stage', text: 'Deck: fixing 1 flagged slide'})")
-    assert page.evaluate("S.cur.jobStage") == "Checking every slide"
-    assert page.errors == [], page.errors
-
-
-def test_the_card_ends_in_one_line_or_says_what_went_wrong(page):  # noqa: F811
-    _start(page, "t-deck2")
-    _stage(page, "Deck: writing 9 slides")
+        assert bad not in page.evaluate("S.cur.jobStage"), bad
     page.evaluate("applyEv({type: 'tool_end', id: 'tk1', ok: true, output: 'Built deck.pptx'})")
-    c = _card(page)
-    assert c["title"] == "Deck built" and "done" in c["cls"] and all(s.startswith("done:") for s in c["steps"]), c
-    assert page.evaluate("S.cur.deckBuilding") == 0
-    _start(page, "t-deck3")
-    page.evaluate("applyEv({type: 'tool_end', id: 'tk1', ok: false, output: 'Traceback (most recent call last): boom'})")
-    c = _card(page)
-    assert c["title"] == "The deck could not be finished" and "bad" in c["cls"], c
-    assert "Traceback" not in c["text"] and "Try again" in c["text"], c["text"]
-    _shot(page, "3-progress-failed")
-    _start(page, "t-deck4")
-    page.evaluate("applyEv({type: 'turn_end', i: 9})")                       # a Stop
-    assert _card(page)["title"] == "The deck was not finished"
+    assert _card(page) is None and page.evaluate("S.cur.deckBuilding || 0") == 0
     assert page.errors == [], page.errors
 
 
@@ -219,15 +187,3 @@ def test_slide_alternatives_come_from_slides_json(tmp_path, monkeypatch):
     assert OJ.slide_alternatives("c", "missing") == {} and OJ.slide_alternatives("c", "../x") == {}
     (job / "slides.json").write_text("{not json")
     assert OJ.slide_alternatives("c", job.name) == {}
-
-
-def test_the_card_waits_while_the_person_is_asked_and_goes_on_after(page):  # noqa: F811
-    _start(page, "t-deck14")
-    page.evaluate("applyEv({type: 'approval', id: 'a1', tool: 'make_deck', i: 5})")
-    assert "waiting for your OK" in _card(page)["time"]
-    page.wait_for_timeout(1300)
-    assert "waiting for your OK" in _card(page)["time"], "the clock does not overwrite the wait"
-    _stage(page, "Deck: starting")
-    page.wait_for_timeout(1200)
-    t_ = _card(page)["time"]                                                # the clock again: elapsed, no estimate
-    assert re.fullmatch(r"just started|.*\d.* so far", t_), t_

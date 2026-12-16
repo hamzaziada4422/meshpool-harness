@@ -143,3 +143,25 @@ def test_the_finish_gate_knows_the_chat_of_an_outside_harness(tmp_path, monkeypa
     for f in ("meshpool_harness/harnesses/acp.py", "meshpool_harness/harnesses/pi_rpc.py"):
         src = open(S.__file__.replace("meshpool_harness/agent/office_mcp_server.py", f), encoding="utf-8").read()
         assert 'scope=str(getattr(self, "id", "") or "")' in src
+
+
+def test_style_findings_on_a_finished_deck_are_named_not_rebuilt(monkeypatch):
+    """0.0.37 (owner: "it gave me the deck created way too many times"): word counts, repeated figures and layout
+    variety on a finished deck are told to the user; only a deck not ready to send or with visible defects is redone."""
+    a = "make a deck on Edita"
+    _jobs(monkeypatch, [_job(a, "Built deck.pptx: 15 slides. Checks that did not fully pass: slides are not too dense; "
+                                "slides vary in form (4 items).")], asked=a)
+    assert S._revise_unasked("edita.pptx").startswith("Not revised")
+    _jobs(monkeypatch, [_job(a, "NOT READY TO SEND: this deck failed checks that must pass. Built deck.pptx: 15 slides.")], asked=a)
+    assert S._revise_unasked("edita.pptx") == ""
+
+
+def test_the_agent_fixing_its_own_deck_redraws_only_flagged_slides(monkeypatch):
+    a = "make a deck on Edita"
+    _jobs(monkeypatch, [_job(a, "NOT READY TO SEND. Slide 14: the text quotes figures the chart does not plot. "
+                                "Slides 9 and 12 show the same figures.")], asked=a)
+    got = {}
+    monkeypatch.setattr(S, "_not_a_deck", lambda d, t: "")
+    monkeypatch.setattr(S, "_engine", lambda eng, req, files: got.setdefault("req", req) or ("ok", False))
+    S.revise_slides("edita.pptx", "fix the findings", slides=list(range(2, 16)))
+    assert "[slides: 9,12,14]" in got["req"], got

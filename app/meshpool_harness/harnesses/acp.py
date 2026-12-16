@@ -587,6 +587,7 @@ class ACPAgent:
         self._replaying = False
         self._tools: dict[str, dict] = {}
         self._open_tools: dict[str, str] = {}          # started this turn, no tool_end yet: id -> label
+        self._answered: set[str] = set()               # open tools the agent's model has written after (they returned)
         self._lock = threading.Lock()
         self._in_turn = False                  # Stop ends only requests made for a running turn
         self._idle_since = None                # when the last turn ended (B4: the process is parked after a while)
@@ -1001,6 +1002,8 @@ class ACPAgent:
         self._metrics((msg.get("params") or {}).get("_meta"))
         if self._replaying and kind not in ("usage_update", "session_info_update"):
             return                                 # session/load replays old turns: already in the saved thread
+        if kind in ("agent_message_chunk", "agent_thought_chunk") and self._open_tools and self._sequential():
+            self._answered.update(self._open_tools)   # the model wrote again: every step it started before has returned
         if kind == "agent_message_chunk":
             c = u.get("content") or {}
             if c.get("type") == "text" and c.get("text"):
@@ -1100,15 +1103,28 @@ class ACPAgent:
                                                                                          else ""))
         return name, summary
 
+    def _sequential(self) -> bool:
+        """Hermes runs a model call only after every tool of the round before it has returned, so model output after a
+        step proves the step ran. (Other harnesses may stream text while a command still runs.)"""
+        return self.manifest.get("id") == "hermes" or self.manifest.get("prepare") == "hermes"
+
     def _close_open_tools(self):
-        """The turn is over: a tool card that never got a final status must not stay 'running'."""
+        """The turn is over: a tool card that never got a final status must not stay 'running'. A Hermes step the model
+        went on after did run: Hermes matched its completion by tool name and missed some, and a DCF chat listed 14
+        read_file, patch and read_document steps as "Not finished" (shown as failed) although every one had run and
+        its file was on disk (0.0.36). Those close as done; only a step the turn really ended in is unfinished."""
         for tid, name in list(self._open_tools.items()):
             self._open_tools.pop(tid, None)
-            self._emit({"type": "tool_end", "id": tid, "name": name, "ok": False, "denied": False,
-                        "output": "Not finished: the turn ended."})
+            if tid in self._answered:
+                self._emit({"type": "tool_end", "id": tid, "name": name, "ok": True, "denied": False, "output": ""})
+            else:
+                self._emit({"type": "tool_end", "id": tid, "name": name, "ok": False, "denied": False,
+                            "output": "Not finished: the turn ended."})
+        self._answered.clear()
 
     def _tool_end(self, tid, u):
         self._open_tools.pop(tid, None)
+        self._answered.discard(tid)
         out = _text_of(u.get("content"))
         if not out.strip() or re.fullmatch(r"\s*\[terminal [^\]]*\]\s*", out):
             out = u.get("_term_out") or _raw_text(u.get("rawOutput")) or ""

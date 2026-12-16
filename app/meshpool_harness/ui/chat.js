@@ -520,8 +520,11 @@ function deckDraw010(card) {
   const secs = Math.round((Date.now() - card._t0) / 1000), el = secs < 45 ? "just started" : fmtDur(secs - secs % 15) + " so far";
   if (!end && !card.dataset.wait) setTxt($(".dk-time", card), el);
 }
+// 0.0.37 (owner, Dec 2026): no animated "Making your deck" card. A deck build is a plain step like any other, and the
+// working line under the composer says its stage in words ("Drawing the slides", 3:12). The result card is unchanged.
+const DECK_CARD010 = false;
 function deckEv010(ev) {
-  const cur = S.cur; if (!cur) return;
+  const cur = S.cur; if (!cur || !DECK_CARD010) return;
   if (ev.type === "tool_start") {
     const tool = deckTool010(ev); if (!tool || !cur.ready) return;      // a chat being reopened shows no live card
     const g = cur.group; if (!g || !g.isConnected) return;

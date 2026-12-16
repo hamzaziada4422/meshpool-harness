@@ -741,6 +741,33 @@ def read_financials(path: str | Path, pages: str | None = None, statements_only:
     return fin
 
 
+def _unit_slip(newest: "Financials", o: "Financials", k: float) -> float:
+    """1000 (or 1/1000) when the newer report's figures, on its read unit, are about a thousand times the older
+    report's on the same lines and nearest years; else 0. Judged on lines that do not swing 1000x in a year."""
+    ratios = []
+    for key in ("revenue", "total_assets", "total_equity", "total_liab_equity", "cogs"):
+        ny = [y for y in sorted(newest.cells.get(key, {})) if isinstance(newest.value(key, y), (int, float))]
+        oy = [y for y in sorted(o.cells.get(key, {})) if isinstance(o.value(key, y), (int, float))]
+        if not ny or not oy:
+            continue
+        shared = [y for y in ny if y in oy]
+        a, b = (shared[0], shared[0]) if shared else (ny[0], oy[-1])
+        if abs(a - b) > 2:
+            continue
+        nv, ov = newest.value(key, a), o.value(key, b) * k
+        if nv and ov and (nv > 0) == (ov > 0):
+            ratios.append(abs(nv / ov))
+    if not ratios:
+        return 0.0
+    ratios.sort()
+    r = ratios[len(ratios) // 2]
+    if 250 <= r <= 4000:
+        return 1e3
+    if 1 / 4000 <= r <= 1 / 250:
+        return 1e-3
+    return 0.0
+
+
 def merge_financials(newest: "Financials", older: list) -> "Financials":
     """One history from several annual reports, the newest first: a year and line the newer report printed wins
     (comparatives restated there replace the older report's own figures); a year only an older report has is added
@@ -753,13 +780,29 @@ def merge_financials(newest: "Financials", older: list) -> "Financials":
             newest.notes.append(f"{Path(o.path).name} is in {o.currency}, not {newest.currency}: not merged.")
             continue
         k = (o.scale or 1.0) / (newest.scale or 1.0)
+        off = _unit_slip(newest, o, k)
+        if off and not 1.0 <= (newest.scale or 1.0) / off <= 1e9:
+            k *= off                       # the newer unit cannot move that way: the older report's unit was misread
+            newest.notes.append(f"{Path(o.path).name} was read in other units than its figures are: put on "
+                                f"{newest.unit_words or 'units'} from the years {Path(newest.path).name} also prints.")
+        elif off:
+            # 0.0.37: one report's unit header was misread (Edita FY2025 printed in EGP, read as EGP '000), so FY2024-25
+            # sat 1,000x above FY2020-23 on one sheet: the newer report's unit is set from the years both reports print
+            newest.scale = (newest.scale or 1.0) / off
+            newest.unit_words = {1e9: "billions", 1e6: "millions", 1e3: "thousands"}.get(newest.scale, "")
+            newest.notes.append(f"{Path(newest.path).name} was read as {'smaller' if off > 1 else 'larger'} units than its "
+                                f"figures are: put on {newest.unit_words or 'units'} from the years "
+                                f"{Path(o.path).name} also prints.")
+            k = (o.scale or 1.0) / (newest.scale or 1.0)
+        ks = (o.share_scale or 1.0) / (newest.share_scale or 1.0)
         added = set()
         for key, row in o.cells.items():
+            kk = 1.0 if key == "eps" else ks if key == "shares" else k     # per-share amounts carry no unit
             for y, c in row.items():
                 if newest.cell(key, y) is not None:
                     continue
                 newest.cells.setdefault(key, {})[y] = FCell(
-                    c.key, y, (c.value * k) if isinstance(c.value, (int, float)) else c.value, c.status,
+                    c.key, y, (c.value * kk) if isinstance(c.value, (int, float)) else c.value, c.status,
                     c.source if c.source and Path(o.path).name in c.source else f"{Path(o.path).name} {c.source}".strip(),
                     why=c.why, alts=c.alts, page=c.page, label=c.label)
                 added.add(y)

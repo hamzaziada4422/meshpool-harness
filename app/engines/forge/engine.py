@@ -851,6 +851,11 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     part = out.with_name(f".{out.stem}.{os.getpid()}.part{out.suffix}")
     shutil.copy2(res["pptx"], part)
     asked, out = out, put_deck(part, out)
+    try:                                            # no firm or logo nobody asked for (owner, Dec 2026)
+        from engines.forge import brand_guard as _BG
+        _BG.scrub(str(out), task)
+    except Exception as _e9:  # noqa: BLE001
+        swallowed(_e9, "forge.engine.revise.brand_guard")
     if clean is not None and not hard and out == asked and named.is_file() and named != out:
         named.unlink(missing_ok=True)               # the draft became the deck (the chat's Undo keeps the draft)
     left = sum(len(v) for v in (res.get("unresolved") or {}).values())
@@ -2023,6 +2028,12 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     _tl = dict(res.get("timeline") or {})                      # rounds cut, fallbacks and lost steps: one plain line
     _tl["lost"] = list(_tl.get("lost") or []) + post_lost
     answer += TLN.reply_line(_tl)
+    try:                                                       # owner, Dec 2026: no firm or logo nobody asked for, whatever
+        from engines.forge import brand_guard as _BG           # the model wrote (a deterministic pass, not a prompt)
+        from engines.forge import render as _R0
+        _BG.scrub(str(pptx), words or task, [_R0.BRAND.get("client"), _R0.BRAND.get("advisor")])
+    except Exception as _e9:  # noqa: BLE001
+        swallowed(_e9, "forge.engine.brand_guard")
     pptx, answer, hard = mark_draft(pptx, failing, made, wanted if not one else 1, answer, task)    # M61: a deck that fails
     return {"ok": Path(pptx).exists() and not hard and bool((res.get("trace") or {}).get("done", True)), "answer": answer,   # its own hard checks is a draft
             "artifacts": [pptx] + ([built_model["path"]] if built_model and give_model else []), "evidence": [],
