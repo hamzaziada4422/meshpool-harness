@@ -850,10 +850,16 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     out, why = deck_target(clean if clean is not None and not hard else user_deck, task, root)
     part = out.with_name(f".{out.stem}.{os.getpid()}.part{out.suffix}")
     shutil.copy2(res["pptx"], part)
+    try:                                            # what the user's own deck and files carry stays theirs
+        from engines.forge import brand_guard as _BG
+        _keep = _BG.marks([deck, *(files or [])])
+    except Exception as _e8:  # noqa: BLE001
+        swallowed(_e8, "forge.engine.revise.brand_marks")
+        _keep = None
     asked, out = out, put_deck(part, out)
     try:                                            # no firm or logo nobody asked for (owner, Dec 2026)
         from engines.forge import brand_guard as _BG
-        _BG.scrub(str(out), task)
+        _BG.scrub(str(out), task, keep=_keep)
     except Exception as _e9:  # noqa: BLE001
         swallowed(_e9, "forge.engine.revise.brand_guard")
     if clean is not None and not hard and out == asked and named.is_file() and named != out:
@@ -2031,7 +2037,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     try:                                                       # owner, Dec 2026: no firm or logo nobody asked for, whatever
         from engines.forge import brand_guard as _BG           # the model wrote (a deterministic pass, not a prompt)
         from engines.forge import render as _R0
-        _BG.scrub(str(pptx), words or task, [_R0.BRAND.get("client"), _R0.BRAND.get("advisor")])
+        _BG.scrub(str(pptx), words or task, [_R0.BRAND.get("client"), _R0.BRAND.get("advisor")],
+                  keep=_BG.marks(files or []))
     except Exception as _e9:  # noqa: BLE001
         swallowed(_e9, "forge.engine.brand_guard")
     pptx, answer, hard = mark_draft(pptx, failing, made, wanted if not one else 1, answer, task)    # M61: a deck that fails
