@@ -52,8 +52,24 @@ def _said(words: str | None) -> str:
     return out
 
 
+# 0.0.37 (owner): "McKinsey style" asks for the look, never the firm. A style reference in the user's words does not
+# name the firm (its name and logo stay off the deck), and one the writer put on a page is taken out.
+_HOUSES = r"(?:McKinsey(?:\s*&\s*Company)?|BCG|Boston Consulting Group|Bain(?:\s*&\s*Company)?|MBB)"
+_STYLE_RX = re.compile(
+    r"(?i)(?:\b(?:in\s+)?(?:the\s+)?(?:style|look|format)\s+of\s+(?:an?\s+)?" + _HOUSES + r"(?:['’]s)?"
+    r"|\b(?:like|as)\s+(?:an?\s+)?" + _HOUSES + r"(?:['’]s)?(?:\s+(?:would|does|deck|slides?))?"
+    r"|(?<![A-Za-z0-9])" + _HOUSES + r"(?:['’]s)?(?:\s*(?:/|or|and)\s*" + _HOUSES + r")*[\s-]*"
+    r"(?:style[ds]?|like|look(?:ing)?|format(?:ted)?|template|design|grade|quality|standard|type|kind)\b)")
+
+
+def strip_style(text: str) -> str:
+    """The text without its style references to a consulting house ("a McKinsey-style view" -> "a view")."""
+    t = _STYLE_RX.sub("", str(text or ""))
+    return re.sub(r"\s{2,}", " ", re.sub(r"\s+([,.;:])", r"\1", t)).strip() if t != text else t
+
+
 def _pool(words: str | None) -> str:
-    pool = _said(words)
+    pool = strip_style(_said(words))
     try:
         from . import brand as B
         prof = B.active() or {}
@@ -124,7 +140,7 @@ def _para_fix(p, rx, chrome: bool) -> bool:
     if not runs:
         return False
     old = "".join(r.text for r in runs)
-    new = clean_text(old, rx, chrome)
+    new = clean_text(strip_style(old) if _STYLE_RX.search(old) else old, rx, chrome)
     if new == old:
         return False
     runs[0].text = new

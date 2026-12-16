@@ -13,7 +13,7 @@ the numbers. MH_AUTO_ICONS=0 turns this off and gives the layouts as they were.
 0.0.37: icons are decoration, and a consulting page carries none unless asked. When the user's own words are known
 (units.user_words) the deck draws icons only if those words ask for them ("with icons"); otherwise every layout keeps
 its numbers, and an icon the writer gave is dropped (strip). MH_AUTO_ICONS=1 forces icons on, =0 off. With no user
-words (a test, an old caller) the layouts behave as before.
+words known the deck has no icons either (MH_ICONS_WHEN_UNKNOWN=1 draws them, for the icon layouts' own tests).
 """
 from __future__ import annotations
 
@@ -37,8 +37,8 @@ def wanted() -> bool:
         return True
     from .units import user_words
     w = str(user_words() or "").strip()
-    if not w:                                             # no user words known: the layouts as before
-        return True
+    if not w:                                             # nothing known: the consulting default, no icons
+        return os.environ.get("MH_ICONS_WHEN_UNKNOWN", "0") == "1"   # (the icon layouts' own tests set it)
     return bool(_ASK.search(w)) and not _NO.search(w)
 
 

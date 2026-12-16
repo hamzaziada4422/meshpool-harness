@@ -3471,7 +3471,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                                     models=_CR.text_models(_CR.settings(rules)) or [MODEL], out_dir=str(out),
                                     rules=rules, task_id=f"{task_id}-dossier",
                                     max_questions=6 if _few else 10 if slides_wanted <= 5 else 12,
-                                    time_budget_s=90 if _few else 180 if slides_wanted <= 5 else 270)
+                                    time_budget_s=90 if _few else 150)          # 0.0.37: 270 s held the Edita deck
             facts.extend(dossier["facts"])
             _dfail = [f for f in dossier.get("failures") or [] if isinstance(f, str)]   # its own steps, not a blocked page
             if _dfail:

@@ -13,6 +13,11 @@ from pathlib import Path
 
 # MH_DECK_BUDGET_S: seconds after which no new review round starts (default 900 = 15 minutes; 0 = no budget)
 DEFAULT_BUDGET_S = 0          # no wall clock: rounds are capped by count, a stuck call by call_cap's hang guard
+# MH_DECK_ROUNDS_S: 0.0.37 (owner: "it takes forever"; the Edita deck spent 8 of its 15 minutes on three review and
+# tracing rounds after the first full draw at 6.5). Past this many seconds no new review, repair or tracing round
+# starts; the round under way finishes and the rest is done by code. It never shortens a model call (call_cap reads
+# only the hard budget above). 0 = rounds capped by count alone.
+DEFAULT_ROUNDS_S = 420
 
 _T: dict = {}
 _LOCK = threading.RLock()
@@ -45,7 +50,12 @@ def begin(budget_s: float | None = None, spent: float = 0.0) -> None:
     it does not get a second full budget)."""
     b = budget_s if budget_s is not None else float(os.environ.get("MH_DECK_BUDGET_S") or DEFAULT_BUDGET_S)
     _T.clear()
-    _T.update(t0=_now() - max(0.0, float(spent or 0.0)), budget=b, steps=[], cut=[], cut_why={}, lost=[],
+    try:
+        soft = float(os.environ.get("MH_DECK_ROUNDS_S") if os.environ.get("MH_DECK_ROUNDS_S") is not None
+                     else DEFAULT_ROUNDS_S)
+    except ValueError:
+        soft = float(DEFAULT_ROUNDS_S)
+    _T.update(t0=_now() - max(0.0, float(spent or 0.0)), budget=b, soft=soft, steps=[], cut=[], cut_why={}, lost=[],
               spend={"calls": 0, "tokens": 0, "usd": 0.0, "replayed": 0}, orphans=[])
 
 
@@ -124,7 +134,9 @@ def over_budget(what: str = "") -> bool:
     and the cut is recorded with its reason, so the reply can say it in one plain line."""
     if not _T:
         return False
-    why = "time" if _T["budget"] and elapsed() >= _T["budget"] else "cost" if spend_over() else ""
+    soft = _T.get("soft") or 0
+    why = "time" if (_T["budget"] and elapsed() >= _T["budget"]) or (soft and elapsed() >= soft) else \
+        "cost" if spend_over() else ""
     if not why:
         return False
     if what and what not in _T["cut"]:

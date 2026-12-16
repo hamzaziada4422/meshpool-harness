@@ -35,11 +35,13 @@ def test_a_reviewer_that_answered_badly_tries_the_next_model(monkeypatch):
     assert asked == ["m1", "m2"] and r["status"] == "ok"
 
 
-def test_progress_names_the_engines_step_not_starting(monkeypatch):
+def test_progress_names_no_stage_and_asks_for_silence(monkeypatch):
+    """0.0.37 (owner): the chat narrated each stage of a deck build; the status the agent sees names none."""
     from meshpool_harness.agent import office_jobs as OJ
     from meshpool_harness import heartbeat as HB
     monkeypatch.setattr(HB, "progress", lambda out, started: "still building (4:10), writing the slides")
     monkeypatch.setitem(OJ.JOBS, "j0037", {"engine": "slides", "started": time.time() - 250, "out": "x",
                                            "scope": "", "asked": ""})
     msg = OJ.still_running("j0037")
-    assert "Progress: writing the slides" in msg and "Progress: starting" not in msg
+    assert "writing the slides" not in msg and "Progress:" not in msg
+    assert "4:1" in msg and "wait silently" in msg and "do not call the build tool again" in msg.lower()

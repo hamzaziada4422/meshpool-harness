@@ -1075,6 +1075,14 @@ def _row_of(ws, label_rx: str, col: int = 1):
     return None, None
 
 
+def _skip(e: Exception, what: str) -> None:
+    try:
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, f"forge.finance_pages.agent_dcf.{what}")
+    except Exception:  # noqa: BLE001, S110 - a log line never breaks the pages
+        pass
+
+
 def agent_dcf_pages(bk: Book) -> list[dict]:
     """meshpool's own DCF workbook (dcf_agent: Summary, DCF and Sensitivity tabs, dcf_* names): the valuation pages a
     banker shows, read from the model, never written by a model. 0.0.37: the Edita deck built from this workbook drew
@@ -1128,8 +1136,8 @@ def agent_dcf_pages(bk: Book) -> list[dict]:
                                         "marker": marker},
                               "takeaway": {"text": "Value per share by method, low to high"}, "bullets": bullets[:3],
                               "source": {"text": "DCF model (Summary tab)", "prov": prov}, "rank": 1})
-    except Exception:  # noqa: BLE001 - a page that cannot be read is left out
-        pass
+    except Exception as _e:  # noqa: BLE001 - a page that cannot be read is left out
+        _skip(_e, "football")
     # 2. enterprise value to equity value, as a bridge
     try:
         ws = bk.v["DCF"]
@@ -1162,8 +1170,8 @@ def agent_dcf_pages(bk: Book) -> list[dict]:
                               "takeaway": {"text": (f"{fmt_value(ps, '$')} per share on {sh:,.1f}m diluted shares"
                                                     if ps is not None and sh else "Equity value after net claims")},
                               "source": {"text": "DCF model (DCF tab)", "prov": prov}, "rank": 2})
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001 - a page that cannot be read is left out
+        _skip(_e, "bridge")
     # 3. the sensitivity grids, around the base case
     try:
         ws = bk.v["Sensitivity"]
@@ -1203,8 +1211,8 @@ def agent_dcf_pages(bk: Book) -> list[dict]:
                 pages.append({"archetype": "table_focus", "table": parts[0]["table"], **page})
             else:
                 pages.append({"archetype": "grid", "layout": "halves", "look": "editorial", "parts": parts, **page})
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001 - a page that cannot be read is left out
+        _skip(_e, "sensitivity")
     for i, p in enumerate(pages, 1):
         p.setdefault("node", f"W{i}")
         p.setdefault("section", "Valuation")

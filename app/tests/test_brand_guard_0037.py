@@ -159,3 +159,25 @@ def test_a_logo_the_user_did_not_bring_goes_even_beside_one_they_did(tmp_path):
     G.scrub(out, "make the deck", keep=G.marks([src]))
     _, pics, _ = _texts(out)
     assert pics == ["ov_ChromeLogo_client"]
+
+
+def test_a_consulting_style_ask_never_names_the_firm(tmp_path):
+    """0.0.37 (owner): "McKinsey style" asks for the look. The firm's name stays off the deck, and a style reference
+    the writer put on a page is taken out."""
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import brand_guard as BG
+    p = Presentation()
+    s = p.slides.add_slide(p.slide_layouts[5])
+    s.shapes.title.text = "Revenue grew 30%"
+    b = s.shapes.add_textbox(Inches(1), Inches(2), Inches(6), Inches(1))
+    b.text_frame.text, b.name = "A McKinsey-style view of the market", "Body1"
+    f = s.shapes.add_textbox(Inches(1), Inches(6.8), Inches(6), Inches(0.3))
+    f.text_frame.text, f.name = "Prepared by McKinsey & Company", "Firm"
+    path = tmp_path / "d.pptx"
+    p.save(path)
+    assert BG.scrub_pptx(str(path), "Build a McKinsey style deck on Edita, BCG-like")
+    texts = [sh.text_frame.text for sh in Presentation(str(path)).slides[0].shapes if sh.has_text_frame]
+    assert not any("McKinsey" in t for t in texts) and "A view of the market" in texts
+    assert BG.strip_style("McKinsey estimates the market at $5bn") == "McKinsey estimates the market at $5bn"
+    assert "McKinsey" not in BG.banned("Compare our fees with McKinsey and BCG")    # named as a firm: allowed

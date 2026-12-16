@@ -1706,13 +1706,6 @@ def still_running(jid: str) -> str:
     calls, three builds, the same build approved twice, 45 minutes)."""
     j = JOBS[jid]
     j["bg"] = True                                # its end is posted as a notice if no call is waiting (job_notices)
-    mins = int((time.time() - j["started"]) // 60)
-    try:                                          # the stage the engine is on, so the model and the chat can say it
-        from meshpool_harness import checks as CK
-        with CK.bind_chat(check_chat(j)):         # this job's chat, not the chat that began a turn last
-            stage = CK.last_stage()
-    except Exception:  # noqa: BLE001
-        stage = ""
     sec = int(time.time() - j["started"])
     try:
         from meshpool_harness import heartbeat as HB
@@ -1722,16 +1715,13 @@ def still_running(jid: str) -> str:
     if pulse.startswith("no word"):              # the runner ends it soon (heartbeat.Watch); never "nothing failed"
         return (f"The {j['engine']} job may be stuck: {pulse}. meshpool ends and resumes a stuck engine by itself. "
                 f"Job id: {jid}. Call office_job_status with this id to wait for it; do not call the build tool again.")
-    if stage.split(":", 1)[-1].strip().startswith("still building"):
-        stage = ""                               # the server's own wait line, not the engine's step
-    # the engine's own step from its pulse ("still building (2:15), writing the slides, waiting 95 s on the model"):
-    # the wait line hid it, and a 9-minute deck read "Progress: starting" on every call (0.0.36 Edita deck)
-    step = re.sub(r"^still building \([\d:]+\),?\s*", "", pulse) if pulse.startswith("still building") else ""
-    prog = f"Progress: {j.get('waiting') or stage or step or 'starting'} ({sec // 60}:{sec % 60:02d} elapsed). "
-    return (f"Still working: the {j['engine']} job is building ({mins} min so far); nothing failed. {prog}Job id: {jid}. "
-            f"Call office_job_status with this id to wait for it; it needs no approval. Do not call the build "
-            f"tool again for this request: that starts no new build and only asks the user again. The file lands "
-            f"in the user's folder when the job is done.")
+    # 0.0.37 (owner): the chat narrated every stage ("drawing and checking the slides", "fixing 2 flagged slides"),
+    # which read as noise. The agent gets the elapsed time only, and is told to say nothing until the file lands.
+    return (f"Still working: the {j['engine']} job is building ({sec // 60}:{sec % 60:02d} elapsed); nothing failed. "
+            f"Job id: {jid}. Call office_job_status with this id to wait for it; it needs no approval. Do not tell the "
+            f"user about progress or stages while it builds: wait silently and reply once the file is ready. Do not "
+            f"call the build tool again for this request: that starts no new build and only asks the user again. The "
+            f"file lands in the user's folder when the job is done.")
 
 
 def _qa(j: dict) -> str:

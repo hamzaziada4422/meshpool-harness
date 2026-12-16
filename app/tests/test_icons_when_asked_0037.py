@@ -25,6 +25,7 @@ FIGURES = [{"value": "$4.2M", "label": "Revenue growth", "icon": "trending-up"},
 def _env(monkeypatch):
     monkeypatch.setenv("MH_LIBRARY_PICK", "0")
     monkeypatch.delenv("MH_AUTO_ICONS", raising=False)
+    monkeypatch.delenv("MH_ICONS_WHEN_UNKNOWN", raising=False)
     yield
     UN.set_user_words("")
 
@@ -52,7 +53,7 @@ def _deck(tmp_path):
     ("Make the deck, with icons on the steps", True),
     ("Use icons please", True),
     ("Redo it with no icons", False),
-    ("", True),                                           # nothing known: as before
+    ("", False),                                          # nothing known: the consulting default
 ])
 def test_wanted_follows_the_users_words(words, want):
     UN.set_user_words(words)
