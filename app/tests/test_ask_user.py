@@ -295,12 +295,22 @@ def test_a_named_audience_settles_the_density():
 
 
 def test_the_look_alone_does_not_stop_a_deck():
-    """0.0.36 gate: "One slide that shows TAM, SAM and SOM for EV charging in Europe." settled everything but the
-    theme, and the turn ended with a colour question and no slide. The recommended theme is used instead."""
+    """0.0.36 gate: a request whose audience, density and length were settled stopped only to ask for a colour theme,
+    and the turn ended with a question and no deck. The recommended theme is used instead."""
     from engines.forge import brief as BR
-    req = "One slide that shows TAM, SAM and SOM for EV charging in Europe."
+    req = "8 slides on the European coffee market"
     fields = {"audience": "an investor reading on their own", "density": "read"}      # what the agent passed
     assert BR.questions(req, None, fields) == []
     assert BR.recommend(req, None, fields)["theme"] == "navy"
     # with another open question, the look is still asked next to it
     assert "Look" in [q["header"] for q in BR.questions("A deck on EV charging in Europe")]
+
+
+def test_one_or_two_slides_are_built_without_brief_questions():
+    """0.0.36 gate: "One slide that shows TAM, SAM and SOM for EV charging in Europe." was stopped for audience,
+    density and theme; an agent with no question tool asked them in plain text and the turn ended with no slide."""
+    from engines.forge import brief as BR
+    assert BR.questions("One slide that shows TAM, SAM and SOM for EV charging in Europe.") == []
+    assert BR.questions("2 slides on our Q3 results") == []
+    assert BR.questions("A deck on our Q3 results", None, {"slides": "2"}) == []
+    assert BR.questions("3 slides on our Q3 results")                       # three or more still get the brief

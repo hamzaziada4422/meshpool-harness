@@ -44,7 +44,7 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Less memory.** The app no longer holds the slide library's index in memory after building it: 300 MB to 1.5 GB less once the library has downloaded.
 - **Research does not sleep through a rate limit.** When every free search engine is resting for minutes, a research question moves on at once instead of waiting 36 seconds and failing anyway.
 - **A deck that fails its checks is never made worse by a fix.** A rewrite that leaves more blocking problems across the deck is undone, so the deck you get is the better version. A revised draft that now passes takes the deck's own name back; one that still fails says NOT READY TO SEND first.
-- **No question just to pick a colour.** When the request settles everything else, a deck is built in the recommended theme instead of stopping to ask for one.
+- **No questions before a slide or two.** A one- or two-slide request is built with the recommended audience, density and theme, and a deck whose request settles everything but the colour is built in the recommended theme, instead of stopping to ask.
 - **The delivered file is named from your words.** "An investment committee deck answering one.pptx" is now named after what you asked for.
 - **Fewer rework loops.** A turn reworks a deck at most 8 times, and a deck built in the same turn at most twice more. Replacing text never cuts a longer word in half unless you ask for it. After an error or a busy model service, waiting tasks start again within a minute, and the waiting line says why.
 - **No leftover browser process.** If the browser meshpool uses crashes, its helper process now exits and cleans up after itself instead of keeping a CPU core busy.

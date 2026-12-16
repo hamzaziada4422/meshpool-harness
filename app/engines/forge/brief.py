@@ -188,6 +188,15 @@ def _opt(label, desc, rec):
 def questions(request: str, files=None, fields: dict | None = None) -> list[dict]:
     """The open questions (at most four), each with 2-5 options and one recommended, in ask_user's shape."""
     have, rec = settled(request, files, fields), recommend(request, files, fields)
+    # one or two slides are built with the recommended answers: three questions before a single slide is more than
+    # the slide is worth, and an agent with no question tool asked them in plain text and the turn ended with no
+    # slide (0.0.36 gate, "One slide that shows TAM, SAM and SOM for EV charging in Europe.")
+    try:
+        n_ = int(str(_given(fields, "slides") or "").strip() or 0) or slide_count(_text(request, files))
+    except ValueError:
+        n_ = slide_count(_text(request, files))
+    if n_ is not None and n_ <= 2:
+        return []
     qs = []
     if not have["audience"]:
         qs.append({"header": "Audience", "question": "Who is the deck for, and what should it do for them?",
