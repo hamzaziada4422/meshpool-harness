@@ -109,3 +109,15 @@ def test_a_file_a_script_wrote_under_a_generic_name_is_renamed_and_the_agent_tol
     (tmp_path / "report.docx").write_bytes(b"x")
     (tmp_path / "model.xlsx").unlink()
     assert core._rename_generic_outputs(A, 0, set()) == "" and (tmp_path / "report.docx").exists()
+
+
+def test_a_delivered_deck_is_named_from_the_users_words_not_the_agents_brief(tmp_path):
+    """0.0.36 gate: "An investment committee deck answering one.pptx" came from the brief the agent wrote."""
+    from meshpool_harness.agent import office_jobs as OJ
+    brief = ("An investment committee deck answering one question: should we own Autodesk (ADSK)? Our verdict: do "
+             "not buy at today's price.")
+    j = {"scope": "s-name", "request": brief, "asked": "Deck on Autodesk for our investment committee: should we own the stock?"}
+    got = OJ._described(j, tmp_path / "deck.pptx", tmp_path)
+    assert "Autodesk" in got.name and "answering" not in got.name, got.name
+    j2 = {"scope": "s-name2", "request": brief, "asked": ""}
+    assert "answering" not in OJ._described(j2, tmp_path / "deck.pptx", tmp_path).name

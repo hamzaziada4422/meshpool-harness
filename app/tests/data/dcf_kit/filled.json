@@ -1,0 +1,416 @@
+{
+ "company": "Harbor Biscuit Co",
+ "ticker": "",
+ "country": "",
+ "currency": "USD",
+ "unit": "millions",
+ "unit_multiplier": 1000000,
+ "valuation_date": "2026-12-15",
+ "fiscal_year_end": "2025-12-31",
+ "forecast_years": 5,
+ "scenario": 1,
+ "hist_years": [
+  2021,
+  2022,
+  2023,
+  2024,
+  2025
+ ],
+ "history": {
+  "revenue": [
+   800.0,
+   900.0,
+   1010.0,
+   1120.0,
+   1250.0
+  ],
+  "cogs": [
+   -500.0,
+   -560.0,
+   -625.0,
+   -690.0,
+   -765.0
+  ],
+  "gross_profit": [
+   300.0,
+   340.0,
+   385.0,
+   430.0,
+   485.0
+  ],
+  "sga": [
+   -150.0,
+   -165.0,
+   -185.0,
+   -200.0,
+   -220.0
+  ],
+  "ebitda": [
+   190.0,
+   220.0,
+   250.0,
+   285.0,
+   325.0
+  ],
+  "da": [
+   -40.0,
+   -45.0,
+   -50.0,
+   -55.0,
+   -60.0
+  ],
+  "operating_income": [
+   150.0,
+   175.0,
+   200.0,
+   230.0,
+   265.0
+  ],
+  "pretax_income": [
+   140.0,
+   165.0,
+   190.0,
+   220.0,
+   255.0
+  ],
+  "income_tax": [
+   -31.0,
+   -36.0,
+   -42.0,
+   -48.0,
+   -56.0
+  ],
+  "net_income": [
+   109.0,
+   129.0,
+   148.0,
+   172.0,
+   199.0
+  ],
+  "capex": [
+   -55.0,
+   -60.0,
+   -66.0,
+   -72.0,
+   -80.0
+  ],
+  "receivables": [
+   90.0,
+   100.0,
+   112.0,
+   125.0,
+   140.0
+  ],
+  "inventory": [
+   110.0,
+   120.0,
+   135.0,
+   150.0,
+   165.0
+  ],
+  "payables": [
+   120.0,
+   130.0,
+   145.0,
+   160.0,
+   178.0
+  ],
+  "cash": [
+   100.0,
+   120.0,
+   150.0,
+   170.0,
+   210.0
+  ],
+  "total_debt": [
+   300.0,
+   290.0,
+   280.0,
+   270.0,
+   260.0
+  ],
+  "lease_liab": [
+   20.0,
+   22.0,
+   24.0,
+   25.0,
+   26.0
+  ],
+  "nci": [
+   5.0,
+   6.0,
+   7.0,
+   8.0,
+   9.0
+  ],
+  "ppe": [
+   600.0,
+   615.0,
+   631.0,
+   648.0,
+   668.0
+  ]
+ },
+ "history_source": "Harbor Biscuit Co financials workbook (fetch_financials), FY2021-FY2025",
+ "segments": [
+  {
+   "name": "Biscuits",
+   "volume_label": "million packs",
+   "volume_last": {
+    "value": 625.0,
+    "source": "Harbor Biscuit Co annual report 2025, page 14: packs sold",
+    "rationale": "volume reported by the company"
+   },
+   "revenue_last": {
+    "value": 1250.0,
+    "source": "Harbor Biscuit Co financials workbook (fetch_financials), FY2021-FY2025",
+    "rationale": ""
+   },
+   "volume_growth_first": {
+    "value": 0.05,
+    "source": "Industry report: packaged biscuits market volume growth 2026, Example Research, Nov 2026",
+    "rationale": "market volume growth plus modest share gains"
+   },
+   "volume_growth_last": {
+    "value": 0.03,
+    "source": "Industry report long-run market volume growth, Example Research, Nov 2026",
+    "rationale": "fades to the market"
+   },
+   "price_growth_first": {
+    "value": 0.04,
+    "source": "Consensus inflation outlook 2026, Example Economics, Nov 2026",
+    "rationale": "price follows food inflation"
+   },
+   "price_growth_last": {
+    "value": 0.025,
+    "source": "Long-run inflation expectation, Example Economics, Nov 2026",
+    "rationale": "long-run inflation"
+   }
+  }
+ ],
+ "market_cagr": {
+  "value": 0.06,
+  "source": "Blended market growth: Example Research 6.5% (weight 50%), consensus 5.5% (50%), Nov 2026",
+  "rationale": "third-party market view"
+ },
+ "drivers": {
+  "ebitda_margin_first": {
+   "value": 0.26,
+   "source": "Harbor Biscuit Co financials workbook (fetch_financials), FY2021-FY2025: FY2025 ratio, fading to the three-year average",
+   "rationale": ""
+  },
+  "ebitda_margin_last": {
+   "value": 0.2539963460631777,
+   "source": "Harbor Biscuit Co financials workbook (fetch_financials), FY2021-FY2025: FY2025 ratio, fading to the three-year average",
+   "rationale": ""
+  },
+  "da_pct_first": {
+   "value": 0.048,
+   "source": "Harbor Biscuit Co financials workbook (fetch_financials), FY2021-FY2025: FY2025 ratio, fading to the three-year average",
+   "rationale": ""
+  },
+  "da_pct_last": {
+   "value": 0.04887069778406412,
+   "source": "Harbor Biscuit Co financials workbook (fetch_financials), FY2021-FY2025: FY2025 ratio, fading to the three-year average",
+   "rationale": ""
+  },
+  "capex_pct_first": {
+   "value": 0.064,
+   "source": "Harbor Biscuit Co financials workbook (fetch_financials), FY2021-FY2025: FY2025 ratio, fading to the three-year average",
+   "rationale": ""
+  },
+  "capex_pct_last": {
+   "value": 0.06454408297972654,
+   "source": "Harbor Biscuit Co financials workbook (fetch_financials), FY2021-FY2025: FY2025 ratio, fading to the three-year average",
+   "rationale": ""
+  },
+  "receivable_days": {
+   "value": 40.9,
+   "source": "Harbor Biscuit Co financials workbook (fetch_financials), FY2021-FY2025: FY2025 receivables / revenue x 365",
+   "rationale": ""
+  },
+  "inventory_days": {
+   "value": 48.2,
+   "source": "Harbor Biscuit Co financials workbook (fetch_financials), FY2021-FY2025: FY2025 inventory / revenue x 365",
+   "rationale": ""
+  },
+  "payable_days": {
+   "value": 52.0,
+   "source": "Harbor Biscuit Co financials workbook (fetch_financials), FY2021-FY2025: FY2025 payables / revenue x 365",
+   "rationale": ""
+  },
+  "tax_rate": {
+   "value": 0.2196,
+   "source": "Harbor Biscuit Co financials workbook (fetch_financials), FY2021-FY2025: income tax / profit before tax, three-year average",
+   "rationale": ""
+  }
+ },
+ "scenarios": {
+  "volume_growth_adj_bull": {
+   "value": 0.02,
+   "source": "Bull case: market share gains",
+   "rationale": "two points more volume growth a year"
+  },
+  "volume_growth_adj_bear": {
+   "value": -0.03,
+   "source": "Bear case: volumes under pressure",
+   "rationale": "three points less volume growth a year"
+  },
+  "ebitda_margin_adj_bull": {
+   "value": 0.01,
+   "source": "Bull case: operating leverage",
+   "rationale": "one point more EBITDA margin"
+  },
+  "ebitda_margin_adj_bear": {
+   "value": -0.02,
+   "source": "Bear case: input-cost squeeze",
+   "rationale": "two points less EBITDA margin"
+  }
+ },
+ "wacc": {
+  "risk_free": {
+   "value": 0.043,
+   "source": "US 10-year Treasury yield, 14 Dec 2026, treasury.gov",
+   "rationale": "dated yield"
+  },
+  "country_risk_premium": {
+   "value": 0.0,
+   "source": "Damodaran country risk premium table, Jan 2026: US 0%",
+   "rationale": "mature market"
+  },
+  "equity_risk_premium": {
+   "value": 0.046,
+   "source": "Damodaran implied ERP, Dec 2026",
+   "rationale": "mature-market premium"
+  },
+  "beta_unlevered": {
+   "value": 0.75,
+   "source": "Damodaran food processing industry unlevered beta, Jan 2026",
+   "rationale": "industry table"
+  },
+  "target_debt_weight": {
+   "value": 0.2,
+   "source": "Peer median debt / capital, market data terminal, Dec 2026",
+   "rationale": "peer capital structure"
+  },
+  "pre_tax_cost_of_debt": {
+   "value": 0.06,
+   "source": "Note 18 of the 2025 annual report: average borrowing rate 6.0%",
+   "rationale": "company's own rate"
+  },
+  "size_premium": {
+   "value": 0.0,
+   "source": "No size premium",
+   "rationale": "large listed company"
+  }
+ },
+ "terminal": {
+  "growth": {
+   "value": 0.025,
+   "source": "Long-run US inflation near 2% plus thin real growth, Fed projections Dec 2026",
+   "rationale": "below the WACC"
+  },
+  "growth_reason": "US long-run inflation near 2% plus thin real growth in packaged food; below the WACC",
+  "exit_multiple": {
+   "value": null,
+   "source": "Peer median EV/EBITDA on the Comps tab",
+   "rationale": "the trading multiple of the named peers"
+  },
+  "sens_wacc_step": {
+   "value": 0.01,
+   "source": "Grid step",
+   "rationale": "one point of WACC per column"
+  },
+  "sens_g_step": {
+   "value": 0.005,
+   "source": "Grid step",
+   "rationale": "half a point of growth per row"
+  },
+  "sens_exit_step": {
+   "value": 1.0,
+   "source": "Grid step",
+   "rationale": "one turn of EBITDA per row"
+  }
+ },
+ "market": {
+  "price": {
+   "value": 42.0,
+   "source": "Closing price on the exchange, 14 Dec 2026, market data terminal",
+   "rationale": ""
+  },
+  "diluted_shares_m": {
+   "value": 50.0,
+   "source": "Annual report 2025 note 22: diluted shares 50.0m, Dec 2025",
+   "rationale": "basic plus dilution"
+  },
+  "week52_low": {
+   "value": 35.0,
+   "source": "the exchange 52-week low, 14 Dec 2026",
+   "rationale": ""
+  },
+  "week52_high": {
+   "value": 47.0,
+   "source": "the exchange 52-week high, 14 Dec 2026",
+   "rationale": ""
+  },
+  "broker_target_low": {
+   "value": 38.0,
+   "source": "Lowest broker target, Example Securities, Nov 2026",
+   "rationale": ""
+  },
+  "broker_target_high": {
+   "value": 52.0,
+   "source": "Highest broker target, Example Capital, Dec 2026",
+   "rationale": ""
+  },
+  "gap_reason": ""
+ },
+ "peers": [
+  {
+   "name": "Alpha Foods",
+   "ticker": "ALF",
+   "ev_ebitda": 10.5,
+   "pe": 18.0,
+   "date": "14 Dec 2026",
+   "source": "market data terminal, 14 Dec 2026"
+  },
+  {
+   "name": "Beta Snacks",
+   "ticker": "BSN",
+   "ev_ebitda": 9.0,
+   "pe": 16.0,
+   "date": "14 Dec 2026",
+   "source": "market data terminal, 14 Dec 2026"
+  },
+  {
+   "name": "Gamma Bakeries",
+   "ticker": "GBK",
+   "ev_ebitda": 11.2,
+   "pe": 20.0,
+   "date": "14 Dec 2026",
+   "source": "market data terminal, 14 Dec 2026"
+  }
+ ],
+ "precedents": [
+  {
+   "target": "Delta Cookies",
+   "acquirer": "Omega Group",
+   "date": "Mar 2025",
+   "ev_ebitda": 12.0,
+   "source": "Press release, Mar 2025"
+  },
+  {
+   "target": "Epsilon Crackers",
+   "acquirer": "Sigma Foods",
+   "date": "Aug 2024",
+   "ev_ebitda": 11.0,
+   "source": "Mergermarket, Aug 2024"
+  }
+ ],
+ "weights": {
+  "dcf": 0.6,
+  "comps": 0.25,
+  "precedents": 0.15
+ },
+ "primary_method": "DCF: the business has a long, forecastable cash-flow record; comps and precedents are the cross-check"
+}

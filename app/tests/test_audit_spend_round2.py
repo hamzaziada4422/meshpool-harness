@@ -40,7 +40,8 @@ def test_a_price_typed_once_for_every_model_does_not_lower_the_cap_for_sonnet(mo
 def test_the_cap_stops_a_sonnet_run_priced_by_a_global_price(monkeypatch):
     monkeypatch.setenv("MH_PRICE_IN", "0.30")
     monkeypatch.setenv("MH_PRICE_OUT", "1.20")
-    t = U.start_task("chat1")                         # the default $5 cap
+    monkeypatch.setenv("MH_BUDGET_USD", "5")
+    t = U.start_task("chat1")                         # a $5 cap someone typed
     rec = U.record("claude-sonnet-5-5", {"prompt_tokens": 1_720_000, "completion_tokens": 240_000}, task=t)
     assert rec["budget_cost"] > 5
     with pytest.raises(U.BudgetExceeded):

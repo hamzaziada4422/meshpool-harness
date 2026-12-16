@@ -14,12 +14,14 @@ How a page is read (every scanned page, quality first):
 """
 from __future__ import annotations
 
+import contextlib
 import difflib
 import hashlib
 import json
 import os
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1151,14 +1153,83 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
     """The full pipeline for one page (cached by file hash, page and settings). `part`: one half of a two-page spread,
     rendered at twice the size so the half has a whole page's resolution."""
     cf = _cache_file(fhash, index, _sig(opts)) if fhash else None
-    if cf and os.environ.get("MH_DOC_CACHE", "1") != "0":
-        try:
-            d = json.loads(cf.read_text(encoding="utf-8"))
-            p_ = _page_from_dict(d)
-            p_.part = part or p_.part
-            return p_
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
+    cached = cf is not None and os.environ.get("MH_DOC_CACHE", "1") != "0"
+    hit = _cached_page(cf, part) if cached else None
+    if hit is not None:
+        return hit
+    if not cached:
+        return _read_one_now(path, index, info, opts, cf, image, crop, doc, part)
+    with _page_lock(cf):                 # the app reading ahead and the agent asking: one of them reads the page
+        hit = _cached_page(cf, part)
+        if hit is not None:
+            return hit
+        return _read_one_now(path, index, info, opts, cf, image, crop, doc, part)
+
+
+def _cached_page(cf: Path, part: str):
+    try:
+        d = json.loads(cf.read_text(encoding="utf-8"))
+        p_ = _page_from_dict(d)
+        p_.part = part or p_.part
+        return p_
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+PAGE_LOCK_WAIT = 600.0     # seconds a reader waits for another reading the same page
+
+
+@contextlib.contextmanager
+def _page_lock(cf: Path):
+    """An exclusive lock on one page's reading, across processes (the app reads attached reports ahead while the
+    agent's office server reads them too: prewarm.py). The second reader waits and then takes the first one's
+    reading from the cache. No lock where the platform has none; a lock that cannot be taken never stops a read."""
+    f, locked = None, False
+    try:
+        cf.parent.mkdir(parents=True, exist_ok=True)
+        f = open(str(cf) + ".lock", "a+b")
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            for _ in range(60):          # LK_LOCK gives up after 10 s: wait up to 10 minutes for the other reader
+                try:
+                    msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+                    locked = True
+                    break
+                except OSError:
+                    continue
+        else:
+            import fcntl
+            end = time.monotonic() + PAGE_LOCK_WAIT      # a reader that hangs never holds the others for good
+            while True:
+                try:
+                    fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    locked = True
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= end:
+                        break                            # read it ourselves: a second reading costs less than a hang
+                    time.sleep(0.25)
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "scanread._page_lock")
+    try:
+        yield
+    finally:
+        if f is not None:
+            if locked and os.name == "nt":
+                try:
+                    import msvcrt
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+                except Exception as e:  # noqa: BLE001
+                    swallowed(e, "scanread._page_lock.unlock")
+            try:
+                f.close()                 # closing releases a flock
+            except Exception as e:  # noqa: BLE001
+                swallowed(e, "scanread._page_lock.close")
+
+
+def _read_one_now(path: str, index: int, info, opts: dict, cf, image, crop, doc, part: str) -> PageData:
     if image is not None:
         img = image
     elif part:
@@ -1454,10 +1525,9 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
         fh = ""
 
     def one(info):
-        if opts.get("vision"):
-            known = _known_kinds(path, fh, [info])            # titles read before: no second look at the strip
-            if info.index in known:
-                return info.index, known[info.index], True
+        known = _known_kinds(path, fh, [info], local=not opts.get("vision"))   # titles read before: no second look
+        if info.index in known:
+            return info.index, known[info.index], True
         img = PP.render(path, info.index, dpi=150, long_side=1600, doc=pdf)
         top = img.crop((0, 0, img.width, int(img.height * 0.42)))
         if opts.get("vision"):
@@ -1474,7 +1544,10 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
             from meshpool_harness import ocrtable
             t = ocrtable.title_text(top)
             TITLES[(path, info.index)] = t or ""
-            return info.index, kind_of_title(t) or "other", True
+            kind = kind_of_title(t) or "other"
+            # kept too (0.0.35 DCF run: every read_document of a 48-page scan read all 48 title strips again locally)
+            _save_kind(fh, info.index, kind, t or "", local=True)
+            return info.index, kind, True
         except Exception:  # noqa: BLE001
             return info.index, "other", True
     workers = _workers() if opts.get("vision") else 1   # the local reader is CPU-bound: one page at a time
@@ -1486,32 +1559,38 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
     return out
 
 
-def _kind_file(fhash: str, index: int) -> Path:
+def _kind_file(fhash: str, index: int, local: bool = False) -> Path:
+    """The model's reading of a page's title, or the local reader's (kept apart: a model that can see pages later reads
+    the title again rather than trust the local reading)."""
     from meshpool_harness import config as C
-    return C.home() / "cache" / "scanread" / f"{fhash[:24]}-{index}-kind.json"
+    return C.home() / "cache" / "scanread" / f"{fhash[:24]}-{index}-kind{'l' if local else ''}.json"
 
 
-def _save_kind(fhash: str, index: int, kind: str, title: str) -> None:
+def _save_kind(fhash: str, index: int, kind: str, title: str, local: bool = False) -> None:
     """The model's reading of a page's title, kept with the page reads: a later read of the same report (the agent
     asking for pages, or a copy of the file under another name) knows which pages are notes."""
     if not fhash:
         return
     try:
-        f = _kind_file(fhash, index)
+        f = _kind_file(fhash, index, local)
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(json.dumps({"kind": kind, "title": title}, ensure_ascii=False), encoding="utf-8")
     except OSError:
         pass
 
 
-def _known_kinds(path: str, fhash: str, todo: list) -> dict:
-    """{page index: kind} for the pages whose titles were read before (any copy of this file)."""
+def _known_kinds(path: str, fhash: str, todo: list, local: bool = False) -> dict:
+    """{page index: kind} for the pages whose titles were read before (any copy of this file). `local`: the local
+    reader's readings count too (a model reading is always preferred)."""
     out: dict = {}
     if not fhash or os.environ.get("MH_DOC_CACHE", "1") == "0":
         return out
     for i in todo:
         try:
-            d = json.loads(_kind_file(fhash, i.index).read_text(encoding="utf-8"))
+            f = _kind_file(fhash, i.index)
+            if local and not f.exists():
+                f = _kind_file(fhash, i.index, True)
+            d = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         out[i.index] = str(d.get("kind") or "other")

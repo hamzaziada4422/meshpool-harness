@@ -796,7 +796,10 @@ def _described(j: dict, f: Path, home: Path) -> Path:
         pp = Path(p)
         if pp.suffix.lower() == f.suffix.lower() and pp.exists() and not outname.is_generic(pp.name) and pp.parent == home:
             return pp
-    path, _note = outname.choose(home, f.name, f.suffix, str(j.get("request") or ""))
+    # the user's own words name the file, not the brief the agent expanded them into (0.0.36 gate: "An investment
+    # committee deck answering one.pptx" for "Deck on Autodesk for our investment committee: should we own the stock?")
+    said = str(j.get("asked") or "").strip()
+    path, _note = outname.choose(home, f.name, f.suffix, said if outname.subject_of(said) else str(j.get("request") or ""))
     outname.remember(path)
     return path
 
@@ -1748,8 +1751,9 @@ def _qa(j: dict) -> str:
 
 DECK_REPLY = ("Your reply about a deck or workbook that is ready is two to four short plain sentences: what was made, one "
               "line on what was checked, and only what needs the user's decision, as a question they can answer with "
-              "a click. No headings, no lists of what is in the file, no folder paths (the result card under your "
-              "reply shows the file), nothing about how it was built. If meshpool can fix a problem itself, fix it "
+              "a click. Ask at most one question, and only when the task is blocked without the answer; when it is "
+              "not blocked, ask none. No headings, no lists of what is in the file, no folder paths (the result card "
+              "under your reply shows the file), nothing about how it was built. If meshpool can fix a problem itself, fix it "
               "instead of telling the user to. A revision changes the same file; never offer to rename or move it.")
 
 

@@ -267,7 +267,10 @@ def estimate(request_chars: int, reply_chars: int) -> dict:
 
 _TABLE_FILE = C.APP / "defaults" / "prices.json"
 _TABLE_CACHE: dict[str, Any] = {}
-_PROVIDER_HEADS = ("chatgpt", "key", "claude", "anthropic", "google", "gemini", "openai")
+# "custom": Hermes names a model on an OpenAI-compatible endpoint (meshpool's gateway) "custom:<model>". Unstripped,
+# it had no price and the spending limit counted it at the dearest table price: a 6-slide deck that cost $0.30 was
+# stopped at the $5 limit as $11.15 (0.0.36 release gate).
+_PROVIDER_HEADS = ("chatgpt", "key", "claude", "anthropic", "google", "gemini", "openai", "custom")
 
 
 def _bare(model: str) -> str:
@@ -418,12 +421,12 @@ def _match(mapping: dict, model: str) -> Any:
     return best
 
 
-DEFAULT_BUDGET_USD = 5.0
+DEFAULT_BUDGET_USD = 0.0          # owner, Dec 2026: "remove any USD limit or any token limit for any run"
 
 
 def default_budget() -> float:
-    """The spending limit per task in USD (MH_BUDGET_USD). Unset, blank, not a number or negative: the default
-    ($5). An explicit 0 means no limit, and only a person who typed it gets that."""
+    """The spending limit per task in USD (MH_BUDGET_USD). Unset, blank, not a number or negative: the default, no
+    limit (owner, Dec 2026). A positive number a person typed is a limit."""
     raw = _setting("MH_BUDGET_USD")
     if not raw:
         return DEFAULT_BUDGET_USD

@@ -384,9 +384,13 @@ def test_environment_context_message_is_not_merged_into_the_task():
     assert len(strict) == 1 and strict[0]["content"].index("<environment_context>") < strict[0]["content"].index("task")
 
 
-def test_no_step_cap_for_whole_file_writes(tmp_path):
+def test_no_step_cap_for_whole_file_writes(tmp_path, monkeypatch):
+    # 0.0.36 (owner): no token limit for any run unless one is set, so the codex route is uncapped by default too.
+    monkeypatch.delenv("MH_STEP_MAX_TOKENS", raising=False)
     a = _agent(_proj(tmp_path))
     assert a._body()["max_tokens"] > 4096
     b = Agent(str(_proj(tmp_path)), mode="auto")
     b.set_route(_route("codex"), "x")
+    assert b._body()["max_tokens"] > 4096
+    monkeypatch.setenv("MH_STEP_MAX_TOKENS", "4096")
     assert b._body()["max_tokens"] == 4096

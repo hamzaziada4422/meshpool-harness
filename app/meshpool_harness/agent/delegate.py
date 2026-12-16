@@ -76,13 +76,20 @@ def settings() -> dict:
             return max(lo, min(hi, int(float(get(key, default)))))
         except (ValueError, OverflowError):              # "inf", "nan": the default
             return default
+    def steps_or_none(hi):
+        """0 (the default), blank or text: no step limit (0.0.36, the owner: "no limits at all"); a number caps it."""
+        try:
+            n = int(float(get("MH_SUBAGENT_STEPS", "0") or 0))
+        except (ValueError, OverflowError):              # "inf", "nan": the default, no limit
+            return 0
+        return 0 if n <= 0 else max(5, min(hi, n))
     access = str(get("MH_SUBAGENT_ACCESS", "inherit")).strip().lower()
     s.update(auto_approve=flag("MH_SUBAGENT_AUTO_APPROVE", "0"),
              depth=num("MH_SUBAGENT_DEPTH", 1, 1, 3),
              summary_chars=num("MH_SUBAGENT_SUMMARY_CHARS", 24000, 2000, 200000),
              # in-process sub-agents have no MCP call timeout to stay under: Hermes-sized limits
              parallel=num("MH_SUBAGENT_PARALLEL", 4, 1, 10), max_tasks=12,
-             steps=num("MH_SUBAGENT_STEPS", 50, 5, 250), minutes=num("MH_SUBAGENT_MINUTES", 30, 0, 240),
+             steps=steps_or_none(250), minutes=num("MH_SUBAGENT_MINUTES", 0, 0, 240),
              access=access if access in ("read", "edit") else "inherit")
     return s
 
@@ -444,8 +451,11 @@ class Delegation:
         top = getattr(parent, "_delegate_top", parent)   # the chat itself, however deep this sub-agent is
         deleg = self
 
+        def bypass() -> bool:                            # the chat is in Bypass permissions now: nothing asks
+            return K.C.effective_mode(getattr(top, "mode", None)) == "bypass"
+
         def approve(kind, title, detail):                # nobody to ask: refuse, or allow once
-            if cfg["auto_approve"]:
+            if cfg["auto_approve"] or bypass():
                 return "yes", ""
             return "no", ("sub-agents cannot ask for approval; this needs the user (or the setting \"Sub-agents "
                           "approve their own actions\")")
@@ -466,9 +476,9 @@ class Delegation:
                 web = name.replace("-", "_") in ("fetch_url", "mcp__meshpool_web__web_fetch")
                 if name == "read_file" and _skill_file(args.get("path"), root):
                     return True, ""                      # a skill's own files: use_skill already shows SKILL.md
-                if (self._outside(name, args) and not web) or \
+                if not bypass() and ((self._outside(name, args) and not web) or \
                         (name == "office_task" and _paths_outside(root, args.get("files") or [], _uploads(getattr(top, "id", None)))) or \
-                        (name.replace("-", "_").startswith(OFFICE_MCP) and _mcp_paths_outside(root, args, getattr(top, "id", None))):
+                        (name.replace("-", "_").startswith(OFFICE_MCP) and _mcp_paths_outside(root, args, getattr(top, "id", None)))):
                     return False, ("sub-agents only read inside the project; ask the user to attach the file")
                 if name in ("write_file", "edit"):
                     rec["pending_path"] = args.get("path")
@@ -476,7 +486,7 @@ class Delegation:
                 if getattr(top, "plan", False) and name not in K.PLAN_TOOLS and \
                         name.replace("-", "_") not in K.PLAN_MCP:   # what the chat itself may do in plan mode
                     return False, "the chat is in plan mode now: nothing may change"
-                if name == "office_task" and self.mode not in ("auto", "skip") and "office_task" not in self.always:
+                if name == "office_task" and self.mode not in ("auto", "skip", "bypass") and "office_task" not in self.always:
                     # its engines run model-written code: for a sub-agent that is a command, so it needs approval
                     decision, note = self.approve("bash", "Run an office engine job?",
                                                   json.dumps(args, ensure_ascii=False)[:3000])
@@ -585,9 +595,9 @@ class Delegation:
                 rec["schema_retries"] = 0
                 errs = self._check(reply, row["schema"])
                 used = sum(1 for m in a.messages if m.get("role") == "assistant")
-                if errs and used < cfg_steps0:            # one bounded correction, as in Hermes, within the budget
+                if errs and (not cfg_steps0 or used < cfg_steps0):   # one correction, as in Hermes, within the budget
                     rec["schema_retries"] = 1
-                    a.max_steps = cfg_steps0 - used
+                    a.max_steps = cfg_steps0 - used if cfg_steps0 else 0
                     reply = a.send("Your reply does not match the output schema: " + "; ".join(errs) +
                                    ". Reply again with only the JSON.") or reply
                     stopped = bool(a._stop or rec["stop"])
@@ -683,8 +693,8 @@ class Delegation:
         passed, out = self._run_check(a, row["done_when"], rec)
         runs = 0 if out.startswith("not run") else 1
         used = sum(1 for m in a.messages if m.get("role") == "assistant")
-        if passed is False and used < steps0 and not self._halted(a, rec):
-            a.max_steps = steps0 - used
+        if passed is False and (not steps0 or used < steps0) and not self._halted(a, rec):
+            a.max_steps = steps0 - used if steps0 else 0
             fixed = a.send("The done check for this task failed. Command: " + row["done_when"] + "\nOutput:\n"
                            + out[-3000:] + "\nFix it so the command exits 0, then report again."
                            + (" Your reply must still be only JSON matching the output schema." if row["schema"]
@@ -1047,7 +1057,7 @@ def run_readonly(parent, goal: str, context: str = "", steps: int = 15, minutes:
     depth = getattr(parent, "_delegate_depth", 0)
     if not cfg["on"] or depth >= cfg["depth"]:
         return ""
-    cfg = {**cfg, "access": "read", "parallel": 1, "steps": min(cfg["steps"], steps), "deny": DIAG_DENY,
+    cfg = {**cfg, "access": "read", "parallel": 1, "steps": min(cfg["steps"], steps) if cfg["steps"] else steps, "deny": DIAG_DENY,
            "minutes": min(cfg["minutes"], minutes) if cfg["minutes"] else minutes, "auto_approve": False}
     try:
         rows = check_goals([{"goal": goal, "context": context, "title": "Diagnose a failing check"}])

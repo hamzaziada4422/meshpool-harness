@@ -13,6 +13,8 @@ Checks, per sheet:
   VOLATILE     OFFSET, INDIRECT, NOW, TODAY, RAND (slow, hard to audit)
   UNSUPPORTED  XLOOKUP, FILTER, SORT, UNIQUE, SEQUENCE, LET, LAMBDA (fail in LibreOffice-based checks)
   CHECKS       a sheet named Checks whose overall flag is not 1
+  PLUG         a row labelled plug, balancing figure, unclassified, other adjustment, rounding difference or tolerance
+               holding a typed number other than zero, or a difference that forces a check to zero
 Exit code 1 with --strict when anything above (except FORMAT and VOLATILE) is found.
 """
 import argparse, json, os, re, shutil, subprocess, sys, tempfile
@@ -80,6 +82,51 @@ def run_recalc(path, script):
     return p, res
 
 
+PLUG_LABEL = re.compile(r"(?i)\bplug(?:s|ged)?\b|\bbalancing\s+(?:figure|item|amount|line)s?\b|\bunclassified\b|"
+                        r"\bother\s+adjustments?\b|\brounding\s+differences?\b|\btolerance\b|\bfudge\b")
+# Lines a filed statement prints under these words: a typed figure with its page (a cell note), or on a tab of the
+# statements as printed (Spread, Notes), is the report's own line, not a plug.
+PRINTED_LABEL = re.compile(r"(?i)\bunclassified\b|\bother\s+adjustments?\b")
+PRINTED_TAB = re.compile(r"(?i)^(?:spread|notes?\b)")
+_DIFF = re.compile(r"(?:\$?[A-Z]{1,3}\$?\d+|\b[A-Za-z_][\w.]*)\s*\)?\s*-\s*\(?\s*(?:'[^']+'!|[A-Za-z_][\w.]*!)?"
+                   r"(?:\$?[A-Z]{1,3}\$?\d+|[A-Za-z_][\w.]*)", re.I)
+
+
+def _plug_rows(wb, vals, sheets):
+    """PLUG findings: a row labelled as a plug or a fudge (plug, balancing figure, unclassified, other adjustment,
+    rounding difference, tolerance) that holds a typed number other than zero, or a formula that takes one total from
+    another (the difference that forces a check to zero). A plug formula whose computed value is zero is left alone.
+    0.0.36: a hand-built DCF carried an "Other adjustment (plug)" row that made its balance check pass."""
+    out = []
+    for name in sheets:
+        if name not in wb.sheetnames:
+            continue
+        ws = wb[name]
+        for row in ws.iter_rows():
+            label = " ".join(str(c.value) for c in row[:3] if isinstance(c.value, str) and not c.value.startswith("="))
+            if not label or not PLUG_LABEL.search(label):
+                continue
+            printed = PRINTED_LABEL.search(label) and not PLUG_LABEL.search(PRINTED_LABEL.sub("", label))
+            if printed and PRINTED_TAB.match(name.strip()):
+                continue
+            for c in row:
+                v = c.value
+                if printed and c.comment is not None:
+                    continue
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and v != 0:
+                    out.append(f"{name}!{c.coordinate}: typed {v} on a row labelled {label[:50]!r}: a plug, not a "
+                               "figure from a source")
+                    break
+                if isinstance(v, str) and v.startswith("=") and _DIFF.search(strip_strings(v)[1:]):
+                    got = vals[name][c.coordinate].value if vals is not None and name in vals.sheetnames else None
+                    if isinstance(got, (int, float)) and not isinstance(got, bool) and got == 0:
+                        continue
+                    out.append(f"{name}!{c.coordinate}: {v[:60]} on a row labelled {label[:50]!r}: a difference that "
+                               "forces a check to zero")
+                    break
+    return out
+
+
 def audit(path, a):
     findings = defaultdict(list)
     vals = None
@@ -94,6 +141,7 @@ def audit(path, a):
             vals = load_workbook(rp, data_only=True)
     wb = load_workbook(path)
     sheets = a.sheets.split(",") if a.sheets else wb.sheetnames
+    findings["PLUG"].extend(_plug_rows(wb, vals, sheets))
     for name in sheets:
         ws = wb[name]
         rows = defaultdict(list)
@@ -151,12 +199,84 @@ def audit(path, a):
                 col = color_of(c)
                 if col not in BLUE and c.column > 1:
                     findings["COLOR"].append(f"{name}!{c.coordinate}: typed number {c.value} not in blue")
-        if name.lower() == "checks" and vals is not None:
-            flags = [vals[name].cell(row=r, column=3).value for r in rows]
-            flags = [x for x in flags if isinstance(x, (int, float))]
-            if flags and flags[-1] != 1:
-                findings["CHECKS"].append(f"{name}: overall flag is {flags[-1]} (a check fails)")
+    if vals is not None:
+        flag = _master_flag(wb, vals)
+        if flag is not None and _master_passes(flag[1], flag[2]) is False:   # None: not calculated
+            findings["CHECKS"].append(f"{flag[0]}: the master check is {flag[1]} (a check fails)")
     return findings
+
+
+_MASTER = re.compile(r"(?i)\b(?:master|overall|all)\s+(?:checks?|status|result)\b|\bchecks?\s+(?:pass|ok|status|summary)\b|^\s*overall\s*$")
+
+
+def _master_flag(wb, vals):
+    """(where, value, zero_passes) of the workbook's master check: a defined name such as master_check, else a row
+    labelled master, overall or all checks on a Checks or Cover sheet, else a Checks sheet's last 0/1/TRUE/FALSE in
+    column C. None when there is none. Other numbers in column C are not a flag: the DCF kit keeps its limits there
+    (0.005, 1e-06), and a run that read 1e-06 as "a check fails" fudged audited figures for 20 minutes (0.0.36).
+    zero_passes is True for a sum-of-differences master (SUM or ABS formula, or a label saying it should be 0)."""
+    def zero_ok(ws_f, coord, label=""):
+        f = ws_f[coord].value if ws_f is not None else None
+        return bool(re.search(r"(?i)\b(?:sum|abs|sumproduct)\(", f) if isinstance(f, str) and f.startswith("=") else False) \
+            or bool(re.search(r"(?i)\b(?:should|must)\s+be\s+(?:zero|0)\b|=\s*0\b|\b0\s+(?:when|if)\s+(?:ok|right|correct)|"
+                              r"\bdifferences?\b", label))
+    try:
+        names = dict(wb.defined_names.items())
+    except Exception:                                       # noqa: BLE001 - an odd name table: fall back to rows
+        names = {}
+    for key in ("master_check", "checks_ok", "all_checks", "checks_pass", "overall_check"):
+        dn = next((v for k, v in names.items() if k.lower() == key), None)
+        if dn is None:
+            continue
+        for sheet, ref in dn.destinations:
+            if sheet in vals.sheetnames:
+                coord = ref.replace("$", "").split(":")[0]
+                ws_f = wb[sheet] if sheet in wb.sheetnames else None
+                return (f"{sheet}!{coord}", vals[sheet][coord].value, zero_ok(ws_f, coord))
+    sheets = [ws for ws in vals.worksheets if re.search(r"(?i)check|cover|summary", ws.title)]
+    for ws in sorted(sheets, key=lambda w: "check" not in w.title.lower()):
+        ws_f = wb[ws.title] if ws.title in wb.sheetnames else None
+        for row in ws.iter_rows():
+            label = " ".join(str(c.value) for c in row[:3] if isinstance(c.value, str))
+            if _MASTER.search(label):
+                cell = next((c for c in row[1:] if isinstance(c.value, (bool, int, float))
+                             or (isinstance(c.value, str) and _FLAGWORD.fullmatch(c.value.strip()))), None)
+                if cell is not None:
+                    return (f"{ws.title}!{cell.coordinate}", cell.value, zero_ok(ws_f, cell.coordinate, label))
+    for ws in vals.worksheets:
+        if "check" not in ws.title.lower():
+            continue
+        last = None
+        for row in ws.iter_rows(min_col=3, max_col=3):
+            v = row[0].value
+            if isinstance(v, bool) or (isinstance(v, (int, float)) and v in (0, 1)):
+                last = row[0]
+        if last is not None:
+            return (f"{ws.title}!{last.coordinate}", last.value, False)
+    return None
+
+
+_FLAGWORD = re.compile(r"(?i)ok|pass(?:ed)?|true|fail(?:ed)?|false|error|✓|✗")
+
+
+def _master_passes(value, zero_passes) -> bool | None:
+    """True when the master check passes, False when it fails, None when it was not calculated."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        v = value.strip().lower()
+        if v in ("ok", "pass", "passed", "true", "✓"):
+            return True
+        if v in ("fail", "failed", "false", "error", "✗"):
+            return False
+        return None
+    if value is True:
+        return True
+    if value is False:
+        return False
+    if zero_passes:
+        return abs(value) < 1e-9
+    return value == 1
 
 
 def main():
@@ -175,7 +295,7 @@ def main():
     if a.link_color:
         GREEN.clear(); GREEN.update({a.link_color.upper(), "FF" + a.link_color.upper(), "00" + a.link_color.upper()})
     fnd = audit(a.xlsx, a)
-    order = ["ERRORS", "CHECKS", "BROKEN ROW", "HARDCODE", "LINK", "UNSUPPORTED", "COLOR", "FORMAT", "VOLATILE"]
+    order = ["ERRORS", "CHECKS", "PLUG", "BROKEN ROW", "HARDCODE", "LINK", "UNSUPPORTED", "COLOR", "FORMAT", "VOLATILE"]
     for k in order:
         items = fnd.get(k, [])
         print(f"{k:<12} {len(items)}")

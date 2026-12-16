@@ -1529,7 +1529,11 @@ _NOTE_TAIL = re.compile(r"\s*(?:\^\d{1,2}|[¹²³⁴⁵⁶⁷⁸⁹]+)\s*$")
 
 _META_NOTE = re.compile(r"(?i)not (?:stated|given|provided|available|disclosed|in the (?:sources|facts|evidence))|"
                         r"(?:sources?|facts|evidence) (?:do(?:es)? not|did not|don't) (?:state|say|give|show)|"
-                        r"\bis excluded\b|not a stated fact|no (?:external )?source")
+                        r"\bis excluded\b|not a stated fact|no (?:external )?source|"
+                        # a remark about the slide's own design, not about the subject: the owner's Copilot slide,
+                        # 15 Dec 2026, carried "No company logos, colours or brand marks are used on this slide."
+                        r"\b(?:logos?|brand(?:ing| marks?| colou?rs?)?|trademarks?)\b[^.]{0,80}\b(?:used|shown|appear)\b"
+                        r"[^.]{0,40}\b(?:this|the) (?:slide|page|deck)\b|\b(?:this|the) (?:slide|page) (?:uses|shows) no\b")
 
 
 def footnote_text(t) -> str:

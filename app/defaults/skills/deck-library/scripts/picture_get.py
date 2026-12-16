@@ -1,10 +1,10 @@
-"""Fill a picture anchor through the picture cascade, cheapest first, within the deck's 1 USD cap.
+"""Fill a picture anchor through the picture cascade, cheapest first. No spending cap unless CAP_USD is above 0.
 
     python picture_get.py "warehouse aisle" --w-in 4.5 --h-in 3
     python picture_get.py "team meeting" --w-in 6 --h-in 4 --steps 1,2 --library ~/Pictures --finish
 
-Prints JSON: path, source, step, license, cost_usd, credit (or found false). --spent says how much of the deck's
-budget earlier pictures already used, so the cap holds across calls. Put the credit in the source line or notes
+Prints JSON: path, source, step, license, cost_usd, credit (or found false). --spent says how much the deck
+already spent on pictures; it matters only when CAP_USD is above 0. Put the credit in the source line or notes
 when the licence asks for it.
 """
 import argparse
@@ -13,7 +13,7 @@ import os
 import sys
 from pathlib import Path
 
-CAP_USD = 1.0
+CAP_USD = 0.0                                          # 0 = no limit
 
 
 def _app() -> Path:
@@ -35,14 +35,14 @@ def main(argv=None) -> int:
     ap.add_argument("--spent", type=float, default=0.0, help="USD this deck already spent on pictures")
     ap.add_argument("--finish", action="store_true", help="crop and size the picture to the anchor")
     a = ap.parse_args(argv)
-    left = round(CAP_USD - max(0.0, a.spent), 4)
+    left = round(CAP_USD - max(0.0, a.spent), 4) if CAP_USD > 0 else None
     sys.path.insert(0, str(_app()))
     from engines.forge.assets import pictures as PX
     steps = tuple(int(x) for x in a.steps.split(",") if x.strip())
-    if left <= 0:                                      # the cap is reached: only the free steps may run
+    if left is not None and left <= 0:                 # the cap is reached: only the free steps may run
         steps = tuple(s for s in steps if s in (1, 2))
         left = 0.0
-    budget = PX.Budget(cap_usd=left, per_image_usd=min(1.0, left))
+    budget = PX.Budget(cap_usd=left, per_image_usd=left) if left is not None else PX.Budget()
     lib = [str(Path(p).expanduser()) for p in a.library] if a.library else None
     got = PX.get(" ".join(a.query), a.w_in, a.h_in, budget=budget, steps=steps, library_paths=lib)
     if not got:
@@ -56,7 +56,8 @@ def main(argv=None) -> int:
         if done:
             got["finished"] = str(done)
     got["found"] = True
-    got["budget_left_usd"] = round(left - float(got.get("cost_usd") or 0), 4)
+    if left is not None:
+        got["budget_left_usd"] = round(left - float(got.get("cost_usd") or 0), 4)
     print(json.dumps(got, default=str))
     return 0
 

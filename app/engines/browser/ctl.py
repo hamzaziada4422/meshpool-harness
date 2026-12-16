@@ -27,6 +27,7 @@ import os
 import secrets
 import sys
 import threading
+import time
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -496,7 +497,7 @@ def _serve(outdir: str | None = None):
                 return
             if req.get("cmd") == "stop":
                 self._send({"stopped": True})
-                threading.Thread(target=server.shutdown).start()
+                server._mh_stop = True                # the serving loop ends after this request (see _serve)
                 return
             with lock:
                 try:
@@ -516,16 +517,86 @@ def _serve(outdir: str | None = None):
     server.RequestHandlerClass = H
     path = state_path()
     _write_state(path, {"port": port, "token": token, "pid": os.getpid()})
+    # The daemon used to serve for ever: after Chromium crashed it stayed up with Playwright's driver and the dead
+    # browser's helper processes, one of them keeping a CPU core busy, until the next `start` (owner, 0.0.36). It now
+    # serves one request at a time on this thread (Playwright's sync API wants one thread) and, between requests,
+    # ends itself when its Chromium is gone or after MH_BROWSER_DAEMON_IDLE_S (default 30 min) with no request; the next
+    # `start` brings a new one.
+    server.timeout = 5
+    idle_s = float(os.environ.get("MH_BROWSER_DAEMON_IDLE_S") or 1800)
+    kids = _chromium_kids()
+    last = [time.monotonic()]
+    _handle = server.finish_request
+
+    def finish(request, client_address):
+        last[0] = time.monotonic()
+        try:
+            _handle(request, client_address)
+        finally:
+            last[0] = time.monotonic()
+    server.finish_request = finish
     try:
-        server.serve_forever()
+        while not _stopping(server):
+            server.handle_request()
+            if kids and not any(_alive(k) for k in kids):
+                break                                 # Chromium died: nothing left to serve
+            if time.monotonic() - last[0] > idle_s:
+                break
     finally:
         try:
             if _read_state().get("token") == token:
                 path.unlink()
         except (OSError, ValueError):
             pass
-        browser.close()
-        pw.stop()
+        for fn in (browser.close, pw.stop):
+            try:
+                fn()
+            except Exception as _e:  # noqa: BLE001 - a dead browser cannot close cleanly; its processes go next
+                swallowed(_e, "engines.browser.ctl._serve.close")
+        _reap_children()
+
+
+def _stopping(server) -> bool:
+    """`stop` asks the server to shut down (server.shutdown() waits on serve_forever, which this loop does not run)."""
+    return bool(getattr(server, "_mh_stop", False))
+
+
+def _chromium_kids() -> list:
+    """This daemon's Chromium processes (psutil), to tell when the browser has died; [] when psutil cannot say."""
+    try:
+        import psutil
+        return [p for p in psutil.Process().children(recursive=True)
+                if any(k in (p.name() or "").lower() for k in ("chrom", "headless_shell"))]
+    except Exception as e:  # noqa: BLE001 - without psutil the idle limit still ends the daemon
+        swallowed(e, "engines.browser.ctl._chromium_kids")
+        return []
+
+
+def _alive(p) -> bool:
+    try:
+        return p.is_running() and p.status() != "zombie"
+    except Exception:  # noqa: BLE001 - gone
+        return False
+
+
+def _reap_children():
+    """End every process this daemon started that is still running (Playwright's driver, a crashed Chromium's helpers)."""
+    try:
+        import psutil
+        kids = psutil.Process().children(recursive=True)
+        for k in kids:
+            try:
+                k.terminate()
+            except Exception as e:  # noqa: BLE001 - already gone
+                swallowed(e, "engines.browser.ctl._reap_children.terminate")
+        _gone, left = psutil.wait_procs(kids, timeout=3)
+        for k in left:
+            try:
+                k.kill()
+            except Exception as e:  # noqa: BLE001 - already gone
+                swallowed(e, "engines.browser.ctl._reap_children.kill")
+    except Exception as e:  # noqa: BLE001 - without psutil: nothing more to do
+        swallowed(e, "engines.browser.ctl._reap_children")
 
 
 def call(cmd, *args, port=None):

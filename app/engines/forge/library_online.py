@@ -118,6 +118,7 @@ def sync(force: bool = False) -> dict:
             shutil.rmtree(tmp, ignore_errors=True)
         _save_state(checked=time.time(), sha256=want, files=n)
         kb._EMPTY.clear()
+        kb.forget()
         return {"synced": True, "path": str(dest), "files": n}
 
 
@@ -126,9 +127,46 @@ def _run() -> None:
         r = sync()
         if r.get("synced"):
             log.info("online slide library fetched: %s files", r.get("files"))
+            # the shape index of every library is built here, in the background, not in the next deck's first draw
+            # (about 30 s; the 0.0.36 gate's deck built it in the middle of drawing). Cached on disk after.
+            _index_ahead()
     except Exception as e:                                 # noqa: BLE001 - no network or a bad archive never stops a deck
         _save_state(checked=time.time(), error=str(e)[:200])
         log.info("online slide library not fetched: %s", e)
+
+
+def _index_ahead() -> None:
+    """Build the library's shape index in a child process that writes the disk cache and exits. Built in the app's
+    own process, the index stayed in its memory: 300 MB to 1.5 GB more in every app after its first library fetch
+    (the 0.0.36 full test run ran out of memory on it). A deck reads the cache file; the deck builds it itself
+    when this did not finish. Never raises."""
+    import subprocess
+    import sys
+    # the child ends with the app: a test that stopped its app left the child building (1.5 GB each) until the
+    # full test run ran out of memory. POSIX only; on Windows the child finishes the index and exits.
+    code = ("import os, sys, threading, time\n"
+            "sys.path[:0] = %r\n"
+            "def _watch(parent=int(sys.argv[1])):\n"
+            "    while os.getppid() == parent:\n"
+            "        time.sleep(1)\n"
+            "    os._exit(0)\n"
+            "if os.name != 'nt':\n"
+            "    threading.Thread(target=_watch, daemon=True).start()\n"
+            "from engines.forge import library_index as LI\n"
+            "LI.index()\n") % [x for x in sys.path if x]
+    try:
+        p = subprocess.Popen([sys.executable or "python3", "-c", code, str(os.getpid())], cwd=str(Path.home()),
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        try:
+            _, err = p.communicate(timeout=900)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.communicate()
+            raise
+        if p.returncode:
+            log.info("slide library index not built ahead: %s", (err or b"").decode("utf-8", "replace")[-300:])
+    except Exception as e:                                 # noqa: BLE001 - the deck builds it when it needs it
+        log.info("slide library index not built ahead: %s", e)
 
 
 def refresh_soon() -> None:

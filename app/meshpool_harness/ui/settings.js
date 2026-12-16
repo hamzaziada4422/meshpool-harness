@@ -153,12 +153,13 @@ function appearancePage(b, close) {
 /* ---------- Models and providers > Connection ---------- */
 // Plan and billing: what this computer runs on. The key field holds any provider's key, so "A Meshpool key is saved"
 // was shown to someone using another provider's key or a ChatGPT plan.
-// The spending limit per task (MH_BUDGET_USD): unset, blank, text or a negative number mean the default, 5. Only 0 means none.
+// The spending limit per task (MH_BUDGET_USD): unset, blank, text, 0 or a negative number mean none (the default since
+// 0.0.36); a positive amount someone typed is the limit.
 function spendCap() {
   const f = (S.settings?.fields || []).find(x => x.key === "MH_BUDGET_USD") || {};
-  const raw = String(f.value != null && String(f.value).trim() !== "" ? f.value : (f.default != null ? f.default : "5")).trim();
+  const raw = String(f.value != null && String(f.value).trim() !== "" ? f.value : (f.default != null ? f.default : "0")).trim();
   const n = Number(raw);
-  return raw !== "" && Number.isFinite(n) && n >= 0 ? n : 5;
+  return raw !== "" && Number.isFinite(n) && n > 0 ? n : 0;
 }
 function capLine() {
   const c = spendCap();
@@ -575,7 +576,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     } else if (sec === "caps") {
       const [feat, st] = await Promise.all([api("/api/capabilities"), loadSettings()]);
       // A machine-wide policy (policy.py) can fix settings: they show "Set by your organization" and cannot be changed here.
-      const pol = S.settings?.policy || {}, rank = {ask: 0, edits: 1, auto: 2, skip: 3}, over = k => !!pol.max_mode && rank[k] > rank[pol.max_mode];
+      const pol = S.settings?.policy || {}, rank = {ask: 0, edits: 1, auto: 2, skip: 3, bypass: 4}, over = k => !!pol.max_mode && rank[k] > rank[pol.max_mode];
       const lockNote = `<small class="why lockd">Set by your organization</small>`;
       let mode = normMode(get0("MH_AGENT_PERMISSIONS")); if (over(mode)) mode = pol.max_mode;
       const bu = (feat.features.find(f => f.id === "browser") || {}).browser_use;

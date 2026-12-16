@@ -53,7 +53,7 @@ def requested(mode: str | None = None) -> bool:
         return True
     if v in _OFF:
         return False
-    return mode not in ("auto", "skip")
+    return mode not in ("auto", "skip", "bypass")
 
 
 def enabled() -> bool:

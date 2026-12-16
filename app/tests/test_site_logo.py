@@ -129,3 +129,28 @@ def test_the_tool_saves_the_logo_in_the_folder(net, monkeypatch, tmp_path):
     assert not err and (proj / "CI Capital logo.png").is_file() and "cicapital.com" in out
     out, err = O.company_logo("Nowhere Holdings Zzq")
     assert err and "Ask the user for the logo file" in out
+
+
+def test_downloads_go_through_the_web_fetcher_that_fetches_a_missing_intermediate(monkeypatch):
+    """cicapital.com sends its certificate without the intermediate (Dec 2026); a plain download failed verification
+    and the company had no logo. The logo finder now downloads through web._get, which fetches the intermediate."""
+    from meshpool_harness import web as W
+    seen = []
+
+    def get(url, headers=None, timeout=20, limit=8_000_000, **kw):
+        seen.append(url)
+        return 200, {"content-type": "image/png"}, b"x" * 10, url
+    monkeypatch.setattr(W, "_get", get)
+    assert SL._get("https://www.cicapital.com/logo.png", 100) == (b"x" * 10, "image/png")
+    assert seen == ["https://www.cicapital.com/logo.png"]
+    assert SL._get("https://www.cicapital.com/logo.png", 5) == (None, "")          # over the limit: none
+
+
+def test_a_miss_remembered_before_the_fix_is_asked_again(tmp_path):
+    import os
+    stem = tmp_path / "cicapital"
+    m = stem.with_suffix(".none")
+    m.write_text("")
+    assert SL._missed(stem)
+    os.utime(m, (SL.MISS_AFTER - 3600, SL.MISS_AFTER - 3600))
+    assert not SL._missed(stem)

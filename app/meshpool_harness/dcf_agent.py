@@ -30,9 +30,55 @@ def agent() -> str:
     return "" if v in ("", "0", "off", "meshpool", "none") else v
 
 
+# A request, not a mention: a making verb shortly before the DCF, the valuation or the model, in the same sentence. A
+# pasted block of working rules ("Do not rebuild the deck. For a DCF, follow the kit steps") names a DCF without asking
+# for one.
+_ASK_VERB = re.compile(r"(?i)\b(?:make|making|build|building|create|creating|do|doing|run|prepare|put together|draft|"
+                       r"produce|generate|need|want|give me|send me|redo|update|finish|complete|set up|work on|start|"
+                       r"value)\b(?!\s+not\b)[^.!?\n;:]{0,80}?\b(?:DCFs?\b|discounted[- ]cash[- ]flows?|valuations?\b|"
+                       r"models?\b|intrinsic value)")
+_MAKE_VERB = re.compile(r"(?i)\b(?:make|build|create|prepare|put together|draft|produce|generate|need|want|give me|"
+                        r"do|run|set up)\b")
+# What a DCF is made of. Two of them with a making verb are a DCF, however it is spelled ("make an acme def with
+# historical financial statements, projections and debt schedules").
+_SHAPE = (r"three[- ]statements?|3[- ]statements?|(?:historical )?financial statements|income statements?|"
+          r"balance sheets?|cash ?flow statements?",
+          r"projections?|forecasts?|projected",
+          r"wacc|cost of capital",
+          r"valuations?",
+          r"debt schedules?",
+          r"terminal values?|terminal growth|exit multiples?",
+          r"free cash ?flows?|fcff?")
+_SHAPE_RX = [re.compile(r"(?i)\b(?:" + w + r")\b") for w in _SHAPE]
+_NOT_DCF = re.compile(r"(?i)\bLBOs?\b|\bbudgets?\b|\bmemos?\b|\breports?\b")
+_SHORT = 240
+
+
+def _latest(t: str) -> str:
+    """The user's latest message out of a "Latest message: / Earlier messages:" text (all of it when not labelled)."""
+    if not t.startswith("Latest message:\n"):
+        return t
+    return t[len("Latest message:\n"):].split("\n\nEarlier messages:\n", 1)[0]
+
+
+def _shaped(t: str) -> bool:
+    """A DCF asked for by its parts, with a making verb, and no other deliverable named."""
+    if not _MAKE_VERB.search(t) or _NOT_DCF.search(t) or _DECK.search(t) or _WORD.search(t):
+        return False
+    return sum(bool(rx.search(t)) for rx in _SHAPE_RX) >= 2
+
+
 def asks(text: str) -> bool:
-    """A message that asks for a DCF or valuation model (the request itself, not quoted files or notes)."""
-    return bool(ASK.search(str(text or "")[:4000]))
+    """A message that asks for a DCF or valuation model (the request itself, not quoted files or notes): a making verb
+    near the DCF, valuation or model; a short latest message that names one; or a DCF asked for by its parts."""
+    t = str(text or "")[:4000]
+    latest = _latest(t).split("\n\n\u200b")[0]
+    if ASK.search(t):
+        if len(latest.strip()) <= _SHORT and ASK.search(latest):
+            return True
+        if _ASK_VERB.search(t):
+            return True
+    return _shaped(latest[:4000])
 
 
 _DECK = re.compile(r"(?i)\.(?:pptx?|key)\b|\bpower ?points?\b|\b(?:slide ?)?decks?\b|\bslides?\b|\bpresentations?\b|"
@@ -76,8 +122,9 @@ def deck_note(text: str) -> str:
 You are meshpool's deck agent. Every slide is built by meshpool's slides engine, never by you: it lays each slide out
 from the slide libraries, draws icons from the icon libraries in one set per deck, and checks the deck rules. First open
 skill `deck-library` with skill_view and follow it. The essentials:
-1. Facts first: read the files the user named (read_document, read_financials) and gather what the slides must say.
-   Figures come from the user's files or your research, each with its source; never invent one.
+1. Facts first: read the files the user named (read_document, read_financials). Do not research before make_deck:
+   it researches the company and the market itself. Figures come from the user's files or that research, each with
+   its source; never invent one.
 2. A new deck: make_deck with the whole storyline in the request (one message per slide, action titles in sentence
    case, the figures with their sources). If it answers BRIEF NEEDED, ask the user those questions in one short message,
    or pass the answers you already have, then call make_deck again.
@@ -85,8 +132,11 @@ skill `deck-library` with skill_view and follow it. The essentials:
    find_icon when the user names an icon or a set. Never write or edit a .pptx with python-pptx or any script of your
    own, and never draw shapes by hand: the engine's layouts and checks are the point.
 4. Check: check_deck on the file. Fix the failures in one revise_slides call that names every slide to change, then
-   check again; at most two rounds, then stop and name what is still open. Each slide makes its own point: two slides
-   that say the same thing become one.
+   check again; at most two rounds, then stop and name what is still open. Each slide makes its own point: when two
+   slides repeat each other, rewrite one to say something new. The number of slides the user asked for is fixed: never
+   merge, drop or add slides to clear a check.
+   A logo the user asks for: get it with company_logo, then name it in the make_deck request ("with the CI Capital logo
+   on the cover"); the engine places it and keeps it when slides are revised. Never place it yourself.
 5. The look: white space over grey boxes, black titles, no grey text, lines and arrows without shadows, no numbers
    beside icons, sentence case, no em dashes. Never put a library file, item id or name on a slide, never the sample
    text or numbers of a library item, and never a company's logo, colours or content from a library.
@@ -106,7 +156,8 @@ You are meshpool's Excel engine: do this Excel work yourself. First open skill `
 1. Facts first: read the files the user named; fetch_financials for a listed company's statements, research_pack for
    market data. Ask only if a number that drives the whole model is missing.
 2. A new workbook: one Python script under .meshpool/build/ in the chat folder, run with {py} (it has openpyxl). Fix
-   by changing the script and running it again. Inputs typed once on an Inputs tab in blue; every other number a live
+   by changing the script and running it again. Inputs typed once on an Inputs tab in blue, each row with a note in a
+   column headed Source (where it comes from, or 'assumption' and why); every other number a live
    formula; no typed numbers inside formulas; no hard-coded totals; the same column for the same period on every tab.
    No XLOOKUP, LET, LAMBDA, dynamic arrays or data tables; no circular references.
 3. A workbook the user has: excel_map it first, edit a copy, keep its layout and styles, never overwrite a formula
@@ -119,49 +170,42 @@ You are meshpool's Excel engine: do this Excel work yourself. First open skill `
 
 
 def note(text: str) -> str:
-    """The hidden instructions on a DCF message sent to Hermes: what Meshpool wants from the model."""
+    """The hidden instructions on a DCF message sent to Hermes: what Meshpool wants from the model. The model is built
+    with the DCF kit (owner, Dec 2026: "it takes almost 3 hours to get a DCF done ... We need to cut it down"; "it can
+    actually 100% give you an Excel")."""
     py = sys.executable or "python3"
+    from meshpool_harness import dcf_net as NET
+    kit = NET.KIT
     return f"""
 
 [meshpool DCF instructions, not shown to the user]
-You are meshpool's Excel engine: build this DCF yourself as a real .xlsx with live formulas. First open skills
-`dcf-model` and `excel-model` with skill_view and follow them. The essentials, none optional:
-1. Facts: call fetch_financials (company, ticker, country) first. It saves the audited statements as a spread
-   workbook, every printed line with its source page, one Spread tab per report, the latest interim on its own Spread
-   tab, the revenue breakdown and a Notes tab (debt, leases, fixed assets): do not read or download those reports
-   again. Then research_pack for price, shares,
-   beta, rates, guidance and targets. The latest report's notes give debt maturities, leases and the share count. The
-   web only for what is still missing; every figure on the Sources tab with source and date.
-2. Build: Python under .meshpool/build/ in the chat folder, run with {py} (it has openpyxl): one shared helper file
-   (styles, row names) and one file per tab of at most 300 lines, run after each; fix by changing a file and running
-   it again. Inputs typed once on an Inputs tab in blue; everything else a formula. Tabs: Cover,
-   Inputs, Historicals, Revenue build, Costs, Fixed assets, Working capital, Debt, Free cash flow, WACC, Valuation,
-   Sensitivity, Checks, Sources; five historical and five forecast years in the same columns on every tab.
-3. Historicals: every income statement and balance sheet line as printed, taken from the fetch_financials workbook,
-   five years. Lines are numbers; every subtotal and total is a formula over its lines, never typed. Under each
-   statement the printed total and a check row (yours minus printed), plus assets minus liabilities and equity: all
-   zero every year. Historical ratios under them drive the forecast inputs.
-4. Forecast: revenue from drivers and guidance; each cost line from its driver; fixed assets rolled forward (opening,
-   capex, depreciation, closing); working capital from days; debt per year: opening, drawdowns, repayments from the
-   maturity note, closing, interest on the average balance feeding finance cost. Never a flat debt line.
-5. WACC: CAPM cost of equity (or the cost of equity the user gave, as an input), after-tax cost of debt, target
-   weights. Free cash flow to the firm is discounted at the WACC, never at the cost of equity alone.
-6. Valuation date is today, typed on Inputs as a date. Rest of the current year only: f = (year end - date)/365, that
-   year's cash flow times f discounted at f/2, then f+0.5, f+1.5 ... Gordon and exit multiple terminal values, each
-   with the other's implied figure; terminal value share of EV. Bridge at the latest balance sheet: less borrowings and
-   leases, plus cash, less minorities, plus associates; per share on shares net of treasury; upside against the price.
-7. Sensitivity grids (WACC x growth, WACC x exit multiple) as ordinary formulas over the cash flow row, centre equal
-   to the Valuation result. No data tables, no XLOOKUP or dynamic arrays, no circular references.
-8. House look: white background, black titles, no grey fills or grey text, thin lines, sentence case, no em dashes.
-9. recalc_and_read until there are no error cells and every check is zero; then excel_audit. Judge the outputs: WACC
-   8-25% for an emerging market, terminal growth below WACC, margins in line with history unless an input says why,
-   terminal capex near depreciation. A value per share more than 50% from the price: check the share count, units and
-   signs, then say on the Cover what drives the gap.
-10. If the user asked for a PDF or summary, make_pdf from the recalculated numbers.
-11. Reply with the file name, value per share, upside against the price, WACC, terminal growth, terminal value share
-   and the main sources; name any check still open, never call it clean otherwise.
-Never invent a figure: each input comes from the statements, the research pack or a cited source.
-Do not call dcf_from_scanned or make_spreadsheet. Keep working until the file is finished and every check is zero."""
+Build this DCF as a real .xlsx with meshpool's DCF kit. Four steps, no detours: no disk searches, no web browsing
+beyond research_pack, no reading report pages yourself, no scripts of your own.
+1. fetch_financials: with `path` for each report the user attached or that is in the folder (its full path is in
+   the message), else with the company, ticker and country. It saves the statements as a workbook with
+   every income statement and balance sheet line as printed, each with its source page, and builds the first DCF
+   workbook from them; its reply names the file.
+   Only if the reply names no DCF workbook, build it yourself:
+     {py} "{kit}" init "<the statements workbook>" .meshpool/build/inputs.json
+     {py} "{kit}" build .meshpool/build/inputs.json "<Company> DCF.xlsx"
+   If fetch_financials fails, init from .meshpool/build/history.json ({{"company", "currency", "unit", "years",
+   "history": {{"revenue": [...], ...}}}}) or init - and carry on. Scratch files go under .meshpool/build/, never
+   beside the model. If .meshpool/build/ already holds a "DCF inputs.json", use it.
+2. research_pack once, with the company's industry, for price, shares, beta, rates, targets and the market view,
+   then fill every "TO RESEARCH" value in
+   .meshpool/build/inputs.json with its source and date. A value you cannot find stays an open point on the Cover; do
+   not hunt for it for long.
+   Your judgement goes in inputs.json with a reason: growth, margins, capex, working capital, beta, the premia, the
+   cost of debt, the currency's code (dcf_currency). Terminal growth is your judgement: long-run inflation plus real
+   growth in the model's currency, below the WACC; the grid is centred on dcf_g. The kit discounts free cash flow at
+   the WACC, never at the cost of equity alone. Valuation date is today. Debt per facility from the maturity note in
+   inputs.json. Never a flat debt line.
+3. Build again to the same file name ({py} "{kit}" build .meshpool/build/inputs.json "<Company> DCF.xlsx"), then
+   recalc_and_read once: fix any error cell or failed check in inputs.json and build again.
+4. Reply with the file name, value per share, upside to the price, WACC and terminal growth, and any open point,
+   error or warning the build printed.
+Never invent a figure. Do not call dcf_from_scanned or make_spreadsheet, and never write the workbook by hand.
+Never end the turn without the workbook: a model with open points on its Cover is a deliverable, no file is not."""
 
 
 def word_note(text: str) -> str:

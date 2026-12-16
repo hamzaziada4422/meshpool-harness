@@ -44,7 +44,9 @@ peers).
 
 ## Terminal value
 
-Gordon growth with g at or below long-run nominal growth (state it), cross-checked against an exit multiple from the
+Gordon growth with g as a stated judgement (long-run inflation plus real growth in the model's currency, below the
+WACC), shown in a WACC x growth grid centred on it; `research_pack` gives meshpool's reference for the currency, and a
+rate far from it says why. Cross-checked against an exit multiple from the
 comps; show both. Use the mid-year convention.
 
 ## Output

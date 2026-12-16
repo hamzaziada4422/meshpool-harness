@@ -54,7 +54,7 @@ CODEX = {"id": "codex", "name": "Codex", "mode": "code", "type": "acp", "models"
          "command": "npx", "args": ["-y", CODEX_ACP], "share_mcp": True, "lean": True, "install": NODE_NOTE,
          # the modes Codex runs commands in its own sandbox, which refuses the local socket LibreOffice needs
          # (acp.ACPAgent._sandbox_note: office conversions and page pictures go through meshpool's office tools)
-         "no_soffice_in": ["ask", "edits"],
+         "no_soffice_in": ["ask", "edits", "skip"],
          "tagline": "Terminal and command-line work, on GPT models",
          "description": ("Best for terminal and command-line work. OpenAI's open-source Codex agent, on your meshpool "
                          "key, another API key or your ChatGPT sign-in. It edits files in your project without "
@@ -105,7 +105,7 @@ CLAUDE_AGENT = {"id": "claude-agent", "name": "Claude Code", "mode": "code", "ty
                 # Claude Code's own command sandbox (session/new _meta, acp.ACPAgent._claude_meta): on, fails to start
                 # rather than run unsandboxed, writes only inside the chat's folder. Its sandbox refuses the local socket
                 # LibreOffice needs, so office conversions go through meshpool's office tools (_sandbox_note).
-                "claude_sandbox": True, "no_soffice_in": ["ask", "edits", "auto"],
+                "claude_sandbox": True, "no_soffice_in": ["ask", "edits", "auto", "skip"],
                 # The client name the adapter reports to Claude Code: Meshpool's own, not the CLI's entry point.
                 "env": {"CLAUDE_AGENT_SDK_CLIENT_APP": "meshpool-harness"},
                 "tagline": "Anthropic's coding agent, on your own Claude Code sign-in",
@@ -379,6 +379,13 @@ HERMES_ENV = {"base_url": "MESHPOOL_HERMES_BASE_URL", "default": "MESHPOOL_HERME
               "api_key": "MESHPOOL_HERMES_API_KEY", "api_mode": "MESHPOOL_HERMES_API_MODE"}
 
 
+def _env_int(name: str, default: int) -> int:
+    try:
+        return max(0, int(os.environ.get(name, str(default)) or 0))
+    except ValueError:
+        return default
+
+
 def prepare_hermes(model: str | None = None) -> dict:
     """Point the bundled Hermes at the thread's provider (the key endpoint or the ChatGPT relay), model and key.
     Every chat runs its own Hermes on one HERMES_HOME (its memory is shared across chats), and Hermes re-reads
@@ -421,6 +428,30 @@ def prepare_hermes(model: str | None = None) -> dict:
     ap = cfg.get("approvals") if isinstance(cfg.get("approvals"), dict) else {}
     ap["mode"] = "manual"                       # every command comes to Meshpool, which applies the user's setting;
     cfg["approvals"] = ap                       # Hermes's own "smart" mode auto-approved deletes
+    cp = cfg.get("compression") if isinstance(cfg.get("compression"), dict) else {}
+    # Hermes compacts at half the model's window: 500k tokens on deepseek-v4.1-flash, so a DCF never compacted and
+    # its context grew to 470k. Every call re-sent it (58-94M input tokens a DCF, 250-330 calls): about 4 s a call
+    # here on a warm cache, many times that from a desktop (the owner, 0.0.35: "it took 3 hours"). Old tool output
+    # is pruned without a model call past MH_HERMES_PRUNE_TOKENS, and the history compacts past
+    # MH_HERMES_CONTEXT_TOKENS; files stay on disk, so the agent reads again what it needs.
+    # MH_HERMES_CONTEXT_TOKENS: Hermes compacts its history past this many tokens (default 160000; 0 = Hermes's own)
+    cp["threshold_tokens"] = _env_int("MH_HERMES_CONTEXT_TOKENS", 160000)
+    # MH_HERMES_PRUNE_TOKENS: old tool output is pruned, without a model call, past this many (default 64000; 0 = off)
+    cp["proactive_prune_tokens"] = _env_int("MH_HERMES_PRUNE_TOKENS", 64000)
+    for k in ("threshold_tokens", "proactive_prune_tokens"):
+        if not cp[k]:
+            cp.pop(k)                              # 0: Hermes's own default
+    cfg["compression"] = cp
+    ag = cfg.get("agent") if isinstance(cfg.get("agent"), dict) else {}
+    # Hermes tried a failed model call 3 times over about 8 s, then stopped the turn: one provider blip ("502:
+    # Upstream did not respond") ended a deck and a DCF mid-way in the 0.0.36 gates. Only temporary errors (5xx,
+    # 429, timeouts) are retried, with backoff 2, 4, 8 ... 60 s, so 8 tries wait about 3 to 4 minutes; a refused key
+    # or budget still stops at once.
+    # MH_HERMES_API_RETRIES: tries for a model call that fails with a temporary error (default 8; 0 = Hermes's own)
+    ag["api_max_retries"] = _env_int("MH_HERMES_API_RETRIES", 8)
+    if not ag["api_max_retries"]:
+        ag.pop("api_max_retries")
+    cfg["agent"] = ag
     db = cfg.get("database") if isinstance(cfg.get("database"), dict) else {}
     # Each chat runs its own Hermes process on the same state.db. In WAL mode one process closing retired the
     # write-ahead log the others still held, and Hermes then refused to open the database for every chat.

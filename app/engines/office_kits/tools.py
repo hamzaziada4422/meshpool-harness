@@ -13,6 +13,7 @@ text being what the model can act on. Rules every wrapper keeps:
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -389,7 +390,11 @@ def deck_check(path: str, template: str | None = None, baseline: str | None = No
         parts.append(f"== harness check_deck: {'PROBLEMS' if f else 'ok'}\n{t}")
     except Exception as e:  # noqa: BLE001
         parts.append(f"== harness gates: not run ({type(e).__name__}: {e})")
-    return "\n\n".join(parts), bad
+    body = "\n\n".join(parts)
+    if bad:
+        body = ("deck_check ran and found problems (the tool worked; this is the report). Fix the /content ones in the "
+                "deck, run deck_fill or the edit again on the same file, then deck_check once more; at most twice.\n\n" + body)
+    return body, False                  # a report, not a failed call (Hermes pauses a server after three failed calls)
 
 
 def deck_search(text: str = "", category: str | None = None, scope: str | None = None,
@@ -407,6 +412,13 @@ def deck_search(text: str = "", category: str | None = None, scope: str | None =
     if scope:
         args += ["--scope", scope]
     t, rc = _run(DECKKIT, args)
+    if rc == 0 and not t.strip("() \n").replace("no output", ""):
+        return ("No library piece matched. The library is searched by category, not by words: call again with "
+                "category (chart, table, process, timeline, kpi, matrix, ...) and scope (full_slide or shape), "
+                "and leave `text` empty."), False
+    if rc == 0:
+        t += ("\nTo use a piece: deck_place with component = its file path from this list. Do not open or render the "
+              "library files themselves; they are meshpool's own files.")
     return _result(t, rc)
 
 
@@ -516,7 +528,9 @@ def excel_restyle(path: str, style: str, output: str | None = None) -> tuple[str
 
 def excel_audit(path: str, style: str | None = None, strict: bool = True) -> tuple[str, bool]:
     """The kit's audit after a recalculation. With `style` (from excel_style) it checks the company's own input and
-    link colours instead of blue and green. Fails when a problem is found."""
+    link colours instead of blue and green. Findings are the audit's answer, not a failed call: a tool that errors three
+    times in a row is paused for a minute by Hermes (0.0.36 stress: a budget lost two minutes to colour findings). Only
+    an audit that could not run is an error."""
     if (e := _exists(path, style)):
         return e, True
     args = []
@@ -533,7 +547,22 @@ def excel_audit(path: str, style: str | None = None, strict: bool = True) -> tup
         args.append("--strict")
     with _Copy(path) as c:
         t, rc = _run(MODELAUDIT, [c.files[0], *args])
-    return _result(t, rc)
+    from engines.forge.tools import rounds_note
+    more = rounds_note(path, "excel_audit")       # 0.0.36 DCF run: the audit again and again on one workbook
+    if re.search(r"recalculation did not run", str(t)):
+        # 0.0.36: "the audit itself ran fine" over a recalculation that never ran, and the agent reworked a sound
+        # workbook to clear it. The machine could not recalculate; the workbook is not at fault.
+        rest = re.sub(r"(?m)^\s*recalculation did not run:.*\n?", "", str(t))
+        rest = re.sub(r"(?m)^ERRORS\s+1\s*$", "ERRORS       not checked (no recalculation on this machine)", rest)
+        return ("The recalculation could not run on this machine, so the formulas were not recalculated and their "
+                "values and error cells (#REF!, #DIV/0!, #NAME?) were not checked. This is not a problem with the "
+                "workbook: do not change the workbook for it, and say in the reply that the formulas were not "
+                "recalculated. The findings read from the file itself (broken rows, hardcodes, colours, links) "
+                "follow:\n" + rest + more), False
+    if rc != 0 and re.search(r"^ERRORS\s+\d+", str(t), re.M):     # the audit ran and lists what to fix
+        return "Audit findings to fix (the audit itself ran fine):\n" + str(t) + more, False
+    out, bad = _result(t, rc)
+    return (out + more if not bad else out), bad
 
 
 def _recalc(path: str) -> str:

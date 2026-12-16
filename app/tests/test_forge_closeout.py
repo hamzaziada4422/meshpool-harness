@@ -178,3 +178,22 @@ def _rounds(x):
             if got:
                 return got
     return []
+
+
+def test_a_blocker_rewrite_that_makes_the_deck_worse_overall_is_undone(tmp_path, monkeypatch):
+    """0.0.36 Autodesk gate: the blocker round took the deck from 22 blockers to 41 and the draft went to the agent.
+    Undoing it slide by slide is not enough when new failures land where nobody rewrote (a figure that now differs
+    between slides): when the deck is worse overall, the whole round is undone and the deck keeps its earlier version.
+    Here every failure counts as a blocker, and three more per slide once the blocker rewrite has run."""
+    monkeypatch.setenv("MH_CLOSEOUT_ROUNDS", "0")
+    monkeypatch.setenv("MH_BLOCKER_ROUNDS", "1")
+    _late_step_breaks_slide_2(monkeypatch)
+    rules = load_rules()
+    rules["repair"]["max_rounds"] = 0
+    stub = FP.Stub(FP._signoff, fix=_short)
+    worse = lambda: any("[blockers]" in f for f in stub.fixes)                   # noqa: E731
+    monkeypatch.setattr(B, "_slide_score", lambda msgs: (len(msgs) + (3 if worse() else 0), len(msgs)))
+    B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=rules, task_id="t", density="balanced")
+    assert worse(), "the blocker round ran"
+    hist = json.loads(next(tmp_path.rglob("blockers.json")).read_text())
+    assert hist and hist[-1].get("undone") is True, hist

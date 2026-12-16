@@ -125,7 +125,11 @@ def render(path: str, pages=None, out_dir: Path | None = None, launch=None, widt
     p = Path(path).expanduser()
     if not p.is_absolute():
         import os
-        p = Path(os.environ.get("MESHPOOL_PROJECT") or Path.cwd()) / p
+        base = Path(os.environ.get("MESHPOOL_PROJECT") or Path.cwd())
+        rel, p = p, base / p
+        # "work/deck.pptx" asked from inside the folder named work: the path repeats the project's own name
+        if not p.exists() and len(rel.parts) > 1 and rel.parts[0] == base.name and (base / Path(*rel.parts[1:])).exists():
+            p = base / Path(*rel.parts[1:])
     if not p.exists():
         raise FileNotFoundError(f"There is no file at {p}.")
     k = kind(str(p))

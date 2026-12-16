@@ -111,6 +111,16 @@ def paths_in_events(evs, root) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+# The lock and temp files Office and LibreOffice keep next to an open file ("~$deck.pptx", ".~lock.deck.pptx#"): never
+# a deliverable. The owner, 15 Dec 2026: "I could not find a usable file for: ~$meshpool-deck.pptx (it is not a valid
+# Office file)" while the deck was open in PowerPoint.
+_TEMP_RX = re.compile(r"^(?:~\$|\.~lock\.|~WRL\d|\._)|\.tmp$|#$", re.I)
+
+
+def _office_temp(name: str) -> bool:
+    return bool(_TEMP_RX.search(Path(str(name).replace("\\", "/")).name))
+
+
 def verified(raw_paths, root, since: float = 0.0) -> tuple[list[dict], list[dict]]:
     """Split paths into (good, bad). good rows: {path (relative to root when inside it), abs, name, size, inside}.
     bad rows: {path, why}. `since`: a file older than this and not written by this turn is still listed (a tool may
@@ -129,6 +139,8 @@ def verified(raw_paths, root, since: float = 0.0) -> tuple[list[dict], list[dict
             continue
         seen.add(rp)
         if any(part in _SKIP_DIRS or (part.startswith(".") and part not in (".", "..")) for part in rp.parts[-4:-1]):
+            continue
+        if _office_temp(rp.name):
             continue
         r = check_file(rp)
         if not r["ok"]:
@@ -231,7 +243,7 @@ def claimed_files(reply: str) -> list[str]:
 # Working files an agent writes on the way (a statements .json, a .txt of notes): never a deliverable unless asked for.
 # 0.0.35, the owner: "I could not find a usable file for: out_001_mcp.txt ..., Edita Food Industries statements.json"
 # came back turn after turn for files nobody asked for.
-_WORKING_EXT = {".txt", ".json"}
+_WORKING_EXT = {".txt", ".json", ".md"}
 
 
 def _asked_for(name: str, asked: str) -> bool:
@@ -239,11 +251,13 @@ def _asked_for(name: str, asked: str) -> bool:
     a, base = (asked or "").lower(), Path(name.replace("\\", "/")).name.lower()
     ext = Path(base).suffix
     return bool(a) and (base in a or Path(base).stem in a or (ext == ".json" and "json" in a)
+                        or (ext == ".md" and re.search(r"\bmarkdown\b|\.md\b", a) is not None)
                         or (ext == ".txt" and re.search(r"\.txt\b|\btext file|\bplain text", a) is not None))
 
 
 def _internal(name: str) -> bool:
-    return bool(_INTERNAL_RX.search(name) or _INTERNAL_RX.search(Path(name.replace("\\", "/")).name))
+    return bool(_INTERNAL_RX.search(name) or _INTERNAL_RX.search(Path(name.replace("\\", "/")).name)
+                or _office_temp(name))
 
 
 def claims_missing(reply: str, root, made: list[dict], asked: str = "") -> list[str]:
@@ -304,7 +318,7 @@ def _claims(reply: str):
         if not _CLAIM_WORD.search(sent) or _NOT_A_CLAIM.search(sent):
             continue
         for m in _NAME_RX.finditer(sent):
-            nm = (m.group(1) or m.group(2) or "").strip(" .,;")
+            nm = re.sub(r"^[=#*>|:\s-]+", "", (m.group(1) or m.group(2) or "")).strip(" .,;")   # "=== deck.pptx ==="
             if not nm or nm.lower() in seen or _INTERNAL_RX.search(nm):
                 continue
             seen.add(nm.lower())

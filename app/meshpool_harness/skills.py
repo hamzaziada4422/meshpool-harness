@@ -258,6 +258,53 @@ REFRESHED_DEFAULTS = {
     "prd": {"e4ce0c2a415a95d29239a5d5083f4483468ed307f934c44acc22193cc1363c33"},
     "weekly-status-update": {"f0572cca30ecf83859d1de910caff1f81d63a268ed68de817b89061997477d07"},
 }
+# 0.0.36: every default skill whose SKILL.md changed after a release it shipped in (0.0.20 to 0.0.35). An install
+# that still has a released copy byte for byte gets the current one, so Hermes never reads an old dcf-model next to
+# today's DCF note (it would build by hand for hours instead of with the kit). An edited copy is left alone.
+for _name, _old in {
+    "analyse-data": {"3a0be9fa07273a3a4cce66bda560c672b23dfa4a7650cd979cdc74a5cf2b22de"},
+    "anthropic-xlsx": {"e3eea82c822ef66b0f90dd41f60a3c99015e0aa4c96439ed69d3d0e64d91960e"},
+    "competitor-analysis": {"433a60fc3ed4addc8aaae1fc75b88a2929c2046dac6fad5575d7f6a5dde5ecdc"},
+    "dcf-community-quick": {"10afc5bc806696acc830ca77ed3e2457408768e7b5212cc520f6da250d67eea0", "7615190499b907c3feb4af7931361695dc6bb99596534571384549e8a094487b"},
+    # every dcf-model ever committed, so a test build of 0.0.36 (kit or not) gets today's too
+    "dcf-model": {"74b84645a43b807a6cfc24c3c402b177b008807c7368b646cd5abb9fe3640819",
+                  "ddb0d654810e34fd7c22b9e935724da996413874b993bc818d0be1faaafe479e",
+                  "ed5cff51d1692e5f4520acd05864a095d0d09df28bd7d4d6fc5beabaab99df54",
+                  "9d0f32fdec5477a85ef97363736b8daab9b5c80ee8952eb04bcd47afd74b1459",
+                  "de702d64ab8bf873c51927a3b2e7cf43057f54b2c451de61eb06addd12ae9752",
+                  "ad0c1f861ea8af9893217f8e62a115ef945a0dbbaee8ad6bbe6da62d1416a780",
+                  "064a3f97a28c331027faff37180c6c0975cfe946485b039dde3eb5b9162d4f3f",
+                  "915cefefc2e1217dea7060717a0739dcd1712e4619eb7b3cd5d9e9874bc84319",
+                  "b1c65e67b41688528d2f0b2ea6d2b37e4e91bdd4ba84977747a1d96478e79e48",
+                  "5d8275316112b9b2a3b98416482ac43480dead8867b133d5f7e524325f790e86",
+                  "760678f34bec74a65a8d21d6143ed5a429072aa7509d71be2dce5f0941cb68a4",
+                  "7a3c7f392b8c2a4b12f60b4a426b6dd827dcbe9ad90da405760f00b788a8719c",
+                  "9f496ec30bf615f9a4937bc5c5d58ea14f67a7bc6a7133d7081d0ce6139ca3e2",
+                  "34a43671030180ec9835e2976ad1ba5a5ef5047b1ec3df5b4d32f4b2282f503c",
+                  "94d7bd5c8c978801b9c2d57800e8aa7a01b908a866c24b37d5078bb3695b3dd3",
+                  "519ab22923e8aa2cc694e76725b2a1411b17b12a15ba51d6d4ed67afba7885b7"},
+    "deck-from-document": {"5f314bd594aaf22a9603579357452a0b27e5661d9a5f844164c4c34a382dd386"},
+    "deck-house-template": {"6c87ea4633e031de529a75c5ce8ccb51f139e80d92ac3a81765ce0f2fdffa7d2"},
+    "deck-library": {"b08b166d98d197da4dc0635d02730b673f9f1e0fff3310e7b326ed8e00675a66",
+                     "d46e49a807afb27e68fdee6c949f2915b7a175e8fef39fe2cec4bac9911503ad"},
+    "deck-polish-review": {"d2ea64c60fc0f5dfeb091a3581f111509bb482c57a28d0bd86dfab091e910f86"},
+    "deck-template-fill": {"16881250fb2dfb3d170a049e4d916967dca041103dd9800bd1997cd38eff8399"},
+    "excel-model": {"0046e143af9cf7651df14903f0273f7916a0117da029ca2473e3d54527914606", "84d5858f84ebf0bcfcd95d644e23eece5da3054ab3c8f58530143d9233cb75bd"},
+    "feedback-synthesis": {"9758008219e2a763e8c805db24ee1a7c09554f994bbc1e8e43f92de775e57674"},
+    "finance-dcf-valuation": {"19f57c710f1966944a43533e63e920350fe8d6dbef2892eec7c1fe9a1da4d758", "57d147c1a535dc4ea3eee405f7a338f43321d16a8cde12fa4d0da232fc87955c", "a711fdacaae10c16b9800c78ed2730a81c20bfb1bf16ef2adcce8d7727d513fe"},
+    "finance-three-statement-model": {"058952880862221d5f5a256d590959ce6372347e5708935b168e3e7a486a0a66"},
+    "interview-plan": {"6c7acd16d0f84a7129e7443b08ff390c247aad8c3bf934bd86fe2ac14ae46bba"},
+    "invoice-quote": {"81073b2b4c9c266a3afaebfb83c16ecadaab0277215d0c79eb610b569a95b354"},
+    "make-chart": {"7d213e67705adf78a23f6ead8d2247b7427f58ce3af3a74135ac06f8325bb2a0"},
+    "office-edit-helpers": {"04c750ddffc784441e8a159525016263531e7b7e65aa2b4c1eacb4fa84028d94", "5d66730b812c2a9ad20ccbe35ddf2007217d682430a85eca6ee1af5bd3308283"},
+    "pivot-table": {"0d8fcb3680f9cd3bc4291bb214a9a2eb7f4d0877a40096b4bc9d74b22cfd611c"},
+    "prioritise-roadmap": {"f3fda6bff5efabece7acdd326474a090f9143e0d53b318b446be89674206408c"},
+    "project-plan": {"8d90b89edf6a9e7813ade6a8031c02f801bea81b70412d1e762ce0bbb0d3ce2d"},
+    "statements-to-excel": {"482c2eaec51e5d27eff1a7303bd104cffbf9087ddec5b938e2d0d51a0fa2ae6a", "d60653e5fa93c4788a08dec8137a5ee91dc1d620111f3fee26264f4e19f00f22"},
+    "survey-analysis": {"f7b348f4fea53487a9544c5f9d73eb0841a06061c8dbaf7266ecd29c0c2d3466"},
+    "translate-document": {"1fb7cbc2060c9a901e40d10911e0f7fe8b1f1f2c22ac8ae00bcb1a4252332bc6"},
+}.items():
+    REFRESHED_DEFAULTS.setdefault(_name, set()).update(_old)
 
 
 def _install_dir(src: Path, target: Path) -> None:

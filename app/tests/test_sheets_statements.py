@@ -242,6 +242,10 @@ def build_model(path, scenario=1):
         {"key": "precedents", "low": "=prec_low_ps", "high": "=prec_high_ps"},
         {"key": "lbo", "low": "=lbo_low_ps", "high": "=lbo_high_ps"}], PROFILE,
         marker={"label": "Current price ($/share)", "value": "=share_price"})
+    C = wb["Cover"]                                   # the Cover states terminal growth and its reason (rule M42)
+    r = C.max_row + 2
+    C.cell(r, 1, "Terminal growth")
+    C.cell(r, 2, "2.5%: meshpool's fixed developed-market rule for USD cash flows, the same every run")
     wb.save(path)
     return m, d, ss, v
 

@@ -1463,7 +1463,7 @@ A slide is drawn from a layout of its kind with the same number of items, or one
   labels and number format are the deck's own.
 - Icons: one set per deck. A library icon whose name matches is drawn as a shape in a theme colour; otherwise a
   built-in icon (`find_icon` searches those). Library icons: {names or 'none'}.
-- Pictures: a picture slot is filled by the picture cascade, cheapest source first, at most 1 USD per deck.
+- Pictures: a picture slot is filled by the picture cascade, cheapest source first, with no spending cap.
 - Checks: `check_deck(path)` runs meshpool's deck rules on any .pptx.
 
 ## Registry

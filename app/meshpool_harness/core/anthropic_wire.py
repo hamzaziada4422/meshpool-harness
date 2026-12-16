@@ -88,7 +88,8 @@ def to_request(body: dict, cache: bool | None = None) -> dict:
             push("assistant", blocks)
         else:
             push("user", _blocks(m.get("content")) or [{"type": "text", "text": "(empty)"}])
-    out = {"model": body["model"], "max_tokens": int(body.get("max_tokens") or 8192), "messages": msgs}
+    out = {"model": body["model"], "max_tokens": int(body.get("max_tokens") or body.get("max_completion_tokens") or 8192),
+           "messages": msgs}
     cache = _cache_on() if cache is None else cache
     system = [s for s in system if s and s.strip()]
     if system:

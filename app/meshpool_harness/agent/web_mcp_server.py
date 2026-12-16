@@ -5,6 +5,8 @@ search API key the user set in settings).
 """
 from __future__ import annotations
 
+import re
+
 from meshpool_harness import web as W
 from meshpool_harness.agent.mcp_stdio import Tool, ToolFailed, serve
 
@@ -21,18 +23,42 @@ RECENCY = {"type": "string", "enum": ["", "day", "week", "month", "year"],
            "description": "Only results from the last day, week, month or year. Empty for any time."}
 
 
+# The web said no (a page missing or blocked, engines resting after a rate limit): an answer, not a failed call. As
+# failures, three in a row made Hermes pause the whole web server for up to a minute, and the agent ran "sleep 60" to
+# wait it out (0.0.36 gate, Egyptian DCF: four pauses, about four minutes). A wrong call (no query, a bad URL) still fails.
+_SOFT = re.compile(r"(?i)\bHTTP [45]\d\d\b|resting after a rate limit|blocks automated|no results|timed? ?out|"
+                   r"not found|forbidden|too many requests|could not reach|connection reset|bad gateway")
+
+
+# The caller's own mistake (no query, a link that is not a web address) or a site the user's settings refuse: worded
+# for the agent, and no incident, since nothing in meshpool failed (0.0.36 gate, dcf-egp: one web_fetch of a link
+# without http(s) was logged as an unrecovered tool error and failed the run)
+_WRONG = re.compile(r"(?i)^url must start|^query is empty|^refused ")
+
+
+def _soft(e: Exception, what: str) -> str:
+    if _WRONG.search(str(e)):
+        raise ToolFailed(f"{e}. Pass a full public web address (https://...) or a non-empty query.") from None
+    if not _SOFT.search(str(e)):
+        raise ToolFailed(str(e))
+    tail = (" Do not wait for the engines: read pages you already know with web_fetch, or go on with what you have "
+            "and say what is missing." if "resting" in str(e)
+            else "" if "another source" in str(e) else " Try another source; do not fetch it again.")
+    return f"{what}: {e}.{tail}"
+
+
 def web_search(query: str, max_results: int = 8, recency: str = "", site: str = "") -> str:
     try:
         return W.format_results(W.search(query, max_results, recency, "", site))
     except W.WebError as e:
-        raise ToolFailed(str(e))
+        return _soft(e, "No results this time")
 
 
 def web_fetch(url: str, start: int = 0, max_chars: int = 15000, links: bool = False) -> str:
     try:
         return W.format_page(W.fetch(url, ocr="never"), start, max(2000, min(int(max_chars or 15000), 60000)), links)
     except W.WebError as e:
-        raise ToolFailed(str(e))
+        return _soft(e, f"Could not read {url}")
 
 
 def web_research(question: str, queries: list | None = None, max_sources: int = 6, recency: str = "",
@@ -46,7 +72,7 @@ def web_research(question: str, queries: list | None = None, max_sources: int = 
                                    queries=queries)
         return W.research(question, queries, max_sources, recency, site)
     except W.WebError as e:
-        raise ToolFailed(str(e))
+        return _soft(e, "No research results this time")
 
 
 TOOLS = {

@@ -54,8 +54,9 @@ def test_subagent_help_text_matches_the_limits_enforced(monkeypatch):
     lo_d, lo_a = with_cfg({"MH_SUBAGENT_PARALLEL": "0", "MH_SUBAGENT_STEPS": "0", "MH_SUBAGENT_MINUTES": "0"})
     par, steps, mins = (help_["MH_SUBAGENT_PARALLEL"], help_["MH_SUBAGENT_STEPS"], help_["MH_SUBAGENT_MINUTES"])
     assert f"{lo_d['parallel']} to {hi_d['parallel']}" in par and f"{hi_a['parallel']} at most" in par
-    assert f"{lo_d['steps']} to {hi_d['steps']}" in steps and f"{hi_a['steps']} at most" in steps
-    assert lo_d["minutes"] == 0 and "0: no limit" in mins and f"up to {hi_d['minutes']}" in mins
+    assert lo_d["steps"] == lo_a["steps"] == 0 and "0 (the default): no limit" in steps
+    assert f"5 to {hi_d['steps']}" in steps and f"{hi_a['steps']} at most" in steps
+    assert lo_d["minutes"] == 0 and "0 (the default): no limit" in mins and f"up to {hi_d['minutes']}" in mins
     assert lo_a["minutes"] == hi_a["minutes"] == 25 and f"{hi_a['minutes']} minutes at most, also with 0" in mins
 
 

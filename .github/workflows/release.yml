@@ -188,8 +188,10 @@ jobs:
     # The published Apple silicon app, started for real on Apple silicon after a release that went out with
     # skip_arm64_smoke: the same smoke test as mac-arm64-smoke, on the dmg people download, from the release's own
     # commit. Every Apple silicon pool is asked at once (macos-14 is retired); a leg that gets no machine is
-    # cancelled after about 15 minutes. Read-only: nothing is built, attached or published.
-    if: github.event_name == 'workflow_dispatch' && inputs.platforms == 'mac-arm64-check'
+    # cancelled after about 15 minutes. Read-only: nothing is built, attached or published. From main only, like
+    # mac-arm64-publish: on 14 Dec it was started from a working branch every 15 minutes while GitHub had no Apple
+    # silicon machine, and each start ended as a failed run.
+    if: github.event_name == 'workflow_dispatch' && inputs.platforms == 'mac-arm64-check' && github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:

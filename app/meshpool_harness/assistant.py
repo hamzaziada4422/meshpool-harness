@@ -1155,9 +1155,9 @@ def subagent_settings() -> dict:
             "model": get("MH_SUBAGENT_MODEL").strip(),
             "access": "edit" if get("MH_SUBAGENT_ACCESS").strip().lower() == "edit" else "read",
             "parallel": num("MH_SUBAGENT_PARALLEL", 4, 1, 6),
-            "steps": num("MH_SUBAGENT_STEPS", 30, 5, 200),
-            "minutes": 25 if str(get("MH_SUBAGENT_MINUTES")).strip() == "0" else
-            num("MH_SUBAGENT_MINUTES", 20, 1, 25)}               # under the tool's 30 min timeout (mcp.json)
+            "steps": 0 if (num("MH_SUBAGENT_STEPS", 0, -1, 200) or 0) <= 0 else num("MH_SUBAGENT_STEPS", 0, 5, 200),
+            "minutes": 25 if str(get("MH_SUBAGENT_MINUTES")).strip() in ("", "0") else   # no limit: the longest
+            num("MH_SUBAGENT_MINUTES", 25, 1, 25)}               # under the tool's 30 min timeout (mcp.json)
 
 
 READ_TOOLS = ["read_file", "grep", "glob", "fetch_url", "web_search", "web_research"]

@@ -483,12 +483,37 @@ if (typeof document !== "undefined") (function () {
   }
   const note = (text, bad) => add("note" + (bad ? " bad" : ""), esc(text));
 
+  // The working line sits at the top of the reply being built, under the user's message, as in the app: a turning
+  // mark and the step in words with a soft shimmer (still with reduced motion). Gone on finish, Stop and error.
+  function statusEl() {
+    let st = $("status");
+    if (!st) { st = document.createElement("div"); st.id = "status"; st.className = "status"; st.hidden = true; }
+    if (!st.querySelector(".wt")) st.innerHTML = '<span class="wk-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="wt"></span>';
+    st.setAttribute("role", "status");
+    const u = [...$("log").querySelectorAll(".msg.user")].pop();
+    if (u && st.previousElementSibling !== u) u.after(st);
+    else if (!u && st.parentNode !== $("log")) $("log").appendChild(st);
+    return st;
+  }
+  function say(text) { const w = statusEl().querySelector(".wt"); if (w.textContent !== text) w.textContent = text; }
+  const STEP_WORDS = [[/^(read_document|read_file|read_financials|excel_map|view_output|read_range|get_selection)$/, "Reading your file"],
+    [/web_search$|^search_web$/, "Searching the web"], [/(^|_)(web_fetch|fetch_url)$/, "Reading a page"],
+    [/^(fetch_financials|research_pack|market_data)$/, "Pulling company data"],
+    [/^(recalc_and_read|excel_audit|check_workbook)$/, "Checking the numbers"], [/^(check_deck)$/, "Checking the slides"],
+    [/^(make_deck|add_slides|revise_slides)$/, "Drafting slides"], [/^make_pdf$/, "Making the PDF"], [/^(make_document)$/, "Writing the document"]];
+  function stepWords(ev) {
+    const name = String(ev.name || "").replace(/^mcp__[\w-]+__/, "");
+    for (const [rx, w] of STEP_WORDS) if (rx.test(name)) return w;
+    const t = ev.summary && /^[a-z_]+$/.test(name) ? String(ev.summary) : name.replace(/_/g, " ");
+    return t ? (t.length > 60 ? t.slice(0, 59).replace(/\s+\S*$/, "") + "…" : t) : "Thinking";
+  }
+
   function setBusy(on) {
     S.busy = on;
     $("send").disabled = on && !S.asking;
     $("stop").hidden = !on;
-    $("status").hidden = !on;
-    if (on) $("status").textContent = "Working…";
+    statusEl().hidden = !on;
+    if (on) say("Thinking");
     if (!on) S.asking = false;
   }
 
@@ -537,7 +562,7 @@ if (typeof document !== "undefined") (function () {
 
   function onEvent(ev) {
     switch (ev.type) {
-      case "text_delta": S.live += ev.text || ""; liveRender(); break;
+      case "text_delta": S.live += ev.text || ""; liveRender(); if (S.busy) say("Writing the answer"); break;
       case "stream_reset": S.live = ""; if (S.bot) S.bot.innerHTML = ""; break;
       case "assistant":
         if (ev.has_tools) {                        // words before a tool call: kept short, as a note
@@ -550,7 +575,7 @@ if (typeof document !== "undefined") (function () {
           liveRender();
         }
         break;
-      case "tool_start": $("status").textContent = "Working: " + (ev.summary && /^[a-z_]+$/.test(String(ev.name || "")) ? ev.summary : String(ev.name || "").replace(/^mcp__\w+__/, "").replace(/_/g, " ")) + "…"; break;
+      case "tool_start": say(stepWords(ev)); break;
       case "office_op": if (!S.done.has(ev.id)) S.ops.push(ev); break;
       case "office_op_done": {
         S.done.add(ev.id);
@@ -692,7 +717,7 @@ if (typeof document !== "undefined") (function () {
     if (needsAsk(op) && !(await confirmOp(op))) {
       body = {op: op.id, ok: false, error: "The user did not allow this step in the panel, so nothing was changed. Do not retry it; ask the user or take another approach."};
     } else {
-      $("status").textContent = (MPTools.reads.has(op.tool) ? "Reading: " : "Editing: ") + (op.summary || op.tool) + "…";
+      say((MPTools.reads.has(op.tool) ? "Reading " : "Editing ") + String(op.summary || op.tool).replace(/^./, c => c.toLowerCase()));
       try {
         let args = op.args;
         if (args && args.image && !args.image.b64) {    // insert_image: the picture waits in meshpool, not in the chat

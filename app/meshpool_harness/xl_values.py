@@ -325,6 +325,99 @@ def _fill_xml(xml: str, cells: dict) -> tuple[str, int]:
     return _CELL.sub(sub, xml), n
 
 
+_SI = re.compile(r"<si\b[^>]*>(.*?)</si>", re.S)
+_T = re.compile(r"<t\b[^>]*>(.*?)</t>", re.S)
+_TYPE = re.compile(r'\st="([^"]*)"')
+_COL = re.compile(r"^([A-Z]+)(\d+)$")
+
+
+def _shared_strings(z: zipfile.ZipFile) -> list[str]:
+    from xml.sax.saxutils import unescape
+    try:
+        xml = z.read("xl/sharedStrings.xml").decode("utf-8", "replace")
+    except KeyError:
+        return []
+    return [unescape("".join(_T.findall(si))) for si in _SI.findall(xml)]
+
+
+def _cell_text(attrs: str, inner: str | None, shared: list[str]):
+    from xml.sax.saxutils import unescape
+    t = _TYPE.search(attrs or "")
+    kind = t.group(1) if t else ""
+    if inner is None or "<f" in inner:
+        return None
+    if kind == "s":
+        v = re.search(r"<v>\s*(\d+)\s*</v>", inner)
+        i = int(v.group(1)) if v else -1
+        return shared[i] if 0 <= i < len(shared) else None
+    if kind == "inlineStr":
+        return unescape("".join(_T.findall(inner)))
+    return None
+
+
+def link_text_refs(path) -> list[str]:
+    """Turn every reference typed as text ('Valuation!$B$58' in a Cover answer cell, 0.0.35 live DCF) into the formula
+    it should be, so the cell shows its number; fill() then stores the value. The rest of the file stays byte for byte.
+    Returns the cells changed ("Cover!B14"); [] when none or when it could not be done (the file is left as it was)."""
+    from meshpool_harness import xl_cells as XC
+    path = Path(path)
+    if _open_elsewhere(path):
+        return []
+    changed: list[str] = []
+    tmp = path.with_name(path.name + f".meshpool-link-{os.getpid()}.tmp")
+    try:
+        with zipfile.ZipFile(path) as zin:
+            parts = _sheet_parts(zin)
+            shared = _shared_strings(zin)
+            names = list(parts)
+            new_parts = {}
+            for sh, part in parts.items():
+                if XC.LISTING_SHEET.search(sh):
+                    continue
+                xml = zin.read(part).decode("utf-8")
+                texts = {}
+                for m in _CELL.finditer(xml):
+                    ref = _REF.search(m.group(1) or "")
+                    t = _cell_text(m.group(1), m.group(2), shared) if ref else None
+                    if t is not None:
+                        texts[ref.group(1)] = t
+                labels = {}
+                for ref, t in sorted(texts.items()):
+                    col, row = _COL.match(ref).groups()
+                    if col in ("A", "B", "C") and t.strip() and row not in labels:
+                        labels[row] = t
+                hits = {}
+                for ref, t in texts.items():
+                    f = XC.text_ref(t, names)
+                    if f and not XC.LISTING_LABEL.search(labels.get(_COL.match(ref).group(2), "")):
+                        hits[ref] = f
+
+                def sub(m, hits=hits):
+                    ref = _REF.search(m.group(1) or "")
+                    if not ref or ref.group(1) not in hits:
+                        return m.group(0)
+                    attrs = _TYPE.sub("", m.group(1)).rstrip()
+                    return f"<c{attrs}><f>{escape(hits[ref.group(1)][1:])}</f></c>"
+                if hits:
+                    new_parts[part] = _CELL.sub(sub, xml)
+                    changed += [f"{sh}!{r}" for r in sorted(hits)]
+            if not new_parts:
+                return []
+            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+                for info in zin.infolist():
+                    data = new_parts[info.filename].encode("utf-8") if info.filename in new_parts else zin.read(info.filename)
+                    zout.writestr(info, data)
+        os.replace(tmp, path)
+        return changed
+    except Exception:  # noqa: BLE001 - the file stays as it was
+        return []
+    finally:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def _sheet_parts(z: zipfile.ZipFile) -> dict:
     """{sheet name: its part name in the zip}."""
     wbx = z.read("xl/workbook.xml").decode("utf-8", "replace")

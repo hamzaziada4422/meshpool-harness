@@ -36,17 +36,26 @@ MODE_INFO = {
                                  "outside the folder. Asks once only before real destruction: deleting a database, "
                                  "rm -rf outside the folder, force pushes to shared branches, losing uncommitted work, "
                                  "formatting a disk or deleting cloud resources."),
+    "bypass": ("Bypass permissions", "Extremely dangerous. Never asks anything, not even before real destruction: "
+                                     "deleting a database, rm -rf anywhere, force pushes, losing uncommitted work, "
+                                     "formatting a disk or deleting cloud resources all run without a question. Only "
+                                     "your own never-allow rules still stop it."),
 }
 # The short warning the chat's mode picker shows under "Skip permissions" (ui/app.js MODES has the same words).
 SKIP_WARNING = "Dangerous: never asks, except before deleting databases and other real destruction."
-# Modes in which ordinary steps never ask: Full access and Skip permissions.
-FULL_MODES = ("auto", "skip")
+# ... and under "Bypass permissions" (ui/app.js MODES has the same words).
+BYPASS_WARNING = "Extremely dangerous: never asks anything, not even before deleting databases or wiping files."
+# Modes in which ordinary steps never ask: Full access, Skip permissions and Bypass permissions.
+FULL_MODES = ("auto", "skip", "bypass")
+# Modes in which nothing ordinary asks at all; Bypass permissions also drops the stop before real destruction.
+SKIP_MODES = ("skip", "bypass")
 # The same three modes in one short line each, for the terminal's footer ("Ask: runs in this folder, asks before risky
 # steps"). The names are MODE_INFO's; a test keeps the two together.
 MODE_FOOTER = {"ask": "runs in this folder, asks before risky steps",
                "edits": "edits and local commits run without asking",
                "auto": "asks only before permanent deletes",
-               "skip": "never asks, except before real destruction"}
+               "skip": "never asks, except before real destruction",
+               "bypass": "never asks, not even before real destruction"}
 
 # Keys the web app shows and edits, in display order. (key, label, default, help)
 FIELDS = [
@@ -83,7 +92,7 @@ FIELDS = [
     ("MH_CRASH_ENDPOINT", "Crash report address", "", "An https address that receives crash reports and health "
      "summaries."),
     ("MH_AGENT_PERMISSIONS", "What agents may do without asking", "ask",
-     " ".join(f"{MODE_INFO[k][0]}: {MODE_INFO[k][1]}" for k in ("ask", "edits", "auto", "skip"))),
+     " ".join(f"{MODE_INFO[k][0]}: {MODE_INFO[k][1]}" for k in ("ask", "edits", "auto", "skip", "bypass"))),
     ("MH_SANDBOX_AUTO", "Ordinary work in the folder runs without asking", "1",
      "0 asks before every command and file change, as before 0.0.18."),
     ("MH_DANGEROUSLY_SKIP_PERMISSIONS", "Dangerously skip all permissions", "0",
@@ -119,10 +128,9 @@ FIELDS = [
     ("MH_FETCH_ALLOW", "Web pages: only these sites", "", "Comma-separated domains (example.com covers its subdomains). "
      "When set, agents read web pages only from these sites. Empty: any public site."),
     ("MH_FETCH_DENY", "Web pages: never these sites", "", "Comma-separated domains agents never read, even when allowed above."),
-    ("MH_BUDGET_USD", "Spending limit per task (USD)", "5", "Each message you send is one task, and a task stops at "
-     "this amount (a check you run with /grade and helpers it starts share the task's money). The default is 5. "
-     "Blank, text or a negative number also mean 5. Type 0 only if you want no limit at all. A call that could take "
-     "the task past the limit is not sent."),
+    ("MH_BUDGET_USD", "Spending limit per task (USD)", "0", "Empty or 0 (the default): no spending limit. Type an "
+     "amount to set one: each message you send is one task, and a task stops at that amount (a check you run with "
+     "/grade and helpers it starts share the task's money). A call that could take the task past it is not sent."),
     ("MH_SCRUB_PERSONAL", "Hide personal data from the model", "", "Empty (the default) or 1: email addresses, phone "
      "numbers, social security numbers, card numbers and the user name in home folder paths are replaced with [email], "
      "[phone], [SSN], [card] and ~ in every request before it leaves this computer, so the model never sees them (and "
@@ -165,11 +173,11 @@ FIELDS = [
     # PA-toplevel-20: these ranges must match the clamps in agent/delegate.settings and assistant.subagent_settings
     ("MH_SUBAGENT_PARALLEL", "Sub-agents at the same time", "4", "1 to 10. Sub-agents started from Hermes, Codex or "
      "Pi: 6 at most."),
-    ("MH_SUBAGENT_STEPS", "Steps per sub-agent", "50", "The most tool steps one sub-agent takes before it reports "
-     "(5 to 250; 200 at most for sub-agents started from Hermes, Codex or Pi)."),
-    ("MH_SUBAGENT_MINUTES", "Sub-agent time limit (minutes)", "30", "All sub-agents of one job stop at this and "
-     "report what they have (up to 240). 0: no limit. Sub-agents started from Hermes, Codex or Pi stop at 25 "
-     "minutes at most, also with 0."),
+    ("MH_SUBAGENT_STEPS", "Steps per sub-agent", "0", "0 (the default): no limit. A number caps the tool steps one "
+     "sub-agent takes before it reports (5 to 250; 200 at most for sub-agents started from Hermes, Codex or Pi)."),
+    ("MH_SUBAGENT_MINUTES", "Sub-agent time limit (minutes)", "0", "0 (the default): no limit. A number stops all "
+     "sub-agents of one job at that many minutes, with what they have (up to 240). Sub-agents started from Hermes, "
+     "Codex or Pi stop at 25 minutes at most, also with 0."),
     ("MH_SUBAGENT_DEPTH", "Sub-agent levels", "1", "1: sub-agents do their part themselves. 2 or 3: they may hand "
      "parts on to sub-agents of their own."),
     ("MH_MAX_INFLIGHT", "Model calls at the same time", "", "Per endpoint and key, across all chats and sub-agents. "
@@ -349,12 +357,30 @@ def ensure_home() -> Path:
             dst.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
     runs_dir().mkdir(parents=True, exist_ok=True)
     _upgrade_mcp(h / "mcp.json")
+    _upgrade_budget(h / "meshpool.config")
     try:
         from meshpool_harness.harnesses import ensure_defaults
         ensure_defaults()
     except Exception as _e:
         swallowed(_e, "config.ensure_home")
     return h
+
+
+_OLD_BUDGET = ("# Spending limit per task in US dollars. Each message you send is one task. 5 is the default; 0 turns the "
+               "limit off.\nMH_BUDGET_USD=5\n")
+_NEW_BUDGET = "# Spending limit per task in US dollars. Each message you send is one task. Empty or 0 (the default): no limit.\nMH_BUDGET_USD=\n"
+
+
+def _upgrade_budget(path: Path) -> None:
+    """0.0.36: no spending limit by default (owner, Dec 2026: "remove any USD limit or any token limit for any run").
+    A settings file still holding the shipped $5 lines word for word gets the new ones; a limit someone typed (any
+    other value, or the line edited) is kept."""
+    try:
+        s = path.read_text(encoding="utf-8")
+        if _OLD_BUDGET in s:
+            path.write_text(s.replace(_OLD_BUDGET, _NEW_BUDGET), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def _upgrade_mcp(path: Path) -> None:
@@ -503,9 +529,12 @@ MODE_ALIASES = {"ask": "ask", "manual": "ask", "supervised": "ask", "default": "
                 "acceptedits": "edits", "auto-accept edits": "edits", "auto-accept-edits": "edits",
                 "auto-accept": "edits", "edit": "edits",
                 "auto": "auto", "full": "auto", "full access": "auto", "full-access": "auto", "full_access": "auto",
-                "fullaccess": "auto", "bypass": "auto",
+                "fullaccess": "auto",
                 "skip": "skip", "skip permissions": "skip", "skip-permissions": "skip", "skip_permissions": "skip",
-                "skippermissions": "skip", "dangerously-skip-permissions": "skip", "dangerous": "skip"}
+                "skippermissions": "skip", "dangerously-skip-permissions": "skip", "dangerous": "skip",
+                "bypass": "bypass", "bypass permissions": "bypass", "bypass-permissions": "bypass",
+                "bypass_permissions": "bypass", "bypasspermissions": "bypass", "no permissions": "bypass",
+                "no-permissions": "bypass", "none": "bypass", "yolo": "bypass"}
 
 
 def tips_on() -> bool:
@@ -528,7 +557,7 @@ def normalize_mode(v, default: str | None = "ask") -> str | None:
         from meshpool_harness import policy as POL
         return POL.clamp_mode(m)
     except Exception:  # noqa: BLE001 - the policy module itself failed: fail closed
-        return "ask" if m in ("edits", "auto", "skip") else m
+        return "ask" if m in ("edits", "auto", "skip", "bypass") else m
 
 
 def permission_mode() -> str:
@@ -1196,10 +1225,10 @@ def user_env(base: dict | None = None) -> dict:
 
 
 def effective_mode(mode) -> str:
-    """The access mode an agent works in right now: the chat's own (ask, edits, auto, skip), or Skip permissions in
+    """The access mode an agent works in right now: the chat's own (ask, edits, auto, skip, bypass), or Skip permissions in
     every chat while "Dangerously skip all permissions" is on. Never above a machine-wide policy's limit."""
     m = normalize_mode(mode, "ask") or "ask"
-    if m != "skip" and skip_all_permissions():
+    if m not in SKIP_MODES and skip_all_permissions():
         m = normalize_mode("skip", "ask") or m
     return m
 

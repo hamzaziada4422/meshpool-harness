@@ -287,8 +287,18 @@ class Browser:
             if self.page is None or self.page.is_closed():
                 self.page = (self.ctx.pages[-1] if self.ctx.pages and self.cdp is None else self.ctx.new_page())
             return True
-        except Exception:  # noqa: BLE001  the window was closed by the user: start again
+        except Exception:  # noqa: BLE001  the window was closed by the user, or the browser crashed: start again
+            ctx, own = self.ctx, self.cdp is None     # attached to the user's own browser: never close it
             self.ctx = self.page = self.cdp = None
+            try:                                   # a crashed browser's context still holds its processes
+                if ctx is not None and own:
+                    ctx.close()
+            except Exception as e:  # noqa: BLE001 - already gone
+                swallowed(e, "browser_mcp_server.alive.close")
+            try:                                   # and its orphaned helpers (0.0.36: one kept a CPU core busy)
+                BU.reap_orphans()
+            except Exception as e:  # noqa: BLE001 - nothing to reap
+                swallowed(e, "browser_mcp_server.alive.reap")
             return False
 
     def ensure(self):
@@ -710,13 +720,10 @@ def browser_screenshot(full_page: bool = False) -> list:
         B.settle()
         B._check_where()                                  # never a picture of a site the lists do not allow
         png = B.page.screenshot(full_page=bool(full_page), type="png")
-        proj = Path(os.environ.get("MESHPOOL_PROJECT") or os.getcwd())     # U1: lowercase, an older folder kept
-        out = (proj / "Meshpool outputs" if (proj / "Meshpool outputs").is_dir() else proj / "meshpool outputs") / "screenshots"
-        try:
-            out.mkdir(parents=True, exist_ok=True)
-            f = out / f"browser-{time.strftime('%Y%m%d-%H%M%S')}.png"
+        try:                        # outside the user's folder: a working picture is not a file they asked for
+            f = _outputs_dir("screenshots") / f"browser-{time.strftime('%Y%m%d-%H%M%S')}.png"
             f.write_bytes(png)
-            where = f"Saved to {f}."
+            where = f"Saved to {f} (outside the project; copy it there only if the user asked for the picture)."
         except OSError:
             where = ""
         return [text(f"Screenshot of {B.page.url}. {where}"), image_png(png)]

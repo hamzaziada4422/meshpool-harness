@@ -166,7 +166,7 @@ def _mcp_for_pi(root: Path, chat: str = "", office: bool = False, task: str = ""
     convert_document and the check_* tools of the office server."""
     from meshpool_harness.harnesses.acp import mcp_servers_for_acp, office_server
     servers = {}
-    rows = mcp_servers_for_acp([str(root)], chat) + [office_server([str(root)])]
+    rows = mcp_servers_for_acp([str(root)], chat) + [office_server([str(root)], chat=chat)]
     every = pi_mcp_direct()
     for s in rows:
         name = s["name"]
@@ -695,7 +695,7 @@ class PiAgent:
                     DG.tool_reason(name, inp) if kind == "mcp" else ""
             except Exception:  # noqa: BLE001 - a bug in the list never blocks ordinary work
                 why = ""
-            if not why:
+            if not why or self._bypass():         # Bypass permissions: not even real destruction asks
                 return True
             if not self.approve or self._stop:
                 self._denied.add(tid)
@@ -764,7 +764,12 @@ class PiAgent:
     def _skip(self) -> bool:
         """This chat runs in Skip permissions (its own mode, or "Dangerously skip all permissions")."""
         from meshpool_harness import config as C
-        return C.effective_mode(getattr(self, "mode", "ask")) == "skip"
+        return C.effective_mode(getattr(self, "mode", "ask")) in C.SKIP_MODES
+
+    def _bypass(self) -> bool:
+        """This chat runs in Bypass permissions: nothing asks, not even real destruction."""
+        from meshpool_harness import config as C
+        return C.effective_mode(getattr(self, "mode", "ask")) == "bypass"
 
     def _outside(self, inp: dict) -> str:
         p = os.path.expanduser(str(inp.get("path") or inp.get("directory") or "."))
@@ -864,6 +869,7 @@ class PiAgent:
 
         try:
             return OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
+                          scope=str(getattr(self, "id", "") or ""),
                           stopped=lambda: bool(self._stop or broke))
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return ""

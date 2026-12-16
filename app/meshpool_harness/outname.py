@@ -55,7 +55,7 @@ def subject_of(text: str, limit: int = 48) -> str:
     t = re.sub(r"^(?:excel|powerpoint|word|pdf|dcf|deck|presentation|spreadsheet|model|valuation|budget|report|document)"
                r"\b(?:\s+(?:model|deck|file))?\s+(?:about|on|for|of)\s+", "", t, flags=re.I) if re.match(
         r"^(?:excel|powerpoint|word|pdf|dcf|deck|presentation|spreadsheet|model|valuation)\b", t, re.I) else t
-    t = re.split(r"[.\n:;!?]| (?:with|using|that|which|and then|from the|in excel|in powerpoint)\b", t, maxsplit=1, flags=re.I)[0]
+    t = re.split(r"[.\n:;!?]| (?:with|using|that|which|and then|from the|in excel|in powerpoint|answering|showing|covering|explaining)\b", t, maxsplit=1, flags=re.I)[0]
     t = re.sub(r"[\\/:*?\"<>|]+", " ", t).strip(" -_,")
     words = t.split()
     out = ""

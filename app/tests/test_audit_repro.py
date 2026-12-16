@@ -77,13 +77,14 @@ def test_default_spend_cap_is_one_dollar_when_unset(monkeypatch, tmp_path):
     Owner decision D2 (coordinator, 2026-12-08): the default is $5 per task. The audit file locked $1.00 "until the
     owner picks another number"; only the constant changed (the name keeps the audit's id)."""
     t = _fresh_task(monkeypatch, tmp_path, None)
-    assert t.budget == pytest.approx(5.0), t.budget
+    assert t.budget == 0, t.budget          # owner, Dec 2026 (0.0.36): no USD limit unless one is typed
+    assert _fresh_task(monkeypatch, tmp_path, "1").budget == pytest.approx(1.0)
 
 
 @pytest.mark.parametrize("raw", ["not-a-number", "-5", ""])
 def test_bad_spend_cap_does_not_turn_the_cap_off(monkeypatch, tmp_path, raw):
     t = _fresh_task(monkeypatch, tmp_path, raw)
-    assert t.budget == pytest.approx(5.0), (raw, t.budget)      # D2: the default cap is $5 (the audit had $1)
+    assert t.budget == 0, (raw, t.budget)      # 0.0.36: a bad value means the default, which is no limit
 
 
 def test_reserve_refuses_before_a_call_whose_estimate_exceeds_the_cap(monkeypatch, tmp_path):

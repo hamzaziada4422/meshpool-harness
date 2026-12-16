@@ -129,3 +129,40 @@ def test_a_later_round_does_not_repeat_a_search_it_already_ran(monkeypatch, quie
     monkeypatch.setattr(W, "fetch", lambda u, refresh=False: _page(u, "nothing relevant here at all"))
     W.deep_research("Oriental Weavers net debt", budget_s=20)
     assert asked.count("orwe annual report filetype:pdf") == 1 and "orwe round 2" in asked
+
+
+def _corpus(tmp_path, monkeypatch, back_in: float, answers: list):
+    """A corpus whose engines are all resting until back_in seconds from now; answers are what each search gives."""
+    from engines.research import cache as RC
+    from engines.research import library as L
+    monkeypatch.setattr(RC, "get", lambda *a, **k: None)
+    monkeypatch.setattr(RC, "put", lambda *a, **k: None)
+    calls = []
+
+    def search(q, n, recency, region, site):
+        calls.append(q)
+        a = answers.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return a
+    monkeypatch.setattr(W, "search", search)
+    monkeypatch.setattr(W, "soonest_free", lambda: time.time() + back_in)
+    return L.Corpus(str(tmp_path / "c")), calls
+
+
+def test_a_search_with_every_engine_resting_for_minutes_does_not_wait(tmp_path, monkeypatch):
+    """0.0.36 gate: each question slept 12 s and 24 s with every engine resting five minutes, then failed anyway:
+    36 s a question, about 110 s of the Autodesk deck's research."""
+    c, calls = _corpus(tmp_path, monkeypatch, 300, [W.WebError("Bing is resting after a rate limit")] * 3)
+    t = time.time()
+    assert c.search("Autodesk buyback policy") == []
+    assert time.time() - t < 1 and calls == ["Autodesk buyback policy"]
+    assert "resting" in c.failures[-1]["why"]
+
+
+def test_a_search_waits_when_an_engine_is_back_in_a_moment(tmp_path, monkeypatch):
+    c, calls = _corpus(tmp_path, monkeypatch, 0.6, [W.WebError("Bing is resting after a rate limit"),
+                                                     [{"url": "https://investors.autodesk.com/x", "title": "t"}]])
+    t = time.time()
+    assert c.search("Autodesk buyback policy") and len(calls) == 2
+    assert 0.4 < time.time() - t < 5

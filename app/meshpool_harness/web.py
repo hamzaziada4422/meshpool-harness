@@ -440,11 +440,33 @@ def _aia_context(host: str, port: int, timeout: float) -> ssl.SSLContext | None:
     return ctx
 
 
+def ascii_url(url: str) -> str:
+    """The address as HTTP sends it: a non-ASCII host in IDNA, a non-ASCII path or query percent-encoded. 0.0.36 gate
+    (Eastern Company): the company's results page links its reports under Arabic file names, and every fetch of
+    them failed with "ordinal not in range(128)"."""
+    u = str(url or "")
+    if u.isascii():
+        return u
+    try:
+        p = urllib.parse.urlsplit(u)
+        host = p.hostname or ""
+        if host and not host.isascii():
+            host = host.encode("idna").decode("ascii")
+        netloc = p.netloc if (p.hostname or "").isascii() else p.netloc.replace(p.hostname or "", host)
+        safe = "/%:@!$&'()*+,;=-._~"
+        return urllib.parse.urlunsplit((p.scheme, netloc, urllib.parse.quote(p.path, safe=safe),
+                                        urllib.parse.quote(p.query, safe=safe + "?"),
+                                        urllib.parse.quote(p.fragment, safe=safe + "?")))
+    except (UnicodeError, ValueError):
+        return u
+
+
 def _get_once(url: str, data: bytes | None = None, headers: dict | None = None, timeout: float = 20,
               limit: int = 8_000_000, public_only: bool = False,
               context: ssl.SSLContext | None = None) -> tuple[int, dict, bytes, str]:
     from meshpool_harness import offline as _OFF, web_store
     _OFF.require()                                   # the internet is off: nothing is sent
+    url = ascii_url(url)
     try:
         web_store.polite(urllib.parse.urlparse(url).netloc)     # SEC, Wikipedia, arXiv: one shared polite rate
     except OverflowError as e:
@@ -1043,6 +1065,19 @@ def _engine_on(name: str) -> bool:
 
 def _wiki_on() -> bool:
     return os.environ.get("MH_WIKIPEDIA", "0") == "1"
+
+
+def soonest_free() -> float:
+    """When the first search engine that is resting may be asked again (now or earlier: one is free). A caller that
+    waits for "every engine resting" waits only when that is close: a rest lasts five minutes or more."""
+    from meshpool_harness import web_store
+    if _api_backends():
+        return time.time()                       # a configured search API is never rested here
+    names = [x for tier in KEYLESS_TIERS for x in tier if _engine_on(x) and x != "Wikipedia"]
+    try:
+        return min((max(_COOL.get(x, 0), web_store.resting_until(x)) for x in names), default=time.time())
+    except Exception:  # noqa: BLE001 - unknown: treated as free
+        return time.time()
 
 
 def search(query: str, n: int = 8, recency: str = "", region: str = "", site: str = "") -> list[dict]:
@@ -1827,12 +1862,13 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
         qs += _worldwide_queries(question, qs)[: 5 - len(qs)]
     # the searches are waited for up to MH_RESEARCH_SEARCH_S: one engine cooling down after a rate limit held a live
     # one-slide brief for 170 s before the deck was even started
+    t0 = time.time()                   # 0.0.36 stress: a 45 s search wait, a names search and two 15 s reads: 90 s
     ex = ThreadPoolExecutor(min(len(qs), 4))
     try:
         futs = [ex.submit(search, q, 8, recency, "", site) for q in qs]
         try:
-            # seconds deep research waits for its parallel web searches before it goes on with what came back (45)
-            for f in as_completed(futs, timeout=float(os.environ.get("MH_RESEARCH_SEARCH_S", "45"))):
+            # seconds research waits for its parallel web searches before it goes on with what came back (30)
+            for f in as_completed(futs, timeout=float(os.environ.get("MH_RESEARCH_SEARCH_S", "30"))):
                 try:
                     results.append(f.result())
                 except WebError as e:
@@ -1841,7 +1877,8 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
             errors.append("some searches were still running when the time for searching ran out")
     finally:
         ex.shutdown(wait=False, cancel_futures=True)
-    if not queries and sum(len(r) for r in results) < max_sources:     # the engines gave little: ask again with the names
+    if not queries and sum(len(r) for r in results) < max_sources and time.time() - t0 < 15:   # little back, quickly:
+        # ask again with the names (not after slow searches: the engines are resting, and another search waits too)
         alt = _names_query(question)
         if alt and alt not in qs:
             qs.append(alt)

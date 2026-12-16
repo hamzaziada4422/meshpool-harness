@@ -39,7 +39,7 @@ from . import ids as I
 log = logging.getLogger("forge.assets.pictures")
 
 PRICES = {"gpt-image-2": 0.25, "gpt-image-1": 0.25, "gpt-image-1-mini": 0.05, "dall-e-3": 0.12, "default": 0.25}
-DEFAULTS = {"cap_usd": 1.0, "per_image_usd": 1.0, "models": ["gpt-image-2"], "prices": PRICES,
+DEFAULTS = {"cap_usd": 0.0, "per_image_usd": 0.0, "models": ["gpt-image-2"], "prices": PRICES,
             "stock": ["pexels", "unsplash"], "cache_cosine": 0.9, "max_px": 2400, "timeout_s": 60,
             "image_timeout_s": 180}
 NO_TEXT = "no text, no letters, no logos"
@@ -78,9 +78,10 @@ def price_of(model: str, cfg: dict | None = None) -> float:
 
 # ------------------------------------------------------------------ budget
 class Budget:
-    """What a deck may spend on pictures: cap_usd in all, per_image_usd for one. can() before a call, add() after."""
+    """What a deck may spend on pictures: cap_usd in all, per_image_usd for one; 0 (the default) means no limit.
+    can() before a call, add() after. The spend is still counted and logged."""
 
-    def __init__(self, cap_usd: float = 1.0, per_image_usd: float = 1.0):
+    def __init__(self, cap_usd: float = 0.0, per_image_usd: float = 0.0):
         self.cap_usd = float(cap_usd)
         self.per_image_usd = float(per_image_usd)
         self.spent = 0.0
@@ -88,13 +89,18 @@ class Budget:
 
     def can(self, cost: float) -> bool:
         cost = float(cost)
-        return cost >= 0 and cost <= self.per_image_usd + 1e-9 and self.spent + cost <= self.cap_usd + 1e-9
+        if cost < 0:
+            return False
+        if self.per_image_usd > 0 and cost > self.per_image_usd + 1e-9:
+            return False
+        return self.cap_usd <= 0 or self.spent + cost <= self.cap_usd + 1e-9
 
     def add(self, cost: float, what: str) -> None:
         cost = float(cost)
         self.spent = round(self.spent + cost, 6)
         self.log.append({"what": what, "cost_usd": cost, "spent_usd": self.spent, "t": time.time()})
-        log.info("picture cost %.4f USD (%s); deck total %.4f of %.2f USD", cost, what, self.spent, self.cap_usd)
+        log.info("picture cost %.4f USD (%s); deck total %.4f USD%s", cost, what, self.spent,
+                 f" of {self.cap_usd:.2f}" if self.cap_usd > 0 else "")
 
     def __repr__(self) -> str:
         return f"Budget(spent={self.spent}, cap_usd={self.cap_usd}, per_image_usd={self.per_image_usd})"

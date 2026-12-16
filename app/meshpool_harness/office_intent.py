@@ -488,6 +488,17 @@ _QUESTION_ONLY = re.compile(r"^\W*(?:what|why|how|where|when|who|which|is|are|do
                             re.I)
 
 
+def adds_slides(text: str) -> bool:
+    """New slides for a deck the user has: "add a slide showing X" with the deck attached or named. add_slides keeps
+    that deck's look. The owner, 15 Dec 2026: "update this add a slide showing how meshpool is better than github
+    copilot" with meshpool-deck.pptx attached got no deck tools, and the agent spent 13 minutes and three rebuilds
+    finding a way to run the engine by hand."""
+    full = str(text or "")
+    t = full.split(SEP)[0]
+    return bool(_ADD_SLIDES.search(t) and not code_first(t)
+                and (re.search(r"\.pptx?\b", full, re.I) or re.search(r"\b(?:the|this|that|my|our)\s+(?:deck|presentation)\b", t, re.I)))
+
+
 def deck_followup(text: str, deck) -> bool:
     """True when a message in a chat with a built deck asks to change that deck ("fix the funnel", "no gray text",
     "the numbers don't add up", "make it look like think-cell"), not for a new deliverable, not about code, and not

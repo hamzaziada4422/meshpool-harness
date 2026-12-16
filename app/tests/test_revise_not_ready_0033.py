@@ -63,3 +63,83 @@ def test_two_slides_with_the_same_figures_are_one_point():
     from engines.forge import validate_pptx as V
     import inspect
     assert "repeated_figures" in inspect.getsource(V)
+
+
+def test_a_deck_check_deck_failed_this_turn_gets_one_revision(monkeypatch, tmp_path):
+    """0.0.36 gate (one slide): the engine's checks passed, check_deck then found the title's arithmetic wrong, and
+    revise_slides was refused four times, so the agent rebuilt the whole slide. One revision now goes through."""
+    a = "One slide that shows TAM, SAM and SOM for EV charging in Europe."
+    monkeypatch.setattr(S, "_DECK_CHECK_FAILED", set())
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    from pptx import Presentation
+    deck = tmp_path / "ev.pptx"
+    pr = Presentation()
+    pr.slides.add_slide(pr.slide_layouts[6])
+    pr.save(deck)
+    _jobs(monkeypatch, [_job(a, "The deck is ready: 1 slide.")], asked=a)
+    assert S._revise_unasked("ev.pptx").startswith("Not revised")
+    S._note_deck_check(deck, ("P1=pass P20=fail\n[P20/content] the title's 10% of US$28.8bn is not US$1.8bn", False))
+    assert S._revise_unasked("ev.pptx") == ""
+    _jobs(monkeypatch, [_job(a, "The deck is ready: 1 slide."),
+                        _job(a, "done", "[revise deck: ev.pptx] fix the title")], asked=a)
+    assert S._revise_unasked("ev.pptx").startswith("Not revised")          # once, not a loop
+    S._DECK_CHECK_FAILED.clear()
+    S._note_deck_check(deck, ("P1=pass P20=pass\n", False))                 # a passing check opens nothing
+    _jobs(monkeypatch, [_job(a, "The deck is ready: 1 slide.")], asked=a)
+    assert S._revise_unasked("ev.pptx").startswith("Not revised")
+
+
+def test_a_long_deck_check_deck_failed_is_not_revised_unasked(monkeypatch, tmp_path):
+    """A revision redraws the whole deck: on a 12-slide deck a check_deck content finding does not open one."""
+    from pptx import Presentation
+    a = "Deck on Autodesk for our investment committee: should we own the stock?"
+    monkeypatch.setattr(S, "_DECK_CHECK_FAILED", set())
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    deck = tmp_path / "adsk.pptx"
+    pr = Presentation()
+    for _ in range(12):
+        pr.slides.add_slide(pr.slide_layouts[6])
+    pr.save(deck)
+    assert S._slide_count(deck) == 12
+    _jobs(monkeypatch, [_job(a, "The deck is ready: 12 slides.")], asked=a)
+    S._note_deck_check(deck, ("P1=pass P10=fail\n[P10/content] Slide 2: 130 words of body text", False))
+    assert S._revise_unasked("adsk.pptx").startswith("Not revised")
+
+
+def test_a_deck_its_result_calls_not_ready_in_sentence_case_gets_one_revision(monkeypatch):
+    """0.0.36 gate: "Not ready to send: 1 slide not ready" and "Open in the file (1)" were not read as flagged."""
+    a = "One slide that shows TAM, SAM and SOM for EV charging in Europe."
+    r = ("The slides engine finished; its quality checks passed. Open in the file (1): slide 1: the text 'SAM' is cut "
+         "off. Not ready to send: 1 slide not ready: slide 1 (a figure on the page has no source).")
+    _jobs(monkeypatch, [_job(a, r)], asked=a)
+    assert S._revise_unasked("ev.pptx") == ""
+    _jobs(monkeypatch, [_job(a, r), _job(a, "done", "[revise deck: ev.pptx] fix it")], asked=a)
+    assert S._revise_unasked("ev.pptx").startswith("Not revised")
+
+
+def test_a_second_revision_refusal_tells_the_agent_to_finish(monkeypatch):
+    """0.0.36 gate (Autodesk): told only "not revised" after its one revision, the agent tried deck_fill and copies of
+    the deck for a minute. The refusal now says to stop and report what is still open."""
+    a = "make a deck on the water cycle"
+    _jobs(monkeypatch, [_job(a, "NOT READY TO SEND: failed"),
+                        _job(a, "NOT READY TO SEND: failed", "[revise deck: water-cycle.pptx] fix titles")])
+    why = S._revise_unasked("water-cycle.pptx")
+    assert "already had its one revision" in why and "deck_fill" in why and "still open" in why
+
+
+def test_the_finish_gate_knows_the_chat_of_an_outside_harness(tmp_path, monkeypatch):
+    """0.0.36 gate (Autodesk): MH_CHAT_ID is set only in the office server's env, so OF.run did not know the chat, took
+    the engine's deck for the agent's own and sent it back to fix what revise_slides then refused."""
+    from meshpool_harness import office_finish as OF
+    seen = []
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
+    monkeypatch.delenv("MH_CHAT_ID", raising=False)
+    monkeypatch.setattr(OF, "review", lambda *a, **k: seen.append(a[-1] if len(a) > 5 else k.get("scope")) or
+                        {"files": []})
+    monkeypatch.setattr(OF.Gate, "_md", lambda self: None)
+    monkeypatch.setattr(OF, "answer_note", lambda r: "")
+    OF.run(tmp_path, 0, lambda m: None, scope="20261215-143343-4183")
+    assert seen == ["20261215-143343-4183"]
+    for f in ("meshpool_harness/harnesses/acp.py", "meshpool_harness/harnesses/pi_rpc.py"):
+        src = open(S.__file__.replace("meshpool_harness/agent/office_mcp_server.py", f), encoding="utf-8").read()
+        assert 'scope=str(getattr(self, "id", "") or "")' in src

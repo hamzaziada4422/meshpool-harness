@@ -410,3 +410,17 @@ def test_the_look_is_held_in_review_order_only_for_an_office_deliverable():
         report = {"files": [{"file": "model.xlsx"}]}
     assert Agent._office_deliverable({"office_gate": _Gate()})
     assert not Agent._office_deliverable({})                      # a web page's look keeps its own two rounds
+
+
+def test_an_outside_agent_gets_every_finding_in_one_round(tmp_path, monkeypatch):
+    """0.0.36 stress: Hermes took two rounds on a one-page memo, one stage each. OF.run (outside agents) sends all."""
+    rep = _report(("X1", "12 hardcoded numbers in formulas"), ("X10", "no number formats on DCF"),
+                  ("dcf:sanity", "implied value per share is 4x the market price, unexplained"))
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
+    monkeypatch.setattr(OF, "review", lambda *a, **k: rep)
+    monkeypatch.setattr(OF.Gate, "_md", lambda self: None)
+    monkeypatch.setattr(OF, "answer_note", lambda r: "")
+    sent = []
+    OF.run(tmp_path, 0, sent.append)
+    assert "dcf:sanity" in sent[0] and "X1" in sent[0] and "X10" in sent[0]
+    assert "later stages wait" not in sent[0]

@@ -44,7 +44,36 @@ NS = {"a": A, "p": P, "r": R}
 EMU = 914400
 WIDE = (12192000, 6858000)                       # 13.333 x 7.5 in, the size the forge grid is drawn for
 OFFICE_ACCENTS = {"4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47", "4F81BD", "C0504D", "9BBB59",
-                  "8064A2", "4BACC6", "F79646", "156082", "E97132", "196B24", "0F9ED5", "A02B93", "4EA72E"}
+                  "8064A2", "4BACC6", "F79646", "156082", "E97132", "196B24", "0F9ED5", "A02B93", "4EA72E",
+                  # LibreOffice's own default scheme: every deck LibreOffice writes (a PDF imported into Impress) has
+                  # it, whatever its slides use. The owner's meshpool deck, 15 Dec 2026: its added slide came out green
+                  # (18A303) on black Arial, where the slides are navy 051C2C and blue 2251FF in Inter.
+                  "18A303", "0369A3", "A33E03", "8E03A3", "C99C00", "C9211E", "729FCF"}
+STOCK_FONTS = {"arial", "calibri", "calibri light", "aptos", "aptos display", "liberation sans", "liberation serif",
+               "times new roman", "dejavu sans", ""}
+
+
+def stock_theme(theme: dict, usage: Counter | None = None, slots: Counter | None = None,
+                slides: int | None = None) -> bool:
+    """A theme the deck's maker never chose: PowerPoint's or LibreOffice's default colours, or (given the colours the
+    slides use) a theme whose first three accents appear nowhere: not on the slides, layouts or master, not in a chart
+    or table style (slots: accent references by name), and not as a tint or shade of one (same hue). The owner, 15 Dec
+    2026: "it keeps defaulting to green, it needs to be based on the template and what it sees". The 0.0.36 review
+    found the first version flipped designed templates whose accents live in charts, tables and tints."""
+    if sum(1 for k in ("accent1", "accent2", "accent3") if theme.get(k) in OFFICE_ACCENTS) >= 2:
+        return True
+    if not usage or (slides is not None and slides < 3):
+        return False                                # one or two slides are too few to overrule the theme
+    if slots and any(slots.get(f"accent{i}", 0) for i in (1, 2, 3)):
+        return False
+    acc = {str(theme.get(f"accent{i}") or "").upper() for i in (1, 2, 3)} - {""}
+    if not acc or sum(usage.values()) <= 0 or any(usage.get(h, 0) for h in acc):
+        return False
+    vivid = [h for h in acc if chroma(h) > 0.18]
+    for h, n in usage.items():                      # a tint or shade of an accent is that accent in use
+        if n and chroma(h) > 0.12 and any(_hue_gap(h, a) <= 8 for a in vivid):
+            return False
+    return True
 ROLES = [("dk1", "Text", "Body text and titles"),
          ("dk2", "Brand dark", "Callout boxes and bands with white text; the darkest heat-map cell"),
          ("accent1", "Emphasis", "Numbers in text, accent bars, the main chart series"),
@@ -187,11 +216,35 @@ def _usage(zf, theme: dict, cmap: dict, slide_parts: list[str]) -> Counter:
         x = etree.fromstring(zf.read(part))
         for sf in x.iter(f"{{{A}}}solidFill"):
             par = etree.QName(sf.getparent()).localname
+            if par == "endParaRPr" or (par == "rPr" and not _run_text(sf.getparent())):
+                continue                                  # an empty paragraph's style is not a colour anyone sees
             w = 3 if par in ("spPr", "tcPr", "bgPr") else 1 if par in ("ln", "rPr", "defRPr", "endParaRPr") else 2
+            if par == "rPr":                              # text colour as seen: by how much text wears it
+                w += len(_run_text(sf.getparent())) // 20
             for c in sf:
                 h = _resolve(c, theme, cmap)
                 if h:
                     use[h] += w
+    return use
+
+
+def _slots(zf, parts: list[str]) -> Counter:
+    """Theme colours referenced by name (accent1 ...) on the slides, layouts and master, in charts and in the table
+    styles. A chart with no colour of its own draws its series in accent1, accent2 ... so it counts them too."""
+    names = zf.namelist()
+    use = Counter()
+    for part in list(parts) + [n for n in names if re.fullmatch(r"ppt/charts/chart\d+\.xml", n)] + (
+            ["ppt/tableStyles.xml"] if "ppt/tableStyles.xml" in names else []):
+        try:
+            x = etree.fromstring(zf.read(part))
+        except (KeyError, etree.XMLSyntaxError):
+            continue
+        for c in x.iter(f"{{{A}}}schemeClr"):
+            v = c.get("val") or ""
+            if v.startswith("accent") and not any(etree.QName(a).localname == "style" for a in c.iterancestors()):
+                use[v] += 1                         # a shape's default style (p:style) is no one's choice
+        if part.startswith("ppt/charts/") and not any(True for _ in x.iter(f"{{{A}}}srgbClr")):
+            use.update({"accent1": 1, "accent2": 1, "accent3": 1})
     return use
 
 
@@ -281,13 +334,34 @@ def _ct(zf, part: str) -> str:
     return ""
 
 
+def _run_text(rpr) -> str:
+    """The text of the run an a:rPr belongs to ("" for an empty run, or a style that is not a run's)."""
+    r = rpr.getparent()
+    if r is None or etree.QName(r).localname not in ("r", "fld"):
+        return ""
+    t = r.find(f"{{{A}}}t")
+    return (t.text or "").strip() if t is not None else ""
+
+
+_FACE_STYLE = re.compile(r"[-,](?:Regular|Bold|Italic|BoldItalic|Medium|Light|SemiBold|Semibold|Black|Book|Roman)$")
+
+
 def _fonts_used(zf, slide_parts) -> Counter:
+    """Font faces of the text the slides show, by characters. A PDF imported into Impress names a face per weight
+    ("Inter-Bold") and gives each empty paragraph Times New Roman: neither is the deck's font."""
     c = Counter()
     for part in slide_parts:
         x = etree.fromstring(zf.read(part))
         for lat in x.iter(f"{{{A}}}latin"):
-            tf = lat.get("typeface") or ""
-            if tf and not tf.startswith("+"):
+            tf = _FACE_STYLE.sub("", lat.get("typeface") or "")
+            par = lat.getparent()
+            if not tf or tf.startswith("+") or par is None:
+                continue
+            if etree.QName(par).localname == "rPr":
+                n = len(_run_text(par))
+                if n:
+                    c[tf] += n
+            elif etree.QName(par).localname == "defRPr":
                 c[tf] += 1
     return c
 
@@ -322,15 +396,16 @@ def read_deck(path: str) -> dict:
                 images[p] = (_ct(zf, p), hashlib.sha1(zf.read(p)).hexdigest())
         return {"path": str(path), "name": Path(path).name, "size": size, "theme": theme, "fonts": fonts,
                 "cmap": cmap, "usage": _usage(zf, theme, cmap, slides + layouts), "slides": len(slides),
+                "slots": _slots(zf, slides + layouts),
                 "fonts_used": _fonts_used(zf, slides), "pics_master": pics_master, "pics_slides": dict(pics_slides),
                 "footer": foot, "company": company, "images": images, "h_in": h_in, "w_in": size[0] / EMU}
 
 
 # ------------------------------------------------------------------ colour roles
-def map_roles(theme: dict, usage: Counter) -> dict:
+def map_roles(theme: dict, usage: Counter, slots: Counter | None = None, slides: int | None = None) -> dict:
     """The forge colour roles from a deck's theme and the colours it uses (see the module docstring)."""
     white = "FFFFFF"
-    stock = sum(1 for k in ("accent1", "accent2", "accent3") if theme.get(k) in OFFICE_ACCENTS) >= 2
+    stock = stock_theme(theme, usage, slots, slides)
     chrom = [(h, n) for h, n in usage.most_common() if chroma(h) > 0.18 and 0.08 < _hls(h)[1] < 0.92]
     used_theme = [theme.get(f"accent{i}") for i in range(1, 7) if theme.get(f"accent{i}")]
     # candidates by weight; theme accents count as used, ahead of unused ones, unless the theme is stock Office
@@ -350,6 +425,9 @@ def map_roles(theme: dict, usage: Counter) -> dict:
         dk2 = mix(a1, "000000", 0.35)
     # highlight: a second hue, light enough for dark text (dk1 at 4.5:1)
     dk1 = theme.get("dk1") if theme.get("dk1") and contrast(theme["dk1"], white) >= 12 else "111111"
+    if stock:                                           # the text colour the slides use (an ink navy), not stock black
+        inks = [h for h, _ in usage.most_common() if contrast(h, white) >= 12]
+        dk1 = inks[0] if inks else dk1
     others = [h for h in order[1:] if _hue_gap(h, a1) > 35]
     base2 = others[0] if others else _hex(colorsys.hls_to_rgb((_hls(a1)[0] + 0.5) % 1, 0.6, 0.75))
     a2 = _until(base2, white, lambda c: contrast(c, dk1) >= 4.5 and _hls(c)[1] >= 0.62)
@@ -475,22 +553,36 @@ def _decoration(prs) -> tuple[bool, str, float | None]:
 
 def find_layout(prs, name: str):
     """A layout by name, else by what it holds: 'Title Only' = a title and nothing but date / footer / number;
-    'Title Slide' = a centred title (ctrTitle). Raises KeyError when neither is there."""
-    lays = list(prs.slide_masters[0].slide_layouts)
-    for lay in lays:
-        if lay.name.lower() == name.lower():
-            return lay
-
+    'Title Slide' = a centred title (ctrTitle). A layout without a title is never the answer: a deck converted from
+    PDF (LibreOffice) has one master per slide and no title placeholder in the first master's layouts (the owner's
+    deck, 15 Dec 2026: adding a slide failed with "no layout like 'Title Only'"). The other masters are looked at
+    then, and with no titled layout anywhere the barest layout gets a title placeholder (the renderer sets its place
+    and type). Raises KeyError when there is no layout at all."""
     def kinds(lay):
         return {(ph._element.find(f".//{{{P}}}ph").get("type") or "body") for ph in lay.placeholders}
+
+    def titled(lay):
+        return bool(kinds(lay) & {"title", "ctrTitle"})
+    lays = list(prs.slide_masters[0].slide_layouts)
+    if not any(titled(lay) for lay in lays):
+        lays = lays + [lay for m in list(prs.slide_masters)[1:] for lay in m.slide_layouts]
+    if not any(titled(lay) for lay in lays):
+        first = list(prs.slide_masters[0].slide_layouts)
+        if not first:
+            raise KeyError(f"template has no layout like {name!r}")
+        named = [lay for lay in first if lay.name.lower() == name.lower()]
+        return _with_title((named or sorted(first, key=lambda lay: (len(lay.placeholders), sum(1 for _ in lay.shapes))))[0])
+    for lay in lays:
+        if lay.name.lower() == name.lower() and titled(lay):
+            return lay
     minor = {"dt", "ftr", "sldNum"}
     if name.lower() == "title only":
         hit = [lay for lay in lays if "title" in kinds(lay) and kinds(lay) - minor == {"title"}]
         if not hit:      # a designed master with no bare title layout: the titled layout with the fewest other
             # placeholders; the renderer removes the ones it leaves empty (empty_placeholders below)
-            titled = [lay for lay in lays if "title" in kinds(lay) and lay._element.get("show") != "0"]
-            hit = sorted(titled, key=lambda lay: (sum(not sh.is_placeholder for sh in lay.shapes),
-                                                  len(lay.placeholders)))[:1]
+            titled_ = [lay for lay in lays if "title" in kinds(lay) and lay._element.get("show") != "0"]
+            hit = sorted(titled_, key=lambda lay: (sum(not sh.is_placeholder for sh in lay.shapes),
+                                                   len(lay.placeholders)))[:1]
     elif name.lower() == "title slide":
         hit = [lay for lay in lays if "ctrTitle" in kinds(lay)] or [lay for lay in lays if "title" in kinds(lay)]
     else:
@@ -498,6 +590,20 @@ def find_layout(prs, name: str):
     if not hit:
         raise KeyError(f"template has no layout like {name!r}")
     return hit[0]
+
+
+def _with_title(lay):
+    """The layout with a title placeholder added (an empty one: it takes its look from the slide and the theme)."""
+    from pptx.oxml import parse_xml                     # python-pptx's own element classes: a placeholder it knows
+    tree = lay._element.find(f"{{{P}}}cSld/{{{P}}}spTree")
+    ids = [int(c.get("id")) for c in tree.iter(f"{{{P}}}cNvPr") if str(c.get("id", "")).isdigit()]
+    sp = parse_xml(
+        f'<p:sp xmlns:p="{P}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+        f'<p:nvSpPr><p:cNvPr id="{max(ids, default=1) + 1}" name="Title 1"/><p:cNvSpPr><a:spLocks noGrp="1"/>'
+        '</p:cNvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/>'
+        '<p:txBody><a:bodyPr/><a:lstStyle/><a:p/></p:txBody></p:sp>')
+    tree.append(sp)
+    return lay
 
 
 def _freeze_colors(prs, theme: dict, cmap: dict) -> None:
@@ -674,12 +780,15 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
     pid = uuid.uuid4().hex[:10]
     out = Path(folder) if folder else store_dir() / pid
     out.mkdir(parents=True, exist_ok=True)
-    usage, theme_votes = Counter(), Counter()
+    usage, theme_votes, slots = Counter(), Counter(), Counter()
     for d in decks:
         usage.update(d["usage"])
+        slots.update(d.get("slots") or {})
         theme_votes[json.dumps(d["theme"], sort_keys=True)] += max(1, d["slides"])
     theme = json.loads(theme_votes.most_common(1)[0][0])
-    colors = map_roles(theme, usage)
+    nslides = sum(int(d.get("slides") or 0) for d in decks)
+    colors = map_roles(theme, usage, slots, nslides)
+    stock = stock_theme(theme, usage, slots, nslides)
     # fonts: the theme's, unless the slides overrule it with one face most of the time
     fonts = dict(next((d["fonts"] for d in decks if d["fonts"].get("major")), {"major": "Georgia", "minor": "Arial"}))
     used = Counter()
@@ -689,6 +798,8 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
         top, n = used.most_common(1)[0]
         if n >= sum(used.values()) * 0.6:
             fonts["minor"] = fonts["minor"] if fonts["minor"] == top else top
+            if stock or str(fonts.get("major") or "").lower() in STOCK_FONTS:   # a heading font the slides never use
+                fonts["major"] = top
     fonts = {k: v or {"major": "Georgia", "minor": "Arial"}[k] for k, v in fonts.items()}
     for k, v in fonts.items():
         if not _installed(v) and v.lower() not in SAFE_FONTS:
@@ -712,7 +823,10 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
     # master: the deck with the most slides that can serve as the template
     template, why, tdeck, corner = None, "", None, None
     strict = False
-    for dd in sorted(decks, key=lambda x: -x["slides"]):             # a designed master is followed exactly
+    # A stock theme (a PDF imported into Impress or PowerPoint) is not a designed master: following it exactly kept its
+    # green, black and Arial on the added slides (the owner's deck, 15 Dec 2026). Its colours and fonts come from the
+    # slides instead, and the deck's own logo, rules and page number are carried onto the added slides (merge.py).
+    for dd in ([] if stock else sorted(decks, key=lambda x: -x["slides"])):   # a designed master is followed exactly
         tp = out / "master.pptx"
         try:
             if make_strict_master(dd["path"], str(tp)):
@@ -726,7 +840,9 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
         if ok:
             template, tdeck = str(tp), dd
             break
-    if strict:
+    # A stock theme is not the look (a PDF imported into Impress or PowerPoint): the slides' own colours and fonts are,
+    # as learned above, and the master is still followed for its layouts and pictures.
+    if strict and not stock:
         # the template's own theme is the look: the profile shows its real colours and fonts, and nothing rewrites them
         colors = {**colors, **{k: theme[k] for k in colors if k in theme}}
         colors["hlink"], colors["folHlink"] = colors.get("accent1", colors["hlink"]), colors.get("accent6", colors["folHlink"])

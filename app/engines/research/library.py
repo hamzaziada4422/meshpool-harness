@@ -453,7 +453,17 @@ class Corpus:
             except Exception as e:                               # noqa: BLE001
                 err = e
                 if attempt < 2 and _LIMITED.search(str(e)) and not self._search:
-                    time.sleep(12 * (attempt + 1))
+                    # 0.0.36 gate: every engine was resting (five minutes or more), and each question still slept 12 s
+                    # and 24 s before failing: 36 s a question, about 110 s of a deck's research. Wait only when an
+                    # engine is free again within that time; else the question goes on with filings and known pages.
+                    pause = 12 * (attempt + 1)
+                    try:
+                        back = _web().soonest_free() - time.time()
+                    except Exception:  # noqa: BLE001 - unknown: the old wait
+                        back = pause
+                    if back > pause or (self.deadline is not None and time.time() + max(back, 0) >= self.deadline):
+                        break
+                    time.sleep(max(0.5, back))
                     continue
                 break
         self.failures.append({"what": f"search: {query}", "why": str(err)[:700]})

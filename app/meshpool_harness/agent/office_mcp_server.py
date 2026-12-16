@@ -144,11 +144,35 @@ def _same_name_in_project(p: Path) -> Path | None:
     return hits[0] if len(hits) == 1 else None
 
 
+def _bypass() -> bool:
+    """The chat this call serves is in Bypass permissions (its meta.json, which the app rewrites on every mode change,
+    so a mode switched mid-chat counts at the next call). Owner, Dec 2026: "the read document tool and stuff there needs
+    to be no permissions ... absolutely zero permission on one mode"."""
+    chat = str(getattr(_CALL, "chat", None) or os.environ.get("MH_CHAT_ID") or "")
+    if not re.fullmatch(r"[\w-]+", chat):
+        return False
+    try:
+        import json
+        from meshpool_harness import config as C
+        meta = json.loads((C.runs_dir() / "sessions" / chat / "meta.json").read_text(encoding="utf-8"))
+        return C.effective_mode(meta.get("mode")) == "bypass"
+    except Exception:  # noqa: BLE001 - no meta, no Bypass: the fence stays
+        return False
+
+
 def _readable(p: Path) -> bool:
     """read_document runs without asking, so it reads only the project, its outputs and the files the user
-    attached; a path elsewhere (an SSH key, ~/.aws/credentials) is refused."""
+    attached; a path elsewhere (an SSH key, ~/.aws/credentials) is refused. In Bypass permissions it reads any path,
+    as the agent's own tools do there."""
+    if _bypass():
+        return True
     try:
         q = p.resolve()
+        import tempfile
+        tmp = Path(tempfile.gettempdir()).resolve()
+        if any(a.name.startswith("meshpool-scratch-") and a.parent == tmp for a in q.parents):
+            return True       # the agent's own scratch folder (core/tools.py): 0.0.35 DCF run, a report it downloaded
+                              # there was refused as "outside the project" and had to be copied around
         from meshpool_harness import config as C
         chat = getattr(_CALL, "chat", None) or os.environ.get("MH_CHAT_ID")      # only this chat's attached files
         ok = [_project().resolve(), *C.upload_roots(chat)]
@@ -563,6 +587,39 @@ def add_slides(deck: str, request: str, slides: int = 1, files: list | None = No
                    [deck] + [f for f in files or [] if f != deck])
 
 
+_DECK_CHECK_FAILED: set = set()                  # (scope, asked, deck path) that check_deck failed in this turn
+
+
+def _slide_count(p: Path) -> int:
+    """The number of slides in a .pptx, read from its parts list; 0 when it cannot be read."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(p) as z:
+            return sum(1 for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n))
+    except (OSError, zipfile.BadZipFile):
+        return 0
+
+
+def _deck_key(p) -> str:
+    """One spelling of a deck's path for _DECK_CHECK_FAILED: resolved (the project folder _resolve joins is not) and
+    case-folded where the file system ignores case, so check_deck and revise_slides on the same deck match."""
+    return os.path.normcase(str(Path(p).resolve()))
+
+
+def _note_deck_check(p: Path, out) -> None:
+    """Remember a check_deck that found failures (its head line has a rule "=fail"), for _revise_unasked. Only a deck of
+    up to five slides: a revision redraws and rechecks the whole deck, minutes on a long one, and a long deck's checks
+    nearly always list some content finding (0.0.36 gate: three revisions added 15 minutes to a 12-slide deck)."""
+    try:
+        text = out[0] if isinstance(out, tuple) else out
+        if "=fail" in str(text).split("\n", 1)[0] and 0 < _slide_count(p) <= 5:
+            asked = str(getattr(_CALL, "asked", None) or "").strip()
+            if asked:
+                _DECK_CHECK_FAILED.add((_scope(), asked, _deck_key(p)))
+    except Exception as _e:  # noqa: BLE001 - bookkeeping only
+        swallowed(_e, "office_mcp_server.note_deck_check")
+
+
 def _revise_unasked(deck: str) -> str:
     """B8: the model called revise_slides on a deck it had just built, unasked, and one deck cost 1.6 builds of time.
     A deck built for this very message is not revised in the same turn: the engine already ran its own checks. Only a
@@ -575,11 +632,25 @@ def _revise_unasked(deck: str) -> str:
     jobs = [j for j in list(OJ.JOBS.values()) if j.get("scope", "") == scope and j.get("engine") == "slides"
             and j.get("asked") == asked]
     revised = any("[revise deck:" in str(j.get("request", "")) for j in jobs)
+    try:                                         # check_deck failed this deck in this turn: one revision fixes it
+        key = (scope, asked, _deck_key(_resolve(deck)))  # (0.0.36 gate: refused four times, so the agent rebuilt it)
+    except (OSError, ValueError):
+        key = None
+    if key is not None and key in _DECK_CHECK_FAILED and not revised:
+        return ""
     for j in jobs:
         if "[revise deck:" not in str(j.get("request", "")) and j.get("done") and j.get("result"):
             r_ = str(j.get("result"))
-            if not revised and ("NOT READY" in r_ or re.search(r"Checks that did not fully pass: (?!none)", r_)):
-                return ""                        # 0.0.33: a deck its checks flagged gets one revision to fix them
+            # 0.0.33: a deck its checks flagged gets one revision to fix them. 0.0.36 gate: the result said "Not ready
+            # to send" and "Open in the file (1)"; only "NOT READY" counted, so four revisions were refused and the
+            # agent rebuilt the slide from scratch
+            if not revised and re.search(r"(?i)\bnot ready\b|Open in the file \(\d|Checks that did not fully pass: "
+                                         r"(?!none)", r_):
+                return ""
+            if revised:                          # 0.0.36 gate: told only "not revised", the agent tried deck_fill
+                return ("Not revised: this deck already had its one revision in this turn, and further rounds are not "  # and
+                        "run. Do not edit it another way (deck_fill, scripts, a copy). Finish now: tell the user where "  # copies
+                        "the deck is, what it contains, and name each check still open so they can ask for a change.")
             return ("Not revised: this deck was built for the request above a moment ago and the engine already ran "
                     "its own checks. Do not rebuild or revise it unless the user asks for a change. Tell the user "
                     "where the deck is and what it contains.")
@@ -998,9 +1069,21 @@ def _same_text(a: str, b: str) -> bool:
     return bool(k(a)) and k(a) == k(b)
 
 
+def _near_text(a: str, b: str) -> bool:
+    """Two titles that say the same thing in other words: the words of one are all in the other, or most are shared.
+    0.0.35 live DCF: title "Edita Food Industries (EFID) DCF valuation summary" over "# Edita Food Industries: DCF
+    valuation summary" printed the title twice."""
+    w = lambda s: set(re.sub(r"[\W_]+", " ", re.sub(r"[*_`]", "", str(s or ""))).lower().split())   # noqa: E731
+    x, y = w(a), w(b)
+    if not x or not y:
+        return False
+    return (min(len(x), len(y)) >= 2 and (x <= y or y <= x)) or len(x & y) / len(x | y) >= 0.6
+
+
 def _drop_title_heading(markdown: str, title: str | None) -> str:
     """The markdown without its first heading when that heading is the title again. Priya's client update showed
-    "Library Extension: Client Update" twice at the top: the Title paragraph, then a Heading 1 with the same words."""
+    "Library Extension: Client Update" twice at the top: the Title paragraph, then a Heading 1 with the same words.
+    A level-1 heading that is the title in other words (_near_text) goes too; a section heading under it stays."""
     if not title:
         return markdown
     lines = markdown.split("\n")
@@ -1008,8 +1091,8 @@ def _drop_title_heading(markdown: str, title: str | None) -> str:
         s = ln.strip()
         if not s:
             continue
-        m = re.match(r"^#{1,6}\s+(.*)$", s)
-        if m and _same_text(m.group(1), title):
+        m = re.match(r"^(#{1,6})\s+(.*)$", s)
+        if m and (_same_text(m.group(2), title) or (len(m.group(1)) == 1 and _near_text(m.group(2), title))):
             del lines[i]
             while i < len(lines) and not lines[i].strip() and (i == 0 or not lines[i - 1].strip()):
                 del lines[i]
@@ -1056,7 +1139,8 @@ def _md_note(path, request: str = "") -> str:
         if str(APP) not in sys.path:
             sys.path.insert(0, str(APP))
         from engines.review import doc_md
-        res = doc_md.grade(str(path))
+        from engines.forge.units import latest_of                # the user's words decide the kind (memo, not agreement)
+        res = doc_md.grade(str(path), request=latest_of(str(getattr(_CALL, "asked", None) or "")))
         fix = doc_md.fix_text(res)
         key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip(), str(Path(path).resolve()))
         if not fix:
@@ -1310,6 +1394,139 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
         except KeyError as e:                            # xlsx_range words a missing sheet itself: this is a fault
             return _err(e, "read_document", f"Could not read {ref} in {p.name}: "), True
         return _with_pending((_capped(text, p, ref), False), p)
+    key = _memo_key("read_document", p, sheet=sheet, pages=pages, language=language, ocr=ocr)
+    hit = _memo_get(key)
+    if hit is not None:
+        return hit, False
+    if p.suffix.lower() == ".pdf":
+        _read_ahead_beside(p)
+    if p.suffix.lower() == ".pdf" or p.suffix.lower() in docread.IMAGE_EXT:
+        # A scanned report can take longer than the client waits (330 s): the 0.0.35 DCF run lost five calls of 5.5
+        # minutes each to that and asked again from the start. The read runs on in this server; the same call again
+        # waits on it, never a second read.
+        out = _slow("read_document", _read_document_now, str(p), sheet=sheet, pages=pages, language=language, ocr=ocr)
+    else:
+        out = _read_document_now(str(p), sheet=sheet, pages=pages, language=language, ocr=ocr)
+    _memo_put(key, out)
+    return out
+
+
+# 0.0.36 live run: the same PDF was read about ten times in one session, each read a full tool result in the context.
+# A read of a file that has not changed since (same path, time, size, pages and mode) is answered from what the first
+# read returned, with a short note, and costs no reading and no model or vision call. Kept in memory and in the
+# chat's read cache (.meshpool/reads/), so a restarted server remembers it too. Workbooks are never kept: their
+# stored values change after a turn without the file's text changing (xl_values.PENDING_NOTE).
+SAME_READ = "(same as your earlier read)"
+_MEMO: dict = {}
+_MEMO_LOCK = threading.Lock()
+_MEMO_MAX = 200
+_NOT_MEMO = (".xlsx", ".xlsm", ".xls", ".xltx", ".csv", ".ods")
+
+
+def _memo_key(tool: str, p: Path, **mode):
+    """What makes two reads the same: the tool, the resolved file, its time and size, the pages and the mode. None
+    when the read is not kept (a workbook, a file that cannot be stat'ed, or MH_DOC_CACHE=0)."""
+    if os.environ.get("MH_DOC_CACHE", "1") == "0" or p.suffix.lower() in _NOT_MEMO:
+        return None
+    try:
+        r = p.resolve()
+        st = r.stat()
+        proj = str(_project())
+    except (OSError, ValueError, RuntimeError):
+        return None
+    if not r.is_file():
+        return None
+    return (tool, str(r), st.st_mtime_ns, st.st_size,
+            tuple(sorted((k, str(v)) for k, v in mode.items() if v not in (None, ""))), proj)
+
+
+def _memo_file(key) -> Path | None:
+    """Where a kept read is saved: the chat's read cache (.meshpool/reads/_same/), only when that cache exists (a
+    folder meshpool never read into gets no new folder)."""
+    import hashlib
+    reads = Path(key[5]) / ".meshpool" / "reads"
+    if not reads.is_dir():
+        return None
+    h = hashlib.sha1(repr(key[:5]).encode("utf-8")).hexdigest()[:24]
+    return reads / "_same" / f"{key[0]}-{h}.txt"
+
+
+def _memo_valid(text: str) -> bool:
+    """A kept read that points at its whole text in the read cache is good only while that file is still there."""
+    for f in re.findall(r"in this chat's folder \(([^()\n]+?\.md)\)", text):
+        if not Path(f).exists():
+            return False
+    return True
+
+
+def _memo_get(key) -> str | None:
+    """The text an earlier identical read returned, with SAME_READ in front; None when there was none."""
+    if key is None:
+        return None
+    with _MEMO_LOCK:
+        text = _MEMO.get(key)
+    if text is None:
+        f = _memo_file(key)
+        try:
+            text = f.read_text(encoding="utf-8") if f is not None else None
+        except (OSError, ValueError):
+            text = None
+        if text is None:
+            return None
+    if not _memo_valid(text):
+        with _MEMO_LOCK:
+            _MEMO.pop(key, None)
+        return None
+    with _MEMO_LOCK:
+        _MEMO[key] = text
+    return f"{SAME_READ}\n{text}"
+
+
+def _memo_put(key, out) -> None:
+    """Keep a finished, successful read (never an error, a "still reading" answer or a stop)."""
+    if key is None or not (isinstance(out, tuple) and len(out) == 2) or out[1] or not isinstance(out[0], str):
+        return
+    text = out[0]
+    if not text.strip() or text.startswith((STILL_READING, "Stop polling", "File not found", "Could not",
+                                            "meshpool cannot read", "[meshpool] ", "[Meshpool] ")) \
+            or "OCR did not run" in text:             # a failure or a partial read is tried again, not kept
+        return
+    with _MEMO_LOCK:
+        if len(_MEMO) >= _MEMO_MAX:
+            _MEMO.pop(next(iter(_MEMO)))
+        _MEMO[key] = text
+    f = _memo_file(key)
+    if f is None:
+        return
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, f)
+    except OSError as e:                              # memory still has it
+        swallowed(e, "agent.office_mcp_server._memo_put")
+
+
+def _read_ahead_beside(p: Path, financial: bool = False) -> None:
+    """The other reports in the folder of the one the agent opened start reading in the background (prewarm.py): in the
+    0.0.35 DCF run the agent read fy2025, fy2024, fy2023 and fy2022 from one folder one after another, minutes each.
+    Only for financial work (read_financials, or a request or file name about reports): a contract PDF read for a memo
+    never starts reading the rest of the folder."""
+    try:
+        from meshpool_harness import prewarm as PW
+        if not financial:
+            from engines.forge.units import latest_of
+            financial = PW.wants(latest_of(str(getattr(_CALL, "asked", "") or ""))) or bool(PW.REPORT_NAME.search(p.name))
+        if financial and PW.on():
+            PW.start([x for x in PW.candidates([], p.parent) if x != p])
+    except Exception as e:  # noqa: BLE001 - reading ahead never breaks a read
+        swallowed(e, "agent.office_mcp_server._read_ahead_beside")
+
+
+def _read_document_now(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
+                       ocr: str | None = None):
+    from meshpool_harness import docread
+    p = Path(path)
     text = docread.extract(p, sheet=sheet, pages=pages, lang=language or "auto", ocr=ocr or "auto")
     if sheet and len(text) > READ_CHARS and p.suffix.lower() in (".xlsx", ".xlsm"):
         try:                    # a long sheet: its file holds one formula a line, and the result names its sections
@@ -1394,12 +1611,17 @@ def _fetched(path: str):
     u = str(path or "").strip()
     if not re.match(r"(?i)https?://", u):
         return path, None
-    if not re.search(r"(?i)\.pdf(?:$|[?#])", u):
-        return None, (f"{u} is a web page, not a report: read it with fetch_url, or give the link to the PDF of the "
-                      "statements (or call fetch_financials with the company and country: it finds and reads them).")
+    # IR sites serve their reports from links with no extension (/documents/12345): the file is downloaded and kept
+    # only when it starts with %PDF- (FL.download checks); a page that is not a PDF is refused after the download
+    stem = re.sub(r"(?i)\.pdf$", "", re.sub(r"[?#].*$", "", u).rstrip("/").rsplit("/", 1)[-1])
     try:
-        name = _safe_name(re.sub(r"[?#].*$", "", u).rsplit("/", 1)[-1][:-4] or "report", "report", ".pdf")
-        return str(_download(u, name)), None
+        return str(_download(u, _safe_name(stem or "report", "report", ".pdf"))), None
+    except RuntimeError as e:                       # FL.download: not a PDF, an HTTP error, a cut file
+        if "is not a PDF" in str(e):
+            return None, (f"{u} is a web page, not a report: read it with fetch_url, or give the link to the PDF of "
+                          "the statements (or call fetch_financials with the company and country: it finds and reads "
+                          "them).")
+        return None, _err(e, "read_financials", f"Could not download {u}: ")
     except (OSError, ValueError) as e:              # urllib's URLError and HTTPError are OSErrors
         return None, f"Could not download {u}: {str(e)[:160]}"
 
@@ -1435,6 +1657,27 @@ _PLAIN_REPLY = ("\nWhat to tell the user: {note} Your whole reply is one or two 
                 "do not open or re-check the file yourself, and never pick between two readings yourself.")
 
 
+def _scanned_spread_dest(filename: str | None, company: str) -> Path:
+    """Where the spread of one scanned report goes: the chat folder, or its working folder (.meshpool/work) when the
+    message asks for a DCF, a deck or a Word document and not for the statements in Excel. 0.0.36 gate (Egyptian DCF):
+    the agent spread two scanned reports and left "spread.xlsx" and "spread v2.xlsx" beside the model."""
+    asked = str(getattr(_CALL, "asked", None) or "")
+    given = str(filename or "").strip()
+    typed = bool(given) and Path(given).name.lower() in asked.lower()      # a name the user typed is theirs
+    if not typed and asked.strip():          # a name the agent chose ("Juhayna Consolidated FS FY2025.xlsx") is not
+        from meshpool_harness import dcf_agent as DCFA
+        statements = re.search(r"(?i)\b(?:spread|statements?|financials)\b[^.?!]{0,40}\b(?:excel|xlsx|workbook|"
+                               r"spreadsheet)|\b(?:excel|xlsx|workbook|spreadsheet)\b[^.?!]{0,40}\b(?:spread|"
+                               r"statements?|financials)\b", asked)
+        if (DCFA.asks(asked) or _support_only(asked)) and not statements:
+            work = _project() / ".meshpool" / "work"
+            work.mkdir(parents=True, exist_ok=True)
+            base = _safe_name(Path(given).name if given else "", f"{company} spread.xlsx" if company else "spread.xlsx",
+                              ".xlsx")
+            return _free(work / base)
+    return _dest(filename, "spread.xlsx", ".xlsx", subject=company, hint="spread")
+
+
 def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
     """A spread workbook (statements by year, live formulas) from a scanned or picture financial report."""
     path, why = _fetched(path)
@@ -1450,14 +1693,24 @@ def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str 
     try:
         from engines.sheets import scanned
         fin = scanned.read_financials(p, pages=pages)
-        dest = _dest(filename, "spread.xlsx", ".xlsx", subject=company or "", hint="spread")
+        dest = _scanned_spread_dest(filename, company or "")
         res = scanned.build_spread(fin, dest, company=company or "")
     except Exception as e:  # noqa: BLE001
         return _err(e, "build_spread", f"Could not build the spread from {p.name}: "), True
     out = (f"Saved the spread: {res['path']}. Each number read from the pages is a blue input with its page in a cell note; "
            "subtotals and totals, margins, growth and the balance check are formulas, and the Checks tab compares every total "
            "with the printed one.")
-    out += _PLAIN_REPLY.format(note=res["note"] or "Nothing needs checking.")
+    dcf = _dcf_first(res.get("path") or dest, company or getattr(fin, "company", "") or "")
+    if ".meshpool" in Path(str(res.get("path") or dest)).parts:     # working material for the model, not a deliverable
+        out += (" It is working material in the chat's working folder, not a file for the user: build on it, and do "
+                "not copy it into their folder or name it in your reply." + (f" Numbers to check: {res['note']}"
+                                                                           if res.get("note") else ""))
+    elif dcf:    # a DCF goes on: the statements-only "one or two sentences, do not open the file" would contradict it
+        out += (" Numbers to check: " + (res["note"] or "none.") + " Say that in your final reply, in one sentence; "
+                "never pick between two readings yourself.")
+    else:
+        out += _PLAIN_REPLY.format(note=res["note"] or "Nothing needs checking.")
+    out += dcf
     return out, False
 
 
@@ -1473,14 +1726,19 @@ def _download(url: str, name: str) -> Path:
     old = seen.get(url)
     if old and (_project() / old).is_file():
         return _project() / old
-    p = FL.download(url, _project(), name=name)
+    # working material, not a deliverable: the chat's .meshpool folder, not beside the user's files (0.0.36 release
+    # gate, Juhayna DCF: the downloaded annual report sat in the folder next to the model and its statements)
+    p = FL.download(url, _project() / ".meshpool" / "downloads", name=name)
     with _DOWNLOADS_LOCK:                       # reports are fetched side by side: one writer of the record at a time
         try:
             seen = json.loads(rec.read_text(encoding="utf-8")) if rec.exists() else {}
         except (OSError, ValueError):
             seen = {}
         try:
-            seen[url] = p.name
+            try:
+                seen[url] = p.resolve().relative_to(_project().resolve()).as_posix()
+            except ValueError:
+                seen[url] = p.name
             rec.parent.mkdir(parents=True, exist_ok=True)
             rec.write_text(json.dumps(seen, indent=1), encoding="utf-8")
         except OSError as e:
@@ -1614,6 +1872,50 @@ def _local_filings(country, ticker) -> bool:
                  "qa", "qatar")        # a blank country is not Egypt (audit M45)
 
 
+# The market a company is listed on, from words in its name, its ticker or the user's request (fetch_financials with a
+# blank country went to the SEC for an Egyptian company). The markets the filings finder covers, then the US.
+_MARKET_WORDS = (
+    ("EG", r"\begypt(?:ian)?\b|\bEGX\b|\bcairo\b|\bS\.?A\.?E\b|\bEGP\b|\bmisr\b"),
+    ("SA", r"\bsaudi\b|\bKSA\b|\btadawul\b|\briyadh\b|\bSAR\b"),
+    ("AE", r"\bUAE\b|\bemirat(?:es|i)\b|\bADX\b|\bDFM\b|\babu dhabi\b|\bdubai\b|\bPJSC\b|\bAED\b"),
+    ("KW", r"\bkuwait(?:i)?\b|\bboursa\b|\bKSCP?\b|\bKWD\b"),
+    ("QA", r"\bqatar(?:i)?\b|\bQSE\b|\bdoha\b|\bQ\.?P\.?S\.?C\b|\bQSC\b|\bQAR\b"),
+    ("US", r"(?i:\bNYSE\b|\bnasdaq\b|\b10-K\b|\bunited states\b|\bamerican\b)|\bSEC\b|\bU\.S\.|\bUSA?\b"),
+)
+_EXCHANGE_PREFIX = {"EGX": "EG", "TADAWUL": "SA", "ADX": "AE", "DFM": "AE", "KSE": "KW", "BOURSA": "KW", "QSE": "QA",
+                    "NYSE": "US", "NASDAQ": "US", "AMEX": "US"}
+# A legal form or script that says the company is not a US filer.
+_NOT_US = re.compile(r"(?i)\b(?:PLC|AG|SE|S\.?A\.?|S\.?p\.?A|GmbH|N\.?V|B\.?V|AB|ASA|Oyj|K\.?K|Bhd|Tbk|SAOG|BSC|"
+                     r"Ltd\.?|Limited)\b|[^\x00-\x7f]")
+
+
+def _market_of(company: str, ticker: str = "", asked: str = "") -> str:
+    """The country code of the market a company is listed on (EG, SA, AE, KW, QA, US), from the ticker's exchange
+    suffix or prefix, then the company's name, then the user's request; "" when none says."""
+    from engines.valuation import filings as FL
+    t = str(ticker or "").strip().upper()
+    c = FL.ticker_country(t)
+    if c:
+        return c
+    pre = re.match(r"^([A-Z]+)\s*:", t)
+    if pre and pre.group(1) in _EXCHANGE_PREFIX:
+        return _EXCHANGE_PREFIX[pre.group(1)]
+    for text in (company, asked):
+        for code, rx in _MARKET_WORDS:
+            if re.search(rx if code == "US" else f"(?i:{rx})", str(text or "")[:4000]):
+                return code
+    return ""
+
+
+def _looks_us(company: str, ticker: str = "") -> bool:
+    """A name and ticker the SEC may know: no foreign legal form or script in the name, and a ticker (if any) of plain
+    letters with no exchange suffix."""
+    t = str(ticker or "").strip()
+    if t and not re.fullmatch(r"[A-Za-z]{1,5}(?:[.-][A-Za-z])?", t):
+        return False
+    return not _NOT_US.search(str(company or ""))
+
+
 _ENGINE_OUT: dict = {}                           # (project, company) -> the workbook the DCF engine last built for it
 
 
@@ -1726,14 +2028,33 @@ def _slow(tool: str, fn, path: str, **kw):
         return (f"Stop polling {tool}: {why} and nothing has been saved yet. Tell the user plainly that the build is "
                 "still running in the background and will land in their folder, and deliver what else exists; do not "
                 "call it again this turn."), False
+    what = "the text" if tool == "read_document" else "the statements"
     return (f"{STILL_READING} ({mins} min so far; a report of dozens of pages takes ten to twenty). " + changed
             + (f"Progress: {j['progress']} " if j.get("progress") else "")
             + f"Call {tool} again with exactly the same arguments to wait for it: nothing is lost and it does not start over. "
-            "Keep calling it until it returns the statements. Do not read the pages yourself meanwhile.", False)
+            f"Keep calling it until it returns {what}. Do not read the pages yourself meanwhile.", False)
 
 
 def read_financials(path: str, pages: str | None = None):
-    return _slow("read_financials", _read_financials_now, path, pages=pages)
+    key = None
+    try:
+        if not re.match(r"(?i)https?://", str(path or "").strip()):
+            p = _resolve(path)
+            if p.exists() and _readable(p):
+                key = _memo_key("read_financials", p, pages=pages)
+    except (OSError, ValueError) as e:
+        swallowed(e, "agent.office_mcp_server.read_financials")
+    hit = _memo_get(key)
+    if hit is not None:
+        return hit, False
+    try:
+        if str(path or "").lower().endswith(".pdf"):
+            _read_ahead_beside(_resolve(path), financial=True)
+    except (OSError, ValueError) as e:
+        swallowed(e, "agent.office_mcp_server.read_financials")
+    out = _slow("read_financials", _read_financials_now, path, pages=pages)
+    _memo_put(key, out)
+    return out
 
 
 def fetch_financials(company: str = "", ticker: str = "", country: str = "", filename: str | None = None,
@@ -1750,7 +2071,13 @@ def fetch_financials(company: str = "", ticker: str = "", country: str = "", fil
 def _saved_reports(fin) -> str:
     """The reports fetch_financials saved in the chat folder, so the agent never downloads one again (0.0.35 live run:
     it fetched the 2025 report from the web, five minutes, while the same file sat in the folder)."""
-    names = [Path(str(f.path)).name for f in [fin] + list(getattr(fin, "older_reports", None) or [])
+    def shown(f) -> str:
+        q = Path(str(f.path))
+        try:
+            return q.resolve().relative_to(_project().resolve()).as_posix()
+        except (ValueError, OSError):
+            return q.name
+    names = [shown(f) for f in [fin] + list(getattr(fin, "older_reports", None) or [])
              + [getattr(fin, "interim_report", None)] if f is not None and getattr(f, "path", "")]
     names = list(dict.fromkeys(n for n in names if n.lower().endswith(".pdf")))
     return (f"The reports are saved in the chat folder ({', '.join(names)}): for a note not on the Notes tab, "
@@ -1831,6 +2158,35 @@ def _older_spreads(dest, older: list) -> None:
     _FS.save_office(wb, dest)
 
 
+_SHEET_WORDS = re.compile(r"(?i)\b(?:excel|xlsx?|workbooks?|spreadsheets?|csv|financial statements?|financials)\b")
+
+
+def _support_only(asked: str) -> bool:
+    """The user's message asks for a deck or a Word document and not for a workbook or a DCF: the statements workbook
+    is the agent's working material, not a deliverable. 0.0.36 release gate (Autodesk investment committee deck):
+    "Autodesk financials.xlsx" was left in the user's folder beside the deck, and the review step then spent five
+    minutes reworking it as if it had been asked for."""
+    t = str(asked or "")[:4000]
+    if not t.strip():
+        return False
+    from meshpool_harness import dcf_agent as DCFA
+    if DCFA.asks(t) or _SHEET_WORDS.search(t):
+        return False
+    return bool(DCFA._DECK.search(t) or DCFA._WORD.search(t))
+
+
+def _financials_dest(filename: str | None, company: str) -> Path:
+    """Where fetch_financials saves the spread: the chat folder, or the chat's working folder (.meshpool/work) when
+    the message asked for a deck or a document and no name was given."""
+    if not str(filename or "").strip() and _support_only(getattr(_CALL, "asked", None) or ""):
+        work = _project() / ".meshpool" / "work"
+        work.mkdir(parents=True, exist_ok=True)
+        name = _safe_name("", f"{company} financials.xlsx", ".xlsx")
+        p = work / name
+        return p
+    return _dest(filename, f"{company} financials.xlsx", ".xlsx", subject=company, hint="financials")
+
+
 def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", country: str = "",
                           filename: str | None = None):
     """The company's audited statements, fetched and spread: every printed line of the income statement, balance sheet
@@ -1843,7 +2199,14 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
     from meshpool_harness import offline as _OFF
     if _OFF.blocked():
         return "Fetching statements needs the internet and it is off for this chat. Ask the user for the reports.", True
-    dest = _dest(filename, f"{company} financials.xlsx", ".xlsx", subject=company, hint="financials")
+    dest = _financials_dest(filename, company)
+    if not str(country or "").strip():          # a blank country is inferred, never taken as the US
+        from engines.forge.units import latest_of
+        country = _market_of(company, ticker, latest_of(str(getattr(_CALL, "asked", None) or "")))
+        if not country and not _looks_us(company, ticker):
+            return (f"Could not tell which market {company} is listed on, and it does not look like a US filer. Call "
+                    "fetch_financials again with its country and ticker (Egypt: ABCD.CA; Saudi Arabia: 1234.SR; UAE: "
+                    "ABCD.AD or ABCD.DU), or with path set to the link or file of its audited report."), True
     if _local_filings(country, ticker):
         fin, urls = _audited_statements(company, ticker, country)
         if fin is not None and fin.years:
@@ -1871,9 +2234,19 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
                     "from it. "
                     + "Checks tab: the balance sheet balances. Sources: " + "; ".join(urls[:6]) + ". "
                     + _saved_reports(fin)
-                    + (res.get("note") or "") + " Build the model on these lines: link to them, do not retype them."), False
+                    + (res.get("note") or "") + " Build the model on these lines: link to them, do not retype them."
+                    + _dcf_first(res.get("path") or dest, company)), False
+        # an Egypt or Gulf company whose results page could not be read: the SEC has nothing for it, and its answer
+        # ("which exchange and country?") sent the agent to a data site's quarterly figures (0.0.36 gate, Juhayna
+        # JUFO.CA: score 10.0 from the audited report, 7.3 from the data site)
+        return (f"Could not fetch {company}'s annual reports from its own results page (the site may block automated "
+                f"reading). Find the link to the PDF of its audited financial statements (research_pack, or a web "
+                f"search for \"{company} audited financial statements pdf\"), then call fetch_financials with path "
+                "set to that link: it downloads, reads and spreads the report. Build the history from the audited "
+                "report, not from a data site's quarterly figures."), True
     from engines.sheets import sec_financials as _SF
-    sp, ask = _SF.sec_spread(company, ticker, cache_dir=str(_project() / "sec"), years=5)
+    sp, ask = _SF.sec_spread(company, ticker, cache_dir=str(_project() / ".meshpool" / "sec"),   # not the user's folder
+                            years=5)                       # (0.0.36 gate: a 5 MB sec/ beside the DCF)
     if sp is None:
         return (f"No audited statements could be fetched for {company} ({ask}) Find the annual reports with "
                 "research_pack or the web, then read them with read_financials."), True
@@ -1891,7 +2264,113 @@ def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", count
         return _err(e, "fetch_financials", f"Read {company}'s SEC filings but could not write the spread: "), True
     return (f"Saved {company}'s statements from its SEC filings: {dest}. Lines are the XBRL-tagged standard lines; for "
             "the full line-by-line breakdown read the 10-K's statements as well (read_document on the filing) and add "
-            "any line missing here. Build the model on these lines: link to them, do not retype them."), False
+            "any line missing here. Build the model on these lines: link to them, do not retype them."
+            + _dcf_first(dest, company)), False
+
+
+_DCF_FIRST_LOCKS: dict = {}
+_DCF_FIRST_GUARD = threading.Lock()
+_DCF_FIRST_DONE: set = set()
+
+
+def _dcf_first(spread, company: str) -> str:
+    """On a DCF ask, the DCF kit's first build straight after the statements are saved, so the workbook exists before
+    the model does anything else (the owner, Dec 2026: "there are too many detours, make it easier for the model").
+    The kit's own two steps (init from the spread, build) ran as shell commands the model wrote, and in the 0.0.35 run
+    it took detours on the way. The model now only researches, fills the inputs and builds again. "" when the latest
+    message is not a DCF ask or the kit cannot start from this spread (the model then runs the kit as the note says).
+
+    Per company: its own "<Company> DCF inputs.json", made again from a newer spread until the model has edited it (a
+    DCF on another company in the same folder never starts from the first one's inputs). A workbook of that name that
+    this did not write (the user's own, or one the model extended) is never replaced: the build goes to a free name.
+    One build at a time per folder (several reports read at once)."""
+    from engines.forge.units import latest_of
+    from meshpool_harness import dcf_agent as DCFA
+    from meshpool_harness import dcf_net as NET
+    asked = latest_of(str(getattr(_CALL, "asked", None) or ""))
+    if os.environ.get("MH_DCF_FIRST", "1") == "0" or not DCFA.asks(asked) or not Path(str(spread)).is_file():
+        return ""
+    proj = _project()
+    key = (str(proj), _scope(), asked.strip())  # once per message: a second report spread for sourcing built a second
+    company = str(company or "").strip() or _company_in(asked)   # DCF beside the first (0.0.36 gate)
+    with _DCF_FIRST_GUARD:
+        lock = _DCF_FIRST_LOCKS.setdefault(str(proj.resolve()), threading.Lock())
+    with lock:
+        if key in _DCF_FIRST_DONE:
+            return ""
+        said = _dcf_first_locked(proj, Path(str(spread)), company, NET)
+        if said:
+            _DCF_FIRST_DONE.add(key)
+        return said
+
+
+def _dcf_first_locked(proj: Path, spread: Path, company: str, NET) -> str:
+    """company "": the draft stays in the working folder (0.0.36 client gate: "Company DCF.xlsx" was left beside the
+    model the agent then built under the company's name)."""
+    import hashlib
+    build = proj / ".meshpool" / "build"
+    inputs = build / _safe_name(f"{company} DCF inputs.json" if company else "DCF inputs.json", "DCF inputs.json",
+                                ".json")
+    record = build / (inputs.name + ".auto")        # what this wrote: {"inputs": sha, "spread": path, "out": {name: sha}}
+    home = proj if company else build
+    base = _safe_name(f"{company} DCF.xlsx", "DCF.xlsx", ".xlsx") if company else "first DCF.xlsx"
+    py = sys.executable or "python3"
+
+    def sha(p: Path) -> str:
+        try:
+            return hashlib.sha256(p.read_bytes()).hexdigest()
+        except OSError:
+            return ""
+
+    def run(*args):
+        return subprocess.run([py, str(NET.KIT), *args], capture_output=True, text=True, timeout=180, cwd=str(proj))
+    try:
+        build.mkdir(parents=True, exist_ok=True)
+        try:
+            rec = json.loads(record.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            rec = {}
+        mine = inputs.is_file() and rec.get("inputs") == sha(inputs)          # not edited since this made it
+        if not inputs.is_file() or (mine and rec.get("spread") != str(spread.resolve())):
+            r = run("init", str(spread), str(inputs))
+            if r.returncode:
+                swallowed(RuntimeError((r.stderr or r.stdout)[-400:]), "office_mcp_server._dcf_first.init")
+                return ""
+            rec.update(inputs=sha(inputs), spread=str(spread.resolve()))
+        outs = rec.setdefault("out", {})
+        out = home / base
+        n = 2
+        while out.exists() and outs.get(out.name) != sha(out):              # someone else's file of that name
+            out = home / f"{Path(base).stem} ({n}).xlsx"
+            n += 1
+        r = run("build", str(inputs), str(out))
+        if r.returncode or not out.is_file():
+            swallowed(RuntimeError((r.stderr or r.stdout)[-400:]), "office_mcp_server._dcf_first.build")
+            return ""
+        outs[out.name] = sha(out)
+        record.write_text(json.dumps(rec), encoding="utf-8")
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        swallowed(e, "office_mcp_server._dcf_first")
+        return ""
+    said = (r.stdout or "").strip().splitlines()[-1:] or [""]
+    rel = f".meshpool/build/{inputs.name}"
+    kit = f"{sys.executable or 'python3'} \"{NET.KIT}\" build \"{rel}\""
+    target = (f"to the same file name ({kit} \"{out.name}\")" if company else
+              f"to \"<the company's name> DCF.xlsx\" in the chat folder ({kit} \"<the company's name> DCF.xlsx\"; the "
+              "draft stays in .meshpool/build)")
+    return (f" The first DCF workbook is already built from these statements: {out.name} ({said[0]}). Its inputs are in "
+            f"{rel}; do not run init again. What is left: research_pack once, fill every TO RESEARCH value in that "
+            f"file with its source, build again with the kit {target}, recalc_and_read once, reply.")
+
+
+def _company_in(asked: str) -> str:
+    """The company a DCF message names ("Build a DCF of Juhayna Food Industries in Excel" -> "Juhayna Food
+    Industries"), or ""."""
+    m = re.search(r"\b(?:DCF|valuation|value)\b(?: model| valuation| workbook)? (?:of|for|on) (?:the )?"
+                  r"((?:[A-Z][\w&.'-]*)(?: (?:[A-Z][\w&.'-]*|&|of|and))*)", str(asked or ""))
+    name = (m.group(1) if m else "").strip()
+    name = re.sub(r"(?: (?:of|and|&))+$", "", name)
+    return "" if name.upper() in ("DCF", "I", "A") else name
 
 
 def company_logo(company: str, website: str = ""):
@@ -1931,12 +2410,38 @@ def company_logo(company: str, website: str = ""):
             "user where it came from."), False
 
 
+_INDUSTRY_SAID = (
+    re.compile(r"(?i)\b(?:industry|sector)\s*[:=]\s*([^\n,.;()]{3,60})"),
+    re.compile(r"(?i)\b(?:in|of) the ([a-z][a-z &/-]{2,50}?) (?:industry|sector|market|business)\b"),
+    re.compile(r"(?i)\b(?:an?|the) ([a-z][a-z &/-]{2,50}?) (?:company|maker|manufacturer|producer|retailer|bank|insurer|"
+               r"operator|developer|distributor|chain|brand|group|firm)\b"),
+)
+_NOT_INDUSTRY = re.compile(r"(?i)\b(?:dcf|valuation|model|listed|public|private|holding|small|large|big|leading|same|"
+                           r"other|new|this|that|my|our|their)\b")
+
+
+def _industry_from(text: str) -> str:
+    """The industry the user's request names ("industry: dairy", "in the cement sector", "a biscuit maker"), or ""."""
+    t = str(text or "")[:4000]
+    for rx in _INDUSTRY_SAID:
+        for m in rx.finditer(t):
+            got = re.sub(r"\s+", " ", m.group(1)).strip(" -/&")
+            if got and not _NOT_INDUSTRY.search(got) and len(got.split()) <= 5:
+                return got
+    return ""
+
+
 def research_pack(company: str, ticker: str = "", country: str = "", currency: str = "", industry: str = ""):
     """The pre-DCF research: filings, earnings releases and calls, guidance, street targets and consensus, news and
-    events, every fact with its source and date. Saved beside the work; the reply is what the DCF stages read."""
+    events, every fact with its source and date. Saved beside the work; the reply is what the DCF stages read. No
+    `industry` given: the one the user's request names (the market view searches by it)."""
     from engines.valuation import research_pack as RPK
     if os.environ.get("MH_NO_INTERNET") == "1":
         return "Research needs the internet and it is off; say so on the Summary and do not invent guidance, consensus or targets.", True
+    industry, said = str(industry or "").strip(), "given"
+    if not industry:
+        from engines.forge.units import latest_of
+        industry, said = _industry_from(latest_of(str(getattr(_CALL, "asked", None) or ""))), "from the request"
     out = _project() / ".meshpool" / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", ticker or company)[:40]
     from engines.valuation import growth_checklist as _GC
     ck_client = ck_models = None
@@ -1955,9 +2460,23 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
     except OSError as e:
         swallowed(e, "office_mcp_server.research_pack.handoff")
     msg = [r["gate"], r["brief"]]
-    if r["dcf_args"]:
+    ind = str(industry or "").strip()
+    msg.append(f"Industry researched: {ind} ({said})." if ind else
+               "No industry was given or named in the request: if the market view below is missing, call research_pack "
+               "again with industry set to the company's industry, or research the market yourself and cite it.")
+    args_ = dict(r["dcf_args"] or {})
+    ref = {k: args_.pop(k) for k in ("terminal_growth_reference", "terminal_growth_market",
+                                     "terminal_growth_reference_basis") if k in args_}
+    if args_:
         msg.append("The researched inputs, each with its source (type them on the Inputs tab with the source beside "
-                   "each): " + json.dumps(r["dcf_args"]))
+                   "each): " + json.dumps(args_))
+    if ref.get("terminal_growth_reference") is not None:
+        msg.append(f"Terminal growth is your judgement, not a number to copy: argue it from long-run inflation and real "
+                   f"growth in the model's currency, below the WACC. meshpool's reference is "
+                   f"{ref['terminal_growth_reference']:.1%} ({ref.get('terminal_growth_reference_basis', '')}) Type your "
+                   "rate on Inputs (name the cell dcf_g) with your reason beside it, name the cell holding the model's "
+                   "currency code dcf_currency, put the rate and the reason on the Cover, and show the WACC x terminal "
+                   "growth grid around it. Far from the reference: say on the Cover why.")
     found = dict(r.get("answers") or {})
     ev_, vd_ = found.pop("corporate_events", None), found.pop("value_drivers", None)
     if found.pop("growth_checklist", None):
@@ -2122,12 +2641,12 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     if ext not in (".docx", ".xlsx", ".pptx"):
         return "This edits .docx, .xlsx and .pptx files.", True
     if not isinstance(operations, list) or not operations:
-        return ("Give `operations`: a list of {op, ...} steps. Word: replace_text{find,replace}, "
+        return ("Give `operations`: a list of {op, ...} steps. Word: replace_text{find,replace,whole_word?}, "
                 "tracked_replace{find,replace}, tracked_delete{find}, tracked_insert_after{find,text}, "
                 "append_paragraph{text}, add_comment{find,text}. Excel: set_cell{sheet,cell,value or =formula}, "
                 "add_row{values}, add_comment{sheet,cell,text}, clear_cell{sheet,cell or range}, set_range{sheet,start,values[[...]]}, "
                 "delete_rows{sheet,row,count}, add_sheet{name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
-                "set_column_width{sheet,column,width}. PowerPoint: replace_text{find,replace}, "
+                "set_column_width{sheet,column,width}. PowerPoint: replace_text{find,replace,whole_word?}, "
                 "set_notes{slide,text}."), True
     out = p if in_place else (_resolve(output, find=False) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
     lost = _xlsx_lost_parts(p) if ext == ".xlsx" else []
@@ -2155,6 +2674,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 if op == "replace_text" and o.get("tracked") in (True, "true", "yes", 1):
                     op = "tracked_replace"                  # replace_text{tracked: true} asks for a tracked change
                 if op == "replace_text":
+                    cut = "" if o.get("whole_word") in (False, "false", 0) else _inside_words(_docx_paragraphs(doc), o.get("find", ""))
+                    if cut:
+                        errors.append(f"replace_text {o.get('find', '')[:30]!r} not run: it sits inside the longer word "
+                                      f"{cut!r}. Use the whole word, or whole_word=false to change part of a word")
+                        continue
                     n = _replace_in_paragraphs(_docx_paragraphs(doc), o.get("find", ""), o.get("replace", ""))
                     (done if n else errors).append(f"replace_text {o.get('find', '')[:30]!r}: {n} place(s)" if n else f"text not found: {o.get('find', '')[:40]!r}")
                 elif op in ("tracked_replace", "tracked_delete", "tracked_insert_after"):
@@ -2317,6 +2841,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 op = {"replace": "replace_text", "find_replace": "replace_text"}.get(o.get("op"), o.get("op"))
                 if op == "replace_text":
                     paras = [pp for sl in prs.slides for pp in _pptx_paragraphs(sl.shapes)]
+                    cut = "" if o.get("whole_word") in (False, "false", 0) else _inside_words(paras, o.get("find", ""))
+                    if cut:
+                        errors.append(f"replace_text {o.get('find', '')[:30]!r} not run: it sits inside the longer word "
+                                      f"{cut!r}. Use the whole word, or whole_word=false to change part of a word")
+                        continue
                     n = _replace_in_paragraphs(paras, o.get("find", ""), o.get("replace", ""))
                     (done if n else errors).append(f"replace_text {o.get('find', '')[:30]!r}: {n} place(s)" if n else f"text not found: {o.get('find', '')[:40]!r}")
                 elif op == "set_notes":
@@ -2334,7 +2863,15 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     done.append(f"notes set on slide {i + 1}")
                 else:
                     errors.append(f"unknown op {op!r} (replace_text, set_notes)")
+            n_before = len(prs.slides)
             prs.save(str(part))
+            # A text or notes edit never changes how many slides the deck has: a saved copy with fewer is not kept
+            # (owner's Copilot deck, 15 Dec 2026: after a set_notes call the delivered deck showed one slide less).
+            n_after = len(Presentation(str(part)).slides)
+            if n_after != n_before:
+                part.unlink(missing_ok=True)
+                return (f"Did not change {p.name}: the saved copy had {n_after} slides instead of {n_before}, so it "
+                        "was not kept and the deck is unchanged."), True
         if errors and not done:                              # nothing was done: no file is written, none is claimed
             part.unlink(missing_ok=True)
             return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(errors), True
@@ -2837,6 +3374,30 @@ def _para_runs(pp) -> list:
     if isinstance(pp, Paragraph):
         return [Run(r, pp) for r in pp._p.xpath("./w:r | ./w:hyperlink/w:r")]
     return list(pp.runs)                                     # PowerPoint: a:r runs (a:br and a:fld hold no run)
+
+
+def _inside_words(paragraphs, find: str) -> str:
+    """Edita, 0.0.29: replace_text 'EBITD' -> 'EBITA' changed 'EBITDA' in 43 places and cost a 15-minute rebuild.
+    A find that starts or ends inside a longer word is refused unless the operation says whole_word=false: returns the
+    longer word it would cut, or ''."""
+    if not find or not (find[0].isalnum() or find[-1].isalnum()):
+        return ""
+    for pp in paragraphs:
+        t = "".join(r.text for r in _para_runs(pp))
+        i = t.find(find)
+        while i >= 0:
+            a, b = i, i + len(find)
+            cut_l = find[0].isalnum() and a > 0 and t[a - 1].isalnum()
+            cut_r = find[-1].isalnum() and b < len(t) and t[b].isalnum()
+            if cut_l or cut_r:
+                lo, hi = a, b
+                while lo > 0 and t[lo - 1].isalnum():
+                    lo -= 1
+                while hi < len(t) and t[hi].isalnum():
+                    hi += 1
+                return t[lo:hi]
+            i = t.find(find, i + 1)
+    return ""
 
 
 def _replace_in_paragraphs(paragraphs, find: str, replace: str) -> int:
@@ -3581,6 +4142,20 @@ def _key_rows(fws, vws, cap: int = 15) -> list[str]:
 
 
 def recalc_and_read(path: str, cells: list | str | None = None, sheet: str | None = None, save: bool = False):
+    """_recalc_and_read, with the stop-checking note from the third call on one workbook in 30 minutes (0.0.36 DCF
+    run: recalc_and_read 31 times on one file). The call itself always runs."""
+    text, bad = _recalc_and_read(path, cells, sheet, save)
+    if bad:
+        return text, bad
+    try:
+        from engines.forge.tools import rounds_note
+        text += rounds_note(_resolve(path), "recalc_and_read")
+    except Exception as e:  # noqa: BLE001 - the count never stops the read
+        swallowed(e, "office_mcp_server.recalc_rounds")
+    return text, bad
+
+
+def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | None = None, save: bool = False):
     """Recalculate a workbook in LibreOffice (a copy in a temporary folder: the user's file is not changed) and
     read back computed values: `cells` ("'Sheet'!B4", ranges, defined names), or a whole `sheet`, or with neither
     the defined names and the labelled key outputs. Every recalculation also lists every error cell and every
@@ -3686,13 +4261,15 @@ TOOLS = {
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
     "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat: it rebuilds them in the same layout family, reruns its checks and saves in "
-                      "place. For any change beyond a typo; never patch shapes with python-pptx. slides: numbers "
-                      "(optional). 5-10 min.",
+                      "place. Slides add_slides put into a deck are revised the same way, in their place, the rest "
+                      "of the deck untouched. For any change beyond a typo; never patch shapes with python-pptx. "
+                      "slides: numbers (optional). 5-10 min.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
-                  "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. Pass found figures with"
-                  " sources, the user's figures in their own units. TAM, SAM, SOM nest, in one unit. 2-6 min.",
+                  "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. It researches the facts "
+                  "itself: call it first, without searching beforehand. Pass the user's figures in their own units. "
+                  "TAM, SAM, SOM nest, in one unit. 2-6 min.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"}, "theme": S, "icon_set": S, "opening": S, "closing": S,
@@ -3719,8 +4296,8 @@ TOOLS = {
                          "page, US filers from the SEC). Run first for a DCF or model. A report the user has (scanned "
                          "or PDF, English or Arabic): give its `path`; unclear numbers are flagged, never guessed.",
                          {"company": S, "ticker": S, "country": S, "filename": S, "path": S, "pages": S}, []),
-    "research_pack": (research_pack, "Run before a DCF, comps or deck: filings, guidance, broker targets, news, each with "
-                      "source and date. Returns anchors and what was not found.",
+    "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with "
+                      "source and date. Returns anchors and what was not found. Not before make_deck: it researches itself.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
     "edit_office_file": (edit_office_file, "Edit a .docx, .xlsx or .pptx (in_place=false: a copy). operations: [{op,...}]. "
                          "Word: replace_text, tracked_replace, tracked_delete, tracked_insert_after, "
@@ -3773,11 +4350,38 @@ HELPERS = {
                       {"path": S, "refs": {"type": "array", "items": S}}, ["path", "refs"]),
 }
 
+_FORGE_HINT = {"slide_layouts": " slide_layouts suggests layouts for a slide's message; to read the masters and layouts "
+                                 "a deck already has, use measure_office_file on the deck."}
+
+
+def _forge_misfit(fn, name: str, args: tuple, kw: dict) -> str:
+    """'' when the call fits the engine function, else the model's mistake in words. The wrapper takes any arguments,
+    so _as_mcp's own check never sees a forge tool's signature (0.0.36 gate: slide_layouts called with a deck path and
+    no message crashed as an engine failure instead of telling the model what it takes)."""
+    import inspect
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return ""
+    try:
+        sig.bind(*args, **kw)
+    except TypeError:
+        ps = [q for q in sig.parameters.values() if q.kind in (q.POSITIONAL_OR_KEYWORD, q.KEYWORD_ONLY)]
+        need = [q.name for q in ps if q.default is q.empty and q.name not in kw][len(args):]
+        return (f"Bad arguments: {name} takes {', '.join(q.name for q in ps)}"
+                + (f" and needs {', '.join(need)}" if need else "") + f".{_FORGE_HINT.get(name, '')}")
+    return ""
+
+
 def _forge_tool(name):
     def call(path: str | None = None, **kw):
         from engines.forge import tools as FT
+        fn = getattr(FT, name)
+        bad = _forge_misfit(fn, name, () if path is None else (str(path),), kw)
+        if bad:
+            return bad, True
         if path is None:                        # tools that take no file (slide_layouts: message, kind)
-            return getattr(FT, name)(**kw)
+            return fn(**kw)
         p = _resolve(path)
         if not _readable(p):                    # they run without asking too: the same fence as read_document
             return (f"{path} is outside the project. Ask the user to attach it (or open the folder it is in as "
@@ -3787,7 +4391,10 @@ def _forge_tool(name):
             if not all(_readable(f) for f in df):
                 return "A data file is outside the project. Ask the user to attach it and check from there.", True
             kw["data_files"] = [str(f) for f in df]
-        return _with_pending(getattr(FT, name)(str(p), **kw), p)
+        out = fn(str(p), **kw)
+        if name == "check_deck":
+            _note_deck_check(p, out)
+        return _with_pending(out, p)
     return call
 
 
@@ -3916,15 +4523,22 @@ def _kit_tool(name):
                 (not kw.get("output") or Path(kw["output"]).resolve() == Path(src).resolve()):
             return _in_place(fn, kw)
         if "output" in KT.TOOLS[name][2] and not kw.get("output"):        # default name, in the project
-            if src and _project().resolve() not in Path(src).resolve().parents:     # an attachment: write in the project
-                ext = {"deck_profile": ".json", "excel_style": ".json", "deck_idmap": ".png"}.get(name, Path(src).suffix)
-                kw["output"] = str(_project() / (Path(src).stem + "_" + name.split("_", 1)[1] + ext))
+            ext = _KIT_WORKING.get(name)
+            if src and ext:            # a working file the agent reads (a profile, an id map): kept out of the user's
+                d = _project() / ".meshpool" / "kits"      # folder (0.0.36 client run left "..._profile.json" beside the deck)
+                d.mkdir(parents=True, exist_ok=True)
+                kw["output"] = str(d / (Path(src).stem + "_" + name.split("_", 1)[1] + ext))
+            elif src and _project().resolve() not in Path(src).resolve().parents:   # an attachment: write in the project
+                kw["output"] = str(_project() / (Path(src).stem + "_" + name.split("_", 1)[1] + Path(src).suffix))
         text, failed = fn(**kw)
         out = kw.get("output")
         if not failed and out and Path(out).suffix.lower() == ".pptx":   # a deck this chat now made
             _CHAT_WROTE.setdefault(str(getattr(_CALL, "chat", "") or ""), set()).add(str(Path(out).resolve()))
         return text, failed
     return call
+
+
+_KIT_WORKING = {"deck_profile": ".json", "excel_style": ".json", "deck_idmap": ".png"}
 
 
 try:                                        # the office kits: deck template fill, house template, Excel model tools

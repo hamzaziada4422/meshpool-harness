@@ -4,9 +4,9 @@
 "use strict";
 
 // The three things a chat may do without asking. The keys are what the server stores; the words are for people.
-const MODE_NAME = {ask: "Asks before changes", edits: "Edits files freely", auto: "Works on its own", skip: "Skip permissions"};
+const MODE_NAME = {ask: "Asks before changes", edits: "Edits files freely", auto: "Works on its own", skip: "Skip permissions", bypass: "Bypass permissions"};
 // U5: one line on what each level lets the agent do without asking (MODES in app.js has the full sentences)
-const MODE_TIP = {ask: "Asks before changes: checks with you before it deletes, installs or leaves the folder", edits: "Edits files freely: changes files here without asking; other risky steps still ask", auto: "Works on its own: keeps going until done. Asks before a delete it can't undo or if a rule says to.", skip: "Skip permissions: dangerous. Never asks, except before deleting databases and other real destruction."};
+const MODE_TIP = {ask: "Asks before changes: checks with you before it deletes, installs or leaves the folder", edits: "Edits files freely: changes files here without asking; other risky steps still ask", auto: "Works on its own: keeps going until done. Asks before a delete it can't undo or if a rule says to.", skip: "Skip permissions: dangerous. Never asks, except before deleting databases and other real destruction.", bypass: "Bypass permissions: extremely dangerous. Never asks anything, not even before real destruction."};
 
 /* ---------- product profile: MH_PROFILE=teams (server product.py, /api/settings "profile"). The developer profile
    changes nothing here. Teams: no Code tab, no agent picker (Auto), Fast or Best, plain permission words. ---------- */
@@ -150,11 +150,17 @@ function harnessMenuItems() {
 }
 
 /* ---------- permission mode and model ---------- */
+// the access modes a menu offers: the teams profile keeps its three plain choices, and Skip permissions stays in Settings
+// there (still listed while a chat already runs in it, so the menu shows what is checked)
+function modeItems(c) {
+  return Object.entries(MODES).filter(([k]) => !["skip", "bypass"].includes(k) || !prof().plain_permission_labels || c.mode === k)
+    .map(([k, [lb, d]]) => ({label: lb, desc: d, danger: ["skip", "bypass"].includes(k), checked: k === c.mode ? true : undefined, fn: () => setMode(k)}));
+}
 function permMenu(anchor) {
   const c = cfg();
   ctxMenu({type: "click", currentTarget: anchor}, [
     {head: T('composer.how_much_meshpool_does_without')},
-    ...Object.entries(MODES).map(([k, [lb, d]]) => ({label: lb, desc: d, danger: k === "skip", checked: k === c.mode ? true : undefined, fn: () => setMode(k)})),
+    ...modeItems(c),
   ], {cls: "permmenu", up: true});
 }
 function modelsForMenu() {
@@ -208,7 +214,7 @@ function modelMenu(anchor) {
     ...(rows.length ? rows : [{label: T('composer.no_models_yet'), desc: T('composer.add_a_key_in_settings'), fn: () => openSettings("general")}]),
     {label: T('composer.all_models'), more: true, fn: () => modelPop(anchor)},
     {sep: true},
-    ...(chatUi ? [{label: "Access", note: MODE_NAME[c.mode] || MODE_NAME.ask, sub: [{head: "How much meshpool does without asking"}, ...Object.entries(MODES).map(([k, [lb, d]]) => ({label: lb, desc: d, danger: k === "skip", checked: k === c.mode ? true : undefined, fn: () => setMode(k)}))]}] : []),
+    ...(chatUi ? [{label: "Access", note: MODE_NAME[c.mode] || MODE_NAME.ask, sub: [{head: "How much meshpool does without asking"}, ...modeItems(c)]}] : []),
     {label: "Advanced", sub: [{label: "Effort", note: EFFORT_NAME[c.effort || ""] || "Auto", sub: effortMenuItems(c)}, ...(devOn() ? [agent] : [])]},
   ], {cls: "modelmenu", up: true});
 }
@@ -253,7 +259,7 @@ function renderSel() {
   else if (!home) left = `<span class="disc">${T('composer.answers_can_be_wrong_check')}</span>`;
   // Work keeps one chip, the model: the access level is in its menu, and its own chip shows only when it is not the
   // default, so a riskier setting is always in sight (polish brief, Phase 3). Code keeps the access chip.
-  const showPerm = code || !!teamsModels() || (c.mode || defaultMode()) !== defaultMode() || ["auto", "skip"].includes(c.mode);   // the teams profile keeps its access chip
+  const showPerm = code || !!teamsModels() || (c.mode || defaultMode()) !== defaultMode() || ["auto", "skip", "bypass"].includes(c.mode);   // the teams profile keeps its access chip
   const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(mtip)}" data-tip="${esc(mtip)}" data-tip-pos="above"><span class="lbl">${esc(label)}</span>${tier ? "" : auto && mid && plainChat ? `<em class="rectag">${T("composer.recommended_tag")}</em>` : auto || plainChat ? "" : `<em>${esc(eff)}</em>`}${ICON.chev}</button>${showPerm ? `<button class="sel ${["auto", "skip"].includes(c.mode) ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="How much meshpool does without asking: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button>` : ""}</span>`;
   const rn = $("#riskNote");                       // S4: the home folder with Full access says so, with a way back to Ask
   if (rn) {
