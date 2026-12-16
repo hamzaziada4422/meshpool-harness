@@ -3231,6 +3231,27 @@ def kit_template(template, brand) -> str | None:
     return tf or template
 
 
+_MODEL_CHARTS = ("football_field", "waterfall_bridge")
+
+
+def _repeats_model_page(slides: list, fixed: list) -> set:
+    """Indexes of writer pages that draw the same exhibit as a model page: the same archetype with two or more of
+    its categories (methods, bridge steps) in common. The model page is the one traced to the workbook."""
+    def cats(p):
+        c = p.get("chart") or next((x.get("chart") or x for x in p.get("parts") or []
+                                    if isinstance(x, dict) and (x.get("chart") or x.get("categories"))), {}) or {}
+        return {re.sub(r"\W+", " ", str(k)).strip().lower() for k in c.get("categories") or []}
+    out = set()
+    for i, s_ in enumerate(slides):
+        a = s_.get("archetype")
+        if a not in _MODEL_CHARTS or s_.get("fixed"):
+            continue
+        mine = cats(s_)
+        if any(f.get("archetype") == a and len(mine & cats(f)) >= 2 for f in fixed):
+            out.add(i)
+    return out
+
+
 def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=None, task_id="forge",
           theme=None, density: str | None = None, fixed_pages: list | None = None,
           extra_facts: list | None = None, template: str | None = None, brand: dict | None = None,
@@ -4350,6 +4371,14 @@ built by the engine: do not write them.""",
         from engines.forge.diagrams.sizing import set_form     # asks for bars (a live build drew plain bars)
         for s_ in slides:
             set_form(s_, brief)
+    if fixed and not insert:                                   # a writer page that redraws a model page's chart
+        dup = _repeats_model_page(slides, fixed)               # (its own football field beside the model's) goes:
+        if dup:                                                # 0.0.37 Edita deck, slides 11 and 12
+            print(f"dropped {len(dup)} page(s) that repeat a model page: "
+                  + "; ".join(str(slides[i].get("title", ""))[:60] for i in dup), file=sys.stderr)
+            if len(plan) == len(slides):
+                plan[:] = [x for i, x in enumerate(plan) if i not in dup]
+            slides[:] = [x for i, x in enumerate(slides) if i not in dup]
     if fixed:                                                  # model pages go in before the closing slide
         at = len(slides) - 1 if slides and slides[-1].get("archetype") in ("closing", "next_steps", "end") \
             else len(slides)
