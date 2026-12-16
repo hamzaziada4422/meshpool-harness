@@ -180,7 +180,8 @@ def test_recalc_without_libreoffice_reports_values_not_checked_and_how_to_get_it
 
 
 @pytest.mark.skipif(not shutil.which("soffice") and not shutil.which("libreoffice"), reason="needs LibreOffice")
-def test_recalc_reads_back_the_computed_values(tmp_path):
+def test_recalc_reads_back_the_computed_values(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")     # a dev machine or CI without the bundled LibreOffice
     x = tmp_path / "m.xlsx"
     E.write_cells(str(x), "Model", [{"ref": "B2", "value": 100}, {"ref": "B3", "value": "=B2*1.1"},
                                     {"ref": "B4", "value": "=B2/0"}])
@@ -270,5 +271,5 @@ def test_measuring_tools_run_without_asking_and_writers_ask_like_edit_office_fil
 def test_the_skill_names_the_helpers():
     text = (APP / "defaults" / "skills" / "office-edit-helpers" / "SKILL.md").read_text(encoding="utf-8")
     for t in ("place_on_grid", "fit_text", "add_chart", "add_table", "write_cells", "recalc_values", "check_deck",
-              "check_workbook", "make_deck", "make_spreadsheet"):
+              "check_workbook", "make_deck"):
         assert t in text, t

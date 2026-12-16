@@ -293,37 +293,6 @@ def test_elsewedy_results_center_links_are_found():
     assert top.source_id == "issuer_ir" and top.year == 2026
 
 
-def test_the_dcf_tool_finds_the_statements_when_only_a_company_is_named(tmp_path, monkeypatch):
-    import shutil
-    import test_scanread as TS
-    from meshpool_harness import visionread as VR
-    from meshpool_harness.agent import office_mcp_server as O
-    proj = tmp_path / "proj"
-    proj.mkdir()
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
-    fix = Path(TS.FIX) / "report_en.pdf"
-
-    class Found:
-        filings = [FL.Filing(url="https://www.egx.com.eg/downloads/News/x.pdf", kind="annual", year=2024,
-                             source_id="egx_disclosures", tier=1)]
-        ir_pages = []
-
-    def fake_download(url, d, name=None):
-        out = Path(d) / (name or "x.pdf")
-        shutil.copy(fix, out)
-        return out
-    monkeypatch.setattr(FL, "locate", lambda *a, **k: Found())
-    monkeypatch.setattr(FL, "download", fake_download)
-    monkeypatch.setitem(VR._TRANSPORT, "fn", TS._page_router())     # undone with the test: a later test on this worker has no stand-in model
-    text, failed = O._dcf_from_scanned_now(None, company="Test Co", country="Egypt", industry="Apparel",
-                                           filename="t.xlsx")
-    assert not failed, text
-    assert "downloaded from https://www.egx.com.eg/downloads/News/x.pdf" in text
-    assert "Assumption research" in text and (proj / "t.xlsx").exists()
-    text2, failed2 = O._dcf_from_scanned_now(None)
-    assert failed2 and "company" in text2
-
-
 def test_statements_without_an_operating_profit_line_still_give_margins_and_a_cost_of_debt():
     """Many Egyptian income statements show no operating profit: EBIT comes from pre-tax profit plus finance costs,
     and missing finance costs with borrowings on the balance sheet are flagged, never read as no interest."""

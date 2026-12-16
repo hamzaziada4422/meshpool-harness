@@ -1,9 +1,9 @@
 """Meshpool Office: an MCP server that gives any harness (Hermes, the built-in agents, other ACP agents) real
-PowerPoint, Excel and Word output, using Meshpool's benchmarked office engines.
+PowerPoint, Excel and Word output, using Meshpool's benchmarked office engines. Workbooks are written by the agent itself
+(skill excel-model) and checked here; fetch_financials and research_pack bring the facts.
 
 Tools
   make_deck(request, files?, brief)   -> .pptx built and checked by the slides engine (or BRIEF NEEDED questions)
-  make_spreadsheet(request, files?)   -> .xlsx with live formulas, checked by the sheets engine
   analyze_data(request, files)        -> charts, tables and a written analysis from data files
   make_document(markdown, filename)   -> .docx from Markdown (headings, lists, tables, bold, code)
   make_pdf(markdown, filename)        -> .pdf from Markdown (```chart blocks, images)
@@ -32,7 +32,6 @@ import subprocess
 import sys
 import threading
 import time
-import traceback
 from pathlib import Path
 
 from meshpool_harness.agent import office_jobs as OJ
@@ -145,11 +144,35 @@ def _same_name_in_project(p: Path) -> Path | None:
     return hits[0] if len(hits) == 1 else None
 
 
+def _bypass() -> bool:
+    """The chat this call serves is in Bypass permissions (its meta.json, which the app rewrites on every mode change,
+    so a mode switched mid-chat counts at the next call). Owner, Dec 2026: "the read document tool and stuff there needs
+    to be no permissions ... absolutely zero permission on one mode"."""
+    chat = str(getattr(_CALL, "chat", None) or os.environ.get("MH_CHAT_ID") or "")
+    if not re.fullmatch(r"[\w-]+", chat):
+        return False
+    try:
+        import json
+        from meshpool_harness import config as C
+        meta = json.loads((C.runs_dir() / "sessions" / chat / "meta.json").read_text(encoding="utf-8"))
+        return C.effective_mode(meta.get("mode")) == "bypass"
+    except Exception:  # noqa: BLE001 - no meta, no Bypass: the fence stays
+        return False
+
+
 def _readable(p: Path) -> bool:
     """read_document runs without asking, so it reads only the project, its outputs and the files the user
-    attached; a path elsewhere (an SSH key, ~/.aws/credentials) is refused."""
+    attached; a path elsewhere (an SSH key, ~/.aws/credentials) is refused. In Bypass permissions it reads any path,
+    as the agent's own tools do there."""
+    if _bypass():
+        return True
     try:
         q = p.resolve()
+        import tempfile
+        tmp = Path(tempfile.gettempdir()).resolve()
+        if any(a.name.startswith("meshpool-scratch-") and a.parent == tmp for a in q.parents):
+            return True       # the agent's own scratch folder (core/tools.py): 0.0.35 DCF run, a report it downloaded
+                              # there was refused as "outside the project" and had to be copied around
         from meshpool_harness import config as C
         chat = getattr(_CALL, "chat", None) or os.environ.get("MH_CHAT_ID")      # only this chat's attached files
         ok = [_project().resolve(), *C.upload_roots(chat)]
@@ -474,6 +497,9 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     memo = _memo_not_deck()
     if memo:
         return memo, True
+    why = OJ.check_request("slides", request)
+    if why:                                        # no deliverable described: refused before any brief questions
+        return f"Refused, nothing was built: {why}", True
     wrong = _figure_audit(request, files)
     if wrong:
         return wrong, True
@@ -561,6 +587,39 @@ def add_slides(deck: str, request: str, slides: int = 1, files: list | None = No
                    [deck] + [f for f in files or [] if f != deck])
 
 
+_DECK_CHECK_FAILED: set = set()                  # (scope, asked, deck path) that check_deck failed in this turn
+
+
+def _slide_count(p: Path) -> int:
+    """The number of slides in a .pptx, read from its parts list; 0 when it cannot be read."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(p) as z:
+            return sum(1 for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n))
+    except (OSError, zipfile.BadZipFile):
+        return 0
+
+
+def _deck_key(p) -> str:
+    """One spelling of a deck's path for _DECK_CHECK_FAILED: resolved (the project folder _resolve joins is not) and
+    case-folded where the file system ignores case, so check_deck and revise_slides on the same deck match."""
+    return os.path.normcase(str(Path(p).resolve()))
+
+
+def _note_deck_check(p: Path, out) -> None:
+    """Remember a check_deck that found failures (its head line has a rule "=fail"), for _revise_unasked. Only a deck of
+    up to five slides: a revision redraws and rechecks the whole deck, minutes on a long one, and a long deck's checks
+    nearly always list some content finding (0.0.36 gate: three revisions added 15 minutes to a 12-slide deck)."""
+    try:
+        text = out[0] if isinstance(out, tuple) else out
+        if "=fail" in str(text).split("\n", 1)[0] and 0 < _slide_count(p) <= 5:
+            asked = str(getattr(_CALL, "asked", None) or "").strip()
+            if asked:
+                _DECK_CHECK_FAILED.add((_scope(), asked, _deck_key(p)))
+    except Exception as _e:  # noqa: BLE001 - bookkeeping only
+        swallowed(_e, "office_mcp_server.note_deck_check")
+
+
 def _revise_unasked(deck: str) -> str:
     """B8: the model called revise_slides on a deck it had just built, unasked, and one deck cost 1.6 builds of time.
     A deck built for this very message is not revised in the same turn: the engine already ran its own checks. Only a
@@ -573,11 +632,25 @@ def _revise_unasked(deck: str) -> str:
     jobs = [j for j in list(OJ.JOBS.values()) if j.get("scope", "") == scope and j.get("engine") == "slides"
             and j.get("asked") == asked]
     revised = any("[revise deck:" in str(j.get("request", "")) for j in jobs)
+    try:                                         # check_deck failed this deck in this turn: one revision fixes it
+        key = (scope, asked, _deck_key(_resolve(deck)))  # (0.0.36 gate: refused four times, so the agent rebuilt it)
+    except (OSError, ValueError):
+        key = None
+    if key is not None and key in _DECK_CHECK_FAILED and not revised:
+        return ""
     for j in jobs:
         if "[revise deck:" not in str(j.get("request", "")) and j.get("done") and j.get("result"):
             r_ = str(j.get("result"))
-            if not revised and ("NOT READY" in r_ or re.search(r"Checks that did not fully pass: (?!none)", r_)):
-                return ""                        # 0.0.33: a deck its checks flagged gets one revision to fix them
+            # 0.0.33: a deck its checks flagged gets one revision to fix them. 0.0.36 gate: the result said "Not ready
+            # to send" and "Open in the file (1)"; only "NOT READY" counted, so four revisions were refused and the
+            # agent rebuilt the slide from scratch
+            if not revised and re.search(r"(?i)\bnot ready\b|Open in the file \(\d|Checks that did not fully pass: "
+                                         r"(?!none)", r_):
+                return ""
+            if revised:                          # 0.0.36 gate: told only "not revised", the agent tried deck_fill
+                return ("Not revised: this deck already had its one revision in this turn, and further rounds are not "  # and
+                        "run. Do not edit it another way (deck_fill, scripts, a copy). Finish now: tell the user where "  # copies
+                        "the deck is, what it contains, and name each check still open so they can ask for a change.")
             return ("Not revised: this deck was built for the request above a moment ago and the engine already ran "
                     "its own checks. Do not rebuild or revise it unless the user asks for a change. Tell the user "
                     "where the deck is and what it contains.")
@@ -616,247 +689,6 @@ def _peers_gate(request: str, files: list | None, tool: str) -> str | None:
             t, model=getattr(_CALL, "model", None) or None))
     except Exception:  # noqa: BLE001  the proposal is a courtesy: never the reason nothing is built
         return None
-
-
-_SENS_ASK = re.compile(r"(?i)\bsensitivit(?:y|ies)\b.{0,40}\b(?:table|grid|analysis|matrix)\b|\b(?:table|grid|matrix)\b.{0,30}"
-                      r"\bsensitivit")
-
-
-def _sensitivity_scaffold(request: str, files: list | None):
-    """"Add a sensitivity table to this DCF" (audit M51): the grid is written into the workbook by edit_office_file's
-    add_sensitivity (live formulas, centre checked), never by sending the sentence to the model-driven builder."""
-    xl = [f for f in (files or []) if str(f).lower().endswith((".xlsx", ".xlsm"))]
-    asked = str(getattr(_CALL, "asked", None) or "") or request
-    if len(xl) != 1 or not _SENS_ASK.search(asked) or os.environ.get("MH_DCF_SCAFFOLD", "1") == "0":
-        return None
-    msg, failed = edit_office_file(xl[0], [{"op": "add_sensitivity", "name": "Sensitivity"}])
-    if failed:                                  # no DCF it can read: the normal build explains and asks
-        return None
-    return msg + "\nThe grid is on its own sheet and its centre equals the DCF value per share; say so, do not rebuild.", False
-
-
-def _three_statement_scaffold(request: str, files: list | None):
-    """"A three-statement model for <US company>" is built in code from the SEC's company facts: statements linked, balance
-    sheet and cash checks live, drivers from the company's own ratios (audit M48). Anything else, or a company the SEC does
-    not list, goes on to the free build. MH_DCF_SCAFFOLD=0 turns it off.
-
-    The build (the SEC download, a model call for the DCF drivers, a LibreOffice recalculation) used to run inside the
-    call with no time limit, so a slow SEC or LibreOffice held the call past the client's timeout (FAILURE_MODES_0032
-    X13). It now runs like the other slow office work (_slow): the call waits up to OFFICE_WAIT_S, then answers that it
-    is still building; the same request again waits on the same build, never a second one."""
-    if os.environ.get("MH_DCF_SCAFFOLD", "1") == "0" or files:
-        return None
-    from engines.sheets import recipe_threestatement as R
-    from meshpool_harness.office_intent import three_statement_target
-    asked = str(getattr(_CALL, "asked", None) or "") or request
-    if not (R.applies(asked) or R.applies(request)):
-        return None
-    company, ticker = three_statement_target(asked)
-    if not company:
-        company, ticker = three_statement_target(request)
-    if not company:
-        return None
-    want_dcf = bool(R.wants_dcf(asked) or R.wants_dcf(request))
-    if want_dcf:
-        from engines.sheets import scanned as _SN
-        if not _SN._review_client():
-            return None                               # no model to pick the drivers: the valuation path takes the request
-    got = _slow("make_spreadsheet", _three_statement_now, "", company=company, ticker=ticker or "", dcf=want_dcf,
-                asked=(asked or request)[:3000])
-    if isinstance(got, tuple) and str(got[0]).startswith(STILL_READING):
-        mins = re.search(r"\((\d+) min so far", str(got[0]))
-        return (f"Still building the three-statement model for {company} ({mins.group(1) if mins else 0} min so far): "
-                "it reads the SEC filings and recalculates the workbook. Call make_spreadsheet again with exactly the "
-                "same request to wait for it: nothing is lost and it does not start over. Do not build it another way "
-                "meanwhile."), False
-    return got
-
-
-def _three_statement_now(_path: str, company: str, ticker: str, dcf: bool, asked: str):
-    """The scaffold's build itself (run through _slow): the reply tuple, or None when the free build should take it."""
-    from engines.sheets import recipe_threestatement as R
-    drivers = None
-    if dcf:                                           # "three-statement model and DCF": the model names the industry and two drivers
-        try:
-            from engines.sheets import pipeline as PL
-            from engines.sheets import scanned as _SN
-            from meshpool_harness.core.models import reviewer_models
-            client = _SN._review_client()
-            if not client:
-                return None                           # no model to pick them: the valuation path takes the request
-            got = PL.ask_target(asked, client, reviewer_models()[0], "ts-dcf")
-            drivers = {k: got.get(k) for k in ("industry", "terminal_growth", "exit_multiple")}
-        except Exception as e:  # noqa: BLE001 - the valuation path takes the request
-            swallowed(e, "office_mcp_server.three_statement_dcf")
-            return None
-    try:
-        out = _free(_project() / _safe_name(f"{company} three-statement model", "model", ".xlsx"))
-        res = R.build(company, ticker, str(out), cache_dir=str(_project() / "sec"), dcf=drivers)
-    except Exception as e:  # noqa: BLE001 - the free build still goes ahead
-        swallowed(e, "office_mcp_server.three_statement")
-        return None
-    if res.get("question"):
-        return res["question"], False
-    ok = res.get("checks_ok")
-    return (f"Built {Path(res['path']).name}: income statement, balance sheet and cash flow linked, five forecast years, "
-            "base, bull and bear cases. " + " ".join(res["notes"])
-            + (" Recalculated: the balance sheet balances, cash ties and net income ties." if ok else
-               " The checks run when the file opens in Excel." if ok is None else
-               " A check FAILED after recalculation: open the Checks tab before sending it.")
-            + " Tell the user which inputs are assumptions to replace; do not rebuild it by hand."), False
-
-
-def _md_plan(request: str, office: str, kind: str | None = None) -> dict:
-    """The MD's build brief for this request ({"status": "not_run"} with no model, offline, or MH_MD_SUPERVISE=0)."""
-    if os.environ.get("MH_NO_INTERNET") == "1":
-        return {"status": "not_run"}
-    try:
-        if str(APP) not in sys.path:
-            sys.path.insert(0, str(APP))
-        from engines.review import maker_md
-        from engines.sheets import scanned as _SN
-        from meshpool_harness.core.models import reviewer_models
-        client = _SN._review_client()
-        return maker_md.plan(client, reviewer_models()[0], request, office, kind, project=_project()) if client else {"status": "not_run"}
-    except Exception as _e:  # noqa: BLE001 - the build goes ahead without the brief
-        swallowed(_e, "agent.office_mcp_server._md_plan")
-        return {"status": "not_run"}
-
-
-def _valuation_scaffold(request: str, files: list | None) -> tuple[tuple | None, str]:
-    """A valuation ask that reaches make_spreadsheet starts the DCF engine itself, with no model call: for a company it
-    can find (Egypt, the Gulf) the engine downloads the statements, researches the assumptions and builds every tab
-    (forecast, DCF, bridge, reverse DCF, multiples, precedents) with live formulas. Edita, Dec 2026: both arms of the
-    head-to-head spent their money on research and left empty tabs, and the model never called the engine. A built file
-    comes back as the result and the model refines it; otherwise (None, fact pack) and the free build goes ahead with
-    the research pack in its brief. MH_DCF_SCAFFOLD=0 turns it off."""
-    if os.environ.get("MH_DCF_SCAFFOLD", "1") == "0" or files:
-        return None, ""
-    from meshpool_harness.office_intent import valuation_job, valuation_target
-    asked = str(getattr(_CALL, "asked", None) or "") or request
-    if not (valuation_job(asked) or valuation_job(request)):
-        return None, ""
-    company, ticker, country = valuation_target(asked)
-    if not company:
-        company, ticker, country = valuation_target(request)
-    elif not (ticker or country):                 # the user named the company; the agent's request, after its
-        _c2, t2, c2 = valuation_target(request)   # research, names the market (Edita, 12 Dec 2026)
-        ticker, country = t2, c2
-    if not company:
-        return None, ""
-    if country or ticker:                     # no country and no ticker: nothing is searched on a guess (audit M45)
-        try:
-            r = dcf_from_scanned(company=company, ticker=ticker or None, country=country or None)
-            out, err = (r if isinstance(r, tuple) else (r, False))
-            if STILL_READING in str(out):         # still working: the same call again waits on the same work
-                return (str(out).replace("Call dcf_from_scanned again with exactly the same arguments",
-                        f"Call dcf_from_scanned(company={company!r}, ticker={ticker!r}, country={country!r}) again"),
-                        False), ""
-            if not err and "Saved the" in str(out):
-                return (f"The DCF engine built this valuation for you ({company}); make_spreadsheet was not needed. "
-                        + str(out) + "\nRefine it by calling dcf_from_scanned again with better inputs and sourced "
-                        "answers; keep this file as the deliverable and make the deck from it.", False), ""
-        except Exception as e:  # noqa: BLE001 - never stops the free build
-            swallowed(e, "office_mcp_server.scaffold.engine")
-    pack = ""
-    try:                                      # the research is deterministic and costs no model tokens
-        pack, perr = research_pack(company, ticker=ticker, country=country)
-        pack = "" if perr else str(pack)
-    except Exception as e:  # noqa: BLE001 - the build goes on without the pack
-        swallowed(e, "office_mcp_server.scaffold.pack")
-    return None, pack
-
-
-def make_spreadsheet(request: str, files: list | None = None, save_as: str | None = None):
-    ask = _peers_gate(request, files, "make_spreadsheet")
-    if ask:
-        return ask, False
-    built = _sensitivity_scaffold(request, files)
-    if built is not None:
-        return built
-    built = _three_statement_scaffold(request, files)
-    if built is not None:
-        return built
-    built, pack = _valuation_scaffold(request, files)
-    if built is not None:
-        return built
-    if pack:                                   # the free build starts from a finished fact pack, not a blank page
-        request = (request + "\n\nResearch already done for this company (use these facts, each with its source; do "
-                   "not search again):\n" + pack[:6000])
-    held = _valuation_rebuild_held(request, files)
-    if held:
-        return held, False
-    request = _valuation_plan(request)
-    # MH_ALLOW_UNKEYED_BUILD=1: start a free-built model even when no model is connected (tests, local servers)
-    if not files and os.environ.get("MH_ALLOW_UNKEYED_BUILD") != "1":
-        no_model = _no_model_sentence(request)
-        if no_model:
-            return no_model, True
-    return _engine("sheets", request, files, save_as)
-
-
-def _no_model_sentence(request: str) -> str:
-    """A model with no recipe is written by a model (a script it runs). With none connected it cannot be built: one plain
-    sentence, never a settings-file path (audit F5). Recipes (three-statement, capital allocation, LBO, comps) and the
-    DCF engine need no model for the filings and are tried first."""
-    try:
-        from meshpool_harness import cli as _cli
-        if _cli._endpoint_ready():
-            return ""
-    except Exception as e:  # noqa: BLE001 - when the key cannot be read the build goes ahead and reports its own error
-        swallowed(e, "office_mcp_server.no_model_sentence")
-        return ""
-    return ("I can't build that kind of model yet without a model connected: add a key under Settings, Keys and ask again. "
-            "Three-statement models and DCFs of a named company can be built from its filings without one.")
-
-
-_VAL_BUILDS: dict = {}
-
-
-def _valuation_rebuild_held(request: str, files: list | None) -> str:
-    """A second full build of the same valuation in one turn is held once. Edita, Dec 2026: after a 50-turn build that left
-    findings the model asked for a whole new build over the file, spent the rest of its budget on it and never got
-    to the fixes. The reply points at the findings and edit_office_file; the same call again goes ahead."""
-    try:
-        from meshpool_harness.office_intent import valuation_job
-        asked = str(getattr(_CALL, "asked", None) or "") or request
-        if os.environ.get("MH_DCF_SCAFFOLD", "1") == "0" or not valuation_job(asked):
-            return ""
-        key = (str(_project()), re.sub(r"\s+", " ", asked.strip().lower())[:300])
-        n = _VAL_BUILDS[key] = _VAL_BUILDS.get(key, 0) + 1
-        if n == 2 and files:
-            return ("Not built: this valuation was built already in this turn; a second full build restarts the whole job and "
-                    "spends the budget before any fix lands. Read the checker's findings on the file, then fix each with "
-                    "edit_office_file (set_cell, set_range, add_sheet) in a few batches. If a full rebuild is really "
-                    "needed, call make_spreadsheet again with the same arguments.")
-    except Exception as e:  # noqa: BLE001 - never stops a build
-        swallowed(e, "office_mcp_server.valuation_rebuild")
-    return ""
-
-
-def _valuation_plan(request: str) -> str:
-    """A free-built valuation gets the playbook's sheet-by-sheet spec and a build order in its own brief. Edita, Dec 2026:
-    the sheets job had neither, explored for all 50 turns, and delivered ten tabs with no forecast, DCF or bridge, then
-    the model started a second full build. Said once; MH_DCF_SCAFFOLD=0 off."""
-    if os.environ.get("MH_DCF_SCAFFOLD", "1") == "0":
-        return request
-    try:
-        from meshpool_harness.office_intent import valuation_job
-        asked = str(getattr(_CALL, "asked", None) or "") or request
-        if not (valuation_job(asked) or valuation_job(request)) or "DCF BUILD PLAN" in request:
-            return request
-        from engines.valuation import dcf_md as _MD
-        return (request + "\n\nDCF BUILD PLAN (follow it; the reviewer checks every point):\n"
-                "1. Write the whole model in ONE script that builds every tab with live formulas, run it, and save by turn 10: "
-                "an empty tab at any time is a failure. Then fix what the checker lists, one batch per turn.\n"
-                "2. Never stop to research again: use the facts above and mark a missing input as missing with its reason.\n"
-                "3. Every tab below must hold numbers: summary, inputs, historicals, revenue build from market drivers, "
-                "forecast, WACC, DCF (present value of free cash flow, Gordon terminal value; an exit multiple only when asked), EV to equity bridge, value per share, sensitivities, "
-                "reverse DCF, trading multiples, precedents, football field, checks.\n\n"
-                + _MD.masterclass(asked)[:24000] + "\n\n" + _MD.brief())
-    except Exception as e:  # noqa: BLE001 - the build goes on with the request as it is
-        swallowed(e, "office_mcp_server.valuation_plan")
-        return request
 
 
 def analyze_data(request: str, files: list | None = None):
@@ -917,7 +749,7 @@ def office_job_status(job_id: str):
             pass
         return (f"The job {job_id} is gone: the office engine was restarted or stopped, and a job does not survive "
                 "that. Nothing was saved from it and searching the folder will not find it. Tell the user in one "
-                "sentence, then call the same build tool (make_deck, make_spreadsheet, make_document) once more with "
+                "sentence, then call the same build tool (make_deck, make_document) once more with "
                 "the same request and wait for it with office_job_status. If that tool answers \"Not rebuilt\", stop "
                 "and tell the user; never loop."), True
     j = JOBS[job_id]
@@ -1237,9 +1069,21 @@ def _same_text(a: str, b: str) -> bool:
     return bool(k(a)) and k(a) == k(b)
 
 
+def _near_text(a: str, b: str) -> bool:
+    """Two titles that say the same thing in other words: the words of one are all in the other, or most are shared.
+    0.0.35 live DCF: title "Edita Food Industries (EFID) DCF valuation summary" over "# Edita Food Industries: DCF
+    valuation summary" printed the title twice."""
+    w = lambda s: set(re.sub(r"[\W_]+", " ", re.sub(r"[*_`]", "", str(s or ""))).lower().split())   # noqa: E731
+    x, y = w(a), w(b)
+    if not x or not y:
+        return False
+    return (min(len(x), len(y)) >= 2 and (x <= y or y <= x)) or len(x & y) / len(x | y) >= 0.6
+
+
 def _drop_title_heading(markdown: str, title: str | None) -> str:
     """The markdown without its first heading when that heading is the title again. Priya's client update showed
-    "Library Extension: Client Update" twice at the top: the Title paragraph, then a Heading 1 with the same words."""
+    "Library Extension: Client Update" twice at the top: the Title paragraph, then a Heading 1 with the same words.
+    A level-1 heading that is the title in other words (_near_text) goes too; a section heading under it stays."""
     if not title:
         return markdown
     lines = markdown.split("\n")
@@ -1247,8 +1091,8 @@ def _drop_title_heading(markdown: str, title: str | None) -> str:
         s = ln.strip()
         if not s:
             continue
-        m = re.match(r"^#{1,6}\s+(.*)$", s)
-        if m and _same_text(m.group(1), title):
+        m = re.match(r"^(#{1,6})\s+(.*)$", s)
+        if m and (_same_text(m.group(2), title) or (len(m.group(1)) == 1 and _near_text(m.group(2), title))):
             del lines[i]
             while i < len(lines) and not lines[i].strip() and (i == 0 or not lines[i - 1].strip()):
                 del lines[i]
@@ -1295,7 +1139,8 @@ def _md_note(path, request: str = "") -> str:
         if str(APP) not in sys.path:
             sys.path.insert(0, str(APP))
         from engines.review import doc_md
-        res = doc_md.grade(str(path))
+        from engines.forge.units import latest_of                # the user's words decide the kind (memo, not agreement)
+        res = doc_md.grade(str(path), request=latest_of(str(getattr(_CALL, "asked", None) or "")))
         fix = doc_md.fix_text(res)
         key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip(), str(Path(path).resolve()))
         if not fix:
@@ -1549,6 +1394,139 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
         except KeyError as e:                            # xlsx_range words a missing sheet itself: this is a fault
             return _err(e, "read_document", f"Could not read {ref} in {p.name}: "), True
         return _with_pending((_capped(text, p, ref), False), p)
+    key = _memo_key("read_document", p, sheet=sheet, pages=pages, language=language, ocr=ocr)
+    hit = _memo_get(key)
+    if hit is not None:
+        return hit, False
+    if p.suffix.lower() == ".pdf":
+        _read_ahead_beside(p)
+    if p.suffix.lower() == ".pdf" or p.suffix.lower() in docread.IMAGE_EXT:
+        # A scanned report can take longer than the client waits (330 s): the 0.0.35 DCF run lost five calls of 5.5
+        # minutes each to that and asked again from the start. The read runs on in this server; the same call again
+        # waits on it, never a second read.
+        out = _slow("read_document", _read_document_now, str(p), sheet=sheet, pages=pages, language=language, ocr=ocr)
+    else:
+        out = _read_document_now(str(p), sheet=sheet, pages=pages, language=language, ocr=ocr)
+    _memo_put(key, out)
+    return out
+
+
+# 0.0.36 live run: the same PDF was read about ten times in one session, each read a full tool result in the context.
+# A read of a file that has not changed since (same path, time, size, pages and mode) is answered from what the first
+# read returned, with a short note, and costs no reading and no model or vision call. Kept in memory and in the
+# chat's read cache (.meshpool/reads/), so a restarted server remembers it too. Workbooks are never kept: their
+# stored values change after a turn without the file's text changing (xl_values.PENDING_NOTE).
+SAME_READ = "(same as your earlier read)"
+_MEMO: dict = {}
+_MEMO_LOCK = threading.Lock()
+_MEMO_MAX = 200
+_NOT_MEMO = (".xlsx", ".xlsm", ".xls", ".xltx", ".csv", ".ods")
+
+
+def _memo_key(tool: str, p: Path, **mode):
+    """What makes two reads the same: the tool, the resolved file, its time and size, the pages and the mode. None
+    when the read is not kept (a workbook, a file that cannot be stat'ed, or MH_DOC_CACHE=0)."""
+    if os.environ.get("MH_DOC_CACHE", "1") == "0" or p.suffix.lower() in _NOT_MEMO:
+        return None
+    try:
+        r = p.resolve()
+        st = r.stat()
+        proj = str(_project())
+    except (OSError, ValueError, RuntimeError):
+        return None
+    if not r.is_file():
+        return None
+    return (tool, str(r), st.st_mtime_ns, st.st_size,
+            tuple(sorted((k, str(v)) for k, v in mode.items() if v not in (None, ""))), proj)
+
+
+def _memo_file(key) -> Path | None:
+    """Where a kept read is saved: the chat's read cache (.meshpool/reads/_same/), only when that cache exists (a
+    folder meshpool never read into gets no new folder)."""
+    import hashlib
+    reads = Path(key[5]) / ".meshpool" / "reads"
+    if not reads.is_dir():
+        return None
+    h = hashlib.sha1(repr(key[:5]).encode("utf-8")).hexdigest()[:24]
+    return reads / "_same" / f"{key[0]}-{h}.txt"
+
+
+def _memo_valid(text: str) -> bool:
+    """A kept read that points at its whole text in the read cache is good only while that file is still there."""
+    for f in re.findall(r"in this chat's folder \(([^()\n]+?\.md)\)", text):
+        if not Path(f).exists():
+            return False
+    return True
+
+
+def _memo_get(key) -> str | None:
+    """The text an earlier identical read returned, with SAME_READ in front; None when there was none."""
+    if key is None:
+        return None
+    with _MEMO_LOCK:
+        text = _MEMO.get(key)
+    if text is None:
+        f = _memo_file(key)
+        try:
+            text = f.read_text(encoding="utf-8") if f is not None else None
+        except (OSError, ValueError):
+            text = None
+        if text is None:
+            return None
+    if not _memo_valid(text):
+        with _MEMO_LOCK:
+            _MEMO.pop(key, None)
+        return None
+    with _MEMO_LOCK:
+        _MEMO[key] = text
+    return f"{SAME_READ}\n{text}"
+
+
+def _memo_put(key, out) -> None:
+    """Keep a finished, successful read (never an error, a "still reading" answer or a stop)."""
+    if key is None or not (isinstance(out, tuple) and len(out) == 2) or out[1] or not isinstance(out[0], str):
+        return
+    text = out[0]
+    if not text.strip() or text.startswith((STILL_READING, "Stop polling", "File not found", "Could not",
+                                            "meshpool cannot read", "[meshpool] ", "[Meshpool] ")) \
+            or "OCR did not run" in text:             # a failure or a partial read is tried again, not kept
+        return
+    with _MEMO_LOCK:
+        if len(_MEMO) >= _MEMO_MAX:
+            _MEMO.pop(next(iter(_MEMO)))
+        _MEMO[key] = text
+    f = _memo_file(key)
+    if f is None:
+        return
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, f)
+    except OSError as e:                              # memory still has it
+        swallowed(e, "agent.office_mcp_server._memo_put")
+
+
+def _read_ahead_beside(p: Path, financial: bool = False) -> None:
+    """The other reports in the folder of the one the agent opened start reading in the background (prewarm.py): in the
+    0.0.35 DCF run the agent read fy2025, fy2024, fy2023 and fy2022 from one folder one after another, minutes each.
+    Only for financial work (read_financials, or a request or file name about reports): a contract PDF read for a memo
+    never starts reading the rest of the folder."""
+    try:
+        from meshpool_harness import prewarm as PW
+        if not financial:
+            from engines.forge.units import latest_of
+            financial = PW.wants(latest_of(str(getattr(_CALL, "asked", "") or ""))) or bool(PW.REPORT_NAME.search(p.name))
+        if financial and PW.on():
+            PW.start([x for x in PW.candidates([], p.parent) if x != p])
+    except Exception as e:  # noqa: BLE001 - reading ahead never breaks a read
+        swallowed(e, "agent.office_mcp_server._read_ahead_beside")
+
+
+def _read_document_now(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
+                       ocr: str | None = None):
+    from meshpool_harness import docread
+    p = Path(path)
     text = docread.extract(p, sheet=sheet, pages=pages, lang=language or "auto", ocr=ocr or "auto")
     if sheet and len(text) > READ_CHARS and p.suffix.lower() in (".xlsx", ".xlsm"):
         try:                    # a long sheet: its file holds one formula a line, and the result names its sections
@@ -1618,8 +1596,8 @@ def _not_a_report(p: Path) -> str:
         return ""
     if suf in (".xlsx", ".xlsm", ".xls", ".csv", ".ods"):
         if Path(str(p) + ".provenance.json").is_file():
-            return (f"{p.name} is the DCF workbook dcf_from_scanned built, not the company's statements: its numbers are "
-                    "already in it. Read it with check_workbook; to rebuild, call dcf_from_scanned with the company and no path.")
+            return (f"{p.name} is a DCF workbook, not the company's statements: its numbers are already in it. Read "
+                    "it with recalc_and_read or check_workbook; for the statements, call fetch_financials with the company.")
         return (f"{p.name} is a spreadsheet, not a scanned or PDF report: its numbers can be read directly. Use the "
                 "Excel tools (check_workbook, or read_file) on it instead.")
     return (f"{p.name} is not a PDF or a picture of a page, so it cannot be read as a report. Ask the user for the "
@@ -1633,12 +1611,17 @@ def _fetched(path: str):
     u = str(path or "").strip()
     if not re.match(r"(?i)https?://", u):
         return path, None
-    if not re.search(r"(?i)\.pdf(?:$|[?#])", u):
-        return None, (f"{u} is a web page, not a report: read it with fetch_url, or give the link to the PDF of the "
-                      "statements (or call dcf_from_scanned with the company and country: it finds and reads them).")
+    # IR sites serve their reports from links with no extension (/documents/12345): the file is downloaded and kept
+    # only when it starts with %PDF- (FL.download checks); a page that is not a PDF is refused after the download
+    stem = re.sub(r"(?i)\.pdf$", "", re.sub(r"[?#].*$", "", u).rstrip("/").rsplit("/", 1)[-1])
     try:
-        name = _safe_name(re.sub(r"[?#].*$", "", u).rsplit("/", 1)[-1][:-4] or "report", "report", ".pdf")
-        return str(_download(u, name)), None
+        return str(_download(u, _safe_name(stem or "report", "report", ".pdf"))), None
+    except RuntimeError as e:                       # FL.download: not a PDF, an HTTP error, a cut file
+        if "is not a PDF" in str(e):
+            return None, (f"{u} is a web page, not a report: read it with fetch_url, or give the link to the PDF of "
+                          "the statements (or call fetch_financials with the company and country: it finds and reads "
+                          "them).")
+        return None, _err(e, "read_financials", f"Could not download {u}: ")
     except (OSError, ValueError) as e:              # urllib's URLError and HTTPError are OSErrors
         return None, f"Could not download {u}: {str(e)[:160]}"
 
@@ -1663,8 +1646,8 @@ def _read_financials_now(path: str, pages: str | None = None):
     notes = "\n".join(n for n in fin.notes if n)
     return (fin.markdown() + ("\n\n" + notes if notes else "") +
             "\n\nA number marked unsure was hard to read: tell the user, and never pick one of its readings yourself. "
-            "To put these statements into Excel call spread_from_scanned with the same path, to build a DCF call "
-            "dcf_from_scanned; never build the workbook yourself or retype these numbers."), False
+            "To put these statements into Excel call fetch_financials with the same path: it writes the spread "
+            "workbook, every line with live totals. Never retype these numbers."), False
 
 
 _PLAIN_REPLY = ("\nWhat to tell the user: {note} Your whole reply is one or two plain sentences and nothing more: where the file "
@@ -1672,6 +1655,27 @@ _PLAIN_REPLY = ("\nWhat to tell the user: {note} Your whole reply is one or two 
                 "were hard to read; they are highlighted in yellow, please check them against page 4.\" Do not list the tabs, "
                 "do not explain how the file is built, leave out reading methods, confidence, models, checks and steps, "
                 "do not open or re-check the file yourself, and never pick between two readings yourself.")
+
+
+def _scanned_spread_dest(filename: str | None, company: str) -> Path:
+    """Where the spread of one scanned report goes: the chat folder, or its working folder (.meshpool/work) when the
+    message asks for a DCF, a deck or a Word document and not for the statements in Excel. 0.0.36 gate (Egyptian DCF):
+    the agent spread two scanned reports and left "spread.xlsx" and "spread v2.xlsx" beside the model."""
+    asked = str(getattr(_CALL, "asked", None) or "")
+    given = str(filename or "").strip()
+    typed = bool(given) and Path(given).name.lower() in asked.lower()      # a name the user typed is theirs
+    if not typed and asked.strip():          # a name the agent chose ("Juhayna Consolidated FS FY2025.xlsx") is not
+        from meshpool_harness import dcf_agent as DCFA
+        statements = re.search(r"(?i)\b(?:spread|statements?|financials)\b[^.?!]{0,40}\b(?:excel|xlsx|workbook|"
+                               r"spreadsheet)|\b(?:excel|xlsx|workbook|spreadsheet)\b[^.?!]{0,40}\b(?:spread|"
+                               r"statements?|financials)\b", asked)
+        if (DCFA.asks(asked) or _support_only(asked)) and not statements:
+            work = _project() / ".meshpool" / "work"
+            work.mkdir(parents=True, exist_ok=True)
+            base = _safe_name(Path(given).name if given else "", f"{company} spread.xlsx" if company else "spread.xlsx",
+                              ".xlsx")
+            return _free(work / base)
+    return _dest(filename, "spread.xlsx", ".xlsx", subject=company, hint="spread")
 
 
 def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
@@ -1689,30 +1693,25 @@ def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str 
     try:
         from engines.sheets import scanned
         fin = scanned.read_financials(p, pages=pages)
-        dest = _dest(filename, "spread.xlsx", ".xlsx", subject=company or "", hint="spread")
+        dest = _scanned_spread_dest(filename, company or "")
         res = scanned.build_spread(fin, dest, company=company or "")
     except Exception as e:  # noqa: BLE001
         return _err(e, "build_spread", f"Could not build the spread from {p.name}: "), True
     out = (f"Saved the spread: {res['path']}. Each number read from the pages is a blue input with its page in a cell note; "
            "subtotals and totals, margins, growth and the balance check are formulas, and the Checks tab compares every total "
            "with the printed one.")
-    out += _PLAIN_REPLY.format(note=res["note"] or "Nothing needs checking.")
+    dcf = _dcf_first(res.get("path") or dest, company or getattr(fin, "company", "") or "")
+    if ".meshpool" in Path(str(res.get("path") or dest)).parts:     # working material for the model, not a deliverable
+        out += (" It is working material in the chat's working folder, not a file for the user: build on it, and do "
+                "not copy it into their folder or name it in your reply." + (f" Numbers to check: {res['note']}"
+                                                                           if res.get("note") else ""))
+    elif dcf:    # a DCF goes on: the statements-only "one or two sentences, do not open the file" would contradict it
+        out += (" Numbers to check: " + (res["note"] or "none.") + " Say that in your final reply, in one sentence; "
+                "never pick between two readings yourself.")
+    else:
+        out += _PLAIN_REPLY.format(note=res["note"] or "Nothing needs checking.")
+    out += dcf
     return out, False
-
-
-_MARKET_ARGS = ("market_price", "price_date", "consensus_target", "consensus_date", "consensus_source", "ticker", "country",
-                "industry", "shares_outstanding_m", "consensus_ev_ebitda", "consensus_pe", "revenue_mix",
-                "revenue_build")
-_DCF_REPLY = ("\nWhat to tell the user: {note} Then the market check: {market} Your whole reply is at most five short plain "
-              "sentences: where the file is, how many numbers to check, and the market check (the gap to the market and the "
-              "input behind it, said plainly when it is wide; the assumptions were not changed to match the market, and the "
-              "user decides), or the one line asking for the market price when none was given. Do not list the tabs, do not "
-              "explain how the file is built, leave out reading methods, confidence, models and steps, do not open or "
-              "re-check the file yourself, and never pick between two readings yourself.")
-
-
-_GUIDANCE_DOCS: dict = {}                       # company -> [the investor presentation found with its statements]
-_ROLL_DOCS: dict = {}                           # company -> (results release, its URL) newer than the statements found
 
 
 def _download(url: str, name: str) -> Path:
@@ -1727,76 +1726,30 @@ def _download(url: str, name: str) -> Path:
     old = seen.get(url)
     if old and (_project() / old).is_file():
         return _project() / old
-    p = FL.download(url, _project(), name=name)
-    try:
-        seen[url] = p.name
-        rec.parent.mkdir(parents=True, exist_ok=True)
-        rec.write_text(json.dumps(seen, indent=1), encoding="utf-8")
-    except OSError as e:
-        swallowed(e, "office_mcp_server.download_record")
+    # working material, not a deliverable: the chat's .meshpool folder, not beside the user's files (0.0.36 release
+    # gate, Juhayna DCF: the downloaded annual report sat in the folder next to the model and its statements)
+    p = FL.download(url, _project() / ".meshpool" / "downloads", name=name)
+    with _DOWNLOADS_LOCK:                       # reports are fetched side by side: one writer of the record at a time
+        try:
+            seen = json.loads(rec.read_text(encoding="utf-8")) if rec.exists() else {}
+        except (OSError, ValueError):
+            seen = {}
+        try:
+            try:
+                seen[url] = p.resolve().relative_to(_project().resolve()).as_posix()
+            except ValueError:
+                seen[url] = p.name
+            rec.parent.mkdir(parents=True, exist_ok=True)
+            rec.write_text(json.dumps(seen, indent=1), encoding="utf-8")
+        except OSError as e:
+            swallowed(e, "office_mcp_server.download_record")
     return p
 
 
-def _presentation(res, company: str) -> list:
-    """The newest investor presentation the locator found on the company's own site (management guidance lives
-    there), downloaded; [] when there is none or it cannot be read."""
-    for f in [x for x in getattr(res, "filings", []) if x.kind == "presentation" and x.source_id == "issuer_ir"][:2]:
-        if not f.url.lower().split("?")[0].endswith(".pdf"):
-            continue
-        try:
-            return [_download(f.url, _safe_name(f"{company} presentation {f.year or ''}".strip(), "presentation", ".pdf"))]
-        except Exception:  # noqa: BLE001 - the next one
-            continue
-    return []
-
-
-_FULL_YEAR = re.compile(r"(?i)\b(4Q|Q4|FY|full[\s_-]*year|12M|annual)|4[\s_-]*Q[\s_-]*20\d\d|Q[\s_-]*4[\s_-]*20\d\d")
-
-
-def _latest_full_year(today=None) -> int:
-    """The newest fiscal year whose full-year results should be out: last year's from April on."""
-    import datetime as _dt
-    t = today or _dt.date.today()
-    return t.year - 1 if t.month > 3 else t.year - 2
-
-
-def _roll_doc(res, company: str, have: int | None):
-    """(path, url) of the newest full-year results release or presentation on the company's own site that covers a
-    year after `have` (the statements found), or None. Oriental Weavers lists its annual reports to 2023 only; FY2024
-    and FY2025 are in its 4Q earnings releases, which the finder ranks after the annual reports (11 Dec 2026)."""
-    import urllib.parse
-    from engines.sheets import scanned as _SN
-    if not have or have >= _latest_full_year():
-        return None
-    cands = sorted((x for x in getattr(res, "filings", []) if x.kind in ("presentation", "interim", "other")
-                    and (x.year or 0) > have and x.url.lower().split("?")[0].endswith(".pdf")
-                    and _FULL_YEAR.search(urllib.parse.unquote(x.url) + " " + (x.title or ""))),
-                   key=lambda x: (-(x.year or 0), 0 if x.source_id == "issuer_ir" else 1, x.tier))
-    for f in cands[:3]:
-        try:
-            p = _download(f.url, _safe_name(f"{company} results {f.year}", "results", ".pdf"))
-            if any(y > have for y in _SN.release_years(p)["years"]):
-                return p, f.url
-        except Exception as e:  # noqa: BLE001 - the next one
-            swallowed(e, "office_mcp_server.roll_doc")
-    return None
+_DOWNLOADS_LOCK = threading.Lock()
 
 
 _AUDITED: dict = {}                             # (company, ticker) -> (Financials, [urls]) read this session
-
-
-def _annual_report(fin) -> bool:
-    """A full year's report, not a results release or interim statements: twelve-month columns with a balance sheet
-    and a cash flow (a release prints the quarter and the months to date)."""
-    import re as _re
-    txt = " ".join(str(getattr(pg, "title", "") or "") + " " + " ".join(map(str, getattr(pg, "columns", []) or []))
-                   for pg in (getattr(fin, "pages", None) or []))
-    if _re.search(r"(?i)\b(three|six|nine) months\b|(?<![a-z0-9])(?:[1-4]q|q[1-4]|[369]m|h[12])(?![a-z])|quarter|interim|"
-                  r"earnings[- _]release|results[- _]release",
-                  txt + " " + str(getattr(fin, "path", ""))):
-        return False
-    last = max(fin.years) if fin.years else None
-    return bool(last and fin.value("total_assets", last) is not None and fin.value("cash_end", last) is not None)
 
 
 def _audited_statements(company: str, ticker: str | None, country: str | None):
@@ -1829,30 +1782,56 @@ def _audited_statements(company: str, ticker: str | None, country: str | None):
     want = [years[0]] + [y for y in years[1:] if y in (years[0] - 2, years[0] - 4)]
     want += [y for y in years[1:] if y not in want][: max(0, 3 - len(want))]       # a missing year: the next one
     fins, urls = [], []
-    for n_, y in enumerate(want[:3]):
-        d = ann[y]
+    from concurrent.futures import ThreadPoolExecutor
+    from meshpool_harness import scanread as SR
+
+    inter = [d for d in docs if d.get("kind") == "interim" and d.get("scope") == "consolidated" and pdf(d)
+             and str(d.get("period"))[:4].isdigit() and int(str(d["period"])[:4]) == years[0] + 1]
+    d_int = max(inter, key=lambda x: str(x["period"])) if inter else None
+
+    def read(job):
+        n_, y = job
+        if y == "interim":
+            d = d_int
+            name, SR.LABEL.text = f"{company} interim statements {d['period']}", f"{d['period']} interim: "
+        else:
+            d = ann[y]
+            name = f"{company} audited statements {y}"
+            SR.LABEL.text = f"{y} report: " if len(want[:3]) > 1 or d_int else ""
         try:
-            p = _download(d["url"], _safe_name(f"{company} audited statements {y}", "statements", ".pdf"))
-            f = SN.read_financials(p, statements_only=n_ > 0)     # the older reports: their statements only
+            p = _download(d["url"], _safe_name(name, "statements", ".pdf"))
+            return d, SN.read_financials(p, statements_only=n_ > 0)     # the older reports and the interim: statements
         except Exception as e:  # noqa: BLE001 - one report failing leaves the others
             swallowed(e, "office_mcp_server.audited_read")
-            continue
-        if f.years and f.value("revenue", max(f.years)) is not None:
-            fins.append(f)
-            urls.append(d["url"])
+            return d, None
+        finally:
+            SR.LABEL.text = ""
+    # the reports side by side, the latest interim with them (0.0.35: read one after another, three reports and the
+    # interim took most of an hour, and the agent then read the interim again page by page for its year to date)
+    jobs = list(enumerate(want[:3])) + ([(9, "interim")] if d_int else [])
+    fi = None
+    with ThreadPoolExecutor(max_workers=len(jobs)) as ex:
+        for (n_, y), (d, f) in zip(jobs, ex.map(read, jobs)):
+            if y == "interim":
+                fi = f
+            elif f is not None and f.years and f.value("revenue", max(f.years)) is not None:
+                fins.append(f)
+                urls.append(d["url"])
     if not fins:
         _AUDITED[key] = out
         return out
     fins.sort(key=lambda f: max(f.years), reverse=True)
+    older = list(fins[1:])
     fin = SN.merge_financials(fins[0], fins[1:])
+    fin.older_reports = older            # their printed lines, for fetch_financials' spread of each report
+    fin.interim_report = None
     last = max(fin.years)
-    inter = [d for d in docs if d.get("kind") == "interim" and d.get("scope") == "consolidated" and pdf(d)
-             and str(d.get("period"))[:4].isdigit() and int(str(d["period"])[:4]) == last + 1]
-    if inter:
-        d = max(inter, key=lambda x: str(x["period"]))
+    if d_int is not None and fi is not None and fi.years and int(str(d_int["period"])[:4]) == last + 1:
+        d = d_int
         try:
-            p = _download(d["url"], _safe_name(f"{company} interim statements {d['period']}", "statements", ".pdf"))
-            fi = SN.read_financials(p, statements_only=True)
+            p = fi.path
+            fi.period = str(d["period"])
+            fin.interim_report = fi      # its printed lines, for a spread tab of their own
             mon = int(str(d["period"])[5:7] or 0)
             r1, r0 = fi.value("revenue", last + 1), fi.value("revenue", last)
             if r1 and r0 and 0 < mon < 12:
@@ -1860,6 +1839,10 @@ def _audited_statements(company: str, ticker: str | None, country: str | None):
                 fin.ytd = {"rev": abs(r1) * sc, "prior": abs(r0) * sc, "months": mon, "year": last + 1,
                            "src": f"{Path(str(p)).name} (interim statements, {d['period']}): {d['url']}"}
             c1, c0 = fi.value("share_capital", last + 1), fi.value("share_capital", last)
+            e1, n1 = fi.value("eps", last + 1), fi.value("net_income", last + 1)
+            if c1 and e1 and n1 and e1 > 0 and n1 > 0:      # the par the share count is read at (_shares_from_capital)
+                fin.interim_eps = (abs(c1) * (fi.scale or 1.0), n1 * (fi.scale or 1.0) / e1,
+                                   f"{Path(str(p)).name} ({d['period']})")
             if c1 and c0 and abs(c1) > abs(c0) * 1.005:
                 # issued capital grew after the year end (bonus or rights issue): the count moves with it at the
                 # same par, so the year-end count is scaled (0.0.34: a bonus issue after FY2025 was missed)
@@ -1878,89 +1861,6 @@ def _audited_statements(company: str, ticker: str | None, country: str | None):
     return out
 
 
-def _find_filing(company: str, ticker: str | None, country: str | None, year: int | None):
-    """(path of the downloaded statements, their URL, None) or (None, None, message) when nothing could be found or
-    read. Looks on the company's investor relations site first, then the exchange (engines/valuation/filings.py)."""
-    from engines.valuation import filings as FL
-    try:
-        res = FL.locate(company, ticker=ticker or "", country=country or "", year=year)
-    except Exception as e:  # noqa: BLE001
-        return None, None, _err(e, "find_filing", f"Could not search for {company}'s financial statements: ")
-    tried = []
-    for f in [x for x in res.filings if x.kind == "annual"] + [x for x in res.filings if x.kind != "annual"]:
-        if not f.url.lower().split("?")[0].endswith(".pdf") and "/documents/" not in f.url:
-            continue
-        try:
-            p = _download(f.url, _safe_name(f"{company} statements {f.year or ''}".strip(), "statements", ".pdf"))
-            note = ""
-            if tried:
-                note = f" A better match could not be downloaded ({tried[0]}), so the next one was used."
-            if year and f.year and f.year < year:
-                note += f" The newest statements found cover {f.year}, not {year}."
-            _GUIDANCE_DOCS[company] = _presentation(res, company)
-            roll = _roll_doc(res, company, f.year) if f.kind == "annual" else None
-            if roll:                   # newer full years are only in a results release: the build rolls forward with it
-                _ROLL_DOCS[company] = roll
-            else:
-                _ROLL_DOCS.pop(company, None)
-            return p, f.url + note, None
-        except Exception as e:  # noqa: BLE001 - try the next candidate
-            tried.append(f"{f.url} ({str(e)[:80]})")
-        if len(tried) >= 4:
-            break
-    where = ", ".join(res.ir_pages[:2]) or "no investor relations page"
-    return None, None, (f"Could not find {company}'s financial statements to download (searched {where} and the "
-                        f"exchange{'; failed: ' + '; '.join(tried) if tried else ''}). If your research found the "
-                        "audited statements' PDF (the company's IR results centre), call dcf_from_scanned again with "
-                        "that link as path.")
-
-
-RESEARCH_CAP = 6                                 # searches the model may spend on statements no filing gave
-
-
-def _no_filing(company, ticker, country, why: str) -> str:
-    """ONE instruction when the filings finder found nothing (the reply used to say both "ask the user to attach" and
-    "research the last three years and call again", and the model researched without end): build now from what the
-    research holds, gaps flagged on the Cover; with nothing at all, ask the user to attach the report."""
-    from engines.sheets import scanned as _SN
-    folder = _project() / ".meshpool" / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40]
-    if folder.exists() or _pack_handoff(company, ticker).get("answers"):
-        return (f"{why} Build now from what research_pack and the exchange's results releases gave you: call "
-                "dcf_from_scanned with company, ticker, country, industry, revenue_build and financials (the years you "
-                f"have; at most {RESEARCH_CAP} more searches for a missing year, then build with what you have). What is "
-                "missing is flagged on the workbook's Cover; do not ask the user and do not build by hand. Format: "
-                + _SN.SPEC_FORMAT)
-    return (f"{why} Run research_pack(company={company!r}, ticker={str(ticker or '')!r}, country={str(country or '')!r}) "
-            f"once (and at most {RESEARCH_CAP} searches beyond it) for the last two or three years' revenue, operating "
-            "profit, D&A, capex, debt, cash and shares, then call dcf_from_scanned with them as financials: the build "
-            "flags what is missing on its Cover. If that finds no figures at all, stop and ask the user to attach the "
-            "annual report; do not build by hand. Format: " + _SN.SPEC_FORMAT)
-
-
-SPEC_ASK = ("{company}'s statements are not filed as a scanned report this tool can find. Do not build the DCF in "
-            "make_spreadsheet or by hand: research the last two or three fiscal years from the annual report (10-K, "
-            "annual report or the company's results release) and the revenue drivers it reports, each with its "
-            "source, in at most 6 searches, then call dcf_from_scanned again with company, ticker, country, industry, "
-            "revenue_build and financials (what you found: the build flags what is missing). The engine builds every tab (forecast, WACC, both terminal values, bridge, scenarios, "
-            "sensitivities, checks) with live formulas. Format: " + "{fmt}")
-
-
-def _sec_statements(company, ticker, country) -> tuple:
-    """(financials spec, "") for a US filer from the SEC's company facts, or (None, the research instruction SPEC_ASK):
-    any other company, in any country, is researched by the model and passed back as financials; the user is never
-    asked (0.0.33, the Edita run). Nothing is searched on a guess here (audit M44, M45)."""
-    c = str(country or "").strip().lower()
-    t = str(ticker or "").strip()
-    foreign = c and c not in ("us", "usa", "united states", "united states of america", "u.s.", "america")
-    from engines.sheets import scanned as _SN
-    research = SPEC_ASK.format(company=company, fmt=_SN.SPEC_FORMAT)   # any market: the agent researches the
-    if foreign or (t and "." in t):                                       # statements, the user is never asked
-        return None, research                                             # where a company is listed (Edita, Dec 2026)
-    from engines.sheets import sec_financials as _SF
-    spec, ask = _SF.statements_spec(company, t, cache_dir=str(_project() / "sec"))
-    return (spec, "") if spec else (None, research)
-
-
 def _local_filings(country, ticker) -> bool:
     """Whether the filings finder covers the company: Egypt and the Gulf exchanges it knows (engines/valuation/
     filings.py). Elsewhere (a US 10-K) the agent researches the statements and passes them as financials."""
@@ -1972,1213 +1872,51 @@ def _local_filings(country, ticker) -> bool:
                  "qa", "qatar")        # a blank country is not Egypt (audit M45)
 
 
-# The research switches a crashed DCF build is retried without (engines/valuation/knobs.py). They are turned off for
-# the retry's own build only: this server serves every chat, and setting them in os.environ turned research off for
-# every other chat's build running at the same time (FAILURE_MODES_0032 X14).
-_SAFE_KNOBS = tuple("MH_VALUATION_" + k for k in ("LIVE", "ANALYST", "AUTOPILOT", "REVIEW", "GUIDANCE", "TARGETS"))
+# The market a company is listed on, from words in its name, its ticker or the user's request (fetch_financials with a
+# blank country went to the SEC for an Egyptian company). The markets the filings finder covers, then the US.
+_MARKET_WORDS = (
+    ("EG", r"\begypt(?:ian)?\b|\bEGX\b|\bcairo\b|\bS\.?A\.?E\b|\bEGP\b|\bmisr\b"),
+    ("SA", r"\bsaudi\b|\bKSA\b|\btadawul\b|\briyadh\b|\bSAR\b"),
+    ("AE", r"\bUAE\b|\bemirat(?:es|i)\b|\bADX\b|\bDFM\b|\babu dhabi\b|\bdubai\b|\bPJSC\b|\bAED\b"),
+    ("KW", r"\bkuwait(?:i)?\b|\bboursa\b|\bKSCP?\b|\bKWD\b"),
+    ("QA", r"\bqatar(?:i)?\b|\bQSE\b|\bdoha\b|\bQ\.?P\.?S\.?C\b|\bQSC\b|\bQAR\b"),
+    ("US", r"(?i:\bNYSE\b|\bnasdaq\b|\b10-K\b|\bunited states\b|\bamerican\b)|\bSEC\b|\bU\.S\.|\bUSA?\b"),
+)
+_EXCHANGE_PREFIX = {"EGX": "EG", "TADAWUL": "SA", "ADX": "AE", "DFM": "AE", "KSE": "KW", "BOURSA": "KW", "QSE": "QA",
+                    "NYSE": "US", "NASDAQ": "US", "AMEX": "US"}
+# A legal form or script that says the company is not a US filer.
+_NOT_US = re.compile(r"(?i)\b(?:PLC|AG|SE|S\.?A\.?|S\.?p\.?A|GmbH|N\.?V|B\.?V|AB|ASA|Oyj|K\.?K|Bhd|Tbk|SAOG|BSC|"
+                     r"Ltd\.?|Limited)\b|[^\x00-\x7f]")
 
 
-def _own_dcf_book(path: str, filename: str | None) -> bool:
-    """True when `path` is a workbook this tool wrote (its provenance sidecar, or the output named in the same call)."""
-    try:
-        p = _resolve(path)
-    except Exception:  # noqa: BLE001 - an unresolvable path is judged by the normal checks below
+def _market_of(company: str, ticker: str = "", asked: str = "") -> str:
+    """The country code of the market a company is listed on (EG, SA, AE, KW, QA, US), from the ticker's exchange
+    suffix or prefix, then the company's name, then the user's request; "" when none says."""
+    from engines.valuation import filings as FL
+    t = str(ticker or "").strip().upper()
+    c = FL.ticker_country(t)
+    if c:
+        return c
+    pre = re.match(r"^([A-Z]+)\s*:", t)
+    if pre and pre.group(1) in _EXCHANGE_PREFIX:
+        return _EXCHANGE_PREFIX[pre.group(1)]
+    for text in (company, asked):
+        for code, rx in _MARKET_WORDS:
+            if re.search(rx if code == "US" else f"(?i:{rx})", str(text or "")[:4000]):
+                return code
+    return ""
+
+
+def _looks_us(company: str, ticker: str = "") -> bool:
+    """A name and ticker the SEC may know: no foreign legal form or script in the name, and a ticker (if any) of plain
+    letters with no exchange suffix."""
+    t = str(ticker or "").strip()
+    if t and not re.fullmatch(r"[A-Za-z]{1,5}(?:[.-][A-Za-z])?", t):
         return False
-    if p.suffix.lower() not in (".xlsx", ".xlsm"):
-        return False
-    if Path(str(p) + ".provenance.json").is_file():
-        return True
-    return bool(filename) and Path(filename).name.lower() == p.name.lower()
+    return not _NOT_US.search(str(company or ""))
 
 
-_BRIEF_SEEN: set = set()
-
-
-def _builder_brief_once() -> str:
-    """The short builder brief (dcf_md.builder_brief: the MD's top rules, the gate's bands, the rubric points first builds
-    miss) on the first dcf_from_scanned reply in a project that builds or lists what to fix. MH_DCF_BUILDER_BRIEF=0 off."""
-    if os.environ.get("MH_DCF_BUILDER_BRIEF", "1") == "0":
-        return ""
-    key = str(_project())
-    if key in _BRIEF_SEEN:
-        return ""
-    _BRIEF_SEEN.add(key)
-    try:
-        from engines.valuation import dcf_md as _MDB
-        return "\n\n" + _MDB.builder_brief()
-    except Exception as e:  # noqa: BLE001 - the reply stands without the brief
-        swallowed(e, "office_mcp_server.builder_brief")
-        return ""
-
-
-def _dcf_from_scanned_now(path: str | None = None, **kw):
-    """_dcf_from_scanned_core, with the builder brief on the first call of a project."""
-    got = _dcf_from_scanned_core(path, **kw)
-    # with a built workbook or a build's fix list; a short question to the user (attach the report, which country)
-    # stays short, and the brief waits for the next call
-    if isinstance(got, tuple) and len(got) == 2 and isinstance(got[0], str) and \
-            (not got[1] or got[0].startswith(("Not built", "Not rebuilt"))):
-        return got[0] + _builder_brief_once(), got[1]
-    return got
-
-
-def _dcf_from_scanned_core(path: str | None = None, filename: str | None = None, pages: str | None = None,
-                          company: str | None = None, year: int | None = None, brief: str | None = None,
-                          market_price: float | None = None, price_date: str | None = None,
-                          consensus_target: float | None = None, consensus_date: str | None = None,
-                          consensus_source: str | None = None, ticker: str | None = None, country: str | None = None,
-                          industry: str | None = None, shares_outstanding_m: float | None = None,
-                          consensus_ev_ebitda: float | None = None, consensus_pe: float | None = None,
-                          market_file: str | None = None, revenue_mix: dict | None = None,
-                          revenue_build: dict | None = None, answers: dict | None = None,
-                          financials: dict | None = None, currency: str | None = None):
-    """A DCF workbook whose historicals come from a scanned annual report, with a market check against the market price
-    and the analyst consensus when they are given (or the price looked up for a public ticker). With no report and a
-    company name, the statements are found and downloaded first (the company's own site, then the exchange)."""
-    statements_url = src_url = ""
-    from meshpool_harness.agent import dcf_call as _DC     # the call as the user meant it: output name, company, deal
-    _kw, _CALL.dc_notes = _DC.normalize(
-        {"path": path, "filename": filename, "company": company, "country": country, "brief": brief,
-         "answers": answers, "financials": financials}, asked=str(getattr(_CALL, "asked", "") or ""),
-        exists=lambda q: _resolve(q).exists(), own_book=_own_dcf_book)
-    path, filename, company, country, answers = (_kw[k] for k in ("path", "filename", "company", "country", "answers"))
-    if re.match(r"(?i)https?://", str(path or "").strip()):   # 0.0.33: the statements' PDF link the research found
-        path, why = _fetched(path)
-        if why:
-            return why, True
-    from engines.sheets import scanned as _SN
-    sec_auto = False
-    open_gaps_: list = []
-    if (path or "").strip() and _own_dcf_book(path, filename):
-        # a rebuild that names the DCF workbook itself as the source: the statements are the ones it was built from
-        if not (company or "").strip() and financials is None:
-            return ("That is the DCF workbook this tool built, not the company's statements. Call again with the same "
-                    "company (and ticker) and no path: the statements it was built from are found again."), True
-        path = ""
-    path_given = bool((path or "").strip())
-    if financials is None and not (path or "").strip() and (company or "").strip() and not _local_filings(country, ticker):
-        got, ask_ = _sec_statements(company, ticker, country)     # a US filer: the SEC's own numbers, no model call
-        if got is None:
-            return ask_, True
-        financials, sec_auto = got, True
-        country = country or "United States"
-        statements_url = "https://www.sec.gov/edgar/search/ (company facts)"
-        src_url = ""
-    cur_note_ = ""
-    cur_arg = re.sub(r"[^A-Za-z]", "", str(currency or "")).upper()[:3]    # the reporting currency the caller named
-    if isinstance(financials, dict) and cur_arg and not str(financials.get("currency") or "").strip():
-        financials = {**financials, "currency": cur_arg}
-    if financials is not None:                   # statements the agent researched: the same engine, no scan to read
-        if (company or "").strip() and not sec_auto and len(answers or {}) < 3:   # a US filer builds at once: a file always comes out
-            hold_ = _pack_hold(company, ticker, country)
-            if hold_:
-                return hold_, True
-        if not (revenue_build or revenue_mix) and not sec_auto:
-            from engines.valuation import dcf_md as _MD
-            return ("Not built: a DCF of a company needs its revenue built from drivers, not one growth rate. "
-                    + _masterclass_once(_MD, f"{brief or ''} {company or ''}") + " " + _MD.SCANNED_FIX["revenue_build"].replace("call dcf_from_scanned again with the same arguments",
-                                                               "call dcf_from_scanned with financials and"), True)
-        name = _safe_name(f"{company or 'company'} statements", "statements", ".json")
-        p = _project() / name
-        try:
-            fin_spec, probs = _SN.financials_from_spec(financials, p)
-        except Exception as e:  # noqa: BLE001 - a malformed spec is the model's to fix, not a crash
-            return f"Not built: the financials could not be read ({_err(e, 'financials_from_spec')}). Format: " + _SN.SPEC_FORMAT, True
-        if fin_spec is None:
-            a_ = dict(answers or {})
-            _fill_from_pack(a_, _pack_handoff(company, ticker).get("answers"))
-            a_["_user_given"] = _user_given(a_, str(getattr(_CALL, "asked", "") or "") + " " + str(brief or ""))
-            _strike(company, ticker)
-            return ("Not built: the financials need fixing first: " + "; ".join(probs)
-                    + (". Also in this call: " + "; ".join(m for _, m in _answer_gaps(a_)) if _answer_gaps(a_) else "")
-                    + ". Fix all of these together and call again."), True
-        p.write_text(json.dumps(financials, indent=1), encoding="utf-8")
-        hold = "" if sec_auto else _dcf_consult(company, financials, revenue_build or revenue_mix, answers)
-        if hold:
-            return hold, True
-    elif not (path or "").strip():
-        if not (company or "").strip():
-            return ("Not built yet, and nothing was written: the tool needs the company's name (company=...) or the "
-                    "report's path to find the statements. Call dcf_from_scanned again with company= (and country, "
-                    "ticker); do not write the workbook yourself."), True
-        if not _local_filings(country, ticker):
-            from engines.valuation import dcf_md as _MDB
-            return SPEC_ASK.format(company=company, fmt=_SN.SPEC_FORMAT) + " " + _masterclass_once(_MDB, f"{brief or ''} {company or ''}"), True
-        found, statements_url, why = _find_filing(company, ticker, country, year)
-        if found is None:
-            return _no_filing(company, ticker, country, why), True
-        path = str(found)
-        src_url = statements_url.split(" ")[0]
-    if financials is None:
-        pp_ = _resolve(path)        # a web page saved as .pdf is said at once, before any research step asks for more
-        if pp_.suffix.lower() == ".pdf" and pp_.is_file() and _readable(pp_) and not _is_pdf(pp_):
-            return _NOT_A_PDF.format(name=pp_.name, looks=_looks_like(pp_)), True
-        if path_given and (company or "").strip() and len(answers or {}) < 3 and not (revenue_build or revenue_mix):
-            hold_ = _pack_hold(company, ticker, country)          # a scanned report builds only after the research too
-            if hold_:
-                return hold_, True
-        p = _resolve(path)
-        if not p.exists():
-            return f"File not found: {p}", True
-        if not _readable(p):
-            return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
-        if financials is None and (why := _not_a_report(p)):
-            return why, True
-    given = {k: v for k, v in locals().items() if k in _MARKET_ARGS and v not in (None, "")}
-    mf = None
-    if market_file:
-        mf = _resolve(market_file)
-        if not mf.exists():
-            return f"File not found: {mf}", True
-        if not _readable(mf):
-            return f"{mf} is outside the project. Ask the user to attach it and read it from there.", True
-    _build = None               # set below; a crash before it is reported, not retried (it was an UnboundLocalError)
-    try:
-        from engines.sheets import scanned
-        fin = fin_spec if financials is not None else scanned.read_financials(p, pages=pages)
-        if (path_given and financials is None and not sec_auto and (company or "").strip() and fin.years
-                and len(fin.years) < 4 and os.environ.get("MH_DCF_AUDITED", "1") != "0"):
-            # 0.0.34: one annual report given (or fetched by the agent) shows two years; the older reports and the
-            # latest interim on the company's results page complete five years back and this year to date. The
-            # given file wins where they overlap.
-            try:
-                aud, aud_urls = _audited_statements(company, ticker, country)
-            except Exception:  # noqa: BLE001 - no results page: the given report stands alone
-                aud, aud_urls = None, []
-            if aud is not None and len(aud.years) >= 3:
-                # the audited annual statements are the history; a file the agent passed (often a results release:
-                # quarter columns read as years) never overrides them. It adds a year only when it is a later full
-                # year with a balance sheet, an annual report the results page did not list yet.
-                given = fin
-                later = [y for y in given.years if y > max(aud.years)
-                         and given.value("total_assets", y) is not None and given.value("revenue", y) is not None]
-                fin = aud
-                if later and _annual_report(given):
-                    fin = scanned.merge_financials(given, [aud])
-                statements_url = "audited statements: " + ", ".join(aud_urls)
-                src_url = aud_urls[0] if aud_urls else src_url
-                _CALL.dc_notes = list(getattr(_CALL, "dc_notes", None) or []) + [
-                    f"History read from the company's audited statements, FY{fin.years[0]} to FY{fin.years[-1]}"
-                    + ("" if fin is not aud else f"; {Path(str(p)).name} was not used for the history (not a later "
-                       "annual report)") + "."]
-        if (not path_given and not sec_auto and (company or "").strip()
-                and os.environ.get("MH_DCF_AUDITED", "1") != "0"):
-            # any listed company whose own results page posts its annual reports, not only the markets the filings
-            # finder knows: built-in search and page reads, no outside service or key
-            # 0.0.34: the audited statements on the company's own site, five years back, before anything typed
-            aud, aud_urls = _audited_statements(company, ticker, country)
-            if aud is not None and len(aud.years) >= 3:
-                filled = scanned.fill_from_spec(aud, fin_spec) if financials is not None else []
-                fin = aud
-                statements_url = "audited statements: " + ", ".join(aud_urls)
-                src_url = aud_urls[0] if aud_urls else src_url
-                _CALL.dc_notes = list(getattr(_CALL, "dc_notes", None) or []) + [
-                    f"History read from the audited statements ({len(aud.years)} years, FY{aud.years[0]} to "
-                    f"FY{aud.years[-1]})" + (f"; {len(filled)} figure(s) they did not print came from the research "
-                    "and are marked" if filled else "") + "."]
-        if cur_arg and len(cur_arg) == 3:
-            if not fin.currency:
-                fin.currency = cur_arg             # the statements did not say; the caller's currency labels the build
-            elif fin.currency.upper() != cur_arg:  # the statements govern; the caller hears about the difference
-                cur_note_ = (f" CURRENCY: the currency given ({cur_arg}) differs from the statements' ({fin.currency}); the "
-                             f"build uses {fin.currency}, so a price or target given must be in {fin.currency} too.")
-        roll_ = _ROLL_DOCS.pop(company or "", None) if financials is None and not path_given else None
-        if roll_ is None and financials is None and path_given and fin.years:
-            try:                                   # 0.0.33: the statements given are older than a results report
-                last_ = int(fin.years[-1])         # in the project (Oriental Weavers rm12: 2023 statements were
-                cands_ = []                        # valued while "results 2025.pdf" sat beside them)
-                for q_ in Path(p).parent.glob("*.pdf"):
-                    ys_ = [int(y) for y in re.findall(r"(?<!\d)(20\d\d)(?!\d)", q_.name)]
-                    if q_ != p and ys_ and max(ys_) > last_:
-                        cands_.append((max(ys_), q_))
-                for _, q_ in sorted(cands_, reverse=True)[:3]:
-                    if scanned.roll_forward(fin, q_, ""):
-                        statements_url = (statements_url or src_url) + " " + fin.rolled_note
-                        break
-            except Exception as e:  # noqa: BLE001 - the build goes on from the statements given
-                swallowed(e, "office_mcp_server.roll_forward_project")
-        if roll_ and fin.years:            # the statements found are older than the latest full year: roll forward
-            try:
-                if scanned.roll_forward(fin, roll_[0], roll_[1]):
-                    statements_url = (statements_url or src_url) + " " + fin.rolled_note
-            except Exception as e:  # noqa: BLE001 - the build goes on from the statements alone
-                swallowed(e, "office_mcp_server.roll_forward")
-        okey = (str(_project()), str(company or "").strip().lower())
-        prev = _ENGINE_OUT.get(okey) if okey[1] else None
-        # the engine's own earlier build of this company is replaced by the rebuild (not "name (2).xlsx" beside it)
-        if prev and filename and Path(prev).name != _safe_name(filename, "dcf.xlsx", ".xlsx"):
-            prev = None                           # the user named the file: their name, not the earlier build's
-        dest = Path(prev) if prev and Path(prev).exists() else _dest(filename, "dcf.xlsx", ".xlsx", subject=company or "", hint="DCF valuation")
-        refuse_ = _dcf_refusal(dest, company)   # past the rebuild cap with nothing new from the user: not built
-        if refuse_:
-            return refuse_, True
-        # a public lookup (the ticker's price, the Treasury yield) is tried only when the user gave market information;
-        # a bare DCF reads nothing from the internet. Every read goes through offline.require().
-        gdocs = _GUIDANCE_DOCS.pop(company or "", [])
-
-        given_a, why_a = {}, {}
-        if answers not in (None, "") and not isinstance(answers, dict):      # seen in a fuzz: answers=true
-            return ('Not built: answers must be an object of key: value pairs, for example {"terminal_growth": 0.025, '
-                    '"accept": ["ronic"]}. Call again with answers as an object.', True)
-        ans0 = dict(answers or {})
-        ans0["_user_given"] = _user_given(ans0, str(getattr(_CALL, "asked", "") or "") + " " + str(brief or ""))
-        ho_ = _pack_handoff(company, ticker)
-        _fill_from_pack(ans0, ho_.get("answers"))                    # the research feeds the build itself (M32, M34, M38)
-        for k_, v_ in (ho_.get("args") or {}).items():
-            if given.get(k_) in (None, ""):
-                given[k_] = v_
-        pm_ = [x for x in (ans0.get("peer_multiples") or []) if isinstance(x, dict) and isinstance(x.get("ev_ebitda"), (int, float))
-               and x.get("name")]
-        _xm = scanned.wants_exit_method(brief or str(getattr(_CALL, "asked", "") or ""))   # only when asked for
-        if _xm and len(pm_) >= 3 and ans0.get("exit_multiple") in (None, ""):      # the exit multiple IS the peers' median
-            import statistics as _ST
-            ans0["exit_multiple"] = round(_ST.median(float(x["ev_ebitda"]) for x in pm_), 2)
-            ans0["exit_multiple_source"] = ("Peer median EV/EBITDA, " + ", ".join(f"{x['name']} {float(x['ev_ebitda']):.1f}x" for x in pm_[:8])
-                                            + " (each peer's source and date on the Multiples tab)")
-        if given.get("shares_outstanding_m") is not None and "shares_outstanding_m" not in ans0["_user_given"] \
-                and ans0.get("shares_outstanding_m") in (None, ""):
-            ans0["shares_outstanding_m"] = given.pop("shares_outstanding_m")      # the agent's count needs its source (M25)
-        gaps_ = _answer_gaps(ans0)
-        # 0 lets a DCF build without the playbook's stages (how revenue grows, margins, cost of capital, peers) being cleared first
-        if financials is not None and not sec_auto and os.environ.get("MH_NO_INTERNET") != "1" \
-                and os.environ.get("MH_DCF_STAGES", "1") != "0":
-            gaps_ = gaps_ + _stage_gaps(revenue_build, ans0)
-        if gaps_:                                  # every gap in one message; the third call builds with them flagged
-            if _strike(company, ticker) < _STRIKE_LIMIT:
-                return ("Not built: " + "; ".join(m for _, m in gaps_) + ". Fix all of these together and call again.", True)
-            for k_, _m in gaps_:
-                if k_:
-                    ans0.pop(k_, None)
-                    ans0.pop(k_ + "_source", None)
-            ans0["_build_gaps"] = [m for _, m in gaps_]
-            open_gaps_ = [m for _, m in gaps_]
-        for key_, (lo_, hi_, what_) in _SOURCED_INPUTS.items():     # a value the agent researched, with where it is from
-            if ans0.get(key_) in (None, ""):
-                ans0.pop(key_ + "_source", None)
-                continue
-            try:
-                val_ = _sourced_value(key_, ans0.pop(key_))
-            except (TypeError, ValueError):      # a value the gap check let through on the last strike: left out
-                ans0.pop(key_ + "_source", None)
-                continue
-            src_ = str(ans0.pop(key_ + "_source", "") or "").strip()
-            who_ = "Given by the user" if key_ in ans0["_user_given"] else "Researched by the agent"
-            given_a[key_], why_a[key_] = val_, f"{who_}, sourced: {src_[:400]}"
-        if why_a:
-            given_a["_why"] = why_a
-        answers = ans0
-
-        def _build(ans):
-            return scanned.build_dcf(fin, dest, assumptions=given_a or None, company=company or "", market={**given, "market_file": mf,
-                                     "lookup": bool(set(given) - {"revenue_mix", "revenue_build"} or mf), "answers": ans,
-                                     "guidance_docs": gdocs},
-                                     statements_url=src_url if statements_url else "",
-                                     brief=brief or str(getattr(_CALL, "asked", "") or "")[:3000])   # the user's own words
-        from engines.valuation import budget as _BG
-        from engines.valuation import partner as _PT
-        with _BG.job(company=company or p.stem) as job_:     # one time and model-call budget for the whole job
-            client = scanned._review_client() if _PT.enabled() else None
-            if client is not None:              # the model works the gate's findings and the questions, then rebuilds
-                res, _ = _PT.run(_build, client, company=company or p.stem, answers=answers or {})
-            else:
-                res = _build(answers or {})
-            res["budget"] = job_.summary()
-    except Exception as e:  # noqa: BLE001
-        # Edita, 0.0.29: "list index out of range" on a big call, with nothing to say where. The failure is recorded
-        # with its place, and the build runs once more with the live research steps off, so the user gets a
-        # workbook (its gate flags what could not be researched) instead of a crash.
-        try:
-            from meshpool_harness import incidents as _IN
-            _IN.record("valuation", "dcf_build_crash", "dcf_from_scanned", e)
-        except Exception:  # noqa: BLE001, S110
-            pass
-        where = f" ({_where(e)})"
-        short = where.strip(" ()")
-        if isinstance(e, _SN.NoRevenue):          # nothing to retry: the statements gave no revenue at all
-            return _no_years_or(p.name, e, short), True
-        # 0 stops a crashed DCF build being retried once with the live research steps off
-        from engines.valuation import knobs as _KN
-        if os.environ.get("MH_DCF_RETRY_OFFLINE", "1") == "0" or _KN.overridden() or _build is None:
-            return _no_years_or(p.name, e, short), True
-        try:
-            with _KN.off(*_SAFE_KNOBS):          # this build only: other chats' builds keep their research on
-                res = _build(answers or {})
-            note = (f"The live research step failed ({short}), so this workbook was built "
-                    "from the statements and the engine's defaults with the research steps off: say so to the user "
-                    "and treat every assumption flagged on the Assumption research tab as unresearched.")
-            res["_retry_note"] = note
-        except Exception as e2:  # noqa: BLE001
-            return _err(e2, "build_dcf", f"Could not build the DCF from {p.name} (first error {type(e).__name__}: {e}{where}): "), True
-    if okey[1]:
-        _ENGINE_OUT[okey] = res["path"]
-        try:
-            from engines.review import engagement as _EG0
-            _EG0.note(_project(), "workbook", f"{company}: DCF workbook built; the deck quotes its figures", res["path"])
-        except Exception:  # noqa: BLE001, S110
-            pass
-    try:
-        res["_company"] = company or ""
-        out_, err_ = _dcf_summary(res, p, statements_url, filename)
-        out_ += cur_note_ if not err_ else ""
-        if open_gaps_ and not err_:
-            out_ += (" OPEN ITEMS, left out of this build and flagged on its Checks tab: " + "; ".join(open_gaps_)
-                     + ". Research them and call dcf_from_scanned again with them (the rebuild replaces this file).")
-        return out_, err_
-    except Exception as e:  # noqa: BLE001 - the workbook is saved: say so, with what failed and where
-        try:
-            from meshpool_harness import incidents as _IN
-            _IN.record("valuation", "dcf_summary_crash", "dcf_from_scanned", e)
-        except Exception:  # noqa: BLE001, S110
-            pass
-        return (f"Saved the DCF workbook: {res['path']}. This workbook ({Path(res['path']).name}) is the deliverable. "
-                f"The summary of its checks could not be written ({_where(e)}); open the Checks tab and report what "
-                "it shows. Fix it by calling dcf_from_scanned again with better inputs, never by building another by "
-                "hand."), False
-
-
-
-
-def _where(e: BaseException) -> str:
-    """"IndexError: list index out of range at file.py:123 in function": a bare exception text says nothing."""
-    tb = traceback.extract_tb(e.__traceback__)[-1:] if getattr(e, "__traceback__", None) else []
-    return f"{type(e).__name__}: {e}" + (f" at {Path(tb[0].filename).name}:{tb[0].lineno} in {tb[0].name}" if tb else "")
-
-
-_DCF_BUILDS: dict = {}           # used only when the chat's job area cannot be written
-_DCF_BUILDS_LOCK = threading.Lock()
-DCF_WINDOW_S = 2700.0
-
-
-def _dcf_cap() -> int:
-    """Builds of one DCF workbook before a not-ready one says stop. One number for the summary and the MD review: they
-    used to disagree (4 builds in the summary, "at most twice" in the MD's request), FAILURE_MODES_0032 X6."""
-    try:
-        return max(1, int(os.environ.get("MH_DCF_REBUILDS", "4") or 4))
-    except ValueError:
-        return 4
-
-
-def _dcf_builds_file() -> Path | None:
-    """The count lives in the chat's job area (office_jobs.scratch_root), so a restarted office server keeps it: a
-    count held in memory started again at 1 after every restart and the rebuilding went on."""
-    try:
-        return OJ.scratch_root(_scope()) / "dcf_builds.json"
-    except Exception as e:  # noqa: BLE001 - the count then lives in memory for this process
-        swallowed(e, "office_mcp_server.dcf_builds_file")
-        return None
-
-
-def _dcf_builds(path: str, add: bool = True, window_s: float = DCF_WINDOW_S) -> int:
-    """How many times this workbook was built in the last 45 minutes (this build included when add)."""
-    now = time.time()
-    k = str(path).lower()
-    f = _dcf_builds_file()
-    with _DCF_BUILDS_LOCK:
-        data = None
-        if f is not None:
-            try:
-                data = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
-            except (OSError, ValueError):
-                data = {}
-        store = data if isinstance(data, dict) else _DCF_BUILDS
-        seen = [x for x in store.get(k, []) if isinstance(x, (int, float)) and now - x < window_s]
-        if not add:
-            return len(seen)
-        store[k] = seen + [now]
-        if store is data:
-            for key in [x for x, v in data.items() if not any(isinstance(t, (int, float)) and now - t < window_s
-                                                             for t in (v or []))]:
-                data.pop(key, None)              # workbooks not built for 45 minutes: nothing to keep
-            try:
-                f.parent.mkdir(parents=True, exist_ok=True)
-                tmp = f.with_name(f".{f.name}.{os.getpid()}.tmp")
-                tmp.write_text(json.dumps(data), encoding="utf-8")
-                os.replace(tmp, f)
-            except OSError as e:
-                swallowed(e, "office_mcp_server.dcf_builds")
-                _DCF_BUILDS[k] = store[k]
-        return len(store[k])
-
-
-def _dcf_build_count(path: str, window_s: float = DCF_WINDOW_S) -> int:
-    """How many times this workbook was built in the last 45 minutes, this one included."""
-    return _dcf_builds(path, add=True, window_s=window_s)
-
-
-_DCF_ASKED: dict = {}            # workbook -> the user's message it was last built on (when the job area is not writable)
-_DCF_COMPANY: dict = {}          # workbook -> the company it values (normalised): the count is kept per company too
-_CO_NOISE = {"the", "co", "company", "inc", "corp", "corporation", "plc", "sae", "s", "a", "e", "ltd", "limited", "group",
-             "holding", "holdings", "for", "and", "of", "llc", "ag", "sa", "nv", "pjsc", "psc"}
-AS_IS = ("This workbook is the deliverable as it stands; go on to the rest of the request (the memo) and list its open "
-         "points there.")
-
-
-def _co_key(company) -> str:
-    """The company a DCF values, normalised ("Juhayna Food Industries S.A.E." and "juhayna food" -> "juhayna food"), so
-    a new filename or spelling does not start the rebuild count again."""
-    w = [x for x in re.findall(r"[a-z0-9]+", str(company or "").lower()) if x not in _CO_NOISE]
-    return " ".join(w[:2])
-
-
-def _dcf_count(path: str, add: bool = False, company: str | None = None) -> int:
-    """Builds of this workbook, or of the company it values under any filename, in the last 45 minutes (the larger)."""
-    k = str(path).lower()
-    co = _co_key(company) if company else _DCF_COMPANY.get(k, "")
-    if not co:                                   # 0.0.33: a rebuild under a new file name without the company slipped
-        known = set(_DCF_COMPANY.values()) - {""}   # past the per-company cap (5 builds against a limit of 4)
-        co = next(iter(known)) if len(known) == 1 else ""
-    if co:
-        _DCF_COMPANY[k] = co
-    n = _dcf_builds(path, add=add)
-    if co:
-        n = max(n, _dcf_builds("company:" + co, add=add))
-    return n
-
-
-def _memo_asked() -> bool:
-    """The user asked for a document beside the model (a memo, an investment memorandum, a deck, a report)."""
-    t = str(getattr(_CALL, "asked", "") or "")
-    return bool(re.search(r"(?i)\b(memo|memorandum|\bim\b|deck|presentation|pitch|teaser|one[- ]pager|write[- ]?up|"
-                          r"report to|research report|initiation|note for)", t))
-
-
-def _asked_key() -> str:
-    """A fingerprint of the user's message this call answers: a new message is new facts, the agent's own retries are not."""
-    import hashlib
-    t = re.sub(r"\s+", " ", str(getattr(_CALL, "asked", "") or "")).strip().lower()
-    return hashlib.sha256(t.encode("utf-8")).hexdigest()[:16] if t else ""
-
-
-def _dcf_asked(path: str, record: bool = False) -> str:
-    """The user's message (fingerprint) this workbook was last built on; record=True stores the current one."""
-    k = str(path).lower()
-    f = None
-    try:
-        f = OJ.scratch_root(_scope()) / "dcf_asked.json"
-    except Exception as e:  # noqa: BLE001 - kept in memory for this process
-        swallowed(e, "office_mcp_server.dcf_asked_file")
-    with _DCF_BUILDS_LOCK:
-        data = {}
-        if f is not None:
-            try:
-                data = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
-            except (OSError, ValueError):
-                data = {}
-        if not isinstance(data, dict):
-            data = {}
-        if not record:
-            return str(data.get(k) or _DCF_ASKED.get(k) or "")
-        data[k] = _DCF_ASKED[k] = _asked_key()
-        if f is not None:
-            try:
-                f.parent.mkdir(parents=True, exist_ok=True)
-                tmp = f.with_name(f".{f.name}.{os.getpid()}.tmp")
-                tmp.write_text(json.dumps(data), encoding="utf-8")
-                os.replace(tmp, f)
-            except OSError as e:
-                swallowed(e, "office_mcp_server.dcf_asked")
-        return data[k]
-
-
-def _substance_repeat_after() -> int:
-    """Builds in a row failing the same substance tests before rebuilding for them stops; 0 off. Edita real-model run:
-    four builds failed "value implies 3.3x EBITDA" unchanged (a rebuild cannot move a method or a fact gap), and the
-    workbook-fingerprint stall never fired because each build changed some figure."""
-    try:
-        return max(0, int(os.environ.get("MH_SUBSTANCE_REPEAT", "2") or 2))
-    except ValueError:
-        return 2
-
-
-_DCF_SUBSTANCE: dict = {}        # workbook -> {codes, asked, run} when the job area is not writable
-
-
-def _dcf_substance(path: str, codes: list | None = None) -> dict:
-    """The substance tests the last builds of this workbook failed. codes given: book this build and return the entry,
-    whose run is how many builds in a row (this one included) failed exactly these tests on the same user message.
-    codes None: read the entry ({} when none)."""
-    k = str(path).lower()
-    f = None
-    try:
-        f = OJ.scratch_root(_scope()) / "dcf_substance.json"
-    except Exception as e:  # noqa: BLE001 - kept in memory for this process
-        swallowed(e, "office_mcp_server.dcf_substance_file")
-    with _DCF_BUILDS_LOCK:
-        data = {}
-        if f is not None:
-            try:
-                data = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
-            except (OSError, ValueError):
-                data = {}
-        if not isinstance(data, dict):
-            data = {}
-        prev = data.get(k) or _DCF_SUBSTANCE.get(k) or {}
-        if codes is None:
-            return prev if isinstance(prev, dict) else {}
-        codes, asked = sorted(set(codes)), _asked_key()
-        same = bool(codes) and isinstance(prev, dict) and prev.get("codes") == codes and prev.get("asked") == asked
-        entry = {"codes": codes, "asked": asked, "run": (int(prev.get("run") or 0) + 1) if same else (1 if codes else 0)}
-        data[k] = _DCF_SUBSTANCE[k] = entry
-        if f is not None:
-            try:
-                f.parent.mkdir(parents=True, exist_ok=True)
-                tmp = f.with_name(f".{f.name}.{os.getpid()}.tmp")
-                tmp.write_text(json.dumps(data), encoding="utf-8")
-                os.replace(tmp, f)
-            except OSError as e:
-                swallowed(e, "office_mcp_server.dcf_substance")
-        return entry
-
-
-def _substance_stuck(path: str) -> dict:
-    """The entry when the last builds of this workbook failed the same substance tests MH_SUBSTANCE_REPEAT times in a
-    row and the user has said nothing since; {} otherwise."""
-    n = _substance_repeat_after()
-    e = _dcf_substance(path) if n else {}
-    if not e or int(e.get("run") or 0) < n:
-        return {}
-    now_ = _asked_key()
-    return e if not now_ or now_ == e.get("asked") else {}
-
-
-def _dcf_last(company: str | None = None) -> Path | None:
-    """The newest DCF workbook the engine built in this project for this company (any file name), or None. With no
-    company given, the one company built so far, if there is only one."""
-    proj, co = str(_project()), _co_key(company) if company else ""
-    hits = [(c, Path(v)) for (pj, c), v in list(_ENGINE_OUT.items())
-            if pj == proj and v and str(v).lower().endswith((".xlsx", ".xlsm"))]
-    if co:
-        hits = [h for h in hits if _co_key(h[0]) == co]
-    elif len({_co_key(c) for c, _ in hits}) != 1:
-        return None
-    live = [p for _, p in hits if p.exists()]
-    return max(live, key=lambda p: p.stat().st_mtime) if live else None
-
-
-def _dcf_refusal(dest, company: str | None = None) -> str:
-    """Past MH_DCF_REBUILDS builds of one workbook in 45 minutes, another full build is refused unless the user has
-    said something since the last one (a live run rebuilt the same workbook eleven times in one turn; the stop line
-    in the reply alone did not stop it). The reply says what to do instead."""
-    try:
-        if not Path(dest).exists():              # 0.0.33 live run: each rebuild under a new name (v2 .. v5) passed here
-            last = _dcf_last(company)            # as a first build, and five workbooks left no time for the memo
-            if last is None:
-                return ""
-            dest = last
-        stuck = _substance_stuck(str(dest))
-        if stuck:
-            return (f"Not rebuilt: the last {stuck['run']} builds of {Path(dest).name} failed the same substance test "
-                    f"({', '.join(stuck['codes'])}), and nothing new has come from the user since. Changing inputs has "
-                    "not moved it, so it comes from the method or from a fact the model does not have, and another "
-                    "build would fail it again. Do this instead: tell the user plainly that the model is not ready to "
-                    "send, quote the substance test's message, say what you tried and what fact or decision would "
-                    f"clear it, and ask for it. The last build, {dest}, is the deliverable as it stands; go on to the "
-                    "rest of the request (the memo, if one was asked for) and list this point there.")
-        n, cap = _dcf_count(str(dest), company=company), _dcf_cap()
-        if n < cap:
-            return ""
-        now_ = _asked_key()
-        if now_ and now_ != _dcf_asked(str(dest)):
-            return ""                            # the user spoke since the last build: their facts get a build
-    except Exception as e:  # noqa: BLE001 - never block a build on the counter itself
-        swallowed(e, "office_mcp_server.dcf_refusal")
-        return ""
-    return (f"Not rebuilt: {Path(dest).name} was already built {n} times in the last 45 minutes (the limit is {cap}, "
-            "MH_DCF_REBUILDS), and nothing new has come from the user since the last build, so another build would "
-            "give the same open points. Do this instead: tell the user plainly whether the model is ready to send, list "
-            "each open point from its Cover tab on its own line (each says what would clear it), and ask the user for "
-            f"those facts. When the user answers, call dcf_from_scanned again with their answers: it builds then. The "
-            f"last build, {dest}, is the deliverable as it stands; go on to the rest of the request (the memo, if one "
-            "was asked for) and list its open points there.")
-
-
-def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
-    """The reply for a built DCF workbook: what it holds, what is estimated, the gate and the MD review."""
-    a = res.get("assumptions") or {}
-    missing = [k.replace("_", " ") for k, v in (a.get("assumptions") or {}).items() if v.get("status") == "missing"]
-    review = [f["message"] for v in (a.get("assumptions") or {}).values() for f in v.get("flags") or []
-              if f.get("severity") in ("review", "block")] + [f["message"] for f in a.get("flags") or []
-                                                              if f.get("severity") in ("review", "block")]
-    out = ((f"Saved the valuation workbook: {res['path']}. As a bank or insurer it is valued on equity (book value plus "
-            "returns above the cost of equity), not on free cash flow." if res.get("model") == "excess_return" else
-            f"Saved the DCF workbook: {res['path']}.")
-           + (f" The statements were downloaded from {statements_url.split(' ')[0]} (saved as {p.name})."
-              + (" " + statements_url.split(" ", 1)[1] if " " in statements_url else "") if statements_url else "")
-           + " Every assumption was researched and carries its source, date and reasoning on the Assumption research "
-           "tab." + (f" Not found, so left as placeholders: {', '.join(missing)}." if missing else "")
-           + (f" Worth a look: {' '.join(review[:3])}" if review else ""))
-    pr = res.get("partner") or {}
-    if pr.get("by_model"):
-        out += " The model worked the gate's findings itself: " + "; ".join(
-            f"{k} " + (f"found at {v.get('source')}" if v.get("how") == "found" else f"judged ({v.get('why', '')[:120]})")
-            for k, v in pr["by_model"].items()) + ". Tell the user which are the model's judgements to confirm."
-    if pr.get("stopped"):                        # why the partner rounds ended, and what they left open
-        out += f" The engine stopped reworking the model: {pr['stopped']}."
-        if pr.get("open"):
-            out += " Still open: " + "; ".join(str(x) for x in pr["open"][:8]) + "."
-    elif (res.get("budget") or {}).get("stopped"):
-        out += f" The job stopped early: {res['budget']['stopped']}."
-    try:
-        from engines.valuation import prebuild as _PB
-        pb_ = _PB.summary(res.get("prebuild") or {})
-        if pb_:
-            out += " " + pb_
-    except Exception as e:  # noqa: BLE001 - the gate below says the same after the build
-        swallowed(e, "office_mcp_server.dcf_summary.prebuild")
-    notes_ = list(dict.fromkeys([str(x) for x in ((res.get("budget") or {}).get("notes") or [])]
-                                + [str(x) for x in res.get("build_notes") or []]
-                                + [str(x) for x in getattr(_CALL, "dc_notes", None) or []]
-                                + [str((res.get("corporate_events") or {}).get(k) or "") for k in ("ask", "set_aside")
-                                   if (res.get("corporate_events") or {}).get(k)]))
-    if notes_:                                   # sources that stood in, steps that failed or were cut: in plain words
-        out += " Tell the user, in plain words: " + " ".join(notes_[:10])
-    qs = res.get("questions") or []
-    if qs:
-        out += (" The model is built; some inputs are estimates until the user answers. Ask the user these in one "
-                "short message, then call dcf_from_scanned again with the same arguments and answers={key: value}. "
-                "Put a key in confirm=[...] only when the user has said, in their own words, that they confirm it, "
-                "and for a weighty one pass the user's own sentence (with the figure) as the why, never one you wrote: "
-                + " ".join(f"[{q['key']}] {q['ask']} (now: {q['used']})" for q in qs))
-    gt = res.get("gate") or {}
-    if gt and (not gt.get("passed") or gt.get("review")):
-        from engines.valuation import gate as GTM
-        out += " " + GTM.summary(gt)
-    geo = ((a.get("checks") or {}).get("revenue_by_geography") or {}).get("mix")
-    if geo:
-        top = sorted(geo.items(), key=lambda kv: -kv[1])[:3]
-        out += (" The country risk premium is weighted by where revenue is earned, read from the segment note ("
-                + ", ".join(f"{k} {v:.0%}" for k, v in top) + ").")
-    bt = res.get("broker_targets")
-    if bt:
-        from engines.valuation import guidance as GD
-        out += " " + GD.targets_summary(bt, (res.get("market") or {}).get("currency") or "")
-    d = res.get("distress")
-    if d and d.get("per_share") is not None:
-        out += (f" Interest coverage implies a {d['probability']:.0%} chance of distress within ten years, so the value "
-                f"per share weighted for it is {d['per_share']:,.2f} (going concern {d['going_concern_per_share']:,.2f}).")
-    rb = res.get("revenue_build") or {}
-    if rb.get("why"):
-        out += f" The revenue_build was not used: {rb['why']}."
-    vals_ = None
-    try:                                         # one recalculation for the rubric and the Checks tab's master check
-        from engines.sheets.qa import recalc_values
-        vals_ = recalc_values(res["path"])
-    except Exception as e:  # noqa: BLE001 - no LibreOffice: the rubric reads the cached values
-        swallowed(e, "office_mcp_server.dcf_from_scanned.recalc")
-    try:                                         # a red master check is the Cover's first point, never shipped silently
-        from engines.sheets import scanned as _SNc
-        red_ = _SNc.failing_checks(vals_)
-        if red_ and _SNc.cover_checks_red(res["path"], vals_):
-            if isinstance(res.get("gate"), dict):
-                res["gate"]["passed"] = False
-                if not any(b.get("code") == "checks_red" for b in res["gate"].setdefault("block", [])):
-                    res["gate"]["block"].insert(0, {"code": "checks_red", "message": _SNc.checks_red_point(red_)})
-            out += (" The Checks tab's master check is ERROR after recalculation (" + "; ".join(red_[:3])
-                    + "): the Cover says so first. Tell the user, and fix the cause before it goes out.")
-    except Exception as e:  # noqa: BLE001 - the reply below still carries the gate
-        swallowed(e, "office_mcp_server.dcf_from_scanned.checks_red")
-    try:                                         # the MD rubric (docs/dcf/MD_RUBRIC.md): what a reviewer would send back
-        from engines.valuation import dcf_md as _MD
-        graded = _MD.grade(res["path"], values=vals_) if vals_ is not None else _MD.grade(res["path"])
-        res["rubric_passed"] = graded.get("passed") is not False
-        note = _MD.tool_note(graded, _MD.SCANNED_FIX)
-        if note:
-            out += " " + note
-            if any(k in note for k in ("exit_peers", "football_complete", "primary_method", "shares_sourced", "structure",
-                                       "research_sourced", "market_driven")):
-                out += " Research the missing figures and pass them together as: " + ANSWER_PACK     # one call, not five
-    except Exception as e:  # noqa: BLE001 - the workbook stands without the rubric line; the reply says so
-        swallowed(e, "office_mcp_server.dcf_from_scanned.rubric")
-        out += (f" The MD rubric check of the workbook could not run ({type(e).__name__}), so its points are not listed "
-                "here: say so to the user.")
-    asked_name = _safe_name(filename or "", "dcf.xlsx", ".xlsx") if filename else ""
-    ready = bool((res.get("gate") or {}).get("passed", True)) and bool(res.get("rubric_passed", True))
-    # a live Apple run rebuilt the same workbook eleven times in one turn (15 minutes) chasing review points the inputs
-    # could not clear: from the cap on (4 by default), a not-ready build ends the rebuilding
-    builds = _dcf_count(res["path"], add=True, company=res.get("_company") or None)   # per workbook and per company
-    _dcf_asked(res["path"], record=True)         # the user's message this build answers: the refusal compares with it
-    cap = _dcf_cap()                             # builds of one DCF before a not-ready one says stop
-    sub_codes = [str(t.get("code") or "") for t in (res.get("substance") or {}).get("failures") or []]
-    sub_run = int(_dcf_substance(res["path"], sub_codes).get("run") or 0)
-    sub_stuck = bool(_substance_repeat_after()) and sub_run >= _substance_repeat_after()
-    fix = (f"This is build {sub_run} in a row that fails the same substance test ({', '.join(sorted(set(sub_codes)))}): "
-           "changing inputs has not moved it, so it comes from the method or a missing fact, not from a patch. Do not "
-           f"call dcf_from_scanned again for it unless the user gives new facts. {AS_IS} Say what you tried and what "
-           "fact or decision would clear it. Tell the user plainly" if sub_stuck else
-           "First fix what you can by calling dcf_from_scanned again with better inputs and sourced answers. What still "
-           "stands, tell the user plainly" if builds < cap and not _memo_asked() else
-           f"{AS_IS} Do not rebuild it for these points now. Tell the user plainly" if builds < cap else
-           f"This is build {builds} of this workbook in the last 45 minutes, and rebuilding has not cleared these points: "
-           f"do not call dcf_from_scanned again unless the user gives new facts. {AS_IS} Tell the user plainly now")
-    out += ((f" This workbook ({Path(res['path']).name}) is the deliverable: fix it by calling dcf_from_scanned again with "
-             "better inputs, never by editing its cells or building another by hand." if ready else
-             f" This workbook ({Path(res['path']).name}) is NOT READY TO SEND (its Cover says so and lists each point). "
-             + fix + ": the model is not ready to send, then each open point on its own line (no "
-             "score): " + _open_points(res.get("gate") or {}))
-            + (f" (A different file named {asked_name} was already there and is untouched.)"
-               if asked_name and Path(res["path"]).name != asked_name else ""))
-    out += _dcf_md_pass(res["path"])
-    if res.get("_retry_note"):
-        out += " " + res["_retry_note"]
-    out += _DCF_REPLY.format(note=res["note"] or "Nothing needs checking.", market=res["market"]["text"])
-    dq = next((q for q in qs if q.get("key") == "dividends_since_m"), None)
-    if dq:                                      # it moves the value, and it is zero until the user says: lead with it
-        out = f"Ask the user first: {dq['ask']} It is counted as zero until they answer. " + out
-    sub_ = (res.get("substance") or {}).get("first_line")
-    if sub_:                                    # the substance gate failed: the first line of the reply says so
-        out = f"The first line of your reply must say this, plainly: {sub_} " + out
-    return out, False
-
-
-def _user_given(answers: dict, text: str) -> list:
-    """The answer keys whose number the user's own words contain: only those may be labelled "Given by the user"."""
-    out, t = [], text.replace(",", "").lower()
-    for k, v in answers.items():
-        if k.startswith("_") or k.endswith("_source") or not isinstance(v, (int, float)) or isinstance(v, bool):
-            continue
-        forms = {f"{v:g}", f"{v:.1f}", f"{v:.2f}", f"{v * 100:g}", f"{v * 100:.1f}", f"{v * 100:.2f}"}
-        if any(re.search(r"(?<![\d.])" + re.escape(f) + r"(?![\d])", t) for f in forms if f not in ("0", "1")):
-            out.append(k)
-    return out
-
-
-_BRIDGE_ANSWERS = ("debt_m", "shares_outstanding_m", "cash_m", "leases_m", "ronic", "market_cagr")
-_SOURCED_INPUTS = {          # answers the agent may give with a source: key -> (low, high, what it is)
-    "beta_unlevered": (0.2, 3.0, "the unlevered asset beta"),
-    "exit_multiple": (2.0, 60.0, "the terminal EV/EBITDA multiple, from a named peer set"),
-    # 0.5, as the engine's own range (scanned.ASSUMPTION_RANGES): a 0.25 cap here refused every honest cost of debt
-    # in a currency whose government already pays about 24% (Juhayna real-model run: three rebuilds against a floor
-    # of 27% and a cap of 25%). The engine floors it at the government's own rate plus the company's spread.
-    "cost_of_debt": (0.01, 0.5, "the pre-tax cost of debt as a rate, e.g. 0.055, or 0.27 where the government pays 24%"),
-    "debt_weight": (0.0, 0.8, "the target debt share of capital at market values, e.g. 0.1"),
-}
-_SOURCED_RATES = ("cost_of_debt", "debt_weight")
-
-
-def _sourced_value(key: str, v) -> float:
-    """A sourced input as a number; a rate written as a whole-number percent (5.5 for 5.5%) is read as a percent."""
-    x = float(str(v).strip().rstrip("%")) if isinstance(v, str) else float(v)
-    if key in _SOURCED_RATES and (x > 1 or (isinstance(v, str) and v.strip().endswith("%"))):
-        x = x / 100
-    return x
-
-
-_STRIKE_LIMIT = 1                                # fixable gaps never refuse a build: it is made with them flagged, and the reply lists them
-_STRIKES: dict = {}
-
-
-def _answer_gaps(ans0: dict) -> list:
-    """Every problem with the researched answers in one pass: [(key, message)]. A key listed here is dropped from the build
-    (and flagged on the workbook) when the call is let through; nothing here stops at the first problem."""
-    out = []
-    for key_, (lo_, hi_, what_) in _SOURCED_INPUTS.items():
-        if ans0.get(key_) in (None, ""):
-            continue
-        try:
-            val_ = None if isinstance(ans0.get(key_), bool) else _sourced_value(key_, ans0.get(key_))
-        except (TypeError, ValueError):
-            val_ = None
-        if val_ is None or val_ != val_ or not lo_ <= val_ <= hi_:
-            out.append((key_, f"{key_} must be a number between {lo_:g} and {hi_:g} ({what_})"))
-        elif len(str(ans0.get(key_ + "_source", "") or "").strip()) < 30:
-            out.append((key_, f"give {key_}_source: where {key_} comes from, in a sentence (the named peer set or table, its date, "
-                              "and each peer's figure where there is one)"))
-    ug = ans0.get("_user_given") or ()
-    if ans0.get("local_yield") not in (None, "") and "local_yield" not in ug \
-            and len(str(ans0.get("local_yield_source", "") or "").strip()) < 30:
-        out.append(("local_yield", "give local_yield_source: the page or table, its publisher and the date of the 10-year government yield"))
-    if ans0.get("local_yield") not in (None, "") and "local_yield" not in ug and re.search(
-            r"\bestimat|not (an )?observ|not retriev|could not|unavailable|assum|proxy|approximat", str(ans0.get("local_yield_source", "")), re.I):
-        out.append(("local_yield", "local_yield_source says the yield is an estimate, not an observed quote: take the latest auction "
-                    "result or the central bank's table (an estimate is not a risk-free rate); until then the engine uses its own researched rate"))
-    for key_ in _BRIDGE_ANSWERS:
-        if ans0.get(key_) not in (None, "") and len(str(ans0.get(key_ + "_source", "") or "").strip()) < 30:
-            out.append((key_, f"give {key_}_source: the filing note, page or study it comes from and its date"))
-    return out
-
-
-def _stage_gaps(revenue_build, ans0: dict, sec: bool = False) -> list:
-    """The playbook's stages as a checklist the build must clear, in order (a stage is a result the engine checks, not advice):
-    1 how revenue grows (per segment: volume and price drivers with sources, a bridge from the last actual year to the forecast,
-    a market view), 2 margins and reinvestment, 3 cost of capital, 4 peers. [(key or "", message)]; "" keys drop nothing."""
-    out = []
-    rb = revenue_build if isinstance(revenue_build, dict) else {}
-    segs = rb.get("segments") if isinstance(rb.get("segments"), list) and rb.get("segments") else [rb] if rb else []
-    if not segs:
-        out.append(("", "Stage 1, how revenue grows: give revenue_build, per reported segment its volume and price drivers (volume x price, "
-                        "capacity x utilisation, customers x ARPU), never one growth rate"))
-    for sg in segs:
-        nm = str(sg.get("name") or sg.get("volume_label") or "the business")
-        miss = [k for k in ("volume_growth", "price_growth") if not isinstance(sg.get(k), (int, float, str)) or sg.get(k) in ("", None)]
-        if miss or len(str(sg.get("source") or sg.get("volume_source") or "").strip()) < 20:
-            out.append(("", f"Stage 1, how revenue grows, {nm}: needs {', '.join(miss + (['a source (document, page, date)'] if len(str(sg.get('source') or sg.get('volume_source') or '').strip()) < 20 else []))}"))
-    bridged = (ans0.get("year1_revenue_m") not in (None, "") and len(str(ans0.get("year1_revenue_m_source", "")).strip()) >= 30) or \
-              (ans0.get("market_cagr") not in (None, "") and len(str(ans0.get("market_cagr_source", "")).strip()) >= 30)
-    if not bridged:
-        out.append(("", "Stage 1, bridge from the last actual year to the forecast: year1_revenue_m + year1_revenue_m_source (guidance or "
-                        "the current-year run-rate with its release) or market_cagr + market_cagr_source (market size and growth, consensus)"))
-    if len(str(ans0.get("revenue_method", "")).strip()) < 20:
-        out.append(("", "Stage 1, revenue_method: one or two sentences on why this build fits this business (and market_triangulation: "
-                        "top-down vs bottom-up vs consensus)"))
-    if ans0.get("ebitda_margin_end") in (None, "") or len(str(ans0.get("ebitda_margin_end_source", "")).strip()) < 30:
-        out.append(("", "Stage 2, margins and reinvestment: ebitda_margin_end + ebitda_margin_end_source (the steady-state margin: peers' "
-                        "or the company's own best years), and capex_end / nwc_long_run with sources where the history is not the answer"))
-    if ans0.get("beta_unlevered") in (None, "") or len(str(ans0.get("beta_unlevered_source", "")).strip()) < 30:
-        out.append(("", "Stage 3, cost of capital: beta_unlevered + beta_unlevered_source (named peer betas or Damodaran industry, date), "
-                        "cost_of_debt + cost_of_debt_source"))
-    pm = [x for x in (ans0.get("peer_multiples") or []) if isinstance(x, dict) and x.get("name")]
-    if len(pm) < 3 and ans0.get("exit_multiple") in (None, ""):
-        out.append(("", "Stage 4, peers: peer_multiples with 3 to 8 named listed comparables (EV/EBITDA, source, date) so the "
-                        "comps and football field have a basis (the value itself is the present value of the free cash flow; "
-                        "an exit multiple is built only when the user asks for one)"))
-    return out
-
-
-def _job_state(name: str, key, add=None):
-    """A per-chat record kept in the chat's job area (office_jobs.scratch_root), so a restarted office server does not
-    ask the same company again (the held research step, the MD's one-on-one, the strikes). add=None reads the stored
-    value for key; add=<value> stores it. Falls back to nothing stored when the job area cannot be written."""
-    k = json.dumps([str(x) for x in key]) if isinstance(key, (tuple, list)) else str(key)
-    try:
-        f = OJ.scratch_root(_scope()) / f"dcf_{name}.json"
-    except Exception as e:  # noqa: BLE001 - memory only
-        swallowed(e, "office_mcp_server.job_state_file")
-        return None
-    with _DCF_BUILDS_LOCK:
-        try:
-            data = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
-        except (OSError, ValueError):
-            data = {}
-        if not isinstance(data, dict):
-            data = {}
-        if add is None:
-            return data.get(k)
-        data[k] = add
-        try:
-            f.parent.mkdir(parents=True, exist_ok=True)
-            tmp = f.with_name(f".{f.name}.{os.getpid()}.tmp")
-            tmp.write_text(json.dumps(data), encoding="utf-8")
-            os.replace(tmp, f)
-        except OSError as e:
-            swallowed(e, "office_mcp_server.job_state")
-        return add
-
-
-def _seen_once(name: str, mem: set, key) -> bool:
-    """True when key was already marked (in this process or in the chat's job area); marks it otherwise."""
-    if key in mem or _job_state(name, key):
-        mem.add(key)
-        return True
-    mem.add(key)
-    _job_state(name, key, True)
-    return False
-
-
-def _strike(company, ticker) -> int:
-    key = (str(_project()), str(ticker or company or "").lower().split(".")[0])
-    n = max(_STRIKES.get(key, 0), int(_job_state("strikes", key) or 0)) + 1
-    _STRIKES[key] = n
-    _job_state("strikes", key, n)
-    return n
-
-
-_CONSULTED: set = set()
-_MASTER_SEEN: set = set()
-
-
-_PACK_HELD: set = set()
-ANSWER_PACK = ("answers={\"local_yield\": 0.2406, \"local_yield_source\": \"<10-year government yield: publisher, page, date>\", "
-               "\"shares_outstanding_m\": 1400, \"shares_outstanding_m_source\": \"<filing, date, basic plus dilution>\", "
-               "\"year1_revenue_m\": 25800, \"year1_revenue_m_source\": \"<guidance midpoint or year-to-date run rate, document, date>\", "
-               "\"market_cagr\": 0.12, \"market_cagr_source\": \"<market studies, consensus, guidance, weights>\", "
-               "\"revenue_method\": \"<why this build>\", \"market_triangulation\": \"<top-down vs bottom-up vs consensus>\", "
-               "\"ebitda_margin_end\": 0.2, \"ebitda_margin_end_source\": \"<steady-state margin: peers or best years, date>\", "
-               "\"beta_unlevered\": 0.9, \"beta_unlevered_source\": \"<named peer betas or Damodaran industry, date>\", "
-               "\"cost_of_debt\": 0.06, \"cost_of_debt_source\": \"<loan notes or bond yield, date>\", "
-               "\"peer_multiples\": [{\"name\": \"Peer A\", \"ev_ebitda\": 9.1, \"pe\": 14, \"source\": \"<page, date>\"}], "
-               "\"precedents\": [{\"target\": \"Deal\", \"ev_ebitda\": 10.2, \"source\": \"<announcement, date>\"}], "
-               "\"price_range_52w\": {\"low\": 1, \"high\": 2, \"source\": \"<exchange page, date>\"}, "
-               "\"broker_targets\": {\"low\": 1, \"median\": 2, \"high\": 3, \"source\": \"<brokers, date>\"}, "
-               "\"primary_method\": \"DCF\", \"primary_method_reason\": \"<one sentence>\", "
-               "\"reason_market\": \"<why the value differs from the market price, in numbers: growth, margin, WACC, shares, net debt>\"}")
-
-
-# A statements file named .pdf that is not one: a filing page saved from the web (HTML), an error page, an empty
-# download. (Stress run on the staging gateway, Dec 2026: "Value Apple with a DCF in Excel" downloaded a "10-K PDF"
-# that was a web page; PDFium failed with "Data format error", and the retry crashed on an unset name.)
-_NOT_A_PDF = ("Not built: {name} is not a PDF ({looks}), so no statements could be read from it. Do not build the model "
-              "another way. Get the filing itself (for a US company, call dcf_from_scanned with company and ticker and no path: it "
-              "reads the SEC filing), or read the statements with read_document or fetch_url and pass them in "
-              "`financials`.")
-
-
-def _is_pdf(p: Path) -> bool:
-    try:
-        with open(p, "rb") as fh:
-            return b"%PDF-" in fh.read(1024)
-    except OSError:
-        return True               # unreadable here: the reader says why
-
-
-def _looks_like(p: Path) -> str:
-    try:
-        head = p.read_bytes()[:2048]
-    except OSError:
-        return "it could not be read"
-    if not head.strip():
-        return "it is empty"
-    low = head.lower()
-    if b"<html" in low or b"<!doctype" in low or b"<head" in low:
-        return "it is a web page saved under a .pdf name"
-    if low.lstrip().startswith((b"{", b"[")):
-        return "it is JSON text"
-    return "its contents are not a PDF"
-
-
-def _no_years_or(name, e, short) -> str:
-    """A reader that found no statement years, or no revenue in any year, says what to do next in one instruction, not
-    a bare error the model cannot act on (Oriental Weavers, 11 Dec 2026: "revenue was not read for the last year"
-    twice, then the turn ran out with no DCF)."""
-    from engines.sheets import scanned as _SN
-    if isinstance(e, _SN.NoRevenue) or "no statement years were read" in str(e):
-        found = str(e).partition("What the reader found: ")[2]
-        what = ("no statement years could be read" if "no statement years" in str(e)
-                else "no revenue could be read for any year")
-        return (f"Not built: {what} from {name}." + (f" What the reader found: {found}" if found else "")
-                + " Do this one thing next: call dcf_from_scanned with no path, the same company, ticker, country and "
-                "industry, revenue_build, and financials: the statements you have (the filing's statement pages read with "
-                "read_document, the exchange's results releases or the investor presentation), two or three fiscal "
-                "years, with their source. Do not build "
-                "the model another way. Shape: " + _SN.SPEC_FORMAT)
-    return _err(e, "build_dcf", f"Could not build the DCF from {name}: ")     # the failing line is named (core/toolerr)
-
-
-def _fill_from_pack(ans: dict, pack_answers) -> dict:
-    """The research pack's answers added to the model's: a key the model left out is taken whole; the corporate events
-    and value drivers the research found are added beside the model's own (corporate_events keeps one per event, the
-    newest; a driver the model already gives is not repeated), so a release the model never read still reaches the
-    bridge."""
-    for k_, v_ in (pack_answers or {}).items():
-        mine = ans.get(k_)
-        if mine in (None, "", [], {}):
-            ans[k_] = v_
-        elif k_ == "corporate_events" and isinstance(v_, list):
-            have = mine if isinstance(mine, list) else [mine]
-
-            def key_(x):                                  # a release text, or a structured event's type and name
-                return str(x.get("text") or "") or (str(x.get("type") or "").lower(), str(x.get("entity") or "").lower())
-            keys = {key_(x) for x in have if isinstance(x, dict)}
-            ans[k_] = list(have) + [x for x in v_ if isinstance(x, dict) and key_(x) not in keys]
-        elif k_ == "value_drivers" and isinstance(v_, dict) and isinstance(mine, dict):
-            merged = {g: list(mine.get(g) or []) if isinstance(mine.get(g), list) else mine.get(g) for g in mine}
-            for g, items in v_.items():
-                cur = merged.get(g)
-                if not isinstance(items, list) or (cur is not None and not isinstance(cur, list)):
-                    continue
-                cur = merged.setdefault(g, [])
-                names = {(str(x.get("kind") or ""), str(x.get("name") or "")) for x in cur if isinstance(x, dict)}
-                cur += [x for x in items if isinstance(x, dict) and (str(x.get("kind") or ""), str(x.get("name") or "")) not in names]
-            ans[k_] = merged
-    return ans
-
-
-def _pack_handoff(company, ticker) -> dict:
-    """What research_pack found for this company, in the shape dcf_from_scanned takes: the broker target (consensus_*), the
-    market growth view and the broker range. The model's own figures always win; this fills what it left out."""
-    try:
-        f = _project() / ".meshpool" / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40] / "handoff.json"
-        d = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
-    except (OSError, ValueError):
-        return {}
-    out = {"args": dict(d.get("dcf_args") or {}), "answers": dict(d.get("answers") or {})}
-    rows = d.get("football_rows") or []
-    if rows and isinstance(rows[0].get("low"), (int, float)) and isinstance(rows[0].get("high"), (int, float)):
-        r0 = rows[0]
-        out["answers"].setdefault("broker_targets", {"low": r0["low"], "median": r0.get("mid"), "high": r0["high"],
-                                                      "source": f"{r0['label']}; " + ", ".join(r0.get("sources") or [])[:300]})
-    return out
-
-
-def _md_blueprint(company, ticker, country) -> str:
-    """The MD writes the model plan first (engines/valuation/md_author.py); the analyst researches and fills it.
-    MH_DCF_MD_AUTHOR=0 leaves the structure to the analyst (the A/B baseline)."""
-    # 0 stops the managing director writing the DCF blueprint (drivers, peers, scenarios) before the analyst builds
-    if os.environ.get("MH_DCF_MD_AUTHOR", "1") == "0":
-        return ""
-    try:
-        from engines.sheets import scanned as _SN
-        from engines.valuation import md_author as _MA
-        from meshpool_harness.core.models import reviewer_models
-        d = _MA.load_or_author(_project(), _SN._review_client(), reviewer_models()[0], str(company or ""), str(ticker or ""),
-                               str(country or ""), "", str(getattr(_CALL, "asked", "") or ""))
-        t = _MA.render(d)
-        return t + "\n\n" if t else ""
-    except Exception:  # noqa: BLE001 - direction, never a reason to stop the build
-        return ""
-
-
-def _pack_hold(company, ticker, country, sec: bool = False) -> str:
-    """Once per company: a DCF is built after the research, so the first financials-only call is asked to run
-    research_pack and to bring the full answer set the MD's gates read. The next call builds whatever it holds."""
-    words = re.findall(r"[a-z0-9]+", str(ticker or company or "").lower().split(".")[0] if ticker else str(company or "").lower())
-    key = (str(_project()), words[0] if ticker else " ".join(words[:2]))
-    if os.environ.get("MH_NO_INTERNET") == "1" or os.environ.get("MH_DCF_PACK_HOLD", "1") == "0":
-        return ""
-    if any(k[0] == key[0] and k[1] and (k[1].startswith(words[0]) if words else False) for k in _ENGINE_OUT):
-        return ""                                 # this company already has an engine build: rebuilds are not held
-    if _seen_once("pack_held", _PACK_HELD, key):  # held once per company, also across a server restart
-        return ""
-    folder = _project() / ".meshpool" / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40]
-    ran = folder.exists()
-    return (_md_blueprint(company, ticker, country) + "Not built yet: research first, then build once. "
-            + ("" if ran else f"Call research_pack(company={company!r}, ticker={str(ticker or '')!r}, country={str(country or '')!r}) "
-               "for the filings, guidance, broker targets and the market growth it finds. ")
-            + ("Then call dcf_from_scanned(company, ticker, country) again; the SEC statements are read for you" if sec
-               else "Then call dcf_from_scanned again with the same financials") + " and revenue_build (the reported segments: {\"segments\": [{\"name\", \"revenue_m\" (last actual, adding up to total "
-            "revenue), \"volume_growth\", \"price_growth\", \"source\"}, ...]}; one segment: volume, volume_growth, price_growth, source) "
-            "plus answers for what research_pack did not return (its findings are merged for you, so keep the call short and do not retype them), every figure with its source: " + ANSWER_PACK
-            + ". Leave out only what you could not find; the model says so on the Summary. Years in financials need revenue, "
-            "operating_income, da and capex for every year, not only the last.")
-
-
-def _masterclass_once(MD, ask: str = "") -> str:
-    """The MD's masterclass in full the first time in a project (a DCF builder reads it before it researches), the short
-    brief with the house rules after that, so the prompt budget is spent once. MH_DCF_MASTERCLASS=0 sends the brief only."""
-    key = str(_project())
-    # 0 sends the short DCF brief instead of the MD's full masterclass on a builder's first DCF call
-    if os.environ.get("MH_DCF_MASTERCLASS", "1") == "0" or key in _MASTER_SEEN:
-        return MD.brief()
-    _MASTER_SEEN.add(key)
-    return (MD.masterclass(ask) or MD.brief()) + "\n\n" + MD.brief()
 _ENGINE_OUT: dict = {}                           # (project, company) -> the workbook the DCF engine last built for it
-
-
-def _dcf_consult(company, financials, revenue_build, answers) -> str:
-    """The one-on-one before the build: the MD reads the plan (statements, revenue drivers, answers) and, if a blocking
-    point stands, the build waits once for the model to act on it. The same plan again, or any change, builds.
-    MH_DCF_MD_CONSULT=0 off; no model configured: the build goes ahead."""
-    # 0 turns off the MD's one-on-one on a DCF plan before it is built
-    if os.environ.get("MH_DCF_MD_CONSULT", "1") == "0" or os.environ.get("MH_NO_INTERNET") == "1":
-        return ""
-    key = (str(getattr(_CALL, "project", "") or ""), str(company or "").lower())
-    if _seen_once("consulted", _CONSULTED, key):  # once per company, also across a server restart
-        return ""
-    try:
-        from engines.sheets import scanned as _SN
-        from engines.valuation import consult as _CS
-        from meshpool_harness.core.models import reviewer_models
-        client = _SN._review_client()
-        ask = str(getattr(_CALL, "asked", "") or "")[:3000]
-        res = _CS.consult(client, reviewer_models()[0], {"user_request": ask, "financials": financials,
-                                                          "revenue_build": revenue_build, "answers": answers or {}},
-                          company or "")
-        if client is not None and len(ask.strip()) >= 12:      # what the user says feeds the lessons too
-            from engines.review import memory as _MEM2
-            for kind_ in ("excel",) + (("analyst",) if "analyst" in getattr(_MEM2, "SCOPES", {}) else ()):
-                threading.Thread(target=_MEM2.learn_from_comment, args=(kind_, ask, client, reviewer_models()[0],
-                                 str(company or "")), daemon=True, name="dcf-user-lesson").start()
-    except Exception as e:  # noqa: BLE001 - advice only
-        swallowed(e, "office_mcp_server.dcf_consult")
-        return ""
-    try:
-        from engines.review import engagement as _EG
-        _EG.note(_project(), "plan", f"{company}: the builder's DCF plan; MD verdict {res.get('verdict')}: "
-                 + (_CS.reply(res) or "no objections"), str(company or ""))
-    except Exception as e:  # noqa: BLE001
-        swallowed(e, "office_mcp_server.dcf_consult.note")
-    if res.get("verdict") != "rethink":
-        return ""
-    try:                                         # what the MD pushed back on becomes a lasting rule for later builds
-        from engines.review import memory as _MEM
-        notes_ = [f"[MD one-on-one] {o['point']} FIX: {o.get('change', '')}"[:300] for o in res["objections"]]
-        _MEM.record("excel", notes_, f"MD one-on-one on {company}")
-        if "analyst" in getattr(_MEM, "SCOPES", {}):        # the analyst's own memory (the deck thread's kind), if present
-            _MEM.record("analyst", notes_, f"MD one-on-one on {company}")
-    except Exception as e:  # noqa: BLE001 - lessons are best effort
-        swallowed(e, "office_mcp_server.dcf_consult.record")
-    return ("Not built yet: the MD read your plan first and would send it back as it stands. " + _CS.reply(res)
-            + " Change the plan (research what it says, rework the drivers or the answers), then call dcf_from_scanned "
-            "again; it builds on the next call.")
-
-
-def _open_points(g: dict) -> str:
-    """The gate's points, numbered, for the reply (the same ones the Cover highlights)."""
-    pts = list(dict.fromkeys(x.get("message", "") for x in (g.get("block") or []) + (g.get("review") or [])
-                             if x.get("message")))[:10]
-    return " ".join(f"({i}) {t}" for i, t in enumerate(pts, 1)) or "(see the Cover)"
-
-
-def _md_bar() -> dict:
-    from engines.review import personas as P
-    return dict(P.DCF_BAR)
-
-
-MD_PASS = 7.0                                    # the MD review score a DCF needs before it goes out (personas.DCF_BAR)
-
-
-def _dcf_md_pass(path: str) -> str:
-    """The MD who signs the model off, inside the app: a fresh reviewer (engines/review/personas.py, the MD persona)
-    reads the workbook digest with the DCF rubric (review_digest) and scores it. Below the bar, its blocking issues go
-    back to the model as the next build's work, so the user gets the reworked model, not the reviewer's list.
-    0.0.33: off by default (the builder does the work, the owner: "forget the reviewer for now"); MH_DCF_MD_REVIEW=1 on."""
-    # 1 turns on the MD reviewer pass that reads each DCF workbook the engine builds
-    if os.environ.get("MH_DCF_MD_REVIEW", "0") != "1" or os.environ.get("MH_NO_INTERNET") == "1":
-        return ""
-    try:
-        from engines.review import personas as P
-        from engines.sheets import scanned as _SN
-        from engines.sheets.review_digest import digest
-        from meshpool_harness.core.models import reviewer_models
-        client = _SN._review_client()
-        if client is None:
-            return ""
-        rv = P.review(client, "md", "workbook", digest(str(path), budget=24000), reviewer_models()[0],
-                      task_id="dcf-md", max_tokens=4000, bar=_md_bar())
-    except Exception as e:  # noqa: BLE001 - the model stands without the review; the reply says so in plain words
-        swallowed(e, "office_mcp_server.dcf_md_pass")
-        return (f" The MD review of the workbook could not run ({type(e).__name__}), so nobody signed it off: say so "
-                "to the user.")
-    if rv.get("status") == "not_run" or rv.get("overall") is None:
-        why = str(rv.get("error") or rv.get("status") or "no score came back")[:160]
-        return f" The MD review of the workbook did not run ({why}), so nobody signed it off: say so to the user."
-    try:                                         # what the MD sends back becomes lasting rules for the next model
-        from engines.review import memory as _MEM
-        _MEM.learn("excel", [rv], client, reviewer_models()[0], task_id="dcf-lessons")
-    except Exception as e:  # noqa: BLE001 - lessons are best effort
-        swallowed(e, "office_mcp_server.dcf_md_pass.learn")
-    block = [i for i in rv.get("issues") or [] if i.get("severity") == "blocking"]
-    try:
-        from engines.review import engagement as _EG
-        _EG.note(Path(path).parent, "review", f"{Path(path).name}: MD review {float(rv['overall']):g}/10; "
-                 + ("; ".join(f"{i.get('issue', '')}" for i in block[:4]) or "no blocking issues"), Path(path).name)
-    except Exception as e:  # noqa: BLE001
-        swallowed(e, "office_mcp_server.dcf_md_pass.note")
-    # below 7 it does not go out (the owner, 10 Dec 2026): the Cover says so and lists each point, never the score
-    ok = rv.get("verdict") == "sign_off" if rv.get("verdict") in ("sign_off", "revise") else \
-        (float(rv["overall"]) >= MD_PASS and not block)
-    if ok:
-        return " The MD review signed off on the model."
-    pts = [str(i.get("issue") or "").strip() for i in block[:6] if str(i.get("issue") or "").strip()] or \
-        [str(rv.get("headline") or "").strip() or "The reviewer did not sign the model off."]
-    from engines.sheets import scanned as _SN
-    _SN.cover_not_ready(path, pts)
-    fixes = "; ".join(f"{i.get('issue', '')} -> {i.get('fix', '')}".strip(" ->") for i in block[:5]) or pts[0]
-    left = _dcf_cap() - _dcf_count(path)          # the same count (workbook and company) and cap as the summary's
-    if left <= 0:
-        return (" NOT READY TO SEND: the MD review did not sign the model off, and its Cover now says so and lists each "
-                f"point ({fixes}). Rebuilding has not cleared them: do not call dcf_from_scanned again unless the user "
-                f"gives new facts. {AS_IS} Tell the user plainly that the model is not ready to send and list each open "
-                "point (no score).")
-    if _memo_asked():                            # a memo was asked for too: it gets written, the model is not rebuilt
-        return (" NOT READY TO SEND: the MD review did not sign the model off, and its Cover now says so and lists each "
-                f"point ({fixes}). {AS_IS} Say in it, and to the user, that the model is not ready to send and list each "
-                "open point (no score).")
-    return (" NOT READY TO SEND: the MD review did not sign the model off, and its Cover now says so and lists each "
-            f"point. Fix these now, before you reply: {fixes}. Rework through dcf_from_scanned with the same arguments "
-            "plus what fixes each (answers={key: value} with a source, a revenue_build, market data, financials), at "
-            f"most {left} more time{'s' if left != 1 else ''}; never by editing the engine's cells. If it still is not "
-            "signed off, tell the user plainly that the model is not ready to send and list each open point (no score), "
-            "then what you changed.")
 
 
 _SLOW: dict = {}                                 # a scanned-report job that is still running, by what it was asked
@@ -3215,8 +1953,7 @@ def _slow_progress(tool: str, j: dict) -> None:
     try:
         from meshpool_harness import checks as CK
         sec = int(time.time() - j["started"])
-        label = "DCF" if tool == "dcf_from_scanned" else "Reading"
-        CK.stage(f"{label}: " + (str(j.get("progress") or "") or "still building")[:80] + f" ({sec // 60}:{sec % 60:02d})")
+        CK.stage("Reading: " + (str(j.get("progress") or "") or "still building")[:80] + f" ({sec // 60}:{sec % 60:02d})")
     except Exception:  # noqa: BLE001, S110 - a progress line never breaks a call
         pass
 
@@ -3236,11 +1973,7 @@ def _slow(tool: str, fn, path: str, **kw):
     except (OSError, ValueError):
         # Still in the background: running fn here made the call last as long as the whole build.
         p, stamp = Path(str(path or ".")), 0
-    co = _co_key(kw.get("company")) if tool == "dcf_from_scanned" else ""
-    if co:          # one build per company at a time: a re-call with changed arguments waits on the one running
-        key = (tool, "company:" + co, str(getattr(_CALL, "project", "") or ""))
-    else:
-        key = (tool, str(p), stamp, tuple(sorted((k, str(v)) for k, v in kw.items())), str(getattr(_CALL, "project", "") or ""))
+    key = (tool, str(p), stamp, tuple(sorted((k, str(v)) for k, v in kw.items())), str(getattr(_CALL, "project", "") or ""))
     with _SLOW_LOCK:
         j = _SLOW.get(key)
         same = j is not None and j.get("kw") == kw
@@ -3295,43 +2028,349 @@ def _slow(tool: str, fn, path: str, **kw):
         return (f"Stop polling {tool}: {why} and nothing has been saved yet. Tell the user plainly that the build is "
                 "still running in the background and will land in their folder, and deliver what else exists; do not "
                 "call it again this turn."), False
+    what = "the text" if tool == "read_document" else "the statements"
     return (f"{STILL_READING} ({mins} min so far; a report of dozens of pages takes ten to twenty). " + changed
             + (f"Progress: {j['progress']} " if j.get("progress") else "")
             + f"Call {tool} again with exactly the same arguments to wait for it: nothing is lost and it does not start over. "
-            "Keep calling it until it returns the statements. Do not read the pages yourself meanwhile.", False)
+            f"Keep calling it until it returns {what}. Do not read the pages yourself meanwhile.", False)
 
 
 def read_financials(path: str, pages: str | None = None):
-    return _slow("read_financials", _read_financials_now, path, pages=pages)
-
-
-def spread_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
-    return _slow("spread_from_scanned", _spread_from_scanned_now, path, filename=filename, pages=pages, company=company)
-
-
-def ask_md(question: str, about: str | None = None):
-    """Ask the managing director a question in the middle of a build; it has the whole engagement in view."""
-    from engines.sheets import scanned as _SN
-    from engines.valuation import consult as _CS
-    from meshpool_harness.core.models import reviewer_models
-    if os.environ.get("MH_NO_INTERNET") == "1":
-        return "The MD is not available offline.", True
-    client = _SN._review_client()
-    extra = ""
+    key = None
     try:
-        from engines.review import doc_kinds as _DK
-        off = _DK.office_of(about or "")
-        if re.match(r"\s*brief\b", question, re.I):          # "Brief for: <request>": the MD's build brief for any document
-            req = re.sub(r"^\s*brief( for)?\s*:?\s*", "", question, flags=re.I)
-            res = _md_plan(req, off or "word")
-            if res.get("status") == "ok":
-                from engines.review import maker_md
-                return maker_md.with_brief("Build to this brief.", res), False
-        extra = _DK.brief(_DK.classify(f"{question} {about or ''}", off)) if off else ""
-    except Exception as _e:  # noqa: BLE001
-        swallowed(_e, "agent.office_mcp_server.ask_md")
-    ans = _CS.ask(client, reviewer_models()[0], question, about or "", project=_project(), extra=extra) if client else ""
-    return (ans, False) if ans else ("The MD could not be reached; use your own judgement and say so.", True)
+        if not re.match(r"(?i)https?://", str(path or "").strip()):
+            p = _resolve(path)
+            if p.exists() and _readable(p):
+                key = _memo_key("read_financials", p, pages=pages)
+    except (OSError, ValueError) as e:
+        swallowed(e, "agent.office_mcp_server.read_financials")
+    hit = _memo_get(key)
+    if hit is not None:
+        return hit, False
+    try:
+        if str(path or "").lower().endswith(".pdf"):
+            _read_ahead_beside(_resolve(path), financial=True)
+    except (OSError, ValueError) as e:
+        swallowed(e, "agent.office_mcp_server.read_financials")
+    out = _slow("read_financials", _read_financials_now, path, pages=pages)
+    _memo_put(key, out)
+    return out
+
+
+def fetch_financials(company: str = "", ticker: str = "", country: str = "", filename: str | None = None,
+                     path: str = "", pages: str | None = None):
+    if (path or "").strip():                      # a report the user has (scanned, photographed or PDF, any language):
+        return _slow("fetch_financials", _spread_from_scanned_now, path, filename=filename, pages=pages,   # read and
+                     company=company or None)                                                            # spread it
+    if not (company or "").strip():
+        return "Give the company's name, or the path of a report the user has.", True
+    return _slow("fetch_financials", _fetch_financials_now, "", company=company, ticker=ticker or "",
+                 country=country or "", filename=filename)
+
+
+def _saved_reports(fin) -> str:
+    """The reports fetch_financials saved in the chat folder, so the agent never downloads one again (0.0.35 live run:
+    it fetched the 2025 report from the web, five minutes, while the same file sat in the folder)."""
+    def shown(f) -> str:
+        q = Path(str(f.path))
+        try:
+            return q.resolve().relative_to(_project().resolve()).as_posix()
+        except (ValueError, OSError):
+            return q.name
+    names = [shown(f) for f in [fin] + list(getattr(fin, "older_reports", None) or [])
+             + [getattr(fin, "interim_report", None)] if f is not None and getattr(f, "path", "")]
+    names = list(dict.fromkeys(n for n in names if n.lower().endswith(".pdf")))
+    return (f"The reports are saved in the chat folder ({', '.join(names)}): for a note not on the Notes tab, "
+            "read_document that file with `pages`; never download a report again. ") if names else ""
+
+
+def _breakdown_said(fin) -> str:
+    """What the Revenue breakdown tab holds, named in the reply (0.0.35 live run: the tab held Edita's segment note,
+    cake, croissants, rusks, wafer and candy, and the agent wrote that no segment note was found)."""
+    try:
+        from engines.sheets import scanned as SC
+        pages = SC.breakdown_pages(fin)
+    except Exception:  # noqa: BLE001
+        pages = []
+    if not pages:
+        return ("Revenue breakdown: no revenue or segment note table was read, so build revenue at group level and "
+                "say so. ")
+    parts = []
+    for p in pages[:3]:
+        lines = [r.label.strip() for r in p.rows if (r.label or "").strip() and any(c.pick for c in r.cells)]
+        head = (getattr(p, "note_title", "") or p.title or "note").strip()
+        parts.append(f"{head} (page {p.index + 1}): {', '.join(lines[:10])}" + (", ..." if len(lines) > 10 else ""))
+    return ("Revenue breakdown tab: " + "; ".join(parts) + ". Build revenue by these lines (one row each, summing to "
+            "the group's revenue); do not write that no segment note was found. ")
+
+
+def _interim_spread(dest, fi) -> str:
+    """A Spread tab for the latest interim statements as printed (Spread 9M2026): the year to date and its
+    comparative, so the agent never reads the interim report again page by page. The tab's name, or "" when none."""
+    if fi is None or not getattr(fi, "years", None):
+        return ""
+    from openpyxl import load_workbook
+    from engines.sheets import scanned as SN
+    from meshpool_harness import fsio as _FS
+    per = str(getattr(fi, "period", "") or "")
+    mon = int(per[5:7]) if per[5:7].isdigit() else 0
+    name = (f"Spread {mon}M{per[:4]}" if 0 < mon < 12 else f"Spread interim {per[:7]}")[:31]
+    wb = load_workbook(dest)
+    if name in wb.sheetnames:
+        return name
+    ws = wb.create_sheet(name, wb.sheetnames.index("Spread") + 1 if "Spread" in wb.sheetnames else len(wb.sheetnames))
+    SN.write_spread(ws, fi, 3)
+    for c in ws[3]:                                    # the columns are periods as printed, not full years
+        if isinstance(c.value, str) and re.fullmatch(r"FY\d{4}A", c.value):
+            c.value = f"{c.value[2:6]} as printed"
+    ws["A2"] = (f"Interim statements to {per}: each column is the period as printed (year to date, or the year-end "
+                "balance sheet), not a full year.")
+    _FS.save_office(wb, dest)
+    return name
+
+
+def _older_spreads(dest, older: list) -> None:
+    """One more Spread tab per older annual report (Spread FY2023, Spread FY2021): every line it printed, years
+    across, totals as formulas checked against the printed totals. The first Spread tab holds the newest report; the
+    standard lines of every year are on Historicals."""
+    if not older:
+        return
+    from openpyxl import load_workbook
+    from engines.sheets import scanned as SN
+    from meshpool_harness import fsio as _FS
+    wb = load_workbook(dest)
+    at = wb.sheetnames.index("Spread") + 1 if "Spread" in wb.sheetnames else len(wb.sheetnames)
+    for o in older:
+        if not o.years:
+            continue
+        name = f"Spread FY{max(o.years)}"
+        if name in wb.sheetnames:
+            continue
+        ws = wb.create_sheet(name, at)
+        at += 1
+        SN.write_spread(ws, o, 3)
+        if SN.breakdown_pages(o):                     # the older reports' revenue notes under the newest one's
+            if SN.BREAKDOWN in wb.sheetnames:
+                bd = wb[SN.BREAKDOWN]
+                SN.write_breakdown(bd, o, bd.max_row + 2)
+            else:
+                SN.write_breakdown(wb.create_sheet(SN.BREAKDOWN, wb.sheetnames.index("Spread") + 1), o, 3)
+    _FS.save_office(wb, dest)
+
+
+_SHEET_WORDS = re.compile(r"(?i)\b(?:excel|xlsx?|workbooks?|spreadsheets?|csv|financial statements?|financials)\b")
+
+
+def _support_only(asked: str) -> bool:
+    """The user's message asks for a deck or a Word document and not for a workbook or a DCF: the statements workbook
+    is the agent's working material, not a deliverable. 0.0.36 release gate (Autodesk investment committee deck):
+    "Autodesk financials.xlsx" was left in the user's folder beside the deck, and the review step then spent five
+    minutes reworking it as if it had been asked for."""
+    t = str(asked or "")[:4000]
+    if not t.strip():
+        return False
+    from meshpool_harness import dcf_agent as DCFA
+    if DCFA.asks(t) or _SHEET_WORDS.search(t):
+        return False
+    return bool(DCFA._DECK.search(t) or DCFA._WORD.search(t))
+
+
+def _financials_dest(filename: str | None, company: str) -> Path:
+    """Where fetch_financials saves the spread: the chat folder, or the chat's working folder (.meshpool/work) when
+    the message asked for a deck or a document and no name was given."""
+    if not str(filename or "").strip() and _support_only(getattr(_CALL, "asked", None) or ""):
+        work = _project() / ".meshpool" / "work"
+        work.mkdir(parents=True, exist_ok=True)
+        name = _safe_name("", f"{company} financials.xlsx", ".xlsx")
+        p = work / name
+        return p
+    return _dest(filename, f"{company} financials.xlsx", ".xlsx", subject=company, hint="financials")
+
+
+def _fetch_financials_now(_path: str, company: str = "", ticker: str = "", country: str = "",
+                          filename: str | None = None):
+    """The company's audited statements, fetched and spread: every printed line of the income statement, balance sheet
+    and cash flow as blue inputs with their source page, totals as formulas, and the balance checks. Egypt and the Gulf:
+    the annual reports on the company's own results page (five years and more from three reports). A US filer: the
+    SEC's company facts (standard lines, as tagged). The agent builds its model on this spread."""
+    company = (company or "").strip()
+    if not company:
+        return "Give the company's name (and its ticker and country when you have them).", True
+    from meshpool_harness import offline as _OFF
+    if _OFF.blocked():
+        return "Fetching statements needs the internet and it is off for this chat. Ask the user for the reports.", True
+    dest = _financials_dest(filename, company)
+    if not str(country or "").strip():          # a blank country is inferred, never taken as the US
+        from engines.forge.units import latest_of
+        country = _market_of(company, ticker, latest_of(str(getattr(_CALL, "asked", None) or "")))
+        if not country and not _looks_us(company, ticker):
+            return (f"Could not tell which market {company} is listed on, and it does not look like a US filer. Call "
+                    "fetch_financials again with its country and ticker (Egypt: ABCD.CA; Saudi Arabia: 1234.SR; UAE: "
+                    "ABCD.AD or ABCD.DU), or with path set to the link or file of its audited report."), True
+    if _local_filings(country, ticker):
+        fin, urls = _audited_statements(company, ticker, country)
+        if fin is not None and fin.years:
+            from engines.sheets import scanned as SN
+            try:
+                res = SN.build_spread(fin, dest, company=company)
+                _older_spreads(dest, getattr(fin, "older_reports", None) or [])
+            except Exception as e:  # noqa: BLE001
+                return _err(e, "fetch_financials", f"Read {company}'s statements but could not write the spread: "), True
+            try:
+                itab = _interim_spread(dest, getattr(fin, "interim_report", None))
+            except Exception as e:  # noqa: BLE001 - the annual spread stands
+                swallowed(e, "office_mcp_server.interim_spread")
+                itab = ""
+            yrs = sorted(fin.years)
+            return (f"Saved {company}'s audited statements as a spread: {res['path']} (FY{yrs[0]} to FY{yrs[-1]}). "
+                    "Spread tab: every line as printed (each revenue line, cost, receivable, provision, payable, "
+                    "borrowing and reserve), blue inputs with their page in a cell note, totals as formulas checked "
+                    "against the printed totals. Historicals tab: standard lines linked to the spread. "
+                    + _breakdown_said(fin)
+                    + (f"{itab} tab: the latest interim statements as printed (year to date and its comparative); "
+                       "use it for the year to date and do not read the interim report again. " if itab else "")
+                    + "Notes tab (when the notes print tables): every other note table read, as printed with its page "
+                    "(borrowings and maturities, leases, fixed assets, provisions); take the debt and lease schedules "
+                    "from it. "
+                    + "Checks tab: the balance sheet balances. Sources: " + "; ".join(urls[:6]) + ". "
+                    + _saved_reports(fin)
+                    + (res.get("note") or "") + " Build the model on these lines: link to them, do not retype them."
+                    + _dcf_first(res.get("path") or dest, company)), False
+        # an Egypt or Gulf company whose results page could not be read: the SEC has nothing for it, and its answer
+        # ("which exchange and country?") sent the agent to a data site's quarterly figures (0.0.36 gate, Juhayna
+        # JUFO.CA: score 10.0 from the audited report, 7.3 from the data site)
+        return (f"Could not fetch {company}'s annual reports from its own results page (the site may block automated "
+                f"reading). Find the link to the PDF of its audited financial statements (research_pack, or a web "
+                f"search for \"{company} audited financial statements pdf\"), then call fetch_financials with path "
+                "set to that link: it downloads, reads and spreads the report. Build the history from the audited "
+                "report, not from a data site's quarterly figures."), True
+    from engines.sheets import sec_financials as _SF
+    sp, ask = _SF.sec_spread(company, ticker, cache_dir=str(_project() / ".meshpool" / "sec"),   # not the user's folder
+                            years=5)                       # (0.0.36 gate: a 5 MB sec/ beside the DCF)
+    if sp is None:
+        return (f"No audited statements could be fetched for {company} ({ask}) Find the annual reports with "
+                "research_pack or the web, then read them with read_financials."), True
+    try:
+        from openpyxl import Workbook
+        from engines.sheets import spreading as SP
+        from meshpool_harness import fsio as _FS
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Spread"
+        ws["A1"] = f"{company}: statements from the SEC's company facts (XBRL), standard lines as tagged"
+        SP.write_spread(ws, 3, sp)
+        _FS.save_office(wb, dest)
+    except Exception as e:  # noqa: BLE001
+        return _err(e, "fetch_financials", f"Read {company}'s SEC filings but could not write the spread: "), True
+    return (f"Saved {company}'s statements from its SEC filings: {dest}. Lines are the XBRL-tagged standard lines; for "
+            "the full line-by-line breakdown read the 10-K's statements as well (read_document on the filing) and add "
+            "any line missing here. Build the model on these lines: link to them, do not retype them."
+            + _dcf_first(dest, company)), False
+
+
+_DCF_FIRST_LOCKS: dict = {}
+_DCF_FIRST_GUARD = threading.Lock()
+_DCF_FIRST_DONE: set = set()
+
+
+def _dcf_first(spread, company: str) -> str:
+    """On a DCF ask, the DCF kit's first build straight after the statements are saved, so the workbook exists before
+    the model does anything else (the owner, Dec 2026: "there are too many detours, make it easier for the model").
+    The kit's own two steps (init from the spread, build) ran as shell commands the model wrote, and in the 0.0.35 run
+    it took detours on the way. The model now only researches, fills the inputs and builds again. "" when the latest
+    message is not a DCF ask or the kit cannot start from this spread (the model then runs the kit as the note says).
+
+    Per company: its own "<Company> DCF inputs.json", made again from a newer spread until the model has edited it (a
+    DCF on another company in the same folder never starts from the first one's inputs). A workbook of that name that
+    this did not write (the user's own, or one the model extended) is never replaced: the build goes to a free name.
+    One build at a time per folder (several reports read at once)."""
+    from engines.forge.units import latest_of
+    from meshpool_harness import dcf_agent as DCFA
+    from meshpool_harness import dcf_net as NET
+    asked = latest_of(str(getattr(_CALL, "asked", None) or ""))
+    if os.environ.get("MH_DCF_FIRST", "1") == "0" or not DCFA.asks(asked) or not Path(str(spread)).is_file():
+        return ""
+    proj = _project()
+    key = (str(proj), _scope(), asked.strip())  # once per message: a second report spread for sourcing built a second
+    company = str(company or "").strip() or _company_in(asked)   # DCF beside the first (0.0.36 gate)
+    with _DCF_FIRST_GUARD:
+        lock = _DCF_FIRST_LOCKS.setdefault(str(proj.resolve()), threading.Lock())
+    with lock:
+        if key in _DCF_FIRST_DONE:
+            return ""
+        said = _dcf_first_locked(proj, Path(str(spread)), company, NET)
+        if said:
+            _DCF_FIRST_DONE.add(key)
+        return said
+
+
+def _dcf_first_locked(proj: Path, spread: Path, company: str, NET) -> str:
+    """company "": the draft stays in the working folder (0.0.36 client gate: "Company DCF.xlsx" was left beside the
+    model the agent then built under the company's name)."""
+    import hashlib
+    build = proj / ".meshpool" / "build"
+    inputs = build / _safe_name(f"{company} DCF inputs.json" if company else "DCF inputs.json", "DCF inputs.json",
+                                ".json")
+    record = build / (inputs.name + ".auto")        # what this wrote: {"inputs": sha, "spread": path, "out": {name: sha}}
+    home = proj if company else build
+    base = _safe_name(f"{company} DCF.xlsx", "DCF.xlsx", ".xlsx") if company else "first DCF.xlsx"
+    py = sys.executable or "python3"
+
+    def sha(p: Path) -> str:
+        try:
+            return hashlib.sha256(p.read_bytes()).hexdigest()
+        except OSError:
+            return ""
+
+    def run(*args):
+        return subprocess.run([py, str(NET.KIT), *args], capture_output=True, text=True, timeout=180, cwd=str(proj))
+    try:
+        build.mkdir(parents=True, exist_ok=True)
+        try:
+            rec = json.loads(record.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            rec = {}
+        mine = inputs.is_file() and rec.get("inputs") == sha(inputs)          # not edited since this made it
+        if not inputs.is_file() or (mine and rec.get("spread") != str(spread.resolve())):
+            r = run("init", str(spread), str(inputs))
+            if r.returncode:
+                swallowed(RuntimeError((r.stderr or r.stdout)[-400:]), "office_mcp_server._dcf_first.init")
+                return ""
+            rec.update(inputs=sha(inputs), spread=str(spread.resolve()))
+        outs = rec.setdefault("out", {})
+        out = home / base
+        n = 2
+        while out.exists() and outs.get(out.name) != sha(out):              # someone else's file of that name
+            out = home / f"{Path(base).stem} ({n}).xlsx"
+            n += 1
+        r = run("build", str(inputs), str(out))
+        if r.returncode or not out.is_file():
+            swallowed(RuntimeError((r.stderr or r.stdout)[-400:]), "office_mcp_server._dcf_first.build")
+            return ""
+        outs[out.name] = sha(out)
+        record.write_text(json.dumps(rec), encoding="utf-8")
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        swallowed(e, "office_mcp_server._dcf_first")
+        return ""
+    said = (r.stdout or "").strip().splitlines()[-1:] or [""]
+    rel = f".meshpool/build/{inputs.name}"
+    kit = f"{sys.executable or 'python3'} \"{NET.KIT}\" build \"{rel}\""
+    target = (f"to the same file name ({kit} \"{out.name}\")" if company else
+              f"to \"<the company's name> DCF.xlsx\" in the chat folder ({kit} \"<the company's name> DCF.xlsx\"; the "
+              "draft stays in .meshpool/build)")
+    return (f" The first DCF workbook is already built from these statements: {out.name} ({said[0]}). Its inputs are in "
+            f"{rel}; do not run init again. What is left: research_pack once, fill every TO RESEARCH value in that "
+            f"file with its source, build again with the kit {target}, recalc_and_read once, reply.")
+
+
+def _company_in(asked: str) -> str:
+    """The company a DCF message names ("Build a DCF of Juhayna Food Industries in Excel" -> "Juhayna Food
+    Industries"), or ""."""
+    m = re.search(r"\b(?:DCF|valuation|value)\b(?: model| valuation| workbook)? (?:of|for|on) (?:the )?"
+                  r"((?:[A-Z][\w&.'-]*)(?: (?:[A-Z][\w&.'-]*|&|of|and))*)", str(asked or ""))
+    name = (m.group(1) if m else "").strip()
+    name = re.sub(r"(?: (?:of|and|&))+$", "", name)
+    return "" if name.upper() in ("DCF", "I", "A") else name
 
 
 def company_logo(company: str, website: str = ""):
@@ -3371,12 +2410,38 @@ def company_logo(company: str, website: str = ""):
             "user where it came from."), False
 
 
+_INDUSTRY_SAID = (
+    re.compile(r"(?i)\b(?:industry|sector)\s*[:=]\s*([^\n,.;()]{3,60})"),
+    re.compile(r"(?i)\b(?:in|of) the ([a-z][a-z &/-]{2,50}?) (?:industry|sector|market|business)\b"),
+    re.compile(r"(?i)\b(?:an?|the) ([a-z][a-z &/-]{2,50}?) (?:company|maker|manufacturer|producer|retailer|bank|insurer|"
+               r"operator|developer|distributor|chain|brand|group|firm)\b"),
+)
+_NOT_INDUSTRY = re.compile(r"(?i)\b(?:dcf|valuation|model|listed|public|private|holding|small|large|big|leading|same|"
+                           r"other|new|this|that|my|our|their)\b")
+
+
+def _industry_from(text: str) -> str:
+    """The industry the user's request names ("industry: dairy", "in the cement sector", "a biscuit maker"), or ""."""
+    t = str(text or "")[:4000]
+    for rx in _INDUSTRY_SAID:
+        for m in rx.finditer(t):
+            got = re.sub(r"\s+", " ", m.group(1)).strip(" -/&")
+            if got and not _NOT_INDUSTRY.search(got) and len(got.split()) <= 5:
+                return got
+    return ""
+
+
 def research_pack(company: str, ticker: str = "", country: str = "", currency: str = "", industry: str = ""):
     """The pre-DCF research: filings, earnings releases and calls, guidance, street targets and consensus, news and
-    events, every fact with its source and date. Saved beside the work; the reply is what the DCF stages read."""
+    events, every fact with its source and date. Saved beside the work; the reply is what the DCF stages read. No
+    `industry` given: the one the user's request names (the market view searches by it)."""
     from engines.valuation import research_pack as RPK
     if os.environ.get("MH_NO_INTERNET") == "1":
         return "Research needs the internet and it is off; say so on the Summary and do not invent guidance, consensus or targets.", True
+    industry, said = str(industry or "").strip(), "given"
+    if not industry:
+        from engines.forge.units import latest_of
+        industry, said = _industry_from(latest_of(str(getattr(_CALL, "asked", None) or ""))), "from the request"
     out = _project() / ".meshpool" / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", ticker or company)[:40]
     from engines.valuation import growth_checklist as _GC
     ck_client = ck_models = None
@@ -3388,65 +2453,51 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
         swallowed(e, "office_mcp_server.research_pack.checklist_client")
     r = RPK.run(company, ticker=ticker, country=country, currency=currency, industry=industry, out_dir=str(out),
                 deadline_s=min(WAIT - 15, 85), checklist_client=ck_client, checklist_models=ck_models)
-    try:                                          # kept for dcf_from_scanned: what the research found reaches the build itself
+    try:                                          # what the research found, kept for the build that follows
         (out / "handoff.json").write_text(json.dumps({"dcf_args": r["dcf_args"], "answers": r.get("answers") or {},
                                                       "football_rows": r.get("football_rows") or [],
                                                       "checklist": r.get("checklist") or {}}), encoding="utf-8")
     except OSError as e:
         swallowed(e, "office_mcp_server.research_pack.handoff")
     msg = [r["gate"], r["brief"]]
-    if r["dcf_args"]:
-        msg.append("Pass to dcf_from_scanned: " + json.dumps(r["dcf_args"]))
+    ind = str(industry or "").strip()
+    msg.append(f"Industry researched: {ind} ({said})." if ind else
+               "No industry was given or named in the request: if the market view below is missing, call research_pack "
+               "again with industry set to the company's industry, or research the market yourself and cite it.")
+    args_ = dict(r["dcf_args"] or {})
+    ref = {k: args_.pop(k) for k in ("terminal_growth_reference", "terminal_growth_market",
+                                     "terminal_growth_reference_basis") if k in args_}
+    if args_:
+        msg.append("The researched inputs, each with its source (type them on the Inputs tab with the source beside "
+                   "each): " + json.dumps(args_))
+    if ref.get("terminal_growth_reference") is not None:
+        msg.append(f"Terminal growth is your judgement, not a number to copy: argue it from long-run inflation and real "
+                   f"growth in the model's currency, below the WACC. meshpool's reference is "
+                   f"{ref['terminal_growth_reference']:.1%} ({ref.get('terminal_growth_reference_basis', '')}) Type your "
+                   "rate on Inputs (name the cell dcf_g) with your reason beside it, name the cell holding the model's "
+                   "currency code dcf_currency, put the rate and the reason on the Cover, and show the WACC x terminal "
+                   "growth grid around it. Far from the reference: say on the Cover why.")
     found = dict(r.get("answers") or {})
     ev_, vd_ = found.pop("corporate_events", None), found.pop("value_drivers", None)
     if found.pop("growth_checklist", None):
-        msg.append("The checklist is passed to the build as answers.growth_checklist (the Growth drivers tab, and each "
-                   "item the value does not carry named on the Cover); model what you can and say what you did not.")
+        msg.append("Model each item of the growth checklist below on a Growth drivers tab, and name on the Cover each "
+                   "item the value does not carry; model what you can and say what you did not.")
     if ev_:
         msg.append(f"Corporate events of the last 24 months found ({len(ev_)} release(s), each dated and sourced); "
-                   "dcf_from_scanned models them on the Corporate events tab by itself. Add any the search missed in "
-                   "answers.corporate_events: " + json.dumps(ev_))
+                   "model each on a Corporate events tab, with any the search missed: " + json.dumps(ev_))
     if vd_:
-        msg.append("Value drivers quoted (passed to the build as answers.value_drivers): " + json.dumps(vd_))
+        msg.append("Value drivers quoted, each sourced: " + json.dumps(vd_))
     ck = _GC.brief(r.get("checklist") or {})
     if ck:
         msg.append(ck)
     if found:
-        msg.append("Researched answers for the market gate (M34), pass in answers= (check them, add the bottom-up view): "
+        msg.append("Researched market figures (check them, and add the bottom-up view): "
                    + json.dumps(found))
     elif r.get("market_why"):
         msg.append("Market view not built: " + "; ".join(r["market_why"]) + ". Research it yourself and cite, or say it is missing.")
     msg.append(f"Saved: {r['paths'].get('markdown', '')} and {r['paths'].get('json', '')}. Cite these facts by their url and date; "
                "anything under NOT FOUND stays missing and is said so, never guessed.")
     return "\n".join(msg), False
-
-
-_OBJ_ARGS = ("answers", "financials", "revenue_build", "revenue_mix", "segments")
-
-
-def _json_arg(v):
-    """An object argument a model sent as JSON text ("answers": "{\\"wacc\\": 0.1}") is read as the object. 0.0.32 live
-    run (CI Capital, DeepSeek): answers and financials came as strings; these arguments arrive through **market, so the
-    pool's schema coercion never saw them, and dict() on the text raised "dictionary update sequence element #0 has
-    length 1". Text that is not JSON stays text (a revenue_build may be prose)."""
-    if isinstance(v, str) and v.strip()[:1] in ("{", "["):
-        try:
-            return json.loads(v)
-        except ValueError:
-            return v
-    return v
-
-
-def dcf_from_scanned(path: str | None = None, filename: str | None = None, pages: str | None = None,
-                     company: str | None = None, year: int | None = None, brief: str | None = None, **market):
-    extra = {k: _json_arg(v) if k in _OBJ_ARGS else v for k, v in market.items()
-             if k in _MARKET_ARGS + ("market_file", "answers", "financials", "currency") and v not in (None, "")}
-    if year:
-        extra["year"] = int(year)
-    if brief:
-        extra["brief"] = str(brief)[:3000]
-    return _slow("dcf_from_scanned", _dcf_from_scanned_now, path or "", filename=filename, pages=pages, company=company,
-                 **extra)
 
 
 XLSX_OPS = ("add_sensitivity, set_cell, add_row, add_comment, clear_cell, set_range, delete_rows, add_sheet, delete_sheet, freeze_panes, "
@@ -3590,12 +2641,12 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     if ext not in (".docx", ".xlsx", ".pptx"):
         return "This edits .docx, .xlsx and .pptx files.", True
     if not isinstance(operations, list) or not operations:
-        return ("Give `operations`: a list of {op, ...} steps. Word: replace_text{find,replace}, "
+        return ("Give `operations`: a list of {op, ...} steps. Word: replace_text{find,replace,whole_word?}, "
                 "tracked_replace{find,replace}, tracked_delete{find}, tracked_insert_after{find,text}, "
                 "append_paragraph{text}, add_comment{find,text}. Excel: set_cell{sheet,cell,value or =formula}, "
                 "add_row{values}, add_comment{sheet,cell,text}, clear_cell{sheet,cell or range}, set_range{sheet,start,values[[...]]}, "
                 "delete_rows{sheet,row,count}, add_sheet{name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
-                "set_column_width{sheet,column,width}. PowerPoint: replace_text{find,replace}, "
+                "set_column_width{sheet,column,width}. PowerPoint: replace_text{find,replace,whole_word?}, "
                 "set_notes{slide,text}."), True
     out = p if in_place else (_resolve(output, find=False) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
     lost = _xlsx_lost_parts(p) if ext == ".xlsx" else []
@@ -3623,6 +2674,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 if op == "replace_text" and o.get("tracked") in (True, "true", "yes", 1):
                     op = "tracked_replace"                  # replace_text{tracked: true} asks for a tracked change
                 if op == "replace_text":
+                    cut = "" if o.get("whole_word") in (False, "false", 0) else _inside_words(_docx_paragraphs(doc), o.get("find", ""))
+                    if cut:
+                        errors.append(f"replace_text {o.get('find', '')[:30]!r} not run: it sits inside the longer word "
+                                      f"{cut!r}. Use the whole word, or whole_word=false to change part of a word")
+                        continue
                     n = _replace_in_paragraphs(_docx_paragraphs(doc), o.get("find", ""), o.get("replace", ""))
                     (done if n else errors).append(f"replace_text {o.get('find', '')[:30]!r}: {n} place(s)" if n else f"text not found: {o.get('find', '')[:40]!r}")
                 elif op in ("tracked_replace", "tracked_delete", "tracked_insert_after"):
@@ -3785,6 +2841,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 op = {"replace": "replace_text", "find_replace": "replace_text"}.get(o.get("op"), o.get("op"))
                 if op == "replace_text":
                     paras = [pp for sl in prs.slides for pp in _pptx_paragraphs(sl.shapes)]
+                    cut = "" if o.get("whole_word") in (False, "false", 0) else _inside_words(paras, o.get("find", ""))
+                    if cut:
+                        errors.append(f"replace_text {o.get('find', '')[:30]!r} not run: it sits inside the longer word "
+                                      f"{cut!r}. Use the whole word, or whole_word=false to change part of a word")
+                        continue
                     n = _replace_in_paragraphs(paras, o.get("find", ""), o.get("replace", ""))
                     (done if n else errors).append(f"replace_text {o.get('find', '')[:30]!r}: {n} place(s)" if n else f"text not found: {o.get('find', '')[:40]!r}")
                 elif op == "set_notes":
@@ -3802,7 +2863,15 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     done.append(f"notes set on slide {i + 1}")
                 else:
                     errors.append(f"unknown op {op!r} (replace_text, set_notes)")
+            n_before = len(prs.slides)
             prs.save(str(part))
+            # A text or notes edit never changes how many slides the deck has: a saved copy with fewer is not kept
+            # (owner's Copilot deck, 15 Dec 2026: after a set_notes call the delivered deck showed one slide less).
+            n_after = len(Presentation(str(part)).slides)
+            if n_after != n_before:
+                part.unlink(missing_ok=True)
+                return (f"Did not change {p.name}: the saved copy had {n_after} slides instead of {n_before}, so it "
+                        "was not kept and the deck is unchanged."), True
         if errors and not done:                              # nothing was done: no file is written, none is claimed
             part.unlink(missing_ok=True)
             return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(errors), True
@@ -4307,6 +3376,30 @@ def _para_runs(pp) -> list:
     return list(pp.runs)                                     # PowerPoint: a:r runs (a:br and a:fld hold no run)
 
 
+def _inside_words(paragraphs, find: str) -> str:
+    """Edita, 0.0.29: replace_text 'EBITD' -> 'EBITA' changed 'EBITDA' in 43 places and cost a 15-minute rebuild.
+    A find that starts or ends inside a longer word is refused unless the operation says whole_word=false: returns the
+    longer word it would cut, or ''."""
+    if not find or not (find[0].isalnum() or find[-1].isalnum()):
+        return ""
+    for pp in paragraphs:
+        t = "".join(r.text for r in _para_runs(pp))
+        i = t.find(find)
+        while i >= 0:
+            a, b = i, i + len(find)
+            cut_l = find[0].isalnum() and a > 0 and t[a - 1].isalnum()
+            cut_r = find[-1].isalnum() and b < len(t) and t[b].isalnum()
+            if cut_l or cut_r:
+                lo, hi = a, b
+                while lo > 0 and t[lo - 1].isalnum():
+                    lo -= 1
+                while hi < len(t) and t[hi].isalnum():
+                    hi += 1
+                return t[lo:hi]
+            i = t.find(find, i + 1)
+    return ""
+
+
 def _replace_in_paragraphs(paragraphs, find: str, replace: str) -> int:
     """Replace text keeping the formatting of the run where the match starts (matches may span runs)."""
     if not find:
@@ -4685,7 +3778,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
             infilter = ["--infilter=writer_pdf_import"]
         elif to not in ("png", "jpg", "jpeg", "svg"):
             return (f"A PDF can be converted to Word (docx, odt, rtf) or to a picture (png, jpg, svg), not to {to}. "
-                    "Use read_document to read it, then make_spreadsheet or make_deck to build that file."), True
+                    "Use read_document to read it, then build that file (make_deck for a deck, make_document for Word)."), True
     from meshpool_harness import lo_run
     damaged = lo_run.bad_input(src)
     if damaged:          # LibreOffice would read it as text for minutes, or fail; running it again changes nothing
@@ -4694,8 +3787,8 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
     if not exe:
         from meshpool_harness import office_runtime
         return (f"Converting Office files needs meshpool's LibreOffice, which is not available: "
-                f"{office_runtime.missing_reason()}. Or build the file directly with make_pdf, make_document, "
-                "make_deck or make_spreadsheet."), True
+                f"{office_runtime.missing_reason()}. Or build the file directly with make_pdf, make_document "
+                "or make_deck."), True
     # A throwaway profile: LibreOffice already open on this computer (or a second conversion at the same time) holds
     # the default profile's lock, and the headless run then hands the job over and makes nothing.
     import shutil
@@ -5049,6 +4142,20 @@ def _key_rows(fws, vws, cap: int = 15) -> list[str]:
 
 
 def recalc_and_read(path: str, cells: list | str | None = None, sheet: str | None = None, save: bool = False):
+    """_recalc_and_read, with the stop-checking note from the third call on one workbook in 30 minutes (0.0.36 DCF
+    run: recalc_and_read 31 times on one file). The call itself always runs."""
+    text, bad = _recalc_and_read(path, cells, sheet, save)
+    if bad:
+        return text, bad
+    try:
+        from engines.forge.tools import rounds_note
+        text += rounds_note(_resolve(path), "recalc_and_read")
+    except Exception as e:  # noqa: BLE001 - the count never stops the read
+        swallowed(e, "office_mcp_server.recalc_rounds")
+    return text, bad
+
+
+def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | None = None, save: bool = False):
     """Recalculate a workbook in LibreOffice (a copy in a temporary folder: the user's file is not changed) and
     read back computed values: `cells` ("'Sheet'!B4", ranges, defined names), or a whole `sheet`, or with neither
     the defined names and the labelled key outputs. Every recalculation also lists every error cell and every
@@ -5154,22 +4261,21 @@ TOOLS = {
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
     "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat: it rebuilds them in the same layout family, reruns its checks and saves in "
-                      "place. For any change beyond a typo; never patch shapes with python-pptx. slides: numbers "
-                      "(optional). 5-10 min.",
+                      "place. Slides add_slides put into a deck are revised the same way, in their place, the rest "
+                      "of the deck untouched. For any change beyond a typo; never patch shapes with python-pptx. "
+                      "slides: numbers (optional). 5-10 min.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
-                  "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. Pass found figures with"
-                  " sources, the user's figures in their own units. TAM, SAM, SOM nest, in one unit. 2-6 min.",
+                  "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. It researches the facts "
+                  "itself: call it first, without searching beforehand. Pass the user's figures in their own units. "
+                  "TAM, SAM, SOM nest, in one unit. 2-6 min.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"}, "theme": S, "icon_set": S, "opening": S, "closing": S,
                    "sources": S, "brief_ok": {"type": "boolean", "description": "Build with the recommendations"},
                    "save_as": {"type": "string", "description": "The file name the user asked for, e.g. deck.pptx"}},
                   ["request"]),
-    "make_spreadsheet": (make_spreadsheet, "New .xlsx with live formulas (model, budget, tracker); a DCF goes to "
-                         "dcf_from_scanned. Existing file: edit_office_file. 2-6 min.",
-                         {"request": S, "files": FILES, "save_as": {"type": "string", "description": "The file name the user asked for, e.g. model.xlsx"}}, ["request"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
     "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer.",
@@ -5180,28 +4286,19 @@ TOOLS = {
                         "values of `cells` (\"'Sheet'!B4\", ranges, names), a `sheet`, or the key outputs; lists every "
                         "error cell and broken formula. save=true stores the values.",
                         {"path": S, "cells": {"type": "array", "items": S}, "sheet": S, "save": BOOL}, ["path"]),
-    "read_financials": (read_financials, "Read the statements in a scanned or picture PDF (English or Arabic) as numbers by year with checks. `pages` optional. To build: spread_from_scanned (Excel), dcf_from_scanned (DCF).",
+    "read_financials": (read_financials, "Read the statements in a scanned or picture PDF (English or Arabic) as numbers by year with checks. `pages` optional. Into Excel: fetch_financials with the same path.",
                         {"path": S, "pages": S}, ["path"]),
-    "spread_from_scanned": (spread_from_scanned, "Spread a scanned financial report (English or Arabic) into an .xlsx: numbers read are blue inputs with their page, totals are formulas, unclear numbers flagged, never guessed.",
-                            {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
-    "ask_md": (ask_md, "Ask the MD mid-build; it sees the whole job.",
-               {"question": S, "about": S}, ["question"]),
     "company_logo": (company_logo, "A company's logo saved as a file in the folder, found on its own (logo libraries, then "
                      "the company's website). Use when the user wants a logo; never ask them for the file first.",
                      {"company": S, "website": S}, ["company"]),
-    "research_pack": (research_pack, "Run before a DCF, comps or deck: filings, guidance, broker targets, news, each with "
-                      "source and date. Returns anchors and what was not found.",
+    "fetch_financials": (fetch_financials, "A company's audited statements fetched and spread into an .xlsx: every printed "
+                         "line, years across, totals as formulas, balance checks (Egypt and the Gulf from the results "
+                         "page, US filers from the SEC). Run first for a DCF or model. A report the user has (scanned "
+                         "or PDF, English or Arabic): give its `path`; unclear numbers are flagged, never guessed.",
+                         {"company": S, "ticker": S, "country": S, "filename": S, "path": S, "pages": S}, []),
+    "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with "
+                      "source and date. Returns anchors and what was not found. Not before make_deck: it researches itself.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
-    "dcf_from_scanned": (dcf_from_scanned, "Any DCF or valuation .xlsx: from a path, a company (finds "
-                         "filings) or researched financials; revenue_build, market data.",
-                         {"path": S, "filename": S, "pages": S, "company": S, "year": {"type": "integer"}, "brief": S,
-                          "market_price": {"type": "number"},
-                          "price_date": S, "consensus_target": {"type": "number"}, "consensus_date": S,
-                          "consensus_source": S, "ticker": S, "country": S, "industry": S, "currency": S,
-                          "shares_outstanding_m": {"type": "number"}, "consensus_ev_ebitda": {"type": "number"},
-                          "consensus_pe": {"type": "number"}, "market_file": S,
-                          "revenue_build": {"type": "object"}, "financials": {"type": "object"},
-                          "answers": {"type": "object"}}, []),
     "edit_office_file": (edit_office_file, "Edit a .docx, .xlsx or .pptx (in_place=false: a copy). operations: [{op,...}]. "
                          "Word: replace_text, tracked_replace, tracked_delete, tracked_insert_after, "
                          "add_comment. Excel: set_cell{sheet,cell,value; =formula}, set_range, clear_cell, "
@@ -5253,11 +4350,38 @@ HELPERS = {
                       {"path": S, "refs": {"type": "array", "items": S}}, ["path", "refs"]),
 }
 
+_FORGE_HINT = {"slide_layouts": " slide_layouts suggests layouts for a slide's message; to read the masters and layouts "
+                                 "a deck already has, use measure_office_file on the deck."}
+
+
+def _forge_misfit(fn, name: str, args: tuple, kw: dict) -> str:
+    """'' when the call fits the engine function, else the model's mistake in words. The wrapper takes any arguments,
+    so _as_mcp's own check never sees a forge tool's signature (0.0.36 gate: slide_layouts called with a deck path and
+    no message crashed as an engine failure instead of telling the model what it takes)."""
+    import inspect
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return ""
+    try:
+        sig.bind(*args, **kw)
+    except TypeError:
+        ps = [q for q in sig.parameters.values() if q.kind in (q.POSITIONAL_OR_KEYWORD, q.KEYWORD_ONLY)]
+        need = [q.name for q in ps if q.default is q.empty and q.name not in kw][len(args):]
+        return (f"Bad arguments: {name} takes {', '.join(q.name for q in ps)}"
+                + (f" and needs {', '.join(need)}" if need else "") + f".{_FORGE_HINT.get(name, '')}")
+    return ""
+
+
 def _forge_tool(name):
     def call(path: str | None = None, **kw):
         from engines.forge import tools as FT
+        fn = getattr(FT, name)
+        bad = _forge_misfit(fn, name, () if path is None else (str(path),), kw)
+        if bad:
+            return bad, True
         if path is None:                        # tools that take no file (slide_layouts: message, kind)
-            return getattr(FT, name)(**kw)
+            return fn(**kw)
         p = _resolve(path)
         if not _readable(p):                    # they run without asking too: the same fence as read_document
             return (f"{path} is outside the project. Ask the user to attach it (or open the folder it is in as "
@@ -5267,7 +4391,10 @@ def _forge_tool(name):
             if not all(_readable(f) for f in df):
                 return "A data file is outside the project. Ask the user to attach it and check from there.", True
             kw["data_files"] = [str(f) for f in df]
-        return _with_pending(getattr(FT, name)(str(p), **kw), p)
+        out = fn(str(p), **kw)
+        if name == "check_deck":
+            _note_deck_check(p, out)
+        return _with_pending(out, p)
     return call
 
 
@@ -5396,15 +4523,22 @@ def _kit_tool(name):
                 (not kw.get("output") or Path(kw["output"]).resolve() == Path(src).resolve()):
             return _in_place(fn, kw)
         if "output" in KT.TOOLS[name][2] and not kw.get("output"):        # default name, in the project
-            if src and _project().resolve() not in Path(src).resolve().parents:     # an attachment: write in the project
-                ext = {"deck_profile": ".json", "excel_style": ".json", "deck_idmap": ".png"}.get(name, Path(src).suffix)
-                kw["output"] = str(_project() / (Path(src).stem + "_" + name.split("_", 1)[1] + ext))
+            ext = _KIT_WORKING.get(name)
+            if src and ext:            # a working file the agent reads (a profile, an id map): kept out of the user's
+                d = _project() / ".meshpool" / "kits"      # folder (0.0.36 client run left "..._profile.json" beside the deck)
+                d.mkdir(parents=True, exist_ok=True)
+                kw["output"] = str(d / (Path(src).stem + "_" + name.split("_", 1)[1] + ext))
+            elif src and _project().resolve() not in Path(src).resolve().parents:   # an attachment: write in the project
+                kw["output"] = str(_project() / (Path(src).stem + "_" + name.split("_", 1)[1] + Path(src).suffix))
         text, failed = fn(**kw)
         out = kw.get("output")
         if not failed and out and Path(out).suffix.lower() == ".pptx":   # a deck this chat now made
             _CHAT_WROTE.setdefault(str(getattr(_CALL, "chat", "") or ""), set()).add(str(Path(out).resolve()))
         return text, failed
     return call
+
+
+_KIT_WORKING = {"deck_profile": ".json", "excel_style": ".json", "deck_idmap": ".png"}
 
 
 try:                                        # the office kits: deck template fill, house template, Excel model tools
@@ -5479,8 +4613,6 @@ def tools() -> dict:
         return d.replace(" (OCR for scans)", " (no OCR in this install: a scan's text is not read)") \
             if plain and k == "read_document" else d
     offered = {**TOOLS, **HELPERS} if only else TOOLS      # the edit helpers come with the edit set
-    if os.environ.get("MH_DCF_RAW") == "1":          # bench arm A: the plain model with the plain Excel tools, no valuation engine
-        offered = {k: v for k, v in offered.items() if k not in ("dcf_from_scanned", "ask_md", "research_pack")}
     return {k: Tool(_as_mcp(fn, p or {}), desc(k, d), p, r) for k, (fn, d, p, r) in offered.items()
             if only is None or k in only}
 

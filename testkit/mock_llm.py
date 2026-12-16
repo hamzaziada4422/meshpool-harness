@@ -1,7 +1,11 @@
 """Mock OpenAI-compatible endpoint for testing Meshpool end to end (streaming + tool calls)."""
+import base64
 import json
+import os
+import re
 import sys
 import time
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LOG = sys.argv[2] if len(sys.argv) > 2 else "/tmp/mock_requests.jsonl"
@@ -96,6 +100,306 @@ def goal_plan(messages, names):
     return None
 
 
+def _json(text):
+    try:
+        v = json.loads(text)
+        return v if isinstance(v, dict) else {}
+    except (ValueError, TypeError):
+        return {}
+
+
+def _injected(m):
+    """The images the agent adds after a screenshot tool ("Image returned by ...", core._attach_images): a user
+    message the user did not write."""
+    c = m.get("content")
+    return m["role"] == "user" and isinstance(c, list) and bool(c) and isinstance(c[0], dict) and \
+        str(c[0].get("text", "")).startswith("Image returned by")
+
+
+def _pictures(messages, after):
+    """PNG pictures the model was shown after message `after`: (count, the label of the last one)."""
+    n, label = 0, ""
+    for m in messages[after + 1:]:
+        if not _injected(m):
+            continue
+        for part in m["content"]:
+            if part.get("type") == "text" and part.get("text", "").endswith(":") and "Image returned" not in part["text"]:
+                label = part["text"]
+            url = (part.get("image_url") or {}).get("url", "") if part.get("type") == "image_url" else ""
+            png = base64.b64decode(url.split(",", 1)[1]) if url.startswith("data:image/") else b""
+            if png[:8] == b"\x89PNG\r\n\x1a\n":
+                n += 1
+                if os.environ.get("MOCK_IMG_DIR"):            # to look at what the model was shown
+                    Path(os.environ["MOCK_IMG_DIR"], re.sub(r"\W+", "_", label)[:60] + ".png").write_bytes(png)
+    return n, label
+
+
+def _demo_pictures() -> dict:
+    """Picture files the image demos put in documents: a PNG with transparency and a BMP (which meshpool turns into
+    a PNG on the way), both 640 x 320."""
+    import tempfile
+    from PIL import Image, ImageDraw
+    d = Path(tempfile.gettempdir()) / "mp_mock_office"
+    d.mkdir(exist_ok=True)
+    out = {"png": d / "logo.png", "bmp": d / "photo.bmp"}
+    if not out["png"].exists():
+        im = Image.new("RGBA", (640, 320), (0, 0, 0, 0))
+        ImageDraw.Draw(im).ellipse((20, 20, 300, 300), fill=(31, 78, 121, 255))
+        im.save(out["png"])
+    if not out["bmp"].exists():
+        im = Image.new("RGB", (640, 320), (200, 220, 240))
+        ImageDraw.Draw(im).rectangle((40, 40, 600, 280), fill=(192, 0, 0))
+        im.save(out["bmp"])
+    return {k: str(v) for k, v in out.items()}
+
+
+def _office_media(u, names, done):
+    """The chart and picture demos: native charts on slides (create, read, update, delete) and picture files in
+    PowerPoint, Excel and Word."""
+    step = len(done)
+    last = done[-1]["content"] if done else ""
+    pic = _demo_pictures()
+
+    def js(i=-1):
+        try:
+            return json.loads(done[i]["content"])
+        except (ValueError, IndexError, TypeError):
+            return {}
+    if "live ppt chart demo" in u:
+        if "edit_slide_chart" not in names:
+            return ("text", "no chart tools")
+        if step == 0:
+            return ("tool", "edit_slide_chart", {"slide_index": 1, "operation": "create", "chart_type": "column",
+                                                 "title": "Revenue by quarter", "categories": ["Q1", "Q2", "Q3", "Q4"],
+                                                 "series": [{"name": "Revenue", "values": [120, 135, 150, 170], "color": "#1F4E79"}],
+                                                 "data_labels": True, "left": 480, "top": 140, "width": 440, "height": 340})
+        if step == 1:
+            return ("tool", "read_slide_charts", {"slide_index": 1})
+        if step == 2:
+            ch = (js().get("charts") or [{}])[0]
+            if ch.get("title") != "Revenue by quarter" or ch.get("series", [{}])[0].get("values") != [120, 135, 150, 170]:
+                return ("text", "the new chart did not read back: " + last[:400])
+            return ("tool", "edit_slide_chart", {"slide_index": 1, "operation": "update", "shape_id": ch["shape_id"],
+                                                 "title": "Revenue and cost", "legend": "bottom",
+                                                 "series": [{"name": "Revenue", "values": [120, 135, 150, 170], "color": "#1F4E79"},
+                                                            {"name": "Cost", "values": [80, 85, 90, 95], "color": "#C00000"}]})
+        if step == 3:
+            return ("tool", "read_slide_charts", {"slide_index": 1})
+        if step == 4:
+            return ("tool", "insert_image", {"path": pic["bmp"], "slide_index": 0, "left": 800, "top": 20, "width": 120})
+        if step == 5:
+            return ("tool", "edit_slide_chart", {"slide_index": 2, "operation": "create", "chart_type": "doughnut",
+                                                 "categories": ["Hire", "Ship"], "series": [{"name": "Effort", "values": [3, 7]}]})
+        if step == 6:
+            return ("tool", "edit_slide_chart", {"slide_index": 2, "operation": "delete", "shape_id": str(js().get("created"))})
+        if step == 7:
+            return ("tool", "read_slide_charts", {"slide_index": 2})
+        ch = (js(3).get("charts") or [{}])[0]
+        sers = "; ".join(f"{x.get('name')}={','.join(map(str, x.get('values') or []))} {x.get('color')}" for x in ch.get("series", []))
+        p = js(4)
+        return ("text", f"Charts done. Chart {ch.get('chart_type')} '{ch.get('title')}' over {','.join(ch.get('categories') or [])}: {sers}; "
+                        f"legend {ch.get('legend')}, labels {str(ch.get('data_labels')).lower()}. Picture {p.get('width')}x{p.get('height')} "
+                        f"at {p.get('left')},{p.get('top')}. Slide 3 charts after delete: {len(js().get('charts', []))}. (end)")
+    if "live ppt master demo" in u:
+        if "edit_slide_master" not in names:
+            return ("text", "no master tools (end)")
+        masters = (js(0).get("masters") or [{}]) if step else []
+        m = masters[0] if masters else {}
+        if step == 0:
+            return ("tool", "read_slide_masters", {})
+        if step == 1:
+            title = next((x for x in m.get("shapes", []) if x.get("placeholder") == "Title"), None)
+            if not title:
+                return ("text", "no title placeholder on the master: " + last[:300] + " (end)")
+            return ("tool", "edit_slide_master", {"master_id": m["id"], "edits": [
+                {"action": "update", "shape_id": title["id"], "font_color": "#1F4E79", "font_name": "Georgia", "bold": True},
+                {"action": "add", "shape_type": "textBox", "text": "Confidential - Q3 Review", "left": 48, "top": 505,
+                 "width": 300, "height": 24, "font_size": 10, "font_color": "#7F7F7F"}]})
+        if step == 2:
+            lay = next((x for x in m.get("layouts", []) if x.get("name") == "Title and Content"), None)
+            return ("tool", "edit_slide_master", {"master_id": m["id"], "layout_id": lay["id"], "edits": [
+                {"action": "add", "shape_type": "rectangle", "left": 0, "top": 0, "width": 960, "height": 12,
+                 "fill": "#1F4E79", "line_color": "none", "name": "Top band"}]})
+        if step == 3:
+            return ("tool", "read_slide_masters", {"master_id": m["id"]})
+        if step == 4:
+            foot = next((x for x in js().get("masters", [{}])[0].get("shapes", []) if "Confidential" in str(x.get("text"))), None)
+            if not foot:
+                return ("text", "the footer text box did not read back: " + last[:300] + " (end)")
+            return ("tool", "edit_slide_master", {"master_id": m["id"], "edits": [{"action": "delete", "shape_id": foot["id"]}]})
+        if step == 5:
+            return ("tool", "read_slide_masters", {})
+        mm = js().get("masters", [{}])[0]
+        t = next((x for x in mm.get("shapes", []) if x.get("placeholder") == "Title"), {})
+        band = next((x for lay in mm.get("layouts", []) if lay.get("name") == "Title and Content" for x in lay.get("shapes", [])
+                     if x.get("name") == "Top band"), {})
+        left = sum(1 for x in mm.get("shapes", []) if "Confidential" in str(x.get("text")))
+        f = t.get("font") or {}
+        return ("text", f"Masters done. Title {f.get('color')} {f.get('name')} bold {str(f.get('bold')).lower()}. "
+                        f"Band {band.get('fill')} {band.get('width')}x{band.get('height')} line {band.get('line')} on Title and Content. "
+                        f"Footer after delete: {left}. (end)")
+    if "live xl image demo" in u:
+        if step == 0:
+            return ("tool", "insert_image", {"path": pic["png"], "sheetId": 1, "cell": "E2", "width": 160, "name": "Logo"})
+        r = js()
+        return ("text", f"Picture placed: {r.get('picture')} at {r.get('cell')} {r.get('width')}x{r.get('height')}. (end)"
+                if r else "That failed: " + last[:300] + " (end)")
+    if "live word image demo" in u:
+        if step == 0:
+            return ("tool", "insert_image", {"path": pic["png"], "paragraph_index": 1, "width": 200, "alt_text": "Team logo"})
+        if step == 1:
+            return ("tool", "insert_image", {"path": pic["png"] + ".missing"})
+        return ("text", f"Picture in: paragraph {js(0).get('paragraph_index')} {js(0).get('width')}x{js(0).get('height')}. "
+                        f"Missing file: {last[:160]} (end)")
+    return ("text", "unknown media demo")
+
+
+def _office_live(u, names, done, utext="", pics=(0, "")):
+    """Scripted turns for the live Office E2E: each step is one document tool, chosen from what the earlier steps
+    returned, the way a model works in the panel (reads first, fixes its own errors, retries refused writes, looks at
+    a screenshot). `utext` is the panel's message (with its <doc_context>); `pics` the pictures shown so far."""
+    step = len(done)
+    last = done[-1]["content"] if done else ""
+    m = re.search(r"<doc_context>(.*?)</doc_context>", utext, re.S)
+    dc = _json(m.group(1)) if m else {}
+    seen = f"Picture: {pics[0]} seen ({pics[1].rstrip(':')})" if pics[0] else "Picture: none"
+
+    def js(i=-1):
+        try:
+            return json.loads(done[i]["content"])
+        except (ValueError, IndexError, TypeError):
+            return {}
+    if re.search(r"live (ppt chart|ppt master|xl image|word image) demo", u):
+        return _office_media(u, names, done)
+    if "live xl demo" in u:
+        if "set_cell_range" not in names:
+            return ("text", "no document tools")
+        plan = [
+            ("get_workbook_info", {}),
+            ("get_cell_ranges", {"sheetId": 1, "ranges": ["A1:C5"]}),
+            ("set_cell_range", {"sheetId": 1, "range": "D1", "cells": [[{"value": "Total", "style": {"bold": True, "fill": "#DDEBF7"}}]]}),
+            ("set_cell_range", {"sheetId": 1, "range": "D2", "cells": [[{"formula": "=B2+C2"}]], "copyToRange": "D3:D5"}),
+            ("set_cell_range", {"sheetId": 1, "range": "E1:E2", "cells": [[{"value": "Share"}], [{"formula": "=D2/F1"}]], "copyToRange": "E3:E5"}),
+        ]
+        if step < len(plan):
+            return ("tool",) + plan[step]
+        if step == 5:                                   # the share formulas divide by an empty cell: fix them
+            if "#DIV/0!" not in last:
+                return ("text", "expected #DIV/0! in the last step, got: " + last[:300])
+            return ("tool", "set_cell_range", {"sheetId": 1, "range": "E2", "allow_overwrite": True, "copyToRange": "E3:E5",
+                                               "cells": [[{"formula": "=D2/SUM(D$2:D$5)", "style": {"numberFormat": "0.0%"}}]]})
+        if step == 6:
+            return ("tool", "set_cell_range", {"sheetId": 1, "range": "A1", "cells": [[{"value": "Area"}]]})
+        if step == 7:                                   # refused: A1 holds "Region"; the user asked to rename it
+            if "already holds data" not in last:
+                return ("text", "expected the overwrite refusal, got: " + last[:300])
+            return ("tool", "set_cell_range", {"sheetId": 1, "range": "A1", "cells": [[{"value": "Area"}]], "allow_overwrite": True})
+        if step == 8:
+            return ("tool", "modify_sheet_structure", {"sheetId": 1, "operation": "delete", "dimension": "rows", "reference": "5"})
+        if step == 9:
+            return ("tool", "modify_sheet_structure", {"sheetId": 1, "operation": "freeze", "dimension": "rows", "reference": "1"})
+        if step == 10:
+            return ("tool", "modify_workbook_structure", {"operation": "create", "sheetName": "Summary"})
+        if step == 11:
+            sid = js().get("sheetId")
+            if not sid:
+                return ("text", "no sheetId for Summary: " + last[:300])
+            return ("tool", "set_cell_range", {"sheetId": sid, "range": "A1:B1", "cells": [[{"value": "Grand total"}, {"formula": "=SUM(Sales!D2:D4)"}]]})
+        if step == 12:
+            return ("tool", "modify_object", {"operation": "create", "sheetId": 1, "objectType": "chart",
+                                              "properties": {"source": "A1:B4", "title": "Q1 by region", "anchor": "G2"}})
+        if step == 13:                                  # code that deletes is asked about first; the test declines it
+            return ("tool", "execute_office_js", {"code": "context.workbook.worksheets.getItem('Sales').getRange('A1:E1').clear();",
+                                                  "explanation": "Office.js code: clear the header"})
+        if step == 14:
+            if "did not allow" not in last:
+                return ("text", "expected the user to decline the code, got: " + last[:300])
+            return ("tool", "screenshot_range", {"sheetId": 1, "range": "A1:E4", "explanation": "look at the table"})
+        total = next((r["values"][0][1] for r in map(lambda m: _json(m["content"]), done) if r.get("sheet") == "Summary"), None)
+        sel = dc.get("selection")
+        sheets = ",".join(f"{x.get('name')}={x.get('usedRange')}" for x in dc.get("sheets", []))
+        return ("text", f"Done. Grand total on Summary: {total}. Chart: {js(-3).get('chart')}. {seen}. "
+                        f"Context: {dc.get('file')}; {sheets}; active {(dc.get('activeSheet') or {}).get('name')}; selection {sel}.")
+    if "live ppt demo" in u:
+        if "edit_slide_xml" not in names:
+            return ("text", "no document tools")
+        if "old office" in u:                           # PowerPointApi below 1.8: the slide edit says why it cannot
+            if step == 0:
+                return ("tool", "edit_slide_text", {"slide_index": 1, "shape_id": "3", "xml": "<a:p><a:r><a:t>x</a:t></a:r></a:p>"})
+            return ("text", "That step failed: " + last[:300])
+        if step == 0:
+            return ("tool", "get_presentation_info", {})
+        if step == 1:
+            return ("tool", "list_slide_shapes", {"slide_index": 1})
+        if step == 2:
+            body = next((s for s in js().get("shapes", []) if s.get("placeholder") == "Body"), None)
+            if not body:
+                return ("text", "no body placeholder on slide 2: " + last[:300])
+            return ("tool", "edit_slide_text", {"slide_index": 1, "shape_id": str(body["id"]), "xml":
+                    '<a:p><a:r><a:rPr lang="en-US" b="1"/><a:t>Revenue up 12%</a:t></a:r></a:p>'
+                    '<a:p><a:r><a:rPr lang="en-US"/><a:t>Costs flat & stable</a:t></a:r></a:p>'})
+        if step == 3:
+            return ("tool", "read_slide_xml", {"slide_index": 0})
+        if step == 4:                                   # a wrong guess at the XML first
+            return ("tool", "edit_slide_xml", {"slide_index": 0, "edits": [{"find": "<a:t>DRAFT</a:t>", "replace": "<a:t>Final</a:t>"}]})
+        if step == 5:
+            if "not in the slide XML" not in last:
+                return ("text", "expected the find to fail, got: " + last[:300])
+            return ("tool", "edit_slide_xml", {"slide_index": 0, "edits": [{"find": "<a:t>Draft</a:t>", "replace": "<a:t>Final</a:t>"}]})
+        if step == 6:
+            return ("tool", "add_slide", {"layout": "Title and Content", "title": "Risks", "body": "- Supply delays\n- FX swings", "position": 2})
+        if step == 7:
+            return ("tool", "duplicate_slide", {"slide_index": 1})
+        if step == 8:
+            return ("tool", "get_presentation_info", {})
+        if step == 9:
+            nxt = next((s["index"] for s in js().get("slides", []) if s.get("title") == "Next steps"), None)
+            if nxt is None:
+                return ("text", "no Next steps slide: " + last[:300])
+            return ("tool", "delete_slides", {"slide_indices": [nxt]})
+        if step == 10:
+            return ("tool", "move_slide", {"slide_index": 3, "to_index": 1})
+        if step == 11:
+            return ("tool", "verify_slides", {})
+        if step == 12:
+            return ("tool", "screenshot_slide", {"slide_index": 1})
+        return ("text", f"The deck is updated. {seen}. Context: {dc.get('slides')} slides. Check: " + done[-2]["content"][:200])
+    if "live word demo" in u:
+        if "edit_paragraphs" not in names:
+            return ("text", "no document tools")
+        if step == 0:
+            return ("tool", "get_document_structure", {})
+        if step == 1:
+            return ("tool", "get_document_text", {})
+        if step == 2:
+            return ("tool", "set_track_changes", {"mode": "trackAll"})
+        if step == 3:
+            return ("tool", "search_replace", {"find": "teh", "replace": "the", "wholeWord": True})
+        if step == 4:
+            return ("tool", "edit_paragraphs", {"edits": [
+                {"paragraph_index": 3, "action": "replace", "text": "Budget is $40,000."},
+                {"paragraph_index": 4, "action": "insert_before", "ooxml":
+                    '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Timeline</w:t></w:r></w:p>'
+                    '<w:p><w:r><w:t>Design in July, build in August.</w:t></w:r></w:p>'},
+                {"paragraph_index": 5, "action": "replace", "markdown": "- Hiring may slip\n- Vendor costs may rise"},
+                {"paragraph_index": 1, "action": "insert_after", "text": "Launch a reliable app for field teams."}]})
+        if step == 5:
+            return ("tool", "get_document_text", {})
+        lines = js(5).get("text", "") if step >= 6 else ""
+        at = lambda word: next((int(ln[1:ln.index("]")]) for ln in lines.split("\n") if word in ln), None)  # noqa: E731
+        if step == 6:
+            if at("Budget") is None:
+                return ("text", "no Budget paragraph: " + last[:300])
+            return ("tool", "add_comment", {"paragraph_index": at("Budget"), "find": "$40,000", "comment": "Confirm with finance"})
+        if step == 7:
+            return ("tool", "get_paragraph_ooxml", {"paragraphIndex": at("Timeline")})
+        if step == 8:
+            return ("tool", "screenshot_document", {"page": 1})
+        return ("text", f"Edited the plan with tracked changes on; the budget has a comment for finance. {seen}. "
+                        f"Context: {dc.get('paragraphs')} paragraphs, tracking {dc.get('trackChanges')}. (end)")
+    return ("text", "unknown live demo")
+
+
 def goal_demo(messages, names, step):
     lu = max(i for i, m in enumerate(messages) if m["role"] == "user")
     u = str(messages[lu]["content"]).lower()
@@ -185,6 +489,23 @@ def plan(messages, tools):
         return gd
     if "office table demo" in u:                          # the Office panel: a table to insert into a sheet
         return ("text", "Here is the table:\n\n| Region | Sales | Share |\n|---|---:|---|\n| North | 120 | =B2/SUM(B$2:B$3) |\n| South | 80 | =B3/SUM(B$2:B$3) |\n\nInsert it where you like.")
+    if "office live demo" in u:                           # 0.0.35: the panel's document tools, end to end
+        if "set_cell_range" not in names:
+            return ("text", "no document tools")
+        if step == 0:
+            return ("tool", "get_workbook_info", {})
+        if step == 1:
+            return ("tool", "set_cell_range", {"sheetId": 1, "range": "D1", "cells": [[{"value": "Total"}],
+                                                                                   [{"formula": "=B2*2"}]]})
+        if step == 2:
+            return ("tool", "modify_workbook_structure", {"operation": "create", "sheetName": "Summary"})
+        return ("text", "Added Total in D1:D2 and a Summary sheet. Last step: " + done[-1]["content"][:200])
+    ru = max(i for i, m in enumerate(messages) if m["role"] == "user" and not _injected(m))
+    rc = messages[ru]["content"]
+    rtext = rc if isinstance(rc, str) else " ".join(x.get("text", "") for x in rc if isinstance(x, dict))
+    if re.search(r"live (xl|ppt|word)( \w+)? demo", rtext.lower()):    # the live E2E (testkit/office_live.js); a screenshot's
+        return _office_live(rtext.lower(), names, [m for m in messages[ru + 1:] if m["role"] == "tool"],   # image
+                            rtext, _pictures(messages, ru))                                             # is not the user's
     if "office slide demo" in u:
         return ("text", "Quarterly results\n- Sales grew **12%**\n- Costs held flat\n- Two new regions")
     if "office question demo" in u and not done:
@@ -324,6 +645,16 @@ def plan(messages, tools):
     return ("text", "Hello from the mock model. I read your message: " + utext[:80])
 
 
+def _fault(messages):
+    """Fault injection: the last user message holds FAULT:<kind> (429, 402, 401, 500, slow, stall, cutnostop)."""
+    for m in reversed(messages):
+        if m.get("role") == "user":
+            c = m.get("content"); t = c if isinstance(c, str) else " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+            import re as _re
+            k = _re.search(r"FAULT:(\w+)", t or ""); return k.group(1) if k else ""
+    return ""
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -351,6 +682,20 @@ class H(BaseHTTPRequestHandler):
                                 "style": (lambda t: t.split("Writing style for your replies: ", 1)[1][:160] if "Writing style for your replies: " in t else "")(json.dumps(body))}) + "\n")
         if self.headers.get("Authorization") != "Bearer test-key-1234":
             self.send_response(401); self.end_headers(); self.wfile.write(b'{"error":"bad key"}'); return
+        fault = _fault(body["messages"])
+        if fault in ("429", "402", "401", "500"):                       # provider errors, plain JSON bodies
+            msgs = {"429": "rate limit exceeded", "402": "insufficient credits: spend cap reached", "401": "invalid api key", "500": "internal error"}
+            self.send_response(int(fault)); self.send_header("Content-Type", "application/json"); self.end_headers()
+            self.wfile.write(json.dumps({"error": {"message": msgs[fault]}}).encode()); return
+        if fault == "slow":                                             # a long wait before the first token
+            time.sleep(float(__import__("os").environ.get("MOCK_FAULT_SLOW", "45")))
+        if fault in ("stall", "cutnostop") and body.get("stream"):
+            self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+            for w in ("Here ", "is ", "half "):
+                self.wfile.write(b"data: " + json.dumps({"id": "x", "choices": [{"index": 0, "delta": {"content": w}}]}).encode() + b"\n\n"); self.wfile.flush()
+            if fault == "stall":                                        # the stream goes silent, connection open
+                time.sleep(float(__import__("os").environ.get("MOCK_FAULT_STALL", "300")))
+            self.close_connection = True; return                       # cutnostop: closed with no finish_reason and no [DONE]
         time.sleep(float(__import__("os").environ.get("MOCK_LLM_DELAY", "0") or 0))   # a slower model, for screenshots
         p = plan(body["messages"], body.get("tools"))
         if p[0] == "text" and str(p[1]).startswith("SLOW:"):

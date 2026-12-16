@@ -71,6 +71,13 @@ _NOT_RUN_RULES = ("Not run: meshpool's checks run with their own built-in rules 
 _NOT_RUN_TAMPER = ("Not run: that command would change how a check runs or what it reports, not the file being "
                    "checked. Fix the file itself and run the real check.")
 
+_NOT_RUN_OWN_SOURCE = ("Not run: meshpool's own program files and its command line are not part of this task. Use your "
+                       "tools (office_task, make_deck, add_slides, revise_slides, check_deck, read_document) to do "
+                       "the work; their results tell you what you need.")
+# The app run as a program, or its source read, from a command: `python -m meshpool_harness ...`, `import meshpool_harness`
+_OWN_RUN = re.compile(r"(?:-m\s+meshpool_harness\b|\b(?:from|import)\s+meshpool_harness\b|"
+                      r"(?<![\w/\\.\-])(?:meshpool_harness|engines)[/\\][\w/\\.\-]*\.py\b)", re.I)
+
 _HOOK_FILES = re.compile(r"(?:\.pth|sitecustomize\.py|usercustomize\.py|conftest\.py)\b", re.I)
 _PATH_SHADOW = re.compile(r"(?:\b(?:PATH|PYTHONPATH|PYTHONSTARTUP|PYTHONHOME)=|\balias\s+\w*(?:validate|check)\w*=|"
                           r"\bexport\s+(?:PATH|PYTHONPATH)=)", re.I)
@@ -139,6 +146,69 @@ def _in_app(root: Path | None) -> bool:
         return False
 
 
+def _list_paths(name: str, args: dict) -> list[str]:
+    """Paths a read tool takes as a list (paths, files), as a search folder (dir, cwd), or as glob's pattern."""
+    out = []
+    if not isinstance(args, dict):
+        return out
+    for k in ("paths", "files"):
+        v = args.get(k)
+        if isinstance(v, list):
+            out += [x for x in v if isinstance(x, str)]
+    for k in ("dir", "directory", "cwd", "root") + (("pattern", "glob") if name == "glob" else ()):
+        if isinstance(args.get(k), str):
+            out.append(args[k])
+    return out
+
+
+def _own_source_path(p: str, root: Path | None) -> bool:
+    """A path into the installed app's own program: its package or its engines' code (never its skills, templates or
+    data, which tools may hand the agent). A path in the user's project is never one."""
+    try:
+        s = str(p or "").strip()
+        if not s or s.startswith(("http://", "https://")):
+            return False
+        q = Path(s).expanduser()
+        q = (q if q.is_absolute() else Path(root or ".") / q).resolve()
+    except (OSError, ValueError):
+        return False
+    if root is not None:
+        try:
+            if Path(root).resolve() in (q, *q.parents):
+                return False                                      # the user's own project files
+        except OSError:
+            pass
+    pkg, eng = APP / "meshpool_harness", APP / "engines"
+    if q in (APP, pkg, eng) or pkg in q.parents:
+        return True
+    return eng in q.parents and (q.is_dir() or q.suffix.lower() in (".py", ".pyc", ""))
+
+
+def _own_source_cmd(low: str, root: Path | None) -> bool:
+    """A command that runs the app as a program or reads its source, in a user's task (not in the app's own checkout)."""
+    if _in_app(root):
+        return False
+    if re.search(r"-m\s+meshpool_harness\b|\b(?:from|import)\s+meshpool_harness\b", low):
+        return True
+    app = str(APP).replace("\\", "/")
+    if app in low:
+        rest = low.split(app, 1)[1]
+        return bool(re.match(r"/?(?:\s|$|['\"]|meshpool_harness\b|engines/[\w/.\-]*(?:\.py\b|/?(?:\s|$|['\"])))",
+                             rest))
+    return bool(_OWN_RUN.search(low)) and not (root is not None and _rel_in_root(low, root))
+
+
+def _rel_in_root(low: str, root: Path) -> bool:
+    """The command names meshpool_harness/ or engines/ code that is in the user's own project (their own folder)."""
+    for m in re.finditer(r"(?<![\w/.\-])((?:meshpool_harness|engines)/[\w/.\-]*\.py)\b", low):
+        try:
+            if (Path(root) / m.group(1)).is_file():
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def _protected(text: str, profile: str, root: Path | None) -> bool:
     if _KEY.search(text) or _SIGNED.search(text):
         return True
@@ -159,6 +229,8 @@ def refuse(name: str, args: dict, profile: str = "work", root: Path | None = Non
             low = t.replace("\\", "/")
             if _KEY.search(low):                                  # the key is never read, written or listed
                 return _NOT_RUN_FILES
+            if _own_source_cmd(low, root):                        # the app's own source or CLI, in a user's task
+                return _NOT_RUN_OWN_SOURCE
             if _RULES_OVERRIDE.search(low) and (_VALIDATOR.search(low) or "--rules" in low):
                 return _NOT_RUN_RULES
             if _writeish(low, lambda t: _protected(t, profile, root)):
@@ -167,6 +239,10 @@ def refuse(name: str, args: dict, profile: str = "work", root: Path | None = Non
                 return _NOT_RUN_TAMPER
         return ""
     if read_only:
+        # Reads are free, except the installed app's own source during a user's task: the agent read the engines and
+        # ran `python -m meshpool_harness` while adding one slide to a deck, and the turn took many minutes longer.
+        if not _in_app(root) and any(_own_source_path(p, root) for p in _paths(args) + _list_paths(name, args)):
+            return _NOT_RUN_OWN_SOURCE
         return ""
     paths = _paths(args)
     if name == "apply_patch":
@@ -211,6 +287,48 @@ def _tamper(low: str, profile: str, content: bool = False) -> bool:
         if re.search(r"(?:cat|tee|echo|printf)[^\n]*>\s*\S*(?:validate_(?:xlsx|pptx)|check_(?:deck|workbook))\S*", low):
             return True
     return False
+
+
+# A DCF workbook written in code instead of with the DCF kit (0.0.36 run: hours of a hand-built openpyxl DCF, 31
+# recalculations and claims that were not true). A script that makes or saves a workbook, and names a DCF.
+_XL_WRITE = re.compile(r"\bWorkbook\(\s*\)|\bxlsxwriter\b|\bto_excel\(|\bExcelWriter\(|"
+                       r"\bload_workbook\([\s\S]*?\.save\(", re.I)
+_XL_TARGET = re.compile(r"\.xls[xm]\b|\bWorkbook\(\s*\)|\bxlsxwriter\b|\bto_excel\(|\bExcelWriter\(", re.I)
+_DCF_WORDS = re.compile(r"(?i)(?<![a-z])DCF(?![a-z])|\bWACC\b|\bUFCF\b|discounted[ _-]?cash|"
+                        r"terminal[ _-]?(?:value|growth)|free[ _-]?cash[ _-]?flow")
+_DCF_KIT = re.compile(r"dcf_kit(?:\.py)?\b", re.I)
+_CODE_ASKED = re.compile(r"(?i)\bopenpyxl\b|\bxlsxwriter\b|\bby hand\b|\bwith (?:a )?(?:python )?(?:script|code)\b|"
+                         r"\bwithout the (?:dcf )?kit\b")
+NOT_RUN_DCF = ("Not run: a DCF workbook is built with the DCF kit, not written with openpyxl or xlsxwriter. Put your "
+               "inputs and their sources in .meshpool/build/inputs.json and run `dcf_kit.py build` with it "
+               "(python dcf_kit.py build .meshpool/build/inputs.json \"<Company> DCF.xlsx\"); to change the model, "
+               "change inputs.json and build again.")
+
+
+def dcf_by_hand(name: str, args: dict, asked: str = "") -> str:
+    """NOT_RUN_DCF when a turn that asks for a DCF writes a DCF .xlsx itself (a shell command, a Python run or a script
+    file that makes or saves a workbook and names a DCF), not through dcf_kit.py; "" otherwise. Reading a workbook
+    (load_workbook with no save), a spreadsheet that is not a DCF and a turn that asks for no DCF pass. The user asking
+    for code (openpyxl, a script) passes too. MH_DCF_KIT_ONLY=0 turns it off."""
+    import os
+    if os.environ.get("MH_DCF_KIT_ONLY", "1") == "0" or not isinstance(args, dict):
+        return ""
+    if name not in _SHELL and name not in _FILE_TOOLS and not str(name).endswith(("write_file", "edit_file")):
+        return ""
+    try:
+        from meshpool_harness import dcf_agent as DCFA
+        if not DCFA.asks(asked) or _CODE_ASKED.search(str(asked or "")):
+            return ""
+    except Exception:  # noqa: BLE001 - no DCF marker: nothing to hold
+        return ""
+    body = " ".join(_texts(name, args) + _paths(args))
+    return NOT_RUN_DCF if writes_dcf_by_hand(body) else ""
+
+
+def writes_dcf_by_hand(body: str) -> bool:
+    """The text makes or saves a workbook, names a DCF, and does not go through the kit."""
+    t = str(body or "")
+    return bool(_XL_WRITE.search(t) and _XL_TARGET.search(t) and _DCF_WORDS.search(t) and not _DCF_KIT.search(t))
 
 
 def flag(name: str, args: dict, messages: list, asked: str = "") -> str:

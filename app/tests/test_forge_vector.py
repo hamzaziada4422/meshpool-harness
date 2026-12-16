@@ -72,8 +72,8 @@ def test_measure_counts_vector_icons_and_p9_allows_pictures(tmp_path):
     from engines.forge.validate_pptx import load_rules, validate
     from engines.icons import svg
     prs, sl = _slide()
-    for i in range(5):
-        V.add_svg(sl, svg("users", "lucide"), 1 + i, 3, 0.4, 0.4, f"ov_Icon_{i}", TC.TEXT_1, alt="icon:lucide:people:p")
+    for i in range(7):                       # one past the cap of 6 (rules.yaml icons.max_per_slide)
+        V.add_svg(sl, svg("users", "lucide"), 1 + i * 1.5, 3, 0.4, 0.4, f"ov_Icon_{i}", TC.TEXT_1, alt="icon:lucide:people:p")
     png = tmp_path / "p.png"
     Image.new("RGB", (40, 40), "red").save(png)
     sl.shapes.add_picture(str(png), Inches(1), Inches(5), Inches(2), Inches(2)).name = "Photo"
@@ -82,7 +82,7 @@ def test_measure_counts_vector_icons_and_p9_allows_pictures(tmp_path):
     rules = load_rules()
     m = measure(str(out), rules)
     s = m["slides"][0]
-    assert len(s["icons"]) == 5 and s["pictures"] == 1
+    assert len(s["icons"]) == 7 and s["pictures"] == 1
     fails = [f for f in validate(str(out), rules, render=False)["failures"] if f["rule"] == "P9"]
     assert not any(f["check"] == "pictures" for f in fails) and any(f["check"] == "too_many_icons" for f in fails)
     assert rules["pptx"]["images"]["allow_pictures"] is True          # pictures are allowed (9 Dec 2026)

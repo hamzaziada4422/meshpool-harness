@@ -250,14 +250,6 @@ def test_currency_test():
     assert SU.currency(None, "EGP")["status"] == "n/a"
 
 
-def test_substance_failures_lead_the_reply_and_cover(built, monkeypatch):
-    from meshpool_harness.agent import office_mcp_server as S
-    o = dict(built["owner"])
-    assert o["substance"]["first_line"].startswith("The valuation fails")
-    out, failed = S._dcf_summary({**o, "note": "", "assumptions": {}}, Path(o["path"]), "", None)
-    assert out.startswith("The first line of your reply must say this, plainly: The valuation fails")
-
-
 def test_full_build_passes_the_gate_tests_it_can(built):
     t = {x["code"]: x["status"] for x in built["full"]["substance"]["tests"]}
     assert t["grid"] == "pass" and t["returns"] == "pass" and t["currency"] == "pass"
@@ -296,18 +288,6 @@ def test_owner_call_is_read_as_meant():
     assert len(notes) == 4
     kw2, _ = DC.normalize({"filename": "Juhayna_DCF_v2.xlsx"}, asked="")
     assert kw2["company"] == "Juhayna" and "answers" not in kw2
-
-
-def test_owner_call_reaches_the_research_step(tmp_path, monkeypatch):
-    for k, v in ENV.items():
-        monkeypatch.setenv(k, v)
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
-    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
-    from meshpool_harness.agent import office_mcp_server as S
-    monkeypatch.setattr(S._CALL, "asked", "invest in Edita, the Egyptian F&B company", raising=False)
-    msg, failed = S._dcf_from_scanned_core(None, filename="Edita_PE_DCF.xlsx")
-    assert failed and "Give the report's path" not in msg and "Edita" in msg
-    assert not math.isnan(0.0)
 
 
 # ------------------------------------------------------------------------------------------------ 8. corporate events

@@ -339,13 +339,13 @@ def test_chat_id_pointer_resolution(monkeypatch):
 
 
 def test_budget_default_from_setting(monkeypatch):
-    assert U.start_task("a").budget == 5          # D2: the default is $5 per task
+    assert U.start_task("a").budget == 0          # 0.0.36 (owner): no USD limit by default
     monkeypatch.setenv("MH_BUDGET_USD", "0.5")
     t = U.start_task("a")
     assert t.budget == 0.5
     assert U.start_task("a", parent=t).budget == 0
     monkeypatch.setenv("MH_BUDGET_USD", "junk")
-    assert U.start_task("a").budget == 5          # bad values mean the default, not no limit (M05)
+    assert U.start_task("a").budget == 0          # bad values mean the default: no limit
     monkeypatch.setenv("MH_BUDGET_USD", "0")
     assert U.start_task("a").budget == 0          # only an explicit 0 is "no limit"
 
@@ -472,3 +472,15 @@ def test_summarize_by_model_chat_day(home):
     with open(f, "ab") as fh:
         fh.write(b"{not json\n")
     assert len(list(U.read_records(0))) == 4
+
+
+def test_an_install_with_the_old_shipped_five_dollar_lines_loses_the_limit_and_a_typed_one_is_kept(tmp_path):
+    from meshpool_harness import config as C
+    p = tmp_path / "meshpool.config"
+    p.write_text("MH_MODEL=x\n\n" + C._OLD_BUDGET + "\nMH_KEEP=1\n", encoding="utf-8")
+    C._upgrade_budget(p)
+    s = p.read_text(encoding="utf-8")
+    assert "MH_BUDGET_USD=5" not in s and C._NEW_BUDGET in s and "MH_MODEL=x" in s and "MH_KEEP=1" in s
+    p.write_text("# my own cap\nMH_BUDGET_USD=5\n", encoding="utf-8")
+    C._upgrade_budget(p)
+    assert p.read_text(encoding="utf-8") == "# my own cap\nMH_BUDGET_USD=5\n"

@@ -1417,12 +1417,64 @@ def _drop_brand(item_id, pairs: list) -> list:
     return out
 
 
+ICON_SLOT = "mh-icon"
+
+
+def _icon_slots(slide, item_id: str | None = None) -> int:
+    """A template's small square pictures (an icon on each step) become empty icon slots at the same place and size,
+    so the layout keeps them and each takes its own step's icon (_own_icons); a picture is never copied into a deck.
+    Larger pictures are left, and a layout with them is not used (library_pick.structure). Returns how many."""
+    if os.environ.get("MH_LIBRARY_ICON_SLOTS", "1") == "0":
+        return 0
+    labelled = set()
+    try:                                                   # the labels name a layout's icons: up to 1.6 in
+        from .assets import registry as RG
+        lab = RG.label_of(item_id) if item_id else None
+        labelled = {str(x.get("id")) for x in (lab or {}).get("shapes") or [] if x.get("role") == "icon"}
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "forge.component.icon_slots")
+    n = 0
+    for pic in list(slide.shapes._spTree.iter(pn("pic"))):
+        xf = pic.find(f"{pn('spPr')}/{a('xfrm')}")
+        ext = xf.find(a("ext")) if xf is not None else None
+        if ext is None:
+            continue
+        nv = pic.find(f".//{pn('cNvPr')}")
+        cx, cy = int(ext.get("cx") or 0), int(ext.get("cy") or 0)
+        top = 1.6 if nv is not None and nv.get("id") in labelled else 0.95
+        if not (0.12 * EMU <= cx <= top * EMU and 0.12 * EMU <= cy <= top * EMU and 0.5 <= cx / max(1, cy) <= 2.0):
+            continue
+        sp = etree.SubElement(etree.Element("x"), pn("sp"))
+        nvsp = etree.SubElement(sp, pn("nvSpPr"))
+        c = etree.SubElement(nvsp, pn("cNvPr"))
+        c.set("id", nv.get("id") if nv is not None else "9999")
+        c.set("name", ICON_SLOT)
+        etree.SubElement(nvsp, pn("cNvSpPr"))
+        etree.SubElement(nvsp, pn("nvPr"))
+        spr = etree.SubElement(sp, pn("spPr"))
+        spr.append(copy.deepcopy(xf))
+        g = etree.SubElement(spr, a("prstGeom"))
+        g.set("prst", "rect")
+        etree.SubElement(g, a("avLst"))
+        etree.SubElement(spr, a("noFill"))
+        etree.SubElement(etree.SubElement(spr, a("ln")), a("noFill"))
+        pic.getparent().replace(pic, sp)
+        n += 1
+    return n
+
+
+def _is_icon_slot(el) -> bool:
+    nv = el.find(f"{pn('nvSpPr')}/{pn('cNvPr')}") if local(el) == "sp" else None
+    return nv is not None and nv.get("name") == ICON_SLOT
+
+
 def _prepare(item_id, ctx_texts=None):
     """Load the item and restyle its shapes at scale 1: (prs, slide, [(k, element)], mapper pieces) or raise Unusable."""
     prs = load(item_id)
     if prs is None:
         raise Unusable("the item is not in the library")
     slide = prs.slides[0]
+    _icon_slots(slide, item_id)
     pairs = _drop_brand(item_id, _ungroup(_bake_placeholders(slide, prs)))
     src, cmap = source_theme(prs)
     kept = restyle(pairs, 1.0, None, finish=False, src_theme=src, clrmap=cmap)
@@ -1602,6 +1654,8 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
     if reg:
         _even_segments(placed, len(s.get("steps") or []) or len([v for v in (slots or {}).values()]) // 2)
         _ungray(placed)                                     # a wheel's tan rim; other layouts keep their gray (it loses)
+    _line_only(placed)                                      # gray decoration becomes thin accent line work
+    _open_panels(placed)                                    # panels open on white, as the native slides draw them
     if os.environ.get("MH_LIBRARY_VISIBLE_MARKS", "1") != "0":
         _visible_marks([el for _, el in placed])        # 0.0.34: gray and ghost marks take the deck's mid accent
     if isinstance(s.get("highlight"), int) and units_after:
@@ -1652,6 +1706,7 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
                     g.getparent().remove(g)
         tree.insert_element_before(el, "p:extLst")
     _own_icons(sl, placed, s)
+    _unit_icons(sl, placed, s)
     if reg:                                                 # on the slide now: one group, words drawn last
         _text_to_front(placed)
     return True, ""
@@ -1664,7 +1719,7 @@ def _iconed(kept, n: int) -> bool:
         r = _rect(el)
         if r is None or _has_text(el) or not (0.15 * EMU <= r[2] <= 0.8 * EMU and 0.15 * EMU <= r[3] <= 0.8 * EMU):
             continue
-        if local(el) in ("grpSp", "pic") or el.find(f"{pn('spPr')}/{a('custGeom')}") is not None:
+        if local(el) in ("grpSp", "pic") or el.find(f"{pn('spPr')}/{a('custGeom')}") is not None or _is_icon_slot(el):
             k += 1
     return k >= n >= 2
 
@@ -1677,7 +1732,7 @@ def _own_icons(sl, placed, s):
         return
     icons = [el for _, el in placed if local(el) in ("grpSp", "sp") and not _has_text(el)
              and (r := _rect(el)) and r[2] <= 0.8 * EMU and r[3] <= 0.8 * EMU and r[2] >= 0.2 * EMU
-             and (local(el) == "grpSp" or el.find(f"{pn('spPr')}/{a('custGeom')}") is not None)]
+             and (local(el) == "grpSp" or el.find(f"{pn('spPr')}/{a('custGeom')}") is not None or _is_icon_slot(el))]
     if len(icons) != len(items):
         return
     from . import render as R
@@ -1692,6 +1747,106 @@ def _own_icons(sl, placed, s):
         shp = R.draw_icon(sl, key, x + (w - d) / 2, y + (h - d) / 2, d, TC.ACCENT_1, meaning=str(it[1] or ""))
         if shp is not None and el.getparent() is not None:
             el.getparent().remove(el)
+
+
+def _unit_icons(sl, placed, s) -> int:
+    """A layout with no icons of its own: each part's heading gets its icon, hung at the heading's left with the text
+    indented past it (the user, 14 Dec: "all of these slides need more visuals, icons"). Only when every part has a
+    clear icon, the parts are 2 to the slide's icon limit (P9: 4) and nothing on the slide is an icon yet.
+    MH_LIBRARY_UNIT_ICONS=0 turns it off. Returns how many icons were drawn."""
+    items = s.get("icon_items") if isinstance(s, dict) else None
+    if not items or os.environ.get("MH_LIBRARY_UNIT_ICONS", "1") == "0":
+        return 0
+    if not 2 <= len(items) <= UNIT_ICONS_MAX:
+        return 0
+    tree = sl.shapes._spTree
+    if any(str(c.get("descr") or "").startswith("icon:") or str(c.get("name") or "").startswith("ov_Icon")
+           for c in tree.iter(pn("cNvPr"))):
+        return 0
+
+    def norm(t):
+        return re.sub(r"\W+", " ", str(t or "")).strip().lower()
+    nodes = []
+    for _, el in placed:
+        for node in el.iter(pn("sp")) if local(el) == "grpSp" else [el]:
+            if local(node) == "sp" and _has_text(node) and el.getparent() is not None:
+                p0 = node.find(f"{pn('txBody')}/{a('p')}")
+                nodes.append((node, norm("".join(t.text or "" for t in p0.iter(a("t")))) if p0 is not None else ""))
+    heads = []
+    for it in items:
+        h = norm(it[1])
+        m = next((nd for nd, t in nodes if h and t and (t == h or t.startswith(h) or h.startswith(t))
+                  and all(nd is not x for x in heads)), None)
+        if m is None:
+            return 0
+        heads.append(m)
+    from . import render as R
+    keys = R.icons_for_items([tuple(x) for x in items])
+    if not keys or len(set(keys)) != len(keys):
+        return 0
+    from pptx.enum.dml import MSO_THEME_COLOR as TC
+    nums = [nd for nd, t in nodes if re.fullmatch(r"0?\d{1,2}[.)]?", t.replace(" ", ""))
+            and _full_text(nd).strip().rstrip(".)").lstrip("0").isdigit() and _rect(nd) is not None]
+    if len(nums) == len(items):                            # the icons say which part, so the layout's own numbers go
+        return _icons_for_numbers(sl, R, TC, keys, heads, items, nums)   # (the user: no numbers with icons), each
+    d, gap = 0.42, 0.12                                    # icon in its number's place: the layout's spacing holds
+    rects = [_rect(nd) for nd in heads]
+    if any(r is None or r[2] < 1.2 * EMU for r in rects):
+        return 0                                           # a narrow box has no room beside its words: no part gets
+    n = 0                                                  # an icon, never some parts with and some without
+    for key, node, it, r in zip(keys, heads, items, rects):
+        x, y = r[0] / EMU, r[1] / EMU
+        bp = node.find(f"{pn('txBody')}/{a('bodyPr')}")
+        lins = int(bp.get("lIns") or 91440) / EMU if bp is not None else 0.1
+        tins = int(bp.get("tIns") or 45720) / EMU if bp is not None else 0.05
+        shp = R.draw_icon(sl, key, x + lins, y + tins, d, TC.ACCENT_1,
+                          meaning=str(it[1] or ""))
+        if shp is None:
+            continue
+        if bp is not None:
+            bp.set("lIns", str(int((lins + d + gap) * EMU)))
+        n += 1
+    return n
+
+
+def _icons_for_numbers(sl, R, TC, keys, heads, items, nums) -> int:
+    """Each part's icon drawn where its number was (the number nearest its heading), centred in the number's box and
+    the number removed, so the layout keeps its spacing and no part loses its mark. A box too small for an icon (under
+    0.25 in): no icons at all, the numbers stay."""
+    def centre(nd):
+        r = _rect(nd)
+        return (r[0] + r[2] / 2, r[1] + r[3] / 2)
+    left, pairs = list(nums), []
+    for h in heads:
+        hc = centre(h) if _rect(h) is not None else (0, 0)
+        nd = min(left, key=lambda q: (centre(q)[0] - hc[0]) ** 2 + (centre(q)[1] - hc[1]) ** 2)
+        left.remove(nd)
+        pairs.append(nd)
+    rects = [_rect(nd) for nd in pairs]
+    if any(min(r[2], r[3]) < 0.25 * EMU for r in rects):
+        return 0
+    n = 0
+    for key, it, nd, r in zip(keys, items, pairs, rects):
+        d = min(0.5, 0.6 * min(r[2], r[3]) / EMU)
+        x, y = (r[0] + r[2] / 2) / EMU - d / 2, (r[1] + r[3] / 2) / EMU - d / 2
+        sp = _spPr(nd)
+        fill = sp.find(a("solidFill")) if sp is not None else None
+        if R.draw_icon(sl, key, x, y, d, TC.BACKGROUND_1 if fill is not None else TC.ACCENT_1,
+                       meaning=str(it[1] or "")) is not None:
+            n += 1
+            if fill is not None:                           # a chevron or disc holding the number: the shape stays,
+                for r_ in list(nd.iter(a("r"))):           # only its number goes, and the icon is drawn on it in
+                    r_.getparent().remove(r_)              # the background colour
+            elif nd.getparent() is not None:
+                nd.getparent().remove(nd)
+    return n
+
+
+def _full_text(node) -> str:
+    return "".join(t.text or "" for t in node.iter(a("t")))
+
+
+UNIT_ICONS_MAX = 6                                          # rules.yaml pptx.icons.max_per_slide (P9)
 
 
 def _same_size(placed, groups):
@@ -1710,6 +1865,89 @@ def _same_size(placed, groups):
             m = min(sizes)
             for r_ in runs:
                 r_.set("sz", str(m))
+
+
+def _mid_gray(c) -> bool:
+    """A colour element that comes out a neutral mid gray on a white page: a gray srgbClr or prstClr, or white or
+    black darkened or lightened by lumMod/lumOff into the middle."""
+    if c is None:
+        return False
+    t = local(c)
+    if t == "srgbClr":
+        from .libcheck import _gray
+        return _gray(c.get("val") or "")
+    if t == "prstClr":
+        return "gray" in (c.get("val") or "").lower() or "grey" in (c.get("val") or "").lower()
+    if t != "schemeClr":
+        return False
+    v = c.get("val")
+    mod = {local(m): int(m.get("val") or 0) / 100000 for m in c}
+    if v in ("bg1", "lt1"):
+        lum = mod.get("lumMod", 1.0) + mod.get("lumOff", 0.0)
+        return 0.2 < lum < 0.93
+    if v in ("tx1", "dk1"):
+        lum = mod.get("lumOff", 0.0) + (0.0 if "lumMod" in mod else 0.0)
+        return 0.15 < lum < 0.93
+    return False
+
+
+def _line_only(placed):
+    """A template's gray decoration becomes line work (the user, Dec 2026: "line only", white space over gray boxes):
+    a gray filled shape with no words loses its fill and keeps a thin outline in the deck's accent; a gray line or
+    outline takes the accent. Shapes that carry words keep their colours."""
+    if os.environ.get("MH_LIBRARY_LINE_ONLY", "1") == "0":
+        return
+    for _, el in placed:
+        for node in el.iter(pn("sp"), pn("cxnSp")) if local(el) == "grpSp" else [el]:
+            if local(node) not in ("sp", "cxnSp") or _has_text(node) or _is_icon_slot(node):
+                continue
+            sp = _spPr(node)
+            if sp is None:
+                continue
+            f = sp.find(a("solidFill"))
+            ln = sp.find(a("ln"))
+            lf = ln.find(a("solidFill")) if ln is not None else None
+            if f is not None and _mid_gray(_first_color(f)):
+                f.getparent().replace(f, etree.Element(a("noFill")))
+                if ln is None:
+                    ln = etree.SubElement(sp, a("ln"))
+                if lf is None or _mid_gray(_first_color(lf)):
+                    for ch in list(ln):
+                        if local(ch) in ("noFill", "solidFill", "gradFill", "pattFill"):
+                            ln.remove(ch)
+                    ln.set("w", ln.get("w") or "9525")
+                    sf = etree.Element(a("solidFill"))
+                    etree.SubElement(sf, a("schemeClr"), val="accent1")
+                    ln.insert(0, sf)
+                continue
+            if lf is not None and _mid_gray(_first_color(lf)):
+                lf.getparent().replace(lf, _accent_fill())
+
+
+def _open_panels(placed):
+    """A template's panel fill (the deck's light panel slots bg2 and lt2) is dropped, as the native slides draw their
+    panels open (the user, 13 Dec: white space over grey boxes). A shape's outline and words stay. MH_PANEL_BOXES=1
+    keeps the fills."""
+    if os.environ.get("MH_PANEL_BOXES", "0") == "1":
+        return
+    for _, el in placed:
+        for node in el.iter(pn("sp")) if local(el) == "grpSp" else [el]:
+            if local(node) != "sp" or _is_icon_slot(node):
+                continue
+            r = _rect(node)
+            if not _has_text(node) and (r is None or max(r[2], r[3]) < EMU):
+                continue                                   # a small mark is not a panel (a pale dot is judged as one)
+            sp = _spPr(node)
+            f = sp.find(a("solidFill")) if sp is not None else None
+            c = _first_color(f) if f is not None else None
+            if c is not None and local(c) == "schemeClr" and c.get("val") in ("bg2", "lt2"):
+                f.getparent().replace(f, etree.Element(a("noFill")))
+
+
+def _accent_fill():
+    sf = etree.Element(a("solidFill"))
+    etree.SubElement(sf, a("schemeClr"), val="accent1")
+    return sf
 
 
 def _ungray(placed):

@@ -103,7 +103,7 @@ def _light(p: Path, ext: str, out: dict) -> None:
                 out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
 
 
-def check_file(root, rel: str, render: bool | None = None, light: bool = False) -> dict:
+def check_file(root, rel: str, render: bool | None = None, light: bool = False, request: str = "") -> dict:
     """{"file", "tool", "fails": [{"rule", "message", "scope"}], "unchecked": [str], "error": str, "light": bool} for one
     file. light: an edit or derivation, checked for breakage only (full_check)."""
     _engines()
@@ -156,7 +156,9 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False) 
             # 0 turns off the MD's checks on Word documents and workbook sources at the end of a turn
             if not out["fails"] and os.environ.get("MH_DOC_MD", "1") != "0":
                 from engines.review import doc_md
-                g = doc_md.grade(str(p))
+                # the user's words decide the kind: from the text alone a staff memo on a policy was graded as an
+                # agreement and sent back for parties and a signature (0.0.36 stress)
+                g = doc_md.grade(str(p), request=str(request or "").split("\n\n\u200b")[0])
                 for x in g["fails"]:
                     out["fails"].append(_fail(f"md:{x['rule']}", f"{x['message']} {x['fix']}"))
                 if g.get("unchecked"):
@@ -206,7 +208,8 @@ def review(root, since: float, render: bool | None = None, request: str = "", be
            scope: str = "") -> dict:
     """{"at", "files": [check_file...]} for the office files changed since `since`. A deck the slides engine built in
     this turn is checked and reported, never sent back (engine_built: its own review rounds just ran on it)."""
-    files = [check_file(root, rel, render, light=not full_check(request, rel, before)) for rel in changed(root, since)]
+    files = [check_file(root, rel, render, light=not full_check(request, rel, before), request=request)
+             for rel in changed(root, since)]
     for f in files:
         if str(f["file"]).lower().endswith(".pptx") and _engine_built(root, f["file"], scope, since):
             f["engine_built"] = True
@@ -338,8 +341,12 @@ class Gate:
     replies again), or "" when the turn may end; note is then what to add to the answer."""
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
-                 before: set | None = None, scope: str = "", allow=None):
+                 before: set | None = None, scope: str = "", allow=None, staged: bool = True):
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
+        # staged: one review stage per round (meshpool's own agent, which carries on in the same turn). An outside agent
+        # gets every finding in one message: each round is a new prompt for it (0.0.36 stress: a one-page memo took
+        # two rounds and 35 s more for two findings that one round fixes)
+        self.staged = staged
         self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
         self.allow = allow       # allow(stage, lines, by_stage) -> bool: the agent's review order and polish budget
         self.rounds = 0
@@ -390,7 +397,7 @@ class Gate:
             first = next(iter(stages), "")              # by_stage keeps review order: the earliest failing stage
             if first and (self.allow is None or self.allow(first, stages[first], stages)):
                 from meshpool_harness.agent.review_loop import order_on
-                msg = fix_message(self.report, self.rounds + 1, stage=first if order_on() else "")
+                msg = fix_message(self.report, self.rounds + 1, stage=first if order_on() and self.staged else "")
                 if msg:
                     self.rounds += 1
                     return msg
@@ -404,12 +411,14 @@ class Gate:
 
 
 def run(root, since: float, ask, session_dir=None, render: bool | None = None, stopped=lambda: False,
-        request: str = "", before: set | None = None) -> str:
+        request: str = "", before: set | None = None, scope: str = "") -> str:
     """The whole gate for a harness that sends a message and waits for the agent's reply: ask(message) sends the fix
-    instructions and returns when the agent's turn on them is over. Returns the note for the answer."""
+    instructions and returns when the agent's turn on them is over. Returns the note for the answer. scope: the chat id
+    the harness gave its office server (MH_CHAT_ID is set only in that child's env, so without it a deck the engine
+    built this turn was sent back and the model fought the revise guard; 0.0.36 gate: a minute of refused fixes)."""
     if not enabled():
         return ""
-    g = Gate(root, since, session_dir, render, request, before)
+    g = Gate(root, since, session_dir, render, request, before, scope=scope, staged=False)
     while True:
         msg = g.step()
         if not msg or stopped():

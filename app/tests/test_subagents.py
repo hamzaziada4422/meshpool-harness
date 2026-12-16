@@ -55,13 +55,18 @@ def _record(monkeypatch, seen, delay=0.0):
 
 
 def test_settings_have_safe_defaults_and_bounds(monkeypatch):
-    assert A.subagent_settings() == {"on": True, "model": "", "access": "read", "parallel": 4, "steps": 30,
-                                     "minutes": 20}
+    # no step limit by default and the longest time the tool allows (0.0.36: "no limits at all")
+    assert A.subagent_settings() == {"on": True, "model": "", "access": "read", "parallel": 4, "steps": 0,
+                                     "minutes": 25}
     monkeypatch.setenv("MH_SUBAGENT_PARALLEL", "50")
     monkeypatch.setenv("MH_SUBAGENT_MINUTES", "90")
     monkeypatch.setenv("MH_SUBAGENT_STEPS", "x")
     s = A.subagent_settings()
-    assert s["parallel"] == 6 and s["minutes"] == 25 and s["steps"] == 30   # under the tool's 30 min timeout
+    assert s["parallel"] == 6 and s["minutes"] == 25 and s["steps"] == 0    # under the tool's 30 min timeout
+    monkeypatch.setenv("MH_SUBAGENT_STEPS", "999")
+    assert A.subagent_settings()["steps"] == 200
+    monkeypatch.setenv("MH_SUBAGENT_STEPS", "2")
+    assert A.subagent_settings()["steps"] == 5
 
 
 def test_settings_file_wins_over_a_stale_environment(monkeypatch):

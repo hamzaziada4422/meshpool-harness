@@ -675,12 +675,80 @@ def _quote(text: str) -> str:
     return "\n".join("> " + ln if ln.strip() else ">" for ln in str(text or "").splitlines()) or ">"
 
 
+def _ranges(ids) -> str:
+    """[2, 3, 4, 7] -> "2 to 4, 7": the steps in the order they ran."""
+    ids = sorted({int(i) for i in ids if str(i).lstrip("-").isdigit()})
+    parts, i = [], 0
+    while i < len(ids):
+        j = i
+        while j + 1 < len(ids) and ids[j + 1] == ids[j] + 1:
+            j += 1
+        parts.append(str(ids[i]) if j == i else f"{ids[i]}, {ids[j]}" if j == i + 1 else f"{ids[i]} to {ids[j]}")
+        i = j + 1
+    return ", ".join(parts)
+
+
+def _after_each(messages) -> list[str]:
+    """One line per assistant message of a turn, in order, with the steps that ran after it."""
+    out, seen = [], set()
+    for k, m in enumerate(messages or [], 1):
+        if not isinstance(m, dict):
+            continue
+        sid, follow = m.get("step_id"), _ranges(m.get("follow") or [])
+        key = (sid, follow)
+        if key in seen:                              # one model step that wrote two messages: listed once
+            continue
+        seen.add(key)
+        who = f"Message {k} (from step {sid})" if sid else f"Message {k}"
+        out.append(f"- {who}: " + (f"steps {follow}" if follow else "no steps after it"))
+    return out
+
+
+def _events_log(sd: Path) -> str:
+    """The log of a chat with no trace (an outside agent such as Hermes or Codex runs over ACP and writes none): its
+    saved messages and tool calls, in order. "" when the chat has no saved events either."""
+    try:
+        from meshpool_harness import session_store as SS
+        data = SS.read(sd) or {}
+    except Exception as e:  # noqa: BLE001
+        _swallow(e, "runtrace.events_log")
+        return ""
+    evs = [e for e in data.get("events") or [] if isinstance(e, dict)]
+    if not any(e.get("type") in ("user", "assistant") for e in evs):
+        return ""
+    title = str(data.get("title") or "")
+    out = [f"# Full log of chat {sd.name}" + (f": {scrub(title)}" if title else ""), "",
+           (f"Agent: {scrub(data['harness'])}. " if data.get("harness") else "")
+           + "This agent keeps no step trace: the log lists the chat's messages and tool calls as the chat saved them.",
+           ""]
+    n_tool = 0
+    for e in evs:
+        typ = e.get("type")
+        if typ in ("user", "assistant"):
+            if out[-1].startswith("- "):
+                out.append("")
+            who = "You" if typ == "user" else "Assistant"
+            out += [f"**{who}**" + (f" ({_hm(e['t'])})" if e.get("t") else "") + ":", _quote(scrub(e.get("text") or "")), ""]
+        elif typ == "tool_end":
+            n_tool += 1
+            ok = "ok" if e.get("ok", True) else "failed"
+            what = scrub(str(e.get("summary") or e.get("output") or ""))[:160].splitlines()
+            out.append(f"- **Tool call {n_tool}**" + (f" {_hm(e['t'])}" if e.get("t") else "") + f" · {e.get('name') or 'tool'}"
+                       f" · {ok}" + (f" · {what[0]}" if what and what[0].strip() else ""))
+    out.append("")
+    return "\n".join(x for i, x in enumerate(out) if x or i == 0 or out[i - 1])
+
+
 def render_log(session_dir) -> str:
     """The whole chat as a readable Markdown log, from its trace alone: each turn with who started it, how it stopped,
     its messages, every step (trigger, model or tool, status, result, tokens, cost, time, links to the full input and
     output in blobs/), the checks attached to each step, and totals that are the sums of the step rows."""
     sd = Path(session_dir)
     tr = rows(sd)
+    if not tr:
+        ev_log = _events_log(sd)
+        if ev_log:
+            return ev_log
     title = ""
     try:
         meta = json.loads((sd / "meta.json").read_text(encoding="utf-8")) if (sd / "meta.json").exists() else {}
@@ -726,15 +794,17 @@ def render_log(session_dir) -> str:
         run, end = t["run"], t["end"] or {}
         tid = run.get("turn_id") or i
         who = run.get("initiated_by") or "user"
-        stop = end.get("stop_reason") or "not recorded"
+        stop = end.get("stop_reason") or ""             # a turn that never ended (a crash, still running): left out
         steps = [r for r in t["items"] if r.get("ev") in STEP_ROWS]
         ts = _sum(steps)
         dur = end.get("duration_ms") or (int((float(steps[-1].get("t") or 0) - float(run.get("t") or 0)) * 1000)
-                                         if steps and run.get("t") else 0)
-        out.append(f"## Turn {tid}: started by {who} · {stop}" + (f" ({end['stop_detail']})" if end.get("stop_detail") else ""))
-        out.append(f"{_day(run.get('t'))} · {_dur(dur)} · {len(steps)} steps · {ts['model_calls']} model calls · "
-                   f"tokens in {ts['input_tokens']:,} (cached {ts['cached_tokens']:,}), out {ts['output_tokens']:,} · "
-                   f"{_usd(ts['cost_usd'])}")
+                                         if steps and run.get("t") else None)
+        out.append(f"## Turn {tid}: started by {who}" + (f" · {stop}" if stop else "")
+                   + (f" ({end['stop_detail']})" if end.get("stop_detail") else ""))
+        out.append(" · ".join(x for x in (
+            _day(run.get("t")), _dur(dur) if dur is not None else "", f"{len(steps)} steps",
+            f"{ts['model_calls']} model calls · tokens in {ts['input_tokens']:,} (cached {ts['cached_tokens']:,}), out "
+            f"{ts['output_tokens']:,} · {_usd(ts['cost_usd'])}" if ts["model_calls"] else "") if x))
         out.append("")
         txt = ((run.get("input") or {}).get("text") or "").split("\n\n\u200b")[0]
         if txt or run:
@@ -762,8 +832,10 @@ def render_log(session_dir) -> str:
                 trig = f" · trigger: {r['trigger']}" if r.get("trigger") and kind != "tool" else ""   # a tool: its model step
                 refs = " · ".join(f"[{lab}]({r[k]})" for lab, k in (("input", "input_ref"), ("output", "output_ref"))
                                   if r.get(k))
-                ms = r.get("duration_ms") if r.get("duration_ms") is not None else int(float(r.get("s") or 0) * 1000)
-                out.append(f"- **Step {r.get('step_id')}** {_hm(r.get('t'))} · {what}{trig} · {status} · {_dur(ms)}{cost}"
+                ms = r.get("duration_ms") if r.get("duration_ms") is not None else \
+                    int(float(r["s"]) * 1000) if r.get("s") is not None else None
+                took = f" · {_dur(ms)}" if ms is not None else ""
+                out.append(f"- **Step {r.get('step_id')}** {_hm(r.get('t'))} · {what}{trig} · {status}{took}{cost}"
                            + (f" · {scrub(res)}" if res else "") + (f" · {refs}" if refs else ""))
             elif ev in ("verdict", "check"):
                 label = r.get("summary") or r.get("text") or ""
@@ -777,17 +849,14 @@ def render_log(session_dir) -> str:
             out.append("Files changed in this turn: " + ", ".join(
                 f"{f['path']} ({int(f.get('bytes') or 0):,} bytes)" for f in t["files"]["files"][:40]))
         if end.get("messages"):
-            out.append("")
-            out.append("Steps after each message: " + "; ".join(
-                f"message from step {m['step_id']}: " + (", ".join(map(str, m["follow"])) if m["follow"] else "none")
-                for m in end["messages"]))
+            out += ([] if out[-1] == "" else [""]) + ["Steps after each message:", ""] + _after_each(end["messages"])
         out.append("")
         summary_rows.append((tid, who, stop, dur, len(steps), ts))
     out += ["## Time and cost by turn", "",
             "| Turn | Started by | Stop reason | Time | Steps | Model calls | Tokens in | Cached | Tokens out | Cost |",
             "|---|---|---|---|---|---|---|---|---|---|"]
     for tid, who, stop, dur, n, ts in summary_rows:
-        out.append(f"| {tid} | {who} | {stop} | {_dur(dur)} | {n} | {ts['model_calls']} | {ts['input_tokens']:,} | "
+        out.append(f"| {tid} | {who} | {stop} | {_dur(dur) if dur is not None else ''} | {n} | {ts['model_calls']} | {ts['input_tokens']:,} | "
                    f"{ts['cached_tokens']:,} | {ts['output_tokens']:,} | {_usd(ts['cost_usd'])} |")
     out.append(f"| All | | | | {len(steps_all)} | {tot['model_calls']} | {tot['input_tokens']:,} | "
                f"{tot['cached_tokens']:,} | {tot['output_tokens']:,} | {_usd(tot['cost_usd'])} |")
@@ -817,7 +886,17 @@ _LOG_CMD = re.compile(r"^\s*/log\s*$", re.I)
 _LOG_ASK = re.compile(
     r"\b(?:(?:full|complete|entire|whole|all(?: of)?(?: the)?|detailed)\s+(?:\w+\s+){0,2}?(?:logs?|transcript|history)\b"
     r"[^.?!\n]{0,60}\b(?:chat|conversation|session|this|run)\b"
-    r"|\b(?:logs?|transcript)\s+(?:of|for)\s+(?:this|the|our|my|that)\s+(?:entire\s+|whole\s+)?(?:chat|conversation|session|run)\b)",
+    r"|\b(?:logs?|transcript)\s+(?:of|for)\s+(?:this|the|our|my|that)\s+(?:entire\s+|whole\s+)?(?:chat|conversation|session|run)\b"
+    # "the full logs", "logs to debug", "send me the debug log", "export the log", "what took so long"
+    r"|\b(?:full|complete|entire|whole|detailed|debug(?:ging)?)\s+logs?\b(?!\s+(?:file\s+)?(?:of|from|for)\s+(?:the\s+)?"
+    r"(?:server|service|app|build|container|pod|database|db|nginx|deploy\w*)\b)"
+    r"|\blogs?\s+(?:to|so (?:i|we) can|for)\s+debug"
+    r"|\b(?:send|give|show|export|share|download|save|attach|get)\s+(?:me\s+|us\s+)?(?:the|this|a|my|your|our)?\s*"
+    r"(?:debug\s+|chat\s+|run\s+|readable\s+)?logs?\b(?!\s+(?:file\s+)?(?:of|from|for)\s+(?:the\s+)?"
+    r"(?:server|service|app|build|container|pod|database|db|nginx|deploy\w*)\b)"
+    r"|\bwhat took (?:you |it |this |that |the \w+ )?so long\b"
+    r"|\bwhy (?:was|is|did|does) (?:it|this|that|you|the (?:run|chat|turn|reply|answer|agent))\s+(?:take\s+)?"
+    r"(?:so |this |that )?(?:slow|long)\b)",
     re.I)
 
 
@@ -846,7 +925,8 @@ def log_note(agent, text):
                    + " (every message, every step with its trigger, tool, status, result, tokens, cost and time, links "
                    "to each step's full input and output, and each turn's stop reason; it was brought up to date just "
                    "now, before this message). Give the user that file: copy it into their folder, or turn it into the "
-                   "format they asked for. Do not rebuild a log from transcript.jsonl or trace.jsonl. The user can also "
+                   "format they asked for. If they asked why it was slow or what took so long, read that file and answer "
+                   "from its step times. Do not rebuild a log from transcript.jsonl or trace.jsonl. The user can also "
                    "type /log at any time to save it.")
 
 

@@ -106,16 +106,46 @@ def office_of(path_or_ext: str) -> str:
     return ""
 
 
+_MAKE_BEFORE = re.compile(r"(?:\b(?:write|draft|make|create|prepare|produce|build|turn (?:it|this|that) into|"
+                          r"in|as|into)\b(?:\s+(?:a|an|the|my|our|me|us))?(?:\s+[\w-]+){0,3}\s*)$")
+
+
+def _named(text: str, office: str) -> list[str]:
+    """The kinds a text names, in the order they appear."""
+    low, hits = (text or "").lower(), []
+    for k in _ORDER.get(office, []):
+        if k in ("document", "deck"):
+            continue
+        m = re.search(KINDS[k]["match"], low)
+        if m:
+            hits.append((m.start(), k))
+    return [k for _, k in sorted(hits)]
+
+
 def classify(text: str, office: str = "word", head: str = "") -> str:
-    """The kind for a request (text) and, if given, the start of the document itself (head). The request wins."""
+    """The kind for a request (text) and, if given, the start of the document itself (head). The request decides,
+    but not by the first kind it mentions: "summarize the attached supply contract in a one-page memo" asks for a memo
+    (0.0.36 review: it was graded as an agreement and sent back for parties and a signature). In order: a letter's
+    opening "Dear"; the one kind a making verb or "in a" points at; the document's own kind when the request names it
+    too; the one kind the request names; the document's own kind; the first kind the request names."""
     try:
-        for src in (text or "", head or ""):
-            low = src.lower()
-            for k in _ORDER.get(office, []):
-                if k in ("document", "deck"):
-                    continue
-                if re.search(KINDS[k]["match"], low):
-                    return k
+        if office == "word" and re.match(r"\s*(?:dear|to whom it may concern)\b", (head or "").lower()):
+            return "letter"                             # a document that opens "Dear ..." is a letter
+        asked, own = _named(text, office), _named(head, office)
+        low = (text or "").lower()
+        made = [k for k in asked
+                if any(_MAKE_BEFORE.search(low[:m.start()]) for m in re.finditer(KINDS[k]["match"], low))]
+        if len(made) == 1:
+            return made[0]
+        both = [k for k in own if k in asked]
+        if both:
+            return both[0]
+        if len(asked) == 1:
+            return asked[0]
+        if own:
+            return own[0]
+        if asked:
+            return asked[0]
     except Exception:  # noqa: BLE001, S110
         pass
     return _DEFAULT.get(office, "document")

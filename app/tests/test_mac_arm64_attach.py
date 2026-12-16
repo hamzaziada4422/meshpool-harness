@@ -2,6 +2,7 @@
 workflow now asks again by itself (mac-arm64-retry) and swaps in the native app (mac-arm64-attach) without breaking the
 updater's checksum check. GitHub Actions cannot run here, so these read the workflow and drive the updater."""
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -29,9 +30,11 @@ def test_the_apple_silicon_app_is_built_on_the_intel_pool():
     assert "mac-arm64-publish" in on["workflow_dispatch"]["inputs"]["platforms"]["options"]
     plan = _run("mac-plan")
     arm = plan.split("arm='", 1)[1].split("'", 1)[0]
-    assert '"runner":"macos-15-intel"' in arm and '"cross":"1"' in arm and '"arch":"arm64"' in arm
+    assert '"runner":"macos-26-intel"' in arm and '"cross":"1"' in arm and '"arch":"arm64"' in arm
     assert "matrix=[$arm]" in plan.split("mac-arm64-publish ]; then", 1)[1].split("else", 1)[0]
-    assert "matrix=[$x64,$arm]" in plan and "macos-26" not in plan
+    assert "matrix=[$x64,$arm]" in plan
+    runners = re.findall(r'"runner":"([^"]+)"', plan)
+    assert runners and all(r.endswith("-intel") for r in runners)      # never the Apple silicon pool
     mac = wf["jobs"]["mac"]
     assert "continue-on-error" not in mac                    # a failed Apple silicon build is a failed release build
     assert mac["needs"] == ["mac-plan"] and "fromJSON(needs.mac-plan.outputs.matrix)" in str(mac["strategy"])
@@ -152,3 +155,23 @@ def test_the_smoke_status_reads_this_runs_legs(tmp_path, legs, want):
                        capture_output=True, text=True,
                        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"})
     assert r.returncode == 0 and r.stdout.strip() == want, r.stderr
+
+
+def test_the_published_apple_silicon_app_can_be_checked_on_apple_silicon_later():
+    """A release that went out with skip_arm64_smoke is checked afterwards: mac-arm64-check downloads the published
+    Meshpool.dmg, verifies it against SHA256SUMS.txt and runs the same smoke test on every Apple silicon pool. It
+    builds, attaches and publishes nothing."""
+    wf = _wf()
+    on = wf.get("on") or wf.get(True)
+    assert "mac-arm64-check" in on["workflow_dispatch"]["inputs"]["platforms"]["options"]
+    job = wf["jobs"]["mac-arm64-check"]
+    assert "inputs.platforms == 'mac-arm64-check'" in job["if"]
+    assert "github.ref == 'refs/heads/main'" in job["if"]           # a working branch cannot start it over and over
+    assert set(job["strategy"]["matrix"]["runner"]) >= {"macos-15", "macos-26"}
+    assert not any(r.endswith("-intel") for r in job["strategy"]["matrix"]["runner"])
+    body = _run("mac-arm64-check")
+    assert "uname -m)\" = arm64" in body and "shasum -a 256 -c" in body
+    assert "bash packaging/mac/smoke_dmg.sh pub/Meshpool.dmg" in body
+    assert "gh release upload" not in body and "gh release create" not in body and "gh release edit" not in body
+    assert job["steps"][1]["with"]["ref"] == "${{ steps.rel.outputs.tag }}"
+    assert "mac-arm64-check" in wf["concurrency"]["group"]          # never waits behind a release build

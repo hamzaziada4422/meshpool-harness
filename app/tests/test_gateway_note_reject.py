@@ -150,3 +150,44 @@ def test_failed_checks_are_never_all_good():
     assert "did not pass" in full
     ok = {"line": "Checked the totals and formulas, and that the file opens cleanly.", "failed": 0, "not_checked": []}
     assert CK.footer("", ok, reply="Done.")[0] == "Checked · all good"
+
+
+def test_a_long_session_the_gateway_keeps_refusing_is_compacted_once_and_carries_on(tmp_path, monkeypatch):
+    """0.0.36 gate, Eastern Company DCF in EGP: past 405 messages the gateway refused every request, whatever was new,
+    and withholding the newest output did not help. The older tool outputs are summarised once and the turn goes on."""
+    a, seen = _agent(tmp_path, monkeypatch)
+    a.messages.append({"role": "user", "content": "build the DCF"})
+    for i in range(40):
+        a.messages += [{"role": "assistant", "content": "", "tool_calls": [
+                           {"id": f"c{i}", "type": "function", "function": {"name": "shell", "arguments": "{}"}}]},
+                       {"role": "tool", "tool_call_id": f"c{i}", "content": f"output {i} " + "x" * 4000}]
+    a._ok_len = len(a.messages) - 1
+    full = len(json.dumps(a.messages))
+    sizes = []
+
+    def post(base, key, body, stream):
+        n = len(json.dumps(body["messages"]))
+        sizes.append(n)
+        if n > full * 0.6:
+            raise RuntimeError("HTTP 400: The request was rejected as invalid. (reference: x)")
+        return {"choices": [{"message": {"content": "Done."}, "finish_reason": "stop"}], "usage": {}}, False
+    a._post = post
+    a._chat({"in": 0, "cached": 0, "out": 0, "calls": 0})
+    assert sizes[-1] <= full * 0.6 and len(sizes) <= 6
+    assert any("shortened the older tool outputs" in str(e.get("text")) for e in seen if e.get("type") == "status")
+
+
+def test_a_refusal_compaction_does_not_clear_cannot_loop(tmp_path, monkeypatch):
+    a, _ = _agent(tmp_path, monkeypatch)
+    a.messages += [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "c1", "type": "function", "function": {"name": "shell", "arguments": "{}"}}]},
+        {"role": "tool", "tool_call_id": "c1", "content": "ok"}]
+    n = []
+
+    def post(base, key, body, stream):
+        n.append(1)
+        raise RuntimeError("HTTP 400: The request was rejected as invalid. (reference: x)")
+    a._post = post
+    with pytest.raises(RuntimeError):
+        a._chat({"in": 0, "cached": 0, "out": 0, "calls": 0})
+    assert len(n) <= 10

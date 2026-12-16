@@ -1375,6 +1375,8 @@ class Workspace:
         if write and scratch and Path(scratch).resolve() in q.parents:
             return q                          # the task's own private scratch folder ($TMPDIR): edits there are fine
         base = next((r for r in [self.root, *getattr(self, "extra_roots", [])] if q == r or r in q.parents), None)
+        if write and base is None and getattr(self, "anywhere", False):
+            return q                          # Bypass permissions: a file the user asked for goes where they said
         if write and base is None:
             raise ToolError(f"writes must stay inside the workdir {self.root}"
                             + (f" or the added folders ({', '.join(map(str, self.extra_roots))})"

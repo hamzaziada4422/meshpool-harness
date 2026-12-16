@@ -254,16 +254,31 @@
 // (seen by testkit/ux_v3_flows.js), or over the newer page while the newer page's tab was selected. The outermost
 // renderSection (this file loads last) drops errors from such a stale page, and when a stale page finishes after the
 // newer one it draws the newer one again. Errors from the current page still show.
+// A page drawn again (Save on Custom tools, a library tool set up, the developer switch, a sign-in that finished) keeps
+// the reader's place: every page scrolled itself to the top when drawn, so a Save at the end of a long page jumped to
+// its start. Another page still opens at its top.
 (() => {
   const inner = renderSection;
   let gen = 0, latest = null, latestDone = false;
+  // The place is put back once the page is tall enough for it: parts of a page fill in after it is drawn, and WebKit (the
+  // Mac app) keeps a place cut short on a page that was not tall enough yet. Stops at the reader's own scroll, or after 3 s.
+  const keepPlace = (b, y) => {
+    b.scrollTop = y; if (b.scrollTop >= y - 1) return;
+    const ev = ["wheel", "touchstart", "keydown", "pointerdown"];
+    const stop = () => { mo.disconnect(); clearTimeout(t); ev.forEach(k => b.removeEventListener(k, stop)); };
+    const mo = new MutationObserver(() => { b.scrollTop = y; if (b.scrollTop >= y - 1) stop(); });
+    const t = setTimeout(stop, 3000);
+    mo.observe(b, {childList: true, subtree: true}); ev.forEach(k => b.addEventListener(k, stop, {passive: true}));
+  };
   // eslint-disable-next-line no-global-assign
   renderSection = function (sec) {
     const my = ++gen, body = $("#mbody");
     latest = sec; latestDone = false;
+    const place = body && body.dataset.sec === sec ? body.scrollTop : 0;
+    if (body) body.dataset.sec = sec;
     const open = () => !!body && body.isConnected && $("#mbody") === body;   // the same Settings window is still up
     const finish = () => {
-      if (my === gen) { latestDone = true; return; }
+      if (my === gen) { latestDone = true; if (place && open()) keepPlace(body, place); return; }
       if (latestDone && open()) renderSection(latest);                    // it may have drawn over the newer page
     };
     let run;

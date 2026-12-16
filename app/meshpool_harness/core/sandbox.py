@@ -46,13 +46,14 @@ def _setting(name: str) -> str:
 
 
 def requested(mode: str | None = None) -> bool:
-    """Should this command be sandboxed if the computer can? Explicit setting wins; otherwise on unless Full access."""
+    """Should this command be sandboxed if the computer can? Explicit setting wins; otherwise on unless Full access
+    or Skip permissions (both reach the network and paths outside the folder without asking)."""
     v = _setting("MH_SANDBOX")
     if v in _ON:
         return True
     if v in _OFF:
         return False
-    return mode != "auto"
+    return mode not in ("auto", "skip", "bypass")
 
 
 def enabled() -> bool:

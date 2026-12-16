@@ -233,7 +233,8 @@ def test_brief_recommendations_follow_the_request():
     rec = BR.recommend("A deck for the board meeting on the budget")
     assert rec["audience"] == "Leadership or board" and rec["density"] == "read"
     assert BR.recommend("A pre-read for the steering committee")["density"] == "read"
-    d = next(q for q in BR.questions("A deck for the board") if q["header"] == "Density")
+    assert "Density" not in [q["header"] for q in BR.questions("A deck for the board")]  # the board reads: not asked
+    d = next(q for q in BR.questions("A deck on our Q3 results") if q["header"] == "Density")
     assert next(o["label"] for o in d["options"] if o["recommended"]) == "read"
     assert "Audience" not in [q["header"] for q in BR.questions("A deck for the board")]
 
@@ -281,3 +282,35 @@ def test_office_task_asks_the_brief(tmp_path, monkeypatch):
     assert "density: read" in req and "5 slides" in req and "forest theme" in req and "audience: My team" in req
     b = Agent(str(tmp_path), mode="ask", profile="work")                      # headless: recommendations
     assert "navy theme" in b._deck_brief({"engine": "slides", "request": "Deck on the Q3 results"})
+
+
+def test_a_named_audience_settles_the_density():
+    """0.0.36 gate: "Deck on Autodesk for our investment committee" came back with one question, present or read, and
+    no deck. A named audience settles it by the house rule (committees read); a class is still asked."""
+    from engines.forge import brief as B
+    heads = lambda r: [q["header"] for q in B.questions(r, None, {"slides": 12, "theme": "navy"})]
+    assert heads("Deck on Autodesk for our investment committee: should we own the stock?") == []
+    assert "Density" in heads("A deck for my students on photosynthesis")
+    assert "Density" in heads("A deck on coffee shops")
+
+
+def test_the_look_alone_does_not_stop_a_deck():
+    """0.0.36 gate: a request whose audience, density and length were settled stopped only to ask for a colour theme,
+    and the turn ended with a question and no deck. The recommended theme is used instead."""
+    from engines.forge import brief as BR
+    req = "8 slides on the European coffee market"
+    fields = {"audience": "an investor reading on their own", "density": "read"}      # what the agent passed
+    assert BR.questions(req, None, fields) == []
+    assert BR.recommend(req, None, fields)["theme"] == "navy"
+    # with another open question, the look is still asked next to it
+    assert "Look" in [q["header"] for q in BR.questions("A deck on EV charging in Europe")]
+
+
+def test_one_or_two_slides_are_built_without_brief_questions():
+    """0.0.36 gate: "One slide that shows TAM, SAM and SOM for EV charging in Europe." was stopped for audience,
+    density and theme; an agent with no question tool asked them in plain text and the turn ended with no slide."""
+    from engines.forge import brief as BR
+    assert BR.questions("One slide that shows TAM, SAM and SOM for EV charging in Europe.") == []
+    assert BR.questions("2 slides on our Q3 results") == []
+    assert BR.questions("A deck on our Q3 results", None, {"slides": "2"}) == []
+    assert BR.questions("3 slides on our Q3 results")                       # three or more still get the brief

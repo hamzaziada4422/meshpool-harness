@@ -254,3 +254,46 @@ def test_without_a_cut_a_command_that_goes_online_is_not_run(tmp_path, monkeypat
     out = ws.bash("curl -sS https://example.com; echo RAN")
     assert "internet is off" in out and "RAN" not in out.replace("[meshpool]", "")
     assert "local" in ws.bash("echo local")
+
+
+def test_a_missing_page_or_a_resting_search_is_an_answer_not_a_failed_call(monkeypatch):
+    """0.0.36 gate (Egyptian DCF): 404s and rate-limited searches came back as failed calls, Hermes paused the whole
+    web server after three, and the agent slept a minute four times. A wrong call still fails."""
+    import pytest
+    from meshpool_harness import web as W
+    from meshpool_harness.agent import web_mcp_server as M
+    from meshpool_harness.agent.mcp_stdio import ToolFailed
+
+    def no(msg):
+        def f(*a, **k):
+            raise W.WebError(msg)
+        return f
+    monkeypatch.setattr(W, "fetch", no("HTTP 404 from https://example.com/x"))
+    assert "Could not read" in M.web_fetch("https://example.com/x") and "another source" in M.web_fetch("https://e.com")
+    monkeypatch.setattr(W, "fetch", no("could not reach www.decypha.com: [Errno 104] Connection reset by peer"))
+    assert "another source" in M.web_fetch("https://www.decypha.com/x")     # the site's network, not a failed call
+    monkeypatch.setattr(W, "search", no("search failed: Exa: Exa is resting after a rate limit"))
+    assert "Do not wait" in M.web_search("egypt 10 year yield")
+    monkeypatch.setattr(W, "search", no("query is empty"))
+    with pytest.raises(ToolFailed) as e:
+        M.web_search("")
+    assert e.value.__suppress_context__                       # the caller's mistake: no incident is logged
+    monkeypatch.setattr(W, "fetch", no("url must start with http:// or https://"))
+    with pytest.raises(ToolFailed) as e:                      # 0.0.36 gate (dcf-egp): logged as an unrecovered error
+        M.web_fetch("Eastern Company annual report")
+    assert e.value.__suppress_context__ and "https://" in str(e.value)
+    monkeypatch.setattr(W, "search", no("ddgs is not installed"))
+    with pytest.raises(ToolFailed) as e:                      # a fault in meshpool is still logged
+        M.web_search("x")
+    assert not e.value.__suppress_context__
+
+
+def test_a_link_with_arabic_letters_is_fetched_in_ascii():
+    """0.0.36 gate (dcf-egp): fetch_financials failed on a report link with Arabic letters in its path ("'ascii'
+    codec can't encode ... ordinal not in range(128)"). The link is sent percent-encoded, and an Arabic host in IDNA."""
+    from meshpool_harness import web as W
+    u = W.ascii_url("https://easternegypt.com/files/القوائم المالية 2023.pdf?y=٢٠٢٣#ص")
+    assert u.isascii() and u.startswith("https://easternegypt.com/files/%D8%A7") and "%20" in u and "?y=%D9" in u
+    assert W.ascii_url("https://مثال.مصر/x").startswith("https://xn--")
+    done = "https://easternegypt.com/files/a%20b.pdf?q=1&r=2"
+    assert W.ascii_url(done) == done and W.ascii_url("") == ""

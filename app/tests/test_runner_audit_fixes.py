@@ -185,16 +185,3 @@ def test_a_document_open_in_word_is_saved_beside_it_not_lost(tmp_path, monkeypat
     import pytest
     with pytest.raises(PermissionError):
         F.save_office(Document(), target)
-
-
-def test_no_statement_years_says_what_the_reader_found():
-    """With no OCR and no vision model, zero pages were read and the message dropped the reader's own notes."""
-    from engines.sheets import scanned as S
-    from meshpool_harness.agent import office_mcp_server as O
-    fin = S.Financials(path="x.pdf", years=[], cells={})
-    fin.notes += ["Page 3 could not be read: no local OCR and no vision model.", ""]
-    import pytest
-    with pytest.raises(ValueError) as e:
-        S.build_spread(fin, "/nonexistent/out.xlsx")
-    msg = O._no_years_or("x.pdf", e.value, "")
-    assert "no local OCR and no vision model" in msg and "read_document" in msg

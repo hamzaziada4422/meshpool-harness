@@ -72,7 +72,8 @@ Every licence text ships with the component it belongs to. The full list, with v
 | Ponytail skills (MIT) | Two bundled skills |
 | Taste Skill (MIT) | A method for building and reviewing interfaces, adapted into two skills |
 | Agent Client Protocol | The protocol meshpool uses to drive Hermes, Codex, OpenCode and OpenHands, and to work inside Zed, JetBrains and T3 Code |
-| Office, data and interface libraries | python-pptx, python-docx, openpyxl, pandas, pywebview, FastAPI, Playwright, xterm.js, Mermaid and KaTeX, each under its own licence |
+| office-agents (MIT) | The tool set the Office panel uses to edit Excel, PowerPoint and Word in place (written anew) |
+| Office, data and interface libraries | python-pptx, python-docx, openpyxl, pandas, pywebview, FastAPI, Playwright, xterm.js, Mermaid, KaTeX and JSZip, each under its own licence |
 | Icon sets | Lucide, Tabler, Phosphor, Iconoir, Heroicons, Bootstrap Icons, Material Symbols and Carbon |
 
 meshpool also reads the settings and skills of other agents when you import them, which is compatibility only.

@@ -818,7 +818,7 @@ def test_round_ten_uploads_relative_paths_skills_settings_and_json_overflow(monk
     monkeypatch.setenv("MH_SUBAGENT_STEPS", "inf")
     monkeypatch.setenv("MH_SUBAGENT_PARALLEL", "nan")
     s = D.settings()
-    assert s["steps"] == 50 and s["parallel"] == 4
+    assert s["steps"] == 0 and s["parallel"] == 4               # no step limit, as by default
 
 
 def test_an_overflow_file_cited_inside_a_json_report_is_kept(monkeypatch, _env, tmp_path):
@@ -1000,3 +1000,21 @@ def test_a_saved_sub_agent_preloads_skills_sets_effort_and_can_leave_out_project
     from meshpool_harness.agent import subagents as SA
     d = SA.definitions(_env)["styler"]
     assert d["skills"] == ["house-style", "no-such-skill"] and d["effort"] == "high" and d["omit_instructions"]
+
+
+def test_no_step_or_time_limit_by_default(monkeypatch, _env):
+    """0.0.36, the owner: "no limits at all". A sub-agent works past the old 50 steps and reports when it is done."""
+    s = D.settings()
+    assert s["steps"] == 0 and s["minutes"] == 0
+    monkeypatch.setenv("MH_REPEAT_STOP", "0")             # the loop breaker is not what this checks
+    n = {"steps": 0}
+
+    def child(b):
+        n["steps"] += 1
+        if n["steps"] > 60:
+            return _msg("REPORT: done after 60 steps")
+        return _msg("", [("glob", {"pattern": f"*{n['steps']}*"})])
+    fake(monkeypatch, child)
+    out, ok = D.run_tool(_agent(_env), {"tasks": [{"goal": "Look at many files"}]})
+    r = json.loads(out.rsplit("```json\n", 1)[1].rstrip("`\n"))["results"][0]
+    assert ok and r["exit_reason"] == "completed" and "REPORT: done after 60 steps" in out

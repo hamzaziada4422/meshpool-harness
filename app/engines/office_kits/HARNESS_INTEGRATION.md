@@ -12,7 +12,7 @@ The kits are tested and self-contained. The job is integration, not rewriting: t
 | Deck with no template | `deck/` Path B: `house/house_neutral.pptx` (19 consulting archetypes), `make_house.py --rehue --swap` rebrand, `PATH_B_NO_TEMPLATE.md` | forge's renderer and design grammar |
 | Reusable slide parts | `deck/house/library` (297 pieces, SQLite FTS index, thumbnails), `deckkit search` and `place` | `engines/forge/data/slide-library` (think-cell library, restricted licence), `engines/forge/kb.py` |
 | Fit measurement for Segoe UI | metric twins in `deckkit.py` (`METRIC_TWIN`) | Selawik in `engines/forge/fonts` (metric match for Segoe UI) |
-| Model building | `excel/tools/modelkit.py` (DCF, LBO) with checks, dropdown switches, conditional formatting; `verify.py` | `engines/sheets` (`builder.py`, `financial.py`, three statements, scenario book) |
+| Model building | openpyxl by hand, following `excel/STANDARDS.md` | `engines/sheets` (`builder.py`, `financial.py`, three statements, scenario book) |
 | Understanding and editing a workbook | `excel/tools/modelmap.py`: `map`, `trace`, `whatif`, `diff`, `style`, `restyle`; `EDITING_MODELS.md`, `MODEL_ANATOMY.md` | `engines/forge/edits.py` (`recalc_and_read`), `engines/sheets/qa.py` |
 | Model audit | `excel/tools/modelaudit.py` (errors, broken rows, hardcodes, colors incl. company colors, formats, links, volatile and unsupported functions, checks flag) | `engines/forge/validate_xlsx.py` (X0 to X14), `docs/finance-engine/STANDARD.md` M1 to M16 |
 | LibreOffice | kits call `soffice` (or `SOFFICE`) and the vendored `recalc.py` | bundled LibreOffice (`meshpool_harness/lo_run.py`, `lo_session.py`), `engines.sheets.qa.recalc` |
@@ -24,7 +24,7 @@ The kits are tested and self-contained. The job is integration, not rewriting: t
 3. **Package the kits with the app.** Either move them under `app/engines/office_kits/` (then make them pass `ruff check --isolated --select F821,F811,F841,F401,E722` and the S110 rule) or copy them into the app bundle at build time; whichever keeps CI green. Include them in every installer (`packaging/`). Add the vendored Anthropic scripts to `THIRD_PARTY_NOTICES.md`.
 4. **Tools for the agent.** Register thin tool wrappers (alongside `engines/forge/tools.py` TOOLS) that call the kits with timeouts and return text the model can act on:
    - deck: `deck_profile`, `deck_idmap`, `deck_fill`, `deck_check` (fitcheck --baseline, leftovers, integrity, overlaps --baseline, numbers, validate), `deck_search`, `deck_place`, `house_template` (keep_slides + rebrand with color and logo).
-   - excel: `excel_map`, `excel_trace`, `excel_whatif`, `excel_diff`, `excel_style`, `excel_restyle`, `excel_audit`, `excel_build` (modelkit dcf/lbo from inputs JSON) and `excel_verify`.
+   - excel: `excel_map`, `excel_trace`, `excel_whatif`, `excel_diff`, `excel_style`, `excel_restyle`, `excel_audit`.
    Each wrapper works on a copy in the work folder, never on the user's original.
 5. **Skills that route the work.** In `app/defaults/skills`:
    - New `deck-template-fill` (Path A) and `deck-house-template` (Path B), condensed from `deck/AGENT_BRIEF.md`, `PLAYBOOK.md` and `PATH_B_NO_TEMPLATE.md`, using the tools above.

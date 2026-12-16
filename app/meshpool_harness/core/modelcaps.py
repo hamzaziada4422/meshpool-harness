@@ -102,6 +102,20 @@ def _hints() -> list[dict]:
     return []
 
 
+def hint_max_output(model: str) -> int | None:
+    """The model's own output limit from the name-pattern table (max_output of the first row that matches, as resolve
+    reads it), or None when the table does not say."""
+    bare = _bare(str(model or "")).lower()
+    for row in _hints():
+        try:
+            if re.search(row["match"], bare):
+                v = row.get("max_output")
+                return int(v) if v else None
+        except (re.error, TypeError, ValueError):
+            continue
+    return None
+
+
 def _name_rows(raw: bytes):
     try:
         d = json.loads(raw.decode("utf-8"))

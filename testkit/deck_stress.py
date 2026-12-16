@@ -204,7 +204,7 @@ def summarize_turn(app, sid: str, n0: int) -> dict:
     return {
         "tools": [e.get("name") for e in evs if e.get("type") == "tool_start"],
         "errors": [str(e.get("text") or "")[:400] for e in evs if e.get("type") == "error"],
-        "assistant": [str(e.get("text") or "")[:1500] for e in evs if e.get("type") == "assistant" and e.get("text")],
+        "assistant": [str(e.get("text") or "")[:20000] for e in evs if e.get("type") == "assistant" and e.get("text")],
         "statuses": [str(e.get("text") or "")[:200] for e in evs if e.get("type") == "status"][-30:],
         "usage": v.get("usage"),
     }

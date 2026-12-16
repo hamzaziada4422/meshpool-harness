@@ -292,7 +292,8 @@ def units_of(s: dict):
                 lead = _t(p_.get("lead")) if _t(p_.get("heading") or p_.get("title")) else ""
                 body = "\n".join(x for x in [lead] + bl if x) or (_t(p_.get("text")) if head != _t(p_.get("text"))
                                                                    else "")
-                blocks.append({"head": head, "value": "", "body": body, "prov": p_.get("prov")})
+                blocks.append({"head": head, "value": "", "body": body, "prov": p_.get("prov"),
+                               "icon": p_.get("icon") if isinstance(p_.get("icon"), str) else None})
             return "text", blocks, {"takeaway": None, "bullets": []}
         if len(parts) == 4 and len(quad) == 4 and MATRIX_WORDS.search(
                 " ".join(str(s.get(k) or "") for k in ("title", "subtitle"))):
@@ -300,7 +301,8 @@ def units_of(s: dict):
             for p_ in quad:
                 bl = [_t(b) for b in p_.get("bullets") or []]
                 cells.append({"head": _t(p_.get("lead") or p_.get("title")), "value": "",
-                              "body": "\n".join(b for b in bl if b) or _t(p_.get("text")), "prov": p_.get("prov")})
+                              "body": "\n".join(b for b in bl if b) or _t(p_.get("text")), "prov": p_.get("prov"),
+                              "icon": p_.get("icon") if isinstance(p_.get("icon"), str) else None})
             return "matrix", cells, side
     return None
 
@@ -526,7 +528,9 @@ def structure(item_id: str) -> dict | None:
                        (("lIns", 91440), ("tIns", 45720), ("rIns", 91440), ("bIns", 45720))]
                 g = el.find(f"{CP.pn('spPr')}/{CP.a('prstGeom')}")
                 fr = CP._own_fill_role(el)
+                nv_ = el.find(f".//{CP.pn('cNvPr')}")
                 slots.append({"k": k, "x": r[0], "y": r[1], "w": r[2], "h": r[3], "text": text,
+                              "sid": nv_.get("id") if nv_ is not None else None,
                               "filled": fr is not None and fr != "bg1",
                               "size": _font_size(el), "lines": max(1, len(paras)), "num": bool(NUM.match(text)),
                               "ins": ins, "geom": CP.GEOM_FACTOR.get(g.get("prst"), 1.0) if g is not None else 1.0,
@@ -544,8 +548,12 @@ def structure(item_id: str) -> dict | None:
             x0, y0 = min(r[0] for r in rects), min(r[1] for r in rects)
             x1, y1 = max(r[0] + r[2] for r in rects), max(r[1] + r[3] for r in rects)
             ser = _series(slots)
+            ser += [x for x in _label_series(item_id, slots)
+                    if not any({m["k"] for m in x["members"]} == {m["k"] for m in y["members"]} for y in ser)]
             allk += [(x["k"], (x["x"], x["y"], x["w"], x["h"])) for x in slots]
-            res = {"W": W, "H": H, "slots": slots, "series": ser + _grids(ser) + _rings(slots, allk),
+            rings = _rings(slots, allk)
+            ser = _label_regions(ser, rings, allk)
+            res = {"W": W, "H": H, "slots": slots, "series": ser + _grids(ser) + rings,
                    "bbox": (x0, y0, x1 - x0, y1 - y0), "inked": inked, "pictures": pics}
     except Exception:                                      # noqa: BLE001 - a layout that cannot be read is not used
         res = None
@@ -607,6 +615,81 @@ def _series(slots: list[dict]) -> list[dict]:
                      for a, b in zip(g, g[1:]))
             if ok:
                 out.append({"orient": orient, "members": g})
+    return out
+
+
+TEXT_ROLES = ("label", "body", "number", "kpi_value")
+
+
+def _label_series(item_id: str, slots: list[dict]) -> list[dict]:
+    """The series the layout's labels name (assets/library_labels.jsonl: which shapes make each unit, and each
+    shape's role): one series a text role every unit has exactly once, in reading order (clockwise from the top for
+    a round layout). Measured series can miss these: steps that drift, staggered rows, a ring of uneven labels."""
+    import math
+    if os.environ.get("MH_LIBRARY_LABEL_SERIES", "1") == "0":
+        return []
+    try:
+        from .assets import registry as RG
+        lab = RG.label_of(item_id)
+    except Exception as _swx:                              # noqa: BLE001
+        swallowed(_swx, "forge.library_pick.label_series")
+        return []
+    units = (lab or {}).get("units") or []
+    if len(units) < 2 or not lab.get("usable", True):
+        return []
+    role = {str(x.get("id")): x.get("role") for x in lab.get("shapes") or []}
+    by_sid = {}
+    for s_ in slots:
+        if s_.get("sid") is not None:
+            by_sid.setdefault(str(s_["sid"]), s_)
+    per_role: dict = {}
+    for r_ in TEXT_ROLES:
+        mem = []
+        for u in units:
+            got = [by_sid[str(i)] for i in u if role.get(str(i)) == r_ and str(i) in by_sid]
+            if len(got) != 1:
+                break
+            mem.append(got[0])
+        else:
+            if len({m["k"] for m in mem}) == len(mem):
+                per_role[r_] = mem
+    if not per_role:
+        return []
+    first = next(iter(per_role.values()))
+    cs = [(m["x"] + m["w"] / 2, m["y"] + m["h"] / 2) for m in first]
+    xs, ys = [c[0] for c in cs], [c[1] for c in cs]
+    layout = lab.get("layout")
+    if layout == "radial" and len(cs) >= 3:
+        cx, cy = sum(xs) / len(xs), sum(ys) / len(ys)
+        ang = [(math.degrees(math.atan2(y - cy, x - cx)) + 90) % 360 for x, y in cs]
+        order = sorted(range(len(cs)), key=lambda i: ang[i])
+        return [{"orient": "ring", "members": [m[i] for i in order], "region": None,
+                 "angles": [ang[i] for i in order], "labelled": True} for m in per_role.values()]
+    if layout == "grid" and len(cs) == 4:
+        order = sorted(range(4), key=lambda i: (round(cs[i][1] / (0.5 * EMU)), cs[i][0]))
+        orient = "grid"
+    else:
+        orient = "row" if (max(xs) - min(xs)) >= (max(ys) - min(ys)) else "col"
+        order = sorted(range(len(cs)), key=lambda i: cs[i][0] if orient == "row" else cs[i][1])
+    return [{"orient": orient, "members": [m[i] for i in order], "labelled": True} for m in per_role.values()]
+
+
+def _label_regions(ser: list, rings: list, allk: list) -> list:
+    """A ring the labels name carries its drawing's region, as a measured ring does: the same wheel measured is kept
+    instead (it has the region), and otherwise the region of the drawing group all its members share. Without it a
+    slide of wheels (the same wheel at 2 to 8 segments) was drawn whole for one cycle."""
+    out = []
+    for x in ser:
+        if x.get("orient") != "ring" or x.get("region"):
+            out.append(x)
+            continue
+        ks = {m["k"] for m in x["members"]}
+        if any({m["k"] for m in r["members"]} == ks for r in rings):
+            continue
+        gs = {k // 1000 for k in ks if k >= 1000}
+        if len(gs) == 1 and all(k >= 1000 for k in ks):
+            x = {**x, "region": _region_of(gs.pop(), allk)}
+        out.append(x)
     return out
 
 
@@ -1057,7 +1140,13 @@ def choose(s: dict, used: set | None = None) -> dict | None:
     re-counted, a part), under the same rules for what stays native. By default this is the search alone."""
     lib = _choose_index(s, used)
     if lib is not None or os.environ.get("MH_ASSET_REGISTRY_PICK", "1") != "1" or not _registry_on():
-        return lib                                         # 0.0.34: the registry fallback is opt-in; on 20 frozen
+        return lib
+    try:                                                   # the sketch searched every library for what the slide
+        from . import sketch as SK                         # needs: no second lookup without its rules (a pyramid
+        if SK.on():                                        # for a funnel, a layout drawn as a picture)
+            return None
+    except Exception as _swx:                              # noqa: BLE001
+        swallowed(_swx, "forge.library_pick.sketch_on")                                         # 0.0.34: the registry fallback is opt-in; on 20 frozen
                                                            # briefs it added one slide and one failed rule (P15)
     if RTL.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle"))) and \
             os.environ.get("MH_LIBRARY_RTL", "0") != "1":
@@ -1089,9 +1178,21 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
         return None                                        # a cycle (glued arrows closing the ring) and a pyramid
                                                            # are drawn natively, fitted by measurement; their
                                                            # templates are opt-in (MH_LIBRARY_DIAGRAMS=1)
-    if str(s.get("look") or "panel") != "panel":
+    sk_plan = None
+    try:                                                   # the sketch (sketch.py): what the slide needs and the
+        from . import sketch as SK                         # layouts from every library that hold it
+        sk_plan = SK.plan(s, used or ()) if SK.on() else None
+    except Exception as _swx:                              # noqa: BLE001 - no sketch: the search below alone
+        swallowed(_swx, "forge.library_pick.sketch")
+    sk_fits = [c for c in (sk_plan or {}).get("found") or [] if c["fits"]]
+    if sk_plan is not None and not sk_fits:                # why the slide may stay native: recorded like a loss
+        need = sk_plan.get("needs") or {}
+        LAST.append((str(s.get("title") or ""), "", [f"no library layout holds a {need.get('kind')} of "
+                                                     f"{need.get('count')} parts and fits the body"]))
+    if str(s.get("look") or "panel") != "panel" and not sk_fits:
         return None                                        # a look the writer chose (minimal, editorial, boxed,
-                                                           # bold) is drawn by the engine; a template has its own
+                                                           # bold) is drawn by the engine; a template has its own;
+                                                           # a layout the sketch found that fits comes first
     got = units_of(s)                                      # mirrors for Arabic and Hebrew
     if not got:
         return None
@@ -1116,12 +1217,24 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
                 pool.append((it, True))
     except Exception as _swx:                              # noqa: BLE001 - no index: search by category only
         swallowed(_swx, "forge.library_pick.choose")
+    sk_rank: dict = {}                                     # the sketch's finds: layouts from every library that
+    for c in sk_fits:                                      # hold this exhibit and fit its words, plain ones first;
+        it = kb.item(c["item"])                            # tried before the rest, in its order
+        if it and c["item"] not in sk_rank:
+            sk_rank[c["item"]] = len(sk_rank)
+            pool.insert(len(sk_rank) - 1, (it, True))
     if kind in STEPS_KINDS and os.environ.get("MH_LIBRARY_STEPS_ALL", "1") != "0":
         cats = tuple(cats) + tuple(c for c in ("cycle", "shape_basic") if c not in cats)
     for cat in cats:
         if kind == "agenda" and cat == "text_layout" and not kind_on("agenda_list"):
             continue
         pool += [(it, False) for it in kb.search(category=cat, scope="full_slide", limit=400)]
+    if sk_rank and os.environ.get("MH_SKETCH_ONLY", "1") != "0":
+        try:                                               # the sketch decides: its finds, and a library the user
+            labs_ = SK._labels()                           # imported (no labels yet: the old checks below judge it)
+            pool = pool[:len(sk_rank)] + [(it, p_) for it, p_ in pool[len(sk_rank):] if it["id"] not in labs_]
+        except Exception as _swx:                          # noqa: BLE001
+            swallowed(_swx, "forge.library_pick.sketch_pool")
     shares = [u.get("share") for u in units]
     share_mode = kind == "figures" and all(isinstance(v, float) for v in shares)
     if share_mode and os.environ.get("MH_LIBRARY_DATA_GRIDS", "1") != "0":
@@ -1135,6 +1248,15 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
         seen.add(iid)
         if it.get("usable") == 0 or (it.get("quality") is not None and it["quality"] <= 2):
             continue
+        if sk_plan is not None and iid not in sk_rank and not (share_mode and iid in DATA_GRIDS):   # the sketch decides what the slide needs: a layout
+            try:                                           # labelled as another structure (a pyramid for a
+                lab_ = SK._labels().get(iid)               # funnel) or drawn as a picture (birds, a road) is
+                if (lab_ and (lab_.get("kind") not in SK.LABEL_KINDS.get(kind, (lab_.get("kind"),))
+                              or (kind in SK.LABEL_KINDS and SK._score(lab_, kind, len(units), False, False) is None))) \
+                        or SK.pictorial(iid) >= 2:         # not used (an unlabelled layout keeps the old checks)
+                    continue
+            except Exception as _swx:                      # noqa: BLE001
+                swallowed(_swx, "forge.library_pick.sketch_kind")
         blob = " ".join(str(it.get(k) or "") for k in ("title", "subcategory", "source", "descr")).lower()
         if not proven and not re.search(pat, blob.replace("_", " ")):
             continue
@@ -1229,7 +1351,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
                 continue                               # a wide layout squeezed beside the text: below instead
             match = len(title_w & _words(blob))
             ring = kind == "cycle" and bool(f.get("region"))   # a round slide drawn round, first
-            key = (-grid, -ring, -bool(f.get("inshape")), -match, f["unused"], f["loose"], -(it.get("golden") is not None), -(it.get("quality") or 0),
+            key = (-grid, sk_rank.get(iid, 99), -ring, -bool(f.get("inshape")), -match, f["unused"], f["loose"], -(it.get("golden") is not None), -(it.get("quality") or 0),
                    -(it.get("score") or 0), str(below), steps, iid)
             if best_key is None or key < best_key:
                 best_key, best = key, (iid, f, below, steps)
@@ -1320,6 +1442,23 @@ def _order_texts(s: dict) -> list[str]:
     return out
 
 
+def _off_sketch(s: dict, iid: str) -> bool:
+    """True when the sketch rules a layout out for this slide: drawn as pictures (birds, a road, 3-D blocks) or
+    labelled as another structure than the slide's (a pyramid for a funnel)."""
+    try:
+        from . import sketch as SK
+        if not SK.on():
+            return False
+        if SK.pictorial(iid) >= 2:
+            return True
+        got = units_of(s)
+        lab = SK._labels().get(iid)
+        return bool(got and lab and got[0] in SK.LABEL_KINDS and lab.get("kind") not in SK.LABEL_KINDS[got[0]])
+    except Exception as _swx:                              # noqa: BLE001
+        swallowed(_swx, "forge.library_pick.off_sketch")
+        return False
+
+
 def prefer(slides: list) -> list:
     """The planner step over a deck: each slide a library layout fits is drawn from it (its fallback is the slide as
     written), but only when the layout beats the engine's own drawing of the slide (libcheck.compare: every check
@@ -1346,6 +1485,11 @@ def prefer(slides: list) -> list:
                 lib = choose(s, used | tried)
             except Exception:                              # noqa: BLE001 - the planner never breaks a deck
                 lib = None
+            if lib and _off_sketch(s, lib["item"]):
+                LAST.append((str(s.get("title") or ""), lib["item"], ["drawn as a picture or another structure"]))
+                tried.add(lib["item"])
+                lib = None
+                continue
             if not lib or os.environ.get("MH_LIBRARY_CHECK", "1") == "0":
                 break
             from . import libcheck
@@ -1370,9 +1514,28 @@ CHOSEN: dict = {}                      # slide number -> library item, of the la
 GUARD = re.compile(r"^(?:P1|P5|P6|P9|P12|P17|P20|P37)$")
 
 
+GUARD_SEEN: dict = {}                     # slide -> (hard findings, empty share %) of its library drawing
+
+
+def _guard_score(res: dict, n: int) -> tuple[int, int]:
+    """(layout findings other than P20, the largest empty share in % P20 reports) of slide n in `res`."""
+    hard, empty = 0, 0
+    for f in res.get("failures") or []:
+        f = f if isinstance(f, dict) else getattr(f, "__dict__", {})
+        if f.get("slide") != n or not GUARD.match(str(f.get("rule") or "")):
+            continue
+        if f.get("rule") == "P20":
+            m = re.search(r"(\d+)% of (?:the body|it blank)", str(f.get("message") or ""))
+            empty = max(empty, int(m.group(1)) if m else 100)
+        else:
+            hard += 1
+    return hard, empty
+
+
 def regressed(res: dict) -> list[int]:
     """Slide numbers drawn from the library that failed a layout check in `res` (validate_pptx's result). The build
     draws those slides natively and checks again, so a library layout never costs the deck a finding."""
+    GUARD_SEEN.clear()
     if not CHOSEN or os.environ.get("MH_LIBRARY_GUARD", "1") == "0":
         return []
     bad = set()
@@ -1381,7 +1544,28 @@ def regressed(res: dict) -> list[int]:
         n = f.get("slide")
         if isinstance(n, int) and n in CHOSEN and GUARD.match(str(f.get("rule") or "")):
             bad.add(n)
+    GUARD_SEEN.update({n: _guard_score(res, n) for n in bad})
     return sorted(bad)
+
+
+def restore(res: dict) -> list[int]:
+    """Slides `regressed` sent to native drawing whose native drawing, checked in `res`, is no better: no fewer layout
+    findings and at least as much empty body. Thin content leaves the same void under either drawing (the 20-deck
+    run, 14 Dec: library 29/49/22% empty, native 54/58/54%), so the library layout goes back and a rewrite fills it.
+    MH_LIBRARY_RESTORE=0 keeps every guarded slide native."""
+    if os.environ.get("MH_LIBRARY_RESTORE", "1") == "0":
+        return []
+    back = []
+    for n, (hard, empty) in GUARD_SEEN.items():
+        h2, e2 = _guard_score(res, n)
+        if hard == 0 and h2 >= hard and e2 >= empty:
+            back.append(n)
+    return sorted(back)
+
+
+def hard_failed(res: dict, slides: list[int]) -> list[int]:
+    """Of `slides`, those with a layout finding other than P20 in `res`."""
+    return [n for n in slides if _guard_score(res, n)[0]]
 
 
 # ------------------------------------------------------------------ library shapes as parts of a native slide
@@ -1427,6 +1611,24 @@ def part_units(part: dict):
     return kind, units
 
 
+def _off_part(kind: str, iid: str, n: int = 0) -> bool:
+    """The sketch's rules for a part: no layout drawn as pictures, none labelled as another structure, none the
+    sketch's search would not offer (ornament, wordless parts, another part count)."""
+    try:
+        from . import sketch as SK
+        if not SK.on():
+            return False
+        lab = SK._labels().get(iid)
+        if SK.pictorial(iid) >= 2:
+            return True
+        if lab and kind in SK.LABEL_KINDS:
+            return SK._score(lab, kind, n, False, False) is None if n else lab.get("kind") not in SK.LABEL_KINDS[kind]
+        return False
+    except Exception as _swx:                              # noqa: BLE001
+        swallowed(_swx, "forge.library_pick.off_part")
+        return False
+
+
 def pick_part(part: dict, box: tuple, s: dict | None):
     """A library shape for one part of a native slide: (item id, slots), or None (the part is drawn natively).
     MH_LIBRARY_PARTS=0 turns it off."""
@@ -1457,7 +1659,8 @@ def pick_part(part: dict, box: tuple, s: dict | None):
         if not it:
             continue
         iid = it["id"]
-        if iid in seen or iid in DENY or iid in PART_USED or iid in CHOSEN.values():
+        if iid in seen or iid in DENY or iid in PART_USED or iid in CHOSEN.values() \
+                or _off_part(kind, iid, len(units)):
             continue
         seen.add(iid)
         if it.get("usable") == 0 or (it.get("quality") is not None and it["quality"] <= 2):

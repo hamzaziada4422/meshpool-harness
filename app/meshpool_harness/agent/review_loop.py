@@ -408,6 +408,31 @@ def _said(line: str, reply: str) -> bool:
     return line[:60] in reply
 
 
+_ADDED = re.compile(r"Added (\d+) slides? to (.+?\.pptx)(?: at slide (\d+))?", re.I)
+_SLIDE_NUMS = re.compile(r"\bslides?\s+(\d{1,3}(?:\s*(?:,|and|&|-|to)\s*\d{1,3})*)", re.I)
+
+
+def other_slides_only(line: str, mine: set) -> bool:
+    """True when a finding names slides and none of them is one of `mine` (the slides this turn added). The owner's
+    Copilot deck, 15 Dec 2026: one slide was added, and the review kept sending back slide 2's headline, one of the
+    user's own slides, so "give me the file now" got three replies."""
+    nums: set = set()
+    for m in _SLIDE_NUMS.finditer(str(line or "")):
+        got = [int(x) for x in re.findall(r"\d{1,3}", m.group(1))]
+        if re.search(r"\d\s*(?:-|to)\s*\d", m.group(1)) and len(got) == 2 and got[0] < got[1]:
+            got = list(range(got[0], got[1] + 1))
+        nums.update(got)
+    return bool(nums) and not (nums & set(mine))
+
+
+def _deck_len(path) -> int:
+    try:
+        from pptx import Presentation
+        return len(Presentation(str(path)).slides)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 class ReviewLoopMixin:
     """Mixed into agent.core.Agent (after GuardsMixin): the review order, the polish budget, the loop breaker, consent
     and the honest checker line. `g` is the turn's state dict of Agent._turn_inner."""
@@ -418,6 +443,14 @@ class ReviewLoopMixin:
         the polish round of this turn is spent once the deliverable works). by_stage, from the office gate, replaces
         what is known to fail."""
         st = g.setdefault("review", {"fails": {}, "polish": 0, "held": []})
+        mine = self._touched_slides()
+        if mine:                                      # slides added to the user's deck: their own slides are not ours
+            kept = [ln for ln in lines if not other_slides_only(ln, mine)]
+            if len(kept) < len(lines):
+                self._trace_note("review", f"left out {len(lines) - len(kept)} finding(s) on slides this turn did not touch")
+            if lines and not kept:
+                return False
+            lines = kept
         if by_stage is not None:
             st["fails"] = {s: list(v) for s, v in by_stage.items() if v}
         if not order_on():
@@ -431,6 +464,29 @@ class ReviewLoopMixin:
         if stage in POLISH:
             st["polish"] += 1
         return True
+
+    def _touched_slides(self) -> set:
+        """The slides this turn added to a deck the user already has (add_slides: "Added 1 slide to deck.pptx at slide
+        8"), else an empty set. Findings that name only the user's other slides are not this turn's work."""
+        out: set = set()
+        try:
+            for m in reversed(getattr(self, "messages", None) or []):
+                c = m.get("content")
+                if m.get("role") == "user" and isinstance(c, str) and "[meshpool]" not in c[:200]:
+                    break
+                if m.get("role") != "tool" or not isinstance(c, str):
+                    continue
+                for a in _ADDED.finditer(c):
+                    n, at = int(a.group(1)), a.group(3)
+                    if at:
+                        out.update(range(int(at), int(at) + n))
+                    else:
+                        total = _deck_len(self._abs(a.group(2)))
+                        if total:
+                            out.update(range(total - n + 1, total + 1))
+        except Exception as e:  # noqa: BLE001 - no filter then
+            swallowed(e, "agent.review_loop._touched_slides")
+        return out
 
     @staticmethod
     def _office_deliverable(g: dict) -> bool:

@@ -28,7 +28,7 @@ def test_every_default_skill_is_well_formed():
 
 
 def test_everyday_skills_name_only_real_tools():
-    assert {"make_document", "make_pdf", "make_spreadsheet", "make_deck"} <= _office_tools()
+    assert {"make_document", "make_pdf", "make_deck"} <= _office_tools() and "make_spreadsheet" not in _office_tools()
     everyday = ["inbox-triage", "email-reply", "meeting-prep", "meeting-notes", "chat-catch-up", "daily-plan",
                 "weekly-status-update", "memo", "proofread", "blog-post", "translate-document", "press-release",
                 "seo-content-brief", "social-posts", "competitor-analysis", "prd", "feedback-synthesis",

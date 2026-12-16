@@ -10,7 +10,7 @@ Do the asked thing first, at the size asked. A plan for something small (a newsl
 1. Take the goal, deadline, team and fixed dates from the request. Assume sensible ones if missing and list them in one line. Ask only if the goal itself is missing.
 2. Break the work into milestones, then tasks of one to five days. Mark dependencies. Work backwards from the deadline.
 3. Small plan: reply with the checklist (and save one .docx with make_document only if the user asked for a file).
-4. Large project, or the user asked for a spreadsheet, timeline or tracker: build one workbook with make_spreadsheet (tasks with owner, start, end, duration and dependency; a week-by-week timeline sheet; a risks sheet). Still one file.
+4. Large project, or the user asked for a spreadsheet, timeline or tracker: build one workbook under skill `excel-model` (tasks with owner, start, end, duration and dependency; a week-by-week timeline sheet; a risks sheet). Still one file.
 5. Create tasks in a connected work tracker only if the user asks.
 6. Reply with the milestones, the critical path and the file name if there is one.
 

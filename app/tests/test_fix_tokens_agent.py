@@ -740,6 +740,8 @@ def test_apply_patch_repairs_missing_markers_crlf_and_trailing_spaces():
 
 def test_code_steps_are_capped_at_4096_output_tokens_until_a_long_write_ends_normally(tmp_path, monkeypatch):
     monkeypatch.delenv("MH_STEP_MAX_TOKENS", raising=False)
+    assert _agent(tmp_path)._body()["max_tokens"] > 4096           # 0.0.36 (owner): no token limit unless one is set
+    monkeypatch.setenv("MH_STEP_MAX_TOKENS", "4096")
     a = _agent(tmp_path)
     assert a._body()["max_tokens"] == 4096
     a._need_more = True                                            # a single long write legitimately needed more
@@ -965,8 +967,10 @@ def test_a_long_stalled_turn_is_told_to_converge_then_wrapped_but_progress_is_ne
     # a turn that keeps making progress is never touched, however long or wordy it is
     g2 = {"t0": now - 3000, "np": 1}
     assert a._budget_escalation(g2, {"out": 99999}) == ""
-    # output alone can trigger it too
+    # output alone triggers it only when an output limit is set (0.0.36: none by default)
     g3 = {"t0": now, "np": 3, "np_x": 3}
+    assert a._budget_escalation(dict(g3), {"out": 16000}) == ""
+    monkeypatch.setenv("MH_TURN_OUT_SOFT", "12000")
     assert "Converge now" in a._budget_escalation(g3, {"out": 16000})
     monkeypatch.setenv("MH_TURN_STALL", "0")
     assert a._budget_escalation({"t0": now - 9999, "np": 99}, {"out": 99999}) == ""

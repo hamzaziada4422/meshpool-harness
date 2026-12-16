@@ -53,21 +53,6 @@ def test_digest_counts_review_rows_apart_from_failures():
     assert "0 failing" in head and "1 to review" in head and "not OK" not in head
 
 
-def test_a_rebuild_naming_its_own_workbook_is_not_read_as_statements(tmp_path, monkeypatch):
-    from meshpool_harness.agent import office_mcp_server as S
-    book = tmp_path / "Apple_DCF.xlsx"
-    openpyxl.Workbook().save(book)
-    (tmp_path / "Apple_DCF.xlsx.provenance.json").write_text(json.dumps({"tool": "dcf_from_scanned"}))
-    monkeypatch.setattr(S, "_resolve", lambda p, find=True: Path(p) if Path(p).is_absolute() else tmp_path / p)
-    assert S._own_dcf_book(str(book), None)
-    assert S._own_dcf_book("Apple_DCF.xlsx", "Apple_DCF.xlsx")
-    other = tmp_path / "statements.xlsx"
-    openpyxl.Workbook().save(other)
-    assert not S._own_dcf_book(str(other), "Apple_DCF.xlsx")
-    msg, err = S._dcf_from_scanned_now(path=str(book), filename="Apple_DCF.xlsx")
-    assert err and "not the company's statements" in msg
-
-
 def test_mixed_currency_sizing_gets_one_currency():
     from engines.forge.brief import one_currency_sizing as f
     r = "TAM = US$58.4bn (sourced); SAM = €20.4bn, 35% of TAM; SOM = €204m, 1% of SAM"
@@ -77,13 +62,6 @@ def test_mixed_currency_sizing_gets_one_currency():
     same = "TAM $5bn, SAM $2bn, SOM $0.1bn"
     assert f(same) == same
     assert f("Revenue US$5bn and €3bn") == "Revenue US$5bn and €3bn"   # not a sizing
-
-
-def test_company_dcf_route_comes_before_the_inputs_json_kit():
-    from engines.office_kits.route import office_find
-    text = office_find("Value Apple with a DCF in Excel")[0]
-    first = next(l for l in text.splitlines() if l.startswith("## "))
-    assert "[dcf-company]" in first and "dcf_from_scanned" in text
 
 
 def test_a_spilled_output_is_found_by_name_or_mistyped_path(tmp_path):
@@ -134,7 +112,7 @@ def test_a_workbook_never_reaches_pdfium_as_a_report(tmp_path, monkeypatch):
     (tmp_path / "Apple_DCF.xlsx.provenance.json").write_text("{}")
     other = tmp_path / "sales.xlsx"
     openpyxl.Workbook().save(other)
-    assert S._not_a_report(book).startswith("Apple_DCF.xlsx is the DCF workbook")
+    assert S._not_a_report(book).startswith("Apple_DCF.xlsx is a DCF workbook")
     assert "spreadsheet" in S._not_a_report(other)
     (tmp_path / "r.pdf").write_bytes(b"%PDF-1.4\n")
     assert S._not_a_report(tmp_path / "r.pdf") == ""

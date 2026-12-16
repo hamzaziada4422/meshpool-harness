@@ -369,6 +369,45 @@ def excerpt(formula: str, pos: int, width: int = 36) -> str:
     return ("..." if a else "") + f[a:pos] + " >>" + f[pos:b] + ("..." if b < len(f) else "")
 
 
+TEXT_REF = re.compile(r"^(?:'((?:[^']|'')+)'|([A-Za-z_][\w.]*))!(\$?[A-Z]{1,3}\$?\d{1,7})$")
+LISTING_SHEET = re.compile(r"source|check|audit|note|log|map|index|content|read ?me", re.I)
+LISTING_LABEL = re.compile(r"source|\bcell\b|\bref|location|where|link to|reads from", re.I)
+
+
+def text_ref(value, sheetnames) -> str | None:
+    """A reference typed as text where a formula belongs (0.0.35 live DCF: the Cover's value per share read
+    'Valuation!$B$58' and showed no number): the formula it should be, "=Valuation!$B$58", when the whole text is a cell
+    of a sheet in this workbook; None otherwise."""
+    if not isinstance(value, str):
+        return None
+    t = value.strip()
+    m = TEXT_REF.match(t)
+    if not m:
+        return None
+    sh = (m.group(1) or "").replace("''", "'") or m.group(2)
+    return "=" + t if sh.lower() in {str(n).lower() for n in sheetnames} else None
+
+
+def text_refs(wb) -> list[tuple[str, str, str, str]]:
+    """[(sheet, cell, text, formula)] of every reference typed as text in an openpyxl workbook loaded with formulas.
+    A tab that lists where things are (Sources, Checks, Notes) and a row labelled source, cell or location may name a
+    cell as text on purpose, and are left out."""
+    out = []
+    names = list(wb.sheetnames)
+    for ws in wb.worksheets:
+        if not hasattr(ws, "iter_rows") or LISTING_SHEET.search(ws.title):
+            continue
+        for row in ws.iter_rows():
+            lab = next((str(c.value) for c in row[:3] if isinstance(c.value, str) and c.value.strip()), "")
+            if LISTING_LABEL.search(lab):
+                continue
+            for c in row:
+                f = text_ref(c.value, names)
+                if f:
+                    out.append((ws.title, c.coordinate, c.value.strip(), f))
+    return out
+
+
 def lint_workbook(wb, cap: int = 0) -> list[dict]:
     """Every formula of an openpyxl workbook (loaded with formulas) that lint_formula finds wrong:
     [{"sheet", "cell", "kind", "pos", "detail", "formula"}], one per problem, top to bottom. cap > 0 stops early."""
@@ -386,6 +425,11 @@ def lint_workbook(wb, cap: int = 0) -> list[dict]:
                     out.append({"sheet": ws.title, "cell": c.coordinate, "formula": v, **p})
                     if cap and len(out) >= cap:
                         return out
+    for sh, cell, text, f in text_refs(wb):
+        out.append({"sheet": sh, "cell": cell, "formula": text, "kind": "text_reference", "pos": 0,
+                    "detail": f"a reference typed as text, so the cell shows no number: write the formula {f}"})
+        if cap and len(out) >= cap:
+            break
     return out
 
 
@@ -394,7 +438,8 @@ KIND_WORDS = {"stray_equals": "'=' inside a formula where a value is expected",
               "unclosed_quote": "a quote that is not closed",
               "missing_sheet": "a reference to a sheet that does not exist",
               "ref_error": "#REF! written into the formula",
-              "operator": "an operator where a value is expected"}
+              "operator": "an operator where a value is expected",
+              "text_reference": "a cell reference typed as text where a formula belongs"}
 
 
 def lint_groups(findings: list[dict]) -> list[dict]:

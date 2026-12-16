@@ -163,3 +163,24 @@ def test_bad_tool_arguments_reach_the_model_and_leave_no_incident(monkeypatch, t
     reply = next(json.loads(x) for x in out.getvalue().splitlines() if x.strip().startswith("{") and '"id": 1' in x)
     assert reply["result"]["isError"] and "Bad arguments" in reply["result"]["content"][0]["text"]
     assert not log.exists() or not log.read_text().strip()
+
+
+def test_a_template_profile_is_a_working_file_kept_out_of_the_user_s_folder(tmp_path, monkeypatch):
+    """0.0.36 client run: deck_profile left "CI Capital Introduction_profile.json" beside the user's deck."""
+    from meshpool_harness.agent import office_mcp_server as S
+    deck = _deck(tmp_path / "CI Capital Introduction.pptx")
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    monkeypatch.setattr(S, "_readable", lambda p: True)
+    monkeypatch.setattr(S, "_resolve", lambda v, find=True: Path(v) if Path(v).is_absolute() else tmp_path / v)
+    from engines.office_kits import tools as KT
+    seen = {}
+
+    def fake_profile(path, output=None):
+        seen["out"] = output
+        Path(output).write_text("{}")
+        return f"Profile written to {output}", False
+    monkeypatch.setitem(KT.TOOLS, "deck_profile", (fake_profile,) + tuple(KT.TOOLS["deck_profile"][1:]))
+    text, failed = S._kit_tool("deck_profile")(path=str(deck))
+    assert not failed
+    assert Path(seen["out"]).parent == tmp_path / ".meshpool" / "kits"
+    assert sorted(f.name for f in tmp_path.iterdir() if not f.name.startswith(".")) == ["CI Capital Introduction.pptx"]

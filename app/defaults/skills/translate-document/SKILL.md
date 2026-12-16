@@ -8,7 +8,7 @@ description: Translate a document or text into another language, keeping its for
 1. Read the source file (Word, PDF, Excel, PowerPoint, text) or the pasted text. Note the target language and any terms that must stay as they are (product names, legal terms).
 2. Translate meaning, not word by word. Keep numbers, dates and names exact; adapt date and number formats only if the user asks.
 3. Keep the structure: headings, lists, tables and their order.
-4. Save the result in the same format with the language code in the name (for example report.de.docx) using make_document or make_spreadsheet.
+4. Save the result in the same format with the language code in the name (for example report.de.docx) with python-docx or openpyxl, keeping the original's styles and formulas.
 5. Reply with the file name and any terms you were unsure of.
 
 Rules for this skill:

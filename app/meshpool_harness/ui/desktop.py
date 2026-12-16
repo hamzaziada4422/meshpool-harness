@@ -295,6 +295,7 @@ def _native_window(url: str) -> bool:
         win = webview.create_window("meshpool", url, background_color="#141415" if dark else "#FBFBFB",
                                     text_select=True, **window_size(webview))
         WINDOW[0] = win
+        _drop_paths(win)
         kw = {"gui": gui, "private_mode": False, "storage_path": str(C.runs_dir() / "webview")}
         ico = C.APP.parent / "Meshpool.ico"
         if os.name == "nt" and ico.exists():
@@ -314,6 +315,35 @@ def _native_window(url: str) -> bool:
         WINDOW[0] = None
         print(f"Native window failed ({type(e).__name__}: {e}); using a browser window.")
         return False
+
+
+def _drop_paths(win) -> None:
+    """A file dropped on the window: the page gets its real path (pywebview's pywebviewFullPath), so the message names
+    the user's own file, not only meshpool's copy. The owner, 15 Dec 2026: "the file should come with its path when
+    dragged and dropped". A pywebview without DOM events: the drop works as before, with the copy only."""
+    try:
+        from webview.dom import DOMEventHandler
+    except Exception:  # noqa: BLE001
+        return
+
+    def on_drop(e):
+        try:
+            files = ((e or {}).get("dataTransfer") or {}).get("files") or []
+            paths = [str(f.get("pywebviewFullPath")) for f in files if isinstance(f, dict) and f.get("pywebviewFullPath")]
+            if paths:
+                win.evaluate_js("window.mhDropPaths && window.mhDropPaths(" + json.dumps(paths) + ")")
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.desktop._drop_paths")
+
+    def on_loaded():
+        try:
+            win.dom.document.events.drop += DOMEventHandler(on_drop, False, False)
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.desktop._drop_paths.loaded")
+    try:
+        win.events.loaded += on_loaded
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.desktop._drop_paths.events")
 
 
 SETUP_GUIDE = "https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/SETUP.md"
@@ -587,6 +617,42 @@ def show_in_folder(path: Path) -> None:
     else:
         subprocess.Popen(["xdg-open", str(path if path.is_dir() else path.parent)], stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL)
+
+
+# The Office files "Open in Excel / PowerPoint / Word" may hand to the system, and the app each one belongs to. Nothing
+# else is opened this way: an executable, a script or a web page never reaches the system's default app from a card.
+OFFICE_APPS = {**dict.fromkeys(("xlsx", "xlsm", "xls", "xlsb", "csv"), "Excel"),
+               **dict.fromkeys(("docx", "docm", "doc", "dotx", "rtf"), "Word"),
+               **dict.fromkeys(("pptx", "pptm", "ppt", "ppsx", "pps", "potx"), "PowerPoint")}
+_MAC_APPS = {"Excel": "Microsoft Excel", "Word": "Microsoft Word", "PowerPoint": "Microsoft PowerPoint"}
+
+
+def office_app(name: str) -> str:
+    """Excel, Word or PowerPoint for a file name, "" for anything else."""
+    return OFFICE_APPS.get(Path(str(name)).suffix.lower().lstrip("."), "")
+
+
+def open_in_office(path: Path) -> str:
+    """Open an Office file in the person's own app, on their click. On a Mac it asks for Microsoft's app by name when
+    it is installed (a .xlsx would otherwise go to Numbers); elsewhere the system's app for the file type opens it.
+    Returns the app's name; ValueError for any other kind of file, or when no app can open it here."""
+    path = Path(path)
+    app = office_app(path.name)
+    if not app:
+        raise ValueError("Only Excel, PowerPoint and Word files open in Office from here.")
+    if not path.is_file():
+        raise ValueError("That file is gone.")
+    try:
+        if sys.platform == "darwin":
+            have = any(Path(d, _MAC_APPS[app] + ".app").exists() for d in ("/Applications", str(Path.home() / "Applications")))
+            subprocess.Popen(["open", "-a", _MAC_APPS[app], str(path)] if have else ["open", str(path)])
+        elif os.name == "nt":
+            os.startfile(str(path))  # noqa: S606  the app Windows has for .xlsx, .docx, .pptx
+        else:
+            subprocess.Popen(["xdg-open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as e:
+        raise ValueError(f"No app here opens {path.suffix} files ({e.strerror or e}). The file is at: {path}") from None
+    return app
 
 
 def reveal(path: Path) -> None:

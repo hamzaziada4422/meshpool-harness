@@ -13,7 +13,8 @@ def test_tool_output_files_named_in_a_reply_are_not_claimed_deliverables(tmp_pat
 def test_a_real_deliverable_that_is_missing_is_still_reported(tmp_path):
     (tmp_path / "Edita_chat_full_log.docx").write_bytes(b"x" * 10)
     reply = "I saved Edita_chat_full_log.docx and notes_out.txt."
-    assert DL.claims_missing(reply, tmp_path, []) == ["notes_out.txt"]
+    assert DL.claims_missing(reply, tmp_path, [], "save the log and the notes to notes_out.txt") == ["notes_out.txt"]
+    assert DL.claims_missing(reply, tmp_path, [], "save the log") == []       # a .txt nobody asked for: a working file
 
 
 def test_escaped_and_hyphenated_tool_output_names_are_not_claims():

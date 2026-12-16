@@ -170,8 +170,8 @@ _FILE_OR_CELLS = re.compile(r"\.(?:xlsx|xlsm|xls|docx?|pptx?|csv)\b|\b(?:update|
 
 def valuation_job(text: str) -> bool:
     """A request to value a company, with or without its report ("value Oriental Weavers", "a DCF of Elsewedy",
-    "what is CIB worth"). dcf_from_scanned finds the filings, researches the assumptions and builds the model, so the
-    chat offers it; the user names no tool. An edit to a workbook or deck the user already has is not one."""
+    "what is CIB worth"). The chat moves to Hermes, which builds the model from fetch_financials and research_pack;
+    the user names no tool. An edit to a workbook or deck the user already has is not one."""
     t = str(text or "").split(SEP)[0]
     if _DCF_BUILD.search(t) and not _FILE_OR_CELLS.search(t):     # "a DCF in Excel and a deck": still a valuation job
         return True
@@ -275,8 +275,7 @@ def three_statement_target(text: str) -> tuple[str, str]:
 def statements_job(text: str) -> bool:
     """A request to put a report's statements into Excel, or to build a DCF from a report or of a company ("spread
     these statements into Excel", "build a DCF from this report", "value Oriental Weavers"). Those go through
-    spread_from_scanned and dcf_from_scanned, which read scans, check every total and research the assumptions, so the
-    chat must offer them (not Codex's one command tool, which read the pages by shell OCR)."""
+    fetch_financials and read_financials, which read scans and check every total, so the chat must offer them (not Codex's one command tool, which read the pages by shell OCR)."""
     t = str(text or "").split(SEP)[0]
     return bool(_STMT.search(t) and _STMT_TO.search(t)) or valuation_job(t)
 
@@ -487,6 +486,17 @@ _REVISE_THING = re.compile(
 _ADD_SLIDES = re.compile(r"\b(?:add|insert|include|append)\b(?:\W+[\w&'-]+){0,3}?\W+slides?\b(?![\s-]*\d)", re.I)
 _QUESTION_ONLY = re.compile(r"^\W*(?:what|why|how|where|when|who|which|is|are|does|do|can you explain)\b[^.!]*\?\s*$",
                             re.I)
+
+
+def adds_slides(text: str) -> bool:
+    """New slides for a deck the user has: "add a slide showing X" with the deck attached or named. add_slides keeps
+    that deck's look. The owner, 15 Dec 2026: "update this add a slide showing how meshpool is better than github
+    copilot" with meshpool-deck.pptx attached got no deck tools, and the agent spent 13 minutes and three rebuilds
+    finding a way to run the engine by hand."""
+    full = str(text or "")
+    t = full.split(SEP)[0]
+    return bool(_ADD_SLIDES.search(t) and not code_first(t)
+                and (re.search(r"\.pptx?\b", full, re.I) or re.search(r"\b(?:the|this|that|my|our)\s+(?:deck|presentation)\b", t, re.I)))
 
 
 def deck_followup(text: str, deck) -> bool:

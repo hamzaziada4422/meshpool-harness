@@ -37,7 +37,6 @@ openpyxl's `insert_rows` and `insert_cols` move cells but do not update formulas
 
 - Write into rows already left blank inside the block (good models leave room), or append below the block and extend the totals.
 - For a true insertion, do it in LibreOffice headless (it updates references the way Excel does), then reopen with openpyxl.
-- Or rebuild the sheet from the builder (`modelkit.py`) with the new structure and compare outputs with `diff --values`.
 
 After any structural edit, `modelmap map` again: flows, outputs and problems must match what you planned.
 

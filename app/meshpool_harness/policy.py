@@ -29,8 +29,9 @@ from meshpool_harness.core.swallowed import swallowed
 LOG = logging.getLogger("meshpool.policy")
 
 # policy name -> the access mode name the code uses (config.MODE_ALIASES)
-MODES = {"ask": "ask", "accept-edits": "edits", "full": "auto"}
-_RANK = {"ask": 0, "edits": 1, "auto": 2}
+MODES = {"ask": "ask", "accept-edits": "edits", "full": "auto", "skip-permissions": "skip",
+         "bypass-permissions": "bypass"}
+_RANK = {"ask": 0, "edits": 1, "auto": 2, "skip": 3, "bypass": 4}
 CHANNELS = ("stable", "beta", "off")
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$")      # a model id or a profile name
 
@@ -242,7 +243,7 @@ def max_mode() -> str | None:
 
 
 def clamp_mode(mode):
-    """An access mode (ask, edits, auto) no higher than the policy allows. Anything else is returned as it is."""
+    """An access mode (ask, edits, auto, skip) no higher than the policy allows. Anything else is returned as it is."""
     top = max_mode()
     if top and mode in _RANK and _RANK[mode] > _RANK[top]:
         return top

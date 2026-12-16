@@ -1405,12 +1405,16 @@ def readme_text(r: Path | None = None, compact: bool = False) -> str:
     cats = ", ".join(f"{CATEGORY_WORDS.get(k, k.replace('_', ' '))} {n}" for k, n in list(sm["cats"].items())[:10])
     charts = ", ".join(f"{k} {n}" for k, n in list(sm["charts"].items())[:8])
     if compact:
+        names = {kb.USER: "the user's own", kb.SHARED: "the company's shared one", kb.BUILTIN: "meshpool's built-in",
+                 kb.ONLINE: "the online one"}
+        got = [names[o] for o, _ in kb.roots() if o in names]
         who = {(kb.USER,): "The user's slide library is", (kb.BUILTIN,): "meshpool's built-in slide library is",
                (kb.USER, kb.BUILTIN): "meshpool's built-in slide library and the user's own are",
                (kb.SHARED, kb.BUILTIN): "meshpool's built-in slide library and the company's shared one are",
                (kb.USER, kb.SHARED, kb.BUILTIN): "meshpool's built-in slide library, the company's shared one and "
                                                  "the user's own are"}.get(
-            tuple(o for o, _ in kb.roots()), "The slide library is")
+            tuple(o for o, _ in kb.roots()), ("The slide libraries (" + ", ".join(got) + ") are") if len(got) > 1
+            else "The slide library is")
         return (f"{who} in use: {c['slides']} slide layouts ({cats or 'none'}), "
                 f"{c['charts']} chart styles ({charts or 'none'}), {c['icons_drawn']} icons drawn as shapes. Write "
                 "funnel, pyramid, cycle and process slides as usual: the engine draws one from a fitting library "
@@ -1459,7 +1463,7 @@ A slide is drawn from a layout of its kind with the same number of items, or one
   labels and number format are the deck's own.
 - Icons: one set per deck. A library icon whose name matches is drawn as a shape in a theme colour; otherwise a
   built-in icon (`find_icon` searches those). Library icons: {names or 'none'}.
-- Pictures: a picture slot is filled by the picture cascade, cheapest source first, at most 1 USD per deck.
+- Pictures: a picture slot is filled by the picture cascade, cheapest source first, with no spending cap.
 - Checks: `check_deck(path)` runs meshpool's deck rules on any .pptx.
 
 ## Registry
@@ -1527,7 +1531,7 @@ def main(argv=None) -> int:
     ex.add_argument("path", help="the archive to write (.zip, or .tar.gz)")
     im = sub.add_parser("import")
     im.add_argument("path", help="an archive made by `meshpool library export`")
-    sub.add_parser("sync", help="download the shared library set in MH_SHARED_LIBRARY")
+    sub.add_parser("sync", help="fetch the online library now, and the shared library set in MH_SHARED_LIBRARY")
     a = ap.parse_args(argv)
     if a.cmd in ("export", "import", "sync"):
         from . import library_share as SH
@@ -1540,8 +1544,13 @@ def main(argv=None) -> int:
                 res = SH.import_archive(a.path)
                 print(f"Imported {res['files']} files into {res['path']}.")
             else:
-                res = SH.sync_shared(force=True)
-                print(("Downloaded the shared library to " + res["path"] + ".") if res["synced"] else res["why"])
+                from . import library_online as LO
+                if LO.on():
+                    res = LO.sync()
+                    print(("Fetched the online library to " + res["path"] + ".") if res["synced"] else res["why"])
+                if os.environ.get("MH_SHARED_LIBRARY", "").strip() or not LO.on():
+                    res = SH.sync_shared(force=True)
+                    print(("Downloaded the shared library to " + res["path"] + ".") if res["synced"] else res["why"])
         except (ValueError, PermissionError, OSError) as e:
             print(str(e))
             return 1

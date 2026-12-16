@@ -19,14 +19,15 @@ def test_direct_note_names_libraries_not_engine_tools():
 
 def test_engine_note_unchanged_and_mentions_save_as():
     n = CAP.note(["spreadsheet"])
-    assert "make_spreadsheet" in n and "save_as" in n
+    assert "excel-model" in n and "recalc_and_read" in n and "make_spreadsheet" not in n
+    assert "save_as" in CAP.note(["presentation"])
 
 
 def test_direct_notes_never_forbid_writing_by_hand():
     t = AS._notes("all", "direct", True, False)
-    assert "Never write a .pptx or .xlsx by hand" not in t and "openpyxl" in t
+    assert "Never write a .pptx by hand" not in t and "openpyxl" in t
     assert "edit_office_file" not in t                      # not offered in office direct until an engine job
-    assert "Never write a .pptx or .xlsx by hand" in AS._notes("all", True, True, False)
+    assert "Never write a .pptx by hand" in AS._notes("all", True, True, False)
     assert "make_spreadsheet" not in AS._notes("all", False, True, False)
 
 
@@ -70,7 +71,7 @@ def test_save_as_never_replaces_an_existing_file(tmp_path, monkeypatch):
 
 
 def test_schemas_offer_save_as():
-    for name in ("make_deck", "make_spreadsheet"):
+    for name in ("make_deck",):
         assert "save_as" in S.TOOLS[name][2]
 
 

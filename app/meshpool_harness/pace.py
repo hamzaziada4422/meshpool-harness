@@ -83,6 +83,11 @@ def classify(text: str, has_files: bool = False, goal: bool = False) -> str:
         return "normal"
     if _DEEP.search(t):
         return "deep"
+    from meshpool_harness.core import runtrace as RT
+    if RT.asks_for_log(t):
+        return "normal"                       # "send me the full logs", "what took so long": the log is a file to hand
+                                              # over (runtrace.log_note), which the quick note's "do not create or
+                                              # change files" forbade
     if _FOLLOW_UP.search(t):
         return "normal"                       # "where is it", "go": about work already asked for, never a 30 s answer
     if has_files or len(t) > 400 or t.count("\n") > 4:

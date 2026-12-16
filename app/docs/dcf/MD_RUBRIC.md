@@ -90,3 +90,6 @@ Any workbook, not only a DCF: every typed input needs a source and no cell may s
 
 - M33 spread_filled (blocking): the historical spread carries revenue, operating profit, D&A, capex and working capital for every year.
 - M34 market_driven (blocking): revenue growth starts from a sourced market view (market size and growth, consensus, guidance, blended CAGR with weights) or a sourced driver build; history only sanity-checks it. Answers: market_cagr, market_cagr_source, revenue_method, market_triangulation.
+- M41 one_date (blocking): every valuation date in the workbook is the one valuation_date cell; a date typed again fails.
+- M42 terminal_growth (blocking): terminal growth (dcf_g) is a reasoned judgement below the WACC: the rate and why on the Cover, the WACC x terminal growth grid brackets it, and a rate more than 1.5 points from meshpool's reference for the model currency (engines/valuation/terminal_rule.py: 2.5% in a developed-market currency; in an emerging-market local currency at most 5%, at most long-run nominal GDP growth, at least one point below the discount rate) is flagged for review so the Cover says why.
+- M43 text_reference (blocking): no cell holds the text of a cell reference (a Cover cell reading `Valuation!$B$58`) where a formula belongs; tabs that list cell locations (Sources, Checks) are left out.

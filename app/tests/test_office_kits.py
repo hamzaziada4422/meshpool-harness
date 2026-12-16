@@ -76,7 +76,7 @@ def test_soffice_found_from_environment(tmp_path, monkeypatch):
 # ---- wrappers: refusals that need no Office or LibreOffice
 
 def test_every_tool_has_schema_and_function():
-    assert len(KT.TOOLS) == 18
+    assert len(KT.TOOLS) == 16                              # excel_build and excel_verify retired (0.0.35)
     for name, (fn, desc, props, req) in KT.TOOLS.items():
         assert callable(fn) and desc.strip() and set(req) <= set(props), name
 
@@ -109,9 +109,6 @@ def test_argument_checks(tmp_path):
     x = tmp_path / "m.xlsx"
     x.write_bytes(b"x")
     assert KT.excel_whatif(str(x), [])[1]
-    assert KT.excel_build("npv", str(x), str(tmp_path / "o.xlsx"))[1]
-    assert KT.excel_build("dcf", str(x), str(tmp_path / "o.csv"))[1]
-    assert KT.excel_verify("npv", str(x), str(x))[1]
 
 
 def test_timeout_comes_back_as_text(tmp_path):
@@ -166,24 +163,6 @@ def test_deck_search_house_library():
     assert "no index" not in text and '"tier": "house"' in text, text      # rows from the house library, not an empty search
 
 
-@needs_office
-def test_excel_build_map_audit_and_whatif(tmp_path):
-    inputs = KITS / "excel" / "examples" / "dcf_inputs.json"
-    out = tmp_path / "dcf.xlsx"
-    text, failed = KT.excel_build("dcf", str(inputs), str(out))
-    assert not failed, text
-    m, failed = KT.excel_map(str(out))
-    assert not failed and "Checks" in m
-    a, failed = KT.excel_audit(str(out))
-    assert not failed and "AUDIT CLEAN" in a, a
-    v, failed = KT.excel_verify("dcf", str(inputs), str(out))
-    assert not failed and "VERIFIED" in v, v
-    before = out.read_bytes()
-    w, failed = KT.excel_whatif(str(out), ["Inputs!C8=0.12"])
-    assert out.read_bytes() == before                              # what-if works on a copy
-    assert (tmp_path / "dcf_whatif.xlsx").exists() or failed
-
-
 # ---- registration in the office tool server
 
 def test_registered_with_the_office_server(monkeypatch, tmp_path):
@@ -221,7 +200,7 @@ def test_deck_structure_keeps_orders_and_repeats(tmp_path):
     ("make an executive deck, no template, with our brand colour and logo", "deck-house-template"),
     ("change the WACC and tell me which outputs move", "excel-whatif"),
     ("make this model look like the company's workbook template", "excel-restyle"),
-    ("build a DCF for this company", "excel-build-dcf"),
+    ("build a DCF for this company", "dcf-company"),
     ("what changed between the two versions of this workbook", "excel-compare"),
     ("review this model for hardcoded numbers and broken formulas", "excel-audit"),
 ])
@@ -380,3 +359,21 @@ def test_deck_structure_lists_the_shapes_to_fill(tmp_path):
     text, failed = KT.deck_structure(str(tmp_path / "t.pptx"), "1,1")
     assert not failed, text
     assert "slide 1:" in text and "slide 2:" in text and "Sample title" in text
+
+
+def test_deck_search_without_a_match_says_how_to_search(monkeypatch):
+    monkeypatch.setattr(KT, "_run", lambda *a, **k: ("(no output)", 0))
+    text, failed = KT.deck_search("revenue growth")
+    assert not failed and "category" in text
+
+
+def test_audit_findings_are_an_answer_not_a_failed_call(monkeypatch, tmp_path):
+    """Hermes pauses a server for a minute after three failed calls in a row: findings must not count as failures."""
+    p = tmp_path / "b.xlsx"
+    p.write_bytes(b"x")
+    monkeypatch.setattr(KT, "_exists", lambda *a: "")
+    monkeypatch.setattr(KT, "_run", lambda *a, **k: ("ERRORS       0\nCOLOR        2\n   Opex!C6: pure link", 1))
+    out, failed = KT.excel_audit(str(p))
+    assert not failed and "COLOR" in out
+    monkeypatch.setattr(KT, "_run", lambda *a, **k: ("Traceback: cannot open", 1))
+    assert KT.excel_audit(str(p))[1]                                               # an audit that did not run is

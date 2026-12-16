@@ -138,27 +138,35 @@ def test_app_window_macos_uses_the_bundled_app_and_skips_it_on_macos_11(monkeypa
     assert all(str(app) not in c for c in D._app_candidates())
 
 
-# ---------- sign-in pages open in the app ------------------------------------------------------------------------------
+# ---------- pages the user opens go to the default browser (Chromium is the agent's) ----------------------------------
 
-def test_sign_in_page_opens_in_the_app_not_the_system_browser(monkeypatch):
+def test_sign_in_page_opens_in_the_default_browser_not_the_agents(monkeypatch):
     from meshpool_harness.ui import browser_api as BA
     from meshpool_harness.ui import server as SRV
     opened, system = [], []
     monkeypatch.setattr(BA, "open_signin", lambda u: opened.append(u))
-    monkeypatch.setattr(SRV.webbrowser, "open", lambda u: system.append(u))
-    assert SRV._open_web("https://example.com/auth") is True
-    assert opened == ["https://example.com/auth"] and not system
+    monkeypatch.setattr(SRV.webbrowser, "open", lambda u: system.append(u) or True)
+    assert SRV._open_web("https://example.com/auth") is False
+    assert system == ["https://example.com/auth"] and not opened
 
 
-def test_sign_in_falls_back_to_the_system_browser_only_without_an_engine(monkeypatch):
+def test_the_browser_panel_shows_the_page_only_without_a_default_browser(monkeypatch):
     from meshpool_harness.ui import browser_api as BA
     from meshpool_harness.ui import server as SRV
-    system = []
-    monkeypatch.setattr(SRV.webbrowser, "open", lambda u: system.append(u))
+    opened = []
+    monkeypatch.setattr(SRV.webbrowser, "open", lambda u: False)
+    monkeypatch.setattr(BA, "open_signin", lambda u: opened.append(u))
+    assert SRV._open_web("https://example.com/b") is True and opened == ["https://example.com/b"]
     monkeypatch.setattr(BA, "open_signin", lambda u: (_ for _ in ()).throw(RuntimeError("no engine")))
-    assert SRV._open_web("https://example.com/b") is False and system == ["https://example.com/b"]
+    assert SRV._open_web("https://example.com/c") is False
     with pytest.raises(ValueError):
         SRV._open_web("file:///etc/passwd")
+
+
+def test_web_links_in_the_app_go_through_the_default_browser():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui" / "app.js").read_text(encoding="utf-8")
+    assert "u.origin === location.origin" in js and "openExternal(u.href)" in js
 
 
 def test_address_checks():

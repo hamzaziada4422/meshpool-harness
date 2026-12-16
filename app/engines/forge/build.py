@@ -2782,7 +2782,7 @@ def chart_fact_checks(slides, facts, rules) -> dict[int, list[str]]:
 
 
 _GATE_RE = re.compile(r"sits on top of|is unreadable on its fill|overlap|empty filled box|table is taller than its frame|no data to draw|"
-                      r"about half of the page body is empty|say the same thing twice|rendered text overlaps|broken across two lines|is cut off")
+                      r"about half of the page body is empty|say the same thing twice|rendered text overlaps|broken across two lines|is cut off|shows the same data as the chart")
 
 
 def _slide_score(msgs) -> tuple[int, int]:
@@ -3127,6 +3127,15 @@ Return ONLY JSON: {{"slides": [the full slide JSON for every slide, in order]}}.
     return changed
 
 
+def _small_deck(n) -> bool:
+    """A deck of one or two slides: the build skips the analysis stage (synthesis and the MD consult) and, unless asked
+    for, the peer set, so it takes minutes rather than the 8 a one-slide deck took in 0.0.35. MH_DECK_SMALL_FAST=0 off."""
+    try:
+        return 0 < int(n or 0) <= 2 and os.environ.get("MH_DECK_SMALL_FAST", "1") != "0"
+    except (TypeError, ValueError):
+        return False
+
+
 def _stage(text: str) -> None:
     """What the deck build is doing now, for the chat's working line (checks.stage; a no-op outside a chat)."""
     try:
@@ -3447,13 +3456,15 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                 TLN.lost("Outside research", why_)
         if ok_:
             from engines.research.dossier import build_dossier
-            # research sized to the deck: one slide spent 6 of its 12 minutes here (live run, Dec 2026)
+            # research sized to the deck: one slide spent 6 of its 12 minutes here (live run, Dec 2026), a 12-slide
+            # deck 330 s of a 20-minute build (release gate, 0.0.36). The stage is named, so the user sees it.
             _few = slides_wanted <= 2
+            _stage("researching the company")
             dossier = build_dossier(brief, facts, client=client,
                                     models=_CR.text_models(_CR.settings(rules)) or [MODEL], out_dir=str(out),
                                     rules=rules, task_id=f"{task_id}-dossier",
-                                    max_questions=6 if _few else 10 if slides_wanted <= 5 else None,
-                                    time_budget_s=120 if _few else 240 if slides_wanted <= 5 else None)
+                                    max_questions=6 if _few else 10 if slides_wanted <= 5 else 12,
+                                    time_budget_s=90 if _few else 180 if slides_wanted <= 5 else 270)
             facts.extend(dossier["facts"])
             _dfail = [f for f in dossier.get("failures") or [] if isinstance(f, str)]   # its own steps, not a blocked page
             if _dfail:
@@ -3468,7 +3479,10 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             if ok_ and isinstance(dossier, dict) else []
         _mkt = str(((dossier.get("identity") or {}).get("market") or {}).get("name") or "") if _ids else ""
         _local = not subjects and len(_ids) == 1 and _PEL.local_subject(_mkt, str(_ids[0].get("ticker") or ""))
-        if (len(subjects) == 1 or _local) and os.environ.get("MH_PEERS", "1") != "0":
+        # a one- or two-slide deck skips the peer set unless the request is about a comparison: the peer call and its SEC
+        # checks were part of the fixed minutes a one-slide deck spent (about 8 minutes live, 0.0.35)
+        _peers_asked = re.search(r"(?i)\bpeers?\b|compar|competit|multiples?\b|valuation|versus|\bvs\.?\b", brief.split("\n--- ", 1)[0])
+        if (len(subjects) == 1 or _local) and os.environ.get("MH_PEERS", "1") != "0" and (not _small_deck(slides_wanted) or _peers_asked):
             from engines.forge import peers as _PE
             from engines.forge.research import next_fact_no as _nf
             try:
@@ -3621,7 +3635,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     # the question, the governing thought, 3-5 arguments with evidence, reasoning and implication, the drivers,
     # causes, risks, scenarios and surprises, the counter-argument and the recommendation
     from engines.forge import synthesis as SY
-    synthesis_on = SY.on(client) and not insert
+    synthesis_on = SY.on(client) and not insert and not _small_deck(slides_wanted)   # a one-pager is planned from the facts
     syn: dict = {}
     kept = cp.get("synthesis") if synthesis_on and not start else None
     if isinstance(kept, dict):                   # resumed: the analysis the first run worked out
@@ -4565,6 +4579,7 @@ built by the engine: do not write them.""",
                     s_.pop(k, None)
 
     _last_v: dict = {}                      # what the last draw checked against, for the fit step's re-checks
+    _named = {"done": False}
 
     def draw():
         _stage("drawing and checking the slides")
@@ -4574,6 +4589,16 @@ built by the engine: do not write them.""",
         except Exception as _swx:  # noqa: BLE001 - a checker that cannot run changes nothing
             swallowed(_swx, "forge.build.draw")
         tidy()
+        if not _named["done"]:                # the sketch's nouns: every list item that takes an icon gets a concrete
+            _named["done"] = True             # one, in one call for the deck (engines/forge/sketch.py)
+            try:
+                from engines.forge import sketch as _SK
+                n_ = _SK.name_icons(slides, lambda sy, us: _call(client, MODEL, sy, us, f"{task_id}-icons", 2500)) \
+                    if client is not None else 0
+                if n_:
+                    grounded_log.append(f"Icons named for {n_} items")
+            except Exception as _swx:  # noqa: BLE001 - no nouns: the nearest icon in the engine
+                swallowed(_swx, "forge.build.icons")
         try:                                  # repeats and a thin summary, fixed in code (never left to a rewrite)
             grounded_log.extend(f"Fixed: {m_}" for m_ in cyclify(slides, brief) + trim_restated(slides) + fill_summary(slides))
         except Exception as _swx:  # noqa: BLE001 - a repair that cannot run changes nothing
@@ -4586,8 +4611,9 @@ built by the engine: do not write them.""",
         qbrief = {"slide_count": len(slides) if fixed else slides_wanted, **ends, "stamps": stamps_ok,
                   **({"brand": asked} if asked else {}), "corpus": GR.sources(brief, facts),
                   "request": GR.request_of(brief), "today": _today().isoformat()}
-        guarded = False
-        for _ in range(4):                    # a designed page that fails its checks is redrawn by its archetype
+        guarded, restored_ = 0, []
+        LP_ = None
+        for _ in range(6):                    # a designed page that fails its checks is redrawn by its archetype
             specs, view_ = designed()
             r = render(view_, str(pptx), carry=False, theme=theme, density=density, template=template,
                        brand=brand, notes_words=notes_words, strict=strict and firm_mode() == "strict",
@@ -4605,8 +4631,29 @@ built by the engine: do not write them.""",
                     res = validate(str(pptx), rules, brief=qbrief, provenance=prov, storyline={"nodes": nodes},
                                    render=True, density=density, follow=follow_)
             content_check(res, pptx)
+            if guarded == 1:                  # the native redraw no better (as empty, as many findings): the library
+                guarded = 2                   # layout goes back, and the rewrite fills it (library_pick.restore)
+                try:
+                    back_ = LP_.restore(res)
+                except Exception as _swx:  # noqa: BLE001 - the guard never breaks a deck
+                    swallowed(_swx, "forge.build.library_restore")
+                    back_ = []
+                if back_:
+                    for n_ in back_:
+                        slides[n_ - 1].pop("library", None)
+                    restored_ = back_
+                    grounded_log.append("Library layout kept, the native drawing was no fuller: slide"
+                                        + ("s " if len(back_) > 1 else " ") + ", ".join(map(str, back_)))
+                    continue
+            elif guarded == 2 and restored_:  # a restored layout that drew differently and broke a layout rule
+                guarded = 3
+                bad_ = LP_.hard_failed(res, restored_)
+                if bad_:
+                    for n_ in bad_:
+                        slides[n_ - 1]["library"] = False
+                    continue
             if not guarded:                   # a library layout that brought a layout finding: that slide is drawn
-                guarded = True                # natively and the deck checked again, before any rewrite is asked for
+                guarded = 1                   # natively and the deck checked again, before any rewrite is asked for
                 try:
                     from engines.forge import library_pick as LP_
                     bad_ = [n_ for n_ in LP_.regressed(res) if 0 < n_ <= len(slides)]
@@ -4725,11 +4772,18 @@ slide JSON.
                               r"show it as|instead of the)\s+(?:a |an |the )?(?:\w+ ){0,2}?(?:chart|table|bars?|"
                               r"columns?|funnel|pyramid|circles?|venn|matrix|timeline|process|steps|waterfall|map|"
                               r"grid|cards?|quadrants?)\b|\binstead\b", ask)
-            if isinstance(got, dict) and got.get("archetype") != slides[n - 1].get("archetype") and not named:
+            # a slide never turns into a cover, divider or closing page it was not (0.0.36 gate: slide 2 came back
+            # as a second cover while "a clean timeline" counted as naming another form)
+            frame_ = isinstance(got, dict) and got.get("archetype") != slides[n - 1].get("archetype") and \
+                got.get("archetype") in ("cover", "end", "agenda", "section_divider", "closing", "next_steps")
+            if isinstance(got, dict) and got.get("archetype") != slides[n - 1].get("archetype") and (not named or frame_):
                 n_, again = one_((n, ask), strict=True)      # the layout family stays unless the user names another
                 calls += 1
                 got = again if isinstance(again, dict) and again.get("archetype") == slides[n - 1].get("archetype") \
-                    else got
+                    else (None if frame_ else got)
+                if got is None:
+                    TLN.lost(f"The revision of slide {n} you asked for",
+                             "it came back as a different kind of page, so the slide was kept as it was")
             if isinstance(got, dict) and got.get("archetype") in ARCHETYPES:
                 for k in ("node", "section", "section_icon"):
                     if slides[n - 1].get(k) and not got.get(k):
@@ -5171,8 +5225,10 @@ slide JSON.
             swallowed(_lx, "forge.build.memory_learn")
             TLN.lost("Saving what this review taught for the next deck", type(_lx).__name__)
         save_state("review:end")
-    elif _review_on(client, rules):
-        # the single generic partner review (review.personas.enabled false): content complaints go back to the
+    elif _review_on(client, rules) and not (insert and os.environ.get("MH_REVIEW", "").strip() != "1"):
+        # Slides added to the user's own deck skip it: the rule checks and the layout pass still run (the owner, 15 Dec
+        # 2026: "too many reviews that all sucked", and an added slide "needs to be super super super quick").
+        # The single generic partner review (review.personas.enabled false): content complaints go back to the
         # writer once, then the deck is reviewed again for the verdict (engines/forge/review.py)
         from engines.forge import review as RV
         ref_on, ref_k = RV.references_on(rules)             # golden library pictures beside each slide (off)
@@ -5359,6 +5415,15 @@ slide JSON.
             r, res = draw()
             fails2 = collect(r, res)
         n_after = sum(_slide_score(v)[0] for n, v in fails2.items() if 0 < n <= len(slides) and not is_fixed(n - 1))
+        if n_after > n_before:                               # worse overall (a figure now differs between slides): undo it
+            slides[:] = _copy.deepcopy(before)               # all. The Autodesk gate deck went from 22 blockers to 41
+            r, res = draw()                                  # and was handed over as a draft (0.0.36)
+            fails2 = collect(r, res)
+            n_after = sum(_slide_score(v)[0] for n, v in fails2.items() if 0 < n <= len(slides) and not is_fixed(n - 1))
+            bl_hist.append({"round": k + 1, "before": n_before, "after": n_after, "undone": True})
+            rounds.append({"round": f"blockers{k}", "rules": res["rules"], "blockers": n_after, "before": n_before})
+            fails = fails2
+            break
         bl_hist.append({"round": k + 1, "before": n_before, "after": n_after})
         rounds.append({"round": f"blockers{k}", "rules": res["rules"], "blockers": n_after, "before": n_before})
         fails = fails2

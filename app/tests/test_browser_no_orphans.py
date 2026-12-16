@@ -84,7 +84,10 @@ def test_the_guard_forgets_browsers_that_closed_normally(tmp_path, monkeypatch):
         os.killpg(fake.pid, signal.SIGKILL)
         fake.wait(5)
         BU.guard_browsers()
-        assert BU._GUARD["pgids"] - others == set()
+        # the ended group is gone and every group still listed runs (a browser that another part of the run started
+        # meanwhile may be listed: the full run under load failed on one, pgid 4823)
+        assert fake.pid not in BU._GUARD["pgids"], BU._GUARD["pgids"]
+        assert all(BU._group_alive(pg) for pg in BU._GUARD["pgids"]), BU._GUARD["pgids"]
     finally:
         try:
             os.killpg(fake.pid, signal.SIGKILL)
@@ -158,13 +161,15 @@ def test_orphans_from_an_earlier_crash_are_ended_and_nothing_else(tmp_path, monk
         _P(104, 1, cache, [cache, "--remote-debugging-pipe", "--user-data-dir=/tmp/someone-elses"]),   # not ours
         _P(105, 1, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["Google Chrome"]),  # the user's
         _P(106, 1, str(exe), [str(exe), "--type=crashpad-handler"]),             # no pipe: never driven, left alone
+        _P(107, 1, str(exe), [str(exe), "--type=renderer", "--user-data-dir=/tmp/x"]),   # a dead browser's renderer (0.0.36)
+        _P(108, 1, cache, [cache, "--type=gpu-process", "--user-data-dir=/tmp/someone-elses"]),  # not ours
     ]
     monkeypatch.setattr(psutil, "process_iter", lambda attrs=None: iter(procs))
     monkeypatch.setattr(os, "getpgid", lambda pid: pid)
     killed = []
     monkeypatch.setattr(os, "killpg", lambda pg, sig: killed.append(pg))
-    assert BU.reap_orphans() == 2
-    assert killed == [101, 102]
+    assert BU.reap_orphans() == 3
+    assert killed == [101, 102, 107]
 
 
 def test_the_packaged_app_uses_only_its_own_chromium(tmp_path, monkeypatch):

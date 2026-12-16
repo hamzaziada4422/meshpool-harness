@@ -356,16 +356,3 @@ def test_the_reply_names_the_peers_it_chose_and_the_ones_you_gave_are_not_relabe
     assert not s.get("peers_given") and len(s["peers"]) == 3
     s2 = R.source_peers({"peer_names": ["AAPL"]}, task="comps\nPeers: AAPL, MSFT, KO")
     assert s2["peers_given"] is True
-
-
-def test_make_spreadsheet_asks_for_the_peers_first_and_builds_once_confirmed(monkeypatch):
-    from meshpool_harness.agent import office_mcp_server as O
-    built = []
-    monkeypatch.setattr(O, "_engine", lambda engine, request, files, save_as=None: (built.append(request) or ("built", False)))
-    monkeypatch.setattr(R, "propose_peers", lambda task, **kw: PEERS)
-    text, err = O.make_spreadsheet("Trading comps for a vertical SaaS company")
-    assert text.startswith("PEERS NEEDED") and not built and not err
-    text, _ = O.make_spreadsheet("Trading comps for a vertical SaaS company\nPeers: VEEV, BSY")
-    assert text == "built" and built[-1].endswith("Peers: VEEV, BSY")
-    text, _ = O.make_spreadsheet("Region summary of the sales")           # nothing about peers: straight through
-    assert text == "built"

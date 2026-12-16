@@ -16,11 +16,10 @@ first and stops at the first picture that meets the anchor's size and aspect:
 It returns `{"path", "source", "step", "license", "cost_usd", "credit"}`, or None when no step can fill the anchor
 inside the budget. Pass `steps` to skip a source (for example `(1, 2)` when nothing may be bought).
 
-## The 1 USD cap
+## Spending
 
-One budget per deck: `pictures.Budget(cap_usd=1.0, per_image_usd=1.0)`, passed to every `get` call of that deck.
-The deck never spends more than 1 USD on pictures in all. Do not make a new budget per slide or per call, and do
-not raise the cap.
+There is no spending cap. Use one budget per deck, `pictures.Budget()`, passed to every `get` call of that deck,
+so the deck's picture spend is counted and logged. The cheapest step that fills the anchor still wins.
 
 ## After a picture is found
 
@@ -32,7 +31,7 @@ not raise the cap.
 
 Hide the anchor (the layout's picture box is removed), or take the next candidate without a picture slot. Never
 leave a gray box, a placeholder icon or a stretched picture. Say in the answer which slides have no picture and why
-(the cap was reached, nothing fitted).
+(nothing fitted).
 
 ## Script
 
@@ -41,6 +40,5 @@ python scripts/picture_get.py "warehouse aisle" --w-in 4.5 --h-in 3
 python scripts/picture_get.py "team meeting" --w-in 6 --h-in 4 --steps 1,2 --library ~/Pictures --finish
 ```
 
-It prints the result as JSON; with `--finish` it also sizes the file to the box. Each call makes its own budget,
-so pass `--spent` with what the deck already spent (the sum of earlier `cost_usd`) to keep the 1 USD cap across
-calls; once the cap is reached only the free steps 1 and 2 run.
+It prints the result as JSON; with `--finish` it also sizes the file to the box. There is no spending cap;
+`--spent` matters only if CAP_USD in the script is set above 0.

@@ -39,7 +39,7 @@ Rules:
 - Keep the threshold in an input cell (blue), never typed inside the rule.
 - After structural edits, run `modelmap map` and read the conditional formatting section: a rule whose range shifted or shows `#REF!` is listed as broken.
 
-`modelkit.py` adds the check and sensitivity rules automatically, and in the DCF dropdowns (data validation lists) on the scenario selector and method switch, so a typed 4 can't silently break every CHOOSE.
+Add the check and sensitivity rules, and in a DCF dropdowns (data validation lists) on the scenario selector and method switch, so a typed 4 can't silently break every CHOOSE.
 
 ## 4. Number formats by kind
 

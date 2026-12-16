@@ -97,21 +97,21 @@ def test_office_task_uses_the_shared_report(tmp_path, monkeypatch):
 
     def fake_run(jid, timeout=None, should_stop=None):
         j = OJ.JOBS[jid]
-        (j["out"] / "model.xlsx").write_bytes(b"x")
-        j.update(result={"ok": True, "steps": [{"answer": "Built model.xlsx. rules failing: X3."}]}, done=time.time())
+        (j["out"] / "model.docx").write_bytes(b"x")
+        j.update(result={"ok": True, "steps": [{"answer": "Built model.docx. rules failing: X3."}]}, done=time.time())
     monkeypatch.setattr(OJ, "run", fake_run)
     a = core.Agent(str(tmp_path), mode="auto", profile="work")
     saved = dict(OJ.JOBS)
     OJ.JOBS.clear()
     try:
-        text, ok = a._office({"engine": "sheets", "request": "an operating model for Acme Cafe"})
+        text, ok = a._office({"engine": "docs", "request": "an operating memo for Acme Cafe"})
         assert ok and "flagged" in text and "checks passed" not in text
-        assert "Acme Cafe" in text and "- model.xlsx" not in text and "rules failing: X3." in text   # delivered under a name made from the request
+        assert "Acme Cafe" in text and "- model.docx" not in text and "rules failing: X3." in text   # delivered under a name made from the request
         assert not (tmp_path / "Meshpool outputs").exists()
         for i in range(OJ.REBUILD_LIMIT - 1):             # distinct requests: the same one is returned, not rebuilt
-            text, _ = a._office({"engine": "sheets", "request": f"a model of topic {i}"})
+            text, _ = a._office({"engine": "docs", "request": f"a memo on topic {i}"})
         assert "stop here" in text
-        text, ok = a._office({"engine": "sheets", "request": "x", "files": ["missing.csv"]})
+        text, ok = a._office({"engine": "docs", "request": "x", "files": ["missing.csv"]})
         assert not ok and "missing.csv" in text
     finally:
         OJ.JOBS.clear()

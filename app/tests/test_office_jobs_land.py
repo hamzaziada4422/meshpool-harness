@@ -129,32 +129,6 @@ def test_the_report_asks_for_a_short_plain_reply(project, fake_engine):
     assert "two to four short plain sentences" in text and "No headings" in text, text
 
 
-def test_a_slow_job_returns_a_still_running_handle_and_lands_once(project, fake_engine, monkeypatch):
-    """make_spreadsheet on a job that outlives the call: "still running" (never a timeout), a retry of the same build
-    waits on it instead of starting another, office_job_status gets the result, and the one file lands."""
-    monkeypatch.setenv("FAKE_SLEEP", "3")
-    monkeypatch.setattr(O, "WAIT", 0.5)
-    monkeypatch.setattr(O, "_project", lambda: project)
-    before = _tree(project)
-    req = "Build region_summary.xlsx from the cleaned sales file: one row per region with order count"
-    text, failed = O.make_spreadsheet(req)
-    assert not failed and text.startswith("Still working") and "timed out" not in text.lower(), text
-    jid = text.split("Job id: ")[1].split(".")[0]
-    assert "office_job_status" in text and "Call office_job_status with this id" in text
-    assert _tree(project) == before                                        # nothing half-made in her folder
-    again, _ = O.make_spreadsheet(req + ", retrying the same request")    # a reworded retry: the same build
-    assert f"Job id: {jid}" in again and len(OJ.JOBS) == 1, again
-    deadline = time.time() + 60
-    while True:
-        monkeypatch.setattr(O, "WAIT", 5)
-        text, failed = O.office_job_status(jid)
-        if not text.startswith("Still working") or time.time() > deadline:
-            break
-    assert not failed and "region_summary.xlsx" in text, text
-    assert _tree(project) - before == {"region_summary.xlsx"}
-    assert len(OJ.JOBS) == 1
-
-
 def test_a_client_that_gives_up_waiting_does_not_stop_the_job(project, fake_engine, monkeypatch):
     """The office client cancels a call it waited too long for ("no reply within 330 s"); that is not the user's
     Stop, so the build goes on and its file lands. A Stop still ends it."""
@@ -193,7 +167,7 @@ def test_office_task_books_the_delivered_file_so_undo_takes_it_back(tmp_path, pr
         monkeypatch.setenv(k, "0")
     C.ensure_home()
     call = {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {
-        "name": "office_task", "arguments": json.dumps({"engine": "sheets", "request": "region summary workbook"})}}]}
+        "name": "office_task", "arguments": json.dumps({"engine": "data", "request": "region summary workbook"})}}]}
     replies = [call, {"role": "assistant", "content": "Your workbook is region_summary.xlsx."}]
 
     def fake(self_, base, key, body, stream):

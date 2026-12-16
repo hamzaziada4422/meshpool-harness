@@ -31,6 +31,9 @@ os.environ.setdefault("MH_INCIDENTS", "off")      # the incident log has its own
 os.environ.setdefault("MH_RECOVER_MIN", "0")        # an outage in a test fails at once instead of waiting 30 min
 os.environ.setdefault("MH_GRADER", "0")            # the independent grader has its own tests (test_grader.py); off elsewhere
 os.environ.setdefault("MH_LEARN", "0")
+# also here, not only in the per-test fixture: an app a module-scoped fixture starts (the f1 UI tests) runs before
+# that fixture, fetched the real library and built its index (1.5 GB each) until the full run ran out of memory
+os.environ.setdefault("MH_ONLINE_LIBRARY", "0")
 os.environ.setdefault("MH_VALUATION_LIVE", "0")   # DCF research reads the bundled snapshots, never the live sites, in tests
 os.environ.setdefault("MH_VALUATION_REVIEW", "0")  # the reference review calls a model: its own tests use a mock client
 os.environ.setdefault("MH_VALUATION_BENCHMARKS", "0")  # never download the benchmark workbooks in tests
@@ -44,6 +47,7 @@ os.environ.setdefault("MESHPOOL_SYSTEM_TRUST", "0")   # truststore replaces ssl.
 os.environ.setdefault("MH_LOOK_REVIEW", "0")      # looking at pages it made has its own tests (test_look_review.py)
 os.environ.setdefault("MH_OFFICE_FINISH_GATE", "0")  # the office finish gate has its own tests (test_office_finish_gate.py)
 os.environ.setdefault("MH_UI_OPEN_PAGE", "1")      # UI tests load / directly; test_ui_launch_key.py covers the key            # the learning loop calls a model after a turn: off in tests
+os.environ.setdefault("MH_DCF_AGENT", "meshpool")   # chats stay on their own agent; test_dcf_hermes_0035.py covers the move to Hermes
 
 import pytest  # noqa: E402
 
@@ -232,6 +236,7 @@ def _offline_gateway(monkeypatch, tmp_path):
     # the shared LibreOffice (lo_shared.py) outlives a test and is shared by every process: tests that stub the
     # one-off run or count LibreOffice starts get the per-process paths; test_lo_shared turns it on in a folder of its own
     monkeypatch.setenv("MH_LO_SHARED", "0")
+    monkeypatch.setenv("MH_ONLINE_LIBRARY", "0")       # the online slide library is never fetched in tests (its own test opts in)
     monkeypatch.setenv("MH_LO_SHARED_DIR", str(tmp_path / "lo-shared"))
     monkeypatch.setenv("MH_REVIEW_CALIBRATION", "0")    # reviewer tests grade raw; the calibration has its own test
     monkeypatch.setattr(Agent, "_probe", lambda self, base, key, model: "HTTP 0: offline in tests")

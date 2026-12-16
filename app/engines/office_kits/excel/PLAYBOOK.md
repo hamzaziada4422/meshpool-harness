@@ -86,18 +86,9 @@ Inputs never sit on a calculation sheet. Outputs on the Summary are links only.
 
 ### Step 4. Build
 
-**With `modelkit` (DCF and LBO):** write the inputs JSON (examples in `examples/`), then:
+**With openpyxl:** follow `STANDARDS.md` exactly and read the xlsx skill first. Build two or three formulas, recalculate, check they pull the expected values, and only then fill the grid. Write formulas column by column from a single template per row, so every row has one shape.
 
-```bash
-python3 tools/modelkit.py dcf inputs.json -o "Company DCF.xlsx"
-python3 tools/modelkit.py lbo inputs.json -o "Company LBO.xlsx"
-```
-
-The output follows every rule in `STANDARDS.md`. Then customize on top (segment build, debt schedule detail, a football field) keeping the same rules.
-
-**By hand with openpyxl (any other model):** follow `STANDARDS.md` exactly and read the xlsx skill first. Build two or three formulas, recalculate, check they pull the expected values, and only then fill the grid. Write formulas column by column from a single template per row, so every row has one shape.
-
-DCF method (what `modelkit dcf` does, and what a hand-built DCF must do):
+DCF method (what a DCF must do):
 
 | Block | Formula |
 | --- | --- |
@@ -112,7 +103,7 @@ DCF method (what `modelkit dcf` does, and what a hand-built DCF must do):
 | Equity bridge | EV - debt - leases - NCI - other claims + cash; / diluted shares |
 | Market-implied | solve the WACC (or growth) that gives the current price, and show it next to the model's |
 
-LBO method (what `modelkit lbo` does):
+LBO method:
 
 | Block | Formula |
 | --- | --- |
@@ -123,7 +114,7 @@ LBO method (what `modelkit lbo` does):
 | Returns | exit EV (exit EBITDA x multiple) - closing debt + closing cash; MOIC; IRR both by formula and by `IRR()` of the cash-flow row |
 | Sensitivity | IRR across entry and exit multiples |
 
-Three-statement method (build by hand; `modelkit` doesn't generate it yet):
+Three-statement method:
 
 | Link | Rule |
 | --- | --- |
@@ -146,14 +137,7 @@ python3 /mnt/skills/public/xlsx/scripts/recalc.py "Company DCF.xlsx" 90
 
 ### Step 6. Verify
 
-For `modelkit` models:
-
-```bash
-python3 tools/verify.py dcf inputs.json "Company DCF.xlsx"    # every scenario, against plain Python
-python3 tools/verify.py lbo inputs.json "Company LBO.xlsx"
-```
-
-For hand-built models, write the same: a short Python recomputation of the headline outputs from the inputs, and a per-scenario run that flips the selector in a copy, recalculates and compares. Anything that disagrees beyond 1e-6 (relative) is a bug in one of the two; find which.
+Write a short Python recomputation of the headline outputs from the inputs, and a per-scenario run that flips the selector in a copy, recalculates and compares. Anything that disagrees beyond 1e-6 (relative) is a bug in one of the two; find which.
 
 ### Step 7. Audit
 
@@ -217,7 +201,7 @@ Egypt specifics used before: corporate tax 22.5%; employee profit share treated 
 | --- | --- | --- |
 | A typed number replaces a formula mid-row | Silent wrong output after any input change | `modelaudit` BROKEN ROW and HARDCODE |
 | A number typed inside a formula (`=B5*1.05`) | Hidden assumption nobody can find | Every assumption in its own input cell; `modelaudit` HARDCODE |
-| Off-by-one range in a SUM or SUMPRODUCT | Clean file, wrong number | `verify.py` or a hand recomputation |
+| Off-by-one range in a SUM or SUMPRODUCT | Clean file, wrong number | A hand recomputation |
 | Growth at or above WACC | Negative or infinite terminal value | Check on the Checks sheet; the builder blocks it |
 | Terminal value is most of the value | Answer driven by one assumption | TV share check with a limit; show the implied exit multiple |
 | Scenario switch doesn't reach the outputs | Bear and Bull show the Base answer | Verify each scenario in a copy |

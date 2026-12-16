@@ -2158,6 +2158,10 @@ def run(company: str, ticker: str = "", country: str = "", out_dir: str = "", **
     if t["n"]:
         args = {"consensus_target": t["median"], "consensus_date": t["newest"],
                 "consensus_source": f"median of {t['n']} broker targets in the research pack (low {t['low']:g}, high {t['high']:g})"}
+    from . import terminal_rule as TR               # a reference for the modeller's terminal growth (owner, 15 Dec 2026)
+    tg = TR.rule(kw.get("currency") or "", country)
+    args.update({"terminal_growth_reference": tg["value"], "terminal_growth_market": tg["market"],
+                 "terminal_growth_reference_basis": tg["reason"]})
     mv = pack.market_view()
     answers = {**(mv["answers"] or {}), **corporate_answers(pack)}
     if (pack.checklist or {}).get("items"):              # the build lays it beside the model (Growth drivers tab)

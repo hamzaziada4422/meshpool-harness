@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Self-test for the model kit: builds the example DCF and LBO, recalculates, verifies against plain
-# Python for every scenario, audits them, and checks the auditor catches planted faults.
+# Self-test for the model kit: recalculates the example DCF and LBO, audits them, and checks the auditor catches
+# planted faults and the map, trace, what-if, diff and restyle tools work.
 # Usage: bash tools/selftest.sh   (from the kit folder). Set XLSX_SKILL_DIR if the xlsx skill lives elsewhere.
 set -e
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,12 +14,10 @@ eval "$(python3 "$KIT/tools/kitenv.py" --shell)"
 PYTHONDONTWRITEBYTECODE=1 python3 "$KIT/tools/kitenv.py" >/dev/null || { echo "FAIL: LibreOffice not found; install it or set SOFFICE"; exit 1; }
 W="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")"; cd "$W"
 echo "== work dir $W, recalc $R"
-python3 "$T/modelkit.py" dcf "$KIT/examples/dcf_inputs.json" -o dcf.xlsx >/dev/null
-python3 "$T/modelkit.py" lbo "$KIT/examples/lbo_inputs.json" -o lbo.xlsx >/dev/null
+cp "$KIT/examples/Example_DCF.xlsx" dcf.xlsx
+cp "$KIT/examples/Example_LBO.xlsx" lbo.xlsx
 python3 "$R" dcf.xlsx 90 | grep '"total_errors": 0' >/dev/null && echo "ok   DCF recalculates with zero errors"
 python3 "$R" lbo.xlsx 90 | grep '"total_errors": 0' >/dev/null && echo "ok   LBO recalculates with zero errors"
-python3 "$T/verify.py" dcf "$KIT/examples/dcf_inputs.json" dcf.xlsx --recalc "$R" | grep "^VERIFIED" >/dev/null && echo "ok   DCF matches Python in all three scenarios"
-python3 "$T/verify.py" lbo "$KIT/examples/lbo_inputs.json" lbo.xlsx --recalc "$R" | grep "^VERIFIED" >/dev/null && echo "ok   LBO matches Python"
 python3 "$T/modelaudit.py" dcf.xlsx --recalc "$R" | grep "AUDIT CLEAN" >/dev/null && echo "ok   DCF audit clean"
 python3 "$T/modelaudit.py" lbo.xlsx --recalc "$R" | grep "AUDIT CLEAN" >/dev/null && echo "ok   LBO audit clean"
 python3 - <<'EOF'

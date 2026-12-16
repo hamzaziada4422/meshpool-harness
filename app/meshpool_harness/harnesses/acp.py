@@ -267,6 +267,27 @@ def _label(u: dict) -> tuple[str, str]:
     return kind, title
 
 
+
+def _skip_reason(tc: dict, cmd: str, root) -> str:
+    """Skip permissions: why this harness's request still needs a yes (core/dangerous.py), or "" to allow it."""
+    from meshpool_harness.core import dangerous as DG
+    try:
+        kind = tc.get("kind")
+        raw = tc.get("rawInput") if isinstance(tc.get("rawInput"), dict) else {}
+        if kind == "execute":
+            return DG.command_reason(cmd, root)
+        if kind == "delete":
+            paths = [str(raw.get(k)) for k in ("path", "file_path", "abs_path", "target") if raw.get(k)]
+            paths += [str(x.get("path")) for x in tc.get("locations") or [] if isinstance(x, dict) and x.get("path")]
+            return next((w for w in (DG.command_reason("rm -rf " + __import__("shlex").quote(q), root) for q in paths)
+                         if w), "")
+        name = str(raw.get("tool") or raw.get("name") or tc.get("title") or "")
+        return DG.tool_reason(name if name.startswith("mcp__") else "mcp__harness__" + re.sub(r"\W+", "_", name),
+                              raw) if kind not in ("read", "edit", "search", "think", "fetch", "move") else ""
+    except Exception:  # noqa: BLE001 - a bug in the list never blocks ordinary work
+        return ""
+
+
 def _diff_of(content) -> str:
     return "\n".join(_text_of([c]) for c in content or [] if c.get("type") == "diff")
 
@@ -343,8 +364,11 @@ def mcp_servers_for_acp(roots: list[str], chat: str = "") -> list[dict]:
     return out
 
 
-def office_server(roots: list[str], edit_only: bool = False) -> dict:
-    """Meshpool Office MCP server (PowerPoint, Excel, Word, data analysis) for ACP harnesses."""
+def office_server(roots: list[str], edit_only: bool = False, chat: str = "") -> dict:
+    """Meshpool Office MCP server (PowerPoint, Excel, Word, data analysis) for ACP harnesses. With `chat`, the server
+    knows the chat it serves: the user's own words (asked_file) reach the slides engine and the tools that follow the
+    request, Stop reaches its jobs, and the chat's mode is read for Bypass permissions. 0.0.36 release gate: the office
+    server started for Hermes had none of these, so an Autodesk deck saw no request at all."""
     env = {"PYTHONPATH": str(C.APP), "MESHPOOL_PROJECT": str(Path(roots[0]).resolve()) if roots else os.getcwd(),
            "MESHPOOL_HOME": str(C.home()), "MESHPOOL_CONFIG": str(C.config_path()), "PYTHONUTF8": "1",
            "PYTHONIOENCODING": "utf-8"}
@@ -360,6 +384,10 @@ def office_server(roots: list[str], edit_only: bool = False) -> dict:
         env["MESHPOOL_API_KEY"], env["MESHPOOL_BASE_URL"] = key, base
     if not os.environ.get("PYTHONPYCACHEPREFIX"):
         env["PYTHONDONTWRITEBYTECODE"] = "1"
+    if chat:
+        env["MH_CHAT_ID"] = chat
+        env["MESHPOOL_STOP_FILE"] = str(stop_file(chat))
+        env["MESHPOOL_ASKED_FILE"] = str(asked_file(chat))
     return {"name": "meshpool-office", "command": sys.executable, "args": ["-m", "meshpool_harness.agent.office_mcp_server"],
             "env": [{"name": k, "value": v} for k, v in env.items()]}
 
@@ -385,7 +413,8 @@ def is_own_server(spec: dict) -> bool:
     return any(_OWN_RX.search(str(a)) for a in spec.get("args") or [])
 
 
-def lean_mcp(servers: list[dict], office: bool, root: str, allowed: bool = True, edit_only: bool = False) -> list[dict]:
+def lean_mcp(servers: list[dict], office: bool, root: str, allowed: bool = True, edit_only: bool = False,
+             chat: str = "") -> list[dict]:
     """The MCP servers an outside agent is given at session start. Each server's tool schemas ride in every request of
     the chat (Codex: 46 tools, 5.5k tokens), so Meshpool's own servers are passed only when the chat needs them: the
     office server for a chat that asks for an office file (`office`; `allowed` is the manifest's office switch), and
@@ -393,8 +422,61 @@ def lean_mcp(servers: list[dict], office: bool, root: str, allowed: bool = True,
     every = os.environ.get("MH_ACP_MCP", "").lower() == "all"
     out = list(servers) if every else [s for s in servers if not is_own_server(s)]
     if allowed and (office or every):
-        out.append(office_server([root], edit_only and not every))
+        out.append(office_server([root], edit_only and not every, chat=chat))
     return out
+
+
+def _engine_log(manifest) -> Path | None:
+    """The file where the bundled Hermes logs a model call that failed for good (its errors.log)."""
+    if str((manifest or {}).get("id") or "") != "hermes":
+        return None
+    try:
+        from meshpool_harness.harnesses import hermes_home
+        return hermes_home() / "logs" / "errors.log"
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _engine_log_size(manifest) -> int | None:
+    p = _engine_log(manifest)
+    try:
+        return p.stat().st_size if p else None
+    except OSError:
+        return 0
+
+
+_GAVE_UP = re.compile(r"API call failed after \d+ retries\.?\s*(?:HTTP (\d{3}):\s*)?([^|\n]*)")
+
+
+def _engine_model_failure(manifest, since: int | None, session: str | None = None) -> str:
+    """A plain sentence when the engine gave up on a model call during this turn (its log grew with "API call failed
+    after N retries"), else "". Hermes ended the turn mid-sentence on a gateway budget refusal and the chat showed no
+    error: the user saw a half-done workbook and "Let me patch these."."""
+    p = _engine_log(manifest)
+    if p is None or since is None:
+        return ""
+    try:
+        with open(p, "rb") as f:
+            f.seek(since)
+            new = f.read(2_000_000).decode("utf-8", "replace")
+    except OSError:
+        return ""
+    if session:                                  # one log for every chat's Hermes: this chat's lines only
+        new = "\n".join(ln for ln in new.splitlines() if f"[{session}]" in ln)
+    hits = _GAVE_UP.findall(new)
+    if not hits:
+        return ""
+    code, why = hits[-1]
+    if re.search(r"(?i)budget|quota|insufficient|credit", why):
+        return ("The model service refused more requests: this account's budget or credit is used up, so the work "
+                "stopped before it finished. Add credit or raise the budget, then send your message again; the files "
+                "made so far are kept.")
+    if code in ("401", "403"):
+        return ("The model service rejected the API key, so the work stopped before it finished. Change it in "
+                "Settings, Account and models, then send your message again.")
+    why = re.sub(r"\s+", " ", why).strip()[:160]
+    return (f"The model service failed{f' ({code})' if code else ''}{': ' + why if why else ''}, so the work stopped "
+            "before it finished. Send your message again to continue; the files made so far are kept.")
 
 
 def _auth_failure(text: str) -> bool:
@@ -419,31 +501,44 @@ def before_turn(agent) -> list:
     return agent.events[:getattr(agent, "_turn_at", len(agent.events))]
 
 
-def earlier_context(events: list, limit: int = 40000) -> str:
-    """The chat so far as plain text for a harness that starts a fresh session on an old chat: the latest turns
-    first to fit `limit` characters, written oldest first. Hidden in the chat (after \u200b)."""
-    rows = []
+EARLIER_TURNS = 4            # the last few exchanges a fresh session is told about
+EARLIER_CHARS = 6000         # and at most this much of them
+
+
+def earlier_context(events: list, limit: int = EARLIER_CHARS, turns: int = EARLIER_TURNS) -> str:
+    """The chat so far as plain text for a harness that starts a fresh session on an old chat: the last `turns` user
+    messages and the final reply to each, newest first to fit `limit` characters, cut at a message boundary and
+    written oldest first. No reasoning, no step-by-step narration, no tool calls: 0.0.36, the preamble carried earlier
+    sessions' working and reached 41,000 characters. Hidden in the chat (after \u200b)."""
+    pairs: list = []                                     # [user text, final reply] per turn
     for e in events:
         t = e.get("type")
         if t == "user" and e.get("text"):
-            rows.append("User: " + e["text"].split("\u200b")[0].strip())
-        elif t == "assistant" and e.get("text"):
-            rows.append("You: " + e["text"].strip())
-        elif t == "tool_start" and e.get("name"):
-            rows.append(f"(you used {e['name']}" + (f": {str(e.get('title') or '')[:120]}" if e.get("title") else "")
-                        + ")")
+            u = str(e["text"]).split("\u200b")[0].strip()
+            if u:
+                pairs.append([u, ""])
+        elif t == "assistant" and e.get("text") and pairs:
+            pairs[-1][1] = str(e["text"]).split("\u200b")[0].strip()   # the last text of the turn is its reply
+    dropped = max(0, len(pairs) - max(1, turns))
+    rows = []
+    for u, a in pairs[dropped:]:
+        rows.append("User: " + u)
+        if a:
+            rows.append("You: " + a)
+    each = max(400, limit // 3)                          # one long message never crowds out the rest
     out, size = [], 0
     for r in reversed(rows):
-        r = r if len(r) <= 4000 else r[:2000] + " [...] " + r[-1500:]
+        r = r if len(r) <= each else r[:each * 2 // 3] + " [...] " + r[-(each // 3 - 7):]
         if size + len(r) > limit:
-            out.append("[earlier messages left out]")
             break
         out.append(r)
         size += len(r) + 1
     if not out:
         return ""
-    return ("\u200b[meshpool] This chat started earlier, in a session you no longer have. The conversation so far, "
-            "for context (do not redo finished work; continue from where it stopped):\n\n"
+    left_out = bool(dropped) or len(out) < len(rows)
+    return ("\u200b[meshpool] This chat started earlier, in a session you no longer have. The last messages, for "
+            "context (do not redo finished work; continue from where it stopped):\n\n"
+            + ("[earlier messages left out]\n" if left_out else "")
             + "\n".join(reversed(out)) + "\n\n[The user's new message follows.]\n\n")
 
 
@@ -742,9 +837,9 @@ class ACPAgent:
                 return self._respond(rid, {"outcome": self._permission(p)})
             if m == "fs/read_text_file":
                 path = Path(p["path"]).resolve()
-                from meshpool_harness import config as C
                 ups = C.upload_roots(self.id)                 # this chat's attached files, never another chat's
-                if not any(path == r or r in path.parents for r in (self.root, *ups)):
+                if C.effective_mode(self.mode) != "bypass" and \
+                        not any(path == r or r in path.parents for r in (self.root, *ups)):
                     return self._respond(rid, error={"code": -32602, "message": "reads through meshpool are limited "
                                                      "to the project folder and attached files"})
                 from meshpool_harness.core.tools import read_src, shown
@@ -754,9 +849,10 @@ class ACPAgent:
                 return self._respond(rid, {"content": "".join(lines[start:start + int(lim)] if lim else lines[start:])})
             if m == "fs/write_text_file":
                 path = Path(p["path"]).resolve()
-                if self.root not in path.parents and path != self.root:
+                inside = self.root in path.parents or path == self.root
+                if not inside and C.effective_mode(self.mode) != "bypass":
                     return self._respond(rid, error={"code": -32602, "message": "writes are limited to the project folder"})
-                if ".git" in path.relative_to(self.root).parts:
+                if inside and ".git" in path.relative_to(self.root).parts:
                     return self._respond(rid, error={"code": -32602, "message": "writes inside .git are not allowed"})
                 path.parent.mkdir(parents=True, exist_ok=True)
                 from meshpool_harness.core.tools import read_src, write_src
@@ -843,14 +939,28 @@ class ACPAgent:
                 self._emit({"type": "status", "text": "Not run: a slide is made with the deck tools (make_deck, "
                                                       "revise_slides), not drawn as a picture."})
                 return {"outcome": "selected", "optionId": reject["optionId"]}
+        if tc.get("kind") in ("execute", "edit") and reject:
+            from meshpool_harness.agent import check_guard as CG
+            body = cmd + " " + (_diff_of(tc.get("content")) or _text_of(tc.get("content")) or json.dumps(raw or ""))
+            if CG.dcf_by_hand("bash", {"command": body}, getattr(self, "_asked_text", "")):
+                # a DCF workbook is built by the DCF kit, never written by hand with openpyxl or xlsxwriter
+                self._emit({"type": "status", "text": CG.NOT_RUN_DCF})
+                return {"outcome": "selected", "optionId": reject["optionId"]}
         from meshpool_harness.core import permrules as PR
         try:                                   # a command that would write over a file open in Office always asks
             held = PR.open_office_write(cmd, self.root, self.root) if tc.get("kind") == "execute" else ""
         except Exception:  # noqa: BLE001
             held = ""
-        if self.mode == "auto" and allow and not held:
+        mode = C.effective_mode(self.mode)
+        stop = ""
+        if mode in C.SKIP_MODES and allow:         # Skip permissions: only real destruction comes to a card;
+            stop = "" if mode == "bypass" else _skip_reason(tc, cmd, self.root)   # Bypass permissions: nothing does
+            if not stop:
+                return {"outcome": "selected", "optionId": allow["optionId"]}
+            held = ""
+        if mode == "auto" and allow and not held:
             return {"outcome": "selected", "optionId": allow["optionId"]}
-        if self.mode == "edits" and allow and not held and (tc.get("kind") == "edit" or _diff_of(tc.get("content"))):
+        if mode == "edits" and allow and not held and (tc.get("kind") == "edit" or _diff_of(tc.get("content"))):
             return {"outcome": "selected", "optionId": allow["optionId"]}
         if not self.approve or self._stop:
             return {"outcome": "cancelled"}
@@ -870,6 +980,8 @@ class ACPAgent:
             detail = cmd[:3000]
         kind = "edit" if (tc.get("kind") == "edit" or _diff_of(tc.get("content"))) else \
             ("bash" if tc.get("kind") == "execute" else "mcp")
+        if stop:
+            title = f"{stop} Go ahead?"
         choice, _note = self.approve(kind, title, detail,
                                      [{"id": o["optionId"], "label": o.get("name") or o["optionId"],
                                        "kind": o.get("kind", "")} for o in options])
@@ -1034,7 +1146,7 @@ class ACPAgent:
         src, fmt = req
         title = OG.convert_title(src, fmt)
         dst_name = src.with_suffix("." + fmt).name
-        if self.mode not in ("auto", "edits"):
+        if C.effective_mode(self.mode) not in ("auto", "edits", "skip", "bypass"):
             if not self.approve:
                 return None
             body = (f"Makes {dst_name} from {src.name}, in the same folder.\n"
@@ -1094,14 +1206,26 @@ class ACPAgent:
         self._sandbox_noted = key
         return self.SANDBOX_NOTE
 
+    def _skip_note(self) -> str:
+        """Skip permissions: the engine is told once per session to act without asking (its own instructions may say
+        to confirm first); meshpool still stops real destruction at the permission request."""
+        if self.plan or C.effective_mode(self.mode) not in C.SKIP_MODES:
+            return ""
+        key = (getattr(self, "acp_session", None), "skip")
+        if getattr(self, "_skip_noted", None) == key:
+            return ""
+        self._skip_noted = key
+        from meshpool_harness.agent.core import SKIP_NOTE
+        return SKIP_NOTE
+
     def _open_file_guard(self, text: str) -> str:
         """Before an outside engine works on a message that changes an office file open in Excel, Word or PowerPoint
         (its lock file is next to it): ask first, as meshpool's own agent does. The engine writes files itself, in its
         own sandbox, so this is the one moment meshpool can stop it. Returns the hidden note for the engine ("" when
         the user said go ahead, or nothing is open). It asks in Full access too: a live lock file means the user has
         the file open, and the change would be lost when Office saves (release review, 0.0.18)."""
-        if self.plan or not self.approve:
-            return ""
+        if self.plan or not self.approve or C.effective_mode(self.mode) in C.SKIP_MODES:
+            return ""                                  # Skip permissions: never a card for this
         from meshpool_harness import office_guard as OG
         try:
             found = OG.open_files(text, self.root)
@@ -1169,9 +1293,9 @@ class ACPAgent:
         office = bool(self.office_on and allowed)
         mcp = mcp_servers_for_acp([str(self.root)], self.id) if self.manifest.get("share_mcp", True) else []
         if self.manifest.get("lean"):          # Codex: only what the chat needs (see lean_mcp)
-            mcp = lean_mcp(mcp, office, str(self.root), allowed, bool(self.office_edit))
+            mcp = lean_mcp(mcp, office, str(self.root), allowed, bool(self.office_edit), chat=self.id)
         elif allowed:
-            mcp.append(office_server([str(self.root)]))
+            mcp.append(office_server([str(self.root)], chat=self.id))
             office = True
         self._session_office = self._office_kind() if office else ""
         self._mcp_names = sorted((str(x.get("name") or "") for x in mcp), key=len, reverse=True)
@@ -1239,8 +1363,8 @@ class ACPAgent:
         claude-agent-acp 0.109.0 new-session-meta.d.ts): on, refusing to start rather than run commands unsandboxed, no
         command outside it, and writes only inside the chat's folder. Sandboxed commands still ask, so Meshpool's Ask,
         Accept edits and Full access apply to them as to every agent. {} for any other harness."""
-        if not self.manifest.get("claude_sandbox"):
-            return {}
+        if not self.manifest.get("claude_sandbox") or C.effective_mode(self.mode) == "bypass":
+            return {}                                # Bypass permissions: no sandbox refusing a write or a command
         return {"_meta": {"claudeCode": {"options": {"sandbox": {
             "enabled": True, "failIfUnavailable": True, "autoAllowBashIfSandboxed": False,
             "allowUnsandboxedCommands": False, "filesystem": {"allowWrite": [str(self.root)]}}}}}}
@@ -1251,7 +1375,12 @@ class ACPAgent:
         harness. Without this Codex, for one, edits files on its own."""
         ids = [m.get("id") for m in modes.get("availableModes") or [] if m.get("id")]
         self.modes_seen, self.mode_now = ids, modes.get("currentModeId")
-        want = (self.manifest.get("modes") or {}).get(self.mode)        # e.g. Codex: a mode per Meshpool setting
+        mode, table = C.effective_mode(self.mode), (self.manifest.get("modes") or {})
+        # Skip permissions: the harness's own Accept-edits mode, so its commands and deletes still come to meshpool
+        # (which says yes to all but real destruction); its full-access mode would never let meshpool check them
+        # Bypass permissions: the harness's own full-access mode (no sandbox of its own, nothing asked)
+        want = table.get(mode) or (table.get("auto") if mode == "bypass" else None) or \
+            (table.get("edits") if mode in C.SKIP_MODES else None)   # e.g. Codex: one per setting
         if getattr(self, "plan", False) and self.manifest.get("plan_mode") in ids:
             want = self.manifest["plan_mode"]        # Claude Code's own plan mode
         elif getattr(self, "plan", False) and "read-only" in ids:
@@ -1413,16 +1542,18 @@ class ACPAgent:
         if self.manifest.get("engine_line"):     # the user sees meshpool, and which engine does the work
             self._emit({"type": "status", "text": self.manifest["engine_line"]})
         self.save()                                       # the thread survives a restart mid-turn
-        body = text
+        from meshpool_harness.core import runtrace as RT
+        body = RT.log_note(self, text)                    # "all the logs of this chat": the app's log, not one made by hand
         if self.plan:
             body = ("[Plan mode] Investigate as needed, then reply with a clear, numbered plan for the request below. "
                     "Do not change any files or run commands that change anything; the user will review the plan "
-                    "first.\n\n" + text)
+                    "first.\n\n" + body)
         self._text = []
         final = ""
         self.usage["calls"] += 1
         self._turn = {"in": 0, "cached": 0, "out": 0, "calls": 0}
         self._in_turn = True
+        self._log_at = _engine_log_size(self.manifest)
         try:
             self._emit({"type": "model_start"})
             self._turn_tools = 0
@@ -1436,6 +1567,7 @@ class ACPAgent:
             if self._stop:                               # Stop pressed while the harness was starting
                 raise ACPStopped("stopped")
             body += self._sandbox_note()
+            body += self._skip_note()
             self._before = self._descendants()           # Stop then ends only what this turn starts
             if getattr(self, "_carry", False):
                 self._carry = False
@@ -1471,6 +1603,23 @@ class ACPAgent:
                 if not final.strip() and not self._stop and getattr(self, "_turn_tools", 0) == 0:
                     self._emit({"type": "status", "text": f"{self.manifest.get('name', 'The harness')} didn't "
                                                           "answer. Try sending your message again."})
+            for _ in range(2 if os.environ.get("MH_CARRY_ON", "1") != "0" else 0):
+                # It stopped after a tool result with no reply: the 0.0.36 DCF ran two tool calls, ended its turn in
+                # silence and sat for 90 minutes until the user typed "resume". Tell it to carry on, twice at most.
+                if (final.strip() or self._stop or r.get("stopReason", "end_turn") != "end_turn"
+                        or not getattr(self, "_turn_tools", 0)):
+                    break
+                if self._stop:                          # Stop pressed while the last call ended: no new call
+                    break
+                self._text = []
+                self._emit({"type": "status", "text": "It stopped without finishing; asking it to carry on."})
+                nudge = ("You stopped after a tool result without finishing or replying. Carry on with my request "
+                         "from where you are, and end with the reply (the file and its path, if one was asked for).")
+                if self.plan:                           # plan mode holds on the carry-on too
+                    nudge = ("[Plan mode] Do not change any files or run commands that change anything. "
+                             "You stopped without replying: reply now with the numbered plan for my request.")
+                r = self._prompt_call([{"type": "text", "text": nudge}])
+                final = "".join(self._text)
             if final.strip() and not self._stop and getattr(self, "_turn_tools", 0) == 0 and _engine_error(final):
                 # Codex writes a failed model call as its reply ("unexpected status 404 Not Found: ..., url: ..."):
                 # an error, not an answer. Session.emit says it in plain words; Session may run it on meshpool's agent.
@@ -1483,6 +1632,10 @@ class ACPAgent:
                 final = self._office_finish(final)      # every office file the turn wrote, checked (office_finish)
             self._flush_text()
             stop = r.get("stopReason", "end_turn")
+            failed = _engine_model_failure(self.manifest, getattr(self, "_log_at", None),
+                                           getattr(self, "acp_session", None))
+            if failed and not self._stop:                # the engine's model calls failed and it ended the turn without
+                self._emit({"type": "error", "text": failed})   # saying so (Hermes on a gateway budget refusal, 0.0.35)
             if _auth_failure(final):
                 # Some harnesses (Hermes) reply with the raw HTTP error as plain text. Say what to do instead.
                 self._emit({"type": "error", "text": "The endpoint rejected the API key. Change it in Settings, "
@@ -1550,6 +1703,7 @@ class ACPAgent:
 
         try:
             note = OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
+                          scope=str(getattr(self, "id", "") or ""),
                           stopped=lambda: bool(self._stop or broke))
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return final

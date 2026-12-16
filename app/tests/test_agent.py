@@ -126,3 +126,19 @@ def test_cli_routes_bare_command_to_agent(monkeypatch, tmp_path):
     monkeypatch.setattr(tui, "main", lambda *a, **k: seen.setdefault("args", a) and 0)
     cli.main(["--auto", "-p", "hi"])
     assert seen["args"][1] == "hi" and seen["args"][2] is True
+
+
+def test_a_mistyped_calculation_is_a_worded_wrong_call_not_an_incident(tmp_path, monkeypatch):
+    """0.0.36 gate (dcf-egp): one mistyped sum in calculate was logged as an unrecovered incident and failed the run,
+    though the next call worked. A bad expression is the caller's mistake: worded for it, no incident."""
+    import pytest as _pt
+    from meshpool_harness import incidents
+    from meshpool_harness.agent import demo_mcp_server as D
+    from meshpool_harness.agent.mcp_stdio import ToolFailed
+    seen = []
+    monkeypatch.setattr(incidents, "record", lambda *a, **k: seen.append(a))
+    for bad in ("3152079+11,443,652", "1/0", "x*2", "2**5000"):
+        with _pt.raises(ToolFailed) as e:
+            D.calculate(bad)
+        assert "Not calculated" in str(e.value) and e.value.__suppress_context__
+    assert D.calculate("(1200*0.15)/12").endswith("= 15.0") and seen == []

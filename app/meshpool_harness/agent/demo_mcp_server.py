@@ -13,7 +13,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from meshpool_harness.agent.mcp_stdio import Tool, private_args, serve
+from meshpool_harness.agent.mcp_stdio import Tool, ToolFailed, private_args, serve
 
 
 def current_time(utc_offset_hours: float = 0) -> str:
@@ -39,7 +39,13 @@ def calculate(expression: str) -> str:
         if isinstance(n, ast.UnaryOp) and type(n.op) in _OPS:
             return _OPS[type(n.op)](ev(n.operand))
         raise ValueError("only numbers and + - * / // % ** ( ) are allowed")
-    return f"{expression} = {ev(ast.parse(expression, mode='eval'))}"
+    # a malformed or disallowed expression is the caller's mistake, worded for it, not a fault to report (0.0.36
+    # gate, dcf-egp: one mistyped sum was logged as an unrecovered incident and failed the run)
+    try:
+        return f"{expression} = {ev(ast.parse(str(expression), mode='eval'))}"
+    except (SyntaxError, ValueError, ZeroDivisionError, OverflowError) as e:
+        raise ToolFailed(f"Not calculated: {type(e).__name__}: {e}. Write one arithmetic expression with numbers "
+                         "and + - * / // % ** ( ) only, no commas, units or names.") from None
 
 
 SKIP = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".next"}

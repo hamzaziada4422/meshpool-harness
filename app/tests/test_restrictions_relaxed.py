@@ -3,7 +3,6 @@ import shutil
 import subprocess
 import zipfile
 
-import pytest
 
 from meshpool_harness.agent.core import Agent
 
@@ -22,10 +21,6 @@ def test_new_deck_written_in_code_goes_to_the_engine(monkeypatch):
     assert "make_deck" in Agent._slide_by_hand(_agent("make a 5 slide deck on water"), code)
     monkeypatch.setenv("MH_DECK_ENGINE_ONLY", "0")
     assert Agent._slide_by_hand(_agent("make a 5 slide deck on water"), code) == ""
-
-
-def test_workbook_written_in_code_is_not_refused():
-    assert Agent._HANDMADE.search("wb = Workbook()") and not Agent._dcf_by_hand(_agent("dcf of Acme"), "wb = Workbook()")
 
 
 def test_hand_guard_can_be_turned_back_on(monkeypatch):

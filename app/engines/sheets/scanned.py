@@ -277,7 +277,7 @@ def _derive_operating_income(fin, pages) -> None:
         fi = next((i for i in range(gi + 1, len(labs)) if _OI_END.match(labs[i])), None)
         if fi is None or fi - gi < 2:
             continue
-        ycol = {c: N.year_of(h) for c, h in enumerate(p.columns)}
+        ycol = year_columns(p.columns)
         for c, y in ycol.items():
             if not y or y not in fin.years or fin.cell("operating_income", y) is not None:
                 continue
@@ -294,6 +294,35 @@ def _derive_operating_income(fin, pages) -> None:
                 "operating_income", y, sum(vals), "single", f"scanned p.{p.index + 1}, derived",
                 "no operating profit line is printed: gross profit and the lines under it, before finance items",
                 [], p.index + 1, "Operating profit (gross profit less the operating lines, before finance items)")
+
+
+_OPENING_COL = re.compile(r"(?i)\bjan(?:uary)?\.?\s*0?1\b|\b0?1\s*jan(?:uary)?\b|\bopening\b|\bbeginning\b|"
+                          r"\bas at 1\b|\u064a\u0646\u0627\u064a\u0631")
+
+
+def year_columns(columns) -> dict:
+    """{column: year} for a statement page's headings, one column per year. A restated balance sheet prints the
+    restated comparative year twice: "December 31, 2020" and "January 1, 2020" (the opening balance, which is the
+    year before's close). The year is the period-end column; the opening column is left out. Without such a mark the
+    first column of a repeated year is kept. 0.0.35 (Edita FY2021 report): the January 1 column was read as FY2020,
+    so FY2020's balance sheet was the end of 2019 and the cash flow did not tie."""
+    out: dict = {}
+    seen: dict = {}
+    for c, h in enumerate(columns or []):
+        y = N.year_of(h)
+        if not y:
+            out[c] = None
+            continue
+        if y in seen:
+            first = seen[y]
+            if _OPENING_COL.search(str(columns[first] or "")) and not _OPENING_COL.search(str(h or "")):
+                out[first], out[c], seen[y] = None, y, c       # the earlier one was the opening balance
+            else:
+                out[c] = None
+            continue
+        seen[y] = c
+        out[c] = y
+    return out
 
 
 _SECOND_COLS = re.compile(r"^\[\s*(?:second|next|another) table columns?\s*:\s*(.+?)\]?\s*$", re.I)
@@ -346,7 +375,7 @@ def financials_from_pages(path: str, pages: list) -> Financials:
             continue
         p = p if kind_ == p.kind else __import__("copy").copy(p)
         p.kind = kind_
-        ycol = {c: N.year_of(h) for c, h in enumerate(p.columns)}
+        ycol = year_columns(p.columns)
         prev_ = last_cols.get(p.kind)
         if not any(ycol.values()) and prev_ and prev_[0] == p.index - 1 and len(prev_[1]) == len(p.columns):
             # 0.0.34 (Edita FY2025, page 14): the cash flow statement runs over two pages and the second repeats no
@@ -666,6 +695,13 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
     fin = Financials(path=str(path), years=ys, cells=cells, currency=str(spec.get("currency") or ""),
                      unit_words=words, scale=mult, share_scale=mult)
     fin.notes.append(f"Statements researched from {src}; not read from a scanned page.")
+    md = re.search(r"(\d{1,2})-(\d{1,2})$", str(spec.get("fiscal_year_end") or "").strip()[:10])
+    if md:                                         # "2026-01-31" or "01-31": the last year's balance-sheet date
+        import datetime as _dt
+        try:
+            fin.period_end = _dt.date(ys[-1], int(md.group(1)), int(md.group(2))).isoformat()
+        except ValueError:
+            pass
     for d_ in spec.get("_derived", [])[:4]:
         fin.notes.append(d_ + ".")
     for y, gap in spec.get("_dropped", []):
@@ -863,8 +899,7 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
         if p.kind not in ("pl", "bs", "cf") or not p.rows:
             continue
         cmap: dict = {}
-        for c, h in enumerate(p.columns):
-            y = N.year_of(h)
+        for c, y in year_columns(p.columns).items():
             if y and y in ycol and y not in cmap:
                 cmap[y] = c
         if not cmap:
@@ -965,6 +1000,128 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
     ws.column_dimensions[src].width = 60
     return {"loc": loc, "ycol": ycol, "sheet": ws.title, "formula_rows": len(formula_rows), "flagged_totals": flagged_totals,
             "unmapped_lines": unmapped_lines, "next_row": r}
+
+
+BREAKDOWN = "Revenue breakdown"
+
+
+def breakdown_pages(fin: Financials) -> list:
+    """The read notes pages that break revenue down (the revenue note, segment reporting), with a table."""
+    from meshpool_harness.scanread import REVENUE_NOTE
+    def heading(p) -> str:
+        """Its title, the note heading from the title strip, and a first line that is a numbered note heading ("36
+        Segment reporting"); not the lines under it (Edita: "Charged to cost of sales" under the fixed asset note,
+        "Average sales growth rate" under goodwill), and never "cost of sales"."""
+        first = (p.rows[0].label or "") if p.rows else ""
+        h = " ".join([p.title or "", getattr(p, "note_title", "") or "", first if re.match(r"\s*\d{1,2}\b", first) else ""])
+        return re.sub(r"(?i)cost of sales|sales growth", "", h)
+    return [p for p in sorted(getattr(fin, "pages", None) or [], key=lambda x: x.index)
+            if (p.kind == "notes" or getattr(p, "note_title", "")) and p.rows and REVENUE_NOTE.search(heading(p))]
+
+
+def _grouped_heads(p, cols: list) -> list:
+    """Column headings of a table whose years repeat in groups (Edita's segment note: revenue, gross profit and
+    operating profit, each 2025 and 2024): the group names printed above the table, read as lines without numbers,
+    go in front of the years ("Revenue 2025"). As printed when the groups cannot be told for sure."""
+    n = len(cols)
+    seq = [c for c in cols if c]
+    if n < 4 or len(set(seq)) == len(seq):
+        return cols
+    width = next((w for w in range(1, n // 2 + 1) if n % w == 0 and cols == cols[:w] * (n // w)), 0)
+    if not width:
+        return cols
+    k = n // width
+    names = []
+    for r in p.rows:
+        if any(c.pick for c in r.cells):
+            break                                   # the table's numbers start: the group names are above them
+        lab = (r.label or "").strip()
+        if lab and not re.match(r"\d{1,2}\b", lab):
+            names.append(lab)
+    if len(names) < k:
+        return cols
+    return [f"{names[i // width]} {c}" for i, c in enumerate(cols)]
+
+
+NOTES_TAB = "Notes"
+
+
+def notes_pages(fin: Financials) -> list:
+    """The other notes pages read with a table of numbers (borrowings and their maturities, leases, fixed assets,
+    provisions, tax): the build takes them from here instead of reading the report again (0.0.35 live run: the agent
+    downloaded the report and read its debt notes again, about seven minutes)."""
+    rev = {id(p) for p in breakdown_pages(fin)}
+    return [p for p in sorted(getattr(fin, "pages", None) or [], key=lambda x: x.index)
+            if (p.kind == "notes" or getattr(p, "note_title", "")) and id(p) not in rev and p.rows
+            and any(c.pick and N.parse(c.pick) is not None for r in p.rows for c in r.cells)]
+
+
+def write_notes(ws, fin: Financials, row: int = 3) -> int:
+    """Notes tab: every other note table read, as printed, each under its heading and page."""
+    return write_breakdown(ws, fin, row, pages=notes_pages(fin),
+                           head="Notes to the statements, as printed (each table with its page). Blue: read from "
+                                "the page. Yellow: hard to read.")
+
+
+def write_breakdown(ws, fin: Financials, row: int = 3, pages: list | None = None, head: str = "") -> int:
+    """Revenue breakdown tab: each revenue or segment note table as printed (by product, segment, market or customer),
+    its own columns across, blue inputs with the page and the reading in a cell note, yellow when unsure. The model's
+    revenue build links to these lines. Returns the next free row."""
+    from openpyxl.comments import Comment
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter as L
+    from engines.sheets import builder as B
+    from meshpool_harness.scanread import REVENUE_NOTE
+    yellow = PatternFill("solid", fgColor="FFF2A8")
+    unit = f"{fin.currency + ' ' if fin.currency else ''}{fin.unit_words or 'units'}"
+    if row <= 3:
+        B.title(ws, head or "Revenue breakdown from the notes, as printed. Blue: read from the page. Yellow: hard to "
+                "read.", 1)
+    r = row
+    widest = 2
+    for p in (breakdown_pages(fin) if pages is None else pages):
+        cols = list(p.columns) or [f"Column {i + 1}" for i in range(max(len(x.cells) for x in p.rows))]
+        cols = _grouped_heads(p, [str(c) for c in cols])
+        widest = max(widest, len(cols) + 2)
+        hd = (lambda t: REVENUE_NOTE.search(t)) if pages is None else (lambda t: re.match(r"\s*\d{1,2}\b", t))
+        name = next((t for t in (getattr(p, "note_title", ""), p.title, p.rows[0].label if p.rows else "")
+                     if t and hd(t)), getattr(p, "note_title", "") or p.title)
+        B.section(ws, r, f"{name} ({Path(fin.path).name}, page {p.index + 1}; amounts in {p.units or unit})",
+                  len(cols) + 2)
+        r += 1
+        B.header(ws, r, ["Line as printed"] + [str(c) for c in cols] + ["Source"])
+        r += 1
+        styles = {c: N.column_style([x.cells[c].pick for x in p.rows if c < len(x.cells) and x.cells[c].pick])
+                  for c in range(len(cols))}
+        for pr in p.rows:
+            ws.cell(row=r, column=1, value=pr.label)
+            got = False
+            for c in range(len(cols)):
+                if c >= len(pr.cells) or not pr.cells[c].pick:
+                    continue
+                cell = pr.cells[c]
+                ref = f"{L(2 + c)}{r}"
+                num = N.parse(cell.pick, styles[c])
+                if num is None:
+                    ws[ref] = _show(cell.pick)
+                    continue
+                got = True
+                B.input_cell(ws, ref, num.value, "int")
+                note = f"{_how(p, cell)}\nPage {p.index + 1}, row as printed: {pr.label}"
+                if cell.status == "unsure":
+                    ws[ref].fill = yellow
+                    note = "UNSURE. " + note
+                ws[ref].comment = Comment(note, "meshpool")
+            if not got:
+                ws.cell(row=r, column=1).font = Font(name=ws.cell(row=r, column=1).font.name, bold=True)
+            else:
+                ws.cell(row=r, column=len(cols) + 2, value=f"page {p.index + 1}")
+            r += 1
+        r += 1
+    ws.column_dimensions["A"].width = 46
+    for i in range(2, widest + 1):
+        ws.column_dimensions[L(i)].width = 14
+    return r
 
 
 RECON_LABEL = "Reconciling item to the cash flow's closing cash"
@@ -1300,6 +1457,10 @@ def build_spread(fin: Financials, out_path: str | Path, company: str = "") -> di
                            middle=("Spread", "Historicals"))
     spread = write_spread(wb["Spread"], fin, 3)
     hist = write_historicals(wb["Historicals"], fin, 3, spread)
+    if breakdown_pages(fin):                          # the revenue and segment notes, next to the spread
+        write_breakdown(wb.create_sheet(BREAKDOWN, wb.sheetnames.index("Spread") + 1), fin, 3)
+    if notes_pages(fin):                              # the other notes the model is built from, after the history
+        write_notes(wb.create_sheet(NOTES_TAB, wb.sheetnames.index("Historicals") + 1), fin, 3)
     _balance_checks(wb, fin, hist)
     how_to_read(wb, fin)
     from meshpool_harness import fsio as _FS
@@ -1889,11 +2050,9 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     rf_a0 = aset.get("risk_free")
     if rf_a0 is not None and rf_a0.method in ("local_bond_less_default_spread", "usd_peg", "us_treasury_10y") \
             and "risk_free" not in (assumptions or {}):
-        A["_rf_obs"] = rf_a0.at(0)                 # an observed rate: the market check's band stands on it
-        A["_rf_obs_note"] = "Today's local government bond yield less the sovereign default spread, as read"
+        A["_rf_obs"], A["_rf_obs_note"] = rf_observed(aset, "Today's local government bond yield")   # the band's base
     if answers.get("local_yield") is not None and rf_a0 is not None:
-        A["_rf_obs"] = rf_a0.at(0)                 # the user's yield less the default spread: the band stands on it
-        A["_rf_obs_note"] = "The 10-year yield the user gave, less the sovereign default spread"
+        A["_rf_obs"], A["_rf_obs_note"] = rf_observed(aset, "The 10-year yield the user gave")
         rf_a0.reason = (f"The 10-year {cur} government bond yield "
                         + ("the user gave" if _who(answers, "local_yield").startswith("Given") else "the agent researched")
                         + f" ({_rf_pct(answers['local_yield'])}), less "
@@ -2661,11 +2820,25 @@ def _shares_from_capital(fin):
     implied = nic / eps
     par = min(PARS, key=lambda x: abs(capc / x / implied - 1))
     n = capc / par
+    how = f"({nic / 1e6:,.1f} m / {eps:g} = {implied / 1e6:,.1f} m"
+    ie = getattr(fin, "interim_eps", None)
+    if ie:
+        # the latest interim's own profit / EPS: the year's weighted average can sit far from the year-end count (Edita
+        # FY2025: 1,154 m weighted against 1,400 m at the year end after a bonus issue and a buyback, so par 0.25 read
+        # 1,120 m and the value per share came out a quarter too high); the interim, restated for any issue since,
+        # agrees with the capital it prints (418.9 m / 0.2 = 2,094 m against 2,089 m implied)
+        icap, iimp, iname = ie
+        ipar = min(PARS, key=lambda x: abs(icap / x / iimp - 1))
+        if abs(icap / ipar / iimp - 1) <= 0.10:
+            par, n = ipar, capc / ipar
+            how = (f"in {iname}: issued capital {icap / 1e6:,.1f} m at {ipar:g} = {icap / ipar / 1e6:,.1f} m against "
+                   f"{iimp / 1e6:,.1f} m implied; FY{last}'s own {nic / 1e6:,.1f} m / {eps:g} = {implied / 1e6:,.1f} m")
+            implied = n
     if abs(n / implied - 1) > 0.30:
         return None
     return n / 1e6, (f"Issued and paid-up capital {capc / 1e6:,.1f} m at a par value of {par:g} = {n / 1e6:,.1f} m shares "
                      f"at the end of FY{last}; the par is the one that agrees with profit / basic EPS "
-                     f"({nic / 1e6:,.1f} m / {eps:g} = {implied / 1e6:,.1f} m, which uses the weighted average and profit "
+                     f"{how}, which uses the weighted average and profit "
                      "after appropriations). Treasury shares and dilution were not read: give shares_outstanding_m to "
                      "replace it.")
 
@@ -5036,6 +5209,19 @@ def rate_build(aset) -> str:
                      "years should carry it, and the terminal rate and terminal growth both use long-run inflation "
                      "(IMF), so cash flows and rates carry the same inflation")
     return ". ".join(parts) + "."
+
+
+def rf_observed(aset, what: str) -> tuple:
+    """(today's risk-free rate, its note) for the market check's WACC band: the same basis as the WACC it tests. Under
+    the 0.0.34 local rate policy the WACC stands on the local yield as published with no country premium, so the band
+    does too; taking the default spread off there as well (with the premium already zero) set every Egyptian band
+    about six points under the model's own rate, and the WACC check said REVIEW on every EGX build."""
+    from engines.valuation import engine as _EN
+    rf = aset.get("risk_free")
+    ly = _EN.local_yield_basis(aset)
+    if ly:
+        return round(rf.at(0) + ly[0], 6), f"{what}, as published (the country's risk is in it; 0.0.34 rate policy)"
+    return rf.at(0), f"{what}, less the sovereign default spread"
 
 
 def _research_note(a, aset, key: str) -> str:

@@ -47,20 +47,27 @@ class Srv:
                     n = srv.chats
                     srv.running += 1
                     srv.max_running = max(srv.max_running, srv.running)
+                done = False
                 try:
                     time.sleep(srv.delay)
                     data = json.dumps({"id": "x", "choices": [{"index": 0, "finish_reason": "stop",
                                                                "message": srv.reply(n, body)}],
                                        "usage": {"prompt_tokens": srv.prompt, "completion_tokens": srv.completion}}
                                       ).encode()
+                    # counted as finished before the reply goes out: once the client has the reply it frees its slot
+                    # and may start the next call before this thread runs again (CI: max_running read 3 with a cap of 2)
+                    with srv.lock:
+                        srv.running -= 1
+                        done = True
                     self.send_response(200)
                     self.send_header("Content-Type", "application/json")
                     self.send_header("Content-Length", str(len(data)))
                     self.end_headers()
                     self.wfile.write(data)
                 finally:
-                    with srv.lock:
-                        srv.running -= 1
+                    if not done:
+                        with srv.lock:
+                            srv.running -= 1
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
         self.httpd.daemon_threads = True
@@ -127,8 +134,8 @@ print(json.dumps({"ok": True, "steps": []}))
 def test_nested_office_engine_calls_reach_the_session_usage(serve, monkeypatch, tmp_path):
     monkeypatch.setenv("MH_OFFICE_DIRECT", "0")              # usage accounting of an engine job, not routing
     monkeypatch.setenv("MH_FINISH_CHECK", "0")               # nor finish checks: the fake engine makes no file
-    srv = serve(reply=lambda n, body: _call("office_task", {"engine": "sheets", "request": "Build a spreadsheet "
-                                                            "with a monthly budget and totals"})
+    srv = serve(reply=lambda n, body: _call("office_task", {"engine": "docs", "request": "Write a Word "
+                                                            "memo on the monthly budget"})
                 if n == 1 else {"role": "assistant", "content": "Done."})
     orig = OJ.new_job
 
@@ -139,13 +146,13 @@ def test_nested_office_engine_calls_reach_the_session_usage(serve, monkeypatch, 
     monkeypatch.setattr(OJ, "new_job", fake_job)
     events = []
     a = _agent(tmp_path, events)
-    a.send("make me a budget spreadsheet")
+    a.send("write me a memo on the monthly budget")
     assert srv.chats == 2
     assert a.usage["calls"] == 2 + 41
     assert a.usage["in"] == 2 * srv.prompt + 41 * 50000
     assert a.usage["cached"] == 41 * 10000
     assert a.usage["out"] == 2 * srv.completion + 41 * 900
-    nested = [e for e in events if e["type"] == "usage" and e.get("source") == "engine:sheets"]
+    nested = [e for e in events if e["type"] == "usage" and e.get("source") == "engine:docs"]
     assert len(nested) == 41 and all(e["aux"] is True and e["in"] == 50000 for e in nested)
     own = [e for e in events if e["type"] == "usage" and e.get("source") == "chat"]
     assert len(own) == 2 and not any(e["aux"] for e in own)          # the context meter reads these only

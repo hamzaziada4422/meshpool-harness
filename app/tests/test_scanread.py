@@ -197,7 +197,7 @@ def test_vision_hint_exists_for_the_default_model():
 def test_office_tools_are_registered_and_say_plainly_when_the_file_is_missing(tmp_path):
     from meshpool_harness.agent import office_mcp_server as O
     t = O.tools()
-    assert "read_financials" in t and "dcf_from_scanned" in t
+    assert "read_financials" in t and "fetch_financials" in t and "dcf_from_scanned" not in t
     out, err = O.read_financials(str(tmp_path / "nothing.pdf"))
     assert err and "not found" in out.lower()
 

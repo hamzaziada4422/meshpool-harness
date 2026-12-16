@@ -5,7 +5,7 @@ description: Change a slide deck or a workbook the user already has, by hand, so
 
 # Office edit helpers
 
-A new deck goes to make_deck and a new financial model to make_spreadsheet. This skill is for changing a file the user already has, with the office tools below rather than python-pptx or openpyxl code. They come with the office tools for changing a file; where they are not offered, use edit_office_file or revise_slides, then the same checks.
+A new deck goes to make_deck and a new financial model is built under skill `excel-model`. This skill is for changing a file the user already has, with the office tools below rather than python-pptx or openpyxl code. They come with the office tools for changing a file; where they are not offered, use edit_office_file or revise_slides, then the same checks.
 
 Slides:
 1. Place every new shape on the deck's own grid: place_on_grid with the deck, a start column (1 to 24) and a span gives left_in and width_in. Two blocks side by side share their top and bottom edges.

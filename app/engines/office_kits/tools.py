@@ -13,6 +13,7 @@ text being what the model can act on. Rules every wrapper keeps:
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -30,8 +31,6 @@ STRUCTURE = DECK / "tools" / "structure.py"
 PPTX_VALIDATE = DECK / "third_party" / "pptx" / "scripts" / "office" / "validate.py"
 MODELMAP = EXCEL / "tools" / "modelmap.py"
 MODELAUDIT = EXCEL / "tools" / "modelaudit.py"
-MODELKIT = EXCEL / "tools" / "modelkit.py"
-VERIFY = EXCEL / "tools" / "verify.py"
 HOUSE_TEMPLATE = DECK / "house" / "house_neutral.pptx"
 HOUSE_LIBRARY = DECK / "house" / "library"                   # a folder holding library/components.db
 FORGE_LIBRARY = HERE.parent / "forge" / "data" / "slide-library"     # forge's own library, searched in place, never copied
@@ -391,7 +390,11 @@ def deck_check(path: str, template: str | None = None, baseline: str | None = No
         parts.append(f"== harness check_deck: {'PROBLEMS' if f else 'ok'}\n{t}")
     except Exception as e:  # noqa: BLE001
         parts.append(f"== harness gates: not run ({type(e).__name__}: {e})")
-    return "\n\n".join(parts), bad
+    body = "\n\n".join(parts)
+    if bad:
+        body = ("deck_check ran and found problems (the tool worked; this is the report). Fix the /content ones in the "
+                "deck, run deck_fill or the edit again on the same file, then deck_check once more; at most twice.\n\n" + body)
+    return body, False                  # a report, not a failed call (Hermes pauses a server after three failed calls)
 
 
 def deck_search(text: str = "", category: str | None = None, scope: str | None = None,
@@ -409,6 +412,13 @@ def deck_search(text: str = "", category: str | None = None, scope: str | None =
     if scope:
         args += ["--scope", scope]
     t, rc = _run(DECKKIT, args)
+    if rc == 0 and not t.strip("() \n").replace("no output", ""):
+        return ("No library piece matched. The library is searched by category, not by words: call again with "
+                "category (chart, table, process, timeline, kpi, matrix, ...) and scope (full_slide or shape), "
+                "and leave `text` empty."), False
+    if rc == 0:
+        t += ("\nTo use a piece: deck_place with component = its file path from this list. Do not open or render the "
+              "library files themselves; they are meshpool's own files.")
     return _result(t, rc)
 
 
@@ -518,7 +528,9 @@ def excel_restyle(path: str, style: str, output: str | None = None) -> tuple[str
 
 def excel_audit(path: str, style: str | None = None, strict: bool = True) -> tuple[str, bool]:
     """The kit's audit after a recalculation. With `style` (from excel_style) it checks the company's own input and
-    link colours instead of blue and green. Fails when a problem is found."""
+    link colours instead of blue and green. Findings are the audit's answer, not a failed call: a tool that errors three
+    times in a row is paused for a minute by Hermes (0.0.36 stress: a budget lost two minutes to colour findings). Only
+    an audit that could not run is an error."""
     if (e := _exists(path, style)):
         return e, True
     args = []
@@ -535,24 +547,22 @@ def excel_audit(path: str, style: str | None = None, strict: bool = True) -> tup
         args.append("--strict")
     with _Copy(path) as c:
         t, rc = _run(MODELAUDIT, [c.files[0], *args])
-    return _result(t, rc)
-
-
-def excel_build(kind: str, inputs: str, output: str) -> tuple[str, bool]:
-    """Build a DCF or LBO workbook from an inputs JSON, recalculate it and audit it."""
-    if kind not in ("dcf", "lbo"):
-        return "`kind` is dcf or lbo.", True
-    if (e := _exists(inputs)):
-        return e, True
-    if not output.lower().endswith(".xlsx"):
-        return "`output` must end in .xlsx.", True
-    Path(output).parent.mkdir(parents=True, exist_ok=True)
-    t, rc = _run(MODELKIT, [kind, inputs, "-o", output])
-    if rc != 0:
-        return t, True
-    r = _recalc(output)
-    a, arc = _run(MODELAUDIT, [output, "--strict"])
-    return f"{t}\n{r}\n== audit\n{a}", arc != 0
+    from engines.forge.tools import rounds_note
+    more = rounds_note(path, "excel_audit")       # 0.0.36 DCF run: the audit again and again on one workbook
+    if re.search(r"recalculation did not run", str(t)):
+        # 0.0.36: "the audit itself ran fine" over a recalculation that never ran, and the agent reworked a sound
+        # workbook to clear it. The machine could not recalculate; the workbook is not at fault.
+        rest = re.sub(r"(?m)^\s*recalculation did not run:.*\n?", "", str(t))
+        rest = re.sub(r"(?m)^ERRORS\s+1\s*$", "ERRORS       not checked (no recalculation on this machine)", rest)
+        return ("The recalculation could not run on this machine, so the formulas were not recalculated and their "
+                "values and error cells (#REF!, #DIV/0!, #NAME?) were not checked. This is not a problem with the "
+                "workbook: do not change the workbook for it, and say in the reply that the formulas were not "
+                "recalculated. The findings read from the file itself (broken rows, hardcodes, colours, links) "
+                "follow:\n" + rest + more), False
+    if rc != 0 and re.search(r"^ERRORS\s+\d+", str(t), re.M):     # the audit ran and lists what to fix
+        return "Audit findings to fix (the audit itself ran fine):\n" + str(t) + more, False
+    out, bad = _result(t, rc)
+    return (out + more if not bad else out), bad
 
 
 def _recalc(path: str) -> str:
@@ -561,17 +571,6 @@ def _recalc(path: str) -> str:
     re-saves the whole file through LibreOffice). The LibreOffice is the harness's bundled one (see _soffice_env)."""
     t, rc = _run(EXCEL / "third_party" / "xlsx" / "recalc.py", [path, 120], cwd=str(EXCEL / "third_party" / "xlsx"))
     return t if rc == 0 else f"recalc failed: {t}"
-
-
-def excel_verify(kind: str, inputs: str, path: str) -> tuple[str, bool]:
-    """Check a built DCF or LBO workbook against the kit's independent Python calculation."""
-    if kind not in ("dcf", "lbo"):
-        return "`kind` is dcf or lbo.", True
-    if (e := _exists(inputs, path)):
-        return e, True
-    with _Copy(path) as c:
-        t, rc = _run(VERIFY, [kind, inputs, c.files[0]])
-    return _result(t, rc)
 
 
 S = {"type": "string"}
@@ -622,10 +621,6 @@ TOOLS = {
     "excel_audit": (excel_audit, "Audit a model after recalculation: errors, broken rows, hardcodes, colours, formats, "
                     "links, volatile and unsupported functions, checks flag. Pass `style` to audit in a company's colours.",
                     {"path": S, "style": S, "strict": B}, ["path"]),
-    "excel_build": (excel_build, "Build a formula-driven DCF or LBO workbook from an inputs JSON, recalculate and audit it.",
-                    {"kind": S, "inputs": S, "output": S}, ["kind", "inputs", "output"]),
-    "excel_verify": (excel_verify, "Check a built DCF or LBO workbook against the kit's independent Python calculation.",
-                     {"kind": S, "inputs": S, "path": S}, ["kind", "inputs", "path"]),
 }
 
 from engines.office_kits.route import office_find  # noqa: E402  (route reads TOOLS lazily)

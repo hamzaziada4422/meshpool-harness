@@ -17,7 +17,8 @@ import re
 CAPS: dict[str, tuple[str, str]] = {
     "presentation": ("PowerPoint presentations", "make_deck (or office_task where you have it)"),
     "document": ("Word documents", "make_document"),
-    "spreadsheet": ("Excel workbooks", "make_spreadsheet (or office_task where you have it)"),
+    "spreadsheet": ("Excel workbooks", "a script that writes the workbook with live formulas (skill excel-model), "
+                                       "then recalc_and_read"),
     "pdf": ("PDF files", "make_pdf"),
 }
 OFFICE = frozenset(CAPS)
@@ -42,7 +43,7 @@ _WEAK = {
     "pdf": r"",
 }
 _MAKE = re.compile(r"\b(make|makes|making|create|creating|build|building|generate|produce|prepare|put together|draft|"
-                   r"write|design|turn (?:this|it|that|these|them) into|convert|export|save (?:it )?as|need|want|"
+                   r"write|design|turn (?:this|it|that|these|them|[\w().-]+(?: [\w().-]+){0,3}) into|convert|export|save (?:it )?as|need|want|"
                    r"give me|send me|can you do|could you do|help me (?:make|build|create|with))\b", re.I)
 _READ_ONLY = re.compile(r"\b(read|open|summari[sz]e|what(?:'s| is) in|explain|review|look at|check) (?:this|the|my|"
                         r"attached|that)\b", re.I)
@@ -91,13 +92,78 @@ _HAVE = re.compile(r"\b(?:the|this|that|my|attached|your|their|our)\s+(?:attache
                    + r")\b(?=\s+(?:in|on|from|attached|here|above|below|you|i|they|she|he|we|that|which)\b)", re.I)
 
 
+# A file the user names by its name is one they have: "Which region in orders.xlsx sells most?" asks a question and
+# "Write a Word report on orders.xlsx" asks for a document, not a workbook (0.0.36 stress: the first got a workbook it
+# did not want, the second a false "No workbook was saved"). A bare ".xlsx" or "an xlsx" still names a type to make.
+# The names are the ones r"\w[\w()-]*\.(?:xlsx?|xlsm|docx?|pptx?|pdf|csv)(?!\w)" finds, each put out as one space,
+# found by a scan instead: that pattern, tried at every letter of a pasted 300,000-character token, took minutes
+# (0.0.36 CI). A name ends at the first dot after its first letter, so each dot is looked at once: linear.
+_RUN = re.compile(r"[\w().-]+")
+_LETTER = re.compile(r"\w")
+_NAMED_EXT = re.compile(r"(?:xlsx?|xlsm|docx?|pptx?|pdf|csv)(?!\w)", re.I)
+
+
+def _strip_named(t: str) -> str:
+    """t with every named file ("orders.xlsx", "(Q3 report).docx") put out as one space."""
+    out, last = [], 0
+    for run in _RUN.finditer(t):
+        pos, end = run.span()
+        while True:
+            dot = t.find(".", pos, end)
+            if dot < 0:
+                break
+            first, ext = _LETTER.search(t, pos, dot), _NAMED_EXT.match(t, dot + 1)
+            if first and ext:                      # from its first letter to the end of the extension
+                out += [t[last:first.start()], " "]
+                last = pos = ext.end()
+            else:                                  # no name ends at this dot: none that starts before it ends later
+                pos = dot + 1
+    out.append(t[last:])
+    return "".join(out)
+
+
+_INPUT_NAMED = re.compile(r"\b(?:on|from|of|about|using|based on|for|summari[sz]ing|analy[sz]ing|convert|turn|export)\s+(?:the\s+|my\s+|this\s+|"
+                          r"that\s+|attached\s+)?(?:file\s+)?\w[\w()-]*\.(?:xlsx?|xlsm|docx?|pptx?|pdf|csv)(?![\w])", re.I)
+# "a deck from the attached pdf", "a memo based on my Excel file": the type of a file the user has, not one to make
+_INPUT_TYPE = re.compile(r"\b(?:on|from|of|about|using|based on|summari[sz]ing|analy[sz]ing)\s+(?:the|this|that|my|attached|"
+                         r"your|their|our)\s+(?:attached\s+)?(?:" + "|".join(_STRONG.values()) + r")\b", re.I)
+# "Just tell me, don't make a file": an answer in the chat, whatever else the message names. Only a "no" on a making
+# verb counts: "No files attached, use the web" and "I have no files yet" still ask for the deck they name.
+_NO_FILE = re.compile(r"\b(?:do not|don'?t|dont|no need to|without)\s+(?:make|making|create|creating|build|building|write|"
+                      r"writing|save|saving|produce|producing|generate|generating)\s+(?:me\s+)?(?:a\s+|an\s+|any\s+)?"
+                      r"(?:new\s+|other\s+|more\s+)?(?:files?|workbooks?|documents?|spreadsheets?|decks?|excel|word)\b",
+                      re.I)
+# "An updated version of budget.xlsx", "a translation of brochure.pdf", "a new model based on old_model.xlsx": a new
+# file of the named file's type. Counts only when nothing else is asked for ("a Word report based on orders.xlsx" is a
+# document).
+_DERIVED = re.compile(r"\b(?:(?:versions?|cop(?:y|ies)|translations?|updates?|revisions?|editions?|variants?)\s+of|"
+                      r"based on)\s+(?:the\s+|my\s+|this\s+|that\s+|our\s+|attached\s+)?(?:file\s+)?\w[\w()-]*"
+                      r"\.(xlsx?|xlsm|docx?|pptx?|pdf)(?!\w)", re.I)
+_EXT_CAP = {"xls": "spreadsheet", "xlsx": "spreadsheet", "xlsm": "spreadsheet", "doc": "document", "docx": "document",
+            "ppt": "presentation", "pptx": "presentation", "pdf": "pdf"}
+
+
+def _no_file(t: str) -> bool:
+    """The message says not to make a file, and does not also ask, with a making verb, for a file type by name ("Make
+    a PowerPoint on Acme, don't make any other files")."""
+    if not _NO_FILE.search(t):
+        return False
+    rest = _NO_FILE.sub(" ", t)
+    if not _MAKE.search(rest):
+        return True
+    rest = _strip_named(rest)
+    return not any(rx and rx.search(rest) for rx in _STRONG_RX.values())
+
+
 def needs(text: str) -> list[str]:
     """The capabilities a message asks for, in CAPS order. Empty for a question about a file the user already has
     ("summarize this pdf", "it's the PDF in this folder") unless it also asks to make one."""
     t = str(text or "").split(SEP)[0]
-    if not t.strip() or edits(t):
+    if not t.strip() or edits(t) or _no_file(t):
         return []
     make = bool(_MAKE.search(t))
+    derived = [_EXT_CAP[m.group(1).lower()] for m in _DERIVED.finditer(t)] if make else []
+    t = _INPUT_TYPE.sub(" ", _INPUT_NAMED.sub(" ", t)) if make else _strip_named(t)
     if not make:
         t = _HAVE.sub(" ", t)
     if _QUESTION.search(t) or (_SUMMARY.search(t) and not _DO_MAKE.search(t)):
@@ -109,7 +175,7 @@ def needs(text: str) -> list[str]:
         strong, weak = _STRONG_RX[cap], _WEAK_RX[cap]
         if (strong and strong.search(t) and (make or not _READ_ONLY.search(t))) or (make and weak and weak.search(t)):
             out.append(cap)
-    return out
+    return out or [c for c in CAPS if c in derived]
 
 
 def of_harness(h: dict) -> frozenset:
@@ -134,7 +200,7 @@ def labels(caps) -> str:
 EDIT_NOTE = (SEP + "[meshpool] To change a file that exists, use edit_office_file (it keeps the formatting and "
              "formulas), add_slides for new slides in an existing deck, or edit it directly with openpyxl, "
              "python-docx or python-pptx. Do not rebuild it with "
-             "make_spreadsheet, make_deck or office_task.")
+             "make_deck or office_task.")
 
 
 # The same for office direct (a lean Work chat), where edit_office_file and the engines are not offered: SpreadsheetBench
@@ -173,6 +239,31 @@ def one_slide_note(asked: str) -> str:
             "cover, agenda or closing slide.")
 
 
+# How every agent works on an office turn (a deck, workbook, document or DCF), from the owner, 15 Dec 2026, after a
+# 29-minute turn for one slide (three rebuilds, a disk search for the engine, review rounds on the user's own slides).
+WORK_RULES = SEP + """[meshpool] How to work on this file. Work in the fewest steps that give a correct, finished file.
+Before you start:
+- The files the user attached are named in the message with their full path. Open that path directly. Never search the disk for a file, an app folder or an engine.
+- Use the tools you have been given. If a tool you expect (make_deck, add_slides, revise_slides, read_document, check_deck, the DCF kit) is missing, say so in one line and stop. Do not look for a command-line way to run meshpool's engines, and do not read meshpool's own program files.
+- "Continue where you left off" means carry on with the user's last real request, with the same tools.
+Building:
+- Decide the approach once, then build once. Do not rebuild the same slide or workbook to compare versions. Fix what is wrong in the file you have.
+- For a new deck, call make_deck straight away with the user's request. make_deck researches the company and the facts itself: do not run web_research, research_pack or web searches before it. research_pack is for a DCF or comps workbook only.
+- To add slides to a deck the user has, call add_slides once with the full content and the position ("before slide 8"). It keeps the deck's look. Do not rebuild the deck.
+- For a DCF, follow the kit steps in order: fetch the financials, init and build, fill the open inputs from one research pass, build again, recalculate and read once, reply. Never write the workbook by hand.
+- Do not copy files, rename them or clean up work folders unless the user asked. Never combine a cleanup with another command.
+- Do not write notes, request files, logs or summaries to disk unless the user asked for them.
+Checking:
+- Run each check (check_deck, check_workbook, check_document) once on the final file. Run it again only after a real fix.
+- Fix only what this turn made or changed. Findings on the user's own slides or sheets that you did not touch are not yours: mention them in one line at most, and do not offer to fix them unless asked.
+- Do not re-raise a point you already raised in this chat.
+Replying:
+- When the file is saved, reply with its name and full path, what changed in two or three sentences, and the last check result as it is. Then stop.
+- When the user says "give me the file", reply with the file name and path only.
+- Ask the user something only when you cannot go on without the answer. In Bypass mode, pick the sensible option and keep going.
+- Never say a file was made unless it is on disk now."""
+
+
 def note(caps, harness: dict | None = None, direct: bool = False, asked: str = "") -> str:
     """The hidden note that goes with a message asking for a file: the agent can make it, with which tools, and must
     not answer that it cannot. direct: the agent writes the file itself (office direct), so the note names the
@@ -201,7 +292,7 @@ def note(caps, harness: dict | None = None, direct: bool = False, asked: str = "
             + ("these files" if len(caps) > 1 else "this file")
             + f" with the office tools ({how}), save in the project folder under the name the user gave, check it, "
             "and say where it is. Do not answer that you cannot, or hand over code to paste. For open details use "
-            "the recommended defaults (make_deck: brief_ok=true; make_deck and make_spreadsheet: save_as with the "
+            "the recommended defaults (make_deck: brief_ok=true and save_as with the "
             "user's file name) and say which; ask at most one question, only if "
             "it changes the whole file. Fix real defects only; rebuild at most once." + pic
             + (one_slide_note(asked) if "presentation" in caps else "") + " If the message does "

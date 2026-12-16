@@ -199,3 +199,19 @@ def test_a_deck_request_waits_for_the_office_tools_to_start(chat, monkeypatch):
     assert any(e.get("text") == "Starting the office tools..." for e in s.events)
     t0 = time.time()
     assert s._capability_turn("fix the failing test") == [] and time.time() - t0 < 2   # other messages never wait
+
+
+def test_a_named_input_file_is_not_a_file_to_make():
+    """0.0.36 stress: "Write a short Word report on orders.xlsx" was read as asking for a workbook too, and the app said
+    "No workbook was saved"; a question about orders.xlsx that said "don't make a file" got a workbook note."""
+    from meshpool_harness import capabilities as C
+    assert C.needs("Write a short Word report on orders.xlsx: which regions and products sell best.") == ["document"]
+    assert C.needs("Which region in orders.xlsx has the highest revenue (Qty x Price)? Just tell me, don't make a "
+                   "file.") == []
+    assert C.needs("Which region in orders.xlsx has the highest revenue?") == []
+    assert C.needs("Turn notes.docx into a deck") == ["presentation"]
+    assert C.needs("Convert report.docx to pdf") == ["pdf"]
+    assert C.needs("Make a deck from the attached pdf") == ["presentation"]
+    assert C.needs("Make budget.xlsx for my coffee shop") == ["spreadsheet"]          # a name to save under still counts
+    assert C.needs("Save it as budget.xlsx") == ["spreadsheet"]
+    assert C.needs("Extract the table in report.pdf into an Excel file.") == ["spreadsheet"]

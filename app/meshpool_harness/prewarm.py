@@ -1,0 +1,131 @@
+"""Scanned reports read ahead: when a message asks for a DCF or a model from financial statements, the scanned PDFs
+attached to it (and those in the chat's folder) start reading at once, in the background, while the agent plans.
+
+The 0.0.35 DCF run: the agent looked around for ten minutes before it asked for the first report, then waited one and a
+half to five minutes on every read. The pages read here land in the same page cache read_document and
+read_financials use (scanread.read_one, keyed by the file's hash and the page), and a page lock across processes
+means the agent's own read of a page waits for this one instead of reading it a second time.
+
+Only scanned pages are read (a PDF with a text layer is quick anyway). One file at a time, in one thread, so the laptop
+stays usable. MH_PREWARM=0 turns it off."""
+from __future__ import annotations
+
+import os
+import re
+import threading
+from pathlib import Path
+
+MAX_FILES = 8
+MAX_BYTES = 200 * 1024 * 1024
+_SEEN: set = set()
+_QUEUE: list = []
+_LOCK = threading.Lock()
+_RUNNING = {"thread": None}
+
+
+def swallowed(exc, where):
+    try:
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:
+        return
+    _note(exc, where)
+
+
+def on() -> bool:
+    return os.environ.get("MH_PREWARM", "1") != "0"
+
+
+# a message whose work reads financial statements: a DCF, a model, the historicals, a spread of the reports
+_WANTS = re.compile(r"(?i)\bDCFs?\b|discounted[- ]cash[- ]flows?|\bvaluations?\b|\bintrinsic value\b|"
+                    r"\bfinancial (?:statements?|models?|reports?)\b|\bhistorical (?:financials?|statements?)\b|"
+                    r"\bfinancials\b|\bannual reports?\b|\baudited\b|\bthree[- ]statement\b|\bspread(?:ing)?\b|"
+                    r"\b(?:income statements?|balance sheets?|cash ?flow statements?)\b")
+
+
+# a file named like a financial report (fy2024.pdf, Annual report 2023.pdf, eas_fy2025.pdf, statements-2022.pdf)
+REPORT_NAME = re.compile(r"(?i)(?<![a-z])fy|annual|report|financ|statement|audit|accounts|results|(?<!\d)(?:19|20)\d\d(?!\d)|"
+                         r"q[1-4]|interim|10-?k|20-?f")
+
+
+def wants(text: str) -> bool:
+    return bool(_WANTS.search(str(text or "").split("\n\n\u200b")[0][:4000]))
+
+
+def candidates(attached: list, folder: str | Path | None) -> list[Path]:
+    """The PDFs to read ahead: the ones attached to this message first, then those named like a report at the top of
+    the chat's folder and one level down (a "reports" folder), newest first. Never more than MAX_FILES, never a huge file."""
+    out: list[Path] = []
+
+    def add(p: Path) -> None:
+        try:
+            if p.suffix.lower() == ".pdf" and p.is_file() and 0 < p.stat().st_size <= MAX_BYTES and p not in out:
+                out.append(p)
+        except OSError:
+            pass
+    for a in attached or []:
+        add(Path(str(a)))
+    if folder:
+        root = Path(str(folder))
+        try:
+            found = [p for p in root.glob("*.pdf")] + [p for p in root.glob("*/*.pdf")
+                                                       if not p.parent.name.startswith(".")]
+            found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        except OSError:
+            found = []
+        for p in found:
+            if REPORT_NAME.search(p.stem):     # the folder's other PDFs only when named like a report
+                add(p)
+    return out[:MAX_FILES]
+
+
+def start(paths: list) -> int:
+    """Queue these PDFs for reading ahead; the ones queued before (same file, same size and time) are skipped. The
+    number queued now."""
+    if not on():
+        return 0
+    n = 0
+    with _LOCK:
+        for p in paths:
+            try:
+                st = Path(p).stat()
+            except OSError:
+                continue
+            key = (str(Path(p).resolve()), st.st_size, st.st_mtime_ns)
+            if key in _SEEN:
+                continue
+            _SEEN.add(key)
+            _QUEUE.append(Path(p))
+            n += 1
+        t = _RUNNING["thread"]
+        if n and (t is None or not t.is_alive()):
+            t = threading.Thread(target=_run, name="meshpool-prewarm", daemon=True)
+            _RUNNING["thread"] = t
+            t.start()
+    return n
+
+
+def _run() -> None:
+    while True:
+        with _LOCK:
+            if not _QUEUE:
+                _RUNNING["thread"] = None
+                return
+            p = _QUEUE.pop(0)
+        try:
+            read_ahead(p)
+        except Exception as e:  # noqa: BLE001 - reading ahead never breaks anything: the agent reads it itself
+            swallowed(e, "prewarm._run")
+
+
+def read_ahead(p: Path) -> bool:
+    """Read the scanned pages of one PDF into the page cache. False when it has none (or no reader is set up)."""
+    from meshpool_harness import pdfpages as PP
+    from meshpool_harness import scanread as SR
+    infos = PP.classify(p)
+    if not any(i.needs_reading for i in infos):
+        return False
+    opts = SR.default_opts()
+    if not (opts.get("vision") or opts.get("local")):
+        return False
+    SR.read_pdf(p, infos=infos, want_pictures=False)
+    return True

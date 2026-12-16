@@ -48,7 +48,7 @@ def test_mcp_server_refuses_before_making_a_job(tmp_path, monkeypatch):
     monkeypatch.setattr(O, "_project", lambda: tmp_path)
     started = []
     monkeypatch.setattr(OJ, "new_job", lambda *a, **k: started.append(a) or "never")
-    text, is_error = O.make_spreadsheet("placeholder")
+    text, is_error = O.make_deck("placeholder")
     assert is_error and text.startswith("Refused, nothing was built") and not started
     assert not (tmp_path / "Meshpool outputs").exists()
 
@@ -58,8 +58,8 @@ def test_office_task_refuses_before_making_a_job(tmp_path, monkeypatch):
     started = []
     monkeypatch.setattr(OJ, "new_job", lambda *a, **k: started.append(a) or "never")
     a = Agent(str(tmp_path), mode="auto", profile="work")
-    out, ok = a._office({"engine": "sheets", "request": "placeholder"})
+    out, ok = a._office({"engine": "slides", "request": "placeholder"})
     assert not ok and out.startswith("ERROR: office_task refused, nothing was built") and not started
-    out, ok = a._office({"engine": "sheets", "request": "A one-page memo to the finance team"})
+    out, ok = a._office({"engine": "slides", "request": "A one-page memo to the finance team"})
     assert not ok and "make_document" in out and not started
     assert not (tmp_path / "Meshpool outputs").exists()

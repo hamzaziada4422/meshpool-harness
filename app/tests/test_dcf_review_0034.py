@@ -60,6 +60,20 @@ def test_local_policy_uses_the_published_yield(monkeypatch):
     assert "crp_fade" not in out and "ds_fade" not in out
 
 
+def test_wacc_band_stands_on_the_same_rate_as_the_wacc(monkeypatch):
+    # the band added no country premium under the local policy but still took the default spread off the yield, so
+    # an Edita WACC on 24.7% was tested against a band built on 18.4% and every EGX build read REVIEW
+    monkeypatch.delenv("MH_RF_POLICY", raising=False)
+    a = _edita_aset()
+    a._i["risk_free"].at = lambda i: 0.18362
+    rf, note = SN.rf_observed(a, "Today's local government bond yield")
+    assert rf == pytest.approx(EN.to_dcf_inputs(a)["risk_free"]) == pytest.approx(0.24732)
+    assert "as published" in note
+    monkeypatch.setenv("MH_RF_POLICY", "damodaran")
+    rf, note = SN.rf_observed(a, "Today's local government bond yield")
+    assert rf == pytest.approx(0.18362) and "default spread" in note
+
+
 def test_damodaran_policy_keeps_the_old_build(monkeypatch):
     monkeypatch.setenv("MH_RF_POLICY", "damodaran")
     out = EN.to_dcf_inputs(_edita_aset())
@@ -205,6 +219,24 @@ def _book():
     return wb, fin
 
 
+def test_no_three_statements_without_receivables_in_the_last_year():
+    """Working capital needs receivables at the last year end: without them the history's other net assets are blank
+    and the forecast balance sheet cannot tie, so the tab is left out rather than shipped untied."""
+    def book(receivables):
+        wb, fin = _book()
+        hs = wb["Historicals"]
+        for k, v in (("total_equity", 5900.0), ("net_income", 2400.0)):
+            r = hs.max_row + 1
+            hs.cell(row=r, column=3, value=v)
+            B.define_name(wb, f"h_{k}_2025", f"'Historicals'!$C${r}")
+        if not receivables:
+            del wb.defined_names["h_receivables_2025"]
+        return wb, SCH.add_schedules(wb, fin, 5)
+    assert "Three statements" in book(True)[1]
+    wb, got = book(False)
+    assert "Three statements" not in got and "Three statements" not in wb.sheetnames
+
+
 def test_schedules_are_written_and_linked():
     wb, fin = _book()
     got = SCH.add_schedules(wb, fin, 5)
@@ -274,17 +306,6 @@ def test_cash_flow_cash_net_of_overdraft_ties():
     assert got and "overdraft" in got[0][0] and got[0][1][2025] == "=-ABS('Spread'!D2)"
     sp["D2"] = 700.0
     assert SN._overdraft_item(fin, sp, {2024: "C", 2025: "D"}, [2024, 2025], lambda v: 0.05, "Spread") is None
-
-
-def test_a_results_release_is_not_an_annual_report():
-    from meshpool_harness.agent import office_mcp_server as S
-    rel = _fin("Edita-3Q2026-Earnings-Release.pdf", [2025, 2026], {"revenue": {2025: 5493.4, 2026: 7299.5},
-                                                                    "total_assets": {2026: 1.0}, "cash_end": {2026: 1.0}})
-    assert not S._annual_report(rel)
-    ann = _fin("FY2026 audited.pdf", [2025, 2026], {"revenue": {2026: 1.0}, "total_assets": {2026: 1.0},
-                                                    "cash_end": {2026: 1.0}})
-    ann.pages = [NS(title="Consolidated statement of cash flows", columns=["2026", "2025"])]
-    assert S._annual_report(ann)
 
 
 def test_ytd_anchor_refuses_an_impossible_year():
@@ -401,10 +422,25 @@ def test_combined_receivables_line_is_named_as_printed():
     assert "Trade and other receivables (as printed)" in labels and "Trade payables" in labels
 
 
-@pytest.mark.parametrize("min_cash", [None, 1e6])
-def test_three_statements_tie_after_a_recalc(tmp_path, min_cash):
+@pytest.mark.parametrize("min_cash,inventory,light", [(None, True, False), (1e6, True, False), (None, False, False),
+                                                       (None, False, True)])
+def test_three_statements_tie_after_a_recalc(tmp_path, min_cash, inventory, light):
+    """inventory=False: a software or service company with no inventory line (0.0.34 Autodesk run: the history's
+    working capital and other net assets were left blank and the forecast balance sheet was 3,158 m out).
+    light=True: D&A mostly amortisation of intangibles, far above PPE and capex (the same run: PPE of 121 m went
+    below zero in the first forecast year)."""
     from engines.sheets import qa
     wb, fin = _book()
+    if not inventory:
+        for y in (2024, 2025):
+            del wb.defined_names[f"h_inventory_{y}"]
+    if light:
+        hs = wb["Historicals"]
+        for r in range(1, hs.max_row + 1):
+            k = hs.cell(row=r, column=1).value
+            if k in ("ppe", "capex", "da"):
+                hs.cell(row=r, column=2).value, hs.cell(row=r, column=3).value = \
+                    {"ppe": (117.0, 121.0), "capex": (-40.0, -43.0), "da": (180.0, 195.0)}[k]
     hs = wb["Historicals"]
     extra = {"total_equity": (4000.0, 5900.0), "net_income": (1400.0, 2400.0), "pretax_income": (1950.0, 3400.0),
              "income_tax": (-550.0, -1000.0), "dividends": (-600.0, -700.0), "finance_income": (170.0, 575.0),
@@ -423,7 +459,8 @@ def test_three_statements_tie_after_a_recalc(tmp_path, min_cash):
         d.cell(row=row, column=1, value=lab)
     for j, c in enumerate("BCDEF"):
         rev = 25000.0 * 1.1 ** j
-        for row, v in ((9, rev), (12, rev * 0.2), (13, -rev * 0.06), (17, -rev * 0.08), (18, -100.0)):
+        da, cx = (0.008, 0.002) if light else (0.06, 0.08)
+        for row, v in ((9, rev), (12, rev * 0.2), (13, -rev * da), (17, -rev * cx), (18, -100.0)):
             d[f"{c}{row}"] = v
     for k, v in (("cost_of_debt", 0.2), ("risk_free", 0.18), ("tax_rate", 0.225), ("non_op_investments", 4000.0)):
         d[f"H{1 + len(wb.defined_names)}"] = v
@@ -442,6 +479,12 @@ def test_three_statements_tie_after_a_recalc(tmp_path, min_cash):
     except Exception as e:  # noqa: BLE001
         pytest.skip(f"no LibreOffice here: {e}")
     ws = openpyxl.load_workbook(out, data_only=True)["Three statements"]
+    ppe = next(r for r in range(1, ws.max_row + 1) if ws.cell(row=r, column=1).value == "Property, plant and equipment")
+    assert all(ws.cell(row=ppe, column=c).value >= 0 for c in range(4, 9)), [ws.cell(row=ppe, column=c).value
+                                                                            for c in range(2, 9)]
+    fa = openpyxl.load_workbook(out, data_only=True)["Fixed assets"]
+    fr = next(r for r in range(1, fa.max_row + 1) if str(fa.cell(row=r, column=1).value).startswith("Check: closing"))
+    assert [fa.cell(row=fr, column=c).value for c in range(4, 9)] == [1] * 5
     row = next(r for r in range(1, ws.max_row + 1) if str(ws.cell(row=r, column=1).value).startswith("Check: net assets"))
     vals = [ws.cell(row=row, column=c).value for c in range(2, 9)]
     assert all(v is not None and abs(float(v)) < 1e-6 for v in vals), vals

@@ -58,7 +58,11 @@ IDLE_TIMEOUT_S = 120
 # Only Office on the web may show the panel in a frame (its add-in frames live on these hosts; the desktop apps do not
 # frame it). No SharePoint or live.com: any tenant can put pages there.
 OFFICE_FRAMES = ("frame-ancestors 'self' https://*.officeapps.live.com https://*.office.com https://*.office365.com "
-                 "https://*.microsoft365.com https://*.cloud.microsoft; object-src 'none'; base-uri 'none'")
+                 "https://*.microsoft365.com https://*.cloud.microsoft; object-src 'none'; base-uri 'none'; "
+                 # 0.0.35: the panel runs document steps the model wrote (execute_office_js): it may talk to meshpool
+                 # here and to Office's own hosts, never to any other site, so a step cannot carry the document away
+                 "connect-src 'self' https://*.office.com https://*.office.net https://*.officeapps.live.com "
+                 "https://*.microsoft.com https://*.cloud.microsoft https://*.microsoft365.com; form-action 'none'")
 
 
 def app_csp(nonce: str) -> str:
@@ -1234,6 +1238,9 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 return self._send(200, PT.read(m.group(1), int(q.get("since", "0") or 0),
                                                min(1.0, max(0.0, float(q.get("wait", "0") or 0)))))
+            m = re.fullmatch(r"/api/agent/([\w-]+)/office/(op-[0-9a-f]{12})", u.path)   # insert_image's picture
+            if m:
+                return self._send(200, A.get(m.group(1)).office_blob(m.group(2)))
             m = re.fullmatch(r"/api/agent/([\w-]+)/diff", u.path)
             if m:
                 s_ = A.get(m.group(1))
@@ -1876,6 +1883,12 @@ class Handler(BaseHTTPRequestHandler):
                 r = s_.rewind(int(b.get("event_index", -1)), files=b.get("files") is not False)
                 return self._send(200, dict(s_.view(int(b.get("since", 10**9))), text=r.get("text", ""),
                                             forked=r.get("forked"), undo=r.get("undo")))
+            m = re.fullmatch(r"/api/agent/([\w-]+)/office", u.path)    # the Office panel ran a document step
+            if m:
+                s, b = A.get(m.group(1)), self._json()
+                s.office_result(str(b.get("op") or ""), {"ok": bool(b.get("ok")), "result": b.get("result"),
+                                                         "error": b.get("error")})
+                return self._send(200, s.view(int(b.get("since", 10**9))))
             m = re.fullmatch(r"/api/agent/([\w-]+)/reply", u.path)     # an answer to an ask_user question
             if m:
                 s, b = A.get(m.group(1)), self._json()
@@ -1914,21 +1927,24 @@ RUNNABLE = {".py", ".pyw", ".js", ".jse", ".vbs", ".vbe", ".wsf", ".wsh", ".bat"
 
 
 def _open_web(url: str) -> bool:
-    """Open a sign-in page. The address comes from the app's server metadata: only ever a web page.
-    It opens inside Meshpool, in the Browser panel (True: the page shows it). Only on a computer where Meshpool's
-    own browser cannot start does it use the system browser (False). The terminal sign-in (agent/connect_cli.py) has
-    no panel and keeps printing the link and trying the system browser."""
+    """Open a web page the user asked for (a sign-in page, a link, a preview's address) in the computer's default
+    browser, where the user's own logins and passwords are (False). Meshpool's own Chromium is for the agent; the
+    Browser panel shows a page only on a computer with no default browser (True: the page shows it). The terminal
+    sign-in (agent/connect_cli.py) keeps printing the link and trying the system browser."""
     if not re.match(r"https?://", url or "", re.I):
-        raise ValueError("That app's sign-in address is not a web page, so meshpool did not open it.")
+        raise ValueError("That address is not a web page, so meshpool did not open it.")
+    try:
+        if webbrowser.open(url):
+            return False
+    except Exception as e:  # noqa: BLE001 - no default browser here: the Browser panel shows the page
+        print(f"  The default browser could not open the page ({type(e).__name__}); showing it in meshpool.")
     try:
         from meshpool_harness.ui import browser_api as BA
         BA.open_signin(url)
         return True
-    except Exception as e:  # noqa: BLE001 - no browser engine here: the last resort is the system browser
+    except Exception as e:  # noqa: BLE001
         from meshpool_harness import browser_use as BU
-        print(f"  The in-app browser could not start ({BU.plain_error(e)}); opening the sign-in page in the system "
-              "browser.")
-    webbrowser.open(url)
+        print(f"  No browser could open the page ({BU.plain_error(e)}). Open it by hand: {url}")
     return False
 
 
@@ -2120,10 +2136,12 @@ class OfficeHandler(Handler):
     here, and what the panel can ask for is narrowed (_json)."""
     timeout = 60                                      # an idle or half-open connection never holds a thread for good
     ANSWER_405 = False                                # only the panel's few routes exist here: the rest stay 404
-    _FILES = re.compile(r"/office/(taskpane\.html|taskpane\.js|taskpane\.css|compat\.js|commands\.html|help\.html|"
-                        r"icon-(16|32|64|80)\.png)")
-    _GET = re.compile(r"/api/agent/[\w-]+|/api/settings")
-    _POST = re.compile(r"/api/agent(/[\w-]+/(send|stop|answer))?")
+    _FILES = re.compile(r"/office/(taskpane\.html|taskpane\.js|taskpane\.css|tools\.js|jszip\.min\.js|compat\.js|"
+                        r"commands\.html|help\.html|icon-(16|32|64|80)\.png)")
+    _GET = re.compile(r"/api/agent/[\w-]+(/office/op-[0-9a-f]{12})?|/api/settings")
+    _POST = re.compile(r"/api/agent(/[\w-]+/(send|stop|answer|reply|office))?")
+    MAX_RESULT = 18 * 1024 * 1024                     # one document step's result, as the panel sends it (a Word
+                                                      # document as a PDF for screenshot_document: up to 12 MB, base64)
     _PAIR = re.compile(r"/office/pair(/check)?")
 
     def _gate(self) -> bool:
@@ -2154,14 +2172,29 @@ class OfficeHandler(Handler):
     def _json(self) -> dict:
         b = super()._json()
         path = urlparse(self.path).path
-        if path == "/api/agent":                      # a plain Work chat: no folder, harness or mode from the panel
-            return {"kind": "cowork", "task": str(b.get("task") or "")[:500]}
+        if path == "/api/agent":                      # a plain Work chat: no folder, harness or mode from the panel;
+            host = b.get("office") if b.get("office") in ("Excel", "Word", "PowerPoint") else "Office"   # the panel's
+            return {"kind": "cowork", "task": str(b.get("task") or "")[:500], "office": host}   # own (agent_api.create)
         if path.endswith("/send"):
             return {"text": str(b.get("text") or ""), "since": b.get("since", 10 ** 9)}
         if path.endswith("/answer"):                  # once only: "always" answers belong in the app
             return {"id": b.get("id", 0), "decision": "yes" if b.get("decision") == "yes" else "no",
                     "since": b.get("since", 10 ** 9)}
+        if path.endswith("/reply"):                   # an ask_user card's answer
+            ans = b.get("answers")
+            return {"question_id": str(b.get("question_id") or "")[:64],
+                    "answers": ans if isinstance(ans, (list, str)) else [], "since": b.get("since", 10 ** 9)}
+        if path.endswith("/office"):                  # a document step's result: the op it answers, and what happened
+            err = b.get("error")
+            return {"op": str(b.get("op") or "")[:64], "ok": b.get("ok") is True, "result": b.get("result"),
+                    "error": str(err)[:4000] if err is not None else None, "since": b.get("since", 10 ** 9)}
         return {"since": b.get("since", 10 ** 9)}
+
+    def _body(self) -> bytes:
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > self.MAX_RESULT:                       # the panel's calls are small: no 260 MB bodies here
+            raise ValueError("The request is too large.")
+        return super()._body()
 
     def _send(self, code: int, body, ctype="application/json; charset=utf-8", extra=None):
         if self.command == "POST" and code == 200 and isinstance(body, dict) and body.get("id") and \

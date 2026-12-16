@@ -101,17 +101,6 @@ def test_the_model_only_names_the_company_and_two_drivers(tmp_path):
     assert "Which exchange" in str(e.value)
 
 
-def test_a_model_with_no_recipe_and_no_key_gets_one_plain_sentence(tmp_path, monkeypatch):
-    from meshpool_harness import cli
-    from meshpool_harness.agent import office_mcp_server as OM
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
-    monkeypatch.setattr(cli, "_endpoint_ready", lambda: False)
-    monkeypatch.setattr(OM, "_engine", lambda *a, **k: pytest.fail("no model: nothing may be started"))
-    text, failed = OM.make_spreadsheet("Build a merger accretion dilution model for Acme buying Beta")
-    assert failed is True and "yet" in text and "config" not in text.lower() and "/" not in text.replace("and/or", "")
-    assert text.count(".") <= 3 and "—" not in text
-
-
 def test_a_recipe_question_reaches_the_agent_as_a_question_not_a_failure():
     from meshpool_harness.agent import office_jobs as J
     J.JOBS["t-ask"] = {"done": True, "out": Path("/tmp/t-ask-out"), "delivered": [], "engine": "sheets", "files": [],

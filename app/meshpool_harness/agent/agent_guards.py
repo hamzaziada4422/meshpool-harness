@@ -804,12 +804,12 @@ class GuardsMixin:
         over = lambda v, k, d: (lambda lim: lim > 0 and v >= lim)(num(k, d))
         if np_ >= 2 * stall and (g.get("np_x", 0) >= 2 * stall or os.environ.get("MH_TURN_EXPLORE_OK", "1") == "0") \
                 and not g.get("bwrap_done") and (
-                over(secs, "MH_TURN_HARD_S", 360) or over(out, "MH_TURN_OUT_HARD", 30000)):
+                over(secs, "MH_TURN_HARD_S", 360) or over(out, "MH_TURN_OUT_HARD", 0)):
             g["bwrap_done"] = g["hard_wrap"] = True
             return (f"This task has run {int(secs)} s and the last {np_} steps changed nothing. Tools are off now. "
                     "Give your final answer: " + (_DELIVERABLE_ANSWER if self._deliverable_task(g) else
                                                   "what you changed, what works, what does not and why."))
-        if not g.get("bnote_done") and (over(secs, "MH_TURN_SOFT_S", 180) or over(out, "MH_TURN_OUT_SOFT", 15000)):
+        if not g.get("bnote_done") and (over(secs, "MH_TURN_SOFT_S", 180) or over(out, "MH_TURN_OUT_SOFT", 0)):
             g["bnote_done"] = True
             if self._deliverable_task(g):
                 return (f"This task has run {int(secs)} s and the last {np_} steps changed nothing. Stop gathering and "

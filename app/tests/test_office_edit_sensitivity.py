@@ -84,12 +84,3 @@ def test_the_grid_finds_a_plain_dcf_by_its_labels(tmp_path, monkeypatch):
     assert wb["Grid"]["D9"].value == pytest.approx(wb["Valuation"]["B10"].value, rel=1e-9)
     assert wb["Grid"]["B13"].value == 0
     assert wb["Grid"]["D7"].value > wb["Grid"]["D11"].value            # a lower WACC is worth more
-
-
-def test_make_spreadsheet_adds_the_grid_without_the_engine(tmp_path, monkeypatch):
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
-    p = tmp_path / "model.xlsx"
-    _plain_dcf(p)
-    monkeypatch.setattr(OM, "_engine", lambda *a, **k: pytest.fail("the sheets engine must not run"))
-    msg, failed = OM.make_spreadsheet("add a sensitivity table on WACC and terminal growth", files=[str(p)])
-    assert failed is False and "Sensitivity" in load_workbook(p).sheetnames

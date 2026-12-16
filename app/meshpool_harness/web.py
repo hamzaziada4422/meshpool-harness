@@ -440,11 +440,33 @@ def _aia_context(host: str, port: int, timeout: float) -> ssl.SSLContext | None:
     return ctx
 
 
+def ascii_url(url: str) -> str:
+    """The address as HTTP sends it: a non-ASCII host in IDNA, a non-ASCII path or query percent-encoded. 0.0.36 gate
+    (Eastern Company): the company's results page links its reports under Arabic file names, and every fetch of
+    them failed with "ordinal not in range(128)"."""
+    u = str(url or "")
+    if u.isascii():
+        return u
+    try:
+        p = urllib.parse.urlsplit(u)
+        host = p.hostname or ""
+        if host and not host.isascii():
+            host = host.encode("idna").decode("ascii")
+        netloc = p.netloc if (p.hostname or "").isascii() else p.netloc.replace(p.hostname or "", host)
+        safe = "/%:@!$&'()*+,;=-._~"
+        return urllib.parse.urlunsplit((p.scheme, netloc, urllib.parse.quote(p.path, safe=safe),
+                                        urllib.parse.quote(p.query, safe=safe + "?"),
+                                        urllib.parse.quote(p.fragment, safe=safe + "?")))
+    except (UnicodeError, ValueError):
+        return u
+
+
 def _get_once(url: str, data: bytes | None = None, headers: dict | None = None, timeout: float = 20,
               limit: int = 8_000_000, public_only: bool = False,
               context: ssl.SSLContext | None = None) -> tuple[int, dict, bytes, str]:
     from meshpool_harness import offline as _OFF, web_store
     _OFF.require()                                   # the internet is off: nothing is sent
+    url = ascii_url(url)
     try:
         web_store.polite(urllib.parse.urlparse(url).netloc)     # SEC, Wikipedia, arXiv: one shared polite rate
     except OverflowError as e:
@@ -1045,6 +1067,19 @@ def _wiki_on() -> bool:
     return os.environ.get("MH_WIKIPEDIA", "0") == "1"
 
 
+def soonest_free() -> float:
+    """When the first search engine that is resting may be asked again (now or earlier: one is free). A caller that
+    waits for "every engine resting" waits only when that is close: a rest lasts five minutes or more."""
+    from meshpool_harness import web_store
+    if _api_backends():
+        return time.time()                       # a configured search API is never rested here
+    names = [x for tier in KEYLESS_TIERS for x in tier if _engine_on(x) and x != "Wikipedia"]
+    try:
+        return min((max(_COOL.get(x, 0), web_store.resting_until(x)) for x in names), default=time.time())
+    except Exception:  # noqa: BLE001 - unknown: treated as free
+        return time.time()
+
+
 def search(query: str, n: int = 8, recency: str = "", region: str = "", site: str = "") -> list[dict]:
     """Merged results from the configured API (if any) and the keyless engines, best first, without duplicates."""
     query = (query or "").strip()
@@ -1499,8 +1534,10 @@ def _load_page(url: str) -> tuple[int, dict, bytes, str, str]:
     return (*got, "plain")
 
 
-def fetch(url: str, refresh: bool = False) -> dict:
-    """Fetch a URL and return {url, status, type, title, date, description, text, links}. Cached for 15 minutes."""
+def fetch(url: str, refresh: bool = False, ocr: str = "auto") -> dict:
+    """Fetch a URL and return {url, status, type, title, date, description, text, links}. Cached for 15 minutes.
+    ocr="never": a scanned PDF is not read page by page here (an 85-page scan took over five minutes and the tool call
+    timed out, 0.0.35); the text says so and where the file was saved."""
     url = (url or "").strip()
     if not re.match(r"https?://", url, re.I):
         url = "https://" + url if re.match(r"[\w.-]+\.[a-z]{2,}(/|$)", url, re.I) else url
@@ -1508,7 +1545,7 @@ def fetch(url: str, refresh: bool = False) -> dict:
         raise WebError("url must start with http:// or https://")
     check_domain(url)                                 # before the cache: a site blocked since is never served
     with _LOCK:
-        hit = _CACHE.get(url)
+        hit = _CACHE.get(url if ocr == "auto" else f"{url}\u0000{ocr}")
     if hit and not refresh and time.time() - hit[0] < 900:
         return hit[1]
     from meshpool_harness import web_store
@@ -1540,11 +1577,17 @@ def fetch(url: str, refresh: bool = False) -> dict:
         fp = _keep_file(body, ext)                      # kept, so deep research can come back for the right pages
         try:
             from meshpool_harness import docread
-            res["text"] = docread.extract(fp, max_chars=400_000)
+            res["text"] = docread.extract(fp, max_chars=400_000, ocr=ocr)
         except Exception as e:                         # noqa: BLE001 - report any reader failure to the agent
             raise WebError(f"could not read the {ext} file at {url}: {e}")
         if ext == ".pdf":
             res["pdf_path"] = fp
+            if ocr == "never" and len(re.sub(r"(?m)^#.*$|\s+", "", res["text"])) < 400:
+                res["text"] = (f"This PDF is scanned: its pages are pictures, so they were not read here (reading "
+                               f"every page of a long scan takes many minutes). It was saved as {fp}. A company's "
+                               "audited statements and their notes are read by fetch_financials, which saves them "
+                               "in the chat folder; for another scanned PDF, save it in the chat folder and read the "
+                               "pages you need with read_document and `pages`.\n\n" + res["text"][:1500])
         res["title"] = os.path.basename(path)
     elif "json" in ctype:
         txt = _decode(body, ctype)
@@ -1588,8 +1631,8 @@ def fetch(url: str, refresh: bool = False) -> dict:
     with _LOCK:
         if len(_CACHE) > 200:
             _CACHE.pop(next(iter(_CACHE)))
-        _CACHE[url] = (time.time(), res)
-    if len(res.get("text", "")) >= 250 and "sec.gov/cgi-bin" not in url:    # a thin or failed read is not worth keeping
+        _CACHE[url if ocr == "auto" else f"{url}\u0000{ocr}"] = (time.time(), res)
+    if len(res.get("text", "")) >= 250 and "sec.gov/cgi-bin" not in url and ocr == "auto":    # a thin or failed read is not worth keeping
         web_store.put("page", url, res)
     return res
 
@@ -1819,12 +1862,13 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
         qs += _worldwide_queries(question, qs)[: 5 - len(qs)]
     # the searches are waited for up to MH_RESEARCH_SEARCH_S: one engine cooling down after a rate limit held a live
     # one-slide brief for 170 s before the deck was even started
+    t0 = time.time()                   # 0.0.36 stress: a 45 s search wait, a names search and two 15 s reads: 90 s
     ex = ThreadPoolExecutor(min(len(qs), 4))
     try:
         futs = [ex.submit(search, q, 8, recency, "", site) for q in qs]
         try:
-            # seconds deep research waits for its parallel web searches before it goes on with what came back (45)
-            for f in as_completed(futs, timeout=float(os.environ.get("MH_RESEARCH_SEARCH_S", "45"))):
+            # seconds research waits for its parallel web searches before it goes on with what came back (30)
+            for f in as_completed(futs, timeout=float(os.environ.get("MH_RESEARCH_SEARCH_S", "30"))):
                 try:
                     results.append(f.result())
                 except WebError as e:
@@ -1833,7 +1877,8 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
             errors.append("some searches were still running when the time for searching ran out")
     finally:
         ex.shutdown(wait=False, cancel_futures=True)
-    if not queries and sum(len(r) for r in results) < max_sources:     # the engines gave little: ask again with the names
+    if not queries and sum(len(r) for r in results) < max_sources and time.time() - t0 < 15:   # little back, quickly:
+        # ask again with the names (not after slow searches: the engines are resting, and another search waits too)
         alt = _names_query(question)
         if alt and alt not in qs:
             qs.append(alt)

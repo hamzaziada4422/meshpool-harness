@@ -73,6 +73,9 @@ def _fill_hex(sp, cols: dict, line: bool = False) -> str | None:
     return _color_of(f, cols) if f is not None else None
 
 
+OWN_MARKS = ("PointRule",)                        # shapes the engine draws itself beside a library layout
+
+
 def _gray(h: str) -> bool:
     """A neutral gray fill: low chroma, neither near-white nor near-black."""
     from .brand import chroma, contrast
@@ -146,6 +149,8 @@ def measure(path: str, order_texts: list[str] | None = None) -> dict:
         if s_["frame"] or (fill and contrast(fill, "FFFFFF") >= 1.3):
             rects.append(s_["box"])                      # a light panel with nothing in it is still empty space
         ink = fill or s_["line"]
+        if ink and str(getattr(s_["sh"], "name", "")).startswith(OWN_MARKS):
+            ink = None                                   # the engine's own rules between notes, not the template's
         if ink:
             covers_text = any(t["text"] and _inter(s_["box"], t["box"]) > 0 for t in shapes)
             if _gray(ink):

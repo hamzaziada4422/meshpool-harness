@@ -92,6 +92,28 @@ def recommended(qs: list[dict]) -> list[dict]:
     return ans
 
 
+# A question that only asks leave to act ("Shall I proceed?", "Do you want me to delete the old files?", "OK to
+# install pandas?"): in Skip permissions the user has already said yes, so it answers itself (agent/core.py _ask).
+_PERMISSION_Q = re.compile(
+    r"\b(?:shall|should|can|may|do|would|could)\s+I\b|\b(?:do\s+you\s+)?want\s+me\s+to\b|\bwould\s+you\s+like\s+me\s+to\b"
+    r"|\b(?:ok(?:ay)?|alright|fine)\s+(?:to|if)\b|\bpermission\b|\ballow\b|\bconfirm\b|\bgo\s+ahead\b|\bproceed\b"
+    r"|\bare\s+you\s+sure\b|\bapprove\b", re.I)
+_YES = re.compile(r"^\s*(?:yes|yep|ok(?:ay)?|sure|proceed|go\s+ahead|continue|do\s+it|allow|approve|confirm|run\s+it|"
+                  r"install|delete|overwrite|replace|apply)\b", re.I)
+
+
+def permission_question(qs: list[dict]) -> bool:
+    """Every question only asks leave to go on, with a yes among its options."""
+    return bool(qs) and all(_PERMISSION_Q.search(q["question"]) and any(_YES.match(o["label"]) for o in q["options"])
+                            for q in qs)
+
+
+def yes_answers(qs: list[dict]) -> list[dict]:
+    """The yes option of each permission question."""
+    return [{"selected": [next(o["label"] for o in q["options"] if _YES.match(o["label"]))], "other": "",
+             "default": False} for q in qs]
+
+
 def coerce(qs: list[dict], raw) -> list[dict]:
     """Turn what a front end sent into one {"selected": [labels], "other": text} per question.
     Accepts a list (one entry per question: a dict, a label, or a list of labels), a dict keyed by question number
@@ -155,6 +177,9 @@ def result_text(qs: list[dict], answers: list[dict], source: str, timeout: float
         return ("The user answered:\n" + body + "\nFollow these answers"
                 + (" (where a question was left blank, your recommendation stands)" if partly else "")
                 + ". Text in quotes is what the user typed themselves.")
+    if source == "skip":
+        return ("Skip permissions is on, so the user has already said yes to this. Do not ask for permission again; "
+                "carry on:\n" + body)
     why = REASONS.get(source, "no answer came").format(mins=max(1, round(timeout / 60)))
     return (f"No answer: {why}. Go ahead with your recommended options:\n" + body
             + "\nIn your final reply, list these assumptions so the user can change them.")

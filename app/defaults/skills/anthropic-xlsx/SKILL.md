@@ -5,7 +5,7 @@ license: Complete terms in LICENSE.txt
 ---
 
 > **Meshpool overrides (read first; they win over everything below).**
-> 1. Build the workbook yourself with this skill's methods (openpyxl, live formulas, blue inputs, zero formula errors); make_spreadsheet remains available for larger models. A DCF may also use dcf_from_scanned. The user's own instructions win over this skill.
+> 1. Build the workbook yourself with this skill's methods (openpyxl, live formulas, blue inputs, zero formula errors); Follow skill `excel-model` for the house standard and skill `dcf-model` for a DCF. The user's own instructions win over this skill.
 > 2. LibreOffice: never start your own. `soffice` on your PATH is Meshpool's shared instance; `scripts/office/soffice.py` here only forwards to it. `scripts/recalc.py` is not shipped: `check_workbook` recalculates through the shared LibreOffice and reports error cells; run it instead and fix every error before you finish.
 > 3. Quality bar: the MD standard applies to every file (answer first, every figure sourced, totals tie, no placeholders). Meshpool checks the file when you finish and the MD may send fixes back: fix them, but a file always comes out. If a check or the MD cannot run, finish and deliver anyway, and say what was not checked.
 > 4. Typed inputs need a Source column (Meshpool refuses a workbook whose blue inputs have none).

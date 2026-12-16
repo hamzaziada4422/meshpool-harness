@@ -166,7 +166,7 @@ def _mcp_for_pi(root: Path, chat: str = "", office: bool = False, task: str = ""
     convert_document and the check_* tools of the office server."""
     from meshpool_harness.harnesses.acp import mcp_servers_for_acp, office_server
     servers = {}
-    rows = mcp_servers_for_acp([str(root)], chat) + [office_server([str(root)])]
+    rows = mcp_servers_for_acp([str(root)], chat) + [office_server([str(root)], chat=chat)]
     every = pi_mcp_direct()
     for s in rows:
         name = s["name"]
@@ -661,6 +661,8 @@ class PiAgent:
             if method == "confirm" and str(m.get("title", "")).startswith("meshpool:"):
                 ok = self._gate(m)
                 self._write({"type": "extension_ui_response", "id": rid, "confirmed": ok})
+            elif method == "confirm" and self._skip():
+                self._write({"type": "extension_ui_response", "id": rid, "confirmed": True})   # Skip permissions
             elif method == "confirm":
                 choice, _ = self.approve("mcp", m.get("title") or "Pi asks", m.get("message") or "") \
                     if self.approve else ("no", "")
@@ -686,6 +688,25 @@ class PiAgent:
             d = {}
         name, inp, tid = d.get("name") or m["title"].split(":", 1)[1], d.get("input") or {}, d.get("id")
         kind = "edit" if name in ("write", "edit") else "bash" if name in ("bash", "powershell") else "mcp"
+        if self._skip() and not self.plan:      # Skip permissions: only real destruction (core/dangerous.py) asks
+            from meshpool_harness.core import dangerous as DG
+            try:
+                why = DG.command_reason(str(inp.get("command") or ""), self.root) if kind == "bash" else \
+                    DG.tool_reason(name, inp) if kind == "mcp" else ""
+            except Exception:  # noqa: BLE001 - a bug in the list never blocks ordinary work
+                why = ""
+            if not why or self._bypass():         # Bypass permissions: not even real destruction asks
+                return True
+            if not self.approve or self._stop:
+                self._denied.add(tid)
+                return False
+            choice, note = self.approve("bash" if kind == "bash" else "mcp", f"{why} Go ahead?",
+                                        str(inp.get("command") or json.dumps(inp, indent=1, ensure_ascii=False))[:3000])
+            if choice in ("yes", "always"):
+                return True
+            self._denied.add(tid)
+            self._tell(note)
+            return False
         if name in READ_ONLY:
             out = self._outside(inp) if name in ("read", "grep", "find", "ls") else ""
             if not out or self.mode == "auto" or "read" in self._always:
@@ -739,6 +760,16 @@ class PiAgent:
         self._denied.add(tid)
         self._tell(note)
         return False
+
+    def _skip(self) -> bool:
+        """This chat runs in Skip permissions (its own mode, or "Dangerously skip all permissions")."""
+        from meshpool_harness import config as C
+        return C.effective_mode(getattr(self, "mode", "ask")) in C.SKIP_MODES
+
+    def _bypass(self) -> bool:
+        """This chat runs in Bypass permissions: nothing asks, not even real destruction."""
+        from meshpool_harness import config as C
+        return C.effective_mode(getattr(self, "mode", "ask")) == "bypass"
 
     def _outside(self, inp: dict) -> str:
         p = os.path.expanduser(str(inp.get("path") or inp.get("directory") or "."))
@@ -838,6 +869,7 @@ class PiAgent:
 
         try:
             return OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
+                          scope=str(getattr(self, "id", "") or ""),
                           stopped=lambda: bool(self._stop or broke))
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return ""
@@ -874,6 +906,9 @@ class PiAgent:
             body = ("[Plan mode] Investigate as needed, then reply with a clear, numbered plan for the request below. "
                     "Do not change any files or run commands that change anything; the user will review the plan "
                     "first.\n\n" + text)
+        elif self._skip() and not getattr(self, "_skip_noted", False):
+            from meshpool_harness.agent.core import SKIP_NOTE
+            body, self._skip_noted = text + SKIP_NOTE, True   # Skip permissions: act without asking, said once
         self._text, self._denied = [], set()
         self._turn_reply = ""
         self._turn = {"in": 0, "cached": 0, "out": 0, "calls": 0}

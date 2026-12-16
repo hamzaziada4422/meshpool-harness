@@ -20,7 +20,11 @@ MAP = {"revenue": ("revenue",), "cogs": ("cogs",), "operating_income": ("operati
        "pretax_income": ("pretax_income",), "income_tax": ("income_tax",), "net_income": ("net_income",),
        "interest_expense": ("interest_expense",), "da": ("da",), "capex": ("capex",), "cash": ("cash",),
        "receivables": ("receivables",), "inventory": ("inventory",), "payables": ("payables",),
-       "short_debt": ("short_debt", "current_debt"), "long_debt": ("long_debt",), "shares": ("diluted_shares",)}
+       "short_debt": ("short_debt", "current_debt"), "long_debt": ("long_debt",), "shares": ("diluted_shares",),
+       # the balance sheet the Three statements tab and the bridge stand on (0.0.34: without them a US DCF had no
+       # three statements, and minorities were asked for though the 10-K tags them)
+       "ppe": ("ppe",), "total_assets": ("total_assets",), "total_equity": ("total_equity",), "nci": ("nci",),
+       "total_liab_equity": ("total_liab_equity",)}
 POSITIVE = {"cogs", "income_tax", "interest_expense", "capex"}
 
 
@@ -95,5 +99,8 @@ def spec_from_spread(sp, name: str = ""):
     entity = getattr(sp, "entity", "") or name
     spec = {"currency": "USD", "unit": "m", "years": out, "line_sources": lsrc,
             "source": f"SEC EDGAR company facts for {entity} (CIK {getattr(sp, 'cik', '')}), annual 10-K filings, "
-                      f"fiscal years {', '.join(yrs[y] for y in ys)}"}
+                      f"fiscal years {', '.join(yrs[y] for y in ys)}",
+            # the balance-sheet date of the last year: a January or June year end is not 31 December (0.0.34 Autodesk
+            # run: FY2026 ends 31 January 2026, the model took 31 December 2026 and rolled nothing to the valuation date)
+            "fiscal_year_end": str(sp.ends[ys[-1]])[:10]}
     return spec, ""

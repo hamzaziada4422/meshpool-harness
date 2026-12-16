@@ -95,6 +95,12 @@ ITEMS = [
      "cost of equity", "blocking"),
     ("M40", "reference_depth", "Each sheet carries the blocks of its closest reference sheet (historicals, revenue build, DCF "
      "lines, WACC build, comps, precedents, summary), not a thinner version of it", "major"),
+    ("M41", "one_date", "Every valuation date in the workbook is the same date: the Cover and the other tabs link to the one "
+     "valuation date cell, never a date typed again", "blocking"),
+    ("M42", "terminal_growth", "Terminal growth is a reasoned judgement below the WACC: the rate and why on the Cover, the "
+     "WACC x terminal growth grid around it, and a rate far from meshpool's reference for the currency explained", "blocking"),
+    ("M43", "text_reference", "No cell holds the text of a cell reference (Valuation!$B$58) where a formula belongs: every "
+     "linked answer shows its number", "blocking"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 
@@ -103,12 +109,22 @@ def _num(v):
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
-def _label(ws, r: int, upto: int = 3) -> str:
+def _label_at(ws, r: int, upto: int = 3) -> tuple[int, str]:
+    """(column, text) of a row's label: the first text in its first columns. A margin note that spells out the row as
+    an equation ("Revenue = prior year x (1 + volume growth)") gives way to a plain label beside it (0.0.36 gate: the
+    revenue row read as its note, and a model with labels in column B and values in C failed M1, M25 and M28)."""
+    found = []
     for c in range(1, upto + 1):
         v = ws.cell(row=r, column=c).value
         if isinstance(v, str) and v.strip() and not v.startswith("="):
-            return v.strip()
-    return ""
+            found.append((c, v.strip()))
+    if not found:
+        return 0, ""
+    return next(((c, t) for c, t in found if not re.search(r"\s=\s", t)), found[0])
+
+
+def _label(ws, r: int, upto: int = 3) -> str:
+    return _label_at(ws, r, upto)[1]
 
 
 class _Book:
@@ -186,6 +202,16 @@ class _Book:
     def value(self, ws, r, col=2):
         return _num(self.v[ws.title].cell(row=r, column=col).value)
 
+    def first_value(self, pattern, exclude=None):
+        """The number on the first matching row that has one, in the first columns after the label (0.0.35: the
+        "WACC" title row came first and a workbook with its values in column C read as no WACC)."""
+        for ws, r, _lab in self.find(pattern, exclude=exclude):
+            for col in (2, 3, 4):
+                v = _num(self.v[ws.title].cell(row=r, column=col).value)
+                if v is not None:
+                    return v
+        return None
+
     def series_row(self, hit):
         """True when the row runs across several year columns (a schedule), with formulas in them."""
         if not hit:
@@ -261,7 +287,8 @@ def _built(bk, ws, r, depth=0) -> tuple[bool, str]:
     fs = bk.formulas(ws, r)
     if len(fs) < 2 or depth > 4:
         return False, "revenue is typed, not a formula across the forecast years"
-    f = fs[min(2, len(fs) - 1)][1]                                  # a later year: the first one is often a link
+    f = fs[-1][1]          # the last forecast year: the first ones are often links to the reported years (Apple, 0.0.36:
+                           # "=Historicals!E7" in 2024 read as typed revenue while 2027-2031 summed two segments)
     link = _LINK.fullmatch((f or "").strip())
     if link and link.group(1) in bk.f.sheetnames and bk.f[link.group(1)] is not ws:
         # 0.0.34: a three-statement tab's revenue only links the DCF's; grade the row it links to
@@ -281,7 +308,10 @@ def _built(bk, ws, r, depth=0) -> tuple[bool, str]:
         return _built(bk, ws, row, depth + 1)
     if own_prev:
         g = [lb for lb in labs.values() if re.search(r"growth|%", lb or "", re.I)] or ["a growth rate"]
-        if not any(DRIVERS.search(lb or "") for lb in labs.values()):
+        drv = sorted({lb for lb in labs.values() if DRIVERS.search(lb or "")})
+        if len(drv) >= 2:          # last year x (1 + volume growth) x (1 + price growth): volume and price, each its own row
+            return True, " x ".join(lb[:30] for lb in drv)
+        if not drv:
             return False, f"revenue is last year's grown at {g[0][:40]}: one rate, no operating drivers"
     return False, "revenue does not read operating drivers"
 
@@ -340,6 +370,24 @@ def _schedule(bk, key, pattern, exclude=None, what=""):
     return _item(key, "pass", hit[2][:80], _where(hit))
 
 
+def _through_links(bk, ws, r, fs, depth=0):
+    """The row a series only points at: "='Free cash flow'!L18" on the Valuation tab, then "=L17", then "=L15", the row
+    that adds the parts (Apple, 0.0.36: the walk was read on the linking row and "missing tax, capex, nwc")."""
+    f = (fs[-1][1] if fs else "").strip()
+    link = _LINK.fullmatch(f)
+    nxt = None
+    if link and link.group(1) in bk.f.sheetnames:
+        nxt = bk.f[link.group(1)], int(link.group(2))
+    else:
+        m = re.fullmatch(r"=\s*\$?[A-Z]{1,3}\$?(\d+)(?:\s*\*\s*\$?[A-Z]{1,3}\$?\d+)?", f)  # =L17, or =H17*$C$23
+        if m and int(m.group(1)) != r:
+            nxt = ws, int(m.group(1))
+    if nxt is None or depth > 4:
+        return ws, r, fs
+    nfs = bk.formulas(*nxt)
+    return _through_links(bk, nxt[0], nxt[1], nfs, depth + 1) if len(nfs) >= 2 else (ws, r, fs)
+
+
 def _ufcf(bk):
     hit = bk.first(r"unlevered free cash flow|free cash flow to (the )?firm|\bufcf\b|^free cash flow\b",
                    exclude=r"pv|present|discount|%|margin|yield|per share|terminal|final", series=True)
@@ -350,7 +398,8 @@ def _ufcf(bk):
     if len(fs) < 2:
         return _item("ufcf", "fail", "unlevered free cash flow is not a formula across the forecast years",
                      _where(hit))
-    parts = {row for _, row in _refs(fs[-1][1]) if row != r}
+    ws, r, fs = _through_links(bk, ws, r, fs)
+    parts = {row for _, row in _refs(_XSHEET.sub(" ", fs[-1][1])) if row != r}
     labs = " | ".join(_label(ws, p) for p in parts).lower()
     need = {"tax": r"tax|nopat", "capex": r"capex|capital expend", "nwc": r"working capital|nwc"}
     miss = [k for k, rx in need.items() if not re.search(rx, labs)]
@@ -369,6 +418,20 @@ WACC_PARTS = {"risk-free rate": r"risk[- ]free", "beta": r"\bbeta\b", "equity ri
               "WACC": r"^wacc\b|weighted average cost of capital|^wacc \("}
 
 
+RELEVERED = r"relevered beta|levered beta|\bbeta\b[^a-z]{0,4}\(?(?:re-?)?levered|re-?levered\b"
+
+
+def _any_sheet(bk, rx):
+    """The first row on any sheet (Inputs included) whose label matches."""
+    pat = re.compile(rx, re.I)
+    for ws in bk.f.worksheets:
+        for r in range(1, min(ws.max_row, 400) + 1):
+            lab = _label(ws, r)
+            if lab and pat.search(lab):
+                return ws, r, lab
+    return None
+
+
 def _wacc(bk):
     miss, where = [], ""
     for part, rx in WACC_PARTS.items():
@@ -377,7 +440,7 @@ def _wacc(bk):
             miss.append(part)
         elif part == "WACC":
             where = _where(h)
-    relev = bk.first(r"relevered beta|levered beta")
+    relev = bk.first(RELEVERED) or _any_sheet(bk, RELEVERED)    # often on the Inputs tab, as "Beta (relevered)"
     if not relev and "beta" not in miss:
         miss.append("relevered beta")
     if miss:
@@ -396,14 +459,19 @@ def _beta_source(bk):
                 if isinstance(c.value, str) and c.value.strip().lower().startswith("source"):
                     src_col = c.column
             lab = row[0].value
-            if src_col and isinstance(lab, str) and re.search(r"\bbeta\b", lab, re.I):
-                s = str(ws.cell(row=row[0].row, column=src_col).value or "") + " " + str(
-                    ws.cell(row=row[0].row, column=src_col + 1).value or "")      # the source, and the reasoning beside it
+            if isinstance(lab, str) and re.search(r"\bbeta\b", lab, re.I):
+                if src_col:
+                    s = str(ws.cell(row=row[0].row, column=src_col).value or "") + " " + str(
+                        ws.cell(row=row[0].row, column=src_col + 1).value or "")  # the source, and the reasoning beside it
+                else:              # no header: the text cells after the value (label | unit | value | source)
+                    s = " ".join(c.value for c in row[1:8] if isinstance(c.value, str))
                 if re.search(r"peer|damodaran|bloomberg|capital iq|factset|refinitiv|regression|barra|industry|"
-                             r"yahoo|median", s, re.I):
+                             r"yahoo|median|tradingview|reuters|stockanalysis|marketscreener|investing\.com|"
+                             r"(?:five|two|three|5|2|3)[- ]year beta|observed beta|published", s, re.I):
                     return _item("beta_source", "pass", s[:120], f"{ws.title}!A{row[0].row}")
-                return _item("beta_source", "fail", f"beta source does not name a peer set or published data: "
-                             f"'{s[:80]}'", f"{ws.title}!A{row[0].row}")
+                if src_col or s.strip():
+                    return _item("beta_source", "fail", f"beta source does not name a peer set or published data: "
+                                 f"'{s[:80]}'", f"{ws.title}!A{row[0].row}")
     return _item("beta_source", "fail", "no sourced beta input on an inputs tab")
 
 
@@ -467,7 +535,12 @@ def _bridge(bk):
 
 def _per_share(bk):
     ps = bk.first(r"(value|price) per share|per[- ]share value", exclude=r"\\|grid|sensitivity")
-    sh = bk.first(r"diluted shares|shares outstanding.*diluted|fully diluted")
+    sh = bk.first(r"diluted\b.{0,30}\bshares|shares outstanding.*diluted|fully diluted|dilutive")   # "Diluted weighted average shares"
+    if not sh:                     # "Shares outstanding | m | 14,720 | FY2026 diluted weighted average shares, 10-K"
+        sh = next(((ws, r, _label(ws, r)) for ws in bk.f.worksheets for r in range(1, min(ws.max_row, 400) + 1)
+                   if re.search(r"^shares|share count|number of shares", _label(ws, r) or "", re.I)
+                   and any(isinstance(ws.cell(r, c).value, str) and re.search(r"\bdiluted\b", ws.cell(r, c).value, re.I)
+                           for c in range(2, 8))), None)
     if not ps:
         return _item("per_share", "fail", "no value per share")
     if not sh:
@@ -477,16 +550,26 @@ def _per_share(bk):
 
 
 def _grids(bk):
-    g = bk.first(r"wacc.*(\\|x|by|vs).*(terminal )?growth|growth.*(\\|x|by|vs).*wacc")
-    x = bk.first(r"wacc.*(\\|x|by|vs).*exit|exit.*(\\|x|by|vs).*wacc")
+    def live_under(hit) -> int:
+        # the grid under its title, wherever its header row and label column fall (0.0.35: a Hermes grid with a header
+        # row of growth rates and the WACC in column B was read as typed numbers)
+        ws, r, _ = hit
+        cells = [bk.f[ws.title].cell(row=r + i, column=c).value for i in range(1, 9) for c in range(2, 11)]
+        return sum(1 for v in cells if isinstance(v, str) and v.startswith("="))
+
+    def best(rx):
+        # every title that names the grid, the one with the grid under it (0.0.35: a sentence of the Valuation note,
+        # "... against a price ...", matched first and the live grids on Sensitivity were never looked at)
+        hits = list(bk.find(rx))[:40]
+        return max(hits, key=live_under) if hits else None
+    g = best(r"wacc.*(\\|x|by|vs|against).*(terminal )?growth|growth.*(\\|x|by|vs|against).*wacc")
+    x = best(r"wacc.*(\\|x|by|vs|against).*exit|exit.*(\\|x|by|vs|against).*wacc")
     out = []
     for key, hit, what in (("sens_wacc_g", g, "WACC x terminal growth"), ("sens_wacc_exit", x, "WACC x exit multiple")):
         if not hit:
             out.append(_item(key, "fail", f"no {what} sensitivity table"))
             continue
-        ws, r, _ = hit
-        cells = [bk.f[ws.title].cell(row=r + i, column=c).value for i in range(1, 6) for c in range(2, 7)]
-        live = sum(1 for v in cells if isinstance(v, str) and v.startswith("="))
+        live = live_under(hit)
         if live < 15:
             out.append(_item(key, "fail", f"the {what} table is typed numbers or a data table that does not "
                              "recalculate here: make every cell a live formula", _where(hit)))
@@ -527,24 +610,74 @@ def _live(bk):
     return _item("live_formulas", "pass", "every forecast and valuation cell is a live formula")
 
 
+_SCALES = ((1e9, re.compile(r"(?i:\bbillions?\b|\bbn\b)|(?:\b[A-Z]{3}|[$€£])\s?b\b")),
+           (1e6, re.compile(r"(?i:\bmillions?\b|\bmn\b|\bmm\b|\bmio\b|\(m\))|(?:\b[A-Z]{3}|[$€£])\s?m\b")),
+           (1e3, re.compile(r"(?i:\bthousands?\b|'000s?|\b000s\b|\(k\))|(?:\b[A-Z]{3}|[$€£])\s?k\b")))
+
+
+def _scale_in(text: str) -> float | None:
+    """The amount unit a text states (thousands 1e3, millions 1e6, billions 1e9): the first one it names."""
+    hits = [(m.start(), mult) for mult, rx in _SCALES for m in [rx.search(str(text or ""))] if m]
+    return min(hits)[1] if hits else None
+
+
+def _scale_of(ws, r: int) -> float | None:
+    """The unit a row's amounts are stated in: its own label and unit cells first, then the sheet's title lines."""
+    if ws is None:
+        return None
+    own = " ".join(str(ws.cell(row=r, column=c).value) for c in range(1, 4)
+                   if isinstance(ws.cell(row=r, column=c).value, str) and not ws.cell(row=r, column=c).value.startswith("="))
+    for text in (own, " ".join(str(ws.cell(row=rr, column=c).value) for rr in range(1, 4) for c in range(1, 4)
+                               if isinstance(ws.cell(row=rr, column=c).value, str))):
+        got = _scale_in(text)
+        if got:
+            return got
+    return None
+
+
+def _row_number(bk, ws, r):
+    """The first number on a row after its label (a unit or a note may sit in column B)."""
+    for c in range(2, min(ws.max_column, 14) + 1):
+        v = _num(bk.v[ws.title].cell(row=r, column=c).value)
+        if v is not None:
+            return v
+    return None
+
+
 def _units(bk):
     ps = _num(bk.name("dcf_per_share")) or _num(bk.name("dcf_per_share_exit"))
     if ps is None:
         h = bk.first(r"(value|price) per share|per[- ]share value", exclude=r"\\|grid|sensitivity|market|current|target")
-        ps = bk.value(h[0], h[1]) if h else None
+        ps = _row_number(bk, h[0], h[1]) if h else None
     px = _num(bk.name("mc_price"))
     if ps and px and px > 0 and not 0.01 <= abs(ps) / px <= 100:
         return _item("units", "fail", f"value per share {ps:,.4g} against a market price of {px:,.4g}: a scale factor is "
                      "wrong (statements read in the wrong unit, or a conversion applied twice)")
     ev = bk.first(r"^(implied |base )?enterprise value", exclude=r"pv|present|/|multiple|per share")
-    evv = _num(bk.value(ev[0], ev[1])) if ev else None
+    evv = _num(bk.name("dcf_ev"))
+    ev_ws, ev_r = None, 0
+    if evv is not None and "dcf_ev" in bk.names and bk.names["dcf_ev"][0] in bk.f.sheetnames:
+        ev_ws = bk.f[bk.names["dcf_ev"][0]]
+        ev_r = int(re.sub(r"\D", "", bk.names["dcf_ev"][1]) or 0)
+    elif ev:
+        ev_ws, ev_r = ev[0], ev[1]
+        evv = _row_number(bk, ev[0], ev[1])
     rvv = _num(bk.name("revenue_base"))
+    rv_ws, rv_r = None, 0
+    if rvv is not None and bk.names["revenue_base"][0] in bk.f.sheetnames:
+        rv_ws = bk.f[bk.names["revenue_base"][0]]
+        rv_r = int(re.sub(r"\D", "", bk.names["revenue_base"][1]) or 0)
     if ps is not None and ps <= 0:
         return _item("units", "fail", f"value per share is {ps:,.4g}: not positive; check the statement unit and the bridge",
                      _where(ev))
-    if evv and rvv and not 0.02 <= abs(evv / rvv) <= 400:
-        return _item("units", "fail", f"enterprise value {evv:,.4g} is {abs(evv / rvv):.3g}x revenue {rvv:,.4g}: the "
-                     "statements are in the wrong unit, or a scale factor is applied twice", _where(ev))
+    # like with like: each amount in the unit its row or sheet states (a DCF tab in millions over statements in
+    # thousands is one scale, not a scale factor applied twice)
+    s_ev, s_rv = _scale_of(ev_ws, ev_r), _scale_of(rv_ws, rv_r)
+    ratio = abs(evv * (s_ev or s_rv or 1.0) / (rvv * (s_rv or s_ev or 1.0))) if evv and rvv else None
+    if ratio is not None and not 0.02 <= ratio <= 400:
+        return _item("units", "fail", f"enterprise value {evv:,.4g} is {ratio:.3g}x revenue {rvv:,.4g} (each in the "
+                     "unit its sheet states): the statements are in the wrong unit, or a scale factor is applied twice",
+                     _where(ev))
     return _item("units", "pass" if evv and rvv else "review",
                  "enterprise value and revenue are on one scale" if evv and rvv else "could not compare EV with revenue")
 
@@ -557,11 +690,9 @@ def _sanity(bk):
     if h:
         imp = bk.value(h[0], h[1])
     if w is None:
-        h = bk.first(r"^wacc\b|weighted average cost of capital")
-        w = bk.value(h[0], h[1]) if h else None
+        w = bk.first_value(r"^wacc\b|weighted average cost of capital")
     if g is None:
-        h = bk.first(r"^terminal growth|perpetu\w+ growth rate|long[- ]term growth")
-        g = bk.value(h[0], h[1]) if h else None
+        g = bk.first_value(r"^terminal growth|perpetu\w+ growth rate|long[- ]term growth")
     issues = []
     hi = 0.16 if rf is None or rf < 0.08 else rf + 0.12        # a high-rate currency (EGP, TRY) has its own range
     if w is not None and not 0.05 <= w <= hi:
@@ -750,65 +881,6 @@ def issues(res: dict) -> list[str]:
             for it in res.get("items", []) if it["status"] == "fail"]
 
 
-SCANNED_FIX = {
-    "bridge_ties": "read the debt and cash lines of the latest balance sheet (borrowings, bonds, overdrafts; cash and "
-                   "equivalents) and call dcf_from_scanned again with answers debt_m / cash_m equal to them, or keep your "
-                   "figure and add debt_m_source / cash_m_source naming the filing note, page and date.",
-    "shares_sourced": "call dcf_from_scanned again with answers shares_outstanding_m and shares_outstanding_m_source: the "
-                      "filing, its date, basic shares plus the dilution (options, RSUs, converts) you added.",
-    "terminal_reconcile": "one terminal method is wrong: re-source the exit multiple from named peers, or revisit terminal "
-                          "growth and reinvestment, then call dcf_from_scanned again; say which method the value rests on.",
-    "exit_peers": "research 4 to 6 listed peers' EV/EBITDA (web search, the peers' filings or a market data page), take "
-                  "the median, and call dcf_from_scanned again with answers exit_multiple and exit_multiple_source "
-                  "(\"Peer median EV/EBITDA NTM, Adobe 22.0x, Intuit 21.0x ..., Nov 2026, <where>\").",
-    "rf_consistent": "use one dated 10-year yield: pass answers local_yield (the 10-year yield, with its date in the reply) once; the engine uses it everywhere.",
-    "research_sourced": "give each missing assumption a named source through its *_source answer (beta_unlevered, "
-                        "exit_multiple, cost_of_debt) and a filing page for the operating ones.",
-    "own_gates": "the engine's own release gate blocked the model: read the BLOCK line on the Assumption research tab "
-                 "and fix what it names before anything else.",
-    "history_tie": "tie D&A and capex to the last actual year, or explain the step in the model; do not leave a "
-                   "terminal-year capex that is a multiple of history.",
-    "spread_filled": "the statements you pass must carry every core line for every historical year (revenue, operating "
-                     "income, da, capex, receivables, payables, inventory): research the missing years and call again.",
-    "market_driven": "research the market (size, growth, consensus, guidance) and call again with market_cagr + "
-                     "market_cagr_source (blended, weights shown), revenue_method (why this build for this business: "
-                     "customers x ARPU, population x penetration x ARPU, volume x price, loans x yield, stores x sales) "
-                     "and market_triangulation (top-down vs bottom-up vs consensus); history only sanity-checks it.",
-    "stale_data": "the valuation date is today. Research the latest annual results and the latest interim or LTM results "
-                  "(company site, exchange filings, earnings releases), put them in the financials, and call again: the "
-                  "forecast starts from the current year with a stub.",
-    "reference_depth": "the review line names each sheet and the blocks its reference sheet carries that it lacks (for example "
-                       "the DCF lacks discount factor and present value rows): add them from research, then call again.",
-    "wacc_build": "rebuild the WACC: after-tax cost of debt = pre-tax x (1 - tax rate) once, a pre-tax cost of debt above the "
-                  "risk-free rate (risk-free plus a credit spread, never the risk-free rate itself), and a WACC between the cost of "
-                  "debt and the cost of equity",
-    "football_complete": "add the missing football-field rows: peers and precedents (peer_multiples, precedents), the 52-week "
-                         "range (price_range_52w: low, high, source) and broker targets (broker_targets: low, median, high, "
-                         "source); research_pack supplies the broker range.",
-    "primary_method": "state on the Summary which method is primary and why (answers primary_method and "
-                      "primary_method_reason): for example DCF primary because the company is mid-expansion and multiples "
-                      "do not capture the new capacity.",
-    "structure": "add the missing tabs (see the playbook's workbook structure): a multiples tab and a precedent comps tab "
-                 "applied to latest actual EBITDA, and on the summary the weights you give DCF, multiples and precedents "
-                 "with the weighted intrinsic value against the market price.",
-    "gap_explained": "a value more than 25% from the market price is wrong until explained: look first for the cause in "
-                     "your inputs (margin below the company's own guidance, growth faded too fast for a compounder, "
-                     "a terminal capex that is a plug, an unsourced exit multiple), fix it, and only then answer "
-                     "reason_market in numbers.",
-    "sanity": "the Gordon and exit-multiple terminal values disagree by more than half: call dcf_from_scanned again with "
-              "answers exit_multiple and exit_multiple_source (a named peer set, its date and each peer's multiple), or "
-              "change terminal growth, and say in the reply which value you stand behind and why.",
-    "units": "Statements are read in one unit (millions, thousands, billions or units) and every value in the model uses it once: pass the financials with their unit, and check that value per share is near the market price before you tell anyone.",
-    "revenue_build": ("revenue grows at one rate, which an MD sends back: find the volume the company reports (units "
-                      "sold, customers, subscribers, stores, tonnes) and its price or mix trend in the filing or "
-                      "investor presentation, then call dcf_from_scanned again with the same arguments and "
-                      "revenue_build={\"segments\": [{\"name\": ..., \"revenue_m\": <last actual>, \"volume_growth\": 0.05, \"price_growth\": 0.03, "
-                      "\"source\": \"<note, page, date>\"}, ...] (the reported segments, adding up to total revenue) or {\"volume_label\": \"Subscribers (m)\", \"volume\": <last actual>, "
-                      "\"volume_growth\": 0.06, \"price_label\": \"Revenue per subscriber\", \"price_growth\": "
-                      "0.03, \"source\": \"<document, page, date>\", \"rationale\": \"<why these rates>\"}"),
-}
-
-
 def tool_note(res: dict, fixes: dict | None = None) -> str:
     """One paragraph for a tool reply: the rubric score and what to do about each failed item."""
     if not res.get("applicable"):
@@ -910,25 +982,3 @@ def _playbook_top(n: int = PLAYBOOK_TOP) -> list[str]:
         if len(out) >= n:
             break
     return out
-
-
-def builder_brief() -> str:
-    """The short brief every DCF builder gets on its first dcf_from_scanned call, whatever that call returns: the MD
-    playbook's top rules, the release gate's bands (read from gate.py, so the brief and the gate never disagree) and the
-    rubric items first builds miss most. The engine also checks the assumptions against the same bands before it writes
-    the workbook (engines/valuation/prebuild.py)."""
-    from engines.valuation import gate as GT
-    rules = _playbook_top()
-    items = {k: what for k, _, what, _ in ITEMS if k in BUILDER_ITEMS}
-    bands = (f"the multiple the Gordon value implies within {GT.EXIT_MULTIPLE[0]:g}x to "
-             f"{GT.EXIT_MULTIPLE[1]:g}x EBITDA (outside {GT.EXIT_REVIEW[0]:g}x to {GT.EXIT_REVIEW[1]:g}x, or half to one "
-             f"and a half times the sector's, needs a written reason); an exit-multiple value only when the user asks "
-             f"for one, then within {GT.METHODS_REVIEW:.0%} of the Gordon value; return on new capital in perpetuity "
-             f"{GT.RONIC[0]:g}x to {GT.RONIC[1]:g}x the terminal WACC; terminal value {GT.TV_SHARE[0]:.0%} to "
-             f"{GT.TV_SHARE[1]:.0%} of EV; terminal growth below the terminal risk-free rate and the cost of debt above "
-             "the risk-free rate, one value of each rate on every tab; debt and cash in the bridge tie to the latest "
-             "balance sheet")
-    return ("BUILDER BRIEF (read before the first build). The MD's top demands: "
-            + " ".join(f"({i}) {r}" for i, r in enumerate(rules, 1))
-            + f" The release gate's bands: {bands}."
-            + " Rubric points first builds miss: " + " ".join(f"{k}: {v}." for k, v in items.items()))

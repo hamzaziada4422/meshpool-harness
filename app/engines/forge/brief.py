@@ -174,6 +174,13 @@ def recommend(request: str, files=None, fields: dict | None = None) -> dict:
     return {"audience": aud, "density": dens, "slides": max(1, min(int(slides), 60)), "theme": theme}
 
 
+def _named_audience(request: str, files=None, fields: dict | None = None) -> bool:
+    """An audience the request or a field names, other than a class: a teaching deck may be presented, so it is asked."""
+    t = _text(request, files)
+    named = str(_given(fields, "audience") or "") or next((n for n, rx, _ in AUDIENCES if re.search(rx, t, re.I)), "")
+    return bool(named) and not re.search(r"(?i)student|training|class|lecture|teach", named + " " + t)
+
+
 def _opt(label, desc, rec):
     return {"label": label, "description": desc, "recommended": bool(rec)}
 
@@ -181,11 +188,22 @@ def _opt(label, desc, rec):
 def questions(request: str, files=None, fields: dict | None = None) -> list[dict]:
     """The open questions (at most four), each with 2-5 options and one recommended, in ask_user's shape."""
     have, rec = settled(request, files, fields), recommend(request, files, fields)
+    # one or two slides are built with the recommended answers: three questions before a single slide is more than
+    # the slide is worth, and an agent with no question tool asked them in plain text and the turn ended with no
+    # slide (0.0.36 gate, "One slide that shows TAM, SAM and SOM for EV charging in Europe.")
+    try:
+        n_ = int(str(_given(fields, "slides") or "").strip() or 0) or slide_count(_text(request, files))
+    except ValueError:
+        n_ = slide_count(_text(request, files))
+    if n_ is not None and n_ <= 2:
+        return []
     qs = []
     if not have["audience"]:
         qs.append({"header": "Audience", "question": "Who is the deck for, and what should it do for them?",
                    "multi": False, "options": [_opt(n, d, n == rec["audience"]) for n, _, d in AUDIENCES]})
-    if not have["density"]:
+    # a named audience settles the density by the house rule in recommend() (boards, committees, investors and clients
+    # read the deck): asking it alone left "Deck on Autodesk for our investment committee" with no deck (0.0.36 gate)
+    if not have["density"] and not (have["audience"] and _named_audience(request, files, fields)):
         qs.append({"header": "Density", "question": "Will you present it live, or will people read it on their own?",
                    "multi": False, "options": [
                        _opt("present", "Visual: one message per slide, few words, big type; detail in the speaker "
@@ -205,6 +223,10 @@ def questions(request: str, files=None, fields: dict | None = None) -> list[dict
                 "mono": "Black and white with one blue accent"}
         qs.append({"header": "Look", "question": "Which colour theme?", "multi": False,
                    "options": [_opt(x, desc.get(x, ""), x == rec["theme"]) for x in order[:5]]})
+    # the look alone is not worth a stop: the deck is built in the recommended theme, and a theme is changed after.
+    # Asked alone, it ended "One slide that shows TAM, SAM and SOM..." with a question and no slide (0.0.36 gate)
+    if [q["header"] for q in qs] == ["Look"]:
+        return []
     return qs
 
 

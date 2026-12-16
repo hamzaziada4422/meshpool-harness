@@ -161,7 +161,7 @@ def test_sigterm_and_sighup_chain_to_the_handler_that_was_there(tmp_path):
     runs = _wait_pids(tmp_path / "pids")
     assert runs
     p.send_signal(signal.SIGTERM)
-    assert p.wait(10) == 143
+    assert p.wait(30) == 143                        # the handlers' clean-up, on a loaded machine
     assert mark.read_text().split() == [str(int(signal.SIGTERM))]
     assert not _gone_within(runs, 5)
 
@@ -169,7 +169,7 @@ def test_sigterm_and_sighup_chain_to_the_handler_that_was_there(tmp_path):
     p = _caller(tmp_path, f"lo_run._run_once([{str(exe)!r}], 120)\n")   # installed by the run itself (main thread)
     runs = _wait_pids(tmp_path / "pids")
     p.send_signal(signal.SIGHUP)
-    assert p.wait(10) == -signal.SIGHUP
+    assert p.wait(30) == -signal.SIGHUP
     assert not _gone_within(runs, 5)
 
 

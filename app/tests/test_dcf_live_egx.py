@@ -88,30 +88,6 @@ def test_a_last_year_without_revenue_is_left_out_and_said_not_a_crash(tmp_path, 
     assert "FY2025" in q["ask"] and "FY2024" in q["ask"] and "financials" in q["ask"]
 
 
-def test_no_revenue_in_any_year_is_one_instruction_to_pass_the_statements(tmp_path, offline):
-    from meshpool_harness.agent import office_mcp_server as O
-    fin = _fin(tmp_path, drop_revenue_years=(2024, 2025))
-    with pytest.raises(SN.NoRevenue) as e:
-        SN.build_dcf(fin, tmp_path / "dcf.xlsx", company="Example Industrial Co", market={"country": "United States"})
-    text = O._no_years_or("Oriental Weavers statements 2023.pdf", e.value, "")
-    assert text.startswith("Not built: no revenue could be read for any year from Oriental Weavers statements 2023.pdf")
-    assert "Do this one thing next" in text and "financials" in text and '"years"' in text
-    assert "ValueError" not in text
-
-
-def test_the_dcf_tool_answers_a_report_with_no_revenue_with_the_instruction(tmp_path, monkeypatch, offline):
-    from meshpool_harness.agent import office_mcp_server as O
-    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
-    monkeypatch.setattr(O._CALL, "project", str(tmp_path), raising=False)
-    pdf = tmp_path / "Oriental Weavers statements 2023.pdf"
-    pdf.write_bytes(b"%PDF-1.4\n%stub\n")
-    empty = SN.Financials(path=str(pdf), years=[2022, 2023], cells={"cash": {2023: SN.FCell("cash", 2023, 1.0, "single", "p67")}})
-    monkeypatch.setattr(SN, "read_financials", lambda p, pages=None: empty)
-    monkeypatch.setattr(O, "_not_a_report", lambda p: "")
-    text, failed = O._dcf_from_scanned_core(path=str(pdf))
-    assert failed and "Do this one thing next" in text and "Could not build" not in text
-
-
 # ------------------------------------------------------------------------------------- one download per filing
 def test_the_same_filing_is_saved_once(tmp_path, monkeypatch):
     from engines.valuation import filings as FL
@@ -135,6 +111,7 @@ def test_the_same_filing_is_saved_once(tmp_path, monkeypatch):
 
     def fake_download(url, d, name=None):
         fetched.append(url)
+        Path(d).mkdir(parents=True, exist_ok=True)              # as FL.download does
         (Path(d) / name).write_bytes(body)
         return Path(d) / name
     monkeypatch.setattr(FL, "download", fake_download)

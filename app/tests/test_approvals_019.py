@@ -115,8 +115,6 @@ def test_1_tracked_deletions_read_as_shortening_a_section(proj):
 
 
 @pytest.mark.parametrize("tool,args,want", [
-    ("make_spreadsheet", {"request": "Price list spreadsheet for 12 bouquets. Columns: ... Use sensible prices",
-                          "save_as": "Bouquet Price List.xlsx"}, "Make a new spreadsheet, Bouquet Price List.xlsx"),
     ("convert_document", {"path": "Board_Update_Q3.pptx", "to": "pdf"}, "Make a PDF of Board_Update_Q3.pptx"),
     ("add_slides", {"deck": "decks/Q3.pptx", "request": "two slides on risks"}, "Add slides to Q3.pptx"),
     ("edit_office_file", {"path": "deck.pptx", "operations": [{"op": "set_notes", "slide": 2, "text": "x"}]},

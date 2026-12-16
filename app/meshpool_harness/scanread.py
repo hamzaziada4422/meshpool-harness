@@ -14,12 +14,15 @@ How a page is read (every scanned page, quality first):
 """
 from __future__ import annotations
 
+import contextlib
 import difflib
 import hashlib
 import json
 import os
 import re
-from concurrent.futures import ThreadPoolExecutor
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -38,13 +41,14 @@ def swallowed(exc, where):                 # one debug-log line for an error car
 
 VERSION = 28
 PROGRESS = {"fn": None}                 # set by a caller that wants plain-words progress lines
+LABEL = threading.local()               # "2023 report: " when several reports are read side by side
 
 
 def say(msg: str) -> None:
     fn = PROGRESS["fn"]
     if fn:
         try:
-            fn(msg)
+            fn(getattr(LABEL, "text", "") + msg)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "scanread.say")
 
@@ -1125,10 +1129,12 @@ class DocRead:
         return out
 
 
-def _prepare(img, local_conf):
-    """Upright and straight. Returns the image and what was done."""
+def _prepare(img, local_conf, local_turn: bool = True):
+    """Upright and straight. Returns the image and what was done. `local_turn` False: the model reads the page and
+    says how it is turned (read_one turns it then), so the local reader's four-way look is skipped; it was 8 local
+    passes on every page, notes included, and held every reader thread (0.0.35: no page read in the first 8 minutes)."""
     done = []
-    if local_available():
+    if local_turn and local_available():
         try:
             from meshpool_harness import ocrtable
             d = PP.best_orientation(img, ocrtable.quick_score)
@@ -1147,14 +1153,83 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
     """The full pipeline for one page (cached by file hash, page and settings). `part`: one half of a two-page spread,
     rendered at twice the size so the half has a whole page's resolution."""
     cf = _cache_file(fhash, index, _sig(opts)) if fhash else None
-    if cf and os.environ.get("MH_DOC_CACHE", "1") != "0":
-        try:
-            d = json.loads(cf.read_text(encoding="utf-8"))
-            p_ = _page_from_dict(d)
-            p_.part = part or p_.part
-            return p_
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
+    cached = cf is not None and os.environ.get("MH_DOC_CACHE", "1") != "0"
+    hit = _cached_page(cf, part) if cached else None
+    if hit is not None:
+        return hit
+    if not cached:
+        return _read_one_now(path, index, info, opts, cf, image, crop, doc, part)
+    with _page_lock(cf):                 # the app reading ahead and the agent asking: one of them reads the page
+        hit = _cached_page(cf, part)
+        if hit is not None:
+            return hit
+        return _read_one_now(path, index, info, opts, cf, image, crop, doc, part)
+
+
+def _cached_page(cf: Path, part: str):
+    try:
+        d = json.loads(cf.read_text(encoding="utf-8"))
+        p_ = _page_from_dict(d)
+        p_.part = part or p_.part
+        return p_
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+PAGE_LOCK_WAIT = 600.0     # seconds a reader waits for another reading the same page
+
+
+@contextlib.contextmanager
+def _page_lock(cf: Path):
+    """An exclusive lock on one page's reading, across processes (the app reads attached reports ahead while the
+    agent's office server reads them too: prewarm.py). The second reader waits and then takes the first one's
+    reading from the cache. No lock where the platform has none; a lock that cannot be taken never stops a read."""
+    f, locked = None, False
+    try:
+        cf.parent.mkdir(parents=True, exist_ok=True)
+        f = open(str(cf) + ".lock", "a+b")
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            for _ in range(60):          # LK_LOCK gives up after 10 s: wait up to 10 minutes for the other reader
+                try:
+                    msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+                    locked = True
+                    break
+                except OSError:
+                    continue
+        else:
+            import fcntl
+            end = time.monotonic() + PAGE_LOCK_WAIT      # a reader that hangs never holds the others for good
+            while True:
+                try:
+                    fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    locked = True
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= end:
+                        break                            # read it ourselves: a second reading costs less than a hang
+                    time.sleep(0.25)
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "scanread._page_lock")
+    try:
+        yield
+    finally:
+        if f is not None:
+            if locked and os.name == "nt":
+                try:
+                    import msvcrt
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+                except Exception as e:  # noqa: BLE001
+                    swallowed(e, "scanread._page_lock.unlock")
+            try:
+                f.close()                 # closing releases a flock
+            except Exception as e:  # noqa: BLE001
+                swallowed(e, "scanread._page_lock.close")
+
+
+def _read_one_now(path: str, index: int, info, opts: dict, cf, image, crop, doc, part: str) -> PageData:
     if image is not None:
         img = image
     elif part:
@@ -1166,10 +1241,18 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
     else:
         img = PP.render(path, index, crop=crop, doc=doc)
     pg = PageData(index=index, reasons=getattr(info, "reason", "") if info else "", part=part)
-    img, done = _prepare(img, None)
-    loc = _local(img) if opts.get("local") else None
+    img, done = _prepare(img, None, local_turn=not opts.get("vision"))
     vis = None
     err = ""
+    # the local reader (CPU, a few slots) and the model (network) read the page at the same time: one after the other,
+    # every reader thread queued for a local slot before it asked the model (0.0.35: no page finished for six minutes)
+    box: list = []
+    local_job = None
+    if opts.get("local") and opts.get("vision"):
+        local_job = threading.Thread(target=lambda im=img: box.append(_local(im)), daemon=True)
+        local_job.start()
+    loc = _local(img) if opts.get("local") and local_job is None else None
+    turned = False
     if opts.get("vision"):
         try:
             vis = VR.read_page(PP.jpeg_bytes(img))
@@ -1177,10 +1260,15 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
             if turn in (90, 180, 270) and not any("turned" in x for x in done):
                 img = PP.rotate_by(img, turn)
                 img, _ = PP.deskew(img)
+                turned = True
                 vis = VR.read_page(PP.jpeg_bytes(img))
-                loc = _local(img) if opts.get("local") else loc
         except RuntimeError as e:
             err = str(e)
+    if local_job is not None:
+        local_job.join()
+        loc = box[0] if box else None
+    if turned and opts.get("local"):
+        loc = _local(img)                # the model found the page turned: the local reader reads the turned page
     if vis is None and loc is None:
         pg.index, pg.error = index, err or "no reader was available for this page"
         return pg
@@ -1403,14 +1491,43 @@ TITLES: dict = {}                # (path, page index) -> the title the model rea
 CF_NOTE = re.compile(r"(?i)cash generated from operations|cash (flows? )?from operating activities")
 FULL_LIMIT = 12                  # more scanned pages than this: find the statement pages by their titles first
 NOTES_LIMIT = int(os.environ.get("MH_NOTES_LIMIT", "40") or 40)   # 0.0.34: the notes carry the breakdowns
+LOCAL_NOTES = 12                 # notes read without the model (the local reader is slow): the ones below first
+VALUE_NOTE = re.compile(r"(?i)propert|plant|equipment|fixed asset|intangible|right.of.use|lease|borrow|loan|debt|"
+                        r"bank|facilit|revenue|sales|segment|cost of|inventor|receivable|payable|cash|depreciat|"
+                        r"amorti|capital commit|share capital|dividend|tax")
+REVENUE_NOTE = re.compile(r"(?i)revenue|sales|segment|turnover|إيراد|مبيعات|قطاع")   # read first: the revenue breakdown
+
+
+def _note_rank(path: str, i) -> tuple:
+    """Notes in reading order of use: the revenue and segment notes first, then the ones a model is built from."""
+    t = TITLES.get((path, i.index), "")
+    return (0 if REVENUE_NOTE.search(t) else 1 if VALUE_NOTE.search(t) else 2, i.index)
+
+
+def _unclear(p) -> bool:
+    """A page the model alone did not read well: an error, a number it was unsure of, or nothing at all (no table
+    and almost no text: a faint scan). A notes page of plain text has no table and is not unclear: in the 0.0.35 live
+    run treating it so sent nearly every notes page through the slow local reader again."""
+    if getattr(p, "error", ""):
+        return True
+    if not getattr(p, "rows", None):
+        return len((getattr(p, "text", "") or "").strip()) < 200
+    return any(True for _ in p.unsure_cells())
 
 
 def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
     """{page index: kind} for scanned pages, from each page's title: pl, bs, cf, eq, notes or other. The title strip
     of each page goes to the model as a small picture (or is read locally where the local reader is installed)."""
     out: dict = {}
+    try:
+        fh = PP.file_hash(path)
+    except Exception:  # noqa: BLE001
+        fh = ""
 
     def one(info):
+        known = _known_kinds(path, fh, [info], local=not opts.get("vision"))   # titles read before: no second look
+        if info.index in known:
+            return info.index, known[info.index], True
         img = PP.render(path, info.index, dpi=150, long_side=1600, doc=pdf)
         top = img.crop((0, 0, img.width, int(img.height * 0.42)))
         if opts.get("vision"):
@@ -1418,13 +1535,19 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
                 d = VR.ask_json(PP.jpeg_bytes(top, 80), VR.TITLE_PROMPT, need_rows=False)
                 k = {"income": "pl", "balance": "bs", "cashflow": "cf", "equity": "eq", "notes": "notes"}.get(str(d.get("kind")), "")
                 TITLES[(path, info.index)] = str(d.get("title") or "")
-                return info.index, kind_of_title(str(d.get("title") or "")) or k or "other", bool(d.get("table"))
+                kind = kind_of_title(str(d.get("title") or "")) or k or "other"
+                _save_kind(fh, info.index, kind, TITLES[(path, info.index)])
+                return info.index, kind, bool(d.get("table"))
             except RuntimeError:
                 pass
         try:
             from meshpool_harness import ocrtable
             t = ocrtable.title_text(top)
-            return info.index, kind_of_title(t) or "other", True
+            TITLES[(path, info.index)] = t or ""
+            kind = kind_of_title(t) or "other"
+            # kept too (0.0.35 DCF run: every read_document of a 48-page scan read all 48 title strips again locally)
+            _save_kind(fh, info.index, kind, t or "", local=True)
+            return info.index, kind, True
         except Exception:  # noqa: BLE001
             return info.index, "other", True
     workers = _workers() if opts.get("vision") else 1   # the local reader is CPU-bound: one page at a time
@@ -1433,6 +1556,61 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
             out[i] = k
             if n % 5 == 0 or n == len(todo):
                 say(f"Looked at the titles of {n} of {len(todo)} pages.")
+    return out
+
+
+def _kind_file(fhash: str, index: int, local: bool = False) -> Path:
+    """The model's reading of a page's title, or the local reader's (kept apart: a model that can see pages later reads
+    the title again rather than trust the local reading)."""
+    from meshpool_harness import config as C
+    return C.home() / "cache" / "scanread" / f"{fhash[:24]}-{index}-kind{'l' if local else ''}.json"
+
+
+def _save_kind(fhash: str, index: int, kind: str, title: str, local: bool = False) -> None:
+    """The model's reading of a page's title, kept with the page reads: a later read of the same report (the agent
+    asking for pages, or a copy of the file under another name) knows which pages are notes."""
+    if not fhash:
+        return
+    try:
+        f = _kind_file(fhash, index, local)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"kind": kind, "title": title}, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _known_kinds(path: str, fhash: str, todo: list, local: bool = False) -> dict:
+    """{page index: kind} for the pages whose titles were read before (any copy of this file). `local`: the local
+    reader's readings count too (a model reading is always preferred)."""
+    out: dict = {}
+    if not fhash or os.environ.get("MH_DOC_CACHE", "1") == "0":
+        return out
+    for i in todo:
+        try:
+            f = _kind_file(fhash, i.index)
+            if local and not f.exists():
+                f = _kind_file(fhash, i.index, True)
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        out[i.index] = str(d.get("kind") or "other")
+        TITLES.setdefault((path, i.index), str(d.get("title") or ""))
+    return out
+
+
+def _submit_order(jobs: list, kinds: dict, opts: dict) -> list:
+    """Job indexes in the order to start them: a page the local reader also reads (one of a few CPU slots) after every
+    two the model reads alone, so the reader threads are never all waiting for a local slot while notes pages wait."""
+    if not opts.get("vision"):
+        return list(range(len(jobs)))
+    slow = [k for k, (i, _c, _p) in enumerate(jobs) if opts.get("local") and kinds.get(i.index) != "notes"]
+    quick = [k for k in range(len(jobs)) if k not in set(slow)]
+    out: list = []
+    while slow or quick:
+        if slow:
+            out.append(slow.pop(0))
+        out += quick[:2]
+        quick = quick[2:]
     return out
 
 
@@ -1467,12 +1645,20 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
         doc.notes.append(f"Pages were read without your model ({why_no_vision}), so numbers are less certain and Arabic pages "
                          "especially.")
     keep = [i for i in todo]
-    kinds: dict = {}
+    # pages read before as notes keep that reading (0.0.35: the agent asked for five notes pages fetch_financials had
+    # read, and the local reader read them again for five minutes)
+    kinds: dict = _known_kinds(path, fh, todo) if opts["vision"] else {}
     if len(todo) > FULL_LIMIT and not explicit_pages:
         say(f"This report has {len(todo)} scanned pages. Finding the financial statements first...")
         kinds = find_statement_pages(path, todo, opts)
-        notes_ok = ([i for i in todo if kinds.get(i.index) == "notes" and CF_NOTE.search(TITLES.get((path, i.index), ""))][:2]
-                    if statements_only else [i for i in todo if kinds.get(i.index) == "notes"][:NOTES_LIMIT])
+        notes = [i for i in todo if kinds.get(i.index) == "notes"]
+        if statements_only:
+            notes_ok = [i for i in notes if CF_NOTE.search(TITLES.get((path, i.index), ""))][:2]
+        elif opts["vision"]:             # past the cap the revenue and segment notes still get read (Edita: notes 36, 37)
+            notes_ok = sorted(notes, key=lambda i: _note_rank(path, i))[:NOTES_LIMIT]
+        else:                            # read locally, one page at a time: only the notes a model is built from
+            ranked = sorted(notes, key=lambda i: _note_rank(path, i))
+            notes_ok = ([i for i in ranked if _note_rank(path, i)[0] < 2] or ranked)[:LOCAL_NOTES]
         # a page whose text layer names a statement (its numbers are pictures) is kept whatever its title strip said
         keep = [i for i in todo if kinds.get(i.index) in ("pl", "bs", "cf", "eq") or getattr(i, "hint", "")] + notes_ok
         keep = sorted(keep, key=lambda i: i.index)
@@ -1494,14 +1680,29 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
         o = dict(opts)
         if kinds.get(info.index) == "notes":
             o["second"] = False
+            if o.get("vision"):          # the model reads it; the local reader runs one page at a time (~20 s each),
+                o["local"] = False       # so a notes page waits for it for nothing (0.0.35: 40 notes, 13 minutes)
         if crop:
             o["crop"] = list(crop)
         if part:
             o["part"] = part
-        return info, crop, part, read_one(path, info.index, info, o, fh, crop=crop, doc=pdf, part=part)
+        p = read_one(path, info.index, info, o, fh, crop=crop, doc=pdf, part=part)
+        if o.get("local") is False and opts.get("local") and _unclear(p):
+            # a notes page the model could not read cleanly (a faint or skewed scan): read it again the full way,
+            # with the local reader and the closer looks
+            p = read_one(path, info.index, info, dict(o, local=True, second=True), fh, crop=crop, doc=pdf, part=part)
+        if kinds.get(info.index) == "notes" and p is not None:
+            p.note_title = TITLES.get((path, info.index), "")   # the note's heading from the title strip ("36 Segment
+            # reporting"): the model often titles a notes page with the company's running header instead
+        return info, crop, part, p
     with PP.opened(path) as pdf, ThreadPoolExecutor(max_workers=workers) as ex:     # the file opened once
-        for n, (info, crop, part, p) in enumerate(ex.map(run, jobs), 1):
+        futs = [None] * len(jobs)
+        for k in _submit_order(jobs, kinds, opts):
+            futs[k] = ex.submit(run, jobs[k])
+        for n, _f in enumerate(as_completed(futs), 1):
             say(f"Read {n} of {len(jobs)} statement pages.")
+        for f in futs:
+            info, crop, part, p = f.result()
             if part == "right":
                 doc.halves[info.index] = p
             elif part:

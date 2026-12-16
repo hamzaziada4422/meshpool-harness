@@ -400,8 +400,9 @@ def guard_browsers() -> None:
 
 def reap_orphans() -> int:
     """End meshpool browsers an earlier crash left behind: a Chromium with no parent (PPID 1) that was driven over a
-    pipe (--remote-debugging-pipe: nothing can drive it again) and runs from the app's own browsers folder, or with a
-    profile in meshpool's data folder. Returns how many groups were ended. Never the user's own browser."""
+    pipe (--remote-debugging-pipe: nothing can drive it again), or a helper process (--type=...) whose browser died
+    (0.0.36: one kept a CPU core busy), and runs from the app's own browsers folder, or with a profile in meshpool's
+    data folder. Returns how many groups were ended. Never the user's own browser."""
     if os.name == "nt":
         return 0
     try:
@@ -417,7 +418,9 @@ def reap_orphans() -> int:
         try:
             info = p.info
             cmd = info.get("cmdline") or []
-            if info.get("ppid") != 1 or "--remote-debugging-pipe" not in cmd:
+            helper = any(c.startswith(("--type=renderer", "--type=gpu-process", "--type=utility", "--type=zygote"))
+                         for c in cmd)                   # a renderer, GPU or utility process of a dead browser
+            if info.get("ppid") != 1 or not ("--remote-debugging-pipe" in cmd or helper):
                 continue
             exe = os.path.realpath(info.get("exe") or (cmd[0] if cmd else ""))
             prof = next((c.split("=", 1)[1] for c in cmd if c.startswith("--user-data-dir=")), "")

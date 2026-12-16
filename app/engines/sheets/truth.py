@@ -177,6 +177,11 @@ def _money(v: float, kind: str) -> str:
     return f"${v:,.1f}m" if abs(v) < 1e6 else f"${v / 1e3:,.0f}bn"
 
 
+def _as_shown(v: float) -> str:
+    """An amount as the sheet holds it: a statements sheet in EGP units read as "$12,219,851bn" (0.0.36 e2e)."""
+    return f"{v:,.0f}" if abs(v) >= 100 else f"{v:,.2f}"
+
+
 def _same(a, b) -> bool:
     return _num(a) and _num(b) and abs(a - b) <= max(ABS_TOL, REL_TOL * max(abs(a), abs(b)))
 
@@ -564,8 +569,9 @@ def recompute_statements(wb, vals: _Values, B, cmp: _Cmp):
                 if abs(a - le) > max(0.01, 1e-7 * abs(a)):
                     cmp.out.append(_finding(
                         "bs_imbalance", "X3", "error", f"{ws.title}!{L}{rows['assets']}",
-                        f"The balance sheet on {ws.title} does not balance: total assets are {_money(a, '$')} and "
-                        f"liabilities plus equity are {_money(le, '$')} (off by {_money(a - le, '$')})."))
+                        f"The balance sheet on {ws.title} does not balance: total assets are {_as_shown(a)} and "
+                        f"liabilities plus equity are {_as_shown(le)} (off by {_as_shown(a - le)}), in the sheet's "
+                        "own units."))
         cash_bs = _find_row(ws, r"^cash( and cash equivalents| & equivalents| and equivalents)?\s*(\(.*\))?\s*$")
         cf = _find_row(ws, r"^((closing|ending) cash|cash (at )?(the )?(end|close)\b|closing cash balance)")
         if cash_bs and cf and cf != cash_bs:
