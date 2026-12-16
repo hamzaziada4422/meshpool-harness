@@ -80,12 +80,12 @@ def logo_ok(words: str | None) -> bool:
     return bool(re.search(r"(?i)\blogos?\b|شعار|لوجو", _said(words))) or _profile_logo()
 
 
-def banned(words: str | None, extra: list | tuple = ()) -> list[str]:
+def banned(words: str | None, extra: list | tuple = (), keep: dict | None = None) -> list[str]:
     """The firm names that must not appear in a deliverable's chrome: known firms and the build's own client/advisor,
     less any the user named (chat words or company profile). Longest first, so "CI Capital Holding" goes before
     "CI Capital"."""
     from .chrome import user_named
-    pool = _pool(words)
+    pool = _pool(words) + " " + str((keep or {}).get("text") or "")
     out = []
     for nm in list(FIRMS) + [str(x) for x in extra or () if x]:
         nm = nm.strip()
@@ -133,6 +133,73 @@ def _para_fix(p, rx, chrome: bool) -> bool:
     return True
 
 
+_OURS = re.compile(r"^(?:ov_|TitleRule$|SourceRule$|HeadingRule\d)")
+
+
+def _ours(z) -> bool:
+    """A deck meshpool's deck engine made (its shapes are named ov_*, TitleRule, SourceRule): not the user's material."""
+    n = 0
+    for name in z.namelist():
+        if name.startswith("ppt/slides/slide") and name.endswith(".xml"):
+            n += sum(1 for m in re.finditer(r'<p:cNvPr [^>]*name="([^"]*)"', z.read(name).decode("utf-8", "ignore"))
+                     if _OURS.search(m.group(1)))
+            if n >= 3:
+                return True
+    return False
+
+
+def marks(paths) -> dict:
+    """What the user's own files already carry: their text and the hashes of their pictures. A firm or logo already in
+    a deck or Word file the user brought (their template, their deck being revised) is theirs, not the model's, and
+    stays. A deck meshpool made counts for nothing here (0.0.36 decks carried a firm no one asked for)."""
+    import hashlib
+    import zipfile
+    text, blobs = [], set()
+    for p in paths or ():
+        p = Path(str(p))
+        if p.suffix.lower() not in (".pptx", ".docx", ".potx", ".dotx") or not p.is_file():
+            continue
+        try:
+            with zipfile.ZipFile(p) as z:
+                if p.suffix.lower() in (".pptx", ".potx") and _ours(z):
+                    continue
+                for name in z.namelist():
+                    if re.match(r"(?:ppt|word)/media/", name):
+                        blobs.add(hashlib.sha1(z.read(name)).hexdigest())
+                    elif re.match(r"(?:ppt/(?:slides|notesSlides|slideMasters|slideLayouts)/[^/]+|word/(?:document|header\d*"
+                                  r"|footer\d*))\.xml$", name):
+                        xml = z.read(name).decode("utf-8", "ignore")
+                        text.append(" ".join(re.findall(r"<(?:a|w):t(?: [^>]*)?>([^<]*)<", xml)))
+        except Exception as e:  # noqa: BLE001 - a file the guard cannot read keeps nothing
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "forge.brand_guard.marks")
+    return {"text": "\n".join(text), "blobs": blobs}
+
+
+def made_by_us(path) -> bool:
+    """A deck meshpool's deck engine made (and so one the guard may clean even when it was there before this turn)."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(str(path)) as z:
+            return _ours(z)
+    except Exception:  # noqa: BLE001 - not a deck, or unreadable
+        return False
+
+
+def _blob_kept(blob: bytes, keep: dict | None) -> bool:
+    if not keep or not keep.get("blobs") or not blob:
+        return False
+    import hashlib
+    return hashlib.sha1(blob).hexdigest() in keep["blobs"]
+
+
+def _pic_blob(sh) -> bytes:
+    try:
+        return sh.image.blob
+    except Exception:  # noqa: BLE001 - a linked or broken picture has no bytes to match
+        return b""
+
+
 def _is_logo(sh) -> bool:
     try:
         nm = str(sh.name or "")
@@ -142,16 +209,17 @@ def _is_logo(sh) -> bool:
     return bool(re.search(r"(?i)logo", nm + " " + descr))
 
 
-def scrub_pptx(path: str, words: str | None, extra: list | tuple = ()) -> list[str]:
+def scrub_pptx(path: str, words: str | None, extra: list | tuple = (), keep: dict | None = None) -> list[str]:
     from pptx import Presentation
     from pptx.enum.shapes import MSO_SHAPE_TYPE
     prs = Presentation(path)
-    rx = _rx(banned(words, extra))
+    rx = _rx(banned(words, extra, keep))
     keep_logo = logo_ok(words)
     did = []
     for i, s in enumerate(prs.slides, 1):
         for sh in list(s.shapes):
-            if not keep_logo and sh.shape_type == MSO_SHAPE_TYPE.PICTURE and _is_logo(sh):
+            if not keep_logo and sh.shape_type == MSO_SHAPE_TYPE.PICTURE and _is_logo(sh) \
+                    and not _blob_kept(_pic_blob(sh), keep):
                 sh._element.getparent().remove(sh._element)
                 did.append(f"slide {i}: logo removed")
                 continue
@@ -174,10 +242,10 @@ def scrub_pptx(path: str, words: str | None, extra: list | tuple = ()) -> list[s
     return did
 
 
-def scrub_docx(path: str, words: str | None, extra: list | tuple = ()) -> list[str]:
+def scrub_docx(path: str, words: str | None, extra: list | tuple = (), keep: dict | None = None) -> list[str]:
     import docx
     d = docx.Document(path)
-    rx = _rx(banned(words, extra))
+    rx = _rx(banned(words, extra, keep))
     keep_logo = logo_ok(words)
     did = []
     for sec in d.sections:
@@ -189,6 +257,13 @@ def scrub_docx(path: str, words: str | None, extra: list | tuple = ()) -> list[s
                     did.append("firm name removed from a header or footer")
                 if not keep_logo:
                     for el in p._p.xpath(".//w:drawing"):
+                        rid = (el.xpath(".//a:blip/@r:embed") or [""])[0]
+                        try:
+                            blob = part.part.related_parts[rid].blob if rid else b""
+                        except (KeyError, AttributeError):
+                            blob = b""
+                        if _blob_kept(blob, keep):
+                            continue
                         el.getparent().remove(el)
                         did.append("logo removed from a header or footer")
     for p in d.paragraphs:
@@ -199,15 +274,15 @@ def scrub_docx(path: str, words: str | None, extra: list | tuple = ()) -> list[s
     return did
 
 
-def scrub(path: str, words: str | None, extra: list | tuple = ()) -> list[str]:
+def scrub(path: str, words: str | None, extra: list | tuple = (), keep: dict | None = None) -> list[str]:
     """Run the guard on one deliverable. Returns what was removed ([] when nothing, or when the file is not a deck or a
-    Word file, or cannot be read)."""
+    Word file, or cannot be read). keep: marks() of the user's own files this one was made from."""
     p = Path(str(path))
     try:
         if p.suffix.lower() == ".pptx" and p.is_file():
-            return scrub_pptx(str(p), words, extra)
+            return scrub_pptx(str(p), words, extra, keep)
         if p.suffix.lower() == ".docx" and p.is_file():
-            return scrub_docx(str(p), words, extra)
+            return scrub_docx(str(p), words, extra, keep)
     except Exception as e:  # noqa: BLE001 - a file the guard cannot read is handed over as it is
         from meshpool_harness.core.swallowed import swallowed
         swallowed(e, "forge.brand_guard.scrub")

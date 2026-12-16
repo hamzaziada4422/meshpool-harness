@@ -1249,6 +1249,7 @@ class Session:
             try:
                 from meshpool_harness.core import deliver as _DL
                 self._fs_mark = _DL.snapshot(self.workdir)   # what the folder held before this turn: new files are its output
+                self._turn_t0 = time.time()                  # files written after this are the turn's own (brand guard)
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.Session.emit")
             self._turn_open = True                   # a turn is running until its turn_end arrives
@@ -1307,8 +1308,20 @@ class Session:
             try:                                     # owner, Dec 2026: no firm name or logo the user did not ask for, on
                 from engines.forge import brand_guard as _BG     # every deck and Word file, from any agent
                 said = "\n".join(str(e.get("text") or "") for e in evs if e.get("type") == "user")
-                for g in good:
-                    _BG.scrub(str(g.get("abs") or g["path"]), said)
+                t0 = self.__dict__.get("_turn_t0")
+                mark = self.__dict__.get("_fs_mark") or {}
+                keep = None
+                for g in good:                   # only files this turn wrote: a deck the user brought keeps its own logo
+                    fp = Path(str(g.get("abs") or (root / g["path"])))
+                    if t0 is None or not fp.is_file() or fp.stat().st_mtime < t0 - 1:
+                        continue
+                    if g.get("inside") and str(g["path"]) in mark and not _BG.made_by_us(fp):
+                        continue                 # the user's own file, edited in place: its firm and logo are theirs
+                    if keep is None:             # what the user's own files carry (their template's logo) stays
+                        src = [x for x in self.attachments_dir().glob("*") if x.is_file()][:40]
+                        src += [root / r for r in list(mark)[:400] if r.lower().endswith((".pptx", ".docx"))][:40]
+                        keep = _BG.marks(src)
+                    _BG.scrub(str(fp), said, keep=keep)
             except Exception as _e:  # noqa: BLE001 - the guard never breaks a turn
                 swallowed(_e, "ui.agent_api.Session._deliver_files.brand_guard")
             if good:
