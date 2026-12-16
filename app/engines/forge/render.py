@@ -6331,6 +6331,54 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
            carry: bool = True, theme=None, density: str | None = None, brand: dict | None = None,
            icon_set: str | None = None, notes_words: int | None = None, strict: bool = False,
            house_rules: str | None = None, notes: bool = True) -> dict:
+    res = _render_deck(slides, out_path, template, fix_labels, carry, theme, density, brand, icon_set, notes_words,
+                       strict, house_rules, notes)
+    if not strict and not template and os.environ.get("MH_ONE_TITLE_SIZE", "1") != "0":
+        try:
+            one_title_size(out_path)
+        except Exception as e:  # noqa: BLE001 - the deck stands as drawn
+            res.setdefault("errors", []).append(f"title size pass skipped: {type(e).__name__}")
+    return res
+
+
+def one_title_size(path: str) -> int:
+    """One title size on every content slide (0.0.37, consulting style: the Edita deck set titles at 25, 22 and 20 pt
+    by how long each was). The smallest size any content title needed goes to all of them; a title set smaller still
+    fits in fewer lines. The cover, dividers and the closing slide keep theirs. Returns slides changed."""
+    from pptx import Presentation
+    from pptx.util import Pt
+    from .merge import _title_shape
+    prs = Presentation(path)
+    found = []
+    for i, sl in enumerate(prs.slides):
+        if i == 0:
+            continue
+        t = _title_shape(sl)
+        if t is None or not t.name.lower().startswith("title"):
+            continue
+        runs = [r for p in t.text_frame.paragraphs for r in p.runs if r.font.size]
+        if not runs:
+            continue
+        top = max(r.font.size.pt for r in runs)
+        if 18 <= top <= 26:                       # a divider's or a big-number title is not a running title
+            found.append((runs, top))
+    if len(found) < 2:
+        return 0
+    low = min(top for _, top in found)
+    n = 0
+    for runs, top in found:
+        if top != low:
+            for r in runs:
+                if r.font.size.pt == top:
+                    r.font.size = Pt(low)
+            n += 1
+    if n:
+        prs.save(path)
+    return n
+
+
+def _render_deck(slides, out_path, template=None, fix_labels=True, carry=True, theme=None, density=None, brand=None,
+                 icon_set=None, notes_words=None, strict=False, house_rules=None, notes=True) -> dict:
     """strict: build exactly on the template's own layouts and placeholders (engines/forge/strict.py), for a designed
     company master; house_rules: the text of the rules that came with it. Everything below is the usual path.
 
