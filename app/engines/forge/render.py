@@ -6108,6 +6108,11 @@ def a_agenda(ctx, s, sl, n):
                 for x in secs]
         if sum(words(x.get("detail")) for x in secs) > budget or any(words(x["detail"]) > max(per, 12) for x in secs):
             secs = [dict(x, detail=None) for x in secs]        # still too long: names and pages only
+    if not any(x.get("detail") for x in secs):                  # no claim column: the names take its width
+        nw = px - GUT - nx
+    while name_sz > 12 and max(_need([{"text": re.sub(r"\*\*", "", x["title"]), "size": name_sz, "bold": True}], nw)
+                               for x in secs) > rh - 0.06:
+        name_sz -= 1                                            # 0.0.37: long section names ran into each other
     if not hasattr(ctx, "agenda_slots"):
         ctx.agenda_slots = []
     for i, sec in enumerate(secs):
