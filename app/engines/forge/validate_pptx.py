@@ -238,7 +238,8 @@ def _benchmark(text: str, raw: str) -> bool:
 
 
 _RANGE_LOW = re.compile(r"(?i)^(?:low|lower|min|minimum|start|from|offset|base)\b")
-_RANGE_SPAN = re.compile(r"(?i)^(?:range|spread|span|high|upper|max|width)\b")
+_RANGE_SPAN = re.compile(r"(?i)^(?:range|spread|span|width)\b")
+_RANGE_HIGH = re.compile(r"(?i)^(?:high|upper|max|maximum|to)\b")
 
 
 def _ranges(charts: list) -> list[tuple]:
@@ -248,11 +249,16 @@ def _ranges(charts: list) -> list[tuple]:
     out = []
     for c in charts:
         se = [x for x in c.get("series") or [] if x.get("values")]
-        if len(se) != 2 or not (_RANGE_LOW.match(se[0].get("name") or "") or _RANGE_SPAN.match(se[1].get("name") or "")):
+        if len(se) != 2 or not _RANGE_LOW.match(se[0].get("name") or ""):
+            continue
+        stacked = bool(_RANGE_SPAN.match(se[1].get("name") or ""))       # "Low" + "Range": an offset and a width
+        if not stacked and not _RANGE_HIGH.match(se[1].get("name") or ""):   # "Low" + "High": the two ends
             continue
         for lo, w in zip(se[0]["values"], se[1]["values"]):
-            if isinstance(lo, (int, float)) and isinstance(w, (int, float)) and w >= 0:
-                out.append((lo, lo + w))
+            if isinstance(lo, (int, float)) and isinstance(w, (int, float)):
+                hi = lo + w if stacked else w
+                if hi >= lo:
+                    out.append((lo, hi))
     return out
 
 
