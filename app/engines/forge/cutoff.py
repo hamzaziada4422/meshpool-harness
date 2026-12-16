@@ -30,7 +30,8 @@ PREPS = {"of", "on", "in", "for", "with", "by", "at", "from", "about", "than", "
 # verbs whose particle ends a sentence ("the freshwater we draw on", "the share life depends on"), by particle
 PHRASAL = {"on": {"depend", "rely", "draw", "count", "build", "act", "focus", "hinge", "live", "carry", "base", "agree",
                   "insist", "call", "move", "touch", "turn", "pass", "follow", "catch", "keep", "go", "spend", "comment",
-                  "improve", "bank", "capitalise", "capitalize", "deliver", "feed", "run", "take", "work"},
+                  "improve", "bank", "capitalise", "capitalize", "deliver", "feed", "run", "take", "work",
+                  "rest", "hang", "lean", "sit", "trade", "operate", "report"},   # "the range the case rests on"
            "upon": {"depend", "rely", "draw", "base", "call", "agree", "act"},
            "for": {"account", "care", "pay", "ask", "wait", "look", "plan", "stand", "allow", "provide", "budget",
                    "vote", "apply", "prepare", "search", "aim", "hope", "fight", "argue", "settle", "head"},
