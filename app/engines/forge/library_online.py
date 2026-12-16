@@ -142,11 +142,20 @@ def _index_ahead() -> None:
     when this did not finish. Never raises."""
     import subprocess
     import sys
-    code = ("import sys; sys.path[:0] = %r\n"
+    # the child ends with the app: a test that stopped its app left the child building (1.5 GB each) until the
+    # full test run ran out of memory. POSIX only; on Windows the child finishes the index and exits.
+    code = ("import os, sys, threading, time\n"
+            "sys.path[:0] = %r\n"
+            "def _watch(parent=int(sys.argv[1])):\n"
+            "    while os.getppid() == parent:\n"
+            "        time.sleep(1)\n"
+            "    os._exit(0)\n"
+            "if os.name != 'nt':\n"
+            "    threading.Thread(target=_watch, daemon=True).start()\n"
             "from engines.forge import library_index as LI\n"
             "LI.index()\n") % [x for x in sys.path if x]
     try:
-        p = subprocess.Popen([sys.executable or "python3", "-c", code], cwd=str(Path.home()),
+        p = subprocess.Popen([sys.executable or "python3", "-c", code, str(os.getpid())], cwd=str(Path.home()),
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         try:
             _, err = p.communicate(timeout=900)

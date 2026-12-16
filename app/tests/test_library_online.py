@@ -169,3 +169,57 @@ def test_the_index_after_a_fetch_is_built_in_a_child_and_not_kept_in_the_apps_me
     assert LO.installed() and LI._MEM == {}                              # nothing held in this process
     assert LI._path(LI._signature()).is_file()                           # the child wrote the cache
     assert LI.index() is not None and len(LI._MEM) == 1                  # a deck reads it from the file
+
+
+def test_the_index_child_ends_when_the_app_does(tmp_path, monkeypatch):
+    """A test that stopped its app left the index child building (1.5 GB each) until the full run ran out of memory.
+    Here the child is started by a stand-in app that is then killed; the child exits within seconds."""
+    import os
+    import signal
+    import subprocess
+    import time
+    if os.name == "nt":
+        import pytest
+        pytest.skip("POSIX only: on Windows the child finishes its build and exits")
+    slow = tmp_path / "slow"
+    slow.mkdir()
+    (slow / "engines").mkdir()
+    (slow / "engines" / "__init__.py").write_text("")
+    (slow / "engines" / "forge").mkdir()
+    (slow / "engines" / "forge" / "__init__.py").write_text("")
+    (slow / "engines" / "forge" / "library_index.py").write_text("import time\ndef index():\n    time.sleep(120)\n")
+    pidfile = tmp_path / "child.pid"
+    app = ("import sys, subprocess, threading\n"
+           f"sys.path.insert(0, {str(slow)!r})\n"
+           f"sys.path.insert(0, {str(ROOT)!r})\n"
+           "from engines.forge import library_online as LO\n"
+           "real = subprocess.Popen\n"
+           "def spy(*a, **k):\n"
+           "    p = real(*a, **k)\n"
+           f"    open({str(pidfile)!r}, 'w').write(str(p.pid))\n"
+           "    return p\n"
+           "subprocess.Popen = spy\n"
+           "LO._index_ahead()\n")
+    env = dict(os.environ, PYTHONPATH="")
+    parent = subprocess.Popen([sys.executable, "-c", app], env=env, cwd=str(tmp_path))
+    for _ in range(100):
+        if pidfile.exists() and pidfile.read_text():
+            break
+        time.sleep(0.1)
+    child = int(pidfile.read_text())
+    parent.send_signal(signal.SIGKILL)
+    parent.wait()
+    for _ in range(50):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        try:                                                    # reaped by init, or a zombie of ours
+            if open(f"/proc/{child}/stat").read().split()[2] == "Z":
+                break
+        except OSError:
+            break
+        time.sleep(0.2)
+    else:
+        os.kill(child, signal.SIGKILL)
+        raise AssertionError("the index child outlived the app")
