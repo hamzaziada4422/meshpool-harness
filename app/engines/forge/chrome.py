@@ -155,8 +155,9 @@ def user_named(name: str, words: str | None = None) -> bool:
         from . import brand as B
         prof = B.active() or {}
         pool += " " + " ".join(str(prof.get(k) or "") for k in ("name", "footer", "client", "advisor"))
-    except Exception:  # noqa: BLE001 - a broken profile store adds nothing
-        pass
+    except Exception as e:  # noqa: BLE001 - a broken profile store adds nothing
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "forge.chrome.user_named")
     if not str(words or "").strip():
         return True
     hay, nm = _norm_words(pool), _norm_words(name).strip()
