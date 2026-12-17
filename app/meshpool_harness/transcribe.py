@@ -1,0 +1,439 @@
+"""Speech to text for audio and video files, with no speech model in the download (0.0.39).
+
+    text = transcribe(path)            # "# name\\nAudio, 12:31, transcribed with seed-2.0-lite.\\n\\n[00:00] ..."
+    ok, why = usable()                 # (False, plain words) when nothing here can transcribe
+
+Speech to text left the desktop apps in 0.0.33 to make the download smaller (the local model and its packages). It
+comes back without them: the bundled ffmpeg turns any audio or video into small mono pieces, and each piece goes to
+the model service the user already set up. In order:
+
+1. MH_TRANSCRIBE_MODEL, when set: a whisper or *-transcribe id goes to /audio/transcriptions, anything else is sent as
+   audio in a chat message.
+2. The endpoint lists a speech model (whisper-1, gpt-4o-transcribe, whisper-large-v3 on OpenAI or Groq): its
+   /audio/transcriptions route.
+3. The endpoint lists a chat model that hears audio (seed-2.0 on the meshpool endpoint, Gemini, gpt-4o audio): the
+   audio goes in a chat message (input_audio) with a verbatim-transcript instruction.
+4. faster-whisper, when the user installed it into meshpool's Python: on this computer, nothing sent anywhere.
+
+Pieces are 5 minutes long and run four at a time, so an hour of audio takes a few minutes. Each piece starts with its
+time ([12:30]). A transcript is kept on disk by the file's path, size and time, so a file is transcribed once.
+"""
+from __future__ import annotations
+
+import base64
+import concurrent.futures as cf
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.request
+import uuid
+from pathlib import Path
+
+AUDIO_EXT = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".oga", ".opus", ".wma", ".aif", ".aiff", ".amr",
+             ".weba", ".caf"}
+VIDEO_EXT = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".wmv", ".flv", ".mpg", ".mpeg", ".3gp", ".ts"}
+MEDIA_EXT = AUDIO_EXT | VIDEO_EXT
+
+PIECE_SECONDS = 300            # 5 minutes: about 1,000 output tokens of speech, 1.2 MB at 32 kbit/s
+WORKERS = 4
+MAX_SECONDS = 6 * 3600         # longer than 6 hours: the first 6 are transcribed and the cut is said
+
+# Chat models that take audio in a chat message (input_audio), best first. Checked live on 17 Dec 2026 against the
+# meshpool endpoint: seed-2.0-lite writes clean punctuated text with figures as digits, seed-2.0-mini a verbatim
+# lower-case stream; gpt-6, claude and kimi refuse audio.
+CHAT_AUDIO = ("seed-2.0-lite", "seed-2.0-mini", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite",
+              "gemini-3-flash", "gemini-2.5-flash", "gpt-4o-audio-preview", "gpt-4o-mini-audio-preview",
+              "qwen-omni", "qwen2.5-omni", "voxtral")
+_STT = re.compile(r"(?i)(^|/)(whisper|[\w.-]*transcribe|distil-whisper|voxtral-mini-transcribe)")
+
+PROMPT = ("Transcribe the speech in this audio verbatim, in the language spoken. Use normal punctuation and "
+          "capitalisation. Write numbers and percentages as figures (3.5%, 2025, 10.36) but keep every currency and unit "
+          "word as spoken (\"10.36 pounds\", \"72 piasters\", \"5 million dirhams\"): never swap a spoken word for a "
+          "symbol or another currency. When more than "
+          "one person speaks, start each change of speaker on a new line with \"Speaker 1:\", \"Speaker 2:\" and so on. "
+          "Do not summarise, translate, correct or add anything. Mark a word you cannot make out as [inaudible]. If "
+          "there is no speech, answer only [no speech]. Output only the transcript.")
+
+_TRANSPORT = {"chat": None, "stt": None}     # tests: chat(body) -> reply dict; stt(model, mp3_bytes, language) -> text
+_LOCK = threading.Lock()
+_MODELS: dict = {}                           # base -> (time, ids)
+STATS = {"pieces": 0, "cached": 0}
+
+
+def set_transport(chat=None, stt=None) -> None:
+    _TRANSPORT["chat"], _TRANSPORT["stt"] = chat, stt
+
+
+def is_media(path) -> bool:
+    return Path(str(path)).suffix.lower() in MEDIA_EXT
+
+
+# ---------------------------------------------------------------------------------------------------------- ffmpeg
+def ffmpeg() -> str | None:
+    """The app's own ffmpeg, else one on PATH."""
+    try:
+        from meshpool_harness import bundled
+        exe = bundled.bundled_ffmpeg()
+        if exe and not bundled.ffmpeg_needs_newer_macos():
+            return exe
+    except Exception:  # noqa: BLE001, S110 - outside the app there is no bundle
+        pass
+    return shutil.which("ffmpeg")
+
+
+def duration(path: Path, exe: str | None = None) -> float:
+    """Seconds of media, read from ffmpeg's own header line (ffprobe is not in the app). 0.0 when unknown."""
+    exe = exe or ffmpeg()
+    if not exe:
+        return 0.0
+    try:
+        r = subprocess.run([exe, "-hide_banner", "-i", str(path)], capture_output=True, text=True, timeout=60,
+                           errors="replace")
+    except (OSError, subprocess.SubprocessError):
+        return 0.0
+    m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", r.stderr or "")
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0.0
+
+
+def has_audio(path: Path, exe: str | None = None) -> bool:
+    exe = exe or ffmpeg()
+    try:
+        r = subprocess.run([exe, "-hide_banner", "-i", str(path)], capture_output=True, text=True, timeout=60,
+                           errors="replace")
+    except (OSError, subprocess.SubprocessError, TypeError):
+        return True
+    return "Audio:" in (r.stderr or "")
+
+
+def pieces(path: Path, out: Path, seconds: float, exe: str | None = None) -> list[Path]:
+    """The media's sound as mono 16 kHz MP3 pieces of PIECE_SECONDS in `out`, in order."""
+    exe = exe or ffmpeg()
+    cmd = [exe, "-hide_banner", "-loglevel", "error", "-y", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000",
+           "-c:a", "libmp3lame", "-b:a", "32k"]
+    if seconds > MAX_SECONDS:
+        cmd += ["-t", str(MAX_SECONDS)]
+    cmd += ["-f", "segment", "-segment_time", str(PIECE_SECONDS), "-reset_timestamps", "1", str(out / "p%04d.mp3")]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=max(600, int(seconds // 4)), errors="replace")
+    got = sorted(out.glob("p*.mp3"))
+    if r.returncode != 0 and not got:
+        raise RuntimeError("ffmpeg could not read the sound in this file: " + (r.stderr or "").strip()[-300:])
+    return [p for p in got if p.stat().st_size > 1024]
+
+
+# ------------------------------------------------------------------------------------------------------ the routes
+def _endpoint() -> tuple[str, str]:
+    from meshpool_harness import providers as PV
+    return PV.key_base(), PV.key() or os.environ.get("MESHPOOL_API_KEY", "")
+
+
+def _headers(base: str, key: str) -> dict:
+    from meshpool_harness.core import endpoint as EP
+    _url, _body, h = EP.chat_request(base, key, {"model": "x", "messages": []})
+    return {k: v for k, v in h.items() if k.lower() != "content-type"}
+
+
+def endpoint_models(base: str, key: str) -> list[str]:
+    """The ids the endpoint lists at /models, kept for ten minutes. [] when it lists none or cannot be reached."""
+    with _LOCK:
+        hit = _MODELS.get(base)
+        if hit and time.time() - hit[0] < 600:
+            return hit[1]
+    ids: list[str] = []
+    try:
+        from meshpool_harness.core import endpoint as EP
+        req = urllib.request.Request(EP.with_query(base.rstrip("/") + "/models"), headers=_headers(base, key))
+        with EP.urlopen(req, timeout=20) as r:
+            d = json.loads(r.read().decode("utf-8"))
+        ids = [str(m.get("id")) for m in (d.get("data") or d.get("models") or []) if isinstance(m, dict) and m.get("id")]
+    except Exception:  # noqa: BLE001 - no list: the chat route is still tried with the known names
+        ids = []
+    with _LOCK:
+        _MODELS[base] = (time.time(), ids)
+    return ids
+
+
+def _local_ok() -> bool:
+    try:
+        import importlib.util
+        return importlib.util.find_spec("faster_whisper") is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def route() -> tuple[str, str]:
+    """("stt" | "chat" | "local" | "", model). "" when nothing here can transcribe."""
+    if _TRANSPORT["stt"]:
+        return "stt", "test-stt"
+    if _TRANSPORT["chat"]:
+        return "chat", "test-chat"
+    forced = (os.environ.get("MH_TRANSCRIBE_MODEL") or _cfg("MH_TRANSCRIBE_MODEL") or "").strip()
+    if forced == "local":
+        return ("local", "faster-whisper") if _local_ok() else ("", "")
+    if forced:
+        return ("stt" if _STT.search(forced) else "chat"), forced
+    base, key = _endpoint()
+    if base and (key or "localhost" in base or "127.0.0.1" in base):
+        ids = endpoint_models(base, key)
+        low = {i.lower(): i for i in ids}
+        stt = [i for i in ids if _STT.search(i)]
+        if stt:
+            pref = sorted(stt, key=lambda i: (0 if "transcribe" in i.lower() else 1 if "large" in i.lower() else 2, i))
+            return "stt", pref[0]
+        for want in CHAT_AUDIO:
+            hit = next((low[i] for i in low if i == want or i.endswith("/" + want)), None)
+            if hit:
+                return "chat", hit
+        if not ids and "meshpool" in base:
+            return "chat", CHAT_AUDIO[0]
+    if _local_ok():
+        return "local", "faster-whisper"
+    return "", ""
+
+
+def _cfg(name: str) -> str:
+    try:
+        from meshpool_harness import config as C
+        return str(C.read().get(name) or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def usable() -> tuple[bool, str]:
+    if not (ffmpeg() or _TRANSPORT["chat"] or _TRANSPORT["stt"]):
+        return False, "ffmpeg is not available to read the sound"
+    how, _m = route()
+    if not how:
+        return False, ("the model service you set up lists no model that hears audio, and no speech model is "
+                       "installed on this computer")
+    return True, ""
+
+
+def _post_chat(model: str, mp3: bytes) -> str:
+    body = {"model": model, "temperature": 0, "max_tokens": 4000,
+            "messages": [{"role": "system", "content": PROMPT},
+                         {"role": "user", "content": [
+                             {"type": "input_audio",
+                              "input_audio": {"data": base64.b64encode(mp3).decode("ascii"), "format": "mp3"}}]}]}
+    fn = _TRANSPORT["chat"]
+    if fn:
+        rep = fn(body)
+    else:
+        from meshpool_harness.core import endpoint as EP
+        base, key = _endpoint()
+        url, out, hdrs = EP.chat_request(base, key, body)
+        rep = _send(urllib.request.Request(url, data=json.dumps(out).encode("utf-8"),
+                                           headers={"Content-Type": "application/json", **hdrs}))
+    try:
+        txt = rep["choices"][0]["message"]["content"] or ""
+    except (KeyError, IndexError, TypeError):
+        raise RuntimeError("the model's answer had no transcript") from None
+    if isinstance(txt, list):
+        txt = " ".join(str(p.get("text") or "") for p in txt if isinstance(p, dict))
+    return str(txt).strip()
+
+
+def _post_stt(model: str, mp3: bytes, language: str = "") -> str:
+    fn = _TRANSPORT["stt"]
+    if fn:
+        return str(fn(model, mp3, language)).strip()
+    from meshpool_harness.core import endpoint as EP
+    base, key = _endpoint()
+    bound = "----meshpool" + uuid.uuid4().hex
+    parts = [("model", model), ("response_format", "text")] + ([("language", language)] if language else [])
+    body = b""
+    for k, v in parts:
+        body += (f"--{bound}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").encode()
+    body += (f"--{bound}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"piece.mp3\"\r\n"
+             "Content-Type: audio/mpeg\r\n\r\n").encode() + mp3 + f"\r\n--{bound}--\r\n".encode()
+    req = urllib.request.Request(EP.with_query(base.rstrip("/") + "/audio/transcriptions"), data=body,
+                                 headers={**_headers(base, key), "Content-Type": f"multipart/form-data; boundary={bound}"})
+    raw = _send(req, raw=True)
+    try:                                     # some services answer JSON whatever response_format says
+        d = json.loads(raw)
+        return str(d.get("text") or "").strip() if isinstance(d, dict) else raw.strip()
+    except ValueError:
+        return raw.strip()
+
+
+def _send(req, raw: bool = False):
+    from meshpool_harness.core import endpoint as EP
+    last = None
+    for attempt in range(3):
+        try:
+            with EP.urlopen(req, timeout=300) as r:
+                data = r.read().decode("utf-8", errors="replace")
+            return data if raw else json.loads(data)
+        except Exception as e:  # noqa: BLE001
+            last = e
+            if getattr(e, "code", 0) in (400, 401, 403, 404, 413, 415):
+                break
+            time.sleep(2 + attempt * 4)
+    code = getattr(last, "code", "")
+    raise RuntimeError(f"the model service did not transcribe the audio ({type(last).__name__}{f' {code}' if code else ''})")
+
+
+_LOCAL = {"model": None}
+
+
+def _local(mp3: Path, language: str = "") -> str:
+    from faster_whisper import WhisperModel   # installed by the user; not shipped
+    with _LOCK:
+        if _LOCAL["model"] is None:
+            _LOCAL["model"] = WhisperModel(os.environ.get("MH_WHISPER_SIZE", "small"), device="cpu", compute_type="int8")
+        m = _LOCAL["model"]
+    segs, _info = m.transcribe(str(mp3), language=language or None, vad_filter=True)
+    return " ".join(s.text.strip() for s in segs).strip()
+
+
+# -------------------------------------------------------------------------------------------------------- the whole
+def stamp(seconds: float) -> str:
+    s = int(seconds)
+    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60:02d}:{s % 60:02d}"
+
+
+def _cache_file(p: Path, how: str, model: str, language: str) -> Path:
+    from meshpool_harness import config as C
+    st = p.stat()
+    key = hashlib.sha256(f"{p.resolve()}|{st.st_size}|{int(st.st_mtime)}|{how}|{model}|{language}|{PROMPT}|v1".encode()).hexdigest()
+    return C.home() / "cache" / "transcripts" / f"{key[:40]}.md"
+
+
+def transcribe(path, language: str = "", progress=None) -> str:
+    """The file's speech as markdown, with the time of each 5-minute piece. Raises RuntimeError with plain words
+    when it cannot (no ffmpeg, no model that hears audio, a service error on every piece)."""
+    p = Path(str(path))
+    if not p.is_file():
+        raise RuntimeError(f"{p.name} was not found")
+    exe = ffmpeg()
+    if not exe:
+        raise RuntimeError("ffmpeg is not available here to read the sound. Install the meshpool app (it carries "
+                           "ffmpeg) or put ffmpeg on PATH.")
+    how, model = route()
+    if not how:
+        raise RuntimeError("no model here can transcribe audio: the model service you set up lists no speech or "
+                           "audio model. Set Settings > MH_TRANSCRIBE_MODEL to one that does (for example whisper-1 with "
+                           "an OpenAI key), install faster-whisper into meshpool's Python, or attach a transcript.")
+    kind = "Video" if p.suffix.lower() in VIDEO_EXT else "Audio"
+    cache = None
+    if os.environ.get("MH_DOC_CACHE", "1") != "0" and not (_TRANSPORT["chat"] or _TRANSPORT["stt"]):
+        try:
+            cache = _cache_file(p, how, model, language)
+            if cache.is_file():
+                STATS["cached"] += 1
+                return cache.read_text(encoding="utf-8")
+        except OSError:
+            cache = None
+    secs = duration(p, exe)
+    if kind == "Video" and not has_audio(p, exe):
+        return f"# {p.name}\nVideo, {stamp(secs)} long, with no sound track: there is no speech to transcribe."
+    with tempfile.TemporaryDirectory(prefix="mh-tx-") as td:
+        parts = pieces(p, Path(td), secs, exe)
+        if not parts:
+            return f"# {p.name}\n{kind}, {stamp(secs)} long: no sound could be read from it."
+        texts: list[str] = [""] * len(parts)
+        errors: list[str] = []
+        done = [0]
+
+        def one(i: int) -> None:
+            data = parts[i].read_bytes()
+            try:
+                if how == "stt":
+                    t = _post_stt(model, data, language)
+                elif how == "chat":
+                    t = _post_chat(model, data)
+                else:
+                    t = _local(parts[i], language)
+            except Exception as e:  # noqa: BLE001 - one piece failing is named in the transcript
+                errors.append(f"{stamp(i * PIECE_SECONDS)}: {e}")
+                t = "[this part could not be transcribed]"
+            texts[i] = t
+            STATS["pieces"] += 1
+            with _LOCK:
+                done[0] += 1
+                if progress:
+                    try:
+                        progress(done[0], len(parts))
+                    except Exception:  # noqa: BLE001, S110 - progress is display only
+                        pass
+
+        if how == "local":
+            for i in range(len(parts)):
+                one(i)
+        else:
+            with cf.ThreadPoolExecutor(max_workers=min(WORKERS, len(parts))) as ex:
+                list(ex.map(one, range(len(parts))))
+    if errors and len(errors) == len(parts):
+        raise RuntimeError("the audio could not be transcribed: " + errors[0].split(": ", 1)[-1])
+    via = {"stt": f"{model} (the service's speech-to-text route)", "chat": model,
+           "local": "faster-whisper on this computer"}[how]
+    head = [f"# {p.name}", f"{kind}, {stamp(secs)} long, transcribed with {via}."]
+    if secs > MAX_SECONDS:
+        head.append(f"Only the first {MAX_SECONDS // 3600} hours were transcribed.")
+    if errors:
+        head.append(f"{len(errors)} of {len(parts)} parts could not be transcribed (" + "; ".join(errors[:3]) + ").")
+    if how == "chat" and len(parts) > 1:
+        head.append("Speaker numbers are given per 5-minute part and may not match across parts.")
+    body = "\n\n".join(f"[{stamp(i * PIECE_SECONDS)}] {t}" for i, t in enumerate(texts) if t and t != "[no speech]")
+    out = "\n".join(head) + "\n\n" + (body or "[no speech]")
+    if cache and not errors:
+        try:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_text(out, encoding="utf-8")
+        except OSError:
+            pass
+    return out
+
+
+def saved_copy(path, text: str) -> Path:
+    """A copy of a transcript in meshpool's own folder (never the user's project), for a reader that was given part."""
+    from meshpool_harness import config as C
+    p = Path(str(path))
+    d = C.home() / "transcripts"
+    d.mkdir(parents=True, exist_ok=True)
+    dest = d / (re.sub(r"[^\w.-]+", "_", p.stem)[:80] + ".transcript.md")
+    dest.write_text(text + "\n", encoding="utf-8")
+    return dest
+
+
+def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
+    """Transcribe and save beside the file as <name>.transcript.md (or at `out`). Returns the saved path."""
+    p = Path(str(path))
+    text = transcribe(p, language)
+    dest = Path(out) if out else p.with_name(p.stem + ".transcript.md")
+    dest.write_text(text + "\n", encoding="utf-8")
+    return dest
+
+
+def main(argv: list[str]) -> int:
+    """meshpool transcribe FILE [--out PATH] [--language xx] [--print]"""
+    import argparse
+    import sys
+    ap = argparse.ArgumentParser(prog="meshpool transcribe",
+                                 description="Speech to text for an audio or video file, through the model service you "
+                                             "set up (or faster-whisper on this computer when installed).")
+    ap.add_argument("file")
+    ap.add_argument("--out", help="where to save the transcript (default: beside the file, NAME.transcript.md)")
+    ap.add_argument("--language", default="", help="the spoken language as a code (en, ar, fr); default: detected")
+    ap.add_argument("--print", action="store_true", help="print the transcript instead of saving it")
+    a = ap.parse_args(argv)
+    p = Path(a.file).expanduser()
+    if not is_media(p):
+        print(f"{p.name} is not an audio or video file meshpool knows ({', '.join(sorted(MEDIA_EXT))}).",
+              file=sys.stderr)
+        return 2
+    try:
+        if a.print:
+            print(transcribe(p, a.language))
+            return 0
+        dest = write_transcript(p, Path(a.out).expanduser() if a.out else None, a.language)
+    except RuntimeError as e:
+        print(f"Could not transcribe {p.name}: {e}", file=sys.stderr)
+        return 1
+    print(f"Saved the transcript: {dest}")
+    return 0

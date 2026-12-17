@@ -40,7 +40,7 @@ def test_kind_by_name_then_bytes(name, data, want):
 
 def test_each_kind_gets_a_note_that_says_what_to_do_and_never_unsupported():
     v = AN.note("demo.mp4", "/x/demo.mp4", b"0" * 3_000_000)
-    assert "a video: 'demo.mp4' (2.9 MB)" in v and "/x/demo.mp4" in v and "ffprobe" in v
+    assert "a video: 'demo.mp4' (2.9 MB)" in v and "/x/demo.mp4" in v and "read_document" in v and "ffmpeg" in v
     assert "instead of asking the user to describe it" in v
     a = AN.note("call.wav", "/x/call.wav", b"0" * 2048)
     assert "an audio file" in a and "transcribe" in a

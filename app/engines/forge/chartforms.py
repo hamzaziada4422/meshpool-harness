@@ -1120,10 +1120,14 @@ def _draw_value_line(ctx, sl, n, G, a, size):
             _line(sl, xv, p, xv, q, "ov_ValueLine" + (str(k_ + 1) if k_ else ""), TC.ACCENT_1, VALUE_PT, "lgDash")
         mk = R._fill(sl, xv - 0.07, G.py - 0.22, 0.14, 0.12, TC.TEXT_1, "ov_ValueMark", MSO_SHAPE.ISOSCELES_TRIANGLE)
         mk.rotation = 180
-        tb = R._box(sl, xv - tw / 2, G.py - 0.5, tw, 0.27, "ov_ValueLabel", MSO_ANCHOR.BOTTOM)
+        # centred on the line, but never past the chart's edges: a line near the right end ran its label off the
+        # slide ("Market price $40.00", 0.0.39 stress-case page); clamped, it is aligned to the side it meets
+        lx = min(max(xv - tw / 2, G.x), G.x + G.w - tw)
+        al = PP_ALIGN.CENTER if abs(lx - (xv - tw / 2)) < 0.01 else (PP_ALIGN.RIGHT if lx < xv - tw / 2 else PP_ALIGN.LEFT)
+        tb = R._box(sl, lx, G.py - 0.5, tw, 0.27, "ov_ValueLabel", MSO_ANCHOR.BOTTOM)
         tb.text_frame.word_wrap = False
         R._write(tb, [{"text": lab, "size": size, "bold": True, "numbers": False, "color": TC.ACCENT_1,
-                       "align": PP_ALIGN.CENTER}], ctx, n)
+                       "align": al}], ctx, n)
         ctx.track(n, lab, prov)
         return
     yv = G.base - G.v(val)

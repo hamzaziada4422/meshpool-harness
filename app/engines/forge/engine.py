@@ -1803,6 +1803,15 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                               "source": f"{Path(wbk).name}, LBO tab"})
         except Exception as e:                                  # noqa: BLE001 - the deck still builds without them
             print(f"model pages skipped: {type(e).__name__}: {e}", file=sys.stderr)
+    review = None
+    if wbk and not re.search(r"\b(no|without) (model|valuation) pages\b", task, re.I):
+        # 0.0.39: the model is read like a reviewer before any slide is planned: audited, stressed, and the level of
+        # the driver at which the answer flips found (engines/forge/stress.py). Its pages and facts are computed.
+        from engines.forge import stress as ST
+        review = ST.analyse(wbk)
+        if review:
+            fixed = fixed + review["pages"]
+            extra = extra + review["facts"]
     if fixed:                                                   # the pages the user named come first (owner, Dec
         fixed = asked_first(fixed, words or task)               # 2026: comps, football field, LBO were dropped)
         if re.search(r"(?i)illustrative", words or task):       # "numbers labelled as illustrative": on every page
@@ -1820,8 +1829,11 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         print(f"data pages skipped: {type(e).__name__}: {e}", file=sys.stderr)
     # The computed pages count inside the slides asked for: the model writes the rest (at least 3: cover, argument,
     # next steps). Asked for fewer than that leaves room for, the first pages (football field, DCF, comps) stay.
-    if fixed and len(fixed) > slides - 3:
-        keep = {id(p) for p in sorted(fixed, key=lambda p: p.get("rank", 99))[:max(2, slides - 3)]}
+    # 0.0.39: a deck of 8 or more keeps a fourth page for the executive summary (12 slides from a DCF came back as cover,
+    # agenda, nine model pages and next steps, with no summary, once the model review added its pages)
+    room = slides - (4 if slides >= 8 else 3)
+    if fixed and len(fixed) > room:
+        keep = {id(p) for p in sorted(fixed, key=lambda p: p.get("rank", 99))[:max(2, room)]}
         fixed = [p for p in fixed if id(p) in keep]               # the most useful pages, still in deck order
     look, prof = brand_from(task, attached)
     from engines.forge import requested as RQ               # hex colours, fonts, footer text the request spells out
@@ -1853,6 +1865,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     if _tsrc and prof and not one and wanted >= 6 and Path(str(_tsrc)).is_file():
         wanted = wanted - 2                      # the template's own cover and closing are added after the build: the writer gets the rest
     brief_text = _brief(task, workdir, files)
+    if review and review.get("thesis"):
+        from engines.forge import stress as ST
+        brief_text += "\n\n" + ST.brief_note(review)
     if one:
         brief_text += "\n\nOne slide only: no cover slide and no closing slide."
     from engines.forge.research import NeedFacts

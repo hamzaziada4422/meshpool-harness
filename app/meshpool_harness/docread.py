@@ -171,9 +171,17 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
     if ext in (".doc", ".ppt"):
         return (f"{p.name} is an old binary Office file ({ext}). Save it as {ext}x in Word or PowerPoint, or convert it "
                 f"with LibreOffice (soffice --headless --convert-to {ext[1:]}x), then read that.")
-    if ext in {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".mp4", ".mov", ".mkv", ".avi", ".webm"}:
-        return (f"{p.name} is an audio or video file ({p.stat().st_size // 1_000_000} MB). meshpool does not transcribe "
-                "media yet; ask for a transcript file, or describe what you need from it.")
+    from meshpool_harness import transcribe as TX
+    if ext in TX.MEDIA_EXT:                      # 0.0.39: speech to text is back, through the model service (transcribe.py)
+        try:
+            text = TX.transcribe(p, language=lang if lang and lang not in ("auto", "eng+ara") else "")
+        except RuntimeError as e:
+            return f"{p.name} is an audio or video file ({p.stat().st_size // 1_000_000} MB). It could not be transcribed: {e}"
+        if len(text) > max_chars:                  # the whole transcript is kept on disk: say where, never lose the rest
+            saved = TX.saved_copy(p, text)
+            text = (text[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(text):,}. The whole transcript "
+                    f"is saved at {saved}; read it there in parts.]")
+        return text
     if ext in IMAGE_EXT:
         from meshpool_harness import ocr
         ocr._heif()

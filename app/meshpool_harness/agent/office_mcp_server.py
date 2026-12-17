@@ -175,7 +175,7 @@ def _readable(p: Path) -> bool:
                               # there was refused as "outside the project" and had to be copied around
         from meshpool_harness import config as C
         chat = getattr(_CALL, "chat", None) or os.environ.get("MH_CHAT_ID")      # only this chat's attached files
-        ok = [_project().resolve(), *C.upload_roots(chat)]
+        ok = [_project().resolve(), *C.upload_roots(chat), (C.home() / "transcripts").resolve()]   # a long transcript's whole copy
     except Exception:  # noqa: BLE001
         return False
     return any(q == r or r in q.parents for r in ok)
@@ -1447,7 +1447,8 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
         return hit, False
     if p.suffix.lower() == ".pdf":
         _read_ahead_beside(p)
-    if p.suffix.lower() == ".pdf" or p.suffix.lower() in docread.IMAGE_EXT:
+    from meshpool_harness import transcribe as TX
+    if p.suffix.lower() == ".pdf" or p.suffix.lower() in docread.IMAGE_EXT or p.suffix.lower() in TX.MEDIA_EXT:
         # A scanned report can take longer than the client waits (330 s): the 0.0.35 DCF run lost five calls of 5.5
         # minutes each to that and asked again from the start. The read runs on in this server; the same call again
         # waits on it, never a second read.
@@ -4327,7 +4328,7 @@ TOOLS = {
                      {"request": S, "files": FILES}, ["request", "files"]),
     "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer.",
                       {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
-    "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, email, HTML or image file as text (OCR for scans). Optional: `sheet`, `pages` (\"1-3,7\"), `range` (\"'Sheet'!A17:F24\": values and formulas), `language`, `ocr`.",
+    "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, email, HTML or image file as text (OCR for scans), or transcribe the speech in an audio or video file (mp3, m4a, wav, mp4, mov and more; timed, with speakers). Optional: `sheet`, `pages` (\"1-3,7\"), `range` (\"'Sheet'!A17:F24\": values and formulas), `language`, `ocr`.",
                       {"path": S, "sheet": S, "pages": S, "range": S, "language": S, "ocr": S}, ["path"]),
     "recalc_and_read": (recalc_and_read, "Recalculate an .xlsx in LibreOffice (file unchanged) and return computed "
                         "values of `cells` (\"'Sheet'!B4\", ranges, names), a `sheet`, or the key outputs; lists every "

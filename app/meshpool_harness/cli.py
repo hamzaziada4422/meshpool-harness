@@ -185,7 +185,7 @@ def _run_request(request: str, files: list[str], out: str, engine: str | None = 
 COMMANDS = {"run-due", "scheduler", "route", "run", "work", "ui", "check", "install-browser", "agent", "mcp", "app",
             "acp", "login", "setup", "import", "connect", "disconnect", "worktree", "permissions", "chats",
             "projects", "memory", "skills", "plugins", "schedule", "agents", "models", "usage", "settings", "help",
-            "trust", "office", "completion", "doctor", "library", "shadow", "uninstall"}
+            "trust", "office", "completion", "doctor", "library", "shadow", "uninstall", "transcribe"}
 
 
 def _agent_parser():
@@ -198,6 +198,7 @@ def _agent_parser():
                "  import           bring your old chats and sessions (ChatGPT, Claude, Claude Code, Codex) and context\n"
                "  login            save your meshpool API key\n"
                "  shadow           price token usage offline: no key, no model call (shadow --sample shows an example)\n"
+               "  transcribe       speech to text for an audio or video file, saved beside it as NAME.transcript.md\n"
                "  uninstall        remove the terminal install (your data folder is kept)\n"
                "  check            show settings and installed tools (--live sends one tiny model call)\n"
                "  doctor           find problems in settings, hooks, rules, MCP servers, skills and sub-agents\n"
@@ -730,6 +731,9 @@ def _main(argv=None):
     if argv[0] == "shadow":                    # meshpool shadow [PATH]: price usage offline, no key and no model call
         from meshpool_harness import shadow as SH
         return SH.main(argv[1:])
+    if argv[0] == "transcribe":               # meshpool transcribe FILE [--out PATH] [--language xx] (0.0.39)
+        from meshpool_harness import transcribe as TX
+        return TX.main(argv[1:])
     if argv[0] == "uninstall":                # meshpool uninstall: remove the terminal install, keep the data
         from meshpool_harness import uninstall as UN
         return UN.main(argv[1:])

@@ -109,7 +109,8 @@ def test_thin_benchmark_gives_the_room_to_the_bars_first(tmp_path):
     sh = _shapes(out)
     bars = sh["ov_Bench1"]
     assert _in(bars.height) > 4 * 0.42 + 0.01                # rows grew past the old 0.42in cap
-    assert _in(bars.height) <= 4 * R.BENCH_ROW_MAX + 0.01    # ... but stay bars, not slabs
+    assert _in(bars.height) <= 4 * R.BENCH_ROW_SHORT + 0.01  # ... but stay bars, not slabs (0.0.39: a short list
+                                                             # of peers takes taller rows)
     panel = next(v for k, v in sh.items() if k.startswith("ov_Panel"))
     gap = _in(panel.top) - _in(bars.top + bars.height)
     assert 0.24 <= gap <= R.RHYTHM_MAX + 0.01

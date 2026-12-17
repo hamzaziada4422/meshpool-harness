@@ -8,7 +8,7 @@ is, where it is and what to do with it, so the model never answers "I can't open
   put it in a deck or a document; an image in a format models do not take (BMP, TIFF, HEIC, AVIF...) is converted to PNG;
 - a small text file (100 KB or less) is included in the message; a larger one is named, to be read in parts;
 - a PDF, Office or other document is named with the tool that reads it (read_document), not pasted;
-- audio and video are named with what to do: process them with the tools there are, never ask the person to describe them;
+- audio and video are named with read_document, which transcribes their speech (0.0.39); never ask the person to describe them;
 - anything else is named as a binary file to work on with the tools, never called unsupported.
 
 The notes are written fresh here (Hermes's wording, adapted to meshpool's tools); no Hermes code is used.
@@ -86,12 +86,13 @@ def note(name: str, path: str, data: bytes, shown: bool = False) -> str:
                 "message. Read it with read_document (it reads the text in it and describes it) or work on it with your "
                 "tools, instead of asking the user to describe it.]")
     if k in ("audio", "video"):
-        what, how = (("an audio file", "transcribe or process") if k == "audio" else ("a video", "inspect or process"))
+        what = "an audio file" if k == "audio" else "a video"
         return (f"[The user sent {what}: '{name}' ({size}). It is saved at: {path}. Its content is not inlined here. If "
-                f"the user's request involves what the {k} contains, {how} it yourself with the tools you have (for example "
-                f"ffmpeg or ffprobe in a command, where commands are allowed) instead of asking the user to describe it. "
-                "If no tool here can read it, say exactly that and what would work (a transcript or a few stills). Only "
-                "ask what to do with it if their intent is genuinely unclear.]")
+                f"the user's request involves what is said in it, read it with read_document, which transcribes the "
+                f"speech with times and speakers, instead of asking the user to describe it. For anything else in the {k} "
+                "(cutting, converting, stills) use the tools you have, for example ffmpeg in a command where commands "
+                "are allowed. If the transcript cannot be made, say exactly why and what would work (a transcript "
+                "file). Only ask what to do with it if their intent is genuinely unclear.]")
     if k == "document":
         return (f"[The user sent a document: '{name}' ({size}). It is saved at: {path}. Its text is not inlined here (it is "
                 "a binary format such as PDF, Word, Excel or PowerPoint). Read it with read_document, which extracts the "

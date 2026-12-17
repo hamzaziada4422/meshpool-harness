@@ -364,8 +364,8 @@ def slide_layouts(message: str, kind: str = "all", show_references: bool | None 
                     break
     except Exception:                                      # noqa: BLE001, S110 - no index: the layouts below still answer
         pass
-    lines.append("Icons are required: give every step, stage, card, KPI and option one concrete noun as its icon "
-                 "(find_icon searches the sets). Use a chart only when numbers prove the title with three or more "
+    lines.append("Icons only when the user asks for them; then give every step, stage, card, KPI and option one "
+                 "concrete noun as its icon (find_icon searches the sets). Use a chart only when numbers prove the title with three or more "
                  "data points; otherwise big numbers, a table or a diagram.")
     for i, sug in enumerate(suggest_layouts(message), 1):
         pr = kb.priors(sug["archetype"], kind)

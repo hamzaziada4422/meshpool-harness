@@ -273,7 +273,7 @@ def _write(tb, blocks, ctx=None, n=None):
             p.space_before = Pt(b["space_before"])
         p.line_spacing = Pt(_pitch(b.get("size", T["body"]), b.get("line_spacing", LEADING)))
         _rich(p, b["text"], b.get("size", T["body"]), b.get("color", TC.TEXT_1), b.get("bold", False),
-              b.get("numbers", True), b.get("heading", False), b.get("italic", False))
+              b.get("numbers", True), b.get("heading", False), b.get("italic", False), b.get("accent", True))
         if ctx is not None and n is not None:
             ctx.track(n, b["text"], b.get("prov"))
     return tb
@@ -1382,9 +1382,14 @@ def _header(ctx, s, sl, n, title_w=None):
                 NT.qa(s, "subtitle shortened to one line; in full: " + sub_t)
                 sub_t = head
                 ssz = next((z for z in (T["sub"], 16, 15, 14) if one(sub_t, z)), 14)
+        shown = sub_t
+        if not band and "**" not in sub_t:          # the unit line names its measure in bold: "**Revenue**, EGP
+            shown = re.sub(r"^([A-Za-z][^,(:*\d]{2,40}?)(,\s)", r"**\1**\2", sub_t, count=1)
+            if shown != sub_t and len(shown.split("**")[1].split()) > 7:
+                shown = sub_t   # billion, 2021-2025" (0.0.39)
         _write(_box(sl, LEFT, 1.24 if band else SUB_Y, w, 0.3 if band else 0.33, "role_subtitle_Subtitle",
-                    MSO_ANCHOR.BOTTOM), [{"text": sub_t, "size": min(ssz, 16) if band else ssz, "numbers": False,
-                                         "bold": band}])
+                    MSO_ANCHOR.BOTTOM), [{"text": shown, "size": min(ssz, 16) if band else ssz, "numbers": False,
+                                         "bold": band, "accent": shown == sub_t}])   # the measure: bold, not blue
         if ssz == 14 and _need([{"text": sub_t, "size": 14}], w) > 0.35:
             ctx.miss(n, "the subtitle", max(3, len(sub_t.split()) // 3))
     if not band:                         # the white frame: an accent rule under the title (or its subtitle)
@@ -4064,9 +4069,32 @@ def range_markers(c: dict) -> list[dict]:
     return out
 
 
+def _percent_scale(c):
+    """A percentage chart given as fractions (0.234 for 23.4%, as a workbook stores it) drew its labels as "0.2%"
+    (Dec 2026): when the unit is a percentage, every value is within +-1.5 and the values carry the 3+ decimals of a
+    stored fraction, they (and the target or reference line) are put in percent."""
+    if not isinstance(c, dict) or not re.search(r"%|percent", str(c.get("unit") or ""), re.I):
+        return c
+    series = [se for se in c.get("series") or [] if isinstance(se, dict)]
+    vals = [float(v) for se in series for v in se.get("values") or [] if isinstance(v, (int, float))]
+    if not vals or max(abs(v) for v in vals) > 1.5 or max(abs(v) for v in vals) < 0.01:
+        return c
+    if sum(1 for v in vals if abs(round(v, 2) - v) > 1e-9) * 2 < len(vals):
+        return c                                           # 0.3, 0.5, 1.2: small rates already in percent
+    k = lambda v: round(v * 100, 6) if isinstance(v, (int, float)) and not isinstance(v, bool) else v  # noqa: E731
+    out = dict(c, series=[dict(se, values=[k(v) for v in se.get("values") or []]) for se in series])
+    for key in ("target", "value_line", "reference"):
+        if isinstance(c.get(key), (int, float)) and not isinstance(c.get(key), bool):
+            out[key] = k(c[key])
+        elif isinstance(c.get(key), dict) and isinstance(c[key].get("value"), (int, float)):
+            out[key] = dict(c[key], value=k(c[key]["value"]))
+    return out
+
+
 def _clean_chart(c: dict) -> dict:
     """A category with no value in any series is dropped (a site not measured yet is not a bar of zero, and it made
     the whole chart fall back to two bare figures)."""
+    c = _percent_scale(c)
     if not isinstance(c, dict) or c.get("kind") in ("bubble", "range", "stats", "waterfall"):
         return c
     cats, series = list(c.get("categories") or []), [se for se in c.get("series") or [] if isinstance(se, dict)]
@@ -5731,6 +5759,9 @@ def a_executive_summary(ctx, s, sl, n):
         return
     lx, lw = span24(1, 9)
     dx, dw = span24(10, 23)
+    refs = list(s.get("_pages") or [])
+    refs = refs if len(refs) == len(pts) and len(pts) >= 2 else []
+    REF_W = 0.75 if refs else 0.0                         # "p. 4-5" at the right end of each row (0.0.39)
     mets = [m for m in (s.get("metrics") or []) if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
     said_ = " ".join(_plain(_txt(x)) for p_ in s.get("points") or [] if isinstance(p_, dict)
                      for x in [p_.get("lead") or ""] + list(p_.get("bullets") or []))
@@ -5738,6 +5769,7 @@ def a_executive_summary(ctx, s, sl, n):
     mets = fresh if len(fresh) >= 2 else []           # a panel that repeats the points says it twice: leave it out
     if mets:                                              # the decision's size, large in a panel beside the points
         dx, dw = span24(10, 18)
+    dw -= REF_W
 
     def draw_mets(tops, claims):                                  # each figure level with a row (one table, not a panel
         mx, mw = span24(19, 23)                           # floating beside it); evenly spaced when rows are fewer
@@ -5820,8 +5852,13 @@ def a_executive_summary(ctx, s, sl, n):
         claims.append(y + 0.08)
         if d:
             _write(_box(sl, dx, y + 0.08, dw, rh - 0.12, f"Evidence{i + 1}"), d, ctx, n)
+        if refs:
+            pb = _box(sl, dx + dw + 0.1, y + 0.1, REF_W - 0.1, 0.3, f"PageRef{i + 1}")
+            pb.text_frame.word_wrap = False
+            _write(pb, [{"text": ("p. " if "-" not in refs[i] else "pp. ") + refs[i], "size": T["label"],
+                         "numbers": False, "color": TC.ACCENT_6, "align": PP_ALIGN.RIGHT}])
         if i < len(laid) - 1:
-            _rule(sl, LEFT, y + rh + gap / 2, (dx + dw if mets else RIGHT) - LEFT, TC.ACCENT_5, 0.5,
+            _rule(sl, LEFT, y + rh + gap / 2, (dx + dw + REF_W if mets else RIGHT) - LEFT, TC.ACCENT_5, 0.5,
                   f"SummaryRule{i + 1}")
             bounds.append(y + rh + gap / 2)
         y += rh + gap
@@ -5835,6 +5872,7 @@ def a_waterfall_bridge(ctx, s, sl, n):
 
 BENCH_LABEL_W = 1.9                                   # names (and logos) column of a benchmark page
 BENCH_ROW_MAX = 0.6                                   # a peer's row at most: bars about 0.33in thick at gap 55%
+BENCH_ROW_SHORT = 0.85                                # up to three peers and the median: bars about 0.38in thick
 
 
 def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name):
@@ -5977,7 +6015,10 @@ def a_benchmark(ctx, s, sl, n):
     # a thin page gives the room to the bars first (up to BENCH_ROW_MAX a row: bars stay well under the P20 slab
     # limit), then to the panel's type, then to the gap between them (capped)
     room = bottom_all - BODY_Y - head_h - (need + 0.25 if need else 0)
-    want_h = min(rows_n * BENCH_ROW_MAX, max(rows_n * 0.36, room))
+    # two peers and a median left half the page empty under 0.6 in rows (0.0.38 Harbor deck): a short list takes
+    # taller rows, the bars still well under a slab
+    row_max = BENCH_ROW_MAX if rows_n > 4 else BENCH_ROW_SHORT
+    want_h = min(rows_n * row_max, max(rows_n * 0.36, room))
     top = BODY_Y + head_h
     pgap = 0.25
     if lead or bl:
@@ -6673,6 +6714,17 @@ def plan_forms(slides: list) -> list:
     if len(secs) == 1:                                    # one section for the whole deck: "01" on every page
         slides[:] = [{k: v for k, v in s.items() if k != "_section"} if isinstance(s, dict) else s
                      for s in slides]                     # numbers nothing (benchmark: a valuation deck)
+    elif len(secs) >= 2:                                  # 0.0.39: the summary's point k names the pages section k
+        span: dict = {}                                   # is proved on ("4-5"), as a consulting summary does
+        for k_, s in enumerate(slides, 1):
+            m_ = re.match(r"(\d+) \|", str(s.get("_section") or "")) if isinstance(s, dict) else None
+            if m_:
+                lo_, hi_ = span.get(int(m_.group(1)), (k_, k_))
+                span[int(m_.group(1))] = (min(lo_, k_), max(hi_, k_))
+        pages_ = [(f"{a}" if a == b else f"{a}-{b}") for a, b in (span.get(k) for k in range(1, len(secs) + 1)) if a]
+        for k_, s in enumerate(slides):
+            if isinstance(s, dict) and s.get("archetype") == "executive_summary" and len(pages_) == len(secs):
+                slides[k_] = dict(s, _pages=pages_)
     out, prev_tab, rows_used = [], False, 0
     for i, s in enumerate(slides):
         if not isinstance(s, dict):

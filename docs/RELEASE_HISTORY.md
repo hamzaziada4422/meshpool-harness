@@ -2,6 +2,9 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.38**
+- **One steady status line while a deck builds.** The line under the message box now says "Making your deck" (or "Updating your deck") with the time so far for the whole build, instead of stepping through the engine's stages ("Researching", "Planning the story", "Fixing 10 slides"). Documents and models show "Writing the document" and "Building the model" the same way.
+
 **New in 0.0.37**
 - **No firm name or logo you did not ask for, guaranteed.** Every deck and Word file now goes through a fixed last check before you get it, whatever the model wrote. It removes logos, and any bank, broker, adviser or client name on the cover, footer, header, notes or a "prepared by" line, unless you named that firm in the chat or set it in Settings > Company. A deck or template you bring keeps its own logo and firm name. A name remembered from an earlier chat or a test, such as CI Capital, can no longer appear. A firm you asked to research can still be cited as a source.
 - **No more "Not finished" on steps that ran.** With Hermes, a tool step that completed (the deck or workbook is in your folder) no longer shows "Not finished: the turn ended." Every step Hermes started is closed when its round ends, and a step the agent has already moved on from is shown as done.

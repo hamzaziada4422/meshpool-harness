@@ -226,3 +226,23 @@ def test_dcf_bridge_finds_labelled_rows_and_never_draws_a_bridge_that_does_not_a
     ws.cell(row=6, column=2, value=99999)                    # an equity value the steps do not reach
     wb.save(tmp_path / "bad.xlsx")
     assert dcf_outputs(Book(str(tmp_path / "bad.xlsx"))) is None
+
+
+def test_a_script_saved_model_is_read_without_libreoffice(monkeypatch):
+    """0.0.39: a workbook saved by openpyxl stores no formula results. With no LibreOffice (the terminal install), the
+    pages drew "NM" and "Calculated" in place of the WACC and the cash flows. meshpool's own calculator now works them
+    out: defined names, array maths in SUMPRODUCT, EXP and LN, dates, ROW, INDEX, MATCH and a 40-row solver."""
+    from pathlib import Path
+
+    from engines.forge import finance_pages as FP
+    from engines.sheets import qa
+    monkeypatch.setattr(qa, "values_or_why", lambda p: (None, "no LibreOffice here"))
+    model = Path(__file__).resolve().parents[2] / "audit_samples" / "dcf" / "Harbor_Tools_DCF.xlsx"
+    v, f = FP._recalc(str(model))
+    blank = [(ws.title, c.coordinate) for ws in f.worksheets for row in ws.iter_rows() for c in row
+             if isinstance(c.value, str) and c.value.startswith("=") and v[ws.title][c.coordinate].value is None]
+    assert not blank, blank[:5]
+    assert round(v["DCF"]["B34"].value, 4) == 0.1133          # WACC
+    assert round(v["DCF"]["B72"].value, 2) == 23.39           # value per share, Gordon
+    assert round(v["DCF"]["B73"].value, 2) == 75.43           # value per share, exit multiple
+    assert v["Checks"]["F3"].value == "OK"
