@@ -197,6 +197,11 @@ def _chart_holds(charts: list, allow_derived: bool, ignore=None) -> tuple[set, s
     return derived, kinds
 
 
+# the renderer's labels written from a chart's own data (bar ends, reference lines): "(13.85 EGP)" at the end of a
+# negative football-field bar is the chart, not a quote of it (0.0.37 Edita deck)
+_CHART_OWN_LABEL = re.compile(r"^ov_(?:RangeLow|RangeHigh|MarkerLabel)\d+$")
+
+
 def _in_chart_column(s: dict, sh: dict) -> bool:
     """The text sits in a chart's column (above, beside within, or under it), not in a panel of its own beside the
     chart. 0.0.37: a "What the market already prices" panel (market price, 52-week range, broker targets) next to a
@@ -1308,7 +1313,8 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         if s["charts"] and "computed:1" not in (s.get("name") or ""):
             quoted = [sh["text"] for sh in s["shapes"]
                       if sh["role"] in ("title", "title_inferred", "body", "subtitle") and sh["text"]
-                      and (sh["role"] in ("title", "title_inferred") or _in_chart_column(s, sh))]
+                      and (sh["role"] in ("title", "title_inferred") or _in_chart_column(s, sh))
+                      and not _CHART_OWN_LABEL.match(str(sh.get("name") or ""))]
             mismatch = unplotted_figures(_with_unit(s), quoted, ignore, R["agreement"])
             if mismatch:
                 # each figure beside the chart value nearest to it, and what the chart plots: "Slide 5: 25M" alone did

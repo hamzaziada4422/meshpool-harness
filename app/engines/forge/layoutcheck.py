@@ -213,6 +213,20 @@ def _ink(sh, box):
         return box
 
 
+def _badge_in_margin(a, ba, b, bb) -> bool:
+    """A number badge ("01") drawn in a card's left inset, clear of the card's text: the card's text starts right of
+    the badge. 0.0.37: every numbered point card on the Edita deck was reported as two texts on top of each other."""
+    for x, bx, y, by in ((a, ba, b, bb), (b, bb, a, ba)):
+        if len((_text_of(x) or "").strip()) <= 3:
+            try:
+                ml = (y.text_frame.margin_left or 0) / 914400
+            except Exception:  # noqa: BLE001
+                continue
+            if by[0] + ml >= bx[0] + bx[2] - 0.02:
+                return True
+    return False
+
+
 def repeated_points(prs) -> list[tuple[int, str]]:
     """Two short text boxes on one page that carry the same figure and a shared key word say the same thing twice ("Math & Music
     drew 93" and "Our best internal event drew 93"): the page says it once."""
@@ -223,6 +237,8 @@ def repeated_points(prs) -> list[tuple[int, str]]:
         for sh in _shapes(sl):
             t = _text_of(sh)
             ws = t.split()
+            if sh.name in ("Source", "Footnotes", "Firm") or t.lstrip().lower().startswith(("source:", "sources:")):
+                continue                                   # where the page's facts come from is not a point
             if sh.has_text_frame and 3 <= len(ws) <= 14 and "\n" not in t.strip():
                 nums = frozenset(_r.findall(r"\d[\d,.]*", t))
                 if nums:
@@ -386,7 +402,8 @@ def findings(path, sources=None) -> list[tuple[int, str]]:
             for b_ in texts[i_ + 1:]:
                 bb = _ink(b_, _box(b_))
                 small = max(min(ba[2] * ba[3], bb[2] * bb[3]), 1e-6)
-                if _inter(ba, bb) / small > 0.3 and not (a_.is_placeholder or b_.is_placeholder):
+                if _inter(ba, bb) / small > 0.3 and not (a_.is_placeholder or b_.is_placeholder) \
+                        and not _badge_in_margin(a_, ba, b_, bb):
                     out.append((n, f"the texts '{_text_of(a_)[:25]}' and '{_text_of(b_)[:25]}' overlap: move one clear of the other"))
                     break
             else:

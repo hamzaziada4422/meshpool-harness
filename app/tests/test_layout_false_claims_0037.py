@@ -46,3 +46,20 @@ def test_the_same_point_twice_is_still_found(tmp_path):
 
 def test_a_sentence_ending_on_rests_on_is_whole():
     assert cutoff.phrase_end("the range the recommendation rests on".split())
+
+
+def test_a_badge_in_a_cards_margin_is_not_an_overlap(tmp_path):
+    p = _deck(tmp_path, [("Card1", 8.77, 3.0, 3.96, 0.97, "The workbook flags the WACC as outside 8% to 25%", 14),
+                         ("Badge1", 8.88, 3.26, 0.58, 0.46, "01", 18)])
+    from pptx import Presentation as P
+    prs = P(p)
+    card = [s for s in prs.slides[1].shapes if s.name == "Card1"][0]
+    card.text_frame.margin_left = int(0.69 * 914400)
+    prs.save(p)
+    assert not [f for f in layoutcheck.findings(p) if "overlap" in f[1]]
+
+
+def test_the_source_line_is_not_a_point(tmp_path):
+    p = _deck(tmp_path, [("Head", 0.6, 1.5, 8.0, 0.3, "Value per share by valuation method, 2026", 12),
+                         ("Source", 0.6, 7.06, 10.0, 0.3, "Source: Edita valuation workbook, 2026", 9)])
+    assert not layoutcheck.repeated_points(Presentation(p))

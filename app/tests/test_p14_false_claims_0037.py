@@ -45,3 +45,8 @@ def test_a_panel_beside_the_chart_is_not_held_to_it():
     assert V._in_chart_column({"shapes": [chart, side, under]}, side)        # commentary beside the chart
     assert not V._in_chart_column({"shapes": [chart, head, side, under]}, side)   # a panel with its own heading
     assert V._in_chart_column({"shapes": [chart, head, side, under]}, under)
+
+
+def test_the_renderers_own_bar_end_labels_are_not_quotes():
+    assert V._CHART_OWN_LABEL.match("ov_RangeHigh4") and V._CHART_OWN_LABEL.match("ov_MarkerLabel1")
+    assert not V._CHART_OWN_LABEL.match("ov_PanelLead")
