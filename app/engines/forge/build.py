@@ -3273,6 +3273,39 @@ def _repeats_model_page(slides: list, fixed: list) -> set:
     return out
 
 
+def _hollow_pages(slides: list, fixed: list) -> set:
+    """Indexes of writer pages with nothing to draw: the body is only charts that carry no data (0.0.37 Edita
+    deck, slide 5: a heading over an empty page), or a table whose cells are mostly [GAP] markers while a model
+    page already draws a table from the workbook (slide 10: a sensitivity grid of dashes beside the model's)."""
+    def has_data(c):
+        c = c.get("chart") if isinstance(c.get("chart"), dict) else c
+        return bool(c.get("_gap") or any(v for k, v in c.items() if isinstance(v, (list, dict)) and k not in (
+            "prov", "title_prov", "callout", "annotations", "series")) or any(
+            isinstance(se, dict) and se.get("values") for se in c.get("series") or []))
+
+    def gap_share(t):
+        cells = [str(x) for r in (t or {}).get("rows") or [] if isinstance(r, list) for x in r[1:]]
+        return sum("[GAP" in x for x in cells) / len(cells) if cells else 0.0
+    model_table = any(f.get("table") or any(isinstance(p, dict) and p.get("table") for p in f.get("parts") or [])
+                      for f in fixed)
+    out = set()
+    for i, s_ in enumerate(slides):
+        if s_.get("fixed") or s_.get("archetype") in ("cover", "agenda", "closing", "section", "divider"):
+            continue
+        parts = [p for p in s_.get("parts") or [] if isinstance(p, dict)]
+        charts = [p for p in parts if p.get("type") == "chart"]
+        if isinstance(s_.get("chart"), dict):
+            charts.append(s_["chart"])
+        body = [p for p in parts if p.get("type") != "chart"] + [s_.get(k) for k in (
+            "table", "bullets", "points", "takeaway", "items", "columns", "stats", "body") if s_.get(k)]
+        if charts and not body and not any(has_data(c) for c in charts):
+            out.add(i)
+        tables = [s_.get("table")] + [p.get("table") for p in parts]
+        if model_table and any(isinstance(t, dict) and gap_share(t) > 0.5 for t in tables):
+            out.add(i)
+    return out
+
+
 def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=None, task_id="forge",
           theme=None, density: str | None = None, fixed_pages: list | None = None,
           extra_facts: list | None = None, template: str | None = None, brand: dict | None = None,
@@ -4392,10 +4425,12 @@ built by the engine: do not write them.""",
         from engines.forge.diagrams.sizing import set_form     # asks for bars (a live build drew plain bars)
         for s_ in slides:
             set_form(s_, brief)
-    if fixed and not insert:                                   # a writer page that redraws a model page's chart
-        dup = _repeats_model_page(slides, fixed)               # (its own football field beside the model's) goes:
+    if not insert:                                             # a writer page that redraws a model page's chart
+        dup = (_repeats_model_page(slides, fixed) if fixed else set()) | _hollow_pages(slides, fixed or [])
+        if len(slides) - len(dup) < 3:                         # (its own football field beside the model's) goes,
+            dup = set()                                        # and so does a page with nothing to draw
         if dup:                                                # 0.0.37 Edita deck, slides 11 and 12
-            print(f"dropped {len(dup)} page(s) that repeat a model page: "
+            print(f"dropped {len(dup)} page(s) that repeat a model page or have nothing to draw: "
                   + "; ".join(str(slides[i].get("title", ""))[:60] for i in dup), file=sys.stderr)
             if len(plan) == len(slides):
                 plan[:] = [x for i, x in enumerate(plan) if i not in dup]
