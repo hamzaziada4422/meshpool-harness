@@ -689,6 +689,14 @@ if (typeof document !== "undefined") (function () {
       list.appendChild(li);
     });
     $("undoAll").hidden = !S.changes.some(c => c.undo && !c.undone);
+    const n = S.changes.length, undone = S.changes.filter(c => c.undone).length;
+    $("chgCount").textContent = `${n} change${n === 1 ? "" : "s"} in this ${NOUN[S.host] || "file"}` + (undone ? `, ${undone} undone` : "");
+  }
+
+  function toggleChanges(open) {
+    const t = $("chgToggle"), on = open === undefined ? t.getAttribute("aria-expanded") !== "true" : !!open;
+    t.setAttribute("aria-expanded", String(on));
+    $("changeList").hidden = !on;
   }
 
   async function undoChange(ch) {
@@ -896,7 +904,7 @@ if (typeof document !== "undefined") (function () {
 
   function outside() {
     document.body.innerHTML = '<div class="off"><h2>Open this from Office</h2><p>This panel runs inside Excel, ' +
-      "PowerPoint or Word. Install it with <code>meshpool office install</code>, then click meshpool on the Home tab.</p></div>";
+      "PowerPoint or Word. Install it with <code>meshpool office install</code>, then open meshpool from Add-ins (under Developer Add-ins).</p></div>";
   }
 
   function boot(host) {
@@ -924,6 +932,7 @@ if (typeof document !== "undefined") (function () {
     } catch (e) { /* not every host reports selection changes */ }
     $("pairAgain").onclick = pair;
     $("undoAll").onclick = undoAll;
+    $("chgToggle").onclick = () => toggleChanges();
     const em = $("editMode");
     em.value = editMode();
     em.onchange = () => { try { localStorage.setItem(MODE_KEY, em.value); } catch (e) { /* this session only */ } };

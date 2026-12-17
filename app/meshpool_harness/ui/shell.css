@@ -421,6 +421,7 @@
 .ofp-eq{font-size:var(--fs-l);color:var(--ink-3)}
 .ofp-allow{margin-top:2px;padding:2px 12px;border-radius:4px;background:var(--pool);color:var(--pool-ink);font-weight:600;box-shadow:0 0 0 3px var(--pool-soft)}
 .ofp-list{display:flex;flex-direction:column;gap:2px;padding:8px;background:var(--surface)}.ofp-list span{padding:4px 8px;border-radius:4px;color:var(--ink)}
+.ofp-h{padding:4px 8px 0;color:var(--ink-3);font-weight:600}.ofp-list .ofp-btn{margin:0 0 4px;align-self:flex-start;padding:4px 8px;color:var(--pool-text)}
 .ofp-browser .ofp-url{margin:8px;padding:4px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--line);color:var(--ink)}
 .ofp-files{display:flex;align-items:center;gap:8px;padding:4px 12px 12px}.ofp-files small{margin-left:4px}
 @media (max-width:760px){.of-steps li{grid-template-columns:32px minmax(0,1fr)}.of-pic{grid-column:2}}

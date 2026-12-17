@@ -28,18 +28,21 @@
     <button type="button" id="pairAgain" hidden>Ask again</button>
   </div>
 </section>
+<main id="log" aria-live="polite">
+  <div id="empty" class="empty"><b>What should meshpool do here?</b><span>Ask it to read, build or change this file. It works in the file itself, and every change it makes is listed with Undo.</span></div>
+</main>
+<section id="quick" class="quick" aria-label="Suggestions"></section>
+<section id="changes" class="changes" hidden>
+  <div class="head">
+    <button type="button" id="chgToggle" class="bar" aria-expanded="false" aria-controls="changeList"><span id="chgCount">Changes</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg></button>
+    <button type="button" id="undoAll" class="ghost small">Undo all</button>
+  </div>
+  <ol id="changeList" hidden></ol>
+</section>
 <section id="ctx" class="ctx">
   <label class="sel"><input type="checkbox" id="useSel" checked><span id="ctxText">Include the selection</span></label>
   <button id="refreshSel" class="icon small" title="Read the selection again" aria-label="Refresh"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5v3h-3"/></svg></button>
 </section>
-<main id="log" aria-live="polite">
-  <div id="empty" class="empty"><b>What should meshpool do here?</b><span>Ask it to read, build or change this file. It works in the file itself, and every change it makes is listed with Undo.</span></div>
-</main>
-<section id="changes" class="changes" hidden>
-  <div class="head"><span>Changes in this document</span><button type="button" id="undoAll" class="ghost small">Undo all</button></div>
-  <ol id="changeList"></ol>
-</section>
-<section id="quick" class="quick" aria-label="Suggestions"></section>
 <form id="composer">
   <div class="box">
     <textarea id="inp" rows="2" placeholder="Ask meshpool" aria-label="Message"></textarea>

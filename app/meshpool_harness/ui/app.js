@@ -4174,7 +4174,7 @@ async function renderSection(sec) {
     $("#cliBtn")?.addEventListener("click", async () => { try { const r = await post("/api/install-cli"); $(".res", b).textContent = r.message; } catch (e) { $(".res", b).textContent = e.message; } });
   } else if (sec === "office") {
     // 0.0.39: four steps with a picture each, for people who have never added an add-in: one button, restart Office,
-    // click meshpool on the Home tab, click Allow. Each step ticks itself off as the app sees it happen (added, served,
+    // open meshpool from Add-ins (Office lists it under Developer Add-ins), click Allow. Each step ticks itself off as the app sees it happen (added, served,
     // a panel connected). Office in a browser has its own four steps behind a link. The pictures are drawn here
     // (they follow the theme and need no image files); help.html and docs/setup/office-add-in.md show the same ones.
     let st = {}, pairs = {}, where = store("ofWhere") || "";
@@ -4184,8 +4184,8 @@ async function renderSection(sec) {
         <span class="ofp-lock" aria-hidden="true"></span><div><b>${os === "mac" ? "meshpool wants to make changes." : "Security warning"}</b><small>${os === "mac" ? "Enter your password to allow this." : "Do you want to install this certificate?"}</small>
         <div class="ofp-btns"><span>${os === "mac" ? "Cancel" : "No"}</span><span class="hi">${os === "mac" ? "OK" : "Yes"}</span></div></div></div></div></div>`,
       restart: `<div class="ofp ofp-apps"><span class="ofp-app x">X</span><span class="ofp-app p">P</span><span class="ofp-app w">W</span><span class="ofp-re" aria-hidden="true">↻</span><small>Close it, then open it again</small></div>`,
-      ribbon: `<div class="ofp ofp-ribbon"><div class="ofp-tabs"><span>File</span><span class="on">Home</span><span>Insert</span><span>Draw</span><span>Review</span><span>View</span></div>
-        <div class="ofp-bar"><i></i><i></i><i class="w"></i><i></i><i class="w"></i><span class="ofp-btn"><img src="/brand/mark.png" alt="">meshpool</span></div></div>`,
+      addins: `<div class="ofp ofp-menu"><div class="ofp-tabs"><span>File</span><span class="on">Home</span><span>Insert</span><span>Review</span></div><div class="ofp-list">
+        <small class="ofp-h">Developer Add-ins</small><span class="ofp-btn"><img src="/brand/mark.png" alt="">meshpool</span></div></div>`,
       allow: `<div class="ofp ofp-pair"><div class="ofp-side"><small>In Excel</small><b>${code}</b></div><span class="ofp-eq">=</span>
         <div class="ofp-side"><small>In meshpool</small><b>${code}</b><span class="ofp-allow">Allow</span></div></div>`,
       upload: `<div class="ofp ofp-menu"><div class="ofp-tabs"><span>File</span><span class="on">Home</span><span>Insert</span></div><div class="ofp-list">
@@ -4196,10 +4196,10 @@ async function renderSection(sec) {
       <ol class="of-steps" id="ofSteps"></ol>
       <p class="of-switch"><button class="linkbtn" id="ofWhere"></button></p>
       <div class="of-more"><p class="pnote" id="ofPaired"></p><div class="of-row"><button class="btn" id="ofForget" hidden>Disconnect Office panels</button><button class="btn" id="ofRemove" hidden>Remove from Office</button></div></div>
-      <details class="of-help"><summary>I don't see meshpool on the Home tab</summary><ul>
+      <details class="of-help"><summary>I can't find meshpool in Add-ins</summary><ul>
         <li><b>Close Excel, PowerPoint or Word completely</b>, then open it again. On a Mac, choose Quit from the app's menu.</li>
-        <li><b>Still missing on Windows:</b> click Home, then Add-ins, then meshpool.</li>
-        <li><b>Still missing on a Mac:</b> click Insert, then Add-ins, then My Add-ins, then meshpool.</li>
+        <li><b>Windows:</b> click Home, then Add-ins, then More Add-ins. Open the My Add-ins tab: meshpool is under Developer Add-ins. In some versions the button is Insert, then My Add-ins.</li>
+        <li><b>Mac:</b> click Insert, then the arrow next to My Add-ins: meshpool is under Developer Add-ins.</li>
         <li><b>The panel is blank:</b> keep this meshpool app open while you use the panel.</li>
         <li><b>Office 2016 or 2019:</b> these are too old. You need Microsoft 365, Office 2021 or later, or Office in a browser.</li></ul></details>
       <details class="of-help" id="ofLog" hidden><summary>Technical details</summary><pre class="pnote" id="ofLines" hidden></pre></details>`;
@@ -4216,11 +4216,11 @@ async function renderSection(sec) {
         step("open", "Open a file in Office in your browser", `Go to <a href="https://www.office.com" target="_blank" rel="noopener">office.com</a> and open any workbook, deck or document.`, PIC.browser),
         step("upload", "Upload meshpool once", "Click Home, then Add-ins, then More add-ins, then Upload My Add-in. Choose this file:", PIC.upload,
           `<div class="of-file">${man ? `<button class="btn" id="ofCopy">Copy file location</button><button class="btn" id="ofShow">Show the file</button>` : `<small>The file appears after step 1.</small>`}</div>`),
-        step("pair", "Click meshpool, then Allow", "Click meshpool on the Home tab. meshpool asks you here to allow it: check the six numbers match, then click Allow.", PIC.allow)]
+        step("pair", "Click meshpool, then Allow", "The meshpool panel opens next to your file (if not, click Home, then Add-ins, then meshpool). meshpool asks you here to allow it: check the six numbers match, then click Allow.", PIC.allow)]
       : [
         step("add", "Click Add to Office", r.platform === "mac" ? "Your Mac asks for your password once. Type it and click OK." : r.platform === "win" ? "Windows asks once if you trust meshpool. Click Yes." : "Your computer may ask once if you trust meshpool. Say yes.", PIC.prompt(r.platform), add),
         step("restart", "Close and reopen Excel, PowerPoint or Word", "Close the app completely, then open it again with any file.", PIC.restart),
-        step("open", "Click meshpool on the Home tab", "It is at the right end of the Home tab. The meshpool panel opens next to your file.", PIC.ribbon),
+        step("open", "Click Add-ins, then meshpool", "Click Add-ins on the Home tab. meshpool is listed under Developer Add-ins: click it, and the panel opens next to your file.", PIC.addins),
         step("pair", "Click Allow", "The first time, meshpool asks you here to allow the panel. Check that the six numbers match, then click Allow. That's it.", PIC.allow)];
       $("#ofSteps").innerHTML = steps.join("");
       const done = {add: added && !renew, restart: served && linked, open: linked, upload: linked, pair: linked};
@@ -4251,7 +4251,7 @@ async function renderSection(sec) {
     $("#ofWhere").onclick = () => { where = where === "web" ? "desktop" : "web"; store("ofWhere", where); draw(); };
     api("/api/office").then(show).catch(e => { $("#ofRes").className = "res bad"; $("#ofRes").textContent = e.message; });
     const paired = r => { pairs = r; const n = r.sessions || 0; $("#ofPaired").textContent = n ? `${n} Office panel${n === 1 ? " is" : "s are"} connected to this app.` : ""; $("#ofForget").hidden = !n;
-      if (n && st.running && st.manifest && !st.needs_trust) { $("#ofRes").className = "res ok"; $("#ofRes").textContent = "All set. Click meshpool on the Home tab whenever you need it."; }
+      if (n && st.running && st.manifest && !st.needs_trust) { $("#ofRes").className = "res ok"; $("#ofRes").textContent = "All set. To open meshpool again, click Add-ins, then meshpool under Developer Add-ins."; }
       if (st.manifest !== undefined) draw(); };
     $("#ofForget").onclick = async () => { try { paired(await post("/api/office/pairs", {action: "forget"})); } catch (e) { toast(e.message); } };
     api("/api/office/pairs").then(paired).catch(() => {});

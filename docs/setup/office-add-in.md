@@ -16,9 +16,9 @@ In the meshpool app, open **Settings**, then **Connectors and tools**, then **Of
 
 ![Step 2: close and reopen Office](img/office-step-2.png)
 
-**3. Click meshpool on the Home tab.** It is at the right end of the Home tab. The meshpool panel opens next to your file.
+**3. Click Add-ins, then meshpool.** Click **Add-ins** on the Home tab. meshpool is listed under **Developer Add-ins**: click it, and the panel opens next to your file.
 
-![Step 3: click meshpool on the Home tab](img/office-step-3.png)
+![Step 3: click Add-ins, then meshpool under Developer Add-ins](img/office-step-3.png)
 
 **4. Click Allow.** The first time, the panel shows six numbers and the meshpool app asks you to allow the same numbers. If they match, click **Allow**. That's it: ask the panel for what you need.
 
@@ -35,15 +35,15 @@ On the Office apps page, click **Using Office in a web browser? Show those steps
 1. Click **Add to Office** (as above), and trust the file `ca.crt` in your browser when it asks.
 2. Open any file at [office.com](https://www.office.com).
 3. Click **Home**, then **Add-ins**, then **More add-ins**, then **Upload My Add-in**, and choose the meshpool file. **Copy file location** on the Office apps page copies where it is.
-4. Click **meshpool** on the Home tab, then **Allow** in the meshpool app.
+4. The meshpool panel opens (if not, click **Home**, then **Add-ins**, then **meshpool**). Then click **Allow** in the meshpool app.
 
 ![Office in a browser, step 3: upload meshpool once](img/office-web-step-3.png)
 
-### meshpool is not on the Home tab
+### I can't find meshpool in Add-ins
 
 - Close Office completely and open it again.
-- Windows: click **Home**, then **Add-ins**, then **meshpool**.
-- Mac: click **Insert**, then **Add-ins**, then **My Add-ins**, then **meshpool**.
+- Windows: click **Home**, then **Add-ins**, then **More Add-ins**. Open the **My Add-ins** tab: meshpool is under **Developer Add-ins**. In some versions the button is **Insert**, then **My Add-ins**.
+- Mac: click **Insert**, then the arrow next to **My Add-ins**: meshpool is under **Developer Add-ins**.
 - The panel is blank: keep the meshpool app open while you use the panel.
 - Office 2016 and 2019 are too old for the panel.
 
@@ -51,7 +51,7 @@ To remove it: Settings, Connectors and tools, Office apps, **Remove from Office*
 
 ## What it does
 
-The meshpool add-in puts a meshpool panel on the Home tab of Excel, PowerPoint and Word. Ask for something and meshpool does it in the open file: it reads the sheet, slides or document, writes cells and formulas, adds and deletes sheets, rows and slides, and edits slide and paragraph XML. Each change is listed in the panel with Undo.
+The meshpool add-in opens a meshpool panel beside your file in Excel, PowerPoint and Word (Add-ins, then meshpool under Developer Add-ins). Ask for something and meshpool does it in the open file: it reads the sheet, slides or document, writes cells and formulas, adds and deletes sheets, rows and slides, and edits slide and paragraph XML. Each change is counted in a line above the message box; open it for the list, each with Undo.
 
 Status: live editing is new in 0.0.35. It is tested end to end with stand-in Office objects and the real meshpool app, but it has not yet been checked in real Excel, PowerPoint and Word on Windows and Mac. Please report what you see.
 
@@ -93,7 +93,7 @@ From a terminal:
 meshpool office install
 ```
 
-Then keep meshpool running, restart Excel, PowerPoint or Word, and click meshpool on the Home tab.
+Then keep meshpool running, restart Excel, PowerPoint or Word, click **Add-ins**, and click meshpool under **Developer Add-ins**.
 
 If you skipped trusting the certificate, run the install again (or click Trust the certificate in Settings): it asks again. The certificate lasts about two years; the install renews it when fewer than 30 days are left.
 
