@@ -4173,26 +4173,86 @@ async function renderSection(sec) {
       ${c.available && !c.installed ? `<button class="btn primary" id="cliBtn" style="margin-top:8px">Install the meshpool command</button>` : ""}`;
     $("#cliBtn")?.addEventListener("click", async () => { try { const r = await post("/api/install-cli"); $(".res", b).textContent = r.message; } catch (e) { $(".res", b).textContent = e.message; } });
   } else if (sec === "office") {
-    b.innerHTML = `${close}<h3>Excel, PowerPoint and Word</h3><p class="lead">Add a meshpool panel to the Home tab of Excel, PowerPoint and Word. meshpool reads your sheet, slides or document and edits them in place, step by step: it asks before deleting anything or running code, and every change it makes has Undo. The panel talks only to meshpool on this computer.</p>
+    // 0.0.39: four steps with a picture each, for people who have never added an add-in: one button, restart Office,
+    // click meshpool on the Home tab, click Allow. Each step ticks itself off as the app sees it happen (added, served,
+    // a panel connected). Office in a browser has its own four steps behind a link. The pictures are drawn here
+    // (they follow the theme and need no image files); help.html and docs/setup/office-add-in.md show the same ones.
+    let st = {}, pairs = {}, where = store("ofWhere") || "";
+    const code = "482 913";
+    const PIC = {
+      prompt: os => `<div class="ofp ofp-dlg"><div class="ofp-win"><div class="ofp-tl"><i></i><i></i><i></i></div><div class="ofp-body">
+        <span class="ofp-lock" aria-hidden="true"></span><div><b>${os === "mac" ? "meshpool wants to make changes." : "Security warning"}</b><small>${os === "mac" ? "Enter your password to allow this." : "Do you want to install this certificate?"}</small>
+        <div class="ofp-btns"><span>${os === "mac" ? "Cancel" : "No"}</span><span class="hi">${os === "mac" ? "OK" : "Yes"}</span></div></div></div></div></div>`,
+      restart: `<div class="ofp ofp-apps"><span class="ofp-app x">X</span><span class="ofp-app p">P</span><span class="ofp-app w">W</span><span class="ofp-re" aria-hidden="true">↻</span><small>Close it, then open it again</small></div>`,
+      ribbon: `<div class="ofp ofp-ribbon"><div class="ofp-tabs"><span>File</span><span class="on">Home</span><span>Insert</span><span>Draw</span><span>Review</span><span>View</span></div>
+        <div class="ofp-bar"><i></i><i></i><i class="w"></i><i></i><i class="w"></i><span class="ofp-btn"><img src="/brand/mark.png" alt="">meshpool</span></div></div>`,
+      allow: `<div class="ofp ofp-pair"><div class="ofp-side"><small>In Excel</small><b>${code}</b></div><span class="ofp-eq">=</span>
+        <div class="ofp-side"><small>In meshpool</small><b>${code}</b><span class="ofp-allow">Allow</span></div></div>`,
+      upload: `<div class="ofp ofp-menu"><div class="ofp-tabs"><span>File</span><span class="on">Home</span><span>Insert</span></div><div class="ofp-list">
+        <span>Add-ins</span><span>More add-ins</span><span class="hi">Upload My Add-in</span></div></div>`,
+      browser: `<div class="ofp ofp-browser"><div class="ofp-url">office.com</div><div class="ofp-files"><span class="ofp-app x">X</span><span class="ofp-app p">P</span><span class="ofp-app w">W</span><small>Open any file</small></div></div>`};
+    b.innerHTML = `${close}<div class="of-hero"><h3>Use meshpool in Excel, PowerPoint and Word</h3><p class="lead">About a minute, and only once. Then meshpool works right inside your files, and every change it makes can be undone.</p></div>
       <div class="res" id="ofRes">Checking…</div>
-      <p class="pnote" id="ofNote" hidden></p>
-      <div style="display:flex;gap:8px;margin-top:8px"><button class="btn primary" id="ofInstall" hidden>Add meshpool to Office</button><button class="btn" id="ofRemove" hidden>Remove from Office</button></div>
-      <pre class="pnote" id="ofLines" hidden style="white-space:pre-wrap"></pre>
-      <p class="pnote" id="ofPaired" hidden></p><button class="btn" id="ofForget" hidden>Disconnect Office panels</button>`;
+      <ol class="of-steps" id="ofSteps"></ol>
+      <p class="of-switch"><button class="linkbtn" id="ofWhere"></button></p>
+      <div class="of-more"><p class="pnote" id="ofPaired"></p><div class="of-row"><button class="btn" id="ofForget" hidden>Disconnect Office panels</button><button class="btn" id="ofRemove" hidden>Remove from Office</button></div></div>
+      <details class="of-help"><summary>I don't see meshpool on the Home tab</summary><ul>
+        <li><b>Close Excel, PowerPoint or Word completely</b>, then open it again. On a Mac, choose Quit from the app's menu.</li>
+        <li><b>Still missing on Windows:</b> click Home, then Add-ins, then meshpool.</li>
+        <li><b>Still missing on a Mac:</b> click Insert, then Add-ins, then My Add-ins, then meshpool.</li>
+        <li><b>The panel is blank:</b> keep this meshpool app open while you use the panel.</li>
+        <li><b>Office 2016 or 2019:</b> these are too old. You need Microsoft 365, Office 2021 or later, or Office in a browser.</li></ul></details>
+      <details class="of-help" id="ofLog" hidden><summary>Technical details</summary><pre class="pnote" id="ofLines" hidden></pre></details>`;
+    const step = (k, t, body, pic, extra = "") => `<li data-k="${k}"><span class="of-n"></span><div class="of-txt"><b>${t}</b><p>${body}</p>${extra}</div><div class="of-pic">${pic}</div></li>`;
+    const draw = () => {
+      const r = st, web = where === "web", man = r.manifest || "";
+      const added = !!(r.manifest && r.certificate) && !r.needs_trust, served = added && r.running, linked = (pairs.sessions || 0) > 0;
+      const renew = !!r.manifest && r.days_left !== null && r.days_left < 30;
+      const label = r.manifest && r.needs_trust ? "Finish adding" : renew ? "Renew" : "Add to Office";
+      const add = `<div class="of-act"><button class="btn primary big" id="ofInstall">${label}</button></div>
+        <p class="pnote of-note" id="ofNote">Your computer asks once to trust meshpool's own certificate. It is limited to localhost, this computer, so it cannot be used for any other website.</p>`;
+      const steps = web ? [
+        step("add", "Click Add to Office", "Your browser must trust meshpool too: open the file <code>ca.crt</code> next to the add-in file below and choose to trust it.", PIC.prompt(r.platform), add),
+        step("open", "Open a file in Office in your browser", `Go to <a href="https://www.office.com" target="_blank" rel="noopener">office.com</a> and open any workbook, deck or document.`, PIC.browser),
+        step("upload", "Upload meshpool once", "Click Home, then Add-ins, then More add-ins, then Upload My Add-in. Choose this file:", PIC.upload,
+          `<div class="of-file">${man ? `<button class="btn" id="ofCopy">Copy file location</button><button class="btn" id="ofShow">Show the file</button>` : `<small>The file appears after step 1.</small>`}</div>`),
+        step("pair", "Click meshpool, then Allow", "Click meshpool on the Home tab. meshpool asks you here to allow it: check the six numbers match, then click Allow.", PIC.allow)]
+      : [
+        step("add", "Click Add to Office", r.platform === "mac" ? "Your Mac asks for your password once. Type it and click OK." : r.platform === "win" ? "Windows asks once if you trust meshpool. Click Yes." : "Your computer may ask once if you trust meshpool. Say yes.", PIC.prompt(r.platform), add),
+        step("restart", "Close and reopen Excel, PowerPoint or Word", "Close the app completely, then open it again with any file.", PIC.restart),
+        step("open", "Click meshpool on the Home tab", "It is at the right end of the Home tab. The meshpool panel opens next to your file.", PIC.ribbon),
+        step("pair", "Click Allow", "The first time, meshpool asks you here to allow the panel. Check that the six numbers match, then click Allow. That's it.", PIC.allow)];
+      $("#ofSteps").innerHTML = steps.join("");
+      const done = {add: added && !renew, restart: served && linked, open: linked, upload: linked, pair: linked};
+      let now = false;
+      $$("#ofSteps li", b).forEach((li, i) => { $(".of-n", li).textContent = i + 1; const d = !!done[li.dataset.k];
+        li.classList.toggle("done", d); if (!d && !now) { li.classList.add("now"); now = true; } });
+      $("#ofInstall").hidden = added && !renew;
+      $("#ofNote").hidden = added && !renew;
+      if (added && !renew) $(".of-act", b).insertAdjacentHTML("beforeend", `<span class="of-ok">Added</span>`);
+      $("#ofInstall").onclick = e => act("install", e.currentTarget);
+      $("#ofWhere").textContent = web ? "Using Excel, PowerPoint or Word on this computer? Show those steps" : "Using Office in a web browser? Show those steps";
+      $("#ofRemove").hidden = !r.manifest;
+      $("#ofCopy") && ($("#ofCopy").onclick = async () => { try { await navigator.clipboard.writeText(man); toast("Copied. Paste it in the Upload box.", 2500); } catch (e) { toast(man, 6000); } });
+      $("#ofShow") && ($("#ofShow").onclick = async () => { try { const h = await api("/api/fs/home"); post("/api/fs/reveal", {root: h.home, path: "office/manifest.xml"}).catch(e2 => toast(e2.message)); } catch (e) { toast(e.message); } });
+    };
     const show = r => {
+      st = r; if (!where) where = r.desktop_office ? "desktop" : "web";
       const on = !!(r.manifest && r.certificate) && !r.needs_trust && !(r.days_left !== null && r.days_left < 30);
       $("#ofRes").className = "res" + (on && r.running ? " ok" : "");
-      $("#ofInstall").textContent = r.manifest && r.needs_trust ? "Trust the certificate" : r.manifest ? "Renew the certificate" : "Add meshpool to Office";
-      $("#ofRes").textContent = r.manifest && r.needs_trust ? "Added, but the certificate is not trusted yet, so Office cannot load the panel." :
-        r.manifest && r.days_left !== null && r.days_left < 30 ? `The certificate expires in ${Math.max(0, r.days_left)} days.` : !on ? "Not added yet." : r.running ? `Added${r.sideloaded.length ? " to " + r.sideloaded.map(x => ({excel: "Excel", powerpoint: "PowerPoint", word: "Word"})[x]).join(", ") : ""}. Restart those apps, then click meshpool on the Home tab.` : "Added, but the panel is not being served. Quit and reopen meshpool.";
-      $("#ofNote").hidden = on || (!!r.manifest && !r.needs_trust); $("#ofNote").textContent = r.trust_note + (r.desktop_office ? " Your system asks you to confirm." : " There is no desktop Office here: use Office on the web and upload the manifest (Home, Add-ins, Upload My Add-in).");
-      $("#ofInstall").hidden = on; $("#ofRemove").hidden = !r.manifest;
+      $("#ofRes").textContent = r.manifest && r.needs_trust ? "Almost there: click Finish adding and say yes when your computer asks." :
+        r.manifest && r.days_left !== null && r.days_left < 30 ? `meshpool's certificate runs out in ${Math.max(0, r.days_left)} days. Click Renew.` : !on ? "Not added yet." :
+        r.running ? "Added. Now do steps 2 to 4." : "Added, but meshpool needs a restart. Quit and reopen meshpool.";
+      draw();
+      if (pairs.sessions) paired(pairs);
     };
-    const act = async (action, btn) => { btn.disabled = true; try { const r = await post("/api/office", {action}); show(r); $("#ofLines").hidden = false; $("#ofLines").textContent = (r.lines || []).join("\n"); } catch (e) { $("#ofRes").className = "res bad"; $("#ofRes").textContent = e.message; } btn.disabled = false; };
-    $("#ofInstall").onclick = e => act("install", e.currentTarget);
+    const act = async (action, btn) => { btn.disabled = true; try { const r = await post("/api/office", {action}); show(r); $("#ofLog").hidden = false; $("#ofLines").hidden = false; $("#ofLines").textContent = (r.lines || []).join("\n"); } catch (e) { $("#ofRes").className = "res bad"; $("#ofRes").textContent = e.message; } btn.disabled = false; };
     $("#ofRemove").onclick = e => act("uninstall", e.currentTarget);
+    $("#ofWhere").onclick = () => { where = where === "web" ? "desktop" : "web"; store("ofWhere", where); draw(); };
     api("/api/office").then(show).catch(e => { $("#ofRes").className = "res bad"; $("#ofRes").textContent = e.message; });
-    const paired = r => { const n = r.sessions || 0; $("#ofPaired").hidden = !r.running; $("#ofPaired").textContent = n ? `${n} Office panel${n === 1 ? " is" : "s are"} connected. Each one asked with a code you allowed here.` : "No Office panel is connected. When you open the panel in Office, this app asks you to allow its code."; $("#ofForget").hidden = !n; };
+    const paired = r => { pairs = r; const n = r.sessions || 0; $("#ofPaired").textContent = n ? `${n} Office panel${n === 1 ? " is" : "s are"} connected to this app.` : ""; $("#ofForget").hidden = !n;
+      if (n && st.running && st.manifest && !st.needs_trust) { $("#ofRes").className = "res ok"; $("#ofRes").textContent = "All set. Click meshpool on the Home tab whenever you need it."; }
+      if (st.manifest !== undefined) draw(); };
     $("#ofForget").onclick = async () => { try { paired(await post("/api/office/pairs", {action: "forget"})); } catch (e) { toast(e.message); } };
     api("/api/office/pairs").then(paired).catch(() => {});
   } else if (sec === "advanced") {

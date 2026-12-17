@@ -17,7 +17,7 @@ const ok = (c, w) => { console.log((c ? "PASS " : "FAIL ") + w); if (!c) failure
   ok(/limited to localhost/.test(await p.innerText("#ofNote")), "it explains the certificate before the click");
   await p.click("#ofInstall");
   await p.waitForSelector("#ofRemove:visible", {timeout: 30000});
-  ok(/Wrote the add-in manifest/.test(await p.innerText("#ofLines")), "install reports what it did");
+  ok(/Wrote the add-in manifest/.test(await p.textContent("#ofLines")), "install reports what it did (under Technical details)");
   const r = await ctx.request.get(PANEL + "/office/taskpane.html");
   const html = await r.text();
   ok(r.ok() && /id="pairCode"/.test(html), "the panel is served over HTTPS right away, no restart");

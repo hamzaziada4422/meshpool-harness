@@ -1,20 +1,50 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>meshpool in Office</title>
-<style>body{font:15px/1.5 "Segoe UI",-apple-system,system-ui,sans-serif;max-width:680px;margin:32px auto;padding:0 16px;color:#0b131f}
-code{background:#f4f6f8;padding:1px 4px;border-radius:4px}@media(prefers-color-scheme:dark){body{background:#1b1d21;color:#eef0f3}code{background:#25282d}}</style>
+<title>meshpool in Excel, PowerPoint and Word</title>
+<style>
+:root{--bg:#fbfbfb;--card:#fff;--fg:#171717;--ink-2:#454545;--muted:#686868;--line:#e0e0e0;--accent:#1f6fd0;--soft:#e9f1fc;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#141415;--card:#19191b;--fg:#ededed;--ink-2:#b4b4b9;--muted:#8e8e94;--line:rgba(237,237,237,.1);--accent:#237de0;--soft:#1b2e45}}
+body{font:15px/1.55 "Segoe UI",-apple-system,system-ui,sans-serif;max-width:640px;margin:0 auto;padding:32px 20px 48px;background:var(--bg);color:var(--fg)}
+h1{font-size:24px;font-weight:600;margin:0 0 4px}h2{font-size:17px;font-weight:600;margin:32px 0 8px}
+.lead{color:var(--ink-2);margin:0 0 24px}
+ol.steps{list-style:none;padding:0;margin:0;counter-reset:s;display:flex;flex-direction:column;gap:10px}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:32px 1fr;gap:14px;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+ol.steps li::before{content:counter(s);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--accent);color:#fff;font-weight:600}
+ol.steps b{display:block;font-size:16px;font-weight:600}ol.steps span{color:var(--ink-2)}
+ul{padding-left:20px;color:var(--ink-2)}li{margin:6px 0}ul b{color:var(--fg);font-weight:600}
+code{background:var(--soft);padding:1px 5px;border-radius:4px;font-size:13px}
+a{color:var(--accent)}
+.note{color:var(--muted);font-size:13px}
+</style>
 </head><body>
 <h1>meshpool in Excel, PowerPoint and Word</h1>
-<p>The meshpool panel lets you ask about what you selected and put the answer back into your workbook, deck or document. It talks only to the meshpool app running on this computer, which sends your request to the model you set up in meshpool, like any other chat.</p>
-<h2>Set it up</h2>
-<ol>
-<li>Run <code>meshpool office install</code>. It makes a certificate for localhost, asks before it trusts it, and adds the add-in to desktop Office.</li>
-<li>Start the meshpool app, then restart Excel, PowerPoint or Word.</li>
-<li>Click meshpool on the Home tab.</li>
+<p class="lead">About a minute, and only once. Then meshpool works right inside your open file, and every change it makes can be undone.</p>
+
+<ol class="steps">
+<li><div><b>In the meshpool app, click Add to Office</b><span>Open Settings, then Connectors and tools, then Office apps. Your computer asks once if you trust meshpool: click Yes, or type your password on a Mac.</span></div></li>
+<li><div><b>Close and reopen Excel, PowerPoint or Word</b><span>Close it completely, then open any file.</span></div></li>
+<li><div><b>Click meshpool on the Home tab</b><span>It is at the right end of the Home tab. The meshpool panel opens next to your file.</span></div></li>
+<li><div><b>Click Allow in the meshpool app</b><span>The first time, the panel shows six numbers and the meshpool app asks you to allow the same numbers. If they match, click Allow. That's it.</span></div></li>
 </ol>
-<p>Office on the web: Home, Add-ins, More add-ins, Upload My Add-in, then choose the manifest file that <code>meshpool office install</code> printed.</p>
-<h2>What the panel sends</h2>
-<p>Only when "Include the selection" is ticked: the selected cells (up to 4,000), the selected text, or, with nothing selected in Word or PowerPoint, the document's text (up to 60,000 characters). Nothing is written to your file until you click an Insert button. In Excel, Undo insert puts back what was there.</p>
+<p class="note">The same steps with pictures: <a href="https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/setup/office-add-in.md" target="_blank" rel="noopener">setup guide</a>.</p>
+
+<h2>Office in a web browser</h2>
+<ul>
+<li>Do step 1 above, then open a file at <a href="https://www.office.com" target="_blank" rel="noopener">office.com</a>.</li>
+<li>Click Home, then Add-ins, then More add-ins, then Upload My Add-in, and choose the meshpool file. The meshpool app shows where it is and copies its location for you.</li>
+<li>Click meshpool on the Home tab, then Allow in the meshpool app.</li>
+</ul>
+
+<h2>If meshpool is not on the Home tab</h2>
+<ul>
+<li><b>Close Office completely</b> and open it again. On a Mac, choose Quit from the app's menu.</li>
+<li><b>Windows:</b> click Home, then Add-ins, then meshpool.</li>
+<li><b>Mac:</b> click Insert, then Add-ins, then My Add-ins, then meshpool.</li>
+<li><b>The panel is blank:</b> keep the meshpool app open while you use the panel.</li>
+<li><b>Office 2016 or 2019</b> is too old. You need Microsoft 365, Office 2021 or later, or Office in a browser.</li>
+</ul>
+
 <h2>Remove it</h2>
-<p>Run <code>meshpool office uninstall</code>.</p>
+<p>In the meshpool app: Settings, Connectors and tools, Office apps, then Remove from Office. Your files are not touched.</p>
+<p class="note">From a terminal: <code>meshpool office install</code> and <code>meshpool office uninstall</code>.</p>
 </body></html>
