@@ -172,6 +172,8 @@ def route() -> tuple[str, str]:
         return "stt", "test-stt"
     if _TRANSPORT["chat"]:
         return "chat", "test-chat"
+    # MH_TRANSCRIBE_MODEL: the model that transcribes; "local" for faster-whisper, a whisper or *-transcribe id for
+    # /audio/transcriptions, any other id is sent the audio in a chat request. Empty: picked from the endpoint's models.
     forced = (os.environ.get("MH_TRANSCRIBE_MODEL") or _cfg("MH_TRANSCRIBE_MODEL") or "").strip()
     if forced == "local":
         return ("local", "faster-whisper") if _local_ok() else ("", "")
@@ -285,6 +287,7 @@ def _local(mp3: Path, language: str = "") -> str:
     from faster_whisper import WhisperModel   # installed by the user; not shipped
     with _LOCK:
         if _LOCAL["model"] is None:
+            # MH_WHISPER_SIZE: the faster-whisper model size used when transcription runs locally (default small).
             _LOCAL["model"] = WhisperModel(os.environ.get("MH_WHISPER_SIZE", "small"), device="cpu", compute_type="int8")
         m = _LOCAL["model"]
     segs, _info = m.transcribe(str(mp3), language=language or None, vad_filter=True)
