@@ -3522,7 +3522,23 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                if ends["opening"] else "no cover slide (the brief says so); " if bare
                else 'slide 1 is the cover (node "0"); ')
     from engines.forge.frame import kind_of as _kind_of
+    from engines.forge import intent as _IN, synthesis as _SY0
     deck_kind = _kind_of(brief)
+    # 0.0.40: what the deck is for, read once before research and planning: the reader, the decision in front of them,
+    # the one question and the questions they will ask (engines/forge/intent.py). The keyword kind is its floor.
+    intent, intent_calls = cp.get("intent"), 0
+    if not isinstance(intent, dict):
+        if _SY0.on(client) and not insert:
+            _stage("reading what the deck is for")
+            intent = _IN.read(lambda sy_, us_, mt_: _call(client, STORY_MODEL, sy_, us_, f"{task_id}-intent", mt_),
+                              brief, deck_kind)
+            intent_calls = 1 if intent.get("source") == "model" else 0
+        else:
+            intent = _IN.from_rules(brief, deck_kind)
+        ck("intent", intent)
+    (out / "intent.json").write_text(json.dumps(intent, indent=1))
+    deck_kind = intent.get("kind") or deck_kind
+    intent_txt = _IN.block(intent)
     closing = ("the LAST slide MUST be archetype closing with the next steps (the brief asks for a closing slide)."
                if ends["closing"] else "end with what to do next." if deck_kind in ("decision", "diagnosis", "update")
                else "end with what to watch: the outlook and risks the sources state (no recommendation, no plan)."
@@ -3670,7 +3686,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             pass
         except Exception as _we:  # noqa: BLE001
             swallowed(_we, "forge.build.workbook_facts")
-    calls = 0
+    calls = intent_calls
     findings = ""
     if dossier:
         from engines.research.dossier import brief_block
@@ -3770,7 +3786,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         _stage("working out what the facts mean")
         syn, syn_log = SY.synthesize(lambda sys_, user_, tid_, budget_: _call(client, STORY_MODEL, sys_, user_, tid_,
                                                                               budget_),
-                                     brief, facts, findings, task_id)
+                                     (brief + "\n\n" + intent_txt) if intent_txt else brief, facts, findings, task_id)
         calls += syn_log.get("calls", 0)
         if syn_log.get("error"):      # the storyline is planned without the analysis: the reply says so
             TLN.lost("The analysis step (what the facts mean together)", syn_log["error"])
@@ -3791,6 +3807,8 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         except Exception as _sx:  # noqa: BLE001 - a resumed run without its analysis
             swallowed(_sx, "forge.build.synthesis_resume")
     syn_txt = SY.block(syn)
+    if syn_txt and intent_txt:                       # the planners and writers read what the deck is for first
+        syn_txt = intent_txt + "\n\n" + syn_txt
 
     # ---- stage 2: storyline (ghost deck)
     viz_cons = VG.constraints_for(template, strict and firm_mode() == "strict", brief, house_rules)   # what a company master or the brief rules out
@@ -3826,7 +3844,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
     from engines.forge.frame import frame_block, frame_brief   # the deck's shape, fixed before any model plans it
     frame = cp.get("frame")
     if not isinstance(frame, dict):
-        frame = frame_brief(brief, slides_wanted)
+        frame = frame_brief(brief, slides_wanted, intent)
         ck("frame", frame)
     frame_txt = frame_block(frame)
     (out / "frame.json").write_text(json.dumps(frame, indent=1))
@@ -3870,7 +3888,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
         try:
             fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)       # the facts as they are NOW: the deep research came after the first list
             story = _call(                    # an outage is waited out by the guard, as for every stage
-                client, STORY_MODEL, story_sys, f"{frame_txt}\n\nBrief:\n{brief[:14000]}\n\nFacts (cite by id):\n{fact_txt}\n\n{answer_hyp}"
+                client, STORY_MODEL, story_sys, f"{frame_txt}\n\n{intent_txt}\n\nBrief:\n{brief[:14000]}\n\nFacts (cite by id):\n{fact_txt}\n\n{answer_hyp}"
                 + (f"\n\n{findings}" if findings else "")
                 + (f"\n\nTHE ANALYSIS:\n{syn_txt}" if syn_txt else ""), task_id + "-story", budget)
         except (RuntimeError, ValueError, OSError) as e:
@@ -3912,7 +3930,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
     # issues and the new facts, until both sign off or the round cap (engines/forge/critics.py, research.py)
     from engines.forge import critics, research as RS
     cfg = critics.settings(rules)
-    cfg["analysis"] = syn_txt                          # the reviewers read the deck against its synthesis
+    cfg["analysis"] = syn_txt or intent_txt            # the reviewers read the deck against its intent and synthesis
     panel_on = critics.personas_on(client, rules) and not insert
     rs_ok, rs_why = RS.allowed(client, rules, brief, research)
     rcaps = RS.caps(rules)

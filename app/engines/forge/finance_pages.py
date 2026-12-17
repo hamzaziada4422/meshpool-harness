@@ -386,6 +386,24 @@ def dcf_outputs(bk: Book, prefix: str = "dcf_") -> dict | None:
             "source": {"text": f"{bk.src} (DCF tab)", "prov": prov}}
 
 
+def _sens_takeaway(vals, axis: str) -> dict:
+    """The so-what of a 5x5 value grid (WACC down, the other driver across, base case in the centre): which driver
+    moves the value more, in $ a share. The heat map's legend is a footnote, never the takeaway."""
+    try:
+        col = [r[2] for r in vals if r[2] is not None]
+        row = [x for x in vals[2] if x is not None]
+        w, o = max(col) - min(col), max(row) - min(row)
+    except (IndexError, TypeError, ValueError):
+        return {"text": "Value per share around the base case"}
+    (lead, big), (other, small) = sorted((("WACC", w), (axis, o)), key=lambda t: -t[1])
+    only = " only" if small < 0.5 * big else ""
+    return {"text": f"{lead[:1].upper() + lead[1:]} moves the value {fmt_value(big, '$')} a share across the grid; "
+                    f"{other}{only} {fmt_value(small, '$')}"}
+
+
+_HEAT_NOTE = "Heat map around the base case (boxed): darker cells are further from it"
+
+
 def dcf_sensitivity(bk: Book, prefix: str = "dcf_") -> dict | None:
     """The DCF sensitivity: value per share across WACC and terminal growth, and across WACC and the exit multiple
     when the model has that grid too. Two grids sit side by side under their own headings, each with its axis named
@@ -407,7 +425,7 @@ def dcf_sensitivity(bk: Book, prefix: str = "dcf_") -> dict | None:
             "heat_grid": [{"rows": list(range(5)), "center": ps, "base": [2, 3]}]}
     page = {"fixed": True, "title": f"Value per share runs {fmt_value(lo, '$')}-{fmt_value(hi, '$')} across WACC and growth",
             "title_prov": prov,
-            "takeaway": {"text": "Heat map around the base case (boxed): darker = further from it"},
+            "takeaway": _sens_takeaway(vals, "terminal growth"), "footnotes": [_HEAT_NOTE],
             "bullets": [{"text": f"Base case in the centre: {fmt_value(vals[2][2], '$')}"},
                         {"text": f"Highest WACC and lowest growth: {fmt_value(vals[4][0], '$')}"},
                         {"text": f"Lowest WACC and highest growth: {fmt_value(vals[0][4], '$')}"}],
@@ -1223,9 +1241,13 @@ def agent_dcf_pages(bk: Book) -> list[dict]:
             prov = [bk.fact(f"DCF sensitivity: {fmt_value(lo, '$')} to {fmt_value(hi, '$')} per share across WACC and "
                             "terminal growth", f"Sensitivity!C{grids[0][3] + 1}:G{grids[0][3] + 5}")]
             page = {"fixed": True, "rank": 3,
-                    "title": f"Value per share runs {fmt_value(lo, '$')}-{hi:,.2f} across WACC and terminal growth",
+                    "title": f"Value per share runs {fmt_value(lo, '$')}-{fmt_value(hi, '$')} across WACC and terminal "
+                             "growth",
                     "title_prov": prov,
-                    "takeaway": {"text": "Heat map around the base case (boxed): darker = further from it"},
+                    "takeaway": _sens_takeaway([row[1:] for row in grids[0][2]],
+                                               "terminal growth" if grids[0][0].lower().startswith("growth")
+                                               else "the exit multiple"),
+                    "footnotes": [_HEAT_NOTE],
                     "source": {"text": "DCF model (Sensitivity tab)", "prov": prov}}
             if len(parts) == 1:
                 pages.append({"archetype": "table_focus", "table": parts[0]["table"], **page})

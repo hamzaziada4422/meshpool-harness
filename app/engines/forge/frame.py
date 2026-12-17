@@ -40,6 +40,14 @@ KINDS = {
                "What moved the results",
                "Risks and issues",
                "What is next, with owners and dates"],
+    # a decision on a value (a committee deciding on an investment at a price): the reader's questions in order
+    "valuation": ["Executive summary: the value against the price, and the recommendation",
+                  "What drives the cash flows: growth, margin and reinvestment, against history",
+                  "The discount rate: how the WACC is built and what it rests on",
+                  "From cash flows to value per share: the bridge",
+                  "How sure the value is: the range across the assumptions that move it most",
+                  "What the market and peers imply, and why the view differs",
+                  "The recommendation, the conditions on it and the next steps"],
     "explainer": ["The point in one line",
                   "The context the reader needs",
                   "How it works",
@@ -47,7 +55,8 @@ KINDS = {
                   "What it means for the reader"],
 }
 PRIORITY = {6: [2, 0, 3, 1], 5: [2, 0, 1], 4: [0, 1]}   # decision: options, situation, economics, urgency
-ORDER = {"results": [0, 1, 3, 2]}                      # a short results deck: revenue, profit, cash, segments
+ORDER = {"results": [0, 1, 3, 2],                     # a short results deck: revenue, profit, cash, segments
+         "valuation": [3, 2, 4, 0, 1]}                  # a short valuation deck: range, bridge, cross-check first
 _QUESTION = re.compile(r"(?i)\b(decid\w*|whether|should (?:we|the|it)|recommend\w*|choose)\b|\?")
 _DECIDE = re.compile(r"(?i)\b(decid\w*|whether|should (?:we|the|it)|options?\b|choose|choice|approve|recommend\w*|"
                      r"go/no-go)\b")
@@ -89,8 +98,9 @@ def kind_of(brief: str) -> str:
     brief = unlabel(brief)
     if _RESULTS.search(brief) and not _ASK.search(brief):
         return "results"
-    if _DECIDE.search(brief) or _DECIDE_VERB.search(brief):
-        return "decision"
+    from .intent import _DECIDERS
+    if _DECIDE.search(brief) or _DECIDE_VERB.search(brief) or _DECIDERS.search(brief):
+        return "decision"                                # 0.0.40: a deck for a deciding reader (a committee) too
     if _DIAG.search(brief):
         return "diagnosis"
     if _UPDATE.search(brief):
@@ -125,26 +135,36 @@ def _fit(skel: list[str], n: int, kind: str = "decision") -> list[str]:
     return [skel[0]] + [mid[i] for i in pick if i < len(mid)] + [skel[-1]]
 
 
-def frame_brief(brief: str, slides: int) -> dict:
+def frame_brief(brief: str, slides: int, intent: dict | None = None) -> dict:
+    """The deck's shape. intent (engines/forge/intent.py) gives the kind, the reader, the question and the questions
+    the reader will ask; without it they come from the request's words."""
+    from .intent import _VALUATION
     b = unlabel(brief)
     no_cover = bool(re.search(r"(?i)\bno (?:cover|title) (?:slide|page)\b|\bwithout a cover\b", b))
-    k = kind_of(b)
+    it = intent or {}
+    k = it.get("kind") if it.get("kind") in KINDS else kind_of(b)
     aud = _AUD.search(b)
     content = max(1, slides - (0 if no_cover else 1))
     q = next((s.strip() for s in re.split(r"(?<=[.?!])\s+", b)
-              if _QUESTION.search(s) and not s.lower().startswith(("facts", "options"))),
-             re.split(r"(?<=[.?!])\s+", b)[0] if b else "")
-    return {"kind": k, "audience": aud.group(1).strip() if aud else "", "question": q[:300],
-            "options": _options(b), "no_cover": no_cover, "slides": slides,
-            "skeleton": _fit(KINDS[k], content, k)}
+              if _QUESTION.search(s) and not s.lower().startswith(("facts", "options"))), "")
+    shape = "valuation" if k == "decision" and _VALUATION.search(b) and not _options(b) else k
+    return {"kind": k, "audience": it.get("reader") or (aud.group(1).strip() if aud else ""),
+            "question": (it.get("question") or q)[:300], "must_answer": list(it.get("must_answer") or [])[:5],
+            "decision": it.get("decision") or "", "options": _options(b), "no_cover": no_cover, "slides": slides,
+            "shape": shape, "skeleton": _fit(KINDS[shape], content, shape)}
 
 
 def frame_block(fr: dict) -> str:
     lines = ["DECK FRAME (fixed before planning; fill it, do not change its shape):",
              f"- Kind: {fr['kind']} deck" + (f" for {fr['audience']}" if fr["audience"] else "") + ".",
              ]
+    if fr.get("decision"):
+        lines.append(f"- The decision the reader takes after reading: {fr['decision']}")
     if fr["question"]:
         lines.append(f"- The question the deck answers: {fr['question']}")
+    if fr.get("must_answer"):
+        lines.append("- The reader's questions, in order; each is answered by a slide whose title IS the answer: "
+                     + " / ".join(fr["must_answer"]))
     if fr["options"]:
         lines.append("- Options to compare, each on the same measures: " + "; ".join(fr["options"]) + ".")
     lines.append(f"- {fr['slides']} slides" + (", no cover" if fr["no_cover"] else ", starting with the cover") + ".")

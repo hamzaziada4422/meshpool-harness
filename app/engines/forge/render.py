@@ -423,6 +423,17 @@ def _chart_rules(prs) -> None:
                             tm = ax.makeelement(qn(f"c:{t}"), {})
                             nxt.addprevious(tm)
                         tm.set("val", "none")
+            # every category is named: a renderer that thinks the labels are crowded skips every second one
+            # (the stress chart of a DCF deck showed "Base case", blank, "Bull scenario", blank, ...)
+            for ax in cs.iter(qn("c:catAx")):
+                for old in ax.findall(qn("c:tickLblSkip")) + ax.findall(qn("c:tickMarkSkip")):
+                    ax.remove(old)
+                skip = ax.makeelement(qn("c:tickLblSkip"), {"val": "1"})
+                nol = ax.find(qn("c:noMultiLvlLbl"))
+                if nol is not None:
+                    nol.addprevious(skip)
+                else:
+                    ax.append(skip)
             if not GREY_TEXT:
                 _black_text(cs, fill_missing=True)
 
@@ -1194,7 +1205,7 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
     f = _font("head", True)
     words = text.split()
     lines = wrap_lines(text, width, size, f, 0.97)
-    close = lines == 1 and len(words) >= 6 and _need_w(text, size, True) > 0.88 * width   # one line by the metrics,
+    close = lines == 1 and len(words) >= 6 and _need_w(text, size, True) > 0.95 * width   # one line by the metrics,
     if len(words) < 4 or (lines != 2 and not close):     # but near the edge: the renderer's own face may wrap it
         return text, ""                                  # and leave one word under it ("cite it"): break it evenly
     best = None
@@ -1202,7 +1213,10 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
         a, b = " ".join(words[:k]), " ".join(words[k:])
         if wrap_lines(a, width, size, f, 0.97) > 1 or wrap_lines(b, width, size, f, 0.97) > 1:
             continue
-        d = abs(_need_w(a, size, True) - _need_w(b, size, True))
+        wa, wb = _need_w(a, size, True), _need_w(b, size, True)
+        d = abs(wa - wb) + (0.15 * (wb - wa) if wb > wa else 0)   # a top-heavy pair reads better than a bottom-heavy
+        if re.search(r"[:;,]$|\s[–—]$", a) and len(b.split()) >= 3:   # a clause break reads as one thought per line
+            d -= 0.25 * width
         if best is None or d < best[0]:
             best = (d, a, b)
     if best is None:
@@ -2018,6 +2032,21 @@ def _cats_fit(cats, w: float) -> bool:
     return True
 
 
+def _bar_label_size(cats, w: float, h: float) -> int:
+    """Category label size for a horizontal bar chart: the largest (12 down to 9 pt) at which every label, wrapped
+    to the label column (about a fifth of the chart's width in LibreOffice and PowerPoint alike), fits its row. A
+    label taller than its row is hidden by the renderer, every second one on the Harbor stress chart (0.0.40)."""
+    import math
+    n = max(1, len(cats))
+    pitch = h * 0.85 * 72 / n                             # pt per category row
+    longest = max((len(str(c)) for c in cats), default=0)
+    for s in range(int(T["label"]), 8, -1):
+        lines = max(1, math.ceil(longest * s * 0.5 / (0.2 * w * 72)))
+        if pitch >= (1.2 * lines + 0.3) * s:
+            return s
+    return 9
+
+
 def _flat_labels(axis) -> None:
     """The category labels are set horizontal: PowerPoint and LibreOffice wrap them instead of tilting them."""
     try:
@@ -2592,7 +2621,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         va.has_major_gridlines = False
         va.visible = False
         ca = ch.category_axis
-        ca.tick_labels.font.size = Pt(T["label"])
+        ca.tick_labels.font.size = Pt(_bar_label_size(cats, w, h) if kind in ("bar", "stacked_bar") else T["label"])
         if kind in ("column", "stacked_column", "line", "waterfall") and not _cats_fit(cats, w):
             _flat_labels(ca)                                    # long names on an annotated chart wrap, never tilt
         ca.format.line.color.theme_color = TC.TEXT_1

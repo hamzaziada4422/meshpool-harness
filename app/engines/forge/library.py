@@ -1247,6 +1247,14 @@ def _bold_fits(tcs, width_emu: int) -> bool:
     return True
 
 
+def _table_rank(pr: dict) -> int:
+    """0 for a consulting table (rules between rows only, no filled first column, no grey header band), up to 3."""
+    rank = 0 if (pr.get("borders") or {}).get("kind") == "horizontal" else 1
+    rank += 1 if (pr.get("first_col") or {}).get("fill") else 0
+    rank += 1 if (pr.get("header") or {}).get("fill") in ("accent5", "accent6", "bg2") else 0
+    return rank
+
+
 def style_table(table_shape, n_rows: int, n_cols: int, header_rows: int = 1) -> bool:
     """Style a native table Forge drew after the library's table preset that fits it best (table_presets): header
     fill, text colour and weight, banded rows, first-column emphasis, rules and cell margins. Colours are theme slots
@@ -1261,9 +1269,22 @@ def style_table(table_shape, n_rows: int, n_cols: int, header_rows: int = 1) -> 
         return False
     from .component import target_theme
     theme = target_theme(table_shape.part.slide)
-    plan = next((pl for pl in (_table_plan(p_, theme) for p_ in cands) if pl), None)
+    # 0.0.40: one look for every table in a deck, and a consulting one: the nearest preset by shape gave a deck a
+    # grey band on one table, a filled first column on the next and blue heads on a third. The first table styled
+    # pins its preset; it is chosen from the presets with horizontal rules and no filled first column first.
+    pkg = getattr(table_shape.part, "package", None)
+    pinned = getattr(pkg, "_mh_table_preset", None)
+    cands = sorted(cands, key=_table_rank)
+    if pinned is not None:
+        cands = [pinned] + [c for c in cands if c is not pinned]
+    plan, chosen = next(((pl, p_) for pl, p_ in ((_table_plan(p_, theme), p_) for p_ in cands) if pl), (None, None))
     if plan is None:
         return False
+    if pkg is not None and pinned is None:
+        try:
+            pkg._mh_table_preset = chosen
+        except AttributeError:
+            pass
     live = table_shape.table._tbl
     tbl = copy.deepcopy(live)                              # styled on a copy that replaces the table only when
     trs = tbl.findall(_a("tr"))                            # done: a failure part way leaves the table as drawn

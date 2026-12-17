@@ -107,3 +107,4 @@ test_label_collision.py
 test_deck_library_skill.py
 test_transcribe.py
 test_deck_review_0039.py
+test_deck_intent_0040.py

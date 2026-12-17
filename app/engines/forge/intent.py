@@ -1,0 +1,133 @@
+"""What the deck is for: the reader, the decision in front of them, the one question, and the questions they will ask.
+
+Read once, before research and planning (0.0.40). Until then a deck's purpose came from keyword rules alone
+(engines/forge/frame.py kind_of), and they misread it: "a valuation deck for our investment committee" was framed
+as an explainer, so the planner was told to recommend nothing, and "the question the deck answers" was the request
+itself. Decks for a reader who has to decide something must be built around that decision.
+
+    read(call, brief, kind_guess) -> intent dict (one model call on live builds; rules otherwise)
+    from_rules(brief, kind_guess) -> the same shape from the request's words alone
+    block(intent)                 -> the READER AND INTENT text the synthesis, storyline, writers and reviewers read
+
+The intent is a reading of the request, never a source of facts: it names questions, not answers. A results deck
+stays a results deck unless the user's words ask for a decision (the Edita FY2025 release: a results deck became a
+board decision on a capital plan nobody mentioned).
+"""
+from __future__ import annotations
+
+import os
+import re
+
+KINDS = ("decision", "diagnosis", "results", "update", "explainer")
+
+# Readers whose job is to decide: a deck for them is a decision deck even when the request does not say "decide".
+_DECIDERS = re.compile(r"(?i)\b(investment|credit|deal|capital|approvals?) committee\b|"
+                       r"\bIC\b(?! chip)|\binvestment (?:memo|case|thesis|recommendation)\b|\bboard (?:approval|paper|"
+                       r"decision)\b|\bfor approval\b|\bsign[- ]off\b|\bgo/no-go\b")
+_VALUATION = re.compile(r"(?i)\bvaluation\b|\bvalu(?:e|ing) (?:the |a )?(?:company|business|shares|stock|equity)\b|"
+                        r"\bdcf\b|\bdiscounted cash flow\b|\bfair value\b|\btarget price\b|\bprice target\b")
+
+SYSTEM = """You read a request for a slide deck the way a partner at a top strategy firm reads a new engagement,
+before any research or slide. Work out who will read the deck, what they must decide or do after reading it, and
+the questions they will ask. Return JSON only:
+{"reader": "who reads it, in a few words (e.g. 'the fund's investment committee')",
+ "reader_cares": "what that reader cares about most when reading this deck, one sentence",
+ "decision": "the decision or action the reader takes after reading, one sentence; '' if the deck only informs",
+ "question": "the ONE question the deck must answer, phrased as the reader would ask it",
+ "must_answer": ["3 to 5 questions the reader will ask, in the order they will ask them; each is answered by one slide"],
+ "already_knows": "what this reader already knows and must not be explained to them, one sentence",
+ "success": "what the reader must believe or do at the end for the deck to have worked, one sentence",
+ "kind": "decision | diagnosis | results | update | explainer"}
+Rules:
+- kind "decision" when the reader must choose, approve, invest, buy, sell, fund or allocate, even if the request
+  does not say "decide": a deck for an investment, credit or deal committee, a board approval, a go/no-go.
+- kind "results" for an earnings release or a period's results, unless the request itself asks for a decision.
+- Never invent a decision, an option, a budget or a figure the request does not imply. Questions, not answers: no
+  numbers that are not in the request.
+- The question is specific to this request and this reader, never the request reworded ("Make a deck about X" is
+  not a question)."""
+
+
+def _clean(s, n: int = 300) -> str:
+    return " ".join(str(s or "").split())[:n]
+
+
+def from_rules(brief: str, kind_guess: str = "") -> dict:
+    """The intent from the request's words alone: the fallback when no model is asked, and the floor under it."""
+    from .frame import unlabel, _AUD
+    b = unlabel(brief)
+    kind = kind_guess if kind_guess in KINDS else "explainer"
+    decider = _DECIDERS.search(b)
+    if decider and kind in ("explainer", "update"):
+        kind = "decision"
+    aud = _AUD.search(b)
+    reader = aud.group(1).strip() if aud else (decider.group(0) if decider else "")
+    val = bool(_VALUATION.search(b))
+    if kind == "decision" and val:
+        question = "What is the business worth against its price, how sure is that value, and what should we do?"
+        must = ["What is it worth, and how does that compare with the price?",
+                "Which assumptions drive the value, and are they credible?",
+                "How wide is the range of value across those assumptions?",
+                "What do the market and peers imply, and why do we differ?",
+                "What do we recommend, and on what conditions?"]
+        decision = "Whether to invest at the current price, and on what conditions"
+    else:
+        question, must, decision = "", [], ""
+    return {"reader": _clean(reader, 120), "reader_cares": "", "decision": decision, "question": question,
+            "must_answer": must, "already_knows": "", "success": "", "kind": kind, "valuation": val,
+            "source": "rules"}
+
+
+def _valid(got: dict) -> bool:
+    return (isinstance(got, dict) and isinstance(got.get("question"), str) and len(got["question"].split()) >= 4
+            and isinstance(got.get("must_answer"), list) and len([q for q in got["must_answer"] if str(q).strip()]) >= 2)
+
+
+def read(call, brief: str, kind_guess: str = "") -> dict:
+    """call(system, user, max_tokens) -> dict. One call; the rules' reading when it fails or is off
+    (MH_INTENT=0). The model's kind is kept only within the guard rules above."""
+    base = from_rules(brief, kind_guess)
+    if os.environ.get("MH_INTENT", "1") == "0" or call is None:
+        return base
+    try:
+        got = call(SYSTEM, f"REQUEST:\n{(brief or '')[:6000]}\n\nKind the keyword rules guessed: {base['kind']}", 1500)
+    except Exception:  # noqa: BLE001 - the rules' reading stands
+        return base
+    if not _valid(got):
+        return base
+    kind = str(got.get("kind") or "").strip().lower()
+    kind = kind if kind in KINDS else base["kind"]
+    if base["kind"] == "results" and kind == "decision" and not re.search(
+            r"(?i)\b(decid\w*|whether|should (?:we|the|it)|recommend\w*|approv\w*)\b", brief or ""):
+        kind = "results"                                   # the Edita rule: only the user's words make results a decision
+    if base["kind"] == "decision" and kind in ("explainer", "update"):
+        kind = "decision"                                  # a deciding reader (a committee) keeps the decision frame
+    must = [_clean(q, 200) for q in got.get("must_answer") or [] if str(q).strip()][:5]
+    return {"reader": _clean(got.get("reader"), 120) or base["reader"],
+            "reader_cares": _clean(got.get("reader_cares")),
+            "decision": _clean(got.get("decision")) if kind != "results" else "",
+            "question": _clean(got.get("question")), "must_answer": must,
+            "already_knows": _clean(got.get("already_knows")), "success": _clean(got.get("success")),
+            "kind": kind, "valuation": base["valuation"], "source": "model"}
+
+
+def block(it: dict | None) -> str:
+    """The READER AND INTENT text: every stage after this one plans and judges against it."""
+    if not it or not (it.get("question") or it.get("reader") or it.get("must_answer")):
+        return ""
+    lines = ["READER AND INTENT (what the deck is for; every slide serves it):"]
+    if it.get("reader"):
+        lines.append(f"- Reader: {it['reader']}" + (f". They care most about: {it['reader_cares']}"
+                                                    if it.get("reader_cares") else ""))
+    if it.get("decision"):
+        lines.append(f"- The decision in front of them: {it['decision']}")
+    if it.get("question"):
+        lines.append(f"- The one question the deck answers: {it['question']}")
+    if it.get("must_answer"):
+        lines.append("- The questions they will ask, in order (each answered by a slide whose title is the answer):")
+        lines += [f"  {i}. {q}" for i, q in enumerate(it["must_answer"], 1)]
+    if it.get("already_knows"):
+        lines.append(f"- They already know (do not explain): {it['already_knows']}")
+    if it.get("success"):
+        lines.append(f"- The deck works if: {it['success']}")
+    return "\n".join(lines)
