@@ -89,6 +89,7 @@ OPTIONAL = {"AppKit", "Foundation", "Quartz", "objc", "PyObjCTools", "mss", "web
             "certifi", "eval", "ddgs", "pillow_heif", "onnxruntime",
             "cv2",                                # cv2: OpenCV, Windows and Linux builds only (packaging/requirements-ocr.txt)
             "zstandard", "compression",
+            "faster_whisper",                     # local transcription: used only when the user installs it (transcribe.py)
             "arabic_reshaper", "bidi",
             "blake3", "msgpack", "sqlite_vec"}  # slide asset registry: faster hash, packing and vector search when installed          # right-to-left PDF text: used when installed, a built-in fallback otherwise           # slide library asset: zstd from the optional package or Python 3.14's stdlib
 DIST = {"PIL": "pillow", "docx": "python-docx", "pptx": "python-pptx", "yaml": "pyyaml", "pdfminer": "pdfminer.six",
