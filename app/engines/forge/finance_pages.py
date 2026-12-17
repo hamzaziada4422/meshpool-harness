@@ -1065,6 +1065,160 @@ def labelled_dcf_page(path: str) -> tuple[list[dict], list[dict], str]:
     return [page], facts, ""
 
 
+def _row_of(ws, label_rx: str, col: int = 1):
+    """(row, value in column B) of the first row whose column-A label matches, or (None, None)."""
+    rx = re.compile(label_rx, re.I)
+    for r in range(1, ws.max_row + 1):
+        v = ws.cell(row=r, column=col).value
+        if isinstance(v, str) and rx.search(v.strip()):
+            return r, _num(ws.cell(row=r, column=col + 1).value)
+    return None, None
+
+
+def _skip(e: Exception, what: str) -> None:
+    try:
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, f"forge.finance_pages.agent_dcf.{what}")
+    except Exception:  # noqa: BLE001, S110 - a log line never breaks the pages
+        pass
+
+
+def agent_dcf_pages(bk: Book) -> list[dict]:
+    """meshpool's own DCF workbook (dcf_agent: Summary, DCF and Sensitivity tabs, dcf_* names): the valuation pages a
+    banker shows, read from the model, never written by a model. 0.0.37: the Edita deck built from this workbook drew
+    valuation by method and the net debt as number tiles because no page was read from it."""
+    if not {"Summary", "DCF", "Sensitivity"} <= set(bk.v.sheetnames) or _num(bk.name("dcf_per_share")) is None:
+        return []
+    pages: list[dict] = []
+    ps, mkt = _num(bk.name("dcf_per_share")), _num(bk.name("mc_price"))
+    # 1. the football field: value per share by method, against the market price
+    try:
+        ws = bk.v["Summary"]
+        hr, _ = _row_of(ws, r"^football field$")
+        if hr:
+            cats, lows, highs, rows = [], [], [], []
+            r = hr + 1
+            while r <= ws.max_row and isinstance(ws.cell(row=r, column=1).value, str):
+                lab = ws.cell(row=r, column=1).value.strip()
+                lo, hi = _num(ws.cell(row=r, column=2).value), _num(ws.cell(row=r, column=3).value)
+                wt = ws.cell(row=r, column=5).value
+                if lo is not None and hi is not None and lo > 0 and hi >= lo and not (_num(wt) == 0):
+                    cats.append(lab), lows.append(lo), highs.append(hi), rows.append(r)   # a method the model gave no
+                r += 1                                                                   # weight (not sourced) is left out
+            if len(cats) >= 2:
+                mrow, mval = _row_of(ws, r"^market price$")
+                mval = _num(ws.cell(row=mrow, column=4).value) if mrow else None
+                mval = mval if mval is not None else mkt
+                prov = [bk.fact(f"{c}: {fmt_value(lo, '$')} to {fmt_value(hi, '$')} per share", f"Summary!B{r_}:C{r_}")
+                        for c, lo, hi, r_ in zip(cats, lows, highs, rows)]
+                marker = {"label": "Market price", "value": mval} if mval is not None else None
+                bullets = []
+                if marker:
+                    prov.append(bk.fact(f"Market price: {fmt_value(mval, '$')} per share", "mc_price"))
+                    above = [c for c, lo in zip(cats, lows) if lo > mval]
+                    if len(above) == len(cats):
+                        bullets.append({"text": f"Every range sits above the market price of {fmt_value(mval, '$')}"})
+                    elif above:
+                        bullets.append({"text": "Above the market price: " + ", ".join(above)})
+                if ps is not None:
+                    bullets.append({"text": f"DCF base case: {fmt_value(ps, '$')} per share"})
+                lo, hi = min(lows), max(highs)
+                d = next((i for i, c in enumerate(cats) if c.lower().startswith("dcf")), None)
+                if d is not None:
+                    title = f"The DCF values the shares at {fmt_value(lows[d], '$')}-{highs[d]:,.2f}" + (
+                        f", against a market price of {fmt_value(mval, '$')}" if mval is not None else "")
+                else:
+                    title = f"Valuation methods put the shares at {fmt_value(lo, '$')}-{hi:,.2f}" + (
+                        f", against a market price of {fmt_value(mval, '$')}" if mval is not None else "")
+                pages.append({"archetype": "football_field", "fixed": True, "title": title, "title_prov": prov[-1:],
+                              "chart": {"kind": "range", "categories": cats, "unit": "$", "decimals": 2,
+                                        "series": [{"name": "Low", "values": lows}, {"name": "High", "values": highs}],
+                                        "marker": marker},
+                              "takeaway": {"text": "Value per share by method, low to high"}, "bullets": bullets[:3],
+                              "source": {"text": "DCF model (Summary tab)", "prov": prov}, "rank": 1})
+    except Exception as _e:  # noqa: BLE001 - a page that cannot be read is left out
+        _skip(_e, "football")
+    # 2. enterprise value to equity value, as a bridge
+    try:
+        ws = bk.v["DCF"]
+        r_ev, ev = _row_of(ws, r"^enterprise value \((?:[A-Z]{3} )?(thousands|millions)\)")
+        if r_ev and ev:
+            div = 1000.0 if "thousands" in str(ws.cell(row=r_ev, column=1).value).lower() else 1.0
+            cats, vals, refs = ["Enterprise value"], [ev / div], [f"DCF!B{r_ev}"]
+            r = r_ev + 1
+            while r <= ws.max_row:
+                lab = str(ws.cell(row=r, column=1).value or "").strip()
+                v = _num(ws.cell(row=r, column=2).value)
+                if lab.lower().startswith("equity value"):
+                    cats.append("Equity value"), vals.append((v or 0) / div), refs.append(f"DCF!B{r}")
+                    break
+                m = re.match(r"(?i)^(less|plus):\s*(.+?)\s*\(", lab)
+                if m and v is not None and abs(v) > 1e-9:
+                    cats.append(m.group(2)[:1].upper() + m.group(2)[1:]), vals.append(v / div), refs.append(f"DCF!B{r}")
+                r += 1
+            if len(cats) >= 3 and cats[-1] == "Equity value" and \
+                    abs(sum(vals[:-1]) - vals[-1]) <= max(1.0, 0.01 * abs(vals[-1])):
+                mm = lambda v: f"${v:,.0f}m"  # noqa: E731
+                prov = [bk.fact(f"Enterprise value {mm(vals[0])}; equity value {mm(vals[-1])}", ", ".join(refs))]
+                sh = _num(bk.name("diluted_shares"))
+                pages.append({"archetype": "waterfall_bridge", "fixed": True,
+                              "title": f"Net claims take the {mm(vals[0])} enterprise value to {mm(vals[-1])} of equity",
+                              "title_prov": prov,
+                              "chart": {"kind": "waterfall", "categories": cats, "unit": "", "decimals": 0,
+                                        "series": [{"name": "$m", "values": [round(v, 1) for v in vals]}]},
+                              "subtitle": "From enterprise value to equity value, $m",
+                              "takeaway": {"text": (f"{fmt_value(ps, '$')} per share on {sh:,.1f}m diluted shares"
+                                                    if ps is not None and sh else "Equity value after net claims")},
+                              "source": {"text": "DCF model (DCF tab)", "prov": prov}, "rank": 2})
+    except Exception as _e:  # noqa: BLE001 - a page that cannot be read is left out
+        _skip(_e, "bridge")
+    # 3. the sensitivity grids, around the base case
+    try:
+        ws = bk.v["Sensitivity"]
+        grids = []
+        for r in range(1, ws.max_row + 1):
+            v = ws.cell(row=r, column=2).value
+            if isinstance(v, str) and v.lower().startswith("wacc \\"):
+                axis = v.split("\\", 1)[1].strip()
+                heads = [_num(ws.cell(row=r, column=c).value) for c in range(3, 8)]
+                body = [[_num(ws.cell(row=rr, column=c).value) for c in range(2, 8)] for rr in range(r + 1, r + 6)]
+                if None in heads or any(row[0] is None for row in body):
+                    continue
+                grids.append((axis, heads, body, r))
+        parts, flat = [], []
+        for axis, heads, body, r in grids[:2]:
+            is_g = axis.lower().startswith("growth")
+            cols = ["WACC"] + [(_pct(h) if is_g else _x(h)) for h in heads]
+            rows = [[_pct(row[0])] + [f"{x:,.2f}" if x is not None else "NM" for x in row[1:]] for row in body]
+            centre = body[2][3]
+            flat += [x for row in body for x in row[1:] if x is not None and is_g]
+            parts.append({"type": "table", "heading": ("Perpetuity growth method" if is_g else "Exit multiple method")
+                          + ", $ per share",
+                          "table": {"columns": cols, "rows": rows, "keep_table": True,
+                                    "groups": [{"label": "Terminal growth rate" if is_g else "Exit EV / EBITDA multiple",
+                                                "span": 5}],
+                                    "heat_grid": [{"rows": list(range(5)), "center": centre, "base": [2, 3]}]}})
+        if parts and flat:
+            lo, hi = min(flat), max(flat)
+            prov = [bk.fact(f"DCF sensitivity: {fmt_value(lo, '$')} to {fmt_value(hi, '$')} per share across WACC and "
+                            "terminal growth", f"Sensitivity!C{grids[0][3] + 1}:G{grids[0][3] + 5}")]
+            page = {"fixed": True, "rank": 3,
+                    "title": f"Value per share runs {fmt_value(lo, '$')}-{hi:,.2f} across WACC and terminal growth",
+                    "title_prov": prov,
+                    "takeaway": {"text": "Heat map around the base case (boxed): darker = further from it"},
+                    "source": {"text": "DCF model (Sensitivity tab)", "prov": prov}}
+            if len(parts) == 1:
+                pages.append({"archetype": "table_focus", "table": parts[0]["table"], **page})
+            else:
+                pages.append({"archetype": "grid", "layout": "halves", "look": "editorial", "parts": parts, **page})
+    except Exception as _e:  # noqa: BLE001 - a page that cannot be read is left out
+        _skip(_e, "sensitivity")
+    for i, p in enumerate(pages, 1):
+        p.setdefault("node", f"W{i}")
+        p.setdefault("section", "Valuation")
+    return pages
+
+
 def pages_from_workbook(path: str) -> tuple[list[dict], list[dict]]:
     """Banker pages in deck order (financial summary, football field, weighting, DCF outputs, DCF sensitivity,
     scenarios, comps, precedents)
@@ -1086,6 +1240,17 @@ def pages_from_workbook(path: str) -> tuple[list[dict], list[dict]]:
             p.setdefault("node", f"W{len(pages) + 1}")
             p.setdefault("section", "Valuation")
             pages.append(p)
+    if not pages:                                              # meshpool's own DCF workbook (dcf_agent)
+        pages = agent_dcf_pages(bk)
+        if pages:
+            cur = str(bk.name("dcf_currency") or "").strip().upper()
+            if re.fullmatch(r"[A-Z]{3}", cur) and cur != "USD":
+                pages = [_recurrency(p, cur) for p in pages]
+                for p in pages:                                 # the axis unit too: never a $ on an EGP chart
+                    if isinstance(p.get("chart"), dict) and p["chart"].get("unit") == "$":
+                        p["chart"]["unit"] = cur
+                bk.facts[:] = [_recurrency(f, cur) for f in bk.facts]
+            return pages, bk.facts
     if not pages:                                              # an ordinary workbook: Revenue, WACC, value per share
         lp, lf, _why = labelled_dcf_page(path)
         if lp:

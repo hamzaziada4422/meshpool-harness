@@ -116,6 +116,8 @@ def meaning_icon(text: str, taken=()) -> str | None:
 def item_icons(items) -> list[str | None]:
     """One distinct icon per item: chosen by its lead first, then by its detail."""
     out: list[str | None] = []
+    if not AI.wanted():                                   # 0.0.37: a consulting page numbers its points
+        return [None] * len(list(items))
     for it in items:
         ic = R.icon_concept(it.get("icon")) if it.get("icon") else None   # the writer's concept for the point
         if not ic or ic in out:
@@ -323,7 +325,9 @@ def _columns(ctx, s, sl, n, items, mode, y, avail) -> float:
                 for b_ in mid_b[1:]:                      # columns use the body without ragged gaps
                     b_["space_before"] = (b_.get("space_before") or 0) + min(extra_pt, 12)
             grid.append((lead_b, mid_b, foot_b))
-        lead_h = max(R._need(g[0], w) for g, (_, w) in zip(grid, cols)) if grid else 0.0
+        # measured a little narrower than drawn: a bold lead that just fits two lines here took three in the viewer
+        # and ran into its detail (0.0.37 Edita deck, closing page)
+        lead_h = max(R._need(g[0], w * 0.92) for g, (_, w) in zip(grid, cols)) if grid else 0.0
         foot_h = max((R._need(g[2], w) for g, (_, w) in zip(grid, cols) if g[2]), default=0.0)
         room = avail - mark_h
         fixed = lead_h + (0.12 if foot_h else 0) + foot_h + 0.08

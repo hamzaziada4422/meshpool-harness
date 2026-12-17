@@ -8,10 +8,16 @@ from __future__ import annotations
 
 import collections
 import re
+from pptx.enum.text import PP_ALIGN
 import hashlib
 
 from meshpool_harness.core.swallowed import swallowed
 
+
+
+# Labels the renderer draws onto its own chart at data positions (a football field's reference-price label sits in the
+# head room the chart leaves above its bars). 0.0.37: "Market price: 21.20 EGP" was reported as text on the chart.
+_ON_CHART = re.compile(r"^ov_(?:MarkerLabel|RangeLow|RangeHigh)\d+$")
 
 def _shapes(sl):
     for sh in sl.shapes:
@@ -180,6 +186,47 @@ def contrast_findings(prs) -> list[tuple[int, str]]:
     return out
 
 
+def _parallel(a: str, b: str) -> bool:
+    """Two labels built on one pattern, the shared figure in the same bracket ("Trading multiples (weight 0%)" and
+    "Precedent transactions (weight 0%)"): rows of a grid naming different things, not one point said twice."""
+    br = re.compile(r"\([^()]*\d[^()]*\)")
+    pa, pb = br.findall(a), br.findall(b)
+    if not pa or pa != pb:
+        return False
+    rest = lambda t: {w.lower() for w in re.findall(r"[A-Za-z]{4,}", br.sub(" ", t))}   # noqa: E731
+    return not (rest(a) & rest(b))
+
+
+def _ink(sh, box):
+    """The part of a text box its text covers: a one-line, left-aligned label in a wide box covers only its own
+    width ("7,909 EGP m" in an 8 in stat box does not reach the label set 3.8 in to its right)."""
+    try:
+        tf = sh.text_frame
+        paras = [p for p in tf.paragraphs if p.text.strip()]
+        if len(paras) != 1 or paras[0].alignment not in (None, PP_ALIGN.LEFT):
+            return box
+        sz = max([r.font.size.pt for r in paras[0].runs if r.font.size] or [18])
+        w = len(paras[0].text) * sz * 0.56 / 72 + 0.15
+        return (box[0], box[1], min(box[2], w), box[3]) if w < box[2] else box
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "forge.layoutcheck.ink")
+        return box
+
+
+def _badge_in_margin(a, ba, b, bb) -> bool:
+    """A number badge ("01") drawn in a card's left inset, clear of the card's text: the card's text starts right of
+    the badge. 0.0.37: every numbered point card on the Edita deck was reported as two texts on top of each other."""
+    for x, bx, y, by in ((a, ba, b, bb), (b, bb, a, ba)):
+        if len((_text_of(x) or "").strip()) <= 3:
+            try:
+                ml = (y.text_frame.margin_left or 0) / 914400
+            except Exception:  # noqa: BLE001
+                continue
+            if by[0] + ml >= bx[0] + bx[2] - 0.02:
+                return True
+    return False
+
+
 def repeated_points(prs) -> list[tuple[int, str]]:
     """Two short text boxes on one page that carry the same figure and a shared key word say the same thing twice ("Math & Music
     drew 93" and "Our best internal event drew 93"): the page says it once."""
@@ -190,6 +237,8 @@ def repeated_points(prs) -> list[tuple[int, str]]:
         for sh in _shapes(sl):
             t = _text_of(sh)
             ws = t.split()
+            if sh.name in ("Source", "Footnotes", "Firm") or t.lstrip().lower().startswith(("source:", "sources:")):
+                continue                                   # where the page's facts come from is not a point
             if sh.has_text_frame and 3 <= len(ws) <= 14 and "\n" not in t.strip():
                 nums = frozenset(_r.findall(r"\d[\d,.]*", t))
                 if nums:
@@ -197,7 +246,7 @@ def repeated_points(prs) -> list[tuple[int, str]]:
         for i in range(len(items)):
             for j in range(i + 1, len(items)):
                 a, b = items[i], items[j]
-                if a[1] == b[1] and a[2] & b[2] and a[0] != b[0] and not (len(a[1]) > 1):
+                if a[1] == b[1] and a[2] & b[2] and a[0] != b[0] and not (len(a[1]) > 1) and not _parallel(a[0], b[0]):
                     out.append((n, f"the points '{a[0][:30]}' and '{b[0][:30]}' say the same thing twice: state the figure once and use the other point for a different fact"))
                     break
     return out
@@ -311,6 +360,8 @@ def findings(path, sources=None) -> list[tuple[int, str]]:
         frames = [s for s in sl.shapes if getattr(s, "has_table", False) and s.has_table or getattr(s, "has_chart", False) and s.has_chart]
         # 1. a text box on a table or chart frame (not the frame's own caption inside it)
         for t in texts:
+            if _ON_CHART.match(t.name or ""):   # the renderer's own labels, placed in the room it left on the chart
+                continue
             tb = _box(t)
             area = max(tb[2] * tb[3], 1e-6)
             for f in frames:
@@ -347,11 +398,12 @@ def findings(path, sources=None) -> list[tuple[int, str]]:
                 swallowed(_e, "forge.layoutcheck.table_height")
         # 1c. two text boxes on top of each other
         for i_, a_ in enumerate(texts):
-            ba = _box(a_)
+            ba = _ink(a_, _box(a_))
             for b_ in texts[i_ + 1:]:
-                bb = _box(b_)
+                bb = _ink(b_, _box(b_))
                 small = max(min(ba[2] * ba[3], bb[2] * bb[3]), 1e-6)
-                if _inter(ba, bb) / small > 0.3 and not (a_.is_placeholder or b_.is_placeholder):
+                if _inter(ba, bb) / small > 0.3 and not (a_.is_placeholder or b_.is_placeholder) \
+                        and not _badge_in_margin(a_, ba, b_, bb):
                     out.append((n, f"the texts '{_text_of(a_)[:25]}' and '{_text_of(b_)[:25]}' overlap: move one clear of the other"))
                     break
             else:

@@ -2079,6 +2079,26 @@ figures support. Do not flag different quantities that merely look alike. Return
 _NUMTOK = re.compile(r"^[$€£]?-?\d[\d,]*(?:\.\d+)?\s?(?:%|pp|x|bn|[BMK])?$")
 
 
+def _same_figure(a: str, b: str, rel: float = 0.03) -> bool:
+    """Two tokens that can be one figure written two ways: the same unit and within 3% ($6.92B and $6.93B, 1.88% and
+    1.9%). 0.0.37: the checker called a 12-15% volume forecast and a 6.9% reported quarter one quantity, and the
+    replace wrote "12-6.9%" on the Edita deck; values that far apart are a finding for the writer, never a swap."""
+    def parts(t):
+        m = re.search(r"-?\d[\d,]*(?:\.\d+)?", t)
+        if not m:
+            return None, ""
+        try:
+            v = float(m.group(0).replace(",", ""))
+        except ValueError:
+            return None, ""
+        return v, re.sub(r"[\d,.\s-]", "", t).lower()
+    va, ua = parts(a)
+    vb, ub = parts(b)
+    if va is None or vb is None or (ua != ub and ua and ub):   # a bare "3.4" may take the unit of "$3.4B"
+        return False
+    return abs(va - vb) <= rel * max(abs(va), abs(vb), 1e-9)
+
+
 def unify_figures(slides, client, models: list[str], task_id: str = "consistency") -> list[str]:
     """Apply the checker's mechanical fixes before a render: where it names the one value to use and the others are
     plain figures ($6.92B for $6.93B, 1.9% for 1.88%), those exact tokens are replaced on the slides it names, in
@@ -2090,7 +2110,8 @@ def unify_figures(slides, client, models: list[str], task_id: str = "consistency
         use = str(c.get("use") or "").strip() if isinstance(c, dict) else ""
         if not _NUMTOK.match(use):
             continue
-        olds = [str(v).strip() for v in c.get("values") or [] if _NUMTOK.match(str(v).strip()) and str(v).strip() != use]
+        olds = [str(v).strip() for v in c.get("values") or [] if _NUMTOK.match(str(v).strip()) and str(v).strip() != use
+                and _same_figure(str(v).strip(), use)]
         ns = {int(x) for x in c.get("slides") or [] if str(x).isdigit() and 1 <= int(x) <= len(slides)}
         for v in olds:
             at = use.find(v)                                       # "52" -> "52%", "3.4" -> "$3.4B": never again
@@ -3212,6 +3233,7 @@ def drop_mislabelled_stats(slides: list, facts: list) -> list[str]:
 
 
 VALUATION_ARCHETYPES = {"football_field", "benchmark", "waterfall_bridge"}
+_VALUE_BRIDGE = re.compile(r"(?i)\b(?:valu\w*|enterprise|equity|per share|EV|DCF|worth|price)\b")
 
 
 # how a planned slide on a topic the user named reads (engine.EXHIBITS labels)
@@ -3228,6 +3250,78 @@ def kit_template(template, brand) -> str | None:
     The learned master has none of the deck's slides, so the template's own cover and closing cannot come from it (ds10, ds11)."""
     tf = (brand or {}).get("template_file") if isinstance(brand, dict) else None
     return tf or template
+
+
+_MODEL_CHARTS = ("football_field", "waterfall_bridge")
+
+
+def _repeats_model_page(slides: list, fixed: list) -> set:
+    """Indexes of writer pages that draw the same exhibit as a model page: a football field or a bridge (as the
+    page's archetype or as a chart part on a grid) with two or more of its categories (methods, bridge steps) in
+    common, by name or by their first word ("52-week trading range" and "52-week range"). The model page is the one
+    traced to the workbook."""
+    kinds = {"range": "football_field", "football_field": "football_field", "waterfall": "waterfall_bridge",
+             "bridge": "waterfall_bridge", "waterfall_bridge": "waterfall_bridge"}
+
+    def charts(p):
+        out_ = [p.get("chart")] + [x.get("chart") if isinstance(x.get("chart"), dict) else x
+                                   for x in p.get("parts") or [] if isinstance(x, dict) and x.get("type") == "chart"]
+        return [c for c in out_ if isinstance(c, dict)]
+
+    def exhibits(p):
+        got = {}
+        for c in charts(p):
+            k = kinds.get(str(c.get("kind") or "")) or (p.get("archetype") if p.get("archetype") in _MODEL_CHARTS
+                                                         else None)
+            if k and c.get("categories"):
+                got.setdefault(k, set()).update(
+                    re.sub(r"\W+", " ", str(x)).strip().lower() for x in c.get("categories") or [])
+        return got
+
+    def same(a, b):
+        return len(a & b) >= 2 or len({x.split()[0] for x in a if x} & {x.split()[0] for x in b if x}) >= 2
+    model = [exhibits(f) for f in fixed]
+    out = set()
+    for i, s_ in enumerate(slides):
+        if s_.get("fixed"):
+            continue
+        for k, mine in exhibits(s_).items():
+            if any(k in m and same(mine, m[k]) for m in model):
+                out.add(i)
+    return out
+
+
+def _hollow_pages(slides: list, fixed: list) -> set:
+    """Indexes of writer pages with nothing to draw: the body is only charts that carry no data (0.0.37 Edita
+    deck, slide 5: a heading over an empty page), or a table whose cells are mostly [GAP] markers while a model
+    page already draws a table from the workbook (slide 10: a sensitivity grid of dashes beside the model's)."""
+    def has_data(c):
+        c = c.get("chart") if isinstance(c.get("chart"), dict) else c
+        return bool(c.get("_gap") or any(v for k, v in c.items() if isinstance(v, (list, dict)) and k not in (
+            "prov", "title_prov", "callout", "annotations", "series")) or any(
+            isinstance(se, dict) and se.get("values") for se in c.get("series") or []))
+
+    def gap_share(t):
+        cells = [str(x) for r in (t or {}).get("rows") or [] if isinstance(r, list) for x in r[1:]]
+        return sum("[GAP" in x for x in cells) / len(cells) if cells else 0.0
+    model_table = any(f.get("table") or any(isinstance(p, dict) and p.get("table") for p in f.get("parts") or [])
+                      for f in fixed)
+    out = set()
+    for i, s_ in enumerate(slides):
+        if s_.get("fixed") or s_.get("archetype") in ("cover", "agenda", "closing", "section", "divider"):
+            continue
+        parts = [p for p in s_.get("parts") or [] if isinstance(p, dict)]
+        charts = [p for p in parts if p.get("type") == "chart"]
+        if isinstance(s_.get("chart"), dict):
+            charts.append(s_["chart"])
+        body = [p for p in parts if p.get("type") != "chart"] + [s_.get(k) for k in (
+            "table", "bullets", "points", "takeaway", "items", "columns", "stats", "body") if s_.get(k)]
+        if charts and not body and not any(has_data(c) for c in charts):
+            out.add(i)
+        tables = [s_.get("table")] + [p.get("table") for p in parts]
+        if model_table and any(isinstance(t, dict) and gap_share(t) > 0.5 for t in tables):
+            out.add(i)
+    return out
 
 
 def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=None, task_id="forge",
@@ -3419,7 +3513,13 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                    + ". No other slide: no cover, no executive summary, no agenda, "
                    "no closing slide of its own; ")
         closing = ""
-    if required_topics and fixed and not insert:
+    _room0 = narrative_n - (0 if bare else 1)
+    if required_topics and fixed and not insert and len(required_topics) < max(2, _room0 - 1):
+        # 0.0.37: one or two named exhibits in a longer deck are slides the deck must hold, not the whole deck (an
+        # Edita "about 15 slides ... from my DCF workbook" came back as 4 slides)
+        fixed_txt += ("\nThe deck must hold one slide on each of these, among the others: "
+                      + "; ".join(str(t) for t in required_topics) + ".")
+    elif required_topics and fixed and not insert:
         # the user listed the deck's contents (owner, Dec 2026: "include: situation overview, comps, football field,
         # LBO returns and key risks" came back with an executive summary and next steps instead of the overview and
         # the risks): the computed pages cover some, these slides the rest, and nothing else is planned
@@ -3464,7 +3564,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                                     models=_CR.text_models(_CR.settings(rules)) or [MODEL], out_dir=str(out),
                                     rules=rules, task_id=f"{task_id}-dossier",
                                     max_questions=6 if _few else 10 if slides_wanted <= 5 else 12,
-                                    time_budget_s=90 if _few else 180 if slides_wanted <= 5 else 270)
+                                    time_budget_s=90 if _few else 100)          # 0.0.37: 270 s held the Edita deck
             facts.extend(dossier["facts"])
             _dfail = [f for f in dossier.get("failures") or [] if isinstance(f, str)]   # its own steps, not a blocked page
             if _dfail:
@@ -3974,8 +4074,9 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
     # asked, and the bookends add one; the agenda and the executive summary fit inside the count, never on top.
     if fixed:                                    # the model's pages are the only valuation exhibits (final review: a
         for x in plan:                           # writer-planned football field drew $900m-$900m bars and a hurdle
-            if x.get("archetype") in VALUATION_ARCHETYPES:   # claim the model contradicts)
-                x["archetype"] = "argument_only"
+            if x.get("archetype") in VALUATION_ARCHETYPES and not (   # claim the model contradicts)
+                    x.get("archetype") == "waterfall_bridge" and not _VALUE_BRIDGE.search(str(x.get("title") or ""))):
+                x["archetype"] = "argument_only"          # 0.0.37: a net debt or cash bridge stays a waterfall
     from engines.forge import chrome as CH            # section dividers (chrome.py): inside the asked slide count
     div_k = CH.divider_count(plan) if not insert and CH.want_dividers(brief, slides_wanted, brand) else 0
     plan, cut = fit_count(plan, narrative_n - div_k)
@@ -4342,6 +4443,16 @@ built by the engine: do not write them.""",
         from engines.forge.diagrams.sizing import set_form     # asks for bars (a live build drew plain bars)
         for s_ in slides:
             set_form(s_, brief)
+    if not insert:                                             # a writer page that redraws a model page's chart
+        dup = (_repeats_model_page(slides, fixed) if fixed else set()) | _hollow_pages(slides, fixed or [])
+        if len(slides) - len(dup) < 3:                         # (its own football field beside the model's) goes,
+            dup = set()                                        # and so does a page with nothing to draw
+        if dup:                                                # 0.0.37 Edita deck, slides 11 and 12
+            print(f"dropped {len(dup)} page(s) that repeat a model page or have nothing to draw: "
+                  + "; ".join(str(slides[i].get("title", ""))[:60] for i in dup), file=sys.stderr)
+            if len(plan) == len(slides):
+                plan[:] = [x for i, x in enumerate(plan) if i not in dup]
+            slides[:] = [x for i, x in enumerate(slides) if i not in dup]
     if fixed:                                                  # model pages go in before the closing slide
         at = len(slides) - 1 if slides and slides[-1].get("archetype") in ("closing", "next_steps", "end") \
             else len(slides)
@@ -5320,8 +5431,11 @@ slide JSON.
     from engines.forge import trace as TR                    # every figure traces to a source, or the deck is not done
 
     def trace_research(qs_):
+        # 0.0.37: tracing ran 108 s of web lookups six minutes into the Edita build; it gets 45 s (MH_TRACE_RESEARCH_S)
+        rv = dict((rules or {}).get("review") or {})
+        rv["research"] = dict(rv.get("research") or {}, time_budget_s=float(os.environ.get("MH_TRACE_RESEARCH_S") or 45))
         got = RS.investigate(qs_, facts, client=client, models=critics.text_models(critics.settings(rules)),
-                             out_dir=str(out), rules=rules, task_id=f"{task_id}-research-trace",
+                             out_dir=str(out), rules=dict(rules or {}, review=rv), task_id=f"{task_id}-research-trace",
                              names=subjects if dossier is not None else None)
         research_log.append(dict(got, step="figure tracing"))
         return got["facts"]

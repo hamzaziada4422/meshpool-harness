@@ -197,6 +197,49 @@ def _chart_holds(charts: list, allow_derived: bool, ignore=None) -> tuple[set, s
     return derived, kinds
 
 
+# the renderer's labels written from a chart's own data (bar ends, reference lines): "(13.85 EGP)" at the end of a
+# negative football-field bar is the chart, not a quote of it (0.0.37 Edita deck)
+_CHART_OWN_LABEL = re.compile(r"^ov_(?:RangeLow|RangeHigh|MarkerLabel)\d+$")
+
+
+def _in_chart_column(s: dict, sh: dict) -> bool:
+    """The text sits in a chart's column (above, beside within, or under it), not in a panel of its own beside the
+    chart. 0.0.37: a "What the market already prices" panel (market price, 52-week range, broker targets) next to a
+    chart of value by method held the Edita deck as a draft."""
+    frames = [x for x in s["shapes"] if x.get("role") == "chart" and x.get("w")]
+    if not frames or sh.get("x") is None or not sh.get("w"):
+        return True
+    for f in frames:
+        lo, hi = max(f["x"], sh["x"]), min(f["x"] + f["w"], sh["x"] + sh["w"])
+        if hi - lo >= 0.5 * sh["w"]:
+            return True
+    # beside the chart: commentary on it, unless its column opens with a heading of its own (a second exhibit)
+    for hd in s["shapes"]:
+        if not re.match(r"(?:Tab|Heading)\d+$", str(hd.get("name") or "")) or hd.get("x") is None or not hd.get("w"):
+            continue
+        lo, hi = max(hd["x"], sh["x"]), min(hd["x"] + hd["w"], sh["x"] + sh["w"])
+        if hi - lo >= 0.5 * sh["w"] and hd["y"] <= sh.get("y", 0) and not any(
+                max(hd["x"], f["x"]) < min(hd["x"] + hd["w"], f["x"] + f["w"]) for f in frames):
+            return False
+    return True
+
+
+_AMOUNT_LABEL = re.compile(r"(?i)(?:[$€£]|\b(?:EGP|USD|EUR|GBP|SAR|AED|per share|value per share|price)\b)")
+
+
+def _with_unit(s: dict) -> list:
+    """The slide's charts, each with the unit its subtitle names when the chart carries no number format ("Value per
+    share, EGP"): a 48.3% share of enterprise value in the title is then another measure, not a misquote of a chart
+    in EGP. 0.0.37: the Edita deck was held as a draft for it."""
+    sub = " ".join(sh["text"] for sh in s["shapes"] if sh.get("text") and "subtitle" in str(sh.get("name") or "").lower())
+    out = []
+    for c in s["charts"]:
+        if not (c.get("formats") or []) and sub and "%" not in sub and _AMOUNT_LABEL.search(sub):
+            c = dict(c, formats=['"$"#,##0'])
+        out.append(c)
+    return out
+
+
 def unplotted(charts: list, texts: list, ignore=None, agreement: dict | None = None) -> list[str]:
     """The figures quoted in texts (a slide's title and body) that its charts do not hold (P14): not a value, not a
     figure read off the chart (_chart_holds), and not a quote of another measure (a "+$3.4B" beside a chart of shares is not a
@@ -221,9 +264,65 @@ def _benchmark(text: str, raw: str) -> bool:
     return False
 
 
+_RANGE_LOW = re.compile(r"(?i)^(?:low|lower|min|minimum|start|from|offset|base)\b")
+_RANGE_SPAN = re.compile(r"(?i)^(?:range|spread|span|width)\b")
+_RANGE_HIGH = re.compile(r"(?i)^(?:high|upper|max|maximum|to)\b")
+
+
+def _ranges(charts: list) -> list[tuple]:
+    """The spans a range chart (football field) draws: an invisible "Low" bar with a "Range" bar stacked on it. A
+    figure inside a span is on the chart (the base value of EGP 40.78 sits in the 37.85-44.12 DCF bar). 0.0.37: the
+    Edita deck was held as a draft for quoting the DCF base value beside the range it brackets."""
+    out = []
+    for c in charts:
+        se = [x for x in c.get("series") or [] if x.get("values")]
+        if len(se) != 2 or not _RANGE_LOW.match(se[0].get("name") or ""):
+            continue
+        stacked = bool(_RANGE_SPAN.match(se[1].get("name") or ""))       # "Low" + "Range": an offset and a width
+        if not stacked and not _RANGE_HIGH.match(se[1].get("name") or ""):   # "Low" + "High": the two ends
+            continue
+        for lo, w in zip(se[0]["values"], se[1]["values"]):
+            if isinstance(lo, (int, float)) and isinstance(w, (int, float)):
+                hi = lo + w if stacked else w
+                if hi >= lo:
+                    out.append((lo, hi))
+    return out
+
+
+_MEASURES = ("revenue", "sales", "margin", "ebitda", "ebit", "profit", "income", "earnings", "eps", "price", "cost",
+             "capex", "debt", "cash", "volume", "users", "customers", "employees", "headcount", "dividend", "yield",
+             "inflation", "rate", "share", "valuation", "multiple", "return", "orders", "units", "assets")
+
+
+def _measures(text: str) -> set:
+    w = set(re.findall(r"[a-z]+", text.lower()))
+    return {m for m in _MEASURES if m in w or m + "s" in w}
+
+
+def _clause(text: str, raw: str) -> str:
+    i = text.find(raw)
+    if i < 0:
+        return text
+    a = max(text.rfind(ch, 0, i) for ch in ".;\n/") + 1
+    ends = [j for j in (text.find(ch, i + len(raw)) for ch in ".;\n/") if j >= 0]
+    return text[a:min(ends) if ends else len(text)]
+
+
+def _names_other_measure(charts: list, text: str, raw: str) -> bool:
+    """The figure's clause names a measure the chart does not plot ("reported revenue grew 32.6%" beside a chart of
+    volume growth by segment): context, not a quote of the chart. Only when the chart's own labels name a measure,
+    so a chart labelled "Series 1" is still held to its title."""
+    lab = " ".join(str(x) for c in charts for x in [*(se.get("name") or "" for se in c.get("series") or []),
+                                                     *(c.get("categories") or [])])
+    have = _measures(lab)
+    said = _measures(_clause(text, raw))
+    return bool(have) and bool(said) and not (said & have)
+
+
 def unplotted_figures(charts: list, texts: list, ignore=None, agreement: dict | None = None) -> list[tuple]:
     """unplotted() as (figure as written, value, unit), so a message can set each beside the chart's own values."""
     A = agreement or {}
+    spans = _ranges(charts)
     derived, kinds = _chart_holds(charts, A.get("allow_derived", True), ignore)
     tol = A.get("rel_tolerance", 0.006)
 
@@ -238,7 +337,10 @@ def unplotted_figures(charts: list, texts: list, ignore=None, agreement: dict | 
         return _close(c, d, tol) or _rounded(raw, u, c, d)
     allq = [(str(t or ""), q) for t in texts for q in _numbers(str(t or ""), ignore)]
     bench = {q[0] for t, q in allq if _benchmark(t, q[0])}        # the price named once is the price on every line
-    quoted = [q for _, q in allq if q[0] not in bench]
+    other = {q[0] for t, q in allq if _names_other_measure(charts, t, q[0])}
+    inside = {q[0] for _, q in allq if any(lo - 1e-9 <= c <= hi + 1e-9 for lo, hi in spans
+                                           for c in _candidates(abs(q[1]), q[2]))}
+    quoted = [q for _, q in allq if q[0] not in bench | other | inside]
     held = {abs(x) for x in derived}
     return [(raw, v, u) for raw, v, u in quoted if not other_measure(raw, u)
             and not any(agree(raw, abs(v), u, c, d) for c in _candidates(abs(v), u) for d in held)]
@@ -1210,8 +1312,10 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         # ---------------- P14 text agrees with chart (pages computed from a model are traced cell by cell instead)
         if s["charts"] and "computed:1" not in (s.get("name") or ""):
             quoted = [sh["text"] for sh in s["shapes"]
-                      if sh["role"] in ("title", "title_inferred", "body", "subtitle") and sh["text"]]
-            mismatch = unplotted_figures(s["charts"], quoted, ignore, R["agreement"])
+                      if sh["role"] in ("title", "title_inferred", "body", "subtitle") and sh["text"]
+                      and (sh["role"] in ("title", "title_inferred") or _in_chart_column(s, sh))
+                      and not _CHART_OWN_LABEL.match(str(sh.get("name") or ""))]
+            mismatch = unplotted_figures(_with_unit(s), quoted, ignore, R["agreement"])
             if mismatch:
                 # each figure beside the chart value nearest to it, and what the chart plots: "Slide 5: 25M" alone did
                 # not say the chart counted companies (15, 13, 10) while the text quoted funding (live run, Dec 2026)

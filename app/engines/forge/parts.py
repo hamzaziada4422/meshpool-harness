@@ -295,8 +295,8 @@ def concept_form(c: dict):
     rest = cats[-1] == "Rest"
     order = sorted(range(2), key=lambda j: -vals[j])
     big, small = order
-    if min(vals) / max(vals) > 0.12:
-        return None
+    if min(vals) <= 0 or min(vals) / max(vals) > 0.12:    # 0.0.37: 100% against 0% is a statement, not a picture
+        return None                                       # (the Edita deck drew a full 100-square waffle for "100%")
     sname = R._txt((c.get("series") or [{}])[0].get("name")) if c.get("series") else ""
     def lab(j):
         if cats[j] == "Rest":
@@ -606,6 +606,11 @@ def _p_stats_visual(ctx, sl, n, part, box, i, s, style):
             ctx.miss(n, f"figure {j + 1} of part {i}", 3)
 
 
+def _stat_icons_on() -> bool:
+    from . import auto_icons as AI
+    return os.environ.get("MH_STAT_ICONS", "1") != "0" and AI.wanted()
+
+
 def _stat_icons(items) -> list | None:
     """One icon per figure from its label's words (forge/auto_icons.py), or None."""
     from . import auto_icons as AI
@@ -646,12 +651,12 @@ def p_stats(ctx, sl, n, part, box, look, i, s, card):
     y += max(0.0, (h - used) / 2) if card is None else 0.0
     top_pad = (th - P["th"]) / 2 + 0.08                   # every figure in a row starts on the same line
     ICON_D = 0.5                                          # 0.0.34: each figure's icon over it, when all have one
-    if os.environ.get("MH_STAT_ICONS", "1") != "0" and not all(str(it.get("icon") or "").strip() for it in items):
+    if _stat_icons_on() and not all(str(it.get("icon") or "").strip() for it in items):
         from . import auto_icons as AI                    # not all given: each figure's icon from its label's words
         keys = _stat_icons(items)
         if keys and AI.room(sl, s, len(keys)):
             items = [dict(it, icon=k_) for it, k_ in zip(items, keys)]
-    any_icon = os.environ.get("MH_STAT_ICONS", "1") != "0" and all(str(it.get("icon") or "").strip() for it in items)
+    any_icon = _stat_icons_on() and all(str(it.get("icon") or "").strip() for it in items)
     with_icon = P["style"] == "stack" and any_icon and th >= P["th"] + ICON_D + 0.15
     side_icon = P["style"] != "stack" and any_icon and th >= 0.45 and tw - P["vw"] > 2.0
     if side_icon:                                         # figure rows: the icon leads each row
@@ -1617,7 +1622,7 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
         P = stats_plan(_stat_items(part), iw, LOOKS[look]["card"], up=bump)
         ic = 0.0
         its = [it for it in _stat_items(part) if isinstance(it, dict)]
-        if P["style"] == "stack" and os.environ.get("MH_STAT_ICONS", "1") != "0" and \
+        if P["style"] == "stack" and _stat_icons_on() and \
                 (all(str(it.get("icon") or "").strip() for it in its) or _stat_icons(its[:6])):
             ic = 0.65                                      # 0.0.34: room for each figure's icon (p_stats)
         tot = P["total"] + ic

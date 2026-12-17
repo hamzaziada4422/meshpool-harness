@@ -6086,9 +6086,9 @@ def a_agenda(ctx, s, sl, n):
     name_sz = min(name_sz, 20 if _lw > 6 else 22, 18 if _lw > 9 else 22, 16 if _lw > 12 else 22)
     d = min(0.62, rh - 0.3)                                    # number disc
     from .compose import MAX_ICONS as _MI
-    icons = len(secs) <= _MI                                   # the page's icon cap (P9); the discs number it
-    ix = LEFT + d + 0.3
     from . import auto_icons as AI                              # each section's own icon in place of its number,
+    icons = len(secs) <= _MI and AI.wanted()                   # the page's icon cap (P9); the discs number it.
+    ix = LEFT + d + 0.3                                        # 0.0.37: none unless asked (consulting default)
     own = (AI.pick([(x.get("icon"), x["title"], x.get("detail")) for x in secs])   # when every section has one
            if not AI.numbers() else None)
     if own and AI.room(sl, s, len(own)):
@@ -6108,6 +6108,11 @@ def a_agenda(ctx, s, sl, n):
                 for x in secs]
         if sum(words(x.get("detail")) for x in secs) > budget or any(words(x["detail"]) > max(per, 12) for x in secs):
             secs = [dict(x, detail=None) for x in secs]        # still too long: names and pages only
+    if not any(x.get("detail") for x in secs):                  # no claim column: the names take its width
+        nw = px - GUT - nx
+    while name_sz > 12 and max(_need([{"text": re.sub(r"\*\*", "", x["title"]), "size": name_sz, "bold": True}], nw)
+                               for x in secs) > rh - 0.06:
+        name_sz -= 1                                            # 0.0.37: long section names ran into each other
     if not hasattr(ctx, "agenda_slots"):
         ctx.agenda_slots = []
     for i, sec in enumerate(secs):
@@ -6331,6 +6336,54 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
            carry: bool = True, theme=None, density: str | None = None, brand: dict | None = None,
            icon_set: str | None = None, notes_words: int | None = None, strict: bool = False,
            house_rules: str | None = None, notes: bool = True) -> dict:
+    res = _render_deck(slides, out_path, template, fix_labels, carry, theme, density, brand, icon_set, notes_words,
+                       strict, house_rules, notes)
+    if not strict and not template and os.environ.get("MH_ONE_TITLE_SIZE", "1") != "0":
+        try:
+            one_title_size(out_path)
+        except Exception as e:  # noqa: BLE001 - the deck stands as drawn
+            res.setdefault("errors", []).append(f"title size pass skipped: {type(e).__name__}")
+    return res
+
+
+def one_title_size(path: str) -> int:
+    """One title size on every content slide (0.0.37, consulting style: the Edita deck set titles at 25, 22 and 20 pt
+    by how long each was). The smallest size any content title needed goes to all of them; a title set smaller still
+    fits in fewer lines. The cover, dividers and the closing slide keep theirs. Returns slides changed."""
+    from pptx import Presentation
+    from pptx.util import Pt
+    from .merge import _title_shape
+    prs = Presentation(path)
+    found = []
+    for i, sl in enumerate(prs.slides):
+        if i == 0:
+            continue
+        t = _title_shape(sl)
+        if t is None or not t.name.lower().startswith("title"):
+            continue
+        runs = [r for p in t.text_frame.paragraphs for r in p.runs if r.font.size]
+        if not runs:
+            continue
+        top = max(r.font.size.pt for r in runs)
+        if 18 <= top <= 26:                       # a divider's or a big-number title is not a running title
+            found.append((runs, top))
+    if len(found) < 2:
+        return 0
+    low = min(top for _, top in found)
+    n = 0
+    for runs, top in found:
+        if top != low:
+            for r in runs:
+                if r.font.size.pt == top:
+                    r.font.size = Pt(low)
+            n += 1
+    if n:
+        prs.save(path)
+    return n
+
+
+def _render_deck(slides, out_path, template=None, fix_labels=True, carry=True, theme=None, density=None, brand=None,
+                 icon_set=None, notes_words=None, strict=False, house_rules=None, notes=True) -> dict:
     """strict: build exactly on the template's own layouts and placeholders (engines/forge/strict.py), for a designed
     company master; house_rules: the text of the rules that came with it. Everything below is the usual path.
 
@@ -6357,6 +6410,8 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
     except Exception:                                      # noqa: BLE001 - unreadable rules: the strict default
         PICTURES["allow"] = False
     slides = normalise_currency(slides)
+    from . import auto_icons as _AI                          # 0.0.37: no icons unless the user asked
+    slides = _AI.strip(slides)
     _set_icons(icon_set or (theme.get("icon_set") if isinstance(theme, dict) else None))
     BRAND.update({**BRAND_OFF, **{k: v for k, v in (brand or {}).items() if k in BRAND}})
     if template:                                           # the firm's master prints its own tag and logo

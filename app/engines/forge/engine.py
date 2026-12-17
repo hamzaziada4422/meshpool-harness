@@ -1575,6 +1575,9 @@ def keep_only(pptx: str, title: str, archetype: str | None = None) -> int | None
         return None
 
 
+_SOURCE_AFTER = re.compile(r"(?i)[\s-]*(?:\w+[\s-]+)?(?:workbook|model|file|spreadsheet|sheet|excel|xlsx|attachment)s?\b")
+
+
 def narrative_topics(words: str, fixed: list[dict]) -> list[str]:
     """Exhibits the user named that no computed page covers (a situation overview, the risks; comps when no peer
     could be sourced), in the user's order: the planner must write a slide for each."""
@@ -1582,7 +1585,8 @@ def narrative_topics(words: str, fixed: list[dict]) -> list[str]:
     have = {_page_kind(p) for p in fixed or []}
     hits = []
     for label, ask, kinds, _ in EXHIBITS:
-        m = re.search(ask, w, re.I)
+        m = next((m_ for m_ in re.finditer(ask, w, re.I)   # "from my DCF workbook" names the source, not a slide
+                  if not _SOURCE_AFTER.match(w, m_.end())), None)       # (0.0.37: it cut a 15-slide ask to 4)
         if m and not (set(kinds) & have):
             hits.append((m.start(), label))
     return [lab for _, lab in sorted(hits)] if fixed else []

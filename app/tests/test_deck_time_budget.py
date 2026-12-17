@@ -98,3 +98,17 @@ def test_a_deck_still_ships_when_every_model_call_hangs(live, tmp_path, monkeypa
     except Exception as e:                                            # a clear failure, never a hang
         assert "did not answer" in str(e) or "no JSON" in str(e), str(e)[:200]
     assert time.monotonic() - t0 < 60
+
+
+def test_past_the_rounds_budget_no_new_round_starts_but_calls_keep_their_time(monkeypatch):
+    """0.0.37: the Edita deck spent 8 of 15 minutes on review and tracing rounds after its first full draw."""
+    monkeypatch.delenv("MH_DECK_BUDGET_S", raising=False)
+    monkeypatch.setenv("MH_DECK_ROUNDS_S", "0.000001")
+    TLN.begin(None)
+    import time as _t
+    _t.sleep(0.01)
+    assert TLN.over_budget("deck review") and "deck review" in TLN._T["cut"]
+    assert TLN.call_cap(600) == 600
+    monkeypatch.setenv("MH_DECK_ROUNDS_S", "0")
+    TLN.begin(None)
+    assert not TLN.over_budget("deck review")

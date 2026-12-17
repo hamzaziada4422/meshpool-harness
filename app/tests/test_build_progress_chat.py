@@ -99,7 +99,8 @@ def test_office_jobs_bind_the_jobs_own_chat(monkeypatch):
         K.stage("Deck: checking the slides")
     import time
     OJ.JOBS["j1"]["started"] = time.time()
-    assert "Deck: checking the slides" in OJ.still_running("j1")
+    msg = OJ.still_running("j1")                       # 0.0.37: the stage is recorded, never narrated in the chat
+    assert "Still working" in msg and "Deck: checking the slides" not in msg
 
 
 def test_slides_tools_refuse_a_workbook_as_the_deck():

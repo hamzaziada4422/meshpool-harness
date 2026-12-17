@@ -175,6 +175,13 @@ def _env_guard():
 
 
 @pytest.fixture(autouse=True)
+def _icon_layouts_on(monkeypatch):
+    """0.0.37: a deck has no icons unless the user asks. The icon layouts' tests build decks with no user words, so
+    they opt in here; test_icons_when_asked_0037 checks the product default with this removed."""
+    monkeypatch.setenv("MH_ICONS_WHEN_UNKNOWN", "1")
+
+
+@pytest.fixture(autouse=True)
 def _deck_type_scale_guard():
     """The deck renderer keeps its type scale (T, DENSE, ARGUMENT, DENSITY) in module globals, set per deck and per
     slide by its density mode. A test that drew a present- or dense-mode deck left that scale behind and changed the

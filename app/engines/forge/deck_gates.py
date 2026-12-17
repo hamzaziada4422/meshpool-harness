@@ -26,6 +26,36 @@ def _norm_num(t: str) -> str:
     return t.rstrip("0").rstrip(".") if "." in t else t
 
 
+def _page_pct(x: float, raw: str, page: str) -> bool:
+    """A percentage the page works out from two of its own figures: the gap between them ("41.34 is within 1.4% of
+    40.78", "the 37.85 low is 62% above the 23.29 high") or the yearly growth between them ("4.02 to 20.92 is +39% a
+    year" over 1 to 10 years). 0.0.37: the Edita deck was held back for each of these."""
+    import itertools
+    nums = []
+    for m in re.finditer(r"(?<![\d.])\d[\d,]*(?:\.\d+)?", page):
+        try:
+            v = float(m.group(0).replace(",", ""))
+        except ValueError:
+            continue
+        if v > 0 and not re.fullmatch(r"(19|20)\d\d", m.group(0)) and v not in nums:
+            nums.append(v)
+    if len(nums) > 25:                    # a page dense with figures would match anything by chance
+        return False
+    years = sorted({int(y) for y in re.findall(r"(?<!\d)((?:19|20)\d\d)(?!\d)", page)})
+    spans = {b - a for a in years for b in years if 1 <= b - a <= 10}   # growth only over the years the page names
+    dec = len(raw.split(".")[1]) if "." in raw else 0
+    tol = 0.5 * 10 ** -dec + 1e-9
+    for a, b in itertools.permutations(nums, 2):
+        r = a / b
+        if abs(abs(r - 1) * 100 - x) <= tol or abs(r * 100 - x) <= tol and x < 100:
+            return True
+        if r > 1:
+            for k in spans:
+                if abs((r ** (1 / k) - 1) * 100 - x) <= tol:
+                    return True
+    return False
+
+
 def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
     """Every figure in a page's text (title, bodies, table cells) must be in a fact (within rounding) or shown as arithmetic on the
     page: the writer deriving a number in prose is the commonest correctness failure ("7x" where the facts give 5x, a 86% title
@@ -47,6 +77,9 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
                     pct_vals.append(float(m.group(1).replace(",", "")))
                 except ValueError:
                     pass
+        for f in facts:                                      # a workbook keeps a percent as a fraction
+            for m in re.finditer(r"(?<![\d.])(-?[01]?\.\d{3,})(?![\d.])", str(f.get("text") or "")):
+                pct_vals.append(float(m.group(1)) * 100)        # ("| EBITDA margin | % | 0.1879 |" is 18.79%)
         ftext = " ".join(str(f.get("text") or "") for f in facts).lower()
 
         def known(x: float, raw: str) -> bool:
@@ -56,6 +89,8 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
         for i, sl in enumerate(Presentation(str(path)).slides, 1):
             if i == 1 and sum(len(sh.text_frame.text.split()) for sh in sl.shapes if sh.has_text_frame) < 40:
                 continue                                          # a cover carries no figures; a first page that is a content page does (ds11: invented budget on slide 1)
+            if "computed:1" in (getattr(sl, "name", "") or ""):
+                continue                                          # a page drawn from the user's model is traced cell by cell
             texts = [sh.text_frame.text for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
             for sh in sl.shapes:
                 if getattr(sh, "has_table", False) and sh.has_table:
@@ -83,7 +118,8 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
                     if raw.replace(",", "") in made:
                         continue
                     if unit == "%":                     # a percentage must be a percentage in the facts (60% is not the 60 attendees)
-                        if not any(abs(v - x) <= max(abs(v) * 0.015, 0.05) for v in pct_vals):
+                        if not any(abs(v - x) <= max(abs(v) * 0.015, 0.05) for v in pct_vals) and \
+                                not _page_pct(x, raw, page):
                             bad.add(raw + "%")
                         continue
                     if not known(x, raw):
