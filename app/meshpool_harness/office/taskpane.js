@@ -689,6 +689,14 @@ if (typeof document !== "undefined") (function () {
       list.appendChild(li);
     });
     $("undoAll").hidden = !S.changes.some(c => c.undo && !c.undone);
+    const n = S.changes.length, undone = S.changes.filter(c => c.undone).length;
+    $("chgCount").textContent = `${n} change${n === 1 ? "" : "s"} in this ${NOUN[S.host] || "file"}` + (undone ? `, ${undone} undone` : "");
+  }
+
+  function toggleChanges(open) {
+    const t = $("chgToggle"), on = open === undefined ? t.getAttribute("aria-expanded") !== "true" : !!open;
+    t.setAttribute("aria-expanded", String(on));
+    $("changeList").hidden = !on;
   }
 
   async function undoChange(ch) {
@@ -820,6 +828,7 @@ if (typeof document !== "undefined") (function () {
     if (S.busy && !answering) return;
     add("user", esc(text));
     $("inp").value = "";
+    fit();
     if (answering) {
       S.asking = false;
       $("send").disabled = true;
@@ -838,7 +847,8 @@ if (typeof document !== "undefined") (function () {
     let doc = null;
     try { doc = await MPTools.context(S.host); } catch (e) { doc = null; }   // the panel still sends without it
     if (gen !== S.gen) return;
-    if (ctx && ctx.short) $("log").lastElementChild.insertAdjacentHTML("beforeend", `<div class="note">with ${esc(ctx.short)}</div>`);
+    const mine = [...$("log").querySelectorAll(".msg.user")].pop();   // under the message, not the working line after it
+    if (ctx && ctx.short && mine) mine.insertAdjacentHTML("beforeend", `<span class="note">with ${esc(ctx.short)}</span>`);
     const first = !S.id;
     try {
       if (!S.id) {
@@ -864,7 +874,7 @@ if (typeof document !== "undefined") (function () {
     S.gen++;
     S.id = null; S.since = 0; S.bot = null; S.live = ""; S.final = ""; S.polling = false; S.ops = []; S.question = null;
     setBusy(false);
-    $("log").innerHTML = '<div id="empty" class="empty">New chat. Ask about what you selected, or ask for something new.</div>';
+    $("log").innerHTML = emptyHtml(S.host);
   }
 
   const QUICK = {
@@ -882,23 +892,36 @@ if (typeof document !== "undefined") (function () {
                  ["Build slides", "Add slides to this deck about: "]],
   };
 
+  // The first view of a chat: what meshpool can do in this kind of file, in one line each.
+  const NOUN = {Excel: "workbook", Word: "document", PowerPoint: "deck"};
+  function emptyHtml(host) {
+    return `<div id="empty" class="empty"><b>What should meshpool do in this ${NOUN[host] || "file"}?</b>` +
+      "<span>Ask about what you selected, or ask for something new. meshpool works in the file itself, and every " +
+      "change it makes is listed with Undo.</span></div>";
+  }
+  // The message box grows with what is typed, up to 40% of the panel, then scrolls.
+  function fit() { const t = $("inp"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 2, window.innerHeight * .4) + "px"; }
+
   function outside() {
     document.body.innerHTML = '<div class="off"><h2>Open this from Office</h2><p>This panel runs inside Excel, ' +
-      "PowerPoint or Word. Install it with <code>meshpool office install</code>, then click meshpool on the Home tab.</p></div>";
+      "PowerPoint or Word. Install it with <code>meshpool office install</code>, then open meshpool from Add-ins (under Developer Add-ins).</p></div>";
   }
 
   function boot(host) {
     if (!QUICK[host]) return outside();             // a plain browser tab, or another Office app
     S.host = host;
-    $("host").textContent = "in " + host;
+    $("host").textContent = host;
+    document.body.dataset.host = host;
+    $("log").innerHTML = emptyHtml(host);
     const q = $("quick");
     for (const [label, prompt] of QUICK[host]) {
       const b = document.createElement("button");
       b.textContent = label;
-      b.onclick = () => { if (prompt.endsWith(": ")) { $("inp").value = prompt; $("inp").focus(); } else send(prompt); };
+      b.onclick = () => { if (prompt.endsWith(": ")) { $("inp").value = prompt; fit(); $("inp").focus(); } else send(prompt); };
       q.appendChild(b);
     }
     $("composer").onsubmit = e => { e.preventDefault(); send($("inp").value); };
+    $("inp").oninput = fit;
     $("inp").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send($("inp").value); } };
     $("stop").onclick = stop;
     $("newChat").onclick = newChat;
@@ -909,6 +932,7 @@ if (typeof document !== "undefined") (function () {
     } catch (e) { /* not every host reports selection changes */ }
     $("pairAgain").onclick = pair;
     $("undoAll").onclick = undoAll;
+    $("chgToggle").onclick = () => toggleChanges();
     const em = $("editMode");
     em.value = editMode();
     em.onchange = () => { try { localStorage.setItem(MODE_KEY, em.value); } catch (e) { /* this session only */ } };

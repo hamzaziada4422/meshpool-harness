@@ -51,6 +51,8 @@ async function turn(page, text, until, answers) {
 }
 
 const changeLabels = page => page.$$eval("#changeList li", ls => ls.map(l => l.firstChild.textContent));
+// the changes list is one line above the message box until it is opened
+const openChanges = page => page.evaluate(() => { const t = document.getElementById("chgToggle"); if (t.getAttribute("aria-expanded") !== "true") t.click(); });
 const fake = (page, fn) => page.evaluate(fn);
 
 (async () => {
@@ -95,6 +97,7 @@ const fake = (page, fn) => page.evaluate(fn);
   let labels = await changeLabels(page);
   ok(labels.length === 10 && labels[0] === "New chart Chart 1" && labels.includes("Deleted row 5 on Sales") && labels.includes("Froze 1 row on Sales") && /Sales!D1$/.test(labels[9]), "Excel: the panel lists the 10 changes, newest first", labels);
   await page.screenshot({path: SHOTS + "/office_live_excel.png"});
+  await openChanges(page);
   await page.click("#changeList li:first-child button");
   await page.waitForFunction(() => __fake.sheets.Sales.charts.length === 0, null, {timeout: 10000});
   ok(/\(undone\)/.test(await page.innerText("#changeList li:first-child")), "Excel: Undo on one change removes just the chart and marks it undone");
@@ -110,6 +113,7 @@ const fake = (page, fn) => page.evaluate(fn);
   x = await fake(page, () => (__fake.sheets.Sales.shapes || []).map(p => ({name: p.name, left: p.left, top: p.top, width: p.width, height: p.height, bytes: p.bytes})));
   ok(x.length === 1 && x[0].name === "Logo" && x[0].left === 4 * 48 && x[0].top === 15 && x[0].width === 160 && x[0].height === 80 && x[0].bytes > 1000,
      "Excel: the picture is in the sheet with its bytes, at the cell, sized", x);
+  await openChanges(page);
   await page.click("#changeList li:first-child button");
   await page.waitForFunction(() => (__fake.sheets.Sales.shapes || []).length === 0, null, {timeout: 10000});
   ok(true, "Excel: Undo removes the picture");
@@ -136,6 +140,7 @@ const fake = (page, fn) => page.evaluate(fn);
   labels = await changeLabels(page);
   ok(labels.length === 6 && /^Move slide 4 to 2/.test(labels[0]), "PowerPoint: six changes listed, newest first", labels);
   await page.screenshot({path: SHOTS + "/office_live_powerpoint.png"});
+  await openChanges(page);
   await page.click("#changeList li:first-child button");
   await page.waitForFunction(() => __fake.read()[1].shapes[0].paras[0] === "Highlights", null, {timeout: 10000});
   ok(true, "PowerPoint: Undo on the move alone puts Risks back after the copies");
@@ -212,6 +217,7 @@ const fake = (page, fn) => page.evaluate(fn);
   labels = await changeLabels(page);
   ok(labels.length === 4 && /^Comment on paragraph 4/.test(labels[0]) && /Tracked changes on/.test(labels[3]), "Word: four changes listed, newest first", labels);
   await page.screenshot({path: SHOTS + "/office_live_word.png"});
+  await openChanges(page);
   await page.click("#changeList li:first-child button");
   await page.waitForFunction(() => __fake.comments.length === 0, null, {timeout: 10000});
   ok(true, "Word: Undo on the comment removes just the comment");
@@ -226,6 +232,7 @@ const fake = (page, fn) => page.evaluate(fn);
   w = await fake(page, () => __fake.paras.map(p => [p.style, p.text, p.pic ? [p.pic.width, p.pic.height, p.pic.alt, p.pic.bytes > 1000] : null]));
   ok(w.length === 7 && same(w[2], ["Normal", "", [200, 100, "Team logo", true]]) && w[1][1] === "Goals",
      "Word: the picture is its own Normal paragraph after the Goals heading, with its alt text", w);
+  await openChanges(page);
   await page.click("#changeList li:first-child button");
   await page.waitForFunction(() => __fake.paras.every(p => !p.pic), null, {timeout: 10000});
   w = await fake(page, () => ({now: __fake.state(), was: __fake.original}));

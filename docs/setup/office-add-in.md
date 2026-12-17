@@ -1,6 +1,57 @@
 # meshpool in Excel, PowerPoint and Word
 
-The meshpool add-in puts a meshpool panel on the Home tab of Excel, PowerPoint and Word. Ask for something and meshpool does it in the open file: it reads the sheet, slides or document, writes cells and formulas, adds and deletes sheets, rows and slides, and edits slide and paragraph XML. Each change is listed in the panel with Undo.
+## Set it up in four steps
+
+About a minute, and only once. You need the meshpool app open, and Microsoft 365, Office 2021 or later, or Office in a web browser.
+
+In the meshpool app, open **Settings**, then **Connectors and tools**, then **Office apps**. The page walks you through these steps and ticks each one off as you go.
+
+![The Office apps page in meshpool Settings](img/office-settings.png)
+
+**1. Click Add to Office.** Your computer asks once if you trust meshpool. On Windows click **Yes**; on a Mac type your password and click **OK**.
+
+![Step 1: click Add to Office](img/office-step-1.png)
+
+**2. Close and reopen Excel, PowerPoint or Word.** Close the app completely (on a Mac, choose Quit from the app's menu), then open any file.
+
+![Step 2: close and reopen Office](img/office-step-2.png)
+
+**3. Click Add-ins, then meshpool.** Click **Add-ins** on the Home tab. meshpool is listed under **Developer Add-ins**: click it, and the panel opens next to your file.
+
+![Step 3: click Add-ins, then meshpool under Developer Add-ins](img/office-step-3.png)
+
+**4. Click Allow.** The first time, the panel shows six numbers and the meshpool app asks you to allow the same numbers. If they match, click **Allow**. That's it: ask the panel for what you need.
+
+![Step 4: check the numbers and click Allow](img/office-step-4.png)
+
+This is what the panel shows while it waits for you to click Allow:
+
+<img src="img/office-panel-connect.png" alt="The meshpool panel in Excel, waiting to be allowed" width="360">
+
+### Office in a web browser
+
+On the Office apps page, click **Using Office in a web browser? Show those steps**.
+
+1. Click **Add to Office** (as above), and trust the file `ca.crt` in your browser when it asks.
+2. Open any file at [office.com](https://www.office.com).
+3. Click **Home**, then **Add-ins**, then **More add-ins**, then **Upload My Add-in**, and choose the meshpool file. **Copy file location** on the Office apps page copies where it is.
+4. The meshpool panel opens (if not, click **Home**, then **Add-ins**, then **meshpool**). Then click **Allow** in the meshpool app.
+
+![Office in a browser, step 3: upload meshpool once](img/office-web-step-3.png)
+
+### I can't find meshpool in Add-ins
+
+- Close Office completely and open it again.
+- Windows: click **Home**, then **Add-ins**, then **More Add-ins**. Open the **My Add-ins** tab: meshpool is under **Developer Add-ins**. In some versions the button is **Insert**, then **My Add-ins**.
+- Mac: click **Insert**, then the arrow next to **My Add-ins**: meshpool is under **Developer Add-ins**.
+- The panel is blank: keep the meshpool app open while you use the panel.
+- Office 2016 and 2019 are too old for the panel.
+
+To remove it: Settings, Connectors and tools, Office apps, **Remove from Office**. Your files are not touched.
+
+## What it does
+
+The meshpool add-in opens a meshpool panel beside your file in Excel, PowerPoint and Word (Add-ins, then meshpool under Developer Add-ins). Ask for something and meshpool does it in the open file: it reads the sheet, slides or document, writes cells and formulas, adds and deletes sheets, rows and slides, and edits slide and paragraph XML. Each change is counted in a line above the message box; open it for the list, each with Undo.
 
 Status: live editing is new in 0.0.35. It is tested end to end with stand-in Office objects and the real meshpool app, but it has not yet been checked in real Excel, PowerPoint and Word on Windows and Mac. Please report what you see.
 
@@ -28,13 +79,13 @@ Anything on your computer can load the panel page, so the page carries no key. W
 - The connection lasts until meshpool quits. Close and reopen the panel, or restart meshpool, and it asks again.
 - The panel keeps its connection in memory, never on disk.
 - If more than one request is waiting, the app shows each code. Allow only the one your panel shows, and deny the rest.
-- Settings, Plugins, Office apps shows how many panels are connected, with a button that disconnects them all. Removing the add-in disconnects them too.
+- Settings, Connectors and tools, Office apps shows how many panels are connected, with a button that disconnects them all. Removing the add-in disconnects them too.
 
 Office loads add-in panels only over HTTPS, from a certificate the computer trusts. meshpool makes its own certificate for localhost. The certificate authority that signs it is limited to `localhost` and `127.0.0.1`, and its private key is thrown away as soon as the certificate is signed, so it cannot vouch for any other site.
 
-## Set it up
+## Set it up from a terminal, and details
 
-From the app: Settings, Plugins, Office apps, then Add meshpool to Office. Your system asks you to confirm the certificate (Windows shows a security warning, macOS asks for your password).
+From the app: Settings, Connectors and tools, Office apps, then Add to Office. Your system asks you to confirm the certificate (Windows shows a security warning, macOS asks for your password).
 
 From a terminal:
 
@@ -42,7 +93,7 @@ From a terminal:
 meshpool office install
 ```
 
-Then keep meshpool running, restart Excel, PowerPoint or Word, and click meshpool on the Home tab.
+Then keep meshpool running, restart Excel, PowerPoint or Word, click **Add-ins**, and click meshpool under **Developer Add-ins**.
 
 If you skipped trusting the certificate, run the install again (or click Trust the certificate in Settings): it asks again. The certificate lasts about two years; the install renews it when fewer than 30 days are left.
 
@@ -147,3 +198,4 @@ The document tools follow the tool set of [office-agents](https://github.com/hew
 - `testkit/office_live.js`: live editing in all three apps against a stand-in Office that keeps real state (`testkit/office_fakes.js`: formulas that calculate, slides stored as XML and exported as real packages, Word paragraphs with styles, tracked changes and comments). The mock model works the way a model does in the panel: it reads first, fixes a `#DIV/0!` it caused, retries a write that overwrite protection refused, and fails a slide XML find before getting it right. The script checks the document after each flow (values, formats, row deletes and the references that follow them, sheets, charts, slide text and order, paragraph styles), the confirm cards for deletes, the change list, Undo on one change, Undo all back to the original document exactly, an older PowerPoint without slide editing, a picture of a range, a slide and a Word page that reaches the model as a PNG, and the outline sent with each message.
 - `testkit/office_card.js`: the file cards of Office files in the app's chat (the badge, Open in Excel and Open in Word, the line about the Office apps), that the button hands that very file to the system, and that the route refuses other files and paths outside the chat.
 - `testkit/office_settings.js`: Settings, Office apps, add and remove.
+- `docs/setup/img/`: the walkthrough pictures above are screenshots of the Office apps page and the panel. The pictures inside each step are drawn by the page itself (a sketch of the Office ribbon, the system prompt and the Allow request), not screenshots of Microsoft Office.

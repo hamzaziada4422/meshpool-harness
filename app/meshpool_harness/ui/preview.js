@@ -40,7 +40,7 @@ function pvOfficeNote(row, apps, redraw) {
   const p = document.createElement("p");
   p.className = "pvoffice";
   p.innerHTML = `<span class="pvlogos">${apps.map(a => pvOfficeLogo(a, 16)).join("")}</span><span>meshpool works in ${esc(list)} too. ${on
-    ? `Open the file, then click <b>meshpool</b> on the Home tab to keep editing it there.`
+    ? `Open the file, then click Add-ins and <b>meshpool</b> to keep editing it there.`
     : `<button type="button" class="linkbtn" data-pvoffice="add">Add meshpool to Office</button> to edit your files inside ${apps.length === 1 ? esc(apps[0]) : "them"}.`}</span>`;
   row.appendChild(p);
   p.querySelector("[data-pvoffice]")?.addEventListener("click", () => { if (typeof openSettings === "function") openSettings("office"); });

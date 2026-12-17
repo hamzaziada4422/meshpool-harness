@@ -160,7 +160,8 @@ _CHART_NOTE = ("Colours come from the master: series take the accents in the ord
 
 # ------------------------------------------------------------------ icons
 ICON_RULES = [
-    "Icons are required, not optional: every step, stage, card, pillar, KPI, quadrant, section and option gets an icon.",
+    "Icons only when the user asks for them (the default consulting look numbers steps and cards); then every step, "
+    "stage, card, pillar, KPI, quadrant, section and option gets an icon.",
     "Each icon is one concrete object that pictures the idea beside it (truck for delivery, shield for risk, coins for "
     "cost, users for customers, clock for time), and no two icons on a slide are the same.",
     "Find it by searching: skill.icon(meaning) asks the concept table, then the user's icon library, then the built-in "

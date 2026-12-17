@@ -80,6 +80,10 @@ HELP = {
     "shadow": "Usage: meshpool shadow [PATH] [--sample] [--json]\nPrice token usage offline: no key, no network, no model call. "
               "PATH is a JSONL file of calls (model, in, out, cached, cache_write) or a usage ledger folder; with none "
               "it reads your own ledger. --sample shows an example, labelled as one. Counts are never invented.",
+    "transcribe": "Usage: meshpool transcribe FILE [--out PATH] [--language CODE] [--print]\nSpeech to text for an audio "
+                  "or video file, through the model service you set up (its speech route, or a chat model that hears "
+                  "audio), or faster-whisper on this computer when installed. Saved beside the file as "
+                  "NAME.transcript.md, with the time of each 5-minute part. MH_TRANSCRIBE_MODEL picks the model.",
     "uninstall": "Usage: meshpool uninstall\nRemove the terminal install: the meshpool command, its private Python and "
                  "packages. Your settings, key, chats and usage stay where they are.",
     "doctor": "Usage: meshpool doctor [FOLDER] | --failures [--days N] [--json]\nFind problems in settings, hooks, rules, "

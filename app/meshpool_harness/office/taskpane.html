@@ -12,38 +12,50 @@
   <img src="/office/icon-32.png" alt="" width="18" height="18">
   <span class="name">meshpool</span>
   <span id="host" class="host"></span>
-  <button id="newChat" class="ghost" title="Start a new chat">New chat</button>
+  <button id="newChat" class="icon" title="Start a new chat" aria-label="New chat"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7.5 2.5h-4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-4"/><path d="M11.3 2.2a1.2 1.2 0 0 1 1.7 1.7L8 8.9l-2.3.6.6-2.3z"/></svg><span>New chat</span></button>
 </header>
 <section id="pair" class="pair" hidden>
-  <h2>Connect this panel to meshpool</h2>
-  <p>Switch to the meshpool app and allow the request that shows this code:</p>
-  <div id="pairCode" class="code" aria-live="polite">&hellip;</div>
-  <p id="pairNote" class="note"></p>
-  <button type="button" id="pairAgain" hidden>Ask again</button>
+  <div class="pair-card">
+    <h2>Connect this panel</h2>
+    <p class="lead">meshpool runs on this computer. Confirm in the meshpool app that this panel is yours.</p>
+    <div id="pairCode" class="code" aria-live="polite">&hellip;</div>
+    <ol class="pair-steps">
+      <li><span><b>Switch to the meshpool app.</b> It shows a request with a code.</span></li>
+      <li><span><b>Check that the codes match.</b> If they do not, deny it.</span></li>
+      <li><span><b>Click Allow.</b> This panel connects by itself.</span></li>
+    </ol>
+    <p id="pairNote" class="note"></p>
+    <button type="button" id="pairAgain" hidden>Ask again</button>
+  </div>
+</section>
+<main id="log" aria-live="polite">
+  <div id="empty" class="empty"><b>What should meshpool do here?</b><span>Ask it to read, build or change this file. It works in the file itself, and every change it makes is listed with Undo.</span></div>
+</main>
+<section id="quick" class="quick" aria-label="Suggestions"></section>
+<section id="changes" class="changes" hidden>
+  <div class="head">
+    <button type="button" id="chgToggle" class="bar" aria-expanded="false" aria-controls="changeList"><span id="chgCount">Changes</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg></button>
+    <button type="button" id="undoAll" class="ghost small">Undo all</button>
+  </div>
+  <ol id="changeList" hidden></ol>
 </section>
 <section id="ctx" class="ctx">
-  <label><input type="checkbox" id="useSel" checked> <span id="ctxText">Include the selection</span></label>
-  <button id="refreshSel" class="ghost small" title="Read the selection again">Refresh</button>
-</section>
-<section id="quick" class="quick"></section>
-<main id="log" aria-live="polite">
-  <div id="empty" class="empty">Ask meshpool to read, build or change this document. It works in the file itself, and every change it makes is listed below with Undo.</div>
-</main>
-<section id="changes" class="changes" hidden>
-  <div class="head"><span>Changes in this document</span><button type="button" id="undoAll" class="ghost small">Undo all</button></div>
-  <ol id="changeList"></ol>
+  <label class="sel"><input type="checkbox" id="useSel" checked><span id="ctxText">Include the selection</span></label>
+  <button id="refreshSel" class="icon small" title="Read the selection again" aria-label="Refresh"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5v3h-3"/></svg></button>
 </section>
 <form id="composer">
-  <textarea id="inp" rows="3" placeholder="Ask meshpool" aria-label="Message"></textarea>
-  <div class="row">
-    <select id="editMode" title="When meshpool asks before it changes the document">
-      <option value="risky">Ask before deleting anything</option>
-      <option value="all">Ask before every change</option>
-      <option value="none">Don't ask</option>
-    </select>
-    <span id="note" class="note"></span>
-    <button type="button" id="stop" class="ghost" hidden>Stop</button>
-    <button type="submit" id="send">Send</button>
+  <div class="box">
+    <textarea id="inp" rows="2" placeholder="Ask meshpool" aria-label="Message"></textarea>
+    <div class="row">
+      <select id="editMode" title="When meshpool asks before it changes the document" aria-label="When meshpool asks">
+        <option value="risky">Ask before deleting anything</option>
+        <option value="all">Ask before every change</option>
+        <option value="none">Don't ask</option>
+      </select>
+      <span id="note" class="note"></span>
+      <button type="button" id="stop" class="ghost" hidden>Stop</button>
+      <button type="submit" id="send" title="Send (Enter)" aria-label="Send"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg></button>
+    </div>
   </div>
 </form>
 <script src="/office/compat.js"></script>

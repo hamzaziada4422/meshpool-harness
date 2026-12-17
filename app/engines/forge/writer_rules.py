@@ -210,6 +210,22 @@ def _bullets(slide) -> int:
     return n
 
 
+def plain_units(text: str) -> str:
+    """A title's short forms in words (0.0.39, the deck method: "percentage points" in sentences, so nobody reads 1.2
+    points as 1.2%; "3.5 times" and "compared with" in sentences, "pp", "3.5x" and "vs." only in labels)."""
+    def pts(m):
+        n = m.group(1)
+        return f"{n} percentage point" + ("" if n in ("1", "1.0") else "s")
+    t = re.sub(r"(?<![\w.])([+-]?\d+(?:\.\d+)?)\s?(?:pp|ppt|ppts|p\.p\.)(?![\w])", pts, text)
+    t = re.sub(r"(?<![\w.])([+-]?\d+(?:\.\d+)?)\s?(?:bps|bp)(?![\w])",
+               lambda m: f"{m.group(1)} basis point" + ("" if m.group(1) == "1" else "s"), t)
+    t = re.sub(r"(?<![\w.])(\d+(?:\.\d+)?)\s(points?)(?!\w)(?<!percentage points)",
+               lambda m: pts(m), t) if not re.search(r"(?i)percentage|basis|score|index|net promoter|nps", t) else t
+    t = re.sub(r"(?<![\w.$€£])(\d+(?:\.\d+)?)x(?![\w])", lambda m: f"{m.group(1)} times", t)
+    t = re.sub(r"(?i)(?<!\w)vs\.?(?=\s)", "compared with", t)
+    return t
+
+
 def autofix(slide: dict, rules: dict | None = None) -> list[str]:
     """Fix in place what needs no model; returns what was changed."""
     done: list[str] = []
@@ -224,6 +240,7 @@ def autofix(slide: dict, rules: dict | None = None) -> list[str]:
         new = _CAPS_RUN.sub(lambda m: m.group(0).lower() if m.start() else m.group(0).capitalize(), new)
         if key == "title" and len(path) == 1:
             new = re.sub(r"(?<![.])(?<!\b[A-Z])\.\s*$", "", new)     # not "U.S." or an ellipsis
+            new = plain_units(new)
         new = re.sub(r",\s*,", ",", new).strip() if new != t else new
         if new != t:
             _set(slide, path, new)

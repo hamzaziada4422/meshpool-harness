@@ -294,8 +294,10 @@ def _columns(ctx, s, sl, n, items, mode, y, avail) -> float:
     if step_icons:                                        # under its bar (Hamza, Dec 2026: icons barely used)
         mark_h += 0.5
     best = None
-    for z in range(len(SIZES) if k <= 4 else 2):          # five narrow columns grow one step at most
-        need = max(R._need(_col_blocks(it, z, f), w) for it, f, (_, w) in zip(items, figs, cols))
+    # four columns grow one step at most: at +5 a 2.9 in column set 17 pt detail under a 16 pt lead and ran into the
+    # footnote (0.0.38 Harbor deck); measured a little narrower than drawn, as the viewer wraps wider than measured
+    for z in range({2: len(SIZES), 3: 3}.get(k, 2)):
+        need = max(R._need(_col_blocks(it, z, f), w * 0.94) for it, f, (_, w) in zip(items, figs, cols))
         if need <= avail - mark_h or best is None:
             best = (z, need)
         if need > 0.9 * (avail - mark_h):
@@ -331,7 +333,7 @@ def _columns(ctx, s, sl, n, items, mode, y, avail) -> float:
         foot_h = max((R._need(g[2], w) for g, (_, w) in zip(grid, cols) if g[2]), default=0.0)
         room = avail - mark_h
         fixed = lead_h + (0.12 if foot_h else 0) + foot_h + 0.08
-        mid_need = lambda: max((R._need(g[1], w) for g, (_, w) in zip(grid, cols) if g[1]), default=0.0)  # noqa: E731
+        mid_need = lambda: max((R._need(g[1], w * 0.94) for g, (_, w) in zip(grid, cols) if g[1]), default=0.0)  # noqa: E731
         if fixed + mid_need() > room:                     # the rhythm never costs a line: drop the extra spacing
             for g in grid:                                # before any detail would be cut
                 for b_ in g[1][1:]:

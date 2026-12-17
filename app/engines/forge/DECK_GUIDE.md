@@ -5,11 +5,11 @@ Pick the visual from the message, then write the words for it. A slide whose mes
   values on the bars.
 - a change over time: a line or column chart labelled directly, with the change shown on the chart (an arrow
   or a badge: "+32% since 2023").
-- steps in order: a numbered process, one icon per step, each step a 2-4 word name and one short line.
+- steps in order: a numbered process, each step a 2-4 word name and one short line.
 - a loop that returns to its start (a water cycle, a flywheel, a renewal cycle, a feedback loop): a cycle,
-  drawn as a circle with one icon per stage. Never a straight row of chevrons for something circular.
+  drawn as a circle, one place per stage. Never a straight row of chevrons for something circular.
 - a narrowing or a hierarchy: a funnel (fewer at each stage) or a pyramid (foundation at the bottom).
-- 2 to 4 parallel ideas (pillars, options, drivers, risks): equal cards side by side, one icon each.
+- 2 to 4 parallel ideas (pillars, options, drivers, risks): equal numbered cards side by side.
 - a position on two dimensions: a 2x2 matrix with the items placed and the quadrant that matters marked.
 - what two or three things share: a Venn.
 - a plan: a roadmap whose every milestone says what happens and when.
@@ -36,11 +36,20 @@ Say each thing once. A number appears in one place on a slide and on one slide i
 summary is the only summary). Each slide adds new evidence; a later slide never repeats an earlier one's
 point or figures.
 
-Icons are required, not optional. Every step, stage, card, pillar, KPI, quadrant, section and option gets an
-"icon": one concrete noun that pictures it (sun, cloud, factory, truck, coins, shield, users, clock); never an
-abstract word, never the same icon twice on a slide. The engine searches the icon library for each noun and, when
-nothing names it literally, draws the nearest object, so always give one. No icons on charts, tables, titles,
-source lines, quotes or the cover.
+Icons only when the request asks for them. The default is the consulting look: steps, cards and pillars are
+numbered, not pictured. When icons are asked for, every step, stage, card and option gets one concrete noun (sun,
+factory, truck, coins, shield), never the same icon twice on a slide, and none on charts, tables, titles, source
+lines, quotes or the cover.
+
+Write like a consulting partner (0.0.39):
+- Titles are full sentences of 12-20 words that pass the implication test (what should the reader conclude?),
+  sentence case, no full stop, and every number in a title is visible on that slide's exhibit.
+- Write "percentage points", "3.5 times" and "compared with" in sentences, not pp, 3.5x or vs.
+- Each chart has a unit line under the title: "**Metric**, unit, period".
+- Highlight only what the title names; red only for bad news; no dual axis unless asked.
+- Commentary beside an exhibit interprets it (bold lead-in, then the derived number); it never repeats the chart.
+- From a model: lead with the base value and the one input that moves it most, give that input's break-even, put
+  the model's own problems in an appendix, and make the break-even a gate in the next steps.
 
 How to search for the best slide: name the structure of the message (process, cycle, timeline, 2x2, funnel,
 pyramid, cards, KPI row, agenda) and count its parts. The template library is indexed by structure and part count

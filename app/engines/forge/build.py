@@ -115,7 +115,7 @@ __PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel 
   Chart kinds: column, bar, stacked_column, stacked_bar (parts of a total: the total is drawn above each stack),
   pct_stacked_column, pct_stacked_bar (shares of each whole, the absolute total above), line, area, stacked_area,
   pct_stacked_area, waterfall, combo (columns plus one series with "kind": "line" and its own "unit", on a second
-  axis), marimekko (columns as wide as their totals; "axis": "unit" with "x" widths for a cost-per-unit Mekko),
+  axis; only when the request asks for a second axis), marimekko (columns as wide as their totals; "axis": "unit" with "x" widths for a cost-per-unit Mekko),
   pie and doughnut (one series, 2-6 slices, shares of one whole; doughnut "center" text), tornado (two series,
   left and right, e.g. low and high case), scatter ("points" [{x, y, label}]), bubble. Annotations, on any column,
   bar or line form, computed from the data: "cagr": true or {"from", "to", "style": "arrow" for "+8% p.a."};
@@ -272,7 +272,33 @@ CONSULTING = """House style (always, whatever the brief says about look):
   and no N/A in the cell the slide's comparison rests on.
 - Put the insight ON the exhibit, the think-cell way: the gap or multiple as an arrow ("delta"), the goal as a target
   line, what each category is in a short descriptor under it; then the side panel adds what the chart cannot show.
-- Explain what each thing is: a label alone ("Digitally enhanced") gets a short line saying what it means."""
+- Explain what each thing is: a label alone ("Digitally enhanced") gets a short line saying what it means.
+- Titles pass the implication test: cover the numbers and a judgement must remain ("is a bet on margin", "none is
+  strong enough to lift the value"); "Revenue was X in year Y" is a readout, not a title. Aim for 12 to 20 words.
+  Vary the shape across the deck: a colon ("The equity is a bet on margin: ..."), a contrast ("..., but ..."), a plain
+  statement; never end every title with ", so ...". Every number in a title appears on its slide's exhibit.
+- In titles and sentences write "percentage points" (never "pp", "pts" or a bare "points"), "3.5 times" (not
+  "3.5x") and "compared with" (not "vs."); the short forms are for axis labels, table cells and chart pills only.
+- The executive summary reads alone as the whole story: 3 to 5 numbered points in situation, complication,
+  resolution order (what happened, what changed or is assumed, what it is worth or what to do, what could break it),
+  each a full sentence with its number. The engine prints the pages each point is proved on.
+- Commentary beside an exhibit interprets it, never repeats it: each point opens with a bold lead-in naming the part
+  of the exhibit it explains ("**Break-even:**", "**Price-led growth:**"), and its numbers are worked out from the
+  exhibit (a share, a gap, a multiple, a break-even, a per-unit sensitivity), never a bar's value read back.
+- Highlight only what the title names: that bar, row or series in the accent colour, everything else grey. Two
+  things in the accent colour means neither stands out. The risk colour is for bad news only (a loss, a value below
+  the price, a risk).
+- Every chart slide carries a unit line under the title ("subtitle"): the measure, the unit and the period, e.g.
+  "Value per share, USD, at a flat EBITDA margin".
+- No dual-axis charts unless the request asks for one: show the second measure as a labelled row of values above the
+  columns, or as a second chart beside the first.
+- One framing per comparison: a gap is "42% below" or "1.7 times", never both on one slide.
+- Vary how slides close: a side panel on chart slides, an insight band under a cash cycle or equation, a dark panel of
+  gates under scenarios, nothing under a table that speaks for itself.
+- From a model (a DCF, an LBO, a budget): never trust its text notes over its numbers; lead with the base value and
+  the one input the answer rests on, not with the most flattering method; turn the break-even into a gate (the
+  metric, the threshold, when to check it, what to do if it is crossed) in the next steps; findings about the model
+  go in an appendix table with their effect on the value."""
 # One title rule, with the checker's own numbers (rules.yaml titles, P11): the storyline was told 24 words and the
 # writers 15 while the checker allowed 24, so the writers rewrote what the planner had written.
 SLIDE_SHAPE = SLIDE_SHAPE.replace("__TITLE_RULE__", WR.title_rule())

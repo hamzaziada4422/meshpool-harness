@@ -1276,11 +1276,19 @@ def style_table(table_shape, n_rows: int, n_cols: int, header_rows: int = 1) -> 
         pr = tc.find(_a("tcPr"))
         return pr is not None and pr.find(_a("solidFill")) is not None
 
+    ncol = len(widths)
+
     def margins(tc):
         pr = _tcpr(tc)
+        row = list(tc.getparent().findall(_a("tc")))
+        ci = row.index(tc) if tc in row else 0
         for k, v, d in zip(("marL", "marR", "marT", "marB"), plan["margins"], TABLE_MARGINS):
             cur = int(pr.get(k)) if (pr.get(k) or "").isdigit() else d
-            pr.set(k, str(max(0, min(int(v), cur))))
+            new = max(0, min(int(v), cur))
+            # a preset with no side margins set a right-aligned figure against the next column's words ("5.3%U.S.
+            # Treasury", Dec 2026): between two columns the gutter stays at least 0.1 in; the outer edges may be flush
+            inner = (k == "marL" and ci > 0) or (k == "marR" and ci < ncol - 1)
+            pr.set(k, str(max(new, min(cur, 45720)) if inner else new))
     line, kind = plan["line"], plan["kind"]
     body = trs[hdr:]
     any_marked = any(marked(tc) for tr in body for tc in tr.findall(_a("tc")))

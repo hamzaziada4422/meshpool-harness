@@ -112,7 +112,7 @@ def office_get() -> tuple[int, dict]:
     from meshpool_harness import office as OF
     from meshpool_harness.ui import server as S
     return 200, dict(OF.status(), running=bool(S.OFFICE_HTTPD), desktop_office=sys.platform in ("win32", "darwin"),
-                     trust_note=OF.TRUST_NOTE)
+                     platform={"win32": "win", "darwin": "mac"}.get(sys.platform, "other"), trust_note=OF.TRUST_NOTE)
 
 
 def _cert_bytes(OF) -> bytes:

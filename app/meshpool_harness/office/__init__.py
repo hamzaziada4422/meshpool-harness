@@ -324,7 +324,7 @@ def manifest_xml(apps: list[str] | None = None) -> str:
         <bt:String id="Button.Label" DefaultValue="meshpool"/>
       </bt:ShortStrings>
       <bt:LongStrings>
-        <bt:String id="GetStarted.Description" DefaultValue="Open meshpool from the Home tab. Keep the meshpool app running on this computer."/>
+        <bt:String id="GetStarted.Description" DefaultValue="Open meshpool from Add-ins. Keep the meshpool app running on this computer."/>
         <bt:String id="Button.Tooltip" DefaultValue="{escape("Open the meshpool panel: ask about your selection and insert the answer.")}"/>
       </bt:LongStrings>
     </Resources>
@@ -483,7 +483,7 @@ def install(apps: list[str] | None = None, confirm=lambda cmd: False) -> list[st
     out.append(f"Wrote the add-in manifest: {man}")
     out += sideload(man, apps)
     out.append("Next: keep meshpool running (it serves the panel at " + base_url() + "/office/taskpane.html), "
-               "restart " + ", ".join(LABEL[x] for x in apps) + ", and click meshpool on the Home tab.")
+               "restart " + ", ".join(LABEL[x] for x in apps) + ", then click Add-ins and meshpool (under Developer Add-ins).")
     out.append("Office on the web: Home, Add-ins, More add-ins, Upload My Add-in, then choose " + str(man) + ".")
     return out
 

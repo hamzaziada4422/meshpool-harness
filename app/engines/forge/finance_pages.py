@@ -30,8 +30,28 @@ def _recalc(path: str):
                                "(the values saved in the file were used)", why, Path(path).name)
         except Exception:  # noqa: BLE001, S110 - the record never stops the pages
             pass
-        v = load_workbook(path, data_only=True)
+        v = _python_values(path)
     return v, load_workbook(path)
+
+
+def _python_values(path: str):
+    """The saved values, with every formula that has no stored result worked out by meshpool's own calculator
+    (meshpool_harness/xl_eval.py). A model saved by a script (openpyxl) stores no results: read as is, every page drew
+    "NM" and "Calculated" in place of the WACC and the cash flows (0.0.39 bench, a workbook with 1,255 uncached
+    formulas on the terminal install, which has no LibreOffice). A cell the calculator cannot work out stays blank."""
+    v = load_workbook(path, data_only=True)
+    try:
+        f = load_workbook(path)
+        need = {(ws.title, c.coordinate): c.value for ws in f.worksheets for row in ws.iter_rows() for c in row
+                if isinstance(c.value, str) and c.value.startswith("=") and v[ws.title][c.coordinate].value is None}
+        f.close()
+        if need:
+            from meshpool_harness import xl_eval
+            for (sheet, addr), val in xl_eval.compute(path, need).items():
+                v[sheet][addr].value = val
+    except Exception:  # noqa: BLE001, S110 - the saved values stand when the calculator cannot read the file
+        pass
+    return v
 
 
 def _names(wb) -> dict[str, tuple[str, str]]:

@@ -239,7 +239,7 @@
   renderSection = async function (sec) {
     if (sec !== "company") return base(sec);
     if (typeof markSettings === "function") markSettings(sec);
-    const b = $("#mbody");
+    const b = settingsPage();
     const close = `<button class="iconbtn mclose" aria-label="Close settings">${ICON.x}</button>`;
     try { CO.data = await api("/api/company"); CO.bar = await api("/api/deckbar").catch(() => null); }
     catch (e) { b.innerHTML = `${close}<h3>Company and brand</h3><div class="res bad">${errHtml(e)}</div>`; }
@@ -270,16 +270,45 @@
     const t = setTimeout(stop, 3000);
     mo.observe(b, {childList: true, subtree: true}); ev.forEach(k => b.addEventListener(k, stop, {passive: true}));
   };
+  // 0.0.39: each render draws into a page of its own (settingsPage()). Clicking Plan and billing, then Usage, showed
+  // Plan and billing under the Usage tab, with the usage card inserted into it: the slower page drew while the newer
+  // one was still loading, which the redraw below could not see. Now a page that is no longer the latest removes
+  // itself when it draws, and the page on screen stays, dimmed, until the newer one has drawn. When another page
+  // was opened and its data is slow (Plan and billing asks meshpool.ai), the old page goes after 150 ms and a quiet
+  // "Loading" line takes its place: the Models list under the Plan and billing tab read as the wrong page.
+  const newPage = (body, place, same) => {
+    const loose = [...body.childNodes].filter(n => !(n.classList && n.classList.contains("mpage")));
+    if (loose.length) { const old = document.createElement("div"); old.className = "mpage"; old.append(...loose); body.prepend(old); }
+    $$(".mpage", body).forEach(x => x.classList.add("stale"));
+    const pg = document.createElement("div"); pg.className = "mpage";
+    body.append(pg); body.classList.add("loading"); body.classList.remove("waiting");
+    window.SET_PAGE = pg;
+    if (!same) setTimeout(() => { if (pg === window.SET_PAGE && pg.isConnected && !pg.childNodes.length && body.classList.contains("loading")) body.classList.add("waiting"); }, 150);
+    new MutationObserver((_, o) => {
+      o.disconnect();
+      if (pg !== window.SET_PAGE) { pg.remove(); return; }              // a page left before it finished
+      $$(".mpage", body).forEach(x => { if (x !== pg) x.remove(); });
+      body.classList.remove("loading", "waiting");
+      if (place) keepPlace(body, place); else body.scrollTop = 0;
+    }).observe(pg, {childList: true});
+  };
   // eslint-disable-next-line no-global-assign
   renderSection = function (sec) {
     const my = ++gen, body = $("#mbody");
     latest = sec; latestDone = false;
     const place = body && body.dataset.sec === sec ? body.scrollTop : 0;
-    if (body) body.dataset.sec = sec;
+    const same = !!body && body.dataset.sec === sec;
+    if (body) { body.dataset.sec = sec; newPage(body, place, same); }
     const open = () => !!body && body.isConnected && $("#mbody") === body;   // the same Settings window is still up
     const finish = () => {
-      if (my === gen) { latestDone = true; if (place && open()) keepPlace(body, place); return; }
-      if (latestDone && open()) renderSection(latest);                    // it may have drawn over the newer page
+      if (my === gen) {
+        latestDone = true;
+        if (open() && !window.SET_PAGE?.childNodes.length) {          // drew nothing (an error, or another page
+          $$(".mpage.stale", body).forEach(x => x.classList.remove("stale"));   // opened): the last page comes back
+          body.classList.remove("loading", "waiting");
+        }
+        if (place && open()) keepPlace(body, place);
+      }
     };
     let run;
     try { run = Promise.resolve(inner(sec)); } catch (e) { run = Promise.reject(e); }
