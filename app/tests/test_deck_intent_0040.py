@@ -96,4 +96,15 @@ def test_dcf_cash_flow_and_market_check_are_charts(monkeypatch):
     assert fcf[1]["kind"] == "line"
     mkt = next(c for t, c in charts.items() if "market price" in t)
     assert mkt[0]["delta"]["label"] == "\u221241.5%" and "DCF value" in mkt[0]["categories"]
-    assert [s["name"] for s in mkt[1]["series"]] == ["Model", "Market needs"]
+    assert mkt[1]["categories"][0].startswith("WACC") and mkt[1]["series"][0]["values"][0] == 49
+    title = next(t for t in charts if "market price" in t)
+    assert "no single input closes the gap: WACC, the closest, closes 49%" in title
+    page = next(p for p in pages if p["title"] == title)
+    assert "EBITDA margin 30.2% (model 23.4%)" in page["footnotes"][1]
+
+
+def test_model_review_takeaway_says_what_to_settle_first():
+    from engines.forge.stress import _review_takeaway
+    f = [{"effect": "High"}, {"effect": "High"}, {"effect": "Low"}]
+    assert _review_takeaway(f, 23.39, "$") == "Settle the 2 high-effect points first: they bear most on the $23.39 value"
+    assert _review_takeaway([{"effect": "Low"}], None, "$").startswith("No finding bears heavily")

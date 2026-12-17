@@ -1047,9 +1047,20 @@ def market_check_page(bk: Book) -> dict | None:
     wide = abs(lead) > (_num(bk.name("mc_gap_limit")) or 0.25)
     driver = bk.name("mc_driver")
     word = "above" if lead > 0 else "below"
-    title = f"The DCF is {_pct(abs(lead))} {word} the {who}" + (
-        f", and {driver} explains most of the gap" if wide and isinstance(driver, str) and driver != "n/a" else
-        ", so the model and the market broadly agree" if not wide else "")
+    # 0.0.40: the workbook's driver is the input whose plausible swing closes the largest share of the gap. Say how
+    # much it closes: "explains most of the gap" overstated a move that closes 49%, and the committee's point is
+    # whether any one plausible change gets the model to the price.
+    closed = [(lab, _num(bk.name(f"mc_closed_{k}")), _num(bk.name(f"mc_swing_{k}")), k) for k, lab in need
+              if _num(bk.name(f"mc_closed_{k}")) is not None]
+    top = max((c_[1] for c_ in closed), default=None)
+    has_driver = wide and isinstance(driver, str) and driver != "n/a"
+    if has_driver and top is not None and top < 1:
+        tail = f", and no single input closes the gap: {driver}, the closest, closes {top * 100:.0f}%"
+    elif has_driver:
+        tail = f", and a plausible move in {driver} alone closes the gap"
+    else:
+        tail = ", so the model and the market broadly agree" if not wide else ""
+    title = f"The DCF is {_pct(abs(lead))} {word} the {who}" + tail
     prov = [bk.fact(f"DCF value per share {num(dcf)} {cur}; "
                     + (f"market price {num(price)}, gap {_pct(gp)}; " if price is not None else "")
                     + (f"consensus target {num(target)}, gap {_pct(gt)}" if target is not None else ""),
@@ -1060,7 +1071,7 @@ def market_check_page(bk: Book) -> dict | None:
         [("Consensus target", target)] if target is not None else [])
     feet = [r_[0].replace(": DCF-implied / market", "") + f": DCF-implied / market {r_[1]}" for r_ in rows
             if ": DCF-implied / market" in r_[0]]
-    feet.append("The model's assumptions were not changed to match the market; both views are shown")
+    feet.insert(0, "The model's assumptions were not changed to match the market; both views are shown")
     if dcf is not None and len(bars) >= 2:
         parts = [{"type": "chart", "heading": f"Value per share, {cur}",
                   "chart": {"kind": "column", "categories": [b_[0] for b_ in bars], "unit": "", "decimals": 2,
@@ -1069,7 +1080,20 @@ def market_check_page(bk: Book) -> dict | None:
                                       "label": ("\u2212" if dcf < bars[1][1] else "+")
                                       + f"{abs(dcf / bars[1][1] - 1) * 100:.1f}%" if bars[1][1] else ""},
                             "highlight_categories": ["DCF value"]}}]
-        if impl:
+        if len(closed) >= 2 and has_driver:
+            # the exhibit proves the title: the share of the gap each input's plausible move closes, against the
+            # whole gap (100%), with the closest input marked; what the price needs of each input goes underneath
+            rank = sorted(closed, key=lambda c_: -c_[1])
+            cats = [f"{c_[0]} \u00b1{c_[2] * 100:.1f} pts" if c_[2] is not None else c_[0] for c_ in rank]
+            parts.append({"type": "chart", "heading": "Share of the gap closed by a plausible move in each input, %",
+                          "chart": {"kind": "bar", "categories": cats, "unit": "%", "decimals": 0,
+                                    "series": [{"name": "Share of the gap closed",
+                                                "values": [round(c_[1] * 100) for c_ in rank]}],
+                                    "highlight_categories": [cats[0]]}})
+            need_ = ["The price needs, one input at a time: " + "; ".join(
+                f"{r_[0] if r_[0].split()[0].isupper() else r_[0].lower()} {r_[2]} (model {r_[1]})" for r_ in impl)]
+            feet = feet[:1] + need_ + feet[1:]
+        elif impl:
             nums = [(lab, _num(bk.name(base[k])), _num(bk.name(f"mc_need_{k}"))) for k, lab in need
                     if _num(bk.name(f"mc_need_{k}")) is not None and _num(bk.name(base[k])) is not None]
             parts.append({"type": "chart", "heading": "What the price needs, one input at a time, %",
@@ -1082,7 +1106,7 @@ def market_check_page(bk: Book) -> dict | None:
         if impl:
             parts.append({"type": "table", "heading": "What the market price needs, one input at a time",
                           "table": {"columns": ["Input", "Model", "Market needs"], "rows": impl}})
-        feet = feet[-1:]
+        feet = feet[:1]
     return {"archetype": "grid", "fixed": True, "layout": "halves" if len(parts) == 2 else "main_stack",
             "title": title, "title_prov": prov, "parts": parts,
             "footnotes": feet,
