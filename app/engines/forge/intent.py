@@ -121,6 +121,9 @@ def block(it: dict | None) -> str:
                                                     if it.get("reader_cares") else ""))
     if it.get("decision"):
         lines.append(f"- The decision in front of them: {it['decision']}")
+    else:                                   # 0.0.40: a results deck headed a panel "What it means for the decision"
+        lines.append("- No decision is in front of them: the deck informs. Never write \"the decision\" on a slide; "
+                     "say what a result means for the reader or the plan")
     if it.get("question"):
         lines.append(f"- The one question the deck answers: {it['question']}")
     if it.get("must_answer"):

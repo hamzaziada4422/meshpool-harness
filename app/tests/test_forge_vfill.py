@@ -78,7 +78,8 @@ def test_short_full_width_table_grows_its_type_and_rhythm(tmp_path):
     assert size > R.T["cell"]                               # the writer's 12 pt is where it starts, not a cap
     panel = next(v for k, v in sh.items() if k.startswith("ov_Panel"))
     gap = _in(panel.top) - _in(tbl.top + tbl.height)
-    assert 0.19 <= gap <= R.RHYTHM_MAX + 0.01
+    from engines.forge import spacing as SP                 # 0.0.40: the spacing system's widest gap
+    assert 0.19 <= gap <= SP.GAP_MAX + 0.01
     assert _in(panel.top + panel.height) > R.BODY_Y + 0.7 * (R.BODY_B - R.BODY_Y)   # thin: the rest is substance
 
 

@@ -43,7 +43,7 @@ _COVER_METRICS = """
 
 _ARCH = """The standard is the reference decks a top bank or consulting firm sends: every content slide pairs an exhibit with
 its argument. A slide that is only a chart rarely meets it: put the chart beside two or three numbered points or a framed
-takeaway that say what it shows, why, and what it means for the decision (exhibit_argument, or grid main_side with a
+takeaway that say what it shows, why, and what it means for the reader (exhibit_argument, or grid main_side with a
 chart part and a callout or label_rows part). A chart alone is right only when its annotations make the point.
 A figure is stated at most twice on a slide: once in the title or the exhibit, once in the commentary. A chart that
 shows a CAGR arrow needs no callout or bullet repeating that growth rate; use the space for a point the chart cannot make.
@@ -1526,7 +1526,7 @@ def _fill_targets(s, a, density) -> list[str]:
         if not s.get("takeaway") or side < 3 or _words(s.get("bullets")) < (35 if light else 50):
             msgs.append("the column beside the diagram is thin: give a 'takeaway' and 3 bullets (" +
                         ("12-18" if light else "15-25") + " words each, with the numbers) that say what the diagram "
-                        "means for the decision: the driver, the comparison, the implication")
+                        "means for the reader: the driver, the comparison, the implication")
     elif a == "layout":
         try:
             from engines.forge import layouts as LY

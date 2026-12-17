@@ -315,6 +315,12 @@ def _open_boxes(prs) -> None:
             if clr is None or clr.get("val") not in ("bg2", "lt2", "bg1", "lt1"):
                 continue                                    # a light box (grey, or white with a border)
             sppr.replace(sf, sppr.makeelement(qn("a:noFill"), {}))
+            bp = el.find(".//" + qn("a:bodyPr"))            # 0.0.40 spacing S5: with no box drawn, the box's inner
+            if bp is not None and not (nv.get("name") or "").startswith("ov_PointCard"):   # padding only pushed
+                for k_ in ("lIns", "rIns"):                 # its text off the column edge the table and the chart
+                    v_ = int(bp.get(k_) or 91440)           # beside it align to (the takeaway under a table sat
+                    if 0 < v_ <= int(0.3 * 914400):         # 0.18 in in from the table's left rule)
+                        bp.set(k_, "0")
             ln = sppr.find(qn("a:ln"))
             if ln is not None:
                 for c in list(ln):
@@ -4019,7 +4025,48 @@ def normalize(s: dict) -> dict:
         s["footnotes"] = [str(f.get("text") or "") if isinstance(f, dict) else f   # note; a dict crashed the page
                           for f in s["footnotes"]]           # and its fallback, leaving a title over a blank body
         s["footnotes"] = [f for f in s["footnotes"] if not isinstance(f, str) or f.strip()]
+        s["footnotes"] = _distinct_notes(s["footnotes"])
+    _subtitle_not_heading(s)
+    for c in [s.get("chart")] + [p.get("chart") for p in s.get("parts") or [] if isinstance(p, dict)]:
+        _one_sided_tornado(c)
     return s
+
+
+def _one_sided_tornado(c) -> None:
+    """A tornado mirrors two series; with one it is a comparison of bars. 0.0.40: "revenue +12% against opex +9%"
+    as a one-series tornado fell back to two bare figures in a 7 in region; drawn as columns with the gap marked."""
+    if isinstance(c, dict) and c.get("kind") == "tornado" and \
+            len([se for se in c.get("series") or [] if isinstance(se, dict)]) == 1:
+        c["kind"] = "column" if len(c.get("categories") or []) <= 4 else "bar"
+
+
+def _note_words(t: str) -> set:
+    return set(re.findall(r"[a-z0-9.%$]+", str(t).lower()))
+
+
+def _distinct_notes(notes: list) -> list:
+    """0.0.40: a footnote that restates an earlier one in other words goes ("each dollar of revenue costs less to
+    deliver" and "each dollar of revenue costs the company less to deliver" ran on consecutive lines)."""
+    out, seen = [], []
+    for f in notes:
+        w = _note_words(f) if isinstance(f, str) else None
+        if w and any(len(w & o) / max(1, len(w | o)) >= 0.75 for o in seen):
+            continue
+        if w:
+            seen.append(w)
+        out.append(f)
+    return out
+
+
+def _subtitle_not_heading(s: dict) -> None:
+    """A subtitle that only repeats the heading of the exhibit under it goes: the same line twice, one above the other
+    (0.0.40: "Monthly churn, % of installed base, Q2 to Q3" as both)."""
+    sub = s.get("subtitle")
+    if not isinstance(sub, str) or not sub.strip() or s.get("archetype") != "grid":
+        return
+    norm = lambda t: re.sub(r"[^a-z0-9%]+", " ", str(t).lower()).strip()  # noqa: E731
+    if any(isinstance(p, dict) and norm(p.get("heading") or "") == norm(sub) for p in s.get("parts") or []):
+        s.pop("subtitle", None)
 
 
 REQUIRED = {"closing": ["steps"], "next_steps": ["steps"], "challenge_matrix": ["columns", "rows"], "exhibit_argument": ["chart", "blocks"],
@@ -4674,8 +4721,13 @@ def a_closing(ctx, s, sl, n):
             who = [v for v in (st.get("owner"), st.get("timing")) if v]
             items.append({"lead": str(st.get("action", "")).replace("**", ""), "bullets": bl,
                           "prov": st.get("prov"), "foot": who})
-        _as_columns(ctx, s, sl, n, items, "process")
-        return
+        from .compose import columns_h
+        notes_ = s.get("footnotes") or []
+        avail_ = (FOOT_RULE_Y - 0.06 - _notes_h(notes_) if notes_ else BODY_B) - BODY_Y - 0.1
+        if columns_h(items, "process", avail_) >= (1 - SP.FILL_GAP) * avail_:
+            _as_columns(ctx, s, sl, n, items, "process")
+            return
+        NT.qa(s, "closing drawn as rows: as columns the steps ended high on the page")   # spacing S1
     # a step the sources give no owner or timing for has none: never a name made up, and never a placeholder like
     # "Owner to confirm" printed in front of a client
     def ww_of(st) -> str:
@@ -5310,6 +5362,8 @@ def _grow(blocks, w, h, max_bump=2):
     return best
 
 
+from . import spacing as SP  # noqa: E402
+
 PANEL_PAD = 0.18
 THIN = 0.10               # a composition that leaves more than this share of the body empty is thin: it grows
 RHYTHM_MAX = 0.55         # the largest gap between two blocks when a thin slide spreads its rhythm
@@ -5525,8 +5579,8 @@ def a_table_focus(ctx, s, sl, n):
     ptop = min(bottom + 0.1, y + gf.rendered_h + 0.2)
     if lead or bl:                                      # what the grown panel leaves: a larger gap above it (capped)
         ph = _panel(ctx, s, sl, n, LEFT, ptop, RIGHT - LEFT, bottom_all - ptop, lead, bl, dry=True)
-        ptop += max(0.0, min(RHYTHM_MAX - 0.2, bottom_all - ptop - ph))
-    _panel(ctx, s, sl, n, LEFT, ptop, RIGHT - LEFT, bottom_all - ptop, lead, bl, shrink=True)
+        ptop += max(0.0, min(SP.GAP_MAX - 0.2, bottom_all - ptop - ph))   # spacing S1/S2: down to the foot,
+    _panel(ctx, s, sl, n, LEFT, ptop, RIGHT - LEFT, bottom_all - ptop, lead, bl, shrink=True)   # never loose
     ctx.notes_top = FOOT_RULE_Y - 0.03 - notes_h if notes else None
 
 
@@ -5572,8 +5626,12 @@ def a_chart_takeaway(ctx, s, sl, n):
         # the type scale; the renderer never adds gaps to fake fullness.
         import copy
         best = None
+        cards = POINTS["on"] and 2 <= len(bullets) <= 4
+        inset = (2 * POINT_PAD + POINT_MARK + 0.12) if cards else 2 * PANEL_PAD
         for split in ((6, 7) if short else (8, 9)):     # a short chart: half the slide, the argument the rest
             tx, tw = span(split, 11)
+            if best and tw - inset < SP.text_w(ARGUMENT["intro"] if cards else T["body"]):
+                break                                   # 0.0.40 spacing S3: never a column of three-word lines
             for bump in (0, 1, 2):
                 trial = copy.deepcopy(lead + bl)
                 for b in trial:

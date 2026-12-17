@@ -30,6 +30,8 @@ from meshpool_harness.core.swallowed import swallowed
 
 from . import render as R
 
+from . import spacing as SP  # noqa: E402
+
 GAP = 0.25                     # between regions
 POINTER_GAP = 0.5              # between evidence and the so-what under it: the pointer and its air
 FLOOR = 10                     # smallest body size a part may shrink to (the dense-archetype floor)
@@ -1649,7 +1651,11 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
         # measured as it sets in a box its own size: in the 20 in box the "short table in a tall box" step-up and
         # row air made 5 shareholder rows 3.5 in tall, and the text beside them was cut (company profile page)
         need = R._table(ctx, None, 0, dict(tb, _fixed_size=True, _pad=TABLE_AIR), 0, 0, iw, 20.0, dry=True) + 0.06
-        return oh + need, oh + need, oh + need                                     # wrapped cells generously
+        # 0.0.40 spacing S1: a short table may take a little more row air when its column has room, so a 5-row grid
+        # does not end high with a band of white under it (the renderer adds the air between rows, never type)
+        rows_ = len(tb["rows"]) + 1
+        more = min(SP.ROW_AIR_MAX * rows_, 0.35 * need) if rows_ <= SP.ROW_AIR_ROWS else 0.0
+        return oh + need, oh + need, oh + need + more                              # wrapped cells generously
     if t == "harvey":
         k = len(part.get("rows") or [])
         nat = 0.5 + 0.5 * k
@@ -1747,7 +1753,9 @@ def _compose_one(parts, lay, look, top, bottom):
                 add = min(left, max(0.0, ms[j][2] - hs[j]))   # beside it: the parts above take what they can use,
                 hs[j] += add                               # the callout keeps its own height and sits at the foot
                 left -= add                                # (stretched, it became a tall navy box around one line)
-            push = left
+            # 0.0.40 spacing S2: never further than SP.GAP_MAX under its evidence. Pushed to the foot under a table
+            # or a figure that cannot grow, the so-what floated 1.5-2.5 in below what it explains
+            push = min(left, max(0.0, SP.GAP_MAX - gap))
         room = 0.0                                         # a so-what under its evidence: room for the pointer
         if len(slots) > 1 and parts[slots[-1]].get("type") == "callout" and \
                 parts[slots[-2]].get("type") in EVIDENCE_PARTS and gap + push < POINTER_GAP:

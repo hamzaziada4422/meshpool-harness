@@ -108,3 +108,19 @@ def test_model_review_takeaway_says_what_to_settle_first():
     f = [{"effect": "High"}, {"effect": "High"}, {"effect": "Low"}]
     assert _review_takeaway(f, 23.39, "$") == "Settle the 2 high-effect points first: they bear most on the $23.39 value"
     assert _review_takeaway([{"effect": "Low"}], None, "$").startswith("No finding bears heavily")
+
+
+def test_no_decision_means_no_decision_wording_and_pages_drop_repeats():
+    from engines.forge import intent as IN
+    from engines.forge.render import _distinct_notes, _subtitle_not_heading
+    assert "Never write \"the decision\"" in IN.block({"reader": "the board", "question": "How did Q3 land?",
+                                                     "decision": "", "kind": "results"})
+    assert "Never write" not in IN.block({"reader": "IC", "question": "Do we buy at $40?", "decision": "Buy or pass"})
+    notes = ["The 3-point gain means each dollar of revenue costs less to deliver, so growth is profitable",
+             "The 3-point gain means each dollar of revenue costs the company less to deliver, so growth is profitable",
+             "Gross margin is stated as a share of revenue"]
+    assert _distinct_notes(notes) == [notes[0], notes[2]]
+    s = {"archetype": "grid", "subtitle": "Monthly churn, % of installed base, Q2 to Q3",
+         "parts": [{"type": "chart", "heading": "Monthly churn, % of installed base, Q2 to Q3"}]}
+    _subtitle_not_heading(s)
+    assert "subtitle" not in s
