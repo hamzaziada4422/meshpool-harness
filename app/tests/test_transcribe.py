@@ -38,6 +38,7 @@ def _tone(path, seconds: float, video: bool = False, sound: bool = True):
 def test_route_prefers_the_speech_route_then_an_audio_chat_model(monkeypatch):
     monkeypatch.setattr(TX, "_endpoint", lambda: ("https://api.example.com/v1", "sk-x"))
     monkeypatch.setattr(TX, "_local_ok", lambda: False)
+    monkeypatch.setattr(TX, "ffmpeg", lambda: "/usr/bin/ffmpeg")     # the CI runner has none; routing is what is tested
     monkeypatch.setattr(TX, "endpoint_models", lambda b, k: ["gpt-6", "whisper-1", "gpt-4o-transcribe"])
     assert TX.route() == ("stt", "gpt-4o-transcribe")
     monkeypatch.setattr(TX, "endpoint_models", lambda b, k: ["kimi-k3", "seed-2.0-mini", "seed-2.0-lite"])
