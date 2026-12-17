@@ -318,6 +318,17 @@ def slide_dicts(path: Path) -> list[dict]:
 
 
 _NUM = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)\s*(%|x|×|bn|b|m|k|million|billion|trillion|km3|km³|years?|days?)?", re.I)
+_NUMBERING = re.compile(r"\s*0\d[.)]?\s*")   # "01" alone: a section or list mark, never a figure
+_MARKS = re.compile(r"^(?:Firm|ov_SectionNo|ov_PointBadge\d*|ov_Badge\d*|ov_StepNum\d*|ov_Num\d*)$")   # page and list numbers
+_POINTS = re.compile(r"\s*-?\s*(?:percentage[- ]points?|points?|pp|pts?)\b", re.I)
+
+
+def _a_gap(x: float, raw: str, pcts: list) -> bool:
+    """Is x the gap between two percentages the facts or the page give (0.0.40: "churn fell 0.7 percentage points"
+    from 3.1% to 2.4% was flagged as a figure in no fact, and the deck was called not ready)?"""
+    dec = len(raw.split(".")[1]) if "." in raw else 0
+    vs = sorted(set(pcts))[:60]
+    return any(abs(abs(a - b) - x) <= 0.5 * 10 ** -dec + 1e-9 for k, a in enumerate(vs) for b in vs[k + 1:])
 _SHOWN = re.compile(r"[=÷×]|\bderived\b|\bcalc|\bcomputed\b|\bour (?:own )?(?:arithmetic|estimate)\b|\b\d[\d,.]*\s*(?:/|÷)\s*\d", re.I)
 
 
@@ -391,7 +402,8 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
                 continue                                          # a cover carries no figures; a first page that is a content page does (ds11: invented budget on slide 1)
             if "computed:1" in (getattr(sl, "name", "") or ""):
                 continue                                          # a page drawn from the user's model is traced cell by cell
-            texts = [sh.text_frame.text for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
+            texts = [sh.text_frame.text for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()
+                     and not _NUMBERING.fullmatch(sh.text_frame.text) and not _MARKS.match(sh.name or "")]
             for sh in sl.shapes:
                 if getattr(sh, "has_table", False) and sh.has_table:
                     texts += [c.text_frame.text for r in sh.table.rows for c in r.cells if c.text_frame.text.strip()]
@@ -404,6 +416,7 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
             for mm in re.finditer(r"\d[\d,.]*[a-zA-Z%]{0,3}\s*(?:/|÷|×|x|\+|-|–)\s*\d[\d,.]*[a-zA-Z%]{0,3}\s*(?:=|≈)?\s*(\d[\d,]*(?:\.\d+)?)?", page):
                 for nm_ in re.findall(r"\d[\d,]*(?:\.\d+)?", mm.group(0)):      # the operands of shown arithmetic are shown, not invented
                     made.add(nm_.replace(",", ""))
+            pcts = pct_vals + [float(v.replace(",", "")) for v in re.findall(r"(\d[\d,]*(?:\.\d+)?)\s*%", page)]
             bad = set()
             for t in texts:
                 for m in _NUM.finditer(t):
@@ -411,6 +424,8 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
                     digits = len(re.sub(r"\D", "", raw))
                     if re.fullmatch(r"(19|20)\d\d", raw) or (digits < 2 and unit not in ("x", "×", "%")):
                         continue
+                    if re.match(_POINTS, t[m.end():]) and _a_gap(float(raw.replace(",", "")), raw, pcts):
+                        continue                  # "0.7 percentage points" between 3.1% and 2.4%: shown arithmetic
                     try:
                         x = float(raw.replace(",", ""))
                     except ValueError:

@@ -113,3 +113,27 @@ def test_rendered_pages_keep_text_on_the_column_edge(tmp_path):
         bp = el.find(".//" + qn("a:bodyPr"))
         if nofill is not None and bp is not None and bp.get("lIns") is not None:
             assert int(bp.get("lIns")) == 0 or int(bp.get("lIns")) > int(0.3 * 914400), sh.name
+
+
+def test_numbering_marks_and_point_gaps_are_not_unsourced_figures(tmp_path):
+    """0.0.40: "01" section marks and "0.7 percentage points" between 3.1% and 2.4% were reported as figures in no
+    fact, and a clean results deck was called not ready. An invented figure is still caught."""
+    from engines.forge import codedeck as C
+    from engines.forge import deck_gates as G
+    facts = [{"text": "Monthly churn fell to 2.4% in Q3 from 3.1% in Q2; revenue $48m"}]
+
+    def deck(body, name):
+        prs = Presentation()
+        prs.slides.add_slide(prs.slide_layouts[6])
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        for i, (nm, txt) in enumerate([("ov_SectionNo", "01"), ("Body", body), ("Firm", "2")]):
+            tb = sl.shapes.add_textbox(Inches(1), Inches(1 + i), Inches(8), Inches(0.6))
+            tb.name, tb.text_frame.text = nm, txt
+        p = tmp_path / name
+        prs.save(str(p))
+        return p
+    ok = deck("Churn fell 0.7 percentage points to 2.4%, the 0.7-point drop on $48m of revenue " + "word " * 40, "ok.pptx")
+    assert G.numbers_unsupported(ok, facts) == [] and C.numbers_unsupported(ok, facts) == []
+    bad = deck("Churn fell 0.9 percentage points and 17 customers left " + "word " * 40, "bad.pptx")
+    found = G.numbers_unsupported(bad, facts)
+    assert found and "0.9" in found[0][1] and "17" in found[0][1]
