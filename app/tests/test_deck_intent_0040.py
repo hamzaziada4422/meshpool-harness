@@ -78,3 +78,22 @@ def test_long_bar_labels_shrink_to_fit_their_rows():
             "WACC +1 percentage point", "Bear scenario"]
     assert _bar_label_size(cats, 12.13, 3.63) == 10
     assert _bar_label_size(["A", "B", "C"], 6, 3) == 12
+
+
+def test_dcf_cash_flow_and_market_check_are_charts(monkeypatch):
+    """0.0.40: the cash flow page was a 16-row table and the market check two tables. Each is now a chart that shows
+    its point, with the change marked by an arrow labelled in percent, not in the chart's units."""
+    from pathlib import Path
+
+    from engines.forge import finance_pages as FP
+    from engines.sheets import qa
+    monkeypatch.setattr(qa, "values_or_why", lambda p: (None, "no LibreOffice here"))
+    model = Path(__file__).resolve().parents[2] / "audit_samples" / "dcf" / "Harbor_Tools_DCF.xlsx"
+    pages, _ = FP.pages_from_workbook(str(model))
+    charts = {p["title"]: [x.get("chart", {}) for x in p.get("parts", []) if x.get("type") == "chart"] for p in pages}
+    fcf = next(c for t, c in charts.items() if t.startswith("Unlevered free cash flow"))
+    assert fcf[0]["kind"] == "column" and fcf[0]["delta"]["label"] == "\u221230%"
+    assert fcf[1]["kind"] == "line"
+    mkt = next(c for t, c in charts.items() if "market price" in t)
+    assert mkt[0]["delta"]["label"] == "\u221241.5%" and "DCF value" in mkt[0]["categories"]
+    assert [s["name"] for s in mkt[1]["series"]] == ["Model", "Market needs"]

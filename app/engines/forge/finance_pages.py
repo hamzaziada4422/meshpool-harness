@@ -557,12 +557,46 @@ def dcf_fcf_build(bk: Book, prefix: str = "dcf_") -> dict | None:
         title += f" as the EBITDA margin moves from {_pct(m0)} to {_pct(m1)}"
     prov = [bk.fact(f"Unlevered free cash flow {_money(f0, cur)}m in {years[0][1]} and {_money(f1, cur)}m in "
                     f"{years[-1][1]}", f"{ws.title}!A{fr}")]
+    src = {"text": f"{bk.src} ({ws.title} tab); historical base from company filings", "prov": prov}
+    formula = "UFCF = EBITDA - tax on EBIT - capex - change in working capital; mid-year discounting"
+    fcf = [_num(ws.cell(row=fr, column=c).value) for c, _ in years]
+    mar = [_num(ws.cell(row=mr, column=c).value) for c, _ in years] if mr else []
+    ylab = [y for _, y in years]
+    if None not in fcf and mar and None not in mar and len(years) >= 3:
+        # 0.0.40: the title is a trend, so the exhibit draws it: free cash flow and the margin behind it, each with
+        # its change from the first year to the last; the drivers in words under them (the full build was a 16-row
+        # table that hid the point)
+        notes = [formula]
+        rv = rows.get("revenue")
+        cx = rows.get("capex") or rows.get("capital expenditure")
+        r0, r1 = ((_num(ws.cell(row=rv, column=years[0][0]).value), _num(ws.cell(row=rv, column=years[-1][0]).value))
+                  if rv else (None, None))
+        c0, c1 = ((_num(ws.cell(row=cx, column=years[0][0]).value), _num(ws.cell(row=cx, column=years[-1][0]).value))
+                  if cx else (None, None))
+        drv = []
+        if r0 is not None and r1 is not None:
+            drv.append(f"revenue {_money(r0, cur)}m to {_money(r1, cur)}m")
+        if c0 is not None and c1 is not None:
+            drv.append(f"capex {_money(abs(c0), cur)}m to {_money(abs(c1), cur)}m")
+        if drv:
+            notes.insert(0, f"{ylab[0]} to {ylab[-1]}: " + "; ".join(drv))
+        parts = [{"type": "chart", "heading": f"Unlevered free cash flow, {unit}",
+                  "chart": {"kind": "column", "categories": ylab, "unit": "", "decimals": 0,
+                            "series": [{"name": "Unlevered free cash flow", "values": [round(v) for v in fcf]}],
+                            "delta": {"from": ylab[0], "to": ylab[-1], "format": "pct",
+                                      "label": f"{(fcf[-1] / fcf[0] - 1) * 100:+.0f}%".replace("-", "\u2212")
+                                      if fcf[0] else ""},
+                            "highlight_categories": [ylab[-1]]}},
+                 {"type": "chart", "heading": "EBITDA margin, %",
+                  "chart": {"kind": "line", "categories": ylab, "unit": "%", "decimals": 1,
+                            "series": [{"name": "EBITDA margin", "values": [round(v * 100, 1) for v in mar]}]}}]
+        return {"archetype": "grid", "fixed": True, "layout": "halves", "title": title, "title_prov": prov,
+                "parts": parts, "footnotes": notes, "source": src}
     return {"archetype": "table_focus", "fixed": True, "title": title, "title_prov": prov,
             "subtitle": f"Revenue build to unlevered free cash flow, {unit}",
             "table": {"columns": [unit] + [y for _, y in years], "rows": table,
                       "highlight_rows": [i for i, w in enumerate(want) if w[3] == "Unlevered free cash flow"]},
-            "takeaway": {"text": "UFCF = EBITDA - tax on EBIT - capex - change in working capital; mid-year discounting"},
-            "source": {"text": f"{bk.src} ({ws.title} tab); historical base from company filings", "prov": prov}}
+            "takeaway": {"text": formula}, "source": src}
 
 
 def _input_source(bk: Book, name: str) -> str:
@@ -1020,13 +1054,38 @@ def market_check_page(bk: Book) -> dict | None:
                     + (f"market price {num(price)}, gap {_pct(gp)}; " if price is not None else "")
                     + (f"consensus target {num(target)}, gap {_pct(gt)}" if target is not None else ""),
                     "mc_dcf, mc_price, mc_gap_price, mc_target, mc_gap_target")]
-    parts = [{"type": "table", "heading": "DCF against the market", "table": {"columns": ["Measure", "Value"], "rows": rows}}]
-    if impl:
-        parts.append({"type": "table", "heading": "What the market price needs, one input at a time",
-                      "table": {"columns": ["Input", "Model", "Market needs"], "rows": impl}})
+    # 0.0.40: the title is a gap, so the exhibit draws it: the DCF value against the price (and the consensus
+    # target) with the gap marked, and what each input would have to be for the price to hold, model against market
+    bars = [("DCF value", dcf)] + ([("Market price", price)] if price is not None else []) + (
+        [("Consensus target", target)] if target is not None else [])
+    feet = [r_[0].replace(": DCF-implied / market", "") + f": DCF-implied / market {r_[1]}" for r_ in rows
+            if ": DCF-implied / market" in r_[0]]
+    feet.append("The model's assumptions were not changed to match the market; both views are shown")
+    if dcf is not None and len(bars) >= 2:
+        parts = [{"type": "chart", "heading": f"Value per share, {cur}",
+                  "chart": {"kind": "column", "categories": [b_[0] for b_ in bars], "unit": "", "decimals": 2,
+                            "series": [{"name": f"Value per share ({cur})", "values": [round(b_[1], 2) for b_ in bars]}],
+                            "delta": {"from": bars[1][0], "to": "DCF value", "format": "pct",
+                                      "label": ("\u2212" if dcf < bars[1][1] else "+")
+                                      + f"{abs(dcf / bars[1][1] - 1) * 100:.1f}%" if bars[1][1] else ""},
+                            "highlight_categories": ["DCF value"]}}]
+        if impl:
+            nums = [(lab, _num(bk.name(base[k])), _num(bk.name(f"mc_need_{k}"))) for k, lab in need
+                    if _num(bk.name(f"mc_need_{k}")) is not None and _num(bk.name(base[k])) is not None]
+            parts.append({"type": "chart", "heading": "What the price needs, one input at a time, %",
+                          "chart": {"kind": "bar", "categories": [n_[0] for n_ in nums], "unit": "%", "decimals": 1,
+                                    "series": [{"name": "Model", "values": [round(n_[1] * 100, 1) for n_ in nums]},
+                                               {"name": "Market needs", "values": [round(n_[2] * 100, 1) for n_ in nums]}]}})
+    else:
+        parts = [{"type": "table", "heading": "DCF against the market",
+                  "table": {"columns": ["Measure", "Value"], "rows": rows}}]
+        if impl:
+            parts.append({"type": "table", "heading": "What the market price needs, one input at a time",
+                          "table": {"columns": ["Input", "Model", "Market needs"], "rows": impl}})
+        feet = feet[-1:]
     return {"archetype": "grid", "fixed": True, "layout": "halves" if len(parts) == 2 else "main_stack",
             "title": title, "title_prov": prov, "parts": parts,
-            "footnotes": ["The model's assumptions were not changed to match the market; both views are shown"],
+            "footnotes": feet,
             "source": {"text": f"{bk.src} (Market check tab); price and consensus as given, dated in the workbook", "prov": prov}}
 
 
