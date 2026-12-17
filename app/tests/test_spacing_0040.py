@@ -137,3 +137,45 @@ def test_numbering_marks_and_point_gaps_are_not_unsourced_figures(tmp_path):
     bad = deck("Churn fell 0.9 percentage points and 17 customers left " + "word " * 40, "bad.pptx")
     found = G.numbers_unsupported(bad, facts)
     assert found and "0.9" in found[0][1] and "17" in found[0][1]
+
+
+def test_working_words_never_reach_the_page():
+    s = R.normalize({"archetype": "bar_takeaway", "title": "Margin rose, but the facts give no mix",
+                     "takeaway": {"text": "The facts do not break out cost", "prov": ["F1"]},
+                     "footnotes": ["The fact that churn fell matters; the fact base has no cohorts"],
+                     "notes": "the facts say", "bullets": [{"text": "the facts given are thin"}]})
+    assert s["title"] == "Margin rose, but the reported figures give no mix"
+    assert s["takeaway"]["text"] == "The reported figures do not break out cost"
+    assert s["footnotes"] == ["The fact that churn fell matters; the source material has no cohorts"]
+    assert s["bullets"][0]["text"] == "the reported figures are thin" and s["notes"] == "the facts say"
+
+
+def test_a_bridge_of_a_rate_steps_in_points(tmp_path):
+    s = {"archetype": "waterfall_bridge", "id": "s", "node": "1", "title": "Gross margin rose 3 points to 61%",
+         "title_prov": ["F1"], "source": "Source: company accounts",
+         "chart": {"kind": "waterfall", "categories": ["Q2", "Gross margin gain", "Q3"], "unit": "%", "prov": ["F1"],
+                   "series": [{"name": "Gross margin", "values": [58, 3, 61]}]},
+         "takeaway": {"text": "Margin rose while revenue grew", "prov": ["F1"]}}
+    out = tmp_path / "w.pptx"
+    r = R.render([s], str(out))
+    assert not r["errors"], r["errors"]
+    texts = []
+    for sh in Presentation(str(out)).slides[0].shapes:
+        if sh.has_text_frame:
+            texts.append(sh.text_frame.text)
+        if sh.has_chart:
+            for se in sh.chart.plots[0].series:
+                for j in range(3):
+                    dl = se.points[j].data_label
+                    if dl.has_text_frame:
+                        texts.append(dl.text_frame.text)
+    assert "+3 pp" in texts and "+3%" not in texts
+    assert "58%" in texts and "61%" in texts
+
+
+def test_a_bare_quarter_in_the_request_is_this_years_quarter():
+    import datetime
+    from engines.forge import grounded as G
+    k = G.Known("revenue grew 12% in Q3", "Make a Q3 results update", datetime.date(2026, 12, 17))
+    assert k.date_ok((2026, "q3")) and not k.date_ok((2023, "q3"))
+    assert not G.Known("Q3 2024 revenue", "", datetime.date(2026, 12, 17)).date_ok((2026, "q2"))

@@ -2351,6 +2351,11 @@ def wf_label(v, num, total, money=False) -> str:
     return ("\u2212" + num if v < 0 else num) if total else ("+" if v >= 0 else "\u2212") + num
 
 
+def _step_sfx(usfx: str, total: bool) -> str:
+    """A bridge of a rate moves in points: 58% to 61% is a step of +3 pp, not +3% (0.0.40, a margin bridge)."""
+    return " pp" if usfx == "%" and not total else usfx
+
+
 def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov, money=False) -> list:
     """Steps (and totals) too short or too narrow for their label inside: the label sits just above a rise and just below a fall, in text
     colour, and the bar's own label is removed. Returns the (x0, y0, x1, y1) of the labels placed."""
@@ -2360,7 +2365,7 @@ def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov, money=
     placed = []
     for j, v in enumerate(vals):
         lo, hi = spans[j]
-        num = f"{abs(v):,.{dec}f}{usfx}"
+        num = f"{abs(v):,.{dec}f}{_step_sfx(usfx, j in totals)}"
         txt = wf_label(v, num, j in totals, money)
         short = (hi - lo) / G["M"] * G["ph"] < WF_LABEL_MIN
         narrow = _txt_w(txt, T["label"]) + 0.08 > 2 * G["half"]   # wider than its bar: cut at both edges
@@ -2452,7 +2457,7 @@ def _waterfall_style(plot, vals, spans, dec, usfx, hl=(), money=False):
             f = se.points[j].format
             f.fill.solid()
             f.fill.fore_color.theme_color = colr
-        num = f"{abs(v):,.{dec}f}{usfx}"
+        num = f"{abs(v):,.{dec}f}{_step_sfx(usfx, total)}"
         txt = wf_label(v, num, total, money)
         lab_se = above if hi > 0 or lo == hi else below
         dl = lab_se.points[j].data_label
@@ -4029,7 +4034,34 @@ def normalize(s: dict) -> dict:
     _subtitle_not_heading(s)
     for c in [s.get("chart")] + [p.get("chart") for p in s.get("parts") or [] if isinstance(p, dict)]:
         _one_sided_tornado(c)
+    _no_working_words(s)
     return s
+
+
+_FACTS_WORD = re.compile(r"\b([Tt])he (fact base|facts(?: given| provided| supplied)?)\b")
+
+
+def _plain_words(v):
+    if isinstance(v, str):                       # singular stays singular: "the fact base has" / "the facts have"
+        return _FACTS_WORD.sub(lambda m: m.group(1) + ("he source material" if m.group(2) == "fact base"
+                                                       else "he reported figures"), v)
+    if isinstance(v, list):
+        return [_plain_words(x) for x in v]
+    if isinstance(v, dict):
+        return {k: (x if k in _KEEP_WORDS else _plain_words(x)) for k, x in v.items()}
+    return v
+
+
+_KEEP_WORDS = {"notes", "prov", "id", "node", "archetype", "kind", "type", "layout", "look", "icon", "unit"}
+
+
+def _no_working_words(s: dict) -> None:
+    """'The facts' is the pipeline's word for its working file, not the reader's: "the facts give no mix or cost
+    bridge" ran on five of six pages of a board deck (0.0.40). On the page it reads "the reported figures". "The fact
+    that" is ordinary English and stays."""
+    for k in list(s):
+        if k not in _KEEP_WORDS:
+            s[k] = _plain_words(s[k])
 
 
 def _one_sided_tornado(c) -> None:
@@ -6976,7 +7008,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
             _LPT.pop("template", None)
     except Exception as _swx:                                      # noqa: BLE001
         swallowed(_swx, "forge.render._render")
-    ctx.sections = agenda_sections([s0 for s0 in slides if isinstance(s0, dict)])   # the cover lists them
+    ctx.sections = _plain_words(agenda_sections([s0 for s0 in slides if isinstance(s0, dict)]))   # the cover lists them
     ctx.agenda_page = any(isinstance(s0, dict) and s0.get("archetype") == "agenda" for s0 in slides)
     n = 0
     from collections import Counter
