@@ -320,7 +320,7 @@ def transcribe(path, language: str = "", progress=None) -> str:
     how, model = route()
     if not how:
         raise RuntimeError("no model here can transcribe audio: the model service you set up lists no speech or "
-                           "audio model. Set Settings > MH_TRANSCRIBE_MODEL to one that does (for example whisper-1 with "
+                           "audio model. Set MH_TRANSCRIBE_MODEL to a model that does (for example whisper-1 with "
                            "an OpenAI key), install faster-whisper into meshpool's Python, or attach a transcript.")
     kind = "Video" if p.suffix.lower() in VIDEO_EXT else "Audio"
     cache = None
