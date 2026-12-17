@@ -1784,9 +1784,21 @@ const STATUS_DECK = [[/research/i, "Researching"], [/what the facts mean/i, "Wor
   [/drawing|laying|overlap|labels and lines/i, "Laying out the slides"], [/fitting the text/i, "Fitting the text"],
   [/fixing (\d+) flagged/i, m => `Fixing ${m[1]} slide${m[1] === "1" ? "" : "s"}`], [/revising (\d+)/i, m => `Revising ${m[1]} slide${m[1] === "1" ? "" : "s"}`],
   [/review|reads clearly|how the slides are laid out/i, "Checking every slide"], [/rendering|render/i, "Rendering the deck"]];
+// 0.0.37 (owner, Dec 2026): "that weird UI where it keeps telling what stage it's at". A long engine job keeps ONE
+// line with its elapsed time ("Making your deck", 4:10); the engine's stages (research, storyline, drawing, fixing N
+// slides) are never shown. STATUS_DECK stays for old callers but the working line no longer reads it.
+function jobWords(cur) {
+  const raw = String(cur.jobStageRaw || cur.jobStage || ""), t = String(cur.activityTool || "");
+  if (/(^|_)(add_slides|revise_slides)$/.test(t)) return "Updating your deck";
+  if (/^deck\b|slide|storyline/i.test(raw) || /(^|_)make_deck$/.test(t)) return "Making your deck";
+  if (/^(report|document)\b/i.test(raw) || /(^|_)(make_document|make_pdf)$/.test(t)) return "Writing the document";
+  if (/^(workbook|model|excel)\b/i.test(raw)) return "Building the model";
+  for (const [rx, w] of STATUS_TOOL) if (t && rx.test(t)) return w;
+  return "Working";
+}
 function statusWords(cur) {
   const js = String(cur.jobStage || "");
-  if (js) { const raw = String(cur.jobStageRaw || js).replace(/^Deck:\s*/i, ""); for (const [rx, w] of STATUS_DECK) { const m = raw.match(rx); if (m) return typeof w === "function" ? w(m) : w; } return workWords(typeof deckPlain010 === "function" ? deckPlain010(js) : js); }
+  if (js) return jobWords(cur);   // 0.0.37 (owner): one steady line for a long job, never its stages
   const t = String(cur.activityTool || ""), a = String(cur.activity || "");
   if (t && cur.activity && cur.activity !== "Thinking") {
     if (/^(bash|bash_many|python|run_python|terminal|execute_code|exec_command|shell)$/.test(t) && /\.meshpool\/build|\.xlsx\b|openpyxl/i.test(a)) return "Building the model";
