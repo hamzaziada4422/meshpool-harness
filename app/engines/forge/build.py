@@ -3256,20 +3256,38 @@ _MODEL_CHARTS = ("football_field", "waterfall_bridge")
 
 
 def _repeats_model_page(slides: list, fixed: list) -> set:
-    """Indexes of writer pages that draw the same exhibit as a model page: the same archetype with two or more of
-    its categories (methods, bridge steps) in common. The model page is the one traced to the workbook."""
-    def cats(p):
-        c = p.get("chart") or next((x.get("chart") or x for x in p.get("parts") or []
-                                    if isinstance(x, dict) and (x.get("chart") or x.get("categories"))), {}) or {}
-        return {re.sub(r"\W+", " ", str(k)).strip().lower() for k in c.get("categories") or []}
+    """Indexes of writer pages that draw the same exhibit as a model page: a football field or a bridge (as the
+    page's archetype or as a chart part on a grid) with two or more of its categories (methods, bridge steps) in
+    common, by name or by their first word ("52-week trading range" and "52-week range"). The model page is the one
+    traced to the workbook."""
+    kinds = {"range": "football_field", "football_field": "football_field", "waterfall": "waterfall_bridge",
+             "bridge": "waterfall_bridge", "waterfall_bridge": "waterfall_bridge"}
+
+    def charts(p):
+        out_ = [p.get("chart")] + [x.get("chart") if isinstance(x.get("chart"), dict) else x
+                                   for x in p.get("parts") or [] if isinstance(x, dict) and x.get("type") == "chart"]
+        return [c for c in out_ if isinstance(c, dict)]
+
+    def exhibits(p):
+        got = {}
+        for c in charts(p):
+            k = kinds.get(str(c.get("kind") or "")) or (p.get("archetype") if p.get("archetype") in _MODEL_CHARTS
+                                                         else None)
+            if k and c.get("categories"):
+                got.setdefault(k, set()).update(
+                    re.sub(r"\W+", " ", str(x)).strip().lower() for x in c.get("categories") or [])
+        return got
+
+    def same(a, b):
+        return len(a & b) >= 2 or len({x.split()[0] for x in a if x} & {x.split()[0] for x in b if x}) >= 2
+    model = [exhibits(f) for f in fixed]
     out = set()
     for i, s_ in enumerate(slides):
-        a = s_.get("archetype")
-        if a not in _MODEL_CHARTS or s_.get("fixed"):
+        if s_.get("fixed"):
             continue
-        mine = cats(s_)
-        if any(f.get("archetype") == a and len(mine & cats(f)) >= 2 for f in fixed):
-            out.add(i)
+        for k, mine in exhibits(s_).items():
+            if any(k in m and same(mine, m[k]) for m in model):
+                out.add(i)
     return out
 
 
