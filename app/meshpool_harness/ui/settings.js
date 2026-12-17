@@ -537,7 +537,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
   renderSection = async function (sec) {
     if (SET_PAGES[sec]) { closeSettings(); goPage(SET_PAGES[sec]); return; }
     markSettings(sec);
-    const b = $("#mbody"); if (!b) return;
+    const b = settingsPage(); if (!b) return;
     const close = `<button class="iconbtn mclose" aria-label="Close settings">${ICON.x}</button>`;
     const done = () => $(".mclose", b)?.addEventListener("click", closeSettings);
     const res = (id, cls, t) => { const el = $("#" + id); if (el) { el.className = "res " + cls; el.textContent = t; } };

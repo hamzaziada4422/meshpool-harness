@@ -3776,8 +3776,11 @@ function skillKind(s) {
 }
 const PLAIN_AGENT = {"meshpool-auto": "Chooses the right way of working for each task and tells you which one it used.",
   "meshpool-work": "Makes Word, Excel and PowerPoint files, reads PDFs and does research. Every deck and workbook is checked before it reaches you."};
+// The element a Settings page draws into: the page the latest renderSection made (company.js), read synchronously at
+// the start of a render, so a render that finishes late draws into its own page and never over a newer one.
+function settingsPage() { return window.SET_PAGE?.isConnected ? window.SET_PAGE : $("#mbody"); }
 async function renderSection(sec) {
-  const b = $("#mbody"); b.classList.add("loading");
+  const b = settingsPage(); b.classList.add("loading");
   new MutationObserver((_, o) => { b.classList.remove("loading"); b.scrollTop = 0; o.disconnect(); }).observe(b, {childList: true});
   const close = `<button class="iconbtn mclose" aria-label="Close settings">${ICON.x}</button>`;
   const done = () => $(".mclose", b)?.addEventListener("click", () => $(".scrim").remove());
