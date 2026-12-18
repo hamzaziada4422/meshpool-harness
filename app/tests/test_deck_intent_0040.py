@@ -100,7 +100,7 @@ def test_dcf_cash_flow_and_market_check_are_charts(monkeypatch):
     title = next(t for t in charts if "market price" in t)
     assert "no single input closes the gap: WACC, the closest, closes 49%" in title
     page = next(p for p in pages if p["title"] == title)
-    assert "EBITDA margin 30.2% (model 23.4%)" in page["footnotes"][1]
+    assert "EBITDA margin: model 23.4%, price needs 30.2%" in page["footnotes"][1]
 
 
 def test_model_review_takeaway_says_what_to_settle_first():

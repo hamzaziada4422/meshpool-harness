@@ -499,7 +499,7 @@ def _per_share(v, cur):
     return _money(v, cur, 2)
 
 
-def dcf_fcf_build(bk: Book, prefix: str = "dcf_") -> dict | None:
+def dcf_fcf_build(bk: Book, prefix: str = "dcf_") -> dict | list | None:
     """The forecast an MD reads first: revenue (and its drivers) to unlevered free cash flow, year by year."""
     got = _dcf_rows(bk, prefix)
     if not got:
@@ -590,13 +590,19 @@ def dcf_fcf_build(bk: Book, prefix: str = "dcf_") -> dict | None:
                  {"type": "chart", "heading": "EBITDA margin, %",
                   "chart": {"kind": "line", "categories": ylab, "unit": "%", "decimals": 1,
                             "series": [{"name": "EBITDA margin", "values": [round(v * 100, 1) for v in mar]}]}}]
-        return {"archetype": "grid", "fixed": True, "layout": "halves", "title": title, "title_prov": prov,
-                "parts": parts, "footnotes": notes, "source": src}
-    return {"archetype": "table_focus", "fixed": True, "title": title, "title_prov": prov,
+        chart_page = {"archetype": "grid", "fixed": True, "layout": "halves", "title": title, "title_prov": prov,
+                      "parts": parts, "footnotes": notes, "source": src}
+    else:
+        chart_page = None
+    build = {"archetype": "table_focus", "fixed": True, "title": title, "title_prov": prov,
             "subtitle": f"Revenue build to unlevered free cash flow, {unit}",
             "table": {"columns": [unit] + [y for _, y in years], "rows": table,
                       "highlight_rows": [i for i, w in enumerate(want) if w[3] == "Unlevered free cash flow"]},
             "takeaway": {"text": formula}, "source": src}
+    if chart_page:                                   # the trend on its own page, the full build behind it: the
+        build["title"] = "The free cash flow build, from revenue to unlevered free cash flow"   # committee checks
+        return [chart_page, build]                   # each line of the build (the test of a DCF deck)
+    return build
 
 
 def _input_source(bk: Book, name: str) -> str:
@@ -1090,8 +1096,9 @@ def market_check_page(bk: Book) -> dict | None:
                                     "series": [{"name": "Share of the gap closed",
                                                 "values": [round(c_[1] * 100) for c_ in rank]}],
                                     "highlight_categories": [cats[0]]}})
-            need_ = ["The price needs, one input at a time: " + "; ".join(
-                f"{r_[0] if r_[0].split()[0].isupper() else r_[0].lower()} {r_[2]} (model {r_[1]})" for r_ in impl)]
+            need_ = ["What the price needs, one input at a time: " + "; ".join(   # model first, then the need:
+                f"{r_[0] if r_[0].split()[0].isupper() else r_[0].lower()}: model {r_[1]}, price needs {r_[2]}"
+                for r_ in impl)]                 # "WACC 5.7%" alone reads as the model's WACC
             feet = feet[:1] + need_ + feet[1:]
         elif impl:
             nums = [(lab, _num(bk.name(base[k])), _num(bk.name(f"mc_need_{k}"))) for k, lab in need
@@ -1357,11 +1364,14 @@ def pages_from_workbook(path: str) -> tuple[list[dict], list[dict]]:
                      (6, lambda b: comps(b, "prec_", "Precedent transactions")), (9, lbo_page), (10, returns_grid),
                      (11, merger_page), (12, market_check_page)):
         try:
-            p = fn(bk)
+            got = fn(bk)
         except Exception:                                      # noqa: BLE001 - one unreadable table skips its page
-            p = None
-        if p:
-            p["rank"] = rank
+            got = None
+        many = isinstance(got, list)                           # a page and its backup: the backup keeps the rank,
+        for k, p in enumerate(got if many else [got]):         # the page before it ranks just ahead
+            if not p:
+                continue
+            p["rank"] = rank - 0.5 if many and k < len(got) - 1 else rank
             p.setdefault("node", f"W{len(pages) + 1}")
             p.setdefault("section", "Valuation")
             pages.append(p)
