@@ -25,7 +25,6 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
   - It can show one or two rows of figures under the axis, such as the number of customers each year.
   - Segments can be labelled with their value and share ("60 (34%)") where both fit.
   - Option matrices scored with Harvey balls are drawn as light cells with the option name inside, with a Strong, Partial and Weak key under them.
-  - Tables fill their space instead of leaving white under the last row.
 - **Fixes.** A slide library component that would have drawn an empty dark block is no longer used. Labels in an option matrix are now written into their cells, so they move and edit with them.
 
 **Known issues**

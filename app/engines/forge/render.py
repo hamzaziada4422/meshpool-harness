@@ -3559,8 +3559,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     hs = row_heights(size_, row_min(size_))
     room = h - head_h(size_) - sum(hs)                            # rows stretch to fill the space they have,
     if room > 0:                                                  # a little air per row, never stretched rows:
-        pad = t.get("_pad", 0.08 if room < 0.35 * h else 0.32 if HS.consulting() else 0.18)   # 0.0.42: a
-        # consulting table fills its region the way the references do (rows up to about a third taller), not half
+        pad = t.get("_pad", 0.08 if room < 0.35 * h else 0.18)    # a short table gets a different composition
         hs = [hv + min(pad, room / len(hs)) for hv in hs]
     if dry:
         return float("inf") if ctx.carry_rows else sum(hs) + head_h(size_)
