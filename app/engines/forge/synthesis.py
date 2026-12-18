@@ -58,6 +58,12 @@ Work it through:
 5. The tension: the strongest argument against your answer, and why it does or does not change it.
 6. The recommendation: what to do, the conditions it depends on, and 3-5 concrete next steps.
 
+Answer the question that was asked. When READER AND INTENT names a decision, the governing thought takes a position
+on it (approve or reject, buy, hold or pass, at what value or price) with the deciding number, even when the
+evidence is imperfect: give the best-supported estimate and the condition that would change it. "Defer", "more
+work is needed" or "not decision-ready" alone is not an answer (the partner on the Harbor deck: "the committee
+asked which value to approve; a process answer is not an answer").
+
 When the facts hold a peer comparison ("vs peer median", price / FCF, FCF yield, margin, growth for peers), at least
 one argument MUST rest on it: is the subject cheap or dear against peers, and is the gap earned (margin, growth) or
 not? That comparison is what turns a company summary into a view. Quote its figures as written; never recompute.

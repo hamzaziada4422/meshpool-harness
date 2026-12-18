@@ -315,6 +315,12 @@ def _open_boxes(prs) -> None:
             if clr is None or clr.get("val") not in ("bg2", "lt2", "bg1", "lt1"):
                 continue                                    # a light box (grey, or white with a border)
             sppr.replace(sf, sppr.makeelement(qn("a:noFill"), {}))
+            bp = el.find(".//" + qn("a:bodyPr"))            # 0.0.40 spacing S5: with no box drawn, the box's inner
+            if bp is not None and not (nv.get("name") or "").startswith("ov_PointCard"):   # padding only pushed
+                for k_ in ("lIns", "rIns"):                 # its text off the column edge the table and the chart
+                    v_ = int(bp.get(k_) or 91440)           # beside it align to (the takeaway under a table sat
+                    if 0 < v_ <= int(0.3 * 914400):         # 0.18 in in from the table's left rule)
+                        bp.set(k_, "0")
             ln = sppr.find(qn("a:ln"))
             if ln is not None:
                 for c in list(ln):
@@ -423,6 +429,17 @@ def _chart_rules(prs) -> None:
                             tm = ax.makeelement(qn(f"c:{t}"), {})
                             nxt.addprevious(tm)
                         tm.set("val", "none")
+            # every category is named: a renderer that thinks the labels are crowded skips every second one
+            # (the stress chart of a DCF deck showed "Base case", blank, "Bull scenario", blank, ...)
+            for ax in cs.iter(qn("c:catAx")):
+                for old in ax.findall(qn("c:tickLblSkip")) + ax.findall(qn("c:tickMarkSkip")):
+                    ax.remove(old)
+                skip = ax.makeelement(qn("c:tickLblSkip"), {"val": "1"})
+                nol = ax.find(qn("c:noMultiLvlLbl"))
+                if nol is not None:
+                    nol.addprevious(skip)
+                else:
+                    ax.append(skip)
             if not GREY_TEXT:
                 _black_text(cs, fill_missing=True)
 
@@ -1194,7 +1211,7 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
     f = _font("head", True)
     words = text.split()
     lines = wrap_lines(text, width, size, f, 0.97)
-    close = lines == 1 and len(words) >= 6 and _need_w(text, size, True) > 0.88 * width   # one line by the metrics,
+    close = lines == 1 and len(words) >= 6 and _need_w(text, size, True) > 0.95 * width   # one line by the metrics,
     if len(words) < 4 or (lines != 2 and not close):     # but near the edge: the renderer's own face may wrap it
         return text, ""                                  # and leave one word under it ("cite it"): break it evenly
     best = None
@@ -1202,7 +1219,10 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
         a, b = " ".join(words[:k]), " ".join(words[k:])
         if wrap_lines(a, width, size, f, 0.97) > 1 or wrap_lines(b, width, size, f, 0.97) > 1:
             continue
-        d = abs(_need_w(a, size, True) - _need_w(b, size, True))
+        wa, wb = _need_w(a, size, True), _need_w(b, size, True)
+        d = abs(wa - wb) + (0.15 * (wb - wa) if wb > wa else 0)   # a top-heavy pair reads better than a bottom-heavy
+        if re.search(r"[:;,]$|\s[–—]$", a) and len(b.split()) >= 3:   # a clause break reads as one thought per line
+            d -= 0.25 * width
         if best is None or d < best[0]:
             best = (d, a, b)
     if best is None:
@@ -2018,6 +2038,21 @@ def _cats_fit(cats, w: float) -> bool:
     return True
 
 
+def _bar_label_size(cats, w: float, h: float) -> int:
+    """Category label size for a horizontal bar chart: the largest (12 down to 9 pt) at which every label, wrapped
+    to the label column (about a fifth of the chart's width in LibreOffice and PowerPoint alike), fits its row. A
+    label taller than its row is hidden by the renderer, every second one on the Harbor stress chart (0.0.40)."""
+    import math
+    n = max(1, len(cats))
+    pitch = h * 0.85 * 72 / n                             # pt per category row
+    longest = max((len(str(c)) for c in cats), default=0)
+    for s in range(int(T["label"]), 8, -1):
+        lines = max(1, math.ceil(longest * s * 0.5 / (0.2 * w * 72)))
+        if pitch >= (1.2 * lines + 0.3) * s:
+            return s
+    return 9
+
+
 def _flat_labels(axis) -> None:
     """The category labels are set horizontal: PowerPoint and LibreOffice wrap them instead of tilting them."""
     try:
@@ -2316,6 +2351,11 @@ def wf_label(v, num, total, money=False) -> str:
     return ("\u2212" + num if v < 0 else num) if total else ("+" if v >= 0 else "\u2212") + num
 
 
+def _step_sfx(usfx: str, total: bool) -> str:
+    """A bridge of a rate moves in points: 58% to 61% is a step of +3 pp, not +3% (0.0.40, a margin bridge)."""
+    return " pp" if usfx == "%" and not total else usfx
+
+
 def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov, money=False) -> list:
     """Steps (and totals) too short or too narrow for their label inside: the label sits just above a rise and just below a fall, in text
     colour, and the bar's own label is removed. Returns the (x0, y0, x1, y1) of the labels placed."""
@@ -2325,7 +2365,7 @@ def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov, money=
     placed = []
     for j, v in enumerate(vals):
         lo, hi = spans[j]
-        num = f"{abs(v):,.{dec}f}{usfx}"
+        num = f"{abs(v):,.{dec}f}{_step_sfx(usfx, j in totals)}"
         txt = wf_label(v, num, j in totals, money)
         short = (hi - lo) / G["M"] * G["ph"] < WF_LABEL_MIN
         narrow = _txt_w(txt, T["label"]) + 0.08 > 2 * G["half"]   # wider than its bar: cut at both edges
@@ -2417,7 +2457,7 @@ def _waterfall_style(plot, vals, spans, dec, usfx, hl=(), money=False):
             f = se.points[j].format
             f.fill.solid()
             f.fill.fore_color.theme_color = colr
-        num = f"{abs(v):,.{dec}f}{usfx}"
+        num = f"{abs(v):,.{dec}f}{_step_sfx(usfx, total)}"
         txt = wf_label(v, num, total, money)
         lab_se = above if hi > 0 or lo == hi else below
         dl = lab_se.points[j].data_label
@@ -2592,7 +2632,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         va.has_major_gridlines = False
         va.visible = False
         ca = ch.category_axis
-        ca.tick_labels.font.size = Pt(T["label"])
+        ca.tick_labels.font.size = Pt(_bar_label_size(cats, w, h) if kind in ("bar", "stacked_bar") else T["label"])
         if kind in ("column", "stacked_column", "line", "waterfall") and not _cats_fit(cats, w):
             _flat_labels(ca)                                    # long names on an annotated chart wrap, never tilt
         ca.format.line.color.theme_color = TC.TEXT_1
@@ -3990,7 +4030,75 @@ def normalize(s: dict) -> dict:
         s["footnotes"] = [str(f.get("text") or "") if isinstance(f, dict) else f   # note; a dict crashed the page
                           for f in s["footnotes"]]           # and its fallback, leaving a title over a blank body
         s["footnotes"] = [f for f in s["footnotes"] if not isinstance(f, str) or f.strip()]
+        s["footnotes"] = _distinct_notes(s["footnotes"])
+    _subtitle_not_heading(s)
+    for c in [s.get("chart")] + [p.get("chart") for p in s.get("parts") or [] if isinstance(p, dict)]:
+        _one_sided_tornado(c)
+    _no_working_words(s)
     return s
+
+
+_FACTS_WORD = re.compile(r"\b([Tt])he (fact base|facts(?: given| provided| supplied)?)\b")
+
+
+def _plain_words(v):
+    if isinstance(v, str):                       # singular stays singular: "the fact base has" / "the facts have"
+        return _FACTS_WORD.sub(lambda m: m.group(1) + ("he source material" if m.group(2) == "fact base"
+                                                       else "he reported figures"), v)
+    if isinstance(v, list):
+        return [_plain_words(x) for x in v]
+    if isinstance(v, dict):
+        return {k: (x if k in _KEEP_WORDS else _plain_words(x)) for k, x in v.items()}
+    return v
+
+
+_KEEP_WORDS = {"notes", "prov", "id", "node", "archetype", "kind", "type", "layout", "look", "icon", "unit"}
+
+
+def _no_working_words(s: dict) -> None:
+    """'The facts' is the pipeline's word for its working file, not the reader's: "the facts give no mix or cost
+    bridge" ran on five of six pages of a board deck (0.0.40). On the page it reads "the reported figures". "The fact
+    that" is ordinary English and stays."""
+    for k in list(s):
+        if k not in _KEEP_WORDS:
+            s[k] = _plain_words(s[k])
+
+
+def _one_sided_tornado(c) -> None:
+    """A tornado mirrors two series; with one it is a comparison of bars. 0.0.40: "revenue +12% against opex +9%"
+    as a one-series tornado fell back to two bare figures in a 7 in region; drawn as columns with the gap marked."""
+    if isinstance(c, dict) and c.get("kind") == "tornado" and \
+            len([se for se in c.get("series") or [] if isinstance(se, dict)]) == 1:
+        c["kind"] = "column" if len(c.get("categories") or []) <= 4 else "bar"
+
+
+def _note_words(t: str) -> set:
+    return set(re.findall(r"[a-z0-9.%$]+", str(t).lower()))
+
+
+def _distinct_notes(notes: list) -> list:
+    """0.0.40: a footnote that restates an earlier one in other words goes ("each dollar of revenue costs less to
+    deliver" and "each dollar of revenue costs the company less to deliver" ran on consecutive lines)."""
+    out, seen = [], []
+    for f in notes:
+        w = _note_words(f) if isinstance(f, str) else None
+        if w and any(len(w & o) / max(1, len(w | o)) >= 0.75 for o in seen):
+            continue
+        if w:
+            seen.append(w)
+        out.append(f)
+    return out
+
+
+def _subtitle_not_heading(s: dict) -> None:
+    """A subtitle that only repeats the heading of the exhibit under it goes: the same line twice, one above the other
+    (0.0.40: "Monthly churn, % of installed base, Q2 to Q3" as both)."""
+    sub = s.get("subtitle")
+    if not isinstance(sub, str) or not sub.strip() or s.get("archetype") != "grid":
+        return
+    norm = lambda t: re.sub(r"[^a-z0-9%]+", " ", str(t).lower()).strip()  # noqa: E731
+    if any(isinstance(p, dict) and norm(p.get("heading") or "") == norm(sub) for p in s.get("parts") or []):
+        s.pop("subtitle", None)
 
 
 REQUIRED = {"closing": ["steps"], "next_steps": ["steps"], "challenge_matrix": ["columns", "rows"], "exhibit_argument": ["chart", "blocks"],
@@ -4645,8 +4753,13 @@ def a_closing(ctx, s, sl, n):
             who = [v for v in (st.get("owner"), st.get("timing")) if v]
             items.append({"lead": str(st.get("action", "")).replace("**", ""), "bullets": bl,
                           "prov": st.get("prov"), "foot": who})
-        _as_columns(ctx, s, sl, n, items, "process")
-        return
+        from .compose import columns_h
+        notes_ = s.get("footnotes") or []
+        avail_ = (FOOT_RULE_Y - 0.06 - _notes_h(notes_) if notes_ else BODY_B) - BODY_Y - 0.1
+        if columns_h(items, "process", avail_) >= (1 - SP.FILL_GAP) * avail_:
+            _as_columns(ctx, s, sl, n, items, "process")
+            return
+        NT.qa(s, "closing drawn as rows: as columns the steps ended high on the page")   # spacing S1
     # a step the sources give no owner or timing for has none: never a name made up, and never a placeholder like
     # "Owner to confirm" printed in front of a client
     def ww_of(st) -> str:
@@ -5281,6 +5394,8 @@ def _grow(blocks, w, h, max_bump=2):
     return best
 
 
+from . import spacing as SP  # noqa: E402
+
 PANEL_PAD = 0.18
 THIN = 0.10               # a composition that leaves more than this share of the body empty is thin: it grows
 RHYTHM_MAX = 0.55         # the largest gap between two blocks when a thin slide spreads its rhythm
@@ -5496,8 +5611,8 @@ def a_table_focus(ctx, s, sl, n):
     ptop = min(bottom + 0.1, y + gf.rendered_h + 0.2)
     if lead or bl:                                      # what the grown panel leaves: a larger gap above it (capped)
         ph = _panel(ctx, s, sl, n, LEFT, ptop, RIGHT - LEFT, bottom_all - ptop, lead, bl, dry=True)
-        ptop += max(0.0, min(RHYTHM_MAX - 0.2, bottom_all - ptop - ph))
-    _panel(ctx, s, sl, n, LEFT, ptop, RIGHT - LEFT, bottom_all - ptop, lead, bl, shrink=True)
+        ptop += max(0.0, min(SP.GAP_MAX - 0.2, bottom_all - ptop - ph))   # spacing S1/S2: down to the foot,
+    _panel(ctx, s, sl, n, LEFT, ptop, RIGHT - LEFT, bottom_all - ptop, lead, bl, shrink=True)   # never loose
     ctx.notes_top = FOOT_RULE_Y - 0.03 - notes_h if notes else None
 
 
@@ -5543,8 +5658,12 @@ def a_chart_takeaway(ctx, s, sl, n):
         # the type scale; the renderer never adds gaps to fake fullness.
         import copy
         best = None
+        cards = POINTS["on"] and 2 <= len(bullets) <= 4
+        inset = (2 * POINT_PAD + POINT_MARK + 0.12) if cards else 2 * PANEL_PAD
         for split in ((6, 7) if short else (8, 9)):     # a short chart: half the slide, the argument the rest
             tx, tw = span(split, 11)
+            if best and tw - inset < SP.text_w(ARGUMENT["intro"] if cards else T["body"]):
+                break                                   # 0.0.40 spacing S3: never a column of three-word lines
             for bump in (0, 1, 2):
                 trial = copy.deepcopy(lead + bl)
                 for b in trial:
@@ -6889,7 +7008,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
             _LPT.pop("template", None)
     except Exception as _swx:                                      # noqa: BLE001
         swallowed(_swx, "forge.render._render")
-    ctx.sections = agenda_sections([s0 for s0 in slides if isinstance(s0, dict)])   # the cover lists them
+    ctx.sections = _plain_words(agenda_sections([s0 for s0 in slides if isinstance(s0, dict)]))   # the cover lists them
     ctx.agenda_page = any(isinstance(s0, dict) and s0.get("archetype") == "agenda" for s0 in slides)
     n = 0
     from collections import Counter

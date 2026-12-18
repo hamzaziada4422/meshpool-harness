@@ -386,6 +386,24 @@ def dcf_outputs(bk: Book, prefix: str = "dcf_") -> dict | None:
             "source": {"text": f"{bk.src} (DCF tab)", "prov": prov}}
 
 
+def _sens_takeaway(vals, axis: str) -> dict:
+    """The so-what of a 5x5 value grid (WACC down, the other driver across, base case in the centre): which driver
+    moves the value more, in $ a share. The heat map's legend is a footnote, never the takeaway."""
+    try:
+        col = [r[2] for r in vals if r[2] is not None]
+        row = [x for x in vals[2] if x is not None]
+        w, o = max(col) - min(col), max(row) - min(row)
+    except (IndexError, TypeError, ValueError):
+        return {"text": "Value per share around the base case"}
+    (lead, big), (other, small) = sorted((("WACC", w), (axis, o)), key=lambda t: -t[1])
+    only = " only" if small < 0.5 * big else ""
+    return {"text": f"{lead[:1].upper() + lead[1:]} moves the value {fmt_value(big, '$')} a share across the grid; "
+                    f"{other}{only} {fmt_value(small, '$')}"}
+
+
+_HEAT_NOTE = "Heat map around the base case (boxed): darker cells are further from it"
+
+
 def dcf_sensitivity(bk: Book, prefix: str = "dcf_") -> dict | None:
     """The DCF sensitivity: value per share across WACC and terminal growth, and across WACC and the exit multiple
     when the model has that grid too. Two grids sit side by side under their own headings, each with its axis named
@@ -407,7 +425,7 @@ def dcf_sensitivity(bk: Book, prefix: str = "dcf_") -> dict | None:
             "heat_grid": [{"rows": list(range(5)), "center": ps, "base": [2, 3]}]}
     page = {"fixed": True, "title": f"Value per share runs {fmt_value(lo, '$')}-{fmt_value(hi, '$')} across WACC and growth",
             "title_prov": prov,
-            "takeaway": {"text": "Heat map around the base case (boxed): darker = further from it"},
+            "takeaway": _sens_takeaway(vals, "terminal growth"), "footnotes": [_HEAT_NOTE],
             "bullets": [{"text": f"Base case in the centre: {fmt_value(vals[2][2], '$')}"},
                         {"text": f"Highest WACC and lowest growth: {fmt_value(vals[4][0], '$')}"},
                         {"text": f"Lowest WACC and highest growth: {fmt_value(vals[0][4], '$')}"}],
@@ -481,7 +499,7 @@ def _per_share(v, cur):
     return _money(v, cur, 2)
 
 
-def dcf_fcf_build(bk: Book, prefix: str = "dcf_") -> dict | None:
+def dcf_fcf_build(bk: Book, prefix: str = "dcf_") -> dict | list | None:
     """The forecast an MD reads first: revenue (and its drivers) to unlevered free cash flow, year by year."""
     got = _dcf_rows(bk, prefix)
     if not got:
@@ -539,12 +557,52 @@ def dcf_fcf_build(bk: Book, prefix: str = "dcf_") -> dict | None:
         title += f" as the EBITDA margin moves from {_pct(m0)} to {_pct(m1)}"
     prov = [bk.fact(f"Unlevered free cash flow {_money(f0, cur)}m in {years[0][1]} and {_money(f1, cur)}m in "
                     f"{years[-1][1]}", f"{ws.title}!A{fr}")]
-    return {"archetype": "table_focus", "fixed": True, "title": title, "title_prov": prov,
+    src = {"text": f"{bk.src} ({ws.title} tab); historical base from company filings", "prov": prov}
+    formula = "UFCF = EBITDA - tax on EBIT - capex - change in working capital; mid-year discounting"
+    fcf = [_num(ws.cell(row=fr, column=c).value) for c, _ in years]
+    mar = [_num(ws.cell(row=mr, column=c).value) for c, _ in years] if mr else []
+    ylab = [y for _, y in years]
+    if None not in fcf and mar and None not in mar and len(years) >= 3:
+        # 0.0.40: the title is a trend, so the exhibit draws it: free cash flow and the margin behind it, each with
+        # its change from the first year to the last; the drivers in words under them (the full build was a 16-row
+        # table that hid the point)
+        notes = [formula]
+        rv = rows.get("revenue")
+        cx = rows.get("capex") or rows.get("capital expenditure")
+        r0, r1 = ((_num(ws.cell(row=rv, column=years[0][0]).value), _num(ws.cell(row=rv, column=years[-1][0]).value))
+                  if rv else (None, None))
+        c0, c1 = ((_num(ws.cell(row=cx, column=years[0][0]).value), _num(ws.cell(row=cx, column=years[-1][0]).value))
+                  if cx else (None, None))
+        drv = []
+        if r0 is not None and r1 is not None:
+            drv.append(f"revenue {_money(r0, cur)}m to {_money(r1, cur)}m")
+        if c0 is not None and c1 is not None:
+            drv.append(f"capex {_money(abs(c0), cur)}m to {_money(abs(c1), cur)}m")
+        if drv:
+            notes.insert(0, f"{ylab[0]} to {ylab[-1]}: " + "; ".join(drv))
+        parts = [{"type": "chart", "heading": f"Unlevered free cash flow, {unit}",
+                  "chart": {"kind": "column", "categories": ylab, "unit": "", "decimals": 0,
+                            "series": [{"name": "Unlevered free cash flow", "values": [round(v) for v in fcf]}],
+                            "delta": {"from": ylab[0], "to": ylab[-1], "format": "pct",
+                                      "label": f"{(fcf[-1] / fcf[0] - 1) * 100:+.0f}%".replace("-", "\u2212")
+                                      if fcf[0] else ""},
+                            "highlight_categories": [ylab[-1]]}},
+                 {"type": "chart", "heading": "EBITDA margin, %",
+                  "chart": {"kind": "line", "categories": ylab, "unit": "%", "decimals": 1,
+                            "series": [{"name": "EBITDA margin", "values": [round(v * 100, 1) for v in mar]}]}}]
+        chart_page = {"archetype": "grid", "fixed": True, "layout": "halves", "title": title, "title_prov": prov,
+                      "parts": parts, "footnotes": notes, "source": src}
+    else:
+        chart_page = None
+    build = {"archetype": "table_focus", "fixed": True, "title": title, "title_prov": prov,
             "subtitle": f"Revenue build to unlevered free cash flow, {unit}",
             "table": {"columns": [unit] + [y for _, y in years], "rows": table,
                       "highlight_rows": [i for i, w in enumerate(want) if w[3] == "Unlevered free cash flow"]},
-            "takeaway": {"text": "UFCF = EBITDA - tax on EBIT - capex - change in working capital; mid-year discounting"},
-            "source": {"text": f"{bk.src} ({ws.title} tab); historical base from company filings", "prov": prov}}
+            "takeaway": {"text": formula}, "source": src}
+    if chart_page:                                   # the trend on its own page, the full build behind it: the
+        build["title"] = "The free cash flow build, from revenue to unlevered free cash flow"   # committee checks
+        return [chart_page, build]                   # each line of the build (the test of a DCF deck)
+    return build
 
 
 def _input_source(bk: Book, name: str) -> str:
@@ -995,20 +1053,70 @@ def market_check_page(bk: Book) -> dict | None:
     wide = abs(lead) > (_num(bk.name("mc_gap_limit")) or 0.25)
     driver = bk.name("mc_driver")
     word = "above" if lead > 0 else "below"
-    title = f"The DCF is {_pct(abs(lead))} {word} the {who}" + (
-        f", and {driver} explains most of the gap" if wide and isinstance(driver, str) and driver != "n/a" else
-        ", so the model and the market broadly agree" if not wide else "")
+    # 0.0.40: the workbook's driver is the input whose plausible swing closes the largest share of the gap. Say how
+    # much it closes: "explains most of the gap" overstated a move that closes 49%, and the committee's point is
+    # whether any one plausible change gets the model to the price.
+    closed = [(lab, _num(bk.name(f"mc_closed_{k}")), _num(bk.name(f"mc_swing_{k}")), k) for k, lab in need
+              if _num(bk.name(f"mc_closed_{k}")) is not None]
+    top = max((c_[1] for c_ in closed), default=None)
+    has_driver = wide and isinstance(driver, str) and driver != "n/a"
+    if has_driver and top is not None and top < 1:
+        tail = f", and no single input closes the gap: {driver}, the closest, closes {top * 100:.0f}%"
+    elif has_driver:
+        tail = f", and a plausible move in {driver} alone closes the gap"
+    else:
+        tail = ", so the model and the market broadly agree" if not wide else ""
+    title = f"The DCF is {_pct(abs(lead))} {word} the {who}" + tail
     prov = [bk.fact(f"DCF value per share {num(dcf)} {cur}; "
                     + (f"market price {num(price)}, gap {_pct(gp)}; " if price is not None else "")
                     + (f"consensus target {num(target)}, gap {_pct(gt)}" if target is not None else ""),
                     "mc_dcf, mc_price, mc_gap_price, mc_target, mc_gap_target")]
-    parts = [{"type": "table", "heading": "DCF against the market", "table": {"columns": ["Measure", "Value"], "rows": rows}}]
-    if impl:
-        parts.append({"type": "table", "heading": "What the market price needs, one input at a time",
-                      "table": {"columns": ["Input", "Model", "Market needs"], "rows": impl}})
+    # 0.0.40: the title is a gap, so the exhibit draws it: the DCF value against the price (and the consensus
+    # target) with the gap marked, and what each input would have to be for the price to hold, model against market
+    bars = [("DCF value", dcf)] + ([("Market price", price)] if price is not None else []) + (
+        [("Consensus target", target)] if target is not None else [])
+    feet = [r_[0].replace(": DCF-implied / market", "") + f": DCF-implied / market {r_[1]}" for r_ in rows
+            if ": DCF-implied / market" in r_[0]]
+    feet.insert(0, "The model's assumptions were not changed to match the market; both views are shown")
+    if dcf is not None and len(bars) >= 2:
+        parts = [{"type": "chart", "heading": f"Value per share, {cur}",
+                  "chart": {"kind": "column", "categories": [b_[0] for b_ in bars], "unit": "", "decimals": 2,
+                            "series": [{"name": f"Value per share ({cur})", "values": [round(b_[1], 2) for b_ in bars]}],
+                            "delta": {"from": bars[1][0], "to": "DCF value", "format": "pct",
+                                      "label": ("\u2212" if dcf < bars[1][1] else "+")
+                                      + f"{abs(dcf / bars[1][1] - 1) * 100:.1f}%" if bars[1][1] else ""},
+                            "highlight_categories": ["DCF value"]}}]
+        if len(closed) >= 2 and has_driver:
+            # the exhibit proves the title: the share of the gap each input's plausible move closes, against the
+            # whole gap (100%), with the closest input marked; what the price needs of each input goes underneath
+            rank = sorted(closed, key=lambda c_: -c_[1])
+            cats = [f"{c_[0]} \u00b1{c_[2] * 100:.1f} pts" if c_[2] is not None else c_[0] for c_ in rank]
+            parts.append({"type": "chart", "heading": "Share of the gap closed by a plausible move in each input, %",
+                          "chart": {"kind": "bar", "categories": cats, "unit": "%", "decimals": 0,
+                                    "series": [{"name": "Share of the gap closed",
+                                                "values": [round(c_[1] * 100) for c_ in rank]}],
+                                    "highlight_categories": [cats[0]]}})
+            need_ = ["What the price needs, one input at a time: " + "; ".join(   # model first, then the need:
+                f"{r_[0] if r_[0].split()[0].isupper() else r_[0].lower()}: model {r_[1]}, price needs {r_[2]}"
+                for r_ in impl)]                 # "WACC 5.7%" alone reads as the model's WACC
+            feet = feet[:1] + need_ + feet[1:]
+        elif impl:
+            nums = [(lab, _num(bk.name(base[k])), _num(bk.name(f"mc_need_{k}"))) for k, lab in need
+                    if _num(bk.name(f"mc_need_{k}")) is not None and _num(bk.name(base[k])) is not None]
+            parts.append({"type": "chart", "heading": "What the price needs, one input at a time, %",
+                          "chart": {"kind": "bar", "categories": [n_[0] for n_ in nums], "unit": "%", "decimals": 1,
+                                    "series": [{"name": "Model", "values": [round(n_[1] * 100, 1) for n_ in nums]},
+                                               {"name": "Market needs", "values": [round(n_[2] * 100, 1) for n_ in nums]}]}})
+    else:
+        parts = [{"type": "table", "heading": "DCF against the market",
+                  "table": {"columns": ["Measure", "Value"], "rows": rows}}]
+        if impl:
+            parts.append({"type": "table", "heading": "What the market price needs, one input at a time",
+                          "table": {"columns": ["Input", "Model", "Market needs"], "rows": impl}})
+        feet = feet[:1]
     return {"archetype": "grid", "fixed": True, "layout": "halves" if len(parts) == 2 else "main_stack",
             "title": title, "title_prov": prov, "parts": parts,
-            "footnotes": ["The model's assumptions were not changed to match the market; both views are shown"],
+            "footnotes": feet,
             "source": {"text": f"{bk.src} (Market check tab); price and consensus as given, dated in the workbook", "prov": prov}}
 
 
@@ -1223,9 +1331,13 @@ def agent_dcf_pages(bk: Book) -> list[dict]:
             prov = [bk.fact(f"DCF sensitivity: {fmt_value(lo, '$')} to {fmt_value(hi, '$')} per share across WACC and "
                             "terminal growth", f"Sensitivity!C{grids[0][3] + 1}:G{grids[0][3] + 5}")]
             page = {"fixed": True, "rank": 3,
-                    "title": f"Value per share runs {fmt_value(lo, '$')}-{hi:,.2f} across WACC and terminal growth",
+                    "title": f"Value per share runs {fmt_value(lo, '$')}-{fmt_value(hi, '$')} across WACC and terminal "
+                             "growth",
                     "title_prov": prov,
-                    "takeaway": {"text": "Heat map around the base case (boxed): darker = further from it"},
+                    "takeaway": _sens_takeaway([row[1:] for row in grids[0][2]],
+                                               "terminal growth" if grids[0][0].lower().startswith("growth")
+                                               else "the exit multiple"),
+                    "footnotes": [_HEAT_NOTE],
                     "source": {"text": "DCF model (Sensitivity tab)", "prov": prov}}
             if len(parts) == 1:
                 pages.append({"archetype": "table_focus", "table": parts[0]["table"], **page})
@@ -1252,11 +1364,14 @@ def pages_from_workbook(path: str) -> tuple[list[dict], list[dict]]:
                      (6, lambda b: comps(b, "prec_", "Precedent transactions")), (9, lbo_page), (10, returns_grid),
                      (11, merger_page), (12, market_check_page)):
         try:
-            p = fn(bk)
+            got = fn(bk)
         except Exception:                                      # noqa: BLE001 - one unreadable table skips its page
-            p = None
-        if p:
-            p["rank"] = rank
+            got = None
+        many = isinstance(got, list)                           # a page and its backup: the backup keeps the rank,
+        for k, p in enumerate(got if many else [got]):         # the page before it ranks just ahead
+            if not p:
+                continue
+            p["rank"] = rank - 0.5 if many and k < len(got) - 1 else rank
             p.setdefault("node", f"W{len(pages) + 1}")
             p.setdefault("section", "Valuation")
             pages.append(p)

@@ -813,6 +813,9 @@ def _deck(bk, deck):
                     continue
                 if key == "per_share" and any(abs(val - t) <= tol for t in allv):
                     continue                     # a sensitivity cell, a comps value or a football-field end
+                if key == "per_share" and re.search(r"(?i)\b(?:moves?|swings?|shifts?|changes?)\s+(?:the\s+value\s+)?"
+                                                    r"(?:by\s+)?(?:about\s+|up\s+to\s+)?\S*$", text[:m.start() + 1]):
+                    continue                     # "WACC moves the value $30.69 a share": a swing, not a value
                 bad.append(f"slide {no}: '{m.group(0).strip()}' vs workbook "
                            + ", ".join(f"{t:.2f}" + ("%" if pct else "") for t in cand))
     if bad:

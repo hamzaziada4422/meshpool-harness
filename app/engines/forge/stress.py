@@ -328,10 +328,21 @@ def _analyse(path: str) -> dict | None:
                       "subtitle": "Model review, ranked by effect on the value",
                       "table": {"columns": ["Effect", "Where", "Finding"], "rows": rows, "keep_table": True,
                                 "highlight_rows": [0], "size": 12},
-                      "takeaway": {"text": "Each finding names where it sits in the model"},
+                      "takeaway": {"text": _review_takeaway(findings, base, cur)},
                       "source": {"text": f"{name}; review of the model's inputs and outputs", "prov": [f_base]}})
     return {"pages": pages, "facts": facts, "thesis": thesis, "cases": cases, "breakeven": be, "slope": slope,
             "findings": findings, "base": base, "price": price}
+
+
+def _review_takeaway(findings: list, base, cur: str) -> str:
+    """The so-what of the model review: which points to settle first, and what they bear on (0.0.40: it said only
+    "Each finding names where it sits in the model", which the table already shows)."""
+    high = sum(1 for fd in findings if fd.get("effect") == "High")
+    if not high:
+        return "No finding bears heavily on the value; the points below are housekeeping"
+    what = f"the {_money(base, cur)} value" if base else "the value"
+    return (f"Settle the {high} high-effect point{'s' if high != 1 else ''} first: "
+            f"{'they bear' if high != 1 else 'it bears'} most on {what}")
 
 
 def brief_note(res: dict) -> str:

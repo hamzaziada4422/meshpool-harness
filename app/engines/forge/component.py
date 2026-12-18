@@ -1772,6 +1772,9 @@ def _unit_icons(sl, placed, s) -> int:
             if local(node) == "sp" and _has_text(node) and el.getparent() is not None:
                 p0 = node.find(f"{pn('txBody')}/{a('p')}")
                 nodes.append((node, norm("".join(t.text or "" for t in p0.iter(a("t")))) if p0 is not None else ""))
+    if all(re.fullmatch(r"(?i)\s*(?:fy\s?)?(?:q[1-4]|h[12]|(?:19|20)?\d{2})(?:\s*(?:fy\s?)?(?:19|20)?\d{2})?[aefpb]?\s*",
+                        str(it[1] or "")) for it in items):
+        return 0                    # 0.0.40: periods (Q2, Q3) have no icon that means anything: a banknote by "Q2"
     heads = []
     for it in items:
         h = norm(it[1])
@@ -1793,6 +1796,10 @@ def _unit_icons(sl, placed, s) -> int:
     rects = [_rect(nd) for nd in heads]
     if any(r is None or r[2] < 1.2 * EMU for r in rects):
         return 0                                           # a narrow box has no room beside its words: no part gets
+    if any((p0 := nd.find(f"{pn('txBody')}/{a('p')}")) is not None and (p0.find(a("pPr")) is not None)
+           and p0.find(a("pPr")).get("algn") == "ctr" for nd in heads):
+        return 0                    # 0.0.40 spacing: an icon hung at the left edge of a centred label floats away
+        # from its words (the icon sat 1 in left of "Q2" under a waffle)
     n = 0                                                  # an icon, never some parts with and some without
     for key, node, it, r in zip(keys, heads, items, rects):
         x, y = r[0] / EMU, r[1] / EMU

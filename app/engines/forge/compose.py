@@ -258,6 +258,25 @@ _DATE = re.compile(r"(?i)\b(?:(\d{1,2})\s+)?(jan\w*|feb\w*|mar\w*|apr\w*|may|jun
                    r"nov\w*|dec\w*)\s+(20\d\d)\b|\b(q[1-4])\s+(20\d\d)\b")
 
 
+def columns_h(items, mode, avail) -> float:
+    """The height _columns would fill for these items, without drawing: markers, the text at the largest step the
+    columns allow, and the capped rhythm between lines (0.0.40 spacing: a closing page of four short steps drawn as
+    columns ended halfway down the body; the caller picks rows instead)."""
+    k = len(items)
+    cols = [R.span24(a, b) for a, b in _spans(k)]
+    mark_h = {"figures": 0.95, "process": 0.62, "icons": 0.72, "badges": 0.62, "people": 1.6}.get(mode, 0.62)
+    need = 0.0
+    for z in range({2: len(SIZES), 3: 3}.get(k, 2)):
+        nz = max(R._need(_col_blocks(it, z, None), w * 0.94) for it, (_, w) in zip(items, cols))
+        if nz > 0.9 * (avail - mark_h) and need:
+            break
+        need = nz
+    lines_ = max(len(_col_blocks(it, 0, None)) for it in items)
+    left = (avail - mark_h) - need
+    rhythm = min(left * 0.85 / (lines_ - 1), 0.32, 12 / 72) * (lines_ - 2) if left > 0.4 and lines_ > 2 else 0.0
+    return min(avail, mark_h + need + rhythm)
+
+
 def _columns(ctx, s, sl, n, items, mode, y, avail) -> float:
     """One column per item under its marker (figure, chevron or icon). Returns the height used."""
     k = len(items)

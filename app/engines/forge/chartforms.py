@@ -1289,7 +1289,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     va.has_major_gridlines = False
     va.visible = False
     ca = ch.category_axis
-    ca.tick_labels.font.size = Pt(lsize)
+    ca.tick_labels.font.size = Pt(min(lsize, R._bar_label_size(cats, w, h)) if horizontal else lsize)   # 0.0.40: a label
+    # taller than its row is hidden by the renderer (every second stress case on the Harbor deck)
     ca.format.line.color.theme_color = TC.TEXT_1
     ca.tick_label_position = XL_TICK_LABEL_POSITION.LOW
     if horizontal:

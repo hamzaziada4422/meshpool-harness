@@ -133,6 +133,9 @@ class Known:
         self.years = {k[0] for k in self.dates}
         self.months = {(k[0], k[1]) for k in self.dates if len(k) == 3 and k[1]}
         self.quarters = {(k[0], k[1]) for k in self.dates if len(k) == 2}
+        self.year_now = d.year                          # "Q3" with no year in a request made in December 2026 is
+        self.bare_q = {m.lower() for m in re.findall(   # Q3 2026 (or 2025): a results deck names the quarter in full
+            r"(?i)\b([qh][1-4])\b(?!\s*(?:fy\s*)?'?\d{2})", str(corpus or "") + " " + str(request or ""))}
         self.nums = []
         for _, v, u in numbers(corpus):
             self.nums += candidates(abs(v), u)
@@ -141,6 +144,8 @@ class Known:
         if len(key) == 2:                                 # a quarter or a half: stated, or a month inside it
             y, q = key
             if (y, q) in self.quarters:
+                return True
+            if q.lower() in self.bare_q and y in (self.year_now, self.year_now - 1):
                 return True
             n = int(q[1])
             span = range(3 * n - 2, 3 * n + 1) if q[0] == "q" else range(6 * n - 5, 6 * n + 1)
