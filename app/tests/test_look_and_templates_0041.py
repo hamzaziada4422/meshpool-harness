@@ -162,3 +162,54 @@ def test_team_blocks_keep_the_team_layout():
     team = [{"type": "text", "heading": r, "lead": f"**{nm}**", "bullets": ["Owns it"]}
             for r, nm in (("CEO", "Sara"), ("CTO", "Omar"), ("CFO", "Lina"))]
     assert P.pillar_units(team) is None
+
+
+# ---- review of the 0.0.41 example deck: titles, dashboards, card space, line-end labels
+
+def test_a_title_that_fits_keeps_its_implication_and_its_figure():
+    w = R.RIGHT - R.LEFT
+    assert R._short_title("Revenue grew 12% while gross margin rose 3 percentage points, so growth did not come at "
+                          "the cost of margin", w) == ""
+    assert R._short_title("Churn fell to 2.4%, the lowest in six quarters, but the lifetime effect is not yet "
+                          "proven", w) == ""
+    assert R._short_title("All four operating measures moved the right way in Q3, led by a 0.7-point fall in "
+                          "churn", w) == ""                       # "Q3" is not a figure: the cut would drop 0.7
+
+
+def test_a_two_line_title_breaks_at_its_clause():
+    t = "All four operating measures moved the right way in Q3, led by a 0.7-point fall in churn"
+    w = R.RIGHT - R.LEFT
+    assert R._balanced(t, w - 0.2, R._title_size(t, w)) == ("All four operating measures moved the right way in Q3,",
+                                                            "led by a 0.7-point fall in churn")
+
+
+def test_a_dashboard_gives_its_two_rows_one_height(tmp_path):
+    ch = lambda h, v: {"type": "chart", "heading": h, "chart": {"kind": "column", "categories": ["Q1", "Q2", "Q3"],  # noqa: E731
+                                                                "series": [{"name": h, "values": v}], "unit": "%"}}
+    s = {"archetype": "grid", "layout": "quarters", "title": "All four measures moved the right way in Q3",
+         "parts": [ch("Revenue", [41, 43, 48]), ch("Margin", [57, 58, 61]), ch("Churn", [3.3, 3.1, 2.4]),
+                   ch("NRR", [104, 106, 109])],
+         "takeaway": {"text": "**Every measure improved**; churn moved most"}}
+    sl = _deck(tmp_path, [COVER, s]).slides[1]
+    charts = [sh for sh in sl.shapes if sh.has_chart]
+    assert len(charts) == 4 and max(c.height for c in charts) - min(c.height for c in charts) < 0.02 * EMU
+
+
+def test_short_points_sit_in_the_middle_of_their_cards(tmp_path):
+    sl = _deck(tmp_path, [COVER, THREE]).slides[1]
+    card = min(_named(sl, "PillarCard"), key=lambda s: s.left)
+    icon = min(_named(sl, "ov_Icon_"), key=lambda s: s.left)
+    assert (icon.top - card.top) / EMU > 0.28 + 0.2               # lifted off the top, the card's spare room shared
+    assert (card.top + card.height) / EMU > R.BODY_B - 0.05        # the card still reaches the foot (spacing S1)
+
+
+def test_a_falling_line_labels_its_last_point_under_it(tmp_path):
+    s = {"archetype": "grid", "layout": "full", "title": "Churn fell to 2.4%, the lowest in six quarters",
+         "parts": [{"type": "chart", "heading": "Monthly churn, %", "chart": {
+             "kind": "line", "categories": ["Q1", "Q2", "Q3", "Q4", "Q5"],
+             "series": [{"name": "Churn", "values": [3.6, 3.4, 3.3, 3.1, 2.4]}], "unit": "%"}}]}
+    sl = _deck(tmp_path, [COVER, s]).slides[1]
+    xml = next(sh for sh in sl.shapes if sh.has_chart).chart._chartSpace.xml
+    import re
+    last = re.search(r'<c:dLbl>\s*<c:idx val="4"/>.*?</c:dLbl>', xml, re.S)
+    assert last and '<c:dLblPos val="b"/>' in last.group(0)

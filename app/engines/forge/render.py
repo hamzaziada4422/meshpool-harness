@@ -1247,12 +1247,14 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
     close = lines == 1 and len(words) >= 6 and _need_w(text, size, True) > 0.95 * width   # one line by the metrics,
     if len(words) < 4 or (lines != 2 and not close):     # but near the edge: the renderer's own face may wrap it
         return text, ""                                  # and leave one word under it ("cite it"): break it evenly
-    best = None
+    best, cl = None, None
     for k in range(2, len(words) - 1):
         a, b = " ".join(words[:k]), " ".join(words[k:])
         if wrap_lines(a, width, size, f, 0.97) > 1 or wrap_lines(b, width, size, f, 0.97) > 1:
             continue
         wa, wb = _need_w(a, size, True), _need_w(b, size, True)
+        if re.search(r"[:;,]$|\s[–—]$", a) and k >= 3 and len(b.split()) >= 3 and (cl is None or abs(wa - wb) < cl[0]):
+            cl = (abs(wa - wb), a, b)
         d = abs(wa - wb) + (0.15 * (wb - wa) if wb > wa else 0)   # a top-heavy pair reads better than a bottom-heavy
         if re.search(r"[:;,]$|\s[–—]$", a) and len(b.split()) >= 3:   # a clause break reads as one thought per line
             d -= 0.25 * width
@@ -1262,6 +1264,10 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
         return text, ""
     natural_tail = len(words) - next((k for k in range(len(words), 0, -1)
                                       if wrap_lines(" ".join(words[:k]), width, size, f, 0.97) == 1), len(words))
+    # 0.0.41: a two-line title breaks at its clause when it has one ("..., so / growth did not ..."); left to wrap,
+    # it split a figure at its hyphen ("0.7- / point") or left "so" at the end of the first line
+    if cl:
+        return cl[1], cl[2]
     return (best[1], best[2]) if close or natural_tail <= 2 else (text, "")
 
 
@@ -1276,6 +1282,15 @@ def _title_size(text: str, width: float, lines_max: int = 2):
 
 
 _TITLE_CUTS = (r"[:;]\s", r"\s[–—]\s", r",\s(?:so|and so|which|leaving|but|while|and)\s", r",\s")
+# 0.0.41: the clause a consulting title exists for, its implication ("..., so growth did not cost margin", "...; three
+# moves would lock it in"). A title that fits two lines keeps it whatever its word count; cutting it left the
+# observation without its point.
+_IMPLIES = re.compile(r"^\s*(?:;|,\s*(?:and\s+)?(?:so|but|yet|which means|meaning|therefore|hence|leaving)\b)", re.I)
+
+
+def _figure(t: str) -> bool:
+    """A real figure in the text: a number that is not a period label (Q3, H1, FY26, 2026)."""
+    return bool(re.search(r"\d", re.sub(r"(?i)\b(?:Q|H|FY)\d+\b|\b(?:19|20)\d\d\b", "", t)))
 
 
 def _short_title(text: str, width: float) -> str:
@@ -1292,10 +1307,14 @@ def _short_title(text: str, width: float) -> str:
     most = int(os.environ.get("MH_TITLE_WORDS", "16") or 16)
     if fits(text) and len(text.split()) <= most:
         return ""
-    best = ""
+    best, whole = "", fits(text)
     for pat in _TITLE_CUTS:
         for m in re.finditer(pat, text):
             head = text[:m.start()].rstrip(" ,;:")
+            if whole and _IMPLIES.match(text[m.start():]):
+                continue                              # cut only for length: never at the clause that carries the point
+            if _figure(text[m.start():]) and not _figure(head):
+                continue                              # "..., led by a 0.7-point fall": the cut would drop the figure
             if head.count("(") != head.count(")") or len(head.split()) < 6 or not _has_verb(head):
                 continue
             if ", " in head and len(head.rsplit(", ", 1)[1].split()) <= 3:
@@ -2742,7 +2761,9 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
             if lp is None and len(vals) <= 12 and not multi:     # a trough: the lines meet above it, so the label
                 for j, v in enumerate(vals):                      # goes under the point, clear of both of them
                     nb = [vals[q] for q in (j - 1, j + 1) if 0 <= q < len(vals)]
-                    if (len(nb) == 2 and isinstance(v, (int, float)) and all(isinstance(q, (int, float)) for q in nb)
+                    # 0.0.41: an end point whose one neighbour is higher too ("2.4%" at the foot of a falling line
+                    # sat on the segment coming down into it)
+                    if (nb and isinstance(v, (int, float)) and all(isinstance(q, (int, float)) for q in nb)
                             and all(q > v for q in nb)):
                         _point_label(s, j, XL_LABEL_POSITION.BELOW, fmt, T["label"])
             if len(vals) > 12:                            # long series: label the points the story needs, not all

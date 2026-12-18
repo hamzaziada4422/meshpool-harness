@@ -819,7 +819,8 @@ def _so_what_bar(ctx, sl, n, part, box, i, s):
     R._shape_text(shp, bl, ctx, n, (tx, y + 0.12, tw, h - 0.24), MSO_ANCHOR.MIDDLE)
 
 
-PILLAR_ICON = 0.56                                      # a pillar's badge (larger than a point's: it heads a column)
+PILLAR_ICON = 0.56
+PILLAR_LIFT = 0.4      # share of a card's spare room set above its words                                      # a pillar's badge (larger than a point's: it heads a column)
 
 
 def pillar_units(parts) -> list[dict] | None:
@@ -870,7 +871,9 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
     step number on a process, a short accent bar over the heading in bold, then the points, written in the card
     itself. Cards sit on the 24-column grid. The type steps up while every
     column fits, so short content reads large; on a process a small arrow over each gap carries the flow and the
-    highlighted step's card is ruled heavier in the accent."""
+    highlighted step's card is ruled heavier in the accent. The cards keep the full height (spacing S1); what their
+    words leave over is shared above and below them, the same in every card so the headings stay level, a little
+    above the middle: two short points at the top of a full-height card left more than half of it empty."""
     x, y, w, h = box
     k = len(units)
     spans = pillar_cols(k)
@@ -888,13 +891,16 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
     tws = [R.span24(a, b)[1] - 2 * pad for a, b in spans]
     z = next((z for z in (4, 3, 2, 1) if max(R._need(_pillar_blocks(u, z, (j + 1) if steps else None), tws[j])
                                              for j, u in enumerate(units)) <= room * 0.75), 0)
+    need = max(R._need(_pillar_blocks(u, z, (j + 1) if steps else None), tws[j]) for j, u in enumerate(units))
+    off = max(0.0, room - need) * PILLAR_LIFT          # the optical middle: 40% of the spare room above
+    y, room = y + off, room - off
     for j, u in enumerate(units):
         a, b = spans[j]
         cx, cw = R.span24(a, b)
         tx, tw = cx + pad, cw - 2 * pad
         on = hl == j
-        card = R._fill(sl, cx, y, cw, h, TC.BACKGROUND_2, f"{name}Card{j + 1}")
-        R._rule(sl, cx, y, cw, TC.ACCENT_1 if (on or not steps) else TC.TEXT_2, 3.0 if on else 1.5,
+        card = R._fill(sl, cx, y - off, cw, h, TC.BACKGROUND_2, f"{name}Card{j + 1}")
+        R._rule(sl, cx, y - off, cw, TC.ACCENT_1 if (on or not steps) else TC.TEXT_2, 3.0 if on else 1.5,
                 f"ov_{name}Rule{j + 1}")
         if has_icon and icons[j]:
             R.draw_icon(sl, icons[j], tx, y + pad, PILLAR_ICON, TC.ACCENT_1, u["head"],
@@ -1919,8 +1925,14 @@ def _compose_one(parts, lay, look, top, bottom):
             if over > 0.01:
                 over_all += over
                 words_ = [j for j in slots if parts[j].get("type") in ("text", "quote", "callout")]
-                last = max(words_ or slots, key=lambda j: hs[j])   # words give way first (their extra lines go to
-                hs[last] = max(0.6, hs[last] - over)       # the notes): a table never loses a row of its comparison
+                flex_ = [j for j in slots if parts[j].get("type") in FLEX]
+                if not words_ and len(flex_) > 1:          # 0.0.41: exhibits stacked in a column (a 2x2 dashboard)
+                    tot = sum(hs[j] for j in flex_)        # share the shortfall; the first one took all of it and
+                    for j in flex_:                        # was drawn as a flat strip over a full-height neighbour
+                        hs[j] = max(0.6, hs[j] - over * hs[j] / tot)
+                else:
+                    last = max(words_ or slots, key=lambda j: hs[j])   # words give way first (their extra lines go
+                    hs[last] = max(0.6, hs[last] - over)   # to the notes): a table never loses a row of its comparison
         gap = GAP
         if len(slots) > 1 and slack > 0.01:                # what is left: a larger, equal rhythm between the parts
             gap = GAP + min(slack / (len(slots) - 1), RHYTHM_MAX - GAP)
