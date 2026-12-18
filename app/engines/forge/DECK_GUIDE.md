@@ -50,6 +50,14 @@ own heading "Metric, unit". The set shares one takeaway (the slide's "takeaway")
 under the exhibits, so give no callout part. Charts of one measure in different units are two exhibits, never one
 chart with two axes.
 
+The insight next to the chart (0.0.41). A chart page is more than its chart: give it "insights" (2-4, each a bold
+finding of a few words, the number behind it and an "icon") and "metrics" (2-3 key figures). The charts then take the left of
+the page, condensed (one chart a little over half, two or three stacked, four as a 2x2), and a panel on the right
+explains them: the figures, the takeaway and the numbered insights. An insight adds what the chart cannot show
+(the cause, the split, the comparison with plan or last year); it never reads the bars back. On pillar cards and
+step cards, give each a "figure" {value, label}: the number that sizes it, drawn large under its heading. Steps
+also take "when" (the period) and 2-3 short "bullets" (the actions).
+
 Write like a consulting partner (0.0.39):
 - Titles are full sentences of 12-20 words that pass the implication test (what should the reader conclude?),
   sentence case, no full stop, and every number in a title is visible on that slide's exhibit.

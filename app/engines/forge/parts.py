@@ -385,6 +385,9 @@ def p_chart(ctx, sl, n, part, box, look, i, s, card):
     if cf:                                                 # with one tile as bars read as a mistake); 0.0.34: the
         return _p_concept(ctx, sl, n, cf[0], cf[1], box, i)   # idea drawn (waffle, areas), not a chart
     c = _chart_of(part)
+    if part.get("_peer") and len(c.get("series") or []) > 1 and c.get("kind") in ("stacked_column", "column") \
+            and "legend_pos" not in c:
+        c = dict(c, legend_pos="top")                      # 0.0.41: peers keep one baseline (chartforms)
     sb = None if part.get("_peer") else R.share_bars(c)
     if sb:                                                 # 0.0.34: shares of different wholes on 0-100% tracks
         return p_stats(ctx, sl, n, {"items": sb, "style": "progress"}, box, look, i, s, card)
@@ -820,7 +823,7 @@ def _so_what_bar(ctx, sl, n, part, box, i, s):
 
 
 PILLAR_ICON = 0.56
-PILLAR_LIFT = 0.4      # share of a card's spare room set above its words                                      # a pillar's badge (larger than a point's: it heads a column)
+PILLAR_LIFT = 0.5      # share of a card's spare room set above its words (centred: P20 read the space under the words as an empty block)                                      # a pillar's badge (larger than a point's: it heads a column)
 
 
 def pillar_units(parts) -> list[dict] | None:
@@ -843,17 +846,48 @@ def pillar_units(parts) -> list[dict] | None:
         from . import compose as CO
         if p.get("lead") and CO.person(f"{head}: {_txt(p['lead']).replace('**', '').strip()}"):
             return None                                  # people (a role over a name): the team layout draws them
-        units.append({"head": head, "bullets": bullets, "icon": p.get("icon"), "prov": p.get("prov")})
+        units.append({"head": head, "bullets": bullets, "icon": p.get("icon"), "prov": p.get("prov"),
+                      "figure": _figure_of(p.get("figure"))})
     return units if 2 <= len(units) <= 4 else None
+
+
+def _figure_of(f) -> dict | None:
+    """A card's key figure: {value, label} (or "value" alone), else None."""
+    if isinstance(f, dict) and str(f.get("value") or "").strip():
+        return {"value": str(f["value"]).strip(), "label": _txt(f.get("label") or ""), "prov": f.get("prov")}
+    if isinstance(f, (str, int, float)) and str(f).strip():
+        return {"value": str(f).strip(), "label": "", "prov": None}
+    return None
+
+
+def step_units(steps) -> list[dict]:
+    """Process steps as card units: the title, the step's timing ("when"), its target figure and its words (text, then
+    bullets)."""
+    out = []
+    for j, st in enumerate(steps):
+        bl = [{"text": _txt(st["text"]), "prov": st.get("prov")}] if st.get("text") else []
+        bl += [b if isinstance(b, dict) else {"text": str(b)} for b in st.get("bullets") or []]
+        out.append({"head": _txt(st.get("title")).replace("**", "").strip() or f"Step {j + 1}", "bullets": bl[:4],
+                    "icon": st.get("icon"), "prov": st.get("prov"), "when": _txt(st.get("when") or ""),
+                    "figure": _figure_of(st.get("figure"))})
+    return out
 
 
 def _pillar_blocks(u, z, step=None):
     bl = []
     if step is not None:
-        bl.append({"text": f"{step:02d}", "size": R.bump(12) + z, "bold": True, "numbers": False,
-                   "color": TC.ACCENT_1})
+        when = u.get("when")
+        bl.append({"text": f"{step:02d}" + (f"  |  {when}" if when else ""), "size": R.bump(12) + z, "bold": True,
+                   "numbers": False, "color": TC.ACCENT_1, "_part": "head"})
     bl.append({"text": u["head"], "size": R.bump(15) + z, "bold": True, "numbers": False, "color": TC.TEXT_1,
-               "heading": True, "prov": u.get("prov"), "space_before": 2 if step is not None else 0})
+               "heading": True, "prov": u.get("prov"), "space_before": 2 if step is not None else 0, "_part": "head"})
+    fg = u.get("figure")
+    if fg:                                               # 0.0.41: what the move is worth, large, under its heading
+        bl.append({"text": fg["value"], "size": R.bump(22) + z, "bold": True, "numbers": False,
+                   "color": TC.ACCENT_1, "space_before": 8, "prov": fg.get("prov"), "_part": "fig"})
+        if fg.get("label"):
+            bl.append({"text": fg["label"], "size": R.bump(11) + z, "color": TC.TEXT_2, "space_before": 0,
+                       "_part": "fig"})
     for k, b in enumerate(u["bullets"]):
         bl.append({"text": _txt(b), "size": R.bump(12) + z, "bullet": len(u["bullets"]) > 1,
                    "space_before": 12 if k == 0 else 8, "color": TC.TEXT_1, "prov": b.get("prov")})
@@ -892,7 +926,13 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
     z = next((z for z in (4, 3, 2, 1) if max(R._need(_pillar_blocks(u, z, (j + 1) if steps else None), tws[j])
                                              for j, u in enumerate(units)) <= room * 0.75), 0)
     need = max(R._need(_pillar_blocks(u, z, (j + 1) if steps else None), tws[j]) for j, u in enumerate(units))
-    off = max(0.0, room - need) * PILLAR_LIFT          # the optical middle: 40% of the spare room above
+    figs = any(u.get("figure") for u in units)
+    if figs:                                           # band heights: the tallest of each across the cards
+        bls = [_pillar_blocks(u, z, (j + 1) if steps else None) for j, u in enumerate(units)]
+        hn = max(R._need([b for b in bl if b.get("_part") == "head"], tws[j]) for j, bl in enumerate(bls)) + 0.04
+        fn = max(R._need([b for b in bl if b.get("_part") == "fig"], tws[j]) for j, bl in enumerate(bls)) + 0.14
+        need = hn + fn + max(R._need([b for b in bl if not b.get("_part")], tws[j]) for j, bl in enumerate(bls))
+    off = max(0.0, room - need) * PILLAR_LIFT          # half the spare room above the words
     y, room = y + off, room - off
     for j, u in enumerate(units):
         a, b = spans[j]
@@ -907,8 +947,21 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
                         f"ov_Icon_{icons[j]}_{name}{j + 1}")
         R._fill(sl, tx, y + top - 0.12, min(0.5, tw), 0.04, TC.ACCENT_1, f"ov_{name}Bar{j + 1}")
         bl = _pillar_blocks(u, z, (j + 1) if steps else None)
-        bl = _fit_trim(bl, tw, room, s, f"column {j + 1}", ctx, n)
-        R._shape_text(card, bl, ctx, n, (tx, y + top, tw, room))      # the words in the card: one object to edit
+        if not figs:
+            bl = _fit_trim(bl, tw, room, s, f"column {j + 1}", ctx, n)
+            R._shape_text(card, bl, ctx, n, (tx, y + top, tw, room))  # the words in the card: one object to edit
+        else:                                          # a key figure: heading, figure and points in three bands,
+            hb = [b for b in bl if b.get("_part") == "head"]          # level across the cards; the figure in its own
+            fb = [b for b in bl if b.get("_part") == "fig"]           # box, a numeral (the deck's type scale holds
+            pb = [b for b in bl if not b.get("_part")]                # body sizes to a few; a figure is not body)
+            R._shape_text(card, hb, ctx, n, (tx, y + top, tw, hn))
+            if fb:
+                R._write(R._box(sl, cx, y + top + hn, cw, fn, f"ov_role_numeral_{name}Figure{j + 1}", pad=pad), fb,
+                         ctx, n)
+            if pb:
+                py = y + top + hn + fn
+                pb = _fit_trim(pb, tw, room - hn - fn, s, f"column {j + 1}", ctx, n)
+                R._write(R._box(sl, cx, py, cw, room - hn - fn, f"ov_{name}Points{j + 1}", pad=pad), pb, ctx, n)
         if steps and j < k - 1:                        # the flow: a small arrow over the gap to the next card (no
             aw, ah = 0.3, 0.26                         # chevrons by default: owner review; RTL flips it)
             ay = y + pad + (PILLAR_ICON - ah) / 2 if has_icon else y + pad
@@ -928,9 +981,13 @@ def steps_as_cards(part, w, h) -> bool:
     if not (2 <= k <= 5 and w >= 0.75 * (R.RIGHT - R.LEFT) and h >= 2.6) or os.environ.get("MH_PILLARS") == "0":
         return False
     tw = w / k - 0.7
-    need = max(R._need([{"text": _txt(st.get("title")), "size": R.bump(12), "bold": True},
-                        {"text": _txt(st.get("text")), "size": R.bump(11), "space_before": 4}], tw) for st in steps)
-    return need <= 0.35 * h
+    if not any(st.get("bullets") or st.get("figure") or st.get("when") for st in steps):
+        need = max(R._need([{"text": _txt(st.get("title")), "size": R.bump(12), "bold": True},
+                            {"text": _txt(st.get("text")), "size": R.bump(11), "space_before": 4}], tw) for st in steps)
+        return need <= 0.35 * h
+    # 0.0.41: steps with their timing, target figure and points: cards while the fullest fits the card's text room
+    need = max(R._need(_pillar_blocks(u, 0, j + 1), tw) for j, u in enumerate(step_units(steps)))
+    return need <= 0.8 * (h - 1.5)
 
 
 def p_process(ctx, sl, n, part, box, look, i, s, card):
@@ -953,9 +1010,7 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
     if steps_as_cards(part, w, h):
         # 0.0.41: a short process in a tall region: numbered step cards the full height, arrows between them. The
         # chevron row took the top quarter of the page and left the rest empty (template matrix, every master).
-        units = [{"head": _txt(st.get("title")).replace("**", "").strip() or f"Step {j + 1}",
-                  "bullets": [{"text": _txt(st["text"]), "prov": st.get("prov")}] if st.get("text") else [],
-                  "icon": st.get("icon"), "prov": st.get("prov")} for j, st in enumerate(steps)]
+        units = step_units(steps)
         return draw_pillars(ctx, sl, n, s, units, box, steps=True, hl=hl, name=f"Step{i}_")
     bump = next((z for z in (3, 2, 1) if need(z) <= 0.55 * h), 0)     # one type size for every step
     ch = min(h, max(1.1, need(bump) + 0.5))               # chevrons as tall as their text needs
@@ -2165,6 +2220,8 @@ def matrix_as_table(p: dict) -> dict:
 def a_grid(ctx, s, sl, n):
     if _pillars_page(ctx, s, sl, n):
         return
+    if _insights_page(ctx, s, sl, n):
+        return
     arg = words_only_to_argument(s)
     if arg is not None:                                  # never a words-only slide: compose it with a visual per block
         _note(s, "grid had no visual part; composed as an argument with a visual per block")
@@ -2194,7 +2251,7 @@ def a_grid(ctx, s, sl, n):
     peers = [p for p in parts if p.get("type") == "chart"]
     if len(peers) >= 2:                                  # 0.0.41: an exhibit set (two charts, a 2x2 dashboard)
         parts = [dict(p, _peer=True) if p.get("type") == "chart" else p for p in parts]
-    bar = s.get("_so_what") if len(peers) >= 2 else None
+    bar = s.get("_so_what")                              # set for an exhibit set or a lone process (render)
     bar_h = 0.0
     if bar:                                              # one so-what across the page under the exhibits
         bp = {"type": "callout", "text": bar["text"], **({"prov": bar["prov"]} if bar.get("prov") else {}),
@@ -2218,6 +2275,180 @@ def a_grid(ctx, s, sl, n):
         y = (max(ends) if ends else R.BODY_Y) + SP.GAP_BLOCK
         render_part(ctx, sl, n, bp, (R.LEFT, y, R.RIGHT - R.LEFT, bar_h), look, len(placed) + 1, s)
     _flow_pointer(sl, placed)
+
+
+def insight_items(s) -> list[dict] | None:
+    """The slide's "insights": 2 to 4 {lead, text} (or plain sentences), else None."""
+    raw = s.get("insights")
+    if not isinstance(raw, list):
+        return None
+    out = []
+    for it in raw:
+        if isinstance(it, str) and it.strip():
+            it = {"lead": it}
+        if isinstance(it, dict) and _txt(it.get("lead") or it.get("text") or "").strip():
+            out.append({"lead": _txt(it.get("lead") or ""), "text": _txt(it.get("text") or ""), "prov": it.get("prov"),
+                        **({"icon": it["icon"]} if isinstance(it.get("icon"), str) and it["icon"].strip() else {})})
+    return out if 2 <= len(out) <= 4 else None
+
+
+def _insights_page(ctx, s, sl, n) -> bool:
+    """One to four charts with the slide's insights (0.0.41, owner review): the charts condensed on the left, one in a
+    little over half the width, two or three stacked in a column a little over a third of the page wide, four as a 2x2
+    in the left half, and on the right
+    a panel that explains them: the key figures (the slide's "metrics"), the takeaway as its headline and the numbered
+    insights, each a bold lead and the number behind it. Charts drawn across the whole page left the insight to one
+    line under them."""
+    if s.get("_condensed") or os.environ.get("MH_INSIGHT_PANEL") == "0":
+        return False
+    items = insight_items(s)
+    parts = [p for p in s.get("parts") or [] if isinstance(p, dict)]
+    stats = [p for p in parts if p.get("type") == "stats"]
+    if len(stats) == 1 and not s.get("metrics") and 1 <= len(stats[0].get("items") or []) <= 3:
+        s = dict(s, metrics=[{"value": it.get("value"), "label": it.get("label"), "prov": it.get("prov")}
+                             for it in stats[0]["items"] if isinstance(it, dict)])   # a stats column beside a chart
+        parts = [p for p in parts if p is not stats[0]]                            # becomes the panel's figures
+    calls = [p for p in parts if p.get("type") == "callout"]
+    if len(calls) == 1 and _txt(calls[0].get("text") or calls[0].get("lead") or ""):
+        s = dict(s, _so_what=calls[0])                     # the takeaway as a callout part: the panel's headline
+        parts = [p for p in parts if p is not calls[0]]
+    if not items or not 1 <= len(parts) <= 4 or any(p.get("type") != "chart" for p in parts):
+        return False
+    R._header(ctx, s, sl, n)
+    parts = R.cite_parts(s, parts)
+    if len(parts) > 1:
+        _share_scale(parts)
+        parts = [dict(p, _peer=True) for p in parts]
+    look = s.get("look") if s.get("look") in LOOKS else DEFAULT_LOOK
+    notes = s.get("footnotes") or []
+    bottom = R.BODY_B
+    if notes:
+        notes_h = R._notes_h(notes)
+        bottom = R.FOOT_RULE_Y - 0.08 - notes_h
+        ctx.notes_top = R.FOOT_RULE_Y - 0.03 - notes_h
+    k, top = len(parts), R.BODY_Y
+    grid = [((0, 5), (6, 11))] if k == 4 else [((0, 13),)] if k == 1 else [((0, 9),)]
+    cols = grid[0]
+    rows = 2 if k == 4 else k
+    rh = (bottom - top - GAP * (rows - 1)) / rows
+    placed = []
+    for j, p in enumerate(parts):
+        r, c = (j // 2, j % 2) if k == 4 else (j, 0)
+        cx, cw = R.span24(*cols[c])
+        placed.append((j, (cx, top + r * (rh + GAP), cw, rh), p))
+    placed = _align_heads(placed, look)
+    for j, box, p in placed:
+        render_part(ctx, sl, n, p, box, look, j + 1, s)
+    a = 12 if k == 4 else 14 if k == 1 else 10
+    px, pw = R.span24(a, 23)
+    take = s.get("_so_what") or (s.get("takeaway") if isinstance(s.get("takeaway"), dict) else None)
+    head = _txt(take.get("text") or take.get("lead") or "") if isinstance(take, dict) else _txt(take or "")
+    _insight_panel(ctx, sl, n, s, items, head, (px, top, pw, bottom - top), a)
+    return True
+
+
+def _insight_panel(ctx, sl, n, s, items, head, box, a):
+    """The explanation beside condensed charts: a light panel under an accent rule; the key figures in a row at its
+    top (each on the 24-column grid), a hairline, the headline, then the numbered insights."""
+    x, y, w, h = box
+    card = R._fill(sl, x, y, w, h, TC.BACKGROUND_2, "InsightPanel")
+    R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, "ov_InsightRule")
+    pad = 0.3
+    ty = y + pad
+    mets = [m for m in s.get("metrics") or [] if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
+    if mets:                                           # equal cells inside the panel's padding; the figures take
+        gap = 0.2                                      # one size, the largest at which the widest sits on one line
+        fw = (w - 2 * pad - gap * (len(mets) - 1)) / len(mets)
+        fz = next((z for z in (R.bump(24), R.bump(22), R.bump(20), R.bump(18))
+                   if max(R._need_w(str(m["value"]), z, bold=True) for m in mets) <= fw - 0.04), R.bump(16))
+
+        def fig(m):
+            return [{"text": str(m["value"]), "size": fz, "bold": True, "numbers": False, "color": TC.ACCENT_1,
+                     "prov": m.get("prov")},
+                    {"text": _txt(m.get("label") or ""), "size": R.bump(10), "color": TC.TEXT_2, "space_before": 2}]
+        fh = max(R._need(fig(m), fw) for m in mets) + 0.04
+        for j, m in enumerate(mets):
+            tb = R._box(sl, x + pad + j * (fw + gap), ty, fw, fh, f"ov_role_numeral_InsightFigure{j + 1}", pad=0)
+            R._write(tb, fig(m), ctx, n)
+        ty += fh + 0.18
+        R._rule(sl, x + pad, ty, w - 2 * pad, TC.ACCENT_5, 0.75, "ov_InsightHair")
+        ty += 0.16
+    room, tw = y + h - pad - ty, w - 2 * pad
+
+    def blocks(z):
+        bl = []
+        if head:
+            bl.append({"text": head, "size": R.bump(14) + z, "color": TC.TEXT_1, "numbers": False})
+        for j, it in enumerate(items):
+            bl.append({"text": f"{j + 1:02d}", "size": R.bump(11) + z, "bold": True, "numbers": False,
+                       "color": TC.ACCENT_1, "space_before": 14 if (bl or j) else 0})
+            if it["lead"]:
+                bl.append({"text": it["lead"], "size": R.bump(13) + z, "bold": True, "color": TC.TEXT_1,
+                           "space_before": 2, "prov": it.get("prov")})
+            if it["text"]:
+                bl.append({"text": it["text"], "size": R.bump(12) + z, "color": TC.TEXT_1, "space_before": 2,
+                           "prov": it.get("prov")})
+        return bl
+    if _insight_icons(ctx, sl, n, s, items, head, card, (x + pad, ty, tw, room)):
+        return
+    z = next((z for z in (3, 2, 1) if R._need(blocks(z), tw) <= 0.85 * room), 0)
+    bl = _fit_trim(blocks(z), tw, room, s, "the insights panel", ctx, n)
+    R._shape_text(card, bl, ctx, n, (x + pad, ty, tw, room))
+
+
+INSIGHT_ICON = 0.36                                    # the badge beside each insight
+INSIGHT_GAP = 0.2                                      # between insights
+
+
+def _insight_icons(ctx, sl, n, s, items, head, card, box) -> bool:
+    """The insights each beside an icon badge (0.0.41, owner review: "a bit better use of icons"): one distinct icon
+    per insight from its words (or the writer's "icon"), the lead and its number indented beside it, the badges in
+    one column. False (the numbered list instead) when icons are off, a match is missing, the slide is at its icon cap
+    or the text does not fit."""
+    x, y, w, h = box
+    if not AI.on() or os.environ.get("MH_INSIGHT_ICONS") == "0" or not AI.room(sl, s, len(items)):
+        return False
+    units = [(it.get("icon"), it["lead"], it["text"]) for it in items]
+    icons = AI.pick(units)
+    if icons is None and len(items) < AI.MIN_UNITS and all(it.get("icon") for it in items):
+        icons = [R.icon_concept(it["icon"]) for it in items]           # two insights: the writer's icons only
+        if not all(icons) or len(set(icons)) < len(icons) or not all(AI._drawable(i) for i in icons):
+            icons = None
+    if not icons:
+        return False
+    ind = INSIGHT_ICON + 0.16
+    iw = w - ind
+
+    def head_bl(z):
+        return [{"text": head, "size": R.bump(14) + z, "color": TC.TEXT_1, "numbers": False}] if head else []
+
+    def item_bl(it, z):
+        bl = []
+        if it["lead"]:
+            bl.append({"text": it["lead"], "size": R.bump(13) + z, "bold": True, "color": TC.TEXT_1,
+                       "prov": it.get("prov")})
+        if it["text"]:
+            bl.append({"text": it["text"], "size": R.bump(12) + z, "color": TC.TEXT_1, "space_before": 2,
+                       "prov": it.get("prov")})
+        return bl
+
+    def plan(z):
+        hh = R._need(head_bl(z), w) + (0.3 if head else 0)
+        ihs = [max(INSIGHT_ICON, R._need(item_bl(it, z), iw)) for it in items]
+        return hh, ihs, hh + sum(ihs) + INSIGHT_GAP * (len(items) - 1)
+    z = next((z for z in (3, 2, 1, 0) if plan(z)[2] <= (0.85 if z else 1.0) * h), None)
+    if z is None:
+        return False
+    hh, ihs, _ = plan(z)
+    if head:
+        R._shape_text(card, head_bl(z), ctx, n, (x, y, w, hh))
+    yy = y + hh
+    for j, (it, ih) in enumerate(zip(items, ihs)):
+        R.draw_icon(sl, icons[j], x, yy, INSIGHT_ICON, TC.ACCENT_1, it["lead"][:60])
+        tb = R._box(sl, x + ind, yy + 0.02, iw, ih, f"ov_InsightItem{j + 1}")
+        R._write(tb, item_bl(it, z), ctx, n)
+        yy += ih + INSIGHT_GAP
+    return True
 
 
 def _pillars_page(ctx, s, sl, n) -> bool:

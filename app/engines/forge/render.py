@@ -2359,7 +2359,10 @@ def _wf_connectors(ch, sl, vals, spans, x, y, w, h, room: float = 0.0) -> dict |
     M = max(ends) * 1.1 or 1.0
     if room and max(ends) > 0:
         M = max(M, max(ends) / max(0.35, 1 - room / (h * PLOT_FR[3])))
-    va.minimum_scale, va.maximum_scale = 0, M
+    L = _bridge_floor(vals, spans)
+    if L:                                                 # 0.0.41: small steps between large totals: the axis starts
+        M = L + (M - L) * 1.05                            # near the lowest level, the totals carry a break mark
+    va.minimum_scale, va.maximum_scale = L, M
     pa = ch._chartSpace.find(".//" + qn("c:plotArea"))
     lay = pa.find(qn("c:layout"))
     if lay is None:
@@ -2383,15 +2386,50 @@ def _wf_connectors(ch, sl, vals, spans, x, y, w, h, room: float = 0.0) -> dict |
     for j, v in enumerate(vals):
         r = v if j in totals else r + v
         run.append(r)
+    D = M - L
     for j in range(k - 1):
-        yy = py + ph * (1 - run[j] / M)
+        yy = py + ph * (1 - (run[j] - L) / D)
         x0, x1 = px + band * (j + 0.5) + half, px + band * (j + 1.5) - half
         ln = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x0), Inches(yy), Inches(x1), Inches(yy))
         ln.name = f"ov_BridgeLine{j + 1}"
         ln.line.color.theme_color = TC.TEXT_1
         ln.line.width = Pt(1.0)                           # visible: faint connectors read as unfinished
-    return {"px": px, "py": py, "pw": pw, "ph": ph, "M": M, "band": band, "half": half, "run": run,
-            "y": lambda v: py + ph * (1 - v / M), "cx": lambda j: px + band * (j + 0.5)}
+    if L:                                                 # the break: two white strokes across each total's foot
+        for j in totals:
+            if vals[j] > L:
+                bx, by_ = px + band * (j + 0.5), py + ph * 0.9
+                for q, dy in enumerate((0.0, 0.07)):
+                    br = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(bx - half - 0.04),
+                                                 Inches(by_ + dy + 0.04), Inches(bx + half + 0.04),
+                                                 Inches(by_ + dy - 0.04))
+                    br.name = f"ov_BridgeBreak{j + 1}_{q + 1}"
+                    br.line.color.theme_color = TC.BACKGROUND_1
+                    br.line.width = Pt(2.25)
+    return {"px": px, "py": py, "pw": pw, "ph": ph, "M": D, "band": band, "half": half, "run": run, "floor": L,
+            "y": lambda v: py + ph * (1 - (v - L) / D), "cx": lambda j: px + band * (j + 0.5)}
+
+
+def _bridge_floor(vals, spans) -> float:
+    """Where a bridge's axis starts: 0, or, when every level is positive and the steps span under a third of the
+    largest total, a round number (a whole multiple of its power of ten) under the lowest level, so a +0.4 step between totals of 43 and 48 is a bar and not
+    a hairline. MH_BRIDGE_ZOOM=0 keeps zero."""
+    import math
+    if os.environ.get("MH_BRIDGE_ZOOM", "1") == "0":
+        return 0.0
+    totals, _ = _wf_totals(vals)
+    steps = [sp for j, sp in enumerate(spans) if j not in totals]
+    if not totals or not steps or min(e for sp in spans for e in sp) < 0:
+        return 0.0
+    top = max(e for sp in spans for e in sp)
+    low = min(lo for lo, hi in steps)
+    reach = top - low
+    if top <= 0 or reach <= 0 or reach > top / 3 or low <= 0:
+        return 0.0
+    want = low - max(1.5 * reach, 0.1 * top)
+    if want <= 0:
+        return 0.0
+    mag = 10 ** math.floor(math.log10(want))
+    return float(math.floor(want / mag) * mag)
 
 
 WF_GAP_MAX = 80       # widest gap (% of a bar) on a bridge: bars wide enough to carry their value inside
@@ -3313,7 +3351,9 @@ def _grid_strays(s: dict) -> None:
     tk = s.pop("takeaway", None)
     t = tk.get("text") if isinstance(tk, dict) else tk
     charts = sum(1 for p in parts if isinstance(p, dict) and p.get("type") == "chart")
-    if isinstance(t, str) and t.strip() and charts >= 2 and os.environ.get("MH_EXHIBIT_BAR", "1") != "0" \
+    flow = len(parts) == 1 and isinstance(parts[0], dict) and parts[0].get("type") == "process" \
+        and not parts[0].get("heading")                     # 0.0.41: step cards end in the same so-what bar
+    if isinstance(t, str) and t.strip() and (charts >= 2 or flow) and os.environ.get("MH_EXHIBIT_BAR", "1") != "0" \
             and not any(isinstance(p, dict) and p.get("type") == "callout" for p in parts):
         s["_so_what"] = {"text": t, **({"prov": tk["prov"]} if isinstance(tk, dict) and tk.get("prov") else {})}
         return                                             # 0.0.41: two or more exhibits share one so-what, drawn
@@ -5697,7 +5737,13 @@ def a_table_focus(ctx, s, sl, n):
 
 def a_chart_takeaway(ctx, s, sl, n):
     """Chart with its takeaway. The text goes beside the chart when it fills that column; when it is short, the chart
-    takes the full width and the takeaway sits in a band under it, so neither leaves a dead block."""
+    takes the full width and the takeaway sits in a band under it, so neither leaves a dead block. With "insights"
+    (0.0.41) the chart takes a little over half the page and a panel beside it carries the figures and the insights."""
+    if s.get("insights") and isinstance(s.get("chart"), dict):
+        from .parts import _insights_page
+        c = s["chart"]
+        if _insights_page(ctx, dict(s, parts=[{"type": "chart", "chart": c, "heading": c.get("title") or ""}]), sl, n):
+            return
     _header(ctx, s, sl, n)
     tk = s.get("takeaway") or {}
     bullets = [b if isinstance(b, dict) else {"text": b} for b in s.get("bullets") or []]
