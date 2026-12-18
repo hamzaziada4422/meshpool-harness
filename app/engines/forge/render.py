@@ -1033,6 +1033,15 @@ def icon_svg_text(name: str, iset: str) -> str | None:
     return IC.svg(name, iset)
 
 
+def _own_icons() -> bool:
+    """The user has a slide library of their own (its icons are the firm's; the built-in library is not counted)."""
+    try:
+        from . import library as LIB
+        return LIB.exists()
+    except Exception:                                     # noqa: BLE001 - no library: the bundled icons
+        return False
+
+
 def _library_icon(key) -> str | None:
     """The SVG of the user's library icon for a meaning (its own words, and the Lucide icon and tags it maps to), or
     None. Only the meaning goes into the deck (alt text icon:library:<meaning>), never the icon's file or name."""
@@ -1120,33 +1129,57 @@ def _one_icon_family(prs) -> int:
     return n
 
 
-def draw_icon(sl, key, x, y, d, color, meaning="", shape_name=None, icon_set=None):
+def icon_badges() -> bool:
+    """0.0.41: an icon in the accent colour is drawn as a consulting badge, a filled accent disc with the line glyph in
+    white inside it (the user: "McKinsey style slides with icons"); a thin glyph alone read as clip art beside bold
+    type. MH_ICON_STYLE=line draws the plain line glyphs."""
+    return os.environ.get("MH_ICON_STYLE", "badge").strip().lower() != "line"
+
+
+def draw_icon(sl, key, x, y, d, color, meaning="", shape_name=None, icon_set=None, badge=None):
     """A line icon as one native vector shape (engines/forge/vector.py) in a theme colour: no picture, editable, and
     it recolours with the theme. Alt text icon:<set>:<name>:<meaning> (P9 counts icons by it). None when the set has
-    no such icon."""
+    no such icon. An accent-coloured icon is drawn as a badge (icon_badges): the disc in the accent, the glyph white;
+    badge=False keeps the plain glyph."""
     from .vector import add_svg
+    disc = None
+    if badge is None:
+        badge = color == TC.ACCENT_1 and icon_badges()
+    if badge:
+        disc, color = (color if color not in (TC.BACKGROUND_1, None) else TC.ACCENT_1), TC.BACKGROUND_1
     chosen = icon_set if icon_set is not None else ICON_SET.get("name")
-    if chosen is None:                                    # no set asked for: an icon from the user's slide library
-        lib = _library_icon(key)                          # for this meaning when it has one, recoloured to the theme
+    if chosen is None and (not icon_badges() or _own_icons()):   # no set asked for: an icon from the slide library
+        lib = _library_icon(key)                          # for this meaning when it has one, recoloured to the theme;
+                                                          # with badges on (0.0.41) only the user's OWN library: the
+                                                          # built-in library's solid glyphs cannot sit in a disc, and
+                                                          # one of them turned the whole deck to a solid set
         if lib:
             shp = add_svg(sl, lib, x, y, d, d, shape_name or f"ov_Icon_{key}", color,
-                          alt=f"icon:library:{meaning or key}", tight=True)
+                          alt=f"icon:library:{meaning or key}", tight=True, badge=disc)
             if shp is not None:
                 return shp
     iset, nm = icon_ref(key, chosen)
+    if nm == "circle-dot" and str(key or "").strip().lower() not in ("circle-dot", "lucide:circle-dot"):
+        con = icon_concept(key)                           # 0.0.41: "margin" is a concept with a picture (chart-pie),
+        if not con and icon_badges():                     # not the catch-all dot: a badge that means nothing is
+            return None                                   # left out (the summary chevrons drew four dots)
+        if con:
+            key = con
+            iset, nm = icon_ref(con, chosen)
     text = icon_svg_text(nm, iset) if nm else None
     if not text:
         return None
     label = (f"icon:lucide:{split_icon(key)[1]}:{meaning or key}" if chosen is None and iset == "lucide"
              else f"icon:{iset}:{nm}:{meaning or key}")
-    return add_svg(sl, text, x, y, d, d, shape_name or f"ov_Icon_{key}", color, alt=label, stroke_scale=0.625)
+    return add_svg(sl, text, x, y, d, d, shape_name or f"ov_Icon_{key}", color, alt=label, stroke_scale=0.625,
+                   badge=disc)
 
 
 def _icon(sl, name, x, y, d, meaning="", muted=False):
     """Line icon (Lucide, ISC; or the deck's icon set) in the accent colour, drawn as a native vector shape, with no
     ring around it (a ring per icon reads as a template); muted draws it in the rule grey (an agenda's other
     sections)."""
-    pad = d * 0.1
+    pad = 0.0 if (icon_badges() and not muted) else d * 0.1   # a badge takes its whole box: the glyph sits inside
     draw_icon(sl, name, x + pad, y + pad, d - 2 * pad, TC.ACCENT_5 if muted else TC.ACCENT_1, meaning,
               f"ov_Icon_{name}")
 
@@ -1675,8 +1708,9 @@ def _footer(ctx, s, sl, n):
         t = (src["text"] if re.match(r"(?i)^(source|note|المصدر|ملاحظة)", src["text"].strip()) else
              ("المصدر: " if _rtl(src["text"]) else "Source: ") + src["text"])
         sx, sw = span(0, 9)
-        if BRAND.get("footer_left") and BRAND["footer_left"] > sx:   # a firm master's logo in the corner
-            sw, sx = sw - (BRAND["footer_left"] - sx), BRAND["footer_left"]
+        if BRAND.get("footer_left") and BRAND["footer_left"] > sx:   # a firm master's logo in the corner: the
+            fl = min([colx24(i) for i in range(COLS) if colx24(i) >= BRAND["footer_left"] - 1e-6] or [sx])
+            sw, sx = sw - (fl - sx), fl                               # line starts on the next column (P7)
         if BRAND.get("footer_every") and BRAND.get("footer"):   # a long footer the request spells out: the source
             lx_ = _label_x(BRAND["footer"] + "      00", RIGHT)    # ends a column before it, on the grid
             sw = min(sw, max([colx24(i) + CW for i in range(COLS) if colx24(i) + CW <= lx_ - GUT + 1e-6]
@@ -3257,6 +3291,13 @@ def _grid_strays(s: dict) -> None:
             _cut_note(s, [b.get("text", "") if isinstance(b, dict) else str(b) for b in bl])
     tk = s.pop("takeaway", None)
     t = tk.get("text") if isinstance(tk, dict) else tk
+    charts = sum(1 for p in parts if isinstance(p, dict) and p.get("type") == "chart")
+    if isinstance(t, str) and t.strip() and charts >= 2 and os.environ.get("MH_EXHIBIT_BAR", "1") != "0" \
+            and not any(isinstance(p, dict) and p.get("type") == "callout" for p in parts):
+        s["_so_what"] = {"text": t, **({"prov": tk["prov"]} if isinstance(tk, dict) and tk.get("prov") else {})}
+        return                                             # 0.0.41: two or more exhibits share one so-what, drawn
+                                                           # across the page under them (parts.a_grid), not as a
+                                                           # third part squeezed under one of them
     if isinstance(t, str) and t.strip():
         if any(isinstance(p, dict) and p.get("type") == "callout" for p in parts) or not room():
             _cut_note(s, [t])
@@ -6972,12 +7013,13 @@ def master_marks(template: str | None) -> dict:
                 continue
             if sh.shape_type in (6, 13) and "logo" in (sh.name or "").lower() or sh.shape_type == 13:
                 out["logo"] = True
-                try:                                       # artwork in the bottom-left corner: the source line
-                    h_in = prs.slide_height / 914400       # starts after it
-                    if sh.top / 914400 > h_in - 0.9 and sh.left / 914400 < 2.5:
-                        out["footer_left"] = max(out["footer_left"] or 0, (sh.left + sh.width) / 914400 + 0.12)
-                except Exception as _swx:                  # noqa: BLE001 - a shape without a position
-                    swallowed(_swx, "forge.render.master_marks")
+            try:                                           # a logo or footer text in the bottom-left corner: the
+                h_in = prs.slide_height / 914400           # source line starts after it (0.0.41: text too)
+                x1 = (sh.left + sh.width) / 914400
+                if sh.top / 914400 > h_in - 0.9 and sh.left / 914400 < 2.5 and x1 < 6.0:
+                    out["footer_left"] = max(out["footer_left"] or 0, x1 + 0.12)
+            except Exception as _swx:                      # noqa: BLE001 - a shape without a position
+                swallowed(_swx, "forge.render.master_marks")
             if sh.has_text_frame and re.search(r"(?i)confidential|private", sh.text_frame.text or ""):
                 out["confidential"] = True
             try:                                           # artwork in the title band, right half: titles keep

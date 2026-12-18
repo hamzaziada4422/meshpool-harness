@@ -1,0 +1,164 @@
+"""0.0.41 look and templates: headed blocks of words drawn as pillars (full-height cards with an icon badge), a short
+process in a tall region drawn as numbered step cards, and the template matrix (testkit/template_matrix.py): company
+masters with a corner word mark, a title band or footer text are kept, a hairline rule across the body is not, and
+a designed master's content slides never land on its disclaimer layout."""
+import json
+import sys
+import warnings
+from pathlib import Path
+
+import pytest
+from pptx import Presentation
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT.parent / "testkit"))
+sys.path.insert(0, str(ROOT.parent / "testkit" / "masters"))
+warnings.filterwarnings("ignore")
+
+from engines.forge import brand as B  # noqa: E402
+from engines.forge import parts as P  # noqa: E402
+from engines.forge import render as R  # noqa: E402
+
+EMU = 914400
+SRC = {"text": "Team analysis", "prov": ["F1"]}
+THREE = {"archetype": "grid", "layout": "thirds", "title": "Three moves would lock in the Q3 gains before the plan is set",
+         "source": SRC, "parts": [
+             {"type": "text", "heading": "Price the enterprise tier", "icon": "tag",
+              "bullets": ["Set list price for the two new enterprise accounts", "Hold discount under 15%"]},
+             {"type": "text", "heading": "Fund the cohort study", "icon": "search",
+              "bullets": ["Show churn by cohort", "Value the lifetime effect"]},
+             {"type": "text", "heading": "Keep hiring at 9%", "icon": "users",
+              "bullets": ["Tie each hire to pipeline", "Review in Q1"]}]}
+PROCESS = {"archetype": "grid", "layout": "full", "title": "A four-step plan takes the enterprise motion to a channel",
+           "source": SRC, "parts": [{"type": "process", "steps": [
+               {"title": "Qualify", "text": "Score the top 40 accounts"}, {"title": "Pilot", "text": "Run 6 paid pilots"},
+               {"title": "Convert", "text": "Close 4 at list price"}, {"title": "Scale", "text": "Hire 3 account leads"}]}]}
+COVER = {"archetype": "cover", "title": "Q3 results", "subtitle": "Board update"}
+
+
+def _deck(tmp_path, slides, **kw):
+    out = tmp_path / "d.pptx"
+    r = R.render(json.loads(json.dumps(slides)), str(out), **kw)
+    assert not r["errors"], r["errors"]
+    return Presentation(str(out))
+
+
+def _named(sl, part):
+    return [sh for sh in sl.shapes if part in (sh.name or "")]
+
+
+def _on_grid(v):
+    return any(abs(v - R.colx24(i)) < 0.01 or abs(v - (R.colx24(i) + R.CW)) < 0.01 for i in range(R.COLS))
+
+
+def test_headed_blocks_of_words_are_drawn_as_pillars(tmp_path):
+    sl = _deck(tmp_path, [COVER, THREE]).slides[1]
+    cards = sorted(_named(sl, "PillarCard"), key=lambda s: s.left)
+    assert len(cards) == 3
+    assert len({(c.top, c.height) for c in cards}) == 1                    # one row, one height
+    assert (cards[0].top + cards[0].height) / EMU > R.BODY_B - 0.05         # the cards take the body to its foot
+    for c in cards:                                                          # every edge on the 24-column grid
+        assert _on_grid(c.left / EMU) and _on_grid((c.left + c.width) / EMU)
+    assert "Price the enterprise tier" in cards[0].text_frame.text          # the words are in the card itself
+    assert len([sh for sh in sl.shapes if "icon:" in (sh._element.xpath(".//p:cNvPr/@descr") or [""])[0]]) == 3
+
+
+def test_pillars_can_be_turned_off(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_PILLARS", "0")
+    sl = _deck(tmp_path, [COVER, THREE]).slides[1]
+    assert not _named(sl, "PillarCard")
+
+
+def test_pillar_units_need_headed_blocks_of_words():
+    assert P.pillar_units(THREE["parts"])
+    assert P.pillar_units(THREE["parts"][:1]) is None                       # one block is not pillars
+    assert P.pillar_units([{"type": "text", "bullets": ["a"]}] * 2) is None  # no heading
+    assert P.pillar_units(THREE["parts"] + [{"type": "chart"}]) is None     # a visual: the usual grid
+
+
+def test_a_short_process_fills_the_page_as_numbered_step_cards(tmp_path):
+    sl = _deck(tmp_path, [COVER, PROCESS]).slides[1]
+    cards = _named(sl, "_Card")
+    assert len(cards) == 4
+    assert len(_named(sl, "Arrow")) == 3                                    # the flow between the cards
+    assert "01" in sorted(cards, key=lambda s: s.left)[0].text_frame.text
+    assert max((c.top + c.height) / EMU for c in cards) > R.BODY_B - 0.05
+
+
+def test_the_library_does_not_replace_a_pillars_page():
+    from engines.forge.library_pick import _pillars
+    assert _pillars(THREE)
+    assert not _pillars(PROCESS)
+
+
+# ------------------------------------------------------------------ templates
+@pytest.fixture(scope="module")
+def masters(tmp_path_factory):
+    import make_matrix_masters as MM
+    d = tmp_path_factory.mktemp("masters")
+    return {p.stem: p for p in MM.build_all(str(d))}
+
+
+def test_masters_with_a_corner_mark_a_band_or_footer_text_are_kept(masters, tmp_path):
+    from engines.forge.common import open_pptx
+    for name in ("aurora", "basalt", "ember", "cobalt_small"):
+        ok, why, _ = B.make_master(str(masters[name]), str(tmp_path / f"{name}.pptx"))
+        assert ok, (name, why)
+    assert B.master_band(open_pptx(str(masters["basalt"]))) == pytest.approx(1.15, abs=0.01)
+    assert B.master_band(open_pptx(str(masters["aurora"]))) is None
+
+
+def test_a_hairline_rule_across_the_body_is_refused(masters, tmp_path):
+    ok, why, _ = B.make_master(str(masters["fjord"]), str(tmp_path / "f.pptx"))
+    assert not ok and "body area" in why
+
+
+def test_a_band_master_sets_white_titles_in_its_band(masters, tmp_path):
+    prof = B.learn([str(masters["basalt"])], name="basalt", folder=str(tmp_path / "p"))
+    kw = B.render_kwargs(prof)
+    assert prof["master_band"] and kw["theme"].get("frame") == "band"
+    prs = _deck(tmp_path, [COVER, THREE], **kw)
+    t = prs.slides[1].shapes.title
+    assert (t.top + t.height) / EMU <= prof["master_band"] + 0.05
+
+
+def test_footer_text_moves_the_source_line_onto_the_next_column(masters, tmp_path):
+    prof = B.learn([str(masters["ember"])], name="ember", folder=str(tmp_path / "p"))
+    prs = _deck(tmp_path, [COVER, THREE], **B.render_kwargs(prof))
+    src = next(sh for sh in prs.slides[1].shapes if sh.name == "Source")
+    assert src.left / EMU > 2.0 and _on_grid(src.left / EMU)
+
+
+def test_content_slides_never_use_a_disclaimer_layout():
+    from engines.forge.common import open_pptx
+    prs = open_pptx(str(ROOT.parent / "testkit" / "masters" / "hrc_master.pptx"))
+    assert B.find_layout(prs, "Title Only").name == "HRC_Title_Text"
+    assert B._special_layout("HRC_Disclaimer", {"title", "body"}) == 2
+    assert B._special_layout("Title and Content", {"title", "body"}) == 0
+
+
+def test_the_template_matrix_passes(tmp_path):
+    import template_matrix as TM
+    rep = TM.run(tmp_path / "tm")
+    assert set(rep) >= {"aurora", "basalt", "cobalt_small", "dune_43", "ember", "fjord", "graphite_1610", "hrc_master"}
+    assert TM.failed(rep) == []
+
+
+def test_steps_become_cards_only_when_short_and_wide():
+    part = PROCESS["parts"][0]
+    assert P.steps_as_cards(part, R.RIGHT - R.LEFT, 4.5)
+    assert not P.steps_as_cards(part, 5.0, 4.5)                             # a half-width column keeps its rows
+    long = {"steps": [{"title": "Step", "text": " ".join(["word"] * 60)}] * 4}
+    assert not P.steps_as_cards(long, R.RIGHT - R.LEFT, 4.5)                # full steps keep the usual drawing
+
+
+def test_step_arrows_are_not_chevrons(tmp_path):
+    sl = _deck(tmp_path, [COVER, PROCESS]).slides[1]
+    assert 'prst="chevron"' not in sl._element.xml and 'prst="rightArrow"' in sl._element.xml
+
+
+def test_team_blocks_keep_the_team_layout():
+    team = [{"type": "text", "heading": r, "lead": f"**{nm}**", "bullets": ["Owns it"]}
+            for r, nm in (("CEO", "Sara"), ("CTO", "Omar"), ("CFO", "Lina"))]
+    assert P.pillar_units(team) is None

@@ -41,7 +41,8 @@ each title (chart, table, waterfall, football field, KPI cards, process, two-col
   gaps all 0.3 in; no shadows, no gradients, no accent lines, no clip art, no decoration that carries no information; a
   page with no chart, diagram, icon or table is a failed page; use an icon (K.icon) for every step or card that stands
   for a thing, or for none; use library layouts (K.library) and the kit's charts before drawing anything from scratch.
-- Slides are READ documents, dense with evidence: each carries ONE exhibit plus 3-5 supporting points with numbers and a
+- Slides are READ documents, dense with evidence: each carries ONE exhibit (or two to four small charts side by side when
+  the point rests on several measures moving together) plus 3-5 supporting points with numbers and a
   "So what" bar. The exhibit follows the content: a chart ONLY when the page has a real data series (three or more comparable
   numbers) that proves its point; otherwise a library layout, framework, process, cycle, icon list, table or timeline. Never
   a chart for the sake of a chart, never a chart of two numbers. Never a slide of bullets alone, never a half-empty slide.

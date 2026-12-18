@@ -99,6 +99,7 @@ def test_a_deck_keeps_one_icon_family(monkeypatch):
     from pptx import Presentation
     from pptx.enum.dml import MSO_THEME_COLOR
     from engines.forge import render as R
+    monkeypatch.setenv("MH_ICON_STYLE", "line")           # line icons: the built-in library's glyphs are used
     monkeypatch.setitem(R.ICON_SET, "name", None)                       # no set named: library first
     prs = Presentation()
     for keys in (["rocket", "bank"], ["rocket", "zzzqqxx"]):            # a library-only slide, then a mixed one
@@ -115,6 +116,7 @@ def test_a_deck_of_all_library_icons_is_left_alone(monkeypatch):
     from pptx import Presentation
     from pptx.enum.dml import MSO_THEME_COLOR
     from engines.forge import render as R
+    monkeypatch.setenv("MH_ICON_STYLE", "line")           # line icons: the built-in library's glyphs are used
     monkeypatch.setitem(R.ICON_SET, "name", None)                       # no set named: library first
     prs = Presentation()
     sl = prs.slides.add_slide(prs.slide_layouts[6])

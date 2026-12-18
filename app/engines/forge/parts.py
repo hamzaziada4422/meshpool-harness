@@ -31,6 +31,7 @@ from meshpool_harness.core.swallowed import swallowed
 from . import render as R
 
 from . import spacing as SP  # noqa: E402
+from . import auto_icons as AI  # noqa: E402
 
 GAP = 0.25                     # between regions
 POINTER_GAP = 0.5              # between evidence and the so-what under it: the pointer and its air
@@ -266,7 +267,8 @@ def _frame(ctx, sl, n, part, box, look, i, s):
                 R._rule(sl, x, y + hh + 0.03, w, TC.TEXT_1, 0.75, f"HeadingRule{i}")
                 used += 0.03
         used += L["after"]
-    pad = L["pad"] if card is not None else 0.0
+    used = max(used, float(part.get("_head_used") or 0))   # 0.0.41: exhibits in one row start their plots on one
+    pad = L["pad"] if card is not None else 0.0            # line, however many lines each heading takes
     px = 0.0 if OPEN_CARDS else pad                  # no visible card: content on the grid (P7), heights as boxed
     if card is not None and head:
         inner = (x + px, y + used, w - 2 * px, h - used - pad)
@@ -379,11 +381,11 @@ def _p_concept(ctx, sl, n, form, items, box, i):
 def p_chart(ctx, sl, n, part, box, look, i, s, card):
     x, y, w, h = box
     c0 = part.get("chart") if isinstance(part.get("chart"), dict) else part
-    cf = concept_form(c0)
-    if cf:                                                 # 0.0.34: the idea drawn (waffle, areas), not a chart
-        return _p_concept(ctx, sl, n, cf[0], cf[1], box, i)
+    cf = None if part.get("_peer") else concept_form(c0)   # 0.0.41: charts side by side keep one form (a dashboard
+    if cf:                                                 # with one tile as bars read as a mistake); 0.0.34: the
+        return _p_concept(ctx, sl, n, cf[0], cf[1], box, i)   # idea drawn (waffle, areas), not a chart
     c = _chart_of(part)
-    sb = R.share_bars(c)
+    sb = None if part.get("_peer") else R.share_bars(c)
     if sb:                                                 # 0.0.34: shares of different wholes on 0-100% tracks
         return p_stats(ctx, sl, n, {"items": sb, "style": "progress"}, box, look, i, s, card)
     if c.get("kind") not in ("stats", "bubble"):
@@ -763,6 +765,8 @@ def p_callout(ctx, sl, n, part, box, look, i, s, card):
     bl = _text_blocks(part, TC.BACKGROUND_1, R.bump(13) if beside else R.bump(16), R.bump(12) if beside else R.bump(13))
     if not bl:
         return
+    if part.get("_bar"):                                   # 0.0.41: the so-what of an exhibit set, across the page
+        return _so_what_bar(ctx, sl, n, part, box, i, s)
     iw, ih = w - 0.5, h - 0.3
     bl = _fit_trim(R._grow(bl, iw, ih, 0 if beside else 2), iw, ih, s,
                    f"the callout of part {i}", ctx, n)
@@ -787,8 +791,140 @@ def p_callout(ctx, sl, n, part, box, look, i, s, card):
     R._shape_text(shp, bl, ctx, n, (x + 0.25, y + 0.15, iw, ih), MSO_ANCHOR.MIDDLE)
 
 
+BAR_BADGE = 0.42
+
+
+def bar_blocks(part, w):
+    """The so-what bar's words at the argument size (13 pt with the density's step), and the width they wrap in."""
+    bl = _text_blocks(part, TC.TEXT_1, R.bump(13), R.bump(13))
+    tw = w - 0.5 - (BAR_BADGE + 0.2 if AI.wanted() else 0)
+    return bl, tw
+
+
+def _so_what_bar(ctx, sl, n, part, box, i, s):
+    """One so-what for two or more exhibits: a light panel the width of the page under an accent rule, a badge at its
+    left (a lightbulb: the implication) and the takeaway in one or two lines beside it."""
+    x, y, w, h = box
+    bl, tw = bar_blocks(part, w)
+    if not bl:
+        return
+    bl = _fit_trim(bl, tw, h - 0.24, s, f"the so-what of part {i}", ctx, n)
+    shp = R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"Callout{i}")
+    R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, f"ov_CalloutRule{i}")
+    tx = x + 0.25
+    if AI.wanted():
+        R.draw_icon(sl, "lightbulb", x + 0.2, y + (h - BAR_BADGE) / 2, BAR_BADGE, TC.ACCENT_1, "so what",
+                    f"ov_Icon_lightbulb_Bar{i}")
+        tx += BAR_BADGE + 0.2
+    R._shape_text(shp, bl, ctx, n, (tx, y + 0.12, tw, h - 0.24), MSO_ANCHOR.MIDDLE)
+
+
+PILLAR_ICON = 0.56                                      # a pillar's badge (larger than a point's: it heads a column)
+
+
+def pillar_units(parts) -> list[dict] | None:
+    """2 to 4 headed blocks of words (text parts; one callout becomes the so-what) as pillars, or None. A pillar is
+    {head, bullets, icon, prov}."""
+    units = []
+    for p in parts:
+        if p.get("type") == "callout":
+            continue
+        if p.get("type") != "text":
+            return None
+        head = _txt(p.get("heading") or p.get("lead") or p.get("title") or "").replace("**", "").strip()
+        bullets = [b if isinstance(b, dict) else {"text": str(b)} for b in p.get("bullets") or []]
+        if p.get("text"):
+            bullets.insert(0, {"text": _txt(p["text"]), "prov": p.get("prov")})
+        if p.get("heading") and p.get("lead") and _txt(p["lead"]).replace("**", "").strip() != head:
+            bullets.insert(0, {"text": _txt(p["lead"]), "prov": p.get("prov")})
+        if not head or len(bullets) > 6 or any(int(b.get("level", 0) or 0) for b in bullets):
+            return None
+        from . import compose as CO
+        if p.get("lead") and CO.person(f"{head}: {_txt(p['lead']).replace('**', '').strip()}"):
+            return None                                  # people (a role over a name): the team layout draws them
+        units.append({"head": head, "bullets": bullets, "icon": p.get("icon"), "prov": p.get("prov")})
+    return units if 2 <= len(units) <= 4 else None
+
+
+def _pillar_blocks(u, z, step=None):
+    bl = []
+    if step is not None:
+        bl.append({"text": f"{step:02d}", "size": R.bump(12) + z, "bold": True, "numbers": False,
+                   "color": TC.ACCENT_1})
+    bl.append({"text": u["head"], "size": R.bump(15) + z, "bold": True, "numbers": False, "color": TC.TEXT_1,
+               "heading": True, "prov": u.get("prov"), "space_before": 2 if step is not None else 0})
+    for k, b in enumerate(u["bullets"]):
+        bl.append({"text": _txt(b), "size": R.bump(12) + z, "bullet": len(u["bullets"]) > 1,
+                   "space_before": 12 if k == 0 else 8, "color": TC.TEXT_1, "prov": b.get("prov")})
+    return bl
+
+
+def pillar_cols(k: int) -> list[tuple[int, int]]:
+    """24-column spans (first, last) of k pillar cards across the body: every edge on the grid (P7)."""
+    cuts = [round(24 * j / k) for j in range(k + 1)]
+    return [(cuts[j], cuts[j + 1] - 1) for j in range(k)]
+
+
+def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar"):
+    """Two to five columns as full-height light cards (the consulting "pillars" page): an icon badge at the top, the
+    step number on a process, a short accent bar over the heading in bold, then the points, written in the card
+    itself. Cards sit on the 24-column grid. The type steps up while every
+    column fits, so short content reads large; on a process a small arrow over each gap carries the flow and the
+    highlighted step's card is ruled heavier in the accent."""
+    x, y, w, h = box
+    k = len(units)
+    spans = pillar_cols(k)
+    icons = [u.get("icon") for u in units]
+    if AI.wanted() and not all(icons):
+        auto = AI.pick([(u.get("icon"), u["head"], " ".join(_txt(b) for b in u["bullets"])) for u in units])
+        if auto:
+            icons = [a or b for a, b in zip(icons, auto)]
+    if not AI.wanted():                                # "no icons": the cards keep their headings only
+        icons = [None] * k
+    has_icon = any(icons) and AI.room(sl, s, sum(1 for c in icons if c))
+    pad = 0.28
+    top = pad + (PILLAR_ICON + 0.2 if has_icon else 0) + 0.16     # the accent bar sits over the heading
+    room = h - top - pad
+    tws = [R.span24(a, b)[1] - 2 * pad for a, b in spans]
+    z = next((z for z in (4, 3, 2, 1) if max(R._need(_pillar_blocks(u, z, (j + 1) if steps else None), tws[j])
+                                             for j, u in enumerate(units)) <= room * 0.75), 0)
+    for j, u in enumerate(units):
+        a, b = spans[j]
+        cx, cw = R.span24(a, b)
+        tx, tw = cx + pad, cw - 2 * pad
+        on = hl == j
+        card = R._fill(sl, cx, y, cw, h, TC.BACKGROUND_2, f"{name}Card{j + 1}")
+        R._rule(sl, cx, y, cw, TC.ACCENT_1 if (on or not steps) else TC.TEXT_2, 3.0 if on else 1.5,
+                f"ov_{name}Rule{j + 1}")
+        if has_icon and icons[j]:
+            R.draw_icon(sl, icons[j], tx, y + pad, PILLAR_ICON, TC.ACCENT_1, u["head"],
+                        f"ov_Icon_{icons[j]}_{name}{j + 1}")
+        R._fill(sl, tx, y + top - 0.12, min(0.5, tw), 0.04, TC.ACCENT_1, f"ov_{name}Bar{j + 1}")
+        bl = _pillar_blocks(u, z, (j + 1) if steps else None)
+        bl = _fit_trim(bl, tw, room, s, f"column {j + 1}", ctx, n)
+        R._shape_text(card, bl, ctx, n, (tx, y + top, tw, room))      # the words in the card: one object to edit
+        if steps and j < k - 1:                        # the flow: a small arrow over the gap to the next card (no
+            aw, ah = 0.3, 0.26                         # chevrons by default: owner review; RTL flips it)
+            ay = y + pad + (PILLAR_ICON - ah) / 2 if has_icon else y + pad
+            _shape(sl, MSO_SHAPE.RIGHT_ARROW, cx + cw + R.GUT / 2 - aw / 2, ay, aw, ah, f"ov_{name}Arrow{j + 1}",
+                   fill=TC.ACCENT_1, line=TC.BACKGROUND_1, weight=1.5)
+
+
 def _surface(look):
     return TC.BACKGROUND_1 if LOOKS[look]["card"] else TC.BACKGROUND_2
+
+
+def steps_as_cards(part, w, h) -> bool:
+    """A short process (2 to 5 steps whose words fill under a third of the region) across most of the body width
+    and at least 2.6in tall: drawn as numbered step cards the full height (draw_pillars), with no frame around it."""
+    steps = [st if isinstance(st, dict) else {"title": str(st)} for st in part.get("steps") or []]
+    k = len(steps)
+    if not (2 <= k <= 5 and w >= 0.75 * (R.RIGHT - R.LEFT) and h >= 2.6) or os.environ.get("MH_PILLARS") == "0":
+        return False
+    tw = w / k - 0.7
+    need = max(R._need([{"text": _txt(st.get("title")), "size": R.bump(12), "bold": True},
+                        {"text": _txt(st.get("text")), "size": R.bump(11), "space_before": 4}], tw) for st in steps)
+    return need <= 0.35 * h
 
 
 def p_process(ctx, sl, n, part, box, look, i, s, card):
@@ -808,6 +944,13 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
     need = lambda z: max(R._need([{"text": _txt(st.get("title")), "size": R.bump(12) + z, "bold": True},  # noqa: E731
                                   {"text": _txt(st.get("text")), "size": R.bump(11) + z, "space_before": 4}], tw)
                          for st in steps)
+    if steps_as_cards(part, w, h):
+        # 0.0.41: a short process in a tall region: numbered step cards the full height, arrows between them. The
+        # chevron row took the top quarter of the page and left the rest empty (template matrix, every master).
+        units = [{"head": _txt(st.get("title")).replace("**", "").strip() or f"Step {j + 1}",
+                  "bullets": [{"text": _txt(st["text"]), "prov": st.get("prov")}] if st.get("text") else [],
+                  "icon": st.get("icon"), "prov": st.get("prov")} for j, st in enumerate(steps)]
+        return draw_pillars(ctx, sl, n, s, units, box, steps=True, hl=hl, name=f"Step{i}_")
     bump = next((z for z in (3, 2, 1) if need(z) <= 0.55 * h), 0)     # one type size for every step
     ch = min(h, max(1.1, need(bump) + 0.5))               # chevrons as tall as their text needs
     # chevrons only where they fill the region: in a tall region they left most of it empty (forge-kb eval, P20 on
@@ -873,7 +1016,7 @@ def _steps_plain(ctx, sl, n, steps, hl, x, y, w, h, i, s, bump):
             if max(R._need(blocks(st, 0, False), cw) for st in steps) > h - top - 0.14:
                 icons, top = None, 0.0
         hh = h - top
-        z = next((z for z in (6, 5, 4, 3, 2, 1) if max(R._need(blocks(st, z, False), cw) for st in steps)
+        z = next((z for z in (4, 3, 2, 1) if max(R._need(blocks(st, z, False), cw) for st in steps)
                   <= 0.55 * (hh - 0.14)), 0)              # one type size for every step, as large as the region takes
         for j, st in enumerate(steps):
             sx = x + j * (cw + g)
@@ -1477,8 +1620,12 @@ def render_part(ctx, sl, n, part, box, look="editorial", idx=1, s=None):
     look = look if look in LOOKS else DEFAULT_LOOK
     kind = part.get("type")
     before = len(sl.shapes._spTree)
-    inner, card = _frame(ctx, sl, n, part, box, look, idx, s)
-    if kind in ("process", "timeline", "stats") and _library_part(ctx, sl, n, part, inner, s):
+    cards = kind == "process" and not part.get("heading") and steps_as_cards(part, box[2], box[3])
+    if cards:
+        inner, card = box, None                          # step cards are their own frame: no card round the cards
+    else:
+        inner, card = _frame(ctx, sl, n, part, box, look, idx, s)
+    if kind in ("process", "timeline", "stats") and not cards and _library_part(ctx, sl, n, part, inner, s):
         return
     fn = DRAW.get(kind)
     try:
@@ -1576,8 +1723,17 @@ def _overhead(part, w, look) -> tuple[float, float]:
             bl, _ = R._fit([{"text": head, "size": R.bump(14), "bold": True}], ww, 0.62, 12)
             used = R._need(bl, ww) + 0.02 + (0.03 if L["heading"] == "rule" else 0)
         used += L["after"]
+    used = max(used, float(part.get("_head_used") or 0))
     pad = L["pad"] if card else 0.0
     return used + (pad if head else 2 * pad) + (L["inset"] or 0), pad
+
+
+def heading_used(part, w, look) -> float:
+    """The height a part's heading takes above its body (heading, rule and the air after it), as _frame draws it."""
+    p = {k: v for k, v in part.items() if k != "_head_used"}
+    oh, pad = _overhead(p, w, look)
+    head = bool(_plain(p.get("heading") or "").strip())
+    return oh - (pad if head else 2 * pad) - (LOOKS[look]["inset"] or 0)
 
 
 def _chart_of(part):
@@ -1596,10 +1752,10 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
     t = part.get("type")
     if t == "chart":
         c = _chart_of(part)
-        if concept_form(part.get("chart") if isinstance(part.get("chart"), dict) else part):
+        if not part.get("_peer") and concept_form(part.get("chart") if isinstance(part.get("chart"), dict) else part):
             lo, nat, hi = concept_h("")
             return oh + lo, oh + nat, hi
-        if R.share_bars(c):
+        if not part.get("_peer") and R.share_bars(c):
             return measure({"type": "stats", "heading": part.get("heading"), "items": R.share_bars(c),
                             "style": "progress"}, w, look)
         if c.get("kind") not in ("stats", "bubble") and R.chart_problems(c):
@@ -1652,6 +1808,10 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
     if t == "text":
         need = R._need(_text_blocks(dict(part, _bump=bump)), iw * mw) * 1.08 + 0.06   # LibreOffice sets the house
         return oh + need, oh + need, oh + need                                    # face a little looser than measured
+    if t == "callout" and part.get("_bar"):              # the exhibit set's so-what bar (_so_what_bar)
+        bl, tw = bar_blocks(part, iw)
+        need = max(BAR_BADGE + 0.3, R._need(bl, tw) * 1.08 + 0.3)
+        return need, need, need
     if t == "callout":
         need = R._need(_text_blocks(dict(part, _bump=bump), TC.BACKGROUND_1, R.bump(16), R.bump(13)),
                        (iw - 0.5) * mw) * 1.08 + 0.34
@@ -1991,6 +2151,8 @@ def matrix_as_table(p: dict) -> dict:
 
 
 def a_grid(ctx, s, sl, n):
+    if _pillars_page(ctx, s, sl, n):
+        return
     arg = words_only_to_argument(s)
     if arg is not None:                                  # never a words-only slide: compose it with a visual per block
         _note(s, "grid had no visual part; composed as an argument with a visual per block")
@@ -2017,7 +2179,18 @@ def a_grid(ctx, s, sl, n):
     bottom = R.FOOT_RULE_Y - 0.08 - notes_h if notes else R.BODY_B
     if notes:
         ctx.notes_top = R.FOOT_RULE_Y - 0.03 - notes_h
+    peers = [p for p in parts if p.get("type") == "chart"]
+    if len(peers) >= 2:                                  # 0.0.41: an exhibit set (two charts, a 2x2 dashboard)
+        parts = [dict(p, _peer=True) if p.get("type") == "chart" else p for p in parts]
+    bar = s.get("_so_what") if len(peers) >= 2 else None
+    bar_h = 0.0
+    if bar:                                              # one so-what across the page under the exhibits
+        bp = {"type": "callout", "text": bar["text"], **({"prov": bar["prov"]} if bar.get("prov") else {}),
+              "_bar": True}
+        bar_h = measure(bp, R.RIGHT - R.LEFT, look)[1]
+        bottom -= bar_h + SP.GAP_BLOCK
     placed = compose(parts, lay, look, R.BODY_Y, bottom, s)
+    placed = _align_heads(placed, look)
     if _chart_left(placed) and (ctx.last_side == n - 1 or s.get("_form") == "mirror"):
         alt = _mirrored(parts, lay)                       # the slide before (or after) has its chart on the left with
         if alt:                                           # a column beside it: this one puts its chart on the right
@@ -2028,7 +2201,59 @@ def a_grid(ctx, s, sl, n):
         ctx.last_side = n
     for j, box, p in placed:
         render_part(ctx, sl, n, p, box, look, j + 1, s)
+    if bar:
+        ends = [b[1] + b[3] for _, b, _p in placed]
+        y = (max(ends) if ends else R.BODY_Y) + SP.GAP_BLOCK
+        render_part(ctx, sl, n, bp, (R.LEFT, y, R.RIGHT - R.LEFT, bar_h), look, len(placed) + 1, s)
     _flow_pointer(sl, placed)
+
+
+def _pillars_page(ctx, s, sl, n) -> bool:
+    """A grid of two to four headed blocks of words and nothing else (a callout aside): the pillars page, the blocks
+    side by side as full-height cards, the callout as its so-what bar across the page under them (0.0.41). The stacked
+    argument rows it was drawn as before left the right half of the page empty when the points were short."""
+    parts = [p for p in s.get("parts") or [] if isinstance(p, dict)]
+    if s.get("_condensed") or os.environ.get("MH_PILLARS") == "0":
+        return False
+    units = pillar_units(parts)
+    if not units:
+        return False
+    calls = [p for p in parts if p.get("type") == "callout"]
+    if len(calls) > 1:
+        return False
+    R._header(ctx, s, sl, n)
+    bottom = R.BODY_B
+    bar = None
+    take = (calls[0] if calls else None) or (s.get("takeaway") if isinstance(s.get("takeaway"), dict) else None)
+    if take and _txt(take.get("text") or take.get("lead") or ""):
+        bar = {"type": "callout", "text": _txt(take.get("text") or take.get("lead")), "_bar": True,
+               **({"prov": take["prov"]} if take.get("prov") else {})}
+        bar_h = measure(bar, R.RIGHT - R.LEFT, DEFAULT_LOOK)[1]
+        bottom -= bar_h + SP.GAP_BLOCK
+    h = bottom - R.BODY_Y
+    draw_pillars(ctx, sl, n, s, units, (R.LEFT, R.BODY_Y, R.RIGHT - R.LEFT, h))
+    if bar:
+        render_part(ctx, sl, n, bar, (R.LEFT, bottom + SP.GAP_BLOCK, R.RIGHT - R.LEFT, bar_h), DEFAULT_LOOK,
+                    len(units) + 1, s)
+    return True
+
+
+def _align_heads(placed, look):
+    """Exhibits side by side (an exhibit set) take one heading height, the tallest in their row, so their plots
+    start on one line: a heading that wrapped to two lines dropped its chart 0.2in below its neighbour's."""
+    rows: dict = {}
+    for k, (j, b, p) in enumerate(placed):
+        if p.get("type") == "chart" and p.get("heading"):
+            rows.setdefault(round(b[1], 1), []).append(k)
+    out = list(placed)
+    for ks in rows.values():
+        if len(ks) < 2:
+            continue
+        hh = max(heading_used(out[k][2], out[k][1][2], look) for k in ks)
+        for k in ks:
+            j, b, p = out[k]
+            out[k] = (j, b, dict(p, _head_used=hh))
+    return out
 
 
 EVIDENCE_PARTS = ("chart", "table", "stats", "process", "timeline", "matrix2x2", "harvey", "shift", "evidence")

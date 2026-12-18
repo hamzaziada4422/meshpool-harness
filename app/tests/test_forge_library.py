@@ -146,6 +146,7 @@ def _no_builtin_library(monkeypatch):
     """These tests are about the user's own library: the built-in one is off here (test_forge_builtin_library.py
     tests the two together)."""
     monkeypatch.setenv("MESHPOOL_BUILTIN_KB", "off")
+    monkeypatch.setenv("MH_PILLARS", "0")       # the native slide as before 0.0.41: these test the library mechanism
 
 
 @pytest.fixture
