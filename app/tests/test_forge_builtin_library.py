@@ -29,6 +29,7 @@ def _default_library(monkeypatch):
     monkeypatch.delenv("MESHPOOL_KB", raising=False)
     monkeypatch.delenv("MESHPOOL_BUILTIN_KB", raising=False)
     monkeypatch.setenv("MH_LIBRARY_THUMBS", "0")
+    monkeypatch.setenv("MH_PILLARS", "0")       # the native slide as before 0.0.41: these test the library mechanism
 
 
 def _snapshot(folder: Path) -> dict:

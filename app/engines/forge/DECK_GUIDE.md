@@ -21,7 +21,8 @@ Use the template library. The engine draws a slide from the user's template libr
 clean structure: a process, a cycle, a funnel, a pyramid, a timeline, a 2x2, a Venn, an agenda, or 2-4
 text blocks side by side. So plan each slide around one of those structures, with a short takeaway and at
 most three supporting figures beside it. A slide that piles a chart, a process, tiles and a callout
-together cannot be drawn from a template and reads as clutter.
+together cannot be drawn from a template and reads as clutter; two to four charts of the same kind that prove one
+point together (an exhibit set) are not clutter.
 
 Fill the page, without crowding it:
 - Every content slide carries a real exhibit and enough evidence to stand alone. A slide with one short
@@ -36,10 +37,26 @@ Say each thing once. A number appears in one place on a slide and on one slide i
 summary is the only summary). Each slide adds new evidence; a later slide never repeats an earlier one's
 point or figures.
 
-Icons only when the request asks for them. The default is the consulting look: steps, cards and pillars are
-numbered, not pictured. When icons are asked for, every step, stage, card and option gets one concrete noun (sun,
-factory, truck, coins, shield), never the same icon twice on a slide, and none on charts, tables, titles, source
-lines, quotes or the cover.
+Icons by default (0.0.41), drawn as filled badges. Every step, stage, card, pillar, option and summary point
+gets an "icon": one concrete noun for what it is about (coins, factory, truck, shield, users, target), never the
+same icon twice on a slide, and none on charts, tables, titles, source lines, quotes or the cover. When the user
+asks for no icons, give none: the layouts number their units instead.
+
+Two to four exhibits on one slide (an exhibit set). When the title's claim rests on two to four measures that
+move together (revenue and margin; four operating KPIs; share and growth by segment), show them side by side on
+one slide: a grid with layout "halves" (two), "thirds" (three) or "quarters" (a 2x2 dashboard), one chart part per
+measure. Each chart is simple (one series, at most eight categories, the bar that matters highlighted) and has its
+own heading "Metric, unit". The set shares one takeaway (the slide's "takeaway"): it is drawn across the page
+under the exhibits, so give no callout part. Charts of one measure in different units are two exhibits, never one
+chart with two axes.
+
+The insight next to the chart (0.0.41). A chart page is more than its chart: give it "insights" (2-4, each a bold
+finding of a few words, the number behind it and an "icon") and "metrics" (2-3 key figures). The charts then take the left of
+the page, condensed (one chart a little over half, two or three stacked, four as a 2x2), and a panel on the right
+explains them: the figures, the takeaway and the numbered insights. An insight adds what the chart cannot show
+(the cause, the split, the comparison with plan or last year); it never reads the bars back. On pillar cards and
+step cards, give each a "figure" {value, label}: the number that sizes it, drawn large under its heading. Steps
+also take "when" (the period) and 2-3 short "bullets" (the actions).
 
 Write like a consulting partner (0.0.39):
 - Titles are full sentences of 12-20 words that pass the implication test (what should the reader conclude?),
@@ -57,8 +74,9 @@ pyramid, cards, KPI row, agenda) and count its parts. The template library is in
 2x2), so a slide planned with exactly that many short parts finds a template in one lookup. The slide_layouts tool
 lists the templates for a message.
 
-How to choose the visual: one exhibit per slide, from the list above. Text alone is never the visual when a
-process, cycle, matrix, cards or chart would show it.
+How to choose the visual: one message per slide, shown by one exhibit from the list above or by an exhibit set
+(two to four small charts, above). Text alone is never the visual when a process, cycle, matrix, cards or chart
+would show it.
 
 When to use a chart, and when not:
 - Use one when numbers prove the title and there are at least three data points: columns to compare up to eight

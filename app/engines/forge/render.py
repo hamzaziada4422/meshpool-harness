@@ -1033,6 +1033,15 @@ def icon_svg_text(name: str, iset: str) -> str | None:
     return IC.svg(name, iset)
 
 
+def _own_icons() -> bool:
+    """The user has a slide library of their own (its icons are the firm's; the built-in library is not counted)."""
+    try:
+        from . import library as LIB
+        return LIB.exists()
+    except Exception:                                     # noqa: BLE001 - no library: the bundled icons
+        return False
+
+
 def _library_icon(key) -> str | None:
     """The SVG of the user's library icon for a meaning (its own words, and the Lucide icon and tags it maps to), or
     None. Only the meaning goes into the deck (alt text icon:library:<meaning>), never the icon's file or name."""
@@ -1120,33 +1129,57 @@ def _one_icon_family(prs) -> int:
     return n
 
 
-def draw_icon(sl, key, x, y, d, color, meaning="", shape_name=None, icon_set=None):
+def icon_badges() -> bool:
+    """0.0.41: an icon in the accent colour is drawn as a consulting badge, a filled accent disc with the line glyph in
+    white inside it (the user: "McKinsey style slides with icons"); a thin glyph alone read as clip art beside bold
+    type. MH_ICON_STYLE=line draws the plain line glyphs."""
+    return os.environ.get("MH_ICON_STYLE", "badge").strip().lower() != "line"
+
+
+def draw_icon(sl, key, x, y, d, color, meaning="", shape_name=None, icon_set=None, badge=None):
     """A line icon as one native vector shape (engines/forge/vector.py) in a theme colour: no picture, editable, and
     it recolours with the theme. Alt text icon:<set>:<name>:<meaning> (P9 counts icons by it). None when the set has
-    no such icon."""
+    no such icon. An accent-coloured icon is drawn as a badge (icon_badges): the disc in the accent, the glyph white;
+    badge=False keeps the plain glyph."""
     from .vector import add_svg
+    disc = None
+    if badge is None:
+        badge = color == TC.ACCENT_1 and icon_badges()
+    if badge:
+        disc, color = (color if color not in (TC.BACKGROUND_1, None) else TC.ACCENT_1), TC.BACKGROUND_1
     chosen = icon_set if icon_set is not None else ICON_SET.get("name")
-    if chosen is None:                                    # no set asked for: an icon from the user's slide library
-        lib = _library_icon(key)                          # for this meaning when it has one, recoloured to the theme
+    if chosen is None and (not icon_badges() or _own_icons()):   # no set asked for: an icon from the slide library
+        lib = _library_icon(key)                          # for this meaning when it has one, recoloured to the theme;
+                                                          # with badges on (0.0.41) only the user's OWN library: the
+                                                          # built-in library's solid glyphs cannot sit in a disc, and
+                                                          # one of them turned the whole deck to a solid set
         if lib:
             shp = add_svg(sl, lib, x, y, d, d, shape_name or f"ov_Icon_{key}", color,
-                          alt=f"icon:library:{meaning or key}", tight=True)
+                          alt=f"icon:library:{meaning or key}", tight=True, badge=disc)
             if shp is not None:
                 return shp
     iset, nm = icon_ref(key, chosen)
+    if nm == "circle-dot" and str(key or "").strip().lower() not in ("circle-dot", "lucide:circle-dot"):
+        con = icon_concept(key)                           # 0.0.41: "margin" is a concept with a picture (chart-pie),
+        if not con and icon_badges():                     # not the catch-all dot: a badge that means nothing is
+            return None                                   # left out (the summary chevrons drew four dots)
+        if con:
+            key = con
+            iset, nm = icon_ref(con, chosen)
     text = icon_svg_text(nm, iset) if nm else None
     if not text:
         return None
     label = (f"icon:lucide:{split_icon(key)[1]}:{meaning or key}" if chosen is None and iset == "lucide"
              else f"icon:{iset}:{nm}:{meaning or key}")
-    return add_svg(sl, text, x, y, d, d, shape_name or f"ov_Icon_{key}", color, alt=label, stroke_scale=0.625)
+    return add_svg(sl, text, x, y, d, d, shape_name or f"ov_Icon_{key}", color, alt=label, stroke_scale=0.625,
+                   badge=disc)
 
 
 def _icon(sl, name, x, y, d, meaning="", muted=False):
     """Line icon (Lucide, ISC; or the deck's icon set) in the accent colour, drawn as a native vector shape, with no
     ring around it (a ring per icon reads as a template); muted draws it in the rule grey (an agenda's other
     sections)."""
-    pad = d * 0.1
+    pad = 0.0 if (icon_badges() and not muted) else d * 0.1   # a badge takes its whole box: the glyph sits inside
     draw_icon(sl, name, x + pad, y + pad, d - 2 * pad, TC.ACCENT_5 if muted else TC.ACCENT_1, meaning,
               f"ov_Icon_{name}")
 
@@ -1214,12 +1247,14 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
     close = lines == 1 and len(words) >= 6 and _need_w(text, size, True) > 0.95 * width   # one line by the metrics,
     if len(words) < 4 or (lines != 2 and not close):     # but near the edge: the renderer's own face may wrap it
         return text, ""                                  # and leave one word under it ("cite it"): break it evenly
-    best = None
+    best, cl = None, None
     for k in range(2, len(words) - 1):
         a, b = " ".join(words[:k]), " ".join(words[k:])
         if wrap_lines(a, width, size, f, 0.97) > 1 or wrap_lines(b, width, size, f, 0.97) > 1:
             continue
         wa, wb = _need_w(a, size, True), _need_w(b, size, True)
+        if re.search(r"[:;,]$|\s[–—]$", a) and k >= 3 and len(b.split()) >= 3 and (cl is None or abs(wa - wb) < cl[0]):
+            cl = (abs(wa - wb), a, b)
         d = abs(wa - wb) + (0.15 * (wb - wa) if wb > wa else 0)   # a top-heavy pair reads better than a bottom-heavy
         if re.search(r"[:;,]$|\s[–—]$", a) and len(b.split()) >= 3:   # a clause break reads as one thought per line
             d -= 0.25 * width
@@ -1229,6 +1264,10 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
         return text, ""
     natural_tail = len(words) - next((k for k in range(len(words), 0, -1)
                                       if wrap_lines(" ".join(words[:k]), width, size, f, 0.97) == 1), len(words))
+    # 0.0.41: a two-line title breaks at its clause when it has one ("..., so / growth did not ..."); left to wrap,
+    # it split a figure at its hyphen ("0.7- / point") or left "so" at the end of the first line
+    if cl:
+        return cl[1], cl[2]
     return (best[1], best[2]) if close or natural_tail <= 2 else (text, "")
 
 
@@ -1243,6 +1282,15 @@ def _title_size(text: str, width: float, lines_max: int = 2):
 
 
 _TITLE_CUTS = (r"[:;]\s", r"\s[–—]\s", r",\s(?:so|and so|which|leaving|but|while|and)\s", r",\s")
+# 0.0.41: the clause a consulting title exists for, its implication ("..., so growth did not cost margin", "...; three
+# moves would lock it in"). A title that fits two lines keeps it whatever its word count; cutting it left the
+# observation without its point.
+_IMPLIES = re.compile(r"^\s*(?:;|,\s*(?:and\s+)?(?:so|but|yet|which means|meaning|therefore|hence|leaving)\b)", re.I)
+
+
+def _figure(t: str) -> bool:
+    """A real figure in the text: a number that is not a period label (Q3, H1, FY26, 2026)."""
+    return bool(re.search(r"\d", re.sub(r"(?i)\b(?:Q|H|FY)\d+\b|\b(?:19|20)\d\d\b", "", t)))
 
 
 def _short_title(text: str, width: float) -> str:
@@ -1259,10 +1307,14 @@ def _short_title(text: str, width: float) -> str:
     most = int(os.environ.get("MH_TITLE_WORDS", "16") or 16)
     if fits(text) and len(text.split()) <= most:
         return ""
-    best = ""
+    best, whole = "", fits(text)
     for pat in _TITLE_CUTS:
         for m in re.finditer(pat, text):
             head = text[:m.start()].rstrip(" ,;:")
+            if whole and _IMPLIES.match(text[m.start():]):
+                continue                              # cut only for length: never at the clause that carries the point
+            if _figure(text[m.start():]) and not _figure(head):
+                continue                              # "..., led by a 0.7-point fall": the cut would drop the figure
             if head.count("(") != head.count(")") or len(head.split()) < 6 or not _has_verb(head):
                 continue
             if ", " in head and len(head.rsplit(", ", 1)[1].split()) <= 3:
@@ -1342,7 +1394,10 @@ def _header(ctx, s, sl, n, title_w=None):
         from .template import BAND_H
         t.top, t.height = Inches(0.12), Inches(BAND_H - 0.2)
     else:
-        t.top, t.height = (Inches(0.2), Inches(0.86)) if sub else (Inches(0.42), Inches(0.92))
+        # 0.0.41: one title position on every content slide. The title is bottom-anchored on a fixed foot
+        # (SP.TITLE_FOOT), so one- and two-line titles share a baseline, and a slide without a subtitle no longer
+        # drops its title 0.28in lower than its neighbours (the jump read as a different template).
+        t.top, t.height = Inches(SP.TITLE_TOP), Inches(SP.TITLE_FOOT - SP.TITLE_TOP)
     tf = t.text_frame
     tf.text = ""
     if not band:                                       # the title starts on the body's left edge, not inset from it
@@ -1672,8 +1727,9 @@ def _footer(ctx, s, sl, n):
         t = (src["text"] if re.match(r"(?i)^(source|note|المصدر|ملاحظة)", src["text"].strip()) else
              ("المصدر: " if _rtl(src["text"]) else "Source: ") + src["text"])
         sx, sw = span(0, 9)
-        if BRAND.get("footer_left") and BRAND["footer_left"] > sx:   # a firm master's logo in the corner
-            sw, sx = sw - (BRAND["footer_left"] - sx), BRAND["footer_left"]
+        if BRAND.get("footer_left") and BRAND["footer_left"] > sx:   # a firm master's logo in the corner: the
+            fl = min([colx24(i) for i in range(COLS) if colx24(i) >= BRAND["footer_left"] - 1e-6] or [sx])
+            sw, sx = sw - (fl - sx), fl                               # line starts on the next column (P7)
         if BRAND.get("footer_every") and BRAND.get("footer"):   # a long footer the request spells out: the source
             lx_ = _label_x(BRAND["footer"] + "      00", RIGHT)    # ends a column before it, on the grid
             sw = min(sw, max([colx24(i) + CW for i in range(COLS) if colx24(i) + CW <= lx_ - GUT + 1e-6]
@@ -2303,7 +2359,10 @@ def _wf_connectors(ch, sl, vals, spans, x, y, w, h, room: float = 0.0) -> dict |
     M = max(ends) * 1.1 or 1.0
     if room and max(ends) > 0:
         M = max(M, max(ends) / max(0.35, 1 - room / (h * PLOT_FR[3])))
-    va.minimum_scale, va.maximum_scale = 0, M
+    L = _bridge_floor(vals, spans)
+    if L:                                                 # 0.0.41: small steps between large totals: the axis starts
+        M = L + (M - L) * 1.05                            # near the lowest level, the totals carry a break mark
+    va.minimum_scale, va.maximum_scale = L, M
     pa = ch._chartSpace.find(".//" + qn("c:plotArea"))
     lay = pa.find(qn("c:layout"))
     if lay is None:
@@ -2327,15 +2386,50 @@ def _wf_connectors(ch, sl, vals, spans, x, y, w, h, room: float = 0.0) -> dict |
     for j, v in enumerate(vals):
         r = v if j in totals else r + v
         run.append(r)
+    D = M - L
     for j in range(k - 1):
-        yy = py + ph * (1 - run[j] / M)
+        yy = py + ph * (1 - (run[j] - L) / D)
         x0, x1 = px + band * (j + 0.5) + half, px + band * (j + 1.5) - half
         ln = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x0), Inches(yy), Inches(x1), Inches(yy))
         ln.name = f"ov_BridgeLine{j + 1}"
         ln.line.color.theme_color = TC.TEXT_1
         ln.line.width = Pt(1.0)                           # visible: faint connectors read as unfinished
-    return {"px": px, "py": py, "pw": pw, "ph": ph, "M": M, "band": band, "half": half, "run": run,
-            "y": lambda v: py + ph * (1 - v / M), "cx": lambda j: px + band * (j + 0.5)}
+    if L:                                                 # the break: two white strokes across each total's foot
+        for j in totals:
+            if vals[j] > L:
+                bx, by_ = px + band * (j + 0.5), py + ph * 0.9
+                for q, dy in enumerate((0.0, 0.07)):
+                    br = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(bx - half - 0.04),
+                                                 Inches(by_ + dy + 0.04), Inches(bx + half + 0.04),
+                                                 Inches(by_ + dy - 0.04))
+                    br.name = f"ov_BridgeBreak{j + 1}_{q + 1}"
+                    br.line.color.theme_color = TC.BACKGROUND_1
+                    br.line.width = Pt(2.25)
+    return {"px": px, "py": py, "pw": pw, "ph": ph, "M": D, "band": band, "half": half, "run": run, "floor": L,
+            "y": lambda v: py + ph * (1 - (v - L) / D), "cx": lambda j: px + band * (j + 0.5)}
+
+
+def _bridge_floor(vals, spans) -> float:
+    """Where a bridge's axis starts: 0, or, when every level is positive and the steps span under a third of the
+    largest total, a round number (a whole multiple of its power of ten) under the lowest level, so a +0.4 step between totals of 43 and 48 is a bar and not
+    a hairline. MH_BRIDGE_ZOOM=0 keeps zero."""
+    import math
+    if os.environ.get("MH_BRIDGE_ZOOM", "1") == "0":
+        return 0.0
+    totals, _ = _wf_totals(vals)
+    steps = [sp for j, sp in enumerate(spans) if j not in totals]
+    if not totals or not steps or min(e for sp in spans for e in sp) < 0:
+        return 0.0
+    top = max(e for sp in spans for e in sp)
+    low = min(lo for lo, hi in steps)
+    reach = top - low
+    if top <= 0 or reach <= 0 or reach > top / 3 or low <= 0:
+        return 0.0
+    want = low - max(1.5 * reach, 0.1 * top)
+    if want <= 0:
+        return 0.0
+    mag = 10 ** math.floor(math.log10(want))
+    return float(math.floor(want / mag) * mag)
 
 
 WF_GAP_MAX = 80       # widest gap (% of a bar) on a bridge: bars wide enough to carry their value inside
@@ -2705,7 +2799,9 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
             if lp is None and len(vals) <= 12 and not multi:     # a trough: the lines meet above it, so the label
                 for j, v in enumerate(vals):                      # goes under the point, clear of both of them
                     nb = [vals[q] for q in (j - 1, j + 1) if 0 <= q < len(vals)]
-                    if (len(nb) == 2 and isinstance(v, (int, float)) and all(isinstance(q, (int, float)) for q in nb)
+                    # 0.0.41: an end point whose one neighbour is higher too ("2.4%" at the foot of a falling line
+                    # sat on the segment coming down into it)
+                    if (nb and isinstance(v, (int, float)) and all(isinstance(q, (int, float)) for q in nb)
                             and all(q > v for q in nb)):
                         _point_label(s, j, XL_LABEL_POSITION.BELOW, fmt, T["label"])
             if len(vals) > 12:                            # long series: label the points the story needs, not all
@@ -3254,6 +3350,15 @@ def _grid_strays(s: dict) -> None:
             _cut_note(s, [b.get("text", "") if isinstance(b, dict) else str(b) for b in bl])
     tk = s.pop("takeaway", None)
     t = tk.get("text") if isinstance(tk, dict) else tk
+    charts = sum(1 for p in parts if isinstance(p, dict) and p.get("type") == "chart")
+    flow = len(parts) == 1 and isinstance(parts[0], dict) and parts[0].get("type") == "process" \
+        and not parts[0].get("heading")                     # 0.0.41: step cards end in the same so-what bar
+    if isinstance(t, str) and t.strip() and (charts >= 2 or flow) and os.environ.get("MH_EXHIBIT_BAR", "1") != "0" \
+            and not any(isinstance(p, dict) and p.get("type") == "callout" for p in parts):
+        s["_so_what"] = {"text": t, **({"prov": tk["prov"]} if isinstance(tk, dict) and tk.get("prov") else {})}
+        return                                             # 0.0.41: two or more exhibits share one so-what, drawn
+                                                           # across the page under them (parts.a_grid), not as a
+                                                           # third part squeezed under one of them
     if isinstance(t, str) and t.strip():
         if any(isinstance(p, dict) and p.get("type") == "callout" for p in parts) or not room():
             _cut_note(s, [t])
@@ -4097,8 +4202,16 @@ def _subtitle_not_heading(s: dict) -> None:
     if not isinstance(sub, str) or not sub.strip() or s.get("archetype") != "grid":
         return
     norm = lambda t: re.sub(r"[^a-z0-9%]+", " ", str(t).lower()).strip()  # noqa: E731
-    if any(isinstance(p, dict) and norm(p.get("heading") or "") == norm(sub) for p in s.get("parts") or []):
-        s.pop("subtitle", None)
+    # 0.0.41: the subtitle stays and the exhibit's own heading goes. The subtitle sits in the fixed title zone, so a
+    # page keeps the same top as its neighbours; dropping it instead moved the measure under the rule and the title
+    # down with it. A heading that is the head of the subtitle ("Monthly churn, % of customers" under "Monthly churn,
+    # % of customers, Q2 to Q3") is the same line too.
+    for p in s.get("parts") or []:
+        if not isinstance(p, dict) or not p.get("heading"):
+            continue
+        h = norm(p["heading"])
+        if h and (h == norm(sub) or (norm(sub).startswith(h + " ") and len(h.split()) >= 3)):
+            p.pop("heading", None)
 
 
 REQUIRED = {"closing": ["steps"], "next_steps": ["steps"], "challenge_matrix": ["columns", "rows"], "exhibit_argument": ["chart", "blocks"],
@@ -5296,23 +5409,29 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
         return ih + room
     hs = plan[3]
     spare = room - sum(hs) - POINT_GAP * (len(items) - 1)
-    if kind == "stack" and spare / len(items) > 0.6 and not dropped_detail:   # thin points: larger type before
-        tw_ = w - 2 * POINT_PAD - d - 0.12                                   # air (a one-line point in a tall card
-        hs2 = [max(_need(_point_blocks(it, ls + 2, ds + 2), tw_) + 0.22, d + 0.26) for it in items]   # reads as an
-        if sum(hs2) + POINT_GAP * (len(items) - 1) <= room:                  # empty box, blind review)
+    if kind == "stack" and spare > 0.5 * room and not dropped_detail and ls + 2 <= ARGUMENT["intro"]:
+        # 0.0.41: one step up the type scale only when the points would fill less than half their column, and never
+        # past the intro's size: a card set larger than the line that introduces it read as shouting (blind review)
+        tw_ = w - 2 * POINT_PAD - d - 0.12
+        hs2 = [max(_need(_point_blocks(it, ls + 2, ds + 2), tw_) + 0.22, d + 0.26) for it in items]
+        if sum(hs2) + POINT_GAP * (len(items) - 1) <= room:
             ls, ds, hs = ls + 2, ds + 2, hs2
             spare = room - sum(hs) - POINT_GAP * (len(items) - 1)
-    grow = spare / len(items) if fill else min(spare / len(items), 0.6)   # the cards share the column's height:
-                                                                          # the column ends where its neighbour does
-    lead_in, gap_ = 0.0, POINT_GAP
-    if kind == "stack" and grow > 0.45 and len(items) > 1:   # never a card twice its text: the cards hug their
-        gap_ = POINT_GAP + min(0.3, (spare - 0.45 * len(items)) / (len(items) - 1))   # points, some air goes
-        grow = (spare - (gap_ - POINT_GAP) * (len(items) - 1)) / len(items)   # between them (never a void P20 counts
-        # as empty), the rest to the cards; the stack still ends at its neighbour's foot
+    # 0.0.41 (spacing v2, S2 rhythm): the cards hug their points. They used to share the column's height, so two
+    # points beside a tall chart became two 1.9in boxes with a line of text floating in each and a hole between them.
+    # Now each card takes its text plus at most SP.CARD_AIR, the cards sit one equal gap apart (SP.GAP_BLOCK, opening
+    # to SP.GAP_POINTS when the column has room: P20 'thin' still wants the page used), and what is left stays
+    # under the stack, top-aligned with the exhibit beside it (the reference decks' side commentary).
+    grow = min(spare / len(items), SP.CARD_AIR) if fill else min(spare / len(items), 0.6)
+    gap_ = POINT_GAP
+    if kind == "stack" and len(items) > 1:
+        gap_ = POINT_GAP + max(0.0, min(SP.GAP_POINTS - POINT_GAP, (spare - grow * len(items)) / (len(items) - 1)))
+    left_ = spare - grow * len(items) - (gap_ - POINT_GAP) * (len(items) - 1)
     k_ = getattr(ctx, "_point_slides", 0)                  # the deck alternates its point columns: boxed cards,
     ctx._point_slides = k_ + 1                             # then open rows between hairlines (BCG varies the two;
-    open_ = k_ % 2 == 1                                    # cards on every slide read as one template)
-    cy = y0 + lead_in
+    open_ = k_ % 2 == 1 or left_ > 0.45                    # cards on every slide read as one template). A stack that
+    # ends well above its neighbour's foot is drawn open: boxes that stop short read as unfinished (P20 feet)
+    cy = y0
     for j, (it, hh) in enumerate(zip(items, hs)):
         hh += grow
         box = _fill(sl, x, cy, w, hh, card, f"ov_PointCard{j + 1}")
@@ -5618,7 +5737,13 @@ def a_table_focus(ctx, s, sl, n):
 
 def a_chart_takeaway(ctx, s, sl, n):
     """Chart with its takeaway. The text goes beside the chart when it fills that column; when it is short, the chart
-    takes the full width and the takeaway sits in a band under it, so neither leaves a dead block."""
+    takes the full width and the takeaway sits in a band under it, so neither leaves a dead block. With "insights"
+    (0.0.41) the chart takes a little over half the page and a panel beside it carries the figures and the insights."""
+    if s.get("insights") and isinstance(s.get("chart"), dict):
+        from .parts import _insights_page
+        c = s["chart"]
+        if _insights_page(ctx, dict(s, parts=[{"type": "chart", "chart": c, "heading": c.get("title") or ""}]), sl, n):
+            return
     _header(ctx, s, sl, n)
     tk = s.get("takeaway") or {}
     bullets = [b if isinstance(b, dict) else {"text": b} for b in s.get("bullets") or []]
@@ -6955,12 +7080,13 @@ def master_marks(template: str | None) -> dict:
                 continue
             if sh.shape_type in (6, 13) and "logo" in (sh.name or "").lower() or sh.shape_type == 13:
                 out["logo"] = True
-                try:                                       # artwork in the bottom-left corner: the source line
-                    h_in = prs.slide_height / 914400       # starts after it
-                    if sh.top / 914400 > h_in - 0.9 and sh.left / 914400 < 2.5:
-                        out["footer_left"] = max(out["footer_left"] or 0, (sh.left + sh.width) / 914400 + 0.12)
-                except Exception as _swx:                  # noqa: BLE001 - a shape without a position
-                    swallowed(_swx, "forge.render.master_marks")
+            try:                                           # a logo or footer text in the bottom-left corner: the
+                h_in = prs.slide_height / 914400           # source line starts after it (0.0.41: text too)
+                x1 = (sh.left + sh.width) / 914400
+                if sh.top / 914400 > h_in - 0.9 and sh.left / 914400 < 2.5 and x1 < 6.0:
+                    out["footer_left"] = max(out["footer_left"] or 0, x1 + 0.12)
+            except Exception as _swx:                      # noqa: BLE001 - a shape without a position
+                swallowed(_swx, "forge.render.master_marks")
             if sh.has_text_frame and re.search(r"(?i)confidential|private", sh.text_frame.text or ""):
                 out["confidential"] = True
             try:                                           # artwork in the title band, right half: titles keep

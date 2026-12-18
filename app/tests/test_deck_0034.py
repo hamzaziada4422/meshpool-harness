@@ -33,11 +33,14 @@ def test_two_bars_one_zero_is_drawn_as_the_figure():
     assert len(items) == 1 and items[0]["value"].startswith("99")
 
 
-def test_bar_chart_may_grow_to_fill_its_column(monkeypatch):
+def test_bar_chart_may_grow_only_as_far_as_its_bars_are_drawn(monkeypatch):
+    """0.0.41: a bar chart's region grows no further than the frame its bars are drawn in (R._chart_box keeps bars a
+    set thickness); a region 2in taller than its chart left a hole under it."""
     part = {"type": "chart", "chart": {"kind": "bar", "categories": [f"A long category label number {i}" for i in range(6)],
                                        "series": [{"name": "x", "values": [48, 40, 37, 20, 15, 12]}]}}
     lo, nat, hi = PT.measure(part, 7.0, "editorial")
-    assert lo == nat and nat + 1.9 <= hi < 50
+    drawn = R._chart_box("bar", 6, 1, 0, 0, 7.0, 99)[3]
+    assert lo == nat and nat <= hi <= max(nat, drawn) + 0.01
     monkeypatch.setenv("MH_BAR_GROW", "0")
     assert PT.measure(part, 7.0, "editorial")[2] == PT.measure(part, 7.0, "editorial")[1]
 

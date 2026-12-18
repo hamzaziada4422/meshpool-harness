@@ -54,7 +54,9 @@ renderer applies a strict consulting design; you only fill fields.
   halves_v, thirds, quarters, main_side (2/3 + 1/3), side_main, main_stack (left half + two stacked quarters right),
   stack_main; "look": panel (the default; leave it out) | editorial | boxed | minimal | bold; "parts": one per region, each {"type", "heading", ...}:
   chart {"chart": as above}; table {"table": as above}; stats {"items": [{"value": "34%", "label", "delta"}]};
-  text {"lead", "bullets"}; callout {"text" or "bullets"}; process {"steps": [{"title", "text"}]};
+  text {"lead", "bullets", "figure": optional {"value": the one number that sizes it, "label": <= 8 words}};
+  callout {"text" or "bullets"}; process {"steps": [{"title", "text", "when": optional period such as "Q1 2027",
+  "figure": optional {"value", "label"}, "bullets": optional 2-3 short actions}]};
   timeline {"milestones": [{"date", "label", "text": 1-2 lines on what happens or is decided then}]}; matrix2x2 {"x_axis", "y_axis", "quadrants": 4 x {"title", "items"}};
   harvey {"criteria": [...], "rows": [{"label", "scores": [0-4 per criterion]}]}; quote {"text", "attribution"};
   shift {"from_head", "to_head", "rows": 2-4 x {"label": 2-4 words, "from": {"text": how it is done today, <= 8
@@ -70,6 +72,12 @@ __PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel 
   margin fell) are two chart parts side by side ("halves"), each with a "heading" naming its measure and unit; the
   same measure for 3-4 groups is small multiples ("thirds" or "quarters"), one chart part per group, same kind and
   unit (they share one scale). The title still states ONE message that the charts prove together.
+  Insights beside the charts (0.0.41): give a chart slide (a grid of 1-4 chart parts, or a chart archetype below)
+  "insights": 2-4 of {"lead": the finding, <= 7 words, "text": the number behind it, one line, "icon": one concrete
+  noun for it (rocket, scissors, lock, users, building), a different one each, "prov"} and
+  "metrics": 2-3 of {"value", "label" (<= 5 words), "prov"}; the charts are condensed on the left and a panel on the
+  right carries the figures, the takeaway as its headline and the numbered insights. Each insight says something the
+  chart does not show by itself (a cause, a split, a comparison); never read the bars back.
 - executive_summary: the answer first, right after the cover. "title": the governing thought (the recommendation or
   answer, with a verb); "points": one per section of the deck, in the sections' order (point k is section k, so the
   section number on every later slide points back to it; 3-5 sections), each {"lead": the claim that section proves

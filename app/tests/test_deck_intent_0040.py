@@ -123,4 +123,4 @@ def test_no_decision_means_no_decision_wording_and_pages_drop_repeats():
     s = {"archetype": "grid", "subtitle": "Monthly churn, % of installed base, Q2 to Q3",
          "parts": [{"type": "chart", "heading": "Monthly churn, % of installed base, Q2 to Q3"}]}
     _subtitle_not_heading(s)
-    assert "subtitle" not in s
+    assert s["subtitle"] and "heading" not in s["parts"][0]     # 0.0.41: the title zone keeps the measure

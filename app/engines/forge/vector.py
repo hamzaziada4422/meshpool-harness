@@ -320,15 +320,28 @@ def tight_box(d: dict) -> tuple:
     return (x0, y0, max(x1 - x0, 1e-6), max(y1 - y0, 1e-6))
 
 
+BADGE_GLYPH = 0.56                  # the line glyph's share of its badge's diameter
+
+
 def add_svg(sl, svg: str, x: float, y: float, w: float, h: float, name: str, theme_color, alt: str = "",
-            stroke_scale: float = 1.0, min_stroke_pt: float = 0.5, tight: bool = False):
+            stroke_scale: float = 1.0, min_stroke_pt: float = 0.5, tight: bool = False, badge=None):
     """Draw an SVG as one native shape at (x, y, w, h) inches in a theme colour. Stroked paths keep their stroke width
     (scaled to the drawn size, times stroke_scale); filled paths are filled. Returns the shape, or None when the SVG
-    has nothing drawable."""
+    has nothing drawable.
+
+    badge (a theme colour, 0.0.41): a line icon drawn as a consulting badge, one shape still: a filled circle the size
+    of the box in that colour, the glyph centred in it at BADGE_GLYPH of its diameter, stroked in theme_color. Only
+    for line icons (no filled path): a solid glyph would vanish into its own disc, so it is drawn plain."""
     d = parse_svg(svg)
     paths = [p for p in d["paths"] if p["fill"] or p["stroke"]]
     if not paths:
         return None
+    if badge is not None and all(p["stroke"] for p in paths):
+        paths = [dict(p, fill=False) for p in paths]   # a dot both filled and stroked (Lucide's tag hole) reads the
+                                                       # same as a stroked ring at icon size: white in the disc
+    if badge is not None and (any(p["fill"] for p in paths) or not any(p["stroke"] for p in paths)):
+        theme_color, badge = badge, None               # a solid glyph: drawn plain, in the badge's colour (in the
+                                                       # glyph's white it vanished on the page)
     box = tight_box(d) if tight else d["box"]
     W = H = UNITS
     if box[2] != box[3]:                               # keep the aspect: the longer side gets UNITS
@@ -353,35 +366,64 @@ def add_svg(sl, svg: str, x: float, y: float, w: float, h: float, name: str, the
     lst = etree.SubElement(geom, qn("a:pathLst"))
     stroked = [p for p in paths if p["stroke"]]
     filled = any(p["fill"] for p in paths)
+    sc = 1.0
+    if badge is not None:                              # the disc: four quarter arcs, filled, never stroked
+        U, k = UNITS, 0.5523 * UNITS / 2
+        c = etree.SubElement(lst, qn("a:path"), w=str(U), h=str(U), stroke="0")
+        r, m = U / 2, U / 2
+        pts = [((m, 0),), ((m + k, 0), (U, m - k), (U, m)), ((U, m + k), (m + k, U), (m, U)),
+               ((m - k, U), (0, m + k), (0, m)), ((0, m - k), (m - k, 0), (m, 0))]
+        mv = etree.SubElement(c, qn("a:moveTo"))
+        etree.SubElement(mv, qn("a:pt"), x=str(int(pts[0][0][0])), y=str(int(pts[0][0][1])))
+        for seg in pts[1:]:
+            cb = etree.SubElement(c, qn("a:cubicBezTo"))
+            for q in seg:
+                etree.SubElement(cb, qn("a:pt"), x=str(int(q[0])), y=str(int(q[1])))
+        etree.SubElement(c, qn("a:close"))
+        del r
+        sc = BADGE_GLYPH
+        # the glyph in its own coordinate space, 1/sc as large, offset so it sits centred in the disc (the disc is
+        # square; a glyph wider than tall keeps its aspect inside it)
+        side = max(W, H)
+        PW, PH = int(round(side / sc)), int(round(side / sc))
+        ox, oy = (PW - W) // 2, (PH - H) // 2
     for p in paths:
-        pa = etree.SubElement(lst, qn("a:path"), w=str(W), h=str(H))
+        if badge is not None:
+            pa = etree.SubElement(lst, qn("a:path"), w=str(PW), h=str(PH))
+        else:
+            pa = etree.SubElement(lst, qn("a:path"), w=str(W), h=str(H))
         if not p["fill"]:
             pa.set("fill", "none")
         if not p["stroke"]:
             pa.set("stroke", "0")
+        off = (ox, oy) if badge is not None else (0, 0)
+        P_ = lambda q: tuple(str(v + o) for v, o in zip(_pt(q, box, W, H), off))   # noqa: E731
         for sub in p["subs"]:
             for seg in sub:
                 if seg[0] == "M":
                     m = etree.SubElement(pa, qn("a:moveTo"))
-                    etree.SubElement(m, qn("a:pt"), dict(zip(("x", "y"), map(str, _pt(seg[1], box, W, H)))))
+                    etree.SubElement(m, qn("a:pt"), dict(zip(("x", "y"), P_(seg[1]))))
                 elif seg[0] == "L":
                     m = etree.SubElement(pa, qn("a:lnTo"))
-                    etree.SubElement(m, qn("a:pt"), dict(zip(("x", "y"), map(str, _pt(seg[1], box, W, H)))))
+                    etree.SubElement(m, qn("a:pt"), dict(zip(("x", "y"), P_(seg[1]))))
                 elif seg[0] == "C":
                     m = etree.SubElement(pa, qn("a:cubicBezTo"))
                     for q in seg[1:]:
-                        etree.SubElement(m, qn("a:pt"), dict(zip(("x", "y"), map(str, _pt(q, box, W, H)))))
+                        etree.SubElement(m, qn("a:pt"), dict(zip(("x", "y"), P_(q))))
                 else:
                     etree.SubElement(pa, qn("a:close"))
-    if filled:
+    if badge is not None:
+        shp.fill.solid()
+        shp.fill.fore_color.theme_color = badge
+    elif filled:
         shp.fill.solid()
         shp.fill.fore_color.theme_color = theme_color
     else:
         shp.fill.background()
     if stroked:
         sw = max(p["width"] for p in stroked)
-        size_in = max(w, h) * max(W, H) / UNITS
-        pt = max(min_stroke_pt, sw / max(box[2], box[3]) * size_in * 72 * stroke_scale)
+        size_in = max(w, h) * max(W, H) / UNITS * sc
+        pt = max(min_stroke_pt, sw / max(box[2], box[3]) * size_in * 72 * stroke_scale * (1.25 if badge is not None else 1))
         shp.line.color.theme_color = theme_color
         shp.line.width = Pt(pt)
         ln = shp.line._get_or_add_ln()

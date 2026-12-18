@@ -1459,6 +1459,17 @@ def _off_sketch(s: dict, iid: str) -> bool:
         return False
 
 
+def _pillars(s) -> bool:
+    if not isinstance(s, dict) or s.get("archetype") != "grid" or s.get("_condensed") \
+            or os.environ.get("MH_PILLARS") == "0":
+        return False
+    from . import library as LIB
+    if LIB.exists():                                       # the user's own library: their layout is the house style
+        return False
+    from .parts import pillar_units
+    return bool(pillar_units([p for p in s.get("parts") or [] if isinstance(p, dict)]))
+
+
 def prefer(slides: list) -> list:
     """The planner step over a deck: each slide a library layout fits is drawn from it (its fallback is the slide as
     written), but only when the layout beats the engine's own drawing of the slide (libcheck.compare: every check
@@ -1479,6 +1490,9 @@ def prefer(slides: list) -> list:
             continue
         lib = None
         tried: set = set()
+        if _pillars(s):                                    # 0.0.41: headed blocks of words are drawn as the native
+            out.append(s)                                  # pillars page (parts.draw_pillars) over the built-in
+            continue                                       # library's icon rows, which left half the page empty
         for _ in range(TRIES if on() and isinstance(s, dict) and not s.get("fixed") and s.get("library") is not False
                        else 0):                            # the best fitting layout, then the next, at most TRIES
             try:

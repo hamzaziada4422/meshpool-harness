@@ -175,7 +175,8 @@ SEARCH_GUIDE = [
     "row, agenda) and count its parts. The shape index files every template by structure and part count (ring|5 is a "
     "round diagram with five places for words, row|4 four slots side by side, col|3 three stacked, grid|4 a 2x2): "
     "skill.templates(type, n) looks it up. Plan the slide with exactly that many parts, short enough for the slots.",
-    "Visuals: one exhibit per slide, chosen from the message (the slide types above), never text alone when a process, "
+    "Visuals: one exhibit per slide (or two to four small charts side by side when the point rests on several "
+    "measures moving together), chosen from the message (the slide types above), never text alone when a process, "
     "cycle, matrix, cards or chart would show it.",
     "Charts: use one only when numbers prove the title, with at least three data points; pick the kind with "
     "skill.chart_for(series, points, intent) and read its use / not line. No chart for one or two numbers (use big "

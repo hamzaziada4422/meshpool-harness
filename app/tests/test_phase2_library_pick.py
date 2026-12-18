@@ -29,6 +29,11 @@ PN = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 SRC = {"text": "Company accounts 2021-2025"}
 
 
+@pytest.fixture(autouse=True)
+def _native_as_before(monkeypatch):
+    monkeypatch.setenv("MH_PILLARS", "0")       # the native slide as before 0.0.41: these test the library mechanism
+
+
 def _tb(sl, x, y, w, h, text, size=14, bold=False):
     tb = sl.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     tb.text_frame.word_wrap = True

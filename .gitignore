@@ -66,3 +66,7 @@ mcp-tools-cache.json
 
 # docread cache written by tests or a run with MESHPOOL_HOME unset
 /cache/
+
+# template matrix output (testkit/template_matrix.py, testkit/masters/make_matrix_masters.py)
+testkit/out/
+testkit/masters/matrix/

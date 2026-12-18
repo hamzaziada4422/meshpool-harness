@@ -477,7 +477,8 @@ STORY = {
                "timeline or a 2x2, via grid parts or a chart archetype) plus at most 3 short bullets. Prefer grid, "
                "bar_takeaway/column_trend/line_trend and closing; avoid challenge_matrix and long tables. The detail "
                "and the full evidence go in the speaker notes, which the presenter says out loud.",
-    "balanced": "DENSITY: balanced. Each slide makes one point with one exhibit and a short, complete argument "
+    "balanced": "DENSITY: balanced. Each slide makes one point with one exhibit (or an exhibit set: two to four small "
+                "charts side by side that prove the same point) and a short, complete argument "
                 "(about 60-110 words, at most 4-5 bullets). Prefer clear exhibits over dense matrices; put secondary "
                 "detail in the speaker notes.",
     "read": "DENSITY: read (a send-ahead deliverable read without a presenter). Plan FEWER, DENSER slides: each slide "

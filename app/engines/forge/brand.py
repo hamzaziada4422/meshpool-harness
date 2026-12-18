@@ -523,13 +523,57 @@ def _name_and_footer(decks: list[dict]) -> tuple[str | None, str | None]:
     return name, footer
 
 
+def master_band(prs) -> float | None:
+    """The height of a dark band the master draws across the top of every content page (a filled shape the full width
+    of the page, from its top edge, 0.9 to 1.4 in tall, the title in it), or None. meshpool draws such a page in its
+    band frame (template.BAND_H): the title in white inside the band, the body under it."""
+    W, H = prs.slide_width / EMU, prs.slide_height / EMU
+    lay = find_layout(prs, "Title Only")
+    for holder in (prs.slide_masters[0], lay):
+        for sh in holder.shapes:
+            if sh.is_placeholder or sh.width is None or sh.left is None:
+                continue
+            x0, y0, w, h = sh.left / EMU, sh.top / EMU, sh.width / EMU, sh.height / EMU
+            if x0 <= 0.05 and y0 <= 0.05 and w >= 0.97 * W and 0.9 <= h <= 1.4 and h < 0.3 * H:
+                try:
+                    filled = sh.fill.type is not None
+                except Exception:                                     # noqa: BLE001 - a shape with no fill
+                    filled = False
+                if filled:
+                    return round(h, 3)
+    return None
+
+
+def _band_of(template: str) -> float | None:
+    try:
+        from .common import open_pptx
+        return master_band(open_pptx(template))
+    except Exception:                                             # noqa: BLE001 - unreadable: no band
+        return None
+
+
+def _corner_mark(x0, y0, x1, y1, W) -> bool:
+    """A word mark, logo or tag in the top-right corner: the titles keep clear of it (render.master_marks head_reserve)."""
+    return y0 < 0.5 and y1 < 0.75 and x0 > W / 2 and (x1 - x0) < W / 3
+
+
+def _footer_mark(x0, y0, x1, y1, H) -> bool:
+    """A logo or a line of footer text in the bottom-left corner: the source line starts after it (master_marks
+    footer_left)."""
+    return y0 > H - 0.9 and x0 < 2.5 and x1 < 6.0
+
+
 def _decoration(prs) -> tuple[bool, str, float | None]:
     """Whether the master's artwork (on the master and its title-only layout) leaves room for the forge page:
     (ok, why not, left edge of artwork in the footer's right corner or None). The title band, the body and the
     source line must be clear; artwork in the bottom-right corner (a logo, a page number) is kept and the firm
-    label moves left of it."""
+    label moves left of it. 0.0.41: a mark in the top-right corner (the titles keep clear of it) and a full-width
+    title band (drawn in the band frame, master_band) are kept too; a hairline rule is artwork like any other (one
+    across the body at 1.72 in passed the old overlap test, being thinner than its 0.1 in floor)."""
     from .render import BODY_B, LEFT, RIGHT, SRC_Y, colx
     lay = find_layout(prs, "Title Only")
+    W, H = prs.slide_width / EMU, prs.slide_height / EMU
+    band = master_band(prs)
     zones = {"the title band": (LEFT, 0.2, RIGHT, 1.42), "the body area": (LEFT, 1.42, RIGHT, BODY_B),
              "the source line": (LEFT, SRC_Y, colx(10) - 0.1, SRC_Y + 0.3)}
     corner = (colx(10), SRC_Y - 0.1, RIGHT, 7.5)
@@ -542,13 +586,38 @@ def _decoration(prs) -> tuple[bool, str, float | None]:
             x1, y1 = x0 + sh.width / EMU, y0 + sh.height / EMU
             if (x1 - x0) * (y1 - y0) > 13.333 * 7.5 * 0.85:          # a full-slide background is fine
                 continue
+            if band and y0 <= 0.05 and y1 <= band + 0.08 and (x1 - x0) >= 0.97 * W:
+                continue                                              # the title band itself, and a rule under it
+            if _corner_mark(x0, y0, x1, y1, W) and not band:
+                continue
+            if _footer_mark(x0, y0, x1, y1, H):
+                continue
             for zname, (a0, b0, a1, b1) in zones.items():
-                if min(x1, a1) - max(x0, a0) > 0.1 and min(y1, b1) - max(y0, b0) > 0.1:
+                if band and zname == "the title band" and y1 <= band + 0.08:
+                    continue                                          # the title band is the master's own
+                ox, oy = min(x1, a1) - max(x0, a0), min(y1, b1) - max(y0, b0)
+                thin = min(x1 - x0, y1 - y0) < 0.1                    # a hairline: any crossing counts
+                if ox > (0.0 if thin else 0.1) and oy > (0.0 if thin else 0.1) and (ox > 0.1 or oy > 0.1):
                     return False, f"its master has artwork ({sh.name}) in {zname}", None
             a0, b0, a1, b1 = corner
             if min(x1, a1) - max(x0, a0) > 0 and min(y1, b1) - max(y0, b0) > 0:
                 right = x0 if right is None else min(right, x0)
     return True, "", right
+
+
+_SPECIAL = re.compile(r"(?i)disclaim|legal|quote|picture|photo|image|draft|hidden|agenda|contents|divider|section|"
+                      r"cover|closing|end|thank|appendix|kpi|contact|blank")
+_CONTENT = re.compile(r"(?i)title[ _-]*(and[ _-]*)?(text|content|body)|title[ _-]*only")
+
+
+def _special_layout(name: str, kinds: set) -> int:
+    """0 for a layout named for content ("Title and Content", "Title_Text", "Title Only"), 2 for one made for a
+    single purpose (a disclaimer, a quote, a picture, an agenda...), 1 for the rest."""
+    if _CONTENT.search(name or ""):
+        return 0
+    if _SPECIAL.search(name or "") or kinds & {"pic", "chart", "tbl"}:
+        return 2
+    return 1
 
 
 def find_layout(prs, name: str):
@@ -580,8 +649,12 @@ def find_layout(prs, name: str):
         hit = [lay for lay in lays if "title" in kinds(lay) and kinds(lay) - minor == {"title"}]
         if not hit:      # a designed master with no bare title layout: the titled layout with the fewest other
             # placeholders; the renderer removes the ones it leaves empty (empty_placeholders below)
+            # 0.0.41: a layout made for one purpose (a disclaimer, a quote, a picture, a draft) is a last resort: the
+            # HRC master's content slides all landed on its "Disclaimer" layout (template matrix), one placeholder
+            # fewer than its "Title_Text"
             titled_ = [lay for lay in lays if "title" in kinds(lay) and lay._element.get("show") != "0"]
-            hit = sorted(titled_, key=lambda lay: (sum(not sh.is_placeholder for sh in lay.shapes),
+            hit = sorted(titled_, key=lambda lay: (_special_layout(lay.name, kinds(lay)),
+                                                   sum(not sh.is_placeholder for sh in lay.shapes),
                                                    len(lay.placeholders)))[:1]
     elif name.lower() == "title slide":
         hit = [lay for lay in lays if "ctrTitle" in kinds(lay)] or [lay for lay in lays if "title" in kinds(lay)]
@@ -869,7 +942,8 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
     prof = {"id": out.name if folder else pid, "name": name or nm or "", "footer": footer or "", "colors": colors,
             "fonts": fonts, "logo": logo, "logo_on_master": logo_on_master, "template": template,
             "template_mode": "master" if template else "forge", "master_note": "" if template else why,
-            "master_corner": corner, "strict_master": strict, "follow_exactly": strict,
+            "master_corner": corner, "master_band": _band_of(template) if template and not strict else None,
+            "strict_master": strict, "follow_exactly": strict,
             "rules_text": rules_text[:20000], "rules_file": rules_file,
             "sources": [{"file": dd["name"], "slides": dd["slides"]} for dd in decks],
             "found": {"theme": theme, "top_colors": [h for h, _ in usage.most_common(12)],
@@ -1086,6 +1160,8 @@ def render_kwargs(prof: dict | None) -> dict:
     tpl = master_template(prof)
     if tpl:
         out["template"] = tpl
+        if prof.get("master_band"):                       # the master's own title band: white titles inside it
+            out["theme"]["frame"] = "band"
         if prof.get("master_corner"):
             out["brand"]["footer_right"] = prof["master_corner"]
     return out

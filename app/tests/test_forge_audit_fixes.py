@@ -32,6 +32,7 @@ def _built_in_only(monkeypatch):
     monkeypatch.delenv("MESHPOOL_BUILTIN_KB", raising=False)
     monkeypatch.delenv("MH_LIBRARY_ICONS", raising=False)
     monkeypatch.setenv("MH_LIBRARY_THUMBS", "0")
+    monkeypatch.setenv("MH_ICON_STYLE", "line")           # 0.0.41 badges draw only the bundled set or the user's own
     monkeypatch.setitem(R.ICON_SET, "name", None)           # a test before this one may have left an icon set on
 
 

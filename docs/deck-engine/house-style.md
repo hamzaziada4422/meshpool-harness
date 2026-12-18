@@ -26,7 +26,14 @@ McKinsey-style clarity method) and built into the engine. A rule lives in one of
 
 | Rule | Where |
 |---|---|
-| Every slide has an exhibit; a slide of bullets is a failed slide | prompt; a words-only grid becomes an argument with a visual per block (`parts.words_only_to_argument`) |
+| Every slide has an exhibit; a slide of bullets is a failed slide | prompt; two to four headed blocks of words are drawn as pillars, full-height cards with an icon badge (`parts.draw_pillars`, 0.0.41, `MH_PILLARS=0` off); any other words-only grid becomes an argument with a visual per block (`parts.words_only_to_argument`) |
+| Two to four small charts on one slide (an exhibit set, a 2x2 dashboard): one chart style, plots on one line, one so-what across the page under them | parts `a_grid` (`_peer`, `_align_heads`, `_so_what_bar`); vizgraph form `chart_quad` |
+| A chart page carries its insight: with "insights" (2-4 findings) and "metrics" (2-3 figures) the charts are condensed on the left (one a little over half, two or three stacked, four as a 2x2) and a panel on the right holds the figures, the takeaway and the numbered insights; a stats column beside the chart becomes the panel's figures; each insight sits beside its own icon badge (numbered when icons are off or no icon fits) | parts `_insights_page`, `_insight_panel`, `_insight_icons` (0.0.41, `MH_INSIGHT_PANEL=0`, `MH_INSIGHT_ICONS=0` off); writer schema (`insights` with `icon`, `metrics`) |
+| A bridge whose steps are small against its totals starts its axis above zero, at a round number, with white break marks on the totals | `render._bridge_floor`, `_wf_connectors` (0.0.41, `MH_BRIDGE_ZOOM=0` off) |
+| A stacked series is labelled whole (up to two points smaller), and in a row of peers its legend goes on top so the baselines meet | `chartforms` stacked labels, `legend_pos="top"` from `parts.p_chart` |
+| Pillar and step cards carry their sizing figure large under the heading, in one band across the row; steps also carry their period and 2-3 actions | `parts.draw_pillars`, `pillar_units`, `step_units` |
+| Icons are filled badges in the accent (a disc, the symbol in white), on by default; "no icons" in the user's words turns them off | `render.draw_icon`, `auto_icons.wanted`; `MH_ICON_STYLE=line` for outline icons |
+| A short process across the page is numbered step cards the full height, an arrow between them | `parts.steps_as_cards`, `draw_pillars(steps=True)` |
 | The visual follows the message: ranking -> bar, trend -> column or line, sequence -> process, plan -> roadmap, parallel items -> equal cards, results -> big numbers | storyline prompt (`VISUALS`); `story_variety` |
 | Never the same visual on two slides in a row, and never the same look | `story_variety`; the renderer plans forms across the deck (`render.plan_forms`: rows next to a table become icon columns or a numbered process, chart runs alternate a side column and a row of cards, chart grids mirror); validator P15 `same_look` |
 | A big number is shown once | `build.variety_checks` |
@@ -46,7 +53,9 @@ McKinsey-style clarity method) and built into the engine. A rule lives in one of
 | Blocks side by side share their top and bottom edges | renderer (grid parts share one height; side columns end at the exhibit's foot); validator P20 `unaligned_feet` |
 | No block of white in the body | renderer (rows of next steps and risk tables spread to the foot on alternate light bands; timelines with room get a card per milestone); validator P20 `dead_space` and `thin` |
 | One grid, one margin, one footer on every content slide | template and renderer; P7, P8 |
-| A white top: the section number in the accent colour top right, an accent rule under the title, Segoe UI | renderer `_header` (the dark band only with `frame: band`) |
+| One title position on every content slide; blocks stack at one rhythm from the top, boxes hug their text, parallel parts share one type size, commentary never outweighs its exhibit (the full spec: [spacing.md](spacing.md)) | renderer; `spacing.audit` S1-S7 |
+| A white top: the section number in the accent colour top right, an accent rule under the title, Segoe UI | renderer `_header` (the dark band only with `frame: band`, which a company master with its own title band sets: `brand.master_band`) |
+| A company master is used as it is when its artwork leaves the title, body and source line clear; a word mark top right, a title band and footer text bottom left are kept (titles keep clear, go white in the band, the source line starts after the footer) | `brand._decoration`, `render.master_marks`; tested on eight masters by `testkit/template_matrix.py` |
 | Never an eyebrow: no small label over a title | renderer `_header`; `test_never_an_eyebrow_over_the_title` |
 | Tables: words left, numbers right, the recommended row in accent text between accent rules, no fill; a cell that only says the sources are silent reads n/a | renderer `_table`, `_cell` |
 | Charts: one accent bar, the context in light grey, slim bars | renderer `_chart` |

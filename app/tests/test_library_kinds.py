@@ -57,6 +57,7 @@ def _pillars(n=3, title="Three pillars carry the plan", layout=None):
 @pytest.fixture
 def isolated(monkeypatch):
     monkeypatch.setenv("MESHPOOL_BUILTIN_KB", "off")
+    monkeypatch.setenv("MH_PILLARS", "0")       # the native slide as before 0.0.41: these test the library mechanism
     for k in ("MH_LIBRARY_KIND_TEXT_LAYOUT", "MH_LIBRARY_KIND_TIMELINE_PART", "MH_LIBRARY_KIND_AGENDA_TOC"):
         monkeypatch.delenv(k, raising=False)
 

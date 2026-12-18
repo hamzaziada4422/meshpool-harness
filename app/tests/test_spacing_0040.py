@@ -42,8 +42,9 @@ def _codes(sl):
 def test_the_rules_are_numbers_the_renderer_can_use():
     assert SP.GAP_TIGHT < SP.GAP_BLOCK < SP.GAP_MAX
     assert 0 < SP.FILL_GAP < 0.25 and 0 < SP.BALANCE_GAP < 0.5
-    # 26 characters of 14pt body text need about 2.6 in: a side column narrower than that is a list of fragments
-    assert 2.4 < SP.text_w(14) < 2.9
+    # 26 characters of 14pt body text need about 2.9 in (0.0.41: measured on the drawn page, not 2.6): a side
+    # column narrower than that is a list of fragments
+    assert 2.6 < SP.text_w(14) < 3.1
     assert SP.audit_slide(_slide_with([(1, 3, 2, 1, "x")]), "cover") == []
 
 
@@ -88,7 +89,8 @@ def test_repeated_footnotes_and_a_subtitle_that_repeats_a_heading_go():
                      "footnotes": ["Each dollar of revenue costs less to deliver",
                                    "Each dollar of revenue costs the company less to deliver",
                                    "Q3 excludes the Nordic acquisition"]})
-    assert "subtitle" not in s
+    assert s["subtitle"] == "Monthly churn, % of installed base, Q2 to Q3"     # 0.0.41: the title zone keeps it
+    assert "heading" not in s["parts"][0]                                     # and the repeat under the rule goes
     assert s["footnotes"] == ["Each dollar of revenue costs less to deliver", "Q3 excludes the Nordic acquisition"]
 
 

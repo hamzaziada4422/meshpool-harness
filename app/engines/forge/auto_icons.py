@@ -10,10 +10,10 @@ archetype has its own), so a list past the cap keeps its numbers.
 A unit that carries an icon shows no step number ("if there are icons we dont need numbers"); MH_ICON_NUMBERS=1 keeps
 the numbers. MH_AUTO_ICONS=0 turns this off and gives the layouts as they were.
 
-0.0.37: icons are decoration, and a consulting page carries none unless asked. When the user's own words are known
-(units.user_words) the deck draws icons only if those words ask for them ("with icons"); otherwise every layout keeps
-its numbers, and an icon the writer gave is dropped (strip). MH_AUTO_ICONS=1 forces icons on, =0 off. With no user
-words known the deck has no icons either (MH_ICONS_WHEN_UNKNOWN=1 draws them, for the icon layouts' own tests).
+0.0.37 made icons opt-in (a consulting page numbered its points). 0.0.41 turns them back on by default, drawn as
+filled badges (render.draw_icon): the user asked for "McKinsey style slides with icons". The user's own words
+(units.user_words) can still turn them off ("no icons", "without icons"); then every layout keeps its numbers and an
+icon the writer gave is dropped (strip). MH_AUTO_ICONS=1 forces icons on, =0 off.
 """
 from __future__ import annotations
 
@@ -29,7 +29,8 @@ _NO = re.compile(r"\b(?:no|without|remove|drop|skip|lose|fewer|less)\s+(?:the\s+
 
 
 def wanted() -> bool:
-    """Icons on this deck: forced by MH_AUTO_ICONS, else only when the user's own words ask for them."""
+    """Icons on this deck (0.0.41: on unless the user's own words turn them off): forced by MH_AUTO_ICONS, else on,
+    unless the user asked for none ("no icons", "without icons")."""
     v = os.environ.get("MH_AUTO_ICONS", "").strip()
     if v == "0":
         return False
@@ -37,9 +38,9 @@ def wanted() -> bool:
         return True
     from .units import user_words
     w = str(user_words() or "").strip()
-    if not w:                                             # nothing known: the consulting default, no icons
-        return os.environ.get("MH_ICONS_WHEN_UNKNOWN", "0") == "1"   # (the icon layouts' own tests set it)
-    return bool(_ASK.search(w)) and not _NO.search(w)
+    if not w:                                             # nothing known: the house default, icons on
+        return os.environ.get("MH_ICONS_WHEN_UNKNOWN", "1") != "0"
+    return not _NO.search(w)
 
 
 def on() -> bool:

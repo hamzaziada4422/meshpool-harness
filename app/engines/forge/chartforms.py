@@ -1248,7 +1248,10 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     if not horizontal:
         per = w / max(1, len(cats)) - 0.08
         cat_lines = max(1, min(3, max(math.ceil(_txt_w(cv, lsize) / max(0.3, per)) for cv in cats)))
-    bottom = (0.0 if horizontal else cat_lines * _lh(lsize) + 0.12) + (0.36 if show_legend else 0.0)
+    # 0.0.41: a legend on top for a chart in a row of peers, so its axis sits on the same line as theirs (under the
+    # plot it lifted the baseline 0.36in above its neighbours' in a 2x2)
+    leg_top = 0.36 if show_legend and not horizontal and c.get("legend_pos") == "top" else 0.0
+    bottom = (0.0 if horizontal else cat_lines * _lh(lsize) + 0.12) + (0.36 if show_legend and not leg_top else 0.0)
     cd = CategoryChartData()
     cd.categories = cats
     fmt = _fmt(dec, usfx)
@@ -1317,7 +1320,7 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     right_ = 0.0
     if kind in AREAS:                                     # the last period's values stand right of the plot
         right_ = max(_txt_w(fmt_num(v, dec, usfx), lsize, True) for v in allv) + 0.2
-    reserve = 0.05
+    reserve = 0.05 + leg_top
     if horizontal and (isinstance(c.get("value_line"), dict) or _num(c.get("target")) is not None):
         reserve = 0.6                                     # a vertical value line carries its label above the plot
     best = None
@@ -1342,7 +1345,7 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
                  totals_on and kind not in AREAS)
         P = plan_annotations(ctx, sl, n, c, G, prov)
         far = (G.base - P.reach) if not horizontal else (G.base + P.reach)
-        over = (y + 0.02 - far) if not horizontal else (far - (x + w - 0.02 - P.right))
+        over = (y + leg_top + 0.02 - far) if not horizontal else (far - (x + w - 0.02 - P.right))
         need_right = P.right
         best = (G, P, (fr_x, fr_y, fr_w, fr_h), M)
         if need_right > right_ + 0.01:
@@ -1362,7 +1365,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     else:
         va.minimum_scale, va.maximum_scale = (mn if mn < 0 else 0), M
     if show_legend:
-        _legend_at(ch, 0.0, 1 - 0.34 / h, 1.0, 0.3 / h, lsize, [se.get("name", "") for se in series], w)
+        _legend_at(ch, 0.0, (0.02 / h) if leg_top else 1 - 0.34 / h, 1.0, 0.3 / h, lsize,
+                   [se.get("name", "") for se in series], w)
     else:
         ch.has_legend = False
     # series colours and labels
@@ -1565,25 +1569,35 @@ def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl):
     dls.show_value = True                                  # the series' labels are on (each point below is set or deleted)
     dls.number_format = fmt
     dls.number_format_is_linked = False
-    dls.font.size = Pt(lsize)
     dls.position = XL_LABEL_POSITION.CENTER
+
+    def segs(z):                                           # (j, text, fits) for every non-zero segment at size z
+        out = []
+        for j, v in enumerate(vals):
+            if v is None or v == 0:
+                continue
+            if G.pct:
+                share = v / G.tot[j] if G.tot[j] else 0
+                text, seg = f"{share * 100:.0f}%", share * G.L
+            else:
+                text, seg = fmt_num(v, dec, usfx), G.v(abs(v))
+            tw = _txt_w(text, z) + 0.06
+            lh = G.lh * z / lsize + 0.02
+            along, across = (tw, lh) if G.horizontal else (lh, tw)
+            out.append((j, text, seg >= along and G.bw >= across))
+        return out
+    # 0.0.41: a series is labelled whole: up to two points smaller when that lets every segment carry its number
+    # (a row of numbers with one gap read as missing data in a condensed 2x2), else the ones that fit at full size
+    z = next((z for z in (lsize, lsize - 1, lsize - 2) if z >= 8 and all(f for _, _, f in segs(z))), lsize)
+    dls.font.size = Pt(z)
     for j, v in enumerate(vals):
-        if v is None or v == 0:
-            _delete_label(s.points[j]) if v == 0 else None
-            continue
-        if G.pct:
-            share = v / G.tot[j] if G.tot[j] else 0
-            text = f"{share * 100:.0f}%"
-            seg = share * G.L
-        else:
-            text = fmt_num(v, dec, usfx)
-            seg = G.v(abs(v))
-        tw = _txt_w(text, lsize) + 0.06
-        along, across = (tw, G.lh + 0.02) if G.horizontal else (G.lh + 0.02, tw)
-        if seg < along or G.bw < across:
+        if v == 0:
             _delete_label(s.points[j])
-            continue
-        _point_text(s.points[j], text, lsize, ink(col), False, XL_LABEL_POSITION.CENTER)
+    for j, text, fits in segs(z):
+        if fits:
+            _point_text(s.points[j], text, z, ink(col), False, XL_LABEL_POSITION.CENTER)
+        else:
+            _delete_label(s.points[j])
 
 
 # ------------------------------------------------------------------ pie and doughnut

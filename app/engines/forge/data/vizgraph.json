@@ -236,6 +236,15 @@
   },
   {
    "conf": 1.0,
+   "s": "form:chart_quad",
+   "t": "form:chart_quad",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
    "s": "form:chart_stack",
    "t": "form:chart_stack",
    "tag": "read",
@@ -2156,6 +2165,14 @@
   {
    "conf": 0.95,
    "s": "kind:bar",
+   "t": "form:chart_quad",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.8
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:bar",
    "t": "form:chart_stack",
    "tag": "read",
    "type": "realised_by",
@@ -2216,6 +2233,14 @@
    "tag": "read",
    "type": "realised_by",
    "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:column",
+   "t": "form:chart_quad",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.8
   },
   {
    "conf": 0.95,
@@ -2312,6 +2337,14 @@
    "tag": "read",
    "type": "realised_by",
    "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:line",
+   "t": "form:chart_quad",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.8
   },
   {
    "conf": 0.95,
@@ -2742,6 +2775,33 @@
    "pattern": "chart:2/3+panel",
    "proven": true,
    "role": "chart",
+   "type": "form"
+  },
+  "form:chart_quad": {
+   "arch": "grid",
+   "dens": "dense",
+   "family": "chart",
+   "grid": {
+    "layout": "quarters",
+    "parts": [
+     "chart",
+     "chart",
+     "chart",
+     "chart"
+    ]
+   },
+   "hero": false,
+   "id": "form:chart_quad",
+   "kinds": [
+    "column",
+    "bar",
+    "line"
+   ],
+   "label": "four small charts in a 2x2 (a dashboard of measures that moved together)",
+   "needs": [],
+   "pattern": "chart:2x2",
+   "proven": false,
+   "role": null,
    "type": "form"
   },
   "form:chart_stack": {
