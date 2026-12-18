@@ -19,9 +19,9 @@ from engines.forge import spacing as SP  # noqa: E402
 SRC = {"text": "Q3 results update, company management accounts", "prov": ["F1"]}
 
 
-def _render(tmp_path, slides):
+def _render(tmp_path, slides, **kw):
     out = tmp_path / "d.pptx"
-    r = R.render(slides, str(out))
+    r = R.render(slides, str(out), **kw)
     assert not r["errors"], r["errors"]
     return Presentation(str(out)), out
 
@@ -84,7 +84,7 @@ def test_point_cards_hug_their_text_and_keep_one_rhythm(tmp_path):
         assert max(sizes) <= isz + 2
 
 
-def test_summary_chevrons_fit_their_claims_and_the_columns_share_one_size(tmp_path):
+def _summary_slide():
     pts = [{"lead": "Revenue grew faster than opex", "bullets": [{"text": "Revenue rose 12% to $48m while opex rose "
                                                                   "9%, so the cost base grew more slowly", "prov": ["F1"]}]},
            {"lead": "Margin improved, but the level is untested",
@@ -100,7 +100,12 @@ def test_summary_chevrons_fit_their_claims_and_the_columns_share_one_size(tmp_pa
          "title_prov": ["F1"], "source": SRC, "points": pts,
          "metrics": [{"value": "$48m", "label": "Q3 revenue, up 12%", "prov": ["F1"]},
                      {"value": "61%", "label": "Gross margin, up 3 points", "prov": ["F1"]}]}
-    prs, _ = _render(tmp_path, [s])
+    return s
+
+
+def test_summary_chevrons_fit_their_claims_and_the_columns_share_one_size(tmp_path):
+    # the chevron flow is the classic look (0.0.41); the consulting style (0.0.42) draws numbered cells instead
+    prs, _ = _render(tmp_path, [_summary_slide()], house_style="classic")
     sl = prs.slides[0]
     chev = _shape(sl, "ov_Flow_Chevron")
     assert len(chev) == 4
@@ -109,6 +114,19 @@ def test_summary_chevrons_fit_their_claims_and_the_columns_share_one_size(tmp_pa
     sizes = {tuple(sorted({r.font.size.pt for p in c.text_frame.paragraphs for r in p.runs if r.font.size}))
              for c in sup}
     assert len(sizes) == 1, sizes                              # one column shrunk alone set 13 pt beside 15
+    assert not [f for f in SP.audit_slide(sl, "executive_summary") if f["code"] == "S5_type"]
+
+
+def test_consulting_summary_is_numbered_cells_with_one_evidence_size(tmp_path):
+    prs, _ = _render(tmp_path, [_summary_slide()], house_style="consulting")
+    sl = prs.slides[0]
+    assert not _shape(sl, "ov_Flow_Chevron")
+    assert len(_shape(sl, "ov_ClaimCell")) == 4
+    ev = _shape(sl, "Evidence")
+    assert len(ev) == 4
+    sizes = {tuple(sorted({r.font.size.pt for p in c.text_frame.paragraphs for r in p.runs if r.font.size}))
+             for c in ev}
+    assert len(sizes) == 1, sizes
     assert not [f for f in SP.audit_slide(sl, "executive_summary") if f["code"] == "S5_type"]
 
 
