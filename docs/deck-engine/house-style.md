@@ -86,6 +86,8 @@ house_style="classic")` for one deck, draws the 0.0.41 look instead (`engines/fo
 | The executive summary is numbered cells with the evidence beside them, no chevrons | `render.a_executive_summary` |
 | Stacked columns of years carry each segment's CAGR beside the last stack (`"segment_cagr"`), a row of figures under the axis (`"rows"`), and "120 (28%)" segment labels (`"shares"`) | `chartforms.segment_cagr`, `figure_rows`, `_series_labels` |
 | Tables fill their region (rows up to about a third taller) | `render._table` |
+| Two to four columns with short labelled headings carry one badge each by meaning (Context, Actions taken, Impact), all or none | `parts.heading_icon`, `head_icons`, `_head_badge` |
+| The takeaway banner carries a flag for a decision or a lightbulb for an insight | `parts._banner` |
 
 ## Decks on the office-kit routes
 

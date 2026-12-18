@@ -178,3 +178,30 @@ def test_classic_keeps_the_0041_look(tmp_path):
         assert not _named(sl, "ov_HeadingMark")
         assert not _named(sl, "ov_HvCell")
         assert not _named(sl, "ov_Tint")
+
+
+def test_case_columns_carry_one_badge_each_by_meaning(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_AUTO_ICONS", "1")
+    _, prs, path = _render([CASE], tmp_path)
+    sl = prs.slides[0]
+    alts = [sh._element.xpath("./*[1]/p:cNvPr/@descr")[0] for sh in _named(sl, "ov_HeadIcon")]
+    assert len(alts) == 3
+    assert [a.split(":")[2] for a in alts] == ["book-open", "list-checks", "trending-up"]
+    v = VP.validate(path, VP.load_rules(), render=False, density="balanced")
+    assert not [f for f in v["failures"] if f["rule"] in ("P7", "P8", "P9", "P17")], v["failures"]
+
+
+def test_heading_icons_are_all_or_none():
+    from engines.forge import parts as PT
+    assert PT.heading_icon("Context") == "book-open"
+    assert PT.heading_icon("Revenue by segment over the last four years") is None   # a sentence, not a label
+    row = [(0, (0, 0, 1, 1), {"type": "text", "heading": "Context", "_row": True}),
+           (1, (1, 0, 1, 1), {"type": "text", "heading": "Quarterly revenue by segment, $m", "_row": True})]
+    assert all("_icon" not in p for _j, _b, p in PT.head_icons(row))
+
+
+def test_banner_badge_says_decision_or_insight(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_AUTO_ICONS", "1")
+    _, prs, _ = _render([HARVEY], tmp_path)
+    icons = [sh._element.xpath("./*[1]/p:cNvPr/@descr")[0] for sh in _named(prs.slides[0], "ov_BannerIcon")]
+    assert icons and ":flag:" in icons[0]

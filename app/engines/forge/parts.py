@@ -249,24 +249,32 @@ def _frame(ctx, sl, n, part, box, look, i, s):
             tab = R._fill(sl, x, y, w, th, L["tab"], f"Tab{i}")
             if OPEN_CARDS:                                   # the heading over a rule, on white
                 tab.fill.background()
-                _in_shape(tab, bl, ctx, n, (0.0, 0.03, 0.12, 0.03), MSO_ANCHOR.MIDDLE)
-                _heading_rule(sl, x, y + th, w, bl, i)
+                ins = _head_badge(sl, part, x, y, th, i)
+                _in_shape(tab, bl, ctx, n, (ins, 0.03, 0.12, 0.03), MSO_ANCHOR.MIDDLE)
+                _heading_rule(sl, x, y + th, w, bl, i, ins)
             else:
                 _in_shape(tab, bl, ctx, n, (0.12, 0.03, 0.12, 0.03), MSO_ANCHOR.MIDDLE)
             if not ok:
                 ctx.miss(n, f"the heading of part {i}", 3)
             used = th
         else:
-            bl = [{"text": head, "size": R.bump(14), "bold": True, "numbers": False,
+            hsz = R.bump(L.get("tab_size", 13)) if HS.consulting() and style == "rule" and OPEN_CARDS else R.bump(14)
+            bl = [{"text": head, "size": hsz, "bold": True, "numbers": False,   # 0.0.42: one heading size a slide
                    **({"color": TC.ACCENT_1} if HS.consulting() and style == "rule" else {})}]
-            bl, ok = R._fit(bl, w, 0.62, 12)
-            hh = R._need(bl, w) + 0.02
-            R._write(R._box(sl, x, y, w, hh, f"Heading{i}"), bl)
+            ins = HEAD_ICON_D + 0.1 if part.get("_icon") and HS.consulting() else 0.0
+            bl, ok = R._fit(bl, w - ins, 0.62, 12)
+            hh = R._need(bl, w - ins) + 0.02
+            if ins:                                      # 0.0.42: the badge beside the words, the line as tall as it
+                hh = max(hh, HEAD_ICON_D + 0.04)
+                ins = _head_badge(sl, part, x, y, hh, i)
+            hb = R._box(sl, x, y, w, hh, f"Heading{i}", MSO_ANCHOR.MIDDLE if ins else MSO_ANCHOR.TOP)
+            hb.text_frame.margin_left = Inches(ins)
+            R._write(hb, bl)
             if not ok:
                 ctx.miss(n, f"the heading of part {i}", 3)
             used = hh
             if style == "rule":
-                _heading_rule(sl, x, y + hh + 0.03, w, bl, i)
+                _heading_rule(sl, x, y + hh + 0.03, w, bl, i, ins)
                 used += 0.03
         used += L["after"]
     used = max(used, float(part.get("_head_used") or 0))   # 0.0.41: exhibits in one row start their plots on one
@@ -279,7 +287,7 @@ def _frame(ctx, sl, n, part, box, look, i, s):
     return inner, card
 
 
-def _heading_rule(sl, x, y, w, bl, i):
+def _heading_rule(sl, x, y, w, bl, i, inset=0.0):
     """The rule under a panel heading. Consulting style (0.0.42): a hairline the panel's width with a short accent
     mark under the heading's words, the way a consulting exhibit marks its panels. Classic: one dark rule."""
     if not HS.consulting():
@@ -288,7 +296,8 @@ def _heading_rule(sl, x, y, w, bl, i):
     R._rule(sl, x, y, w, TC.TEXT_2, 0.5, f"HeadingRule{i}")
     head = bl[0]["text"] if bl else ""
     first = head.split("\n")[0]
-    mark = min(w, max(0.6, min(R._need_w(first, bl[0]["size"], bold=True) if head else 0.6, w * 0.45)))
+    mark = min(w, max(0.6, min((R._need_w(first, bl[0]["size"], bold=True) if head else 0.6) + inset,
+                                w * 0.45 + inset)))
     R._fill(sl, x, y - 0.03, mark, 0.03, TC.ACCENT_1, f"ov_HeadingMark{i}")   # a bar, not a heavy rule (P9)
 
 
@@ -851,14 +860,21 @@ def _banner(ctx, sl, n, bl, box, i):
     shp.fill.background()                                  # no fill: the open-box pass leaves its outline alone
     shp.line.color.theme_color = TC.ACCENT_1
     shp.line.width = Pt(1.25)
+    import re as _re
+    words = " ".join(_plain(b.get("text") or "") for b in bl)
+    d, ins = min(0.34, h - 0.16), 0.0                     # 0.0.42: a badge at the left says what kind of takeaway it
+    if AI.wanted() and d >= 0.26:                          # is: a decision to take (flag) or an insight (lightbulb)
+        ic = "flag" if _re.search(r"(?i)\b(decision|decide|approve|sign[- ]off|the ask)\b", words) else "lightbulb"
+        if R.draw_icon(sl, ic, x + 0.22, y + (h - d) / 2, d, TC.ACCENT_1, words[:60], f"ov_BannerIcon{i}") is not None:
+            ins = d + 0.2
     out = []
     for k, b in enumerate(bl):
-        b = dict(b, align=PP_ALIGN.CENTER)
+        b = dict(b, align=PP_ALIGN.LEFT if ins else PP_ALIGN.CENTER)
         b["color"] = TC.ACCENT_1 if (k == 0 and b.get("bold")) or len(bl) == 1 else TC.TEXT_1
         if len(bl) == 1:
             b["bold"] = True
         out.append(b)
-    R._shape_text(shp, out, ctx, n, (x + 0.25, y + 0.1, w - 0.5, h - 0.2), MSO_ANCHOR.MIDDLE)
+    R._shape_text(shp, out, ctx, n, (x + 0.25 + ins, y + 0.1, w - 0.5 - ins, h - 0.2), MSO_ANCHOR.MIDDLE)
 
 
 PILLAR_ICON = 0.56
@@ -2370,6 +2386,8 @@ def a_grid(ctx, s, sl, n):
     tint = conclusion_index(placed) if HS.consulting() else None
     if len({round(b[1], 2) for _j, b, _p in placed}) == 1 and len(placed) >= 2:
         placed = [(j, b, dict(p, _row=True)) for j, b, p in placed]   # parts side by side in one row
+    if HS.consulting():
+        placed = head_icons(placed)                      # 0.0.42: columns of an argument marked by meaning
     for j, box, p in placed:
         if j == tint:                                    # 0.0.42: the closing panel of an argument, tinted
             box = _tint(sl, box, j + 1)
@@ -2387,6 +2405,63 @@ def a_grid(ctx, s, sl, n):
 # ------------------------------------------------------------------ consulting compositions (0.0.42)
 TINT_PAD = 0.18        # the words inside a tinted panel sit this far in from its edges (P7 allows 0.3 in a card)
 IMPACT_H = 0.78        # the typical-impacts strip under the exhibits
+HEAD_ICON_D = 0.3      # the badge beside a column heading
+HEAD_ICON_PARTS = ("text", "stats", "process", "callout", "list", "steps", "bullets")
+# Column headings consulting exhibits use, and the picture each one means. Checked before the general lexicon, which
+# gave "Actions taken" a play button and "Impact" nothing at all.
+HEAD_ICONS = ((r"^(context|background)\b", "book-open"),
+              (r"^(situation|starting point|where we (are|stand)|today|current state)\b", "map-pin"),
+              (r"^(challenges?|problems?|issues?|pain points?|complication)\b", "triangle-alert"),
+              (r"^(actions?( taken)?|what we did|initiatives?|levers?|plan)\b", "list-checks"),
+              (r"^(approach|method|how)\b", "route"),
+              (r"^(solutions?|answer|recommendations?|ideas?|insights?|lessons?)\b", "lightbulb"),
+              (r"^(impacts?|results?|outcomes?|value|returns?)\b", "trending-up"),
+              (r"^(benefits?|wins?|gains?)\b", "badge-check"),
+              (r"^(goals?|objectives?|targets?|aims?|ambition)\b", "target"),
+              (r"^(next steps?|the ask|decisions?( needed)?)\b", "flag"),
+              (r"^(risks?|watch[- ]?outs?)\b", "triangle-alert"))
+
+
+def heading_icon(head: str, taken=()) -> str | None:
+    """The badge for a short column heading ("Context", "Actions taken", "Impact"), or None: a heading longer than
+    four words is a sentence, not a label, and gets no picture."""
+    import re as _re
+    t = _plain(head or "").strip().lower().rstrip(":")
+    if not t or len(t.split()) > 4 or _re.search(r"\d", t):
+        return None
+    for pat, ic in HEAD_ICONS:
+        if _re.search(pat, t) and ic not in taken:
+            return ic
+    ic = R.icon_concept(t)
+    return ic if ic and ic not in taken and ":" not in ic else None
+
+
+def head_icons(placed):
+    """0.0.42: two to four columns side by side, each headed by a short label with a meaning, carry one badge each
+    beside their headings (the way a consulting exhibit marks Context, Actions taken, Impact). All columns or none:
+    one column with a picture and one without read as a mistake."""
+    if not AI.wanted() or not 2 <= len(placed) <= 4 or not all(p.get("_row") for _j, _b, p in placed):
+        return placed
+    if any(p.get("type") not in HEAD_ICON_PARTS or p.get("icons") is False for _j, _b, p in placed):
+        return placed
+    out = []
+    for _j, _b, p in placed:
+        ic = heading_icon(p.get("heading"), out)
+        if not ic:
+            return placed
+        out.append(ic)
+    return [(j, b, dict(p, _icon=ic)) for (j, b, p), ic in zip(placed, out)]
+
+
+def _head_badge(sl, part, x, y, h, i) -> float:
+    """Draw the heading's badge at the left of its line, centred on a line `h` tall; the inset the words start at."""
+    ic = part.get("_icon")
+    if not ic or not HS.consulting():
+        return 0.0
+    d = HEAD_ICON_D
+    shp = R.draw_icon(sl, ic, x, y + max(0.0, (h - d) / 2), d, TC.ACCENT_1, _plain(part.get("heading") or ""),
+                      f"ov_HeadIcon{i}")
+    return d + 0.1 if shp is not None else 0.0
 
 
 def conclusion_index(placed) -> int | None:
