@@ -5406,10 +5406,10 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
         return 0.0
     if dry:
         return h
-    if ib:
-        _write(_box(sl, x, y, w, ih, "ov_PointIntro"), ib, ctx, n)
     y0 = y + ih
     kind, ls, ds = plan[0], plan[1], plan[2]
+    if ib and kind == "grid":
+        _write(_box(sl, x, y, w, ih, "ov_PointIntro"), ib, ctx, n)
     if kind == "grid":
         cw, chh = (w - POINT_GAP) / 2, (room - POINT_GAP) / 2
         for j, it in enumerate(items):
@@ -5444,7 +5444,12 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
     ctx._point_slides = k_ + 1                             # then open rows between hairlines (BCG varies the two;
     open_ = k_ % 2 == 1 or left_ > 0.45                    # cards on every slide read as one template). A stack that
     # ends well above its neighbour's foot is drawn open: boxes that stop short read as unfinished (P20 feet)
-    cy = y0
+    # 0.0.42: a stack that leaves more than POINT_LIFT_MIN under it is set in the middle of its column, intro and
+    # all: two short points beside a full-height chart left a 2.5in hole that P20 failed (the release self-check)
+    lift = left_ / 2 if left_ > POINT_LIFT_MIN else 0.0
+    if ib:
+        _write(_box(sl, x, y + lift, w, ih, "ov_PointIntro"), ib, ctx, n)
+    cy = y0 + lift
     for j, (it, hh) in enumerate(zip(items, hs)):
         hh += grow
         box = _fill(sl, x, cy, w, hh, card, f"ov_PointCard{j + 1}")
@@ -5457,7 +5462,10 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
                     MSO_ANCHOR.MIDDLE)
         _point_marker(ctx, sl, n, j, icons[j], x + POINT_PAD, cy + (hh - d) / 2, d, plain(it["lead"])[:60])
         cy += hh + gap_
-    return cy - gap_ - y
+    return cy - gap_ - y                                  # the lift counts: anything under it starts below
+
+
+POINT_LIFT_MIN = 1.2     # inches left under a point stack beyond which it is centred in its column
 
 
 _NUMCELL = re.compile(r"^\s*([+\-−]?)\s*([$€£]?)\s*(\d[\d,]*(?:\.\d+)?)\s*(%|pp|x|[KMBT]|bn|m)?\s*$", re.I)
