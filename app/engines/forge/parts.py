@@ -32,6 +32,7 @@ from . import render as R
 
 from . import spacing as SP  # noqa: E402
 from . import auto_icons as AI  # noqa: E402
+from . import house as HS  # noqa: E402
 
 GAP = 0.25                     # between regions
 POINTER_GAP = 0.5              # between evidence and the so-what under it: the pointer and its air
@@ -242,29 +243,38 @@ def _frame(ctx, sl, n, part, box, look, i, s):
         if style == "tab":
             tsz, tmin = R.bump(L.get("tab_size", 13)), L.get("tab_h", 0.36)
             bl = [{"text": head, "size": tsz, "bold": True, "numbers": False,
-                   "color": TC.TEXT_1 if OPEN_CARDS else TC.BACKGROUND_1}]
+                   "color": (TC.ACCENT_1 if HS.consulting() else TC.TEXT_1) if OPEN_CARDS else TC.BACKGROUND_1}]
             bl, ok = R._fit(bl, w - 0.24, 0.62, 11)
             th = max(tmin, R._need(bl, w - 0.24) + 0.1)
             tab = R._fill(sl, x, y, w, th, L["tab"], f"Tab{i}")
             if OPEN_CARDS:                                   # the heading over a rule, on white
                 tab.fill.background()
-                _in_shape(tab, bl, ctx, n, (0.0, 0.03, 0.12, 0.03), MSO_ANCHOR.MIDDLE)
-                R._rule(sl, x, y + th, w, TC.TEXT_1, 0.75, f"HeadingRule{i}")
+                ins = _head_badge(sl, part, x, y, th, i)
+                _in_shape(tab, bl, ctx, n, (ins, 0.03, 0.12, 0.03), MSO_ANCHOR.MIDDLE)
+                _heading_rule(sl, x, y + th, w, bl, i, ins)
             else:
                 _in_shape(tab, bl, ctx, n, (0.12, 0.03, 0.12, 0.03), MSO_ANCHOR.MIDDLE)
             if not ok:
                 ctx.miss(n, f"the heading of part {i}", 3)
             used = th
         else:
-            bl = [{"text": head, "size": R.bump(14), "bold": True, "numbers": False}]
-            bl, ok = R._fit(bl, w, 0.62, 12)
-            hh = R._need(bl, w) + 0.02
-            R._write(R._box(sl, x, y, w, hh, f"Heading{i}"), bl)
+            hsz = R.bump(L.get("tab_size", 13)) if HS.consulting() and style == "rule" and OPEN_CARDS else R.bump(14)
+            bl = [{"text": head, "size": hsz, "bold": True, "numbers": False,   # 0.0.42: one heading size a slide
+                   **({"color": TC.ACCENT_1} if HS.consulting() and style == "rule" else {})}]
+            ins = HEAD_ICON_D + 0.1 if part.get("_icon") and HS.consulting() else 0.0
+            bl, ok = R._fit(bl, w - ins, 0.62, 12)
+            hh = R._need(bl, w - ins) + 0.02
+            if ins:                                      # 0.0.42: the badge beside the words, the line as tall as it
+                hh = max(hh, HEAD_ICON_D + 0.04)
+                ins = _head_badge(sl, part, x, y, hh, i)
+            hb = R._box(sl, x, y, w, hh, f"Heading{i}", MSO_ANCHOR.MIDDLE if ins else MSO_ANCHOR.TOP)
+            hb.text_frame.margin_left = Inches(ins)
+            R._write(hb, bl)
             if not ok:
                 ctx.miss(n, f"the heading of part {i}", 3)
             used = hh
             if style == "rule":
-                R._rule(sl, x, y + hh + 0.03, w, TC.TEXT_1, 0.75, f"HeadingRule{i}")
+                _heading_rule(sl, x, y + hh + 0.03, w, bl, i, ins)
                 used += 0.03
         used += L["after"]
     used = max(used, float(part.get("_head_used") or 0))   # 0.0.41: exhibits in one row start their plots on one
@@ -275,6 +285,20 @@ def _frame(ctx, sl, n, part, box, look, i, s):
     else:
         inner = (x + px, y + used + pad, w - 2 * px, h - used - 2 * pad)
     return inner, card
+
+
+def _heading_rule(sl, x, y, w, bl, i, inset=0.0):
+    """The rule under a panel heading. Consulting style (0.0.42): a hairline the panel's width with a short accent
+    mark under the heading's words, the way a consulting exhibit marks its panels. Classic: one dark rule."""
+    if not HS.consulting():
+        R._rule(sl, x, y, w, TC.TEXT_1, 0.75, f"HeadingRule{i}")
+        return
+    R._rule(sl, x, y, w, TC.TEXT_2, 0.5, f"HeadingRule{i}")
+    head = bl[0]["text"] if bl else ""
+    first = head.split("\n")[0]
+    mark = min(w, max(0.6, min((R._need_w(first, bl[0]["size"], bold=True) if head else 0.6) + inset,
+                                w * 0.45 + inset)))
+    R._fill(sl, x, y - 0.03, mark, 0.03, TC.ACCENT_1, f"ov_HeadingMark{i}")   # a bar, not a heavy rule (P9)
 
 
 # ------------------------------------------------------------------ parts
@@ -755,7 +779,8 @@ def p_text(ctx, sl, n, part, box, look, i, s, card):
     if card is not None and not part.get("heading"):
         R._shape_text(card, bl, ctx, n, (x, y, w, h))   # the card is the text's own shape
         return
-    R._write(R._box(sl, x, y, w, h, f"Text{i}", MSO_ANCHOR.MIDDLE if card is not None else MSO_ANCHOR.TOP),
+    mid = card is not None and not (HS.consulting() and part.get("_row"))   # 0.0.42: columns side by side read
+    R._write(R._box(sl, x, y, w, h, f"Text{i}", MSO_ANCHOR.MIDDLE if mid else MSO_ANCHOR.TOP),   # from the top
              bl, ctx, n)                                # in a card, the measuring margin is shared above and below
 
 
@@ -770,6 +795,9 @@ def p_callout(ctx, sl, n, part, box, look, i, s, card):
         return
     if part.get("_bar"):                                   # 0.0.41: the so-what of an exhibit set, across the page
         return _so_what_bar(ctx, sl, n, part, box, i, s)
+    if HS.consulting() and beside and w >= R.RIGHT - R.LEFT - 0.05 and h <= 1.2:   # 0.0.42: a takeaway across the
+        bb = _text_blocks(part, TC.TEXT_1, R.bump(13), R.bump(13))                 # page under its exhibit: the
+        return _banner(ctx, sl, n, _fit_trim(bb, w - 0.5, h - 0.2, s, f"the callout of part {i}", ctx, n), box, i)
     iw, ih = w - 0.5, h - 0.3
     bl = _fit_trim(R._grow(bl, iw, ih, 0 if beside else 2), iw, ih, s,
                    f"the callout of part {i}", ctx, n)
@@ -812,6 +840,8 @@ def _so_what_bar(ctx, sl, n, part, box, i, s):
     if not bl:
         return
     bl = _fit_trim(bl, tw, h - 0.24, s, f"the so-what of part {i}", ctx, n)
+    if HS.consulting():                                    # 0.0.42: the takeaway banner of a consulting exhibit
+        return _banner(ctx, sl, n, bl, box, i)
     shp = R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"Callout{i}")
     R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, f"ov_CalloutRule{i}")
     tx = x + 0.25
@@ -820,6 +850,31 @@ def _so_what_bar(ctx, sl, n, part, box, i, s):
                     f"ov_Icon_lightbulb_Bar{i}")
         tx += BAR_BADGE + 0.2
     R._shape_text(shp, bl, ctx, n, (tx, y + 0.12, tw, h - 0.24), MSO_ANCHOR.MIDDLE)
+
+
+def _banner(ctx, sl, n, bl, box, i):
+    """One takeaway across the page: an accent outline on white, the words centred, the lead in bold accent type and
+    the rest in the text colour (the boxed banner under a consulting exhibit)."""
+    x, y, w, h = box
+    shp = R._fill(sl, x, y, w, h, TC.BACKGROUND_1, f"Callout{i}")
+    shp.fill.background()                                  # no fill: the open-box pass leaves its outline alone
+    shp.line.color.theme_color = TC.ACCENT_1
+    shp.line.width = Pt(1.25)
+    import re as _re
+    words = " ".join(_plain(b.get("text") or "") for b in bl)
+    d, ins = min(0.34, h - 0.16), 0.0                     # 0.0.42: a badge at the left says what kind of takeaway it
+    if AI.wanted() and d >= 0.26:                          # is: a decision to take (flag) or an insight (lightbulb)
+        ic = "flag" if _re.search(r"(?i)\b(decision|decide|approve|sign[- ]off|the ask)\b", words) else "lightbulb"
+        if R.draw_icon(sl, ic, x + 0.22, y + (h - d) / 2, d, TC.ACCENT_1, words[:60], f"ov_BannerIcon{i}") is not None:
+            ins = d + 0.2
+    out = []
+    for k, b in enumerate(bl):
+        b = dict(b, align=PP_ALIGN.LEFT if ins else PP_ALIGN.CENTER)
+        b["color"] = TC.ACCENT_1 if (k == 0 and b.get("bold")) or len(bl) == 1 else TC.TEXT_1
+        if len(bl) == 1:
+            b["bold"] = True
+        out.append(b)
+    R._shape_text(shp, out, ctx, n, (x + 0.25 + ins, y + 0.1, w - 0.5 - ins, h - 0.2), MSO_ANCHOR.MIDDLE)
 
 
 PILLAR_ICON = 0.56
@@ -1329,12 +1384,12 @@ def p_matrix2x2(ctx, sl, n, part, box, look, i, s, card):
                  [{"text": xhi, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
 
 
-def _ball(sl, cx, cy, d, score, name):
+def _ball(sl, cx, cy, d, score, name, alt=None):
     """Harvey ball: a ring and, for 25/50/75, a native pie wedge filled from 12 o'clock; 100 is a full disc."""
     full = score >= 100
     ring = _shape(sl, MSO_SHAPE.OVAL, cx - d / 2, cy - d / 2, d, d, f"ov_{name}",
                   fill=TC.TEXT_2 if full else TC.BACKGROUND_1, line=TC.TEXT_2, weight=1.0)
-    R._alt(ring, f"Harvey ball {score}%")
+    R._alt(ring, alt or f"Harvey ball {score}%")
     if 0 < score < 100:
         pie = _shape(sl, MSO_SHAPE.PIE, cx - d / 2, cy - d / 2, d, d, f"ov_{name}_fill", fill=TC.TEXT_2)
         start = 270.0
@@ -1396,18 +1451,51 @@ def p_harvey(ctx, sl, n, part, box, look, i, s, card):
             for f in [_num(v)] if f is not None]
     quarters = bool(nums) and all(0 <= f <= 4 for f in nums) and any(f != 0 for f in nums)
     d = min(0.34, rh * 0.62, cw * 0.6)
+    cells = HS.consulting()                              # 0.0.42: every row a light cell under its label and one
+    if cells:                                            # under its scores, white gaps between (a consulting matrix)
+        rh = min(rh, 0.85)
+        d = min(0.32, rh * 0.5, cw * 0.5)
     for r_, r in enumerate(keep):
         ry = body_y + r_ * rh
-        if rh > 0.75 and r_ % 2 == 0 and card is None:    # tall rows: alternate light bands keep the eye on the row
+        cell = None
+        if cells:
+            cell = _shape(sl, MSO_SHAPE.RECTANGLE, x, ry + 0.03, lw - 0.06, rh - 0.06, f"ov_HvCell{i}_{r_ + 1}",
+                          fill=TC.BACKGROUND_2)
+            _shape(sl, MSO_SHAPE.RECTANGLE, x + lw, ry + 0.03, w - lw, rh - 0.06, f"ov_HvScores{i}_{r_ + 1}",
+                   fill=TC.BACKGROUND_2)
+        elif rh > 0.75 and r_ % 2 == 0 and card is None:    # tall rows: alternate light bands keep the eye on the row
             _shape(sl, MSO_SHAPE.RECTANGLE, x, ry, w, rh, f"ov_HvBand{i}_{r_ + 1}", fill=TC.BACKGROUND_2)
-        lb = [{"text": _txt(r.get("label")), "size": R.bump(14), "numbers": False, "bold": bool(r.get("highlight"))}]
-        lb = _fit_trim(lb, lw - 0.1, rh - 0.04, s, f"row {r_ + 1} of part {i}", ctx, n)
-        R._write(R._box(sl, x, ry, lw - 0.1, rh, f"ov_HvLabel{i}_{r_ + 1}", MSO_ANCHOR.MIDDLE), lb)
+        lb = [{"text": _txt(r.get("label")), "size": R.bump(13 if cells else 14), "numbers": False,
+               "bold": bool(r.get("highlight")) or cells}]
+        ix = 0.12 if cells else 0.0
+        lb = _fit_trim(lb, lw - 0.1 - ix, rh - 0.04, s, f"row {r_ + 1} of part {i}", ctx, n)
+        if cell is not None:                             # the label is the cell's own text: it moves and edits with it
+            tf = cell.text_frame
+            tf.word_wrap = True
+            tf.margin_left, tf.margin_right = Inches(ix), Inches(0.04)
+            tf.margin_top = tf.margin_bottom = Inches(0.02)
+            tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+            R._write(cell, [dict(b, align=PP_ALIGN.LEFT) for b in lb])
+        else:
+            R._write(R._box(sl, x, ry, lw - 0.1, rh, f"ov_HvLabel{i}_{r_ + 1}", MSO_ANCHOR.MIDDLE), lb)
         for c_ in range(m):
             sc = (r.get("scores") or [])[c_] if c_ < len(r.get("scores") or []) else 0
             _ball(sl, x + lw + (c_ + 0.5) * cw, ry + rh / 2, d, _score(sc, quarters), f"Hv{i}_{r_ + 1}_{c_ + 1}")
-        if r_ < len(keep) - 1:
+        if r_ < len(keep) - 1 and not cells:
             R._rule(sl, x, ry + rh, w, TC.ACCENT_5, 0.5, f"ov_HvRowRule{i}_{r_ + 1}")
+    if cells and len(keep) and part.get("legend", True):  # the scale under the matrix: what a full ball means
+        ly = body_y + len(keep) * rh + 0.08
+        if ly + 0.3 <= y + h:
+            lx = x + w
+            for k_, (sc, lab) in enumerate(reversed([(4, "Strong"), (2, "Partial"), (0, "Weak")])):
+                tw_ = R._need_w(lab, R.bump(10)) + 0.1
+                lx -= tw_
+                R._write(R._box(sl, lx, ly, tw_, 0.26, f"ov_HvKey{i}_{k_ + 1}", MSO_ANCHOR.MIDDLE),
+                         [{"text": lab, "size": R.bump(10), "numbers": False, "color": TC.TEXT_2}])
+                lx -= 0.24
+                _ball(sl, lx + 0.1, ly + 0.13, 0.18, _score(sc, True), f"HvKeyBall{i}_{k_ + 1}",
+                      f"Key: {lab} ({_score(sc, True)}%)")
+                lx -= 0.2
 
 
 def p_quote(ctx, sl, n, part, box, look, i, s, card):
@@ -1657,7 +1745,8 @@ def _library_part(ctx, sl, n, part, box, s) -> bool:
             bx, by, bw, bh = box
             pad = 0.04
             ok = (x0 >= bx - pad * bw and y0 >= by - pad * bh and x1 <= bx + bw * (1 + pad)
-                  and y1 <= by + bh * (1 + pad) and (x1 - x0) * (y1 - y0) >= 0.5 * bw * bh)
+                  and y1 <= by + bh * (1 + pad) and (x1 - x0) * (y1 - y0) >= 0.5 * bw * bh
+                  and not _dead_block(new, bw * bh))
         else:
             ok = False
     except Exception as _swx:                              # noqa: BLE001
@@ -1672,6 +1761,27 @@ def _library_part(ctx, sl, n, part, box, s) -> bool:
     if isinstance(n, int):
         LP.CHOSEN.setdefault(n, item)                      # the layout guard checks this slide like a library slide
     return True
+
+
+def _dead_block(shapes, area) -> bool:
+    """A library shape that is a large filled block with no words on or over it (an empty picture slot): drawn, it
+    reads as a dark box with nothing in it (0.0.42, the case-example impact column)."""
+    def filled(sh):
+        try:
+            return sh.fill.type == 1                       # MSO_FILL.SOLID
+        except Exception:                                  # noqa: BLE001 - connectors, pictures, groups
+            return False
+
+    def has_text(sh):
+        return sh.has_text_frame and sh.text_frame.text.strip()
+    texts = [sh for sh in shapes if has_text(sh)]
+    for sh in shapes:
+        if not filled(sh) or has_text(sh) or sh.width * sh.height < 0.2 * area * 914400 ** 2:
+            continue
+        x0, y0, x1, y1 = sh.left, sh.top, sh.left + sh.width, sh.top + sh.height
+        if not any(t.left < x1 and t.left + t.width > x0 and t.top < y1 and t.top + t.height > y0 for t in texts):
+            return True
+    return False
 
 
 def render_part(ctx, sl, n, part, box, look="editorial", idx=1, s=None):
@@ -2258,6 +2368,11 @@ def a_grid(ctx, s, sl, n):
               "_bar": True}
         bar_h = measure(bp, R.RIGHT - R.LEFT, look)[1]
         bottom -= bar_h + SP.GAP_BLOCK
+    if HS.consulting() and lay == "thirds" and case_columns(parts):
+        s["_keep_layout"] = True                         # a case example keeps its three columns, short or not
+    impacts = impact_items(s)
+    if impacts:                                          # 0.0.42: the typical impacts, a strip across the foot
+        bottom -= IMPACT_H + SP.GAP_BLOCK
     placed = compose(parts, lay, look, R.BODY_Y, bottom, s)
     placed = _align_heads(placed, look)
     if _chart_left(placed) and (ctx.last_side == n - 1 or s.get("_form") == "mirror"):
@@ -2268,13 +2383,161 @@ def a_grid(ctx, s, sl, n):
                 parts, placed = alt[1], placed2
     if _chart_left(placed):
         ctx.last_side = n
+    tint = conclusion_index(placed) if HS.consulting() else None
+    if len({round(b[1], 2) for _j, b, _p in placed}) == 1 and len(placed) >= 2:
+        placed = [(j, b, dict(p, _row=True)) for j, b, p in placed]   # parts side by side in one row
+    if HS.consulting():
+        placed = head_icons(placed)                      # 0.0.42: columns of an argument marked by meaning
     for j, box, p in placed:
+        if j == tint:                                    # 0.0.42: the closing panel of an argument, tinted
+            box = _tint(sl, box, j + 1)
         render_part(ctx, sl, n, p, box, look, j + 1, s)
+    ends = [b[1] + b[3] for _, b, _p in placed]
+    y = (max(ends) if ends else R.BODY_Y) + SP.GAP_BLOCK
     if bar:
-        ends = [b[1] + b[3] for _, b, _p in placed]
-        y = (max(ends) if ends else R.BODY_Y) + SP.GAP_BLOCK
         render_part(ctx, sl, n, bp, (R.LEFT, y, R.RIGHT - R.LEFT, bar_h), look, len(placed) + 1, s)
+        y += bar_h + SP.GAP_BLOCK
+    if impacts:
+        draw_impacts(ctx, sl, n, s, impacts, (R.LEFT, y, R.RIGHT - R.LEFT, IMPACT_H))
     _flow_pointer(sl, placed)
+
+
+# ------------------------------------------------------------------ consulting compositions (0.0.42)
+TINT_PAD = 0.18        # the words inside a tinted panel sit this far in from its edges (P7 allows 0.3 in a card)
+IMPACT_H = 0.78        # the typical-impacts strip under the exhibits
+HEAD_ICON_D = 0.3      # the badge beside a column heading
+HEAD_ICON_PARTS = ("text", "stats", "process", "callout", "list", "steps", "bullets")
+# Column headings consulting exhibits use, and the picture each one means. Checked before the general lexicon, which
+# gave "Actions taken" a play button and "Impact" nothing at all.
+HEAD_ICONS = ((r"^(context|background)\b", "book-open"),
+              (r"^(situation|starting point|where we (are|stand)|today|current state)\b", "map-pin"),
+              (r"^(challenges?|problems?|issues?|pain points?|complication)\b", "triangle-alert"),
+              (r"^(actions?( taken)?|what we did|initiatives?|levers?|plan)\b", "list-checks"),
+              (r"^(approach|method|how)\b", "route"),
+              (r"^(solutions?|answer|recommendations?|ideas?|insights?|lessons?)\b", "lightbulb"),
+              (r"^(impacts?|results?|outcomes?|value|returns?)\b", "trending-up"),
+              (r"^(benefits?|wins?|gains?)\b", "badge-check"),
+              (r"^(goals?|objectives?|targets?|aims?|ambition)\b", "target"),
+              (r"^(next steps?|the ask|decisions?( needed)?)\b", "flag"),
+              (r"^(risks?|watch[- ]?outs?)\b", "triangle-alert"))
+
+
+def heading_icon(head: str, taken=()) -> str | None:
+    """The badge for a short column heading ("Context", "Actions taken", "Impact"), or None: a heading longer than
+    four words is a sentence, not a label, and gets no picture."""
+    import re as _re
+    t = _plain(head or "").strip().lower().rstrip(":")
+    if not t or len(t.split()) > 4 or _re.search(r"\d", t):
+        return None
+    for pat, ic in HEAD_ICONS:
+        if _re.search(pat, t) and ic not in taken:
+            return ic
+    ic = R.icon_concept(t)
+    return ic if ic and ic not in taken and ":" not in ic else None
+
+
+def head_icons(placed):
+    """0.0.42: two to four columns side by side, each headed by a short label with a meaning, carry one badge each
+    beside their headings (the way a consulting exhibit marks Context, Actions taken, Impact). All columns or none:
+    one column with a picture and one without read as a mistake."""
+    if not AI.wanted() or not 2 <= len(placed) <= 4 or not all(p.get("_row") for _j, _b, p in placed):
+        return placed
+    if any(p.get("type") not in HEAD_ICON_PARTS or p.get("icons") is False for _j, _b, p in placed):
+        return placed
+    out = []
+    for _j, _b, p in placed:
+        ic = heading_icon(p.get("heading"), out)
+        if not ic:
+            return placed
+        out.append(ic)
+    return [(j, b, dict(p, _icon=ic)) for (j, b, p), ic in zip(placed, out)]
+
+
+def _head_badge(sl, part, x, y, h, i) -> float:
+    """Draw the heading's badge at the left of its line, centred on a line `h` tall; the inset the words start at."""
+    ic = part.get("_icon")
+    if not ic or not HS.consulting():
+        return 0.0
+    d = HEAD_ICON_D
+    shp = R.draw_icon(sl, ic, x, y + max(0.0, (h - d) / 2), d, TC.ACCENT_1, _plain(part.get("heading") or ""),
+                      f"ov_HeadIcon{i}")
+    return d + 0.1 if shp is not None else 0.0
+
+
+def conclusion_index(placed) -> int | None:
+    """The part drawn as the argument's conclusion on a tint: one marked "conclusion": true, else the last of three or
+    four parts side by side when it carries the figures (stats) or the takeaway (callout) and the others are words:
+    the impact column of a case example (context, actions taken, impact)."""
+    if not placed:
+        return None
+    full = R.RIGHT - R.LEFT - 0.05
+    marked = [j for j, b, p in placed if p.get("conclusion") and b[2] < full]   # across the page: the banner
+    if marked:
+        return marked[-1]
+    if len(placed) < 3:
+        return None
+    ys = {round(b[1], 2) for _j, b, _p in placed}
+    if len(ys) != 1:                                     # one row only
+        return None
+    row = sorted(placed, key=lambda e: e[1][0])
+    last = row[-1][2]
+    if last.get("type") not in ("stats", "callout") or last.get("_bar"):
+        return None
+    if not all(p.get("type") in ("text", "process") for _j, _b, p in row[:-1]):
+        return None
+    return row[-1][0]
+
+
+def case_columns(parts) -> bool:
+    """Context, actions, impact: two or more columns of words followed by the figures (or the takeaway) they led to."""
+    return (len(parts) == 3 and parts[-1].get("type") in ("stats", "callout")
+            and all(p.get("type") in ("text", "process") for p in parts[:-1]))
+
+
+def _tint(sl, box, i):
+    """A light panel behind a part, on the grid (its edges are the part's), the part's content inset inside it."""
+    x, y, w, h = box
+    R._fill(sl, x, y - 0.1, w, h + 0.2, TC.BACKGROUND_2, f"ov_Tint{i}")
+    return (x + TINT_PAD, y, w - 2 * TINT_PAD, h)
+
+
+def impact_items(s) -> list[dict] | None:
+    """The slide's typical impacts: 2 to 4 {figure, text}, or None."""
+    raw = s.get("impacts") if isinstance(s, dict) else None
+    if not isinstance(raw, list):
+        return None
+    out = []
+    for it in raw:
+        if isinstance(it, dict) and str(it.get("figure") or "").strip() and str(it.get("text") or "").strip():
+            out.append({"figure": _txt(it["figure"]).strip(), "text": _txt(it["text"]).strip(), "prov": it.get("prov")})
+    return out[:4] if len(out) >= 2 else None
+
+
+def draw_impacts(ctx, sl, n, s, items, box):
+    """The typical impacts: a light strip the width of the page, a label at its left ("Typical impacts", or the
+    slide's impacts_label), then each impact as a figure in the accent colour with its words beside it."""
+    x, y, w, h = box
+    R._fill(sl, x, y, w, h, TC.BACKGROUND_2, "ov_ImpactStrip")
+    label = _txt(s.get("impacts_label") or "Typical impacts").strip()
+    lw = 1.25
+    R._write(R._box(sl, x + TINT_PAD, y, 0.85, h, "ov_ImpactLabel", MSO_ANCHOR.MIDDLE),
+             [{"text": label, "size": R.bump(11), "bold": True, "numbers": False, "color": TC.TEXT_2}])
+    k = len(items)
+    cx0, cw = x + lw, (w - lw - TINT_PAD) / k
+    fz = R.bump(20)
+    fw = max(R._need_w(it["figure"], fz, bold=True) for it in items) + 0.12
+    while fw > cw * 0.45 and fz > 14:
+        fz -= 2
+        fw = max(R._need_w(it["figure"], fz, bold=True) for it in items) + 0.12
+    for j, it in enumerate(items):
+        cx = cx0 + j * cw
+        R._write(R._box(sl, cx, y, fw, h, f"ov_role_numeral_ImpactFigure{j + 1}", MSO_ANCHOR.MIDDLE),
+                 [{"text": it["figure"], "size": fz, "bold": True, "numbers": False, "color": TC.ACCENT_1,
+                   "prov": it.get("prov")}], ctx, n)
+        tw = cw - fw - 0.2
+        bl = _fit_trim([{"text": it["text"], "size": R.bump(11), "numbers": False, "prov": it.get("prov")}],
+                       tw, h - 0.1, s, f"impact {j + 1}", ctx, n)
+        R._write(R._box(sl, cx + fw + 0.05, y, tw, h, f"ov_ImpactText{j + 1}", MSO_ANCHOR.MIDDLE), bl, ctx, n)
 
 
 def insight_items(s) -> list[dict] | None:
@@ -2299,7 +2562,7 @@ def _insights_page(ctx, s, sl, n) -> bool:
     a panel that explains them: the key figures (the slide's "metrics"), the takeaway as its headline and the numbered
     insights, each a bold lead and the number behind it. Charts drawn across the whole page left the insight to one
     line under them."""
-    if s.get("_condensed") or os.environ.get("MH_INSIGHT_PANEL") == "0":
+    if s.get("_condensed") or os.environ.get("MH_INSIGHT_PANEL") == "0" or impact_items(s):
         return False
     items = insight_items(s)
     parts = [p for p in s.get("parts") or [] if isinstance(p, dict)]
@@ -2456,7 +2719,7 @@ def _pillars_page(ctx, s, sl, n) -> bool:
     side by side as full-height cards, the callout as its so-what bar across the page under them (0.0.41). The stacked
     argument rows it was drawn as before left the right half of the page empty when the points were short."""
     parts = [p for p in s.get("parts") or [] if isinstance(p, dict)]
-    if s.get("_condensed") or os.environ.get("MH_PILLARS") == "0":
+    if s.get("_condensed") or os.environ.get("MH_PILLARS") == "0" or impact_items(s):
         return False
     units = pillar_units(parts)
     if not units:

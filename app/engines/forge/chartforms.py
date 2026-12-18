@@ -977,6 +977,99 @@ def _plan_value_line(P, G, obs, val, lab, size, prov):
     P.ops.append(("value_line", (val, lab, tw, prov)))
 
 
+# ------------------------------------------------------------------ figure rows and segment growth (0.0.42)
+# Two devices of the consulting exhibit: a row of figures under the categories that the bars do not show ("Number of
+# deals 143 90 101 76"), and each segment's growth beside the last stack ("CAGR 2022-25: 27%, -41%").
+def figure_rows(c, cats) -> list[dict]:
+    """The chart's "rows": [{"label", "values": one per category}] (at most two), each kept only when it has a value
+    for every category."""
+    raw = c.get("rows") if isinstance(c.get("rows"), list) else ([c["row"]] if isinstance(c.get("row"), dict) else [])
+    out = []
+    for r in raw[:2]:
+        if not isinstance(r, dict) or not str(r.get("label") or "").strip():
+            continue
+        vals = list(r.get("values") or [])
+        if len(vals) != len(cats) or any(str(v).strip() == "" for v in vals):
+            continue
+        out.append({"label": str(r["label"]).strip(), "values": [str(v) for v in vals], "prov": r.get("prov")})
+    return out
+
+
+def _row_h(r, left, size) -> float:
+    lines = max(1, min(2, math.ceil(_txt_w(r["label"], size, True) / max(0.3, left - 0.3))))
+    return lines * _lh(size) + 0.08
+
+
+def segment_cagr(c, cats, series, kind) -> dict | None:
+    """Each segment's growth from the first category to the last (or "from"/"to"), for a stacked column chart of
+    periods with "segment_cagr": true. None when it does not apply."""
+    sc = c.get("segment_cagr")
+    if not sc or kind not in STACKED or kind in HORIZONTAL or len(series) < 2 or len(cats) < 2:
+        return None
+    spec = sc if isinstance(sc, dict) else {}
+    j0 = _cat_index(cats, spec.get("from")) if spec.get("from") is not None else 0
+    j1 = _cat_index(cats, spec.get("to")) if spec.get("to") is not None else len(cats) - 1
+    if j0 is None or j1 is None or j1 <= j0:
+        return None
+    yrs = _years(cats, j0, j1)
+    dec = int(spec.get("decimals", 0))
+    labels = []
+    for se in series:
+        a = _num(se["values"][j0]) if j0 < len(se["values"]) else None
+        b = _num(se["values"][j1]) if j1 < len(se["values"]) else None
+        if a is None or b is None or a <= 0 or b <= 0 or yrs <= 0:
+            labels.append("n/m")
+            continue
+        g = ((b / a) ** (1 / yrs) - 1) * 100
+        labels.append(f"{'+' if g > 0.05 else ''}{g:.{dec}f}%".replace("-", "−"))
+    return {"j0": j0, "j1": j1, "labels": labels, "head": "CAGR", "period": f"{cats[j0]}–{cats[j1]}"}
+
+
+def _draw_figure_rows(ctx, sl, n, c, G, rows, size, cat_lines, left):
+    y0 = G.base + cat_lines * _lh(size) + 0.14
+    prov = _prov(ctx, c)
+    R._rule(sl, G.x, y0 - 0.04, G.px + G.pw - G.x, TC.ACCENT_5, 0.5, "ov_FigRowRule")
+    for k, r in enumerate(rows):
+        rh = _row_h(r, left, size)
+        R._write(R._box(sl, G.x, y0, left - 0.06, rh, f"ov_FigRowLabel{k + 1}", MSO_ANCHOR.MIDDLE),
+                 [{"text": r["label"], "size": size, "bold": True, "numbers": False}])
+        for j, v in enumerate(r["values"]):
+            tb = R._box(sl, G.u(j) - G.band / 2, y0, G.band, rh, f"ov_FigRow{k + 1}_{j + 1}", MSO_ANCHOR.MIDDLE)
+            R._write(tb, [{"text": v, "size": size, "numbers": False, "align": PP_ALIGN.CENTER}])
+            ctx.track(n, v, r.get("prov") or prov)
+        y0 += rh
+
+
+def _draw_segment_cagr(ctx, sl, n, c, G, seg, size):
+    j = seg["j1"]
+    col = G.cols[j]
+    tot = sum(v for v in col if v is not None and v > 0) or 1.0
+    x0 = G.u(j) + G.bw / 2 + 0.22
+    wd = G.x + G.w - x0
+    if wd < 0.35:
+        return
+    top = G.base - (G.vshare(1.0) if G.pct else G.v(tot))
+    hy = min(top, G.py) - 2 * _lh(size) - 0.06
+    hy = max(G.y, hy)
+    R._write(R._box(sl, x0, hy, wd, 2 * _lh(size) + 0.04, "ov_SegCagrHead", MSO_ANCHOR.BOTTOM),
+             [{"text": seg["head"], "size": size, "bold": True, "numbers": False, "align": PP_ALIGN.CENTER},
+              {"text": seg["period"], "size": size, "numbers": False, "align": PP_ALIGN.CENTER}])
+    lo = 0.0
+    prov = _prov(ctx, c)
+    for i, lab in enumerate(seg["labels"]):
+        v = col[i] if i < len(col) and col[i] is not None and col[i] > 0 else 0.0
+        mid = lo + v / 2
+        lo += v
+        if v <= 0:
+            continue
+        cy = G.base - (G.vshare(mid / tot) if G.pct else G.v(mid))
+        R._write(R._box(sl, x0, cy - _lh(size) / 2 - 0.02, wd, _lh(size) + 0.04, f"ov_SegCagr{i + 1}",
+                        MSO_ANCHOR.MIDDLE),
+                 [{"text": lab, "size": size, "bold": True, "numbers": False, "align": PP_ALIGN.CENTER,
+                   "color": TC.ACCENT_1 if not lab.startswith("−") else TC.TEXT_1}])
+        ctx.track(n, lab, prov)
+
+
 # ------------------------------------------------------------------ drawing the plan
 def _draw_plan(ctx, sl, n, c, G: Grid, P: Plan, size):
     seen: dict = {}
@@ -1252,6 +1345,12 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     # plot it lifted the baseline 0.36in above its neighbours' in a 2x2)
     leg_top = 0.36 if show_legend and not horizontal and c.get("legend_pos") == "top" else 0.0
     bottom = (0.0 if horizontal else cat_lines * _lh(lsize) + 0.12) + (0.36 if show_legend and not leg_top else 0.0)
+    frows = figure_rows(c, cats) if not horizontal else []    # 0.0.42: rows of figures under the categories
+    left_ = 0.0
+    if frows:
+        left_ = min(0.3 * w, max(_txt_w(r["label"], lsize, True) for r in frows) + 0.3)
+        bottom += sum(_row_h(r, left_, lsize) for r in frows) + 0.06
+    seg = segment_cagr(c, cats, series, kind) if not horizontal else None
     cd = CategoryChartData()
     cd.categories = cats
     fmt = _fmt(dec, usfx)
@@ -1320,12 +1419,15 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     right_ = 0.0
     if kind in AREAS:                                     # the last period's values stand right of the plot
         right_ = max(_txt_w(fmt_num(v, dec, usfx), lsize, True) for v in allv) + 0.2
+    if seg:                                               # the growth of each segment stands right of the last stack
+        right_ = max(right_, max(_txt_w(t_, lsize, True) for t_ in [seg["head"], seg["period"]] + seg["labels"])
+                     + 0.3)
     reserve = 0.05 + leg_top
     if horizontal and (isinstance(c.get("value_line"), dict) or _num(c.get("target")) is not None):
         reserve = 0.6                                     # a vertical value line carries its label above the plot
     best = None
     for _ in range(14):
-        fr_x = (names_w / w) if horizontal else 0.01
+        fr_x = (names_w / w) if horizontal else 0.01 + left_ / w
         fr_w = 1 - fr_x - 0.01 - right_ / w
         fr_y = reserve / h
         fr_h = 1 - fr_y - bottom / h - 0.01
@@ -1343,6 +1445,7 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
             M = max(M, 0.0)
         G = Grid(kind, cats, series, x, y, w, h, gapf, (fr_x, fr_y, fr_w, fr_h), M, mn, lsize, dec, usfx,
                  totals_on and kind not in AREAS)
+        G.shares = bool(c.get("shares")) and G.stacked and not G.pct
         P = plan_annotations(ctx, sl, n, c, G, prov)
         far = (G.base - P.reach) if not horizontal else (G.base + P.reach)
         over = (y + leg_top + 0.02 - far) if not horizontal else (far - (x + w - 0.02 - P.right))
@@ -1423,6 +1526,10 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
         _series_labels(s, i, kind, G, series, {"dark": TC.ACCENT_5, "light": TC.TEXT_2}.get(series[i].get("label_ink") or c.get("label_ink"), col),
                        lsize, dec, usfx, fmt, hl)   # label_ink: a re-layout flips the label colour on a fill that hid it
     _draw_plan(ctx, sl, n, c, G, P, lsize)
+    if frows:
+        _draw_figure_rows(ctx, sl, n, c, G, frows, lsize, cat_lines, left_)
+    if seg:
+        _draw_segment_cagr(ctx, sl, n, c, G, seg, lsize)
     if kind in AREAS:
         _area_labels(ctx, sl, n, c, G, plot, lsize)
     R._alt(gf, c.get("alt") or f"{kind.replace('_', ' ')} chart of "
@@ -1581,10 +1688,16 @@ def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl):
                 text, seg = f"{share * 100:.0f}%", share * G.L
             else:
                 text, seg = fmt_num(v, dec, usfx), G.v(abs(v))
-            tw = _txt_w(text, z) + 0.06
+            opts = [text]
+            if getattr(G, "shares", False) and G.tot[j] and v > 0:   # "120 (28%)": the value and its share of the stack
+                opts.insert(0, f"{text} ({v / G.tot[j] * 100:.0f}%)")
             lh = G.lh * z / lsize + 0.02
-            along, across = (tw, lh) if G.horizontal else (lh, tw)
-            out.append((j, text, seg >= along and G.bw >= across))
+            for t in opts:
+                tw = _txt_w(t, z) + 0.06
+                along, across = (tw, lh) if G.horizontal else (lh, tw)
+                if seg >= along and G.bw >= across:
+                    break
+            out.append((j, t, seg >= along and G.bw >= across))
         return out
     # 0.0.41: a series is labelled whole: up to two points smaller when that lets every segment carry its number
     # (a row of numbers with one gap read as missing data in a condensed 2x2), else the ones that fit at full size

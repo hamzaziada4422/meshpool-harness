@@ -78,6 +78,12 @@ __PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel 
   "metrics": 2-3 of {"value", "label" (<= 5 words), "prov"}; the charts are condensed on the left and a panel on the
   right carries the figures, the takeaway as its headline and the numbered insights. Each insight says something the
   chart does not show by itself (a cause, a split, a comparison); never read the bars back.
+  Consulting grammar (0.0.42, every content slide): "topic": 1-4 words naming what the slide is about ("Segment
+  mix", "Case example"); it heads the title as "Topic | message" in the accent colour, so the title itself stays
+  the message. A case example is a grid "thirds" of text "Context", text "Actions taken" (2-3 bullets) and stats
+  "Impact" (2-3 figures): the impact column is tinted. Mark the one part that concludes an argument
+  "conclusion": true. "impacts": 2-4 of {"figure", "text": <= 8 words, "prov"} draws a strip of typical impacts
+  under the exhibits (use it for results across cases, not to repeat the chart).
 - executive_summary: the answer first, right after the cover. "title": the governing thought (the recommendation or
   answer, with a verb); "points": one per section of the deck, in the sections' order (point k is section k, so the
   section number on every later slide points back to it; 3-5 sections), each {"lead": the claim that section proves
@@ -129,7 +135,9 @@ __PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel 
   bar or line form, computed from the data: "cagr": true or {"from", "to", "style": "arrow" for "+8% p.a."};
   "deltas": [{"from", "to", "series", "format": "pct" | "abs" | "multiple", "implied": true for a dashed one}];
   "level_delta": {"at", "from_series", "to_series"} (the gap between two lines or bars); "value_line": {"value",
-  "label"}; "brackets": [{"from", "to"}] (the sum over a run of columns). "style": "focus" draws one accent
+  "label"}; "brackets": [{"from", "to"}] (the sum over a run of columns); stacked columns of years:
+  "segment_cagr": true (each segment's CAGR in a column beside the last stack); "shares": true (each segment reads "120 (28%)"); "rows": [{"label", "values": one
+  per category}] (1-2 rows of figures under the axis the bars do not show, e.g. "Number of deals"). "style": "focus" draws one accent
   series on grey context with 14 pt labels. Use only annotations the title needs: one or two per chart.
   The engine adds the obvious ones itself from the data and your takeaway (the largest bridge step, the categories
   the title names, a CAGR arrow, a gap between two bars, the average of the others); you only write the words:
@@ -219,7 +227,8 @@ in calcs with facts ("20.21 - 5" from F5 and O1) to show what each choice implie
 # The house style every deck gets without being asked: how a top strategy firm's slide reads.
 CONSULTING = """House style (always, whatever the brief says about look):
 - Answer first. The titles, read in order, tell the whole story; each title is the slide's takeaway in plain words,
-  not a topic label ("North drives 38% of growth", never "Regional overview").
+  not a topic label ("North drives 38% of growth", never "Regional overview"); the topic goes in "topic", which
+  heads the title ("Regions | North drives 38% of growth").
 - One message per slide. If a title needs "and" to join two ideas, it is two slides.
 - Show, then tell: every slide has an exhibit (chart, table, numbered steps, icon rows, big numbers, 2x2). A slide
   of bullets only is a failed slide; pick the grid archetype with parts instead.
@@ -1007,7 +1016,8 @@ def number_checks(slides, facts, rules) -> dict[int, list[str]]:
 _AP_SKIP = {"notes", "source", "footnotes", "prov", "title_prov", "id", "node", "archetype", "section", "section_icon",
             "tags", "layout", "look", "icon", "kind", "type", "unit", "date", "owner", "timing", "calcs", "calc", "_qa",
             "_viz", "alternatives", "style", "color", "colour", "align", "form", "options", "emphasis", "values",
-            "highlight_rows", "italic_rows", "size", "title", "subtitle", "evidence", "fixed", "tracker", "section_no"}
+            "highlight_rows", "italic_rows", "size", "title", "subtitle", "evidence", "fixed", "tracker", "section_no",
+           "topic", "impacts_label"}
 
 
 _AP_STOP = {"the", "and", "for", "with", "from", "that", "this", "was", "were", "are", "its", "into", "over", "than",
@@ -1566,7 +1576,8 @@ _FIG = re.compile(r"(?<![\w.])([$€£]\s?)?(\d+(?:,\d{3})*(?:\.\d+)?)\s?(%|pp|b
 _RS_SKIP = {"source", "footnotes", "notes", "prov", "title_prov", "id", "node", "archetype", "section", "section_icon",
             "tags", "layout", "look", "icon", "kind", "type", "unit", "date", "calcs", "calc", "_qa", "_viz",
             "alternatives", "style", "form", "options", "values", "series", "categories", "rows", "columns", "table",
-            "descriptors", "heading", "tracker", "section_no", "subtitle", "evidence", "highlight_categories"}
+            "descriptors", "heading", "tracker", "section_no", "subtitle", "evidence", "highlight_categories",
+            "topic", "impacts_label"}
 
 
 _RS_NAMES = {"parts": "the panels", "bullets": "the bullets", "points": "the summary points", "metrics": "the big numbers",
