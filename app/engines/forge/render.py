@@ -1405,8 +1405,8 @@ def _header(ctx, s, sl, n, title_w=None):
         tf.margin_left = 0                             # (the right inset stays: a wide face sets past it)
     title = re.sub(r"\*\*", "", str(s.get("title") or ""))
     if not band and s.get("topic"):                    # 0.0.42: the topic only where the message still fits whole:
-        from . import house as HS                      # a title cut to its lead clause to make room for its topic
-        tp_, _sep, msg_ = HS.split_topic(title)        # loses the point to keep a label
+        tp_, _sep, msg_ = HS.split_topic(title)        # a title cut to its lead clause to make room for its topic
+                                                       # loses the point to keep a label
         if tp_ and tp_.lower() == str(s["topic"]).strip().lower():
             tw_ = title_w or (RIGHT - LEFT)
             if _title_size(title, tw_ * 0.96) is None or _short_title(title, tw_ * 0.96):
@@ -1431,7 +1431,6 @@ def _header(ctx, s, sl, n, title_w=None):
                    [{"text": tracker, "size": 28, "bold": True, "numbers": False, "color": TC.ACCENT_3,
                      "align": PP_ALIGN.RIGHT}])
     else:
-        from . import house as HS
         topic, tsep, _msg = HS.split_topic(title) if HS.consulting() else ("", "", title)
         first, second = _balanced(title, (title_w or (RIGHT - LEFT)) * (0.96 if topic else 1) - 0.2, tsize)
         lead_ = f"{topic} {tsep} " if tsep == "|" else f"{topic}{tsep} "
@@ -5994,8 +5993,7 @@ def _summary_panel(ctx, s, sl, n) -> bool:
 def a_executive_summary(ctx, s, sl, n):
     """Executive summary: the answer first. Numbered rows, each a bold claim on the left (the section's message) and
     its evidence on the right, hairlines between rows; an optional dark band at the foot with what to decide."""
-    from . import ringviz
-    from . import house as HS                             # 0.0.42: the consulting summary is numbered rows, a claim
+    from . import ringviz                                 # 0.0.42: the consulting summary is numbered rows, a claim
     if not HS.consulting() and ringviz.flow_fits(s) and ringviz.draw_summary_flow(ctx, s, sl, n):   # and its evidence
         return                                            # 0.0.34: the claims written on a row of chevrons
     if SUMMARY_PANEL["on"] and not FRAME["band"] and _summary_panel(ctx, s, sl, n):
@@ -6643,7 +6641,6 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
            carry: bool = True, theme=None, density: str | None = None, brand: dict | None = None,
            icon_set: str | None = None, notes_words: int | None = None, strict: bool = False,
            house_rules: str | None = None, notes: bool = True, house_style: str | None = None) -> dict:
-    from . import house as HS
     HS.set_style(house_style)                               # 0.0.42: the consulting grammar unless "classic"
     for s_ in slides or []:                                 # a slide's "topic" heads its title: "Topic | message"
         if isinstance(s_, dict) and s_.get("topic") and s_.get("title"):
