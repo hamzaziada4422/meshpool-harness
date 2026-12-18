@@ -76,7 +76,7 @@ def test_point_cards_hug_their_text_and_keep_one_rhythm(tmp_path):
     hs = [c.height / 914400 for c in cards]
     assert max(hs) < 1.5, hs                                   # 1.9in boxes around one line each before
     gap = (cards[1].top - cards[0].top - cards[0].height) / 914400
-    assert gap <= SP.GAP_BLOCK + 0.01
+    assert gap <= SP.GAP_POINTS + 0.01
     sizes = {r.font.size.pt for c in cards for p in c.text_frame.paragraphs for r in p.runs if r.font.size}
     intro = _shape(prs.slides[0], "ov_PointIntro")
     if intro:                                                  # never larger than the line that introduces them

@@ -39,6 +39,7 @@ TITLE_TOP = 0.20        # the title box's top on every content slide
 TITLE_FOOT = 1.06       # the title's last baseline sits here (bottom-anchored), with or without a subtitle
 GAP_TIGHT = 0.12        # a heading or label to the block it introduces
 GAP_BLOCK = 0.30        # one block to the next in a column
+GAP_POINTS = 0.50       # cards of one list: equal gaps, opening from GAP_BLOCK to this when the column has room
 GAP_MAX = 0.75          # the widest gap a column may keep before the block under it reads as loose
 CARD_AIR = 0.20         # air a card may take past its text (top and bottom together)
 CHEVRON_MIN = 1.00      # a chevron of a process or summary row, at least this tall

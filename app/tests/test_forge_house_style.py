@@ -4,6 +4,7 @@ short of the one beside it."""
 from pptx import Presentation
 
 from engines.forge import render as R
+from engines.forge import spacing as SP
 from engines.forge import validate_pptx as VP
 
 SRC = {"text": "Source: company accounts 2021-2025"}
@@ -68,7 +69,9 @@ def test_a_short_table_runs_full_width_with_its_so_what_under_it(tmp_path):
     assert not _feet_failures(out)
 
 
-def test_points_beside_a_chart_end_at_its_foot(tmp_path):
+def test_points_beside_a_chart_keep_one_rhythm_from_its_top(tmp_path):
+    """0.0.41 (spacing v2): the cards hug their points at one equal gap, starting level with the chart; spare height
+    goes under the stack. They used to stretch to the chart's foot, a line floating in each tall box."""
     s = {"archetype": "bar_takeaway", "id": "s", "node": "3", "title": "Vietnam is the third of five markets",
          "chart": {"kind": "bar", "categories": ["Thailand", "Indonesia", "Vietnam", "Malaysia", "Philippines"],
                    "series": [{"name": "Sales", "values": [340, 290, 210, 150, 120]}], "unit": "$M"},
@@ -81,8 +84,10 @@ def test_points_beside_a_chart_end_at_its_foot(tmp_path):
     cards = [sh for sh in sl.shapes if sh.name.startswith("ov_PointCard")]
     chart = next(sh for sh in sl.shapes if sh.has_chart)
     assert r["errors"] == [] and len(cards) == 3
-    foot = max(c.top + c.height for c in cards) / IN
-    assert abs(foot - (chart.top + chart.height) / IN) < 0.2
+    cards.sort(key=lambda c: c.top)
+    gaps = [round((b.top - a.top - a.height) / IN, 2) for a, b in zip(cards, cards[1:])]
+    assert len(set(gaps)) == 1 and gaps[0] <= SP.GAP_POINTS + 0.01            # one rhythm, never a hole
+    assert (chart.top + chart.height - cards[-1].top - cards[-1].height) / IN > -0.05   # inside the chart's height
     assert not _feet_failures(out)
 
 

@@ -28,6 +28,7 @@ Blocks in a column stack from the top at fixed gaps:
 |---|---|---|
 | Tight | 0.12 | a heading or label to the block it introduces |
 | Block | 0.30 | one block to the next in a column; card to card |
+| Points | 0.50 | the most the gaps between the cards of one list may open to when the column has room; the gaps stay equal |
 | Maximum | 0.75 | the widest gap a column may keep; wider and the block under it reads as loose |
 
 A box is as tall as its text plus at most 0.20 in (`SP.CARD_AIR`). Spare height in a column goes under the column, not

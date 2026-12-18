@@ -5317,12 +5317,13 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
             spare = room - sum(hs) - POINT_GAP * (len(items) - 1)
     # 0.0.41 (spacing v2, S2 rhythm): the cards hug their points. They used to share the column's height, so two
     # points beside a tall chart became two 1.9in boxes with a line of text floating in each and a hole between them.
-    # Now each card takes its text plus at most SP.CARD_AIR, the cards sit SP.GAP_BLOCK apart, and what is left stays
+    # Now each card takes its text plus at most SP.CARD_AIR, the cards sit one equal gap apart (SP.GAP_BLOCK, opening
+    # to SP.GAP_POINTS when the column has room: P20 'thin' still wants the page used), and what is left stays
     # under the stack, top-aligned with the exhibit beside it (the reference decks' side commentary).
     grow = min(spare / len(items), SP.CARD_AIR) if fill else min(spare / len(items), 0.6)
     gap_ = POINT_GAP
     if kind == "stack" and len(items) > 1:
-        gap_ = POINT_GAP + max(0.0, min(SP.GAP_BLOCK - POINT_GAP, (spare - grow * len(items)) / (len(items) - 1)))
+        gap_ = POINT_GAP + max(0.0, min(SP.GAP_POINTS - POINT_GAP, (spare - grow * len(items)) / (len(items) - 1)))
     left_ = spare - grow * len(items) - (gap_ - POINT_GAP) * (len(items) - 1)
     k_ = getattr(ctx, "_point_slides", 0)                  # the deck alternates its point columns: boxed cards,
     ctx._point_slides = k_ + 1                             # then open rows between hairlines (BCG varies the two;
