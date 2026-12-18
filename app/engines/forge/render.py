@@ -35,6 +35,7 @@ from pptx.util import Emu, Inches, Pt
 
 from .common import numbers as number_tokens, open_pptx, positive_axis_ids, replace_file
 from .density import condense
+from . import house as HS
 from . import notes as NT
 from .template import default_template, layout
 from meshpool_harness.core.swallowed import swallowed
@@ -1403,6 +1404,13 @@ def _header(ctx, s, sl, n, title_w=None):
     if not band:                                       # the title starts on the body's left edge, not inset from it
         tf.margin_left = 0                             # (the right inset stays: a wide face sets past it)
     title = re.sub(r"\*\*", "", str(s.get("title") or ""))
+    if not band and s.get("topic"):                    # 0.0.42: the topic only where the message still fits whole:
+        from . import house as HS                      # a title cut to its lead clause to make room for its topic
+        tp_, _sep, msg_ = HS.split_topic(title)        # loses the point to keep a label
+        if tp_ and tp_.lower() == str(s["topic"]).strip().lower():
+            tw_ = title_w or (RIGHT - LEFT)
+            if _title_size(title, tw_ * 0.96) is None or _short_title(title, tw_ * 0.96):
+                title = msg_
     # 0 keeps a title that does not fit two lines at full size whole (shrunk) instead of cutting it to its lead clause
     short = "" if band or os.environ.get("MH_TITLE_CUT", "1") == "0" else _short_title(title, title_w or (RIGHT - LEFT))
     if short:                                          # the cut keeps the takeaway; the full sentence is noted
@@ -1423,7 +1431,13 @@ def _header(ctx, s, sl, n, title_w=None):
                    [{"text": tracker, "size": 28, "bold": True, "numbers": False, "color": TC.ACCENT_3,
                      "align": PP_ALIGN.RIGHT}])
     else:
-        first, second = _balanced(title, (title_w or (RIGHT - LEFT)) - 0.2, tsize)
+        from . import house as HS
+        topic, tsep, _msg = HS.split_topic(title) if HS.consulting() else ("", "", title)
+        first, second = _balanced(title, (title_w or (RIGHT - LEFT)) * (0.96 if topic else 1) - 0.2, tsize)
+        lead_ = f"{topic} {tsep} " if tsep == "|" else f"{topic}{tsep} "
+        if topic and first.startswith(lead_):          # 0.0.42: "Topic | message", the topic in the accent colour
+            _rich(tf.paragraphs[0], lead_, tsize, TC.ACCENT_1, True, numbers=False, heading=True)
+            first = first[len(lead_):]
         _rich(tf.paragraphs[0], first + (" " if second else ""), tsize, TC.TEXT_1, True, numbers=False, heading=True)
         if second:                                     # two balanced lines, never one word left on the second
             tf.paragraphs[0].add_line_break()
@@ -3545,7 +3559,8 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     hs = row_heights(size_, row_min(size_))
     room = h - head_h(size_) - sum(hs)                            # rows stretch to fill the space they have,
     if room > 0:                                                  # a little air per row, never stretched rows:
-        pad = t.get("_pad", 0.08 if room < 0.35 * h else 0.18)    # a short table gets a different composition
+        pad = t.get("_pad", 0.08 if room < 0.35 * h else 0.32 if HS.consulting() else 0.18)   # 0.0.42: a
+        # consulting table fills its region the way the references do (rows up to about a third taller), not half
         hs = [hv + min(pad, room / len(hs)) for hv in hs]
     if dry:
         return float("inf") if ctx.carry_rows else sum(hs) + head_h(size_)
@@ -5981,7 +5996,8 @@ def a_executive_summary(ctx, s, sl, n):
     """Executive summary: the answer first. Numbered rows, each a bold claim on the left (the section's message) and
     its evidence on the right, hairlines between rows; an optional dark band at the foot with what to decide."""
     from . import ringviz
-    if ringviz.flow_fits(s) and ringviz.draw_summary_flow(ctx, s, sl, n):
+    from . import house as HS                             # 0.0.42: the consulting summary is numbered rows, a claim
+    if not HS.consulting() and ringviz.flow_fits(s) and ringviz.draw_summary_flow(ctx, s, sl, n):   # and its evidence
         return                                            # 0.0.34: the claims written on a row of chevrons
     if SUMMARY_PANEL["on"] and not FRAME["band"] and _summary_panel(ctx, s, sl, n):
         return
@@ -6042,6 +6058,7 @@ def a_executive_summary(ctx, s, sl, n):
             if i < len(mets) - 1:
                 _rule(sl, mx, my + mh, mw - 0.1, TC.ACCENT_5, 0.5, f"MetricRule{i + 1}")
     size = T["body"] + 2
+    cellx = 0.12 if HS.consulting() else 0.0             # 0.0.42: each claim on a light cell, the evidence beside it
 
     def rows(z):
         out = []
@@ -6051,7 +6068,7 @@ def a_executive_summary(ctx, s, sl, n):
             d = [{"text": b["text"] if isinstance(b, dict) else str(b), "size": z, "bullet": True, "space_before": 3,
                   "prov": (b.get("prov") if isinstance(b, dict) else None) or p.get("prov")}
                  for b in (p.get("bullets") or [])[:3]]
-            out.append((a, d, max(_need(a, lw, 0.94), _need(d, dw, 0.94) if d else 0) + 0.2))   # ruled rows: a
+            out.append((a, d, max(_need(a, lw - 2 * cellx if p.get("bullets") else lw, 0.94), _need(d, dw, 0.94) if d else 0) + 0.2))   # ruled rows: a
             # line set 5% wider than measured wraps into the next row (live deck: "certainty" over row 04)
         return out
     laid = rows(size)
@@ -6082,17 +6099,22 @@ def a_executive_summary(ctx, s, sl, n):
     tracker = len(pts) >= 2                               # the points are the deck's numbered sections
     for i, (a, d, h) in enumerate(laid):
         rh = h if len(laid) > 1 else h + gap
+        if cellx and d:                                   # the row's band less 0.04in each side: white gaps between
+            c0 = (y - gap / 2 if i else top - 0.06) + 0.04
+            c1 = (y + rh + gap / 2 if i < len(laid) - 1 else y + rh) - 0.04
+            _fill(sl, LEFT, c0, lx + lw - LEFT, c1 - c0, TC.BACKGROUND_2, f"ov_ClaimCell{i + 1}")
         if icons[i] and not tracker:
-            _icon(sl, icons[i], LEFT, y + 0.08, 0.42, re.sub(r"\*\*", "", pts[i].get("lead", ""))[:60])
+            _icon(sl, icons[i], LEFT + cellx, y + 0.08, 0.42, re.sub(r"\*\*", "", pts[i].get("lead", ""))[:60])
         else:                                             # "01": the same mark as the section number on the slide
-            nb_ = _box(sl, LEFT, y + 0.06, 0.5, 0.5, f"role_numeral_{i + 1}")    # that proves this point
+            nb_ = _box(sl, LEFT + cellx, y + 0.06, 0.5, 0.5, f"role_numeral_{i + 1}")    # that proves this point
             nb_.text_frame.word_wrap = False             # 0.0.33: "01" broke to "0" over "1" in a heavy face
             _write(nb_,
                    [{"text": f"{i + 1:02d}" if tracker else str(i + 1),
                      "size": _one_line_size("00", T["num"], 0.42, 12), "bold": True,  # a wide face never breaks
                      "heading": True, "numbers": False, "color": TC.ACCENT_1}])       # "01" into "0" over "1"
         # 0.0.33: a point with no evidence (a closing line) runs across both columns, not beside an empty one
-        _write(_box(sl, lx, y + 0.08, lw if d else dx + dw - lx, rh - 0.12, f"Claim{i + 1}"), a, ctx, n)
+        _write(_box(sl, lx + cellx, y + 0.08, (lw - 2 * cellx) if d else dx + dw - lx, rh - 0.12, f"Claim{i + 1}"),
+               a, ctx, n)
         claims.append(y + 0.08)
         if d:
             _write(_box(sl, dx, y + 0.08, dw, rh - 0.12, f"Evidence{i + 1}"), d, ctx, n)
@@ -6102,7 +6124,8 @@ def a_executive_summary(ctx, s, sl, n):
             _write(pb, [{"text": ("p. " if "-" not in refs[i] else "pp. ") + refs[i], "size": T["label"],
                          "numbers": False, "color": TC.ACCENT_6, "align": PP_ALIGN.RIGHT}])
         if i < len(laid) - 1:
-            _rule(sl, LEFT, y + rh + gap / 2, (dx + dw + REF_W if mets else RIGHT) - LEFT, TC.ACCENT_5, 0.5,
+            r0 = dx if cellx else LEFT                    # beside the cells, the rule runs under the evidence only
+            _rule(sl, r0, y + rh + gap / 2, (dx + dw + REF_W if mets else RIGHT) - r0, TC.ACCENT_5, 0.5,
                   f"SummaryRule{i + 1}")
             bounds.append(y + rh + gap / 2)
         y += rh + gap
@@ -6620,7 +6643,12 @@ def normalise_currency(obj):
 def render(slides: list[dict], out_path: str, template: str | None = None, fix_labels: bool = True,
            carry: bool = True, theme=None, density: str | None = None, brand: dict | None = None,
            icon_set: str | None = None, notes_words: int | None = None, strict: bool = False,
-           house_rules: str | None = None, notes: bool = True) -> dict:
+           house_rules: str | None = None, notes: bool = True, house_style: str | None = None) -> dict:
+    from . import house as HS
+    HS.set_style(house_style)                               # 0.0.42: the consulting grammar unless "classic"
+    for s_ in slides or []:                                 # a slide's "topic" heads its title: "Topic | message"
+        if isinstance(s_, dict) and s_.get("topic") and s_.get("title"):
+            s_["title"] = HS.with_topic(s_)
     res = _render_deck(slides, out_path, template, fix_labels, carry, theme, density, brand, icon_set, notes_words,
                        strict, house_rules, notes)
     if not strict and not template and os.environ.get("MH_ONE_TITLE_SIZE", "1") != "0":
