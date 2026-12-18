@@ -205,3 +205,25 @@ def test_banner_badge_says_decision_or_insight(tmp_path, monkeypatch):
     _, prs, _ = _render([HARVEY], tmp_path)
     icons = [sh._element.xpath("./*[1]/p:cNvPr/@descr")[0] for sh in _named(prs.slides[0], "ov_BannerIcon")]
     assert icons and ":flag:" in icons[0]
+
+
+@pytest.mark.parametrize("style", ["consulting", "classic"])
+def test_two_points_beside_a_chart_sit_mid_column_not_over_a_hole(tmp_path, style):
+    """The Linux release self-check deck (packaging/linux/selfcheck.py): two short points beside a full-height chart
+    left a 2.5in empty block under them, and P20 failed the 0.0.42 build."""
+    from engines.forge.common import find_soffice
+    if not find_soffice():
+        pytest.skip("needs LibreOffice: P20 measures the render")
+    slide = {"archetype": "column_trend", "title": "Berlin and Munich rents sit 13-20% below London",
+             "chart": {"kind": "column", "categories": ["London", "Munich", "Berlin"],
+                       "series": [{"name": "Rent", "values": [120, 104, 96]}], "unit": "£k", "decimals": 0},
+             "takeaway": {"text": "Rent offsets part of the staff-cost gap"},
+             "bullets": [{"text": "Berlin rent is £24k a year below London per café"},
+                         {"text": "Munich rent is £16k below London per café"}],
+             "source": {"text": "Source: company data"}}
+    out = tmp_path / "deck.pptx"
+    res = R.render([slide], str(out), carry=False, house_style=style)
+    assert not res.get("errors")
+    v = VP.validate(str(out), render=True)
+    assert not [f for f in v["failures"] if f["status"] == "fail" and f["rule"] not in ("P12", "P13")], \
+        [f["message"][:120] for f in v["failures"] if f["status"] == "fail"]
