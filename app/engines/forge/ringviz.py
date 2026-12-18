@@ -16,6 +16,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
 from . import render as R
+from . import spacing as SP
 from pptx.enum.dml import MSO_THEME_COLOR as TC
 
 GAP_DEG = 2.5
@@ -369,22 +370,33 @@ def draw_summary_flow(ctx, s, sl, n) -> bool:
     k = len(pts)
     ch = max(1.45, min(2.3, 0.4 * (bottom - (1.05 if len(mets) >= 2 else 0) - y)))   # the row scales with the body
     NOTCH = 0.3                                           # the chevron's point and notch, a share of its height
+    tsize = R.bump(15)
+    # 0.0.41 (spacing v2): the chevrons are as tall as their claims need, not 40% of the body. A 2in chevron around a
+    # two-line claim left half of every arrow empty and pushed the support text into a narrow strip at the foot.
+    for _ in range(2):                                    # the chevron's depth sets the text width, which sets the need
+        depth_ = NOTCH * ch
+        cw_ = (w + (depth_ - 0.1) * (k - 1)) / k
+        tw_ = cw_ - 2 * depth_ - 0.25 - (0.52 if any(str(p.get("icon") or "").strip() for p in pts) else 0)
+        need_ = max(R._need([{"text": R._txt(p.get("lead") or p.get("title")), "size": tsize, "bold": True,
+                              "line_spacing": 1.0}], max(0.5, tw_)) for p in pts)
+        ch = max(SP.CHEVRON_MIN, min(ch, need_ + 2 * SP.CHEVRON_PAD))
     depth = NOTCH * ch
     ov = depth - 0.1                                      # each point sits in the next notch, a white gap between
     cw = (w + ov * (k - 1)) / k
-    tsize = R.bump(15)
     sw0 = cw - ov - 0.25                                  # one support size for every column: the largest that
     room = bottom - strip_h - y                           # fits, then the block sits in the middle of the body
     sups = [[R._txt(b) for b in p.get("bullets") or [] if R._txt(b)] or [R._txt(p.get("text"))] for p in pts]
 
     def need_at(z):
-        return max(R._need([{"text": t_, "size": z, "space_before": 6} for t_ in sup if t_], sw0) * 0.85
+        return max(R._need([{"text": t_, "size": z, "space_before": 6} for t_ in sup if t_], sw0)
                    if any(sup) else 0 for sup in sups)
-    ssize = next((z for z in range(R.bump(15), 12, -1) if need_at(z) <= room - ch - 0.75), 13)   # the deck's type
-    # scale caps body text at its largest step: measured at that size, so the block centres on what is drawn
+    # one size for every column, measured as drawn (a column shrunk on its own set 13 pt beside three at 15), no
+    # larger than the body size, and no larger than keeps SP.MEASURE_MIN characters a line in the column's width
+    top_ = min(max(R.T["body"], 14), R.bump(15))      # 13-14 pt in the executive summary (house style)
+    ssize = next((z for z in range(top_, 11, -1) if need_at(z) <= room - ch - 0.75 and sw0 >= SP.text_w(z)), 12)
     block = ch + 0.65 + need_at(ssize)
     every = [m for m in s.get("metrics") or [] if isinstance(m, dict) and R._txt(m.get("value"))][:4]
-    if not strip_h and len(every) >= 2 and room - block > 1.5:   # short claims: the summary's key figures at the
+    if not strip_h and len(every) >= 2 and room - block > 1.25:   # short claims: the summary's key figures at the
         mets, strip_h = every, 1.05                             # foot, never a white band (P20 thin)
         room = bottom - strip_h - y
     if block < room:
@@ -428,7 +440,7 @@ def draw_summary_flow(ctx, s, sl, n) -> bool:
               for q, b in enumerate(sup)]
         sh_ = bottom - strip_h - (y + ch + 0.65) - 0.1
         if sb:
-            sb, _ok = R._fit(sb, sw, sh_, 10)
+            sb, _ok = R._fit(sb, sw, sh_, ssize if R._need(sb, sw) <= sh_ else 10)
             _label(sl, ctx, n, sx, y + ch + 0.65, sw, sh_, sb, f"ov_Flow_Support{j + 1}", PP_ALIGN.LEFT,
                    MSO_ANCHOR.TOP)
     if strip_h:

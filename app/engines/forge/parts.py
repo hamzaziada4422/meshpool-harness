@@ -401,7 +401,16 @@ def p_chart(ctx, sl, n, part, box, look, i, s, card):
         y, h = y + uh + 0.04, h - uh - 0.04
     if c.get("kind") == "stats":
         return p_stats(ctx, sl, n, {"items": c.get("items") or []}, (x, y, w, h), look, i, s, card)
-    R._chart(ctx, sl, n, c, x, y, w, h, name=f"Chart{i}")
+    k0 = len(sl.shapes)
+    gf = R._chart(ctx, sl, n, c, x, y, w, h, name=f"Chart{i}")
+    # 0.0.41 (spacing v2, S2 rhythm): a chart drawn shorter than its region (bars keep a set thickness) sits in its
+    # middle, its annotations with it, when nothing heads it: at the top it left one loose gap under it (1.9in on
+    # the churn page) instead of even air around a framed exhibit
+    fh = gf.height / 914400 if getattr(gf, "height", None) else h
+    slack = h - fh
+    if slack > SP.GAP_MAX and not part.get("heading") and not part.get("unit"):
+        for sh in list(sl.shapes)[k0:]:
+            sh.top = sh.top + int(slack / 2 * 914400)
 
 
 def p_table(ctx, sl, n, part, box, look, i, s, card):
@@ -747,12 +756,16 @@ def p_text(ctx, sl, n, part, box, look, i, s, card):
 
 def p_callout(ctx, sl, n, part, box, look, i, s, card):
     x, y, w, h = box
-    bl = _text_blocks(part, TC.BACKGROUND_1, R.bump(16), R.bump(13))
+    others = [p_ for p_ in (s or {}).get("parts") or [] if isinstance(p_, dict) and p_ is not part]
+    beside = bool(others)
+    # 0.0.41 (spacing v2, S5 type): a callout beside an exhibit sets at the argument sizes (13/12 pt, with the
+    # density's step) and never grows past them: at 16-17 pt it outweighed the 12 pt table it comments on
+    bl = _text_blocks(part, TC.BACKGROUND_1, R.bump(13) if beside else R.bump(16), R.bump(12) if beside else R.bump(13))
     if not bl:
         return
     iw, ih = w - 0.5, h - 0.3
-    near_table = any(isinstance(p_, dict) and p_.get("type") == "table" for p_ in (s or {}).get("parts") or [])
-    bl = _fit_trim(R._grow(bl, iw, ih, 1 if near_table else 2), iw, ih, s, f"the callout of part {i}", ctx, n)
+    bl = _fit_trim(R._grow(bl, iw, ih, 0 if beside else 2), iw, ih, s,
+                   f"the callout of part {i}", ctx, n)
     # at most two steps up: a so-what set twice the chart labels' size overpowered the exhibit (blind review)
     if h > 1.6 * (R._need(bl, iw) + 0.3) and h > 1.4:     # a box far taller than its words: a light panel with an
         for b_ in bl:                                     # accent bar reads as a designed panel; a tall navy slab
@@ -767,7 +780,8 @@ def p_callout(ctx, sl, n, part, box, look, i, s, card):
             b_["color"] = TC.TEXT_1
         shp = R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"Callout{i}")
         R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, f"ov_CalloutRule{i}")
-        R._shape_text(shp, bl, ctx, n, (x + 0.25, y + 0.15, iw, ih), MSO_ANCHOR.MIDDLE)
+        R._shape_text(shp, bl, ctx, n, (x + 0.25, y + 0.15, iw, ih),           # under its accent rule, from the top:
+                      MSO_ANCHOR.TOP if beside else MSO_ANCHOR.MIDDLE)        # centred in a tall panel it floated
         return
     shp = R._fill(sl, x, y, w, h, TC.TEXT_2, f"Callout{i}")
     R._shape_text(shp, bl, ctx, n, (x + 0.25, y + 0.15, iw, ih), MSO_ANCHOR.MIDDLE)
@@ -1600,6 +1614,10 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
             # 0.0.34: horizontal bars may take up to 2 in more (wider gaps, bars stay slim), so a short bar chart
             # beside a taller part fills its column instead of leaving an empty block under it (P20)
             grow = 2.0 if grow_ok and c.get("kind", "column") in ("bar", "stacked_bar", "pct_stacked_bar") else 0.0
+            if grow:                                 # 0.0.41: never more than the frame the bars will be drawn in
+                k_ = c.get("kind", "column")         # (R._chart_box caps it): a region taller than its chart left
+                grow = max(0.0, R._chart_box(k_, len(c.get("categories") or []), len(c.get("series") or []),   # a
+                                             0, 0, iw, nat + grow)[3] - nat)   # 2.2in hole under a 2-bar chart
             return oh + unit + nat, oh + unit + nat, oh + unit + nat + grow
         if c.get("kind") == "marimekko":             # its totals, names and legend sit inside the frame: at the
             return oh + unit + 3.4, oh + unit + 3.8, 99.0   # chart minimum the plot was 0.8 in tall (p3 battery)

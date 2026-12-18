@@ -126,10 +126,20 @@ lines.
 pressed against box edges. Fix: cut words (keep the claim and the number), split the block, or move detail to an
 appendix.
 
+**L7. Loose rhythm.** Spot: blocks in one column spaced unevenly, or so far apart (more than about three quarters
+of an inch) that the lower one reads as loose; a line of text floating in the middle of a tall box; a heading set
+apart from the exhibit it heads; a so-what far below the evidence it closes. Fix: stack the blocks at one rhythm
+from the top (a heading close to what it heads, a fixed gap between blocks) and let each box take its text's height;
+the spare space goes under the column, not into it (docs/deck-engine/spacing.md, S2).
+
 ## 4. Typography
 
 **T1. Too many type sizes.** Spot: within one role (body text, labels, panel headings) more than two or three sizes
 on the same slide or across similar slides. Fix: one size per role.
+
+**T1b. Commentary louder than its evidence.** Spot: a side panel, callout or point cards set larger than the
+chart or table they comment on (16-17 pt beside a 12 pt table), or parallel columns of one list in different sizes.
+Fix: commentary at the argument sizes (lead 13-14 pt, text 12 pt); every part drawn from one list in one size.
 
 **T2. Text too small.** Spot: body text that reads smaller than about 12 pt on a widescreen slide (hard to read at a
 glance; footnotes and source lines may be smaller). Fix: cut words so the text can be larger.

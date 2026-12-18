@@ -1342,7 +1342,10 @@ def _header(ctx, s, sl, n, title_w=None):
         from .template import BAND_H
         t.top, t.height = Inches(0.12), Inches(BAND_H - 0.2)
     else:
-        t.top, t.height = (Inches(0.2), Inches(0.86)) if sub else (Inches(0.42), Inches(0.92))
+        # 0.0.41: one title position on every content slide. The title is bottom-anchored on a fixed foot
+        # (SP.TITLE_FOOT), so one- and two-line titles share a baseline, and a slide without a subtitle no longer
+        # drops its title 0.28in lower than its neighbours (the jump read as a different template).
+        t.top, t.height = Inches(SP.TITLE_TOP), Inches(SP.TITLE_FOOT - SP.TITLE_TOP)
     tf = t.text_frame
     tf.text = ""
     if not band:                                       # the title starts on the body's left edge, not inset from it
@@ -4097,8 +4100,16 @@ def _subtitle_not_heading(s: dict) -> None:
     if not isinstance(sub, str) or not sub.strip() or s.get("archetype") != "grid":
         return
     norm = lambda t: re.sub(r"[^a-z0-9%]+", " ", str(t).lower()).strip()  # noqa: E731
-    if any(isinstance(p, dict) and norm(p.get("heading") or "") == norm(sub) for p in s.get("parts") or []):
-        s.pop("subtitle", None)
+    # 0.0.41: the subtitle stays and the exhibit's own heading goes. The subtitle sits in the fixed title zone, so a
+    # page keeps the same top as its neighbours; dropping it instead moved the measure under the rule and the title
+    # down with it. A heading that is the head of the subtitle ("Monthly churn, % of customers" under "Monthly churn,
+    # % of customers, Q2 to Q3") is the same line too.
+    for p in s.get("parts") or []:
+        if not isinstance(p, dict) or not p.get("heading"):
+            continue
+        h = norm(p["heading"])
+        if h and (h == norm(sub) or (norm(sub).startswith(h + " ") and len(h.split()) >= 3)):
+            p.pop("heading", None)
 
 
 REQUIRED = {"closing": ["steps"], "next_steps": ["steps"], "challenge_matrix": ["columns", "rows"], "exhibit_argument": ["chart", "blocks"],
@@ -5296,23 +5307,28 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
         return ih + room
     hs = plan[3]
     spare = room - sum(hs) - POINT_GAP * (len(items) - 1)
-    if kind == "stack" and spare / len(items) > 0.6 and not dropped_detail:   # thin points: larger type before
-        tw_ = w - 2 * POINT_PAD - d - 0.12                                   # air (a one-line point in a tall card
-        hs2 = [max(_need(_point_blocks(it, ls + 2, ds + 2), tw_) + 0.22, d + 0.26) for it in items]   # reads as an
-        if sum(hs2) + POINT_GAP * (len(items) - 1) <= room:                  # empty box, blind review)
+    if kind == "stack" and spare > 0.5 * room and not dropped_detail and ls + 2 <= ARGUMENT["intro"]:
+        # 0.0.41: one step up the type scale only when the points would fill less than half their column, and never
+        # past the intro's size: a card set larger than the line that introduces it read as shouting (blind review)
+        tw_ = w - 2 * POINT_PAD - d - 0.12
+        hs2 = [max(_need(_point_blocks(it, ls + 2, ds + 2), tw_) + 0.22, d + 0.26) for it in items]
+        if sum(hs2) + POINT_GAP * (len(items) - 1) <= room:
             ls, ds, hs = ls + 2, ds + 2, hs2
             spare = room - sum(hs) - POINT_GAP * (len(items) - 1)
-    grow = spare / len(items) if fill else min(spare / len(items), 0.6)   # the cards share the column's height:
-                                                                          # the column ends where its neighbour does
-    lead_in, gap_ = 0.0, POINT_GAP
-    if kind == "stack" and grow > 0.45 and len(items) > 1:   # never a card twice its text: the cards hug their
-        gap_ = POINT_GAP + min(0.3, (spare - 0.45 * len(items)) / (len(items) - 1))   # points, some air goes
-        grow = (spare - (gap_ - POINT_GAP) * (len(items) - 1)) / len(items)   # between them (never a void P20 counts
-        # as empty), the rest to the cards; the stack still ends at its neighbour's foot
+    # 0.0.41 (spacing v2, S2 rhythm): the cards hug their points. They used to share the column's height, so two
+    # points beside a tall chart became two 1.9in boxes with a line of text floating in each and a hole between them.
+    # Now each card takes its text plus at most SP.CARD_AIR, the cards sit SP.GAP_BLOCK apart, and what is left stays
+    # under the stack, top-aligned with the exhibit beside it (the reference decks' side commentary).
+    grow = min(spare / len(items), SP.CARD_AIR) if fill else min(spare / len(items), 0.6)
+    gap_ = POINT_GAP
+    if kind == "stack" and len(items) > 1:
+        gap_ = POINT_GAP + max(0.0, min(SP.GAP_BLOCK - POINT_GAP, (spare - grow * len(items)) / (len(items) - 1)))
+    left_ = spare - grow * len(items) - (gap_ - POINT_GAP) * (len(items) - 1)
     k_ = getattr(ctx, "_point_slides", 0)                  # the deck alternates its point columns: boxed cards,
     ctx._point_slides = k_ + 1                             # then open rows between hairlines (BCG varies the two;
-    open_ = k_ % 2 == 1                                    # cards on every slide read as one template)
-    cy = y0 + lead_in
+    open_ = k_ % 2 == 1 or left_ > 0.45                    # cards on every slide read as one template). A stack that
+    # ends well above its neighbour's foot is drawn open: boxes that stop short read as unfinished (P20 feet)
+    cy = y0
     for j, (it, hh) in enumerate(zip(items, hs)):
         hh += grow
         box = _fill(sl, x, cy, w, hh, card, f"ov_PointCard{j + 1}")
