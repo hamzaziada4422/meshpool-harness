@@ -394,7 +394,8 @@ def data_info() -> dict:
         swallowed(_e, "ui.account_api.data_info")
     return {"model": model, "model_line": MC.maker_line(model), "web_search_on": web_on, "internet_off": OFF.global_off(),
             "folder": str(C.home()), "chats": len(rows) - code, "code": code, "total": len(rows), "bytes": size,
-            "keep_days": _int_setting("MH_KEEP_DAYS"), "checkpoint_max_mb": _int_setting("MH_CHECKPOINT_MAX_MB")}
+            "keep_days": _int_setting("MH_KEEP_DAYS"), "checkpoint_max_mb": _int_setting("MH_CHECKPOINT_MAX_MB"),
+            "keeper": _keeper_status()}
 
 
 def export_zip() -> bytes:
@@ -422,7 +423,9 @@ def export_zip() -> bytes:
 
 # ---------- storage: what each part takes, and freeing space (P2) -------------------------------------------------------
 # Nothing here deletes on its own: every action runs because the user confirmed it in Settings, Your data, or set a
-# limit there (Keep chat files for N days, Undo history limit), which also asked first.
+# limit there (Keep chat files for N days, Undo history limit), which also asked first. The one exception is
+# storage_keeper.py (0.0.43): temp files no longer used, and the storage limit (15 GB by default), which never deletes
+# outputs, chats or attachments.
 WINDOW_CACHE_DIRS = {"Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache",
                      "GrShaderCache", "GraphiteDawnCache", "ShaderCache", "CacheStorage", "ScriptCache", "Crashpad"}
 
@@ -490,7 +493,15 @@ def storage() -> dict:
     parts.append({"id": "other", "name": "Everything else", "bytes": max(0, total - known),
                   "desc": "Settings, memory, projects, logs and engines' own data. Not cleared from here."})
     return {"folder": str(home), "total": total, "parts": parts, "keep_days": _int_setting("MH_KEEP_DAYS"),
-            "checkpoint_max_mb": _int_setting("MH_CHECKPOINT_MAX_MB")}
+            "checkpoint_max_mb": _int_setting("MH_CHECKPOINT_MAX_MB"), "keeper": _keeper_status()}
+
+
+def _keeper_status() -> dict:
+    try:
+        from meshpool_harness import storage_keeper as SK
+        return SK.status()
+    except Exception:  # noqa: BLE001 - the page still opens
+        return {}
 
 
 def _inside(home: Path, pid: str) -> bool:
@@ -685,6 +696,33 @@ def set_keep_days(days: int) -> dict:
     os.environ["MH_KEEP_DAYS"] = str(days)
     gone = A.prune_old_chats(days) if days else []
     return {"deleted": len(gone), **storage()}
+
+
+def set_storage_limit(gb: float) -> dict:
+    """The storage limit in GB (0: no limit; 15 by default). Saved, then one sweep runs so it applies at once."""
+    from meshpool_harness import storage_keeper as SK
+    gb = max(0.0, float(gb or 0))
+    if 0 < gb < 1:
+        raise ValueError("Choose at least 1 GB, or no limit.")
+    v = str(int(gb)) if gb == int(gb) else str(gb)
+    C.write({"MH_STORAGE_LIMIT_GB": v})
+    os.environ["MH_STORAGE_LIMIT_GB"] = v
+    return {"swept": SK.sweep(), **storage()}
+
+
+def set_temp_clean(on: bool) -> dict:
+    """Clean temp files on their own (MH_TEMP_CLEAN), on by default."""
+    from meshpool_harness import storage_keeper as SK
+    v = "1" if on else "0"
+    C.write({"MH_TEMP_CLEAN": v})
+    os.environ["MH_TEMP_CLEAN"] = v
+    return {"swept": SK.sweep() if on else {}, **storage()}
+
+
+def clean_now() -> dict:
+    """Settings, Your data, Clean up now: one sweep (temp files no longer used, then the storage limit)."""
+    from meshpool_harness import storage_keeper as SK
+    return {"swept": SK.sweep(), **storage()}
 
 
 def set_checkpoint_limit(mb: int) -> dict:

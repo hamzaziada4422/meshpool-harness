@@ -48,6 +48,18 @@ def note(root, asked: str) -> str:
             "it elsewhere, in another session, or in a place that has a shell or file writing.")
 
 
+def own_note(root) -> str:
+    """For the chat's first message, when it works in its own folder (0.0.43): the folder is the agent's to use freely,
+    throwaway files go in tmp/ (meshpool deletes temp files once the chat stops using them), results go at the top."""
+    from meshpool_harness import project_store as PS
+    if not root or not PS.is_scratch(str(root)):
+        return ""
+    return ("[meshpool] You work in this chat's own folder, " + str(root) + ". It is yours: create, change and delete "
+            "files in it without asking. Put throwaway files (scripts you run once, intermediate data, renders) in "
+            "tmp/ inside it; meshpool deletes temp files once the chat no longer uses them. Save the results the user "
+            "asked for at the top of the folder and name them in your reply; those are kept.")
+
+
 def _sentences(text: str) -> list:
     out, pos, n = [], 0, len(text)
     while pos < n:

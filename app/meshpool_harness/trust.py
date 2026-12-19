@@ -125,6 +125,12 @@ def is_trusted(root) -> bool:
         return False
     if r == _norm(C.home()):                              # Meshpool's own data folder, not the repos it clones there
         return True
+    try:                                                  # a chat's own folder (chats/<id>): meshpool made it (0.0.43)
+        from meshpool_harness import project_store as PS
+        if PS.is_scratch(str(root)):
+            return True
+    except Exception:  # noqa: BLE001, S110 - unknown: not trusted
+        pass
     for f in _trusted_folders():
         if r == f or r.startswith(f.rstrip(os.sep) + os.sep):
             return True

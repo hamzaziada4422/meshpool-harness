@@ -782,11 +782,23 @@ _PATHLIB_DELETE = re.compile(r"\bPath\(\s*r?(['\"])([^'\"]+)\1\s*\)\.(?:unlink|r
 _SCRATCH_TREE_LIMIT = 5000
 
 
+def own_folder(root) -> bool:
+    """root is a chat's own folder, the one meshpool made for a chat with no folder of the user's (chats/<id>): every
+    file in it is meshpool's, so the agent may change or delete anything in it without a question (0.0.43)."""
+    try:
+        from meshpool_harness import project_store as PS
+        return bool(root) and PS.is_scratch(str(root))
+    except Exception:  # noqa: BLE001 - unknown: treated as the user's folder
+        return False
+
+
 def _scratch_target(t: Path, r: Path, mine: set) -> bool:
     """t is the agent's scratch: missing, strictly inside a temp folder (and not the project), a file or folder this
-    chat made, or a cache or build folder in the project."""
+    chat made, a cache or build folder in the project, or anything inside a chat's own folder (own_folder)."""
     if t == r or t in r.parents or ".git" in t.parts:
         return False
+    if _within(t, r, strict=True) and own_folder(r):
+        return True
     temps = _temp_roots()
     in_temp = any(_within(t, tb, strict=True) for tb in temps) and not _within(t, r, strict=False)
     if not (t.exists() or t.is_symlink()):
