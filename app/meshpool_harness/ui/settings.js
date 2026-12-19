@@ -425,6 +425,11 @@ const pvModelName = m => m.name && m.name !== m.id && !/^[\w.-]+\/[\w.:-]+$/.tes
 // Your data (P2): how long chat files stay, and the Undo history limit. 0 is the default: nothing is deleted.
 const KEEP_DAYS = [[0, "Keep everything"], [30, "30 days"], [90, "90 days"], [180, "180 days"], [365, "1 year"]];
 const CP_LIMITS = [[0, "No limit"], [1024, "1 GB"], [2048, "2 GB"], [5120, "5 GB"], [10240, "10 GB"]];
+const STORE_LIMITS = [[0, "No limit"], [5, "5 GB"], [10, "10 GB"], [15, "15 GB"], [25, "25 GB"], [50, "50 GB"], [100, "100 GB"]];
+// 0.0.43: what the storage keeper did last, in one line ("Last cleanup 12 minutes ago freed 1.2 GB.")
+const keeperLine = k => { const l = (k && k.last) || {}; if (!l.t) return "No cleanup has run yet."; const mins = Math.max(0, Math.round((Date.now() / 1000 - l.t) / 60));
+  const when = mins < 1 ? "just now" : mins < 60 ? `${mins} minute${mins === 1 ? "" : "s"} ago` : mins < 1440 ? `${Math.round(mins / 60)} hour${Math.round(mins / 60) === 1 ? "" : "s"} ago` : `${Math.round(mins / 1440)} day${Math.round(mins / 1440) === 1 ? "" : "s"} ago`;
+  return `Last cleanup ${when}${l.freed ? ` freed ${fmtBytes(l.freed)}` : ", nothing to free"}.${l.over ? " The folder is still over the limit: what is left is your outputs and chats. Delete chats you no longer need, or raise the limit." : ""}`; };
 const dayWord = n => n >= 365 && n % 365 === 0 ? (n === 365 ? "1 year" : `${n / 365} years`) : `${n} day${n === 1 ? "" : "s"}`;
 const fmtBytes = n => { n = Number(n) || 0; return n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(n ? 1 : 0, Math.round(n / 1024)) + " KB"; };
 const PV_host = u => { try { return new URL(u).host; } catch (e) { return String(u || ""); } };
@@ -634,6 +639,11 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
           <p class="muted"><button class="linkbtn" id="dHow" style="padding:0">${T('settings.how_each_company_handles_your')}</button></p>
           <p class="muted" id="dLinks"><a href="https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/DATA.md" target="_blank" rel="noopener">${T('settings.where_your_data_goes')}</a> · <a href="https://meshpool.ai/privacy" target="_blank" rel="noopener">${T('settings.privacy_policy')}</a> · <a href="https://meshpool.ai/terms" target="_blank" rel="noopener">${T('settings.terms_of_use')}</a></p></div>
         <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.folder}</span><h3>${T('settings.where_it_is')}</h3></div><p class="muted" style="word-break:break-all">${esc(d.folder)}</p><p class="muted">${d.chats} chat${d.chats === 1 ? "" : "s"}${d.code ? `, ${d.code} code session${d.code === 1 ? "" : "s"}` : ""}, ${d.bytes > 1048576 ? (d.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(d.bytes / 1024)) + " KB"} of history.</p><div class="row"><button class="btn" id="dOpen">${T('settings.browse_the_folder')}</button></div></div>
+        <div class="card" style="max-width:560px;margin-top:12px" id="dKeeper"><div class="chd"><span class="ci">${ICON.folder}</span><h3>Storage</h3></div>
+          <p class="muted">meshpool manages its own folder: temp files a chat no longer uses are deleted, and it stays under the limit by deleting more temp files, then the oldest Undo copies. Your outputs, chats and attached files are always kept.</p>
+          ${setRow("Storage limit", "The most meshpool's folder may take on this computer.", selOpts("dLimit", STORE_LIMITS.map(([v, l]) => [String(v), l]), String(STORE_LIMITS.some(k => k[0] === Math.round(d.keeper?.limit_gb ?? 15)) ? Math.round(d.keeper?.limit_gb ?? 15) : 15)))}
+          ${setRow("Delete temp files on their own", "Temp files of chats that are not running, once they have not been used for a few hours.", selOpts("dAuto", [["1", "On"], ["0", "Off"]], d.keeper?.auto === false ? "0" : "1"))}
+          <p class="muted" id="dKeepLine">${esc(keeperLine(d.keeper))}</p><div class="row"><button class="btn" id="dCleanNow">Clean up now</button></div></div>
         <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.clock}</span><h3>${T('settings.keep_chat_files')}</h3></div>
           ${setRow(T('settings.keep_chat_files_for'), "Chats not used for this long are deleted with their files, once a day. Pinned and open chats stay.", selOpts("dKeep", KEEP_DAYS.map(([v, l]) => [String(v), l]), String(KEEP_DAYS.some(k => k[0] === d.keep_days) ? d.keep_days : 0)))}
           ${setRow(T('settings.undo_history_limit'), "Past this size the oldest saved copies are deleted, and Undo can no longer take back those changes. Open chats keep theirs.", selOpts("dCpMax", CP_LIMITS.map(([v, l]) => [String(v), l]), String(CP_LIMITS.some(k => k[0] === d.checkpoint_max_mb) ? d.checkpoint_max_mb : 0)))}</div>
@@ -650,6 +660,13 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         catch (e) { sel.value = was; res("dRes", "bad", e.message); } }; };
       limitSel("dKeep", d.keep_days || 0, v => ({title: `Delete chats older than ${dayWord(v)}?`, text: `Chats not used for ${dayWord(v)} are deleted with their files, now and once a day from now on. Pinned and open chats stay. This can't be undone.`, ok: `Keep ${dayWord(v)}`, cancel: T('settings.keep_everything'), danger: true}), "keep_days", "days");
       limitSel("dCpMax", d.checkpoint_max_mb || 0, v => ({title: `Limit Undo history to ${fmtBytes(v * 1048576)}?`, text: "When it grows past this, the oldest saved copies are deleted, now and once a day from now on. Undo can no longer take back those changes. Open chats keep theirs.", ok: "Set the limit", cancel: "No limit", danger: true}), "checkpoint_limit", "mb");
+      // 0.0.43 storage keeper: the limit, temp cleanup on or off, and one cleanup now. None of it deletes outputs or chats.
+      const keeperDone = r => { $("#dKeepLine").textContent = keeperLine(r.keeper); return r.swept && r.swept.freed ? `Done. ${fmtBytes(r.swept.freed)} freed.` : T('settings.saved'); };
+      $("#dLimit").onchange = async () => { try { res("dRes", "ok", keeperDone(await post("/api/data", {action: "storage_limit", gb: +$("#dLimit").value}))); } catch (e) { res("dRes", "bad", e.message); } };
+      $("#dAuto").onchange = async () => { try { res("dRes", "ok", keeperDone(await post("/api/data", {action: "temp_clean", on: $("#dAuto").value === "1"}))); } catch (e) { res("dRes", "bad", e.message); } };
+      $("#dCleanNow").onclick = async () => { const bt = $("#dCleanNow"); bt.disabled = true; bt.textContent = "Cleaning…";
+        try { const r = await post("/api/data", {action: "clean_now"}); $("#dKeepLine").textContent = keeperLine(r.keeper); res("dRes", "ok", r.swept && r.swept.freed ? `Done. ${fmtBytes(r.swept.freed)} freed.` : "Done. Nothing needed deleting."); }
+        catch (e) { res("dRes", "bad", e.message); } finally { bt.disabled = false; bt.textContent = "Clean up now"; } };
       // Free up space: what each part takes, tick what to delete, confirm, and only that goes.
       const space = async () => {
         const box = $("#dSpace"); if (!box) return;

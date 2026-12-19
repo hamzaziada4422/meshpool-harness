@@ -1676,6 +1676,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, SV.set_keep_days(int(b.get("days") or 0)))
                 if b.get("action") == "checkpoint_limit":
                     return self._send(200, SV.set_checkpoint_limit(int(b.get("mb") or 0)))
+                if b.get("action") == "storage_limit":             # 0.0.43: the storage limit (GB, 0 = none)
+                    return self._send(200, SV.set_storage_limit(float(b.get("gb") or 0)))
+                if b.get("action") == "temp_clean":                # 0.0.43: clean temp files on their own
+                    return self._send(200, SV.set_temp_clean(bool(b.get("on"))))
+                if b.get("action") == "clean_now":                 # 0.0.43: Clean up now
+                    return self._send(200, SV.clean_now())
                 raise ValueError("Unknown action.")
             if u.path == "/api/pj":
                 from meshpool_harness import project_store as PS

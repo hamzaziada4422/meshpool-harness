@@ -5364,6 +5364,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         try:                                               # a file asked for in a chat with no folder of its own
             from meshpool_harness import nofolder as NF
             nf_note = NF.note(self.root, asked)
+            if not any(m.get("role") == "user" for m in self.messages):   # once, on the chat's first message
+                nf_note = "\n\n".join(x for x in (NF.own_note(self.root), nf_note) if x)
         except Exception:  # noqa: BLE001
             nf_note = ""
         if nf_note:
@@ -9119,7 +9121,18 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if not _sandbox_auto_on():
             return False
         # the one yes is kept in the chat's saved "allow" set too, so it outlives the reaper, a restart and a handoff
-        return self._sandboxed() or bool(getattr(self, "_folder_ok", False)) or _FOLDER_OK in (self.always or ())
+        return self._sandboxed() or self._own_folder() or bool(getattr(self, "_folder_ok", False)) or \
+            _FOLDER_OK in (self.always or ())
+
+    def _own_folder(self) -> bool:
+        """The chat works in its own folder (chats/<id>, made by meshpool for a chat with no folder of the user's).
+        0.0.43 (owner: "our own working folder ... it can do whatever it wants in that folder"): ordinary work, and
+        changing or deleting any file in it, runs without a question, sandbox or not. The network, installs, paths
+        elsewhere in the home folder and "Ask before every command and change" still ask."""
+        try:
+            return PR.own_folder(self.root)
+        except Exception:  # noqa: BLE001
+            return False
 
     def _office_convert_only(self, cmd: str, wd=None) -> bool:
         """The command is only a LibreOffice conversion of project files into the project (sandbox.office_only), and
