@@ -4573,7 +4573,11 @@ def stat_stack(c: dict, text: str = "") -> dict:
     dec = c.get("decimals")
     # the chart's own unit: a ratio/percentage suffix, or a currency with an optional magnitude ($m, €bn, £)
     usfx = {"%": "", "x": "x", "pp": " pp"}.get(cunit.lower())
-    cm = re.fullmatch(r"([$€£¥])?\s*(bn|mm|m|k|tn|b)?(\s*/\s*sh)?", cunit, re.I) if usfx is None else None
+    # 0.0.45: an ISO code too ("EUR m" read as a plain unit and drew "640 EUR m"; it reads EUR 640m)
+    cm = re.fullmatch(r"([$€£¥]|(?:EUR|USD|GBP|CHF|JPY|CNY|AUD|CAD|SEK|NOK|DKK|INR|AED|SAR|EGP|ZAR|SGD|HKD)(?=\s|$|bn|m\b|k\b))?"
+                      r"\s*(bn|mm|m|k|tn|b)?(\s*/\s*sh)?", cunit, re.I) if usfx is None else None
+    if cm and not (cm.group(1) or cm.group(2) or cm.group(3)) and cunit:
+        cm = None
     other = " " + cunit if cunit and usfx is None and not cm else ""     # a plain unit: 450 stores
     for se in c.get("series") or []:
         for cat, v in zip(c.get("categories") or [], se.get("values") or []):
@@ -4585,7 +4589,8 @@ def stat_stack(c: dict, text: str = "") -> dict:
             pct = cunit == "%" or (usfx is None and not other and not money and abs(v) <= 100   # whatever the label
                                    and bool(re.search(r"%|share of|percent|premium|margin|growth", ctx_, re.I)))
             per_share = bool(re.search(r"/\s*sh|per share|price", ctx_, re.I) or (cm and cm.group(3)))
-            cur = (cm.group(1) if cm and cm.group(1) else
+            cur = (cm.group(1).upper() + " " if cm and cm.group(1) and len(cm.group(1)) == 3 else
+                   cm.group(1) if cm and cm.group(1) else
                    "$" if not (pct or usfx or other) and re.search(r"\$|dollar|price|value|cost|revenue|debt|capex",
                                                                    ctx_ + " " + cunit, re.I) else "")
             mag = ("" if per_share or pct or usfx or other else

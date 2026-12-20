@@ -693,3 +693,46 @@ def fix_growth_period(slides: list) -> list[str]:
                 x[i] = fix(v) if isinstance(v, str) else (edit(v) or v)
     edit(slides)
     return done
+
+
+# A market-sizing tier the writer drew at a value the sources do not hold, to have something to draw: "Our ARR in
+# Germany EUR 1m ... Germany nil, shown at EUR 1m so the tier can be drawn" (0.0.45 audit, Lumora deck). The page
+# then states a figure no one gave; the band goes, and the page's text keeps saying there is none.
+_PLACEHOLDER_TIER = re.compile(
+    r"(?i)\bnil\b|\bnone (?:today|yet)\b|\bplaceholder\b|\bnominal(?:ly)?\b|"
+    r"\bso (?:that )?(?:the|this|it|a) (?:tier|band|circle|ring|bar|level)\b[^.]{0,20}\b(?:drawn|shown|visible|appears?)|"
+    r"\bshown at\b[^.]{0,30}\bso\b|\bfor (?:display|drawing)(?: only)?\b|\bnot (?:yet )?(?:sized|known|available)\b|"
+    r"\bno (?:\w+ ){0,2}(?:arr|revenue|sales|share|customers)\b[^.]{0,20}\b(?:today|yet)\b")
+
+
+def drop_placeholder_tiers(slides: list) -> list[str]:
+    """Market-sizing tiers whose value is zero or below, or whose basis says the figure is not real (nil, a
+    placeholder, shown at a value so the tier can be drawn), come off. Two tiers always stay. Returns what changed."""
+    done: list[str] = []
+    for n, s in enumerate(slides or [], 1):
+        nodes = [s] + [p for p in (s.get("parts") or []) if isinstance(p, dict)] if isinstance(s, dict) else []
+        for node in nodes:
+            tiers = node.get("tiers")
+            if not isinstance(tiers, list) or len(tiers) < 3:
+                continue
+            bad = []
+            for i, t in enumerate(tiers):
+                if not isinstance(t, dict):
+                    continue
+                v = t.get("value")
+                words = f"{t.get('basis') or ''} {t.get('note') or ''}"
+                if (isinstance(v, (int, float)) and v <= 0) or _PLACEHOLDER_TIER.search(words):
+                    bad.append(i)
+            bad = bad[:max(0, len(tiers) - 2)]
+            if not bad:
+                continue
+            hl = node.get("highlight")
+            for i in reversed(bad):
+                t = tiers.pop(i)
+                done.append(f"slide {n}: took off the {t.get('label') or 'tier'} band "
+                            f"({t.get('name') or ''}): its value is not in the sources")
+                if isinstance(hl, int):
+                    hl = hl - 1 if hl > i else (len(tiers) - 1 if hl == i else hl)
+            if isinstance(hl, int):
+                node["highlight"] = max(0, min(hl, len(tiers) - 1))
+    return done
