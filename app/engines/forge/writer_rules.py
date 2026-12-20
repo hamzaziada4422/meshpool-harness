@@ -622,3 +622,74 @@ def fix_score_totals(slide: dict) -> list[str]:
                     edit(v)
     edit(slide)
     return done
+
+
+_MONEY = re.compile(r"([£$€])\s?(\d+(?:\.\d+)?)\s?(bn|billion|m|million|k)\b", re.I)
+_PER_YEAR = re.compile(r"^\s+(?:a|per|each)\s+year\b|^\s+annually\b|^\s+every\s+year\b", re.I)
+_YEARS = {2: "two", 3: "three", 4: "four", 5: "five"}
+
+
+def _money_m(num: str, unit: str) -> float:
+    u = unit.lower()
+    return float(num) * (1000.0 if u.startswith("b") else 0.001 if u == "k" else 1.0)
+
+
+def fix_growth_period(slides: list) -> list[str]:
+    """A money figure said to come "a year" that is the growth of several years: "the segment adds about £200m a year"
+    when £1.1bn growing 9% adds about £100m a year and £200m over two (0.0.44 audit, Halden deck). The bases are the
+    deck's own money figures, the rate a percentage in the same sentence; the words change only when the figure is
+    far from one year's growth and within 6% of two to five years' growth. Returns what was changed."""
+    texts: list[str] = []
+
+    def collect(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k not in ("prov", "title_prov", "id", "node", "notes"):
+                    collect(v)
+        elif isinstance(x, list):
+            for v in x:
+                collect(v)
+        elif isinstance(x, str):
+            texts.append(x)
+    collect(slides)
+    bases = sorted({(m.group(1), _money_m(m.group(2), m.group(3))) for t in texts for m in _MONEY.finditer(t)})
+    done: list[str] = []
+
+    def fix_sentence(sent: str) -> str:
+        rates = [float(r) / 100 for r in re.findall(r"(\d+(?:\.\d+)?)\s?%", sent) if 0 < float(r) <= 50]
+        if not rates:
+            return sent
+        for m in list(_MONEY.finditer(sent))[::-1]:
+            tail = _PER_YEAR.match(sent[m.end():])
+            if not tail:
+                continue
+            v = _money_m(m.group(2), m.group(3))
+            fits = []                                     # (error, years): the same currency, the closest fit
+            for cur, b in bases:
+                for r in rates:
+                    if cur != m.group(1) or b < 3 * v or abs(b * r - v) <= 0.2 * v:
+                        continue
+                    for n, word in _YEARS.items():
+                        err = abs(b * ((1 + r) ** n - 1) - v) / v
+                        if err <= 0.06:
+                            fits.append((err, n, word))
+            best = min(fits)[2] if fits else None
+            if best:
+                sent = sent[:m.end()] + f" over {best} years" + sent[m.end() + tail.end():]
+                done.append(f"'{m.group(0)} a year' is {best} years of growth: now 'over {best} years'")
+        return sent
+
+    def fix(t: str) -> str:
+        return "".join(fix_sentence(p) for p in re.split(r"(?<=[.;!?])(\s+)", t))
+
+    def edit(x):
+        if isinstance(x, dict):
+            for k, v in list(x.items()):
+                if k in ("prov", "title_prov", "id", "node"):
+                    continue
+                x[k] = fix(v) if isinstance(v, str) else (edit(v) or v)
+        elif isinstance(x, list):
+            for i, v in enumerate(x):
+                x[i] = fix(v) if isinstance(v, str) else (edit(v) or v)
+    edit(slides)
+    return done

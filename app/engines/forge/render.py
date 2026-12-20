@@ -3539,6 +3539,21 @@ def _content_widths(cols, rows, w, size_, f_reg, f_bold) -> list[float]:
     return [mn + room * ex / sum(extra) for mn, ex in zip(mins, extra)]
 
 
+def table_word_widths(cols, rows, size, f_reg=None, f_bold=None) -> list:
+    """Each column's narrowest width with every word whole: its longest heading word (bold, size + 2) or cell word
+    (size; the first column bold), with the cell margins _table's words_fit allows for."""
+    from .common import text_width_in
+    f_reg = f_reg or _font("body")
+    f_bold = f_bold or _font("body", True)
+    out = []
+    for ci in range(len(cols)):
+        heads = [text_width_in(wd, size + 2, f_bold) for wd in re.findall(r"\S+", _plain(cols[ci]))]
+        cells = [text_width_in(wd, size, f_bold if ci == 0 else f_reg)
+                 for r in rows if ci < len(r) for wd in re.findall(r"\S+", _plain(r[ci]))]
+        out.append(max(heads + cells + [0.0]) / 0.94 + 0.3 + 0.01)
+    return out
+
+
 def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     t = _drop_na_columns(t)
     groups = t.get("groups")
@@ -3587,6 +3602,15 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
         return True
     while size_ > 10 and (sum(row_heights(size_, row_min(size_))) + head_h(size_) > h or not words_fit(size_)):
         size_ -= 1
+    if not words_fit(size_) and not widths:
+        # at the smallest size a word still breaks ("Capita / l"): each column gets at least its longest word, the
+        # room left shared as the content asked (0.0.44 audit: a five-column table beside a harvey grid)
+        mins = table_word_widths(cols, rows, size_, f_reg, f_bold)
+        if sum(mins) <= w:
+            extra = [max(0.0, c - m) for c, m in zip(colw, mins)]
+            share = (w - sum(mins)) / (sum(extra) or 1.0)
+            colw = [m + e * share for m, e in zip(mins, extra)] if sum(extra) else \
+                [m + (w - sum(mins)) / len(mins) for m in mins]
     base_size = T["cell"]
     if not t.get("_fixed_size") and size_ >= base_size:            # a short table in a tall box: a step or two up
         while (size_ < base_size + 3 and sum(row_heights(size_ + 1, row_min(size_ + 1))) + head_h(size_ + 1)
@@ -3938,6 +3962,7 @@ def _emptied(d: dict) -> bool:
 
 _GAPCELL = re.compile(r"\[GAP[^\]]*\]")
 _NA = re.compile(r"(?i)^\s*(n/a|n\.a\.|not available)\s*$")     # a dash is a nil in a finance table, not a gap
+_NOTE_HEAD = re.compile(r"(?i)^\s*(?:notes?|comments?|sources?|basis|remarks?|reference)\s*$")
 _VALUE_HEAD = re.compile(r"(?i)^\s*(value|amount|figure|terms?|number|total|price|size|\$|€|£)\b")
 
 
@@ -3995,7 +4020,11 @@ def _table_gaps(t: dict, s: dict) -> dict:
     rows = [[_GAPCELL.sub("N/A", c) if _GAPCELL.search(c) and _is_na(c) else _GAPCELL.sub("not available", c)
              for c in r] for r in rows]
     na = lambda c: _is_na(c)                               # noqa: E731
-    keyval = len(cols) <= 4 and any(_VALUE_HEAD.match(c) for c in cols[1:2])
+    # a key-value table (deal terms: Term, Value, and at most a note or source column): a row with no value goes.
+    # A risk table's "Risk, Size, Mitigation" is not one: the risk and its mitigation stand without a size, and the
+    # labour-shortage row was dropped whole (0.0.44 audit, Halden deck)
+    keyval = len(cols) <= 4 and any(_VALUE_HEAD.match(c) for c in cols[1:2]) and all(
+        _NOTE_HEAD.match(_plain(c)) for c in cols[2:])
     note = lambda m: NT.qa(s, m)  # noqa: E731
     keep, gone = [], []
     for i, r in enumerate(rows):
@@ -6455,8 +6484,9 @@ def a_agenda(ctx, s, sl, n):
         from .cutoff import dangling as _dg
         if _dg(got, as_cut=True):                              # a name that stops before its sentence ends stays whole
             return t
-        return got if t.startswith(got) and re.match(r"[,;:.!?]|\s", t[len(got):len(got) + 1] or ".") and len(got.split()) < len(t.split()) and \
-            re.search(r"[,;:]\s|\s(?:while|because|but|so|whereas)\s", t[len(got) - 1:len(got) + 12]) else t
+        # only a cut AT the clause break: "... completion in 14" passed because ", with" came two words later
+        return got if t.startswith(got) and len(got.split()) < len(t.split()) and \
+            re.match(r"[,;:]\s|\s+(?:while|because|but|so|whereas)\s", t[len(got):]) else t
     secs = [dict(x, title=_nm(x["title"]), full=x["title"]) for x in secs]
     if any(len(x["title"].split()) > 6 for x in secs):          # long names carry the page: the claim line beside them goes
         secs = [dict(x, detail=None) for x in secs]

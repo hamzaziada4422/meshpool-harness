@@ -2247,8 +2247,18 @@ def harvey_min_w(p) -> float:
     return 0.95 + len(crit) * (longest + 0.14)
 
 
+def table_min_w(p) -> float:
+    """The narrowest column a table part fits in with every word of its heads and cells whole at 10 pt: a five-column
+    table in a side column broke "Capital" into "Capita / l" and "margin" into "margi / n" (0.0.44 audit)."""
+    t = p.get("table") if isinstance(p.get("table"), dict) else p
+    cols = list(t.get("columns") or [])
+    rows = [list(r) for r in t.get("rows") or [] if isinstance(r, (list, tuple))]
+    return sum(R.table_word_widths(cols, rows, 10)) if len(cols) >= 2 else 0.0
+
+
 def _too_narrow(placed) -> bool:
-    return any(p.get("type") == "harvey" and b[2] < harvey_min_w(p) - 0.01 for j, b, p in placed)
+    return any((p.get("type") == "harvey" and b[2] < harvey_min_w(p) - 0.01) or
+               (p.get("type") == "table" and b[2] < table_min_w(p) - 0.01) for j, b, p in placed)
 
 
 def wide_part(p) -> bool:

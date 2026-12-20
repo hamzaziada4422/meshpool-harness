@@ -4735,6 +4735,7 @@ built by the engine: do not write them.""",
                     grounded_log.append(f"slide {n_}: moved {m_}")
                 for m_ in WR.fix_score_totals(s_):        # a score total the grid's own discs do not add to
                     grounded_log.append(f"slide {n_}: {m_}")
+            grounded_log.extend(WR.fix_growth_period(slides))   # "£200m a year" that is two years of growth
         except Exception as e:  # noqa: BLE001 - the check after rendering still reports what is left
             grounded_log.append(f"chart agreement skipped: {type(e).__name__}")
         from engines.forge import trace as _TRI   # labelled illustrative only when the user asked for it

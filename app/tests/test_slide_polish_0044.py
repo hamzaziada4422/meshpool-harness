@@ -161,3 +161,92 @@ def test_summary_pages_fall_back_to_position():
     s = {"points": [{"lead": "Alpha beta"}, {"lead": "Gamma delta"}]}
     slides = [{"_section": "01 | A", "title": "Nothing alike"}, {"_section": "02 | B", "title": "Other words"}]
     assert R.summary_pages(s, slides, ["1", "2"]) == ["1", "2"]
+
+
+# ------------------------------------------------------------------ second round (fresh deck, 0.0.44)
+def test_market_to_segment_and_remainder_arrows():
+    assert CF.part_of_total("UK chilled ready meals market", "Premium segment")
+    assert not CF.part_of_total("Market", "Market 2030")
+    assert CF.rest_category("All other brands") and CF.rest_category("Others") and CF.rest_category("Rest of market")
+    assert not CF.rest_category("Other income") and not CF.rest_category("Tesco own-label")
+
+
+def test_no_arrow_to_the_rest_of_the_market(tmp_path):
+    slide = {"archetype": "grid", "layout": "halves", "title": "Three players hold 58% of the market",
+             "parts": [{"type": "chart", "heading": "Share of market, %, 2026",
+                        "chart": {"kind": "bar", "categories": ["M&S", "Tesco own-label", "Charlie Bigham's",
+                                                                "All other brands"],
+                                  "series": [{"name": "Share", "values": [24, 21, 13, 42]}], "unit": "%",
+                                  "deltas": [{"from": "Charlie Bigham's", "to": "All other brands"}]}},
+                       {"type": "text", "heading": "So what", "bullets": [{"text": "M&S leads at 24%"}]}]}
+    out = tmp_path / "d.pptx"
+    R.render([_cover(), slide], str(out))
+    assert not [t for t in _texts(out, 2) if "29" in t]
+
+
+def test_a_risk_row_without_a_size_keeps_its_row():
+    t = {"columns": ["Risk", "Size", "Mitigation"],
+         "rows": [["Retailer concentration", "61% of chilled sales", "Hold listings"],
+                  ["Input cost inflation", "7% in 2026", "Recipe carries the cost"],
+                  ["Labour shortages", "[GAP: labour measure]", "Retain plant staff"]]}
+    out = R._table_gaps(copy.deepcopy(t), {})
+    assert [r[0] for r in out["rows"]] == ["Retailer concentration", "Input cost inflation", "Labour shortages"]
+    kv = {"columns": ["Term", "Value"], "rows": [["Price", "£180m"], ["Equity value", "[GAP: equity]"]]}
+    assert [r[0] for r in R._table_gaps(copy.deepcopy(kv), {})["rows"]] == ["Price"]   # deal terms: still goes
+
+
+def test_a_wide_table_leaves_a_narrow_column(tmp_path):
+    from engines.forge import parts as P
+    tbl = {"type": "table", "heading": "The same measures", "table": {
+        "columns": ["Option", "Capital", "Time to break even", "Return or margin", "Brand control"],
+        "rows": [["Acquire a premium brand", "About £180m", "14 months to integrate", "£18m EBITDA by year 3",
+                  "Full, we own the brand"],
+                 ["Build our own brand", "£45m capex", "30 months", "Not established", "Full, but no brand"],
+                 ["Co-pack partnership", "£8m capex", "Not established", "6% margin", "None"]]}}
+    assert P.table_min_w(tbl) > 4.5
+    s = copy.deepcopy(HARVEY)
+    s["layout"] = "main_side"
+    s["parts"] = [s["parts"][0], tbl, {"type": "callout", "text": "Acquisition is the only route to £18m EBITDA"}]
+    out = tmp_path / "d.pptx"
+    R.render([_cover(), s], str(out))
+    sl = Presentation(str(out)).slides[1]
+    t = next(sh for sh in sl.shapes if sh.has_table)
+    widths = [c.width / 914400 for c in t.table.columns]
+    need = R.table_word_widths(tbl["table"]["columns"], tbl["table"]["rows"], 10)
+    assert all(w_ >= n_ - 0.02 for w_, n_ in zip(widths, need)), (widths, need)
+
+
+def test_agenda_names_are_cut_only_at_a_clause():
+    s = {"archetype": "agenda", "title": "Agenda", "sections": [
+        {"no": str(i), "title": t, "page": 3 + i} for i, t in enumerate([
+            "The UK chilled market is £3.9bn and the premium slice is growing twice as fast",
+            "The plan runs from mandate to completion in 14 months, with three gates",
+            "Approve the mandate and the £180m ceiling"], 1)]}
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        R.render([_cover(), s], d + "/a.pptx")
+        words = " ".join(_texts(d + "/a.pptx", 2))
+    assert "completion in 14 months" in words
+    assert "completion in 14\n" not in words and not words.rstrip().endswith("in 14")
+
+
+def test_growth_said_a_year_that_is_two_years_of_growth():
+    from engines.forge.writer_rules import fix_growth_period
+    deck = [{"title": "The premium segment is £1.1bn and grows 9% a year"},
+            {"title": "Waiting costs the growth", "takeaway": {"text": "Two years of 9% premium growth: the segment "
+                                                                       "adds about £200m a year while Halden builds"}},
+            {"title": "Halden's Nordic revenue is €640m"}]
+    done = fix_growth_period(deck)
+    assert deck[1]["takeaway"]["text"].endswith("adds about £200m over two years while Halden builds")
+    assert len(done) == 1
+    one = [{"title": "£1.1bn growing 9% adds about £100m a year"}]
+    assert fix_growth_period(one) == [] and one[0]["title"].endswith("£100m a year")
+
+
+def test_the_rest_of_a_sourced_share_is_not_flagged():
+    from engines.forge import grounded as GR
+    brief = "Top 3 players hold 58% share (M&S 24%, Tesco own-label 21%, Charlie Bigham's 13%)."
+    s = {"archetype": "grid", "title": "Three players hold 58%, leaving 42% fragmented",
+         "parts": [{"type": "text", "bullets": [{"text": "The remaining 42% is fragmented"}]}]}
+    GR.label_unsourced([s], GR.sources(brief, None), GR.request_of(brief))
+    assert "42" not in " ".join(s.get("footnotes") or [])
