@@ -113,22 +113,24 @@ def test_keyless_request_points_at_shadow_and_does_not_pretend_an_answer(tmp_pat
 
 # ---- M03 / M04 --------------------------------------------------------------------------------------------------
 
-def test_terminal_setup_lists_another_api_key_with_no_flag(monkeypatch):
+def test_terminal_setup_signs_in_and_offers_no_key_menu(monkeypatch):
+    """0.0.47: `meshpool setup` signs in with meshpool, like the app. No menu of keys is shown."""
+    from meshpool_harness import cli_app
     from meshpool_harness.agent import onboard as OB
-    seen = {}
-
-    def choose(st, opts, d):
-        seen["labels"] = [o[0] for o in opts]
-        return None
-    monkeypatch.delenv("MESHPOOL_SIGNINS", raising=False)
-    monkeypatch.setattr(OB, "_choose", choose)
+    seen, used = {}, []
+    monkeypatch.delenv("MESHPOOL_API_KEY", raising=False)
+    monkeypatch.delenv("MH_MESHPOOL_SIGNIN", raising=False)
+    monkeypatch.setattr(OB, "_choose", lambda st, opts, d: seen.setdefault("labels", [o[0] for o in opts]))
     monkeypatch.setattr(OB, "_p", lambda *a, **k: None)
+    monkeypatch.setattr(OB, "_use", used.append)
+    monkeypatch.setattr(OB, "_agent_note", lambda st: None)
+    monkeypatch.setattr(cli_app, "login_signin", lambda rest, say=print: 0)
 
     class St:
         def __getattr__(self, n):
             return lambda s="": s
-    OB.provider_step(St(), 1)
-    assert seen["labels"] == ["meshpool API key", "Another API key"]
+    assert OB.provider_step(St(), 1) is True
+    assert "labels" not in seen and used == ["meshpool"]
 
 
 def test_terminal_empty_key_never_opens_a_browser(monkeypatch):
@@ -310,7 +312,7 @@ def test_the_two_docs_do_not_both_present_an_office_7_headline_as_current():
 
 def test_setup_doc_agrees_with_the_product():
     setup = (ROOT / "docs" / "SETUP.md").read_text("utf-8")
-    assert "~/.config/meshpool" not in setup and "Another API key" in setup
+    assert "~/.config/meshpool" not in setup and "Sign in with meshpool" in setup and "Another API key" not in setup
 
 
 # ---- M27 --------------------------------------------------------------------------------------------------------

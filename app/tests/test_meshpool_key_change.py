@@ -72,15 +72,14 @@ def test_a_wrong_key_is_not_saved(home, gateway, monkeypatch):  # noqa: F811
     assert C.read()["MESHPOOL_API_KEY"] == "old-key-1234567"
 
 
-def test_settings_saves_the_meshpool_key_in_one_step():
+def test_settings_signs_in_and_has_no_key_box():
+    # 0.0.47: the meshpool account page signs in; there is no key to paste and no other model service to set up.
     js = (UI / "settings.js").read_text(encoding="utf-8")
     page = js[js.index("async function providerPage"):js.index("async function stylesPage")]
-    assert 'id="mpSave"' in page and 'post("/api/onboard", {provider: "meshpool", key: k})' in page
-    mp = page[page.index('<h4 class="sr-h first">'):page.index("Use another model service instead")]
-    for step in ("pvTest", "pvScheme", "pvHeader", "pvModels"):    # no test button, key scheme or model pick for it
-        assert step not in mp, step
-    adv = page[page.index("Use another model service instead"):page.index("</details>`;")]
-    assert 'id="pvScheme"' in adv and 'id="pvTest"' in adv          # those stay for another model service
+    assert 'id="mpSignIn"' in page and "mpSignIn(" in page
+    assert 'id="mpSave"' not in page and "Use another model service instead" not in page
+    for step in ("pvTest", "pvScheme", "pvHeader", "pvKey", "pvBase"):
+        assert step not in page, step
 
 
 def test_meshpool_login_changes_the_key_in_one_step(home, gateway, monkeypatch, capsys):  # noqa: F811

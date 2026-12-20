@@ -12,7 +12,7 @@ function relDate(t) {
 const G = {tab: {}, q: {}, sort: {projects: "recent"}, view: "", find: {}};
 function gHead(name, {tabs, tools = "", extra = ""}) {
   return `<header class="gh"><h1>${PAGE_TITLE[name]}</h1>${extra}</header>
-    <div class="gbar"><div class="gtabs" role="tablist">${(tabs || []).map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${(G.tab[name] || tabs[0][0]) === k}">${esc(l)}</button>`).join("")}</div><span class="sp"></span>${tools}</div>
+    ${tabs && tabs.length > 1 || tools ? `<div class="gbar"><div class="gtabs" role="tablist">${(tabs && tabs.length > 1 ? tabs : []).map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${(G.tab[name] || tabs[0][0]) === k}">${esc(l)}</button>`).join("")}</div><span class="sp"></span>${tools}</div>` : ""}
     <div class="gfind" id="gfind" ${G.find[name] ? "" : "hidden"}><input id="gq" placeholder="Search ${PAGE_TITLE[name].toLowerCase()}" value="${esc(G.q[name] || "")}" aria-label="Search ${PAGE_TITLE[name].toLowerCase()}" autocomplete="off"></div>`;
 }
 const gBtn = (id, ic, tip, on) => `<button class="iconbtn gbtn ${on ? "on" : ""}" id="${id}" data-tip="${tip}" data-tip-pos="below" aria-label="${tip}">${ICON[ic]}</button>`;
@@ -37,16 +37,15 @@ function pageProjects() {
   list = [...list].sort(G.sort.projects === "name" ? (a, z) => a.name.localeCompare(z.name) : (a, z) => (z.updated || 0) - (a.updated || 0));
   list = [...list.filter(p => p.pinned), ...list.filter(p => !p.pinned)];
   const cards = list.map(p => gcard(p.id, `<span class="gico">${ICON.stack}</span><span class="gt"><b>${esc(p.name)}</b><small>${esc(relDate(p.updated))}${p.link ? " · " + (p.link.type === "github" ? "GitHub" : "Folder") : ""}</small></span>${p.pinned ? `<span class="gpin" title="Pinned">${ICON.pin}</span>` : ""}<button class="iconbtn more" data-pmenu="${esc(p.id)}" aria-label="Options for ${esc(p.name)}">${ICON.more}</button>`, "proj")).join("");
-  const body = cards ? `<div class="ggrid c2">${cards}</div>` : `<div class="gempty"><b>${q ? "No projects match." : "No projects yet."}</b><span>${q ? "Try fewer words." : "A project keeps related chats together, with its own instructions, files and memory."}</span>${q ? "" : `<button class="btn primary" id="gNew2">New project</button>`}</div>`;
+  const body = cards ? `<div class="ggrid c2">${cards}</div>` : `<div class="gempty"><b>${q ? "No projects match." : "No projects yet."}</b><span>${q ? "Try fewer words." : "A project keeps related chats together, with its own instructions, files and memory."}</span></div>`;
   const keep = $("#gq") && document.activeElement === $("#gq");
   if (!$(".gal .gcards")) {
-    shell0(gHead("projects", {tabs: [["all", "All projects"]], tools: `${gBtn("gSearch", "search", "Search", G.find.projects)}${gBtn("gSort", "sort", "Sort")}<button class="btn primary" id="gNew">New project</button>`}) + `<div class="gcards" id="gcards"></div>`);
+    shell0(gHead("projects", {tabs: [["all", "All projects"]], tools: `${S.pj.length ? gBtn("gSearch", "search", "Search", G.find.projects) + gBtn("gSort", "sort", "Sort") : ""}<button class="btn primary" id="gNew">New project</button>`}) + `<div class="gcards" id="gcards"></div>`);
     $("#gNew").onclick = () => newProjectFlow();
-    $("#gSort").onclick = e => ctxMenu({type: "click", currentTarget: e.currentTarget}, [["recent", "Recent activity"], ["name", "Name"]].map(([k, l]) => ({label: l, checked: G.sort.projects === k ? true : undefined, fn: () => { G.sort.projects = k; pageProjects(); }})));
+    if ($("#gSort")) $("#gSort").onclick = e => ctxMenu({type: "click", currentTarget: e.currentTarget}, [["recent", "Recent activity"], ["name", "Name"]].map(([k, l]) => ({label: l, checked: G.sort.projects === k ? true : undefined, fn: () => { G.sort.projects = k; pageProjects(); }})));
     bindHead("projects", pageProjects);
   }
   $("#gcards").innerHTML = body;
-  $("#gNew2")?.addEventListener("click", () => newProjectFlow());
   if (keep) $("#gq")?.focus();
   const grid = $("#gcards");
   grid.onclick = e => { const m = e.target.closest("[data-pmenu]"); if (m) { e.stopPropagation(); return projMenu({type: "click", currentTarget: m}, m.dataset.pmenu); } const c = e.target.closest(".gcard"); if (c) openProject(c.dataset.id); };
@@ -59,7 +58,7 @@ const MAKE = [
   ["Docs", "blue", "docx", "Write a Word document: "], ["Slides", "orange", "pptx", "Make a slide deck about "], ["Sheets", "green", "xlsx", "Build an Excel spreadsheet that "],
   ["PDF", "red", "pdf", "Make a PDF report on "], ["Data", "purple", "json", "Analyse the data I attach and "], ["Web page", "pink", "html", "Build a single web page that "],
 ];
-const TYPE_IC = {Docs: "files", Slides: "grid", Sheets: "lines", PDF: "file", Data: "list", Web: "globe", Images: "eye"};
+const TYPE_IC = {Docs: "fdoc", Slides: "fdeck", Sheets: "fsheet", PDF: "file", Data: "stack", Web: "globe2", "Web page": "globe2", Images: "fimg"};
 async function pageArtifacts() {
   G.view = G.view || store("art_view") || "grid";
   if (!G.art) { shell0(`<header class="gh"><h1>${T('pages.artifacts')}</h1></header><div class="gskel">${Array(6).fill(`<div class="gcard sk"><div class="gth"></div><div class="gm"></div></div>`).join("")}</div>`); }
@@ -70,15 +69,15 @@ async function pageArtifacts() {
     const tab = G.tab.artifacts || "all", q = (G.q.artifacts || "").toLowerCase();
     const types = Object.keys(d.types);
     const list = d.artifacts.filter(a => (tab === "all" || a.type === tab) && (!q || a.name.toLowerCase().includes(q) || a.session_title.toLowerCase().includes(q)));
-    const banner = store("art_banner_off") ? "" : `<div class="gbanner"><div><b>Everything meshpool makes lands here</b><span>Documents, sheets, decks and images from all your chats are collected on this page. Open one to see it in its own app.</span></div><button class="iconbtn" id="gbX" aria-label="${T('composer.dismiss')}">${ICON.x}</button></div>`;
+    const banner = store("art_banner_off") || !d.artifacts.length ? "" : `<div class="gbanner"><div><b>Everything meshpool makes lands here</b><span>Documents, sheets, decks and images from all your chats are collected on this page. Open one to see it in its own app.</span></div><button class="iconbtn" id="gbX" aria-label="${T('composer.dismiss')}">${ICON.x}</button></div>`;
     const tiles = MAKE.map(([n, tint, ext, prompt]) => `<button class="mk ${tint}" data-mk="${esc(prompt)}"><span class="mkt">${ICON[TYPE_IC[n] || "file"]}</span><span class="mkl">${n}</span></button>`).join("");
     const card = a => `<div class="gcard art ${G.view}" tabindex="0" data-open="${esc(a.id)}"><div class="gth ${a.tint}">${/^(png|jpe?g|gif|svg)$/.test(a.ext) ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&root=${encodeURIComponent(a.root)}&path=${encodeURIComponent(a.path)}">` : `<span class="gx">${ICON[TYPE_IC[a.type] || "file"]}<b>.${esc(a.ext)}</b></span>`}</div><div class="gm"><b title="${esc(a.name)}">${esc(a.name)}</b><small>${esc(a.type)} · ${esc(relDate(a.updated))}</small><small class="gwhere" title="${esc(a.root + "/" + a.path)}">in ${esc(a.path.includes("/") ? a.path.slice(0, a.path.lastIndexOf("/")) : projName(a.root))}</small></div></div>`;
     const body = list.length ? `<div class="ggrid ${G.view === "list" ? "c1" : "c3"}">${list.map(card).join("")}</div>` : `<div class="gempty"><b>${d.artifacts.length ? "No artifacts match." : "Nothing made yet."}</b><span>${d.artifacts.length ? "Try another type or fewer words." : "Ask meshpool for a document, a sheet or a deck. Files it makes show up here."}</span></div>`;
-    shell0(gHead("artifacts", {tabs: [["all", "All"], ...types.map(t => [t, t])], tools: `${gBtn("gSearch", "search", T('composer.search'), G.find.artifacts)}${gBtn("gView", G.view === "list" ? "grid" : "lines", G.view === "list" ? "Grid view" : "List view")}${gBtn("gPlus", "plus", "New artifact")}`}) + banner + `<h2 class="gsub">Make something new</h2><div class="mkrow">${tiles}</div><div id="gart">${body}</div>`);
+    shell0(gHead("artifacts", {tabs: [["all", "All"], ...types.map(t => [t, t])], tools: `${d.artifacts.length ? gBtn("gSearch", "search", T('composer.search'), G.find.artifacts) + gBtn("gView", G.view === "list" ? "grid" : "lines", G.view === "list" ? "Grid view" : "List view") : ""}${d.artifacts.length ? gBtn("gPlus", "plus", "New artifact") : ""}`}) + banner + `<h2 class="gsub">Make something new</h2><div class="mkrow">${tiles}</div><div id="gart">${body}</div>`);
     bindHead("artifacts", () => draw());
     $("#gbX")?.addEventListener("click", () => { store("art_banner_off", true); draw(); });
-    $("#gView").onclick = () => { G.view = G.view === "list" ? "grid" : "list"; store("art_view", G.view); draw(); };
-    $("#gPlus").onclick = e => newArtifact(e.currentTarget);
+    if ($("#gView")) $("#gView").onclick = () => { G.view = G.view === "list" ? "grid" : "list"; store("art_view", G.view); draw(); };
+    if ($("#gPlus")) $("#gPlus").onclick = e => newArtifact(e.currentTarget);
     $$("[data-mk]").forEach(b => b.onclick = () => { newThread(); const i = $("#input"); i.value = b.dataset.mk; i.focus(); i.dispatchEvent(new Event("input")); });
     const open = id => { const a = d.artifacts.find(x => x.id === id); if (a) openPreview(a.root, a.path); };
     // the file's own first page, not a generic icon (documents, decks, PDFs); so three versions can be told apart
@@ -154,14 +153,13 @@ async function pageScheduled() {
     const tasks = d.tasks.filter(t => !q || t.name.toLowerCase().includes(q) || t.prompt.toLowerCase().includes(q));
     const card = t => gcard(t.id, `<div class="gt"><b>${esc(t.name)}</b>${t.unread ? `<i class="bdot" aria-label="Unread result"></i>` : ""}<p class="clip2">${esc(t.prompt)}</p><small class="st ${t.enabled ? "on" : ""}">${esc(t.status)} · ${esc(t.schedule)}</small>${t.error ? `<small class="st bad">Could not start: ${esc(t.error)}</small>` : ""}${t.invalid ? `<small class="st bad">${esc(t.invalid)}</small>` : ""}${t.skipped ? `<small>Skipped a run: ${esc(t.skipped)}</small>` : ""}${t.running ? `<small>Running now</small>` : ""}</div>${t.project ? `<span class="gchip">${ICON.stack}${esc(t.project)}</span>` : ""}<button class="iconbtn more" data-tk="${esc(t.id)}" aria-label="Options for ${esc(t.name)}">${ICON.more}</button>`, "task");
     const tpl = (t, i) => gcard("t" + i, `<div class="gt"><b>${esc(t.name)}</b><p class="clip2">${esc(t.prompt)}</p><small>${esc(WHENS.find(w => w[0] === t.when)?.[1] || "")}${t.time ? " at " + t.time : ""}</small></div>`, "task tpl");
-    const body = tab === "templates" ? `<div class="ggrid c2">${d.templates.map(tpl).join("")}</div>` : tasks.length ? `<div class="ggrid c2">${tasks.map(card).join("")}</div>` : `<div class="gempty"><b>${q ? "No tasks match." : "No scheduled tasks yet."}</b><span>${q ? "Try fewer words." : "Have meshpool do something for you on a schedule: a daily briefing, a weekly recap, a repository check."}</span>${q ? "" : `<button class="btn primary" id="tkNew2">New task</button>`}</div>`;
-    shell0(gHead("scheduled", {tabs: [["yours", "Yours"], ["templates", "Templates"]], tools: `${gBtn("gSearch", "search", "Search", G.find.scheduled)}<button class="btn primary split" id="tkNew">New task<span class="sd">${ICON.chev}</span></button>`}) + (d.problem ? `<div class="gempty"><b>Your scheduled tasks could not be read.</b><span>${esc(d.problem)}</span><button class="btn" id="tkReset">Start fresh</button></div>` : "") + `<div id="gtk">${body}</div>`);
+    const body = tab === "templates" ? `<div class="ggrid c2">${d.templates.map(tpl).join("")}</div>` : tasks.length ? `<div class="ggrid c2">${tasks.map(card).join("")}</div>` : `<div class="gempty"><b>${q ? "No tasks match." : "No scheduled tasks yet."}</b><span>${q ? "Try fewer words." : "Have meshpool do something for you on a schedule: a daily briefing, a weekly recap, a repository check."}</span></div>`;
+    shell0(gHead("scheduled", {tabs: [["yours", "Yours"], ["templates", "Templates"]], tools: `${d.tasks.length ? gBtn("gSearch", "search", "Search", G.find.scheduled) : ""}<button class="btn primary split" id="tkNew">New task<span class="sd">${ICON.chev}</span></button>`}) + (d.problem ? `<div class="gempty"><b>Your scheduled tasks could not be read.</b><span>${esc(d.problem)}</span><button class="btn" id="tkReset">Start fresh</button></div>` : "") + `<div id="gtk">${body}</div>`);
     $("#tkReset")?.addEventListener("click", async () => { try { await post("/api/assistant", {action: "tasks_reset"}); pageScheduled(); } catch (err) { toast(err.message); } });
     bindHead("scheduled", () => draw());
     const add = async preset => { const v = await taskDialog(preset); if (v && await taskSave(v)) { await loadAccount(); pageScheduled(); } };
     $("#tkNew").onclick = () => add();
     if (tab === "yours") closedApp011();
-    $("#tkNew2")?.addEventListener("click", () => add());
     $$(".gcard.tpl").forEach(c => c.onclick = () => add(d.templates[+c.dataset.id.slice(1)]));
     $$(".gcard.task:not(.tpl)").forEach(c => {
       const t = d.tasks.find(x => x.id === c.dataset.id);

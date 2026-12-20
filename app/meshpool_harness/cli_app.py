@@ -47,10 +47,9 @@ HELP = {
                "export plus MH_SHARED_LIBRARY_SHA256 (or a file at <address>.sha256). `sync` downloads it. It is "
                "read after your own library and before the built-in one, and is never changed.",
     "help": "Usage: meshpool help [COMMAND | telemetry]",
-    "login": "Usage: meshpool login [--device | --browser | --key]\nSigns in to your meshpool account: meshpool login "
-             "opens your browser to sign in,\n--device shows a code to enter on another device, and --key asks for "
-             "a key instead.\nWith MH_MESHPOOL_SIGNIN=0, meshpool login asks for your meshpool API key.",
-    "setup": "Usage: meshpool setup\nFirst-run setup: key, folder and preferences.",
+    "login": "Usage: meshpool login [--device | --browser]\nSigns in to your meshpool account: meshpool login "
+             "opens your browser to sign in,\nand --device shows a code to enter on another device.",
+    "setup": "Usage: meshpool setup\nFirst-run setup: sign-in, folder and preferences.",
     "run-due": "Usage: meshpool run-due\nRun every scheduled task that is due, then exit. Exits 1 when a task "
                "could not be started.",
     "scheduler": "Usage: meshpool scheduler install | uninstall | status\nRun scheduled tasks while the app is closed.",
@@ -540,7 +539,7 @@ def login_signin(rest, open_browser=None, say=print, sleep=None) -> int | None:
         say(MS.DENIED)
         return 1
     say("Signed in. meshpool is connected." if not r.get("no_credit") else
-        "Signed in. Your key works, but your account has no credit left. Add credit at meshpool.ai.")
+        "Signed in, but your account has no credit left. Add credit at meshpool.ai.")
     return 0
 
 

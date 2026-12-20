@@ -23,11 +23,11 @@ meshpool is a cheaper way to run the models you already use. On the same model i
 It builds on open-source agents: the memory layer of Hermes Agent, the long-task layer of OpenHands, the coding and debugging engine of Codex CLI, and Hermes' sub-agents, with Pi, Hermes, Codex and OpenCode in the app as well ([what it takes from each project](docs/OPEN_SOURCE.md)). The one agent codes, researches with sources, and writes real Word, Excel (with live formulas), PowerPoint and PDF files that are checked before you get them. It runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your chats, files, memory and keys are stored on your computer. What the model needs to answer is sent to it through meshpool ([exactly what goes where](docs/DATA.md)). It asks before anything risky.
 
 > [!NOTE]
-> **meshpool is a beta (currently 0.0.46).** When something breaks, **Report this** opens a GitHub issue with your version and system filled in, or sends a private report when your company has set a support address. Your chats and files are not included.
+> **meshpool is a beta (currently 0.0.47).** Sign in with your meshpool account to start: there is no API key to paste.
 
 ## Start here
 
-Quick start, three lines on Mac or Linux (Windows: the [install section](#install)). No account and no key are needed for the first report:
+Quick start, three lines on Mac or Linux (Windows: the [install section](#install)). No account is needed for the first report:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.sh | sh
@@ -35,12 +35,12 @@ meshpool shadow --sample
 meshpool
 ```
 
-The second line prints a cost report on clearly labelled sample usage, with no model call. The third asks for a key once, then you can work.
+The second line prints a cost report on clearly labelled sample usage, with no model call. The third signs you in to your meshpool account once, then you can work.
 
 | If you want to | Read |
 |---|---|
 | Install the app or the terminal command | [Install](#install), then the [setup guide](docs/SETUP.md) |
-| Use your own model or key | [Providers](docs/PROVIDERS.md) and [connecting a model](docs/setup/connecting-a-model.md) |
+| Sign in and choose a model | [Connecting meshpool](docs/setup/connecting-a-model.md) |
 | Know what changed | [Release history](docs/RELEASE_HISTORY.md) |
 | Check the numbers below | [Benchmarks](docs/BENCHMARKS.md) and the raw rows in [docs/results](docs/results) |
 | Build it yourself | [Building](docs/BUILDING.md) and [releasing](docs/RELEASING.md) |
@@ -54,7 +54,7 @@ The second line prints a cost report on clearly labelled sample usage, with no m
 | Windows 10 or 11 | [Meshpool-Setup.exe](https://github.com/hamzaziada4422/meshpool-harness/releases/latest/download/Meshpool-Setup.exe) |
 | Linux, 64-bit Intel or AMD | [Meshpool-Linux-x64.tar.gz](https://github.com/hamzaziada4422/meshpool-harness/releases/latest/download/Meshpool-Linux-x64.tar.gz) |
 
-meshpool is not yet signed by Apple or Microsoft, so your computer asks you to confirm it once: the [setup guide](docs/SETUP.md) shows each step with pictures. On first launch, paste a key: a meshpool API key ([meshpool.ai](https://meshpool.ai)) or any OpenAI-compatible key you already have ("Another API key").
+meshpool is not yet signed by Apple or Microsoft, so your computer asks you to confirm it once: the [setup guide](docs/SETUP.md) shows each step with pictures. On first launch, press **Sign in with meshpool** and sign in with your meshpool account ([meshpool.ai](https://meshpool.ai)). There is nothing to copy or paste.
 
 **Linux app.** Unpack the download, then run `~/.local/share/Meshpool/install.sh` to add the menu entry and the `meshpool` command (for your user only):
 
@@ -125,17 +125,17 @@ Same model (DeepSeek V4.1 Flash), gateway, tasks and graders, against Codex CLI 
 ## Questions people ask
 
 ### Does it work with any model?
-Any model on the meshpool endpoint, or any OpenAI-compatible key you bring. In the app it can also run Hermes, Codex and OpenCode as its agents. Codex and OpenCode download the first time you use them.
+Any model on your meshpool account. In the app it can also run Hermes, Codex and OpenCode as its agents. Codex and OpenCode download the first time you use them.
 
 ### Where do my files go?
 They stay on your computer. Chats, memory and files live in meshpool's data folder. The model you choose sees what you send it.
 
 ### Do I need a meshpool account?
-No. A meshpool key gives you every model on one key, but your own OpenAI-compatible key works too, and `meshpool shadow` needs no key at all.
+Yes. You sign in with it, and it gives you every model in one place. `meshpool shadow` needs no account at all.
 
 ## Honest limits
 
-- **It is a beta.** Things break. **Report this** next to an error opens a GitHub issue with your version and system filled in. Your chats and files are never included.
+- **It is a beta.** Things break. **Copy diagnostics** in Settings, About and updates copies your version and system details, never your chats or files.
 - **Not signed by Apple or Microsoft yet.** Your computer asks you to confirm it once.
 - **The download is large** (0.0.28: 705 MB for Apple silicon, 754 MB for Intel Macs, 818 MB for Windows, 1.1 GB for Linux), because it carries what it runs: LibreOffice, a browser, Python and Node. Add-on servers that download on first use are pinned to one version.
 - **OCR is optional.** For scanned PDFs and pictures, run `pip install rapidocr onnxruntime` in the Python meshpool uses.

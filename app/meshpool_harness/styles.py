@@ -245,8 +245,8 @@ def from_sample(sample: str, client=None, model: str | None = None) -> dict:
             have_key = False
     if not have_key:
         return {"instruction": sample[:MAX_INSTRUCTION], "generated": False,
-                "message": "No API key is set, so your text is kept as the instructions. Edit it, or add a key in "
-                           "Settings and try again."}
+                "message": "You are not signed in to meshpool, so your text is kept as the instructions. Edit it, or sign in "
+                           "(Settings, meshpool account) and try again."}
     out = _ask(sample, client, model)
     if not out:
         return {"instruction": sample[:MAX_INSTRUCTION], "generated": False,

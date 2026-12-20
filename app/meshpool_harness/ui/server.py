@@ -297,8 +297,6 @@ def signin_action(b: dict) -> tuple[int, dict]:
         return 403, {"ok": False, "error": MS.OFF}
     act = str(b.get("action") or "")
     try:
-        if act == "server":                    # Production / Staging: where sign-in and chats go
-            return 200, {"ok": True, "server": MS.set_server(str(b.get("server") or ""))}
         if act == "start":
             MS.check_ready()                   # production's service not set up yet: say so, open no error page
             url = MS.begin(f"http://127.0.0.1:{HTTPD[0].server_address[1]}/oauth/callback")

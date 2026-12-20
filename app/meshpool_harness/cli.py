@@ -821,11 +821,8 @@ def _main(argv=None):
         return 0 if onboard.context_step(Style(_enable_ansi())) else 1
     if argv[0] == "login":
         if any(x in ("-h", "--help") for x in argv[1:]):
-            print("usage: meshpool login [--device | --browser | --key]\n\nSigns in to your meshpool account in your browser "
-                  "(--device: a code to enter on another device). --key, or MH_MESHPOOL_SIGNIN=0, asks for your meshpool "
-                  "API key instead: it is checked and saved, replacing the key in use.\n"
-                  "Without a terminal the key is read from standard input: meshpool login < key.txt\n"
-                  "For another model service, use the app's Settings or /login other in a session.")
+            print("usage: meshpool login [--device | --browser]\n\nSigns in to your meshpool account in your browser "
+                  "(--device: a code to enter on another device). There is nothing to copy or paste.")
             return 0
         _config.ensure_home() if os.environ.get("MESHPOOL_HOME") else None
         _config.load_into_env()

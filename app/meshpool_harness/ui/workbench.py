@@ -217,7 +217,7 @@ def models(refresh: bool = False) -> dict:
     if not refresh and _MODELS["key"] == cache_key and time.time() - _MODELS["t"] < 300 and _MODELS["rows"]:
         rows, err = _MODELS["rows"], ""
     elif not key and not (_EP.caps(kind)["keyless"] or _PV.keyless_ok(base)):
-        rows, err = [], "Add your API key to see your models."
+        rows, err = [], "Sign in to meshpool to see your models."
     elif _PV.key_problem(key):                      # a masked or mangled key: the same words as the agent and the test
         rows, err = [], _PV.key_problem(key)
     elif not _EP.caps(kind)["lists"]:              # Azure and Perplexity have no list to read: the chosen model shows

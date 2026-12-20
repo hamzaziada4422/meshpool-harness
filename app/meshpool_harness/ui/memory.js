@@ -168,10 +168,9 @@ async function pageMemory(redraw) {
   else if (tab === "history") body = await memHistoryHTML();
   else body = memReviewHTML(d);
   const off = !d.settings.memory_on ? `<div class="gbanner"><div><b>Memory is off</b><span>Nothing is read or saved.</span></div><button class="btn" id="memOn">Turn on</button></div>` : "";
-  shell0(`<header class="gh"><h1>${PAGE_TITLE.memory}</h1></header>
+  shell0(`<header class="gh"><h1>${PAGE_TITLE.memory}</h1><button class="iconbtn gbtn" id="memMore" data-tip="Import and export" data-tip-pos="below" aria-label="Import and export">${ICON.more}</button><input type="file" id="memImpFile" accept=".md,.markdown,.txt,.json" hidden><button class="btn primary" id="memAdd">Add memory</button></header>
     <div class="gbar mem-bar"><div class="gtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-mtab="${k}" aria-selected="${tab === k}">${esc(l)}</button>`).join("")}</div><span class="sp"></span>
-      <div class="mem-search"><input id="memQ" placeholder="Search memory" aria-label="Search memory" value="${esc(MEM.q)}" autocomplete="off"></div>
-      <button class="btn" id="mimpOpen">${T('memimp.button')}</button><button class="iconbtn gbtn" id="memExp" data-tip="Export" data-tip-pos="below" aria-label="Export">${ICON.dl}</button><button class="iconbtn gbtn" id="memImp" data-tip="Import memory" data-tip-pos="below" aria-label="Import memory">${ICON.share}</button><input type="file" id="memImpFile" accept=".md,.markdown,.txt,.json" hidden><button class="btn" id="memAdd">Add memory</button></div>${off}<div class="mem-body">${body}</div>`);
+      <div class="mem-search"><input id="memQ" placeholder="Search memory" aria-label="Search memory" value="${esc(MEM.q)}" autocomplete="off"></div></div>${off}<div class="mem-body">${body}</div>`);
   const q = $("#memQ"); if (focusQ) { q.focus({preventScroll: true}); q.setSelectionRange(caret, caret); }
   bindMemory(d);
   // The long list gets its full height first, then the place is put back. Put back before, the place was cut to the
@@ -232,11 +231,15 @@ function bindMemory(d) {
   $("#memAdd")?.addEventListener("click", memAddFlow);
   mimpBind();
   $("#memOn")?.addEventListener("click", async () => { await post("/api/memory", {action: "settings", memory_on: true}); memLoad(true); });
-  $("#memExp")?.addEventListener("click", e => ctxMenu(e, [{label: "Export all", fn: () => memExport("md")}, {label: "How I work (1 page)", fn: () => memExport("onepager")}]));
-  $("#memImp")?.addEventListener("click", async () => {
+  // One menu for the rarely used actions: import chats (the card), import a memory file, and the two exports.
+  $("#memMore")?.addEventListener("click", e => ctxMenu({type: "click", currentTarget: e.currentTarget}, [
+    ...($("#memImpCard") ? [] : [{label: T('memimp.button'), icon: ICON.upload, fn: () => { MIMP.open = true; pageMemory(true).then(() => $("#memImpCard")?.scrollIntoView({block: "start"})); }}]),
+    {label: "Import a memory file", icon: ICON.upload, fn: memImpAsk},
+    {label: "Export all", icon: ICON.dl, fn: () => memExport("md")}, {label: "Export how I work (1 page)", icon: ICON.dl, fn: () => memExport("onepager")}]));
+  async function memImpAsk() {
     const go = await ask({title: "Import memory", ok: "Choose file", text: "Choose a .md, .txt or .json file. Where to get one: another meshpool (Export all, then copy the file over, for example through a cloud drive); ChatGPT (Settings, Personalization, Manage memories: copy the list into a .txt file); Claude (Settings, Capabilities, View memory: copy it into a file). No model reads it. A meshpool export goes straight into your memory; any other file waits in the tray for you to confirm."});
     if (go) $("#memImpFile").click();
-  });
+  }
   $("#memImpFile")?.addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; memImport(f); });
   $("#memConsolidate")?.addEventListener("click", async () => { const r = await memAct({action: "consolidate"}); toast(`Tidied up: ${r?.archived || 0} archived. They stay in History, where you can restore them.`); });
   $$("[data-cat]").forEach(b => b.onclick = () => { MEM.cat = b.dataset.cat; memLoad(true); });

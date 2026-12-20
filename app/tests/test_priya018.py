@@ -490,7 +490,7 @@ def test_front_end_nits_are_gone():
     assert not re.search(r"(^|\s)\.kbd\s+\.", shell_css) and "html.kbd," not in shell_css and ".kbdnav .composer:focus-within" in shell_css
     assert "memAddEmpty" not in (ui / "memory.js").read_text()
     s2 = (ui / "settings.js").read_text()
-    i = s2.index("// Base URL and key -> Test connection")
+    i = s2.index("// Your meshpool account (0.0.47)")
     assert s2[i:].split("\n")[2].startswith("async function providerPage"), s2[i:i + 400]
     assert "// Plan and billing: what this computer runs on" in s2 and s2.index("// Plan and billing") < s2.index("function billingText")
     assert "text-decoration" not in ""      # (keeps the module's imports used)

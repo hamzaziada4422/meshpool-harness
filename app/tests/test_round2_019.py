@@ -319,7 +319,7 @@ def test_settings_keeps_technical_pages_under_advanced_and_rule_syntax_behind_ad
     adv = page.evaluate("() => [...document.querySelectorAll('.mnav .madv [data-g], .mnav .madv .mext')].map(b => b.textContent.trim())")
     assert not {"Agents", "Code", "API keys"} & set(main), main
     assert "Account and models" in main and len(main) <= 6, main
-    assert {"Agents", "Code", "API keys"} <= set(adv), adv
+    assert {"Agents", "Code"} <= set(adv) and "API keys" not in adv, adv     # 0.0.47: no API keys link
     assert page.evaluate("() => document.querySelector('#madv').open") is False
     txt = page.inner_text("#mbody")
     for bad in ("bash:git push", "Always allow", "Never allow", "Linux does not need extra permissions", "Always ask"):

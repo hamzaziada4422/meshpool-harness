@@ -283,7 +283,7 @@ def test_older_capitalized_notes_are_still_recognised():
 # ================================================================================================================ U1
 def test_lowercase_leftovers():
     notes = (REPO / "packaging" / "release-notes.md").read_text(encoding="utf-8")
-    assert "Meshpool API key" not in notes and "meshpool API key" in notes
+    assert "Meshpool API key" not in notes and "meshpool account" in notes
     assert "Meshpool.dmg" in notes                                     # the download names stay: the updater finds them
     rel = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert '--title "Meshpool' not in rel and '--title "meshpool $VER beta"' in rel

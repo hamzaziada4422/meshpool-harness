@@ -367,8 +367,8 @@ def _looks_raw(rest: str) -> bool:
 
 KEY_REJECTED = ("The endpoint rejected the API key. Change it in Settings, Account and models, or run meshpool login in "
                 "a terminal, then send your message again.")
-SIGNIN_ENDED = ("Your meshpool sign-in on this computer has ended: its key was revoked or has expired. Press Sign in "
-                "again (or Settings, Account and models), then send your message again.")
+SIGNIN_ENDED = ("Your meshpool sign-in on this computer has ended. Press Sign in again (or open Settings, meshpool "
+                "account), then send your message again.")
 
 
 def signed_in(host: str = "") -> bool:

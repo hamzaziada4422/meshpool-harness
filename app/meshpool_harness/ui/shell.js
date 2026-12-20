@@ -8,7 +8,7 @@ async function loadAccount() {
   try { S.acct = await api("/api/hub/account"); } catch (e) { S.acct = S.acct || null; }
   paintDots();
 }
-// After a key or sign-in changes: the sidebar footer must not keep saying "No API key" (M35).
+// After sign-in changes: the sidebar footer must not keep saying "Sign in" (M35).
 async function refreshAccount() { await loadAccount(); paintAccount(); }
 const firstName = () => S.acct?.first_name || "";
 // The product name as people see it: always "meshpool", also in names that come from the server or an older chat
@@ -73,7 +73,7 @@ function shell() {
   $("#hideSide").onclick = toggleSide;
   $("#modeChat").onclick = () => setAppMode3("chat");
   $("#modeCode").onclick = () => setAppMode3("code");
-  $("#acctBtn").onclick = () => openSettings();
+  $("#acctBtn").onclick = () => openSettings(S.acct && !S.acct.key_set ? "general" : "profile");
   $("#footBtn").onclick = e => appsMenu(e);
   bindSide();
   setupComposer();
@@ -323,7 +323,7 @@ function renderSide() {
       const d = $(".dot", li); if (d) d.className = "dot " + stateOf(t);
     }
     for (const li of $$(".th[data-pid]", el)) li.classList.toggle("on", S.view === "project" && S.pjId === li.dataset.pid);
-    for (const b of $$(".nv[data-nv]", el)) b.classList.toggle("on", b.dataset.nv === "new" ? S.view === "chat" && !S.cur : S.view === "page" && S.page === b.dataset.nv);
+    for (const b of $$(".nv[data-nv]", el)) b.classList.toggle("on", b.dataset.nv === "new" ? S.view === "chat" && !S.cur : S.view === "page" && (S.page === b.dataset.nv || (b.dataset.nv === "more" && MORE_PAGES[S.mode === "code" ? "code" : "chat"].some(m => m[0] === S.page))));
     return;
   }
   const had = document.activeElement?.closest?.("#sideList") ? (document.activeElement.dataset.id || document.activeElement.dataset.pid) : "";
@@ -334,7 +334,8 @@ function renderSide() {
 }
 function paintAccount() {
   const a = S.acct; if (!a) return;
-  setTxt($("#acctPlan"), a.key_set ? "" : "· No API key");
+  setTxt($("#acctPlan"), a.key_set ? "" : "Sign in"); $("#acctPlan")?.classList.toggle("warn", !a.key_set);
+  const ab = $("#acctBtn"); if (ab) { const t = a.key_set ? "Settings" : "Settings: not signed in to meshpool"; ab.setAttribute("aria-label", t); ab.dataset.tip = t; }
   paintDots();
 }
 // One set of listeners for the whole list (it is rebuilt often): click, right-click, keyboard.
@@ -479,7 +480,7 @@ function openSearch(tab = "all", q0 = "") {
   const draw = r => {
     items = [];
     if (S.mode !== "code") for (const g of r.groups || []) g.items = g.items.filter(it => it.id !== "new_session");     // Chat mode says "New chat" only
-    list.innerHTML = (r.groups || []).filter(g => g.items.length).map(g => `<div class="sgrp">${esc(g.label)}</div>` + g.items.map(it => { const i = items.push(it) - 1; return `<div class="sres ${i === 0 ? "act" : ""}" role="option" data-i="${i}">${srchIcon(it)}${it.snippet ? `<span class="sbody"><span class="stt">${esc(it.title)}${it.updated ? `<span class="sdate">${esc(srchDate(it.updated))}</span>` : ""}</span><span class="ssn">${srchMark(it.snippet, inp.value)}</span></span>` : `<span class="stt">${esc(it.title)}</span><span class="ssub">${esc(it.sub || "")}</span>`}<button class="iconbtn smore" aria-label="Actions" tabindex="-1">${ICON.more}</button><span class="sret">↵</span></div>`; }).join("")).join("")
+    list.innerHTML = (r.groups || []).filter(g => g.items.length).map(g => `<div class="sgrp">${esc(g.label)}</div>` + g.items.map(it => { const i = items.push(it) - 1; return `<div class="sres ${i === 0 ? "act" : ""}" role="option" data-i="${i}">${srchIcon(it)}${it.snippet ? `<span class="sbody"><span class="stt">${esc(it.title)}${it.updated ? `<span class="sdate">${esc(srchDate(it.updated))}</span>` : ""}</span><span class="ssn">${srchMark(it.snippet, inp.value)}</span></span>` : `<span class="stt">${esc(it.title)}</span><span class="ssub">${esc(it.sub || "")}</span>`}${it.kind === "chat" || it.kind === "code" ? `<button class="iconbtn smore" aria-label="Actions" tabindex="-1">${ICON.more}</button>` : ""}<span class="sret">↵</span></div>`; }).join("")).join("")
       || `<div class="sempty">${inp.value.trim() ? `Nothing matches “${esc(inp.value.trim())}”. Try fewer words, or another type.` : "Nothing here yet."}</div>`;
     act = 0;
   };
@@ -576,7 +577,7 @@ function setHTML(el, html, tight) { if (tight) html = html.replace(/>\s+</g, "><
 function stepLabel() { const pd = planData(); return pd ? `Step ${Math.min(pd.current + 1, pd.total)} of ${pd.total}` : "Progress"; }
 function updateStep() { const el = $("#stepLbl"); if (el) setTxt(el, stepLabel()); }
 // Calm mode: for chat-mode people the internal machinery (review rounds, check findings, goal checks, the first draft before a
-// check) never shows. It stays in the events, the run trace and "Report a problem"; developer mode (mp_dev) shows it again.
+// check) never shows. It stays in the events and the run trace; developer mode (mp_dev) shows it again.
 function applyCalm() { try { document.body.classList.toggle("calm", chatMode() && localStorage.getItem("mp_dev") !== "1"); } catch (e) { /* no storage */ } }
 function renderTop() {
   applyCalm();
@@ -600,8 +601,7 @@ function renderTop() {
     ${folderChat ? `<button class="chip" id="projChip" data-tip="${esc(isMgd(root) ? projName(root) : root)}" data-tip-pos="below">${ICON.dir}<span class="cl">${esc(projName(root))}</span></button>` : ""}
     <span id="branchChip">${v && curMode() !== "cowork" && !v.scratch ? (S.branchHTML || {})[root] || "" : ""}</span>
     <span class="sp"></span>
-    ${v ? `<button class="tbtn stepbtn" id="panelBtn" aria-label="${open ? "Hide" : "Show"} progress" aria-pressed="${open}" data-tip="${open ? "Hide" : "Show"} progress" data-kbd="${MOD}." data-tip-pos="below">${ICON.list}<span id="stepLbl">${esc(stepLabel())}</span></button><button class="tbtn" id="shareBtn" aria-label="Export chat" data-tip="Copy or save this chat" data-tip-pos="below" aria-haspopup="menu">${ICON.share}<span>Export</span></button>` : ""}
-    ${!v && !onPage && !onProject ? `<button class="tbtn" id="flagBtn" data-tip="Opens a problem report in your browser" data-tip-pos="below" aria-label="Report a problem: opens a form in your browser">${ICON.flag}<span>${T("shell.report_a_problem")}</span></button>` : ""}`;
+    ${v ? `<button class="tbtn stepbtn" id="panelBtn" aria-label="${open ? "Hide" : "Show"} progress" aria-pressed="${open}" data-tip="${open ? "Hide" : "Show"} progress" data-kbd="${MOD}." data-tip-pos="below">${ICON.list}<span id="stepLbl">${esc(stepLabel())}</span></button><button class="tbtn" id="shareBtn" aria-label="Export chat" data-tip="Copy or save this chat" data-tip-pos="below" aria-haspopup="menu">${ICON.share}<span>Export</span></button>` : ""}`;
   if (!setHTML($("#topbar"), topHTML, true)) { renderBranch(); return; }      // nothing changed: leave the header alone
   const on = (id, fn) => { const b = $("#" + id); if (b) b.onclick = fn; };      // onclick: a kept button is bound once
   on("showSide", toggleSide);
@@ -609,7 +609,6 @@ function renderTop() {
   on("panelBtn", () => togglePanel(S.panel || (panelSet().includes("progress") ? "progress" : panelSet()[0]), !S.panel));
   on("shareBtn", e => exportMenu(e));
   on("devBtn", e => devPop(e));
-  on("flagBtn", () => reportProblem());
   on("pjChip", () => openProject(pid));
   on("projChip", () => { if (!v) chooseDraftFolder(); else if (isMgd(root)) togglePanel("session", true); else openFolderInApp(root, ""); });
   const ttl = $("#ttl");

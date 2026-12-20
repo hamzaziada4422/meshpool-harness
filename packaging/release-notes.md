@@ -1,4 +1,4 @@
-One desktop agent for code, documents, spreadsheets, decks and research, on any model. This is a beta: when something breaks, click **Report this** next to the error.
+One desktop agent for code, documents, spreadsheets, decks and research, on any model. This is a beta.
 
 **Where it stands.** On the same model, meshpool and Codex CLI solve about the same number of benchmark tasks (326 of 357 against 322, meshpool 0.0.16 against Codex CLI 0.171), and meshpool cost 0.51x to 0.94x of Codex's cost per solved task. Codex solved more of the spreadsheet and office samples and was faster in our coding runs. Details: [benchmarks](https://github.com/hamzaziada4422/meshpool-harness/blob/main/README.md#how-it-compares-with-codex).
 
@@ -9,13 +9,16 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
 - **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
-**New in 0.0.46**
-- **Sign in with your meshpool account, and nothing else.** Setup and Settings show only **Sign in with meshpool** for a meshpool account: no box to paste a key, and no key link after a failed sign-in. While meshpool's production sign-in is not switched on yet, the app says so plainly instead of opening an error page, and a **meshpool server: Production / Staging (testing)** choice under the button lets you sign in on staging to try it. Once production sign-in is on, the choice disappears. `meshpool login` in a terminal signs in the same way.
-- **Slide polish from a live cost-programme deck.** We built a 10-slide board paper end to end, rendered every page and fixed what a partner would have sent back.
-  - A chart of savings against capex for each lever is drawn as a chart. Before, a lever named "SG&A shared services" read as a "share" unit and "Energy (solar)" as a unit in brackets, so the chart fell back to a grid of figures that dropped four of the ten values.
-  - Figures read "EUR 17m" with "a year" in the label, not "17 EUR m a year" beside "EUR 38m".
-  - Numbered insight columns keep their words when a page is tight. Before, three of four columns were cut down to "01", "02" and "04" alone.
-  - Every row of an executive summary keeps a line of evidence. Before, a tight summary cut row 01's evidence to nothing, leaving the one bare row on the page.
+**New in 0.0.47**
+- **Sign in with meshpool is the only way in.** There is no API key anywhere in the app: no key box in setup or Settings, no key fields under More options, and no other model service to set up. Settings, meshpool account shows whether this computer is signed in, with one **Sign in with meshpool** button. `meshpool setup` and `meshpool login` in a terminal sign in the same way.
+- **Production only.** The Production / Staging (testing) choice from 0.0.46 is gone: the app signs in on meshpool.ai. If production sign-in is not switched on yet, the app says so plainly and opens no error page.
+- **No more "Report an issue".** The Report buttons, the topbar flag and the /report command are removed. Copy diagnostics in About and updates stays.
+- **A polish pass over every screen.**
+  - Settings: a clear signed-in card on the meshpool account page; Plan and billing offers Sign in when you are signed out; Usage shows all five figures in one row; compact category pills on Connectors and Tools; On / Off choices instead of 0 / 1 boxes under More options.
+  - Home and pages: the two first-run cards are the same size and line up with the message box; Projects, Artifacts and Scheduled tasks no longer show a second button, a single filter tab or search and sort icons when the list is empty; artifact tiles have their own icon per type.
+  - Memory: Add memory sits next to the title, and import and export are in one menu.
+  - Chat: the time and cost under a reply use the body font, and the reply buttons line up with the text.
+  - Sidebar: More stays highlighted on its pages, and the footer shows a small **Sign in** badge instead of cut-off text.
 
 **Known issues**
 - Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.
@@ -29,4 +32,4 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 | Windows 10 or 11 | Meshpool-Setup.exe |
 | Linux, 64-bit (glibc 2.35 or later) | Meshpool-Linux-x64.tar.gz |
 
-meshpool is not yet signed by Apple or Microsoft, so your computer asks you to confirm it once. On first launch, sign in with your meshpool account ([create one at meshpool.ai](https://meshpool.ai)): there is no meshpool API key to paste. Or connect your own OpenAI-compatible key. Step-by-step help with pictures: [setup guide](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/SETUP.md). Every earlier release: [release history](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/RELEASE_HISTORY.md).
+meshpool is not yet signed by Apple or Microsoft, so your computer asks you to confirm it once. On first launch, sign in with your meshpool account ([create one at meshpool.ai](https://meshpool.ai)). There is nothing to copy or paste. Step-by-step help with pictures: [setup guide](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/SETUP.md). Every earlier release: [release history](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/RELEASE_HISTORY.md).

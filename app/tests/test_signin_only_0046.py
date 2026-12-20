@@ -1,7 +1,7 @@
-"""0.0.46 Sign in with meshpool is the only way to connect a meshpool account: MH_MESHPOOL_SIGNIN unset is on (no key
-box, no key fallback after a failure), a Production / Staging (testing) choice points sign-in at staging while
-production's sign-in service does not accept the app yet, and a production sign-in that cannot work says so plainly
-instead of opening an error page."""
+"""Sign in with meshpool is the only way to connect a meshpool account: MH_MESHPOOL_SIGNIN unset is on (no key box, no
+key fallback after a failure). 0.0.46 had a Production / Staging (testing) choice in the app; 0.0.47 removes it: the app
+signs in on production only, and staging is reached only by setting MESHPOOL_BASE_URL (the hidden fallback). A
+production sign-in that cannot work says so plainly instead of opening an error page."""
 from __future__ import annotations
 
 import time
@@ -57,24 +57,21 @@ def test_the_server_choice_writes_the_gateway(mp):
     assert C.read()["MESHPOOL_BASE_URL"] == PROD
 
 
-def test_the_choice_shows_while_production_is_not_ready_and_on_staging(mp, monkeypatch):
+def test_the_app_never_offers_a_server_choice(mp, monkeypatch):
     _probe(False, "the service does not offer the meshpool.api_key scope")
-    assert MS.server_choice()                                            # production today: a way to test
+    assert not MS.server_choice()                                        # production not ready: still no choice
     _probe(True)
-    assert not MS.server_choice()                                        # production works: no choice to make
+    assert not MS.server_choice()
     monkeypatch.setenv("MESHPOOL_BASE_URL", STG)
-    assert MS.server_choice()                                            # on staging: always a way back
-    monkeypatch.setenv(MS.FLAG, "0")
-    assert not MS.server_choice()                                        # sign-in off: key box, no choice
-    monkeypatch.setenv(MS.FLAG, "1")
-    monkeypatch.setenv(MS.URL_NAMES["authorize"], "https://id.example.com/authorize")
-    assert not MS.server_choice()                                        # a service set by hand: not meshpool's
+    assert not MS.server_choice()                                        # staging by hand: no switch in the app either
+    assert MS.server() == "staging"                                      # but the hidden fallback works
+    assert MS.endpoints("authorize")["authorize"] == "https://id.stg.meshpool.ai/oauth/authorize"
 
 
 def test_the_choice_never_waits_on_the_network(mp, monkeypatch):
     started = []
     monkeypatch.setattr(MS.threading, "Thread", lambda **kw: type("T", (), {"start": lambda self: started.append(kw["name"])})())
-    assert MS.server_choice() and started == ["signin-probe"] and mp == []   # asked in the background
+    assert not MS.server_choice() and started == [] and mp == []         # nothing to decide, nothing asked
 
 
 def test_a_production_sign_in_that_cannot_work_says_so_and_opens_nothing(mp, monkeypatch):
@@ -83,7 +80,7 @@ def test_a_production_sign_in_that_cannot_work_says_so_and_opens_nothing(mp, mon
     monkeypatch.setattr(MS, "begin", lambda redirect: opened.append(redirect) or "https://id.meshpool.ai/oauth/authorize")
     st, r = S.signin_action({"action": "start"})
     assert st == 200 and not r["ok"] and r["service_error"] is True and not opened
-    assert r["detail"] == MS.NOT_READY_PROD and "Staging (testing)" in r["detail"] and "API key" not in r["detail"]
+    assert r["detail"] == MS.NOT_READY_PROD and "Staging" not in r["detail"] and "API key" not in r["detail"]
     assert not MS._PROBE                                                 # asked again on the next try
 
 
@@ -104,13 +101,12 @@ def test_addresses_set_by_hand_are_not_checked_before_the_browser(mp, monkeypatc
     assert mp == []
 
 
-def test_the_app_server_switches_server_and_settings_say_which(mp):
+def test_the_app_server_has_no_server_switch(mp):
     st, r = S.signin_action({"action": "server", "server": "staging"})
-    assert st == 200 and r == {"ok": True, "server": "staging"}
+    assert st == 400 and not r["ok"]
+    assert "MESHPOOL_BASE_URL" not in C.read()                           # nothing was written
     s = S.get_settings()
-    assert s["meshpool_server"] == "staging" and s["meshpool_server_choice"] is True
-    st, r = S.signin_action({"action": "server", "server": "nope"})
-    assert st == 200 and not r["ok"]
+    assert s["meshpool_server"] == "production" and s["meshpool_server_choice"] is False
 
 
 def test_no_message_points_at_a_key_while_sign_in_is_on():
@@ -119,11 +115,10 @@ def test_no_message_points_at_a_key_while_sign_in_is_on():
         assert MS.service_failed(m), m
 
 
-def test_the_page_has_no_key_fallback_and_has_the_server_choice():
+def test_the_page_has_no_key_fallback_and_no_server_choice():
     js, sj, css = (UI / "app.js").read_text(), (UI / "settings.js").read_text(), (UI / "app.css").read_text()
     assert "Use your meshpool API key instead" not in js + sj
-    assert 'id="oMpKey"' not in js and 'id="mpKeyAlt' not in sj
-    assert "function mpServerRow(" in js and "meshpool_server_choice" in js
-    assert '"Staging (testing)"' in js and 'action: "server"' in js
-    assert 'mpServerRow($("#mpSignIn", b)' in sj                          # Settings, meshpool account
-    assert ".mpserver{" in css and ".mpsv.on{" in css
+    assert 'id="oMpKey"' not in js and 'id="mpKeyAlt' not in sj and 'id="oKey"' not in js
+    assert "mpServerRow" not in js + sj and "Staging (testing)" not in js + sj and 'action: "server"' not in js
+    assert ".mpserver{" not in css and ".mpsv" not in css
+    assert 'id="oMpSign"' in js and 'id="mpSignIn"' in sj                 # onboarding and Settings sign in, nothing else

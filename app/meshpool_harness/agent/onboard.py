@@ -359,8 +359,24 @@ def _agent_note(st) -> None:
 
 
 def provider_step(st, n: int = 1) -> bool:
-    """Step 1: what meshpool runs on. Setup offers the meshpool key and another OpenAI-compatible key, the same two
-    choices as the web card. A ChatGPT sign-in is offered only when it is in use or the sign-ins are on."""
+    """Step 1: sign in to meshpool (0.0.47). Sign in with meshpool is the only way to connect, as in the app: the
+    browser opens (or a device code shows), and the app saves what the sign-in returns. The old key menu below is
+    reached only when sign-in is switched off on this computer or the gateway has no sign-in service (a test gateway)."""
+    from meshpool_harness.core import meshpool_signin as MS
+    if MS.enabled():
+        _step(st, n, "Sign in to meshpool", "Your browser opens meshpool's sign-in page. There is nothing to paste.")
+        from meshpool_harness import cli_app
+        if os.environ.get("MESHPOOL_API_KEY") and _yes(st, "You are already signed in. Keep this sign-in?"):
+            _use("meshpool")
+            _agent_note(st)
+            return True
+        rc = cli_app.login_signin([], say=lambda t: _p("  " + t))
+        if rc == 0:
+            _use("meshpool")
+            _agent_note(st)
+            return True
+        if rc is not None:
+            return False
     _step(st, n, "Choose how meshpool runs", "You can change this any time with `meshpool setup`.")
     from meshpool_harness import harnesses as HR
     from meshpool_harness import providers as PV

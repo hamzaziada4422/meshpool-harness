@@ -256,7 +256,7 @@ def test_the_pages_show_a_loss_and_name_what_the_numbers_are():
     assert "More than provider list" in app and "Saved vs provider list" in app             # both signs are drawn
     assert "than the labs' list prices" in settings and "(USD" in settings
     assert "tokens and their dollars are estimated" in app and "All amounts are in US dollars" in app
-    assert "gateway running total, not this call" in settings
+    assert "on your account that day" in settings
     assert '["Checks and tools", /^helper:/]' in app and '"Helpers"' not in app
     from meshpool_harness.ui import account_api
     assert '"list_calls": b.get("list_calls", 0)' in Path(account_api.__file__).read_text(encoding="utf-8")
@@ -268,7 +268,7 @@ def test_the_cap_can_be_found_and_changed_where_people_look():
     words = re.search(r'billing:\s*"([^"]*)"', block).group(1)
     assert "spending limit" in words and "cap" in words
     assert 'id="bCap"' in settings and 'MH_BUDGET_USD: String(n)' in settings
-    assert '"MH_BUDGET_USD"].includes(x.key)' in app                         # no longer in the More options form
+    assert '"MH_BUDGET_USD"' in app.split("const keys = F.filter", 1)[1].split("\n", 1)[0]   # not in the More options form
     assert "capLine()" in app and "function capLine" in settings              # the first-run card says the number
 
 

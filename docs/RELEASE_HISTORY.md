@@ -2,6 +2,14 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.46**
+- **Sign in with your meshpool account, and nothing else.** Setup and Settings show only **Sign in with meshpool** for a meshpool account: no box to paste a key, and no key link after a failed sign-in. While meshpool's production sign-in is not switched on yet, the app says so plainly instead of opening an error page, and a **meshpool server: Production / Staging (testing)** choice under the button lets you sign in on staging to try it. Once production sign-in is on, the choice disappears. `meshpool login` in a terminal signs in the same way.
+- **Slide polish from a live cost-programme deck.** We built a 10-slide board paper end to end, rendered every page and fixed what a partner would have sent back.
+  - A chart of savings against capex for each lever is drawn as a chart. Before, a lever named "SG&A shared services" read as a "share" unit and "Energy (solar)" as a unit in brackets, so the chart fell back to a grid of figures that dropped four of the ten values.
+  - Figures read "EUR 17m" with "a year" in the label, not "17 EUR m a year" beside "EUR 38m".
+  - Numbered insight columns keep their words when a page is tight. Before, three of four columns were cut down to "01", "02" and "04" alone.
+  - Every row of an executive summary keeps a line of evidence. Before, a tight summary cut row 01's evidence to nothing, leaving the one bare row on the page.
+
 **New in 0.0.45**
 - **Slide polish from a live market-entry deck.** We built a 9-slide go/no-go deck end to end, rendered every page and fixed what a partner would have sent back.
   - A deck trimmed to the slide count you asked for keeps a slide on every section your brief lists. Before, a brief that asked for "the options compared" and "what buyers need" lost exactly those two slides and kept a second slide on a point it never asked for.

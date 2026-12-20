@@ -57,7 +57,7 @@ CODEX = {"id": "codex", "name": "Codex", "mode": "code", "type": "acp", "models"
          "no_soffice_in": ["ask", "edits", "skip"],
          "tagline": "Terminal and command-line work, on GPT models",
          "description": ("Best for terminal and command-line work. OpenAI's open-source Codex agent, on your meshpool "
-                         "key, another API key or your ChatGPT sign-in. It edits files in your project without "
+                         "account. It edits files in your project without "
                          "asking and asks before anything outside it; Undo reverses its changes.")}
 # Thread files and settings saved by older versions name these ids: agents Meshpool no longer has open in
 # Meshpool Code, so old chats still open.
@@ -84,8 +84,8 @@ CODEX_CLI = "@openai/codex@0.171.0"         # only its `login` is used; pinned l
 OPENCODE = {"id": "opencode", "name": "OpenCode", "mode": "code", "type": "acp", "models": "meshpool",
             "command": "npx", "args": ["-y", OPENCODE_PKG, "acp"], "share_mcp": True, "install": NODE_NOTE,
             "tagline": "The open-source coding agent, with its own tools and plans",
-            "description": ("OpenCode, the popular open-source coding agent, on your meshpool key, another API key or "
-                            "your ChatGPT sign-in.")}
+            "description": ("OpenCode, the popular open-source coding agent, on your meshpool "
+                            "account.")}
 # Claude Code, over ACP through the Claude agent adapter. It runs on what Claude Code itself is signed in with on this
 # computer: an Anthropic key in the environment, or the user's own Claude plan (`claude auth login --claudeai`, on
 # Anthropic's page). Meshpool never reads that sign-in (core/claude_signin.py asks the CLI), only starts the agent.
@@ -147,7 +147,7 @@ OPENHANDS = {"id": "openhands", "name": "OpenHands", "mode": "code", "type": "ac
              "start_line": "Starting the OpenHands engine. The first time, it downloads itself once (about a minute).",
              "tagline": "Long software-engineering and research tasks",
              "description": ("OpenHands, the open-source agent for long software-engineering and research tasks, on "
-                             "your meshpool key, another API key or your ChatGPT sign-in. It installs on first use. "
+                             "your meshpool account. It installs on first use. "
                              "Uses your connected apps and skills.")}
 RESERVED = {"meshpool-code", "meshpool-work", "hermes", "pi", "meshpool-auto", "codex", "opencode", "claude-agent",
             "openhands", *LEGACY}
