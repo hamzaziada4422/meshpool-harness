@@ -416,6 +416,36 @@ def _key_refused(which: str, base: str, key: str) -> str:
     return f"{host} did not accept this key. Check that it is the key for this provider and that you pasted all of it."
 
 
+MESHPOOL_GATEWAYS = ("llm.meshpool.ai", "llm.stg.meshpool.ai")
+
+
+def meshpool_gateway() -> str:
+    """meshpool's staging gateway when the app is set up for it (MESHPOOL_BASE_URL in the environment or the settings
+    names llm.stg.meshpool.ai), so a key from staging is checked and saved there; "" means the default gateway."""
+    from urllib.parse import urlparse
+    for v in (os.environ.get("MESHPOOL_BASE_URL", ""), str(C.read().get("MESHPOOL_BASE_URL") or "")):
+        h = (urlparse(v.strip()).hostname or "").lower()
+        if h in MESHPOOL_GATEWAYS and h != "llm.meshpool.ai":
+            return v.strip().rstrip("/")
+    return ""
+
+
+_PREFERRED = ("meshpool-balanced", "meshpool-fast", "deepseek-v4.1-flash-economy")
+
+
+def _served_default(base: str, key: str) -> str:
+    """A model a meshpool gateway lists, for when it does not serve the app's default: meshpool's own aliases first."""
+    import urllib.request
+    try:
+        req = urllib.request.Request(base.rstrip("/") + "/models", headers={"Authorization": "Bearer " + key})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            ids = [str(m.get("id") or "") for m in json.loads(r.read() or b"{}").get("data") or []]
+    except Exception as e:  # noqa: BLE001 - no list: the first check's answer stands
+        swallowed(e, "ui.server._served_default")
+        return ""
+    return next((m for m in _PREFERRED if m in ids), next((m for m in ids if m), ""))
+
+
 def onboard(body: dict) -> dict:
     """First-run key setup in one step: check the key (the typed address normalised, the /v1 variant tried when the
     first answers 404), and only when it works write the key, the address, the model and the provider in ONE write."""
@@ -428,6 +458,8 @@ def onboard(body: dict) -> dict:
     from urllib.parse import urlparse
     local = os.environ.get("MESHPOOL_BASE_URL", "")      # a test gateway on this computer stands in for meshpool's
     local = local if which == "meshpool" and (urlparse(local).hostname or "") in ("127.0.0.1", "localhost") else ""
+    if which == "meshpool" and not local:
+        local = meshpool_gateway()                       # meshpool's staging gateway, when this app is set up for it
     try:
         base = (PS.normalise_base(str(body.get("base_url") or "")) if which == "custom"
                 else local or "https://llm.meshpool.ai/v1")
@@ -451,6 +483,12 @@ def onboard(body: dict) -> dict:
         spend = PS.seen_spend()                  # U4: what the check's reply said the key has spent, and its limit
         if r.get("ok") or r.get("status") != 404 or r.get("missing_model"):
             break                         # a 404 that names a missing model came from the right address
+    if not r.get("ok") and r.get("missing_model") and which == "meshpool" and not model:
+        alt = _served_default(used, key)                 # a meshpool gateway without the default model (staging)
+        if alt:
+            r2 = test_connection({"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": used, "MH_MODEL": alt}, fresh=True)
+            if r2.get("ok"):
+                r, model = r2, alt
     if not r.get("ok"):
         detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
         if which == "meshpool" and r.get("status") == 0 and not detail:
@@ -459,7 +497,7 @@ def onboard(body: dict) -> dict:
                 "status": r.get("status", 0), "no_credit": _no_credit(r)}
     vals = {"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": used if which == "custom" or local else "",   # default: no saved address
             **HR.provider_values(which)}
-    if which == "custom":
+    if which == "custom" or model:
         vals["MH_MODEL"] = model
     elif not was_meshpool:
         vals["MH_MODEL"] = ""                            # a model of the previous provider: meshpool's default instead

@@ -68,6 +68,37 @@ def _setting(name: str) -> str:
     return v.strip()
 
 
+# meshpool's sign-in service for each of its gateways: with only MH_MESHPOOL_SIGNIN=1 set, the app signs in where its
+# gateway lives (staging: id.stg.meshpool.ai). The settings above still win when set.
+ID_FOR_GATEWAY = {"llm.meshpool.ai": "https://id.meshpool.ai", "llm.stg.meshpool.ai": "https://id.stg.meshpool.ai"}
+DEFAULT_CLIENT = "meshpool-desktop"
+
+
+def _gateway_host() -> str:
+    for v in (os.environ.get("MESHPOOL_BASE_URL", ""), _saved("MESHPOOL_BASE_URL")):
+        h = (urllib.parse.urlparse(v.strip()).hostname or "").lower()
+        if h:
+            return h
+    return "llm.meshpool.ai"
+
+
+def _saved(name: str) -> str:
+    try:
+        return str(C.read().get(name) or "")
+    except Exception:  # noqa: BLE001 - an unreadable settings file means not set
+        return ""
+
+
+def _default(name: str) -> str:
+    """The address or client id meshpool's own sign-in service has for the gateway in use; "" for another gateway, and
+    for the device address (the service has no device flow yet)."""
+    idp = ID_FOR_GATEWAY.get(_gateway_host())
+    if not idp:
+        return ""
+    return {URL_NAMES["authorize"]: idp + "/oauth/authorize", URL_NAMES["token"]: idp + "/oauth/token",
+            CLIENT_NAME: DEFAULT_CLIENT}.get(name, "")
+
+
 def enabled() -> bool:
     return _setting(FLAG) == "1"
 
@@ -89,11 +120,11 @@ def _checked_url(url: str) -> str:
 def endpoints(*need: str) -> dict:
     """The configured addresses and client id; each of `need` ("authorize", "token", "device") must be set."""
     _require_on()
-    out = {"client_id": _setting(CLIENT_NAME)}
+    out = {"client_id": _setting(CLIENT_NAME) or _default(CLIENT_NAME)}
     if not out["client_id"]:
         raise SigninError(NOT_SET_UP)
     for k in need:
-        v = _setting(URL_NAMES[k])
+        v = _setting(URL_NAMES[k]) or _default(URL_NAMES[k])
         if not v:
             raise SigninError(NOT_SET_UP)
         out[k] = _checked_url(v)
