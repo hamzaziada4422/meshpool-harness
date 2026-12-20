@@ -4500,7 +4500,8 @@ def _as_written(v: float, text: str) -> str | None:
         return None
     forms = {f"{v:,.2f}", f"{v:,.1f}", f"{v:,.0f}" if v == int(v) else None, f"{v:g}"} - {None}
     for f in sorted(forms, key=len, reverse=True):
-        m = re.search(r"(\$?)" + re.escape(f) + r"(?![\d.])\s?((?i:bn|tn|mn|m|b|k)\b|%|x\b|/sh|per share)?", text)
+        m = re.search(r"((?:[$€£]|\b(?:EUR|USD|GBP|CHF|SEK|NOK|DKK|JPY|AUD|CAD|INR|AED|SAR|EGP)\s?)?)" + re.escape(f)
+                      + r"(?![\d.])\s?((?i:bn|tn|mn|m|b|k)\b|%|x\b|/sh|per share)?", text)   # 0.0.45: EUR 84m
         if m and (m.group(1) or m.group(2)):
             unit = {"per share": "/sh"}.get(m.group(2) or "", m.group(2) or "")
             return f"{m.group(1)}{f}{unit}"

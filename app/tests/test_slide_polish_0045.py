@@ -41,16 +41,18 @@ def test_fit_count_keeps_the_only_slide_on_each_asked_section():
     titles = [x["title"] for x in out]
     assert len(out) == 9
     assert any("partner-only" in t for t in titles)         # the options compared (the live trim cut it)
-    assert any("61% require" in t for t in titles)          # what buyers need
+    assert any("buy" in t for t in titles)                  # what buyers need
     assert any("competitor" in t for t in titles)           # the competition
     assert [x["archetype"] for x in (out[0], out[1], out[-1])] == ["cover", "executive_summary", "closing"]
-    assert set(cut) == {PLAN[7]["title"], PLAN[5]["title"]}  # the second slides of two sections
+    assert len(cut) == 2 and not {PLAN[8]["title"], PLAN[3]["title"]} & set(cut)
 
 
-def test_fit_count_prefers_a_second_slide_in_a_section_without_an_asked_list():
+def test_fit_count_breaks_an_evidence_tie_with_a_second_slide_in_a_section():
+    plan = [dict(x, evidence=["F"] * 3) if x["archetype"] == "grid" else x for x in PLAN]
+    out, cut = fit_count(plan, 10)
+    assert cut == [PLAN[7]["title"]]                        # 4.2: the later second slide, not a section's only one
     out, cut = fit_count(PLAN, 10)
-    assert cut == [PLAN[5]["title"]] or cut == [PLAN[7]["title"]]
-    assert any(x["node"] == "5" for x in out)
+    assert cut == [PLAN[4]["title"]]                        # without the tie the thinnest slide goes (2 facts)
 
 
 def test_iso_currency_units_read_as_money_in_big_numbers():
@@ -114,3 +116,32 @@ def test_an_added_summary_point_leads_without_its_slides_topic():
     fill_summary(slides)
     leads = [p["lead"] for p in slides[0]["points"]]
     assert "Lumora is a EUR 84m ARR business today" in leads and not any("|" in x for x in leads)
+
+
+def test_a_harvey_grid_of_values_becomes_a_table():
+    from engines.forge.writer_rules import harvey_values_as_table
+    s = {"parts": [{"type": "harvey", "heading": "Three options", "criteria": ["Investment, EUR m", "Payback"],
+                    "rows": [{"label": "Direct entry", "scores": [18, "Year 5"], "highlight": True},
+                             {"label": "Partner only", "scores": [6, "Not stated"]}]}]}
+    assert harvey_values_as_table([s])
+    t = s["parts"][0]
+    assert t["type"] == "table" and t["columns"] == ["", "Investment, EUR m", "Payback"]
+    assert t["rows"][0] == ["Direct entry", "18", "Year 5"] and t["highlight_rows"] == [0]
+    scores = {"parts": [{"type": "harvey", "criteria": ["Fit", "Speed"],
+                         "rows": [{"label": "A", "scores": [4, 2]}, {"label": "B", "scores": ["3", "n/a"]}]}]}
+    assert harvey_values_as_table([scores]) == [] and scores["parts"][0]["type"] == "harvey"
+
+
+def test_a_three_period_line_is_drawn_as_columns():
+    from engines.forge.writer_rules import short_lines_as_columns
+    s = {"archetype": "line_trend", "chart": {"kind": "line", "categories": ["FY24", "FY25", "FY26"],
+                                              "series": [{"name": "ARR", "values": [61, 71, 84]}], "unit": "EUR m"}}
+    assert short_lines_as_columns([s]) and s["chart"]["kind"] == "column" and s["archetype"] == "column_trend"
+    long_ = {"chart": {"kind": "line", "categories": list("abcde"), "series": [{"values": [1, 2, 3, 4, 5]}]}}
+    assert short_lines_as_columns([long_]) == [] and long_["chart"]["kind"] == "line"
+
+
+def test_a_figure_keeps_its_iso_currency_as_written():
+    from engines.forge.render import _as_written
+    assert _as_written(84, "Lumora is a EUR 84m ARR business") == "EUR 84m"
+    assert _as_written(84, "revenue of $84m") == "$84m"

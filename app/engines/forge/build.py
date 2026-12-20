@@ -566,8 +566,8 @@ def asked_sections(brief: str) -> list[str]:
 def fit_count(plan: list, n: int, asked: list | None = None) -> tuple[list, list]:
     """Trim a storyline to n slides: section dividers go first (they carry no evidence), then content slides; the
     cover, the executive summary and the closing slide stay. Among the content slides, the last slide left on a
-    section the brief asked for (asked: patterns from asked_sections) stays; a second slide on a storyline section
-    goes before the only slide on one, then the slide with the least evidence (the later one on a tie).
+    section the brief asked for (asked: patterns from asked_sections) stays; then the slide with the least evidence
+    goes, a second slide on a storyline section before the only slide on one on a tie, then the later one.
     Returns (plan, titles cut)."""
     plan = list(plan)
     cut = []
@@ -593,7 +593,7 @@ def fit_count(plan: list, n: int, asked: list | None = None) -> tuple[list, list
             def first(k):                      # the lead slide of its storyline section
                 return not secs[k] or secs.index(secs[k]) == k
 
-            i = min(cands, key=lambda k: (sole(k), first(k), len(plan[k].get("evidence") or []), -k))
+            i = min(cands, key=lambda k: (sole(k), len(plan[k].get("evidence") or []), first(k), -k))
         cut.append(plan.pop(i).get("title") or "")
     return plan, cut
 
@@ -4821,6 +4821,8 @@ built by the engine: do not write them.""",
                     grounded_log.append(f"slide {n_}: {m_}")
             grounded_log.extend(WR.fix_growth_period(slides))   # "£200m a year" that is two years of growth
             grounded_log.extend(WR.drop_placeholder_tiers(slides))   # a band drawn at a made-up value
+            grounded_log.extend(WR.harvey_values_as_table(slides))   # values in a Harvey grid: a table
+            grounded_log.extend(WR.short_lines_as_columns(slides))   # a 3-point line: columns
         except Exception as e:  # noqa: BLE001 - the check after rendering still reports what is left
             grounded_log.append(f"chart agreement skipped: {type(e).__name__}")
         from engines.forge import trace as _TRI   # labelled illustrative only when the user asked for it
