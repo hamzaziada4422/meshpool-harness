@@ -91,3 +91,26 @@ def test_a_figure_note_keeps_a_names_capital():
     assert _fig_note("15%", "Tessaro list price below ours", names) == "15%: Tessaro list price below ours"
     assert _fig_note("47%", "Held by all other vendors", names) == "47%: held by all other vendors"
     assert _fig_note("EUR 301m", "Of the EUR 640m segment", names) == "EUR 301m of the EUR 640m segment"
+
+
+def test_asked_section_names_are_the_listed_sections_as_written():
+    from engines.forge.build import asked_section_names
+    assert asked_section_names(BRIEF) == ["the market", "the competition", "what buyers need", "the options compared",
+                                          "the financial case", "risks and mitigations"]
+
+
+def test_the_storyline_prompt_carries_the_listed_sections():
+    import inspect
+    import engines.forge.build as B
+    src = inspect.getsource(B)
+    assert "_asked = asked_section_names(brief)" in src and "the deck holds at least one slide on each" in src
+
+
+def test_an_added_summary_point_leads_without_its_slides_topic():
+    from engines.forge.build import fill_summary
+    slides = [{"archetype": "executive_summary", "points": [{"lead": "Germany is open"}]},
+              {"archetype": "grid", "section": "Open", "title": "Germany is open to a new entrant now"},
+              {"archetype": "grid", "section": "Base", "title": "Group ARR | Lumora is a EUR 84m ARR business today"}]
+    fill_summary(slides)
+    leads = [p["lead"] for p in slides[0]["points"]]
+    assert "Lumora is a EUR 84m ARR business today" in leads and not any("|" in x for x in leads)

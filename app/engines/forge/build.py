@@ -530,27 +530,36 @@ _STOP = set("the a an and or of on in to for our what how why who which with its
              "overview analysis summary page slide".split())
 
 
-def asked_sections(brief: str) -> list[str]:
-    """A pattern per section the brief lists after "Include:" (or "Cover:"), the bookends left out: they stay in the
-    count anyway. A section with no known words matches on its own content words."""
+def asked_section_names(brief: str) -> list[str]:
+    """The sections the brief lists after "Include:" (or "Cover:"), as written, the bookends left out: the cover, the
+    executive summary and the next steps stay in the count anyway."""
     out = []
     req = (brief or "").split("\n--- ", 1)[0]
     for m in _INCLUDE_RE.finditer(req):
         for item in re.split(r",|;|\band\b(?=\s+(?:an?|the|what|how|why|our|next)\b)", m.group(1)):
-            item = re.sub(r"[.\s]+$", "", item.strip()).lower()
-            if not item or _SKIP_ITEM.search(item):
+            item = re.sub(r"^\s*(?:and|an?)\s+", "", re.sub(r"[.\s]+$", "", item.strip()))
+            if item and not _SKIP_ITEM.search(item) and item not in out:
+                out.append(item)
+    return out
+
+
+def asked_sections(brief: str) -> list[str]:
+    """A pattern per section the brief lists (asked_section_names). A section with no known words matches on its own
+    content words."""
+    out = []
+    for item in asked_section_names(brief):
+        item = item.lower()
+        key = next((v for k, v in sorted(_SECTION_ALIASES.items(), key=lambda kv: -len(kv[0]))
+                    if re.search(rf"\b{re.escape(k)}", item)), None)
+        if key:
+            pat = SECTION_WORDS[key]
+        else:
+            words = [w for w in re.findall(r"[a-z][a-z-]{3,}", item) if w not in _STOP]
+            if not words:
                 continue
-            key = next((v for k, v in sorted(_SECTION_ALIASES.items(), key=lambda kv: -len(kv[0]))
-                        if re.search(rf"\b{re.escape(k)}", item)), None)
-            if key:
-                pat = SECTION_WORDS[key]
-            else:
-                words = [w for w in re.findall(r"[a-z][a-z-]{3,}", item) if w not in _STOP]
-                if not words:
-                    continue
-                pat = "|".join(re.escape(w[:6]) for w in words)
-            if pat not in out:
-                out.append(pat)
+            pat = "|".join(re.escape(w[:6]) for w in words)
+        if pat not in out:
+            out.append(pat)
     return out
 
 
@@ -1833,7 +1842,8 @@ def fill_summary(slides) -> list[str]:
             if sec in covered:
                 continue
             t = first[sec]
-            new.append({"lead": str(t.get("title") or sec).strip(), "bullets": _evidence(t),
+            from engines.forge.house import split_topic as _st   # 0.0.45: "Group ARR | Lumora is ..." lead
+            new.append({"lead": _st(str(t.get("title") or sec).strip())[2], "bullets": _evidence(t),
                         "prov": list(t.get("title_prov") or []), "_from": t.get("id")})
         if new:
             s["points"] = (pts + new)[:5]           # after the writer's own points, in the deck's section order
@@ -3646,6 +3656,13 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                    "no closing slide of its own; ")
         closing = ""
     _room0 = narrative_n - (0 if bare else 1)
+    _asked = asked_section_names(brief) if not (outline or insert or required_topics) else []
+    if _asked and len(_asked) <= _room0:
+        # 0.0.45: the brief's "Include:" list is a checklist (a live 9-slide plan left out the "risks and
+        # mitigations" it named and spent two slides on the market instead)
+        fixed_txt += ("\nThe brief lists these sections; the deck holds at least one slide on each, in this order, "
+                      "and two slides on one section only when every listed section already has its slide: "
+                      + "; ".join(_asked) + ".")
     if required_topics and fixed and not insert and len(required_topics) < max(2, _room0 - 1):
         # 0.0.37: one or two named exhibits in a longer deck are slides the deck must hold, not the whole deck (an
         # Edita "about 15 slides ... from my DCF workbook" came back as 4 slides)
