@@ -290,9 +290,9 @@ def test_https_required_except_loopback(stub, monkeypatch):
         MS.begin("http://evil.example/oauth/callback")
 
 
-def test_settings_rows_exist_and_default_auto():
+def test_settings_rows_exist_and_default_on():
     f = {k: d for k, _l, d, _h in C.FIELDS}
-    assert f["MH_MESHPOOL_SIGNIN"] == "auto"           # 0.0.44: on wherever meshpool's service accepts the app
+    assert f["MH_MESHPOOL_SIGNIN"] == "1"              # 0.0.46: signing in is the only way to connect meshpool
     for k in ("MH_SIGNIN_AUTHORIZE_URL", "MH_SIGNIN_TOKEN_URL", "MH_SIGNIN_DEVICE_URL", "MH_SIGNIN_CLIENT_ID"):
         assert f[k] == ""
 

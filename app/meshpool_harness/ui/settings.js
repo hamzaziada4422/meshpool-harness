@@ -340,15 +340,12 @@ async function providerPage(b, close) {
     } catch (err) { say("mpRes", "bad", err.message); btn.disabled = false; }
   };
   if ($("#mpSave", b)) $("#mpSave", b).onclick = mpSave;
+  if ($("#mpSignIn", b)) mpServerRow($("#mpSignIn", b).closest(".pvact"), (t, bad) => say("mpRes", bad ? "bad" : "", t));
   if ($("#mpSignIn", b)) $("#mpSignIn", b).onclick = async () => {
     const btn = $("#mpSignIn", b); btn.disabled = true;
     const ok = await mpSignIn((t, bad) => say("mpRes", bad ? "bad" : "", t));
     btn.disabled = false;
     if (ok) { await mpSignedIn(); toast("You are signed in. meshpool is connected.", 6000); providerPage(b, close); return; }
-    if (mpSignIn.serviceError && !$("#mpKeyAlt", b)) {        // meshpool's side failed: the key box, so no one is locked out
-      btn.closest(".pvact").insertAdjacentHTML("afterend", `<p class="pnote" id="mpKeyAlt">Sign-in is not working right now. <button class="linkbtn" id="mpKeyAltGo" type="button">Use your meshpool API key instead</button></p>`);
-      $("#mpKeyAltGo", b).onclick = () => { $("#mpKeyAlt", b).outerHTML = `<div class="field"><span>${T('settings.your_key')}</span><span class="keyrow" id="mpKeyRow"><input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="${T('settings.paste_your_meshpool_key')}"><button class="btn" id="mpShow" type="button">Show</button></span></div><div class="pvact"><button class="btn primary" id="mpSave">Save</button></div>`; $("#mpSave", b).onclick = mpSave; $("#mpKey", b).focus(); };
-    }
   };
   b.addEventListener("click", e => {
     if (e.target.closest("#mpChange")) { $("#mpKeyRow", b).innerHTML = `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the new key"><button class="btn" id="mpShow" type="button">Show</button>`; $("#mpSave", b).hidden = false; say("mpRes", "", ""); $("#mpKey", b).focus(); }

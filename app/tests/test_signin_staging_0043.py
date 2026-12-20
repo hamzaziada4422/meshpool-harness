@@ -33,15 +33,18 @@ def test_the_staging_gateway_signs_in_at_the_staging_sign_in_service(staging):
         MS.endpoints("device")                   # the service has no device flow yet: not set up, never a guess
 
 
-def test_settings_still_win_and_another_gateway_has_no_default(staging, monkeypatch):
+def test_settings_still_win_and_a_test_gateway_has_no_default(staging, monkeypatch):
     monkeypatch.setenv(MS.CLIENT_NAME, "other-client")
     monkeypatch.setenv(MS.URL_NAMES["token"], "https://id.example.com/token")
     ep = MS.endpoints("authorize", "token")
     assert ep["client_id"] == "other-client" and ep["token"] == "https://id.example.com/token"
     monkeypatch.delenv(MS.CLIENT_NAME)
-    monkeypatch.setenv("MESHPOOL_BASE_URL", "https://api.openai.com/v1")
+    monkeypatch.setenv("MESHPOOL_BASE_URL", "http://127.0.0.1:9/v1")      # a gateway on this computer: no service
     with pytest.raises(MS.SigninError):
         MS.endpoints("authorize", "token")
+    monkeypatch.setenv("MESHPOOL_BASE_URL", "https://api.openai.com/v1")  # another service's: meshpool accounts sign
+    monkeypatch.delenv(MS.URL_NAMES["token"])                                # in to production (0.0.46)
+    assert MS.endpoints("authorize", "token")["authorize"] == "https://id.meshpool.ai/oauth/authorize"
 
 
 def test_a_staging_key_is_checked_and_saved_on_staging_with_a_model_it_serves(staging, monkeypatch):

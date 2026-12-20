@@ -4465,8 +4465,12 @@ def chart_problems(c: dict) -> list[str]:
     out = []
     vals = [float(v) for se in series for v in se.get("values") or [] if isinstance(v, (int, float))]
     # a parenthetical with digits is a qualifier ("Premium (35%)", "Unaffected (5 Nov 2026)"), not a unit
+    # 0.0.46: a parenthetical is a unit only when it reads as one ("(EUR m)", "(%)", "(hours)"), never a qualifier
+    # ("Energy (solar)"); "share" is the word, not "shared" ("SG&A shared services" made a chart of savings "mixed")
     units = {m.group(0).lower() for cat in cats
-             for m in re.finditer(r"\(([^)\d]*)\)|%|\$|thousand|million|share", re.sub(r"\([^)]*\d[^)]*\)", "", cat), re.I)}
+             for m in re.finditer(r"\((?=[^)]*(?:[$€£¥%]|\b[A-Z]{3}\b|(?i:\b(?:m|bn|k|mn|mm|million|billion|thousand|units?|tonnes?|t|kg|km|"
+                                  r"hours?|hrs?|days?|weeks?|months?|years?|pp|bps?|x|per|share)\b)))[^)\d]*\)|%|\$|"
+                                  r"(?i:\bthousand\b|\bmillion\b|\bshare\b)", re.sub(r"\([^)]*\d[^)]*\)", "", cat))}
     bad = [v for se in series for v in se.get("values") or []
            if not isinstance(v, (int, float)) and not (v is None and (c.get("kind") == "line" or c.get("gaps")))]
     if bad:
@@ -4575,6 +4579,15 @@ def stat_stack(c: dict, text: str = "") -> dict:
     unit and precision, taken from how the slide's own text writes it when it does: $48.42/sh, $83.0bn, 35%."""
     items = []
     cunit = str(c.get("unit", "") or "").strip()
+    # 0.0.46: a rate after the unit ("EUR m a year", "$m p.a.") is said in the label, not glued to the figure: a live
+    # deck drew "17 EUR m a year" beside "EUR 38m"
+    rate = re.search(r"\s*(?:\b(?:a|per)\s+(year|month|week|day)|/\s*(yr|year|mo|month)|\bp\.?a\.?|\bannual(?:ly)?)\s*$",
+                     cunit, re.I) if re.search(r"\S\s*(?:a|per|/|p\.?a|annual)", cunit, re.I) else None
+    per = ""
+    if rate:
+        word = (rate.group(1) or rate.group(2) or "year").lower()
+        per = {"yr": "year", "mo": "month"}.get(word, word)
+        cunit = cunit[:rate.start()].strip()
     if re.match(r"%\s+\S", cunit):                       # "% of all water": the figure reads 97%, not
         cunit = "%"                                        # "97 % of all water" (the heading names the whole)
     dec = c.get("decimals")
@@ -4618,6 +4631,8 @@ def stat_stack(c: dict, text: str = "") -> dict:
             lab = re.sub(r"^\s*\d+[.)]\s*", "", re.sub(r"\s*\([^)]*\)", "", cat)).strip()
             if len(c.get("series") or []) > 1:
                 lab = f"{lab}: {se.get('name', '')}"
+            if per and not re.search(r"(?i)\b(?:a|per)\s+" + per + r"|annual|\bp\.?a\b|one-off|capex|one off", lab):
+                lab += f" a {per}"
             written = _as_written(v, text)
             items.append({"value": written or f"{num}{mag}{'%' if pct else ''}{tail}", "label": lab})
     if 1 < len(items) <= 2 and len(c.get("series") or []) == 1:   # "99% land plants | 0% oceans": the zero
@@ -6192,10 +6207,13 @@ def a_executive_summary(ctx, s, sl, n):
         size -= 1
         laid = rows(size)
     while sum(h for *_, h in laid) > bottom - top:                   # then evidence lines go to the notes, the
-        longest = max(range(len(pts)), key=lambda k: len(pts[k].get("bullets") or []))   # longest row's last first
-        bl_ = list(pts[longest].get("bullets") or [])
-        if not bl_:
+        # longest row's last first; 0.0.46: every row keeps one line of evidence (a live summary cut row 01 to its
+        # claim alone: no evidence and no cell, the one bare row on the page)
+        more = [k for k in range(len(pts)) if len(pts[k].get("bullets") or []) >= 2]
+        if not more:
             break
+        longest = max(more, key=lambda k: (len(pts[k].get("bullets") or []), laid[k][2]))
+        bl_ = list(pts[longest].get("bullets") or [])
         _cut_note(s, [bl_[-1]["text"] if isinstance(bl_[-1], dict) else str(bl_[-1])])
         pts[longest] = dict(pts[longest], bullets=bl_[:-1])
         laid = rows(size)

@@ -5,7 +5,7 @@
   meshpool mcp                                       # MCP servers from mcp.json and their tools
   meshpool acp [--profile work] [--auto]             # serve the agent over ACP (Zed, JetBrains, other apps)
   meshpool setup                                     # first-run walkthrough, then a session
-  meshpool login                                     # save your API key
+  meshpool login                                     # sign in to your meshpool account
   python -m meshpool_harness ui                      # the Meshpool web app in your browser
   python -m meshpool_harness check [--live]          # settings, installed tools, and (with --live) one tiny model call
   python -m meshpool_harness route "request" [--files a.csv ...]
@@ -196,7 +196,7 @@ def _agent_parser():
         epilog="other commands (meshpool <command> -h for options):\n"
                "  setup            the first-run walkthrough: key, folder, permissions, your skills\n"
                "  import           bring your old chats and sessions (ChatGPT, Claude, Claude Code, Codex) and context\n"
-               "  login            save your meshpool API key\n"
+               "  login            sign in to your meshpool account\n"
                "  shadow           price token usage offline: no key, no model call (shadow --sample shows an example)\n"
                "  transcribe       speech to text for an audio or video file, saved beside it as NAME.transcript.md\n"
                "  uninstall        remove the terminal install (your data folder is kept)\n"
@@ -821,7 +821,9 @@ def _main(argv=None):
         return 0 if onboard.context_step(Style(_enable_ansi())) else 1
     if argv[0] == "login":
         if any(x in ("-h", "--help") for x in argv[1:]):
-            print("usage: meshpool login\n\nPaste your meshpool API key: it is checked and saved, replacing the key in use.\n"
+            print("usage: meshpool login [--device | --browser | --key]\n\nSigns in to your meshpool account in your browser "
+                  "(--device: a code to enter on another device). --key, or MH_MESHPOOL_SIGNIN=0, asks for your meshpool "
+                  "API key instead: it is checked and saved, replacing the key in use.\n"
                   "Without a terminal the key is read from standard input: meshpool login < key.txt\n"
                   "For another model service, use the app's Settings or /login other in a session.")
             return 0

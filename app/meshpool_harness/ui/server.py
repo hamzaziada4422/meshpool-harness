@@ -254,7 +254,7 @@ def get_settings() -> dict:
             "ready": HR.ready(), "provider": HR.provider(), "providers": HR.PROVIDER_NAMES,
             "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()},
             "signins": PV.signins_on(), "chatgpt_shown": PV.chatgpt_shown(), "storage_notice": _storage_notice(),
-            "pricing_note": _pricing_note(), "policy": _policy_view(), "meshpool_signin": _signin_on(),
+            "pricing_note": _pricing_note(), "policy": _policy_view(), "meshpool_signin": _signin_on(), **_signin_server(),
             "profile": PROD.view()}
 
 
@@ -279,6 +279,16 @@ def _signin_on() -> bool:
     return MS.enabled()
 
 
+def _signin_server() -> dict:
+    """The meshpool server sign-in uses, and whether setup and Settings offer Production / Staging (0.0.46)."""
+    from meshpool_harness.core import meshpool_signin as MS
+    try:
+        return {"meshpool_server": MS.server(), "meshpool_server_choice": MS.enabled() and MS.server_choice()}
+    except Exception as _e:  # noqa: BLE001 - the settings page must load whatever this says
+        swallowed(_e, "ui.server._signin_server")
+        return {"meshpool_server": "production", "meshpool_server_choice": False}
+
+
 def signin_action(b: dict) -> tuple[int, dict]:
     """POST /api/signin: start a browser sign-in (its redirect is this server's /oauth/callback), read its status, or
     cancel it. The reply never carries the key."""
@@ -287,7 +297,10 @@ def signin_action(b: dict) -> tuple[int, dict]:
         return 403, {"ok": False, "error": MS.OFF}
     act = str(b.get("action") or "")
     try:
+        if act == "server":                    # Production / Staging: where sign-in and chats go
+            return 200, {"ok": True, "server": MS.set_server(str(b.get("server") or ""))}
         if act == "start":
+            MS.check_ready()                   # production's service not set up yet: say so, open no error page
             url = MS.begin(f"http://127.0.0.1:{HTTPD[0].server_address[1]}/oauth/callback")
             return 200, {"ok": True, "url": url, "inapp": _open_web(url)}
         if act == "status":

@@ -1272,3 +1272,9 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .slist .fav{flex:none;width:20px;height:20px;border-radius:var(--r-s);background:var(--fill);color:var(--ink-2);font-size:var(--fs-xs);font-weight:500;display:grid;place-items:center}
 .slist a{display:flex;flex:1;min-width:0;gap:8px;align-items:baseline;text-decoration:none;color:var(--ink)}.slist a:hover .ti{text-decoration:underline}
 .slist .ti{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.slist .dm{flex:none;color:var(--ink-3);font-size:var(--fs-xs)}
+/* meshpool server: Production / Staging (testing), under a Sign in with meshpool button (0.0.46) */
+.mpserver{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:10px 0 2px;font-size:var(--fs-s)}
+.mpserver-l{color:var(--ink-3);margin-right:4px}
+.mpsv{border:1px solid var(--line);background:none;color:var(--ink-2);border-radius:999px;padding:4px 12px;font:inherit;cursor:pointer}
+.mpsv:hover{background:var(--hover)}
+.mpsv.on{background:var(--ink);color:var(--bg);border-color:transparent;cursor:default}
