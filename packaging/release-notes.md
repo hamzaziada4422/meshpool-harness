@@ -14,6 +14,8 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
   - A deck trimmed to the slide count you asked for keeps a slide on every section your brief lists. Before, a brief that asked for "the options compared" and "what buyers need" lost exactly those two slides and kept a second slide on a point it never asked for.
   - Big numbers in euro, pound and other currency codes read the way you write them: "EUR 640m", not "640 EUR m".
   - A market-sizing chart no longer draws a band at a made-up value. A "SOM" of EUR 1m added only so the band could be drawn, when the sources give none, is left out, and the AI is told not to invent one.
+  - The storyline treats the brief's "Include:" list as a checklist: every section it names gets a slide before any section gets a second one. A plan that left out "risks and mitigations" now holds it.
+  - An executive summary point added from a section's slide no longer starts with that slide's topic label ("Group ARR | Lumora is ...").
   - The cover no longer repeats its topic ("Germany entry | Lumora Software | ...").
   - Notes beside a chart keep a company name's capital letter ("15%: Tessaro list price below ours", not "tessaro") and no longer repeat a share the chart already shows.
 
