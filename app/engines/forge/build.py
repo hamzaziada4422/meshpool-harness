@@ -511,7 +511,9 @@ KEEP_IN_COUNT = ("cover", "executive_summary", "closing", "next_steps", "end")
 # need, the options compared, the financial case, risks and mitigations"). A live 9-slide trim (0.0.45, Lumora) cut
 # the only options slide and kept two slides on the cost of waiting, which the brief never asked for.
 SECTION_WORDS = {
-    "market": r"market|segment|\btam\b|\bsam\b|demand",
+    # sizing words, not "market" alone: "four markets carry all of our ARR" is not the market-size slide (0.0.45)
+    "market": r"\bsegments?\b|market (?:size|sizing|is worth|value)|size of the market|\btam\b|\bsam\b|\bsom\b|"
+              r"\bdemand\b|(?:bn|m|billion|million) (?:\w+[- ])?market\b",
     "competition": r"competit|rival|incumbent|market share|share of|leader",
     "buyers": r"buyer|customer|client|survey|require|need",
     "options": r"\boptions?\b|alternative|versus|\bvs\.?\b|compared|cheaper than|instead of|\b\w+-only\b|acquir",

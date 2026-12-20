@@ -17,6 +17,10 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
   - The storyline treats the brief's "Include:" list as a checklist: every section it names gets a slide before any section gets a second one. A plan that left out "risks and mitigations" now holds it.
   - An executive summary point added from a section's slide no longer starts with that slide's topic label ("Group ARR | Lumora is ...").
   - The cover no longer repeats its topic ("Germany entry | Lumora Software | ...").
+  - An options comparison the AI filled with amounts and words (EUR 18m, "Year 5") instead of scores is drawn as a table, not as Harvey balls that showed nothing.
+  - A line chart over only two or three periods is drawn as columns, not as a page of bare numbers, and those numbers keep their currency ("EUR 84m", not "84m").
+  - A difference arrow the app adds on its own is left out of a short chart, so the bars keep their height. Before, the arrow's headroom flattened them to slivers.
+  - A slide that mentions markets in passing no longer counts as the market-size slide, so trimming keeps the slide that sizes the market.
   - Notes beside a chart keep a company name's capital letter ("15%: Tessaro list price below ours", not "tessaro") and no longer repeat a share the chart already shows.
 
 **Known issues**

@@ -145,3 +145,23 @@ def test_a_figure_keeps_its_iso_currency_as_written():
     from engines.forge.render import _as_written
     assert _as_written(84, "Lumora is a EUR 84m ARR business") == "EUR 84m"
     assert _as_written(84, "revenue of $84m") == "$84m"
+
+
+def test_a_slide_naming_markets_in_passing_does_not_cover_the_market_section():
+    plan = [_s("0", "Cover", "Enter Germany", 4, "cover"), _s("1", "Answer", "Enter Germany in 2027", 9,
+                                                              "executive_summary"),
+            _s("2", "Group ARR", "Lumora is a EUR 84m ARR business, but four markets carry all of it", 3),
+            _s("3", "Market", "Germany's EUR 640m mid-market segment grows 11% a year", 2),
+            _s("4", "Rivals", "Three competitors hold 53% of the German mid-market", 3),
+            _s("5", "Case", "Direct entry returns EUR 20m of ARR and pays back in year 5", 4),
+            _s("9", "Next", "Approve the EUR 18m", 3, "closing")]
+    out, cut = fit_count(plan, 6, asked_sections(BRIEF))
+    assert cut == [plan[2]["title"]]                        # the market-size slide stays, though it has less evidence
+
+
+def test_an_auto_difference_arrow_is_marked_so_a_short_chart_can_drop_it():
+    import inspect
+    from engines.forge import chart_auto, render
+    assert 'out["delta_auto"] = True' in inspect.getsource(chart_auto)
+    src = inspect.getsource(render)
+    assert 'c.get("delta_auto")' in src     # only an arrow the chart added itself is dropped

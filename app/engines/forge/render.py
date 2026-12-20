@@ -3053,6 +3053,12 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         ml.find(qn("c:h")).set("val", str(round(ph / h, 4)))
     lift = T["label"] * 1.2 / 72 + 0.03 + 0.15            # an arrow ends this far above a bar: over its value label
     # with air between (Daniel, round 2: the "12 months faster" bracket's head sat 0.08 in over the "31" and touched it)
+    if delta and ph > 0.5 and (lift + 0.45) / ph > 0.4 and c.get("delta_auto"):
+        # 0.0.45: an arrow the chart added on its own does not squash the bars to 40% of a short plot (a 2.2x arrow
+        # over a 1in plot left 24%, 18% and 11% as slivers on the Lumora share chart); the bars keep the height
+        delta = None
+        M = top * (1.42 if periods else 1.18)
+        va.maximum_scale = M
     if delta and ph > 0.5:                                # a short plot needs room in inches above the tallest
         M = max(M, top / (1 - min(0.6, (lift + 0.6 if ph >= 1.8 else lift + 0.45) / ph)))   # label for the arrow
         va.maximum_scale = M                              # and its pill (a scale was not enough on a 2 in chart)
