@@ -233,7 +233,7 @@ async function providerPage(b, close) {
   const mpIn = mpSign && cur.key_set && isMesh;
   b.innerHTML = `${close}<h3>Key and connection</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p>
     ${mpSign ? `<h4 class="sr-h first">meshpool account</h4>
-    <p class="muted" id="mpSignState">${mpIn ? "Signed in. This computer has its own meshpool key, made when you signed in. Sign in again if chats say your sign-in has ended, or to switch account." : "Not signed in. Sign in with your meshpool account: meshpool makes a key for this computer."}</p>
+    <p class="muted" id="mpSignState">${mpIn ? "Connected to your meshpool account. Sign in again if chats say your sign-in has ended, or to switch account." : "Not signed in. Sign in with your meshpool account: meshpool makes a key for this computer."}</p>
     <div class="pvact"><button class="btn${mpIn ? "" : " primary"}" id="mpSignIn" type="button">${mpIn ? "Sign in again" : "Sign in with meshpool"}</button><span class="pvres" id="mpRes" role="status"></span></div>`
     : `<h4 class="sr-h first">${cur.key_set && !isMesh ? T('settings.key_saved_heading') : "meshpool API key"}</h4>
     <div class="field"><span>${T('settings.your_key')}</span><span class="keyrow" id="mpKeyRow">${cur.key_set ? `<input id="mpMask" value="${esc(keyHint)}" readonly aria-label="${T('settings.saved_key')}">${isMesh ? `<button class="btn" id="mpChange" type="button">${T('settings.change')}</button>` : ""}` : `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="${T('settings.paste_your_meshpool_key')}"><button class="btn" id="mpShow" type="button">Show</button>`}</span></div>
@@ -344,7 +344,11 @@ async function providerPage(b, close) {
     const btn = $("#mpSignIn", b); btn.disabled = true;
     const ok = await mpSignIn((t, bad) => say("mpRes", bad ? "bad" : "", t));
     btn.disabled = false;
-    if (ok) { await mpSignedIn(); toast("You are signed in. meshpool is connected.", 6000); providerPage(b, close); }
+    if (ok) { await mpSignedIn(); toast("You are signed in. meshpool is connected.", 6000); providerPage(b, close); return; }
+    if (mpSignIn.serviceError && !$("#mpKeyAlt", b)) {        // meshpool's side failed: the key box, so no one is locked out
+      btn.closest(".pvact").insertAdjacentHTML("afterend", `<p class="pnote" id="mpKeyAlt">Sign-in is not working right now. <button class="linkbtn" id="mpKeyAltGo" type="button">Use your meshpool API key instead</button></p>`);
+      $("#mpKeyAltGo", b).onclick = () => { $("#mpKeyAlt", b).outerHTML = `<div class="field"><span>${T('settings.your_key')}</span><span class="keyrow" id="mpKeyRow"><input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="${T('settings.paste_your_meshpool_key')}"><button class="btn" id="mpShow" type="button">Show</button></span></div><div class="pvact"><button class="btn primary" id="mpSave">Save</button></div>`; $("#mpSave", b).onclick = mpSave; $("#mpKey", b).focus(); };
+    }
   };
   b.addEventListener("click", e => {
     if (e.target.closest("#mpChange")) { $("#mpKeyRow", b).innerHTML = `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the new key"><button class="btn" id="mpShow" type="button">Show</button>`; $("#mpSave", b).hidden = false; say("mpRes", "", ""); $("#mpKey", b).focus(); }

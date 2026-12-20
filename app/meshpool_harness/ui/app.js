@@ -4416,15 +4416,16 @@ function showOnboarding() {
 let mpSigning = null;
 function mpSignIn(say = () => {}) {
   if (mpSigning) { say("Finish signing in on the page that opened."); return mpSigning; }
+  mpSignIn.serviceError = false;
   mpSigning = (async () => {
     say("Finish signing in on the page that opened.");
     let r; try { r = await post("/api/signin", {action: "start"}); } catch (e) { say(e.message, true); return false; }
-    if (!r.ok) { say(r.detail || r.error || "Sign-in could not start.", true); return false; }
+    if (!r.ok) { mpSignIn.serviceError = !!r.service_error; say(r.detail || r.error || "Sign-in could not start.", true); return false; }
     for (let i = 0; i < 300; i++) {
       await new Promise(f => setTimeout(f, 2000));
       let st; try { st = await post("/api/signin", {action: "status"}); } catch (e) { st = {status: "pending"}; }
       if (st.status === "done") { say(st.no_credit ? "You are signed in. Your account has no credit left: add credit at meshpool.ai." : "You are signed in.", false); return true; }
-      if (st.status === "error") { say(st.message, true); return false; }
+      if (st.status === "error") { mpSignIn.serviceError = !!st.service_error; say(st.message, true); return false; }
       if (st.status === "idle") { say("The sign-in was cancelled.", true); return false; }
     }
     post("/api/signin", {action: "cancel"}).catch(() => {});
@@ -4452,7 +4453,15 @@ function onbSignin(o, done) {
   const show = id => { const mp = id === "meshpool"; box.hidden = !mp; keyBox.hidden = mp || !!SIGNIN[id]; go.hidden = mp; if (!mp) post("/api/signin", {action: "cancel"}).catch(() => {}); };
   o._provPicked = show; show("meshpool");
   const optName = $('[data-prov="meshpool"] b', o); if (optName) optName.textContent = "meshpool account";
-  btn.onclick = async () => { btn.disabled = true; const ok = await mpSignIn(say); btn.disabled = false; if (ok) await done(); };
+  btn.onclick = async () => {
+    btn.disabled = true; const ok = await mpSignIn(say); btn.disabled = false;
+    if (ok) return done();
+    // Sign-in failed on meshpool's side (not a cancel): never leave someone locked out, offer the key box after all.
+    if (mpSignIn.serviceError && !$("#oMpKey", box)) {
+      box.insertAdjacentHTML("beforeend", `<p class="credit"><a href="#" id="oMpKey">Sign-in is not working right now. Use your meshpool API key instead</a></p>`);
+      $("#oMpKey", box).onclick = e => { e.preventDefault(); box.hidden = true; keyBox.hidden = false; go.hidden = false; o._provPicked = null; $("#oKey")?.focus(); };
+    }
+  };
 }
 
 /* Bring your context: what ChatGPT, Claude or Gemini already knows about you, by prompt or by data export, and

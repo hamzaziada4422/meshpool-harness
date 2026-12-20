@@ -24,7 +24,7 @@ UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
 class Idp:
     """A sign-in service that only answers the availability check: discovery and the authorize page."""
 
-    def __init__(self, scopes=("openid", MS.SCOPE), authorize_status=200, discovery=True):
+    def __init__(self, scopes=("openid", MS.SCOPE), authorize_status=200, discovery=True, token_error="invalid_grant"):
         outer = self
         self.hits = 0
 
@@ -45,6 +45,17 @@ class Idp:
                 else:
                     code, b = 404, b"{}"
                 self.send_response(code)
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+
+            def do_POST(self):
+                outer.hits += 1
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                code = 401 if token_error == "invalid_client" else 400
+                b = json.dumps({"error": token_error}).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(b)))
                 self.end_headers()
                 self.wfile.write(b)
@@ -123,7 +134,7 @@ def test_production_and_staging_defaults(home, monkeypatch):  # noqa: F811
     for k in (*MS.URL_NAMES.values(), MS.CLIENT_NAME, MS.FLAG):
         monkeypatch.delenv(k, raising=False)
     seen = []
-    monkeypatch.setattr(MS, "_ask_service", lambda a, c, t: seen.append((a, c)) or (True, ""))
+    monkeypatch.setattr(MS, "_ask_service", lambda a, c, t, tok="": seen.append((a, c)) or (True, ""))
     for gw, idp in (("https://llm.meshpool.ai/v1", "https://id.meshpool.ai"),
                     ("https://llm.stg.meshpool.ai/v1", "https://id.stg.meshpool.ai")):
         MS._PROBE.clear()
@@ -151,6 +162,37 @@ def test_auto_signs_in_end_to_end_through_the_app(stub, app_server, monkeypatch)
     MS._PROBE.clear()
 
 
+def test_an_authorize_page_that_answers_200_is_not_enough(auto):
+    """Some services show an error page with 200: the token endpoint must know the client (invalid_grant for a made-up
+    code), or sign-in stays off and nobody loses the key box."""
+    auto(token_error="invalid_client")
+    assert not MS.enabled() and "token endpoint" in MS.probe_reason()
+
+
+def test_service_failures_are_told_apart_from_cancels():
+    for m in (MS.NOT_SET_UP, MS.UNREACHABLE, MS.NO_KEY, "meshpool did not finish the sign-in (server_error). Try again.",
+              "meshpool signed you in, but the key did not work: 401"):
+        assert MS.service_failed(m), m
+    for m in (MS.DENIED, MS.EXPIRED, MS.STALE, MS.NOT_INVITED):
+        assert not MS.service_failed(m), m
+
+
+def test_a_sign_in_that_fails_on_meshpools_side_offers_the_key_box_and_asks_again(stub, app_server, monkeypatch):  # noqa: F811
+    port, _opened = app_server
+    MS._PROBE.update(key="x", ok=True, t=0, ttl=1e12, why="")
+    monkeypatch.setattr(MS, "begin", lambda redirect: (_ for _ in ()).throw(MS.SigninError(MS.UNREACHABLE)))
+    st, r = _api(port, {"action": "start"})
+    assert st == 200 and not r["ok"] and r["service_error"] is True
+    assert not MS._PROBE                                         # the cached yes is forgotten: the next start asks again
+    MS.LAST.update(status="error", message=MS.NOT_SET_UP)
+    assert _api(port, {"action": "status"})[1]["service_error"] is True
+    MS.LAST.update(status="error", message=MS.DENIED)
+    assert "service_error" not in _api(port, {"action": "status"})[1]
+    js, sj = (UI / "app.js").read_text(), (UI / "settings.js").read_text()
+    assert "mpSignIn.serviceError" in js and "Use your meshpool API key instead" in js
+    assert "mpSignIn.serviceError" in sj and 'id="mpKeyAltGo"' in sj
+
+
 # ---------------------------------------------------------------------------------------------- revoked key
 
 def test_a_rejected_key_after_signing_in_asks_to_sign_in_again(monkeypatch):
@@ -175,7 +217,9 @@ def test_the_agent_turns_a_rejected_key_into_a_sign_in_again_event():
 def test_setup_offers_only_sign_in_for_meshpool():
     js = (UI / "app.js").read_text()
     fn = js[js.index("function onbSignin("):js.index("/* Bring your context:")]
-    assert "Use an API key instead" not in fn and "oMpKey" not in fn
+    assert "Use an API key instead" not in fn                    # no key link up front
+    i = fn.index('id="oMpKey"')                                  # only after a sign-in that failed on meshpool's side
+    assert "if (mpSignIn.serviceError" in fn[max(0, i - 300):i]
     assert "keyBox.hidden = mp" in fn                            # meshpool: no key box; another provider keeps its own
     assert "o._provPicked?.(id)" in js
 

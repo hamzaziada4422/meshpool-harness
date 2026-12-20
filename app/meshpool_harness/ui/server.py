@@ -296,7 +296,9 @@ def signin_action(b: dict) -> tuple[int, dict]:
             MS.cancel()
             return 200, {"ok": True}
     except MS.SigninError as e:
-        return 200, {"ok": False, "detail": str(e)}
+        if MS.service_failed(str(e)):
+            MS.forget_probe()                      # the service may have changed: ask it again next time
+        return 200, {"ok": False, "detail": str(e), "service_error": MS.service_failed(str(e))}
     return 400, {"ok": False, "error": "Unknown sign-in action."}
 
 

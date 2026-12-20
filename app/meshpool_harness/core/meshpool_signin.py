@@ -140,7 +140,7 @@ def _get_status(url: str, timeout: float) -> tuple[int, bytes]:
         raise OSError(str(e)) from None
 
 
-def _ask_service(authorize: str, client: str, timeout: float) -> tuple[bool, str]:
+def _ask_service(authorize: str, client: str, timeout: float, token: str = "") -> tuple[bool, str]:
     """(accepts the app, why not). Raises OSError when the service did not answer."""
     u = urllib.parse.urlparse(authorize)
     st, raw = _get_status(f"{u.scheme}://{u.netloc}/.well-known/openid-configuration", timeout)
@@ -160,6 +160,21 @@ def _ask_service(authorize: str, client: str, timeout: float) -> tuple[bool, str
         raise OSError(f"HTTP {st}")
     if st >= 400:
         return False, f"the service does not accept the {client} client (HTTP {st})"
+    # The token endpoint must know the client too: a made-up code then fails as invalid_grant, never invalid_client.
+    # An authorize page can answer 200 with an error page, so this is what proves the client is registered.
+    if token:
+        verifier, _c = _pkce()
+        try:
+            st, body = _post_form(token, {"grant_type": "authorization_code", "code": "probe-" + secrets.token_urlsafe(9),
+                                          "redirect_uri": q["redirect_uri"], "client_id": client,
+                                          "code_verifier": verifier})
+        except SigninError:
+            raise OSError("token endpoint did not answer") from None
+        err = str(body.get("error") or "")
+        if st >= 500:
+            raise OSError(f"HTTP {st}")
+        if st == 200 or err in ("invalid_client", "unauthorized_client", "unsupported_grant_type") or st == 404:
+            return False, f"the token endpoint does not accept the {client} client ({err or 'HTTP ' + str(st)})"
     return True, ""
 
 
@@ -191,7 +206,7 @@ def available(timeout: float = 3.0, force: bool = False) -> bool:
             except (OSError, ValueError, KeyError, TypeError):
                 pass
         try:
-            ok, why = _ask_service(authorize, client, timeout)
+            ok, why = _ask_service(authorize, client, timeout, token)
         except OSError:
             _PROBE.update(key=key, ok=False, t=now, ttl=PROBE_NET_S, why="the sign-in service did not answer")
             return False
@@ -390,9 +405,30 @@ def finish(state: str, code: str | None, error: str | None = None) -> dict:
     return r
 
 
+def service_failed(message: str) -> bool:
+    """True when a sign-in failed on meshpool's side (not set up, unreachable, no key, an unknown error), not because
+    the user cancelled, waited too long or is not invited: the app then offers the key box as a way in after all."""
+    m = str(message or "")
+    return m in (NOT_SET_UP, UNREACHABLE, NO_KEY) or m.startswith("meshpool did not finish the sign-in") or \
+        m.startswith("meshpool signed you in, but the key did not work")
+
+
+def forget_probe() -> None:
+    """Ask the service again next time (after a sign-in that failed on its side)."""
+    with _PROBE_LOCK:
+        _PROBE.clear()
+    try:
+        _probe_file().unlink(missing_ok=True)
+    except OSError as _e:
+        swallowed(_e, "core.meshpool_signin.forget_probe")
+
+
 def status() -> dict:
     with _LOCK:
-        return dict(LAST)
+        out = dict(LAST)
+    if out.get("status") == "error" and service_failed(out.get("message", "")):
+        out["service_error"] = True
+    return out
 
 
 def cancel() -> None:
