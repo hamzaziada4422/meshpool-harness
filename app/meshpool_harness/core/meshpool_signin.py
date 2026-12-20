@@ -9,7 +9,10 @@ tiny call, then written owner-only with the provider settings.
                                                  (browser_login) for the terminal.
   device_start() / device_poll(dev) / device_wait(dev)   RFC 8628 device authorization, for `meshpool login --device`.
 
-Nothing here runs unless MH_MESHPOOL_SIGNIN=1. The key is never logged, never put in an exception message, a URL or a
+MH_MESHPOOL_SIGNIN: 1 on, 0 off, auto (the default) on when meshpool's sign-in service for the gateway in use accepts
+the desktop app (available(): its discovery lists the scope and its authorize page takes the client with a loopback
+redirect). When it is on, signing in is the only way to give the app a meshpool key: setup and Settings offer no key
+box for meshpool. The key is never logged, never put in an exception message, a URL or a
 reply to the UI: the functions that save it return only {"ok": True, ...} without it.
 """
 from __future__ import annotations
@@ -99,8 +102,138 @@ def _default(name: str) -> str:
             CLIENT_NAME: DEFAULT_CLIENT}.get(name, "")
 
 
+def mode() -> str:
+    """"on", "off" or "auto" from MH_MESHPOOL_SIGNIN (unset is auto)."""
+    v = _setting(FLAG).lower()
+    if v in ("1", "on", "true", "yes"):
+        return "on"
+    if v in ("0", "off", "false", "no"):
+        return "off"
+    return "auto"
+
+
+PROBE_OK_S = 6 * 3600                  # a service that accepts the app is asked again after this
+PROBE_NO_S = 15 * 60                   # one that does not, after this
+PROBE_NET_S = 60                       # no answer at all (offline): asked again soon, and not written down
+_PROBE_LOCK = threading.Lock()
+_PROBE: dict = {}                      # {"key": authorize|client, "ok": bool, "t": time, "why": str}
+
+
+def _probe_file():
+    return C.home() / "signin_probe.json"
+
+
+def _get_status(url: str, timeout: float) -> tuple[int, bytes]:
+    """GET without following redirects: (status, first 64 KiB of the body). Raises OSError when nothing answered."""
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    handlers = [_NoRedirect()] + ([urllib.request.ProxyHandler({})] if host in LOOPBACK else [])
+    req = urllib.request.Request(url, headers={"Accept": "application/json, text/html", "User-Agent": "meshpool-desktop"})
+    try:
+        with urllib.request.build_opener(*handlers).open(req, timeout=timeout) as r:
+            return r.status, r.read(1 << 16)
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(1 << 16) if e.fp else b""
+    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+        raise OSError(str(e)) from None
+
+
+def _ask_service(authorize: str, client: str, timeout: float, token: str = "") -> tuple[bool, str]:
+    """(accepts the app, why not). Raises OSError when the service did not answer."""
+    u = urllib.parse.urlparse(authorize)
+    st, raw = _get_status(f"{u.scheme}://{u.netloc}/.well-known/openid-configuration", timeout)
+    if st == 200:
+        try:
+            scopes = json.loads(raw or b"{}").get("scopes_supported")
+        except (ValueError, AttributeError):
+            scopes = None
+        if isinstance(scopes, list) and SCOPE not in scopes:
+            return False, f"the service does not offer the {SCOPE} scope"
+    _v, challenge = _pkce()
+    q = {"response_type": "code", "client_id": client, "redirect_uri": "http://127.0.0.1:53682/oauth/callback",
+         "scope": SCOPE, "state": "probe" + secrets.token_urlsafe(12), "code_challenge": challenge,
+         "code_challenge_method": "S256"}
+    st, _raw = _get_status(authorize + ("&" if "?" in authorize else "?") + urllib.parse.urlencode(q), timeout)
+    if st >= 500:
+        raise OSError(f"HTTP {st}")
+    if st >= 400:
+        return False, f"the service does not accept the {client} client (HTTP {st})"
+    # The token endpoint must know the client too: a made-up code then fails as invalid_grant, never invalid_client.
+    # An authorize page can answer 200 with an error page, so this is what proves the client is registered.
+    if token:
+        verifier, _c = _pkce()
+        try:
+            st, body = _post_form(token, {"grant_type": "authorization_code", "code": "probe-" + secrets.token_urlsafe(9),
+                                          "redirect_uri": q["redirect_uri"], "client_id": client,
+                                          "code_verifier": verifier})
+        except SigninError:
+            raise OSError("token endpoint did not answer") from None
+        err = str(body.get("error") or "")
+        if st >= 500:
+            raise OSError(f"HTTP {st}")
+        if st == 200 or err in ("invalid_client", "unauthorized_client", "unsupported_grant_type") or st == 404:
+            return False, f"the token endpoint does not accept the {client} client ({err or 'HTTP ' + str(st)})"
+    return True, ""
+
+
+def available(timeout: float = 3.0, force: bool = False) -> bool:
+    """Whether meshpool's sign-in service for the gateway in use accepts this app. Cached (in memory and in the data
+    folder), so only the first start after a change waits on the network."""
+    authorize = _setting(URL_NAMES["authorize"]) or _default(URL_NAMES["authorize"])
+    token = _setting(URL_NAMES["token"]) or _default(URL_NAMES["token"])
+    client = _setting(CLIENT_NAME) or _default(CLIENT_NAME)
+    if not (authorize and token and client):
+        return False
+    try:
+        _checked_url(authorize)
+        _checked_url(token)
+    except SigninError:
+        return False
+    key = authorize + "|" + client
+    now = time.time()
+    with _PROBE_LOCK:
+        if not force and _PROBE.get("key") == key and now - _PROBE["t"] < _PROBE["ttl"]:
+            return _PROBE["ok"]
+        if not force and _PROBE.get("key") != key:
+            try:
+                d = json.loads(_probe_file().read_text(encoding="utf-8"))
+                if d.get("key") == key and 0 <= now - float(d["t"]) < (PROBE_OK_S if d["ok"] else PROBE_NO_S):
+                    _PROBE.update(key=key, ok=bool(d["ok"]), t=float(d["t"]), ttl=PROBE_OK_S if d["ok"] else PROBE_NO_S,
+                                  why=str(d.get("why") or ""))
+                    return _PROBE["ok"]
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+        try:
+            ok, why = _ask_service(authorize, client, timeout, token)
+        except OSError:
+            _PROBE.update(key=key, ok=False, t=now, ttl=PROBE_NET_S, why="the sign-in service did not answer")
+            return False
+        _PROBE.update(key=key, ok=ok, t=now, ttl=PROBE_OK_S if ok else PROBE_NO_S, why=why)
+        try:
+            from meshpool_harness import fsio
+            fsio.atomic_write_json(_probe_file(), {"key": key, "ok": ok, "t": now, "why": why}, indent=None)
+        except Exception as _e:  # noqa: BLE001 - the cache is only a cache
+            swallowed(_e, "core.meshpool_signin.available")
+        LOG.info("meshpool sign-in service %s the desktop app", "accepts" if ok else "does not accept")
+        return ok
+
+
+def probe_reason() -> str:
+    with _PROBE_LOCK:
+        return str(_PROBE.get("why") or "")
+
+
+def warm_up() -> None:
+    """Ask the service in the background at start-up, so setup and Settings find the answer ready."""
+    if mode() == "auto":
+        threading.Thread(target=available, name="signin-probe", daemon=True).start()
+
+
 def enabled() -> bool:
-    return _setting(FLAG) == "1"
+    m = mode()
+    return m == "on" or (m == "auto" and available())
 
 
 def _require_on() -> None:
@@ -272,9 +405,30 @@ def finish(state: str, code: str | None, error: str | None = None) -> dict:
     return r
 
 
+def service_failed(message: str) -> bool:
+    """True when a sign-in failed on meshpool's side (not set up, unreachable, no key, an unknown error), not because
+    the user cancelled, waited too long or is not invited: the app then offers the key box as a way in after all."""
+    m = str(message or "")
+    return m in (NOT_SET_UP, UNREACHABLE, NO_KEY) or m.startswith("meshpool did not finish the sign-in") or \
+        m.startswith("meshpool signed you in, but the key did not work")
+
+
+def forget_probe() -> None:
+    """Ask the service again next time (after a sign-in that failed on its side)."""
+    with _PROBE_LOCK:
+        _PROBE.clear()
+    try:
+        _probe_file().unlink(missing_ok=True)
+    except OSError as _e:
+        swallowed(_e, "core.meshpool_signin.forget_probe")
+
+
 def status() -> dict:
     with _LOCK:
-        return dict(LAST)
+        out = dict(LAST)
+    if out.get("status") == "error" and service_failed(out.get("message", "")):
+        out["service_error"] = True
+    return out
 
 
 def cancel() -> None:

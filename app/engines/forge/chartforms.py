@@ -73,6 +73,31 @@ STACKED = ("stacked_column", "stacked_bar", "pct_stacked_column", "pct_stacked_b
 PCT = ("pct_stacked_column", "pct_stacked_bar", "pct_stacked_area")
 AREAS = ("area", "stacked_area", "pct_stacked_area")
 SLICES_MAX = 6
+_TOTAL = re.compile(r"(?i)^\s*(?:the\s+)?(?:total|overall|whole|all|entire|full)\b|\b(?:total|overall)\s*$")
+
+
+_WHOLE = re.compile(r"(?i)\b(?:market|industry|sector|category)\b")
+_PART = re.compile(r"(?i)\b(?:segment|sub-?segment|slice|niche|tier|portion|share)\b")
+_REST = re.compile(r"(?i)^\s*(?:all\s+others?\b|others\s*$|other\s*$|rest\b|remaining\b|remainder\b|"
+                   r"other\s+(?:brands|players|companies|competitors|firms|retailers|suppliers|manufacturers)\b)")
+
+
+def part_of_total(frm, to) -> bool:
+    """The first category is a total ("Total market", "Market overall", "UK chilled ready meals market") and the
+    second is not one but a part of it ("Premium segment"): an arrow between them is a share, not a change (0.0.44
+    audit: "-72%", then "0.3x", from the market down to its premium segment)."""
+    a, b = str(frm or ""), str(to or "")
+    if _TOTAL.search(a) and not _TOTAL.search(b):
+        return True
+    return bool(_WHOLE.search(a) and _PART.search(b) and not _WHOLE.search(b))
+
+
+def rest_category(name) -> bool:
+    """A remainder bar ("All other brands", "Others", "Rest of market"): a difference to or from it compares a player
+    with everyone else, which says nothing (0.0.44 audit: "+29 pp" from Charlie Bigham's to all other brands)."""
+    return bool(_REST.search(str(name or "")))
+
+
 GRAMMAR = ("deltas", "level_delta", "value_line", "brackets", "totals", "callout")
 
 # ------------------------------------------------------------------ think-cell measures (inches, points)
@@ -691,6 +716,16 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         a, b = G.value_at(j0, which), G.value_at(j1, which)
         if a is None or b is None:
             P.notes.append("a difference arrow points at a value the chart does not have")
+            continue
+        if rest_category(cats[j0]) or rest_category(cats[j1]):
+            P.notes.append(f"a difference arrow between '{cats[j0]}' and '{cats[j1]}' was left out: a remainder of "
+                           "the market is not a player to compare with")
+            continue
+        if part_of_total(cats[j0], cats[j1]) and a and abs(b) < abs(a):
+            # "-72%" from the total market down to its premium segment read as a fall: a part of a total is a share,
+            # not a change (0.0.44 audit, Halden deck)
+            P.notes.append(f"a difference arrow from the total '{cats[j0]}' to its part '{cats[j1]}' was left out: "
+                           "a part is a share of the total, not a change from it")
             continue
         fmt = str(d.get("format") or ("abs" if unit.strip() == "%" else "pct")).lower()
         if unit.strip() == "%" and fmt in ("pct", "multiple"):

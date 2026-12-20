@@ -24,7 +24,7 @@ from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
-from pptx.util import Inches, Pt
+from pptx.util import Emu, Inches, Pt
 
 from meshpool_harness.core.swallowed import swallowed
 
@@ -2247,8 +2247,18 @@ def harvey_min_w(p) -> float:
     return 0.95 + len(crit) * (longest + 0.14)
 
 
+def table_min_w(p) -> float:
+    """The narrowest column a table part fits in with every word of its heads and cells whole at 10 pt: a five-column
+    table in a side column broke "Capital" into "Capita / l" and "margin" into "margi / n" (0.0.44 audit)."""
+    t = p.get("table") if isinstance(p.get("table"), dict) else p
+    cols = list(t.get("columns") or [])
+    rows = [list(r) for r in t.get("rows") or [] if isinstance(r, (list, tuple))]
+    return sum(R.table_word_widths(cols, rows, 10)) if len(cols) >= 2 else 0.0
+
+
 def _too_narrow(placed) -> bool:
-    return any(p.get("type") == "harvey" and b[2] < harvey_min_w(p) - 0.01 for j, b, p in placed)
+    return any((p.get("type") == "harvey" and b[2] < harvey_min_w(p) - 0.01) or
+               (p.get("type") == "table" and b[2] < table_min_w(p) - 0.01) for j, b, p in placed)
 
 
 def wide_part(p) -> bool:
@@ -2480,7 +2490,11 @@ def a_grid(ctx, s, sl, n):
         placed = head_icons(placed)                      # 0.0.42: columns of an argument marked by meaning
     for j, box, p in placed:
         if j == tint:                                    # 0.0.42: the closing panel of an argument, tinted
+            n0 = len(sl.shapes)
             box = _tint(sl, box, j + 1)
+            render_part(ctx, sl, n, p, box, look, j + 1, s)
+            _into_tint(sl.shapes[n0], list(sl.shapes)[n0 + 1:])
+            continue
         render_part(ctx, sl, n, p, box, look, j + 1, s)
     ends = [b[1] + b[3] for _, b, _p in placed]
     y = (max(ends) if ends else R.BODY_Y) + SP.GAP_BLOCK
@@ -2589,6 +2603,36 @@ def _tint(sl, box, i):
     x, y, w, h = box
     R._fill(sl, x, y - 0.1, w, h + 0.2, TC.BACKGROUND_2, f"ov_Tint{i}")
     return (x + TINT_PAD, y, w - 2 * TINT_PAD, h)
+
+
+def _into_tint(panel, added) -> None:
+    """A tinted panel holding one text box (and at most its rules) takes that text into itself, insets set so the
+    words stay where they were: one object to move and edit, not a text box floating on a box (P17, 0.0.44 audit:
+    the conclusion callout under a harvey grid)."""
+    import copy as _copy
+    texts = [sh for sh in added if getattr(sh, "has_text_frame", False) and sh.text_frame.text.strip()]
+    rest = [sh for sh in added if sh not in texts]
+    if len(texts) != 1 or any(min(sh.width, sh.height) > 12700 for sh in rest) or not panel.has_text_frame:
+        return
+    tb = texts[0]
+    if tb.rotation or tb.left < panel.left or tb.top < panel.top or \
+            tb.left + tb.width > panel.left + panel.width + 9144 or tb.top + tb.height > panel.top + panel.height + 9144:
+        return
+    src = tb.text_frame
+    ins = {k: getattr(src, k) or 0 for k in ("margin_left", "margin_right", "margin_top", "margin_bottom")}
+    body = _copy.deepcopy(src._txBody)
+    old = panel._element.find(qn("p:txBody"))
+    if old is not None:
+        panel._element.replace(old, body)
+    else:
+        panel._element.append(body)
+    tf = panel.text_frame
+    tf.margin_left = Emu(tb.left - panel.left + ins["margin_left"])
+    tf.margin_right = Emu(max(0, panel.left + panel.width - tb.left - tb.width) + ins["margin_right"])
+    tf.margin_top = Emu(tb.top - panel.top + ins["margin_top"])
+    tf.margin_bottom = Emu(max(0, panel.top + panel.height - tb.top - tb.height) + ins["margin_bottom"])
+    panel.name = f"ov_Tint{tb.name}"                     # not "Callout3": the open look clears a callout box's fill
+    tb._element.getparent().remove(tb._element)
 
 
 def impact_items(s) -> list[dict] | None:

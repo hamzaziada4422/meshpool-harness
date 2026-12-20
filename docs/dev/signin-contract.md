@@ -15,7 +15,7 @@ All live in the app's settings table (`config.py`). Nothing runs unless the flag
 
 | Setting | Meaning |
 |---|---|
-| `MH_MESHPOOL_SIGNIN` | `1` turns the feature on. Default `0`. Off: no sign-in UI, `meshpool login --device` and `--browser` say it is not turned on, `POST /api/signin` answers 403, and `/oauth/callback` treats sign-in states as unknown. |
+| `MH_MESHPOOL_SIGNIN` | `auto` (default): on when the sign-in service for the gateway in use accepts the app (see "How the app decides sign-in is available" below). `1` always on, `0` off. Off: no sign-in UI, `meshpool login --device` and `--browser` say it is not turned on, `POST /api/signin` answers 403, and `/oauth/callback` treats sign-in states as unknown. On: for meshpool, signing in is the only way to connect; setup and Settings show no key box. |
 | `MH_SIGNIN_AUTHORIZE_URL` | Authorization endpoint. |
 | `MH_SIGNIN_TOKEN_URL` | Token endpoint (both flows). |
 | `MH_SIGNIN_DEVICE_URL` | Device authorization endpoint. |
@@ -23,6 +23,37 @@ All live in the app's settings table (`config.py`). Nothing runs unless the flag
 
 Every endpoint must be `https://`. The app refuses `http://` except for loopback hosts (`127.0.0.1`, `localhost`,
 `::1`), which exist only for tests.
+
+## How the app decides sign-in is available
+
+With `MH_MESHPOOL_SIGNIN=auto` (the default from 0.0.44) the app asks the sign-in service once and keeps the answer
+(6 hours when yes, 15 minutes when no, 1 minute when nothing answered; the yes or no is kept in the data folder as
+`signin_probe.json`):
+
+1. `GET {service}/.well-known/openid-configuration`. If it answers 200 with `scopes_supported`, that list must contain
+   `meshpool.api_key`.
+2. `GET {MH_SIGNIN_AUTHORIZE_URL}` with the full authorization request of section 1 (client `meshpool-desktop`, a
+   loopback `redirect_uri` on a random port, PKCE S256), following no redirect. Any answer below 400 (the sign-in page,
+   or a redirect to it) means the service accepts the app; a 4xx means it does not.
+
+The service for each gateway is built in: `llm.meshpool.ai` uses `https://id.meshpool.ai`, `llm.stg.meshpool.ai` uses
+`https://id.stg.meshpool.ai`, both with client `meshpool-desktop`. The settings above override them.
+
+### Production checklist (id.meshpool.ai)
+
+Checked on 20 Dec 2026: staging passes both checks, and a full staging sign-in passed by hand (sign in, chat, the "Desktop app – …" key appears on app.stg.meshpool.ai, revoking it makes the next chat ask to sign in again). Production fails both checks. For production sign-in to switch on in
+every 0.0.44 app by itself, with no app release, `id.meshpool.ai` needs:
+
+1. A public client `meshpool-desktop` (no secret), with PKCE S256 required.
+2. Redirect URIs: `http://127.0.0.1:{any port}/oauth/callback` (RFC 8252 7.3). Today it answers 400 "invalid client_id
+   or redirect_uri".
+3. The scope `meshpool.api_key`, listed in `scopes_supported` of its discovery document. Today the list is `openid`,
+   `profile`, `email` only.
+4. The token response of section 2 carries `meshpool_api_key`: a key `https://llm.meshpool.ai/v1` accepts, made for the
+   signed-in user and named "Desktop app – …" on their API keys page, so revoking it there signs that computer out.
+5. Production accounts sign in as they do on meshpool.ai today (whatever login methods production uses).
+
+`python3 testkit/signin_probe.py` runs the same checks against staging and production and prints what is missing.
 
 ## Who can sign in
 

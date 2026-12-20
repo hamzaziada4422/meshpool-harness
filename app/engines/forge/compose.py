@@ -157,8 +157,8 @@ def _items(s: dict) -> tuple[str, list[dict]]:
     for b in blocks:
         bl = [norm(x) for x in b.get("bullets") or []]
         lead = b.get("text") or (bl.pop(0)["text"] if bl else "")
-        out.append({"lead": lead, "bullets": bl, "prov": b.get("prov") or next((x.get("prov") for x in bl
-                                                                                 if x.get("prov")), None)})
+        out.append({"lead": lead, "bullets": bl, "icon": b.get("icon"),
+                    "prov": b.get("prov") or next((x.get("prov") for x in bl if x.get("prov")), None)})
     return s.get("intro") or "", out
 
 
@@ -303,7 +303,8 @@ def _columns(ctx, s, sl, n, items, mode, y, avail) -> float:
     figs = [headline_figure(it["lead"]) for it in items] if mode == "figures" else [None] * k
     icons = item_icons(items)
     if mode == "icons" and sum(1 for i in icons if i) < k:
-        mode = "badges" if sum(1 for i in icons if i) < 2 else "icons"   # one shared look per slide
+        mode = "badges"                                   # one shared look per slide: an icon over some columns and
+                                                          # a number over the rest read as unfinished (0.0.44 audit)
     who = [person(it["lead"]) for it in items]
     if k >= 2 and all(who) and mode != "process":        # a team: each person under their initials, name then role
         mode = "people"                                   # (p3 battery: "CEO Sara ..." came out as 1-4 in navy

@@ -1654,9 +1654,9 @@ class ACPAgent:
                 self._emit({"type": "error", "text": failed})   # saying so (Hermes on a gateway budget refusal, 0.0.35)
             if _auth_failure(final):
                 # Some harnesses (Hermes) reply with the raw HTTP error as plain text. Say what to do instead.
-                self._emit({"type": "error", "text": "The endpoint rejected the API key. Change it in Settings, "
-                                                     "Account and models, or run meshpool login in a terminal, "
-                                                     "then send your message again."})
+                from meshpool_harness.core import errtext as _ETk
+                _t = _ETk.key_rejected()
+                self._emit({"type": "error", "text": _t, **({"signin": True} if _t == _ETk.SIGNIN_ENDED else {})})
             if stop == "cancelled" or self._stop:
                 self._emit({"type": "interrupted", "text": "Stopped. Send a message to continue."})
             elif stop in ("max_tokens", "max_turn_requests"):

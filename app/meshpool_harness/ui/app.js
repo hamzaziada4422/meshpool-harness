@@ -2525,7 +2525,7 @@ function applyEvRaw(ev) {
       // more with the files as they are now (Session.retry), so it is the first thing on the line.
       // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
       const [errSay, errMore] = splitErrText(ev.text), errDet = [plainDetail(ev.detail), errMore].filter(Boolean).join("\n");
-      const n = add(esc(errSay) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + (ev.again ? "" : ` <button class="linkbtn" data-rp="1" title="Opens a GitHub issue with this error, your version and system. Your chat is not included.">Report this</button> <button class="linkbtn" data-rr="1" title="Saves a zip of this run: what you asked, each step and file. Names, e-mail addresses and keys are hidden.">Save run report</button>`) + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-rp]", n)?.addEventListener("click", () => reportProblem(ev.text + (plainDetail(ev.detail) ? "\n\n" + plainDetail(ev.detail) : ""))); $("[data-rr]", n)?.addEventListener("click", () => { const c = SLASH.find(x => x[0] === "/report"); if (c) c[2](""); }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
+      const n = add(esc(errSay) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">Sign in again</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + (ev.again ? "" : ` <button class="linkbtn" data-rp="1" title="Opens a GitHub issue with this error, your version and system. Your chat is not included.">Report this</button> <button class="linkbtn" data-rr="1" title="Saves a zip of this run: what you asked, each step and file. Names, e-mail addresses and keys are hidden.">Save run report</button>`) + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => toast(t, bad ? 8000 : 4000)); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = "Signed in"; b.disabled = true; } }); $("[data-rp]", n)?.addEventListener("click", () => reportProblem(ev.text + (plainDetail(ev.detail) ? "\n\n" + plainDetail(ev.detail) : ""))); $("[data-rr]", n)?.addEventListener("click", () => { const c = SLASH.find(x => x[0] === "/report"); if (c) c[2](""); }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
     case "interrupted": {
       endLook(cur, "it was stopped");
       cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
@@ -4357,6 +4357,7 @@ function showOnboarding() {
     $("#oBaseF").hidden = $("#oModelF").hidden = id !== "custom"; $("#oCredit").hidden = id !== "meshpool";
     $("#oGo").disabled = false;
     if (isSub) { drawSub(); loadHarnesses().then(drawSub).catch(() => {}); } else $(id === "custom" ? "#oBase" : "#oKey").focus();
+    o._provPicked?.(id);
   };
   $$("[data-prov]", o).forEach(x => x.onclick = () => pick(x.dataset.prov));
   $("#oKey").focus();
@@ -4409,32 +4410,57 @@ function showOnboarding() {
   onbSignin(o, finish);
 }
 
-/* Sign in with meshpool (MH_MESHPOOL_SIGNIN): first in setup, with "Use an API key instead" below it. The flag off,
-   nothing here runs. The key never reaches the page: /api/signin answers only with a status. */
+/* Sign in with meshpool: one routine for setup, Settings and a chat whose key stopped working. It opens meshpool's
+   sign-in page, waits for the browser to come back, and resolves true once the key the service made is saved. The key
+   never reaches the page: /api/signin answers only with a status. say(text, bad) shows progress. */
+let mpSigning = null;
+function mpSignIn(say = () => {}) {
+  if (mpSigning) { say("Finish signing in on the page that opened."); return mpSigning; }
+  mpSignIn.serviceError = false;
+  mpSigning = (async () => {
+    say("Finish signing in on the page that opened.");
+    let r; try { r = await post("/api/signin", {action: "start"}); } catch (e) { say(e.message, true); return false; }
+    if (!r.ok) { mpSignIn.serviceError = !!r.service_error; say(r.detail || r.error || "Sign-in could not start.", true); return false; }
+    for (let i = 0; i < 300; i++) {
+      await new Promise(f => setTimeout(f, 2000));
+      let st; try { st = await post("/api/signin", {action: "status"}); } catch (e) { st = {status: "pending"}; }
+      if (st.status === "done") { say(st.no_credit ? "You are signed in. Your account has no credit left: add credit at meshpool.ai." : "You are signed in.", false); return true; }
+      if (st.status === "error") { mpSignIn.serviceError = !!st.service_error; say(st.message, true); return false; }
+      if (st.status === "idle") { say("The sign-in was cancelled.", true); return false; }
+    }
+    post("/api/signin", {action: "cancel"}).catch(() => {});
+    say("The sign-in took too long. Try again.", true); return false;
+  })().finally(() => { mpSigning = null; });
+  return mpSigning;
+}
+// After a sign-in from Settings or a chat: everything that depends on the key is read again.
+async function mpSignedIn() { await loadSettings(); await refreshAccount(); await loadModels(true); await loadHarnesses(); renderBar(); renderHero?.(); }
+
+/* Setup with Sign in with meshpool on (MH_MESHPOOL_SIGNIN, auto when meshpool's service accepts the app): for the
+   meshpool option, signing in is the only way in; there is no key box. Another provider keeps its own key box. */
 function onbSignin(o, done) {
   if (!S.settings?.meshpool_signin) return;
   const keyBox = $("#oKeyBox", o), go = $(".onb-go", o);
   if (!keyBox || !go) return;
   const box = document.createElement("div"); box.id = "oMpSignin";
-  box.innerHTML = `<button class="bigbtn" id="oMpSign" type="button">Sign in with meshpool</button>
+  box.innerHTML = `<p class="credit">Sign in with your meshpool account. meshpool makes a key for this computer, so there is nothing to copy or paste.</p>
+    <button class="bigbtn" id="oMpSign" type="button">Sign in with meshpool</button>
     <p class="credit" id="oMpMsg" role="status"></p>
-    <p class="credit"><a href="#" id="oMpKey">Use an API key instead</a></p>`;
-  keyBox.before(box); keyBox.hidden = true; go.hidden = true;
+    <p class="credit">${T('onb.no_key_yet').replace(/key/i, "account")}<a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a></p>`;
+  keyBox.before(box);
   const msg = $("#oMpMsg", box), btn = $("#oMpSign", box);
-  let tries = 0;
   const say = (t, bad) => { msg.textContent = t || ""; msg.className = "credit" + (bad ? " bad" : ""); };
-  $("#oMpKey", box).onclick = e => { e.preventDefault(); box.hidden = true; keyBox.hidden = false; go.hidden = false; post("/api/signin", {action: "cancel"}).catch(() => {}); $("#oKey")?.focus(); };
-  const poll = async () => {
-    if (box.hidden || !document.body.contains(box)) return;
-    let r; try { r = await post("/api/signin", {action: "status"}); } catch (e) { r = {status: "pending"}; }
-    if (r.status === "done") { say("You are signed in."); await done(); return; }
-    if (r.status === "error") { say(r.message, true); btn.disabled = false; return; }
-    if (++tries < 300) setTimeout(poll, 2000); else { say("The sign-in took too long. Try again.", true); btn.disabled = false; }
-  };
+  const show = id => { const mp = id === "meshpool"; box.hidden = !mp; keyBox.hidden = mp || !!SIGNIN[id]; go.hidden = mp; if (!mp) post("/api/signin", {action: "cancel"}).catch(() => {}); };
+  o._provPicked = show; show("meshpool");
+  const optName = $('[data-prov="meshpool"] b', o); if (optName) optName.textContent = "meshpool account";
   btn.onclick = async () => {
-    btn.disabled = true; tries = 0; say("Finish signing in on the page that opened.");
-    try { const r = await post("/api/signin", {action: "start"}); if (!r.ok) { say(r.detail, true); btn.disabled = false; return; } } catch (e) { say(e.message, true); btn.disabled = false; return; }
-    setTimeout(poll, 2000);
+    btn.disabled = true; const ok = await mpSignIn(say); btn.disabled = false;
+    if (ok) return done();
+    // Sign-in failed on meshpool's side (not a cancel): never leave someone locked out, offer the key box after all.
+    if (mpSignIn.serviceError && !$("#oMpKey", box)) {
+      box.insertAdjacentHTML("beforeend", `<p class="credit"><a href="#" id="oMpKey">Sign-in is not working right now. Use your meshpool API key instead</a></p>`);
+      $("#oMpKey", box).onclick = e => { e.preventDefault(); box.hidden = true; keyBox.hidden = false; go.hidden = false; o._provPicked = null; $("#oKey")?.focus(); };
+    }
   };
 }
 

@@ -58,7 +58,7 @@ All live in the app's settings table (`config.py`). Nothing runs unless the flag
 
 | Setting | Meaning |
 |---|---|
-| `MH_MESHPOOL_SIGNIN` | `1` turns the feature on. Default `0`. Off: no sign-in UI, `meshpool login --device` and `--browser` say it is not turned on, `POST /api/signin` answers 403, and `/oauth/callback` treats sign-in states as unknown. |
+| `MH_MESHPOOL_SIGNIN` | `auto` (default): on when the sign-in service for the gateway in use accepts the app (see "How the app decides sign-in is available" below). `1` always on, `0` off. Off: no sign-in UI, `meshpool login --device` and `--browser` say it is not turned on, `POST /api/signin` answers 403, and `/oauth/callback` treats sign-in states as unknown. On: for meshpool, signing in is the only way to connect; setup and Settings show no key box. |
 | `MH_SIGNIN_AUTHORIZE_URL` | Authorization endpoint. |
 | `MH_SIGNIN_TOKEN_URL` | Token endpoint (both flows). |
 | `MH_SIGNIN_DEVICE_URL` | Device authorization endpoint. |

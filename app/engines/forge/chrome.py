@@ -689,6 +689,13 @@ def finish_agendas(ctx) -> None:
     rng = page_ranges(getattr(ctx, "pages", []))
     for slot in getattr(ctx, "agenda_slots", []):
         hit = rng.get(slot["key"])
+        fb = slot.get("fallback")
+        if not hit and (isinstance(fb, int) or (isinstance(fb, str) and fb.isdigit())):
+            # a row whose name the slides reword ("returns about 10% on capital" over a section called "the only
+            # route to £18m EBITDA") shows the pages of the section its own page opens (0.0.44 audit: point 04 had
+            # none)
+            at = str(dict(getattr(ctx, "pages", [])).get(int(fb)) or "").strip().lower()
+            hit = rng.get(at) or ((int(fb), int(fb)) if at else None)
         if not hit:
             continue
         _text(slot["sl"], slot["x"], slot["y"], slot["w"], slot["h"], slot["name"],

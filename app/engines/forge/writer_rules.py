@@ -542,3 +542,154 @@ def figure_sheet(plan: list, syn: dict | None = None, limit: int = 1800) -> str:
             break
         out.append(r)
     return txt + "\n".join(out) + "\n\n"
+
+
+_SCORE_UNIT = re.compile(r"(?i)^\s*(?:%|pp\b|percent|months?|years?|weeks?|days?|[mbk]n?\b|bn\b|x\b)")
+
+
+def _fmt_score(v: float) -> str:
+    return f"{v:g}" if abs(v - round(v)) > 1e-6 else str(int(round(v)))
+
+
+def fix_score_totals(slide: dict) -> list[str]:
+    """A total the text gives for an option of a harvey grid is the sum of that option's scores on the page: "Acquire
+    scores 18 of 20" over discs that add to 17 is a sum the reader can redo and find wrong (0.0.44 audit, Halden deck).
+    Only a sentence that speaks of scores is read, only a number of at most the grid's maximum and with no unit after
+    it, and only after the option's own first word ("Acquire", "build own"). Returns what was changed."""
+    grids = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            if isinstance(x.get("criteria"), list) and isinstance(x.get("rows"), list):
+                grids.append(x)
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(slide)
+    totals: dict[str, float] = {}
+    top = 0.0
+    for g in grids:
+        k = len(g["criteria"])
+        for r in g["rows"]:
+            if not isinstance(r, dict) or not isinstance(r.get("scores"), list):
+                continue
+            sc = [v for v in r["scores"] if isinstance(v, (int, float)) and not isinstance(v, bool)]
+            if len(sc) != k or not str(r.get("label") or "").strip():
+                continue
+            w = re.findall(r"[A-Za-z][\w-]*", str(r["label"]))
+            if w:
+                totals.setdefault(w[0].lower(), sum(sc))
+                top = max(top, 4.0 * k)
+    if not totals:
+        return []
+    keys = [w for w in totals if sum(1 for o in totals if o == w) == 1]
+    pat = re.compile(r"(?i)\b(" + "|".join(re.escape(w) for w in sorted(keys, key=len, reverse=True)) +
+                     r")[\w-]*(?:\s+[\w-]+){0,3}?\s+(?:scores?|scored|totals?|at|on)\s+(\d+(?:\.\d+)?)")
+    done: list[str] = []
+
+    def fix_sentence(sent: str) -> str:
+        if not re.search(r"(?i)\bscor", sent):
+            return sent
+        out, last = [], 0
+        for m in pat.finditer(sent):
+            v, want = float(m.group(2)), totals[m.group(1).lower()]
+            if v > top or _SCORE_UNIT.match(sent[m.end(2):]) or abs(v - want) < 0.051:
+                continue
+            out += [sent[last:m.start(2)], _fmt_score(want)]
+            last = m.end(2)
+            done.append(f"'{m.group(1)}' scores {_fmt_score(want)} on the grid, not {m.group(2)}")
+        return "".join(out) + sent[last:] if out else sent
+
+    def fix(t: str) -> str:
+        return "".join(fix_sentence(p) for p in re.split(r"(?<=[.;!?])(\s+)", t))
+
+    def edit(x):
+        if isinstance(x, dict):
+            for k_, v in list(x.items()):
+                if k_ in ("prov", "title_prov", "id", "node", "rows", "criteria"):
+                    continue
+                if isinstance(v, str):
+                    x[k_] = fix(v)
+                else:
+                    edit(v)
+        elif isinstance(x, list):
+            for i, v in enumerate(x):
+                if isinstance(v, str):
+                    x[i] = fix(v)
+                else:
+                    edit(v)
+    edit(slide)
+    return done
+
+
+_MONEY = re.compile(r"([£$€])\s?(\d+(?:\.\d+)?)\s?(bn|billion|m|million|k)\b", re.I)
+_PER_YEAR = re.compile(r"^\s+(?:a|per|each)\s+year\b|^\s+annually\b|^\s+every\s+year\b", re.I)
+_YEARS = {2: "two", 3: "three", 4: "four", 5: "five"}
+
+
+def _money_m(num: str, unit: str) -> float:
+    u = unit.lower()
+    return float(num) * (1000.0 if u.startswith("b") else 0.001 if u == "k" else 1.0)
+
+
+def fix_growth_period(slides: list) -> list[str]:
+    """A money figure said to come "a year" that is the growth of several years: "the segment adds about £200m a year"
+    when £1.1bn growing 9% adds about £100m a year and £200m over two (0.0.44 audit, Halden deck). The bases are the
+    deck's own money figures, the rate a percentage in the same sentence; the words change only when the figure is
+    far from one year's growth and within 6% of two to five years' growth. Returns what was changed."""
+    texts: list[str] = []
+
+    def collect(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k not in ("prov", "title_prov", "id", "node", "notes"):
+                    collect(v)
+        elif isinstance(x, list):
+            for v in x:
+                collect(v)
+        elif isinstance(x, str):
+            texts.append(x)
+    collect(slides)
+    bases = sorted({(m.group(1), _money_m(m.group(2), m.group(3))) for t in texts for m in _MONEY.finditer(t)})
+    done: list[str] = []
+
+    def fix_sentence(sent: str) -> str:
+        rates = [float(r) / 100 for r in re.findall(r"(\d+(?:\.\d+)?)\s?%", sent) if 0 < float(r) <= 50]
+        if not rates:
+            return sent
+        for m in list(_MONEY.finditer(sent))[::-1]:
+            tail = _PER_YEAR.match(sent[m.end():])
+            if not tail:
+                continue
+            v = _money_m(m.group(2), m.group(3))
+            fits = []                                     # (error, years): the same currency, the closest fit
+            for cur, b in bases:
+                for r in rates:
+                    if cur != m.group(1) or b < 3 * v or abs(b * r - v) <= 0.2 * v:
+                        continue
+                    for n, word in _YEARS.items():
+                        err = abs(b * ((1 + r) ** n - 1) - v) / v
+                        if err <= 0.06:
+                            fits.append((err, n, word))
+            best = min(fits)[2] if fits else None
+            if best:
+                sent = sent[:m.end()] + f" over {best} years" + sent[m.end() + tail.end():]
+                done.append(f"'{m.group(0)} a year' is {best} years of growth: now 'over {best} years'")
+        return sent
+
+    def fix(t: str) -> str:
+        return "".join(fix_sentence(p) for p in re.split(r"(?<=[.;!?])(\s+)", t))
+
+    def edit(x):
+        if isinstance(x, dict):
+            for k, v in list(x.items()):
+                if k in ("prov", "title_prov", "id", "node"):
+                    continue
+                x[k] = fix(v) if isinstance(v, str) else (edit(v) or v)
+        elif isinstance(x, list):
+            for i, v in enumerate(x):
+                x[i] = fix(v) if isinstance(v, str) else (edit(v) or v)
+    edit(slides)
+    return done
