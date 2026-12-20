@@ -106,6 +106,7 @@
   "MH_FINISH_CRITIC": "1: the finish check (no file changed, or code changed after the last test) runs on every code task. 0: never. Unset: long tasks.",
   "MH_FLAKE_CHECK": "0 turns off re-running failed tests once to tell a real failure from an unstable test.",
   "MH_FOLLOW_EXAMPLE": "0: a deck or model attached as the example only lends its look (colours, fonts, master), as before 0.0.43. Default: it is followed to a T: its slides or sheets are copied and only the content changes.",
+  "MH_FOLLOW_ROUNDS": "Rounds (0 to 3, default 2) of rewriting the statements of a followed deck that the fact check finds the brief does not support. 0: what the check finds is named in the reply.",
   "MH_FOOTER_RECHECK_S": "Seconds after a turn during which a late check result can still update the checks line under the reply (default 8; 0 is off).",
   "MH_FRESH_DIAG": "0 turns off the fresh-diagnosis note after repeated failed attempts on the same problem.",
   "MH_GATE_DCF": "0: the office finish gate leaves out the DCF MD rubric's blocking substance items (sanity, market gap, WACC build ...) for a DCF workbook built by hand.",
