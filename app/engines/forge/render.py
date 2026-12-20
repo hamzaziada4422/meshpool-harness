@@ -3053,6 +3053,12 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         ml.find(qn("c:h")).set("val", str(round(ph / h, 4)))
     lift = T["label"] * 1.2 / 72 + 0.03 + 0.15            # an arrow ends this far above a bar: over its value label
     # with air between (Daniel, round 2: the "12 months faster" bracket's head sat 0.08 in over the "31" and touched it)
+    if delta and ph > 0.5 and (lift + 0.45) / ph > 0.4 and c.get("delta_auto"):
+        # 0.0.45: an arrow the chart added on its own does not squash the bars to 40% of a short plot (a 2.2x arrow
+        # over a 1in plot left 24%, 18% and 11% as slivers on the Lumora share chart); the bars keep the height
+        delta = None
+        M = top * (1.42 if periods else 1.18)
+        va.maximum_scale = M
     if delta and ph > 0.5:                                # a short plot needs room in inches above the tallest
         M = max(M, top / (1 - min(0.6, (lift + 0.6 if ph >= 1.8 else lift + 0.45) / ph)))   # label for the arrow
         va.maximum_scale = M                              # and its pill (a scale was not enough on a 2 in chart)
@@ -4500,7 +4506,8 @@ def _as_written(v: float, text: str) -> str | None:
         return None
     forms = {f"{v:,.2f}", f"{v:,.1f}", f"{v:,.0f}" if v == int(v) else None, f"{v:g}"} - {None}
     for f in sorted(forms, key=len, reverse=True):
-        m = re.search(r"(\$?)" + re.escape(f) + r"(?![\d.])\s?((?i:bn|tn|mn|m|b|k)\b|%|x\b|/sh|per share)?", text)
+        m = re.search(r"((?:[$€£]|\b(?:EUR|USD|GBP|CHF|SEK|NOK|DKK|JPY|AUD|CAD|INR|AED|SAR|EGP)\s?)?)" + re.escape(f)
+                      + r"(?![\d.])\s?((?i:bn|tn|mn|m|b|k)\b|%|x\b|/sh|per share)?", text)   # 0.0.45: EUR 84m
         if m and (m.group(1) or m.group(2)):
             unit = {"per share": "/sh"}.get(m.group(2) or "", m.group(2) or "")
             return f"{m.group(1)}{f}{unit}"
@@ -4573,7 +4580,11 @@ def stat_stack(c: dict, text: str = "") -> dict:
     dec = c.get("decimals")
     # the chart's own unit: a ratio/percentage suffix, or a currency with an optional magnitude ($m, €bn, £)
     usfx = {"%": "", "x": "x", "pp": " pp"}.get(cunit.lower())
-    cm = re.fullmatch(r"([$€£¥])?\s*(bn|mm|m|k|tn|b)?(\s*/\s*sh)?", cunit, re.I) if usfx is None else None
+    # 0.0.45: an ISO code too ("EUR m" read as a plain unit and drew "640 EUR m"; it reads EUR 640m)
+    cm = re.fullmatch(r"([$€£¥]|(?:EUR|USD|GBP|CHF|JPY|CNY|AUD|CAD|SEK|NOK|DKK|INR|AED|SAR|EGP|ZAR|SGD|HKD)(?=\s|$|bn|m\b|k\b))?"
+                      r"\s*(bn|mm|m|k|tn|b)?(\s*/\s*sh)?", cunit, re.I) if usfx is None else None
+    if cm and not (cm.group(1) or cm.group(2) or cm.group(3)) and cunit:
+        cm = None
     other = " " + cunit if cunit and usfx is None and not cm else ""     # a plain unit: 450 stores
     for se in c.get("series") or []:
         for cat, v in zip(c.get("categories") or [], se.get("values") or []):
@@ -4585,7 +4596,8 @@ def stat_stack(c: dict, text: str = "") -> dict:
             pct = cunit == "%" or (usfx is None and not other and not money and abs(v) <= 100   # whatever the label
                                    and bool(re.search(r"%|share of|percent|premium|margin|growth", ctx_, re.I)))
             per_share = bool(re.search(r"/\s*sh|per share|price", ctx_, re.I) or (cm and cm.group(3)))
-            cur = (cm.group(1) if cm and cm.group(1) else
+            cur = (cm.group(1).upper() + " " if cm and cm.group(1) and len(cm.group(1)) == 3 else
+                   cm.group(1) if cm and cm.group(1) else
                    "$" if not (pct or usfx or other) and re.search(r"\$|dollar|price|value|cost|revenue|debt|capex",
                                                                    ctx_ + " " + cunit, re.I) else "")
             mag = ("" if per_share or pct or usfx or other else

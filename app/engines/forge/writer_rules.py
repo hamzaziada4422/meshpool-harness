@@ -693,3 +693,121 @@ def fix_growth_period(slides: list) -> list[str]:
                 x[i] = fix(v) if isinstance(v, str) else (edit(v) or v)
     edit(slides)
     return done
+
+
+# A market-sizing tier the writer drew at a value the sources do not hold, to have something to draw: "Our ARR in
+# Germany EUR 1m ... Germany nil, shown at EUR 1m so the tier can be drawn" (0.0.45 audit, Lumora deck). The page
+# then states a figure no one gave; the band goes, and the page's text keeps saying there is none.
+_PLACEHOLDER_TIER = re.compile(
+    r"(?i)\bnil\b|\bnone (?:today|yet)\b|\bplaceholder\b|\bnominal(?:ly)?\b|"
+    r"\bso (?:that )?(?:the|this|it|a) (?:tier|band|circle|ring|bar|level)\b[^.]{0,20}\b(?:drawn|shown|visible|appears?)|"
+    r"\bshown at\b[^.]{0,30}\bso\b|\bfor (?:display|drawing)(?: only)?\b|\bnot (?:yet )?(?:sized|known|available)\b|"
+    r"\bno (?:\w+ ){0,2}(?:arr|revenue|sales|share|customers)\b[^.]{0,20}\b(?:today|yet)\b")
+
+
+def drop_placeholder_tiers(slides: list) -> list[str]:
+    """Market-sizing tiers whose value is zero or below, or whose basis says the figure is not real (nil, a
+    placeholder, shown at a value so the tier can be drawn), come off. Two tiers always stay. Returns what changed."""
+    done: list[str] = []
+    for n, s in enumerate(slides or [], 1):
+        nodes = [s] + [p for p in (s.get("parts") or []) if isinstance(p, dict)] if isinstance(s, dict) else []
+        for node in nodes:
+            tiers = node.get("tiers")
+            if not isinstance(tiers, list) or len(tiers) < 3:
+                continue
+            bad = []
+            for i, t in enumerate(tiers):
+                if not isinstance(t, dict):
+                    continue
+                v = t.get("value")
+                words = f"{t.get('basis') or ''} {t.get('note') or ''}"
+                if (isinstance(v, (int, float)) and v <= 0) or _PLACEHOLDER_TIER.search(words):
+                    bad.append(i)
+            bad = bad[:max(0, len(tiers) - 2)]
+            if not bad:
+                continue
+            hl = node.get("highlight")
+            for i in reversed(bad):
+                t = tiers.pop(i)
+                done.append(f"slide {n}: took off the {t.get('label') or 'tier'} band "
+                            f"({t.get('name') or ''}): its value is not in the sources")
+                if isinstance(hl, int):
+                    hl = hl - 1 if hl > i else (len(tiers) - 1 if hl == i else hl)
+            if isinstance(hl, int):
+                node["highlight"] = max(0, min(hl, len(tiers) - 1))
+    return done
+
+
+# A Harvey-ball grid holds scores (0-4 or percent). The writer sometimes fills it with the values themselves:
+# "EUR 18m", "Year 5", "Own channel, localisation and data residency" (0.0.45 audit, Lumora options slide). The balls
+# then say nothing (18 drew a quarter ball, words drew empty ones); the same rows read right as a table.
+_NOT_A_VALUE = re.compile(r"(?i)^\s*(?:|n/?a|-|\u2013|\u2014|none|tbd)\s*$")
+_MONEY_HEAD = re.compile(r"(?i)(?:^|[\s,(])(?:EUR|USD|GBP|CHF|[$€£])|\b(?:bn|m)\)?\s*$|\bmonths?\b|\byears?\b")
+
+
+def _holds_values(part: dict) -> bool:
+    crit = [str(c) for c in part.get("criteria") or part.get("columns") or []]
+    if any(_MONEY_HEAD.search(c) for c in crit):
+        return True
+    for r in part.get("rows") or []:
+        scores = r.get("scores") if isinstance(r, dict) else (list(r[1:]) if isinstance(r, list) else [])
+        for v in scores or []:
+            if isinstance(v, str) and not _NOT_A_VALUE.match(v):
+                try:
+                    float(v.strip().rstrip("%"))
+                except ValueError:
+                    return True
+    return False
+
+
+def harvey_values_as_table(slides: list) -> list[str]:
+    """Harvey parts that hold values rather than scores become tables with the same rows and columns."""
+    done: list[str] = []
+    for n, s in enumerate(slides or [], 1):
+        if not isinstance(s, dict):
+            continue
+        for k, p in enumerate(s.get("parts") or []):
+            if not (isinstance(p, dict) and p.get("type") == "harvey" and _holds_values(p)):
+                continue
+            crit = [str(c) for c in p.get("criteria") or p.get("columns") or []]
+            rows = []
+            for r in p.get("rows") or []:
+                if isinstance(r, dict):
+                    cells = [str(r.get("label") or "")] + ["" if v is None else str(v) for v in r.get("scores") or []]
+                elif isinstance(r, list):
+                    cells = ["" if v is None else str(v) for v in r]
+                else:
+                    continue
+                rows.append((cells + [""] * (len(crit) + 1))[:len(crit) + 1])
+            t = {"type": "table", "columns": [str(p.get("row_head") or "")] + crit, "rows": rows}
+            for key in ("heading", "prov", "note", "source"):
+                if p.get(key):
+                    t[key] = p[key]
+            hl = [i for i, r in enumerate(p.get("rows") or []) if isinstance(r, dict) and r.get("highlight")]
+            if hl:
+                t["highlight_rows"] = hl
+            s["parts"][k] = t
+            done.append(f"slide {n}: part {k + 1} held values, not scores: drawn as a table, not Harvey balls")
+    return done
+
+
+def short_lines_as_columns(slides: list) -> list[str]:
+    """A line over two or three periods becomes columns (a line needs four or more points). The renderer drew such a
+    chart as bare figures, "61m / 71m / 84m" down an empty page (0.0.45 audit, Lumora ARR slide)."""
+    done: list[str] = []
+    for n, s in enumerate(slides or [], 1):
+        if not isinstance(s, dict):
+            continue
+        found = [s.get("chart")] + list(s.get("charts") or [])
+        for p in s.get("parts") or []:
+            if isinstance(p, dict):
+                found.append(p.get("chart") if isinstance(p.get("chart"), dict) else p if p.get("type") == "chart"
+                             else None)
+        for c in found:
+            if isinstance(c, dict) and c.get("kind") == "line" and 2 <= len(c.get("categories") or []) <= 3:
+                c["kind"] = "stacked_column" if len(c.get("series") or []) > 1 and c.get("stacked") else "column"
+                done.append(f"slide {n}: a {len(c['categories'])}-period line drawn as columns")
+        if s.get("archetype") == "line_trend" and isinstance(s.get("chart"), dict) and \
+                s["chart"].get("kind") in ("column", "stacked_column"):
+            s["archetype"] = "column_trend"
+    return done

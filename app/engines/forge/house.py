@@ -58,4 +58,8 @@ def with_topic(s: dict) -> str:
         return title
     if title.lower().startswith(topic.lower()):
         return title
+    # 0.0.45: a cover, a divider or an agenda is not a message slide, and a title that already leads with a topic
+    # keeps it ("Germany entry | Lumora Software | Entering Germany ..." on a live cover)
+    if s.get("archetype") in ("cover", "section_divider", "agenda", "end") or split_topic(title)[0]:
+        return title
     return f"{topic} | {title}"
