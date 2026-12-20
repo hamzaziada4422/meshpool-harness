@@ -194,6 +194,86 @@ def check(bp: dict, plan: dict) -> list[str]:
     return bad
 
 
+_NUM = re.compile(r"(?<![\w.])([-+]?)(\$?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s?(%|[kKmMbB]n?\b)?")
+
+
+def _numbers(text: str) -> set[float]:
+    return {float(n.replace(",", "") + (d or "")) for _, _, n, d, _ in _NUM.findall(text or "")}
+
+
+def _figures(text: str) -> set[float]:
+    """The figures in a text: not small counts ("3 priorities") or years, but any amount, share or decimal."""
+    out = set()
+    for _, cur, n, d, unit in _NUM.findall(text or ""):
+        x = float(n.replace(",", "") + (d or ""))
+        if not (cur or d or unit) and x == int(x) and (x <= 12 or 1990 <= x <= 2100):
+            continue
+        out.add(x)
+    return out
+
+
+def _near(a: float, b: float) -> bool:
+    return abs(a - b) <= max(0.051, abs(b) * 0.006)
+
+
+def _worked(expr: str, given: set[float]) -> float | None:
+    """The value of a sum the model says gave a figure ("48.2 / 1.14"), if it is plain arithmetic on given numbers
+    (1 and 100 allowed as constants); else None."""
+    import ast
+    try:
+        tree = ast.parse(str(expr).replace(",", "").replace("%", "").replace("x", "*").replace("×", "*"), mode="eval")
+    except SyntaxError:
+        return None
+    ok = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.USub, ast.UAdd, ast.Constant)
+    for node in ast.walk(tree):
+        if not isinstance(node, ok):
+            return None
+        if isinstance(node, ast.Constant) and not (isinstance(node.value, (int, float)) and
+                                                   (node.value in (1, 2, 4, 12, 100) or any(_near(node.value, g) or _near(node.value, 1 + g / 100) or
+                                                    _near(node.value, 1 - g / 100) or _near(node.value, g / 100) for g in given))):
+            return None
+    try:
+        return float(eval(compile(tree, "<sum>", "eval"), {"__builtins__": {}}))  # noqa: S307 - checked above: numbers and + - * / only
+    except (ZeroDivisionError, OverflowError, ValueError):
+        return None
+
+
+_DATE = re.compile(r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+(?:\d{1,2},?\s+)?\d{4}\b")
+
+
+def unsupported(plan: dict, brief: str) -> list[str]:
+    """Figures in the plan that the brief does not give and that the plan's "derived" map does not work out from given
+    numbers: one plain line per slide. Small counts and years are left alone."""
+    given = _numbers(brief)
+    sums = []
+    for k, e in (plan.get("derived") or {}).items():
+        v = _worked(e, given)
+        if v is not None:
+            sums.append(v)
+    def fine(x):
+        return any(_near(x, g) for g in given) or any(_near(x, v) or _near(-x, v) for v in sums)
+    out = []
+    for k, ps in enumerate(plan.get("slides") or [], 1):
+        found = []
+        for sid, t in (ps.get("texts") or {}).items():
+            found += [(sid, x) for x in _figures(" ".join(map(str, t)) if isinstance(t, list) else str(t or ""))]
+        for sid, rows in (ps.get("tables") or {}).items():
+            found += [(sid, x) for r in (rows or []) for c in (r or []) for x in _figures(str(c))]
+        for sid, ch in (ps.get("charts") or {}).items():
+            for se in (ch or {}).get("series") or []:
+                found += [(sid, float(v)) for v in se.get("values") or [] if isinstance(v, (int, float)) and v is not True]
+        bad = sorted({(sid, x) for sid, x in found if not fine(x)})
+        for sid, t in (ps.get("texts") or {}).items():
+            txt = " ".join(map(str, t)) if isinstance(t, list) else str(t or "")
+            for m in _DATE.finditer(txt):
+                if m.group(0).lower() not in brief.lower():
+                    out.append(f"slide {k}: the date {m.group(0)!r} in {sid} is not in the brief; leave it out")
+        if bad:
+            out.append(f"slide {k}: " + ", ".join(f"{x:g} in {sid}" for sid, x in bad[:12]) + " not in the brief or "
+                       "its files; use only given figures, or add each computed one to \"derived\" with its sum")
+    return out
+
+
 # ---------- copying slides -----------------------------------------------------------------------------------------
 
 def _rid_attrs(el):
@@ -353,6 +433,36 @@ def _fill_table(gf, rows: list[list]):
         for c, cell in enumerate(cells):
             v = vals[c] if c < len(vals) else ""
             _fill_frame(cell.text_frame, _paras("" if v is None else v))
+    _drop_empty_columns(tbl, rows)
+
+
+def _drop_empty_columns(tbl, rows: list[list]):
+    """A column the new content leaves empty under its header is taken out, and its width shared among the columns
+    left, so the table keeps the example's frame without a blank column."""
+    ncol = len(tbl.columns)
+    body = rows[1:]
+    if not body or ncol < 2:
+        return
+    def blank(v):
+        return v is None or not str(v).strip()
+    empty = [c for c in range(ncol) if all(blank(r[c] if c < len(r) else "") for r in body)]
+    if not empty or len(empty) >= ncol:
+        return
+    grid = tbl._tbl.tblGrid
+    cols = grid.findall("{%s}gridCol" % A_NS)
+    freed = sum(int(cols[c].get("w") or 0) for c in empty)
+    for el in tbl._tbl.findall("{%s}tr" % A_NS):
+        tcs = el.findall("{%s}tc" % A_NS)
+        for c in sorted(empty, reverse=True):
+            if c < len(tcs):
+                el.remove(tcs[c])
+    for c in sorted(empty, reverse=True):
+        grid.remove(cols[c])
+    keep = grid.findall("{%s}gridCol" % A_NS)
+    total = sum(int(g.get("w") or 0) for g in keep) or 1
+    for g in keep:
+        w = int(g.get("w") or 0)
+        g.set("w", str(w + round(freed * w / total)))
 
 
 def _fill_chart(gf, data: dict):
@@ -435,7 +545,14 @@ Rules:
 - Tables: the example's columns; as many rows as the content needs. Charts: the example's kind of data (same number
   of series where the content has them); every number from the brief or its files, never invented. No data for a
   chart or a table: null, and it is removed.
-- Content comes from the brief and its files. The example deck's text is there only to show the shape of each slot."""
+- Content comes from the brief and its files. The example deck's text is there only to show the shape of each slot.
+- Never invent a fact to fill a slot: no number, date, name, audience or trend the brief and its files do not give.
+  A figure computed from given ones (a sum, a share, a prior year from a growth rate) is fine: list each in
+  "derived" at the top level of the JSON, {"42.3": "48.2 / 1.14"}, using only given numbers. "Fell" or "rose"
+  needs both figures. A cover line naming an audience or a date the brief does not give is "".
+  A chart needs at least two given values: when the example's kind of data is not given, chart given figures of
+  one kind (regions, segments, years) in its place. A chart category with no given value is left out, a table column with no given values is
+  dropped (or its cells left ""), and a slot with nothing true to say is ""."""
 
 
 def _compact(bp: dict) -> str:
@@ -468,12 +585,12 @@ def build(brief: str, example: str, workdir: str, client, task_id: str = "follow
         f"The new deck has {len(bp['slides'])} slides, like the example, unless the content clearly needs another number."
     user = f"BRIEF\n{brief}\n\n{count}\n\nTHE EXAMPLE ({bp['file']}), slot by slot:\n{_compact(bp)}"
     plan = B._call(client, model, SYSTEM, user, task_id + "-follow", max_tokens=16000)
-    bad = check(bp, plan)
+    bad = check(bp, plan) + unsupported(plan, brief)
     if bad:
         fix = user + "\n\nYOUR PLAN\n" + json.dumps(plan)[:30000] + "\n\nFix these and return the whole plan again:\n- " + "\n- ".join(bad[:60])
         try:
             plan2 = B._call(client, model, SYSTEM, fix, task_id + "-follow-fix", max_tokens=16000)
-            if len(check(bp, plan2)) < len(bad):
+            if len(check(bp, plan2)) + len(unsupported(plan2, brief)) < len(bad):
                 plan = plan2
         except Exception as e:  # noqa: BLE001 - the first plan is used; its gaps are emptied and reported
             print(f"follow: repair round failed: {type(e).__name__}: {e}", file=sys.stderr)
@@ -482,6 +599,9 @@ def build(brief: str, example: str, workdir: str, client, task_id: str = "follow
     notes = [f"It follows {bp['file']} slide by slide: its layouts, shapes, colours and fonts, with the new content."]
     if res["removed"]:
         notes.append(f"{len(res['removed'])} chart(s) or table(s) of the example were left out: the brief had no data for them.")
+    left = unsupported(plan, brief)
+    if left:
+        notes.append("Check these figures: they are not in what you gave me (" + "; ".join(left)[:400] + ").")
     if res["cleared"]:
         notes.append(f"{len(res['cleared'])} text box(es) of the example had nothing to say in the new deck and were left empty.")
     (Path(workdir) / "follow_plan.json").write_text(json.dumps({"example": str(example), "plan": plan, "result": res}, indent=1))

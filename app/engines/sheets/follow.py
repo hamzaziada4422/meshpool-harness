@@ -139,6 +139,29 @@ def _split(key: str):
     return sheet.strip("'"), cell.replace("$", "").upper()
 
 
+def _sum(text: str) -> float | None:
+    """A typed value as a number: "12%" is 0.12, "1,250" is 1250, and a worked sum the plan gives ("2400 * 1.06",
+    "(26 + 14.5) / 2") is computed here, so the model never does the arithmetic itself. None for anything else."""
+    import ast
+    t = str(text).strip().replace(",", "").replace("×", "*")
+    pct = t.endswith("%")
+    t = t.rstrip("%").strip()
+    try:
+        tree = ast.parse(t, mode="eval")
+    except SyntaxError:
+        return None
+    ok = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.USub, ast.UAdd)
+    if not all(isinstance(n, ok) or (isinstance(n, ast.Constant) and isinstance(n.value, (int, float))
+                                     and not isinstance(n.value, bool)) for n in ast.walk(tree)):
+        return None
+    try:
+        v = float(eval(compile(tree, "<sum>", "eval"), {"__builtins__": {}}))  # noqa: S307 - numbers and arithmetic only, checked above
+    except (ZeroDivisionError, OverflowError, ValueError):
+        return None
+    v = v / 100 if pct else v
+    return int(v) if v == int(v) and abs(v) < 1e15 and "." not in t and "/" not in t else round(v, 10)
+
+
 def fill(example: str, plan: dict, out: str) -> dict:
     """The example with the plan's inputs and labels written in, nothing else touched. {"xlsx", "inputs", "labels",
     "unknown": [cells the plan named that are not in the workbook or hold a formula]}."""
@@ -161,10 +184,9 @@ def fill(example: str, plan: dict, out: str) -> dict:
             if group == "labels" and isinstance(c.value, int) and isinstance(val, str) and val.strip().isdigit():
                 val = int(val)                                      # a year heading stays a number
             if group == "inputs" and isinstance(val, str):
-                try:
-                    val = float(val.replace(",", "").replace("%", "")) / (100 if val.strip().endswith("%") else 1)
-                except ValueError:
-                    pass
+                v = _sum(val)
+                if v is not None:
+                    val = v
             c.value = val
             if group == "inputs":
                 done_i += 1
@@ -200,7 +222,7 @@ SYSTEM = """You build a new financial model by following an example model to a T
 its sheets, formulas, formats and layout. You give only the new inputs (typed-in numbers the formulas read) and the
 new labels (company name, titles, units, years where they are typed in).
 
-Return JSON: {"inputs": {"Sheet!C5": number, ...}, "labels": {"Sheet!B2": "text", ...}, "notes": ["..."]}
+Return JSON: {"inputs": {"Sheet!C5": number or "sum", ...}, "labels": {"Sheet!B2": "text", ...}, "notes": ["..."]}
 
 Rules:
 - Give a new value for every input the new case changes. An input the brief and its files say nothing about keeps the
@@ -210,7 +232,12 @@ Rules:
 - Change every label that names the example's company, project, client or date; keep structural labels (Revenue,
   EBITDA, Year 1) as they are.
 - Never name a cell holding a formula, and never invent a cell that is not listed.
-- Every number comes from the brief and its files; say in notes which inputs are assumptions."""
+- Every number comes from the brief and its files; say in notes which inputs are assumptions. A value worked out
+  from given figures is written as its sum in a string, "2400 * 1.06", never as your own result: it is computed for you.
+- Keep periods consistent with the formulas. When the formulas grow the first projected year from a base-year input
+  (a label like "Revenue 2025" feeding the first year column), moving the years means moving that base too: its label
+  names the year before the first projected year, and its value is worked forward with the given growth when the
+  brief gives an earlier year. Say so in notes. Never relabel years in a way the formulas do not compute."""
 
 
 def _compact(bp: dict) -> str:
@@ -239,6 +266,38 @@ def with_files(task: str, files, example: str) -> str:
     return "\n".join(parts)
 
 
+_YEAR = re.compile(r"\b(19[9]\d|20\d\d|2100)\b")
+
+
+def period_gap(bp: dict, plan: dict, brief: str = "") -> str | None:
+    """A plain warning when the plan's years and its base-year input disagree; else None. The example ties a base-year
+    input ("Revenue 2025") to the year before its first year (2026). When the plan moves the years, that label must move
+    with them; and when it names a year the brief gives no figure for, its value must be a worked sum, not a number
+    the brief gives for another year."""
+    labels = {lb["cell"]: lb["text"] for lb in bp["labels"]}
+    new = dict(labels, **{k: v for k, v in (plan.get("labels") or {}).items()})
+    def yrs(d):
+        return sorted(int(v) for v in d.values() if isinstance(v, int) or (isinstance(v, str) and v.strip().isdigit()))
+    years, nyears = yrs(labels), yrs(new)
+    if not years or not nyears or years[0] == nyears[0]:
+        return None
+    for inp in bp["inputs"]:
+        m = _YEAR.search(str(inp.get("label") or ""))
+        if not m or int(m.group(1)) != years[0] - 1:
+            continue
+        want = str(nyears[0] - 1)
+        cell = next((c for c, t in labels.items() if isinstance(t, str) and t == inp["label"]), None)
+        got = _YEAR.search(str(new.get(cell) or "")) if cell else None
+        if not got or got.group(1) != want:
+            return (f"The years now start in {nyears[0]}, but {inp['cell']} ({inp['label']}) is still the base the first "
+                    f"year grows from: check it is the {want} figure.")
+        val = (plan.get("inputs") or {}).get(inp["cell"])
+        if want not in brief and not (isinstance(val, str) and _sum(val) is not None and re.search(r"[*/+]", val)):
+            return (f"{inp['cell']} now reads {new[cell]!r}, but the brief gives no {want} figure: {val!r} looks like "
+                    f"another year's. Write it as the sum that works the given year forward, e.g. \"2400 * (1 + 0.06)\".")
+    return None
+
+
 def build(brief: str, example: str, workdir: str, client, model: str, task_id: str = "follow") -> dict:
     """The model that follows the example: blueprint, the model's plan, the file, its recalculation check."""
     bp = blueprint(example)
@@ -250,6 +309,19 @@ def build(brief: str, example: str, workdir: str, client, model: str, task_id: s
     if "{" not in txt:
         raise RuntimeError("the model returned no plan for the example workbook")
     plan = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+    gap = period_gap(bp, plan, brief)
+    if gap:                                             # one repair round: the years and their base must agree
+        try:
+            r = client.chat(model=model, messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content":
+                            user + "\n\nYOUR PLAN\n" + json.dumps(plan) + "\n\nFix this and return the whole plan again: " + gap}],
+                            max_tokens=12000, temperature=0.1, task_id=task_id + "-follow-fix", role="worker",
+                            extra={"response_format": {"type": "json_object"}})
+            t2 = r["choices"][0]["message"].get("content") or ""
+            p2 = json.loads(t2[t2.find("{"): t2.rfind("}") + 1])
+            if not period_gap(bp, p2, brief):
+                plan = p2
+        except Exception as e:  # noqa: BLE001 - the first plan stays; the gap is reported in the notes
+            print(f"follow: period repair failed: {type(e).__name__}: {e}", file=sys.stderr)
     stem = re.sub(r"(?i)[_ -]*(example|sample|template)\b", "", Path(example).stem).strip(" _-") or "model"
     out = Path(workdir) / f"{stem}_new{Path(example).suffix.lower()}"
     res = fill(example, plan, str(out))
@@ -259,6 +331,9 @@ def build(brief: str, example: str, workdir: str, client, model: str, task_id: s
     notes = [f"It follows {bp['file']} exactly: the same sheets, formulas and formats, with {res['inputs']} new inputs "
              f"and {res['labels']} new labels; every output is worked out by the example's own formulas."]
     notes += [str(n) for n in plan.get("notes") or []][:12]
+    gap = period_gap(bp, plan, brief)
+    if gap:
+        notes.append("Check the years: " + gap)
     if res["unknown"]:
         notes.append(f"{len(res['unknown'])} cell(s) in the plan were left alone (a formula or no such cell): "
                      + ", ".join(res["unknown"][:8]))

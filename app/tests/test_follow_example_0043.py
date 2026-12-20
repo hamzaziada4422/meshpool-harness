@@ -169,6 +169,37 @@ def test_longer_text_is_set_smaller_to_stay_in_its_box(ex, tmp_path):
     assert 11 <= sz < 16
 
 
+BRIEF = "Q4 revenue $48.2M (+14% YoY), EBITDA $9.1M. North America $26.0M, Europe $14.5M, APAC $7.7M."
+
+
+def test_figures_not_in_the_brief_are_caught_unless_worked_out_from_it():
+    plan = {"slides": [{"texts": {"2.2": ["Revenue reached $48.2M", "3 priorities for 2027"]},
+                        "tables": {"3.3": [["Region", "Revenue", "Share"], ["APAC", "$7.7M", "16%"]]},
+                        "charts": {"2.3": {"categories": ["Q4 2025", "Q3 2026", "Q4 2026"],
+                                           "series": [{"name": "Revenue", "values": [42.3, 45.0, 48.2]}]}}}]}
+    bad = FD.unsupported(plan, BRIEF)
+    assert len(bad) == 1 and "42.3 in 2.3" in bad[0] and "45 in 2.3" in bad[0] and "16 in 3.3" in bad[0]
+    assert "48.2" not in bad[0] and " 3 in" not in bad[0] and "2027" not in bad[0]
+    plan["derived"] = {"42.3": "48.2 / 1.14", "16": "7.7 / 48.2 * 100", "45": "__import__('os').getcwd()"}
+    bad = FD.unsupported(plan, BRIEF)
+    assert len(bad) == 1 and "45 in 2.3" in bad[0] and "42.3" not in bad[0] and "16 in" not in bad[0]
+
+
+def test_a_date_the_brief_does_not_give_is_caught():
+    plan = {"slides": [{"texts": {"1.3": "Board of directors, January 2027"}}]}
+    assert FD.unsupported(plan, BRIEF) == ["slide 1: the date 'January 2027' in 1.3 is not in the brief; leave it out"]
+    assert FD.unsupported(plan, BRIEF + " Board meeting January 2027.") == []
+
+
+def test_a_table_column_left_empty_is_taken_out_and_its_width_shared(ex, tmp_path):
+    out = str(tmp_path / "deck.pptx")
+    rows = [["Region", "Revenue", "Change"], ["North America", "$26.0M", ""], ["APAC", "$7.7M", None]]
+    FD.fill(ex, {"slides": [{"from": 3, "texts": {"3.2": "North America leads"}, "tables": {"3.3": rows}}]}, out)
+    gf = [sh for sh in Presentation(out).slides[0].shapes if sh.has_table][0]
+    assert [c.text for c in gf.table.rows[0].cells] == ["Region", "Revenue"]
+    assert abs(sum(int(c.width) for c in gf.table.columns) - int(gf.width)) < 10
+
+
 class _Plan:
     """A model that answers with a fixed JSON plan."""
 
@@ -258,3 +289,39 @@ def test_the_sheets_engine_follows_an_attached_model(tmp_path, monkeypatch):
     assert r["ok"] and r["followed"] == "model_example.xlsx"
     assert load_workbook(r["artifacts"][0])["Inputs"]["B3"].value == 2500
     assert "Tax rate kept" in r["answer"] and "Inputs!B3 = 1000 | Revenue 2025" in c.calls[0]["messages"][1]["content"]
+
+
+def test_a_worked_sum_in_a_model_input_is_computed_not_trusted():
+    assert FS._sum("12%") == 0.12 and FS._sum("1,250") == 1250 and FS._sum("2400 * (1 + 0.06)") == 2544
+    assert FS._sum("__import__('os')") is None and FS._sum("ten") is None
+
+
+class _Plans(_Plan):
+    """A model that answers with each plan in turn."""
+
+    def __init__(self, *plans):
+        super().__init__(None)
+        self.plans = list(plans)
+
+    def chat(self, **kw):
+        self.calls.append(kw)
+        return {"choices": [{"message": {"content": json.dumps(self.plans.pop(0))}, "finish_reason": "stop"}]}
+
+
+def test_moving_the_years_moves_the_base_year_and_works_its_value_forward(tmp_path, monkeypatch):
+    ex = _model(tmp_path / "model_example.xlsx")
+    monkeypatch.setattr(FS, "errors_after", lambda p: [])
+    years = {"Model!B1": 2027, "Model!C1": 2028, "Model!D1": 2029, "Model!E1": 2030, "Model!F1": 2031}
+    brief = "Same model for Contoso: 2025 revenue 2,400, growth 6%. Start the projection in 2027."
+    bp = FS.blueprint(ex)
+    assert "still the base" in FS.period_gap(bp, {"labels": years}, brief)
+    wrong = {"inputs": {"Inputs!B3": 2400}, "labels": dict(years, **{"Inputs!A3": "Revenue 2026"})}
+    assert "gives no 2026 figure" in FS.period_gap(bp, wrong, brief)
+    right = {"inputs": {"Inputs!B3": "2400 * (1 + 0.06)", "Inputs!B4": 0.06}, "labels": wrong["labels"]}
+    assert FS.period_gap(bp, right, brief) is None
+    c = _Plans(wrong, right)
+    r = FS.build(brief, ex, str(tmp_path), c, model="m")
+    assert len(c.calls) == 2 and "gives no 2026 figure" in c.calls[1]["messages"][1]["content"]
+    wb = load_workbook(r["xlsx"])
+    assert wb["Inputs"]["A3"].value == "Revenue 2026" and wb["Inputs"]["B3"].value == 2544
+    assert wb["Model"]["B2"].value == "=Inputs!B3*(1+Inputs!B4)" and not any("Check the years" in n for n in r["notes"])
