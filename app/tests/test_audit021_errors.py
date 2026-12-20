@@ -370,4 +370,4 @@ def test_s2_settings_say_the_shell_key_is_used(home, monkeypatch):
     cur = PS.current()
     assert cur["key_env"] == "" and cur["key_overrides_saved"] is False
     js = (UI / "settings.js").read_text(encoding="utf-8")
-    assert "Using the key from your shell environment (${esc(cur.key_env)})." in js
+    assert "key_env" not in js                                    # 0.0.47: Settings shows the sign-in, never a key

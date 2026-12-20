@@ -102,11 +102,10 @@ def test_a_local_server_loading_a_model_has_no_silence_limit(monkeypatch):
 
 # ---- Provider switching ---------------------------------------------------------------------------------------------
 
-def test_a_new_address_in_settings_never_keeps_the_old_protocol():
+def test_settings_has_no_address_or_protocol_form_any_more():
+    # 0.0.47: Sign in with meshpool is the only way to connect, so Settings has no address, protocol or key fields.
     js = _ui("settings.js", "settings2.js")
-    base_input = js[js.index('$("#pvBase", b).oninput'):][:200]
-    kind_change = js[js.index('$("#pvKind", b).onchange'):][:200]
-    assert 'st.wire = "auto"' in base_input and 'st.wire = "auto"' in kind_change
+    assert 'id="pvBase"' not in js and 'id="pvKind"' not in js and 'id="pvKey"' not in js
 
 
 def _session(model, model_base, monkeypatch):
@@ -213,8 +212,6 @@ def test_a_refused_model_is_said_after_save(monkeypatch):
 
 
 def test_the_settings_page_shows_the_check(monkeypatch):
-    js = _ui("settings.js", "settings2.js")
-    assert "sv.refused" in js and "sv.verified" in js
     src = (UI / "server.py").read_text(encoding="utf-8")
     assert 'auth_scheme=j.get("auth_scheme"), check=True)' in src
 
@@ -226,8 +223,6 @@ def test_model_names_in_the_picker_are_unique():
     rows = [{"id": "gpt-4o", "name": "GPT 4o"}, {"id": "gpt-4o-2024-08-06", "name": "GPT 4o"},
             {"id": "gpt-4o", "name": "GPT 4o"}]
     assert [r["id"] for r in W._unique_names(rows)] == ["gpt-4o", "gpt-4o-2024-08-06"]
-    js = _ui("settings.js", "settings2.js")
-    assert "pvTwin(m, st.models)" in js                 # a shared name in Settings shows each model's id
     app = (UI / "app.js").read_text(encoding="utf-8")
     assert "function modelLabel(id, list)" in app       # the picker tells shared names apart by where they come from
 

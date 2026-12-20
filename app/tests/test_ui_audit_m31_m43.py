@@ -49,23 +49,22 @@ def test_m33_a_turn_without_the_asked_file_says_so():
     assert "scores" in _src("chat.js")                 # the route's score dict never reaches the receipt tooltip
 
 
-def test_m34_saved_key_is_shown_for_every_host():
+def test_m34_billing_follows_the_host_and_never_mentions_a_key():
     src = _src("settings.js")
-    line = next(l for l in src.splitlines() if "onb.no_key_yet" in l)
-    assert "key_set" in line
     assert "isMesh && cur.key_set" not in src
     assert "isMeshHost(baseHost())" in src               # billing follows the host, not the provider label
-    # the billing text for a non-meshpool host never claims a meshpool key
     body = src.split("function billingText", 1)[1].split("// What the key can still spend", 1)[0]
-    assert "billed by that provider" in body and "!isMeshHost(host)" in body
+    assert "!isMeshHost(host)" in body and "billed there" in body
+    assert "key" not in body.split("{", 1)[1].replace("key.set", "").lower()   # 0.0.47: sign-in only, no key wording
 
 
-def test_m35_account_is_reloaded_after_a_key_changes():
-    app, shell, st = _src("app.js"), _src("shell.js"), _src("settings.js")
+def test_m35_account_is_reloaded_after_sign_in():
+    app, shell = _src("app.js"), _src("shell.js")
     assert "async function refreshAccount" in shell and "paintAccount()" in shell.split("async function refreshAccount", 1)[1][:80]
-    fin = app.split("const finish = async () => { stopSign();", 1)[1][:200]
-    assert "refreshAccount()" in fin
-    assert st.count("refreshAccount()") >= 3
+    assert "await refreshAccount()" in app.split("async function mpSignedIn", 1)[1][:120]
+    onb = app.split("const ok = await mpSignIn(say);", 1)[1][:200]
+    assert "refreshAccount()" in onb
+    assert "await mpSignedIn()" in _src("settings.js")
 
 
 def test_m36_approval_note_is_on_its_own_line_and_the_card_says_what_deny_does():
@@ -118,10 +117,11 @@ def test_m42_resize_handles_live_inside_a_landmark():
     assert 'wrap.setAttribute("role", "region")' in app and 'wrap.appendChild(h)' in app
 
 
-def test_m43_dropped_reply_is_marked_and_reportable():
+def test_m43_dropped_reply_is_marked_and_can_be_retried():
     app = _src("app.js")
     assert "function markStopped" in app and "function retryLine" in app
-    assert app.count("markStopped(cur)") >= 2 and 'dataset.rp = "1"' in app
+    assert app.count("markStopped(cur)") >= 2
+    assert "retry.report" not in app                     # 0.0.47: no "Report an issue" anywhere
 
 
 def test_new_strings_exist_in_arabic_too():
@@ -129,8 +129,8 @@ def test_new_strings_exist_in_arabic_too():
     keys = ["composer.need_file_report", "composer.need_file_statements", "composer.need_file_files", "composer.need_file_add",
             "settings.key_saved_heading", "settings.key_other_host", "settings.billed_by_provider", "approval.why",
             "approval.note_ph", "approval.note_label", "plugins.show_more", "turn.no_excel", "turn.no_slide", "sample.ready",
-            "sample.cap_set", "sample.cap_none", "sample.go", "sample.not_now", "sample.label", "retry.report",
-            "retry.report_tip", "retry.stopped", "a11y.resize_region"]
+            "sample.cap_set", "sample.cap_none", "sample.go", "sample.not_now", "sample.label",
+            "retry.stopped", "a11y.resize_region"]
     for k in keys:
         assert k in en and k in ar and ar[k] != en[k], k
 

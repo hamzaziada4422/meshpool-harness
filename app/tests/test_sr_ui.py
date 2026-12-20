@@ -131,9 +131,9 @@ def test_setup_and_model_picker_offer_the_meshpool_key_only(app):  # noqa: F811
         pg.wait_for_selector("#newThread", timeout=30000)
         assert pg.evaluate("() => [S.settings.signins, S.settings.chatgpt_shown]") == [False, False]
         pg.evaluate("() => showOnboarding()")
-        pg.wait_for_selector("#oKey")
-        assert pg.eval_on_selector_all("[data-prov]", "xs => xs.map(x => x.dataset.prov)") == ["meshpool", "custom"]
-        assert "Choose what meshpool runs on" in pg.inner_text("#onbKey h1")
+        pg.wait_for_selector("#oMpSign")
+        assert pg.eval_on_selector_all("[data-prov]", "xs => xs.length") == 0          # 0.0.47: sign in, nothing to pick
+        assert "Sign in to meshpool" in pg.inner_text("#onbKey h1")
         assert "Sign up at meshpool.ai" in pg.inner_text("#oCredit")
         pg.evaluate("() => { $('#onb').remove(); modelPop($('#mPill')); }")
         pg.wait_for_selector("#ml")
@@ -142,57 +142,38 @@ def test_setup_and_model_picker_offer_the_meshpool_key_only(app):  # noqa: F811
         b.close()
 
 
-def test_onboarding_stops_the_chatgpt_sign_in_when_another_option_is_picked(app):  # noqa: F811
-    """SR-10: a ChatGPT sign-in started in onboarding kept running after the user picked an API key instead."""
+def test_onboarding_offers_no_chatgpt_sign_in_even_when_sign_ins_are_on(app):  # noqa: F811
+    """SR-10 was a ChatGPT sign-in in onboarding that kept running after another option was picked. 0.0.47: onboarding
+    has only Sign in with meshpool, also when the sign-ins are switched on, so there is nothing to keep running."""
     with sync_api.sync_playwright() as pw:
         b = _launch(pw)
         pg = b.new_page(viewport={"width": 1280, "height": 860})
         pg.add_init_script("try { localStorage.setItem('mp_permsAsked', '1'); } catch (e) {}")
-        stops, starts = [], []
 
-        def harnesses(route):
-            r = route.fetch()
-            d = r.json()
-            for h in d.get("harnesses", []):
-                if h.get("id") == "codex":
-                    h.update(available=True, signed_in=False, unsupported="")
-            route.fulfill(response=r, json=d)
-        pg.route(re.compile(r".*/api/harnesses(\?.*)?$"), harnesses)
-
-        def signins_on(route):                     # the sign-ins are offered only when switched on (MESHPOOL_SIGNINS=1)
+        def signins_on(route):
             r = route.fetch()
             route.fulfill(response=r, json=dict(r.json(), signins=True, chatgpt_shown=True))
         pg.route(re.compile(r".*/api/settings$"), signins_on)
-        pg.route(re.compile(r".*/api/harness-login$"),
-                 lambda r: (starts.append(1), r.fulfill(json={"ok": True, "message": "Your browser opens."}))[1])
-        pg.route(re.compile(r".*/api/harness-login/stop$"), lambda r: (stops.append(1), r.fulfill(json={"ok": True}))[1])
         pg.goto(app["base"] + "/")
         pg.wait_for_selector("#newThread", timeout=30000)
         pg.evaluate("() => showOnboarding()")
-        pg.click("[data-prov=chatgpt]")
-        pg.wait_for_selector("#oSign:not([hidden])")
-        pg.click("#oSign")
-        pg.wait_for_timeout(300)
-        assert starts == [1] and stops == []
-        pg.click("[data-prov=custom]")
-        pg.wait_for_timeout(300)
+        pg.wait_for_selector("#oMpSign")
+        assert pg.locator("[data-prov=chatgpt]").count() == 0 and pg.locator("#oSign").count() == 0
+        assert "ChatGPT" not in pg.inner_text("#onbKey")
         b.close()
-    assert stops == [1]
 
 
 # ---------------------------------------------------------------------------------------------------- SR-13
 def test_billing_text_matches_the_provider(page):  # noqa: F811
     """SR-13: Plan and billing said "A Meshpool key is saved on this computer" to someone on another provider."""
+    # M34: the text follows the host in use, not a provider label. 0.0.47: it speaks of signing in, never of a key.
     got = page.evaluate("""() => { const s0 = S.settings; const out = {};
-        for (const p of ['meshpool', 'custom', 'chatgpt']) {
-          S.settings = Object.assign({}, s0, {provider: p, fields: [{key: 'MESHPOOL_BASE_URL', value: 'https://api.openai.com/v1'}]});
-          out[p] = billingText({set: true}); }
+        for (const [k, host, set] of [['other', 'https://api.openai.com/v1', true], ['in', 'https://llm.meshpool.ai/v1', true], ['out', '', false]]) {
+          S.settings = Object.assign({}, s0, {fields: [{key: 'MESHPOOL_BASE_URL', value: host}]});
+          out[k] = billingText({set}); }
         S.settings = s0; return out; }""")
-    # M34: the text follows the host the key is for, not the provider label: a key for api.openai.com is billed by OpenAI
-    assert "A meshpool key is saved" not in got["meshpool"] and "api.openai.com" in got["meshpool"], got
-    own = page.evaluate("""() => { const s0 = S.settings; S.settings = Object.assign({}, s0, {provider: 'meshpool', fields: [{key: 'MESHPOOL_BASE_URL', value: 'https://api.meshpool.ai/v1'}]});
-        const r = billingText({set: true}); S.settings = s0; return r; }""")
-    assert own.startswith("A meshpool key is saved"), own   # the product name is lowercase in the UI (0.0.18)
-    assert "Meshpool key is saved" not in got["custom"] and "api.openai.com" in got["custom"], got
-    assert "Meshpool key is saved" not in got["chatgpt"] and "ChatGPT" in got["chatgpt"], got
+    assert "api.openai.com" in got["other"], got
+    assert got["in"].startswith("You are signed in to meshpool"), got
+    assert got["out"].startswith("You are not signed in to meshpool"), got
+    assert not any("key" in v.lower() for v in got.values()), got
     assert page.errors == [], page.errors

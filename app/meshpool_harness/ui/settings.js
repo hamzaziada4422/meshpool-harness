@@ -28,7 +28,7 @@ const SET_GROUPS = [...SET_NAV.flat(), ...SET_ADV, SET_ABOUT].map(([k, lb, , sub
 // starts a word of a page's name or keywords.
 const SET_WORDS = {permissions: "permission permissions folder folders allow ask before approval approvals approve rules deny access sandbox asking prompts questions commands run without full never auto",
   data: "data export delete history privacy retention space storage disk free up clean cleanup keep days checkpoints undo cache size",
-  general: "api key keys connection endpoint base url provider",
+  general: "account sign in signin login log in meshpool connection key",
   models: "model models favorite default provider endpoint key api",
   harnesses: "agent agents codex pi hermes sign in login",
   notify: "notification notifications sound alert alerts sounds",
@@ -54,7 +54,7 @@ const SET_WORDS = {permissions: "permission permissions folder folders allow ask
   profile: "profile name account",
   privacy: "data delete export history incognito"};
 const SET_NAMES = {profile: "Profile", appearance: "Appearance", notify: "Notifications", suggest: "Suggestions", caps: "Features", personal: "Instructions and memory", styles: "Styles", web: "Web search",
-  connectors: "Directory", skills: "Skills", plugins: "Plugin bundles", mcp: "Custom tools", general: "Key and connection", models: "Models", harnesses: "Agents",
+  connectors: "Directory", skills: "Skills", plugins: "Plugin bundles", mcp: "Custom tools", general: "meshpool account", models: "Models", harnesses: "Agents",
   usage: "Usage", billing: "Plan and billing", permissions: "Permissions", data: "Your data", import: "Import chats",
   about: "About and updates", library: "Slide library", scheduled: "Scheduled tasks", terminal: "Terminal command", advanced: "More options", office: "Office apps"};
 // company.js adds "Company and brand" to this list, as it did before.
@@ -88,15 +88,13 @@ function openSettings(sec = "profile") {
   sc.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Settings"><header class="mhead2"><h2 id="mtitle">Settings</h2><button class="iconbtn mx" aria-label="Close settings">${ICON.x}</button></header>
     <nav class="mnav" aria-label="${T('settings.settings_sections')}"><label class="msearch">${ICON.search}<input id="mnavq" placeholder="${T('composer.search')}" aria-label="${T('settings.search_settings')}" autocomplete="off" spellcheck="false"></label>
       ${SET_NAV.map(grp => `<div class="mgrp">${grp.map(item).join("")}</div>`).join("")}
-      <details class="mgrp madv" id="madv" ${SET_ADV.some(a => a[0] === g0[0]) ? "open" : ""}><summary>${T('composer.advanced')}<span class="mch">${ICON.chev}</span></summary>${SET_ADV.map(item).join("")}
-        <button class="mext" id="apiKeys">${T('settings.api_keys')}<span>${ICON.ext}</span></button></details>
+      <details class="mgrp madv" id="madv" ${SET_ADV.some(a => a[0] === g0[0]) ? "open" : ""}><summary>${T('composer.advanced')}<span class="mch">${ICON.chev}</span></summary>${SET_ADV.map(item).join("")}</details>
       <span class="sp"></span><div class="mgrp">${item(SET_ABOUT)}</div>${MP.desktop && !S.settings?.native ? `<button id="quitApp">${ICON.logout}<span>${T('settings.quit_meshpool')}</span></button>` : ""}</nav>
     <div class="mmain"><div class="subtabs" id="subtabs" role="tablist" aria-label="Pages"></div><div class="mbody" id="mbody"></div></div></div>`;
   document.body.appendChild(sc);
   sc.addEventListener("mousedown", e => { if (e.target === sc) closeSettings(); });
   $(".mx", sc).onclick = closeSettings;
   $$(".mnav [data-g]", sc).forEach(b => b.onclick = () => renderSection(b.dataset.hit || b.dataset.first));
-  $("#apiKeys", sc).onclick = () => openExternal(S.acct?.keys_url || ACCOUNT_URL);
   $("#mnavq", sc).oninput = e => {
     const q = e.target.value.trim().toLowerCase();
     $$(".mnav [data-g]", sc).forEach(b => {
@@ -172,10 +170,9 @@ function baseHost() {
 }
 const isMeshHost = h => !h || /(^|\.)meshpool\.ai(:\d+)?$/i.test(h);
 function billingText(key) {
-  const prov = S.settings?.provider || "meshpool", host = baseHost();
-  if (prov === "chatgpt") return "meshpool runs on your ChatGPT subscription, so its usage is billed on your ChatGPT plan by OpenAI. A meshpool account is only needed for a meshpool key.";
-  if (prov === "custom" || !isMeshHost(host)) return `meshpool runs on your own API key${host ? " for " + host : ""}, so its usage is billed by that provider, not by meshpool. A meshpool account is only needed for a meshpool key.`;
-  return key.set ? "A meshpool key is saved on this computer. Open your account to add credit, see invoices or create another key." : "No meshpool key is saved yet. Open your account to get one.";
+  const host = baseHost();
+  if (!isMeshHost(host)) return `meshpool is set to use ${host}, so its usage is billed there, not on your meshpool account.`;
+  return key.set ? "You are signed in to meshpool on this computer. Open your account to add credit or see invoices." : "You are not signed in to meshpool yet. Sign in to see your plan and credit.";
 }
 // What the key can still spend, in plain words, from /api/spend's "key". {line, empty, unknown}: the account page is
 // the answer when the gateway does not say.
@@ -198,187 +195,31 @@ function claudeRow(l) {
   if (l.signed_in) btns.push(l.active ? `<span class="badge added">In use</span>` : `<button class="btn primary" id="lgCode">Use for Code chats</button>`);
   return `<li><span class="tg"><b>Claude Code (your Claude plan)</b><small>${esc(l.version || "")}${l.path ? " · " + esc(shortPath(l.path)) : ""}</small><span id="lgClaudeState">${state}</span>${extra}<small>${esc(CLAUDE_TERMS)}</small></span><span class="stact">${btns.join("")}</span></li>`;
 }
-// Base URL and key -> Test connection -> the endpoint's models -> pick the default -> Save. Logins already on this
-// computer come first. The key is never shown: a saved one reads "•••• 1234" with a Change link.
+// Your meshpool account (0.0.47): signing in is the only way to connect. meshpool makes a key for this computer when
+// you sign in, and the key never shows here. Sign in again switches account or renews a sign-in that has ended.
 async function providerPage(b, close) {
-  b.innerHTML = `${close}<h3>${T('settings.models_and_providers')}</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p><div class="pnote">${T('onb.loading')}</div>`;
-  let cur, lg;
-  try { [cur, lg] = await Promise.all([api("/api/provider"), api("/api/provider/logins").catch(() => ({logins: []})), loadSettings()]); }
-  catch (e) { b.innerHTML = `${close}<h3>Key and connection</h3><div class="res bad">${esc(e.message)}</div>`; return; }
-  const cat = cur.catalog || [];
-  const isMesh = /(^|\.)meshpool\.ai(:\d+)?$/i.test(String(cur.host || PV_host(cur.base_url) || "")) && cur.provider !== "chatgpt" && cur.provider !== "custom";
-  const st = {base: isMesh ? "" : cur.base_url || "", wire: isMesh ? "auto" : cur.wire || "auto", env: "", changeKey: !cur.key_set || isMesh, models: null, picked: "", typed: "", q: "", ok: false,
-              kind: "", header: cur.auth_header || "", scheme: cur.auth_scheme || "", version: cur.api_version || "", dep: cur.deployment ? (cur.default_model || "") : "", seen: cur.kind || ""};
-  const AZ = /\.(openai|cognitiveservices|services\.ai)\.azure\.(com|us|cn)(\/|$|:)/i;
-  const isAz = () => (st.kind || st.seen || "").startsWith("azure") || AZ.test(st.base);
-  const catKind = id => cat.find(c => c.id === (st.kind || st.seen));
-  const logins = (lg.logins || []);
-  const row = (title, text, btn, id, badge) => `<li><span class="tg"><b>${title}</b><small>${text}</small></span>${badge ? `<span class="badge added">${badge}</span>` : ""}${btn ? `<button class="btn ${badge ? "" : "primary"}" id="${id}">${btn}</button>` : ""}</li>`;
-  const found = [];
-  for (const l of logins) {
-    if (l.kind === "chatgpt") {
-      if (!l.found) found.push(row("ChatGPT", T('settings.use_your_chatgpt_plan_with'), T('settings.sign_in_with_chatgpt'), "lgChatgptIn"));
-      else if (l.usable === false) found.push(row("ChatGPT", esc(l.note || "Signed in, but this sign-in can't be used here."), "", ""));
-      else found.push(row("ChatGPT", `Signed in with the Codex CLI${l.account ? " as " + esc(l.account) : ""}${l.plan ? " · " + esc(l.plan) : ""}`, l.active ? "Using" : "Use", "lgChatgpt", l.active ? T('settings.in_use') : ""));
-    } else if (l.kind === "claude_code" && l.found) found.push(claudeRow(l));
-    else if (l.kind === "env_key" && l.found) found.push(row(`${esc(l.env)} found in your environment`, `${esc(l.key_hint || "")}${l.base_url ? " · " + esc(PV_host(l.base_url)) : ""}`, "Use", "lgEnv-" + l.env));
-  }
-  const pvHost = String(cur.host || PV_host(cur.base_url) || "");
-  const advOpen = cur.provider === "custom" || (cur.key_set && !isMesh && cur.provider !== "chatgpt");   // a meshpool key needs none of it
-  const dm = cur.default_model || S.models?.default || "";   // the model new chats use, set here or the endpoint's own default
-  const keyHint = cur.key_hint ? "•••• " + String(cur.key_hint).replace(/[^A-Za-z0-9]/g, "").slice(-4) : "••••";
-  // Sign in with meshpool on: the meshpool key comes only from signing in (no key box); a key for another service
-  // keeps its own row under "Use another model service instead".
-  const mpSign = !!S.settings?.meshpool_signin && (isMesh || !cur.key_set) && cur.provider !== "chatgpt" && cur.provider !== "custom";
-  const mpIn = mpSign && cur.key_set && isMesh;
-  b.innerHTML = `${close}<h3>Key and connection</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p>
-    ${mpSign ? `<h4 class="sr-h first">meshpool account</h4>
-    <p class="muted" id="mpSignState">${mpIn ? "Connected to your meshpool account. Sign in again if chats say your sign-in has ended, or to switch account." : "Not signed in. Sign in with your meshpool account: meshpool makes a key for this computer."}</p>
-    <div class="pvact"><button class="btn${mpIn ? "" : " primary"}" id="mpSignIn" type="button">${mpIn ? "Sign in again" : "Sign in with meshpool"}</button><span class="pvres" id="mpRes" role="status"></span></div>`
-    : `<h4 class="sr-h first">${cur.key_set && !isMesh ? T('settings.key_saved_heading') : "meshpool API key"}</h4>
-    <div class="field"><span>${T('settings.your_key')}</span><span class="keyrow" id="mpKeyRow">${cur.key_set ? `<input id="mpMask" value="${esc(keyHint)}" readonly aria-label="${T('settings.saved_key')}">${isMesh ? `<button class="btn" id="mpChange" type="button">${T('settings.change')}</button>` : ""}` : `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="${T('settings.paste_your_meshpool_key')}"><button class="btn" id="mpShow" type="button">Show</button>`}</span></div>
-    <div class="pvact"><button class="btn primary" id="mpSave"${cur.key_set ? " hidden" : ""}>Save</button><span class="pvres" id="mpRes" role="status">${cur.key_set ? T('settings.your_key_is_saved') : ""}</span></div>`}
-    ${!cur.key_set ? `<p class="pnote">${T('onb.no_key_yet')}<a href="https://meshpool.ai/auth/signup" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="https://meshpool.ai/auth/signin" target="_blank" rel="noopener">${T('settings.add_credit')}</a></p>` : isMesh ? `<p class="pnote"><a href="https://meshpool.ai/auth/signin" target="_blank" rel="noopener">${T('settings.add_credit')}</a></p>` : `<p class="pnote">${T('settings.key_other_host').replace("{host}", esc(pvHost))}</p>`}
-    ${cur.key_env ? `<div class="pnote" id="pvEnvKey" role="status">Using the key from your shell environment (${esc(cur.key_env)}).${cur.key_overrides_saved ? " It is used instead of the key saved here." : ""} To use a key saved in meshpool, remove ${esc(cur.key_env)} from your shell profile, then restart meshpool.</div>` : ""}
-    ${found.length ? `<h4 class="sr-h">Use an existing login</h4><ul class="rows2">${found.join("")}</ul>` : ""}
-    <h4 class="sr-h">Connection</h4>
-    <div class="provnow">${cur.provider === "chatgpt" ? "Using your ChatGPT sign-in." : dm ? `Using <b>${esc(modelName(dm))}</b>${devOn() ? ` on ${esc(cur.host || PV_host(cur.base_url))}` : ""}.` : "No default model chosen yet."}</div>
-    <details class="pvadv2"${advOpen ? " open" : ""}><summary>Use another model service instead (advanced)</summary>
-    <label class="field"><span>Provider</span><select id="pvKind"><option value="">Detect from the address</option>${cat.map(c => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join("")}</select><small id="pvKindNote">Pick one to see what to paste, or paste an address and meshpool recognises it.</small></label>
-    <label class="field"><span>Base URL</span><input id="pvBase" spellcheck="false" autocomplete="off" value="${esc(st.base)}" placeholder="https://api.example.com/v1"><small>The address of your model service. It usually ends in /v1.</small></label>
-    <div id="pvAz" hidden><label class="field"><span id="pvDepLbl">Deployment name</span><input id="pvDep" spellcheck="false" autocomplete="off" placeholder="the name you gave the model in Azure" value="${esc(st.dep)}"><small>Azure runs your own named deployments. Type the deployment name exactly as it appears in Azure AI Foundry, Deployments (not the model's own name).</small></label>
-      <label class="field" id="pvVerRow"><span>API version</span><input id="pvVer" spellcheck="false" autocomplete="off" placeholder="2024-10-21" value="${esc(st.version)}"><small>Leave it empty: meshpool then uses Azure's newer route, which needs no version. Fill it only if your resource uses the older deployment route. A version pasted inside the address is picked up too.</small></label></div>
-    <div class="field"><span>API key</span><span class="keyrow" id="pvKeyRow">${st.changeKey ? `<input id="pvKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"><button class="btn" id="pvShow" type="button">Show</button>` : `<input id="pvMask" value="${esc(keyHint)}" readonly aria-label="Saved key"><button class="btn" id="pvChange" type="button">Change</button>`}</span></div>
-    <details class="pvadv"${st.header || st.scheme || st.ver ? " open" : ""}><summary>Key header and Azure options</summary>
-      <label class="field"><span>Key header</span><input id="pvHeader" spellcheck="false" autocomplete="off" value="${esc(st.header)}" placeholder="automatic (api-key for Azure, otherwise Authorization)"><small>Only if your service wants the key in another header, for example api-key or x-api-key.</small></label>
-      <label class="field"><span>Key scheme</span><select id="pvScheme"><option value="">Automatic</option>${["bearer", "basic", "token", "raw"].map(x => `<option value="${x}"${st.scheme === x ? " selected" : ""}>${{bearer: "Bearer key", basic: "Basic user:password", token: "Token key", raw: "The key alone"}[x]}</option>`).join("")}</select></label>
-    </details>
-    <div class="pvact"><button class="btn primary" id="pvTest">Test connection</button><span class="pvres" id="pvRes" role="status"></span></div>
-    <div id="pvModels" hidden></div>
-    <div class="pnote" id="pvAgentNote" hidden></div>
-    <div class="pvact"><button class="btn primary" id="pvSave" disabled>Save</button><span class="pvres" id="pvSaveRes" role="status"></span></div>
-    </details>`;
-  const say = (id, cls, t) => { const el = $("#" + id, b); el.className = "pvres " + cls; el.textContent = t; };
-  const syncKind = () => {
-    const c = catKind(), az = isAz() || !!(c && (c.deployment || c.lists === false));
-    $("#pvAz", b).hidden = !az;
-    $("#pvVerRow", b).hidden = !((st.kind || st.seen) === "azure-classic" || (st.kind || st.seen) === "azure-foundry" || (!st.kind && !st.seen && AZ.test(st.base)));
-    $("#pvDepLbl", b).textContent = c && c.deployment || AZ.test(st.base) ? "Deployment name" : "Model name";
-    $("#pvKindNote", b).textContent = c ? `${c.note || ""} ${c.key_hint || ""}`.trim() : "Pick one to see what to paste, or paste an address and meshpool recognises it.";
-    const an = $("#pvAgentNote", b), notes = Object.values(cur.agent_notes || {});
-    an.hidden = !(notes.length && (st.kind || st.seen).startsWith("azure")); an.textContent = notes.join(" ");
-  };
-  $("#pvKind", b).value = ""; $("#pvKind", b).onchange = e => { st.kind = e.target.value; st.wire = "auto"; const c = catKind(); if (c && c.base && !st.base) { st.base = c.base; $("#pvBase", b).value = st.base; } if (c && c.base) $("#pvBase", b).placeholder = c.base; touched(); syncKind(); };
-  const key = () => ($("#pvKey", b)?.value || "").trim();
-  const drawModels = () => {
-    const box = $("#pvModels", b); box.hidden = !st.models;
-    if (!st.models) return;
-    const q = st.q.toLowerCase(), list = st.models.filter(m => !q || (m.id + " " + pvModelName(m)).toLowerCase().includes(q));
-    box.innerHTML = st.models.length
-      ? `<h4 class="sr-h">Default model</h4><p class="lead small">Pick the model new chats start with. You can change it per chat later.</p><label class="gsearch full">${ICON.search}<input id="pvQ" placeholder="Search ${st.models.length} models" value="${esc(st.q)}" autocomplete="off" aria-label="Search models"></label>
-         <div class="pvlist" role="radiogroup" aria-label="Default model">${list.map(m => `<button class="pvm" role="radio" aria-checked="${m.id === st.picked}" data-m="${esc(m.id)}"><span>${esc(pvModelName(m))}${pvTwin(m, st.models) ? ` <small class="mono">${esc(m.id)}</small>` : ""}</span>${m.context ? `<em>${m.context >= 1000 ? Math.round(m.context / 1000) + "K" : m.context}</em>` : ""}${m.id === st.picked ? `<i class="vchk">${ICON.check}</i>` : ""}</button>`).join("") || `<div class="pnote">No models match.</div>`}</div>`
-      : `<h4 class="sr-h">Default model</h4><p class="lead small">This endpoint connected but doesn't list its models. Type the name of the one to use.</p><label class="field"><span>Model name</span><input id="pvTyped" spellcheck="false" autocomplete="off" placeholder="for example gpt-4o" value="${esc(st.typed)}"></label>`;
-    $("#pvQ", box)?.addEventListener("input", e => { const pos = e.target.selectionStart; st.q = e.target.value; drawModels(); const i = $("#pvQ", box); i.focus(); i.setSelectionRange(pos, pos); });
-    $$("[data-m]", box).forEach(x => x.onclick = () => { st.picked = x.dataset.m; drawModels(); gate(); });
-    $("#pvTyped", box)?.addEventListener("input", e => { st.typed = e.target.value.trim(); gate(); });
-  };
-  const gate = () => { $("#pvSave", b).disabled = !(st.ok && (st.models?.length ? st.picked : st.typed)); };
-  const touched = () => { st.ok = false; st.models = null; st.picked = ""; $("#pvModels", b).hidden = true; $("#pvRes", b).textContent = ""; gate(); };
-  $("#pvBase", b).oninput = e => { st.base = e.target.value.trim(); st.env = ""; st.seen = ""; st.wire = "auto"; touched(); syncKind(); };   // QA: a new address never keeps the old one's protocol (a Messages endpoint then a generic one failed 4/4)
-  b.addEventListener("input", e => { if (e.target.id === "pvDep") { st.dep = e.target.value.trim(); touched(); } if (e.target.id === "pvVer") { st.version = e.target.value.trim(); touched(); } });
-  syncKind();
-  b.addEventListener("input", e => { if (e.target.id === "pvKey") touched(); if (e.target.id === "pvHeader") { st.header = e.target.value.trim(); touched(); } });
-  b.addEventListener("change", e => { if (e.target.id === "pvScheme") { st.scheme = e.target.value; touched(); } });
-  const adv = () => ({auth_header: st.header, auth_scheme: st.scheme});
-  b.addEventListener("click", e => {
-    if (e.target.closest("#pvChange")) { st.changeKey = true; $("#pvKeyRow", b).innerHTML = `<input id="pvKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the new key"><button class="btn" id="pvShow" type="button">Show</button>`; $("#pvKey", b).focus(); touched(); }
-    if (e.target.closest("#pvShow")) { const i = $("#pvKey", b); i.type = i.type === "password" ? "text" : "password"; $("#pvShow", b).textContent = i.type === "password" ? "Show" : "Hide"; }
-  });
-  $("#pvTest", b).onclick = async () => {
-    if (!st.base) { $("#pvBase", b).focus(); return say("pvRes", "bad", "Enter the base URL first."); }
-    const btn = $("#pvTest", b); btn.disabled = true; say("pvRes", "", "Testing…");
-    try {
-      const r = await post("/api/provider/test", {base_url: st.base, ...(key() ? {api_key: key()} : {}), wire: st.wire, ...(st.env ? {env: st.env} : {}),
-        model: st.dep, api_version: st.version, kind: st.kind, ...adv()});
-      if (r.kind) { st.seen = r.kind; if (r.api_version && !st.version && (r.kind === "azure-classic" || r.kind === "azure-foundry")) { st.version = r.api_version; $("#pvVer", b).value = st.version; } if (r.model && !st.dep) { st.dep = r.model; $("#pvDep", b).value = st.dep; } syncKind(); }
-      if (!r.ok) { st.ok = false; st.models = null; drawModels(); say("pvRes", "bad", r.error || "That didn't work."); if (r.needs_model) $("#pvDep", b).focus(); }
-      else {
-        st.ok = true; st.base = r.base_url || st.base; st.wire = r.wire || st.wire; st.models = r.models || []; $("#pvBase", b).value = st.base;
-        if (r.deployment && st.models.length === 1) st.picked = st.models[0].id;
-        if (st.picked && !st.models.some(m => m.id === st.picked)) st.picked = "";
-        say("pvRes", "ok", `Connected in ${r.latency_ms} ms.${st.models.length ? ` ${st.models.length} model${st.models.length === 1 ? "" : "s"} available.` : ""}${r.error ? " " + r.error : ""}`);
-        drawModels();
-      }
-    } catch (err) { say("pvRes", "bad", err.message); }
-    btn.disabled = false; gate();
-  };
-  $("#pvSave", b).onclick = async () => {
-    const model = st.models?.length ? st.picked : st.typed; if (!model) return;
-    let confirm_env = false;
-    if (st.env) { if (!await ask({title: `Use ${st.env} from your environment?`, text: `meshpool saves this key in its settings on this computer, and sends it only to ${PV_host(st.base)}.`, ok: "Use this key"})) return; confirm_env = true; }
-    const btn = $("#pvSave", b); btn.disabled = true; say("pvSaveRes", "", "Saving…");
-    try {
-      const sv = await post("/api/provider/save", {base_url: st.base, ...(key() ? {api_key: key()} : {}), wire: st.wire, default_model: model, allow_custom: !st.models?.length || st.models.length === 1 && st.models[0].id === st.dep, api_version: st.version, kind: st.kind || st.seen, ...adv(), ...(st.env ? {env: st.env, confirm_env} : {})});
-      await loadSettings(); await refreshAccount(); await loadModels(true); await loadHarnesses(); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); renderHero?.();
-      if (sv && sv.refused) { say("pvSaveRes", "bad", "Saved, but the provider refused a test message: " + sv.refused); btn.disabled = false; return; }
-      toast(sv && sv.verified ? "Saved. " + modelName(model) + " answered a test message; new chats use it."   // QA: never Connected before a chat went through
-            : "Saved. New chats use " + modelName(model) + ". It has not answered a test message yet, so the first chat shows whether it works.", 7000); providerPage(b, close);
-    } catch (err) { say("pvSaveRes", "bad", err.message); btn.disabled = false; }
-  };
-  // The meshpool key: paste it and press Save. One request checks it and, only when it works, saves it with meshpool's
-  // address and clears anything a custom endpoint left (key header, scheme, a model meshpool does not serve).
-  const mpSave = async () => {
-    const k = ($("#mpKey", b)?.value || "").trim();
-    if (!k) { $("#mpKey", b)?.focus(); return say("mpRes", "bad", "Paste your meshpool key first."); }
-    const btn = $("#mpSave", b); btn.disabled = true; say("mpRes", "", "Checking your key…");
-    try {
-      const r = await post("/api/onboard", {provider: "meshpool", key: k});
-      if (!r.ok) { say("mpRes", "bad", connMsg(r.detail)); btn.disabled = false; return; }
-      await loadSettings(); await refreshAccount(); await loadModels(true); await loadHarnesses(); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); renderHero?.();
-      toast(r.no_credit ? "Key saved. It works, but your account has no credit left: add credit at meshpool.ai." : "Key saved. meshpool is connected.", 6000);
-      providerPage(b, close);
-    } catch (err) { say("mpRes", "bad", err.message); btn.disabled = false; }
-  };
-  if ($("#mpSave", b)) $("#mpSave", b).onclick = mpSave;
-  if ($("#mpSignIn", b)) mpServerRow($("#mpSignIn", b).closest(".pvact"), (t, bad) => say("mpRes", bad ? "bad" : "", t));
-  if ($("#mpSignIn", b)) $("#mpSignIn", b).onclick = async () => {
+  b.innerHTML = `${close}<h3>meshpool account</h3><div class="pnote">${T('onb.loading')}</div>`;
+  let cur;
+  try { [cur] = await Promise.all([api("/api/provider"), loadSettings()]); }
+  catch (e) { b.innerHTML = `${close}<h3>meshpool account</h3><div class="res bad">${esc(e.message)}</div>`; return; }
+  const signedIn = !!cur.key_set;
+  const dm = cur.default_model || S.models?.default || "";
+  b.innerHTML = `${close}<h3>meshpool account</h3>
+    <p class="lead">${signedIn ? "This computer is signed in to your meshpool account." : "Sign in with your meshpool account to start. There is nothing to copy or paste."}</p>
+    <div class="acct-card">
+      <span class="acct-dot${signedIn ? " on" : ""}" aria-hidden="true"></span>
+      <span class="acct-t"><b>${signedIn ? "Signed in" : "Not signed in"}</b><small>${signedIn ? (dm ? `New chats use ${esc(modelName(dm))}.` : "Choose a model under Models.") : "meshpool opens its sign-in page in your browser."}</small></span>
+      <button class="btn${signedIn ? "" : " primary"}" id="mpSignIn" type="button">${signedIn ? "Sign in again" : "Sign in with meshpool"}</button>
+    </div>
+    <p class="pvres" id="mpRes" role="status"></p>
+    <p class="pnote">${signedIn ? `<a href="${MP_SIGNIN}" target="_blank" rel="noopener">Manage your account and credit at meshpool.ai</a>` : `No account yet? <a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a>`}</p>`;
+  const say = (cls, t) => { const el = $("#mpRes", b); el.className = "pvres " + cls; el.textContent = t; };
+  $("#mpSignIn", b).onclick = async () => {
     const btn = $("#mpSignIn", b); btn.disabled = true;
-    const ok = await mpSignIn((t, bad) => say("mpRes", bad ? "bad" : "", t));
+    const ok = await mpSignIn((t, bad) => say(bad ? "bad" : "", t));
     btn.disabled = false;
-    if (ok) { await mpSignedIn(); toast("You are signed in. meshpool is connected.", 6000); providerPage(b, close); return; }
+    if (ok) { await mpSignedIn(); toast("You are signed in.", 5000); providerPage(b, close); }
   };
-  b.addEventListener("click", e => {
-    if (e.target.closest("#mpChange")) { $("#mpKeyRow", b).innerHTML = `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the new key"><button class="btn" id="mpShow" type="button">Show</button>`; $("#mpSave", b).hidden = false; say("mpRes", "", ""); $("#mpKey", b).focus(); }
-    if (e.target.closest("#mpShow")) { const i = $("#mpKey", b); i.type = i.type === "password" ? "text" : "password"; $("#mpShow", b).textContent = i.type === "password" ? "Show" : "Hide"; }
-  });
-  b.addEventListener("keydown", e => { if (e.target.id === "mpKey" && e.key === "Enter") mpSave(); });
-  const useLogin = async kind => { try { const r = await post("/api/provider/use", {kind}); await loadSettings(); await refreshAccount(); await loadModels(true); await loadHarnesses(); renderBar(); toast(r.message || "Switched."); providerPage(b, close); } catch (err) { toast(err.message, 6000); } };
-  $("#lgChatgpt", b)?.addEventListener("click", () => useLogin("chatgpt"));
-  $("#lgCode", b)?.addEventListener("click", () => useLogin("claude_code"));
-  $("#lgClaudeIn", b)?.addEventListener("click", async () => {
-    let r; try { r = await post("/api/harness-login", {id: "claude-agent"}); } catch (err) { return toast(err.message, 6000); }
-    toast(r.message, 8000);
-    const t0 = Date.now(), tick = async () => {
-      if (!$("#lgClaudeIn", b) && !$("#lgClaudeState", b)) return;          // the page was left
-      const now = (await api("/api/provider/logins").catch(() => ({logins: []}))).logins.find(x => x.kind === "claude_code") || {};
-      if (now.signed_in || now.signin?.failed || !now.signin?.running || Date.now() - t0 > 600000) { await loadHarnesses(); renderBar(); providerPage(b, close); if (now.signed_in) toast("Claude Code is signed in."); return; }
-      const st = $("#lgClaudeState", b); if (st) st.innerHTML = claudeSigninLine(now.signin);
-      setTimeout(tick, 3000);
-    };
-    setTimeout(tick, 1500);
-  });
-  $("#lgClaudeOut", b)?.addEventListener("click", async () => {
-    if (!await ask({title: "Sign out of Claude Code?", text: "This runs `claude auth logout`: Claude Code is signed out on this computer, in your terminal too.", ok: "Sign out"})) return;
-    try { const r = await post("/api/harness-logout", {id: "claude-agent"}); toast(r.message, 6000); } catch (err) { toast(err.message, 6000); }
-    await loadHarnesses(); renderBar(); providerPage(b, close);
-  });
-  $("#lgChatgptIn", b)?.addEventListener("click", async () => { try { const r = await post("/api/harness-login", {id: "codex"}); toast(r.message || "Finish signing in in the Browser panel.", 6000); setTimeout(() => { if ($("#pvBase", b)) providerPage(b, close); }, 6000); } catch (err) { toast(err.message, 6000); } });
-  for (const l of logins.filter(x => x.kind === "env_key" && x.found)) $("#lgEnv-" + l.env, b)?.addEventListener("click", () => {
-    st.env = l.env; st.base = l.base_url || st.base; st.wire = l.wire || "auto"; $("#pvBase", b).value = st.base;
-    st.seen = l.provider || ""; if (l.deployment) { st.dep = l.deployment; $("#pvDep", b).value = st.dep; } if (l.api_version) { st.version = l.api_version; $("#pvVer", b).value = st.version; } syncKind();
-    $("#pvKeyRow", b).innerHTML = `<input id="pvMask" value="${esc(l.env)}: ${esc(l.key_hint || "••••")}" readonly aria-label="Key from your environment"><span class="pvnote">from your environment</span>`;
-    st.ok = false; st.models = null; $("#pvModels", b).hidden = true; $("#pvTest", b).click();
-  });
 }
 /* ---------- Styles: the default style, the built-in ones, and the user's own ---------- */
 async function stylesPage(b, close) {
@@ -431,11 +272,6 @@ async function stylesPage(b, close) {
   };
   draw();
 }
-// A model as the list shows it: the endpoint's own display name when it gives one that is not an id, else the pretty
-// name made from the id. Never the raw provider-prefixed id (U-S4).
-// QA report: two models with the same name looked the same in this list; a shared name also shows each one's id
-const pvTwin = (m, all) => (all || []).filter(x => pvModelName(x).toLowerCase() === pvModelName(m).toLowerCase()).length > 1;
-const pvModelName = m => m.name && m.name !== m.id && !/^[\w.-]+\/[\w.:-]+$/.test(m.name) ? m.name : modelName(m.id);
 // Your data (P2): how long chat files stay, and the Undo history limit. 0 is the default: nothing is deleted.
 const KEEP_DAYS = [[0, "Keep everything"], [30, "30 days"], [90, "90 days"], [180, "180 days"], [365, "1 year"]];
 const CP_LIMITS = [[0, "No limit"], [1024, "1 GB"], [2048, "2 GB"], [5120, "5 GB"], [10240, "10 GB"]];
@@ -499,7 +335,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         oc.innerHTML = `<div class="chd"><span class="ci">${ICON.fdeck}</span><h3>Online library</h3></div>` + (O.installed
           ? `<ul class="spl"><li><span class="cn">Slides</span><span class="cs">${O.slides}</span></li></ul>`
           : `<p class="muted">${O.running ? "Fetching now." : "Not fetched yet. It is fetched in the background the first time a deck needs it."}</p>`)
-          + `<p class="muted" style="margin-top:8px">Layouts fetched from ${esc(O.repo || "its repository")} into this computer's data folder, never part of the installer. Checked for a newer version once a day.${when ? ` Last checked ${esc(when)}.` : ""}</p>`
+          + `<p class="muted" style="margin-top:8px">Layouts from meshpool's online slide library, saved in this computer's data folder. meshpool checks for new layouts once a day.${when ? ` Last checked ${esc(when)}.` : ""}</p>`
           + (O.error ? `<p class="muted" style="color:var(--del)">The last check failed: ${esc(O.error)}</p>` : "")
           + `<div class="row"><button class="btn" id="libOnlineGo"${O.running ? " disabled" : ""}>Check now</button></div>`;
         $("#libOnlineGo", b)?.addEventListener("click", () => post("/api/slide-library", {action: "check_online"}).then(paint).catch(e => res("bad", e.message)));
@@ -626,16 +462,17 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     } else if (sec === "billing") {
       const sp = await api("/api/spend").catch(() => ({billing_url: ACCOUNT_URL}));
       const key = (S.settings?.fields || []).find(f => f.key === "MESHPOOL_API_KEY") || {};
-      b.innerHTML = `${close}<h3>${T('settings.plan_and_billing')}</h3><p class="lead">Plans, payment methods, invoices and keys are managed on your meshpool account. meshpool does not handle payments in the app.</p>
-        <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>${isMeshHost(baseHost()) && (S.settings?.provider || "meshpool") !== "chatgpt" ? "meshpool account" : T('settings.billed_by_provider')}</h3></div>
+      b.innerHTML = `${close}<h3>${T('settings.plan_and_billing')}</h3><p class="lead">Plans, payment methods and invoices are managed on your meshpool account. meshpool does not take payments in the app.</p>
+        <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>${isMeshHost(baseHost()) ? "meshpool account" : T('settings.billed_by_provider')}</h3></div>
           <p class="muted" id="bWhat">${esc(billingText(key))}</p>
-          ${key.set && (S.settings?.provider || "meshpool") === "meshpool" && isMeshHost(baseHost()) ? `<p id="bCredit" class="${creditLeft(sp.key).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sp.key).line)}</p>` : ""}
-          <div class="row">${isMeshHost(baseHost()) && (S.settings?.provider || "meshpool") === "meshpool" ? `<button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button>` : ""}<button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>
+          ${key.set && isMeshHost(baseHost()) ? `<p id="bCredit" class="${creditLeft(sp.key).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sp.key).line)}</p>` : ""}
+          <div class="row">${!isMeshHost(baseHost()) ? "" : key.set ? `<button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button>` : `<button class="btn primary" id="bSign">Sign in with meshpool</button>`}<button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>
         <div class="card" style="max-width:480px;margin-top:12px" id="bCapCard"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Spending limit per task</h3></div>
-          <p class="muted">Each message you send is one task. meshpool stops it at this amount (US dollars), and does not send a call that could take it past the limit. Checks you run with /grade and helpers a task starts share its money. Type 0 only if you want no limit.</p>
-          <label class="field"><span>Stop each task at (USD)</span><input id="bCap" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(String(spendCap()))}"></label>
+          <p class="muted">Each message you send is one task. meshpool stops it at this amount in US dollars, so a mistake cannot run up a bill. Type 0 for no limit.</p>
+          <label class="field field-narrow"><span>Stop each task at (USD)</span><input id="bCap" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(String(spendCap()))}"></label>
           <div class="pvact"><button class="btn primary" id="bCapSave">Save</button><span class="pvres" id="bCapRes" role="status"></span></div></div>`;
       if ($("#bOpen")) $("#bOpen").onclick = () => openExternal(sp.billing_url || ACCOUNT_URL);
+      if ($("#bSign")) $("#bSign").onclick = () => renderSection("general");
       $("#bUsage").onclick = () => renderSection("usage");
       $("#bCapSave").onclick = async () => {
         const raw = $("#bCap").value.trim(), n = Number(raw), res = $("#bCapRes");
@@ -723,11 +560,11 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         // said (it counts the key's use on every device). U6: what the same calls cost less than at list prices.
         const dayLine = d => [`${fmt(d.in + d.out)} tokens`, `${d.calls} call${d.calls === 1 ? "" : "s"}`,
           d.calls > (d.unpriced_calls || 0) ? money(d.cost) + (d.unpriced_calls ? ` + ${d.unpriced_calls} unpriced` : "") : "",
-          d.key_cost != null ? `${money(d.key_cost)} on the key (gateway running total, not this call)` : ""].filter(Boolean).join(" · ");
+          d.key_cost != null ? `${money(d.key_cost)} on your account that day` : ""].filter(Boolean).join(" · ");
         const saved = days.reduce((a, d) => a + (Number(d.saved) || 0), 0), listed = days.reduce((a, d) => a + (Number(d.list_calls) || 0), 0);
         const cl = creditLeft(k);
-        const card = `<div class="card" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Spent on your meshpool key</h3></div>
-          <p id="spCredit" class="${cl.empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:0 0 8px">${esc(cl.line)}${cl.unknown ? ` <button class="btn" id="spOpen" type="button">Open my account</button>` : ""}</p>
+        const card = `<div class="card" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Your meshpool account</h3></div>
+          ${cl.unknown ? `<p id="spCredit" class="muted" style="margin:0 0 12px">Your credit is shown on meshpool.ai. <button class="linkbtn" id="spOpen" type="button" style="padding:0">Open my account</button></p>` : `<p id="spCredit" class="${cl.empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:0 0 8px">${esc(cl.line)}</p>`}
           ${k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
             : ""}
           ${days.length ? `<div class="spsub" style="margin-top:12px">By day, on this computer</div><ul class="spl">${days.slice(0, 7).map(d => `<li><span class="cn">${esc(d.day)}</span><span class="cs">${esc(dayLine(d))}</span></li>`).join("")}</ul>` : ""}

@@ -26,8 +26,8 @@ def test_every_account_and_billing_link_goes_to_the_signin_page():
     assert SV.BILLING_URL == SIGNIN and onboard.KEY_URL == "https://meshpool.ai/auth/signup"
     assert f'const ACCOUNT_URL = "{SIGNIN}"' in JS["app.js"]
     s2 = JS["settings.js"]
-    assert 'sp.billing_url || ACCOUNT_URL' in s2 and 'keys_url || ACCOUNT_URL' in s2 and '"https://meshpool.ai")' not in s2
-    assert "${T('onb.no_key_yet')}<a href=\"${MP_SIGNUP}\"" in JS["app.js"]                      # onboarding: sign up for a key
+    assert 'sp.billing_url || ACCOUNT_URL' in s2 and '"https://meshpool.ai")' not in s2
+    assert 'No account yet? <a href="${MP_SIGNUP}"' in JS["app.js"]                               # onboarding: sign up
     hub = (UI / "hub.py").read_text(encoding="utf-8")
     assert '"billing_url": SV.BILLING_URL, "keys_url": SV.BILLING_URL' in hub
     for p in list(UI.glob("*.js")) + list(UI.glob("*.py")) + [APP / "meshpool_harness" / "agent" / "onboard.py"]:
@@ -49,7 +49,7 @@ def test_model_lists_never_show_the_raw_provider_prefixed_id():
     """U-S4: the provider's model list showed "anthropic/claude-haiku-4.5" under the name, the default-model toast
     named the id, and tooltips carried it. The pretty name everywhere now."""
     s2, a = JS["settings.js"], JS["app.js"]
-    assert "<small>${esc(m.id)}</small>" not in s2 and 'New chats use " + modelName(model)' in s2
+    assert "<small>${esc(m.id)}</small>" not in s2 and "New chats use ${esc(modelName(dm))}." in s2
     assert 'title="${esc(dm)}"' not in s2 and 'title="${esc(m.id)}"' not in a and '<td title="${esc(m)}">' not in a
     assert "${bareModel(id)}" not in a                       # a shared name adds the source in words, not the id
     assert "window.modelName(m.name)" in JS["yourwork.js"]
@@ -160,7 +160,7 @@ def test_retention_settings_default_to_keep_everything_and_stay_out_of_advanced(
     s2 = JS["settings.js"]
     assert '[[0, "Keep everything"]' in s2 and '[[0, "No limit"]' in s2
     assert 'if (v > 0 && !await ask(msg(v)))' in s2 and 'await ask({title: "Delete these?"' in s2
-    assert '"MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB", "MH_BUDGET_USD"].includes(x.key)' in JS["app.js"]   # the limit moved to Plan and billing
+    assert '"MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB", "MH_BUDGET_USD",' in JS["app.js"]   # the limit moved to Plan and billing
 
 
 # ================================================================================================ in the app

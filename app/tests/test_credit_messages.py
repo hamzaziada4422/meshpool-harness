@@ -164,7 +164,7 @@ def test_page_code_for_credit_and_starters():
     assert "doesn’t report spending" not in s2
     app = (UI / "app.js").read_text()
     assert 'openSettings(ev.quota ? "billing" : "general")' in app
-    assert "Your key works, but your account has no credit left." in app and 'id="oBack"' in app
+    assert "You are signed in, but your account has no credit left." in app and 'id="oBack"' in app
     home010 = (UI / "home.js").read_text()
     # client-ready WS5: the "Try it on a sample" card copies the sample on the first click and runs it on a second, confirmed one; its text says so first
     block = home010[home010.index("function firstCards"):home010.index("async function away010")]

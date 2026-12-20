@@ -220,19 +220,17 @@ def test_the_agent_turns_a_rejected_key_into_a_sign_in_again_event():
 
 def test_setup_offers_only_sign_in_for_meshpool():
     js = (UI / "app.js").read_text()
-    fn = js[js.index("function onbSignin("):js.index("/* Bring your context:")]
-    assert "Use an API key instead" not in fn                    # no key link up front
-    assert 'id="oMpKey"' not in fn and "keyBox.hidden = false" not in fn   # 0.0.46: and none after a failure either
-    assert "mpServerRow(btn, say)" in fn                         # Production / Staging (testing) under the button
-    assert "keyBox.hidden = mp" in fn                            # meshpool: no key box; another provider keeps its own
-    assert "o._provPicked?.(id)" in js
+    fn = js[js.index("function showOnboarding()"):js.index("/* Bring your context:")]
+    assert "Use an API key instead" not in fn and 'id="oMpKey"' not in fn and 'id="oKey"' not in fn   # no key, ever
+    assert "mpServerRow" not in js and "data-prov" not in fn            # 0.0.47: no server choice, no provider list
+    assert 'id="oMpSign"' in fn and "mpSignIn(" in fn
 
 
 def test_settings_has_sign_in_again_instead_of_a_key_box():
     js = (UI / "settings.js").read_text()
     assert 'id="mpSignIn"' in js and '"Sign in again"' in js
-    i = js.index("const mpSign =")
-    assert "S.settings?.meshpool_signin" in js[i:i + 200]
+    page = js[js.index("async function providerPage"):js.index("async function stylesPage")]
+    assert 'id="mpSave"' not in page and 'type="password"' not in page      # 0.0.47: always sign-in, never a key box
 
 
 def test_a_chat_whose_sign_in_ended_has_a_sign_in_again_button():

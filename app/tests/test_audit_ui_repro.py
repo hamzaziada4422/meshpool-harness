@@ -56,8 +56,8 @@ def test_cli_setup_offers_another_providers_key():
 def test_key_page_does_not_say_no_key_when_one_is_saved():
     """Settings must not tell a connected user to sign up, for any provider."""
     src = SETTINGS_JS.read_text(encoding="utf-8")
-    line = next(l for l in src.splitlines() if "onb.no_key_yet" in l)
-    assert "key_set" in line, (
+    line = next(l for l in src.splitlines() if "No account yet?" in l)
+    assert "signedIn" in line, (
         "The Key page always prints 'No key yet? Sign up', including when a key is already saved: "
         + line.strip()[:180]
     )

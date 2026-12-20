@@ -199,12 +199,13 @@ def test_onboard_one_write_with_key_and_provider(home, mock, monkeypatch):      
 
 
 def test_app_js_onboarding_uses_one_request():                                           # M15-04
+    # 0.0.47: onboarding is one Sign in with meshpool button; the server saves what the sign-in returns, so the page
+    # sends no key and writes no settings itself.
     js = (Path(S.__file__).parent / "app.js").read_text(encoding="utf-8")
-    i = js.index('$("#oGo").onclick')
-    block = js[i:js.index("Bring your context", i)]
-    assert '"/api/onboard"' in block
-    assert 'post("/api/settings"' not in block
-    assert block.count('"/api/provider"') == 1          # only the subscription path, not the key path
+    i = js.index("function showOnboarding()")
+    block = js[i:js.index("\n}\n", i)]
+    assert 'id="oGo"' not in js and "mpSignIn(" in block
+    assert '"/api/onboard"' not in block and 'post("/api/settings"' not in block
 
 
 def test_cli_custom_onboarding_normalises_base(home, mock, monkeypatch):                # W-23 (CLI)

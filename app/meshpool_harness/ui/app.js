@@ -380,8 +380,6 @@ function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = fa
     const f = input ? $("#dlgIn", sc) : $("[data-a='1']", sc); f.focus(); if (input) f.select();
   });
 }
-/* Beta: anything that breaks can be reported in one click, with what a fix needs and nothing from the chat itself. */
-const ISSUES = "https://github.com/hamzaziada4422/meshpool-harness/issues/new";
 /* The diagnostics report (diagnostics.py): made on this computer, shown in full, copied only when the person asks.
    Nothing is sent anywhere. */
 async function showDiagnostics() {
@@ -402,30 +400,6 @@ async function showDiagnostics() {
     try { await navigator.clipboard.writeText(text); $("#diagCopy", sc).textContent = "Copied"; } catch (e) { toast("Could not copy. Select the text and copy it instead."); }
   };
   $("#diagCopy", sc).focus();
-}
-async function reportProblem(what = "") {
-  let sup = null; try { sup = await post("/api/support/status", {}); } catch (e) { sup = null; }
-  if (sup?.enabled) return reportPrivately(what);       // the organization's own support address (ui/support_api.py)
-  if (!S.version) { try { S.version = (await api("/api/about")).version; } catch (e) { S.version = "unknown"; } }
-  const v = S.cur?.view || {};
-  const q = new URLSearchParams({template: "bug_report.yml", title: "[Beta] " + (clip(String(what).replace(/\s+/g, " "), 70) || "Problem report"),
-    version: S.version, os: navigator.userAgentData?.platform || navigator.platform || "", agent: [v.harness?.name, v.model].filter(Boolean).join(", "),
-    error: String(what).slice(0, 1500)});
-  openExternal(`${ISSUES}?${q}`);
-}
-// A private report: the user writes a note, sees the whole report exactly as it will be sent, and only Send sends it.
-async function reportPrivately(what = "") {
-  const note = await ask({title: "Report this", text: "Say what went wrong. The report goes to your organization's support team.", value: "", ok: "Next", allowEmpty: true});
-  if (note === null) return;
-  let pv; try { pv = await post("/api/support/preview", {note, step: String(what || "")}); } catch (e) { toast(e.message); return; }
-  if (!pv?.enabled) return;
-  const sc = document.createElement("div"); sc.className = "scrim dlg-scrim";
-  sc.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-label="Check the report"><h3>Check the report</h3><p>${esc("This is everything that is sent to " + (pv.host || "your support team") + ". Keys and passwords are hidden. Nothing is sent until you choose Send.")}</p><pre id="supPrev" style="max-height:50vh;overflow:auto;white-space:pre-wrap;font-size:12px">${esc(JSON.stringify(pv.payload, null, 2))}</pre><div class="row"><button class="btn" data-a="0">Cancel</button><button class="btn primary" data-a="1">Send</button></div></div>`;
-  document.body.appendChild(sc);
-  const yes = await new Promise(res => { $$("[data-a]", sc).forEach(b => b.onclick = () => res(b.dataset.a === "1")); sc.addEventListener("keydown", e => { if (e.key === "Escape") res(false); }); $("[data-a='1']", sc).focus(); });
-  sc.remove();
-  if (!yes) return;
-  try { await post("/api/support/send", {id: pv.id}); toast("Report sent. Thank you."); } catch (e) { toast(e.message); }
 }
 // A link that is not a web address never opens, whatever put it on the page. The page's Content-Security-Policy
 // refuses such addresses too; this keeps the click from doing anything at all.
@@ -1004,10 +978,6 @@ const SLASH = [
     if (!S.cur) return toast("Open a chat first.");
     try { const r = await post(`/api/agent/${S.cur.id}/compact`, {focus: arg || ""}); toast(r.compacted ? `Summarized ${r.compacted.removed} earlier messages.` : "Nothing to summarize yet."); } catch (e) { toast(e.message); }
   }],
-  ["/report", "Save a report of this run (what you asked, each step, each file) to attach to a bug report", async () => {
-    if (!S.cur) return toast("Open a chat first.");
-    try { const r = await post(`/api/agent/${S.cur.id}/run_report`, {}); const a = Object.assign(document.createElement("a"), {href: "data:application/zip;base64," + r.report.data, download: r.report.name}); document.body.appendChild(a); a.click(); a.remove(); toast("Saved the run report. Check your downloads."); } catch (e) { toast(e.message, 6000); }
-  }],
   ["/log", "Save the full log of this chat (every step, its time, tokens and cost, each check and why each turn ended) as Markdown", async () => {
     if (!S.cur) return toast("Open a chat first.");
     try { const r = await post(`/api/agent/${S.cur.id}/run_log`, {}); const a = Object.assign(document.createElement("a"), {href: "data:text/markdown;charset=utf-8," + encodeURIComponent(r.log.text), download: r.log.name}); document.body.appendChild(a); a.click(); a.remove(); toast("Saved the chat log. Check your downloads."); } catch (e) { toast(e.message, 6000); }
@@ -1269,11 +1239,11 @@ function modelPop(anchor) {
   const own = S.cur && h.models !== "meshpool" ? (S.cur.view?.harness_models || []) : [];   // models a running agent offers itself
   // First choose where the model runs (a tab per provider), then the model.
   const keyName = (M.groups || []).find(g => g.id === "key")?.name || "meshpool";
-  const TABS = [["key", keyName, ["key"]], ["chatgpt", "ChatGPT", ["chatgpt"]]].filter(t => t[0] === "key" || (M.groups || []).some(g => t[2].includes(g.id)));
+  const TABS = [["key", keyName, ["key"]]];        // 0.0.47: models run on your meshpool account only
   let tab = (TABS.find(t => t[2].includes(provOf(c.model))) || TABS[0])[0];
   const tabBtn = ([id, name, gs]) => { const on = (M.groups || []).some(g => gs.includes(g.id) && g.ready); return `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}" style="flex:1;padding:8px 4px;border-radius:var(--r-s);border:1px solid ${id === tab ? "var(--pool)" : "var(--line)"};background:${id === tab ? "var(--pool-soft)" : "transparent"};color:var(--ink);font:inherit;font-size:13px;cursor:pointer">${esc(name)}${on ? "" : ` <span style="color:var(--ink-3)">· set up</span>`}</button>`; };
   const p = openPop(anchor, `<div class="ph"><div role="tablist" aria-label="Where the model runs" id="mtabs" style="display:flex;gap:4px;margin-bottom:4px"></div><input id="mq" placeholder="Search models" aria-label="Search models"></div><div class="pl" id="ml"></div>
-    <div class="pf" style="display:flex;gap:4px"><button class="opt" id="mRefresh" style="flex:1">${ICON.refresh}<span class="ol">Refresh</span></button><button class="opt" id="mManage" style="flex:1">${ICON.gear}<span class="ol">Providers and keys</span></button></div>`, {width: 440});
+    <div class="pf" style="display:flex;gap:4px"><button class="opt" id="mRefresh" style="flex:1">${ICON.refresh}<span class="ol">Refresh</span></button><button class="opt" id="mManage" style="flex:1">${ICON.gear}<span class="ol">meshpool account</span></button></div>`, {width: 440});
   const draw = () => {
     $("#mtabs").innerHTML = TABS.length > 1 ? TABS.map(tabBtn).join("") : "";
     $$("#mtabs [data-tab]").forEach(x => x.onclick = () => { tab = x.dataset.tab; draw(); $("#mq").focus(); });
@@ -1290,7 +1260,7 @@ function modelPop(anchor) {
       const can = !h.providers || h.providers.includes(g.id);
       const note = can ? "" : `Runs in ${harness(agentFor(g.id) || "").name || "another agent"}`;
       html += `<div class="grp">${esc(g.name)}</div>`;
-      if (!g.ready) { if (g.id === "chatgpt" && chatgptSignInGone()) continue; if (!q) html += `<button class="opt" data-connect="${esc(g.id)}"><span class="ol">${g.id === "chatgpt" ? "Sign in with ChatGPT" : "Add a key"}<span class="od">${esc(g.id === "chatgpt" ? "Opens the official sign-in. If you already use Codex on this computer, it is picked up by itself." : g.setup)}</span></span></button>`; continue; }
+      if (!g.ready) { if (g.id === "chatgpt" && chatgptSignInGone()) continue; if (!q) html += `<button class="opt" data-connect="${esc(g.id)}"><span class="ol">Sign in with meshpool<span class="od">Sign in with your meshpool account to see its models.</span></span></button>`; continue; }
       const rows = g.models.filter(hit);
       if (g.error && !q) html += `<div class="pe">${esc(g.error)}</div>`;
       // one heading per maker when the list has more than one (meshpool, DeepSeek, OpenAI...)
@@ -2254,13 +2224,9 @@ function stripNotes(t) {
 const hideCtx = t => stripNotes(String(t || "").replace(/\n*\u200b(?:Today is |\[[Mm]eshpool\]|\[Session start hook\]|\(From the connected app)[\s\S]*$/, "").replace(/\n\n\u200b[\s\S]*$/, ""));
 const stripGoal = t => hideCtx(t).replace(/\n*^\W*GOAL:\s*(DONE|CONTINUE|READY|NEEDS YOU|BLOCKED)\b.*$/gim, "").trimEnd();
 const RETRY_RX = /Trying again \(\d+ of \d+\)|^Rate limited by the endpoint|^Trying again without streaming/;   // old transcripts have no retry flag
-// M43: a reply that was cut off while the engine retries must not read as a finished paragraph, and the line that
-// says so carries "Report this" (the chat itself is never attached).
+// M43: a reply that was cut off while the engine retries must not read as a finished paragraph.
 function retryLine(el, text, ev) {
-  el.textContent = (document.body.classList.contains("calm") ? T("calm.retrying") : text) + " ";
-  const b = document.createElement("button"); b.className = "linkbtn"; b.type = "button"; b.dataset.rp = "1"; b.textContent = T("retry.report");
-  b.title = T("retry.report_tip"); b.addEventListener("click", () => reportProblem(String(ev.text || text)));
-  el.appendChild(b);
+  el.textContent = document.body.classList.contains("calm") ? T("calm.retrying") : text;
 }
 function markStopped(cur) {
   const el = cur.live && inCol(cur.live) ? cur.live : cur.lastAi && inCol(cur.lastAi) ? cur.lastAi : null;
@@ -2525,7 +2491,7 @@ function applyEvRaw(ev) {
       // more with the files as they are now (Session.retry), so it is the first thing on the line.
       // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
       const [errSay, errMore] = splitErrText(ev.text), errDet = [plainDetail(ev.detail), errMore].filter(Boolean).join("\n");
-      const n = add(esc(errSay) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">Sign in again</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + (ev.again ? "" : ` <button class="linkbtn" data-rp="1" title="Opens a GitHub issue with this error, your version and system. Your chat is not included.">Report this</button> <button class="linkbtn" data-rr="1" title="Saves a zip of this run: what you asked, each step and file. Names, e-mail addresses and keys are hidden.">Save run report</button>`) + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => toast(t, bad ? 8000 : 4000)); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = "Signed in"; b.disabled = true; } }); $("[data-rp]", n)?.addEventListener("click", () => reportProblem(ev.text + (plainDetail(ev.detail) ? "\n\n" + plainDetail(ev.detail) : ""))); $("[data-rr]", n)?.addEventListener("click", () => { const c = SLASH.find(x => x[0] === "/report"); if (c) c[2](""); }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
+      const n = add(esc(errSay) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">Sign in again</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => toast(t, bad ? 8000 : 4000)); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = "Signed in"; b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
     case "interrupted": {
       endLook(cur, "it was stopped");
       cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
@@ -3819,7 +3785,7 @@ async function renderSection(sec) {
   if (sec === "models") {
     if (!S.models) await loadModels();
     const M = S.models;
-    b.innerHTML = `${close}<h3>Models</h3><p class="lead">${devOn() ? `Every model your key can use on ${esc(M.base_url)}.` : "The models you can use."} Star the ones you use most; they show first in the picker.</p>
+    b.innerHTML = `${close}<h3>Models</h3><p class="lead">${devOn() ? `Every model your meshpool account can use on ${esc(M.base_url)}.` : "The models you can use."} Star the ones you use most; they show first in the picker.</p>
       <div style="display:flex;gap:8px;margin-bottom:12px"><input id="smq" class="btn" style="flex:1;text-align:left;font-weight:400" placeholder="Search models"><button class="btn" id="smr">${ICON.refresh} Refresh</button></div>
       ${M.error ? `<div class="res bad">${esc(devOn() ? M.error : "The list of models could not be loaded. Check your connection and press Refresh.")}</div>` : ""}<ul class="rows2" id="sml"></ul>${devRow()}`;
     devBind(b, "models");
@@ -3873,10 +3839,9 @@ async function renderSection(sec) {
   } else if (sec === "about") {
     const a = await api("/api/about");
     b.innerHTML = `${close}<img class="logo" src="${logoSrc()}" alt="meshpool" style="height:30px;margin-bottom:12px"><h3>meshpool ${esc(a.version)}${/^0\./.test(a.version) ? " beta" : ""}</h3>
-      <p class="lead">Made by meshpool. <a href="https://meshpool.ai" target="_blank" rel="noopener">meshpool.ai</a> · <button class="linkbtn" id="aboutReport">Report a problem</button> · <button class="linkbtn" id="aboutDiag">Copy diagnostics</button></p>
+      <p class="lead">Made by meshpool. <a href="https://meshpool.ai" target="_blank" rel="noopener">meshpool.ai</a> · <button class="linkbtn" id="aboutDiag">Copy diagnostics</button></p>
       <div class="updbox" id="updBox"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="updCheck">Check for updates</button><span class="res" id="updRes" style="margin:0"></span></div><div id="updMore"></div></div>
       <details style="margin-top:16px"><summary class="linkbtn" style="display:inline">Third-party software</summary><pre class="lic">${esc(a.third_party)}</pre></details>`;
-    $("#aboutReport").onclick = () => reportProblem();
     $("#aboutDiag").onclick = () => showDiagnostics();
     updatePanel(S.upd);
     $("#updCheck").onclick = async () => { RES("updRes").className = "res"; RES("updRes").textContent = "Checking..."; updatePanel(await checkUpdate(true)); };
@@ -4092,7 +4057,7 @@ async function renderSection(sec) {
     const dev = devOn(), ex = dev ? (S.hInfo.examples || []) : [];
     const plainAgent = h => h.type === "auto" || h.id === "meshpool-work" || (h.mode === "cowork" && h.id !== "hermes" && h.available !== false && h.ready !== false);
     const shown = S.harnesses.filter(h => !h.hidden && (dev || plainAgent(h)));       // the coding engines and Hermes are developer details
-    b.innerHTML = `${close}<h3>Agents</h3><p class="lead">The agent is who does the work in a chat. meshpool Auto picks the right one for each task.${dev ? ` What it runs on is your provider (Settings, Account): ${esc((S.settings.providers || {})[S.settings.provider || "meshpool"] || "")}.` : ""}${dev ? ` Each agent runs on the provider of the model you pick in the message box${S.settings.chatgpt_shown ? ": your API key or your ChatGPT sign-in" : ""}. Other agents can be added too.` : ""}</p>
+    b.innerHTML = `${close}<h3>Agents</h3><p class="lead">The agent is who does the work in a chat. meshpool Auto picks the right one for each task.${dev ? ` What it runs on is your provider (Settings, Account): ${esc((S.settings.providers || {})[S.settings.provider || "meshpool"] || "")}.` : ""}${dev ? ` Each agent runs on the provider of the model you pick in the message box: your meshpool account. Other agents can be added too.` : ""}</p>
       <div class="dflt">${[["cowork", "Work"], ["code", "Code"]].filter(([m]) => dev || m === "cowork").map(([m, lb]) => `<label class="field"><span>Default for ${lb}</span><select data-dm="${m}">${S.harnesses.filter(h => h.available !== false && !h.error && h.ready !== false && (dev || plainAgent(h))).map(h => `<option value="${esc(h.id)}" ${h.id === S.defaults[m] ? "selected" : ""}>${esc(h.name)}${h.mode !== m && h.type !== "auto" ? " · made for " + (h.mode === "code" ? "Code" : "Work") : ""}</option>`).join("")}</select><small>${m === "code" ? "meshpool Code and Pi both solve most coding tasks; Pi is a little faster and cheaper, meshpool Code has the full toolset (browser, connectors, skills)." : "meshpool Work makes Word, Excel and PowerPoint files and does research." + (dev ? " Hermes adds long-term memory for ongoing work." : "")}</small></label>`).join("")}</div>
       <ul class="rows2">${shown.map(h => `<li><span class="tg"><b>${esc(h.name)}</b> <span class="badge modified">${h.type === "auto" ? "Any task" : h.mode === "cowork" ? "Work" : "Code"}</span>${h.available === false ? ` <span class="badge deleted">${h.unsupported ? "Not available" : "Not installed"}</span>` : h.ready === false ? ` <span class="badge deleted">Needs setup</span>` : ""}<small>${esc(!dev && PLAIN_AGENT[h.id] || h.description || "")}</small>${dev && h.runs_on && h.ready !== false ? `<small>Runs on ${esc(h.runs_on)}.</small>` : ""}${h.ready === false && h.setup ? `<small>${esc(h.setup)}</small>` : ""}${h.install && h.available === false ? `<small>${esc(h.install)}</small>` : ""}${h.id === "claude-agent" ? claudeSigninLine(h.signin) + `<small>${esc(CLAUDE_TERMS)}</small>` : ""}</span>${h.login ? (h.signed_in ? `<span class="badge added">Signed in</span>${h.id === "claude-agent" ? `<button class="btn" data-logout="${esc(h.id)}">Sign out</button>` : `<button class="btn" data-login="${esc(h.id)}">Sign in again</button>`}` : `<button class="btn primary" data-login="${esc(h.id)}" ${h.available === false || h.version_ok === false ? `disabled title="${h.version_ok === false ? "Update Claude Code first." : "Not available on this computer."}"` : ""}>${h.id === "claude-agent" ? "Sign in with Claude" : "Sign in"}</button>`) : h.builtin || h.id === "hermes" ? "" : `<button class="iconbtn" data-rm="${esc(h.id)}" aria-label="Remove ${esc(h.name)}">${ICON.x}</button>`}</li>`).join("")}</ul>
       ${ex.length ? `<h3 style="font-size:16px;margin:16px 0 8px">Add one</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${ex.map(e => `<button class="btn" data-ex="${esc(e.id)}">${esc(e.name)}</button>`).join("")}</div>` : ""}
@@ -4140,7 +4105,6 @@ async function renderSection(sec) {
       const autoOn = !["0", "off", "false", "no"].includes(String(get0("MH_SANDBOX_AUTO") ?? "1").toLowerCase());
       const fullOn = normMode(get0("MH_AGENT_PERMISSIONS")) === "auto";   // Full access: new chats never ask
       b.innerHTML = `${close}<h3>Permissions</h3>
-        <h3 style="font-size:16px;margin:4px 0 4px">When meshpool asks you</h3>
         <p class="lead">${fullOn ? "New chats start in Full access: meshpool works on its own until the task is done, including using the internet and installing. It stops only to ask you a question, or before deleting something Undo cannot bring back." : autoOn ? "meshpool reads, runs and writes files in the chat's folder on its own (Undo keeps every change). It asks before it deletes files, uses the internet, installs something, or goes outside the folder." : "meshpool asks before every command and every file change."}</p>
         <div class="row" style="gap:8px;margin-bottom:4px"><select class="sr-sel" id="permAuto" aria-label="When meshpool asks you"><option value="1" ${!fullOn && autoOn ? "selected" : ""}>Only for risky actions (recommended)</option><option value="0" ${!fullOn && !autoOn ? "selected" : ""}>Before every command and change</option><option value="full" ${fullOn ? "selected" : ""}>Never (Full access)</option></select><span class="res" id="permAutoRes"></span></div>
         <label class="chk" style="margin:8px 0 4px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="permSkipAll" ${["1", "true", "yes", "on"].includes(String(get0("MH_DANGEROUSLY_SKIP_PERMISSIONS") ?? "0").toLowerCase()) ? "checked" : ""}><span><b>Skip permissions in every chat (dangerous)</b><br><small>Commands, edits, installs, the internet and work outside the folder run without a question. It still asks once before deleting a database, rm -rf outside the folder, a force push to a shared branch, losing uncommitted work, formatting a disk or deleting cloud resources. For long unattended tasks on a computer you can restore.</small></span></label>
@@ -4288,9 +4252,9 @@ async function renderSection(sec) {
   } else if (sec === "advanced") {
     const CH = {MH_AGENT_PERMISSIONS: [["ask", "Ask"], ["edits", "Accept edits"], ["auto", "Full access"], ["skip", "Skip permissions"], ["bypass", "Bypass permissions (extremely dangerous)"]], MH_AUTO_SUBSCRIPTIONS: [["0", "Off"], ["1", "On"]], MH_SUBAGENTS: [["1", "On"], ["0", "Off"]], MH_SUBAGENT_ACCESS: [["inherit", "Same as the chat"], ["edit", "Read and edit files, no commands"], ["read", "Read and research"]], MH_SUBAGENT_AUTO_APPROVE: [["0", "Off"], ["1", "On"]], MH_SUBAGENT_DEPTH: [["1", "1"], ["2", "2"], ["3", "3"]], MH_PRE_CI_REVIEW: [["1", "On"], ["0", "Off"]], MH_CI_WAIT: [["1", "On"], ["0", "Off"]]};
     // Search keys and the GitHub token have their own pages (Web search, Connectors).
-    const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY", "MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB", "MH_BUDGET_USD"].includes(x.key));   // the spending limit is on Plan and billing   // the last two live in Your data, where setting them asks first
+    const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY", "MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB", "MH_BUDGET_USD", "MH_TEAMS_FAST_MODEL", "MH_TEAMS_BEST_MODEL", "MH_AUTH_HEADER", "MH_AUTH_SCHEME", "MESHPOOL_AZURE_API_VERSION", "MH_EXTRA_HEADERS", "MH_EXTRA_QUERY", "MH_SUPPORT_ENDPOINT", "MH_AUTO_SUBSCRIPTIONS", "MH_GATEWAY_PRICING_INFO", "MH_MESHPOOL_SIGNIN", "MH_SIGNIN_AUTHORIZE_URL", "MH_SIGNIN_TOKEN_URL", "MH_SIGNIN_DEVICE_URL", "MH_SIGNIN_CLIENT_ID"].includes(x.key));   // sign-in, endpoint and key settings are environment-only: meshpool signs in, there is no key to set   // the spending limit is on Plan and billing   // the last two live in Your data, where setting them asks first
     b.innerHTML = `${close}<h3>Advanced</h3><p class="lead">Most people never need to change these.</p>
-      ${keys.map(x => CH[x.key] ? `<label class="field"><span>${esc(x.label)}</span><select id="ad_${x.key}">${CH[x.key].map(([v, l]) => `<option value="${esc(v)}" ${(x.value || x.default) === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><small>${esc(x.help)}</small></label>`
+      ${keys.map(x => (CH[x.key] = CH[x.key] || (["MH_OTEL", "MH_OTEL_CONTENT", "MH_CRASH_REPORTS", "MH_SANDBOX_AUTO", "MH_DANGEROUSLY_SKIP_PERMISSIONS", "MH_COMMAND_JUDGE", "MH_HOOKS", "MH_AUTO_GOAL", "MH_TIPS", "MH_LOOK_REVIEW"].includes(x.key) ? [["1", "On"], ["0", "Off"]] : x.key === "MH_REASONING_EFFORT" ? [["", "Each model's default"], ["off", "Off"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"]] : null)) ? `<label class="field"><span>${esc(x.label)}</span><select id="ad_${x.key}">${CH[x.key].map(([v, l]) => `<option value="${esc(v)}" ${(x.value || x.default || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><small>${esc(String(x.help || "").replace(/^1(?: \(default\))?:? /, "On: ").replace(/^0 /, "Off: "))}</small></label>`
         : `<label class="field"><span>${esc(x.label)}</span><input id="ad_${x.key}" ${x.key === "GITHUB_TOKEN" ? `type="password" placeholder="${x.set ? "Saved, " + esc(x.hint) : "ghp_... or github_pat_..."}"` : `value="${esc(x.value)}" placeholder="${esc(x.default)}"`} spellcheck="false"><small>${esc(x.help)}</small></label>`).join("")}
       <div style="display:flex;gap:8px"><button class="btn primary" id="adSave">Save</button><button class="btn" id="adData">Browse the data folder</button></div><div class="res" id="adRes"></div>`;
     $("#adSave").onclick = async () => { const values = {}; keys.forEach(x => { values[x.key] = $("#ad_" + x.key).value; });
@@ -4304,110 +4268,33 @@ async function renderSection(sec) {
 // Two steps when the model step is shown; one (and no step line) when meshpool already had a key. Importing from other
 // apps is an optional link on the last step, not a step of its own (CXO U-OB9), so onboarding ends sooner.
 const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
-// Providers: what the models run on. Agents (harnesses) are picked separately.
-const PROVIDERS = () => [["meshpool", "meshpool API key", "Recommended. " + (S.settings?.pricing_note || "Every model on one key, at the prices on meshpool.ai/pricing.")],
-  ["custom", T('onb.another_api_key'), T('onb.a_key_from_openai_or')],
-  ["chatgpt", T('onb.chatgpt_subscription'), T('onb.your_chatgpt_plus_pro_or')]];
-const SIGNIN = {chatgpt: {name: "ChatGPT", harness: "codex"}};
-// Setup offers the meshpool key. Another API key and the ChatGPT sign-in stay in the code and are offered only when the
-// sign-ins are switched on (MESHPOOL_SIGNINS=1) or this setup already uses them (providers.signins_on).
-const onbProviders = () => PROVIDERS().filter(([id]) => id === "meshpool" || id === "custom" || id === S.settings?.provider
-  || (S.settings?.signins && (id !== "chatgpt" || !chatgptSignInGone())));
-// meshpool's own pages: a new user signs up for a key, an accepted key is topped up after signing in, and the prices.
+// meshpool's own pages: a new user signs up, an account is topped up after signing in, and the prices.
 const MP_SIGNUP = "https://meshpool.ai/auth/signup", MP_SIGNIN = "https://meshpool.ai/auth/signin", MP_PRICING = "https://meshpool.ai/pricing";
+/* Step 1 of first run (0.0.47): Sign in with meshpool is the only way in. meshpool opens its sign-in page in the
+   browser, makes a key for this computer and the app saves it; there is no key to paste and no other provider. */
 function showOnboarding() {
   if ($("#onb")) return;
   store("onbFull", 1);
   const o = document.createElement("div"); o.className = "onb"; o.id = "onb";
   o.innerHTML = `<div class="onb-card" id="onbKey"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool"><div class="onb-body">
-    ${onbSteps(1)}<h1>${onbProviders().length > 1 ? T('onb.choose_what_meshpool_runs_on') : T('onb.connect_your_meshpool_account')}</h1><p>${T('onb.it_stays_on_this_computer')}</p>
-    <div class="scope prov" role="radiogroup" aria-label="${T('onb.what_meshpool_runs_on')}"${onbProviders().length > 1 ? "" : " hidden"}>${onbProviders().map(([id, name, desc], i) => `<button class="scopeopt" data-prov="${id}" role="radio" aria-checked="${i === 0}"><b>${name}</b><small>${desc}</small></button>`).join("")}</div>
-    <div id="oKeyBox">
-      <p class="credit" id="oCredit">${T('onb.no_key_yet')}<a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="${MP_PRICING}" target="_blank" rel="noopener">${T('onb.pricing')}</a></p>
-      <label class="field" id="oBaseF" style="max-width:none" hidden><span>${T('onb.provider_address_base_url')}</span><input id="oBase" spellcheck="false" placeholder="https://api.openai.com/v1"></label>
-      <label class="field" id="oModelF" style="max-width:none" hidden><span>Model</span><input id="oModel" spellcheck="false" placeholder="gpt-4.1-mini"></label>
-      <label class="field" style="max-width:none"><span>${T('onb.api_key')}</span><span class="keyrow"><input id="oKey" type="password" autocomplete="off" spellcheck="false" placeholder="${T('onb.paste_your_key')}"><button class="btn" id="oShow" type="button">Show</button></span></label>
-    </div>
-    <div id="oSubBox" hidden><p class="credit" id="oSubTxt"></p><button class="btn primary" id="oSign">${T('onb.sign_in')}</button></div>
-    <div class="res" id="oRes"></div></div>
-    <div class="onb-go"><button class="bigbtn" id="oGo">${T('onb.continue')}</button></div></div>
+    ${onbSteps(1)}<h1>Sign in to meshpool</h1><p>Use your meshpool account. The sign-in page opens in your browser, and meshpool connects this computer when you are done. There is nothing to copy or paste.</p>
+    <div id="oMpSignin">
+      <button class="bigbtn" id="oMpSign" type="button">Sign in with meshpool</button>
+      <p class="credit onb-status" id="oMpMsg" role="status" aria-live="polite"></p>
+      <p class="credit" id="oCredit">No account yet? <a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="${MP_PRICING}" target="_blank" rel="noopener">Pricing</a></p>
+    </div></div></div>
     <div class="onb-card" id="onbPerm" hidden></div>`;
   document.body.appendChild(o);
-  let prov = "meshpool";
-  const res = RES("oRes");
-  const sub = () => SIGNIN[prov] && (S.allHarnesses || S.harnesses || []).find(h => h.id === SIGNIN[prov].harness);
-  const drawSub = () => {
-    const h = sub(); const name = SIGNIN[prov]?.name || "";
-    const what = " meshpool runs on it.";
-    $("#oSign").hidden = !h || h.signed_in || h.available === false;
-    $("#oSubTxt").textContent = !h ? T('onb.loading') : h.available === false ? (h.unsupported ? `Signing in with ${name} is not available in this app. Use a meshpool API key or another API key.` : `Signing in to ${name} needs Node.js. The desktop app includes it; otherwise install it from nodejs.org.`)
-      : (h.signed_in ? `You are signed in to ${name} on this computer. Usage comes out of your plan.` : `Sign in with your ${name} account. Usage comes out of your plan, not an API key.`) + what;
-    $("#oGo").disabled = !(h && h.signed_in);
+  const msg = $("#oMpMsg", o), btn = $("#oMpSign", o);
+  const say = (t, bad) => { msg.textContent = t || ""; msg.className = "credit onb-status" + (bad ? " bad" : ""); };
+  btn.focus();
+  btn.onclick = async () => {
+    btn.disabled = true; const ok = await mpSignIn(say); btn.disabled = false;
+    if (!ok) return;
+    await loadSettings(); await refreshAccount(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.();
+    endOnboarding(o, {toFolders: true});        // step 2: where meshpool can work
+    keyNote(true, null, !!mpSignIn.noCredit);
   };
-  // A ChatGPT sign-in started here stops when the user picks another option or onboarding ends: it kept running
-  // (npm exec @openai/codex login) long after the user had chosen an API key instead.
-  let signing = false;
-  const stopSign = () => { if (signing) { signing = false; post("/api/harness-login/stop", {}).catch(() => {}); } };
-  const pick = id => {
-    if (!SIGNIN[id]) stopSign();
-    prov = id; res.className = "res"; res.textContent = "";
-    $$("[data-prov]", o).forEach(x => x.setAttribute("aria-checked", x.dataset.prov === id));
-    const isSub = !!SIGNIN[id];
-    $("#oKeyBox").hidden = isSub; $("#oSubBox").hidden = !isSub;
-    $("#oBaseF").hidden = $("#oModelF").hidden = id !== "custom"; $("#oCredit").hidden = id !== "meshpool";
-    $("#oGo").disabled = false;
-    if (isSub) { drawSub(); loadHarnesses().then(drawSub).catch(() => {}); } else $(id === "custom" ? "#oBase" : "#oKey").focus();
-    o._provPicked?.(id);
-  };
-  $$("[data-prov]", o).forEach(x => x.onclick = () => pick(x.dataset.prov));
-  $("#oKey").focus();
-  $("#oShow").onclick = () => { const i = $("#oKey"); i.type = i.type === "password" ? "text" : "password"; $("#oShow").textContent = i.type === "password" ? "Show" : "Hide"; };
-  $("#oKey").onkeydown = e => { if (e.key === "Enter") $("#oGo").click(); };
-  $("#oKey").oninput = () => { res.textContent = ""; warned = false; };
-  $("#oSign").onclick = async () => {
-    const id = SIGNIN[prov].harness;
-    try { const r = await post("/api/harness-login", {id}); signing = !!r.ok; res.className = "res " + (r.ok ? "" : "bad"); res.textContent = r.message; } catch (e) { res.className = "res bad"; res.textContent = e.message; return; }
-    const t0 = Date.now();
-    const tick = async () => { if (!$("#oSubBox") || SIGNIN[prov]?.harness !== id) return; await loadHarnesses(); drawSub(); if (sub()?.signed_in) { res.className = "res ok"; res.textContent = T('onb.signed_in'); return; } if (Date.now() - t0 < 600000) setTimeout(tick, 3000); };
-    setTimeout(tick, 3000);
-  };
-  let spend = null, noCredit = false, warned = false;     // U4: what the key check's reply said the key has spent; no credit: the key works but the account is empty
-  const finish = async () => { stopSign(); await loadSettings(); await refreshAccount(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); endOnboarding(o, {toFolders: true}); keyNote(prov === "meshpool", spend, noCredit); };   // step 2: where meshpool can work
-  $("#oGo").onclick = async () => {
-    if (SIGNIN[prov]) {
-      if (!sub()?.signed_in) { res.className = "res bad"; res.textContent = T('onb.sign_in_first'); return; }
-      $("#oGo").disabled = true;
-      try { await post("/api/provider", {provider: prov}); store("harness_code", null); store("harness_cowork", null); await finish(); } catch (e) { res.className = "res bad"; res.textContent = e.message; $("#oGo").disabled = false; }
-      return;
-    }
-    const key = $("#oKey").value.trim();
-    if (!key) { res.className = "res bad"; res.textContent = T('onb.paste_your_api_key_first'); $("#oKey").focus(); return; }
-    const values = {MESHPOOL_API_KEY: key, MESHPOOL_BASE_URL: ""};
-    if (prov === "custom") {
-      const base = $("#oBase").value.trim(), model = $("#oModel").value.trim();
-      if (!base || !model) { res.className = "res bad"; res.textContent = T('onb.fill_in_the_provider_address'); (base ? $("#oModel") : $("#oBase")).focus(); return; }
-      values.MESHPOOL_BASE_URL = base; values.MH_MODEL = model;
-    }
-    $("#oGo").disabled = true; res.className = "res"; res.textContent = T('onb.checking_your_key');
-    try {
-      const r = await post("/api/onboard", {provider: prov, key, base_url: values.MESHPOOL_BASE_URL, model: values.MH_MODEL || ""});   // one request: checks the key, and only a key that works is saved, with the provider
-      if (!r.ok) {
-        res.className = "res bad"; res.textContent = connMsg(r.detail);
-        if (r.no_credit) res.className = "res warn";
-        // U4: a key with no credit left: say where to add it
-        if (r.no_credit && prov === "meshpool") res.insertAdjacentHTML("beforeend", ` <a id="oTopUp" href="${MP_SIGNIN}" target="_blank" rel="noopener">${T('onb.add_credit_at_meshpoolai')}</a>`);
-        $("#oGo").disabled = false; return; }
-      spend = r.spend || null; noCredit = !!r.no_credit && prov === "meshpool";
-      if (noCredit && !warned) {       // the key is saved and works: say the account is empty, and let Continue go on
-        warned = true; res.className = "res warn";
-        res.innerHTML = `Your key works, but your account has no credit left. <a id="oTopUp" href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a>, then press Continue.`;
-        $("#oGo").disabled = false; return;
-      }
-      store("harness_code", null); store("harness_cowork", null);
-      await finish();
-    } catch (e) { res.className = "res bad"; res.textContent = e.message; $("#oGo").disabled = false; }
-  };
-  onbSignin(o, finish);
 }
 
 /* Sign in with meshpool: one routine for setup, Settings and a chat whose key stopped working. It opens meshpool's
@@ -4424,7 +4311,7 @@ function mpSignIn(say = () => {}) {
     for (let i = 0; i < 300; i++) {
       await new Promise(f => setTimeout(f, 2000));
       let st; try { st = await post("/api/signin", {action: "status"}); } catch (e) { st = {status: "pending"}; }
-      if (st.status === "done") { say(st.no_credit ? "You are signed in. Your account has no credit left: add credit at meshpool.ai." : "You are signed in.", false); return true; }
+      if (st.status === "done") { mpSignIn.noCredit = !!st.no_credit; say(st.no_credit ? "You are signed in. Your account has no credit left: add credit at meshpool.ai." : "You are signed in.", false); return true; }
       if (st.status === "error") { mpSignIn.serviceError = !!st.service_error; say(st.message, true); return false; }
       if (st.status === "idle") { say("The sign-in was cancelled.", true); return false; }
     }
@@ -4435,52 +4322,6 @@ function mpSignIn(say = () => {}) {
 }
 // After a sign-in from Settings or a chat: everything that depends on the key is read again.
 async function mpSignedIn() { await loadSettings(); await refreshAccount(); await loadModels(true); await loadHarnesses(); renderBar(); renderHero?.(); }
-
-/* Setup with Sign in with meshpool on (MH_MESHPOOL_SIGNIN, auto when meshpool's service accepts the app): for the
-   meshpool option, signing in is the only way in; there is no key box. Another provider keeps its own key box. */
-function onbSignin(o, done) {
-  if (!S.settings?.meshpool_signin) return;
-  const keyBox = $("#oKeyBox", o), go = $(".onb-go", o);
-  if (!keyBox || !go) return;
-  const box = document.createElement("div"); box.id = "oMpSignin";
-  box.innerHTML = `<p class="credit">Sign in with your meshpool account. meshpool makes a key for this computer, so there is nothing to copy or paste.</p>
-    <button class="bigbtn" id="oMpSign" type="button">Sign in with meshpool</button>
-    <p class="credit" id="oMpMsg" role="status"></p>
-    <p class="credit">${T('onb.no_key_yet').replace(/key/i, "account")}<a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a></p>`;
-  keyBox.before(box);
-  const msg = $("#oMpMsg", box), btn = $("#oMpSign", box);
-  const say = (t, bad) => { msg.textContent = t || ""; msg.className = "credit" + (bad ? " bad" : ""); };
-  const show = id => { const mp = id === "meshpool"; box.hidden = !mp; keyBox.hidden = mp || !!SIGNIN[id]; go.hidden = mp; if (!mp) post("/api/signin", {action: "cancel"}).catch(() => {}); };
-  o._provPicked = show; show("meshpool");
-  const optName = $('[data-prov="meshpool"] b', o); if (optName) optName.textContent = "meshpool account";
-  mpServerRow(btn, say);
-  btn.onclick = async () => {
-    btn.disabled = true; const ok = await mpSignIn(say); btn.disabled = false;
-    if (ok) return done();
-    // 0.0.46: signing in is the only way in for a meshpool account, so a failure says why and offers Try again, never
-    // a key box. While production's sign-in is not switched on, the server choice under the button points at staging.
-  };
-}
-
-/* meshpool server: Production or Staging (testing). Shown under a Sign in button while the app is on staging, or while
-   production's sign-in service does not accept the app yet (settings.meshpool_server_choice), so sign-in can be tested
-   on staging. Choosing one points the app's chats and sign-in at that server. */
-function mpServerRow(after, say = () => {}) {
-  if (!S.settings?.meshpool_server_choice || !after) return;
-  const cur = S.settings.meshpool_server === "staging" ? "staging" : "production";
-  const row = document.createElement("div"); row.className = "mpserver"; row.setAttribute("role", "radiogroup"); row.setAttribute("aria-label", "meshpool server");
-  row.innerHTML = `<span class="mpserver-l">meshpool server</span>${[["production", "Production"], ["staging", "Staging (testing)"]].map(([v, l]) =>
-    `<button type="button" class="mpsv${v === cur ? " on" : ""}" role="radio" aria-checked="${v === cur}" data-server="${v}">${l}</button>`).join("")}`;
-  after.after(row);
-  row.onclick = async e => {
-    const b = e.target.closest("[data-server]"); if (!b || b.classList.contains("on")) return;
-    let r; try { r = await post("/api/signin", {action: "server", server: b.dataset.server}); } catch (err) { say(err.message, true); return; }
-    if (!r.ok) { say(r.detail || r.error || "The server could not be changed.", true); return; }
-    S.settings.meshpool_server = r.server;
-    for (const x of row.querySelectorAll("[data-server]")) { const on = x.dataset.server === r.server; x.classList.toggle("on", on); x.setAttribute("aria-checked", on); }
-    say(r.server === "staging" ? "meshpool staging is selected. Sign in with your staging account." : "meshpool production is selected.", false);
-  };
-}
 
 /* Bring your context: what ChatGPT, Claude or Gemini already knows about you, by prompt or by data export, and
    custom GPT / project instructions as skills. */
@@ -4609,7 +4450,7 @@ async function drawMcpLibrary(b) {
   const draw = () => {
     const cat = S.mcpLibCat || "";
     box.innerHTML = `<h3 style="font-size:16px;margin:16px 0 4px">${T('onb.more_tools')}</h3><p class="lead" style="font-size:13px">${dev ? "Well-known MCP servers, checked to exist. " : ""}Adding one puts it in the list above, switched off. Fill in its settings, then turn it on. Keys stay on this computer.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">${["", ...cats].map(c => `<button class="btn${c === cat ? " primary" : ""}" data-mc="${c}">${c ? c[0].toUpperCase() + c.slice(1) : "All"}</button>`).join("")}</div>
+      <div class="cnchips" style="margin-bottom:12px">${["", ...cats].map(c => `<button class="btn${c === cat ? " primary" : ""}" data-mc="${c}">${c ? c[0].toUpperCase() + c.slice(1) : "All"}</button>`).join("")}</div>
       <ul class="rows2">${d.library.filter(e => (dev || e.category !== "dev") && (!cat || e.category === cat)).sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category)).map(row).join("")}</ul><div class="res" id="mlRes"></div>`;
     $$("[data-mc]", box).forEach(x => x.onclick = () => { S.mcpLibCat = x.dataset.mc; draw(); });
     $$("[data-ma]", box).forEach(x => x.onclick = async () => {
@@ -4669,16 +4510,10 @@ async function importPanel(box, onDone) {
    (CXO U-OB5, U-OB6). macOS permissions are not asked for here, all at once: the Mac asks for each one the first time
    its feature needs it (folders when an agent opens them, Screen Recording and Accessibility when computer use starts,
    Automation when an agent controls another app), and Settings, Permissions lists them (U-OB7). Importing from other
-   apps is one optional link, not a step (U-OB9). opts.keyOk: a meshpool key was just accepted (U-OB3). */
+   apps is one optional link, not a step (U-OB9). opts.keyOk: the sign-in just finished (U-OB3). */
 const SCOPE_LATER = T('onb.add_your_own_folders_any');
-// U4: after the key check, what the gateway said about the key: what it has spent and its limit, when it said
+// U4: an account with no credit left gets an Add credit link after signing in
 const keyEmpty = sp => !!(sp && sp.budget != null && sp.spent != null && sp.spent >= sp.budget);
-function keySpendLine(sp) {
-  if (!sp || (sp.spent == null && sp.budget == null)) return T('onb.key_accepted');
-  if (keyEmpty(sp)) return `Key accepted, but it has used all of its ${fmtCost(sp.budget)} limit. Calls will fail until you add credit.`;
-  const spent = sp.spent != null ? `It has spent ${fmtCost(sp.spent)} so far` : "";
-  return `Key accepted. ${spent}${sp.budget != null ? `${spent ? ", of" : "Its limit is"} ${fmtCost(sp.budget)}${spent ? " allowed" : ""}` : ""}.`;
-}
 function permStep(host, opts = {}) {
   const o = host || Object.assign(document.createElement("div"), {className: "onb", id: "onb"});
   if (!host) { if ($("#onb")) return; document.body.appendChild(o); }
@@ -4692,7 +4527,7 @@ function permStep(host, opts = {}) {
   const opt = (id, name, text, extra = "") => `<button class="scopeopt${id === "home" ? " quiet" : ""}" data-scope="${id}" role="radio" aria-checked="${id === chosen}"><b>${name}</b><small>${text}</small>${extra}</button>`;
   card.innerHTML = `<img class="logo mlogo" src="${logoSrc()}" alt="meshpool"><div class="onb-body">
     ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p><p class="pnote" id="oCap">${esc(capLine())}</p>
-    ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">${T('onb.your_key_works_but_your')}<a href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a> before your first message.</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${esc(keySpendLine(opts.spend))} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? T('onb.add_credit_at_meshpoolai') : T('onb.add_credit_or_manage_your')}</a></p>` : ""}
+    ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">${T('onb.your_key_works_but_your')}<a href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a> before your first message.</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${T('onb.key_accepted')} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? T('onb.add_credit_at_meshpoolai') : T('onb.add_credit_or_manage_your')}</a></p>` : ""}
     <div class="scope rows" role="radiogroup" aria-label="${esc(T('onb.where_meshpool_can_work'))}">
       ${opt("later", T('onb.start_without_a_folder'), T('onb.each_chat_keeps_its_files'))}
       ${opt("pick", T('onb.folders_i_choose'), T('onb.add_one_or_more_folders'))}
@@ -4733,7 +4568,7 @@ function permStep(host, opts = {}) {
     if (over > 0) bd.scrollTop += over;
   });
   $("#oDone", card).onclick = () => endOnboarding(o);
-  $("#oBack", card)?.addEventListener("click", () => { card.hidden = true; $("#onbKey", o).hidden = false; $("#oKey")?.focus(); });
+  $("#oBack", card)?.addEventListener("click", () => { card.hidden = true; $("#onbKey", o).hidden = false; $("#oMpSign")?.focus(); });
   $("#oImp", card).onclick = () => setupStep(o, card);
   draw();
 }
@@ -4741,8 +4576,8 @@ function permStep(host, opts = {}) {
 /* After the key step: what the key check said, once, as a toast with the way to add credit. */
 function keyNote(mine, spend, noCredit) {
   if (!mine) return toast("Connected. Ask for anything below.", 3500);
-  if (noCredit || keyEmpty(spend)) return toast("Your key works, but your account has no credit left.", 8000, {label: "Add credit", fn: () => window.open(MP_SIGNIN, "_blank", "noopener")});
-  toast(keySpendLine(spend) + " Ask for anything below.", 4500);
+  if (noCredit || keyEmpty(spend)) return toast("You are signed in, but your account has no credit left.", 8000, {label: "Add credit", fn: () => window.open(MP_SIGNIN, "_blank", "noopener")});
+  toast("You are signed in. Ask for anything below.", 4500);
 }
 
 /* The end of onboarding, from the last step or from the import page. */

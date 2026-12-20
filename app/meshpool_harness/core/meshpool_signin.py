@@ -44,7 +44,8 @@ DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 FLOW_TTL = 900                          # seconds a started browser sign-in stays valid
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
-OFF = "Sign in with meshpool is not turned on (MH_MESHPOOL_SIGNIN=0). Use your meshpool API key instead."
+OFF = ("Sign in with meshpool is not turned on (MH_MESHPOOL_SIGNIN=0 on this computer). Remove that setting, then "
+       "restart meshpool.")
 NOT_SET_UP = "Sign in with meshpool is not set up on this computer. Ask your IT team."
 NOT_INVITED = ("This account has not been invited to meshpool yet. Ask your company admin to invite you, "
                "then try again.")
@@ -53,8 +54,8 @@ EXPIRED = "The sign-in took too long and expired. Start again."
 STALE = "This sign-in link expired or was already used. Start again from meshpool."
 NO_KEY = "meshpool signed you in but sent no key. Try again, or ask your IT team."
 UNREACHABLE = "meshpool could not be reached. Check your internet connection, then try again."
-NOT_READY_PROD = ("Sign-in for production meshpool accounts is not switched on yet on meshpool's side. To test now, "
-                  "choose Staging (testing) under meshpool server, then sign in with a staging account.")
+NOT_READY_PROD = ("Sign-in is not switched on yet on meshpool's side. Nothing was changed. Try again later, or ask "
+                  "your meshpool contact.")
 NOT_READY = "meshpool's sign-in service does not accept this app yet. Try again later, or ask your IT team."
 
 
@@ -143,12 +144,9 @@ def set_server(name: str) -> str:
 
 
 def server_choice() -> bool:
-    """Whether setup and Settings show the Production / Staging choice: while on staging, or while production's
-    sign-in service does not accept the app yet (so there is a way to test). Hidden once production works."""
-    if mode() == "off" or _setting(URL_NAMES["authorize"]):
-        return False
-    s = server()
-    return s == "staging" or (s == "production" and not _known_available())
+    """0.0.47: never. The app signs in to production only; staging is a hidden fallback for testing, chosen by setting
+    MESHPOOL_BASE_URL to https://llm.stg.meshpool.ai/v1 (environment or the settings file), not in the app."""
+    return False
 
 
 def _known_available() -> bool:

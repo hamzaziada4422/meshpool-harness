@@ -26,7 +26,7 @@ def test_c_copy_1_the_price_line_matches_meshpools_stated_pricing():
     """C-copy-1: onboarding said "Every model on one key, 20% cheaper." The price line has no number now: the gateway's
     note is shown when it gives one (core/meshpool_info.py), and no "20% cheaper" is left."""
     # M10/D1: no "below provider list prices" claim (not true for the default DeepSeek model against its off-peak list)
-    assert "Every model on one key, at the prices on meshpool.ai/pricing." in APP_JS and "below provider list prices" not in APP_JS
+    assert "below provider list prices" not in APP_JS
     onboard = (PKG / "agent" / "onboard.py").read_text(encoding="utf-8")
     assert "10 to 20%" not in onboard and "meshpool_info" in onboard
     for p in list(UI.glob("*.js")) + [PKG / "agent" / "onboard.py", UI / "index.html"]:
@@ -138,7 +138,7 @@ def test_u_ob1_c_copy_1_the_provider_step_links_sign_up_and_pricing(app, page): 
     page.wait_for_selector("#onbKey")
     links = page.evaluate("() => [...document.querySelectorAll('#oCredit a')].map(a => [a.textContent, a.href])")
     assert links == [["Sign up at meshpool.ai", SIGNUP], ["Pricing", PRICING]], links
-    assert "at the prices on meshpool.ai/pricing" in page.inner_text("[data-prov=meshpool]")
+    assert page.locator("[data-prov]").count() == 0 and page.locator("#oMpSign").count() == 1   # 0.0.47: sign in, no provider list
     assert "chat.meshpool.ai" not in page.content()
     _onb_clear(page)
     assert page.errors == [], page.errors
@@ -288,11 +288,11 @@ def test_u_h2_model_and_permission_buttons_look_like_controls(app, page):  # noq
     assert page.errors == [], page.errors
 
 
-def test_u_h3_the_header_flag_says_what_it_does(app, page):  # noqa: F811
+def test_u_h3_the_header_has_no_report_button(app, page):  # noqa: F811
+    # 0.0.47: "Report a problem" is removed from the app, the header flag included.
     page.evaluate("() => { S.mode = 'chat'; newThread(); }")
-    page.wait_for_selector("#flagBtn")
-    assert page.inner_text("#flagBtn") == "Report a problem"
-    assert "browser" in page.get_attribute("#flagBtn", "data-tip") and "Report a problem" in page.get_attribute("#flagBtn", "aria-label")
+    page.wait_for_selector("#topbar")
+    assert page.locator("#flagBtn").count() == 0 and "Report a problem" not in page.content()
     assert page.errors == [], page.errors
 
 

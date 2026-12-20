@@ -213,30 +213,18 @@ def test_usage_shows_saved_vs_list_only_when_there_is_a_saving(page):
 
 
 # ---------------------------------------------------------------------------------------------------------------- U4
-def test_after_the_key_check_onboarding_says_what_the_key_has_spent(page):
-    """U4: onboarding said nothing about credit. It now says what the gateway reported, and where to add credit when
-    the key has none left."""
-    page.evaluate("() => { localStorage.removeItem('mp_onbDone'); showOnboarding(); }")
-    page.route("**/api/onboard", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(
-        {"ok": True, "base_url": "", "spend": {"spent": 33.6471, "budget": None}})))
-    page.fill("#oKey", "mp-test-key")
-    page.click("#oGo")
-    # Onboarding is one step (polish 2026-12): the line shows as a note on the home screen once the key is accepted.
-    page.wait_for_function("() => (document.querySelector('#toasts')?.textContent || '').includes('Key accepted')")
-    assert "Key accepted. It has spent $33.65 so far." in page.inner_text("#toasts"), page.inner_text("#toasts")
-    assert page.evaluate("() => keySpendLine({spent: 10, budget: 10})").startswith("Key accepted, but it has used all of its $10.00 limit")
-    page.evaluate("() => document.querySelector('#onb')?.remove()")
+def test_after_sign_in_onboarding_says_you_are_signed_in(page):
+    """U4 (0.0.47: sign-in only): after signing in, the note says you are signed in. It never mentions a key."""
+    page.evaluate("() => keyNote(true, null, false)")
+    page.wait_for_function("() => (document.querySelector('#toasts')?.textContent || '').includes('You are signed in')")
+    assert "key" not in page.inner_text("#toasts").lower(), page.inner_text("#toasts")
 
 
-def test_onboarding_offers_a_top_up_link_when_the_key_has_no_credit(page):
-    page.evaluate("() => { localStorage.removeItem('mp_onbDone'); showOnboarding(); }")
-    page.route("**/api/onboard", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(
-        {"ok": False, "detail": "llm.meshpool.ai says the account is out of credit (402).", "status": 402, "no_credit": True})))
-    page.fill("#oKey", "mp-test-key")
-    page.click("#oGo")
-    page.wait_for_selector("#oTopUp")
-    assert page.evaluate("() => document.querySelector('#oTopUp').href") == "https://meshpool.ai/auth/signin"
-    page.evaluate("() => document.querySelector('#onb')?.remove()")
+def test_after_sign_in_an_account_with_no_credit_gets_an_add_credit_link(page):
+    page.evaluate("() => { document.querySelector('#toasts')?.remove(); keyNote(true, null, true); }")
+    page.wait_for_function("() => (document.querySelector('#toasts')?.textContent || '').includes('no credit left')")
+    t = page.inner_text("#toasts")
+    assert "Add credit" in t and "key" not in t.lower(), t
 
 
 # ---------------------------------------------------------------------------------------------------------------- N5

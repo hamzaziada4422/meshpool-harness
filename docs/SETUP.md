@@ -86,9 +86,9 @@ file and unpack it over the old folder.
 
 ## 4. First launch
 
-1. **Connect a model.** Paste your meshpool API key (get one at [meshpool.ai](https://meshpool.ai)), or choose **Another API key** to use an OpenAI-compatible key you already have. meshpool checks the key before it saves it. The terminal setup (`meshpool setup`) offers the same two choices.
+1. **Sign in.** Press **Sign in with meshpool**. Your browser opens meshpool's sign-in page; sign in with your meshpool account (create one at [meshpool.ai](https://meshpool.ai)), and meshpool connects this computer. There is no API key to copy or paste. The terminal setup (`meshpool setup`) and `meshpool login` sign in the same way.
 
-   ![meshpool's first screen: Connect your meshpool account, with a box to paste the API key](setup/first-launch-key.png)
+   ![meshpool's first screen: Sign in to meshpool, with one Sign in with meshpool button](setup/first-launch-key.png)
 2. **Choose where meshpool can work.** (Step 2 of 2, on the web card and in the terminal.) You can start without a folder, add folders you choose, or allow your whole home folder. It reads and writes only in the places you allow.
 
    ![meshpool's second screen: choose where meshpool can work, with no folder, folders you choose, or your whole home folder](setup/first-launch-folder.png)

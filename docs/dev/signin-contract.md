@@ -41,23 +41,19 @@ service once and keeps the answer
 The service for each gateway is built in: `llm.meshpool.ai` uses `https://id.meshpool.ai`, `llm.stg.meshpool.ai` uses
 `https://id.stg.meshpool.ai`, both with client `meshpool-desktop`. The settings above override them.
 
-### Sign-in only, and the server choice (0.0.46)
+### Sign-in only, production only (0.0.47)
 
-From 0.0.46 the app has no key box for meshpool at all, also not after a failed sign-in. Two things keep that safe while
-production's service does not accept the app yet:
+From 0.0.46 the app has no key box for meshpool at all, also not after a failed sign-in. From 0.0.47 it also has no
+server choice: the app signs in on production (`id.meshpool.ai`, for the gateway `llm.meshpool.ai`).
 
 - Before the browser opens, the app runs the check above for meshpool's own service (not for addresses set by hand).
-  If production fails it, the app opens nothing and says: "Sign-in for production meshpool accounts is not switched on
-  yet on meshpool's side. To test now, choose Staging (testing) under meshpool server, then sign in with a staging
-  account." When nothing answered, it says to check the internet connection.
-- Under the Sign in button (setup, and Settings, Key and connection) a "meshpool server: Production / Staging (testing)"
-  choice is shown while the app is on staging, or while production fails the check. Choosing one sets
-  `MESHPOOL_BASE_URL` to `https://llm.meshpool.ai/v1` or `https://llm.stg.meshpool.ai/v1`, which also picks the sign-in
-  service. The saved key stays; a key made for the other server is refused there and the app asks to sign in again.
-  Once production passes the check, the choice is hidden for production users.
-
-`POST /api/signin {"action": "server", "server": "production" | "staging"}` makes the change; the settings carry
-`meshpool_server` and `meshpool_server_choice`.
+  If production fails it, the app opens nothing and says: "Sign-in is not switched on yet on meshpool's side. Nothing
+  was changed. Try again later, or ask your meshpool contact." When nothing answered, it says to check the internet
+  connection.
+- Hidden staging fallback, for testing only: set `MESHPOOL_BASE_URL=https://llm.stg.meshpool.ai/v1` in the
+  environment or in the settings file. That points sign-in at `id.stg.meshpool.ai`. Nothing in the app shows or
+  changes it. `meshpool_server` in the settings says which server is in use; `meshpool_server_choice` is always false.
+- The 0.0.46 `POST /api/signin {"action": "server"}` is gone (400, Unknown sign-in action).
 
 ### Production checklist (id.meshpool.ai)
 

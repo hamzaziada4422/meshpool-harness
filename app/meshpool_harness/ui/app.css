@@ -501,7 +501,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .dropzone{border:1px dashed var(--line-3);border-radius:var(--r-m);padding:16px;text-align:center;color:var(--ink-2);font-size:var(--fs-s);cursor:pointer;margin:0 0 16px}
 .dropzone.over{border-color:var(--pool);background:var(--pool-soft)}
 textarea.code{width:100%;min-height:240px;font:var(--fs-s)/1.5 var(--mono);border:1px solid var(--line-3);border-radius:var(--r-s);padding:12px;background:var(--surface)}
-.statgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 24px}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin:0 0 24px}
 .statgrid div{border:1px solid var(--line);border-radius:var(--r-m);padding:12px}
 .statgrid b{display:block;font:500 var(--fs-xl)/1.2 var(--body);font-variant-numeric:tabular-nums}
 .statgrid span{font-size:var(--fs-xs);color:var(--ink-3)}
@@ -671,6 +671,9 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .cnbar input:focus,.cform input:focus,#cnl .keyrow input:focus,details .keyrow input:focus{outline:none;border-color:var(--focus);box-shadow:0 0 0 3px var(--pool-soft)}
 details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(--line-3);border-radius:var(--r-s);background:var(--surface);color:var(--ink)}
 .cnchips{display:flex;gap:8px;flex-wrap:wrap}
+.cnchips .btn{min-height:0;height:28px;padding:0 12px;border-radius:999px;font-size:var(--fs-s);font-weight:500;line-height:26px}
+.cnchips .btn:not(.primary){background:var(--surface);color:var(--ink-2)}
+.cnchips .btn:not(.primary):hover{background:var(--hover);color:var(--ink)}
 .ownclient{display:flex;flex-direction:column;gap:4px;margin-top:8px}
 .ownclient .keyrow input{min-width:0}
 
@@ -1272,9 +1275,14 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .slist .fav{flex:none;width:20px;height:20px;border-radius:var(--r-s);background:var(--fill);color:var(--ink-2);font-size:var(--fs-xs);font-weight:500;display:grid;place-items:center}
 .slist a{display:flex;flex:1;min-width:0;gap:8px;align-items:baseline;text-decoration:none;color:var(--ink)}.slist a:hover .ti{text-decoration:underline}
 .slist .ti{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.slist .dm{flex:none;color:var(--ink-3);font-size:var(--fs-xs)}
-/* meshpool server: Production / Staging (testing), under a Sign in with meshpool button (0.0.46) */
-.mpserver{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:10px 0 2px;font-size:var(--fs-s)}
-.mpserver-l{color:var(--ink-3);margin-right:4px}
-.mpsv{border:1px solid var(--line);background:none;color:var(--ink-2);border-radius:999px;padding:4px 12px;font:inherit;cursor:pointer}
-.mpsv:hover{background:var(--hover)}
-.mpsv.on{background:var(--ink);color:var(--bg);border-color:transparent;cursor:default}
+
+/* Settings, meshpool account (0.0.47): one card with the sign-in state and its button. */
+.acct-card{display:flex;align-items:center;gap:12px;max-width:560px;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-l);padding:16px}
+.acct-dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--ink-4,var(--line));box-shadow:0 0 0 4px var(--hover)}
+.acct-dot.on{background:var(--add);box-shadow:0 0 0 4px color-mix(in srgb,var(--add) 18%,transparent)}
+.acct-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.acct-t b{color:var(--ink);font-size:var(--fs-m,15px);font-weight:600}
+.acct-t small{color:var(--ink-3);font-size:var(--fs-s)}
+.acct-card .btn{flex:none}
+@media (max-width:560px){.acct-card{flex-wrap:wrap}.acct-card .btn{width:100%}}
+.field.field-narrow input{max-width:160px}

@@ -90,4 +90,5 @@ def test_routes_go_through_the_token_checked_area():
     assert "/api/support" in S.EXTRA_PREFIXES and ("/api/support", "support_api") in RX.AREAS
     assert RX.handle("POST", urlparse("/api/support/status"), b"{}")[0] == 200
     app = (C.APP / "meshpool_harness" / "ui" / "app.js").read_text(encoding="utf-8")
-    assert "/api/support/preview" in app and "/api/support/send" in app and "issues/new" in app
+    # 0.0.47: "Report an issue" was removed from the app; the backend route stays for policy-managed installs.
+    assert "/api/support/preview" not in app and "/api/support/send" not in app and "issues/new" not in app
