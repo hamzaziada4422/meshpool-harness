@@ -41,7 +41,7 @@ The service for each gateway is built in: `llm.meshpool.ai` uses `https://id.mes
 
 ### Production checklist (id.meshpool.ai)
 
-Checked on 20 Dec 2026: staging passes both checks; production fails both. For production sign-in to switch on in
+Checked on 20 Dec 2026: staging passes both checks, and a full staging sign-in passed by hand (sign in, chat, the "Desktop app – …" key appears on app.stg.meshpool.ai, revoking it makes the next chat ask to sign in again). Production fails both checks. For production sign-in to switch on in
 every 0.0.44 app by itself, with no app release, `id.meshpool.ai` needs:
 
 1. A public client `meshpool-desktop` (no secret), with PKCE S256 required.
