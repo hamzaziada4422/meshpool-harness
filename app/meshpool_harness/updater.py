@@ -36,6 +36,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -89,6 +90,48 @@ def _key(s: str) -> tuple:
 def _get(url: str, timeout: float = 20):
     req = urllib.request.Request(url, headers={"User-Agent": "meshpool-updater", "Accept": "application/vnd.github+json"})
     return urllib.request.urlopen(req, timeout=timeout)
+
+
+def unreachable(e: BaseException) -> bool:
+    """A connection that failed before any HTTP answer (name lookup, certificate, proxy, reset): urllib's URLError
+    that is not an HTTPError. The download host (release-assets.githubusercontent.com) is a different host from the
+    one the check reads (api.github.com), so a network can let the check through and stop the download."""
+    return isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError)
+
+
+def why(e: BaseException) -> str:
+    """A short reason for the user: the type and, for a connection failure, what failed (no addresses or keys)."""
+    r = getattr(e, "reason", None)
+    if isinstance(e, subprocess.CalledProcessError):
+        r = (e.stderr or b"").decode("utf-8", "replace").strip().splitlines()[-1:] or [f"curl exit {e.returncode}"]
+        r = r[0]
+    text = str(r if r is not None else e).strip()
+    text = re.sub(r"https?://\S+", "", text)[:120].strip(" :")
+    return f"{type(e).__name__}: {text}" if text else type(e).__name__
+
+
+def _curl_bin() -> str | None:
+    """The system's curl (macOS always; Windows 10 and later in System32): it uses the system's own TLS and
+    certificate store, so it reaches hosts that Python's TLS could not."""
+    c = shutil.which("curl")
+    if not c and os.name == "nt":
+        p = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "curl.exe"
+        c = str(p) if p.exists() else None
+    return c
+
+
+def curl_get(url: str, dst: Path | None = None, resume: bool = False, timeout: float = 3600):
+    """Fetch url with the system's curl: into dst (continuing it when resume), else return the bytes. Raises
+    URLError when there is no curl, CalledProcessError when curl fails."""
+    c = _curl_bin()
+    if not c:
+        raise urllib.error.URLError("no curl on this computer")
+    cmd = [c, "-fsSL", "--retry", "2", "--connect-timeout", "30", "-A", "meshpool-updater"]
+    if dst is not None:
+        cmd += (["-C", "-"] if resume else []) + ["-o", str(dst)]
+    r = subprocess.run(cmd + [url], capture_output=True, timeout=timeout, check=True,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return None if dst is not None else r.stdout
 
 
 def kind() -> str:
@@ -227,8 +270,13 @@ def _asset(v: dict) -> dict | None:
 
 
 def _download(url: str, dst: Path) -> Path:
-    with _get(url, timeout=60) as r, open(dst, "wb") as f:
-        shutil.copyfileobj(r, f, 1 << 20)
+    try:
+        with _get(url, timeout=60) as r, open(dst, "wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+    except urllib.error.URLError as e:
+        if not unreachable(e):
+            raise
+        curl_get(url, dst)                      # the download host was not reachable from Python: the system's curl
     return dst
 
 
@@ -253,8 +301,13 @@ def _sums(v: dict) -> dict | None:
     a = next((a for a in v.get("assets") or [] if a.get("name") == SUMS and a.get("url")), None)
     if not a:
         return None
-    with _get(a["url"]) as r:
-        text = r.read(1 << 20).decode("utf-8", "replace")
+    try:
+        with _get(a["url"]) as r:
+            text = r.read(1 << 20).decode("utf-8", "replace")
+    except urllib.error.URLError as e:
+        if not unreachable(e):
+            raise
+        text = (curl_get(a["url"], timeout=120) or b"")[: 1 << 20].decode("utf-8", "replace")
     out = {}
     for line in text.splitlines():
         parts = line.strip().split(None, 1)
@@ -280,7 +333,7 @@ def _installer(v: dict, why: str) -> dict:
     try:
         sums = _sums(v)
     except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": f"Could not read the release's checksums ({type(e).__name__}). Try again, or "
+        return {"ok": False, "error": f"Could not read the release's checksums ({why(e)}). Try again, or "
                                       "download it from the release page.", "url": v["url"]}
     if sums is None:
         return {"ok": False, "error": "This release has no checksums, so its download cannot be checked. Download it "
@@ -471,7 +524,7 @@ def _prepare(v: dict, auto: bool) -> dict:
         try:
             sums = _sums(v) or {}
         except Exception as e:  # noqa: BLE001
-            return {"ok": False, "error": f"Could not read the release's checksums ({type(e).__name__}). Nothing was "
+            return {"ok": False, "error": f"Could not read the release's checksums ({why(e)}). Nothing was "
                                           "changed. Try again."}
         if not a or SRC_ASSET not in sums:
             return inst(v, "This release cannot be checked for a code update.") if k == "win-app" else \

@@ -10,12 +10,15 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
 **New in 0.0.44**
+- **Sign in with your meshpool account.** Setup offers **Sign in with meshpool**: you log in on meshpool's page, click Allow, and the app gets its own key. There is nothing to copy or paste. The app turns this on by itself wherever meshpool's sign-in service supports it (staging today, production once meshpool enables it there), and from then on signing in is the only way to connect a meshpool account. If the key is revoked on your API keys page, the chat says your sign-in has ended and offers **Sign in again**. Settings, Account and models has the same button.
+- **Updates download where they failed before.** When the app could check for an update but not download it ("Could not download the update (URLError)"), it now downloads through the computer's own network tools, and the message says what failed. If 0.0.43 shows that message, install 0.0.44 once from the download links below; later updates then install by themselves.
 - **Slide polish from a live board deck.** We built a 10-slide board deck end to end, rendered every page and fixed what a partner would have sent back.
   - A chart no longer draws a "−72%" arrow from a total market down to its own premium segment. A segment is a share of the total, not a fall from it, so that arrow is left out.
   - A challenge matrix whose AI draft put text under the row-header column is now drawn as the full matrix. Before, the slide fell back to a plain list that lost two thirds of its content, showed stray `**` marks and left most of the page blank. Each row keeps its icon, and every row of a slide uses the same kind of marker.
   - A score total in the text now matches the Harvey balls it describes. "Acquire scores 18 of 20" over balls that add to 17 is corrected to 17.
   - The closing panel of an argument holds its own words, so the panel and its text move and edit as one object.
   - On the executive summary, each point's page reference now cites the slide that proves it. Before, point 3 cited the pages of section 3 even when it was proved on slide 6. The summary's numbers, points and page references also line up with the page grid.
+  - A second round on a fresh deck: no "+29 pp" arrow to "All other brands", 42% beside a sourced 58% is no longer flagged as unsourced, table headings no longer break mid-word in a narrow column (the tables get the width they need), the agenda no longer cuts a title mid-phrase and every point has its pages, "£200m a year" that was really two years of growth now says "over two years", and a risk table keeps a row whose size the source did not give (marked "not reported in the source").
   - The AI is told not to supply a yardstick your sources do not give, such as a hurdle rate, a cost of capital or an industry average, and not to plot a margin beside returns on capital as if they were the same measure.
 
 **Known issues**

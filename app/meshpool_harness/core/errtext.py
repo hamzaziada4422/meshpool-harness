@@ -291,7 +291,8 @@ def explain(raw: str, *, host: str = "", model: str = "", key: str = "") -> str:
     elif status == 429:
         head = f"{where} is limiting requests (429 too many requests)."
     elif status in (401, 403):
-        head = f"{where} did not accept the API key ({status}{' ' + reason if reason else ''})."
+        head = (f"{where} no longer accepts this computer's meshpool sign-in ({status})." if signed_in(host) else
+                f"{where} did not accept the API key ({status}{' ' + reason if reason else ''}).")
     return " ".join(x for x in (head, _quote(text), _next_for(text, status, host)) if x)
 
 
@@ -364,10 +365,40 @@ def _looks_raw(rest: str) -> bool:
     return not s or s[0] in "{[<" or s.startswith("b'")
 
 
+KEY_REJECTED = ("The endpoint rejected the API key. Change it in Settings, Account and models, or run meshpool login in "
+                "a terminal, then send your message again.")
+SIGNIN_ENDED = ("Your meshpool sign-in on this computer has ended: its key was revoked or has expired. Press Sign in "
+                "again (or Settings, Account and models), then send your message again.")
+
+
+def signed_in(host: str = "") -> bool:
+    """True when this computer gets its meshpool key by signing in (Sign in with meshpool is on, the provider is
+    meshpool and the endpoint is meshpool's): a rejected key then means the sign-in ended, not a key to paste."""
+    h = (host or "").lower().split(":")[0]
+    if h and not (h == "meshpool.ai" or h.endswith(".meshpool.ai")):
+        return False
+    try:
+        from meshpool_harness import providers as PV
+        if (PV._cfg("MH_PROVIDER") or "meshpool") != "meshpool":
+            return False
+        from meshpool_harness.core import meshpool_signin as MS
+        return MS.enabled()
+    except Exception as _e:  # noqa: BLE001 - never break an error message
+        swallowed(_e, "core.errtext.signed_in")
+        return False
+
+
+def key_rejected(host: str = "") -> str:
+    """What to say when the endpoint does not accept the key: sign in again when the key came from signing in."""
+    return SIGNIN_ENDED if signed_in(host) else KEY_REJECTED
+
+
 def _next_for(text: str, status: int, host: str) -> str:
     low = (text or "").lower()
     if status in (401, 403) or re.search(r"api.?key|unauthori[sz]ed|authenticat|invalid token|bad token|"
                                          r"permission|forbidden", low):
+        if signed_in(host):
+            return SIGNIN_ENDED
         return (f"Check the API key for {host or 'this endpoint'}: change it in Settings, Account and models, or run "
                 "meshpool login in a terminal, then send your message again.")
     if status != 429 and re.search(r"context (?:length|window)|maximum context|prompt is too long|too many tokens|"
@@ -460,7 +491,7 @@ def outside(raw: str) -> tuple[str, str]:
     code = _code_of(t)
     low = t.lower()
     if code in (401, 403) or re.search(r"api.?key|unauthori[sz]ed|invalid.{0,20}token|authenticat", low):
-        plain = "The model service did not accept the API key. Change it in Settings, Account and models, or run meshpool login in a terminal, then send your message again."
+        plain = SIGNIN_ENDED if signed_in() else "The model service did not accept the API key. Change it in Settings, Account and models, or run meshpool login in a terminal, then send your message again."
     elif code == 402 or re.search(r"budget (?:has been )?exceeded|budget_exceeded|out of credit|insufficient[_ ](?:credits?|balance|funds)", low):
         plain = out_of_credit()
     elif code == 429 or re.search(r"rate.?limit|too many requests|quota", low):

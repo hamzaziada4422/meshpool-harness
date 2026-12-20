@@ -466,6 +466,11 @@ def download_resumable(url: str, dst: Path, expected_size: int | None = None, pr
                 r = None
             else:
                 raise
+        except urllib.error.URLError as e:
+            if not U.unreachable(e):
+                raise
+            U.curl_get(url, part, resume=have > 0)   # Python could not reach the download host: the system's curl
+            r = None
         if r is not None:
             with r:
                 resumed = have > 0 and getattr(r, "status", 200) == 206
@@ -794,7 +799,7 @@ def pipeline(v: dict, download: bool = True, manual: bool = False) -> None:
     except UpdateError as e:
         _fail(tag, latest, url, str(e), ctx.get("sums_fp"), is_pre)
     except (OSError, urllib.error.URLError, subprocess.SubprocessError) as e:
-        _fail(tag, latest, url, f"Could not download the update ({type(e).__name__}). It will be tried again.",
+        _fail(tag, latest, url, f"Could not download the update ({U.why(e)}). It will be tried again.",
               ctx.get("sums_fp"), is_pre)
     except BadTransition:
         pass

@@ -6457,7 +6457,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     own = False
                 msg = _ETq.out_of_credit("" if own else self._endpoint_host())
             elif re.search(r"rejected the API key|stopped accepting the API key", msg):
-                msg = "The endpoint rejected the API key. Change it in Settings, Account and models, or run meshpool login in a terminal, then send your message again."
+                from meshpool_harness.core import errtext as _ETk
+                msg = _ETk.key_rejected(self._endpoint_host())
             elif isinstance(e, _ModelFailing):       # every retry got a server error: waiting a moment will not help
                 msg = ("The model keeps failing: it returned a server error on every try. Everything done so far is "
                        "kept. Switch to another model and send \"continue\", or try this one again later.")
@@ -6517,6 +6518,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if quota:
                 self.emit({"type": "error", "text": msg, "again": True, "settings": "billing", "quota": True,
                            "detail": ET.scrub(ET.detail(raw[len("QUOTA: "):], **where), where.get("key", ""))})
+            elif msg.startswith("Your meshpool sign-in on this computer has ended"):
+                self.emit({"type": "error", "text": msg, "signin": True, "again": True})
             else:
                 self.emit({"type": "error", "text": msg,
                            **({"again": True, "settings": True, "host": self._endpoint_host(),

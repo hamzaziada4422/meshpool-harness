@@ -227,10 +227,17 @@ async function providerPage(b, close) {
   const advOpen = cur.provider === "custom" || (cur.key_set && !isMesh && cur.provider !== "chatgpt");   // a meshpool key needs none of it
   const dm = cur.default_model || S.models?.default || "";   // the model new chats use, set here or the endpoint's own default
   const keyHint = cur.key_hint ? "•••• " + String(cur.key_hint).replace(/[^A-Za-z0-9]/g, "").slice(-4) : "••••";
+  // Sign in with meshpool on: the meshpool key comes only from signing in (no key box); a key for another service
+  // keeps its own row under "Use another model service instead".
+  const mpSign = !!S.settings?.meshpool_signin && (isMesh || !cur.key_set) && cur.provider !== "chatgpt" && cur.provider !== "custom";
+  const mpIn = mpSign && cur.key_set && isMesh;
   b.innerHTML = `${close}<h3>Key and connection</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p>
-    <h4 class="sr-h first">${cur.key_set && !isMesh ? T('settings.key_saved_heading') : "meshpool API key"}</h4>
+    ${mpSign ? `<h4 class="sr-h first">meshpool account</h4>
+    <p class="muted" id="mpSignState">${mpIn ? "Signed in. This computer has its own meshpool key, made when you signed in. Sign in again if chats say your sign-in has ended, or to switch account." : "Not signed in. Sign in with your meshpool account: meshpool makes a key for this computer."}</p>
+    <div class="pvact"><button class="btn${mpIn ? "" : " primary"}" id="mpSignIn" type="button">${mpIn ? "Sign in again" : "Sign in with meshpool"}</button><span class="pvres" id="mpRes" role="status"></span></div>`
+    : `<h4 class="sr-h first">${cur.key_set && !isMesh ? T('settings.key_saved_heading') : "meshpool API key"}</h4>
     <div class="field"><span>${T('settings.your_key')}</span><span class="keyrow" id="mpKeyRow">${cur.key_set ? `<input id="mpMask" value="${esc(keyHint)}" readonly aria-label="${T('settings.saved_key')}">${isMesh ? `<button class="btn" id="mpChange" type="button">${T('settings.change')}</button>` : ""}` : `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="${T('settings.paste_your_meshpool_key')}"><button class="btn" id="mpShow" type="button">Show</button>`}</span></div>
-    <div class="pvact"><button class="btn primary" id="mpSave"${cur.key_set ? " hidden" : ""}>Save</button><span class="pvres" id="mpRes" role="status">${cur.key_set ? T('settings.your_key_is_saved') : ""}</span></div>
+    <div class="pvact"><button class="btn primary" id="mpSave"${cur.key_set ? " hidden" : ""}>Save</button><span class="pvres" id="mpRes" role="status">${cur.key_set ? T('settings.your_key_is_saved') : ""}</span></div>`}
     ${!cur.key_set ? `<p class="pnote">${T('onb.no_key_yet')}<a href="https://meshpool.ai/auth/signup" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="https://meshpool.ai/auth/signin" target="_blank" rel="noopener">${T('settings.add_credit')}</a></p>` : isMesh ? `<p class="pnote"><a href="https://meshpool.ai/auth/signin" target="_blank" rel="noopener">${T('settings.add_credit')}</a></p>` : `<p class="pnote">${T('settings.key_other_host').replace("{host}", esc(pvHost))}</p>`}
     ${cur.key_env ? `<div class="pnote" id="pvEnvKey" role="status">Using the key from your shell environment (${esc(cur.key_env)}).${cur.key_overrides_saved ? " It is used instead of the key saved here." : ""} To use a key saved in meshpool, remove ${esc(cur.key_env)} from your shell profile, then restart meshpool.</div>` : ""}
     ${found.length ? `<h4 class="sr-h">Use an existing login</h4><ul class="rows2">${found.join("")}</ul>` : ""}
@@ -332,7 +339,13 @@ async function providerPage(b, close) {
       providerPage(b, close);
     } catch (err) { say("mpRes", "bad", err.message); btn.disabled = false; }
   };
-  $("#mpSave", b).onclick = mpSave;
+  if ($("#mpSave", b)) $("#mpSave", b).onclick = mpSave;
+  if ($("#mpSignIn", b)) $("#mpSignIn", b).onclick = async () => {
+    const btn = $("#mpSignIn", b); btn.disabled = true;
+    const ok = await mpSignIn((t, bad) => say("mpRes", bad ? "bad" : "", t));
+    btn.disabled = false;
+    if (ok) { await mpSignedIn(); toast("You are signed in. meshpool is connected.", 6000); providerPage(b, close); }
+  };
   b.addEventListener("click", e => {
     if (e.target.closest("#mpChange")) { $("#mpKeyRow", b).innerHTML = `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the new key"><button class="btn" id="mpShow" type="button">Show</button>`; $("#mpSave", b).hidden = false; say("mpRes", "", ""); $("#mpKey", b).focus(); }
     if (e.target.closest("#mpShow")) { const i = $("#mpKey", b); i.type = i.type === "password" ? "text" : "password"; $("#mpShow", b).textContent = i.type === "password" ? "Show" : "Hide"; }

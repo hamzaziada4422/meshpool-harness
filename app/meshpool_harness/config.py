@@ -219,8 +219,9 @@ FIELDS = [
     ("MH_AUTO_CHECK", "Check after edits", "off", "off, lint, test or both: after a Code chat edits files, run the project's linter and/or the tests "
      "for the touched files, and give failures back to the agent once."),
     ("MH_ACP_IDLE_S", "Agent idle limit (seconds)", "300", "A connected coding agent that sends nothing for this long during a turn is stopped and restarted."),
-    ("MH_MESHPOOL_SIGNIN", "Sign in with meshpool", "0", "1 offers Sign in with meshpool in setup and in meshpool "
-     "login, for people your company admin has invited. Off by default. Needs the four addresses below."),
+    ("MH_MESHPOOL_SIGNIN", "Sign in with meshpool", "auto", "auto: on when meshpool's sign-in service accepts this app, "
+     "and then signing in is the only way to connect a meshpool account (no key to paste). 1 always on, 0 off (paste a "
+     "key instead). The addresses below are set for meshpool's own service; change them only for another one."),
     ("MH_SIGNIN_AUTHORIZE_URL", "Sign-in: authorize address", "", "The meshpool sign-in page (https)."),
     ("MH_SIGNIN_TOKEN_URL", "Sign-in: token address", "", "Where the app exchanges a sign-in for a key (https)."),
     ("MH_SIGNIN_DEVICE_URL", "Sign-in: device address", "", "Where meshpool login --device asks for a code (https)."),

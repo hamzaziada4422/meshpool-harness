@@ -2113,6 +2113,11 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         LAST_PING[0] = time.time()
         threading.Thread(target=_watchdog, args=(float(os.environ.get("MH_IDLE_EXIT_S", "1200")),), daemon=True).start()
     threading.Thread(target=A.purge_due, daemon=True).start()          # chats deleted before the last close
+    try:                                           # Sign in with meshpool: ask the service now, so setup finds the answer
+        from meshpool_harness.core import meshpool_signin as _MS
+        _MS.warm_up()
+    except Exception as _e:  # noqa: BLE001 - only a head start
+        swallowed(_e, "ui.server.serve signin warm-up")
     A.start_notice_watch()                         # builds that end after their turn: a desktop notification
     if desktop or os.environ.get("MH_LO_REAP") == "1":   # LibreOffice a crashed or killed meshpool left running
         from meshpool_harness import lo_shared as _LS
