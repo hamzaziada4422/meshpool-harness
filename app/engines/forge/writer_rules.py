@@ -542,3 +542,83 @@ def figure_sheet(plan: list, syn: dict | None = None, limit: int = 1800) -> str:
             break
         out.append(r)
     return txt + "\n".join(out) + "\n\n"
+
+
+_SCORE_UNIT = re.compile(r"(?i)^\s*(?:%|pp\b|percent|months?|years?|weeks?|days?|[mbk]n?\b|bn\b|x\b)")
+
+
+def _fmt_score(v: float) -> str:
+    return f"{v:g}" if abs(v - round(v)) > 1e-6 else str(int(round(v)))
+
+
+def fix_score_totals(slide: dict) -> list[str]:
+    """A total the text gives for an option of a harvey grid is the sum of that option's scores on the page: "Acquire
+    scores 18 of 20" over discs that add to 17 is a sum the reader can redo and find wrong (0.0.44 audit, Halden deck).
+    Only a sentence that speaks of scores is read, only a number of at most the grid's maximum and with no unit after
+    it, and only after the option's own first word ("Acquire", "build own"). Returns what was changed."""
+    grids = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            if isinstance(x.get("criteria"), list) and isinstance(x.get("rows"), list):
+                grids.append(x)
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(slide)
+    totals: dict[str, float] = {}
+    top = 0.0
+    for g in grids:
+        k = len(g["criteria"])
+        for r in g["rows"]:
+            if not isinstance(r, dict) or not isinstance(r.get("scores"), list):
+                continue
+            sc = [v for v in r["scores"] if isinstance(v, (int, float)) and not isinstance(v, bool)]
+            if len(sc) != k or not str(r.get("label") or "").strip():
+                continue
+            w = re.findall(r"[A-Za-z][\w-]*", str(r["label"]))
+            if w:
+                totals.setdefault(w[0].lower(), sum(sc))
+                top = max(top, 4.0 * k)
+    if not totals:
+        return []
+    keys = [w for w in totals if sum(1 for o in totals if o == w) == 1]
+    pat = re.compile(r"(?i)\b(" + "|".join(re.escape(w) for w in sorted(keys, key=len, reverse=True)) +
+                     r")[\w-]*(?:\s+[\w-]+){0,3}?\s+(?:scores?|scored|totals?|at|on)\s+(\d+(?:\.\d+)?)")
+    done: list[str] = []
+
+    def fix_sentence(sent: str) -> str:
+        if not re.search(r"(?i)\bscor", sent):
+            return sent
+        out, last = [], 0
+        for m in pat.finditer(sent):
+            v, want = float(m.group(2)), totals[m.group(1).lower()]
+            if v > top or _SCORE_UNIT.match(sent[m.end(2):]) or abs(v - want) < 0.051:
+                continue
+            out += [sent[last:m.start(2)], _fmt_score(want)]
+            last = m.end(2)
+            done.append(f"'{m.group(1)}' scores {_fmt_score(want)} on the grid, not {m.group(2)}")
+        return "".join(out) + sent[last:] if out else sent
+
+    def fix(t: str) -> str:
+        return "".join(fix_sentence(p) for p in re.split(r"(?<=[.;!?])(\s+)", t))
+
+    def edit(x):
+        if isinstance(x, dict):
+            for k_, v in list(x.items()):
+                if k_ in ("prov", "title_prov", "id", "node", "rows", "criteria"):
+                    continue
+                if isinstance(v, str):
+                    x[k_] = fix(v)
+                else:
+                    edit(v)
+        elif isinstance(x, list):
+            for i, v in enumerate(x):
+                if isinstance(v, str):
+                    x[i] = fix(v)
+                else:
+                    edit(v)
+    edit(slide)
+    return done

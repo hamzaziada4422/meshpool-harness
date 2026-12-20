@@ -225,6 +225,58 @@ def _bullet(p, level=0, color="accent1"):
     pPr.append(pPr.makeelement(qn("a:buChar"), {"char": "•"}))   # a small round accent dot
 
 
+_REF_STOP = frozenset("that this with from than into over under their they them what when which while about after "
+                      "before every only also more most less have takes gives each would could should".split())
+
+
+def _ref_words(t) -> set:
+    return {w[:-1] if w.endswith("s") and len(w) > 4 else w
+            for w in re.findall(r"[a-z]{4,}", _plain(_txt(t)).lower()) if w not in _REF_STOP}
+
+
+def summary_pages(summary: dict, slides: list, pages: list) -> list:
+    """The page each point of the executive summary cites: the slide whose title makes the same point when one
+    clearly does (two or more words in common), with its neighbours in the same section that do too; otherwise the
+    pages of the section in the point's position. Point k is not always section k: a summary of five points over
+    five sections put the cost point under the entry-routes pages (0.0.44 audit, Halden deck: "pp. 7-8" for a point
+    proved on slide 6)."""
+    pts = [p for p in summary.get("points") or [] if isinstance(p, dict)]
+    if len(pts) != len(pages):
+        return pages
+    body = [(k, s) for k, s in enumerate(slides, 1) if isinstance(s, dict) and s.get("_section")]
+    sec = {k: str(s["_section"]).split(" |")[0] for k, s in body}
+    words = {k: _ref_words(f"{s.get('title') or ''} {s.get('topic') or ''}") for k, s in body}
+    out = []
+    for i, p in enumerate(pts):
+        lead = _ref_words(p.get("lead") or p.get("text") or "")
+        score = {k: len(lead & w) for k, w in words.items()}
+        best = max(score, key=lambda k: (score[k], -k), default=None)
+        if best is None or score[best] < 2 or int(sec[best]) == i + 1:
+            out.append(pages[i])
+            continue
+        lo = hi = best
+        while lo - 1 in sec and sec[lo - 1] == sec[best] and score[lo - 1] >= 2:
+            lo -= 1
+        while hi + 1 in sec and sec[hi + 1] == sec[best] and score[hi + 1] >= 2:
+            hi += 1
+        out.append(f"{lo}" if lo == hi else f"{lo}-{hi}")
+    claimed = {k for i, r in enumerate(out) if r != pages[i] for k in _page_range(r)}
+    for i, r in enumerate(out):                           # a section's pages less the slides another point cites
+        ks = _page_range(r)
+        while len(ks) > 1 and ks[0] in claimed:
+            ks = ks[1:]
+        while len(ks) > 1 and ks[-1] in claimed:
+            ks = ks[:-1]
+        if ks and r == pages[i]:
+            out[i] = f"{ks[0]}" if len(ks) == 1 else f"{ks[0]}-{ks[-1]}"
+    return out
+
+
+def _page_range(r: str) -> list:
+    a, _, b = str(r).partition("-")
+    return list(range(int(a), int(b or a) + 1)) if a.isdigit() and (not b or b.isdigit()) else []
+
+
 def _box(sl, x, y, w, h, name, anchor=MSO_ANCHOR.TOP, pad=0.0):
     tb = sl.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     tb.name = name
@@ -4089,6 +4141,12 @@ def normalize(s: dict) -> dict:
     for r in s.get("rows") or []:
         if isinstance(r, dict):
             r["cells"] = [c if isinstance(c, dict) else {"lead": "", "bullets": [str(c)]} for c in r.get("cells") or []]
+    cols_ = s.get("columns") if isinstance(s.get("columns"), list) else []
+    if s.get("archetype") in ("challenge_matrix", "text_matrix") and len(cols_) == 3 and s.get("rows") and all(
+            isinstance(r, dict) and len(r.get("cells") or []) == 3 for r in s["rows"]):
+        for r in s["rows"]:                                # a cell under the row-header column too ("Challenge":
+            r["cells"] = r["cells"][1:]                    # the label said again): the two lenses are the rest, never
+                                                           # a schema failure that drew the page in a lossy fallback
     if isinstance(s.get("callout"), list):
         s["callout"] = {"bullets": s["callout"]}
     if isinstance(s.get("source"), str):
@@ -4689,7 +4747,7 @@ def fallback(s: dict) -> dict:
         s["archetype"] = "argument_only"
         return s
     if s.get("archetype") == "challenge_matrix" and s.get("rows"):
-        s["blocks"] = [{"text": f"**{_txt(r.get('label'))}**", "bullets": [
+        s["blocks"] = [{"text": f"**{_txt(r.get('label')).replace('**', '')}**", "icon": r.get("icon"), "bullets": [
             b for cell in r.get("cells") or []
             for b in ([{"text": cell.get("lead", ""), "prov": cell.get("prov") or r.get("prov")}] if cell.get("lead") else [])
             + list(cell.get("bullets") or [])]} for r in s["rows"]]
@@ -5028,9 +5086,14 @@ def a_challenge_matrix(ctx, s, sl, n):
                     if not repeats(b["text"], c.get("lead", ""), 0.7):     # a line that repeats its lead goes
                         bl.append({"text": b["text"], "prov": b.get("prov")})
             items.append({"lead": str(r.get("label", "")).replace("**", ""), "bullets": bl,
-                          "prov": r.get("prov")})
-        _as_columns(ctx, s, sl, n, items, "icons")
-        return
+                          "prov": r.get("prov"), "icon": r.get("icon")})
+        from .compose import columns_h
+        notes_ = s.get("footnotes") or []
+        avail_ = (FOOT_RULE_Y - 0.06 - _notes_h(notes_) if notes_ else BODY_B) - BODY_Y - 0.1
+        if columns_h(items, "icons", avail_) >= (1 - SP.FILL_GAP) * avail_:
+            _as_columns(ctx, s, sl, n, items, "icons")
+            return
+        NT.qa(s, "matrix drawn as rows: as columns the points ended high on the page")   # spacing S1
     lx, lw = span24(0, 5)
     ax, aw = span24(6, 14)
     bx, bw = span24(15, 23)
@@ -6028,7 +6091,9 @@ def a_executive_summary(ctx, s, sl, n):
     dx, dw = span24(10, 23)
     refs = list(s.get("_pages") or [])
     refs = refs if len(refs) == len(pts) and len(pts) >= 2 else []
-    REF_W = 0.75 if refs else 0.0                         # "p. 4-5" at the right end of each row (0.0.39)
+    # "p. 4-5" at the right end of each row (0.0.39), in the grid's last two columns so the evidence and the
+    # reference both end on a column edge (P7, 0.0.44 audit: 11.98in and 12.08in were off the grid)
+    REF_W = (RIGHT - colx24(22) + GUT) if refs else 0.0
     mets = [m for m in (s.get("metrics") or []) if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
     said_ = " ".join(_plain(_txt(x)) for p_ in s.get("points") or [] if isinstance(p_, dict)
                      for x in [p_.get("lead") or ""] + list(p_.get("bullets") or []))
@@ -6113,20 +6178,22 @@ def a_executive_summary(ctx, s, sl, n):
         if icons[i] and not tracker:
             _icon(sl, icons[i], LEFT + cellx, y + 0.08, 0.42, re.sub(r"\*\*", "", pts[i].get("lead", ""))[:60])
         else:                                             # "01": the same mark as the section number on the slide
-            nb_ = _box(sl, LEFT + cellx, y + 0.06, 0.5, 0.5, f"role_numeral_{i + 1}")    # that proves this point
+            nb_ = (_box(sl, LEFT, y + 0.06, lx - LEFT, 0.5, f"role_numeral_{i + 1}", pad=cellx) if cellx else
+                   _box(sl, LEFT, y + 0.06, 0.5, 0.5, f"role_numeral_{i + 1}"))   # that proves this point; the box
+            # on the grid's edges, the number inset in the cell (P7)
             nb_.text_frame.word_wrap = False             # 0.0.33: "01" broke to "0" over "1" in a heavy face
             _write(nb_,
                    [{"text": f"{i + 1:02d}" if tracker else str(i + 1),
                      "size": _one_line_size("00", T["num"], 0.42, 12), "bold": True,  # a wide face never breaks
                      "heading": True, "numbers": False, "color": TC.ACCENT_1}])       # "01" into "0" over "1"
         # 0.0.33: a point with no evidence (a closing line) runs across both columns, not beside an empty one
-        _write(_box(sl, lx + cellx, y + 0.08, (lw - 2 * cellx) if d else dx + dw - lx, rh - 0.12, f"Claim{i + 1}"),
-               a, ctx, n)
+        _write(_box(sl, lx, y + 0.08, lw if d else dx + dw - lx, rh - 0.12, f"Claim{i + 1}", pad=cellx),
+               a, ctx, n)                                 # the box on the grid, the words inset in the cell (P7)
         claims.append(y + 0.08)
         if d:
             _write(_box(sl, dx, y + 0.08, dw, rh - 0.12, f"Evidence{i + 1}"), d, ctx, n)
         if refs:
-            pb = _box(sl, dx + dw + 0.1, y + 0.1, REF_W - 0.1, 0.3, f"PageRef{i + 1}")
+            pb = _box(sl, dx + dw + GUT, y + 0.1, REF_W - GUT, 0.3, f"PageRef{i + 1}")
             pb.text_frame.word_wrap = False
             _write(pb, [{"text": ("p. " if "-" not in refs[i] else "pp. ") + refs[i], "size": T["label"],
                          "numbers": False, "color": TC.ACCENT_6, "align": PP_ALIGN.RIGHT}])
@@ -7002,7 +7069,7 @@ def plan_forms(slides: list) -> list:
         pages_ = [(f"{a}" if a == b else f"{a}-{b}") for a, b in (span.get(k) for k in range(1, len(secs) + 1)) if a]
         for k_, s in enumerate(slides):
             if isinstance(s, dict) and s.get("archetype") == "executive_summary" and len(pages_) == len(secs):
-                slides[k_] = dict(s, _pages=pages_)
+                slides[k_] = dict(s, _pages=summary_pages(s, slides, pages_))
     out, prev_tab, rows_used = [], False, 0
     for i, s in enumerate(slides):
         if not isinstance(s, dict):

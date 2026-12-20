@@ -73,6 +73,15 @@ STACKED = ("stacked_column", "stacked_bar", "pct_stacked_column", "pct_stacked_b
 PCT = ("pct_stacked_column", "pct_stacked_bar", "pct_stacked_area")
 AREAS = ("area", "stacked_area", "pct_stacked_area")
 SLICES_MAX = 6
+_TOTAL = re.compile(r"(?i)^\s*(?:the\s+)?(?:total|overall|whole|all|entire|full)\b|\b(?:total|overall)\s*$")
+
+
+def part_of_total(frm, to) -> bool:
+    """The first category is a total ("Total market", "Market overall") and the second is not one: the second is a
+    part of the first."""
+    return bool(_TOTAL.search(str(frm or ""))) and not _TOTAL.search(str(to or ""))
+
+
 GRAMMAR = ("deltas", "level_delta", "value_line", "brackets", "totals", "callout")
 
 # ------------------------------------------------------------------ think-cell measures (inches, points)
@@ -691,6 +700,12 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         a, b = G.value_at(j0, which), G.value_at(j1, which)
         if a is None or b is None:
             P.notes.append("a difference arrow points at a value the chart does not have")
+            continue
+        if part_of_total(cats[j0], cats[j1]) and a and abs(b) < abs(a):
+            # "-72%" from the total market down to its premium segment read as a fall: a part of a total is a share,
+            # not a change (0.0.44 audit, Halden deck)
+            P.notes.append(f"a difference arrow from the total '{cats[j0]}' to its part '{cats[j1]}' was left out: "
+                           "a part is a share of the total, not a change from it")
             continue
         fmt = str(d.get("format") or ("abs" if unit.strip() == "%" else "pct")).lower()
         if unit.strip() == "%" and fmt in ("pct", "multiple"):

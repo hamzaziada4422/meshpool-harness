@@ -250,6 +250,10 @@ CONSULTING = """House style (always, whatever the brief says about look):
   on the page, never asserted. One recommendation, the same amount on every slide.
 - Fact, calc and option ids (F7, S2O1) go in prov only, never in the words the reader sees.
 - Never invent a number. Missing evidence is marked [GAP: what] for the checks and is not worded as N/A on the slide.
+- Never supply a yardstick the sources do not give: a hurdle rate, cost of capital, WACC, discount rate, industry
+  average or peer figure to compare against. Compare the options with each other on the figures given ("10% return
+  on capital, against a 6% co-pack margin" is two metrics: say so, or compare like with like), and never fill in a
+  figure for one option because another option has one. A title never rests on a figure the sources do not give.
 - Write no caveats about anything the request did not ask about (how many plants a board member oversees, what the
   report does not cover). Never write "N/A", "not available" or "not stated" on a slide. Missing data is left
   out of the slide, or said once in plain words ("The report gives no 2019 figure.") where the decision rests on it.
@@ -4729,6 +4733,8 @@ built by the engine: do not write them.""",
             for n_, s_ in enumerate(slides, 1):   # before every draw (P14): a rewrite or the panel's revision that
                 for m_ in WR.move_unplotted(s_, rules):   # brought one back never reaches the page (live run, Dec 2026)
                     grounded_log.append(f"slide {n_}: moved {m_}")
+                for m_ in WR.fix_score_totals(s_):        # a score total the grid's own discs do not add to
+                    grounded_log.append(f"slide {n_}: {m_}")
         except Exception as e:  # noqa: BLE001 - the check after rendering still reports what is left
             grounded_log.append(f"chart agreement skipped: {type(e).__name__}")
         from engines.forge import trace as _TRI   # labelled illustrative only when the user asked for it
