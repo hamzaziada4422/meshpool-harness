@@ -1783,6 +1783,22 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     if not n and words:                                         # ...and so does a count in the user's latest message
         n = slide_count(_UN.latest_of(words))                   # ("one slide", "3 slides"), over the agent's wording
     task = complete(task, attached, {"slides": n} if n else None)
+    from engines.forge import follow as FW
+    example = FW.example_in(words or task, attached) if client is not None else None
+    follow_note = None
+    if example:                                  # 0.0.43: an example deck is followed to a T, slide by slide (follow.py)
+        try:
+            fr = FW.build(_brief(task, workdir, files), example, workdir, client, task_id=task_id, model=model, slides=n)
+            return {"ok": Path(fr["pptx"]).is_file() and fr["slides"] > 0,
+                    "answer": f"Built {Path(fr['pptx']).name}: {fr['slides']} slides. " + " ".join(fr["notes"]),
+                    "artifacts": [fr["pptx"]], "evidence": [], "turns": None, "reason": None, "quality": None,
+                    "followed": Path(example).name}
+        except Exception as e:  # noqa: BLE001 - the deck is still built, in the example's look, and the reply says why
+            if _dropped(e):
+                raise
+            print(f"follow the example skipped: {type(e).__name__}: {e}", file=sys.stderr)
+            follow_note = (f"the slides could not be copied from {Path(example).name} one by one "
+                           f"({type(e).__name__}), so the deck uses its look with new layouts")
     if model:
         os.environ.setdefault("FORGE_MODEL", model)
     slides = slide_count(task) or 10
@@ -1836,6 +1852,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         keep = {id(p) for p in sorted(fixed, key=lambda p: p.get("rank", 99))[:max(2, room)]}
         fixed = [p for p in fixed if id(p) in keep]               # the most useful pages, still in deck order
     look, prof = brand_from(task, attached)
+    if follow_note:                                             # said in the reply (look_notice), never silent
+        LOOK_PROBLEM["note"] = "; ".join(x for x in (LOOK_PROBLEM.get("note"), follow_note) if x)
     from engines.forge import requested as RQ               # hex colours, fonts, footer text the request spells out
     look = RQ.merge(look, RQ.parse(task))                   # go into the build, and its QA loop checks them (P28)
     from engines.forge.chrome import chrome_look                # draft tag, tracker tabs, cover style, dividers:

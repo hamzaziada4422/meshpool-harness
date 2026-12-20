@@ -1943,7 +1943,37 @@ function setupScroll() {
     if (!col.style.minHeight) hold.h = h;
   };
   if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } keep(); if (S.pinned) { conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; } else { const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }
+  steadyHistory(conv, col);
   wakeFrame();
+}
+/* Steady history (0.0.43): an item above the screen that changes height moves the scroll by as much, so the line being
+   read stays where it is. Items off screen are laid out as 96 px guesses (content-visibility) and get their real height
+   only as they come near, so on the way up a chat the content jumped 35-120 px at nearly every message (scroll probe:
+   a 96 px guess became 37 px for a short question, 175 px for a code reply). WKWebView, the macOS window, never anchors
+   the scroll, and Chromium did not here either, so the page corrects it; the browser's own anchoring is off (.conv in
+   app.css) so the two never both correct one change. An item first seen, put away (a parked block's elements) or
+   brought back is only recorded: unparkBlock corrects for a whole block. A reader who follows the end is kept there by
+   the column's own observer instead. */
+function steadyHistory(conv, col) {
+  if (!window.ResizeObserver || !window.MutationObserver || !conv || !col) return;
+  const seen = new WeakMap();
+  const ro = new ResizeObserver(es => {
+    if (S.view !== "chat" || S.pinned || S.settling) { for (const e of es) seen.set(e.target, e.target.isConnected ? e.target.offsetHeight : 0); return; }
+    const top = conv.getBoundingClientRect().top, ch = [];
+    for (const e of es) {
+      const n = e.target, h = n.isConnected ? n.offsetHeight : 0, was = seen.get(n);
+      seen.set(n, h);
+      if (was && h && h !== was) ch.push([n.getBoundingClientRect().top, was, h]);
+    }
+    // in page order: an item's top already holds the change of each one above it, which the scroll does not yet
+    ch.sort((a, b) => a[0] - b[0]);
+    let d = 0;
+    for (const [t, was, h] of ch) if (t - d + was <= top + 0.5) d += h - was;
+    if (d) { conv.scrollTop += d; S.convTop = conv.scrollTop; }
+  });
+  const watch = n => { if (n.nodeType === 1 && !n.classList.contains("hist") && n.id !== "trustBar") ro.observe(n); };
+  for (const n of col.children) watch(n);
+  new MutationObserver(rs => { for (const r of rs) r.addedNodes.forEach(watch); }).observe(col, {childList: true});
 }
 
 /* ---------- markdown ---------- */

@@ -9,23 +9,30 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
 - **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
-**New in 0.0.42**
-- **Decks in a consulting house style by default.** Every deck now uses the page grammar of a strategy-consulting exhibit, taken from the consulting decks we were given as the bar. It keeps your own colours and fonts, or your company template's.
-  - Titles read "Topic | message", with the topic in your accent colour. A title drops its topic when the topic would force words to be cut.
-  - Panel headings are set in the accent colour over a hairline, with a short accent mark under the words.
-  - The takeaway across the foot of a page is an outlined banner, not a grey box. A flag marks a decision to take and a lightbulb marks an insight.
-  - The closing column of an argument, such as the impact column of a case example, sits on a light tint.
-  - A case example is drawn as three columns: Context, Actions taken and Impact.
-  - A page can carry a strip of typical impacts under its exhibits: two to four figures, each with one line saying what it measures.
-  - The executive summary is numbered cells with the evidence beside each claim. Before, it had a row of chevrons.
-  - To keep the 0.0.41 look, set MH_HOUSE_STYLE=classic.
-- **Better use of icons.** Short column headings such as "Context", "Actions taken" and "Impact" now carry a small badge that matches their meaning: a book, a checklist and a trend line. A row of columns gets a badge on every column or on none, so one column never has a picture its neighbours lack. A heading that is a sentence, or a chart or table heading, gets no badge.
-- **Charts and tables like a consulting exhibit.**
-  - A stacked column chart of years can show each segment's growth rate in a column beside the last stack ("CAGR 2022–2025": +21%, +9%, +2%), worked out from the chart's own figures.
-  - It can show one or two rows of figures under the axis, such as the number of customers each year.
-  - Segments can be labelled with their value and share ("60 (34%)") where both fit.
-  - Option matrices scored with Harvey balls are drawn as light cells with the option name inside, with a Strong, Partial and Weak key under them.
-- **Fixes.** A slide library component that would have drawn an empty dark block is no longer used. Labels in an option matrix are now written into their cells, so they move and edit with them.
+**New in 0.0.43**
+- **Fewer questions in the chat's own folder.** A chat you start without choosing a folder works in a folder meshpool makes for it. That folder is now treated as meshpool's own, so the agent can create, change, overwrite and delete anything in it without asking, on every computer. Before, Windows (which has no sandbox) asked for one yes per chat, and deleting a file the chat had not made asked everywhere. Running the folder's own checks no longer asks either. The agent is told at the start of the chat that the folder is its own, that throwaway files go in tmp/, and that results go at the top of the folder.
+  - Still asked: using the internet, installing software, anything outside this folder in your home folder, meshpool's own permission files, and every step when Settings is set to "Ask before every command and change".
+  - Folders you choose yourself keep the rules they had.
+- **meshpool manages its own storage.** A storage limit, 15 GB by default, covers everything meshpool keeps on your computer.
+  - Temp files in chats' own folders (tmp/, caches, files named tmp_* or *.tmp, meshpool's working copies) are deleted once the chat has not used them for 6 hours. A running chat's temp files are never touched.
+  - Temp folders left in the system temp folder when meshpool crashed or was closed by force are now deleted. Before, they stayed until the computer cleared them.
+  - Over the limit, meshpool deletes more temp files, then the oldest Undo copies, then the window cache, until it is back under 90% of the limit.
+  - Your outputs (decks, workbooks, documents, PDFs, pictures, data and code), your chats and the files you attached are never deleted automatically. When only they are left, the Storage card says so and leaves the choice to you.
+  - Settings, Your data, has a new Storage card: choose the limit (5 to 100 GB, or no limit), turn automatic temp cleanup on or off, see what the last cleanup freed, and clean up now. Cleanup runs when meshpool starts and every 20 minutes.
+- **Your example, followed to a T.** Attach a deck or a model and say to follow it ("same as this", "use this as the example", "follow the attached template") and meshpool now copies it instead of borrowing its look.
+  - A deck keeps the example's slides in their order, with the same layouts, boxes, colours, fonts, charts, tables, pictures and footers. Only the words, the chart data and the table rows change. A slide can be used twice, for example two chart pages modelled on one, and any slide the new content does not need is left out.
+  - None of the example's own content is left behind. A text box with nothing new to say is emptied, and a chart the brief has no numbers for is removed rather than kept with the example's figures. The reply says how many of each.
+  - A model keeps every sheet, formula, format and layout. Only the typed-in inputs and the labels (company name, titles, years) change, so the example's own formulas work out every output. Inputs the brief gives no number for are listed in the reply, and so is any formula that ends in an error after the change.
+  - Nothing is made up to fill the example's boxes. Every figure on the new slides is one you gave or one worked out from yours, and meshpool checks this before the deck is written. A date or an audience you did not mention is left off, and a table column with no figures is taken out. Any figure that still cannot be traced to your material is listed in the reply.
+  - The words are checked as well as the figures. Each statement on the new slides is checked against your material. Anything it does not support, such as a cause, a plan or a comparison carried over from the example, is rewritten from what you gave, and anything still in doubt is quoted in the reply.
+  - Charts are drawn the way the example drew them. A waterfall is rebuilt from your steps, with each bar floating at the running total and falls shown in brackets. An axis the example fixed moves to fit your figures, value labels show your numbers, and a chart over time ends at your latest period.
+  - Text longer than the example's is set smaller to fit the room the example's text took, and a row of columns keeps one text size.
+  - In a model, a value worked out from yours (for example, a 2026 base from 2025 revenue and growth) is computed by meshpool, not by the AI. When the years move, the base year moves with them.
+  - The varied slide layouts below apply only when there is no example to follow.
+- **Slides no longer look alike.** A deck's chart-and-insight slides now take turns between three layouts: insights in a side panel (which swaps sides from one slide to the next), a row of insights under the charts with the key figures in a strip on top, and a notes column beside the charts. A process slide that follows a slide of cards is drawn as a row of chevron phases with its figures in a band. Each layout is used only where its text fits at full size; otherwise the next one is tried.
+  - Fixed: a slide with three charts could fail to draw, and four insights could run past the side panel.
+- **Smoother scrolling in chats.** Scrolling up a chat no longer jumps 40 to 120 pixels at each message as older messages are drawn. This affected the Mac app most.
+- **A simpler Plugins page.** It now opens with bundles (Finance kit, Legal, Sales and others), each with its own on/off switch. Connected services have their switch too and show their real logos. Clicking a service to connect goes straight to its sign-in. The more than 160 single skills are one line on the first view and a searchable list with switches under Skills.
 
 **Known issues**
 - Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.

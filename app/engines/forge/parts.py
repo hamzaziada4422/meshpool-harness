@@ -1024,6 +1024,89 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
                    fill=TC.ACCENT_1, line=TC.BACKGROUND_1, weight=1.5)
 
 
+PHASE_H = 0.8          # the chevron row of a phases page (at least)
+
+
+def draw_phases(ctx, sl, n, s, units, box, hl=None, name="Phase"):
+    """A process as phases (0.0.43): a row of chevrons across the top, each holding its number, timing and name (the
+    highlighted one in the accent, the rest dark); under them the steps' key figures in a light band, and the points
+    in open columns with hairlines between them. No cards, no icons: the page a process takes after a page of icon
+    cards, so the two never read as one template. The type steps up while every column fits."""
+    x, y, w, h = box
+    k = len(units)
+    d = 0.22                                           # the chevron's point
+    sw = (w + (k - 1) * (d - 0.04)) / k
+    cols = []
+    for j in range(k):
+        sx = x + j * (sw - d + 0.04)
+        tx = sx + (0.16 if j == 0 else d + 0.08)
+        cols.append((sx, tx, sx + sw - d - 0.08 - tx))
+
+    def chev_bl(j, u, z):
+        when = u.get("when")
+        return [{"text": f"{j + 1:02d}" + (f"  |  {when}" if when else ""), "size": R.bump(11) + z, "bold": True,
+                 "numbers": False, "color": TC.BACKGROUND_1},
+                {"text": u["head"], "size": R.bump(14) + z, "bold": True, "numbers": False, "color": TC.BACKGROUND_1,
+                 "prov": u.get("prov"), "space_before": 1}]
+
+    def fig_bl(u, z):
+        fg = u.get("figure")
+        if not fg:
+            return [], []
+        lab = ([{"text": fg["label"], "size": R.bump(11) + min(z, 2), "color": TC.TEXT_2, "numbers": False}]
+               if fg.get("label") else [])
+        return [{"text": fg["value"], "size": R.bump(26) + z, "bold": True, "numbers": False, "color": TC.ACCENT_1,
+                 "prov": fg.get("prov")}], lab
+
+    def pts_bl(u, z):
+        return [{"text": _txt(b), "size": R.bump(12) + z, "bullet": len(u["bullets"]) > 1,
+                 "space_before": 8 if q else 0, "color": TC.TEXT_1, "prov": b.get("prov")}
+                for q, b in enumerate(u["bullets"])]
+    figs = any(u.get("figure") for u in units)
+    ch = max(PHASE_H, max(R._need(chev_bl(j, u, 1), cols[j][2]) for j, u in enumerate(units)) + 0.2)
+
+    def plan(z):
+        fv = max((R._need(fig_bl(u, z)[0], cols[j][2]) + 0.04 for j, u in enumerate(units) if u.get("figure")),
+                 default=0.0)
+        fl = max((R._need(fig_bl(u, z)[1], cols[j][2]) for j, u in enumerate(units) if fig_bl(u, z)[1]),
+                 default=0.0)
+        ph = max(R._need(pts_bl(u, z), cols[j][2]) for j, u in enumerate(units))
+        return fv, fl, ph
+    room = h - ch - 0.2
+    z = next((z for z in (4, 3, 2, 1) if sum(plan(z)) + (0.5 if figs else 0) <= 0.7 * room), 0)
+    fv, fl, ph = plan(z)
+    band = fv + fl + 0.4 if figs else 0.0
+    spare = max(0.0, room - band - ph - 0.3)
+    if figs:                                           # the band takes a share of what the words leave
+        band += min(0.5, 0.3 * spare)
+    for j, u in enumerate(units):
+        kind = MSO_SHAPE.PENTAGON if j == 0 else MSO_SHAPE.CHEVRON
+        shp = _shape(sl, kind, cols[j][0], y, sw, ch, f"ov_{name}{j + 1}",
+                     fill=TC.ACCENT_1 if hl == j else TC.TEXT_2)
+        shp.adjustments[0] = min(1.0, d / min(sw, ch))
+        cb = _fit_trim(chev_bl(j, u, 1), cols[j][2], ch - 0.12, s, f"phase {j + 1}", ctx, n)
+        _in_shape(shp, cb, ctx, n, (cols[j][1] - cols[j][0], 0.06, d + 0.08, 0.06), MSO_ANCHOR.MIDDLE)
+    by = y + ch + 0.2
+    if figs:
+        R._fill(sl, x, by, w, band, TC.BACKGROUND_2, f"ov_{name}FigureBand")
+        fy = by + (band - fv - fl) / 2
+        for j, u in enumerate(units):
+            val, lab = fig_bl(u, z)
+            _sx, tx, tw = cols[j]
+            if val:
+                R._write(R._box(sl, tx, fy, tw, fv, f"ov_role_numeral_{name}Figure{j + 1}"), val, ctx, n)
+            if lab:
+                R._write(R._box(sl, tx, fy + fv, tw, fl + 0.04, f"ov_{name}FigureLabel{j + 1}"), lab, ctx, n)
+        by += band + 0.22
+    rest = y + h - by
+    for j, u in enumerate(units):
+        _sx, tx, tw = cols[j]
+        tb = _fit_trim(pts_bl(u, z), tw, rest, s, f"phase {j + 1}", ctx, n)
+        R._write(R._box(sl, tx, by, tw, rest, f"ov_{name}Body{j + 1}"), tb, ctx, n)
+        if j:
+            _vrule(sl, tx - 0.15, by, rest, name=f"ov_{name}Divider{j}")
+
+
 def _surface(look):
     return TC.BACKGROUND_1 if LOOKS[look]["card"] else TC.BACKGROUND_2
 
@@ -1066,6 +1149,13 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
         # 0.0.41: a short process in a tall region: numbered step cards the full height, arrows between them. The
         # chevron row took the top quarter of the page and left the rest empty (template matrix, every master).
         units = step_units(steps)
+        cards = getattr(ctx, "card_pages", None)
+        if cards and os.environ.get("MH_STEP_PHASES") != "0":
+            # 0.0.43: after a page of icon cards the deck's process is phases (a chevron per step over open
+            # columns), so the two pages never read as one template (owner review: "the slides look the same")
+            return draw_phases(ctx, sl, n, s, units, box, hl=hl, name=f"Phase{i}_")
+        if cards is not None:
+            cards.append(n)
         return draw_pillars(ctx, sl, n, s, units, box, steps=True, hl=hl, name=f"Step{i}_")
     bump = next((z for z in (3, 2, 1) if need(z) <= 0.55 * h), 0)     # one type size for every step
     ch = min(h, max(1.1, need(bump) + 0.5))               # chevrons as tall as their text needs
@@ -2589,33 +2679,282 @@ def _insights_page(ctx, s, sl, n) -> bool:
         notes_h = R._notes_h(notes)
         bottom = R.FOOT_RULE_Y - 0.08 - notes_h
         ctx.notes_top = R.FOOT_RULE_Y - 0.03 - notes_h
-    k, top = len(parts), R.BODY_Y
-    grid = [((0, 5), (6, 11))] if k == 4 else [((0, 13),)] if k == 1 else [((0, 9),)]
-    cols = grid[0]
-    rows = 2 if k == 4 else k
-    rh = (bottom - top - GAP * (rows - 1)) / rows
+    top = R.BODY_Y
+    take = s.get("_so_what") or (s.get("takeaway") if isinstance(s.get("takeaway"), dict) else None)
+    head = _txt(take.get("text") or take.get("lead") or "") if isinstance(take, dict) else _txt(take or "")
+    used = getattr(ctx, "insight_forms", None)
+    if used is None:                                   # a context made outside render.Ctx
+        used = ctx.insight_forms = []
+    order = insight_forms(s, used)
+    for form in order:                                 # the panel is tried first only when its words fit at full
+        if form == "band" and _band_page(ctx, sl, n, s, parts, items, head, look, top, bottom):   # size; it is
+            break                                      # the last resort whatever they need
+        if form == "notes" and _notes_page(ctx, sl, n, s, parts, items, head, look, top, bottom):
+            break
+        if form == "panel" and _panel_page(ctx, sl, n, s, parts, items, head, look, top, bottom,
+                                           mirror=used.count("panel") % 2 == 1, strict=len(order) > 1):
+            break
+    else:
+        form = "panel"
+        _panel_page(ctx, sl, n, s, parts, items, head, look, top, bottom, mirror=used.count("panel") % 2 == 1)
+    used.append(form)
+    return True
+
+
+INSIGHT_FORMS = ("panel", "band", "notes")
+
+
+def insight_forms(s, used) -> list[str]:
+    """The order in which to try the compositions for a page of charts with insights (0.0.43, owner review: "too much
+    overfit, the slides look the same"). Every such page was the same template (charts left, a tinted panel of figures
+    and icon insights right); the reference decks vary it page to page. The deck's first such page takes the panel;
+    the next ones take the composition used least so far, never the one the previous such page took: the band (a
+    strip of key figures, the charts across the page, the takeaways in columns under them) and the notes (an open
+    commentary column of figures and ruled insights, the charts on its right). The writer's "insight_layout" picks one;
+    MH_INSIGHT_VARY=0 keeps the panel on every page."""
+    want = str(s.get("insight_layout") or os.environ.get("MH_INSIGHT_FORM") or "").strip().lower()
+    if want in INSIGHT_FORMS:
+        return [want] + [f for f in INSIGHT_FORMS if f != want]
+    if os.environ.get("MH_INSIGHT_VARY") == "0":
+        return ["panel"]
+    last = used[-1] if used else None
+    order = sorted((f for f in INSIGHT_FORMS if f != last), key=lambda f: (used.count(f), INSIGHT_FORMS.index(f)))
+    return order + ([last] if last else [])
+
+
+def _panel_page(ctx, sl, n, s, parts, items, head, look, top, bottom, mirror=False, strict=False) -> bool:
+    """The charts condensed on one side, the insight panel on the other. A second panel page in the deck swaps the
+    sides, so the two never read as one slide repeated."""
+    k = len(parts)
+    a = 12 if k in (3, 4) else 14 if k == 1 else 10   # the panel's first column (charts left)
+    if mirror:                                         # charts right: the panel takes the columns the charts left
+        pa, pb = (0, 11) if k in (3, 4) else (0, 9) if k == 1 else (0, 13)
+        cols = (((12, 17), (18, 23)) if k == 4 else ((12, 23),) if k == 3 else ((11, 23),) if k == 1
+                else ((15, 23),))
+    else:
+        pa, pb = a, 23
+        cols = ((0, 5), (6, 11)) if k == 4 else ((0, 11),) if k == 3 else ((0, 13),) if k == 1 else ((0, 9),)
+    px, pw = R.span24(pa, pb)
+    if strict and not _insight_panel(ctx, sl, n, s, items, head, (px, top, pw, bottom - top), pa, dry=True):
+        return False                                   # the words would shrink: another composition takes the page
+    rows = 2 if k in (3, 4) else k                     # three charts: two side by side over one (three stacked
+    rh = (bottom - top - GAP * (rows - 1)) / rows      # left each 1.5in, too short to plot: 0.0.43 review)
     placed = []
     for j, p in enumerate(parts):
-        r, c = (j // 2, j % 2) if k == 4 else (j, 0)
-        cx, cw = R.span24(*cols[c])
+        if k == 3:
+            r = 0 if j < 2 else 1
+            cx, cw = grid_split(*cols[0], 2)[j] if j < 2 else R.span24(*cols[0])
+        else:
+            r, c = (j // 2, j % 2) if k == 4 else (j, 0)
+            cx, cw = R.span24(*cols[c])
         placed.append((j, (cx, top + r * (rh + GAP), cw, rh), p))
     placed = _align_heads(placed, look)
     for j, box, p in placed:
         render_part(ctx, sl, n, p, box, look, j + 1, s)
-    a = 12 if k == 4 else 14 if k == 1 else 10
-    px, pw = R.span24(a, 23)
-    take = s.get("_so_what") or (s.get("takeaway") if isinstance(s.get("takeaway"), dict) else None)
-    head = _txt(take.get("text") or take.get("lead") or "") if isinstance(take, dict) else _txt(take or "")
-    _insight_panel(ctx, sl, n, s, items, head, (px, top, pw, bottom - top), a)
+    _insight_panel(ctx, sl, n, s, items, head, (px, top, pw, bottom - top), pa)
     return True
 
 
-def _insight_panel(ctx, sl, n, s, items, head, box, a):
+def grid_split(a: int, b: int, k: int) -> list[tuple[float, float]]:
+    """(x, width) of k regions sharing 24-grid columns a..b, every edge on the grid (P7)."""
+    cuts = [a + round((b - a + 1) * j / k) for j in range(k + 1)]
+    return [R.span24(cuts[j], cuts[j + 1] - 1) for j in range(k)]
+
+
+def _metrics(s, most=3) -> list[dict]:
+    return [m for m in s.get("metrics") or [] if isinstance(m, dict) and str(m.get("value") or "").strip()][:most]
+
+
+def _vrule(sl, x, y, h, color=TC.ACCENT_5, weight=0.75, name="ov_VRule"):
+    c = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x), Inches(y), Inches(x), Inches(y + h))
+    c.name = name
+    R._strip_style(c)
+    c.line.color.theme_color = color
+    c.line.width = Pt(weight)
+    return c
+
+
+def _figure_strip(ctx, sl, n, mets, box, dry=False) -> float:
+    """The key figures in one open row across the page: each figure large in the accent with its label beside it,
+    hairlines between the cells and under the row. Returns the height used."""
+    x, y, w, _h = box
+    cells = grid_split(0, 23, len(mets))
+    cw = min(c[1] for c in cells)
+
+    def fw_(m, z):                                     # the figure's own width, with room for the font's
+        return R._need_w(str(m["value"]), z, bold=True) * 1.12 + 0.12   # wider glyphs than the estimate
+    fz = next((z for z in (R.bump(28), R.bump(26), R.bump(24), R.bump(22), R.bump(20))
+               if max(fw_(m, z) for m in mets) <= 0.45 * cw), R.bump(18))
+
+    def lab(m):
+        return [{"text": _txt(m.get("label") or ""), "size": R.bump(12), "color": TC.TEXT_2, "numbers": False}]
+    fh = fz / 72 * 1.3 + 0.08
+    rh = max([fh] + [R._need(lab(m), cw - fw_(m, fz) - 0.1) + 0.06 for m in mets])
+    if dry:
+        return rh + 0.16
+    for j, m in enumerate(mets):
+        (cx, cw), fw = cells[j], fw_(m, fz)
+        R._write(R._box(sl, cx, y, fw, rh, f"ov_role_numeral_StripFigure{j + 1}", MSO_ANCHOR.MIDDLE),
+                 [{"text": str(m["value"]), "size": fz, "bold": True, "numbers": False, "color": TC.ACCENT_1,
+                   "prov": m.get("prov")}], ctx, n)
+        R._write(R._box(sl, cx + fw + 0.04, y, cw - fw - 0.1, rh, f"ov_StripLabel{j + 1}", MSO_ANCHOR.MIDDLE),
+                 lab(m), ctx, n)
+        if j:
+            _vrule(sl, cx - R.GUT / 2, y + 0.04, rh - 0.08, name=f"ov_StripDivider{j}")
+    R._rule(sl, x, y + rh + 0.08, w, TC.ACCENT_5, 0.75, "ov_StripRule")
+    return rh + 0.16
+
+
+def _band_page(ctx, sl, n, s, parts, items, head, look, top, bottom) -> bool:
+    """The band: the key figures in an open strip at the top, the charts side by side across the page, and under an
+    accent rule the takeaway and the numbered insights in columns. No panel, no icons. False, with nothing drawn,
+    when the words leave the charts too little height."""
+    x, w = R.LEFT, R.RIGHT - R.LEFT
+    mets = _metrics(s)
+    strip = _figure_strip(ctx, sl, n, mets, (x, top, w, 0), dry=True) if mets else 0.0
+    cols = grid_split(0, 23, len(items) + (1 if head else 0))
+    cw = min(c[1] for c in cols)
+
+    def head_bl(z):
+        return [{"text": head, "size": R.bump(14) + z, "bold": True, "color": TC.TEXT_1, "numbers": False}]
+
+    def item_bl(j, it, z):
+        bl = [{"text": f"{j + 1:02d}", "size": R.bump(12) + z, "bold": True, "numbers": False, "color": TC.ACCENT_1}]
+        if it["lead"]:
+            bl.append({"text": it["lead"], "size": R.bump(13) + z, "bold": True, "color": TC.TEXT_1,
+                       "space_before": 3, "prov": it.get("prov")})
+        if it["text"]:
+            bl.append({"text": it["text"], "size": R.bump(12) + z, "color": TC.TEXT_1, "space_before": 3,
+                       "prov": it.get("prov")})
+        return bl
+
+    def row_h(z):
+        hs = [R._need(item_bl(j, it, z), cw) for j, it in enumerate(items)]
+        if head:
+            hs.append(R._need(head_bl(z), cw))
+        return max(hs) + 0.06
+    min_chart = 2.3 if len(parts) <= 2 else 2.1
+    z = next((z for z in (2, 1, 0) if bottom - top - strip - GAP - 0.2 - row_h(z) >= min_chart + (0.4 if z else 0)),
+             None)
+    if z is None:
+        return False
+    rh = row_h(z)
+    ry = bottom - rh
+    y = top
+    if mets:
+        y += _figure_strip(ctx, sl, n, mets, (x, top, w, 0)) + 0.12
+    ch = ry - 0.2 - GAP - y
+    placed = [(j, (cx, y, cw_, ch), p) for j, (p, (cx, cw_)) in enumerate(zip(parts, grid_split(0, 23, len(parts))))]
+    placed = _align_heads(placed, look)
+    for j, box, p in placed:
+        render_part(ctx, sl, n, p, box, look, j + 1, s)
+    R._rule(sl, x, ry - 0.2, w, TC.ACCENT_1, 1.5, "ov_InsightBandRule")
+    c = 0
+    if head:
+        R._write(R._box(sl, x, ry, cols[0][1], rh, "ov_InsightBandHead"), head_bl(z), ctx, n)
+        c = 1
+    for j, it in enumerate(items):
+        cx, cw = cols[c + j]
+        if c + j:
+            _vrule(sl, cx - R.GUT / 2, ry + 0.04, rh - 0.08, name=f"ov_InsightBandDivider{c + j}")
+        R._write(R._box(sl, cx, ry, cw, rh, f"ov_InsightBandItem{j + 1}"), item_bl(j, it, z), ctx, n)
+    return True
+
+
+NOTE_ROW = 0.08       # between the key-figure rows of the notes column
+NOTE_GAP = 0.26       # below each insight of the notes column (its hairline sits at the top of the next)
+
+
+def _notes_page(ctx, sl, n, s, parts, items, head, look, top, bottom) -> bool:
+    """The notes: an open commentary column on the left (the takeaway as its heading, the key figures in rows, each
+    insight under a hairline with its lead in the accent), a thin divider, and the charts on the right: one alone,
+    two or three side by side, four as a 2x2. False, with nothing drawn, when the column does not hold its words."""
+    k = len(parts)
+    tx, tw = R.span24(0, 9)
+    rx, rw = R.span24(11, 23)
+    room = bottom - top
+    mets = _metrics(s)
+
+    def head_bl(z):
+        return [{"text": head, "size": R.bump(15) + z, "bold": True, "color": TC.TEXT_1, "numbers": False}]
+
+    def fig_rows(z):
+        if not mets:
+            return 0.0, 0.0, []
+        fz = R.bump(20) + z
+        fw = max(R._need_w(str(m["value"]), fz, bold=True) for m in mets) * 1.12 + 0.12
+        if fw > 0.5 * tw:
+            fz = R.bump(16)
+            fw = max(R._need_w(str(m["value"]), fz, bold=True) for m in mets) * 1.12 + 0.12
+        lw = tw - fw - 0.12
+        hs = [max(fz / 72 * 1.3 + 0.04, R._need([{"text": _txt(m.get("label") or ""), "size": R.bump(12) + z}], lw)
+                  + 0.04) for m in mets]
+        return fz, fw, hs
+
+    def item_bl(it, z):
+        bl = []
+        if it["lead"]:
+            bl.append({"text": it["lead"], "size": R.bump(13) + z, "bold": True, "color": TC.ACCENT_1,
+                       "prov": it.get("prov")})
+        if it["text"]:
+            bl.append({"text": it["text"], "size": R.bump(12) + z, "color": TC.TEXT_1, "space_before": 3,
+                       "prov": it.get("prov")})
+        return bl
+
+    def plan(z):
+        hh = R._need(head_bl(z), tw) + 0.18 if head else 0.0
+        fz, fw, fhs = fig_rows(z)
+        fig_h = sum(fhs) + NOTE_ROW * len(fhs) + (0.1 if fhs else 0)
+        ihs = [R._need(item_bl(it, z), tw) for it in items]
+        return hh, (fz, fw, fhs), fig_h, ihs, hh + fig_h + sum(ihs) + NOTE_GAP * len(ihs)
+    z = next((z for z in (3, 2, 1, 0) if plan(z)[4] <= (0.9 if z else 1.0) * room), None)
+    if z is None:
+        return False
+    hh, (fz, fw, fhs), fig_h, ihs, total = plan(z)
+    y = top + max(0.0, room - total) * 0.25 if total < 0.7 * room else top
+    if head:
+        R._write(R._box(sl, tx, y, tw, hh, "ov_InsightNotesHead"), head_bl(z), ctx, n)
+        y += hh
+    for j, (m, fh) in enumerate(zip(mets, fhs)):
+        R._write(R._box(sl, tx, y, fw, fh, f"ov_role_numeral_NotesFigure{j + 1}", MSO_ANCHOR.MIDDLE),
+                 [{"text": str(m["value"]), "size": fz, "bold": True, "numbers": False, "color": TC.ACCENT_1,
+                   "prov": m.get("prov")}], ctx, n)
+        R._write(R._box(sl, tx + fw + 0.12, y, tw - fw - 0.12, fh, f"ov_NotesLabel{j + 1}", MSO_ANCHOR.MIDDLE),
+                 [{"text": _txt(m.get("label") or ""), "size": R.bump(12) + z, "color": TC.TEXT_2,
+                   "numbers": False}], ctx, n)
+        y += fh + NOTE_ROW
+    if fhs:
+        y += 0.1
+    for j, (it, ih) in enumerate(zip(items, ihs)):
+        R._rule(sl, tx, y, tw, TC.ACCENT_1 if j == 0 else TC.ACCENT_5, 1.5 if j == 0 else 0.75,
+                f"ov_InsightNotesRule{j + 1}")
+        R._write(R._box(sl, tx, y + 0.1, tw, ih + 0.06, f"ov_InsightNotesItem{j + 1}"), item_bl(it, z), ctx, n)
+        y += ih + NOTE_GAP
+    _vrule(sl, R.colx24(10) + R.span24(10, 10)[1] / 2, top, room, name="ov_InsightNotesDivider")
+    cats = max(len(((p.get("chart") or {}).get("categories") or [])) for p in parts)
+    if k == 4:
+        chh = (room - GAP) / 2
+        boxes = [(*grid_split(11, 23, 2)[j % 2][:1], top + (j // 2) * (chh + GAP), grid_split(11, 23, 2)[j % 2][1],
+                  chh) for j in range(4)]
+    elif k == 1 or (k == 2 and cats > 5):
+        chh = (room - GAP * (k - 1)) / k
+        boxes = [(rx, top + j * (chh + GAP), rw, chh) for j in range(k)]
+    else:
+        boxes = [(cx, top, cw_, room) for cx, cw_ in grid_split(11, 23, k)]
+    placed = _align_heads([(j, boxes[j], p) for j, p in enumerate(parts)], look)
+    for j, box, p in placed:
+        render_part(ctx, sl, n, p, box, look, j + 1, s)
+    return True
+
+
+def _insight_panel(ctx, sl, n, s, items, head, box, a, dry=False):
     """The explanation beside condensed charts: a light panel under an accent rule; the key figures in a row at its
-    top (each on the 24-column grid), a hairline, the headline, then the numbered insights."""
+    top (each on the 24-column grid), a hairline, the headline, then the numbered insights. dry: draw nothing, say
+    whether the insights fit at full size (with their icons, or numbered)."""
     x, y, w, h = box
-    card = R._fill(sl, x, y, w, h, TC.BACKGROUND_2, "InsightPanel")
-    R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, "ov_InsightRule")
+    card = None if dry else R._fill(sl, x, y, w, h, TC.BACKGROUND_2, "InsightPanel")
+    if not dry:
+        R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, "ov_InsightRule")
     pad = 0.3
     ty = y + pad
     mets = [m for m in s.get("metrics") or [] if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
@@ -2630,11 +2969,12 @@ def _insight_panel(ctx, sl, n, s, items, head, box, a):
                      "prov": m.get("prov")},
                     {"text": _txt(m.get("label") or ""), "size": R.bump(10), "color": TC.TEXT_2, "space_before": 2}]
         fh = max(R._need(fig(m), fw) for m in mets) + 0.04
-        for j, m in enumerate(mets):
+        for j, m in enumerate(mets if not dry else []):
             tb = R._box(sl, x + pad + j * (fw + gap), ty, fw, fh, f"ov_role_numeral_InsightFigure{j + 1}", pad=0)
             R._write(tb, fig(m), ctx, n)
         ty += fh + 0.18
-        R._rule(sl, x + pad, ty, w - 2 * pad, TC.ACCENT_5, 0.75, "ov_InsightHair")
+        if not dry:
+            R._rule(sl, x + pad, ty, w - 2 * pad, TC.ACCENT_5, 0.75, "ov_InsightHair")
         ty += 0.16
     room, tw = y + h - pad - ty, w - 2 * pad
 
@@ -2652,6 +2992,9 @@ def _insight_panel(ctx, sl, n, s, items, head, box, a):
                 bl.append({"text": it["text"], "size": R.bump(12) + z, "color": TC.TEXT_1, "space_before": 2,
                            "prov": it.get("prov")})
         return bl
+    if dry:
+        return (_insight_icons(ctx, sl, n, s, items, head, card, (x + pad, ty, tw, room), dry=True)
+                or R._need(blocks(0), tw) <= room)
     if _insight_icons(ctx, sl, n, s, items, head, card, (x + pad, ty, tw, room)):
         return
     z = next((z for z in (3, 2, 1) if R._need(blocks(z), tw) <= 0.85 * room), 0)
@@ -2663,7 +3006,7 @@ INSIGHT_ICON = 0.36                                    # the badge beside each i
 INSIGHT_GAP = 0.2                                      # between insights
 
 
-def _insight_icons(ctx, sl, n, s, items, head, card, box) -> bool:
+def _insight_icons(ctx, sl, n, s, items, head, card, box, dry=False) -> bool:
     """The insights each beside an icon badge (0.0.41, owner review: "a bit better use of icons"): one distinct icon
     per insight from its words (or the writer's "icon"), the lead and its number indented beside it, the badges in
     one column. False (the numbered list instead) when icons are off, a match is missing, the slide is at its icon cap
@@ -2697,11 +3040,14 @@ def _insight_icons(ctx, sl, n, s, items, head, card, box) -> bool:
 
     def plan(z):
         hh = R._need(head_bl(z), w) + (0.3 if head else 0)
-        ihs = [max(INSIGHT_ICON, R._need(item_bl(it, z), iw)) for it in items]
+        ihs = [max(INSIGHT_ICON, R._need(item_bl(it, z), iw) + 0.05) for it in items]   # 0.05: the estimate
+        # ran a line short on a fourth insight (P5 overflow, 0.0.43 review)
         return hh, ihs, hh + sum(ihs) + INSIGHT_GAP * (len(items) - 1)
     z = next((z for z in (3, 2, 1, 0) if plan(z)[2] <= (0.85 if z else 1.0) * h), None)
     if z is None:
         return False
+    if dry:
+        return True
     hh, ihs, _ = plan(z)
     if head:
         R._shape_text(card, head_bl(z), ctx, n, (x, y, w, hh))
@@ -2738,6 +3084,8 @@ def _pillars_page(ctx, s, sl, n) -> bool:
         bottom -= bar_h + SP.GAP_BLOCK
     h = bottom - R.BODY_Y
     draw_pillars(ctx, sl, n, s, units, (R.LEFT, R.BODY_Y, R.RIGHT - R.LEFT, h))
+    if isinstance(getattr(ctx, "card_pages", None), list):
+        ctx.card_pages.append(n)
     if bar:
         render_part(ctx, sl, n, bar, (R.LEFT, bottom + SP.GAP_BLOCK, R.RIGHT - R.LEFT, bar_h), DEFAULT_LOOK,
                     len(units) + 1, s)

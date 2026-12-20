@@ -5794,6 +5794,12 @@ def scheduler_loop():
                 _SV.prune_checkpoints()
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.scheduler_loop")
+        try:                                           # 0.0.43: temp files that are no longer used, and the storage
+            from meshpool_harness import storage_keeper as _SK          # limit (15 GB by default), every 20 minutes
+            if _SK.EVERY <= time.time() - _SK._LAST[0]:
+                threading.Thread(target=_SK.maybe_sweep, name="storage-keeper", daemon=True).start()
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.scheduler_loop")
         try:
             for t in ([] if QUIESCING[0] else AS.due()):      # due tasks stay due and run after the restart
                 try:
