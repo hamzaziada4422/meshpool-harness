@@ -1440,6 +1440,16 @@ def solve(task: str, *, workdir: str, task_id: str, max_turns: int | None = None
     ctx = {"task_id": task_id, "model": model, "profile": "deepseek", "role": "worker"}
     from engines import max_turns as _cap
     n = _cap(max_turns or int(os.environ.get("MH_SHEETS_MAX_TURNS", "50")))
+    from engines.sheets import follow as FW
+    example = FW.example_in(str(task).split("\n\nInput files")[0], files)
+    if example:                               # 0.0.43: an example model is followed to a T (follow.py)
+        try:
+            fr = FW.build(FW.with_files(task, files, example), example, workdir, client, model, task_id)
+            return {"ok": Path(fr["xlsx"]).is_file() and not fr["errors"], "answer": f"Built {Path(fr['xlsx']).name}. "
+                    + " ".join(fr["notes"]), "artifacts": [fr["xlsx"]], "evidence": [], "turns": 1, "reason": None,
+                    "usage": {}, "followed": Path(example).name}
+        except Exception as e:                # noqa: BLE001 - the workbook is still built, the usual way
+            print(f"follow the example model skipped: {type(e).__name__}: {e}", file=sys.stderr)
     from meshpool_harness.office_intent import asks_for, derive_job, table_job
     derive = derive_job(task, files, workdir)  # sort, filter, add a column ... on a workbook the user has
     # The plan the workbook follows: an edit keeps the source's sheets; a list, table or simple summary is one sheet

@@ -1349,6 +1349,8 @@ class Ctx:
         self.overflow = []
         self.last_side = -9          # last slide whose chart had its text in a side panel (composition variety)
         self.last_arg = (-9, "")      # last text-led slide and its form (columns or rows): neighbours never share one
+        self.insight_forms = []       # the compositions of the deck's chart-and-insights pages so far (0.0.43 variety)
+        self.card_pages = []          # slides drawn as full-height icon cards (pillars): a process after one is phases
         self.drawn = {}              # slide number -> the chart kinds really drawn (the visualization graph learns from it)
         self.pages = []               # (page, section) of every page drawn: the agenda's page ranges (chrome.py)
         self.agenda_slots = []        # agenda rows waiting for their page range

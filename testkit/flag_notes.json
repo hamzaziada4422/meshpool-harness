@@ -105,6 +105,7 @@
   "MH_FILE_NET": "When a request for a workbook, document or PDF ends with no file saved, an outside agent is asked once more, then meshpool saves the reply as the file (default 1; 0 = off).",
   "MH_FINISH_CRITIC": "1: the finish check (no file changed, or code changed after the last test) runs on every code task. 0: never. Unset: long tasks.",
   "MH_FLAKE_CHECK": "0 turns off re-running failed tests once to tell a real failure from an unstable test.",
+  "MH_FOLLOW_EXAMPLE": "0: a deck or model attached as the example only lends its look (colours, fonts, master), as before 0.0.43. Default: it is followed to a T: its slides or sheets are copied and only the content changes.",
   "MH_FOOTER_RECHECK_S": "Seconds after a turn during which a late check result can still update the checks line under the reply (default 8; 0 is off).",
   "MH_FRESH_DIAG": "0 turns off the fresh-diagnosis note after repeated failed attempts on the same problem.",
   "MH_GATE_DCF": "0: the office finish gate leaves out the DCF MD rubric's blocking substance items (sanity, market gap, WACC build ...) for a DCF workbook built by hand.",
@@ -140,6 +141,7 @@
   "MH_HERMES_CONTEXT_TOKENS": "Hermes compacts its conversation once it passes this many tokens (default 160000; 0 = Hermes's own, half the model's window). Without it a DCF re-sent up to 470k tokens on every call.",
   "MH_HERMES_PRUNE_TOKENS": "Past this many tokens Hermes trims old tool output without a model call (default 64000; 0 = off).",
   "MH_HISTORY": "0: the terminal does not save or recall earlier prompts.",
+  "MH_HOUSE_STYLE": "consulting (default) draws decks in the strategy-consulting grammar: Topic | message titles, accent headings, outlined takeaway banner, tinted conclusion, impact strip; classic draws the 0.0.41 look. render(house_style=...) overrides it for one deck.",
   "MH_HTTP_RESULT_URL": "Where the http connector POSTs a task's result. Default: the task URL plus /result.",
   "MH_HTTP_TOKEN": "Optional Bearer token the http connector sends with its requests.",
   "MH_IDLE_CLOSE_S": "Seconds an unused chat keeps its helper processes (default 900). 0: never closed.",
@@ -148,6 +150,8 @@
   "MH_IMAGE_MAX_SIDE": "Images with a side longer than this many pixels are downscaled before they are sent (default 2048).",
   "MH_INCIDENTS": "0 or off: no incident log of failures meshpool recovered from. A file path writes the log there instead. The tests turn it off.",
   "MH_INSIGHTS": "0 turns off every suggestion detector and card.",
+  "MH_INSIGHT_FORM": "panel, band or notes: the composition tried first on every chart-and-insight slide (a slide's insight_layout field does the same for one slide); the others stay as fallbacks when it does not fit.",
+  "MH_INSIGHT_VARY": "0: every chart-and-insight slide uses the side panel, as before 0.0.43. Default: consecutive slides rotate between the side panel (switching sides), a band of insights under the charts and a notes column beside them.",
   "MH_INTERNET": "0: meshpool never searches the web, opens web pages or uses online apps. The model still runs.",
   "MH_JOB_DEADLINE": "Set by meshpool for child processes: the time an engine job's process group is ended.",
   "MH_JOB_OUT": "Set by meshpool inside an engine job: the job's folder, where the heartbeat, trace.jsonl and exit reason are written. Unset elsewhere.",
@@ -328,6 +332,7 @@
   "MH_SQUEEZE": "0: runs of identical lines in tool output are kept in full instead of shown once with a count.",
   "MH_STATUS_LINES": "1: the chat's working line gets plain status lines (planning, researching); 0 turns them off.",
   "MH_STEP_NOTE": "Lean lane: tool steps before the agent is told where it stands, and at twice that to finish. 0 (default) is off.",
+  "MH_STEP_PHASES": "0: a process slide always draws step cards. Default: a process that follows a slide of icon cards is drawn as a chevron phase row instead, so two slides in a row do not look the same.",
   "MH_STEP_WRAP": "Lean lane: tool steps before tools go off and the agent must answer. 0 (default) is off.",
   "MH_STORAGE_LIMIT_GB": "The most meshpool's data folder may take, in GB (default 15; 0: no limit). Over it, the storage keeper deletes temp files no longer used, then the oldest Undo copies and the window cache. Outputs, chats and attached files are never deleted. Settings, Your data, Storage.",
   "MH_STREAM_IDLE_S": "Seconds a streamed reply may go quiet before it is stopped (default 60, 120 for ChatGPT).",
@@ -370,6 +375,5 @@
   "MH_WAIT_NOTE_S": "Seconds between notes to the terminal while the model says nothing (default 60).",
   "MH_WIRE": "chat, responses or messages: the API format for model requests, over what meshpool picks.",
   "MH_WORLDWIDE_QUERIES": "1 adds local-language and country-specific query variants to research searches.",
-  "MH_XLSX_ERROR_SCAN": "1 scans every workbook the agent writes for error values (#REF!, #DIV/0!) and sends it back up to 3 times; 0 turns the scan off.",
-  "MH_HOUSE_STYLE": "consulting (default) draws decks in the strategy-consulting grammar: Topic | message titles, accent headings, outlined takeaway banner, tinted conclusion, impact strip; classic draws the 0.0.41 look. render(house_style=...) overrides it for one deck."
+  "MH_XLSX_ERROR_SCAN": "1 scans every workbook the agent writes for error values (#REF!, #DIV/0!) and sends it back up to 3 times; 0 turns the scan off."
 }

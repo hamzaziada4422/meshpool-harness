@@ -32,7 +32,7 @@ def test_first_run_screen_is_a_dialog_for_tab():
 
 def test_skill_folder_names_read_as_titles():
     js = (UI / "pages.js").read_text(encoding="utf-8")
-    assert "name: skillTitle(s.name)" in js
+    assert "<b>${esc(skillTitle(s.name))}</b>" in js          # the skill row on the Plugins page (0.0.43 layout)
 
 
 def test_arabic_covers_sidebar_home_and_starters():

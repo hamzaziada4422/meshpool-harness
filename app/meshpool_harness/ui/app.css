@@ -834,7 +834,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .spw .cidot.ok{background:var(--add)}.spw .cidot.bad{background:var(--del)}.spw .cidot.run{background:var(--warn)}
 
 /* ---------- steady transcript (phase 0): nothing moves except what is being read ---------- */
-.conv{overflow-anchor:auto}
+.conv{overflow-anchor:none}   /* the page keeps the line being read itself: steadyHistory in app.js */
 .col{transition:opacity var(--t-menu) var(--ease)}
 .col.loading{opacity:.55;transition-delay:.12s}
 .mdh{display:flow-root}

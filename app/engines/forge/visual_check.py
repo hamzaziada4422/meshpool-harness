@@ -197,7 +197,8 @@ def _bars(gf) -> list[tuple]:
     band = pw / len(cats)
     group = band / (1 + gap / 100)
     bw = group / len(series)
-    yv = lambda v: py + ph * (1 - (v - mn) / (mx - mn))   # noqa: E731
+    yv = lambda v: min(py + ph, max(py, py + ph * (1 - (v - mn) / (mx - mn))))   # noqa: E731  (a zoomed axis: a
+    # bar below its minimum ends at the plot's floor, not under the page's footer)
     out = []
     if stacked:                                           # one bar per category: the whole stack
         pct = grouping.get("val") == "percentStacked"

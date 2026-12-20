@@ -19,6 +19,15 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
   - Over the limit, meshpool deletes more temp files, then the oldest Undo copies, then the window cache, until it is back under 90% of the limit.
   - Your outputs (decks, workbooks, documents, PDFs, pictures, data and code), your chats and the files you attached are never deleted automatically. When only they are left, the Storage card says so and leaves the choice to you.
   - Settings, Your data, has a new Storage card: choose the limit (5 to 100 GB, or no limit), turn automatic temp cleanup on or off, see what the last cleanup freed, and clean up now. Cleanup runs when meshpool starts and every 20 minutes.
+- **Your example, followed to a T.** Attach a deck or a model and say to follow it ("same as this", "use this as the example", "follow the attached template") and meshpool now copies it instead of borrowing its look.
+  - A deck keeps the example's slides in their order, with the same layouts, boxes, colours, fonts, charts, tables, pictures and footers. Only the words, the chart data and the table rows change. A slide can be used twice, for example two chart pages modelled on one, and any slide the new content does not need is left out.
+  - None of the example's own content is left behind. A text box with nothing new to say is emptied, and a chart the brief has no numbers for is removed rather than kept with the example's figures. The reply says how many of each.
+  - A model keeps every sheet, formula, format and layout. Only the typed-in inputs and the labels (company name, titles, years) change, so the example's own formulas work out every output. Inputs the brief gives no number for are listed in the reply, and so is any formula that ends in an error after the change.
+  - The varied slide layouts below apply only when there is no example to follow.
+- **Slides no longer look alike.** A deck's chart-and-insight slides now take turns between three layouts: insights in a side panel (which swaps sides from one slide to the next), a row of insights under the charts with the key figures in a strip on top, and a notes column beside the charts. A process slide that follows a slide of cards is drawn as a row of chevron phases with its figures in a band. Each layout is used only where its text fits at full size; otherwise the next one is tried.
+  - Fixed: a slide with three charts could fail to draw, and four insights could run past the side panel.
+- **Smoother scrolling in chats.** Scrolling up a chat no longer jumps 40 to 120 pixels at each message as older messages are drawn. This affected the Mac app most.
+- **A simpler Plugins page.** It now opens with bundles (Finance kit, Legal, Sales and others), each with its own on/off switch. Connected services have their switch too and show their real logos. Clicking a service to connect goes straight to its sign-in. The more than 160 single skills are one line on the first view and a searchable list with switches under Skills.
 
 **Known issues**
 - Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.

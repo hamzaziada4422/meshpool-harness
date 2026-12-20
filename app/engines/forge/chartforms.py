@@ -1460,6 +1460,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
             right_ += over + 0.02
         else:
             reserve += over + 0.02
+    if best is None:                                      # the frame left no plot at all: say so (the caller
+        raise ValueError(f"the chart's frame ({w:.1f} x {h:.1f}in) is too small for its plot")   # shows figures)
     G, P, (fr_x, fr_y, fr_w, fr_h), M = best
     pa = ch._chartSpace.find(".//" + qn("c:plotArea"))
     _manual_layout(pa, fr_x, fr_y, fr_w, fr_h)
