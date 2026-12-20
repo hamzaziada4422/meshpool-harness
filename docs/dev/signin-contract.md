@@ -15,7 +15,7 @@ All live in the app's settings table (`config.py`). Nothing runs unless the flag
 
 | Setting | Meaning |
 |---|---|
-| `MH_MESHPOOL_SIGNIN` | `auto` (default): on when the sign-in service for the gateway in use accepts the app (see "How the app decides sign-in is available" below). `1` always on, `0` off. Off: no sign-in UI, `meshpool login --device` and `--browser` say it is not turned on, `POST /api/signin` answers 403, and `/oauth/callback` treats sign-in states as unknown. On: for meshpool, signing in is the only way to connect; setup and Settings show no key box. |
+| `MH_MESHPOOL_SIGNIN` | `1` (default from 0.0.46): on, so for meshpool signing in is the only way to connect and there is no key box or key fallback. `auto`: on only when the sign-in service for the gateway in use accepts the app (see "How the app decides sign-in is available" below). `0` off. Off: no sign-in UI, `meshpool login --device` and `--browser` say it is not turned on, `POST /api/signin` answers 403, and `/oauth/callback` treats sign-in states as unknown. On: for meshpool, signing in is the only way to connect; setup and Settings show no key box. |
 | `MH_SIGNIN_AUTHORIZE_URL` | Authorization endpoint. |
 | `MH_SIGNIN_TOKEN_URL` | Token endpoint (both flows). |
 | `MH_SIGNIN_DEVICE_URL` | Device authorization endpoint. |
@@ -26,7 +26,9 @@ Every endpoint must be `https://`. The app refuses `http://` except for loopback
 
 ## How the app decides sign-in is available
 
-With `MH_MESHPOOL_SIGNIN=auto` (the default from 0.0.44) the app asks the sign-in service once and keeps the answer
+With `MH_MESHPOOL_SIGNIN=auto` (the default in 0.0.44 and 0.0.45; from 0.0.46 the default is on, and the same check
+decides only whether a sign-in may start and whether the server choice below is shown) the app asks the sign-in
+service once and keeps the answer
 (6 hours when yes, 15 minutes when no, 1 minute when nothing answered; the yes or no is kept in the data folder as
 `signin_probe.json`):
 
@@ -38,6 +40,24 @@ With `MH_MESHPOOL_SIGNIN=auto` (the default from 0.0.44) the app asks the sign-i
 
 The service for each gateway is built in: `llm.meshpool.ai` uses `https://id.meshpool.ai`, `llm.stg.meshpool.ai` uses
 `https://id.stg.meshpool.ai`, both with client `meshpool-desktop`. The settings above override them.
+
+### Sign-in only, and the server choice (0.0.46)
+
+From 0.0.46 the app has no key box for meshpool at all, also not after a failed sign-in. Two things keep that safe while
+production's service does not accept the app yet:
+
+- Before the browser opens, the app runs the check above for meshpool's own service (not for addresses set by hand).
+  If production fails it, the app opens nothing and says: "Sign-in for production meshpool accounts is not switched on
+  yet on meshpool's side. To test now, choose Staging (testing) under meshpool server, then sign in with a staging
+  account." When nothing answered, it says to check the internet connection.
+- Under the Sign in button (setup, and Settings, Key and connection) a "meshpool server: Production / Staging (testing)"
+  choice is shown while the app is on staging, or while production fails the check. Choosing one sets
+  `MESHPOOL_BASE_URL` to `https://llm.meshpool.ai/v1` or `https://llm.stg.meshpool.ai/v1`, which also picks the sign-in
+  service. The saved key stays; a key made for the other server is refused there and the app asks to sign in again.
+  Once production passes the check, the choice is hidden for production users.
+
+`POST /api/signin {"action": "server", "server": "production" | "staging"}` makes the change; the settings carry
+`meshpool_server` and `meshpool_server_choice`.
 
 ### Production checklist (id.meshpool.ai)
 
@@ -203,8 +223,8 @@ All error responses are JSON, `{"error": "<code>", "error_description": "<option
 | `access_denied` | Sign-in was cancelled. Nothing was changed. |
 | `expired_token` | The sign-in took too long and expired. Start again. |
 | `invalid_grant`, `invalid_request` | This sign-in link expired or was already used. Start again from meshpool. |
-| `invalid_client`, `unauthorized_client`, `unsupported_grant_type`, `invalid_scope` | Sign in with meshpool is not set up on this computer. Ask your IT team, or use your meshpool API key. |
-| anything else | meshpool did not finish the sign-in (code). Try again, or use your meshpool API key. |
+| `invalid_client`, `unauthorized_client`, `unsupported_grant_type`, `invalid_scope` | Sign in with meshpool is not set up on this computer. Ask your IT team. |
+| anything else | meshpool did not finish the sign-in (code). Try again. |
 
 A `200` without `meshpool_api_key` is shown as "meshpool signed you in but sent no key."
 

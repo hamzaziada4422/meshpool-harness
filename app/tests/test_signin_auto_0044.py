@@ -71,7 +71,7 @@ class Idp:
 
 @pytest.fixture
 def auto(home, monkeypatch):  # noqa: F811
-    monkeypatch.delenv(MS.FLAG, raising=False)
+    monkeypatch.setenv(MS.FLAG, "auto")                          # 0.0.46: on by default; auto is now asked for
     MS._PROBE.clear()
     made = []
 
@@ -91,7 +91,7 @@ def auto(home, monkeypatch):  # noqa: F811
 from tests.test_provider_setup import home  # noqa: E402,F401  (fixture)
 
 
-def test_auto_is_the_default_and_turns_on_when_the_service_accepts_the_app(auto):
+def test_auto_turns_on_when_the_service_accepts_the_app(auto):
     assert MS.mode() == "auto"
     idp = auto()
     assert MS.enabled() and MS.available()
@@ -131,8 +131,9 @@ def test_off_and_on_override_the_check(auto, monkeypatch):
 
 
 def test_production_and_staging_defaults(home, monkeypatch):  # noqa: F811
-    for k in (*MS.URL_NAMES.values(), MS.CLIENT_NAME, MS.FLAG):
+    for k in (*MS.URL_NAMES.values(), MS.CLIENT_NAME):
         monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv(MS.FLAG, "auto")
     seen = []
     monkeypatch.setattr(MS, "_ask_service", lambda a, c, t, tok="": seen.append((a, c)) or (True, ""))
     for gw, idp in (("https://llm.meshpool.ai/v1", "https://id.meshpool.ai"),
@@ -142,9 +143,12 @@ def test_production_and_staging_defaults(home, monkeypatch):  # noqa: F811
         assert MS.enabled()
         assert seen[-1] == (idp + "/oauth/authorize", "meshpool-desktop")
     MS._PROBE.clear()
-    monkeypatch.setenv("MESHPOOL_BASE_URL", "https://api.openai.com/v1")
+    monkeypatch.setenv("MESHPOOL_BASE_URL", "https://api.openai.com/v1")   # another service's gateway: a meshpool
+    assert MS.enabled() and seen[-1][0] == "https://id.meshpool.ai/oauth/authorize"   # account signs in to production
+    MS._PROBE.clear()
+    monkeypatch.setenv("MESHPOOL_BASE_URL", "http://127.0.0.1:9/v1")
     n = len(seen)
-    assert not MS.enabled() and len(seen) == n                   # another gateway: no service, nothing asked
+    assert not MS.enabled() and len(seen) == n                   # a test gateway on this computer: no service
 
 
 def test_auto_signs_in_end_to_end_through_the_app(stub, app_server, monkeypatch):  # noqa: F811
@@ -177,7 +181,7 @@ def test_service_failures_are_told_apart_from_cancels():
         assert not MS.service_failed(m), m
 
 
-def test_a_sign_in_that_fails_on_meshpools_side_offers_the_key_box_and_asks_again(stub, app_server, monkeypatch):  # noqa: F811
+def test_a_sign_in_that_fails_on_meshpools_side_asks_again_and_offers_no_key_box(stub, app_server, monkeypatch):  # noqa: F811
     port, _opened = app_server
     MS._PROBE.update(key="x", ok=True, t=0, ttl=1e12, why="")
     monkeypatch.setattr(MS, "begin", lambda redirect: (_ for _ in ()).throw(MS.SigninError(MS.UNREACHABLE)))
@@ -189,8 +193,8 @@ def test_a_sign_in_that_fails_on_meshpools_side_offers_the_key_box_and_asks_agai
     MS.LAST.update(status="error", message=MS.DENIED)
     assert "service_error" not in _api(port, {"action": "status"})[1]
     js, sj = (UI / "app.js").read_text(), (UI / "settings.js").read_text()
-    assert "mpSignIn.serviceError" in js and "Use your meshpool API key instead" in js
-    assert "mpSignIn.serviceError" in sj and 'id="mpKeyAltGo"' in sj
+    assert "Use your meshpool API key instead" not in js         # 0.0.46: sign-in only, no key box to fall back to
+    assert 'id="oMpKey"' not in js and 'id="mpKeyAlt' not in sj
 
 
 # ---------------------------------------------------------------------------------------------- revoked key
@@ -218,8 +222,8 @@ def test_setup_offers_only_sign_in_for_meshpool():
     js = (UI / "app.js").read_text()
     fn = js[js.index("function onbSignin("):js.index("/* Bring your context:")]
     assert "Use an API key instead" not in fn                    # no key link up front
-    i = fn.index('id="oMpKey"')                                  # only after a sign-in that failed on meshpool's side
-    assert "if (mpSignIn.serviceError" in fn[max(0, i - 300):i]
+    assert 'id="oMpKey"' not in fn and "keyBox.hidden = false" not in fn   # 0.0.46: and none after a failure either
+    assert "mpServerRow(btn, say)" in fn                         # Production / Staging (testing) under the button
     assert "keyBox.hidden = mp" in fn                            # meshpool: no key box; another provider keeps its own
     assert "o._provPicked?.(id)" in js
 

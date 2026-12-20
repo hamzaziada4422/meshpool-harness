@@ -327,7 +327,7 @@ def build(brief: str, example: str, workdir: str, client, model: str, task_id: s
     res = fill(example, plan, str(out))
     errs = errors_after(str(out))
     (Path(workdir) / "follow_plan.json").write_text(json.dumps({"example": str(example), "plan": plan, "result": res,
-                                                                "errors": errs}, indent=1))
+                                                                "errors": errs}, indent=1), encoding="utf-8")
     notes = [f"It follows {bp['file']} exactly: the same sheets, formulas and formats, with {res['inputs']} new inputs "
              f"and {res['labels']} new labels; every output is worked out by the example's own formulas."]
     notes += [str(n) for n in plan.get("notes") or []][:12]

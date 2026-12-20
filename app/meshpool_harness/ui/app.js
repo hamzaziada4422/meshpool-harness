@@ -4453,14 +4453,32 @@ function onbSignin(o, done) {
   const show = id => { const mp = id === "meshpool"; box.hidden = !mp; keyBox.hidden = mp || !!SIGNIN[id]; go.hidden = mp; if (!mp) post("/api/signin", {action: "cancel"}).catch(() => {}); };
   o._provPicked = show; show("meshpool");
   const optName = $('[data-prov="meshpool"] b', o); if (optName) optName.textContent = "meshpool account";
+  mpServerRow(btn, say);
   btn.onclick = async () => {
     btn.disabled = true; const ok = await mpSignIn(say); btn.disabled = false;
     if (ok) return done();
-    // Sign-in failed on meshpool's side (not a cancel): never leave someone locked out, offer the key box after all.
-    if (mpSignIn.serviceError && !$("#oMpKey", box)) {
-      box.insertAdjacentHTML("beforeend", `<p class="credit"><a href="#" id="oMpKey">Sign-in is not working right now. Use your meshpool API key instead</a></p>`);
-      $("#oMpKey", box).onclick = e => { e.preventDefault(); box.hidden = true; keyBox.hidden = false; go.hidden = false; o._provPicked = null; $("#oKey")?.focus(); };
-    }
+    // 0.0.46: signing in is the only way in for a meshpool account, so a failure says why and offers Try again, never
+    // a key box. While production's sign-in is not switched on, the server choice under the button points at staging.
+  };
+}
+
+/* meshpool server: Production or Staging (testing). Shown under a Sign in button while the app is on staging, or while
+   production's sign-in service does not accept the app yet (settings.meshpool_server_choice), so sign-in can be tested
+   on staging. Choosing one points the app's chats and sign-in at that server. */
+function mpServerRow(after, say = () => {}) {
+  if (!S.settings?.meshpool_server_choice || !after) return;
+  const cur = S.settings.meshpool_server === "staging" ? "staging" : "production";
+  const row = document.createElement("div"); row.className = "mpserver"; row.setAttribute("role", "radiogroup"); row.setAttribute("aria-label", "meshpool server");
+  row.innerHTML = `<span class="mpserver-l">meshpool server</span>${[["production", "Production"], ["staging", "Staging (testing)"]].map(([v, l]) =>
+    `<button type="button" class="mpsv${v === cur ? " on" : ""}" role="radio" aria-checked="${v === cur}" data-server="${v}">${l}</button>`).join("")}`;
+  after.after(row);
+  row.onclick = async e => {
+    const b = e.target.closest("[data-server]"); if (!b || b.classList.contains("on")) return;
+    let r; try { r = await post("/api/signin", {action: "server", server: b.dataset.server}); } catch (err) { say(err.message, true); return; }
+    if (!r.ok) { say(r.detail || r.error || "The server could not be changed.", true); return; }
+    S.settings.meshpool_server = r.server;
+    for (const x of row.querySelectorAll("[data-server]")) { const on = x.dataset.server === r.server; x.classList.toggle("on", on); x.setAttribute("aria-checked", on); }
+    say(r.server === "staging" ? "meshpool staging is selected. Sign in with your staging account." : "meshpool production is selected.", false);
   };
 }
 

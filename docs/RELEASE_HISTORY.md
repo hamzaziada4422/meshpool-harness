@@ -2,6 +2,20 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.45**
+- **Slide polish from a live market-entry deck.** We built a 9-slide go/no-go deck end to end, rendered every page and fixed what a partner would have sent back.
+  - A deck trimmed to the slide count you asked for keeps a slide on every section your brief lists. Before, a brief that asked for "the options compared" and "what buyers need" lost exactly those two slides and kept a second slide on a point it never asked for.
+  - Big numbers in euro, pound and other currency codes read the way you write them: "EUR 640m", not "640 EUR m".
+  - A market-sizing chart no longer draws a band at a made-up value. A "SOM" of EUR 1m added only so the band could be drawn, when the sources give none, is left out, and the AI is told not to invent one.
+  - The storyline treats the brief's "Include:" list as a checklist: every section it names gets a slide before any section gets a second one. A plan that left out "risks and mitigations" now holds it.
+  - An executive summary point added from a section's slide no longer starts with that slide's topic label ("Group ARR | Lumora is ...").
+  - The cover no longer repeats its topic ("Germany entry | Lumora Software | ...").
+  - An options comparison the AI filled with amounts and words (EUR 18m, "Year 5") instead of scores is drawn as a table, not as Harvey balls that showed nothing.
+  - A line chart over only two or three periods is drawn as columns, not as a page of bare numbers, and those numbers keep their currency ("EUR 84m", not "84m").
+  - A difference arrow the app adds on its own is left out of a short chart, so the bars keep their height. Before, the arrow's headroom flattened them to slivers.
+  - A slide that mentions markets in passing no longer counts as the market-size slide, so trimming keeps the slide that sizes the market.
+  - Notes beside a chart keep a company name's capital letter ("15%: Tessaro list price below ours", not "tessaro") and no longer repeat a share the chart already shows.
+
 **New in 0.0.44**
 - **Sign in with your meshpool account.** Setup offers **Sign in with meshpool**: you log in on meshpool's page, click Allow, and the app gets its own key. There is nothing to copy or paste. The app turns this on by itself wherever meshpool's sign-in service supports it (staging today, production once meshpool enables it there), and from then on signing in is the only way to connect a meshpool account. If the key is revoked on your API keys page, the chat says your sign-in has ended and offers **Sign in again**. Settings, Account and models has the same button.
 - **Updates download where they failed before.** When the app could check for an update but not download it ("Could not download the update (URLError)"), it now downloads through the computer's own network tools, and the message says what failed. If 0.0.43 shows that message, install 0.0.44 once from the download links below; later updates then install by themselves.

@@ -9,19 +9,13 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
 - **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
-**New in 0.0.45**
-- **Slide polish from a live market-entry deck.** We built a 9-slide go/no-go deck end to end, rendered every page and fixed what a partner would have sent back.
-  - A deck trimmed to the slide count you asked for keeps a slide on every section your brief lists. Before, a brief that asked for "the options compared" and "what buyers need" lost exactly those two slides and kept a second slide on a point it never asked for.
-  - Big numbers in euro, pound and other currency codes read the way you write them: "EUR 640m", not "640 EUR m".
-  - A market-sizing chart no longer draws a band at a made-up value. A "SOM" of EUR 1m added only so the band could be drawn, when the sources give none, is left out, and the AI is told not to invent one.
-  - The storyline treats the brief's "Include:" list as a checklist: every section it names gets a slide before any section gets a second one. A plan that left out "risks and mitigations" now holds it.
-  - An executive summary point added from a section's slide no longer starts with that slide's topic label ("Group ARR | Lumora is ...").
-  - The cover no longer repeats its topic ("Germany entry | Lumora Software | ...").
-  - An options comparison the AI filled with amounts and words (EUR 18m, "Year 5") instead of scores is drawn as a table, not as Harvey balls that showed nothing.
-  - A line chart over only two or three periods is drawn as columns, not as a page of bare numbers, and those numbers keep their currency ("EUR 84m", not "84m").
-  - A difference arrow the app adds on its own is left out of a short chart, so the bars keep their height. Before, the arrow's headroom flattened them to slivers.
-  - A slide that mentions markets in passing no longer counts as the market-size slide, so trimming keeps the slide that sizes the market.
-  - Notes beside a chart keep a company name's capital letter ("15%: Tessaro list price below ours", not "tessaro") and no longer repeat a share the chart already shows.
+**New in 0.0.46**
+- **Sign in with your meshpool account, and nothing else.** Setup and Settings show only **Sign in with meshpool** for a meshpool account: no box to paste a key, and no key link after a failed sign-in. While meshpool's production sign-in is not switched on yet, the app says so plainly instead of opening an error page, and a **meshpool server: Production / Staging (testing)** choice under the button lets you sign in on staging to try it. Once production sign-in is on, the choice disappears. `meshpool login` in a terminal signs in the same way.
+- **Slide polish from a live cost-programme deck.** We built a 10-slide board paper end to end, rendered every page and fixed what a partner would have sent back.
+  - A chart of savings against capex for each lever is drawn as a chart. Before, a lever named "SG&A shared services" read as a "share" unit and "Energy (solar)" as a unit in brackets, so the chart fell back to a grid of figures that dropped four of the ten values.
+  - Figures read "EUR 17m" with "a year" in the label, not "17 EUR m a year" beside "EUR 38m".
+  - Numbered insight columns keep their words when a page is tight. Before, three of four columns were cut down to "01", "02" and "04" alone.
+  - Every row of an executive summary keeps a line of evidence. Before, a tight summary cut row 01's evidence to nothing, leaving the one bare row on the page.
 
 **Known issues**
 - Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.
@@ -35,4 +29,4 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 | Windows 10 or 11 | Meshpool-Setup.exe |
 | Linux, 64-bit (glibc 2.35 or later) | Meshpool-Linux-x64.tar.gz |
 
-meshpool is not yet signed by Apple or Microsoft, so your computer asks you to confirm it once. On first launch, paste your meshpool API key ([get one at meshpool.ai](https://meshpool.ai)) or your own OpenAI-compatible key. Step-by-step help with pictures: [setup guide](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/SETUP.md). Every earlier release: [release history](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/RELEASE_HISTORY.md).
+meshpool is not yet signed by Apple or Microsoft, so your computer asks you to confirm it once. On first launch, sign in with your meshpool account ([create one at meshpool.ai](https://meshpool.ai)): there is no meshpool API key to paste. Or connect your own OpenAI-compatible key. Step-by-step help with pictures: [setup guide](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/SETUP.md). Every earlier release: [release history](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/RELEASE_HISTORY.md).

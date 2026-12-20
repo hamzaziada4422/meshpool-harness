@@ -44,8 +44,8 @@ DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 FLOW_TTL = 900                          # seconds a started browser sign-in stays valid
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
-OFF = "Sign in with meshpool is not turned on. Use your meshpool API key instead."
-NOT_SET_UP = "Sign in with meshpool is not set up on this computer. Ask your IT team, or use your meshpool API key."
+OFF = "Sign in with meshpool is not turned on (MH_MESHPOOL_SIGNIN=0). Use your meshpool API key instead."
+NOT_SET_UP = "Sign in with meshpool is not set up on this computer. Ask your IT team."
 NOT_INVITED = ("This account has not been invited to meshpool yet. Ask your company admin to invite you, "
                "then try again.")
 DENIED = "Sign-in was cancelled. Nothing was changed."
@@ -53,6 +53,9 @@ EXPIRED = "The sign-in took too long and expired. Start again."
 STALE = "This sign-in link expired or was already used. Start again from meshpool."
 NO_KEY = "meshpool signed you in but sent no key. Try again, or ask your IT team."
 UNREACHABLE = "meshpool could not be reached. Check your internet connection, then try again."
+NOT_READY_PROD = ("Sign-in for production meshpool accounts is not switched on yet on meshpool's side. To test now, "
+                  "choose Staging (testing) under meshpool server, then sign in with a staging account.")
+NOT_READY = "meshpool's sign-in service does not accept this app yet. Try again later, or ask your IT team."
 
 
 class SigninError(Exception):
@@ -71,10 +74,14 @@ def _setting(name: str) -> str:
     return v.strip()
 
 
-# meshpool's sign-in service for each of its gateways: with only MH_MESHPOOL_SIGNIN=1 set, the app signs in where its
-# gateway lives (staging: id.stg.meshpool.ai). The settings above still win when set.
+# meshpool's sign-in service for each of its gateways: the app signs in where its gateway lives (staging:
+# id.stg.meshpool.ai). Sign-in is for meshpool accounts, so a gateway of another service signs in to production; a
+# gateway on this computer (a test) has none. The settings above still win when set.
 ID_FOR_GATEWAY = {"llm.meshpool.ai": "https://id.meshpool.ai", "llm.stg.meshpool.ai": "https://id.stg.meshpool.ai"}
 DEFAULT_CLIENT = "meshpool-desktop"
+# The meshpool servers a person can pick in setup and Settings (0.0.46): production, or staging to test sign-in before
+# production's sign-in service accepts the app.
+SERVERS = {"production": "https://llm.meshpool.ai/v1", "staging": "https://llm.stg.meshpool.ai/v1"}
 
 
 def _gateway_host() -> str:
@@ -95,7 +102,8 @@ def _saved(name: str) -> str:
 def _default(name: str) -> str:
     """The address or client id meshpool's own sign-in service has for the gateway in use; "" for another gateway, and
     for the device address (the service has no device flow yet)."""
-    idp = ID_FOR_GATEWAY.get(_gateway_host())
+    host = _gateway_host()
+    idp = ID_FOR_GATEWAY.get(host) or ("" if host in LOOPBACK else ID_FOR_GATEWAY["llm.meshpool.ai"])
     if not idp:
         return ""
     return {URL_NAMES["authorize"]: idp + "/oauth/authorize", URL_NAMES["token"]: idp + "/oauth/token",
@@ -103,13 +111,77 @@ def _default(name: str) -> str:
 
 
 def mode() -> str:
-    """"on", "off" or "auto" from MH_MESHPOOL_SIGNIN (unset is auto)."""
+    """"on", "off" or "auto" from MH_MESHPOOL_SIGNIN. Unset is on (0.0.46): signing in is the only way to connect a
+    meshpool account. auto turns it on only where meshpool's service accepts the app; 0 brings back the key box."""
     v = _setting(FLAG).lower()
-    if v in ("1", "on", "true", "yes"):
-        return "on"
+    if v == "auto":
+        return "auto"
     if v in ("0", "off", "false", "no"):
         return "off"
-    return "auto"
+    return "on"
+
+
+def server() -> str:
+    """"production", "staging" or "custom": the meshpool server the app signs in to and sends chats to."""
+    h = _gateway_host()
+    for name, url in SERVERS.items():
+        if h == urllib.parse.urlparse(url).hostname:
+            return name
+    return "custom"
+
+
+def set_server(name: str) -> str:
+    """Point the app at meshpool's production or staging server (MESHPOOL_BASE_URL). The saved key stays: one made for
+    the other server is refused there, and the app then asks to sign in again."""
+    url = SERVERS.get(str(name or ""))
+    if not url:
+        raise SigninError("Choose Production or Staging.")
+    C.write({"MESHPOOL_BASE_URL": url})
+    with _PROBE_LOCK:
+        _PROBE.clear()
+    return server()
+
+
+def server_choice() -> bool:
+    """Whether setup and Settings show the Production / Staging choice: while on staging, or while production's
+    sign-in service does not accept the app yet (so there is a way to test). Hidden once production works."""
+    if mode() == "off" or _setting(URL_NAMES["authorize"]):
+        return False
+    s = server()
+    return s == "staging" or (s == "production" and not _known_available())
+
+
+def _known_available() -> bool:
+    """available() without waiting: the answer already known; when none is, ask in the background and say no."""
+    authorize = _setting(URL_NAMES["authorize"]) or _default(URL_NAMES["authorize"])
+    client = _setting(CLIENT_NAME) or _default(CLIENT_NAME)
+    with _PROBE_LOCK:
+        if _PROBE.get("key") == authorize + "|" + client and time.time() - _PROBE["t"] < _PROBE["ttl"]:
+            return bool(_PROBE["ok"])
+    try:
+        d = json.loads(_probe_file().read_text(encoding="utf-8"))
+        if d.get("key") == authorize + "|" + client and 0 <= time.time() - float(d["t"]) < (PROBE_OK_S if d["ok"] else PROBE_NO_S):
+            return bool(d["ok"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    threading.Thread(target=available, name="signin-probe", daemon=True).start()
+    return False
+
+
+def not_ready() -> str:
+    """Why a sign-in cannot start on meshpool's own service, in plain words."""
+    if "did not answer" in probe_reason():
+        return UNREACHABLE
+    return NOT_READY_PROD if server() == "production" else NOT_READY
+
+
+def check_ready() -> None:
+    """Before the browser opens: meshpool's own service for this server must accept the app, so a production account
+    is never sent to an error page while production's service is not set up. Addresses set by hand are not checked."""
+    if _setting(URL_NAMES["authorize"]) or _setting(CLIENT_NAME) or not _default(URL_NAMES["authorize"]):
+        return
+    if not available():
+        raise SigninError(not_ready())
 
 
 PROBE_OK_S = 6 * 3600                  # a service that accepts the app is asked again after this
@@ -227,7 +299,7 @@ def probe_reason() -> str:
 
 def warm_up() -> None:
     """Ask the service in the background at start-up, so setup and Settings find the answer ready."""
-    if mode() == "auto":
+    if mode() != "off":
         threading.Thread(target=available, name="signin-probe", daemon=True).start()
 
 
@@ -304,7 +376,7 @@ def _error_words(body: dict, status: int) -> str:
     if err in ("invalid_client", "unauthorized_client", "unsupported_grant_type", "invalid_scope"):
         return NOT_SET_UP
     detail = err or ("HTTP " + str(status))
-    return f"meshpool did not finish the sign-in ({detail}). Try again, or use your meshpool API key."
+    return f"meshpool did not finish the sign-in ({detail}). Try again."
 
 
 # ---------- saving the key ------------------------------------------------------------------------------------------
@@ -407,9 +479,9 @@ def finish(state: str, code: str | None, error: str | None = None) -> dict:
 
 def service_failed(message: str) -> bool:
     """True when a sign-in failed on meshpool's side (not set up, unreachable, no key, an unknown error), not because
-    the user cancelled, waited too long or is not invited: the app then offers the key box as a way in after all."""
+    the user cancelled, waited too long or is not invited: the app then asks the service again next time."""
     m = str(message or "")
-    return m in (NOT_SET_UP, UNREACHABLE, NO_KEY) or m.startswith("meshpool did not finish the sign-in") or \
+    return m in (NOT_SET_UP, UNREACHABLE, NO_KEY, NOT_READY_PROD, NOT_READY) or m.startswith("meshpool did not finish the sign-in") or \
         m.startswith("meshpool signed you in, but the key did not work")
 
 
@@ -450,6 +522,7 @@ def browser_login(open_browser=None, timeout: float = 300, say=print) -> dict:
     """The terminal's browser sign-in: a one-shot listener on a free loopback port takes the redirect."""
     from http.server import BaseHTTPRequestHandler, HTTPServer
     _require_on()
+    check_ready()                            # production's service not set up yet: say so, open no error page
     done = threading.Event()
     box: dict = {}
 
