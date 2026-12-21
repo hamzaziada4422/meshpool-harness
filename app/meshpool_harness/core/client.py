@@ -112,9 +112,22 @@ def _withhold_latest_output(messages, limit=6, since: int = 0) -> bool:
 _CONTEXT_RX = None
 
 
+MODEL_DENIED = (r"model[_ ]not[_ ]enabled|not enabled for (?:you|your (?:account|key|plan|organi[sz]ation|team))|"
+                r"key_model_access_denied|model[_ ]access[_ ]denied|not (?:allowed|permitted|authori[sz]ed) to (?:use|access) "
+                r"(?:this|the) model|no access to (?:this|the) model|model\b[^.\n]{0,60}not (?:enabled|allowed|permitted)")
+
+
+def model_denied(msg: str) -> bool:
+    """True when a 401/403 says the account may not use this model (meshpool's model_not_enabled: "This model
+    (Balanced) is not enabled for you. Switch to another model."): the sign-in and key are fine, so it is never
+    reported as a sign-in that ended (0.0.51, owner's screenshot)."""
+    import re
+    return bool(re.search(MODEL_DENIED, msg or "", re.I))
+
+
 def classify_error(msg: str) -> str:
     """What a failed model call means, for the retry policy of both LiveClient.chat and the app agent (agent/core.py):
-    'tls' (the endpoint's certificate is not trusted: retrying cannot help), 'auth' (key refused), 'model_missing' (the endpoint does not serve that model), 'quota' (a budget or quota is spent: never retried), 'rate_limit' (429), 'gateway_reject' (the gateway's 400 "rejected as invalid", which comes
+    'tls' (the endpoint's certificate is not trusted: retrying cannot help), 'auth' (key refused), 'model_denied' (a 401/403 saying this account may not use the model), 'model_missing' (the endpoint does not serve that model), 'quota' (a budget or quota is spent: never retried), 'rate_limit' (429), 'gateway_reject' (the gateway's 400 "rejected as invalid", which comes
     at random for valid requests: GATEWAY_ISSUES #10), 'context' (a 400 saying the request is longer than the model's
     context), 'vision' (a 4xx about images or content types), 'bad_request' (any other 4xx not named above: 400, 405, 409,
     415, 422 ...; the request itself is wrong, so it is not retried unchanged), 'transient' (5xx,
@@ -130,6 +143,8 @@ def classify_error(msg: str) -> str:
     from meshpool_harness.core import refusals as RF
     if RF.is_tls_error(m):
         return "tls"
+    if ("HTTP 401" in m or "HTTP 403" in m) and model_denied(m):
+        return "model_denied"                       # the key is good; this account may not use this model
     if "HTTP 401" in m or "HTTP 403" in m:
         return "auth"
     if ("HTTP 400" in m or "HTTP 404" in m) and re.search(
@@ -509,6 +524,8 @@ class LiveClient:
                     continue
                 if kind == "model_missing":                        # not deployed here: remember it, never retry
                     MC.learn_missing(base_url, model)
+                    raise
+                if kind == "model_denied":                         # this account may not use it: a retry cannot help
                     raise
                 if kind == "vision" and any(isinstance(m.get("content"), list) and any(
                         isinstance(p, dict) and p.get("type") in ("image_url", "input_image", "image") for p in m["content"])

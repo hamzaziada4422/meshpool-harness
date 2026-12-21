@@ -1370,6 +1370,46 @@ def plain_step(name: str, summary: str, mcp: bool = False) -> dict | None:
     return None
 
 
+_ENABLED_FIRST = ("meshpool-balanced", "meshpool-fast", "deepseek-v4.1-flash", "deepseek-v4.1-flash-economy")
+
+
+def _model_label(model: str) -> str:
+    """The name a person reads for a model ("meshpool-balanced" -> "meshpool balanced"), else its id."""
+    try:
+        from meshpool_harness.core import modelcaps as MC
+        return MC.display_name(model) or model
+    except Exception:  # noqa: BLE001 - a name is a help, never a failure
+        return model
+
+
+def _enabled_model(prov: str, denied: set) -> str:
+    """A model this account may use, for a 403 model_not_enabled: the saved default first, then meshpool's own
+    aliases, then the first the endpoint lists; never one already refused. "" when there is none to try."""
+    if prov == "chatgpt":
+        return ""
+    from meshpool_harness import providers as PV
+    try:
+        from meshpool_harness.ui import workbench as W
+        ids = [str(r.get("id")) for r in W.models().get("models") or [] if r.get("id")]
+    except Exception as _e:  # noqa: BLE001 - no list: report the refusal instead
+        swallowed(_e, "agent.core._enabled_model")
+        ids = []
+    ids = [i for i in ids if not i.startswith("chatgpt:") and i not in denied]
+    if not ids:
+        return ""
+    saved = PV.split(os.environ.get("MH_MODEL") or C.read().get("MH_MODEL") or "")[1]
+    order = [saved, *_ENABLED_FIRST, PV.DEFAULT_MODEL]
+    return next((m for m in order if m and m in ids), ids[0])
+
+
+def model_denied_text(model: str, msg: str = "", key: str = "") -> str:
+    """What to say when the account may not use the model and no other could be tried: pick another one."""
+    from meshpool_harness.core import errtext as ET
+    said = ET.said(ET.parse(msg)[1], key)[:200].strip() if msg else ""
+    return (f"{_model_label(model)} is not enabled on your meshpool account. Pick another model in the model menu, "
+            "then send your message again." + (f" (The service said: {said})" if said else ""))
+
+
 def _unknown_model_text(bare: str, prov: str = "key", msg: str = "", key: str = "") -> str:
     """OM-04: the error for a model named with --model that the endpoint does not serve, with the closest names it
     does serve (one read of the endpoint's model list, made only now that the call failed). When the endpoint says
@@ -8144,6 +8184,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         ctx_shrinks, rc_tried = 0, False
         self._ctx_tighten = 1.0
         attempt, recoveries, swapped, auth_tries = -1, 0, False, 0
+        denied: set = set()                        # models this account may not use (403 model_not_enabled)
         notes = None                                       # the meshpool notes a gateway 400 may be refusing
         gw_compacted = False                               # a gateway 400 the note and output fixes did not clear
         self._down_spent = 0.0                             # time this call spent waiting out an outage (all recoveries)
@@ -8298,6 +8339,30 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self._sleep(auth_tries)
                         continue
                     raise RuntimeError("The endpoint rejected the API key. Check it in settings. " + msg[:200])
+                if kind == "model_denied":
+                    # 0.0.51 (owner's screenshot): meshpool's 403 model_not_enabled ("This model (Balanced) is not
+                    # enabled for you") read as "Your meshpool sign-in on this computer has ended". The sign-in is
+                    # fine: continue on a model this account has, once per call, and say so; a model named with
+                    # --model is not swapped.
+                    denied.add(body["model"])
+                    alt = "" if getattr(self, "model_named", False) else _enabled_model(prov, denied)
+                    if alt and len(denied) <= 3:
+                        old_model = body["model"]
+                        self.model = ("chatgpt:" + alt) if prov == "chatgpt" else alt
+                        try:                               # a saved default the account lacks: new chats start on
+                            if PV.split(C.read().get("MH_MODEL") or "")[1] == old_model:   # one that works
+                                C.write({"MH_MODEL": alt})
+                                os.environ["MH_MODEL"] = alt
+                        except Exception as _we:  # noqa: BLE001 - this chat goes on either way
+                            swallowed(_we, "agent.core.model_denied.default")
+                        body = self._body()
+                        body["model"] = PV.split(body["model"])[1]
+                        self.emit({"type": "status", "text": f"{_model_label(old_model)} is not enabled on your "
+                                                             f"account, so this chat continues on "
+                                                             f"{_model_label(body['model'])}. You can pick another "
+                                                             "model any time."})
+                        continue
+                    raise RuntimeError(model_denied_text(body["model"], msg, key))
                 if kind == "model_missing":
                     if getattr(self, "model_named", False):
                         # OM-04: a model the user named on the command line (--model) is not swapped for another one

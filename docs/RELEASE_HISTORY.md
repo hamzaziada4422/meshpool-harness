@@ -2,6 +2,18 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.50**
+- **Redesign a whole deck from PowerPoint.** Ask the meshpool panel to restyle, uplift or redesign a deck (for example "make it look like a McKinsey deck with icons") and it rebuilds every slide with the deck engine, then puts the new slides in place of the old ones, with Undo. Before, it edited slide XML by hand, and PowerPoint refused the result ("InvalidArgument").
+- **Slide edits in the panel no longer fail with InvalidArgument.** Before a slide goes back into PowerPoint, the panel puts its XML in the order PowerPoint expects, fixes duplicate shape ids and empty text boxes, and stops a reference to a picture or chart the slide does not have. If PowerPoint still refuses, nothing changes and the reason is given in plain words.
+- **The panel researches and edits in Excel, Word and PowerPoint.** The panel's guide now tells the agent it can look up figures on the web, write them into cells with their source, and change the open file itself, so it no longer answers that it cannot edit the workbook.
+- **Fuller slides.**
+  - A chart of two or three short bars stands up as full-height columns, so it no longer sits in the top third of an empty panel.
+  - Horizontal bars no longer become thin slivers.
+  - Process columns show each step's points and icon, each step in its own full-height panel.
+  - Whole sentences in bold are no longer drawn all in the accent colour: only their figures are.
+  - A matrix axis label no longer breaks ("Hig h").
+  - A slide rework that throws away most of a slide's evidence is not kept.
+
 **New in 0.0.49**
 - **Decks are back to their 0.0.43 quality.** The slide polish added in 0.0.44 to 0.0.47 is rolled back in the deck engine: those fixes made spacing worse on real decks. Slides are again drawn by the 0.0.43 engine, which took proven layouts from the slide library and filled them cleanly.
 - **The slide library is looked up by key.** Each slide's structure and part count (for example a 4 step process) is a direct key into the library's index, so the matching layouts are found in one lookup instead of a scan. When no layout has exactly that count, the closest count comes first, so the layout changes as little as possible to fit.

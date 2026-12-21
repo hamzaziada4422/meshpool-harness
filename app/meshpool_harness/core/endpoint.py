@@ -523,7 +523,12 @@ def explain(status: int, body=None, *, kind: str = "generic", host: str = "", mo
     who = c["label"] if kind != "generic" else (host or "The endpoint")
     az = is_azure(kind)
     msg = redact_key(msg, key)
-    if status == 401 or (status == 403 and "invalid" in low and "key" in low):
+    from meshpool_harness.core.client import model_denied
+    if status in (401, 403) and model_denied(low):
+        out = [f"{who} has not enabled this model for your account ({status})."]
+        out.append("Your key and sign-in are fine. Pick another model in the model menu, or ask your account admin "
+                   "to enable this one.")
+    elif status == 401 or (status == 403 and "invalid" in low and "key" in low):
         out = [f"The key was rejected ({status})."]
         owner = key_owner(key)
         if owner and owner != kind and not az:

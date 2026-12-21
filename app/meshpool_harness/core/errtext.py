@@ -290,6 +290,8 @@ def explain(raw: str, *, host: str = "", model: str = "", key: str = "") -> str:
         head = f"{where} had a problem on its side ({status}{' ' + reason if reason else ''})."
     elif status == 429:
         head = f"{where} is limiting requests (429 too many requests)."
+    elif status in (401, 403) and _denied(rest):
+        head = f"{where} does not let this account use the model ({status})."
     elif status in (401, 403):
         head = (f"{where} no longer accepts this computer's meshpool sign-in ({status})." if signed_in(host) else
                 f"{where} did not accept the API key ({status}{' ' + reason if reason else ''}).")
@@ -371,6 +373,17 @@ SIGNIN_ENDED = ("Your meshpool sign-in on this computer has ended. Press Sign in
                 "account), then send your message again.")
 
 
+MODEL_DENIED = ("This model is not enabled on your account. Pick another model in the model menu, then send your "
+                "message again.")
+
+
+def _denied(text: str) -> bool:
+    """A 401/403 that says the account may not use this model (meshpool's model_not_enabled): the sign-in and key are
+    fine, so it is never worded as a sign-in that ended or a key to change (0.0.51)."""
+    from meshpool_harness.core.client import model_denied
+    return model_denied(text)
+
+
 def signed_in(host: str = "") -> bool:
     """True when this computer gets its meshpool key by signing in (Sign in with meshpool is on, the provider is
     meshpool and the endpoint is meshpool's): a rejected key then means the sign-in ended, not a key to paste."""
@@ -395,6 +408,8 @@ def key_rejected(host: str = "") -> str:
 
 def _next_for(text: str, status: int, host: str) -> str:
     low = (text or "").lower()
+    if _denied(text):
+        return MODEL_DENIED
     if status in (401, 403) or re.search(r"api.?key|unauthori[sz]ed|authenticat|invalid token|bad token|"
                                          r"permission|forbidden", low):
         if signed_in(host):
@@ -490,7 +505,9 @@ def outside(raw: str) -> tuple[str, str]:
         return t, ""
     code = _code_of(t)
     low = t.lower()
-    if code in (401, 403) or re.search(r"api.?key|unauthori[sz]ed|invalid.{0,20}token|authenticat", low):
+    if _denied(t):
+        plain = MODEL_DENIED
+    elif code in (401, 403) or re.search(r"api.?key|unauthori[sz]ed|invalid.{0,20}token|authenticat", low):
         plain = SIGNIN_ENDED if signed_in() else "The model service did not accept the API key. Change it in Settings, Account and models, or run meshpool login in a terminal, then send your message again."
     elif code == 402 or re.search(r"budget (?:has been )?exceeded|budget_exceeded|out of credit|insufficient[_ ](?:credits?|balance|funds)", low):
         plain = out_of_credit()
