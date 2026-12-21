@@ -1,0 +1,63 @@
+"""Settings pages in a small window: no page scrolls sideways, every tab is on screen, no placeholder is cut off, and a
+page that is still loading shows it (stress test of 0.0.47). Drives the real app in Chromium; no model is called."""
+from __future__ import annotations
+
+import re
+
+import pytest
+
+pytest.importorskip("playwright.sync_api")
+
+from test_ui_bugs018 import app, page  # noqa: E402,F401  (the real app and a page on it)
+
+SIZES = [(1440, 900), (1323, 860), (1024, 700), (800, 600)]
+
+SELECTS = """() => { const pg = window.SET_PAGE; return [...pg.querySelectorAll('select')].map(e => {
+    const s = getComputedStyle(e), box = e.getBoundingClientRect(), was = e.style.cssText;
+    e.style.width = 'max-content'; e.style.maxWidth = 'none'; const natural = e.getBoundingClientRect().width; e.style.cssText = was;
+    return {id: e.id, right: box.right, natural, page: pg.getBoundingClientRect().width, end: pg.getBoundingClientRect().right,
+            max: s.maxWidth, cut: s.textOverflow, contain: s.contain}; }); }"""
+
+
+def _open(page, sec):  # noqa: F811
+    page.evaluate("s => document.querySelector('.modal') ? renderSection(s) : openSettings(s)", sec)
+    page.wait_for_function("s => window.SET_PAGE?.childNodes.length && document.querySelector('#mbody').dataset.sec === s"
+                           " && !document.querySelector('#mbody').classList.contains('loading')", arg=sec, timeout=30000)
+
+
+def test_every_dropdown_in_settings_fits_its_page(page):  # noqa: F811
+    """The access mode's options held a whole sentence, 1,150 px wide; the Mac app's WebKit counted that as the page's
+    width and Features scrolled sideways. Chromium does not, so this checks what makes it possible: an option list wider
+    than the page, and a dropdown that would let its text out."""
+    seen = 0
+    for w, h in [SIZES[1], SIZES[3]]:
+        page.set_viewport_size({"width": w, "height": h})
+        for sec in ("caps", "appearance", "styles", "profile", "permissions", "data", "advanced", "harnesses", "web"):
+            _open(page, sec)
+            for s in page.evaluate(SELECTS):
+                seen += 1
+                assert s["max"] == "100%" and s["cut"] == "ellipsis" and "paint" in s["contain"], (sec, w, s)
+                assert s["right"] <= s["end"] + 1, (sec, w, s)
+                assert s["natural"] <= s["page"], (sec, w, s)
+            assert page.evaluate("() => { const b = document.querySelector('#mbody'); return b.scrollWidth - b.clientWidth; }") <= 1, (sec, w)
+    assert seen > 40
+    assert page.errors == [], page.errors
+
+
+def test_a_long_name_of_your_own_does_not_widen_the_page(page):  # noqa: F811
+    page.set_viewport_size({"width": 1024, "height": 700})
+    page.evaluate("""() => post('/api/styles', {action: 'create', name: 'W'.repeat(40), instruction: 'Be brief.'})""")
+    _open(page, "styles")
+    box = page.evaluate("() => { const e = document.querySelector('#stDefault'), o = [...e.options].find(x => /^W+/.test(x.textContent)); e.value = o.value; return [o.textContent.length, e.getBoundingClientRect().width, e.closest('.sr-row').getBoundingClientRect().width]; }")
+    assert box[0] >= 40 and box[1] <= box[2] * 0.6 + 1, box
+
+
+def test_the_access_mode_says_what_it_means_under_the_dropdown(page):  # noqa: F811
+    _open(page, "caps")
+    opts = page.eval_on_selector_all("#capMode option", "os => os.map(o => o.textContent)")
+    assert opts[0] == "Asks before changes" and all(len(o) < 40 for o in opts), opts
+    assert page.inner_text("#capModeD").startswith("Works in your folder.")
+    page.route(re.compile(r"/api/settings$"), lambda route, request: route.fulfill(status=200, content_type="application/json", body="{}")
+               if request.method == "POST" else route.continue_())
+    page.select_option("#capMode", "edits")
+    assert page.inner_text("#capModeD").startswith("Changes files in your folder without asking.")

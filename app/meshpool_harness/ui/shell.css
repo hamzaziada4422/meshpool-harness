@@ -448,7 +448,10 @@
 .subtabs{padding:12px 32px 0;border-bottom:1px solid var(--line-2)}
 .sr-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 0;border-bottom:1px solid var(--line-2)}
 .sr-t{display:flex;flex-direction:column;gap:2px;min-width:0}.sr-t b{font-weight:400;font-size:var(--fs-m)}.sr-t small{color:var(--ink-3);font-size:var(--fs-s);line-height:1.45;max-width:58ch}
-.sr-c{flex:none}
+.sr-c{flex:none;max-width:60%}
+/* A dropdown is never wider than its place, whatever its options say: a long one ends in "...". contain keeps the cut
+   part of its text out of the page's own width: WebKit (the Mac app) counted it and the page scrolled sideways. */
+.mbody select{max-width:100%;text-overflow:ellipsis;contain:paint}
 .sr-h{font:500 var(--fs-l)/1.3 var(--body);margin:32px 0 4px}.sr-h.first{margin-top:4px}
 .sr-sel,.sr-in{background:var(--surface);border:1px solid var(--line-3);border-radius:var(--r-m);color:var(--ink);padding:8px 12px;min-height:36px;font-size:var(--fs-m);outline:none}
 .sr-sel:focus,.sr-in:focus{border-color:var(--focus)}
@@ -473,7 +476,7 @@
   .modal{grid-template-columns:minmax(0,1fr);grid-template-rows:56px auto minmax(0,1fr);height:100%;border-radius:0}
   .mnav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line-2);padding:8px;gap:4px;align-items:center}
   .msearch,.mnav .sp,.mnav .mext{display:none}.mgrp{flex-direction:row;border:0;padding:0}.mnav button{flex:none;white-space:nowrap}
-  .mbody{padding:16px}.sr-row{flex-direction:column;align-items:flex-start;gap:8px}.subtabs{padding:8px 16px 0}
+  .mbody{padding:16px}.sr-row{flex-direction:column;align-items:flex-start;gap:8px}.sr-c{max-width:100%}.subtabs{padding:8px 16px 0}
 }
 
 /* ---------- chat session ---------- */
